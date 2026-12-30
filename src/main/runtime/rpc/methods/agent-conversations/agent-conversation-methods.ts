@@ -15,7 +15,8 @@ import type {
 } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
 import {
   agentConversationPlaces,
-  projectAgentConversationList
+  projectAgentConversationList,
+  projectAgentConversationWorkerPanes
 } from '../../../agent-conversations/agent-conversation-list'
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
@@ -36,19 +37,17 @@ export const AGENT_CONVERSATION_METHODS = [
     // Agent ids, chat records and transcripts live on the host that runs the agent.
     callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: AgentListParams,
-    handler: async (params, { runtime }): Promise<AgentListResult> =>
-      projectAgentConversationList(
-        await runtime.parts.overview.getWorktreePs(
-          AGENT_LIST_WORKTREE_LIMIT,
-          true,
-          false,
-          params.worktreeId,
-          {
-            agentInventory: true
-          }
-        ),
-        params
+    handler: async (params, context): Promise<AgentListResult> => {
+      const ps = await context.runtime.parts.overview.getWorktreePs(
+        AGENT_LIST_WORKTREE_LIMIT,
+        true,
+        false,
+        params.worktreeId,
+        { agentInventory: true }
       )
+      const result = projectAgentConversationList(ps, params)
+      return { ...result, agents: projectAgentConversationWorkerPanes(context, result.agents) }
+    }
   }),
   defineMethod({
     name: 'agent.show',
@@ -56,12 +55,14 @@ export const AGENT_CONVERSATION_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentShowParams,
-    handler: async (params, { runtime }): Promise<AgentShowResult> => {
+    handler: async (params, context): Promise<AgentShowResult> => {
+      const { runtime } = context
       const resolved = await resolveAgentConversation(runtime.parts.host, params.id)
+      const places = await agentConversationPlaces(runtime, runtime.parts.sessions, resolved)
       return {
         orcaSessionId: resolved.orcaSessionId,
         kind: resolved.kind,
-        places: await agentConversationPlaces(runtime, runtime.parts.sessions, resolved)
+        places: projectAgentConversationWorkerPanes(context, places)
       }
     }
   }),

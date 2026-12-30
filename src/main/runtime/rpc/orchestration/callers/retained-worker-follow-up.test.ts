@@ -1,4 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { tmpdir } from 'node:os'
+import {
+  chatPaneKey,
+  structuredAgentSessionTabId
+} from '#shared/agent-session/view/chat-pane-address'
+import { makeStructuredAgentStatusSubject } from '#shared/agent-status/contracts/agent-status-subject'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
+import { RpcDispatcher } from '../../dispatcher'
+import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
+import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { AGENT_CONVERSATION_METHODS } from '../../methods/agent-conversations/agent-conversation-methods'
+import { createStructuredAgentSessionForWorktreeLazily } from '../../methods/structured-sessions/creation/structured-agent-session-create-lazy'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { dispatchReportMailbox } from '../../../orchestration/workers/reports/dispatch-report-mailbox'
 import {
@@ -27,6 +41,10 @@ vi.mock(
     onStructuredAgentSessionHostChanged: () => () => {}
   })
 )
+
+vi.mock('../../methods/structured-sessions/creation/structured-agent-session-create-lazy', () => ({
+  createStructuredAgentSessionForWorktreeLazily: vi.fn()
+}))
 
 const git = {
   path: '/work/tree-x',
@@ -69,8 +87,10 @@ describe('follow-up custody for retained worker chats', () => {
   let observedCustody: unknown[]
   let observedStages: unknown[]
   let deliveredTo: { sessionId: string; expectedRuntimeFence: number | null }[]
+  let acceptBrief: boolean
+  const published = new Set<string>()
   let surfaces: Pick<StructuredAgentSessionHost, 'send'> & {
-    tabs: Pick<StructuredAgentSessionHost['tabs'], 'isSessionTabVisible'>
+    tabs: Pick<StructuredAgentSessionHost['tabs'], 'isSessionTabVisible' | 'getSessionTabId'>
     reads: Pick<StructuredAgentSessionHost['reads'], 'revealSession'>
   }
 
@@ -136,7 +156,98 @@ describe('follow-up custody for retained worker chats', () => {
     )
   }
 
+  function publishStatus(sessionId: string, updatedAt = 2) {
+    const subject = makeStructuredAgentStatusSubject(h.records.get(sessionId)!.location, sessionId)
+    published.add(sessionId)
+    agentHookServer.ingestStructuredStatus(
+      {
+        sessionId,
+        workspaceId: WORKSPACE_X,
+        status: 'working',
+        hostExecutionOwned: true,
+        agent: 'claude',
+        latestPrompt: 'Worker brief',
+        updatedAt
+      },
+      subject
+    )
+  }
+
+  function setInventory(agents: Pick<RuntimeWorktreeAgentRow, 'paneKey' | 'orcaSessionId'>[]) {
+    vi.spyOn(h.runtime.parts.overview, 'getWorktreePs').mockResolvedValue({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list projects only the supplied row fields.
+      worktrees: [{ worktreeId: WORKSPACE_X, displayName: 'Worker workspace', agents }] as never,
+      truncated: false,
+      totalCount: 1
+    })
+  }
+
+  async function readAgentPanes(
+    sessionId: string,
+    places = [sessionId],
+    transport?: RpcDispatchStreamingOptions
+  ) {
+    const dispatcher = new RpcDispatcher({
+      runtime: h.runtime,
+      methods: AGENT_CONVERSATION_METHODS
+    })
+    setInventory(
+      places.map((id) => {
+        const paneKey = chatPaneKey(id)
+        const status = agentHookServer.getPublicStatusSnapshotForPane(paneKey)[0]!
+        return { ...status, paneKey, orcaSessionId: sessionId, updatedAt: status.receivedAt }
+      })
+    )
+    return {
+      list: resultOf(await dispatcher.dispatch(orchestrationRequest('agent.list', {}), transport))
+        .agents,
+      show: resultOf(
+        await dispatcher.dispatch(orchestrationRequest('agent.show', { id: sessionId }), transport)
+      ).places
+    }
+  }
+
+  function sendFromWorker(sessionId: string, requestId = 'worker-pane-envelope') {
+    return h.dispatch(
+      orchestrationRequest(
+        'orchestration.send',
+        {
+          from: `orca_session_id:${sessionId}`,
+          to: `run:${runId}`,
+          type: 'merge_ready',
+          subject: 'Reviewed output'
+        },
+        { sessionId, requestId }
+      )
+    )
+  }
+
+  async function expectWorkerPane(sessionId: string, dispatchId: string) {
+    const dispatch = h.db.dispatches.getDispatchContextById(dispatchId)!
+    const shown = resultOf(
+      await h.dispatch(
+        orchestrationRequest('orchestration.dispatchShow', { task: dispatch.task_id })
+      )
+    )
+    expect(shown.dispatch).toMatchObject({
+      id: dispatchId,
+      assignee_pane_key: dispatch.assignee_pane_key
+    })
+    const reply = resultOf(await sendFromWorker(sessionId))
+    const stored = h.db.inbox
+      .getAllMessagesForHandle(`run:${runId}`)
+      .find((message) => message.id === idOf(reply.message))!
+    expect(stored.sender_pane_key).toBe(dispatch.assignee_pane_key)
+    expect(stored.from_handle).toBe(dispatch.assignee_handle)
+    const expected = [
+      expect.objectContaining({ orcaSessionId: sessionId, paneKey: stored.sender_pane_key })
+    ]
+    expect(await readAgentPanes(sessionId)).toMatchObject({ list: expected, show: expected })
+    return stored
+  }
+
   beforeEach(async () => {
+    acceptBrief = false
     visible = new Set([SESSION_X])
     observedCustody = []
     observedStages = []
@@ -152,7 +263,11 @@ describe('follow-up custody for retained worker chats', () => {
       })
     )
     surfaces = {
-      tabs: { isSessionTabVisible: (sessionId) => visible.has(sessionId) },
+      tabs: {
+        isSessionTabVisible: (sessionId) => visible.has(sessionId),
+        getSessionTabId: (sessionId) =>
+          visible.has(sessionId) ? structuredAgentSessionTabId(sessionId) : null
+      },
       reads: {
         revealSession: async (sessionId) => ({
           sessionId,
@@ -165,6 +280,27 @@ describe('follow-up custody for retained worker chats', () => {
         const { sessionId, expectedRuntimeFence, clientOperationId } = request.envelope
         deliveredTo.push({ sessionId, expectedRuntimeFence })
         recordCustody()
+        if (acceptBrief) {
+          return {
+            ok: true,
+            replayed: false,
+            fence: 7,
+            cursor: { epoch: 'test', sequence: 1 },
+            value: {
+              clientMessageId: clientOperationId,
+              submission: {
+                clientMessageId: clientOperationId,
+                fence: 7,
+                payloadFingerprint: request.envelope.payloadFingerprint,
+                dispatchState: 'accepted',
+                providerItemId: 'accepted-brief',
+                reason: null,
+                submittedAt: 1,
+                resolvedAt: 2
+              }
+            }
+          }
+        }
         return {
           ok: true,
           replayed: false,
@@ -177,9 +313,25 @@ describe('follow-up custody for retained worker chats', () => {
         }
       }
     }
-    Object.assign(Reflect.get(hostRef.current!, 'reads'), surfaces.reads)
+    Object.assign(Reflect.get(hostRef.current!, 'reads'), surfaces.reads, {
+      agentStarting: () => false,
+      startWindingDown: () => false
+    })
+    const deps = Reflect.get(hostRef.current!, 'deps')
+    Object.assign(deps.store, {
+      selectWritableRecord: (sessionId: string) =>
+        h.records.has(sessionId)
+          ? { kind: 'writable', record: h.records.get(sessionId)! }
+          : { kind: 'missing' }
+    })
+    Object.assign(deps, {
+      logger: { warn: console.warn, error: console.error, info: () => {} }
+    })
     Object.assign(hostRef.current!, {
       captureAgentStartDestination: () => null,
+      queued: { onWorkerTaskChanged: () => {} },
+      close: async () => {},
+      hasSession: () => false,
       tabs: surfaces.tabs,
       send: surfaces.send
     })
@@ -210,11 +362,274 @@ describe('follow-up custody for retained worker chats', () => {
   })
 
   afterEach(async () => {
+    for (const sessionId of published) {
+      agentHookServer.dropStructuredStatus(
+        makeStructuredAgentStatusSubject(h.records.get(sessionId)!.location, sessionId)
+      )
+    }
+    published.clear()
     // The bot observer reads committed Dispatch rows in a microtask.
     await Promise.resolve()
     h.close()
     vi.useRealTimers()
     vi.restoreAllMocks()
+  })
+
+  it('publishes the minted pane in inventory and outbound mail when a new structured worker accepts its brief', async () => {
+    acceptBrief = true
+    h.records.set(
+      SESSION_X,
+      sessionRecord(SESSION_X, {
+        location: { workspaceId: folderWorkspaceKey('home-fixture'), workspaceKind: 'folder' }
+      })
+    )
+    vi.spyOn(h.runtime.parts.bots.records, 'list').mockReturnValue([
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: launch mode reads this bot's home id.
+      { id: 'test-bot', name: 'Test bot', folderWorkspaceId: 'home-fixture' } as never
+    ])
+    vi.spyOn(h.runtime.parts.bots.botWork, 'started').mockResolvedValue()
+    vi.spyOn(h.runtime.parts.catalog, 'detectProjectLaunchContext').mockRejectedValue(
+      new Error('Fixture host')
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the create reads settings from this store port.
+    vi.spyOn(h.runtime.parts.host, 'requireStore').mockReturnValue({
+      getSettings: () => ({ ...getDefaultSettings(tmpdir()), botWorkIntro: ['codeWork'] })
+    } as never)
+    const materialized = Promise.withResolvers<string>()
+    const finishCreation = Promise.withResolvers<void>()
+    vi.mocked(createStructuredAgentSessionForWorktreeLazily).mockImplementationOnce(
+      async ({ envelope }) => {
+        const { sessionId } = envelope
+        h.records.set(sessionId, sessionRecord(sessionId))
+        visible.add(sessionId)
+        publishStatus(sessionId)
+        materialized.resolve(sessionId)
+        await finishCreation.promise
+        return {
+          ok: true,
+          replayed: false,
+          fence: 7,
+          cursor: { epoch: 'test', sequence: 1 },
+          value: {
+            sessionId,
+            fence: 7,
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: worker-start reads submission state, not page items.
+            page: { items: [] } as never,
+            unconfirmedClientMessageIds: []
+          }
+        }
+      }
+    )
+    const start = h.dispatch(
+      orchestrationRequest(
+        'orchestration.workerStart',
+        {
+          run: runId,
+          from: ADDRESS_X,
+          spec: 'Review the output',
+          worktree: `id:${WORKSPACE_X}`,
+          agent: 'claude'
+        },
+        { sessionId: SESSION_X }
+      )
+    )
+    const sessionId = await Promise.race([
+      materialized.promise,
+      start.then((reply) => {
+        throw new Error(`worker-start returned before creating its chat: ${JSON.stringify(reply)}`)
+      })
+    ])
+    try {
+      const publicRow = [expect.objectContaining({ paneKey: chatPaneKey(sessionId) })]
+      expect(await readAgentPanes(sessionId)).toMatchObject({ list: publicRow, show: publicRow })
+    } finally {
+      finishCreation.resolve()
+    }
+    const receipt = resultOf(await start)
+    expect(receipt, JSON.stringify(receipt)).toMatchObject({
+      state: 'ready',
+      mode: { mode: 'structured', reason: 'chat_lineage' },
+      effects: expect.arrayContaining([
+        expect.objectContaining({ kind: 'terminal', action: 'created', sessionId }),
+        expect.objectContaining({ kind: 'dispatch_input', state: 'accepted' })
+      ])
+    })
+    const dispatchId = String(receipt.dispatchId)
+    await expectWorkerPane(sessionId, dispatchId)
+    const old = h.db.workerTerminals.getWorkerTerminalResourceByOwner(owner.id)!
+    expect(
+      h.db.terminalReleases.settleDeadWorkerTerminalRelease({
+        requestingDispatchId: owner.id,
+        resourceId: old.id,
+        processIncarnation,
+        expected: old,
+        output: () => ({
+          kind: 'structured_journal',
+          content: '',
+          archiveSource: 'fixture',
+          archiveStatus: 'captured'
+        })
+      })
+    ).toMatchObject({ disposition: 'released' })
+    vi.mocked(h.runtime.parts.bots.records.list).mockReturnValue([])
+    const stale = () =>
+      h.dispatch(
+        orchestrationRequest(
+          'orchestration.send',
+          {
+            from: handle,
+            to: `run:${runId}`,
+            senderPaneKey: paneKey,
+            type: 'worker_done',
+            subject: 'Stale worker',
+            body: 'This worker is gone',
+            payload: JSON.stringify({ taskId: receipt.taskId, dispatchId, outcome: 'succeeded' })
+          },
+          { requestId: 'released-pane-replay', evidence: { terminalHandle: handle, paneKey } }
+        )
+      )
+    const rejected = { action: 'rejected', code: 'worker_identity_changed' }
+    const refused = resultOf(await stale())
+    expect(refused.lifecycle).toMatchObject(rejected)
+    expect(resultOf(await stale())).toMatchObject({
+      lifecycle: rejected,
+      message: { id: idOf(refused.message) },
+      mutation: { replayed: true }
+    })
+    expect(h.db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
+    expect(h.db.dispatches.getDispatchContextById(owner.id)?.capability_revoked_at).toEqual(
+      expect.any(String)
+    )
+    const paired = await readAgentPanes(sessionId, [sessionId], {
+      callerScope: { kind: 'runtime-paired', grants: [] },
+      pairedDeviceId: 'test-peer'
+    })
+    const publicRow = [expect.objectContaining({ paneKey: chatPaneKey(sessionId) })]
+    expect(paired).toMatchObject({ list: publicRow, show: publicRow })
+  })
+
+  it('publishes the retained pane on a ready follow-up and ignores late status from before the claim', async () => {
+    acceptBrief = true
+    publishStatus(SESSION_Y, 2)
+    const receipt = resultOf(await send())
+    const next = String(receipt.dispatchId)
+    const worker = h.db.workerDispatches.getWorkerDispatch(next)!
+    expect(worker.state).toBe('ready')
+    expect(JSON.parse(worker.effects)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: 'terminal', action: 'reused', id: handle }),
+        expect.objectContaining({ kind: 'dispatch_input', state: 'accepted' })
+      ])
+    )
+    expect(h.db.dispatches.getDispatchContextById(owner.id)?.capability_revoked_at).toEqual(
+      expect.any(String)
+    )
+    publishStatus(SESSION_Y, 1)
+    const stored = await expectWorkerPane(SESSION_Y, next)
+    const replay = resultOf(await sendFromWorker(SESSION_Y))
+    expect(replay).toMatchObject({ message: { id: stored.id }, mutation: { replayed: true } })
+    expect(
+      await h.dispatch(
+        orchestrationRequest(
+          'orchestration.send',
+          {
+            from: `orca_session_id:${SESSION_Y}`,
+            type: 'worker_done',
+            subject: 'Stale report',
+            body: 'Earlier task report',
+            payload: JSON.stringify({
+              taskId: owner.task_id,
+              dispatchId: owner.id,
+              outcome: 'succeeded'
+            })
+          },
+          { sessionId: SESSION_Y }
+        )
+      )
+    ).toMatchObject({ ok: false, error: { code: 'dispatch_inactive' } })
+    expect(h.db.dispatches.getDispatchContextById(next)?.status).toBe('dispatched')
+
+    const successor = '99999999-9999-4999-8999-999999999999'
+    h.records.get(SESSION_Y)!.conversationCommand = {
+      command: 'clear',
+      state: 'completed',
+      phase: 'committed',
+      replacementSessionId: successor,
+      operationId: 'clear',
+      callerKey: 'worker'
+    }
+    h.records.set(successor, sessionRecord(successor))
+    visible.delete(SESSION_Y)
+    visible.add(successor)
+    publishStatus(successor, 3)
+    publishStatus(SESSION_Y, 2)
+    const current = [expect.objectContaining({ orcaSessionId: SESSION_Y, paneKey })]
+    expect(await readAgentPanes(SESSION_Y, [successor, SESSION_Y])).toMatchObject({
+      list: current,
+      show: current
+    })
+    expect(h.db.dispatches.getDispatchContextById(next)?.assignee_pane_key).toBe(paneKey)
+  })
+
+  it('publishes the existing worker pane when worker-start names its terminal explicitly', async () => {
+    acceptBrief = true
+    visible.add(SESSION_Y)
+    publishStatus(SESSION_Y)
+    const receipt = resultOf(
+      await h.dispatch(
+        orchestrationRequest(
+          'orchestration.workerStart',
+          {
+            run: runId,
+            from: ADDRESS_X,
+            spec: 'Review the output again',
+            terminal: handle
+          },
+          { sessionId: SESSION_X }
+        )
+      )
+    )
+    expect(receipt, JSON.stringify(receipt)).toMatchObject({
+      state: 'ready',
+      effects: expect.arrayContaining([
+        expect.objectContaining({ kind: 'terminal', action: 'reused', id: handle }),
+        expect.objectContaining({ kind: 'dispatch_input', state: 'accepted' })
+      ])
+    })
+    await expectWorkerPane(SESSION_Y, String(receipt.dispatchId))
+  })
+
+  it('keeps the PTY pane key in list and show', async () => {
+    const sessionId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+    const terminalPane = 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    setInventory([{ orcaSessionId: sessionId, paneKey: terminalPane }])
+    vi.spyOn(agentHookServer, 'isTerminalAgentId').mockResolvedValue(true)
+    vi.spyOn(agentHookServer, 'terminalAgentPlaces').mockResolvedValue([{ paneKey: terminalPane }])
+    vi.spyOn(agentHookServer, 'getPublicStatusSnapshotForPane').mockReturnValue([
+      {
+        orcaSessionId: sessionId,
+        paneKey: terminalPane,
+        worktreeId: WORKSPACE_X,
+        connectionId: null,
+        state: 'working',
+        prompt: '',
+        receivedAt: 1,
+        stateStartedAt: 1
+      }
+    ])
+    const dispatcher = new RpcDispatcher({
+      runtime: h.runtime,
+      methods: AGENT_CONVERSATION_METHODS
+    })
+    const expected = [
+      expect.objectContaining({ orcaSessionId: sessionId, kind: 'terminal', paneKey: terminalPane })
+    ]
+    const list = resultOf(await dispatcher.dispatch(orchestrationRequest('agent.list', {})))
+    const show = resultOf(
+      await dispatcher.dispatch(orchestrationRequest('agent.show', { id: sessionId }))
+    )
+    expect(list.agents).toEqual(expected)
+    expect(show.places).toEqual(expected)
   })
 
   it('moves the only owned row before publishing or delivering the same saved conversation', async () => {

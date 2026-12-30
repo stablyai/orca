@@ -8,7 +8,10 @@ import type {
   RuntimeWorktreePsResult
 } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { structuredAgentSessionIdFromTabId } from '../../../shared/agent-session/view/structured-agent-session-tab-id'
-import { resolveLineageRunningSession } from '../orchestration/addressing/session-lineage/structured-session-lineage'
+import {
+  readAgentSessionRecordStore,
+  resolveLineageRunningSession
+} from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { ResolvedAgentConversation } from './agent-conversation-address'
 import { connectionEvidenceHostId } from '../workspaces/process-listing/runtime-worktree-summary-paths'
@@ -19,6 +22,11 @@ import type { RuntimeOrchestrationSenderNames } from '../orchestration/mailbox/s
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import type { SavedSessionsPart } from '../workspaces/session-hosts/saved-sessions-part'
+import type { RpcContext } from '../rpc/core'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { dispatchReadsMail } from '../orchestration/db/dispatch-mailbox-selection'
+import { structuredWorkerOwned } from '../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
+import { structuredWorkerIdentityFromRow } from '../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 
 /** `worktree.ps` agent rows as one flat list of chats and terminal agents, oldest state first. */
 export function projectAgentConversationList(
@@ -64,6 +72,77 @@ export function projectAgentConversationList(
     truncated: ps.truncated,
     ...(ps.hostScope ? { hostScope: ps.hostScope } : {})
   }
+}
+
+function localChatSessionId(row: AgentConversationRow): string | null {
+  return row.kind === 'chat' && (row.hostId === undefined || row.hostId === LOCAL_EXECUTION_HOST_ID)
+    ? row.orcaSessionId
+    : null
+}
+
+/** The local owner can inspect the same worker pane as dispatch-show. Keep its bearer leaf out of
+ *  shared/paired inventory and out of the status feed, which is keyed by the public chat address. */
+export function projectAgentConversationWorkerPanes(
+  context: Pick<RpcContext, 'runtime' | 'callerScope' | 'plugin'>,
+  rows: AgentConversationRow[]
+): AgentConversationRow[] {
+  if (context.plugin || (context.callerScope && context.callerScope.kind !== 'owner')) {
+    return rows
+  }
+  const sessionIds = rows.flatMap((row) => {
+    const id = localChatSessionId(row)
+    return id ? [id] : []
+  })
+  if (sessionIds.length === 0) {
+    return rows
+  }
+  const store = readAgentSessionRecordStore()
+  const db = store && context.runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
+  if (!db) {
+    return rows
+  }
+  const bindings = new Map<string, { paneKey: string; statusPaneKey: string; worktreeId: string }>()
+  for (const { sessionId, resource } of db.sessionParties.readSessionPartyRows(sessionIds)) {
+    if (
+      !resource ||
+      resource.ownership_state === 'released' ||
+      (resource.release_state !== 'not_requested' && resource.release_state !== 'retained')
+    ) {
+      continue
+    }
+    const worker = structuredWorkerIdentityFromRow(resource)
+    const dispatch = db.dispatches.getDispatchContextById(resource.owner_dispatch_id)
+    if (
+      !worker ||
+      !dispatch ||
+      !dispatchReadsMail(dispatch) ||
+      dispatch.assignee_orca_session_id !== sessionId ||
+      dispatch.assignee_handle !== worker.handle ||
+      dispatch.process_incarnation !== worker.processIncarnation ||
+      dispatch.assignee_pane_key !== worker.paneKey
+    ) {
+      continue
+    }
+    const running = resolveLineageRunningSession(store, sessionId)
+    if (running.kind === 'here' && structuredWorkerOwned(running)) {
+      bindings.set(sessionId, {
+        paneKey: worker.paneKey,
+        statusPaneKey: chatPaneKey(running.sessionId),
+        worktreeId: running.record.location.workspaceId
+      })
+    }
+  }
+  return rows.flatMap((row) => {
+    const sessionId = localChatSessionId(row)
+    const binding = sessionId && bindings.get(sessionId)
+    if (!binding) {
+      return [row]
+    }
+    // A late status row for a cleared or moved chat is no longer a place this worker runs.
+    return binding.statusPaneKey === row.paneKey && binding.worktreeId === row.worktreeId
+      ? [{ ...row, paneKey: binding.paneKey }]
+      : []
+  })
 }
 
 /** A listed agent's title: its conversation's name, else its orchestration names. */
