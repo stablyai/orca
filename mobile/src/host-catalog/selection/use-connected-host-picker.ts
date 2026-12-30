@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { searchWordsMatcher } from '../../components/sheets/picker-option-search'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { hostEndpointLabel } from '../../transport/hosts/host-endpoint-label'
@@ -40,11 +41,8 @@ export function filterHostsByQuery<T extends Pick<HostProfile, 'name' | 'endpoin
   query: string,
   nameOf: (host: T) => string = (host) => host.name
 ): T[] {
-  const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
-  return hosts.filter((host) => {
-    const text = `${nameOf(host)} ${hostEndpointLabel(host)}`.toLocaleLowerCase()
-    return words.every((word) => text.includes(word))
-  })
+  const matches = searchWordsMatcher(query)
+  return hosts.filter((host) => matches(`${nameOf(host)} ${hostEndpointLabel(host)}`))
 }
 
 /** Runs an action on the only offered host, or on the one picked when several are offered. */
