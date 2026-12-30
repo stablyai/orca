@@ -77,8 +77,6 @@ export type DeferredDraftRemoval = {
   pane?: CopiedPaneDraft
   /** The destination's own write also removes the source. */
   together?: true
-  /** The write under way that carries this removal; no later one may repeat it. */
-  removing?: object
 }
 
 /** Resolve writes/removals only after commit; reject refused persistence. */
@@ -87,12 +85,13 @@ export type NativeChatComposerDraftStorage = {
   read(scopeKey: string): Promise<unknown>
   write(scopeKey: string, draft: StoredNativeChatComposerDraft, receipt?: string): Promise<void>
   remove(scopeKeys: readonly string[], receipts?: readonly string[]): Promise<void>
-  /** Read all involved drafts, write the result and retire its sources in one transaction. */
+  /** Read all involved drafts, write the result and retire its sources in one transaction.
+   *  `apply` drops a source from the map to keep it. */
   update(
     scopeKey: string,
     apply: (
       stored: unknown,
-      sources: ReadonlyMap<string, unknown>,
+      sources: Map<string, unknown>,
       committed: ReadonlySet<string>
     ) => StoredNativeChatComposerDraft | null | undefined,
     retire?: Iterable<string>,
@@ -142,7 +141,7 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
       scopeKey: string,
       apply: (
         stored: unknown,
-        sources: ReadonlyMap<string, unknown>,
+        sources: Map<string, unknown>,
         committed: ReadonlySet<string>
       ) => StoredNativeChatComposerDraft | null | undefined,
       retire?: Iterable<string>,

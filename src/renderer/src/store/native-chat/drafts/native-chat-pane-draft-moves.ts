@@ -299,19 +299,6 @@ export function retiringPaneDrafts(scope: string, at: number): UnconfirmedDraftC
   return retire
 }
 
-/** The write that saved a draft in its new place already removed it here. */
-function settleRemoved(
-  source: string,
-  at: number,
-  channel: BroadcastChannel | null,
-  replayIds?: readonly string[]
-): void {
-  dirtyScopes.delete(source)
-  refusedScopes.delete(source)
-  pruneNativeChatComposerDraftJournal(source, at, replayIds)
-  channel?.postMessage({ scopeKey: source })
-}
-
 export function confirmDraftRemovals(
   scope: string,
   change: { at: number } & Partial<UnconfirmedDraftChange>,
@@ -342,14 +329,11 @@ export function confirmDraftRemovals(
       const replay = replayedPaneEdits.get(source)
       const ids = replay && [...replay.steps.keys()]
       replayedPaneEdits.delete(source)
-      settleRemoved(source, retired.sourceAt, channel, ids)
+      dirtyScopes.delete(source)
+      refusedScopes.delete(source)
+      pruneNativeChatComposerDraftJournal(source, retired.sourceAt, ids)
+      channel?.postMessage({ scopeKey: source })
       forgetPaneDraftMove(source)
-    } else if (pending.removing) {
-      // Another write carries the removal; what stands there after it was typed later.
-      if (pending.removing !== change) {
-        continue
-      }
-      settleRemoved(source, pending.savedAt, channel)
     } else {
       released = true
     }
