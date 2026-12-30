@@ -129,7 +129,9 @@ export function classifyMainBuildModule(
   ) {
     // Keeps login-shell and Windows PATH code out of workers that load worker-shared near their size limit.
     return normalizedId.includes('/src/main/shell-environment/') ||
-      /\/src\/main\/pty\/(environment\/windows-|shell-startup\/legacy-terminal-)/.test(normalizedId)
+      /\/src\/main\/pty\/environment\/windows-(environment-path|path-registry-(fallback|reader))\.ts$/.test(
+        normalizedId
+      )
       ? `${UNPACKED_CHUNK_PREFIX}worker-login-shell`
       : `${UNPACKED_CHUNK_PREFIX}worker-shared`
   }
