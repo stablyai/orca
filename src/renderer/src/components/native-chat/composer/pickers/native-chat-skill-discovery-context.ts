@@ -263,7 +263,7 @@ function isBareRepoPath(
   repoPath: string,
   hostId: ExecutionHostId
 ): boolean {
-  return (state.worktreesByRepo[repoId] ?? []).some(
+  return (selectWorktreesByRepo(state)[repoId] ?? []).some(
     (worktree) =>
       worktree.isBare === true &&
       worktree.path === repoPath &&
