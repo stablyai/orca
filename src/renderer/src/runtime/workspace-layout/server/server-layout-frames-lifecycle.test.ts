@@ -529,7 +529,7 @@ describe('paired server layout frames lifecycle', () => {
     const bt = { id: 'b', createdAt: NOW, pageIds: ['page-1'], clientHost }
     const layout: PublishedWorkspaceLayout = { ...serverLayout([tab]), browserTabs: [bt] }
     const layouts: Record<string, PublishedWorkspaceLayout> = { [WT]: layout }
-    let seq = 0
+    let [seq, reads] = [0, 0]
     const s = (l: typeof layouts) => senderSnapshot(sender, l, ++seq)
     const send = (...fs: ReturnType<typeof senderSnapshot>[]) =>
       fs.reduce((p, f) => p.then(() => (mocks.streams!.send(st, f), settle())), Promise.resolve())
@@ -550,9 +550,7 @@ describe('paired server layout frames lifecycle', () => {
     expect(mocks.refresh.mock.calls).toEqual([call, call])
     const pend = async (...fs: ReturnType<typeof senderSnapshot>[]) => {
       const p = Promise.withResolvers<void>()
-      mocks.refresh.mockReturnValueOnce(p.promise)
-      await send(s({}), s(layouts), ...fs)
-      return p
+      return (mocks.refresh.mockReturnValueOnce(p.promise), await send(s({}), s(layouts), ...fs), p)
     }
     const check = async (want: number, next: () => ReturnType<typeof senderSnapshot>[]) => {
       const p = await pend(...next())
@@ -568,13 +566,15 @@ describe('paired server layout frames lifecycle', () => {
       await (p.reject(new Error('fail')), settle()).then(redraw).then(redraw)
       expect(mocks.refresh.mock.calls.length).toBe(n0 + 2)
     }
-    type H = Record<string, { environmentId: string; remotePageId: string }>
-    const h: H = { e: { environmentId: 'e', remotePageId: 'e' } }
-    const seqRev = (a: H, b: H) => (
-      commitBrowserPageHandleOwnership(a, annotateBrowserPageHandles(b, ['e']), true),
-      readBrowserPageHandlesEnvRevision('e')
+    const a = { remotePageId: 'a', environmentId: 'a' }
+    Object.defineProperty(a, 'environmentId', { enumerable: true, get: () => (reads++, 'a') })
+    const [hA, hAB] = [{ a }, { a, e: { environmentId: 'e', remotePageId: 'e' } }]
+    const seqRev = (x: Record<string, typeof a>, y: Record<string, typeof a>, k = 'e') => (
+      commitBrowserPageHandleOwnership(x, annotateBrowserPageHandles(y, [k]), true),
+      readBrowserPageHandlesEnvRevision(k)
     )
-    const [r1, r2, r3, r4] = [seqRev({}, h), seqRev(h, {}), seqRev({}, h), seqRev(h, {})]
-    expect([r1 > 0, r2, r3 > r1, r4]).toEqual([true, 0, true, 0])
+    void (seqRev({}, hA, 'a'), (reads = 0))
+    const [r1, r2, r3, r4] = [seqRev(hA, hAB), seqRev(hAB, hA), seqRev(hA, hAB), seqRev(hAB, hA)]
+    expect([r1 > 0, r2, r3 > r1, r4, reads]).toEqual([true, 0, true, 0, 0])
   })
 })

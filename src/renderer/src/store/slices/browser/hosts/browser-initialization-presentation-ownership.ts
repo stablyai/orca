@@ -4,10 +4,24 @@ import type { BrowserInitializationDelivery } from '@/runtime/web-session-tabs-s
 type Handles = Record<string, RemoteBrowserPageHandle>
 type HandleWrite = Set<string> | 'hydration'
 const writes = new WeakMap<Handles, HandleWrite>()
-const envRevisions = new Map<string, number>()
-let [nextRev, unannotatedRev] = [0, 0]
+const envRevisions = new Map<string, [number, number]>()
+let [nextRev, baseRev, tracked]: [number, number, Handles?] = [0, 0]
 export const readBrowserPageHandlesEnvRevision = (id: string): number =>
-  envRevisions.get(id) ?? unannotatedRev
+  envRevisions.get(id)?.[0] ?? baseRev
+function syncEnvRevs(next: Handles, d?: Map<string, number>, inc?: boolean): void {
+  const m = ((tracked = next), envRevisions)
+  if (inc && d) {
+    return d.forEach((n, id) => {
+      const c = (m.get(id)?.[1] ?? 0) + n
+      void (c > 0 ? m.set(id, [++nextRev, c]) : m.delete(id))
+    })
+  }
+  const [p, live] = d ? [new Map(m), 0] : [null, ((baseRev = ++nextRev), ++nextRev)]
+  const r = (id: string) => live || (d?.has(id) ? ++nextRev : (p?.get(id)?.[0] ?? baseRev))
+  for (const id of (m.clear(), Object.values(next).map((h) => h?.environmentId))) {
+    void (id && m.set(id, [m.get(id)?.[0] ?? r(id), (m.get(id)?.[1] ?? 0) + 1]))
+  }
+}
 
 export function annotateBrowserPageHandles(
   next: Handles,
@@ -77,9 +91,7 @@ export function commitBrowserPageHandleOwnership(
     if (checkInvariant) {
       throw new Error('Browser page handle write is missing changed page IDs')
     }
-    envRevisions.clear()
-    const live = ((unannotatedRev = ++nextRev), ++nextRev)
-    Object.values(next).forEach((h) => h?.environmentId && envRevisions.set(h.environmentId, live))
+    syncEnvRevs(next)
     return
   }
   const ids =
@@ -94,11 +106,11 @@ export function commitBrowserPageHandleOwnership(
     }
   }
   const deltas = new Map<BrowserInitializationDelivery, number>()
-  const [live, gone] = [new Set<string>(), new Set<string>()]
+  const envD = new Map<string, number>()
   for (const id of ids) {
     const [p, n] =
       previous[id] === next[id] ? [] : [previous[id]?.environmentId, next[id]?.environmentId]
-    void (n && live.add(n), p && p !== n && gone.add(p))
+    void (p && envD.set(p, (envD.get(p) ?? 0) - 1), n && envD.set(n, (envD.get(n) ?? 0) + 1))
     const before = contribution(previous[id])
     const after = contribution(next[id])
     if (before === after) {
@@ -119,16 +131,7 @@ export function commitBrowserPageHandleOwnership(
   for (const [delivery, delta] of deltas) {
     delivery.publishedPresentationCount += delta
   }
-  live.forEach((id) => (envRevisions.set(id, ++nextRev), gone.delete(id)))
-  if (gone.size) {
-    for (const k in next) {
-      const id = next[k]?.environmentId
-      if (id && gone.delete(id) && envRevisions.set(id, ++nextRev) && !gone.size) {
-        break
-      }
-    }
-    gone.forEach((id) => envRevisions.delete(id))
-  }
+  syncEnvRevs(next, envD, write !== 'hydration' && previous === tracked)
   writes.delete(next)
   return ids
 }
