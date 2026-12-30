@@ -25,7 +25,6 @@ import { findBotByWorkspace, useWorkspaceAgents } from '@/lib/bots/workspaces/bo
 import { getSelectedFolderTwinHostId } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
-import { appStoreActions } from '@/store/actions'
 import { BotPausedBanner } from '../bots/home-chat/BotPausedBanner'
 import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { SplitPaneLanding } from './landing/SplitPaneLanding'
@@ -170,7 +169,7 @@ export default function TabGroupPanel({
   // Keep the strip mounted only while visible or while its quick-command dialog is open.
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
-  const bots = useWorkspaceAgents(isVisible && reserveClosedExplorerToggleSpace ? worktreeId : null)
+  const bots = useWorkspaceAgents(reserveClosedExplorerToggleSpace ? worktreeId : null)
   const hostId = useAppStoreFieldsWhen(
     bots.some((entry) => entry.paused),
     [
@@ -188,16 +187,9 @@ export default function TabGroupPanel({
   // With no known host, never offer Resume against an arbitrary copy.
   const bot = hostId || bots.length === 1 ? findBotByWorkspace(bots, worktreeId, hostId) : null
 
-  const focusGroup = useCallback(
-    ({ target }: React.SyntheticEvent) => {
-      // Focusing the banner's split can retarget Resume before the click arrives.
-      if (bot?.paused && target instanceof Element && target.closest('[data-bot-paused-banner]')) {
-        return
-      }
-      appStoreActions.focusGroup(worktreeId, groupId)
-    },
-    [bot?.paused, groupId, worktreeId]
-  )
+  const focusGroup = useCallback(() => {
+    useAppStore.getState().focusGroup(worktreeId, groupId)
+  }, [groupId, worktreeId])
 
   const closeGroup = useCallback(() => {
     const whenEmptied = captureWorkspaceEmptiedReaction(worktreeId)
@@ -259,7 +251,7 @@ export default function TabGroupPanel({
       onPointerDown={(event) => {
         // Closing a tab or pane must not activate it on press.
         if (!isFocusKeepingPress(event.target, event.button)) {
-          focusGroup(event)
+          focusGroup()
         }
       }}
       // Why: keyboard/AT focus can enter a split group without a pointer event.
