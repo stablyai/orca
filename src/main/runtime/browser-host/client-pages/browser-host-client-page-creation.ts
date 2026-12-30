@@ -9,17 +9,17 @@ import type {
   BrowserClientPagePlacementReservation,
   BrowserHostPagePlacementRegistry
 } from '../reconciliation/browser-host-page-placement'
-import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { BROWSER_HOST_WEBVIEW_CAPABILITY } from '../leases/browser-host-capability-selection'
 import { browserHostClientProfileFor } from '../profiles/browser-host-client-profile-metadata'
-import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import {
   DEFAULT_CLIENT_PAGE_CREATION_TIMEOUT_MS,
   MAX_CLIENT_PAGE_CREATION_TIMEOUT_MS
-} from '../../../../shared/browser/client-hosting/browser-client-page-creation-timeouts'
+} from '#shared/browser/client-hosting/browser-client-page-creation-timeouts'
 import { assertBrowserHostPageCommandAdmission } from '../commands/browser-host-page-command-admission'
 import type { BrowserHostLease, BrowserHostLeaseState } from '../leases/browser-host-lease-records'
-import type { RuntimeBrowserClientPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+import type { RuntimeBrowserClientPlacement } from '#shared/browser/client-hosting/runtime-browser-placement'
 
 export type BrowserClientPageExecutionHostGrant = {
   placement: RuntimeBrowserClientPlacement

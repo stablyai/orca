@@ -101,7 +101,7 @@ function runtimeWithSavedLayout(savedPtyId: string, savedTabs: TerminalTab[]) {
   )
   const runtime = new OrcaRuntimeService(store)
   const stopped: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async (ptyId: string) => {
@@ -127,7 +127,7 @@ const codexRestartSpec = {
 
 it('reports stop_failed when stopAndWait fails inside Codex account-restart prep, and create_failed on post-stop throw', async () => {
   const { runtime: rt1 } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
-  rt1.setPtyController({
+  rt1.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async () => false,
@@ -143,7 +143,7 @@ it('reports stop_failed when stopAndWait fails inside Codex account-restart prep
   })
 
   const { runtime: rt2 } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
-  rt2.setPtyController({
+  rt2.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async () => true,
@@ -171,7 +171,7 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
       const create = mobileTerminals.createRuntimeOwnedMobileSessionTerminal.bind(mobileTerminals)
       mobileTerminals.createRuntimeOwnedMobileSessionTerminal = async (...args) => {
         const result = await create(...args)
-        runtime.markPtyStopRequested('replacement')
+        runtime.parts.ptyHost.markPtyStopRequested('replacement')
         if (outcome === 'slept') {
           await runtime.parts.exits.onPtyExit('replacement', 0, undefined, {
             hostExitConfirmed: true
@@ -183,12 +183,12 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
     const spawns: (string | undefined)[] = []
     const opens: ReturnType<typeof runtime.parts.restoredPanes.ensureRestoredPaneStarted>[] = []
     const views: ReturnType<typeof runtime.parts.mobileTerminals.settledPaneForAttach>[] = []
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => 'claude',
       stopAndWait: async (id) => {
-        runtime.markPtyStopRequested(id)
+        runtime.parts.ptyHost.markPtyStopRequested(id)
         await runtime.parts.exits.onPtyExit(id, 0, undefined, {
           providerExitObserved: true,
           hostExitConfirmed: true

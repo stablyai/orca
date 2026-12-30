@@ -20,8 +20,8 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
     const { runtime, signal, clientKind, clientCapabilities } = context
     const tabTarget = await resolveSessionTabTarget(params, context)
     if (params.command && parseResumeInvocations(params.command).length > 0) {
-      const workspace = await runtime
-        .resolveTerminalWorkspaceLaunchScope?.(params.worktree, undefined, { readOnly: true })
+      const workspace = await runtime.parts.catalog
+        .resolveTerminalWorkspaceLaunchScope(params.worktree, undefined, { readOnly: true })
         .catch(() => null)
       await (workspace
         ? runtime.parts.launches.checkFreshTerminalStart(
@@ -34,7 +34,7 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
             }
           )
         : assertLegacyAiVaultResumeCommandAllowed(params.command, () =>
-            runtime.ensureStructuredAgentSessionHost()
+            runtime.parts.chatHost.ensureStructuredAgentSessionHost()
           ))
     }
     return runtime.parts.mobileTerminals.createMobileSessionTerminal(params.worktree, {

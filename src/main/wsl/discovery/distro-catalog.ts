@@ -19,14 +19,17 @@ import {
   resolveRunningWslDistros,
   type RunningWslDistroReadOptions
 } from './wsl-running-distro-cache'
+import { invalidateWslGuestEnvironment } from '../execution/wsl-guest-environment'
 import { wslHomeProbeArgs, wslHomeProbeCache } from './wsl-home-probe'
-import { getCachedWslHome, rememberWslHome } from './wsl-home-cache'
-import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+import { forgetWslHome, getCachedWslHome, rememberWslHome, wslHomeKey } from './wsl-home-cache'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { notifyWslDiscoveryChanged } from './wsl-discovery-change'
 import {
   noteWslDistroForgotten,
+  noteWslDistroUnregistered,
   settleForgottenWslDistros,
-  takeForgottenWslDistroRecheck
+  takeForgottenWslDistroRecheck,
+  withoutLaterUnregisteredWslDistros
 } from './wsl-forgotten-distros'
 // Home probes moved out to keep this module to the distro list; callers still import them here.
 export { getWslHomeAsync } from './wsl-home-probe'
@@ -74,7 +77,10 @@ function armWslDistroListRetry(): void {
 
 // Provisioning can return zero distros; retry empty answers while retaining them for missing-distro repair prompts.
 function cacheWslDistroList(rawDistros: string[], probeSequence: number): string[] {
-  const userDistros = filterUserWslDistros(rawDistros)
+  const userDistros = withoutLaterUnregisteredWslDistros(
+    filterUserWslDistros(rawDistros),
+    probeSequence
+  )
   // An older positive result must not replace the newer lifetime-stable list.
   if (
     probeSequence < wslDistroCacheSequence &&
@@ -226,7 +232,7 @@ export async function listRunningWslDistrosAsync(
     return []
   }
   return resolveRunningWslDistros(
-    () =>
+    (noteAttemptStart) =>
       // A host known to lose redirected list output goes straight to the console.
       isWslListOutputLost()
         ? runningFromList('')
@@ -234,7 +240,7 @@ export async function listRunningWslDistrosAsync(
             ['--list', '--running', '--quiet'],
             { ...process.env, WSL_UTF8: '1' },
             WSL_PROBE_TIMEOUT_MS,
-            (probe) => runWslListProbe(probe, RUNNING_LIST_START_ALLOWANCE_MS)
+            (probe) => runWslListProbe(probe, RUNNING_LIST_START_ALLOWANCE_MS, noteAttemptStart)
           ).then(runningFromList),
     options
   )
@@ -251,15 +257,19 @@ async function runningFromList(output: string): Promise<string[]> {
 
 /** The registry confirmed `distro` unregistered: drop it from the lifetime list until it is listed again. */
 export function forgetUnregisteredWslDistro(distro: string): void {
-  const key = distro.trim().toLowerCase()
+  const key = wslHomeKey(distro)
+  forgetWslHome(distro)
+  wslHomeProbeCache.delete(key)
+  invalidateWslGuestEnvironment(distro)
+  noteWslDistroUnregistered(distro, ++wslDistroProbeSequence)
   const remaining = wslDistroCache?.filter((name) => name.trim().toLowerCase() !== key)
   if (!remaining || remaining.length === wslDistroCache?.length) {
     return
   }
+  // It may have been the default distro, whose environment is kept without a name.
+  invalidateWslGuestEnvironment()
   noteWslDistroForgotten(distro)
   wslDistroCache = remaining
-  // Newer than any probe in flight, so a late answer that still lists it can't restore it.
-  wslDistroCacheSequence = ++wslDistroProbeSequence
   if (remaining.length === 0) {
     armWslDistroListRetry()
   }
@@ -280,13 +290,17 @@ export function getDefaultWslDistro(): string | null {
 }
 
 /** Cache successful distro-home probes as Windows UNC paths. */
-export function getWslHome(distro: string): string | null {
+export function getWslHome(distroName: string): string | null {
+  const distro = distroName.trim()
+  if (!distro) {
+    return null
+  }
   const cachedHome = getCachedWslHome(distro)
   if (cachedHome !== undefined) {
     return cachedHome
   }
   // A second, 5 s-bounded probe would kill a boot the in-flight one is waiting out.
-  if (wslHomeProbeCache.has(distro)) {
+  if (wslHomeProbeCache.has(wslHomeKey(distro))) {
     return null
   }
   // A saved distro on a host without WSL must not reach wsl.exe, before the verdict or after it.

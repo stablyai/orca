@@ -7,16 +7,26 @@ import { NativeChatUserMessageBody } from './NativeChatUserMessageBody'
 
 const STORE = `/tmp/fixture files/${AGENT_SESSION_ATTACHMENTS_DIR_NAME}/0b6f2c1e-1a2b-4c3d-8e9f-0a1b2c3d4e5f`
 
-function picture(): string {
+function makePng(
+  width: number,
+  height: number,
+  draw: (ctx: CanvasRenderingContext2D) => void
+): string {
   const canvas = document.createElement('canvas')
-  canvas.width = 640
-  canvas.height = 400
+  canvas.width = width
+  canvas.height = height
   const context = canvas.getContext('2d')
   if (context) {
-    context.fillStyle = '#2563eb'
-    context.fillRect(0, 0, 640, 400)
+    draw(context)
   }
   return canvas.toDataURL('image/png').split(',')[1]
+}
+
+function picture(): string {
+  return makePng(640, 400, (context) => {
+    context.fillStyle = '#2563eb'
+    context.fillRect(0, 0, 640, 400)
+  })
 }
 
 function message(markdown: string, readable = true, imagePart?: string) {
@@ -70,3 +80,59 @@ export const mixedSources = message(
   true,
   `${STORE}/dropdown.png`
 )
+
+export const stripThumbnails = defineFixture({
+  width: 640,
+  setup: () => {
+    window.api.fs.readFile = ({ filePath }) => {
+      const content = filePath.endsWith('wide-strip.png')
+        ? makePng(260, 28, (ctx) => {
+            ctx.fillStyle = '#2a2a2a'
+            ctx.fillRect(0, 0, 260, 28)
+            ctx.fillStyle = '#e5e5e5'
+            ctx.font = 'bold 14px sans-serif'
+            ctx.fillText('✓ Done', 10, 19)
+          })
+        : filePath.endsWith('tall-strip.png')
+          ? makePng(28, 260, (ctx) => {
+              ctx.fillStyle = '#2a2a2a'
+              ctx.fillRect(0, 0, 28, 260)
+              ctx.fillStyle = '#38bdf8'
+              ctx.fillRect(6, 12, 16, 40)
+            })
+          : makePng(640, 360, (ctx) => {
+              ctx.fillStyle = '#1d4ed8'
+              ctx.fillRect(0, 0, 640, 360)
+              ctx.fillStyle = '#ffffff'
+              ctx.font = 'bold 56px sans-serif'
+              ctx.fillText('16:9', 260, 200)
+            })
+      return Promise.resolve({
+        content,
+        isBinary: true,
+        isImage: true,
+        mimeType: 'image/png'
+      })
+    }
+  },
+  render: () => (
+    <div
+      className="native-chat-appearance flex flex-col items-end bg-chat-canvas p-3"
+      style={nativeChatAppearanceStyle({})}
+    >
+      <NativeChatUserBubble className="select-text">
+        <NativeChatUserMessageBody
+          messageId="fixture"
+          markdown={`@"${STORE}/wide-strip.png" @"${STORE}/tall-strip.png" @"${STORE}/normal.png" check mark in front of the Done section`}
+          structuredAttachments
+          runtimeContext={{
+            target: { kind: 'local' },
+            worktreeId: 'fixture',
+            worktreePath: '/fixture'
+          }}
+        />
+      </NativeChatUserBubble>
+    </div>
+  ),
+  interact: () => new Promise((resolve) => setTimeout(resolve, 600))
+})

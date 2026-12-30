@@ -14,7 +14,7 @@ import {
 import { isWslDistroRunning } from '../../wsl/discovery/wsl-background-distro-gate'
 import { loadWslHookRelayManager } from './lazy-wsl-hook-relay'
 import type { SessionInfo } from '../../daemon/protocol/daemon-session-info'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { wslHookRelayStateKey } from './wsl-hook-relay-state-key'
 
 /** 'unverifiable' when any daemon generation couldn't answer: the relay then stays. */

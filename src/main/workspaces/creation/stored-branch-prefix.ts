@@ -1,6 +1,6 @@
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { resolveGitCommonDirectory } from '../../../shared/git/metadata/git-common-directory'
+import { resolveGitCommonDirectory } from '#shared/git/metadata/git-common-directory'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { routeLocalGitOptions } from '../../git/command-runner/host-routing/local-git-runtime-route'
 import { foldGitRefNameCase } from '../../git/refs/resolution/branch-namespace-conflict'

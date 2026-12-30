@@ -5,6 +5,8 @@ import type { WorkerLineage } from '../../runtime/orchestration/db/dispatch-cont
 import type { BotWorkRuntime } from '../work/bot-work-runtime'
 import type { BotWorkWorker } from '../work/bot-work-types'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import type { WorkerRead } from './bot-items-link-join-deadline'
+import { LinkedWorkerPhases } from './bot-item-worker-links'
 import { readWorkers } from '../work/bot-work-workers-read'
 import {
   DispatchWriteSequenceTracker,
@@ -41,6 +43,7 @@ const KEPT_REPORT_MAX_CHARS = 1_000_000
 const KEEP_SLICE = 256
 
 export class LinkedWorkerStates {
+  readonly phases = new LinkedWorkerPhases()
   private readonly kept = new Map<string, Kept>()
   /** Kept refs by the Dispatches in their `notedBy`, so a notice naming one drops them at once. */
   private readonly refsOf = new Map<string, Set<string>>()
@@ -58,7 +61,7 @@ export class LinkedWorkerStates {
 
   constructor(private readonly workRuntime: BotWorkRuntime) {
     this.keepQueue = new LinkedWorkerKeepQueue({
-      getDb: () => this.workRuntime.getOrchestrationDb(),
+      getDb: () => this.workRuntime.parts.orchestration.getOrchestrationDb(),
       barrierOf: (db) => this.barrierOf(db),
       stampOf: (db) => this.stampOf(db),
       hasWriteSince: (ids, sinceSeq) => this.dispatchWrites.hasWriteSince(ids, sinceSeq),
@@ -98,13 +101,16 @@ export class LinkedWorkerStates {
   async readStates(
     unique: readonly string[],
     includeReports = true,
-    includeReportBody = true
+    includeReportBody = true,
+    signal?: AbortSignal
   ): Promise<{
     states: Map<string, LinkedWorkerState | null>
     keep: () => void
-    stale: () => Promise<boolean>
+    stale: (staleSignal?: AbortSignal) => Promise<boolean>
+    publish: (reads: Map<string, WorkerRead>) => boolean
   }> {
-    const db = this.workRuntime.getOrchestrationDb()
+    signal?.throwIfAborted()
+    const db = this.workRuntime.parts.orchestration.getOrchestrationDb()
     if (db !== this.source) {
       this.forgetAll()
       this.source = db
@@ -112,6 +118,8 @@ export class LinkedWorkerStates {
     const stamp = this.syncStamp(db)
     const barrier = this.barrierOf(db)
     const readStartSeq = this.dispatchWrites.current()
+    const unscoped = this.unscopedWrites
+    const publish = this.phases.begin()
     const candidates = unique.flatMap((ref) => {
       const kept = this.kept.get(ref)
       return kept ? [[ref, kept] as const] : []
@@ -119,8 +127,10 @@ export class LinkedWorkerStates {
     const candidateRefs = new Set(candidates.map(([ref]) => ref))
     const prints = await readLinkedWorkerPrintsOffThread(
       db,
-      candidates.flatMap(([, kept]) => (kept.checkedAt === stamp ? [] : [kept]))
+      candidates.flatMap(([, kept]) => (kept.checkedAt === stamp ? [] : [kept])),
+      signal
     )
+    signal?.throwIfAborted()
     const missing = unique.filter((ref) => !candidateRefs.has(ref))
     const hits: [string, Kept][] = []
     for (const [ref, kept] of candidates) {
@@ -145,19 +155,25 @@ export class LinkedWorkerStates {
     }
     const lineageOf = new Map<string, WorkerLineage>()
     const workers =
-      missing.length > 0 ? await readWorkers(this.workRuntime, missing, lineageOf) : new Map()
+      missing.length > 0
+        ? await readWorkers(this.workRuntime, missing, lineageOf, signal)
+        : new Map()
+    signal?.throwIfAborted()
     let used = hits
-    const [changedRefs, checked] = await this.changedSince(db, stamp, hits)
+    const [changedRefs, checked] = await this.changedSince(db, stamp, hits, signal)
+    signal?.throwIfAborted()
     if (changedRefs.size > 0) {
       const partitioned = partitionChangedHits(hits, changedRefs, workers, lineageOf)
       used = partitioned.used
       for (const [ref, worker] of await readWorkers(
         this.workRuntime,
         partitioned.rereadRefs,
-        lineageOf
+        lineageOf,
+        signal
       )) {
         workers.set(ref, worker)
       }
+      signal?.throwIfAborted()
     }
     const vals = includeReports ? [...workers.values()] : []
     const needsReport = (kept: Kept) =>
@@ -172,8 +188,10 @@ export class LinkedWorkerStates {
     const { reports, reasons } = await readLinkedWorkerReportsAndReasonsOffThread(
       db,
       reportDispatchIds,
-      ids
+      ids,
+      signal
     )
+    signal?.throwIfAborted()
     if (reports.size > 0) {
       for (const [ref, kept] of used) {
         if (!needsReport(kept) || this.kept.get(ref) !== kept) {
@@ -220,8 +238,16 @@ export class LinkedWorkerStates {
           }
         }
       },
-      stale: async () =>
-        (await this.changedSince(db, checked, used))[0].size > 0 ||
+      publish: (reads) =>
+        publish(
+          reads,
+          (ref, latest) =>
+            db !== this.source ||
+            unscoped !== this.unscopedWrites ||
+            this.dispatchWrites.hasWriteSince(latest ? [ref, latest] : [ref], readStartSeq)
+        ),
+      stale: async (staleSignal?: AbortSignal) =>
+        (await this.changedSince(db, checked, used, staleSignal ?? signal))[0].size > 0 ||
         this.dispatchWrites.hasWriteSince(missing, readStartSeq) ||
         this.dispatchWrites.hasWriteSince(ids, readStartSeq)
     }
@@ -231,16 +257,20 @@ export class LinkedWorkerStates {
   private async changedSince(
     db: OrchestrationDb,
     stamp: string | null,
-    hits: readonly (readonly [string, Kept])[]
+    hits: readonly (readonly [string, Kept])[],
+    signal?: AbortSignal
   ): Promise<[Set<string>, string | null]> {
     const now = this.syncStamp(db)
     if (now === stamp || hits.length === 0) {
       return [new Set(), now]
     }
+    signal?.throwIfAborted()
     const prints = await readLinkedWorkerPrintsOffThread(
       db,
-      hits.map(([, kept]) => kept)
+      hits.map(([, kept]) => kept),
+      signal
     )
+    signal?.throwIfAborted()
     const changed = new Set<string>()
     for (const [ref, kept] of hits) {
       const print = prints.get(printKey(kept))

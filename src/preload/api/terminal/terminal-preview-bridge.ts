@@ -28,7 +28,15 @@ export const terminalPreviewApi = {
     rows: number
   ): Promise<{ cols: number; rows: number } | null> =>
     invokePty('terminalPreview:fit', { ptyId, cols, rows }),
-  ack: (ptyId: string, bytes: number): void | Promise<void> => {
+  ack: (ptyId: string, bytes: number, discarded?: true): void | Promise<void> => {
+    if (discarded) {
+      const payload = { ptyId, bytes, discarded }
+      if (!direct) {
+        return invokePty<void>('terminalPreview:ack', payload)
+      }
+      sendStream({ t: 'tp', c: 'terminalPreview:ack', p: payload })
+      return
+    }
     if (!direct) {
       return invokePty<void>('terminalPreview:ack', { ptyId, bytes })
     }

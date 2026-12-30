@@ -109,7 +109,7 @@ class Runtime extends OrcaRuntimeService {
 
   stopMail(): void {
     this.parts.mail.mailPointerRepointScheduler.clear()
-    this.stopRestoredMailRedrive()
+    this.parts.mail.stopRestoredMailRedrive()
   }
 
   redeliver(mailbox: string): Promise<void> {

@@ -17,11 +17,7 @@ export function useMarkReviewNotesSent(screenState: ReviewScreenState, saveNotes
     if (current.kind !== 'ready') {
       return
     }
-    const next = markMobileDiffCommentsSent(
-      current.comments,
-      new Set(comments.map((comment) => comment.id)),
-      Date.now()
-    )
+    const next = markMobileDiffCommentsSent(current.comments, comments, Date.now())
     // A send settling before the next render must build on this list, not drop its markers.
     const marked = { screenState: { ...current, comments: next }, save }
     latestRef.current = marked

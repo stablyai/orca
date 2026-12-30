@@ -13,6 +13,7 @@ import { botWorkStoreFile } from './bot-work-ops'
 import { prepareBotWorkerStart } from './bot-work-start'
 import { makeRepo } from '../../persistence/persistence-test-harness'
 import { readLocalWorkspaceMeta, type BotWorkLinkStore } from './bot-work-local-workspace'
+import { botWorkTurnNote } from './bot-work-turn-note'
 import { workerBotWork } from './bot-work-worker.test-fixture'
 
 const THREAD = { source: 'slack', externalId: 'T1:C1:1.0' } as const
@@ -91,12 +92,16 @@ describe('the work record through the bots DB worker', () => {
         { sessionId, workspaceId: BOT_HOME }
       )({ taskId: `task-${dispatchId}`, dispatchId })
     const callForget = (callerSessionId: string, pairedDeviceId?: string) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.work.forget reads only pairedDeviceId, runtime.bots.{assertEnabled,list}, and runtime.botWork.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.work.forget reads only pairedDeviceId, runtime.parts.bots.records.{assertEnabled,list}, and runtime.parts.bots.botWork.
       const context = {
         pairedDeviceId,
         runtime: {
-          bots: { assertEnabled: () => {}, list: () => [BOT] },
-          botWork: record
+          parts: {
+            bots: {
+              botWork: record,
+              records: { assertEnabled: () => {}, list: () => [BOT] }
+            }
+          }
         }
       } as unknown as RpcContext
       return forgetMethod.handler({ callerSessionId }, context)
@@ -172,6 +177,34 @@ describe('the work record through the bots DB worker', () => {
 function start(dispatchId: string) {
   return { taskId: `task-${dispatchId}`, dispatchId, host: 'local' as const }
 }
+
+// A worker waiting on its question reads as idle; editing in its workspace would collide with it.
+it.each(['local', 'env-1'] as const)(
+  'leaves the workspace to an idle worker whose dispatch is open: %s',
+  (host) => {
+    const row = {
+      ...start('d-open'),
+      rowId: 'row-1',
+      generation: 1,
+      host,
+      botId: BOT.id,
+      address: THREAD,
+      current: true,
+      askedInApp: true,
+      createdAt: 1,
+      closedAt: null,
+      closeReason: null
+    }
+    const note = (state: BotWorkWorker['state']) =>
+      botWorkTurnNote(
+        { row, worker: { ...worker('d-open'), host, idle: true, state }, workspace: null },
+        'orca',
+        { codeWork: 'self', questions: 'needs-you' }
+      )
+    expect(note('working')).toContain('orca orchestration send --to dispatch:d-open')
+    expect(note('completed')).not.toContain('orchestration send')
+  }
+)
 
 it('keeps the folder in a work row after a pull request was checked out there', async () => {
   const read = (displayName: string, branch: string) =>

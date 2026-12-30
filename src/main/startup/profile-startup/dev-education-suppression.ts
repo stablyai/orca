@@ -2,12 +2,12 @@ import type { StorePartsPick } from '../../persistence/loading-store/store-parts
 import {
   ONBOARDING_FINAL_STEP,
   ONBOARDING_FLOW_VERSION
-} from '../../../shared/onboarding/onboarding-defaults'
-import { CONTEXTUAL_TOUR_IDS } from '../../../shared/feature-education/contextual-tours/contextual-tours'
-import { FEATURE_INTERACTION_IDS } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
-import type { FeatureInteractionState } from '../../../shared/feature-education/interactions/feature-interactions'
-import { FEATURE_TIP_SEEN_IDS } from '../../../shared/feature-education/feature-tips'
-import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
+} from '#shared/onboarding/onboarding-defaults'
+import { CONTEXTUAL_TOUR_IDS } from '#shared/feature-education/contextual-tours/contextual-tours'
+import { FEATURE_INTERACTION_IDS } from '#shared/feature-education/interactions/feature-interaction-catalog'
+import type { FeatureInteractionState } from '#shared/feature-education/interactions/feature-interactions'
+import { FEATURE_TIP_SEEN_IDS } from '#shared/feature-education/feature-tips'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import type { Store } from '../../persistence/loading-store/store'
 
 export const DEV_SHOW_FIRST_RUN_EDUCATION_ENV = 'ORCA_DEV_SHOW_FIRST_RUN_EDUCATION'

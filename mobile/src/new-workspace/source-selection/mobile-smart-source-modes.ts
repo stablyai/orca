@@ -7,6 +7,12 @@ export type SmartModeIcon =
   | { type: 'lucide'; name: 'sparkles' | 'git-branch' | 'case-sensitive' }
   | { type: 'provider'; provider: 'github' | 'gitlab' | 'linear' | 'jira' }
 
+export type SourcePage = {
+  mode: Exclude<SmartNameMode, 'smart' | 'text'>
+  githubType?: 'issue' | 'pr'
+  title: string
+}
+
 export type SmartModeOption = {
   id: SmartNameMode
   label: (t: Translate) => string

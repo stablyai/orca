@@ -1,6 +1,7 @@
 // Card JSON 2.0 templates for interactive prompts, notes, and final answers.
 import { larkCardMarkdown } from './lark-answer-markdown'
 import type { PendingPromptOption } from '../../shared/agent-status/contracts/agent-pending-prompt'
+import { cutPromptText, PROMPT_CUT_LINE } from '../external-conversations/cut-prompt-text'
 import {
   fillLarkWords,
   larkCardText,
@@ -110,10 +111,10 @@ function fitCardBodyToLimit(text: string, make: (bodyText: string) => LarkCard2)
     return card
   }
   let budget = Math.max(256, LARK_CARD_MAX_BYTES - 2048)
-  card = makeEnglish(truncateUtf8(text, budget))
+  card = makeEnglish(cutPromptText(text, budget))
   while (!cardFits(card) && budget > 128) {
     budget = Math.floor(budget * 0.75)
-    card = makeEnglish(truncateUtf8(text, budget))
+    card = makeEnglish(cutPromptText(text, budget))
   }
   return cardFits(card) ? card : makeEnglish('')
 }
@@ -143,15 +144,17 @@ export function buildPromptCard(input: {
         truncateUtf8(`${index + 1}. ${option.label}`, LARK_CARD_OPTION_MAX_BYTES)
       )
     : rawClippedLabels
+  // The line of a body already cut stays the last one.
+  const cutLine = input.body.endsWith(PROMPT_CUT_LINE) ? PROMPT_CUT_LINE : ''
   const written = hasClippedCollision
     ? [
-        input.body.trim(),
+        input.body.slice(0, input.body.length - cutLine.length).trim(),
         input.options
           .map((option, index) => `${index + 1}. ${escapeCardHtml(option.label)}`)
           .join('\n')
       ]
         .filter(Boolean)
-        .join('\n\n')
+        .join('\n\n') + cutLine
     : input.body
   const fullBody = larkPlainWords(written)
 
@@ -219,9 +222,13 @@ type LarkAnswerInput = {
   botName?: string
 }
 
-export async function buildAnswerCard(input: LarkAnswerInput): Promise<LarkCard2> {
+export async function buildAnswerCard(input: LarkAnswerInput, notice?: string): Promise<LarkCard2> {
   const content = await larkCardMarkdown(input.markdown, input.message)
   const elements: Record<string, unknown>[] = [{ tag: 'markdown', content }]
+  if (notice) {
+    // Its own element, so a code block the cut left open can't take it in.
+    elements.push({ tag: 'markdown', content: notice })
+  }
   const { tookMs } = input
   if (tookMs !== undefined) {
     const line = larkCardText((words) =>
@@ -240,17 +247,17 @@ export async function prepareAnswerDelivery(input: LarkAnswerInput): Promise<Lar
     return { mode: 'card', card: fullCard }
   }
   const plain = input.plain ?? input.markdown
-  const notice = '\n\n*(Full response attached as `reply.md`.)*'
+  const notice = '*(Full response attached as `reply.md`.)*'
   let budget = Math.max(1024, LARK_CARD_MAX_BYTES - 2048)
-  const clipped = () => truncateUtf8(input.markdown, budget).replace(CUT_TAG, '…') + notice
+  const clipped = () => truncateUtf8(input.markdown, budget).replace(CUT_TAG, '…')
   // Each card build parses the Markdown again, so cut the text first.
   while (escapedByteLength(clipped()) > LARK_ESCAPED_CARD_MAX_BYTES && budget > 256) {
     budget = Math.floor(budget * 0.75)
   }
-  let summaryCard = await buildAnswerCard({ ...input, markdown: clipped() })
+  let summaryCard = await buildAnswerCard({ ...input, markdown: clipped() }, notice)
   while (!cardFits(summaryCard) && budget > 256) {
     budget = Math.floor(budget * 0.75)
-    summaryCard = await buildAnswerCard({ ...input, markdown: clipped() })
+    summaryCard = await buildAnswerCard({ ...input, markdown: clipped() }, notice)
   }
   return {
     mode: 'file_upload',

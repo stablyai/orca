@@ -182,7 +182,10 @@ it('attributes bot openings and preserves human openings and pre-registration ca
     'look',
     lookAroundPrompt({ focus: '', history: { open: [], started: [], dismissed: [] } })
   )
-  await open('tidy', tidyUpPrompt({ memory: '', files: [], chats: [], today: '2026-12-14' }))
+  await open(
+    'tidy',
+    tidyUpPrompt({ memory: '', files: [], skills: '', chats: [], today: '2026-12-14' })
+  )
   await open('ops', tidyUpOpsPrompt({ snapshot: [], files: [], chats: [] }))
   await open('human', 'hello', false)
   await open('withdraw', 'never send', true, true)

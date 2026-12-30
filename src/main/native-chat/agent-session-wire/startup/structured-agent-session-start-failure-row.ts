@@ -1,18 +1,18 @@
 import { staleUsageLimitRejection } from '../recovery/structured-agent-session-usage-limit-target'
-import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import type { AgentSessionFailureWordsContext } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   structuredAgentSessionStartFailure,
   type StructuredAgentSessionStartFailureWords,
   type StructuredAgentSessionStartFailureCause
 } from './structured-agent-session-failure-text'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { structuredAgentSessionStartFailureRowIdentity } from '../../../../shared/agent-session/failures/structured-agent-session-start-failure-row-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { structuredAgentSessionStartFailureRowIdentity } from '#shared/agent-session/failures/structured-agent-session-start-failure-row-key'
 import { journalStartFailureRow } from '../../agent-session-journal/writing/journal-start-failure-settlement'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { failedProviderChildStart } from '../host/structured-agent-session-provider-child'
 import { settleRestartSelection } from '../delivery/structured-agent-session-input-readiness'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'

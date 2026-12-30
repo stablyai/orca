@@ -15,7 +15,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type {
   BrowserWebAuthnAccount,
   BrowserWebAuthnAccountRequest
-} from '../../../../../shared/browser/prompts/browser-webauthn-account'
+} from '#shared/browser/prompts/browser-webauthn-account'
 
 function accountLabels(
   account: BrowserWebAuthnAccount,
@@ -60,7 +60,9 @@ export function BrowserWebAuthnAccountDialogSurface({
     <Dialog open={activeRequest !== null} onOpenChange={(open) => !open && respond(null)}>
       <DialogContent
         showCloseButton={false}
-        className="sm:max-w-md"
+        // Opens by itself with an account focused, so it must never sit behind a z-80 close question.
+        className="z-[80] sm:max-w-md"
+        overlayClassName="z-[80]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           firstAccountRef.current?.focus()

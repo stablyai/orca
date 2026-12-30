@@ -5,7 +5,7 @@ export type CommitDisabledReason =
   | 'Stage at least one file to commit'
   | typeof COMMIT_MESSAGE_REQUIRED_REASON
 
-export type CommitEligibilityInputs = {
+type CommitEligibilityInputs = {
   stagedCount: number
   hasPartiallyStagedChanges: boolean
   hasMessage: boolean
@@ -33,7 +33,12 @@ export function resolveCommitDisabledReason(
   return null
 }
 
-function isCommitGloballyBusy(inputs: CommitEligibilityInputs): boolean {
+export function isCommitGloballyBusy(
+  inputs: Pick<
+    CommitEligibilityInputs,
+    'isCommitting' | 'isRemoteOperationActive' | 'isPullRequestOperationActive'
+  >
+): boolean {
   return (
     inputs.isCommitting ||
     inputs.isRemoteOperationActive ||
@@ -45,11 +50,10 @@ export function canSubmitCommit(inputs: CommitEligibilityInputs): boolean {
   return !isCommitGloballyBusy(inputs) && resolveCommitDisabledReason(inputs) === null
 }
 
-// Allow typing through the empty-message blocker; other commit blockers and in-flight work lock editing.
-export function isCommitMessageFieldDisabled(inputs: CommitEligibilityInputs): boolean {
-  if (isCommitGloballyBusy(inputs)) {
-    return true
-  }
+// Allow typing through the empty-message blocker; in-flight work makes the field read-only instead.
+export function isCommitMessageFieldDisabled(
+  inputs: Parameters<typeof resolveCommitDisabledReason>[0]
+): boolean {
   const commitDisabledReason = resolveCommitDisabledReason(inputs)
   return commitDisabledReason !== null && commitDisabledReason !== COMMIT_MESSAGE_REQUIRED_REASON
 }

@@ -128,6 +128,25 @@ export function reconcileRestoredImageChecks(
 }
 export const scopeListeners = new Map<string, Set<() => void>>()
 
+export function subscribeToNativeChatComposerDraft(
+  scopeKey: string,
+  listener: () => void
+): () => void {
+  const destination = captureLaunchDraftDestination(scopeKey)
+  scopeKey = currentDraftScope(scopeKey)
+  const member = () => listener()
+  const listeners = scopeListeners.get(scopeKey) ?? new Set()
+  scopeListeners.set(scopeKey, listeners)
+  listeners.add(member)
+  return () => {
+    const current = scopeListeners.get(destination?.scopeKey ?? scopeKey)
+    current?.delete(member)
+    if (current?.size === 0) {
+      scopeListeners.delete(destination?.scopeKey ?? scopeKey)
+    }
+  }
+}
+
 export const load: LoadBookkeeping = {
   hydrated: false,
   gaveUp: false,
@@ -205,7 +224,7 @@ export function clearDraftMemoryForTests(): void {
 }
 
 export type NativeChatDraftAppend =
-  | NativeChatComposerDraftAddition
+  | (NativeChatComposerDraftAddition & { readonly independent?: true })
   | ((draft: NativeChatComposerDraft) => NativeChatComposerDraft)
 export const appendListeners = new Map<
   string,

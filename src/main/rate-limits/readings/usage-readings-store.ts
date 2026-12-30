@@ -1,9 +1,9 @@
 import { readFile, stat } from 'node:fs/promises'
-import { clampUsedPercent } from '../../../shared/agent-usage/display/usage-percentage-display'
+import { clampUsedPercent } from '#shared/agent-usage/display/usage-percentage-display'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   buildUsageReadingSeriesKey,
   cloneUsageReadingsSnapshot,
@@ -20,7 +20,7 @@ import {
   resolveUsageReadingAccountKey,
   USAGE_READINGS_RETENTION_SEC,
   type UsageReadingsSnapshot
-} from '../../../shared/agent-usage/rate-limits/usage-readings-types'
+} from '#shared/agent-usage/rate-limits/usage-readings-types'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 import { PendingReadingsOps, readingsAccountKey } from './pending-readings-ops'
 

@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { WslHostAddResult } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { WslHostAdds } from './wsl-host-adds'
 import { addOrKeepWslHost, type WslHostAddRequest } from './wsl-host-registration'
 

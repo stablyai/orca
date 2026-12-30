@@ -10,7 +10,7 @@ import { readWorktreeLinks } from './wsl-drive-worktree-links'
 import { resolveLocalProjectRuntimeForProject } from '../../workspaces/execution-host/local-project-runtime-resolution'
 import { runAsWslBridgeMove } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import { wslHostsAcceptNewWork, wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
-import type { WslDriveProjectTarget } from '../../../shared/wsl-move/wsl-drive-project-types'
+import type { WslDriveProjectTarget } from '#shared/wsl-move/wsl-drive-project-types'
 import {
   isWslMappedDriveLastKnownInWsl,
   wslMappedDriveAnswers
@@ -104,7 +104,7 @@ function registerWindowsTargetHandlers(
       planDistroWorktreeMoves(
         {
           ...planDeps,
-          listChats: () => runtime.workspaceChatRecords.listContinuable(),
+          listChats: () => runtime.parts.chats.workspaceChatRecords.listContinuable(),
           readSavedState: () => {
             const workspaceSession = store.getWorkspaceSession()
             return {

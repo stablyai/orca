@@ -193,7 +193,8 @@ export function collectCodexBulkRestartGroup(
           !notice ||
           !awaitsCodexRestartAnswer(notice) ||
           resolveCodexBulkRuntimeLaneKey(ptyId, notice.laneKey) !== runtimeLaneKey ||
-          codexDestinationAccountKey(notice) !== destinationKey
+          codexDestinationAccountKey(notice) !== destinationKey ||
+          selectCodexBulkRestartPeerCount(state, ptyId) === 0
         ) {
           continue
         }

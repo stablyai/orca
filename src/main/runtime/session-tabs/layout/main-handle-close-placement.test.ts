@@ -28,7 +28,7 @@ describe('placement during a main-owned terminal close', () => {
       })
       const stopStarted = Promise.withResolvers<void>()
       const stopResult = Promise.withResolvers<boolean>()
-      runtime.setPtyController({
+      runtime.parts.ptyHost.setPtyController({
         write: () => true,
         kill: () => false,
         getForegroundProcess: async () => null,
@@ -51,12 +51,14 @@ describe('placement during a main-owned terminal close', () => {
       const close = runtime.parts.tabClose.closeTerminal(handleOf(PTY_A))
       try {
         await Promise.race([stopStarted.promise, close])
-        const placement = await runtime.placeUnshownLiveTerminals(WORKTREE_ID)
+        const placement = await runtime.parts.queries.placeUnshownLiveTerminals(WORKTREE_ID)
         expect(placement.placed).toEqual([])
         expect(session().tabsByWorktree[WORKTREE_ID] ?? []).toEqual([])
         if (outcome === 'replacement incarnation') {
           incarnationId = 'replacement-incarnation'
-          expect((await runtime.placeUnshownLiveTerminals(WORKTREE_ID)).placed).toEqual([PTY_A])
+          expect(
+            (await runtime.parts.queries.placeUnshownLiveTerminals(WORKTREE_ID)).placed
+          ).toEqual([PTY_A])
         }
       } finally {
         stopResult.resolve(false)
@@ -64,7 +66,9 @@ describe('placement during a main-owned terminal close', () => {
       }
 
       if (outcome === 'refused stop') {
-        expect((await runtime.placeUnshownLiveTerminals(WORKTREE_ID)).placed).toEqual([PTY_A])
+        expect((await runtime.parts.queries.placeUnshownLiveTerminals(WORKTREE_ID)).placed).toEqual(
+          [PTY_A]
+        )
       }
     }
   )

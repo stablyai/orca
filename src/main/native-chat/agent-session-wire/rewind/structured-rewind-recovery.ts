@@ -82,6 +82,7 @@ export async function readStructuredRewindRecovery(
   const { cut } = await rewindJournalCut(record, journal, rewind)
   if (
     target?.provider === 'claude' ||
+    target?.provider === 'zcode' ||
     rewind.phase !== 'prepared' ||
     !cut ||
     !('beforeTurnId' in cut)
@@ -122,7 +123,11 @@ export async function applyStructuredRewindRecovery(
     throw new Error('agent_session_rewind:stale-evidence')
   }
   const target = parseAgentJournalItemKey(rewind.providerItemId ?? rewind.itemId)
-  if (target?.provider === 'claude' && !rewind.providerFork && !rewind.portable) {
+  if (
+    (target?.provider === 'claude' || target?.provider === 'zcode') &&
+    !rewind.providerFork &&
+    !rewind.portable
+  ) {
     await settleUnranRewind(deps, sessionId, fence, rewind, 'unsupported')
     return
   }

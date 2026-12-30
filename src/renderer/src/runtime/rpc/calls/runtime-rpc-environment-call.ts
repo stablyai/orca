@@ -13,6 +13,7 @@ async function callRuntimeEnvironmentOnce(args: {
   params: unknown
   timeoutMs?: number
   responseTimeoutMs?: number
+  chatImage?: boolean
   signal?: AbortSignal
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
@@ -47,6 +48,7 @@ async function callRuntimeEnvironmentOnce(args: {
     params: args.params,
     timeoutMs: args.timeoutMs,
     ...(args.responseTimeoutMs !== undefined ? { responseTimeoutMs: args.responseTimeoutMs } : {}),
+    ...(args.chatImage ? { chatImage: true } : {}),
     expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
     expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
     ...(args.background ? { background: true } : {}),

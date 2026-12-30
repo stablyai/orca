@@ -162,6 +162,7 @@ export class PaintedTerminalReads {
     const generation = this.host.getLifecycleGeneration(ptyId)
     await state.writeChain
     if (
+      state.emulator.hasWriteGap ||
       this.host.getModel(ptyId) !== state ||
       this.host.getLifecycleGeneration(ptyId) !== generation
     ) {

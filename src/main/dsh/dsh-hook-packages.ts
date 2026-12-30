@@ -1,5 +1,7 @@
 import { join, posix as pathPosix } from 'node:path'
-import semver from 'semver'
+import satisfies from 'semver/functions/satisfies'
+import valid from 'semver/functions/valid'
+import validRange from 'semver/ranges/valid'
 import type { SFTPWrapper } from 'ssh2'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { openDirectory } from '#shared/open-directory'
@@ -38,11 +40,11 @@ export function isDshVersionCompatibleWithRange(runtimeVersion: string, range: s
   if (!trimmed || trimmed === '*' || trimmed === 'workspace:*') {
     return true
   }
-  const validRuntime = semver.valid(runtimeVersion.trim())
-  if (!validRuntime || !semver.validRange(trimmed, { includePrerelease: true })) {
+  const validRuntime = valid(runtimeVersion.trim())
+  if (!validRuntime || !validRange(trimmed, { includePrerelease: true })) {
     return true
   }
-  return semver.satisfies(validRuntime, trimmed, { includePrerelease: true })
+  return satisfies(validRuntime, trimmed, { includePrerelease: true })
 }
 
 type DshProfileCheck = {
@@ -86,7 +88,7 @@ function resolveProfileEngineVersion(
       const spec = deps[pkg]
       if (typeof spec === 'string') {
         const cleaned = spec.replace(/^[~^=]/, '').trim()
-        if (semver.valid(cleaned)) {
+        if (valid(cleaned)) {
           return cleaned
         }
       }
@@ -182,9 +184,16 @@ function summarizeProfiles(
   const list = broken
     .map(({ profileDir, problems }) => `${profileDir} (${problems.join('; ')})`)
     .join('; ')
-  const versionPin = broken.find((entry) => entry.engineVersion)?.engineVersion ?? '<dsh version>'
-  const install = DSH_HOOK_PACKAGES.map((pkg) => `${pkg}@${versionPin}`).join(' ')
-  const base = `These DSH profiles cannot load Orca's hooks, so their sessions send no events to Orca: ${list}. Run \`pnpm add ${install}\` in each profile directory (npm latest is an older, incompatible line).`
+  const byVersion = Map.groupBy(broken, ({ engineVersion }) => engineVersion ?? '<dsh version>')
+  const installs = Array.from(byVersion, ([version, group]) => {
+    const packages = DSH_HOOK_PACKAGES.map((pkg) => `${pkg}@${version}`).join(' ')
+    const directories =
+      byVersion.size === 1
+        ? 'each profile directory'
+        : group.map(({ profileDir }) => profileDir).join(', ')
+    return `\`pnpm add ${packages}\` in ${directories}`
+  }).join('; ')
+  const base = `These DSH profiles cannot load Orca's hooks, so their sessions send no events to Orca: ${list}. Run ${installs} (npm latest is an older, incompatible line).`
   return truncationNote ? `${base} ${truncationNote}` : base
 }
 

@@ -6,7 +6,11 @@ import {
 } from '../github/repositories/github-remote-identity-parsing'
 import { resolveSshConfigHostname } from '../github/repositories/github-ssh-host-alias-resolution'
 import { isUnresolvedSshHostAlias } from '../../shared/git/remotes/git-remote-host-alias'
-import { isLocalFilesystemRemote } from '../../shared/git/remotes/git-remote-identity'
+import {
+  hasEmbeddedUrlScheme,
+  isLocalFilesystemRemote,
+  parseScpRemoteUrl
+} from '../../shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../shared/git/remotes/public-forge-host'
 import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
 import { configuredGiteaApiBaseUrlForHost } from './auth-config'
@@ -59,6 +63,16 @@ function apiBaseUrlFromWebBase(webBaseUrl: string): string {
   return `${webBaseUrl.replace(/\/+$/, '')}/api/v1`
 }
 
+// Mirror proxies embed a scheme or forge host inside the path (e.g. /https://github.com/org/repo).
+function isMirrorProxyBasePath(basePath: string): boolean {
+  return (
+    hasEmbeddedUrlScheme(basePath) ||
+    decodeURIComponentOrOriginal(basePath)
+      .split('/')
+      .some((segment) => getPublicForgeProviderForHost(segment) !== null)
+  )
+}
+
 function makeRepoRef(
   host: string,
   path: string,
@@ -72,7 +86,7 @@ function makeRepoRef(
   }
 
   const parsed = parsePath(path)
-  if (!parsed) {
+  if (!parsed || isMirrorProxyBasePath(parsed.basePath)) {
     return null
   }
 
@@ -96,19 +110,15 @@ export function parseGiteaRepoRef(remoteUrl: string): GiteaRepoRef | null {
   if (isLocalFilesystemRemote(trimmed)) {
     return null
   }
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
-    const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([^\s]+?)(?:\.git)?$/)
-    if (scpLike) {
-      const host = scpLike[1]
-      const path = scpLike[2]
-      return makeRepoRef(host, path, `https://${host.toLowerCase()}`, false)
-    }
+  const scp = parseScpRemoteUrl(trimmed)
+  if (scp) {
+    return makeRepoRef(scp.host, scp.path, `https://${scp.host.toLowerCase()}`, false)
   }
 
   try {
     const url = new URL(trimmed)
     const protocol = url.protocol.toLowerCase()
-    if (!['http:', 'https:', 'ssh:', 'git+ssh:'].includes(protocol)) {
+    if (!['http:', 'https:', 'ssh:', 'git+ssh:', 'ssh+git:'].includes(protocol)) {
       return null
     }
 

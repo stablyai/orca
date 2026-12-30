@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Plus, RefreshCcw } from 'lucide-react'
 import type { SparsePreset } from '../../../../../../shared/worktree/create-types'
-import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { sparsePresetCacheKey } from '@/store/slices/worktrees/create/sparse-presets'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   parseSparsePresetDirectories,
   validateSparsePresetName
@@ -17,21 +20,23 @@ import { SettingsGroup, SettingsGroupScrollRows } from '../../section-layout/Set
 import { appStoreActions } from '@/store/actions'
 
 type SparsePresetSettingsSectionProps = {
-  repoId: string
+  repo: Repo
 }
 
 export function SparsePresetSettingsSection({
-  repoId
+  repo
 }: SparsePresetSettingsSectionProps): React.JSX.Element {
   const t = useTranslate()
-  const repo = useAppStoreKey('repos', (repos) => repos.find((entry) => entry.id === repoId))
-  const presets = useAppStoreEntry('sparsePresetsByRepo', repoId)
+  const repoId = repo.id
+  const hostId = getRepoExecutionHostId(repo)
+  const cacheKey = sparsePresetCacheKey(repoId, hostId)
+  const presets = useAppStoreEntry('sparsePresetsByRepo', cacheKey)
   const loadStatus = useAppStoreEntry(
     'sparsePresetsLoadStatusByRepo',
-    repoId,
+    cacheKey,
     (entry) => entry ?? 'idle'
   )
-  const loadError = useAppStoreEntry('sparsePresetsErrorByRepo', repoId)
+  const loadError = useAppStoreEntry('sparsePresetsErrorByRepo', cacheKey)
   const fetchSparsePresets = appStoreActions.fetchSparsePresets
   const saveSparsePreset = appStoreActions.saveSparsePreset
   const removeSparsePreset = appStoreActions.removeSparsePreset
@@ -70,13 +75,13 @@ export function SparsePresetSettingsSection({
 
   useEffect(() => {
     if (presets === undefined && loadStatus === 'idle') {
-      void fetchSparsePresets(repoId).catch((error: unknown) => {
+      void fetchSparsePresets(repoId, hostId).catch((error: unknown) => {
         if (mountedRef.current) {
           setOperationError(readIpcErrorDetail(error) ?? 'Failed to load sparse presets.')
         }
       })
     }
-  }, [fetchSparsePresets, loadStatus, mountedRef, presets, repoId])
+  }, [fetchSparsePresets, hostId, loadStatus, mountedRef, presets, repoId])
 
   const sortedPresets = presets ?? []
   const parsedDirectories = draft ? parseSparsePresetDirectories(draft.directoriesText, t) : null
@@ -133,6 +138,7 @@ export function SparsePresetSettingsSection({
     try {
       const saved = await saveSparsePreset({
         repoId,
+        hostId,
         id: draft.presetId,
         name: trimmedName,
         directories: parsedDirectories.directories
@@ -170,7 +176,7 @@ export function SparsePresetSettingsSection({
     setOperationError(null)
     try {
       // SSH persistence can fail after confirmation; retain edit state until removal succeeds.
-      await removeSparsePreset({ repoId, presetId: preset.id })
+      await removeSparsePreset({ repoId, hostId, presetId: preset.id })
       if (mountedRef.current) {
         setConfirmingDeleteId(null)
       }
@@ -203,8 +209,9 @@ export function SparsePresetSettingsSection({
       onCancel={closeDraft}
       submitting={submitting}
       onSave={() => void handleSaveDraft()}
-      repoRootPath={repo?.path}
-      repoConnectionId={repo?.connectionId ?? undefined}
+      repoRootPath={repo.path}
+      repoHostId={hostId}
+      repoConnectionId={repo.connectionId ?? undefined}
     />
   ) : null
 
@@ -243,7 +250,10 @@ export function SparsePresetSettingsSection({
           </div>
         ) : null}
 
-        {draft?.mode === 'new' ? <div className="py-3">{draftEditor}</div> : null}
+        {/* Another window can delete the preset being edited, and its row with it. */}
+        {draft && !sortedPresets.some((preset) => preset.id === draft.presetId) ? (
+          <div className="py-3">{draftEditor}</div>
+        ) : null}
 
         {presets === undefined ? (
           <div className="py-4 text-sm text-muted-foreground">
@@ -265,7 +275,7 @@ export function SparsePresetSettingsSection({
                   disabled={loadStatus === 'loading'}
                   onClick={() => {
                     setOperationError(null)
-                    void fetchSparsePresets(repoId).catch((error: unknown) => {
+                    void fetchSparsePresets(repoId, hostId).catch((error: unknown) => {
                       if (mountedRef.current) {
                         setOperationError(
                           readIpcErrorDetail(error) ?? 'Failed to load sparse presets.'

@@ -1,8 +1,8 @@
-import { resolveTerminalTitlePolicyAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
+import { resolveTerminalTitlePolicyAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
 import {
   isAntigravityComposerRule,
   isAntigravityIdleComposerBody
-} from '../../../../shared/terminal/input/antigravity-composer'
+} from '#shared/terminal/input/antigravity-composer'
 import { hasAntigravityInteractiveDialog } from './antigravity-permission-prompt'
 import type { RuledScreen } from './screen-input-veto'
 import { askingText, type AskWaitText } from './wait-text-questions'

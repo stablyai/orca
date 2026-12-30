@@ -38,15 +38,15 @@ export function splitNoteLineAround(
 ): NoteLineAround {
   const linkName = named?.name ?? undefined
   const [head = '', rest = ''] = sentence.split(NOTE_LINE_ITEMS)
-  const tail = (chat ? rest.replace(NOTE_LINE_CHAT, chat.name) : rest).replace(
+  const tail = (chat ? rest.replace(NOTE_LINE_CHAT, () => chat.name) : rest).replace(
     NOTE_LINE_LINK,
-    linkName ?? ''
+    () => linkName ?? ''
   )
   const [lead = '', after] = head.split(NOTE_LINE_CHAT)
   const byChat = chat && after !== undefined
   const [before = '', afterLink] = (byChat ? after : lead).split(NOTE_LINE_LINK)
   return {
-    lead: (byChat ? lead.replace(NOTE_LINE_LINK, linkName ?? '') : before).trim(),
+    lead: (byChat ? lead.replace(NOTE_LINE_LINK, () => linkName ?? '') : before).trim(),
     ...(byChat ? { chat: { ...chat, after: before.trim() } } : {}),
     ...(linkName !== undefined && afterLink !== undefined
       ? {

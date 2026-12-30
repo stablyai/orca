@@ -1,7 +1,19 @@
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { releaseUnprovenAgentSessionOwner } from '../../../runtime/agent-session/ownership/agent-session-lease-transitions'
+import type { AgentSessionOptionsReplacement } from '#shared/agent-session/options/protocol/agent-session-options-replacement'
+import type { AgentModelCatalogReadParams } from '../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
+import { startCodexTurn } from '../../../codex/structured/turns/codex-structured-turn-start'
+import { createCodexDispatchEchoes } from '../../../codex/structured/turns/codex-structured-dispatch-echo'
+import { createCodexTurnOpenWaits } from '../../../codex/structured/turns/codex-structured-turn-open-wait'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/acp/antigravity-acp-launch-spec'
 import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
@@ -15,7 +27,6 @@ import { initializeAcpStructuredSession } from './acp-structured-handshake'
 import { FakeAcpChild } from '../../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../../process/testing/acp-scripted-agent.test-support'
 import { AcpStructuredLane } from '../../journal/acp-structured-lane'
-import type { AcpStructuredChild } from '../children/acp-structured-child'
 import type { AcpStructuredSession } from '../acp-structured-session-contract'
 import { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
 import { acpPoisonedSessionItemId } from './acp-session-reopen-failure'
@@ -23,10 +34,20 @@ import {
   closeTestAgentSessionDatabase,
   openTestAgentSessionDatabase
 } from '../../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import {
+  type AtRestAgentSessionOptionsReplacement,
+  replaceAgentSessionRecordOptions,
+  replaceAtRestAgentSessionOptionsBatch
+} from '../../../runtime/agent-session/records/agent-session-record-options'
 import { AgentSessionJournal } from '../../../native-chat/agent-session-journal/store/journal-store'
 import { savedItemRecorded } from '../../../native-chat/agent-session-journal/chat-reads/journal-provider-turn-saved'
 import { createDeferredStructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
+import { applyStructuredAgentSessionLaunchOptionsBatch } from '../../../native-chat/agent-session-wire/options/structured-agent-session-launch-options'
 import { providerTimelineSink } from '../../../native-chat/agent-session-timeline/provider-timeline-plan'
+import { acpStructuredAgentDefinition } from '../acp-structured-agent-definitions'
+import { applyAcpSessionOption } from '../../options/acp-session-option-write'
+import { prepareAcpMessageOptions } from '../../turns/acp-message-execution-options'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 
 const folders: string[] = []
 afterEach(async () => {
@@ -35,6 +56,7 @@ afterEach(async () => {
 
 async function openAntigravityChat(
   input: {
+    persistedOptions?: Record<string, string>
     poisoned?: boolean
     durablePoisoned?: boolean
     returnOldId?: boolean
@@ -53,7 +75,15 @@ async function openAntigravityChat(
   const savedModel = 'gemini-4-carbon'
   const available = input.modelOffered ? savedModel : 'gemini-4-neon-high'
   const providerSessionId = input.returnOldId ? nativeId : 'replacement-session'
-  const availableModels = [{ modelId: available, name: available }]
+  const { persistedOptions } = input
+  let activeModel = input.currentModelId ?? savedModel
+  let promptModel: string | undefined
+  const availableModels = persistedOptions
+    ? [
+        { modelId: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' },
+        { modelId: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' }
+      ]
+    : [{ modelId: available, name: available }]
   agent.on('initialize', (frame) =>
     agent.reply(frame, {
       protocolVersion: 1,
@@ -62,7 +92,7 @@ async function openAntigravityChat(
   )
   agent.on('session/resume', (frame) =>
     agent.reply(frame, {
-      models: { currentModelId: input.currentModelId ?? savedModel, availableModels }
+      models: { currentModelId: activeModel, availableModels }
     })
   )
   agent.on('session/new', (frame) =>
@@ -71,29 +101,59 @@ async function openAntigravityChat(
       models: { currentModelId: available, availableModels }
     })
   )
-  agent.on('session/prompt', (frame) =>
-    agent.fail(frame, -32603, 'Internal error', {
-      details: 'INVALID_ARGUMENT (code 400): Corrupted thought signature'
-    })
-  )
+  agent.on('session/set_model', (frame) => {
+    const { params } = frame
+    if (
+      params &&
+      typeof params === 'object' &&
+      'modelId' in params &&
+      typeof params.modelId === 'string'
+    ) {
+      activeModel = params.modelId
+    }
+    agent.reply(frame, {})
+  })
+  agent.on('session/prompt', (frame) => {
+    if (persistedOptions) {
+      promptModel = activeModel
+      agent.reply(frame, { stopReason: 'end_turn' })
+    } else {
+      agent.fail(frame, -32603, 'Internal error', {
+        details: 'INVALID_ARGUMENT (code 400): Corrupted thought signature'
+      })
+    }
+  })
   const connection = new FakeAcpChild({ command: 'agy', args: [], cwd, env: {} }, {}, agent)
   const lost: Error[] = []
   const poison = new Set(input.poisoned ? [nativeId] : [])
-  const child = { ended: false, closeRequested: false, journalClosed: null, connection, spec }
-  const options = new AcpStructuredOptions()
+  const options = new AcpStructuredOptions(persistedOptions ? spec.dialect : undefined)
+  const child = {
+    ended: false,
+    closeRequested: false,
+    journalClosed: null,
+    connection,
+    spec,
+    ...(persistedOptions ? { sessionId: 'chat-1', fence: 2, options } : {})
+  }
   let lane: AcpStructuredLane | undefined
   const clear = () => {
     lane?.dispose()
     lane = undefined
   }
   const start = {
-    acquire: { identity: { sessionId: 'chat-1' }, fence: 2, permissionMode: 'own' },
+    acquire: {
+      identity: { sessionId: 'chat-1' },
+      fence: 2,
+      permissionMode: 'own',
+      options: persistedOptions
+    },
     signal: new AbortController().signal,
     deps: { now: () => 42 },
     launch: {
       spec,
       cwd,
       env: {},
+      intendedOptions: persistedOptions,
       ...(input.mcpServers ? { mcpServers: input.mcpServers } : {}),
       ...(input.botScopedMcp ? { botScopedMcp: true as const } : {}),
       resume: {
@@ -137,13 +197,26 @@ async function openAntigravityChat(
       start as unknown as Parameters<typeof initializeAcpStructuredSession>[0]
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the successful handshake installs the turn handler on its child.
-    const turns = (child as unknown as AcpStructuredChild).turns!
+    const session = child as unknown as AcpStructuredSession
+    if (persistedOptions) {
+      const { signal } = start
+      const bound = { agent: spec.agent, timeoutMs: 5_000, signal }
+      await prepareAcpMessageOptions(
+        session,
+        persistedOptions,
+        (key, value) => applyAcpSessionOption(session, { key, value }, bound),
+        () => true,
+        signal
+      )
+    }
+    const turns = session.turns!
     turns.dispatch(
       { clientMessageId: 'send-1', requestedAt: 42, prompt: [{ type: 'text', text: 'Continue' }] },
       'cancel'
     )
     await turns.whenIdle()
     return {
+      promptModel,
       link: opened.link,
       frames: agent.frames,
       lost,
@@ -454,4 +527,310 @@ describe('pre-session authenticate failure on reopen', () => {
     await expect(cancelledTakeover.result).rejects.toThrow()
     expect(discardCancelled).not.toHaveBeenCalled()
   })
+})
+
+describe('clearing a pinned bot model', () => {
+  const firstId = 'chat-1'
+  const old = { model: 'old' }
+  const acp = acpStructuredAgentDefinition(ANTIGRAVITY_LAUNCH_SPEC)
+  function launchSyncHarness(
+    provider: string,
+    initialOptions: Record<string, string>,
+    read: (params: AgentModelCatalogReadParams) => AgentSessionModelCatalogResult
+  ) {
+    const released = { claimStatus: 'released', ownerProcess: null } as const
+    const lease = agentSessionLeaseFixture({ sessionId: firstId, ...released })
+    const record = { ...agentSessionRecordFixture(lease), provider, options: initialOptions }
+    const records = new Map<string, AgentSessionRecord>([[firstId, record]])
+    const definition = provider === 'codex' ? CODEX_STRUCTURED_AGENT : acp
+    const store = {
+      deletedChats: { hasSession: () => false },
+      isSessionUnreadable: () => false,
+      getConversation: (id: string) => records.get(id),
+      getRecord: (id: string) => records.get(id) ?? null,
+      replaceSessionOptions: async (patch: AgentSessionOptionsReplacement) => {
+        const next = replaceAgentSessionRecordOptions(records.get(patch.sessionId)!, patch)
+        records.set(patch.sessionId, next)
+        return next
+      },
+      replaceAtRestOptions: async (batch: AtRestAgentSessionOptionsReplacement[]) =>
+        replaceAtRestAgentSessionOptionsBatch(records, batch)
+    }
+    const operations: Promise<unknown>[] = []
+    const context = {
+      trackProviderOperation: (op: Promise<unknown>) => operations.push(op),
+      deps: {
+        store,
+        adapter: {},
+        agents: { definition: () => definition },
+        logger: { warn: () => {}, error: () => {} },
+        launchAccountHome: async () => ({ variable: 'GEMINI_HOME', path: '/fixture/next' }),
+        modelCatalog: {
+          prepareSaved: async (params: AgentModelCatalogReadParams) => read(params),
+          read: async (params: AgentModelCatalogReadParams) =>
+            provider === 'codex' && params.verifiedOnly ? { origin: 'unknown' } : read(params)
+        }
+      },
+      sessions: new Map(),
+      startFlights: new Map(),
+      serialize: <T>(_id: string, fn: () => Promise<T>) => fn(),
+      now: () => 42,
+      publishRecordNotes: () => {}
+    }
+    type Host = Parameters<typeof applyStructuredAgentSessionLaunchOptionsBatch>[0]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal host context for launch-options sync.
+    const host = context as unknown as Host
+    const clear = (options: Record<string, string> = {}) =>
+      applyStructuredAgentSessionLaunchOptionsBatch(host, [...records.keys()], {
+        provider,
+        editedKeys: ['model'],
+        options,
+        previousOptions: initialOptions,
+        changedBy: { at: 42, via: 'settings' }
+      })
+    return { ...context, records, clear, operations }
+  }
+
+  async function resumeAndPromptAntigravity(persistedOptions: Record<string, string>) {
+    const opened = await openAntigravityChat({
+      persistedOptions,
+      currentModelId: 'gemini-2.5-pro',
+      cursor: '{"v":1,"auth":"agy-login","model":"gemini-2.5-flash","mcp":[]}'
+    })
+    return opened.promptModel
+  }
+
+  it('runs the announced default after clearing a pinned Antigravity model, and keeps Flash without a clear', async () => {
+    const saved = listing('gemini-2.5-pro')
+    saved.models[0].label = 'Gemini 2.5 Pro'
+    const cleared = launchSyncHarness('antigravity', { model: 'gemini-2.5-flash' }, () => saved)
+    await cleared.clear()
+    const clearedRecord = cleared.records.get(firstId)!
+    expect(await resumeAndPromptAntigravity(clearedRecord.options ?? {})).toBe('gemini-2.5-pro')
+    expect(clearedRecord.pendingModelChange).toMatchObject({
+      fromModel: 'gemini-2.5-flash',
+      toModel: 'gemini-2.5-pro',
+      toModelLabel: 'Gemini 2.5 Pro'
+    })
+
+    expect(await resumeAndPromptAntigravity({ model: 'gemini-2.5-flash' })).toBe('gemini-2.5-flash')
+  })
+
+  const listing = (
+    id: string,
+    declaredDefaultEffort?: string | null
+  ): Exclude<AgentSessionModelCatalogResult, { origin: 'unknown' }> => ({
+    origin: 'probe',
+    fetchedAt: 1,
+    models: [
+      {
+        id,
+        label: `Default ${id}`,
+        isDefault: true,
+        defaultEffort: declaredDefaultEffort === undefined ? undefined : 'high',
+        declaredDefaultEffort,
+        efforts: ['low', 'high'].map((value) => ({ value, label: value }))
+      }
+    ]
+  })
+
+  it('keeps each seat’s model and labels together across workspace changes and catalog refreshes', async () => {
+    const reads = new Set<string>()
+    const { records, deps, clear } = launchSyncHarness('omp', old, ({ sessionId }) => {
+      const id = sessionId!
+      const result = listing(reads.has(id) ? 'changed' : id)
+      reads.add(id)
+      result.models.push({ id: 'old', label: `Old ${id}`, isDefault: false, efforts: [] })
+      return result
+    })
+    const first = records.get(firstId)!
+    let lookups = 0
+    deps.launchAccountHome = async () => ({ variable: 'HOME', path: String(++lookups) })
+    const location = { ...first.location, workspaceId: 'ws-2' }
+    records.set('chat-2', { ...first, sessionId: 'chat-2', location })
+    await clear()
+    expect(lookups).toBe(1)
+    for (const [id, record] of records) {
+      expect.soft(record.options).toEqual({ model: id })
+      expect
+        .soft(record.pendingModelChange)
+        .toMatchObject({ fromModelLabel: `Old ${id}`, toModelLabel: `Default ${id}` })
+    }
+  })
+
+  const saved = listing('new')
+  saved.models.push({ id: 'old', label: 'Previous name', isDefault: false, efforts: [] })
+  const labels = { fromModelLabel: 'Previous name', toModelLabel: 'Default new' }
+
+  it.each(['codex', 'claude'])(
+    'keeps saved labels when %s cannot resolve a login',
+    async (agent) => {
+      const { records, deps, clear } = launchSyncHarness(agent, old, () => saved)
+      deps.launchAccountHome = async () => {
+        throw new Error('offline')
+      }
+      await clear(agent === 'codex' ? { model: 'new' } : {})
+      expect(records.get(firstId)?.pendingModelChange).toMatchObject(labels)
+    }
+  )
+
+  it('retries a clear after a slow start during a failed login read', async () => {
+    vi.useFakeTimers({ now: 0, toFake: ['Date'] })
+    onTestFinished(() => void vi.useRealTimers())
+    const start = Promise.withResolvers<void>()
+    const chat = launchSyncHarness('codex', old, ({ records, deadline }) =>
+      records?.live && deadline === Date.now() + 3_000 ? saved : { origin: 'unknown' }
+    )
+    chat.deps.launchAccountHome = async () => {
+      chat.startFlights.set(firstId, { outcome: start.promise })
+      throw new Error('offline')
+    }
+    await chat.clear()
+    vi.setSystemTime(4_000)
+    const record = chat.records.get(firstId)!
+    const lease = agentSessionLeaseFixture({ sessionId: firstId, runtimeFence: 8 })
+    chat.records.set(firstId, { ...record, lease })
+    chat.sessions.set(firstId, { child: { accountHome: record.accountHome } })
+    chat.startFlights.delete(firstId)
+    start.resolve()
+    await Promise.all(chat.operations)
+    expect(chat.records.get(firstId)?.options).toEqual({ model: 'new' })
+    expect(chat.records.get(firstId)?.pendingModelChange).toMatchObject(labels)
+  })
+
+  it('stops looking up cold chats after the first saved stamp times out', async () => {
+    vi.useFakeTimers({ now: 0, toFake: ['Date'] })
+    onTestFinished(() => void vi.useRealTimers())
+    const initial = { model: 'old', effort: 'low' }
+    let lookups = 0
+    const { records, clear } = launchSyncHarness('codex', initial, ({ deadline }) => {
+      lookups++
+      vi.setSystemTime(deadline ?? 0)
+      return { origin: 'unknown' }
+    })
+    for (const sessionId of ['chat-2', 'chat-3']) {
+      records.set(sessionId, { ...records.get(firstId)!, sessionId })
+    }
+    const before = structuredClone(records)
+    await clear()
+    expect(lookups).toBe(1)
+    expect(records).toEqual(before)
+  })
+
+  it('retries a clear when restart recovery releases the owner during lookup', async () => {
+    const { records, clear, operations } = launchSyncHarness('codex', old, () => {
+      const record = records.get(firstId)!
+      if (record.lease.handoffStage === 'recovering') {
+        const released = releaseUnprovenAgentSessionOwner({ record, expectedFence: 7, now: 41 })
+        records.set(firstId, released)
+      }
+      return listing('new')
+    })
+    const lease = agentSessionLeaseFixture({ sessionId: firstId, handoffStage: 'recovering' })
+    records.set(firstId, { ...records.get(firstId)!, lease })
+    await clear()
+    await Promise.all(operations)
+    expect(records.get(firstId)?.options).toEqual({ model: 'new' })
+  })
+
+  it('uses the running login and otherwise the next launch login', async () => {
+    const { records, sessions, clear } = launchSyncHarness('antigravity', old, ({ records }) => {
+      const home = records?.scoped?.accountHome
+      return listing(home && 'path' in home ? home.path : 'stale')
+    })
+    records.set('live', { ...records.get(firstId)!, sessionId: 'live' })
+    const accountHome = { variable: 'GEMINI_HOME', path: '/fixture/live' }
+    sessions.set('live', { child: { accountHome } })
+    await clear()
+    expect(records.get(firstId)?.options).toEqual({ model: '/fixture/next' })
+    expect(records.get('live')?.options).toEqual({ model: '/fixture/live' })
+  })
+
+  it('ignores unverified and unavailable display rows', async () => {
+    const initial = { model: 'old', effort: 'low' }
+    const { records, clear } = launchSyncHarness('antigravity', initial, (p) => {
+      if (p.sessionId === 'unavailable') {
+        return { ...listing('retired'), unavailable: { reason: 'cliMissing' } }
+      }
+      return p.verifiedOnly === 'launch' ? { origin: 'unknown' } : listing('retired')
+    })
+    records.set('unavailable', { ...records.get(firstId)!, sessionId: 'unavailable' })
+    await clear()
+    for (const record of records.values()) {
+      expect.soft(record.options).toEqual(initial)
+      expect.soft(record.pendingModelChange).toBeUndefined()
+    }
+  })
+
+  it('uses only the declared effort, never the menu recommendation', async () => {
+    const { records, clear } = launchSyncHarness(
+      'grok',
+      { model: 'old', effort: 'high' },
+      ({ sessionId }) => listing('new', sessionId === firstId ? 'low' : null)
+    )
+    records.set('unknown', { ...records.get(firstId)!, sessionId: 'unknown' })
+    await clear()
+    expect(records.get(firstId)?.options).toEqual({ model: 'new', effort: 'low' })
+    expect(records.get('unknown')?.options).toEqual({ model: 'new' })
+  })
+
+  it('sends the announced Codex default over the previous or resumed thread settings', async () => {
+    const old = { model: 'gpt-6.2-sol', effort: 'low', serviceTier: 'default' }
+    const defaults = listing('gpt-6.3-astra', 'high')
+    const { records, clear } = launchSyncHarness('codex', old, () => defaults)
+    await clear()
+    const record = records.get(firstId)!
+    expect
+      .soft(record.pendingModelChange)
+      .toMatchObject({ toModel: 'gpt-6.3-astra', toModelLabel: 'Default gpt-6.3-astra' })
+    for (const appliedTurnOptions of [old, undefined]) {
+      let request
+      await startCodexTurn(
+        {
+          threadId: 'thread',
+          options: new Map(Object.entries(old)),
+          appliedTurnOptions,
+          reportedOptions: old,
+          dispatchEchoes: createCodexDispatchEchoes(),
+          turnOpenWaits: createCodexTurnOpenWaits(),
+          connection: {
+            request: async (_method, params) => {
+              request = params
+              return { turn: { id: 'turn' } }
+            }
+          }
+        },
+        {
+          clientMessageId: 'next',
+          body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'go' }] },
+          executionOptions: record.options,
+          turnOptions: record.options
+        }
+      )
+      expect.soft(request).toMatchObject({
+        model: 'gpt-6.3-astra',
+        effort: 'high',
+        collaborationMode: { settings: { model: 'gpt-6.3-astra', reasoning_effort: 'high' } }
+      })
+    }
+  })
+
+  it.each(['antigravity', 'codex', 'grok'])(
+    'handles a missing default for %s',
+    async (provider) => {
+      const initial = { model: 'old', effort: 'low' }
+      const { records, clear } = launchSyncHarness(provider, initial, (p) =>
+        p.verifiedOnly === false && p.workspacePath === '/project' ? saved : { origin: 'unknown' }
+      )
+      records.set(firstId, { ...records.get(firstId)!, launchDirectory: '/project' })
+      await clear()
+      const record = records.get(firstId)!
+      expect(record.options).toEqual(provider === 'grok' ? {} : initial)
+      if (provider === 'grok') {
+        expect(record.pendingModelChange).toMatchObject(labels)
+      } else {
+        expect(record.pendingModelChange).toBeUndefined()
+      }
+    }
+  )
 })

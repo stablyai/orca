@@ -117,11 +117,15 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     id: ProviderRateLimits['provider'],
     limits: ProviderRateLimits | null | undefined
   ): ProviderRateLimits | null => getVisibleUsageProvider(id, limits, usageSettings)
+  // Why: like detection, the switches describe this viewer, not a remote usage owner.
+  const disabledTuiAgents = remoteOwned ? undefined : settings?.disabledTuiAgents
   const cliUsage = (
     id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
     limits: ProviderRateLimits | null | undefined
   ): ProviderRateLimits | null =>
-    isStatusBarItemAvailable(id, detectedAgentIds) ? visibleUsage(id, limits) : null
+    isStatusBarItemAvailable(id, detectedAgentIds, limits, disabledTuiAgents)
+      ? visibleUsage(id, limits)
+      : null
   const visibleAntigravity = visibleUsage('antigravity', rateLimits.antigravity)
   const antigravityAvailable = isAntigravityStatusBarItemAvailable(
     detectedAgentIds,
@@ -162,12 +166,31 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     availableUsageProviders.filter((p) => statusBarItems.includes(p.provider))
   )
   const hasVisibleUsageMeters = rosterProviders.length > 0
+  // Why not a closed local bar: starting up on this computer shows no loading state.
+  const awaitsReadings = remoteOwned || usageMachine.pickedHostId !== null || usageMenuOpen
+  // Shown meters whose machine has not answered; hidden ones never count as loading.
+  const pendingUsageProviders = awaitsReadings
+    ? (ownerUsage.pendingProviders ?? []).filter((provider) => statusBarItems.includes(provider))
+    : []
+  const answeredUsageProviders = rosterProviders.filter(
+    (p) => !pendingUsageProviders.includes(p.provider)
+  )
+  // Why not every pending agent: a machine also reads agents it lacks, whose rows would only vanish.
+  const expectedUsageProviders = pendingUsageProviders.filter(
+    (id) =>
+      rosterProviders.some((p) => p.provider === id) ||
+      ((id === 'claude' || id === 'codex') &&
+        isStatusBarItemAvailable(id, detectedAgentIds, null, disabledTuiAgents))
+  )
+  const usageLoading = pendingUsageProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
     empty: isUsageEmptyState(rateLimits, usageSettings),
-    hasMeters: hasVisibleUsageMeters
+    hasMeters: hasVisibleUsageMeters,
+    menuOpen: usageMenuOpen,
+    loading: usageLoading
   })
-  const anyVisible = hasVisibleUsageMeters || showResourceUsage
+  const anyVisible = hasVisibleUsageMeters || showResourceUsage || usageMenuOpen || usageLoading
   const showEmptyUsageCta = usageSurface === 'empty' && !usageEmptyStateDismissed
   const anyFetching = isAnyUsageProviderFetching(rateLimits)
 
@@ -239,11 +262,14 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   }
 
   return {
+    answeredUsageProviders,
     anyFetching,
     anyVisible,
     availableUsageProviders,
     canSignInFromUsageRow,
     detectedAgentIds,
+    disabledTuiAgents,
+    expectedUsageProviders,
     floatingTerminalActionLabel,
     floatingTerminalShortcut,
     handleManageAccounts: () => handleOpenProviderAccounts(null),
@@ -252,13 +278,13 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     handleRefreshProvider,
     handleUsageDetails,
     handleUsageMenuOpenChange,
-    hasVisibleUsageMeters,
     isEmptyUsageState: usageSurface === 'empty',
     isProviderRefreshing,
     isRefreshing,
     menuOpen,
     menuPoint,
     ownerUsage,
+    pendingUsageProviders,
     petEnabled,
     recordFeatureInteraction,
     remoteOwner,
@@ -275,6 +301,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     statusBarItems,
     statusBarUsageMode,
     toggleStatusBarItem,
+    usageLoading,
     usageMachine,
     usageSurface,
     usageMenuFocusHandoff,

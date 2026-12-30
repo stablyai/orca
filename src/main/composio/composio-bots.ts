@@ -1,5 +1,6 @@
 // Each bot's Composio apps on its host. A bot's sign-ins belong to its own Composio user, and its
 // Composio tool is that user's session MCP server, reached through Orca's relay, which adds the key.
+import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import {
   composioUserOfBot,
   type ComposioApp,
@@ -44,7 +45,8 @@ type ComposioBotsDeps = {
     botId: string,
     app: string,
     connection: ComposioConnection | null,
-    card: ComposioConnectCard
+    card: ComposioConnectCard,
+    by: BotHomeOf | null
   ) => void
   api?: (key: string) => ComposioApi
   now?: () => number
@@ -64,12 +66,12 @@ export class ComposioBots extends ComposioKeyAccess {
     this.waits = new ComposioConnectWaits({
       read: (accountId) => this.withKey((api) => api.connection(accountId)),
       onChange: () => this.deps.onChange(),
-      ended: async (botId, app, connection, card) => {
+      ended: async (botId, app, connection, card, by) => {
         if (connection) {
           await this.dropOtherSignIns(botId, connection)
         }
         this.deps.onChange()
-        this.deps.onConnectEnded?.(botId, app, connection, card)
+        this.deps.onConnectEnded?.(botId, app, connection, card, by)
       },
       now: this.now
     })
@@ -188,16 +190,22 @@ export class ComposioBots extends ComposioKeyAccess {
   async connect(
     botId: string,
     app: string,
+    by: BotHomeOf | null,
     card: ComposioConnectCard = null
   ): Promise<{ url: string }> {
-    const sessionId = await this.ensureTool(botId)
-    const link = await this.withKey((api) => linkWithOwnerSetUp(api, sessionId, app))
-    this.waits.start(botId, app, link, card)
-    return { url: link.url }
+    const release = this.waits.claim(botId, app, by)
+    try {
+      const sessionId = await this.ensureTool(botId)
+      const link = await this.withKey((api) => linkWithOwnerSetUp(api, sessionId, app))
+      this.waits.start(botId, app, by, link, card)
+      return { url: link.url }
+    } finally {
+      release()
+    }
   }
 
-  cancelConnect(botId: string, app: string): void {
-    this.waits.cancel(botId, app)
+  cancelConnect(botId: string, app: string, by: BotHomeOf | null): void {
+    this.waits.cancel(botId, app, by)
   }
 
   /** Signs the app out at Composio; only one of this bot's own sign-ins. */

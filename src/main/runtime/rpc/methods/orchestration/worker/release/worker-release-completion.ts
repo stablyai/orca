@@ -32,6 +32,7 @@ import { WorkerTerminalReleaseSingleFlight } from './worker-terminal-release-sin
 import { releaseUnknownRecovery } from './worker-release-unknown-recovery'
 import { yieldAutoReleaseToWorkingAgent } from '../../../../../orchestration/terminal-authority/release/worker-terminal-auto-release-working-yield'
 import { closeWorkerBoundTerminals } from './worker-bound-terminal-close'
+import { archiveFinishedCodexWorker } from '../codex-worker-thread'
 
 export type WorkerReleaseReceipt = {
   dispatchId: string
@@ -73,6 +74,7 @@ export function completeWorkerTerminalRelease(
         )
       }
       if (receipt.state === 'released' && !args.keepBound) {
+        archiveFinishedCodexWorker(args.db, args.resource)
         await closeWorkerBoundTerminals(args.runtime, args.db, args.resource.origin_dispatch_id)
       }
       return receipt
@@ -97,7 +99,7 @@ async function completeWorkerTerminalReleaseOnce(
   if (isStructuredWorkerHandle(resource.terminal_handle)) {
     // Install the structured host after restart before observation/archive reads.
     // Follow-up: restore redrive subscriptions too; until then parked mail waits for its next arrival.
-    await runtime.ensureStructuredAgentSessionHost().catch((error: unknown) => {
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch((error: unknown) => {
       console.warn(
         '[orchestration] structured host install failed before release',
         dispatchId,
@@ -288,7 +290,7 @@ async function completeWorkerTerminalReleaseOnce(
     // A Keep open that won during the close, or another custody: no transition here, so nothing to announce.
     return receiptForUnchangedRelease(dispatchId, released, closed)
   }
-  runtime.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
+  runtime.parts.mail.notifyMessageArrived(`dispatch:${dispatchId}`, 'status')
   return { dispatchId, state: 'released', processAction: closed, archive: archiveSummary(released) }
 }
 

@@ -139,6 +139,7 @@ export function LinearIssueWorkspaceSidebar({
   return (
     <aside className="space-y-3 lg:sticky lg:top-6 lg:self-start">
       <LinearIssueEditSection
+        key={issue.id}
         issue={issue}
         editState={editState}
         layout="properties"

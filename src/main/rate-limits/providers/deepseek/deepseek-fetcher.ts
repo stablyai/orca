@@ -1,13 +1,13 @@
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   PrepaidAccountBalance,
   PrepaidBalanceEntry,
   ProviderRateLimits,
   UsageRateLimitFailureKind
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { readFetchResponseJsonWithinLimit } from '../../../../shared/network/fetch-response-body'
-import { getMainHttpClient } from '../../../network/http-client'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'
 
 export const DEEPSEEK_BALANCE_URL = 'https://api.deepseek.com/user/balance'
@@ -111,7 +111,7 @@ export async function fetchDeepSeekUsage(
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
   let response: Response
   try {
-    response = await getMainHttpClient().fetch(DEEPSEEK_BALANCE_URL, {
+    response = await getRateLimitHttpClient().fetch(DEEPSEEK_BALANCE_URL, {
       method: 'GET',
       headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' },
       redirect: 'error',

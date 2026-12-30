@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { translate } from '@/i18n/i18n'
@@ -6,6 +7,7 @@ import { basename } from '@/lib/path'
 import { saveOpenDraftsNow } from '@/lib/workspace/persistence/open-draft-save'
 import { isInSavedSession } from '@/store/slices/editor/closing/files-to-ask-about-on-close'
 import { useAppStore } from '@/store/index'
+import { worktreeMatchesHost } from '@/store/slices/worktrees/listing/worktree-host-ownership'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { workspaceName } from './text-opened-out-of-view-notice'
 import { listUnsavedFileNames } from './unsaved-file-name-list'
@@ -48,7 +50,7 @@ export async function showTextsLeftInKeptWorktrees(
     noticed.set(worktreeId, filesKey(drafts))
     toast.message(
       translate('editor.recoveredText.keptTitle', "{{workspace}} isn't listed right now", {
-        workspace: workspaceName(worktreeId, undefined)
+        workspace: workspaceName(worktreeId, LOCAL_EXECUTION_HOST_ID)
       }),
       {
         id: toastId(worktreeId),
@@ -70,7 +72,11 @@ const filesKey = (drafts: readonly PersistedOpenFile[]): string =>
 /** Another host's workspace can have the same id. */
 function isListed(worktreeId: string): boolean {
   const rows = selectWorktreesByRepo(useAppStore.getState())[getRepoIdFromWorktreeId(worktreeId)]
-  return rows?.some(({ id }) => id === worktreeId) === true
+  return (
+    rows?.some(
+      (row) => row.id === worktreeId && worktreeMatchesHost(row, LOCAL_EXECUTION_HOST_ID)
+    ) ?? false
+  )
 }
 
 function isSaved({ worktreeId, filePath, dirtyDraftContent }: PersistedOpenFile): boolean {

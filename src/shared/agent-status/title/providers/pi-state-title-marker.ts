@@ -8,9 +8,9 @@ const PI_STATE_MARKER_STATUS = {
   '>': 'idle'
 } as const satisfies Record<string, AgentStatus>
 
-export type PiStateMarker = keyof typeof PI_STATE_MARKER_STATUS
+type PiStateMarker = keyof typeof PI_STATE_MARKER_STATUS
 
-export const PI_STATE_MARKERS = Object.keys(PI_STATE_MARKER_STATUS) as PiStateMarker[]
+const PI_STATE_MARKERS = Object.keys(PI_STATE_MARKER_STATUS) as PiStateMarker[]
 
 /** Marker a stale working title is rewritten to; see {@link clearPiStateWorkingMarker}. */
 const PI_IDLE_MARKER = '>' satisfies PiStateMarker
@@ -46,9 +46,14 @@ function matchPiStateTitle(title: string): PiStateTitleMatch | null {
   if (marker !== ':' && marker !== '!' && marker !== '>') {
     return null
   }
+  const brandIndex = match.index + match[0].indexOf(match[1])
+  // 'Pi' and 'OMP' occur in task text, while the native 'π' may follow a free-text `tui.titlePrefix`.
+  if (match[1] !== 'π' && !PI_STATE_TITLE_LEAD_RE.test(title.slice(0, brandIndex))) {
+    return null
+  }
   return {
     brand: match[1],
-    brandIndex: match.index + match[0].indexOf(match[1]),
+    brandIndex,
     marker,
     markerIndex: match.index + match[0].length - 1
   }
@@ -89,6 +94,10 @@ export function rebrandPiStateTitle(title: string, brand: string): string | null
   const match = matchPiStateTitle(title)
   if (!match) {
     return null
+  }
+  // A word brand after a free-text prefix would no longer match, so the title would lose its state.
+  if (!PI_STATE_TITLE_LEAD_RE.test(title.slice(0, match.brandIndex))) {
+    return title
   }
   return (
     title.slice(0, match.brandIndex) + brand + title.slice(match.brandIndex + match.brand.length)

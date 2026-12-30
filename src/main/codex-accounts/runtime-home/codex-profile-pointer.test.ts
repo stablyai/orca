@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { CODEX_PROFILE_POINTER_ENV } from '#shared/agent-accounts/codex/codex-profile-routing'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { Store } from '../../persistence/loading-store/store'
 import { codexHostProfilePointerPath } from './codex-profile-pointer'
 import { createSettings } from './runtime-home-settings-test-fixtures'
@@ -365,8 +366,15 @@ describe('ORCA_CODEX_PROFILE_POINTER selection pointer contract', () => {
     })
     const events: string[] = []
 
+    const flushingStore = {
+      ...store,
+      updateSettingsAndFlush: async (
+        updates: Partial<GlobalSettings>,
+        options: { deriveUpdates?: (current: GlobalSettings) => Partial<GlobalSettings> } = {}
+      ) => store.updateSettings({ ...updates, ...options.deriveUpdates?.(store.getSettings()) })
+    }
     const selection = new CodexAccountSelection({
-      store: asStore(store),
+      store: asStore(flushingStore),
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: remove() only invokes deleteAccountReadings, evictInactiveCodexCache, and refreshForCodexAccountChange on rateLimits.
       rateLimits: {
         deleteAccountReadings: vi.fn(),

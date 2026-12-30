@@ -1,5 +1,5 @@
-import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
+import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import type { WorkspaceBotOwner } from '#shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ResolvedWorkspaceParent } from '../lineage/runtime-worktree-lineage-resolution'
 import type { RequestedWorktreeMetadata } from './requested-worktree-metadata'

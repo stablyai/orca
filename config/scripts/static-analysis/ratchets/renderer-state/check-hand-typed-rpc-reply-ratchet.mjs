@@ -1,9 +1,9 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript-api'
+import { getTypeScript } from '../../../tool-invocation/typescript-api.mjs'
+import { countPerFileCached } from '../../clone-result-cache/cached-file-counts.mjs'
 import { replyMapMethods } from '../../process-boundaries/rpc-reply-maps.mjs'
 import {
-  countPerFile,
   isProductTypeScriptPath,
   readTrackedSources,
   readTrackedSourcesMatching,
@@ -11,22 +11,40 @@ import {
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 const RENDERER_ROOT = 'src/renderer/src'
+const WEB_ROOT = `${RENDERER_ROOT}/web`
 const CLI_ROOT = 'src/cli'
-/** The domains whose CLI calls take their reply from the map; add one once its calls do. */
-const CLI_DOMAINS = new Set([
-  'browser',
-  'computer',
-  'folderWorkspace',
-  'jira',
-  'projectGroup',
-  'repo',
-  'terminal',
-  'worktree'
+const CLI_UNMAPPED_METHODS = new Set([
+  // Its `result` is a loose object, so a row could not name the fields the CLI reads.
+  'connector.act',
+  // Its row type requires fields that hosts before v1.4.96 omit.
+  'worktree.ps'
 ])
-/** Not in the map: its row type requires fields that hosts before v1.4.96 omit. */
-const CLI_UNMAPPED_METHODS = new Set(['worktree.ps'])
+const WEB_UNMAPPED_METHODS = new Set([
+  // `jira.${method}`, whose reply `jiraCall` takes from the map by the same type parameter.
+  'jira.',
+  // Hosts send summaries, which the preload API promises as full targets.
+  'ssh.listTargetSummaries'
+])
 const RESULT_MAPS = 'src/shared/rpc-contract/*-rpc-results.ts'
-const RENDERER_CALL = /^callRuntimeRpc(?:Response)?$/
+/** Renderer helpers that take the host, then the method; one name per line, sorted. */
+const RENDERER_CALLS = new Set([
+  'callAuthority',
+  'callEnvironmentEnvelope',
+  'callHostRoute',
+  'callRememberedRuntimeWrite',
+  'callRuntimeRpc',
+  'callRuntimeRpcResponse',
+  'callStructuredAgentSession'
+])
+/** Orca Web's helpers, which take the method first; one name per line, sorted. */
+const WEB_CALLS = new Set([
+  'callRuntimeEnvelope',
+  'callRuntimeResult',
+  'callRuntimeResultWithOwner'
+])
+/** Methods, not functions, that take the RPC method first; one name per line, sorted. */
+const MEMBER_CALLS = new Set(['call', 'callForCreate', 'callForRecovery', 'callOptional'])
+const CLI_MUTATION_CALL = 'callOrchestrationMutation'
 
 /** Domains (`git`, `jira`…) with at least one reply in RpcResultByMethod. */
 export function collectTypedReplyDomains(root) {
@@ -34,42 +52,52 @@ export function collectTypedReplyDomains(root) {
   return new Set([...replyMapMethods(maps)].map((method) => method.split('.')[0]))
 }
 
-/** The method argument of `callRuntimeRpc(target, method)` or the CLI's `client.call(method)`. */
-function calledMethod(node) {
-  if (ts.isIdentifier(node.expression) && RENDERER_CALL.test(node.expression.text)) {
-    return node.arguments[1]
+/**
+ * The method argument of `callRuntimeRpc(target, method)` and the helpers shaped like it, or of the CLI's `client.call(method)`
+ * and `callOrchestrationMutation(client, flags, method)`.
+ */
+function calledMethod(ts, node) {
+  if (ts.isIdentifier(node.expression)) {
+    if (RENDERER_CALLS.has(node.expression.text)) {
+      return node.arguments[1]
+    }
+    if (WEB_CALLS.has(node.expression.text)) {
+      return node.arguments[0]
+    }
+    return node.expression.text === CLI_MUTATION_CALL ? node.arguments[2] : undefined
   }
-  return ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'call'
+  return ts.isPropertyAccessExpression(node.expression) &&
+    MEMBER_CALLS.has(node.expression.name.text)
     ? node.arguments[0]
     : undefined
 }
 
 /** Method names a type or expression can be; `undefined` stands for one that is not written out. */
-function methodNames(node) {
+function methodNames(ts, node) {
   if (ts.isConditionalExpression(node)) {
-    return [...methodNames(node.whenTrue), ...methodNames(node.whenFalse)]
+    return [...methodNames(ts, node.whenTrue), ...methodNames(ts, node.whenFalse)]
   }
   if (ts.isUnionTypeNode(node)) {
-    return node.types.flatMap(methodNames)
+    return node.types.flatMap((member) => methodNames(ts, member))
   }
   if (ts.isParenthesizedTypeNode(node)) {
-    return methodNames(node.type)
+    return methodNames(ts, node.type)
   }
   if (
     ts.isParenthesizedExpression(node) ||
     ts.isAsExpression(node) ||
     ts.isSatisfiesExpression(node)
   ) {
-    return methodNames(node.expression)
+    return methodNames(ts, node.expression)
   }
   const literal = ts.isLiteralTypeNode(node) ? node.literal : node
   return [ts.isStringLiteralLike(literal) ? literal.text : undefined]
 }
 
 /** Whether a type is exactly the method name, or names, that the call passes. */
-function namesCalledMethod(type, method) {
-  const typed = new Set(methodNames(type))
-  const called = new Set(methodNames(method))
+function namesCalledMethod(ts, type, method) {
+  const typed = new Set(methodNames(ts, type))
+  const called = new Set(methodNames(ts, method))
   return !called.has(undefined) && typed.size === called.size && typed.isSubsetOf(called)
 }
 
@@ -77,20 +105,21 @@ function namesCalledMethod(type, method) {
  * `RpcResultByMethod['git.status']` on a `git.status` call: checked, unlike a hand-written type.
  * `Extract` and `Exclude` may pick the arm the params ask for.
  */
-function takesReplyFromMap(type, method) {
+function takesReplyFromMap(ts, type, method) {
   if (ts.isTypeReferenceNode(type) && /^(?:Extract|Exclude)$/.test(type.typeName.text)) {
-    return takesReplyFromMap(type.typeArguments[0], method)
+    return takesReplyFromMap(ts, type.typeArguments[0], method)
   }
   return (
     ts.isIndexedAccessTypeNode(type) &&
     ts.isTypeReferenceNode(type.objectType) &&
     type.objectType.typeName.text === 'RpcResultByMethod' &&
-    namesCalledMethod(type.indexType, method)
+    namesCalledMethod(ts, type.indexType, method)
   )
 }
 
 /** Calls with a hand-written reply type; `<unknown>` claims nothing about the reply. */
 export function countHandTypedReplies(text, file, domains, unmappedMethods = new Set()) {
+  const ts = getTypeScript()
   const kind = file.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, kind)
   let count = 0
@@ -100,11 +129,11 @@ export function countHandTypedReplies(text, file, domains, unmappedMethods = new
       node.typeArguments &&
       node.typeArguments[0].kind !== ts.SyntaxKind.UnknownKeyword
     ) {
-      const method = calledMethod(node)
+      const method = calledMethod(ts, node)
       if (
         method &&
-        !takesReplyFromMap(node.typeArguments[0], method) &&
-        !namesCalledMethod(node.typeArguments[0], method) &&
+        !takesReplyFromMap(ts, node.typeArguments[0], method) &&
+        !namesCalledMethod(ts, node.typeArguments[0], method) &&
         [...method.getText(source).matchAll(/['"`]((\w+)\.[\w.]*)/g)].some(
           ([, name, domain]) => domains.has(domain) && !unmappedMethods.has(name)
         )
@@ -118,25 +147,42 @@ export function countHandTypedReplies(text, file, domains, unmappedMethods = new
   return count
 }
 
+/** Methods whose hand-written reply is right in this file's program. */
+function unmappedMethodsFor(file) {
+  if (file.startsWith(`${CLI_ROOT}/`)) {
+    return CLI_UNMAPPED_METHODS
+  }
+  return file.startsWith(`${WEB_ROOT}/`) ? WEB_UNMAPPED_METHODS : undefined
+}
+
 function collect(root) {
   const domains = collectTypedReplyDomains(root)
   if (domains.size === 0) {
     throw new Error(`No reply maps match ${RESULT_MAPS}; the ratchet would check nothing.`)
   }
-  return countPerFile(
+  return countPerFileCached(
+    root,
+    {
+      name: 'hand-typed-rpc-reply-v1',
+      entry: import.meta.filename,
+      packages: ['typescript-api'],
+      rule: [...domains].sort().join(',')
+    },
     new Map([
       ...readTrackedSourcesMatching(
         root,
         [RENDERER_ROOT],
-        ['callRuntimeRpc'],
+        [...RENDERER_CALLS, ...WEB_CALLS, ...MEMBER_CALLS].filter((name) => name !== 'call'),
         isProductTypeScriptPath
       ),
-      ...readTrackedSourcesMatching(root, [CLI_ROOT], ['.call'], isProductTypeScriptPath)
+      ...readTrackedSourcesMatching(
+        root,
+        [CLI_ROOT],
+        ['.call', CLI_MUTATION_CALL],
+        isProductTypeScriptPath
+      )
     ]),
-    (text, file) =>
-      file.startsWith(`${CLI_ROOT}/`)
-        ? countHandTypedReplies(text, file, CLI_DOMAINS, CLI_UNMAPPED_METHODS)
-        : countHandTypedReplies(text, file, domains)
+    (text, file) => countHandTypedReplies(text, file, domains, unmappedMethodsFor(file))
   )
 }
 
@@ -146,7 +192,7 @@ export function main(root = process.cwd(), arg = undefined) {
       name: 'hand-typed-rpc-reply',
       baselinePath: 'config/hand-typed-rpc-reply-baseline.txt',
       header: [
-        '# callRuntimeRpc<Reply> and CLI client.call<Reply> calls into a domain whose replies are in RpcResultByMethod, per file.',
+        '# callRuntimeRpc<Reply>, callRememberedRuntimeWrite<Reply>, callAuthority<Reply> and CLI client.call<Reply> or callOrchestrationMutation<Reply> calls into a domain whose replies are in RpcResultByMethod, per file.',
         '# Counts may only go DOWN. Prune: pnpm check:ratchets hand-typed-rpc-reply --prune'
       ],
       collect,

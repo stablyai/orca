@@ -11,7 +11,12 @@ import {
   useMobileNativeChatDraft
 } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { appendReturnedDraftText } from '../../../src/shared/native-chat/input/drafts/returned-draft-text'
-import { loadMobileNativeChatDrafts } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-persistence'
+import { draftTextHash } from '../drafts/durable-draft-rows'
+import {
+  loadMobileNativeChatDrafts,
+  saveMobileNativeChatDraft
+} from '../session/native-chat/composer/drafts/mobile-native-chat-draft-persistence'
+import type { MobileNativeChatUnconfirmedPost } from '../session/native-chat/composer/drafts/mobile-native-chat-saved-drafts'
 
 // A group's rooms keep their drafts as chat tabs (mobileNativeChatScopeKey's shape) of a workspace named
 // for the group, which no worktree id takes; one row per group, so a page deleting one rewrites no other's.
@@ -61,20 +66,43 @@ export function useMobileBotGroupDraft(
     // Cleared at send like native chat: an edit made meanwhile survives, and a refused post comes back.
     clearForSend: (sent: string) =>
       clearMobileNativeChatDraftForSend(key, readMobileNativeChatDraftEditGeneration(key), sent),
-    restoreRefused: (sent: string) =>
-      setMobileNativeChatDraftText(key, (current) => appendReturnedDraftText(current, sent)),
-    /** Takes a post `restoreRefused` put back out again, keeping words typed before it; false when it was edited. */
-    clearReturned: (sent: string): boolean => {
-      let taken = false
+    restoreRefused: (sent: string): string => {
+      let restored = sent
       setMobileNativeChatDraftText(key, (current) => {
+        restored = appendReturnedDraftText(current, sent)
+        return restored
+      })
+      return draftTextHash(restored.trim())
+    },
+    /** Takes a post `restoreRefused` put back out again, keeping words typed before it; false when edited since. */
+    clearReturned: (
+      returned: Pick<MobileNativeChatUnconfirmedPost, 'textHash' | 'textLength' | 'restoredHash'>
+    ): boolean => {
+      let taken = false
+      let remaining = ''
+      setMobileNativeChatDraftText(key, (current) => {
+        const trimmed = current.trim()
+        const unchanged = returned.restoredHash
+          ? draftTextHash(trimmed) === returned.restoredHash
+          : trimmed.length === returned.textLength && draftTextHash(trimmed) === returned.textHash
+        if (!unchanged) {
+          return current
+        }
         const kept = current.trimEnd()
-        const returned = sent.trim()
-        const before = kept.slice(0, kept.length - returned.length)
+        if (kept.length < returned.textLength) {
+          return current
+        }
+        const before = kept.slice(0, kept.length - returned.textLength)
+        const suffix = kept.slice(kept.length - returned.textLength)
         const words = before.trimEnd()
         const startsParagraph = words === '' || before.slice(words.length).includes('\n\n')
-        taken = kept.endsWith(returned) && startsParagraph
+        taken = draftTextHash(suffix) === returned.textHash && startsParagraph
+        remaining = words
         return taken ? words : current
       })
+      if (taken && remaining !== '') {
+        saveMobileNativeChatDraft(key, 'immediate', true, true)
+      }
       return taken
     }
   }
