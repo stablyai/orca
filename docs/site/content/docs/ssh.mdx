@@ -20,7 +20,7 @@ Orca can drive agents on remote machines over SSH — useful for long-running bu
 ## Add an SSH target
 
 1. Open [Settings → Remote hosts](/docs/settings).
-1. Click **Add Target**. The host form opens in a modal (not inline under the list), so Host, Advanced, and Save stay reachable even with a long host list. Edit uses the same dialog and shows the target label plus `user@host:port`.
+1. Click **Add host**. The host form opens in a modal (not inline under the list), so Host, Advanced, and Save stay reachable even with a long host list. Edit uses the same dialog and shows the target label plus `user@host:port`.
 1. Fill in host, user, port, and optional identity file — or open the **OpenSSH config** picker in the same dialog to search `~/.ssh/config` (including `Include`d files), pick one host, and prefill the form. Hosts already saved in Orca show an **In Orca** badge. You can still import hosts in bulk from config when that flow is available.
 1. If the key is passphrase-protected, Orca will prompt the first time.
 1. Click **Test** to verify connectivity, then **Save**.

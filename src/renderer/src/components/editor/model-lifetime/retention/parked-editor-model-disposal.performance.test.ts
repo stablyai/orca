@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 import { detachedEditorBufferId } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import { personWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
-import { disposeParkedEditorModels } from './parked-editor-model-disposal'
+import { disposeParkedEditorModelsBatch } from './parked-editor-model-disposal'
 
 const worktreeId = personWorkspaceKey({
   folderWorkspaceId: 'home',
@@ -48,18 +48,18 @@ it('shares URI resolution across parks but rechecks live alias drafts', () => {
     }
   })
   state.editorDrafts = { alias: 'pending' }
-  disposeParkedEditorModels('two')
+  disposeParkedEditorModelsBatch(['two'])
   expect(reads).toBe(0)
 
   state.editorDrafts = {}
-  disposeParkedEditorModels('one')
-  disposeParkedEditorModels('two')
+  disposeParkedEditorModelsBatch(['one'])
+  disposeParkedEditorModelsBatch(['two'])
   state.editorDrafts = { alias: 'pending' }
-  disposeParkedEditorModels('two')
+  disposeParkedEditorModelsBatch(['two'])
   expect(disposed).toEqual(['vscode-remote:/one', 'vscode-remote:/two'])
   expect(reads).toBe(1)
 
   state.editorBufferIdOf = { alias: detachedEditorBufferId('alias') }
-  disposeParkedEditorModels('two')
+  disposeParkedEditorModelsBatch(['two'])
   expect(disposed).toEqual(['vscode-remote:/one', 'vscode-remote:/two', 'vscode-remote:/two'])
 })

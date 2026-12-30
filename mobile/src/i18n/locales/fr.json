@@ -3621,6 +3621,10 @@
       "updateAnywayCounted": "Des terminaux sont en cours d’exécution sur cet hôte. Ils continuent de tourner pendant la mise à jour, et leurs volets se reconnectent au redémarrage du serveur Orca.",
       "serverUpdatedTo": "{{server}} mis à jour vers {{version}}",
       "updateComputerFirst": "Mettez d’abord à jour {{computer}}",
+      "requiresVersion": "Nécessite {{product}} {{version}}+",
+      "switchTo": "Passer à {{target}}",
+      "channelLag": "Nécessite {{product}} {{version}}+ (canal v{{latest}})",
+      "runItOn": "Exécutez-la sur {{host}}",
       "updateInstructions": "Instructions de mise à jour :",
       "failure": {
         "restartToInstallFailedMac": "Impossible de redémarrer pour installer la mise à jour. Quittez et rouvrez Orca, puis réessayez.",
@@ -4302,7 +4306,11 @@
       "noConflicts": "Aucun conflit"
     },
     "checkStatus": {
-      "cancelled": "Annulé"
+      "cancelled": "Annulé",
+      "actionRequired": "Action requise",
+      "checksNeedAction_one": "{{count}} vérification nécessite une action",
+      "checksNeedAction_other": "{{count}} vérifications nécessitent une action",
+      "checksNeedAction_many": "{{count}} vérifications nécessitent une action"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "Effectuez un checkout d'une branche avant de créer une pull request.",
@@ -10981,6 +10989,19 @@
       "resolved": "Commentaire de {{author}} marqué comme résolu",
       "spam": "Commentaire de {{author}} marqué comme spam",
       "hidden": "Commentaire masqué de {{author}}"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Connexion",
+      "disconnected": "Déconnecté",
+      "error": "Demande votre attention",
+      "provisioning": "Provisionnement",
+      "resumeFailed": "Échec de la reprise",
+      "setupFailed": "Échec de la configuration",
+      "suspended": "Suspendu",
+      "update": "Mise à jour requise",
+      "waking": "Réveil"
     }
   }
 }

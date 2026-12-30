@@ -113,7 +113,10 @@ export function useMobileTaskCommentSendOutcome(model: {
         ),
         unconfirmed: { send, postedBody, clearDraft }
       })
-      requestDetailRefresh()
+      // Not while another item is open: it would reload. With none open, the next one opened is read fresh.
+      if (openItemRef.current === null || openItemRef.current === send.item) {
+        requestDetailRefresh()
+      }
     },
     [requestDetailRefresh]
   )

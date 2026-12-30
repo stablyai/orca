@@ -63,6 +63,15 @@ describe('tsconfig-paths-resolver & path security', () => {
     )
     expect(badBase.config.rules).toEqual([])
   })
+
+  it('resolves a specifier that names a folder to its index file only', () => {
+    const indexFiles = ['index.ts', 'index.tsx', 'index.js', 'index.jsx', 'index.d.ts']
+    expect(buildRelativeImportCandidates('test/a.ts', '..', 'ecmascript')).toEqual(indexFiles)
+    expect(buildRelativeImportCandidates('src/a.ts', './foo/', 'ecmascript')).toEqual(
+      indexFiles.map((name) => `src/foo/${name}`)
+    )
+    expect(buildRelativeImportCandidates('test/a.ts', '../..', 'ecmascript')).toEqual([])
+  })
 })
 
 describe('POSIX literal backslash in navigation paths', () => {
