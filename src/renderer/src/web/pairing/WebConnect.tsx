@@ -1,4 +1,5 @@
 import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Cable, Loader2, Server, ShieldAlert, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -41,7 +42,10 @@ export default function WebConnect({
   const [pairingCode, setPairingCode] = useState(initialPairingInput ?? '')
   const [error, setError] = useState<string | null>(null)
   const [connecting, setConnecting] = useState(false)
-  const parsedOffer = useMemo(() => parseWebPairingInput(pairingCode), [pairingCode])
+  const parsedOffer = useMemo(
+    () => parseWebPairingInput(cleanPastedPairingCode(pairingCode)),
+    [pairingCode]
+  )
   const autoConnectAttempted = useRef(false)
   const pendingClient = useRef<WebRuntimeClient | null>(null)
   const sessionGuidance = webSessionPairingGuidance(readWebDeviceKeySupport(), t)

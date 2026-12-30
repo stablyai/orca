@@ -11,7 +11,7 @@ import {
   type BrowserPagePaletteActivationTarget
 } from '@/lib/browser/palette/browser-page-palette-activation'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
-import { normalizeBrowserNavigationUrl } from '../../../../../../shared/browser/navigation/browser-url'
+import { normalizeBrowserNavigationUrl } from '#shared/browser/navigation/browser-url'
 import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import { getBrowserPageAddress, toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import type { BrowserAddressBarSuggestion } from './browser-address-bar-suggestions'

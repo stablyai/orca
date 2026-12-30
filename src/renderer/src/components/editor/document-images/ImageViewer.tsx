@@ -1,4 +1,4 @@
-import { Image as ImageIcon, Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react'
+import { Image as ImageIcon, Maximize, Maximize2, ZoomIn, ZoomOut } from 'lucide-react'
 import { type JSX, Suspense, type SyntheticEvent, useMemo, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { cn } from '@/lib/class-names'
@@ -288,7 +288,7 @@ function FilledImage({
             disabled={panZoom.isFitted}
             title={t('auto.components.editor.ImageViewer.fitToView', 'Fit to view')}
           >
-            <RotateCcw size={14} />
+            <Maximize size={14} />
           </button>
           <button
             type="button"

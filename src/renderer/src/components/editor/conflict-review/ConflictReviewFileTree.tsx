@@ -9,10 +9,10 @@ import {
   compactSourceControlTree,
   flattenSourceControlTree,
   type SourceControlTreeNode
-} from '../../../../../shared/source-control/listing/source-control-tree'
+} from '#shared/source-control/listing/source-control-tree'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
-import type { ConflictReviewEntry } from '../../../../../shared/editor/views/editor-tab-view-types'
-import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
+import type { ConflictReviewEntry } from '#shared/editor/views/editor-tab-view-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 type ConflictReviewTreeEntry = ConflictReviewEntry & {

@@ -1,10 +1,12 @@
 // A run's launch counts as taken the moment its agent has the prompt: the chat's journal admitted it,
 // or its terminal started. A send its limit outran is never admitted after the run already failed.
 import { closeTestStores, testState } from '../persistence/persistence-test-harness'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import spanish from '../../../mobile/src/i18n/locales/es.json'
+import { createOrcaI18n, type OrcaI18n } from '#shared/i18n/orca-i18n-instance'
 import { AutomationService } from './automation-service'
 import { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -53,6 +55,11 @@ vi.mock('./observation/runtime-terminal-run-observer', () => ({
   })
 }))
 
+// The phone formatter belongs to a separate TypeScript project.
+const { automationRunErrorText } = await vi.importActual<{
+  automationRunErrorText: (run: AutomationRun, t: OrcaI18n['translate']) => string | null
+}>('../../../mobile/src/automations/automation-run-presentation')
+
 /** A reused chat whose host admits the prompt once `journal` frees, in the host's order: the queued
  *  mutation's check, the journal's own work, the check inside the admission write, its commit. */
 function reusedChatHost(journal: Promise<unknown>, afterCommit: Promise<unknown>) {
@@ -77,7 +84,7 @@ function reusedChatHost(journal: Promise<unknown>, afterCommit: Promise<unknown>
   return committed
 }
 
-async function reusedChatService() {
+async function reusedChatService(locked = false) {
   const { store, automation } = await storeWith({
     launchSetupPatch: { surface: 'chat' },
     reuseSession: true
@@ -103,7 +110,8 @@ async function reusedChatService() {
       host: {
         openAgentSessionRecordStore: async () => ({
           readOnly: false,
-          selectWritableRecord: () => ({ kind: 'writable' }),
+          selectWritableRecord: () => ({ kind: locked ? 'unreadable' : 'writable' }),
+          chatMove: () => (locked ? { state: 'locked' } : undefined),
           isSessionUnreadable: () => false,
           getConversation: () => ({
             provider: 'claude',
@@ -141,6 +149,67 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     vi.useRealTimers()
     vi.restoreAllMocks()
     rmSync(testState.dir, { recursive: true, force: true })
+  })
+
+  it.each(['chat', 'terminal'] as const)(
+    'holds a manual %s run until the first window',
+    async (surface) => {
+      const { store, automation } = await storeWith({ launchSetupPatch: { surface } })
+      let ready = false
+      const service = new AutomationService(store, {
+        allowRemoteHostScheduling: true,
+        terminalLauncher: {
+          available: () => ready,
+          launch: async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 't1' })
+        },
+        chatDispatcher: async () => ({
+          workspaceId: 'r1::wt1',
+          sessionKind: 'chat',
+          chatSessionId: 'c1',
+          terminalSessionId: null
+        })
+      })
+      service.start({ waitForWindow: true })
+      try {
+        const run = await service.runNow(automation.id)
+        const status = () =>
+          store.listAutomationRuns(automation.id).find((r) => r.id === run.id)?.status
+        await service.runInAutomationLane(automation.id, async () => {})
+        expect(status()).toBe('pending')
+        ready = true
+        service.onWindowGraphReady()
+        service.onWindowGraphReady()
+        await vi.waitFor(() => expect(status()).toBe('dispatched'))
+      } finally {
+        service.stop()
+      }
+    }
+  )
+
+  it('keeps a move refusal translatable when the phone reads the failed run', async () => {
+    const committed = reusedChatHost(Promise.resolve(), Promise.resolve())
+    const { store, automation, service } = await reusedChatService(true)
+    try {
+      const run = await service.runNow(automation.id)
+      const failed = await vi.waitFor(() => {
+        const saved = store.listAutomationRuns(automation.id).find((entry) => entry.id === run.id)
+        assert(saved)
+        expect(saved.status).toBe('dispatch_failed')
+        return saved
+      })
+      expect(committed).toEqual([])
+      expect(failed.errorCode).toBe('chatMoveInProgress')
+      const { i18n, translate } = createOrcaI18n({
+        englishResources: {},
+        loadCatalog: async () => spanish
+      })
+      await i18n.changeLanguage('es')
+      expect(automationRunErrorText(failed, translate)).toBe(
+        spanish.automations.runFailures.chatMoveInProgress
+      )
+    } finally {
+      service.stop()
+    }
   })
 
   it("never admits a reused chat's prompt once its limit ran out while the journal was busy", async () => {

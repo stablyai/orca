@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Ban, MoreHorizontal, Plus } from 'lucide-react'
-import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import type { KeybindingActionId } from '#shared/keybindings/types'
 import { cn } from '../../../lib/class-names'
 import { Button } from '../../ui/button'
 import {
