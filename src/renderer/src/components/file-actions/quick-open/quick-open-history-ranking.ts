@@ -5,8 +5,9 @@ import {
   quickOpenInitialsMatcher,
   quickOpenTextMatcher,
   rankQuickOpenFiles,
+  QUICK_OPEN_EXACT_PATH_SCORE,
   QUICK_OPEN_RESULT_LIMIT
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 type ListedPaths = {
   exact: ReadonlySet<string>
@@ -90,9 +91,32 @@ export function rankQuickOpenFilesWithHistory(
   const leading = containsQuery(ranked[0].path, true)
     ? recent.filter((item) => containsQuery(item.path) || isInitials(item.path))
     : recent
-  const recentPaths = new Set(leading.map((item) => item.path))
-  return [...leading, ...ranked.filter((item) => !recentPaths.has(item.path))].slice(
-    0,
-    QUICK_OPEN_RESULT_LIMIT
-  )
+  const first = ranked[0]
+  // An explicit path names one file; a bare filename still lets recent visits win.
+  const promoted =
+    /[\\/]/.test(query) && first.score === QUICK_OPEN_EXACT_PATH_SCORE
+      ? [first, ...leading.filter((item) => item.path !== first.path)]
+      : leading
+  const promotedPaths = new Set(promoted.map((item) => item.path))
+  const results = [...promoted, ...ranked.filter((item) => !promotedPaths.has(item.path))]
+  const wanted = query
+    .trim()
+    .replaceAll('\\', '/')
+    .replace(/^(?:\.\/)+/, '')
+  // An explicit relative path names one file. A bare filename or a folder still lets recent visits lead.
+  if (leading.length && /[\\/]/.test(query) && !wanted.endsWith('/')) {
+    // Listings already use `/`, so a backslash in a listed path is part of a POSIX name.
+    let index = results.findIndex(({ path }) => path === wanted)
+    if (index < 0 && NON_ASCII.test(wanted)) {
+      const composed = wanted.normalize('NFC')
+      const equivalent = results.findIndex(({ path }) => path.normalize('NFC') === composed)
+      if (equivalent > 0 && hostFoldsUnicodeSpellings()) {
+        index = equivalent
+      }
+    }
+    if (index > 0) {
+      results.unshift(...results.splice(index, 1))
+    }
+  }
+  return results.slice(0, QUICK_OPEN_RESULT_LIMIT)
 }

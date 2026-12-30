@@ -21,7 +21,7 @@ import {
   type TelegramBotCredential
 } from './telegram-credential-store'
 import { applyTelegramDefaultSettings } from './telegram-group-privacy'
-import { unclaimedTelegramUpdate } from './telegram-message-claims'
+import { claimTelegramUpdate, unclaimedTelegramUpdate } from './telegram-message-claims'
 import { startTelegramMessageRuns, type TelegramUnaskedMessage } from './telegram-message-triggers'
 import { TelegramPollerManager } from './telegram-poller'
 import { telegramOwnerEdit, toTelegramBotStatus } from './telegram-link-record'
@@ -73,7 +73,10 @@ export class TelegramHostService {
       new TelegramCredentialStore(defaultTelegramCredentialStorePath(deps.userDataPath))
     this.stateStore =
       deps.stateStore ?? new TelegramStateStore(defaultTelegramStatePath(deps.userDataPath))
-    const findBot = (botId: string) => deps.getBots().find((b) => b.id === botId) ?? null
+    const findBot = (botId: string) => {
+      const bot = deps.getBots().find((b) => b.id === botId)
+      return bot ? this.stateStore.withGroupsNow(bot) : null
+    }
     this.bridge = new TelegramBridge({
       seam: deps.seam,
       host: deps.host,
@@ -112,8 +115,13 @@ export class TelegramHostService {
         let d: TelegramRouteDecision | undefined
         try {
           const cached = this.retries.get(cred.telegramBotId)
-          d =
-            cached?.id === update.update_id ? cached.d : await this.router.routeUpdate(cred, update)
+          if (cached?.id === update.update_id) {
+            d = cached.d
+            // The failed attempt released it, and a restart may repeat this update.
+            await claimTelegramUpdate(this.stateStore, telegramBotId, update, deps.now?.())
+          } else {
+            d = await this.router.routeUpdate(cred, update)
+          }
           this.retries.delete(cred.telegramBotId)
           if (d.kind === 'message') {
             await this.bridge.dispatchInbound(d, signal)

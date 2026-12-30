@@ -22,7 +22,7 @@ import { printResult } from '../output/command-result-output'
 import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { type AuthInterruptSource, processInterrupts } from '../accounts/auth-interrupts'
-import { findBot } from '../bots/bot'
+import { findBot } from '../bots/bot-client'
 import { driveHostSignIn } from '../accounts/host-sign-in-driver'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
@@ -38,9 +38,7 @@ export function prepare(ctx: HandlerContext, command: string): void {
 
 /** An older host drops --accounts and grants every account, so the list never goes to one. */
 async function assertGoogleBotAccounts(ctx: HandlerContext): Promise<void> {
-  const status = await ctx.client.call<{ machineName?: string; capabilities?: string[] }>(
-    'status.get'
-  )
+  const status = await ctx.client.call('status.get')
   if (!status.result.capabilities?.includes(GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',

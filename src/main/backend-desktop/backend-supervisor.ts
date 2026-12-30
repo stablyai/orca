@@ -1,3 +1,7 @@
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { DesktopRuntimeSenderLifecycle } from '../window/desktop-runtime-sender-lifecycle'
+import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
+import { BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD } from '#shared/backend/backend-runtime-contract'
 import { app, ipcMain, type IpcMainEvent, type UtilityProcess, type WebContents } from 'electron'
 import type {
   BackendPortRpc,
@@ -25,6 +29,7 @@ import {
   createConnectionStateTracker,
   type BackendSupervisorOptions
 } from './backend-supervisor-state'
+import { onAppWindowsChanged } from '../window/app-window-registry'
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 
 export { captureBackendBootstrap } from './backend-bootstrap'
@@ -49,6 +54,22 @@ export class BackendSupervisor {
   private readonly connectionTracker: ReturnType<typeof createConnectionStateTracker>
   private readonly idleStop = new BackendIdleStopTimer()
   private readonly idleRetired = new WeakSet<UtilityProcess>()
+  private readonly opened = new Map<string, Promise<string>>()
+  readonly rendererSenders = new DesktopRuntimeSenderLifecycle(
+    { cleanupForConnection: () => {} },
+    (connectionId, senderId) => {
+      if (this.opened.delete(connectionId)) {
+        const control = this.control
+        void this.invokeControl(
+          BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
+          { connectionId, senderId },
+          undefined,
+          false
+        ).catch(() => control?.close())
+      }
+    }
+  )
+  private unsubscribeWindowRegistry?: () => void
   private activeControlCalls = 0
   private stopping?: Promise<void>
 
@@ -73,6 +94,10 @@ export class BackendSupervisor {
       tracksTerminalWindows: this.role === 'runtime',
       isDesiredRunning: () => this.desiredRunning,
       onActivity: () => this.idleStop.clear(),
+      openDocument:
+        this.role === 'runtime'
+          ? (sender) => this.openDocument(sender.id, this.rendererSenders.connectionIdFor(sender))
+          : undefined,
       onDocumentRetired: (id, reason) => {
         this.child?.postMessage({ type: 'retire', document: id, reason })
         this.scheduleIdleStopIfUnused()
@@ -98,6 +123,11 @@ export class BackendSupervisor {
     )
     app.on('render-process-gone', this.retireRenderer)
     if (this.role === 'runtime') {
+      this.unsubscribeWindowRegistry = onAppWindowsChanged((event) => {
+        if (event.type === 'unregistered') {
+          this.documents.retireContents(event.entry.webContentsId, 'closed')
+        }
+      })
       ipcMain.on?.(BACKEND_STALL_REPORT, this.onStallReport)
     }
     ipcMain.handle(BACKEND_PORT_REQUEST, (event, token: unknown, purpose: unknown = 'demand') =>
@@ -111,6 +141,28 @@ export class BackendSupervisor {
   getConnectionState = (): BackendConnectionState => this.connectionTracker.current
   onConnectionStateChanged = (listener: (state: BackendConnectionState) => void): (() => void) =>
     this.connectionTracker.onChange(listener)
+  // Open and cleanup share FIFO credits. Only the first call or port waits for admission.
+  private openDocument(senderId: number, documentId: string): Promise<string> {
+    const existing = this.opened.get(documentId)
+    if (existing) {
+      return existing
+    }
+    const pending = this.invokeControl(
+      BACKEND_DOCUMENT_OPEN,
+      { senderId, connectionId: documentId },
+      undefined,
+      false
+    )
+      .then(() => documentId)
+      .catch((error) => {
+        if (this.opened.get(documentId) === pending) {
+          this.opened.delete(documentId)
+        }
+        throw error
+      })
+    this.opened.set(documentId, pending)
+    return pending
+  }
   restart = (): Promise<void> => this.ensureReady(true)
 
   automationClient(provider: 'claudeUsage' | 'codexUsage'): AutomationUsageClient {
@@ -124,12 +176,36 @@ export class BackendSupervisor {
   }
 
   /** Forwards a runtime call without resetting crash backoff or bypassing the give-up cap. */
-  callRuntimeControl = (
+  callRuntimeControl = async (
     method: string,
     params: unknown,
     signal?: AbortSignal,
     options?: BackendPortRpcCallOptions
-  ): Promise<unknown> => this.invokeControl(method, params, signal, false, options)
+  ): Promise<unknown> => {
+    if (
+      params &&
+      typeof params === 'object' &&
+      'senderId' in params &&
+      typeof params.senderId === 'number' &&
+      params.senderId > 0
+    ) {
+      const senderId = params.senderId
+      const documentId = this.rendererSenders.currentDocumentId(senderId)
+      if (documentId) {
+        const control = this.control
+        const waitSignal =
+          signal && options?.waitSignal
+            ? AbortSignal.any([signal, options.waitSignal])
+            : (signal ?? options?.waitSignal)
+        await waitForPromiseWithSignal(this.openDocument(senderId, documentId), waitSignal)
+        if (this.control !== control) {
+          throw new Error(backendRoleMessages(this.role).disconnected)
+        }
+      }
+      params = { ...params, documentId }
+    }
+    return this.invokeControl(method, params, signal, false, options)
+  }
   callControl = (method: string, params: unknown, signal?: AbortSignal): Promise<unknown> =>
     this.invokeControl(method, params, signal, true)
   private async invokeControl(
@@ -159,6 +235,7 @@ export class BackendSupervisor {
   }
 
   private clearChildState(): void {
+    this.opened.clear()
     this.child = this.control = this.ready = this.stopChild = null
     this.incarnation = this.disposeFailedStartup = undefined
   }
@@ -192,6 +269,9 @@ export class BackendSupervisor {
       this.desiredRunning = false
       this.idleStop.clear()
       app.off('render-process-gone', this.retireRenderer)
+      this.unsubscribeWindowRegistry?.()
+      this.unsubscribeWindowRegistry = undefined
+      this.opened.clear()
       clearTimeout(this.restartTimer)
       this.restartTimer = undefined
       const stopChild = this.stopChild

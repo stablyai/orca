@@ -168,7 +168,7 @@ export class RemoteBrowserPageSession {
     if (!this.deps.tokens.isCurrent(token) || !token.remotePageId) {
       return null
     }
-    const shown = await this.deps.callRpc<{ tab: BrowserTabInfo }>(
+    const shown = await this.deps.callRpc(
       { kind: 'environment', environmentId: token.environmentId },
       'browser.tabShow',
       { worktree: this.deps.getWorktreeSelector(), page: token.remotePageId },
@@ -294,7 +294,7 @@ export class RemoteBrowserPageSession {
       currentUrl === ORCA_BROWSER_BLANK_URL ? 'about:blank' : currentUrl || 'about:blank'
     const openingUrl = navigating ? '' : initialUrl
     return pending.trackRemoteBrowserInitialOpen(token.tabId, openingUrl, async () => {
-      const { browserPageId } = await callRpc<{ browserPageId: string }>(
+      const { browserPageId } = await callRpc(
         target,
         'browser.tabCreate',
         {

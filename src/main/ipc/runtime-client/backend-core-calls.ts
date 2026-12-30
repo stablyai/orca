@@ -34,6 +34,8 @@ export type BackendDesktopCoreClient = {
   approveUncHost(host: string, persist: boolean): Promise<ApproveUncHostResult>
   listLocalSshTargetIds(): Promise<ListLocalSshTargetIdsResult>
   getBrowserStartupState(): Promise<BrowserStartupStateResult>
+  canStopAllSessions(): Promise<boolean>
+  confirmNoDaemonSessionsRemain(): Promise<boolean>
 }
 
 /** Main-side client for main-only `desktop:core` calls; a lost or invalid backend reply fails closed. */
@@ -131,6 +133,14 @@ export function createBackendDesktopCoreCalls(
         throw new Error('Backend returned an invalid browser startup state.')
       }
       return parsed.data
+    },
+
+    async canStopAllSessions() {
+      return (await invoke({ call: 'canStopAllSessions' })) === true
+    },
+
+    async confirmNoDaemonSessionsRemain() {
+      return (await invoke({ call: 'confirmNoDaemonSessionsRemain' })) === true
     }
   }
 }

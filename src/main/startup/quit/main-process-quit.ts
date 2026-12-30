@@ -307,7 +307,7 @@ function installWillQuitHandler(): void {
         if (teardownsFulfilled && !isDevParentShutdownRequested() && state.core.runtime) {
           const { maintainOrchestrationDbAtQuit } =
             await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
-          await maintainOrchestrationDbAtQuit(state.core.runtime, {
+          await maintainOrchestrationDbAtQuit(state.core.runtime.parts.orchestration, {
             convert: !state.isServeMode && !updateQuitInProgress
           })
         }

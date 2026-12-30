@@ -68,6 +68,17 @@ export class AgentSessionRecoveryCapsule {
     })
   }
 
+  /** The chat's own records, for a caller that must tell an open offer from a filed failure. */
+  recordsOf(sessionId: string, now: number): Promise<StoredRecords> {
+    return this.withLock(async () => {
+      const { entries, failed } = normalizeState(await this.readState(), now)
+      return {
+        entries: entries.filter(({ marker }) => marker.sessionId === sessionId),
+        failed: failed.filter(({ marker }) => marker.sessionId === sessionId)
+      }
+    })
+  }
+
   /** Adds fresh teardown witnesses while preserving an action already in progress. */
   record(markers: readonly AgentSessionResumeMarker[], now: number): Promise<void> {
     return this.withLock(() => recordConfirmedInterruptions(this.filePath, markers, now))
