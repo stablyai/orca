@@ -211,7 +211,6 @@ export function useChecksDetailTimer({
         // A superseded poll must not move the manual result's deadline when it settles.
         inFlightRef.current = null
         firstReadRef.current = false
-        forceNextFetchRef.current = false
         lastAttemptAtRef.current = Date.now()
         replan()
       }
