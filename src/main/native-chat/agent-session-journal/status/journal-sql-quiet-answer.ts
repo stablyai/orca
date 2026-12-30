@@ -251,8 +251,8 @@ export function resolveQuietSqlAssistant(input: QuietSqlInput): {
     }
     if (!quietTurn || quietTurn.answers(row, prose)) {
       assistant = prose
-      // Only the newest marker's turn says whether this reply was quiet.
-      quietAnswer = quietTurn?.marker !== assistantRow
+      // Only the newest marker's turn says whether this reply was quiet; a late marker also passes newer quiet turns.
+      quietAnswer = quietTurn?.marker !== assistantRow || markers.size > 1
       break
     }
   }
