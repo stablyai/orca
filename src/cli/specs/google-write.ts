@@ -1,6 +1,6 @@
-import { GMAIL_DRAFT_ATTACH_MAX_BYTES } from '../../shared/google/gmail-draft-request-budget'
+import { GMAIL_DRAFT_ATTACH_MAX_BYTES } from '#shared/google/gmail-draft-request-budget'
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 
 const AS_OWNER =
   "Acts as the Google account connected on this computer (your owner's, in a bot), with --account <email> when there are several. A bot needs its owner to turn Google on for it."

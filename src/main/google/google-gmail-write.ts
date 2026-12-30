@@ -1,15 +1,15 @@
 // Gmail writes for `orca gmail draft|send|archive|label|mark-read`. Mail is drafted first and sent
 // as its own step; a reply stays in its thread, and a revised draft keeps what it doesn't change.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type {
   GmailDraftView,
   GmailModifyView,
   GmailSendView,
   GmailTrashDraftView
-} from '../../shared/google/google-write-types'
-import { formatMegabytes, TOOL_DOWNLOAD_MAX_BYTES } from '../../shared/tool-output-limits'
+} from '#shared/google/google-write-types'
+import { formatMegabytes, TOOL_DOWNLOAD_MAX_BYTES } from '#shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import {
   composeForward,
@@ -22,8 +22,8 @@ import { header, MessageSchema, type Message } from './google-gmail-message'
 import { GMAIL, GMAIL_CALLS_AT_ONCE } from './google-gmail-read'
 import { parseGmailRef } from './google-gmail-ref'
 import { randomBytes } from 'node:crypto'
-import { splitAddresses } from '../../shared/google/email-address-list'
-import { mapWithConcurrencyUntilFailure } from '../../shared/concurrency/map-with-concurrency'
+import { splitAddresses } from '#shared/google/email-address-list'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
 import { buildMimeMessage } from './gmail-mime-message'
 
 const UPLOAD = 'https://gmail.googleapis.com/upload/gmail/v1/users/me'
