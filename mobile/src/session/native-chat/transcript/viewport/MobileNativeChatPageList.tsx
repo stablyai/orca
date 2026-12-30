@@ -418,10 +418,8 @@ export function MobileNativeChatPageList({
       if (!s) {
         return
       }
-      if (
-        own.current !== null &&
-        (sendPin.easing() || (detachedByOpenRow() && s.scrollHeight > s.clientHeight))
-      ) {
+      const holds = sendPin.easing() || (detachedByOpenRow() && s.scrollHeight > s.clientHeight)
+      if (own.current !== null && holds) {
         // Rows undrawn or folded shorten the chat, and the browser clamps our write to its new top.
         own.current = Math.max(own.current, Math.min(0, s.clientHeight - s.scrollHeight))
       }
