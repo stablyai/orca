@@ -1,4 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { buildAgentDraftLaunchPlan } from '#shared/agent-launch/startup/tui-agent-startup'
+import { createSequencedSetupAgentCommands } from '#shared/agent-launch/startup/setup-agent-sequencing'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import * as files from '../../../mcp-servers/terminal/terminal-mcp-launch-files'
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as gitBash from '../../../pty/shell-startup/git-bash'
 import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
@@ -95,3 +99,61 @@ describe('a team that blocks full access', () => {
     expect(spawnOptions.envToDelete?.includes('GOOSE_MODE')).toBe(dropped)
   })
 })
+
+it.each(['posix', 'powershell', 'cmd'] as const)(
+  'keeps the draft reader and user arguments in the %s agent call',
+  async (shell) => {
+    const platform = shell === 'posix' ? 'linux' : 'win32'
+    stubPlatform(platform)
+    const path = shell === 'powershell' ? "Orca's $data`/reader.ts" : "Orca's ^& data/reader.ts"
+    vi.spyOn(files, 'writeTerminalMcpLaunchFile').mockResolvedValue(path)
+    const settings = { ...getDefaultSettings('home'), agentStatusHooksEnabled: false }
+    for (const [agent, args] of [
+      ['pi', '--model demo'],
+      ['omp', '--custom demo'],
+      ['omp', '--model demo']
+    ] as const) {
+      const plan = buildAgentDraftLaunchPlan({
+        agent,
+        platform,
+        shell,
+        draft: 'one\ntwo',
+        cmdOverrides: {},
+        agentArgs: args
+      })
+      assert(plan)
+      const setup =
+        shell === 'posix' &&
+        createSequencedSetupAgentCommands({
+          runnerScriptPath: '/setup.sh',
+          startupCommand: plan.launchCommand,
+          platform: 'posix'
+        })
+      const { spawnOptions } = await assemble({
+        args: { cols: 80, rows: 24, launchAgent: agent },
+        launchCommand: setup ? setup.startupCommand : plan.launchCommand,
+        env: { ...plan.env, ...(setup && setup.startupEnv) },
+        shellOverride: shell === 'cmd' ? 'cmd.exe' : undefined,
+        getSettings: () => settings
+      })
+      const command = setup
+        ? spawnOptions.env?.ORCA_SEQUENCED_STARTUP_COMMAND
+        : spawnOptions.command
+      if (setup) {
+        expect(spawnOptions.command).toBe(setup.startupCommand)
+      }
+      expect(command).toContain('demo')
+      expect(command).not.toContain('one\ntwo')
+      expect(command?.match(/--extension/g) ?? []).toHaveLength(
+        shell === 'posix' && agent === 'omp' && args === '--model demo' ? 2 : 1
+      )
+      if (shell === 'powershell') {
+        expect(command).toContain("'Orca''s $data`/reader.ts'")
+      } else if (shell === 'cmd') {
+        expect(command).toContain(`"${path}"`)
+      } else {
+        expect(command).toContain('^& data/reader.ts')
+      }
+    }
+  }
+)

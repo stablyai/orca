@@ -1,3 +1,4 @@
+import { withPiDraftExtension } from './pi-draft-extension'
 import { applyAgyTerminalLogin } from '../../../antigravity/credentials/native-credential-slot'
 import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
@@ -164,11 +165,12 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     shell,
     connectionId
   })
+  const draftCommand = await withPiDraftExtension(input, mcp.command, env, shell, settings)
   const pluginDir = !connectionId ? env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR : undefined
   const viewedCommand =
-    pluginDir && mcp.command
-      ? withClaudeAgentViewPlugin(mcp.command, pluginDir, shell)
-      : mcp.command
+    pluginDir && draftCommand
+      ? withClaudeAgentViewPlugin(draftCommand, pluginDir, shell)
+      : draftCommand
   // Claude exits as root on its bypass switch; only a shell on this host shares main's uid.
   const rootLaunch = planClaudeRootLaunch({
     command: viewedCommand,
