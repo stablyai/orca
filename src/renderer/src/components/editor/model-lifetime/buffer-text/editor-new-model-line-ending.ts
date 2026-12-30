@@ -127,7 +127,7 @@ function subscribeNewModelLineEnding(
 }
 
 export function useNewModelLineEnding(
-  mountedEditor: Pick<editor.IStandaloneCodeEditor, 'getModel'> | null,
+  mountedEditor: editor.IStandaloneCodeEditor | null,
   modelUri: string,
   fileId: string,
   language: string
