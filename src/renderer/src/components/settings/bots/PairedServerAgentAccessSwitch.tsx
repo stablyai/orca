@@ -7,7 +7,6 @@ import { SettingsInsetRow } from '@/components/bots/settings-view/BotSettingsRow
 import { SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
 import { SETTINGS_GROUP_BLOCK_CLASS, SettingsGroupInsetList } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
-import { useSavedHostName } from '@/runtime/hosts/display/saved-host-name'
 import { hostPlatformDisplayName } from '../../../../../shared/execution-host/host-platform-label'
 import type { PairedServerListItem } from '../../../../../shared/rpc-contract/paired-server-asks-params'
 
@@ -37,7 +36,6 @@ export function ServerUpdateLink({ children }: { children: string }): React.JSX.
 /** One paired server's switch: whether its agents may message the bots on a computer. The one
  *  owner of this switch, in that computer's group in Settings › Bots. */
 export function PairedServerAgentAccessSwitch({
-  environmentId,
   serverName,
   platform,
   checked,
@@ -46,7 +44,6 @@ export function PairedServerAgentAccessSwitch({
   canReview,
   sharedAgentName
 }: {
-  environmentId: string
   serverName: string
   /** `process.platform` as the server's status named it; null until read. */
   platform?: string | null
@@ -60,9 +57,7 @@ export function PairedServerAgentAccessSwitch({
   sharedAgentName?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const savedName = useSavedHostName(environmentId)
-  const server =
-    (savedName ?? serverName).trim() || t('settings.pairedServerAccess.thisServer', 'this server')
+  const server = serverName.trim() || t('settings.pairedServerAccess.thisServer', 'this server')
   const text = unsupported
     ? t('settings.pairedServerAccess.updateServer', 'Update Orca on {{server}}', { server })
     : null
@@ -146,7 +141,6 @@ export function PairedServerAgentAccessSection({
         {servers.map((server) => (
           <PairedServerAgentAccessSwitch
             key={server.environmentId}
-            environmentId={server.environmentId}
             serverName={server.serverName}
             platform={server.platform}
             checked={server.access === 'allowed'}
