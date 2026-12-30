@@ -7,16 +7,14 @@ import {
   dedupeChangeEvents,
   extractUrlCandidates,
   observedListenersByPort,
-  worktreeIdFromCacheKey,
-  type CacheKey,
-  type ListenerScanState
+  worktreeIdFromCacheKey
 } from './advertised-url-parsing'
 import { WorkspacePortScanOrder } from './workspace-port-scan-order'
 import {
+  AdvertisedUrlCache,
   AnnouncedExternalOrigins,
   considerAdvertisedUrl,
-  mayHavePrintedPendingReprint,
-  type CachedAdvertisedUrl
+  mayHavePrintedPendingReprint
 } from './advertised-url-cache-update'
 import {
   collectTrackedAdvertisedUrlWorktreeIds,
@@ -66,11 +64,9 @@ export class AdvertisedUrlWatcher {
   private readonly ptyToWorktree = new Map<string, string>()
   private readonly localPtys = new Set<string>()
   private readonly pending = new Map<string, string>()
-  private readonly cache = new Map<CacheKey, CachedAdvertisedUrl>()
+  private readonly cache = new AdvertisedUrlCache()
   readonly localScans = new WorkspacePortScanOrder()
   private readonly scanSnapshots = new Map<string, AdvertisedUrlScanSnapshot>()
-  private readonly validationBaselines = new Map<CacheKey, ListenerScanState>()
-  private readonly startupAbsentAllowances = new Set<CacheKey>()
   private readonly announcedExternalOrigins: AnnouncedExternalOrigins
   private readonly listeners = new Set<(event: WorkspacePortAdvertisedUrlChangedEvent) => void>()
   private readonly now: () => number
@@ -114,14 +110,12 @@ export class AdvertisedUrlWatcher {
     this.buffers.delete(ptyId)
     this.pending.delete(ptyId)
     const removedEvents: AdvertisedUrlChangeEvent[] = []
-    for (const [key, entry] of this.cache) {
+    for (const [key, entry] of this.cache.entries()) {
       if (entry.ptyId !== ptyId) {
         continue
       }
       // SSH forwards lack listener PIDs; PTY teardown supplies expiry evidence.
-      this.cache.delete(key)
-      this.validationBaselines.delete(key)
-      this.startupAbsentAllowances.delete(key)
+      this.cache.delete(key, entry)
       const worktreeId = worktreeIdFromCacheKey(key, entry.port)
       removedEvents.push({ worktreeId, port: entry.port })
     }
@@ -146,14 +140,12 @@ export class AdvertisedUrlWatcher {
     this.scanSnapshots.delete(worktreeId)
     this.announcedExternalOrigins.forgetWorktree(worktreeId)
     const removedEvents: AdvertisedUrlChangeEvent[] = []
-    for (const [key, entry] of this.cache) {
+    for (const [key, entry] of this.cache.entries()) {
       const entryWorktreeId = worktreeIdFromCacheKey(key, entry.port)
       if (physicalWorkspaceOf(entryWorktreeId) !== worktreeId) {
         continue
       }
-      this.cache.delete(key)
-      this.validationBaselines.delete(key)
-      this.startupAbsentAllowances.delete(key)
+      this.cache.delete(key, entry)
       removedEvents.push({ worktreeId: entryWorktreeId, port: entry.port })
     }
     for (const event of dedupeChangeEvents(removedEvents)) {
@@ -190,8 +182,7 @@ export class AdvertisedUrlWatcher {
         worktreeId,
         timestamp,
         cache: this.cache,
-        validationBaselines: this.validationBaselines,
-        startupAbsentAllowances: this.startupAbsentAllowances,
+        local: this.localPtys.has(ptyId),
         announcedExternalOrigins: this.announcedExternalOrigins,
         currentScanState: listeners && listenerScanState(listeners, port),
         maxCacheEntries: this.maxCacheEntries
@@ -216,16 +207,18 @@ export class AdvertisedUrlWatcher {
     worktreeId: string,
     port: number,
     currentListenerPid?: number,
-    listener?: Pick<AdvertisedUrlListenerObservation, 'terminalPtyId' | 'creationTimeMs'>
+    listener?: Pick<AdvertisedUrlListenerObservation, 'pid' | 'terminalPtyId' | 'creationTimeMs'>
   ): AdvertisedUrl | undefined {
-    const entry = this.cache.get(cacheKey(worktreeId, port))
+    const key = cacheKey(worktreeId, port)
+    const entry = this.cache.forListener(key, currentListenerPid, listener)
     if (entry && currentListenerPid !== undefined) {
       if (entry.pendingReprintAt !== undefined) {
         if (
           entry.validatedListenerPid === undefined &&
           !mayHavePrintedPendingReprint(entry, listener)
         ) {
-          this.invalidate(worktreeId, port)
+          this.cache.delete(key, entry)
+          this.emitChange({ worktreeId, port })
           return undefined
         }
         entry.validatedListenerPid = currentListenerPid
@@ -234,7 +227,8 @@ export class AdvertisedUrlWatcher {
         entry.validatedListenerPid = currentListenerPid
       } else if (entry.validatedListenerPid !== currentListenerPid) {
         // A changed listener PID invalidates the old banner.
-        this.invalidate(worktreeId, port)
+        this.cache.delete(key, entry)
+        this.emitChange({ worktreeId, port })
         return undefined
       }
     }
@@ -243,8 +237,6 @@ export class AdvertisedUrlWatcher {
 
   invalidate(worktreeId: string, port: number): void {
     const key = cacheKey(worktreeId, port)
-    this.validationBaselines.delete(key)
-    this.startupAbsentAllowances.delete(key)
     if (this.cache.delete(key)) {
       this.emitChange({ worktreeId, port })
     }
@@ -283,9 +275,7 @@ export class AdvertisedUrlWatcher {
       source,
       observations,
       listenersByWorktree,
-      cache: this.cache,
-      validationBaselines: this.validationBaselines,
-      startupAbsentAllowances: this.startupAbsentAllowances
+      cache: this.cache
     })
     this.announcedExternalOrigins.forgetListening(observations)
     updateAdvertisedUrlScanSnapshots(this.scanSnapshots, source, observations)
@@ -318,8 +308,6 @@ export class AdvertisedUrlWatcher {
       port,
       currentListenerPid,
       cache: this.cache,
-      validationBaselines: this.validationBaselines,
-      startupAbsentAllowances: this.startupAbsentAllowances,
       onEvict: (worktreeId) => this.emitChange({ worktreeId, port })
     })
   }
@@ -332,8 +320,6 @@ export class AdvertisedUrlWatcher {
     this.pending.clear()
     this.cache.clear()
     this.scanSnapshots.clear()
-    this.validationBaselines.clear()
-    this.startupAbsentAllowances.clear()
     this.announcedExternalOrigins.clear()
   }
 }

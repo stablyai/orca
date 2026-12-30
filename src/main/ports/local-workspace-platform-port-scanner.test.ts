@@ -411,6 +411,41 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     expect((await scanRows(3000)).map(advertisedOrigin)).toEqual(['https://localhost:3000'])
   })
 
+  it.each(['first', 'last', 'after a scan'])(
+    'uses the server URL when a second terminal prints %s',
+    async (order) => {
+      const mention = () => watcher.ingest('pty-b', 'API_URL=https://api:3000\n')
+      setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+      if (order === 'first') {
+        mention()
+      }
+      watcher.ingest('pty-a', 'Local: http://localhost:3000\n')
+      if (order === 'after a scan') {
+        await scanRows(3000)
+      }
+      if (order !== 'first') {
+        mention()
+      }
+      expect((await scanRows(3000)).map(advertisedOrigin)).toEqual(['http://localhost:3000'])
+    }
+  )
+
+  it('follows a new server whose banner arrived before the scan saw the new PID', async () => {
+    setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+    watcher.ingest('pty-a', 'Local: https://old.test:3000\n', t0 + 10_000)
+    expect((await scanRows(3000)).map(advertisedOrigin)).toEqual(['https://old.test:3000'])
+
+    watcher.ingest('pty-b', 'API_URL=https://api:3000\n', t0 + 20_000)
+    setListener(3000, 8001, [{ pid: 8001, ppid: 8000, lstart: lstart(29) }])
+    watcher.ingest('pty-a', 'API_URL=https://api:3000\n', t0 + 30_000)
+    watcher.ingest(
+      'pty-b',
+      'Local: http://localhost:3000\nNetwork: http://192.168.1.20:3000\n',
+      t0 + 31_000
+    )
+    expect((await scanRows(3000)).map(advertisedOrigin)).toEqual(['http://localhost:3000'])
+  })
+
   it('keeps a reprinted HTTPS origin when the same PTY starts a new listener PID', async () => {
     watcher.ingest('pty-a', '- Local: https://localhost:3000\n', t0 + 10_000)
     setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])

@@ -19,9 +19,118 @@ import type {
 import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 
 export type CachedAdvertisedUrl = AdvertisedUrl & {
+  baseline?: ListenerScanState
+  allowStartupAbsence?: boolean
   snapshotListenerPid?: number
   reprintListenerPid?: number
   pendingReprintAt?: number
+  laterBanner?: CachedAdvertisedUrl
+}
+
+/**
+ * A banner can arrive before we know which terminal started the server. Count each
+ * terminal's entry against the cache limit, even when they all mention the same port.
+ */
+export class AdvertisedUrlCache {
+  private readonly ports = new Map<
+    CacheKey,
+    {
+      candidates: Map<string, CachedAdvertisedUrl>
+      owner?: { pid: number; ptyId: string }
+    }
+  >()
+  private count = 0
+
+  get size(): number {
+    return this.count
+  }
+
+  get(key: CacheKey, terminalPtyId?: string): CachedAdvertisedUrl | undefined {
+    const candidates = this.ports.get(key)?.candidates
+    if (!candidates) {
+      return undefined
+    }
+    if (terminalPtyId !== undefined) {
+      return candidates.get(terminalPtyId)
+    }
+    // Unknown terminal (including SSH): keep the existing host and protocol preference.
+    let best: CachedAdvertisedUrl | undefined
+    for (const entry of candidates.values()) {
+      if (!best || shouldReplace(best, entry)) {
+        best = entry
+      }
+    }
+    return best
+  }
+
+  forListener(
+    key: CacheKey,
+    livePid?: number,
+    listener?: Pick<AdvertisedUrlListenerObservation, 'pid' | 'terminalPtyId'>
+  ): CachedAdvertisedUrl | undefined {
+    const port = this.ports.get(key)
+    if (!port) {
+      return undefined
+    }
+    // A scan can temporarily skip ancestry. Only reuse an explicit match for the same PID.
+    if (
+      livePid !== undefined &&
+      (listener?.terminalPtyId !== undefined || port.owner?.pid !== livePid)
+    ) {
+      port.owner =
+        listener?.terminalPtyId === undefined
+          ? undefined
+          : { pid: livePid, ptyId: listener.terminalPtyId }
+    }
+    const pid = livePid ?? listener?.pid
+    const known = port.owner && port.owner.pid === pid ? port.owner.ptyId : undefined
+    return this.get(key, listener?.terminalPtyId ?? known)
+  }
+
+  set(key: CacheKey, entry: CachedAdvertisedUrl): void {
+    let candidates = this.ports.get(key)?.candidates
+    if (!candidates) {
+      candidates = new Map()
+      this.ports.set(key, { candidates })
+    }
+    // Insertion order breaks ties when several chunks arrive in the same millisecond.
+    if (!candidates.delete(entry.ptyId)) {
+      this.count++
+    }
+    candidates.set(entry.ptyId, entry)
+  }
+
+  delete(key: CacheKey, entry?: CachedAdvertisedUrl): boolean {
+    const candidates = this.ports.get(key)?.candidates
+    if (!candidates) {
+      return false
+    }
+    if (entry) {
+      if (!candidates.delete(entry.ptyId)) {
+        return false
+      }
+      this.count--
+    } else {
+      this.count -= candidates.size
+    }
+    if (!entry || candidates.size === 0) {
+      this.ports.delete(key)
+    }
+    return true
+  }
+
+  *entries(): Generator<[CacheKey, CachedAdvertisedUrl]> {
+    for (const [key, { candidates }] of this.ports) {
+      for (const entry of candidates.values()) {
+        yield [key, entry]
+      }
+    }
+  }
+
+  clear(): void {
+    this.ports.clear()
+    this.count = 0
+  }
 }
 
 /** A listener created after the reprint cannot be the server that printed it. */
@@ -84,9 +193,8 @@ export function considerAdvertisedUrl(args: {
   ptyId: string
   worktreeId: string
   timestamp: number
-  cache: Map<CacheKey, CachedAdvertisedUrl>
-  validationBaselines: Map<CacheKey, ListenerScanState>
-  startupAbsentAllowances: Set<CacheKey>
+  cache: AdvertisedUrlCache
+  local: boolean
   announcedExternalOrigins: AnnouncedExternalOrigins
   currentScanState: ListenerScanState | undefined
   maxCacheEntries: number
@@ -108,52 +216,56 @@ export function considerAdvertisedUrl(args: {
     port,
     ptyId: args.ptyId,
     lastSeenAt: args.timestamp,
+    baseline: args.currentScanState,
+    allowStartupAbsence: args.currentScanState?.kind !== 'present',
     snapshotListenerPid:
       args.currentScanState?.kind === 'present' ? args.currentScanState.pid : undefined
   }
   const key = cacheKey(args.worktreeId, port)
-  const cached = args.cache.get(key)
+  const cached = args.cache.get(key, args.local ? args.ptyId : undefined)
   // An empty scan ended the reprinted server, so the next banner starts over.
   const existing =
     cached?.pendingReprintAt !== undefined && cached.validatedListenerPid === undefined
       ? undefined
       : cached
   const reprint = existing?.ptyId === candidate.ptyId && existing.origin === candidate.origin
-  if (
-    existing &&
-    (reprint
-      ? existing.validatedListenerPid !== undefined &&
-        existing.validatedListenerPid === candidate.snapshotListenerPid
-      : !shouldReplace(existing, candidate))
-  ) {
-    if (reprint) {
-      // Late scans still need the validated PID until a live lookup checks the reprint.
-      existing.pendingReprintAt = args.timestamp
+  if (existing && !reprint && !shouldReplace(existing, candidate)) {
+    // A new server may print both Local and Network before the next scan. Keep
+    // one alternative in case the preferred banner predates that process.
+    if (!args.local) {
+      existing.lastSeenAt = args.timestamp
+    } else if (
+      existing.validatedListenerPid === undefined &&
+      (!existing.laterBanner || shouldReplace(existing.laterBanner, candidate))
+    ) {
+      existing.laterBanner = candidate
     }
-    existing.lastSeenAt = args.timestamp
     return []
   }
 
+  const previous = reprint ? args.cache.get(key) : undefined
   if (reprint) {
-    // A partial validation can serve read-only results without consuming the new startup allowance.
-    candidate.reprintListenerPid = existing.validatedListenerPid ?? existing.reprintListenerPid
+    if (
+      existing.validatedListenerPid !== undefined &&
+      existing.validatedListenerPid === candidate.snapshotListenerPid
+    ) {
+      // Late scans still need the validated PID until a live lookup checks the reprint.
+      candidate.validatedListenerPid = existing.validatedListenerPid
+      candidate.pendingReprintAt = args.timestamp
+    } else {
+      candidate.reprintListenerPid = existing.validatedListenerPid ?? existing.reprintListenerPid
+    }
+  }
+  // SSH has no terminal attribution and retains a single winner.
+  if (!args.local && cached && cached.ptyId !== args.ptyId) {
+    args.cache.delete(key, cached)
   }
   args.cache.set(key, candidate)
-  if (args.currentScanState) {
-    args.validationBaselines.set(key, args.currentScanState)
-    if (args.currentScanState.kind === 'absent') {
-      args.startupAbsentAllowances.add(key)
-    } else {
-      args.startupAbsentAllowances.delete(key)
-    }
-  } else {
-    args.validationBaselines.delete(key)
-    args.startupAbsentAllowances.add(key)
-  }
   const changedEvents = enforceAdvertisedUrlCacheLimit(args)
   const mayBeExternal = mayBeWebsite(candidate) && args.currentScanState?.kind !== 'present'
   if (
-    existing?.origin !== candidate.origin &&
+    (existing?.origin !== candidate.origin ||
+      (reprint && previous?.origin !== candidate.origin && args.cache.get(key) === candidate)) &&
     (!mayBeExternal || args.announcedExternalOrigins.announce(args.worktreeId, candidate))
   ) {
     changedEvents.push({ worktreeId: args.worktreeId, port })
@@ -162,9 +274,7 @@ export function considerAdvertisedUrl(args: {
 }
 
 function enforceAdvertisedUrlCacheLimit(args: {
-  cache: Map<CacheKey, AdvertisedUrl>
-  validationBaselines: Map<CacheKey, ListenerScanState>
-  startupAbsentAllowances: Set<CacheKey>
+  cache: AdvertisedUrlCache
   maxCacheEntries: number
 }): AdvertisedUrlChangeEvent[] {
   if (args.cache.size <= args.maxCacheEntries) {
@@ -177,9 +287,7 @@ function enforceAdvertisedUrlCacheLimit(args: {
   const removedEvents: AdvertisedUrlChangeEvent[] = []
   for (let index = 0; index < overflow; index++) {
     const [key, entry] = entries[index]
-    args.cache.delete(key)
-    args.validationBaselines.delete(key)
-    args.startupAbsentAllowances.delete(key)
+    args.cache.delete(key, entry)
     removedEvents.push({
       worktreeId: worktreeIdFromCacheKey(key, entry.port),
       port: entry.port
