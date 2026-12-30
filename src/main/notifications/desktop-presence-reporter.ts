@@ -18,6 +18,7 @@ export type DesktopPresenceReporterDeps = {
   readAway: (recentInputSeconds?: number) => boolean | undefined
   listTargets: (capability: string) => ReadySharedControlSocket[]
   now?: () => number
+  onReportFailed?: () => void
 }
 
 /** Report desktop presence so headless hosts can honor phones’ away-only policy. */
@@ -74,6 +75,7 @@ export function createDesktopPresenceReporter(
         .catch(() => {
           if (sent.get(target.environmentId) === entry) {
             sent.delete(target.environmentId)
+            deps.onReportFailed?.()
           }
         })
     }

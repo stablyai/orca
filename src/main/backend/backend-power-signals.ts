@@ -1,4 +1,7 @@
-import { DESKTOP_PRESENCE_REPORT_INTERVAL_MS } from '#shared/app-lifecycle/presence/desktop-client-presence'
+import {
+  DESKTOP_PRESENCE_REPORT_INTERVAL_MS,
+  NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY
+} from '#shared/app-lifecycle/presence/desktop-client-presence'
 import {
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL,
@@ -13,10 +16,12 @@ import {
 import { installBackgroundRunAwakeHold } from '../power/background-run-awake-hold'
 import { publishSystemResume, publishSystemSuspend } from '../power/system-power-lifecycle'
 import { recordWakeSignal } from '../power/wake-signal-clock'
+import { onRemoteRuntimeConnectionReady } from '../runtime/environments/connections/runtime-environment-connection-ready'
+import { onRuntimeEnvironmentStatusPublished } from '../runtime/environments/status/runtime-environment-status-owner'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 
-const HOLD_RETRY_MS = 5_000
+const RETRY_MS = 5_000
 
 export function installBackendPowerSignals({
   registrar,
@@ -30,9 +35,21 @@ export function installBackendPowerSignals({
   let hot = false
   let disposed = false
   let keepalive: ReturnType<typeof setTimeout> | undefined
+  let reportRetry: ReturnType<typeof setTimeout> | undefined
+  const scheduleReportRetry = (): void => {
+    if (disposed || reportRetry) {
+      return
+    }
+    reportRetry = setTimeout(() => {
+      reportRetry = undefined
+      reporter.tick()
+    }, RETRY_MS)
+    reportRetry.unref?.()
+  }
   const reporter = createDesktopPresenceReporter({
     readAway: () => away,
-    listTargets: listCapableSharedControlSockets
+    listTargets: listCapableSharedControlSockets,
+    onReportFailed: scheduleReportRetry
   })
   const scheduleKeepalive = (): void => {
     if (disposed) {
@@ -81,6 +98,14 @@ export function installBackendPowerSignals({
     }
     focus()
   }
+  const stopReady = onRemoteRuntimeConnectionReady(() => reporter.tick())
+  const stopStatus = onRuntimeEnvironmentStatusPublished((snapshot) => {
+    if (
+      snapshot.status?.capabilities?.includes(NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY)
+    ) {
+      reporter.tick()
+    }
+  })
   registrar.on('system:presence', sample)
   registrar.on(BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL, suspend)
   registrar.on(BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL, resume)
@@ -94,6 +119,12 @@ export function installBackendPowerSignals({
       clearTimeout(keepalive)
       keepalive = undefined
     }
+    if (reportRetry) {
+      clearTimeout(reportRetry)
+      reportRetry = undefined
+    }
+    stopReady()
+    stopStatus()
     registrar.removeListener?.('system:presence', sample)
     registrar.removeListener?.(BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL, suspend)
     registrar.removeListener?.(BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL, resume)
@@ -132,7 +163,7 @@ function forwardBackgroundRuns(
           retry = setTimeout(() => {
             retry = undefined
             sync()
-          }, HOLD_RETRY_MS)
+          }, RETRY_MS)
           retry.unref?.()
         }
       }
