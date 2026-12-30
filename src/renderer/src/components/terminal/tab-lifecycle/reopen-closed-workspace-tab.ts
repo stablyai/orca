@@ -1,3 +1,4 @@
+import { readWorkspaceHistoryEntry } from '@/store/slices/ui/workspace-navigation-workspace-entry'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -140,7 +141,9 @@ function lastWorkspaceInHistory(state: AppState): string | null {
   if (typeof current === 'object' && current.kind === 'start-page') {
     return findLastVisitedLiveWorkspaceId(history, index, state)
   }
-  return typeof current === 'string' && !isViewEntry(current) ? current : null
+  return typeof current === 'string' && !isViewEntry(current)
+    ? readWorkspaceHistoryEntry(current).worktreeId
+    : null
 }
 
 /** Undefined when main has nothing left to answer, so the press can act at once. */

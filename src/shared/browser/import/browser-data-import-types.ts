@@ -15,18 +15,82 @@ export type BrowserDataImportSelection = Record<BrowserImportCategory, boolean>
 export type BrowserImportProfile = {
   name: string
   directory: string
+  /** Display-only folder name when directory is an opaque Firefox ID. */
+  directoryLabel?: string
   account?: string
   /** Local desktop discovery reports which files are present per profile. */
   available?: BrowserDataImportSelection
 }
 
-export type BrowserImportExtension = { id: string; name: string }
+/** The selected path is for display. Only the opaque ID can be used to import. */
+export type BrowserImportFolderProfile = {
+  id: string
+  name: string
+  directoryLabel: string
+  format: 'chromium' | 'firefox' | 'safari'
+}
+
+export type BrowserImportFolderChoice =
+  | {
+      status: 'selected'
+      path: string
+      browserLabel: string
+      profiles: BrowserImportFolderProfile[]
+    }
+  | { status: 'canceled' | 'unrecognized' | 'unreadable' | 'too-many' | 'invalid-path' | 'address' }
+
+type BrowserImportExtension = { id: string; name: string }
 
 export type BrowserImportPreview = {
   passwordCount?: number
   siteCount?: number
   historyCount?: number
   extensions?: BrowserImportExtension[]
+}
+
+export type BrowserImportFolderPreview = {
+  historyCount: number
+  extensions: BrowserImportExtension[]
+  issue?:
+    | 'empty'
+    | 'locked'
+    | 'unreadable'
+    | 'expired'
+    | 'extensions-off'
+    | 'too-many-extensions'
+    | 'history-too-large'
+}
+
+export type BrowserImportFolderCounts = Pick<
+  BrowserImportFolderPreview,
+  'historyCount' | 'issue'
+> & {
+  extensionCount: number
+}
+
+export type BrowserImportFileKind = 'passwords' | 'cookies'
+export type BrowserImportFile = {
+  id: string
+  name: string
+  kind: BrowserImportFileKind
+  count: number
+}
+
+export type BrowserImportFileChoice =
+  | { status: 'selected'; file: BrowserImportFile }
+  | { status: 'canceled' | 'invalid' | 'unavailable' | 'too-large' | 'unreadable'; name?: string }
+
+export type BrowserImportSourcesApi = {
+  chooseFolder: (profileId: string, path?: string) => Promise<BrowserImportFolderChoice>
+  previewFolderCounts: (id: string) => Promise<BrowserImportFolderCounts>
+  previewFolder: (id: string) => Promise<BrowserImportFolderPreview>
+  previewBrowser: (family: string, directory: string) => Promise<BrowserImportPreview>
+  chooseFile: (
+    profileId: string,
+    kinds: BrowserImportFileKind[]
+  ) => Promise<BrowserImportFileChoice>
+  release: (id: string) => Promise<void>
+  stop: (runId: string) => Promise<void>
 }
 
 export type BrowserImportCategoryStatus = 'success' | 'warning' | 'error'
@@ -64,7 +128,7 @@ export type BrowserHistoryImportCategoryResult = {
   error?: string
 }
 
-export type BrowserExtensionImportSkippedItem = {
+type BrowserExtensionImportSkippedItem = {
   id: string
   name: string
   reason: string

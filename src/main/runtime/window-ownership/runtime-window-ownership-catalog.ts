@@ -56,6 +56,7 @@ export type RuntimeWindowOwnershipCatalogDeps = {
   readonly getPairedServerRows: () => PairedServerRowsProducer | null
   readonly getRemoteServerLayouts?: () => RemoteServerCatalogLookup | null
   readonly getCachedResolvedWorktrees: () => readonly ResolvedWorktree[] | undefined
+  readonly hasCurrentResolvedWorktrees: () => boolean
   readonly refreshResolvedWorktrees?: () => Promise<unknown>
   readonly getPendingCreatedWorktrees?: () => ReadonlyMap<WorkspaceIdentity, Worktree>
   readonly getOwnInstallationId: () => string | undefined
@@ -82,6 +83,7 @@ export function createRuntimeWindowOwnershipCatalog(
         rows,
         installationIdByStoreKey,
         pairedMetaByIdentity,
+        initialRowsAvailable,
         unavailableWorktrees,
         pairedSnapshot
       } = collectUnfilteredCatalogRows(deps, deps.membershipScan)
@@ -134,6 +136,7 @@ export function createRuntimeWindowOwnershipCatalog(
           )
         },
         rows,
+        initialRowsAvailable,
         unavailableWorktrees,
         listServerWorkspaces: () => deps.getRemoteServerLayouts?.()?.listWorkspaces() ?? [],
         lineageById,
@@ -289,7 +292,7 @@ export function createRuntimeWindowOwnershipCatalog(
             throw new Error('Initial workspace rows unavailable')
           }
         }
-      } else if (deps.getCachedResolvedWorktrees() === undefined) {
+      } else if (!deps.hasCurrentResolvedWorktrees()) {
         await deps.refreshResolvedWorktrees?.()
       }
     }

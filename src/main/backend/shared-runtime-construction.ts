@@ -1,5 +1,6 @@
 import { readMovedPtysFrom } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { join } from 'node:path'
+import { readHistoryDepthFrom } from '../daemon/history/restoration/terminal-history-depth'
 import type { StatsCollector } from '../stats/collector'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { toAgentStatusIpcPayload } from '../agent-hooks/server/rows/status-ipc-payload'
@@ -116,6 +117,7 @@ export function createSharedOrcaRuntime(
 ): SharedRuntimeConstructionResult {
   const { deps, observedPaneIdentities } = buildSharedRuntimeConstructionDeps(options)
   const { store } = options
+  readHistoryDepthFrom(() => store?.getSettings?.().terminalScrollbackRows)
   readMovedPtysFrom(() =>
     (store?.getWorkspaceSessionHostIds() ?? []).map((hostId) => store!.getWorkspaceSession(hostId))
   )

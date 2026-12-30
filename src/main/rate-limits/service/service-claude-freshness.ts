@@ -6,6 +6,7 @@ const CLAUDE_HELD_AUTH_FAILURE_KINDS: ReadonlySet<string> = new Set([
   'stale-token',
   'missing-credentials',
   'missing-scope',
+  'no-subscription',
   'usage-unavailable'
 ])
 

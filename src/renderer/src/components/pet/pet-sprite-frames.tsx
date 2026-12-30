@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef } from 'react'
-import type { CustomPet } from '../../../../shared/pets/pet-types'
+import type { CustomPet } from '#shared/pets/pet-types'
 import type { PetAnimationName } from './pet-animation'
 import type { DetectedSpriteCacheEntry } from '@/store/slices/ui/pet-blob-cache'
 import { buildSpriteAnimationCss, OFFLOADABLE_IMAGE_BACKGROUND } from './sprite-animation-css'

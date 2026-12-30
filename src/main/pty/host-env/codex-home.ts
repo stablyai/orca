@@ -258,7 +258,7 @@ export function codexAccountOfLaunchHome(args: {
 }
 
 /** Undefined when unproven: shell startup restores CODEX_HOME from ORCA_CODEX_HOME, so both must agree. */
-function codexHomeOfSpawn(spawn: {
+export function codexHomeOfSpawn(spawn: {
   env?: Record<string, string>
   envToDelete?: readonly string[]
 }): string | null | undefined {

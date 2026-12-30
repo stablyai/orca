@@ -66,6 +66,8 @@ export type MobileNativeChatSendIntent = {
   }
   /** A cross-agent target snapshotted for this send (e.g. from the offline queue). */
   targetSelection?: StructuredAgentSessionTargetSelection
+  /** Sent by the offline queue's drain, so a send cut off by a restart goes back to that queue. */
+  fromOfflineQueue?: true
   /** A message the phone queued offline: it carries its own inputs and the send never touches the composer. */
   // Spelled out, not taken from the queue module: this type is read by programs that must not load the page's storage.
   queued?: {

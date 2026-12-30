@@ -1,6 +1,6 @@
 // Low-level CommonMark quote and line scanner for `/side` and `/btw` drafts, with prefix caching.
 
-export type SideChatCommandMatch = {
+type SideChatCommandMatch = {
   readonly token: string
   readonly tokenStart: number
   readonly tokenEnd: number
@@ -20,7 +20,7 @@ let lastDraft: string | undefined
 let lastMatch: SideChatCommandMatch | null = null
 let lastQuotePrefix: QuotePrefixCache | null = null
 
-export function isLineBreakCode(code: number): boolean {
+function isLineBreakCode(code: number): boolean {
   return code === 10 || code === 13 || code === 0x2028 || code === 0x2029
 }
 
