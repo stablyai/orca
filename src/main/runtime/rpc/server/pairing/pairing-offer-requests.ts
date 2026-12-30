@@ -205,6 +205,7 @@ export async function createOwnerPairingOffer(
         // Relay stays an explicit opt-in here, as on the desktop.
         connectionMode: params.relay ? 'automatic' : 'local-only',
         rotate: params.rotate,
+        offerTtlMs: params.expiresInMs,
         createdByDeviceId
       },
       lookup
@@ -231,7 +232,8 @@ export async function createOwnerPairingOffer(
       deviceId: offer.deviceId,
       webClientUrl: offer.webClientUrl,
       connectionMode: offer.connectionMode,
-      qr: await renderServePairingQr(offer.pairingUrl)
+      qr: await renderServePairingQr(offer.pairingUrl),
+      offerExpiresAt: offer.offerExpiresAt
     }
   }
   const offer = await requestRuntimePairingOffer(
@@ -240,6 +242,7 @@ export async function createOwnerPairingOffer(
       address: params.address,
       rotate: params.rotate,
       grants: params.grantDesktopControl ? ['desktop-control'] : [],
+      offerTtlMs: params.expiresInMs,
       createdByDeviceId
     },
     lookup
@@ -255,7 +258,8 @@ export async function createOwnerPairingOffer(
     deviceId: offer.deviceId,
     webClientUrl: offer.webClientUrl,
     connectionMode: null,
-    qr: null
+    qr: null,
+    offerExpiresAt: offer.offerExpiresAt
   }
 }
 

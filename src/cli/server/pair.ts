@@ -1,11 +1,13 @@
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalStringFlag, getPresentStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { PAIRING_OFFER_CREATOR_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/pairing/pairing-offer-creator-capability'
 import {
   PAIRING_CREATE_OFFER_METHOD,
+  PAIRING_OFFER_MAX_LIFETIME_MS,
+  PAIRING_OFFER_MIN_LIFETIME_MS,
   type PairingCreateOfferParams,
   type PairingCreateOfferResult
 } from '../../shared/remote-runtime/pairing/pairing-create-offer-contract'
@@ -30,6 +32,19 @@ async function callerTerminal(
     : {}
 }
 
+/** Milliseconds in "10m", "2h" or "1h30m". */
+function parseOfferLifetime(raw: string): number {
+  const match = /^(?:(\d+)h)?(?:(\d+)m)?$/i.exec(raw.trim())
+  const ms = (Number(match?.[1] ?? 0) * 60 + Number(match?.[2] ?? 0)) * 60_000
+  if (!match || ms < PAIRING_OFFER_MIN_LIFETIME_MS || ms > PAIRING_OFFER_MAX_LIFETIME_MS) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--expires takes a length like 10m, 2h or 1h30m, from 1m to 168h'
+    )
+  }
+  return ms
+}
+
 export function formatPairingOffer(offer: PairingCreateOfferResult): string {
   if (!offer.available) {
     const cause = offer.relayFailure ? `: ${offer.relayFailure.code}` : ''
@@ -52,6 +67,11 @@ export function formatPairingOffer(offer: PairingCreateOfferResult): string {
   }
   if (offer.endpoint) {
     lines.push('', `The client will connect to ${offer.endpoint}.`)
+  }
+  if (offer.offerExpiresAt) {
+    lines.push(
+      `It expires at ${new Date(offer.offerExpiresAt).toISOString()} unless a client pairs with it first.`
+    )
   }
   lines.push('Treat the link like a password: it grants access to this Orca.')
   return lines.join('\n')
@@ -95,6 +115,8 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
         '--grant-desktop-control applies only to an access link, not --mobile'
       )
     }
+    const expires = getPresentStringFlag(flags, 'expires')
+    const expiresInMs = expires === undefined ? undefined : parseOfferLifetime(expires)
     requirePairingOwner(client)
     const params: PairingCreateOfferParams = {
       scope: mobile ? 'mobile' : 'runtime',
@@ -102,6 +124,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
       relay: flags.get('relay') === true,
       grantDesktopControl: flags.get('grant-desktop-control') === true,
       rotate: flags.get('rotate') === true,
+      ...(expiresInMs === undefined ? {} : { expiresInMs }),
       ...(await callerTerminal(client))
     }
     const response = await client.call(PAIRING_CREATE_OFFER_METHOD, params)

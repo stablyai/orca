@@ -7,13 +7,14 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
     summary:
       'Pair a phone or another Orca with the Orca already running here, without restarting it',
     usage:
-      'orca pair [--mobile [--relay]] [--address <host>] [--grant-desktop-control] [--rotate] [--json]',
+      'orca pair [--mobile [--relay]] [--address <host>] [--grant-desktop-control] [--expires <length>] [--rotate] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'mobile',
       'relay',
       'address',
       'grant-desktop-control',
+      'expires',
       'rotate'
     ],
     notes: [
@@ -23,6 +24,7 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
       'The first network pairing makes a loopback-only Orca listen on every interface, as pairing from the desktop app does. An Orca started on a fixed address (`orca serve --bind`, or an SSH-managed server) keeps it; on loopback, phones pair only through --relay or an --address that forwards to it.',
       'Mobile pairing is LAN-only (same network or tailnet) unless --relay is given; Relay needs this host’s Orca signed in (`orca auth login`).',
       'An unused offer is reused until --rotate replaces it. After Orca restarts it can’t be printed again, so a new one is made and the earlier link keeps working until --rotate. Clients that already paired keep their access.',
+      '--expires sets how long the link waits for its first client, such as 10m, 2h or 1h30m (1m to 168h). Without it the link waits until it is used or replaced. A client that pairs in time keeps its access. An earlier unused link keeps its own lifetime; add --rotate to retire it.',
       'Use `orca pair devices` to find the device ID and `orca pair revoke <id>` to remove access.',
       "--grant-desktop-control lets Orca drive this machine's desktop (orca computer) for the paired Orca. Off, Orca won't do it for the client; anything with a terminal here can. It applies only to an access link, not to a phone.",
       'Paired clients and phones can’t create offers through Orca, but anything with a terminal here can. Revoking a paired client also revokes links made from terminals it opened.'
@@ -31,6 +33,7 @@ export const PAIR_COMMAND_SPECS: CommandSpec[] = [
       'orca pair --mobile',
       'orca pair --mobile --address 100.64.1.20',
       'orca pair --address 100.64.1.20',
+      'orca pair --address 100.64.1.20 --expires 10m',
       'orca pair --mobile --rotate --json'
     ]
   },
