@@ -100,11 +100,8 @@ async function waitForConnectingWslHost(
   timeoutMs: number
 ): Promise<PluginWslHostSnapshot> {
   const { wslHosts } = ctx.services
-  if (
-    !workspaceWslHost(workspaceId, initial)?.connecting ||
-    !wslHosts?.onChanged ||
-    timeoutMs <= 0
-  ) {
+  const onChanged = wslHosts?.onChanged
+  if (!workspaceWslHost(workspaceId, initial)?.connecting || !onChanged || timeoutMs <= 0) {
     return initial
   }
   return new Promise((resolve, reject) => {
@@ -163,7 +160,7 @@ async function waitForConnectingWslHost(
         ),
       timeoutMs
     )
-    stop = wslHosts.onChanged(() => void check())
+    stop = onChanged(() => void check())
     signal?.addEventListener('abort', abort, { once: true })
     // Subscribe first, then reread: a Ready transition between the caller's read and here is kept.
     void check()
