@@ -20,7 +20,10 @@ import { updateLastConnected } from '../../src/host-catalog/host-connection-hist
 import { HostStack } from '../../src/navigation/host-stack'
 import { RouteShownContext, useRouteShown } from '../../src/navigation/route-shown'
 import { AgentSpinnerActiveContext } from '../../src/agents/presentation/agent-spinner-visibility'
-import { HostSidebarRevealContext } from '../../src/layout/host-sidebar-reveal'
+import {
+  HostSidebarRevealContext,
+  HostSidebarShownContext
+} from '../../src/layout/host-sidebar-reveal'
 import { HostAreaServingContext } from '../../src/mobile-web-shell/host-gates/host-area-serving'
 import { usePageOwnsHostArea } from '../../src/mobile-web-shell/routing/page-owns-host-area'
 import { NEW_WORKSPACE_OVERLAY_PATH } from '../../src/new-workspace/new-workspace-overlay-route'
@@ -220,7 +223,9 @@ export default function HostGroupLayout() {
                     showSidebar && !sidebarOpen && foldSidebarWidth === null ? revealSidebar : null
                   }
                 >
-                  <HostStack animation={showSidebar ? 'none' : 'default'} />
+                  <HostSidebarShownContext value={sidebarVisible}>
+                    <HostStack animation={showSidebar ? 'none' : 'default'} />
+                  </HostSidebarShownContext>
                 </HostSidebarRevealContext.Provider>
               </HostAreaServingContext.Provider>
             </View>
