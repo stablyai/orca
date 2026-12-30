@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { join } from 'node:path'
-import { readNodeFileSyncWithinLimit } from '../../../file-content/node-bounded-file-reader'
+import * as fr from '../../../file-content/node-bounded-file-reader'
 import type { PairedE2EEV2LatchStore } from '../paired-e2ee-framing-policy'
 
 export type NodeE2EEV2HostLatchStore = PairedE2EEV2LatchStore & {
@@ -18,6 +18,8 @@ const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
 type Err = { error: unknown }
 type Op = 'latch' | 'unlatch'
 type Src<T> = { fp: string | null; v: T }
+type Leg = Src<Set<string>>
+type Tmr = ReturnType<typeof setTimeout> | null
 
 let configured: { userDataPath: string | null; store: NodeE2EEV2HostLatchStore } | null = null
 
@@ -48,14 +50,15 @@ export function remoteRuntimeE2EEV2HostLatchStore(): NodeE2EEV2HostLatchStore {
 export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2EEV2HostLatchStore {
   const dir = filePath?.endsWith('.json') ? filePath.slice(0, -5) : filePath && `${filePath}-d`
   let latched: Set<string> | null = null
-  let [disposed, trimAgain, retryIdx] = [false, false, 0]
-  const leg: Src<Set<string>> = { fp: null, v: new Set() }
+  let [disposed, trimAgain, writes] = [false, false, 0]
+  let [diskCnt, timer, trimP]: [number | null, Tmr, Promise<void> | null] = [null, null, null]
+  const [leg, uLeg] = Array.from({ length: 2 }, (): Leg => ({ fp: null, v: new Set() }))
   const mrk: Src<readonly [Set<string>, Set<string>]> = { fp: null, v: [new Set(), new Set()] }
   const ops = new Map<string, { p: Promise<void>; op: Op }>()
-  const [failed, keepT] = [new Map<string, Op>(), new Set<string>()]
-  let [timer, trimP]: [ReturnType<typeof setTimeout> | null, Promise<void> | null] = [null, null]
+  const [fail, keepT] = [new Map<string, { op: Op; left: number }>(), new Set<string>()]
   const stopT = () => void (timer && (clearTimeout(timer), (timer = null)))
-  const clearF = (k: string) => void (failed.delete(k) && !failed.size && ((retryIdx = 0), stopT()))
+  const maxLeft = () => [...fail.values()].reduce((m, f) => (f.left > m ? f.left : m), 0)
+  const clearF = (k: string) => void (fail.delete(k) && !maxLeft() && stopT())
   const sync = <T>(s: Src<T>, p: string, d: boolean, emp: () => T, rd: (p: string) => T | Err) => {
     const n = statFp(p, d)
     if (isErr(n) || n === s.fp) {
@@ -69,18 +72,19 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     if (filePath && dir) {
       const rdLeg = (p: string) => {
         try {
-          return parseLegacy(readNodeFileSyncWithinLimit(p, MAX_FILE_BYTES).buffer.toString('utf8'))
+          return parseLegacy(fr.readNodeFileSyncWithinLimit(p, MAX_FILE_BYTES).buffer.toString())
         } catch (e) {
           return code(e) === 'ENOENT' ? new Set<string>() : { error: e }
         }
       }
       const cL = sync(leg, filePath, false, () => new Set(), rdLeg)
       const cM = sync(mrk, dir, true, () => [new Set(), new Set()] as const, readMarkers)
+      void (cM && ([diskCnt, writes] = [mrk.v[0].size, 0]))
       if (!latched || cL || cM) {
         current.clear()
         mrk.v[0].forEach((k) => current.add(k))
         leg.v.forEach((k) => void (!mrk.v[1].has(k) && current.add(k)))
-        failed.forEach((o, k) => void (o === 'latch' ? current.add(k) : current.delete(k)))
+        fail.forEach((f, k) => void (f.op === 'latch' ? current.add(k) : current.delete(k)))
         ops.forEach((e, k) => void (e.op === 'latch' ? current.add(k) : current.delete(k)))
       }
     }
@@ -88,61 +92,57 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     return current
   }
   const retry = () => {
-    if (!disposed && !timer && failed.size && retryIdx < RETRY_MS.length) {
-      const go = () => failed.forEach((o, k) => void (!ops.has(k) && enqueue(k, o, true)))
-      timer = setTimeout(() => void ((timer = null), !disposed && go()), RETRY_MS[retryIdx++])
-      timer.unref?.()
-    }
+    const m = !disposed && !timer ? maxLeft() : 0
+    const go = () =>
+      fail.forEach((f, k) => void (f.left > 0 && !ops.has(k) && enqueue(k, f.op, --f.left)))
+    const fn = () => void ((timer = null), !disposed && go())
+    void (m && (timer = setTimeout(fn, RETRY_MS[3 - m])).unref?.())
   }
-  const trim = (key: string) => {
-    if (!dir || disposed || (keepT.add(key), trimP)) {
+  const trim = (key?: string) => {
+    if (!dir || disposed || (key && keepT.add(key), trimP)) {
       return void (trimP && (trimAgain = true))
     }
     const step = async (): Promise<void> => {
-      const kp = new Set(keepT)
-      const b = (k: string) => kp.has(k) || ops.get(k)?.op === 'latch' || failed.get(k) === 'latch'
-      trimAgain = (keepT.clear(), false)
-      for (const k of await trimExcess(dir, b)) {
-        mrk.v[0].delete(k)
-        void (!b(k) && (!leg.v.has(k) || mrk.v[1].has(k)) && latched?.delete(k))
-      }
-      return trimAgain && !disposed ? step() : undefined
+      const s = new Set(keepT)
+      const b = (k: string) => s.has(k) || ops.get(k)?.op === 'latch' || fail.get(k)?.op === 'latch'
+      const [del, cnt] = await ((trimAgain = (keepT.clear(), false)), trimExcess(dir, b))
+      const rm = (k: string) => !b(k) && (!leg.v.has(k) || mrk.v[1].has(k)) && latched?.delete(k)
+      del.forEach((k) => void (mrk.v[0].delete(k), rm(k)))
+      return (([diskCnt, writes] = [cnt, 0]), trimAgain && !disposed ? step() : undefined)
     }
     const done = (e?: unknown) => void (e && warn('trim', e), (trimP = null))
     trimP = step().then(() => done(), done)
   }
-  const enqueue = (k: string, op: Op, fromRetry = false): void => {
-    if (!filePath || !dir) {
-      return
-    }
-    void (!fromRetry && !timer && (retryIdx = 0))
+  const enqueue = (k: string, op: Op, left = RETRY_MS.length): void => {
     let p!: Promise<void>
     const ok = (off: boolean) => {
       const [add, v2, t] = [(void (ops.get(k)?.p === p && clearF(k)), op === 'latch'), ...mrk.v]
-      void (add ? (v2.add(k), t.delete(k)) : (v2.delete(k), off && t.add(k)))
-      void (add && Math.max(v2.size, (latched?.size ?? 0) - 1) >= MAX_LATCHED_HOSTS && trim(k))
+      const had = add ? v2.has(k) : v2.delete(k)
+      void (add ? (v2.add(k), t.delete(k)) : off && t.add(k))
+      void (diskCnt !== null && (diskCnt = Math.max(0, diskCnt + (add ? +!had : -+had))))
+      void (add && (diskCnt === null || diskCnt >= MAX_LATCHED_HOSTS || ++writes >= 32) && trim(k))
     }
     const err = (e: unknown) =>
-      void (warn('save', e), ops.get(k)?.p === p && (failed.set(k, op), retry()))
+      void (warn('save', e), ops.get(k)?.p === p && (fail.set(k, { op, left }), retry()))
     p = (ops.get(k)?.p ?? Promise.resolve())
-      .then(() => persistKey(dir, filePath, k, op, leg))
+      .then(() => (filePath && dir ? persistKey(dir, filePath, k, op, leg, uLeg) : false))
       .then(ok, err)
       .finally(() => void (ops.get(k)?.p === p && ops.delete(k)))
     ops.set(k, { p, op })
   }
   const mutate = (raw: string, op: Op) => {
     const [k, add, mem] = [norm(raw), op === 'latch', filePath ? latched : (latched ??= new Set())]
-    const chg = k ? (mem ? (add ? !mem.has(k) : mem.delete(k)) : true) : false
+    const chg = k ? (mem ? (add ? !mem.has(k) : mem.delete(k) || Boolean(filePath)) : true) : false
     const cur = k ? (void (add && mem?.add(k)), ops.get(k)?.op) : undefined
-    if (k && cur !== op && (chg || failed.get(k) === op || cur)) {
-      void (failed.get(k) && failed.get(k) !== op && clearF(k))
-      enqueue(k, op)
+    if (filePath && dir && k && cur !== op && (chg || fail.get(k)?.op === op || cur)) {
+      void (fail.get(k)?.op !== op && clearF(k), enqueue(k, op))
     }
   }
   return {
     // Why re-read: the other process (desktop or CLI) may have latched the host since.
     hydrate: async () => {
       load()
+      void (mrk.v[0].size > MAX_LATCHED_HOSTS && trim())
     },
     // Why never null: the file read is synchronous, so the answer is always known.
     isLatched: (hostPublicKeyB64) => (latched ?? load()).has(hostPublicKeyB64),
@@ -155,24 +155,30 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     }
   }
 }
-async function persistKey(dir: string, file: string, k: string, op: Op, leg: Src<Set<string>>) {
-  const [fsp, enc] = [fs.promises, b32Enc(k)]
+async function persistKey(dir: string, file: string, k: string, op: Op, leg: Leg, uLeg: Leg) {
+  const [fsp, enc, add] = [fs.promises, b32Enc(k), op === 'latch']
   const [v2, off] = [join(dir, `${enc}.v2`), join(dir, `${enc}.off`)]
-  const mk = async (p: string) => {
-    await fsp.mkdir(dir, { recursive: true, mode: 0o700 })
-    await fsp.open(p, 'wx', 0o600).then((h) => h.close(), ign('EEXIST'))
-  }
-  await fsp.unlink(op === 'latch' ? off : v2).catch(ign('ENOENT'))
-  if (op === 'latch') {
-    return (await mk(v2), false)
-  }
-  const s = leg.fp === null ? await fsp.stat(file).catch(ign('ENOENT')) : null
-  const raw = s && s.size <= MAX_FILE_BYTES ? await fsp.readFile(file, 'utf8') : ''
-  const r = leg.fp === null ? parseLegacy(raw || '{"hosts":[]}') : null
-  const inLeg = leg.fp !== null ? leg.v.has(k) : Boolean(r && !isErr(r) && r.has(k))
-  return (void (inLeg && (await mk(off))), inLeg)
+  const touch = (p: string) => fsp.open(p, 'wx', 0o600).then((h) => h.close(), ign('EEXIST'))
+  const mk = (p: string) => fsp.mkdir(dir, { recursive: true, mode: 0o700 }).then(() => touch(p))
+  await fsp.unlink(add ? off : v2).catch(ign('ENOENT'))
+  const inLeg = add ? false : leg.v.has(k) || (await readLegacyAsync(file, k, leg, uLeg))
+  return (void ((add || inLeg) && (await mk(add ? v2 : off))), inLeg)
 }
-async function trimExcess(dir: string, blocked: (k: string) => boolean): Promise<string[]> {
+async function readLegacyAsync(file: string, k: string, leg: Leg, uLeg: Leg): Promise<boolean> {
+  const s = await fs.promises.stat(file, { bigint: true }).catch(ign('ENOENT'))
+  const fp = s ? fpOf(s, false, file) : 'missing'
+  if (!isErr(fp) && (fp === 'missing' || fp === leg.fp || fp === uLeg.fp)) {
+    return fp !== 'missing' && (fp === leg.fp ? leg.v : uLeg.v).has(k)
+  }
+  const rd = () => fr.readNodeFileWithinLimit(file, MAX_FILE_BYTES).catch(ign('ENOENT'))
+  const got = isErr(fp) ? fp : await rd()
+  const r = isErr(got) ? got : got ? parseLegacy(got.buffer.toString()) : new Set<string>()
+  if (isErr(r)) {
+    throw r.error
+  }
+  return (void (got && !isErr(fp) && ([uLeg.fp, uLeg.v] = [fp, r])), r.has(k))
+}
+async function trimExcess(dir: string, blocked: (k: string) => boolean) {
   const [fsp, items] = [fs.promises, Array<readonly [string, string, bigint]>()]
   const v2: (readonly [string, string])[] = []
   for (const n of (await fsp.readdir(dir).catch(ign('ENOENT'))) ?? []) {
@@ -189,14 +195,16 @@ async function trimExcess(dir: string, blocked: (k: string) => boolean): Promise
     .sort((a, b) => (a[2] === b[2] ? (a[1] < b[1] ? -1 : 1) : a[2] < b[2] ? -1 : 1))
     .slice(0, Math.max(0, items.length - MAX_LATCHED_HOSTS))
   await Promise.all(del.map(([n]) => fsp.unlink(join(dir, n)).catch(ign('ENOENT'))))
-  return del.map(([, k]) => k)
+  const cnt = v2.length > MAX_LATCHED_HOSTS ? items.length - del.length : v2.length
+  return [del.map(([, k]) => k), cnt] as const
 }
+const fpOf = (s: fs.BigIntStats, isDir: boolean, p: string): string | Err =>
+  s.isDirectory() !== isDir
+    ? { error: new Error(`Unexpected file type at ${p}`) }
+    : `${s.dev}:${s.ino}:${s.size}:${s.mode & 0o7777n}:${s.ctimeNs}:${s.mtimeNs}:${s.birthtimeNs}`
 function statFp(p: string, isDir: boolean): string | Err {
   try {
-    const s = fs.statSync(p, { bigint: true })
-    return s.isDirectory() !== isDir
-      ? { error: new Error(`Unexpected file type at ${p}`) }
-      : `${s.dev}:${s.ino}:${s.size}:${s.mode & 0o7777n}:${s.ctimeNs}:${s.mtimeNs}:${s.birthtimeNs}`
+    return fpOf(fs.statSync(p, { bigint: true }), isDir, p)
   } catch (e) {
     return code(e) === 'ENOENT' ? 'missing' : { error: e }
   }
@@ -235,15 +243,14 @@ function b32Enc(key: string): string {
 }
 function b32Dec(enc: string): string | null {
   const out: number[] = []
-  for (let [i, bits, val, d] = [0, 0, 0, 0]; i < enc.length; i++) {
-    if ((d = BASE32.indexOf(enc[i])) < 0) {
-      return null
-    }
+  let [i, bits, val, d] = [0, 0, 0, 0]
+  for (; i < enc.length && (d = BASE32.indexOf(enc[i])) >= 0; i++) {
     for (val = (val << 5) | d, bits += 5; bits >= 8; bits -= 8) {
       out.push((val >>> (bits - 8)) & 0xff)
     }
   }
-  const dec = out.length && out.length <= MAX_HOST_KEY_LENGTH ? Buffer.from(out).toString() : ''
+  const dec =
+    i === enc.length && out.length <= MAX_HOST_KEY_LENGTH ? Buffer.from(out).toString() : ''
   return dec && b32Enc(dec) === enc ? dec : null
 }
 const ign = (c: string) => (e: unknown) => (code(e) === c ? undefined : Promise.reject(e))
