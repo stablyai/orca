@@ -1,7 +1,7 @@
 import type { TaskPageGroups } from './task-page-groups'
 import { appStoreActions } from '@/store/actions'
 import TaskProjectSourceCombobox from '@/components/task-page/source-selection/task-project-source-combobox'
-import { normalizeTaskRepoSelection } from '../../../../shared/work-items/task-repo-selection'
+import { normalizeTaskRepoSelection } from '#shared/work-items/task-repo-selection'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { areStringSetsEqual } from '@/components/task-page/task-page-string-set-equality'

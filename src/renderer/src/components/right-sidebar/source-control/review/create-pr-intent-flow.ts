@@ -8,11 +8,11 @@ import type { WorktreeGitCopy } from '@/lib/workspace/ownership/worktree-git-cop
 import type {
   HostedReviewCreationEligibility,
   HostedReviewProvider
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { normalizeHostedReviewHeadRef } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import { summarizeCommitFailure } from '../../../../../../shared/source-control/recovery/source-control-commit-failure'
-import { getStageAllPaths } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { normalizeHostedReviewHeadRef } from '#shared/source-control/hosted-review/hosted-review-refs'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import { summarizeCommitFailure } from '#shared/source-control/recovery/source-control-commit-failure'
+import { getStageAllPaths } from '#shared/source-control/listing/source-control-discard-all-sequence'
 
 export type CreatePrIntentRunToken = {
   repoId: string

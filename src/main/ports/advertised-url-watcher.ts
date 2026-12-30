@@ -27,9 +27,9 @@ import {
   updateAdvertisedUrlScanSnapshots,
   type AdvertisedUrlScanSnapshot
 } from './advertised-url-reconciliation'
-import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
-import { getPtyExecutionHost } from '../../shared/terminal/pty/lifecycle/terminal-execution-host'
-import type { WorkspacePortAdvertisedUrlChangedEvent } from '../../shared/workspace/ports/workspace-ports'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
+import type { WorkspacePortAdvertisedUrlChangedEvent } from '#shared/workspace/ports/workspace-ports'
 
 export type HostKind = 'custom' | 'loopback' | 'private-ip' | 'public-ip'
 

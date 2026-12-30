@@ -10,7 +10,7 @@ import {
 import { useReduceMotion } from '../../../../platform/accessibility/use-reduced-motion'
 
 // Retain reveal state above list remounts/view toggles so replies resume instead of replaying.
-export type MobileNativeChatReplyReveals = NativeChatReplyReveals & { reducedMotion: boolean }
+type MobileNativeChatReplyReveals = NativeChatReplyReveals & { reducedMotion: boolean }
 
 export const MobileNativeChatReplyRevealsContext =
   createContext<MobileNativeChatReplyReveals | null>(null)

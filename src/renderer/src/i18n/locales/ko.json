@@ -573,6 +573,8 @@
         "unavailable": "브라우저 ID를 사용할 수 없습니다."
       },
       "sitePermissions": {
+        "unsaved": "이 변경 사항은 지금 적용되지만 저장하지 못했습니다. Orca를 종료하면 사라질 수 있습니다.",
+        "changeFailed": "이 권한을 변경하지 못했습니다. 다시 시도하세요.",
         "allow": "허용",
         "block": "차단",
         "search": {
@@ -1735,7 +1737,8 @@
         "title": "확인",
         "running": "실행 중인 채팅 또는 터미널 닫기",
         "chat": "채팅 삭제",
-        "phone": "휴대폰 제거"
+        "phone": "휴대폰 제거",
+        "thread": "스레드 삭제"
       },
       "pages": {
         "folder": "워크스페이스 폴더",
@@ -1783,7 +1786,8 @@
           "orcaUpdates": "Orca 업데이트",
           "aboutTitle": "정보",
           "nest": "중첩",
-          "nonOrca": "Orca 외부"
+          "nonOrca": "Orca 외부",
+          "thread": "스레드"
         }
       },
       "cli": {
@@ -9691,10 +9695,8 @@
           "973741a871": "기존 Gemini CLI 세션은 계속 사용할 수 있습니다. Gemini 자격 증명으로는 Antigravity에 로그인되지 않습니다.",
           "0c64dc2a64": "Gemini CLI (레거시)",
           "3d245ef7d9": "Codex에서 이 로그인이 오래되었다고 보고했습니다.",
-          "b4c9450319": "여기에 계정을 추가할 때까지 {{value0}}은(는) Codex CLI 로그인을 사용합니다.",
           "94d351af4a": "AI 계정",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "여기에 계정을 추가할 때까지 {{value0}}은(는) Claude CLI 로그인을 사용합니다.",
           "fcc4093fc1": "{{value0}}의 Codex 로그인을 사용합니다.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude 계정 업데이트에 실패했습니다.",
@@ -9743,8 +9745,6 @@
           "remoteServerFallback": "원격 서버",
           "loadAccountsFailed": "공급자 계정을 불러오지 못했습니다.",
           "accountScopeRemoteServerUnnamed": "원격 서버",
-          "remoteEmptyClaudeAccounts": "{{value0}}은(는) Claude CLI 로그인을 사용합니다. 해당 서버에서 계정을 추가하세요.",
-          "remoteEmptyCodexAccounts": "{{value0}}은(는) Codex CLI 로그인을 사용합니다. 해당 서버에서 계정을 추가하세요.",
           "codexSystemDefaultCustomProvider": "사용자 지정 공급자 — 사용량을 추적하지 않습니다.",
           "codexSystemDefaultNeedsSignIn": "{{value0}}에 대한 Codex 로그인을 찾을 수 없습니다.",
           "codexConfigSyncMissingSource": "{{value0}} 파일이 없어 Codex가 마지막으로 동기화된 설정을 계속 사용합니다. 동기화를 재개하려면 해당 파일을 복원하세요.",
@@ -26097,6 +26097,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "자동 닫기 설정을 변경하지 못했습니다. 다시 시도하세요.",
         "badgeTooltip": "오케스트레이션 워커",
         "keepOpen": "열어 두기",
         "badge": "워커",
@@ -26502,6 +26503,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "응답이 전달되지 않았습니다. 다시 시도하거나 취소한 후 처음부터 다시 시작하세요."
+    },
     "googleCookieClear": {
       "signInKeyword": "로그인",
       "unavailable": "선택한 호스트에서는 이 프로필에 사용할 수 없습니다.",
@@ -27405,6 +27409,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}}은(는) 이미 호스트입니다.",
         "distroStopped": "목록을 읽은 후 {{distro}}이(가) 중지되었습니다. 시작하려면 “시작 및 추가”를 선택하세요.",
+        "setUpCommandFailed": "Orca가 {{distro}} 설정을 완료하지 못했습니다. 다시 시도하세요.",
+        "setUpCommandUnanswered": "Orca가 설정하는 동안 {{distro}}이(가) 제시간에 응답하지 않았습니다. 다시 시도하세요.",
         "distroStoppedInSetUp": "Orca가 설정하는 동안 {{distro}}이(가) 중지되었습니다. 다시 추가하면 시작됩니다.",
         "distroUnverifiable": "WSL이 {{distro}} 실행 여부에 응답하지 않았습니다. 목록을 새로고침하거나 대화 상자에서 추가하세요. 필요하면 시작합니다.",
         "distroListUnavailable": "Windows에서 설치된 WSL 배포판 목록을 가져오지 못했습니다. 잠시 후 다시 시도하세요.",
@@ -27422,6 +27428,7 @@
         "orcadUnanswered": "배포판 내 Orca 서버가 응답하지 않았습니다.",
         "restartGaveUp_one": "{{distro}}의 Orca 서버를 {{count}}회 시도했지만 다시 시작할 수 없습니다",
         "restartGaveUp_other": "{{count}}회 시도 후에도 {{distro}}의 Orca 서버를 다시 시작하지 못했습니다",
+        "distroStoppedMeanwhile": "Orca가 작업을 마치기 전에 {{distro}}이(가) 중지되었습니다. Orca는 사용자가 요청할 때만 다시 시작합니다.",
         "serviceUnconfirmed": "WSL 서비스가 배포판의 실행 여부를 확인해 주지 않았습니다.",
         "peerCheckFailed": "Orca가 WSL 호스트에 이 컴퓨터의 다른 Orca가 아직 사용 중인지 확인을 요청하지 못했습니다: {{detail}}",
         "removalUnrecorded": "Orca가 이번 제거 후에도 계속 실행 중인 항목을 기록하지 못했습니다: {{detail}}",
@@ -29072,8 +29079,15 @@
       "add": "Orca에 추가",
       "addHint": "한 번 더 로그인하면 자동 전환에서 이 계정을 사용할 수 있습니다.",
       "name": "{{agent}} CLI 로그인",
-      "foundHere": "시스템에서 찾은 {{agent}} CLI 계정입니다. 자동 전환은 Orca에 저장된 계정만 사용합니다.",
-      "foundOnHost": "{{host}}에서 찾은 {{agent}} CLI 계정입니다. 자동 전환은 Orca에 저장된 계정만 사용합니다."
+      "here": "이 컴퓨터의 로그인, Orca에 저장되지 않음",
+      "hereSaved": "이 컴퓨터의 로그인, Orca에도 저장됨",
+      "hereSignedOut": "이 컴퓨터의 로그인, 로그아웃됨",
+      "onHost": "{{host}}의 로그인, Orca에 저장되지 않음",
+      "onHostSaved": "{{host}}의 로그인, Orca에도 저장됨",
+      "onHostSignedOut": "{{host}}의 로그인, 로그아웃됨",
+      "signIn": "로그인",
+      "hereOnly": "이 컴퓨터의 로그인",
+      "onHostOnly": "{{host}}의 로그인"
     }
   },
   "osDocumentOpen": {
@@ -37447,8 +37461,8 @@
     "finishedUnread": "에이전트 완료 · 읽지 않음",
     "delete": "스레드 삭제",
     "deleteTitle": "‘{{title}}’ 스레드를 삭제할까요?",
-    "deleteClosed": "사이드바에서 스레드가 제거됩니다. 저장된 세션과 작업 공간 파일은 유지됩니다.",
-    "deleteOpen": "창을 닫고 실행 중인 에이전트를 중지한 후 사이드바에서 스레드를 제거합니다. 저장된 세션과 작업 공간 파일은 유지됩니다.",
+    "deleteClosed": "사이드바에서 제거합니다. 저장된 세션과 파일은 유지됩니다.",
+    "deleteOpen": "창을 닫고 실행 중인 에이전트를 중지합니다. 저장된 세션과 파일은 유지됩니다.",
     "changed": "스레드가 변경되었습니다. 다시 시도하세요.",
     "stopUnconfirmed": "에이전트가 중지되었는지 확인할 수 없습니다. 스레드 삭제를 다시 시도하세요.",
     "closeError": "스레드를 닫을 수 없습니다.",
@@ -37457,8 +37471,9 @@
     "deleteCountMenu": "스레드 {{count}}개 삭제",
     "deleteCount": "스레드 {{count}}개 삭제",
     "deleteCountTitle": "스레드 {{count}}개를 삭제할까요?",
-    "deleteWorkspace": "모든 탭을 닫고 실행 중인 작업을 중지하며 보내지 않은 메시지를 삭제합니다. 저장된 세션은 유지됩니다.",
-    "filesKept": "여기에서 만든 파일은 유지됩니다.",
+    "deleteWorkspace": "탭을 닫고 실행 중인 작업을 중지합니다. 저장된 세션은 유지됩니다.",
+    "deleteWorkspaceUnknownDrafts": "탭을 닫고 실행 중인 작업을 중지하며 보내지 않은 메시지를 삭제합니다. 저장된 세션은 유지됩니다.",
+    "filesKept": "파일은 유지됩니다.",
     "showFiles": "파일 보기",
     "filesStayOnHost": "{{hosts}}의 파일은 유지됩니다.",
     "doneError": "스레드 상태를 저장할 수 없습니다.",

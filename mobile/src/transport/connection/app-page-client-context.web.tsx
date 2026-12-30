@@ -9,7 +9,7 @@ import type { HostClientAcquisition } from './host-client-acquisition-registry'
 import { PageClientContext } from './page-client-context.web'
 import { RpcClientContext, type RpcClientContextValue } from './rpc-client-context-contract'
 
-export function createAppPageConnections(computers: PageComputers): RpcClientContextValue {
+function createAppPageConnections(computers: PageComputers): RpcClientContextValue {
   const holders = new Map<string, Set<HostClientAcquisition>>()
   const { clientOf } = computers
   // A bridge kept open between two screens is taken up again without a word from it.

@@ -4,13 +4,13 @@ import { randomUUID } from 'node:crypto'
 import { access, mkdir, readdir } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
-import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
+import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { ensureDirectory, withoutStrayTrailingSpace } from '../../filesystem/ensure-directory'
 import { probeGitAvailability } from '../../git/command-runner/host-routing/git-availability'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
@@ -26,8 +26,8 @@ import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-root
 import {
   repoCreateFailure,
   type RepoCreateFailure
-} from '../../../shared/repository/creation/repo-create-failure-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/repository/creation/repo-create-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import { addLocalRepoFromPath } from './local-repo-registration'

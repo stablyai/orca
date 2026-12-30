@@ -2,22 +2,22 @@ import { randomUUID } from 'node:crypto'
 import { lstat, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import type { Store } from '../persistence/loading-store/store'
-import type { Repo } from '../../shared/repository/repo-types'
-import type { ProjectMember } from '../../shared/project/project-types'
-import type { ProjectGroupImportResult } from '../../shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ProjectMember } from '#shared/project/project-types'
+import type { ProjectGroupImportResult } from '#shared/project/groups/project-group-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../shared/execution-host/execution-host'
-import { DEFAULT_REPO_BADGE_COLOR } from '../../shared/repository/appearance/repo-badge-color'
-import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
+} from '#shared/execution-host/execution-host'
+import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   normalizeGitRemoteUrl,
   type GitRemoteIdentity
-} from '../../shared/git/remotes/git-remote-identity'
+} from '#shared/git/remotes/git-remote-identity'
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../git/repositories/repository-name'
-import { isFolderRepo } from '../../shared/repository/repo-kind'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { detectRepoLocalMetadata } from '../repository-icons/repo-icon-autodetect'
 import { runTaskFolderGit } from '../runtime/workspaces/task-folder/task-folder-git'
 import { keepProjectRow } from '../persistence/tracking-repos/project-add-claims'

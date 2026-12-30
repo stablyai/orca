@@ -11,8 +11,8 @@ import type {
   WslMoveNoticeSkipped,
   WslMoveOrchestratorNotice,
   WslMoveOrchestratorRecord
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveVisibleNotice } from '#shared/wsl-move/wsl-move-orchestrator-notice'
 import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { wslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'

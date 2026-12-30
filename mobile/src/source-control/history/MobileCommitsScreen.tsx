@@ -63,7 +63,7 @@ export const MobileCommitsScreen = memo(function MobileCommitsScreen({
 })
 
 // Pushes one commit's page over `children` with its own header, so it never sits under another one.
-export function MobileCommitPageHost({
+function MobileCommitPageHost({
   client,
   connState,
   worktreeId,
