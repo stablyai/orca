@@ -242,12 +242,13 @@ export function botShareTelegramState(
   }
 }
 
-/** Never the plugin's words. */
+/** Never the plugin's words. `setsUp`: whether the viewer may connect accounts. */
 export const botSharePluginState = (
   { apps, accounts, failure }: ConnectorPluginState,
-  sharedBotId: string
+  sharedBotId: string,
+  setsUp: boolean
 ): ConnectorPluginState => ({
-  apps,
+  apps: setsUp ? apps : [],
   ...(failure ? { failure } : {}),
   accounts: accounts
     .filter(({ botId }) => botId === sharedBotId)
