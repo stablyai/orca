@@ -10,7 +10,7 @@ import { getCheckoutOptionId, type getNewWorkspaceRunTarget } from './new-worksp
 
 /** Below this count a project list is scannable without section headers; matches desktop ProjectCombobox. */
 export const PROJECT_PICKER_SECTION_THRESHOLD = 6
-export const PROJECT_PICKER_RECENT_LIMIT = 3
+const PROJECT_PICKER_RECENT_LIMIT = 3
 
 type WorkspaceRepo = Parameters<typeof getNewWorkspaceRunTarget>[0]
 
