@@ -172,7 +172,10 @@ export async function applyAntigravityParentDirective(
   }
   const serverRestart = directive.kind === 'server-restart'
   if (serverRestart || (directive.kind === 'stop-all' && directive.stopsBackgroundTasks)) {
-    ctx.onBackgroundTasksStopped?.(noticeTime)
+    const parsedCreatedAt =
+      directive.createdAt !== undefined ? Date.parse(directive.createdAt) : Number.NaN
+    const cutoff = noticeTime ?? (Number.isFinite(parsedCreatedAt) ? parsedCreatedAt : undefined)
+    ctx.onBackgroundTasksStopped?.(cutoff)
   }
   if (serverRestart && noticeTime === undefined) {
     await haltSwarmForServerRestart(ctx, directive.endOffset)

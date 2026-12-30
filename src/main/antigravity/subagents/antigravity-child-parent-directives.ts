@@ -24,17 +24,19 @@ export type ParentTranscriptDirective =
   | { kind: 'pending-wake'; id: string; expectedStepIndex: number }
   | { kind: 'idle'; id: string }
   | { kind: 'failed'; id: string; error?: string }
-  | { kind: 'stop-all'; endOffset?: number; stopsBackgroundTasks?: true }
-  | { kind: 'server-restart'; endOffset?: number }
+  | { kind: 'stop-all'; endOffset?: number; stopsBackgroundTasks?: true; createdAt?: string }
+  | { kind: 'server-restart'; endOffset?: number; createdAt?: string }
   | { kind: 'stop-ids'; ids: ReadonlySet<string> }
 
 const stopAllDirective = (
   endOffset?: number,
-  stopsBackgroundTasks?: true
+  stopsBackgroundTasks?: true,
+  createdAt?: string
 ): ParentTranscriptDirective => ({
   kind: 'stop-all',
   ...(endOffset === undefined ? {} : { endOffset }),
-  ...(stopsBackgroundTasks ? { stopsBackgroundTasks } : {})
+  ...(stopsBackgroundTasks ? { stopsBackgroundTasks } : {}),
+  ...(createdAt === undefined ? {} : { createdAt })
 })
 
 function stripSystemMessageClose(body: string): string {
@@ -173,14 +175,15 @@ export function parseParentTranscriptEntry(
       })
     }
   } else if (entry.type === 'SYSTEM_MESSAGE' && content) {
-    return parseParentMessage(parseSystemMessageEnvelope(content), lineEndOffset)
+    return parseParentMessage(parseSystemMessageEnvelope(content), lineEndOffset, entry.created_at)
   }
   return directives
 }
 
 export function parseParentMessage(
   { sender, body }: { sender?: string; body: string },
-  lineEndOffset?: number
+  lineEndOffset?: number,
+  createdAt?: string
 ): ParentTranscriptDirective[] {
   const directives: ParentTranscriptDirective[] = []
   if (sender || body) {
@@ -191,17 +194,23 @@ export function parseParentMessage(
       if (idleId) {
         directives.push({ kind: 'idle', id: idleId })
       } else if (body.includes('stopped due to server restart')) {
-        directives.push({ kind: 'server-restart', endOffset: lineEndOffset })
+        directives.push({
+          kind: 'server-restart',
+          endOffset: lineEndOffset,
+          ...(createdAt === undefined ? {} : { createdAt })
+        })
       } else if (
         body.includes('All your subagents and background tasks have been stopped') ||
         body.includes('stopped due to user force cancellation')
       ) {
+        const stopsBackgroundTasks = body.includes(
+          'All your subagents and background tasks have been stopped'
+        )
         directives.push(
           stopAllDirective(
             lineEndOffset,
-            body.includes('All your subagents and background tasks have been stopped')
-              ? true
-              : undefined
+            stopsBackgroundTasks ? true : undefined,
+            stopsBackgroundTasks ? createdAt : undefined
           )
         )
       } else if (sender?.toLowerCase() === 'system') {

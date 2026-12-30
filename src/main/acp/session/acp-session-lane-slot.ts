@@ -193,6 +193,7 @@ export class AcpSessionLaneSlot {
       acpNotificationEnvelopeSchema.safeParse(notification).data?._meta?.isReplay === true
     if (!isReplay) {
       this.observeChildUpdate(notification.update)
+      this.observeBackgroundTasks()
       if (
         this.retryObserver &&
         notification.sessionId === this.lane?.translator.providerSessionId &&

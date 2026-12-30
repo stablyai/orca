@@ -3,7 +3,7 @@ import type { AgentJournalItemBody } from '../../../../../shared/agent-session/j
 import type { AgentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { makeStructuredAgentStatusSubject } from '../../../../../shared/agent-status/contracts/agent-status-subject'
+import { makeStructuredAgentStatusSubject } from '#shared/agent-status/contracts/agent-status-subject'
 import { ANTIGRAVITY_ACP_DIALECT } from '../../../../acp/acp-dialects/antigravity-dialect'
 import { AcpLiveChildWork } from '../../../../acp/journal/acp-live-child-work'
 import { AcpTimelineTranslator } from '../../../../acp/timeline/acp-timeline-translator'
