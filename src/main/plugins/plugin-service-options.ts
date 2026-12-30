@@ -8,6 +8,7 @@ import type { PluginDesktopFrameServices } from './workers/host-api/plugin-host-
 import type { PluginStatusBarState } from './status-bar/plugin-status-bar-state'
 import type { PluginAppearanceService } from './appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from './appearance/plugin-editor-typography'
+import type { PluginGoogleHostService } from './workers/host-api/plugin-host-google-binding'
 
 export type PluginServiceOptions = {
   userDataPath: string
@@ -36,4 +37,5 @@ export type PluginServiceOptions = {
   appearance?: PluginAppearanceService
   /** What `editor.readTypography` answers; absent where no profile settings are loaded. */
   editorTypography?: PluginEditorTypographySource
+  google?: PluginGoogleHostService | null
 }

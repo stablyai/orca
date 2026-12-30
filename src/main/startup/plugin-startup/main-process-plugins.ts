@@ -33,6 +33,7 @@ import {
   createPluginEditorTypographySource,
   watchPluginEditorTypography
 } from '../../plugins/appearance/plugin-editor-typography'
+import { createPluginGoogleHostService } from '../../plugins/workers/host-api/plugin-host-google-service'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
   teamPluginPolicySnapshot,
@@ -162,6 +163,9 @@ export async function initializeMainProcessPlugins(
       statusBar: new PluginStatusBarState(),
       appearance,
       editorTypography: createPluginEditorTypographySource(store),
+      google: createPluginGoogleHostService({
+        accountRefKeyPath: join(pluginsDataDir, 'google-account-ref.key')
+      }),
       bundledPluginRoot
     })
     const pluginService = core.pluginService

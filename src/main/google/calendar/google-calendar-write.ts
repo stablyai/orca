@@ -38,6 +38,9 @@ export type CalendarEventFields = {
   meet?: boolean
 }
 
+/** The exact event snapshot the person confirmed, so a concurrent edit cannot be overwritten. */
+export type CalendarWriteCondition = { etag: string }
+
 type Notify = { notify: boolean }
 
 const meetRequest = () => ({
@@ -127,7 +130,14 @@ export async function createCalendarEvent(
 export async function updateCalendarEvent(
   api: GoogleApi,
   args: CalendarEventFields &
-    Notify & { ref: string; calendar?: string; series?: boolean; without: string[]; now: number }
+    Notify & {
+      ref: string
+      calendar?: string
+      series?: boolean
+      without: string[]
+      now: number
+      condition?: CalendarWriteCondition
+    }
 ): Promise<CalendarWriteView> {
   if (args.end && args.duration) {
     throw new GoogleToolError('Pick one: --end or --duration.')
@@ -137,6 +147,12 @@ export async function updateCalendarEvent(
     throw new GoogleToolError('--all-day takes days: --start 2026-11-05 [--end 2026-11-06].')
   }
   const { calendar, event } = await targetEvent(api, args)
+  if (args.condition && event.etag !== args.condition.etag) {
+    throw new GoogleToolError(
+      'The event changed after it was shown. Review it and confirm again.',
+      412
+    )
+  }
   const overrideZone = validTimeZone(args.tz)
   const timeZone = overrideZone ?? event.start.timeZone ?? calendar.timeZone ?? 'UTC'
   const endTimeZone = overrideZone ?? event.end.timeZone ?? timeZone
@@ -227,9 +243,21 @@ export async function updateCalendarEvent(
 
 export async function deleteCalendarEvent(
   api: GoogleApi,
-  args: Notify & { ref: string; calendar?: string; series?: boolean; now: number }
+  args: Notify & {
+    ref: string
+    calendar?: string
+    series?: boolean
+    now: number
+    condition?: CalendarWriteCondition
+  }
 ): Promise<CalendarWriteView> {
   const { calendar, event } = await targetEvent(api, args)
+  if (args.condition && event.etag !== args.condition.etag) {
+    throw new GoogleToolError(
+      'The event changed after it was shown. Review it and confirm again.',
+      412
+    )
+  }
   await api.send(
     'calendar',
     {
@@ -265,10 +293,17 @@ export async function respondToCalendarEvent(
     calendar?: string
     series?: boolean
     now: number
+    condition?: CalendarWriteCondition
   }
 ): Promise<CalendarWriteView> {
   const response = ANSWERS[args.answer]
   const { calendar, event } = await targetEvent(api, args)
+  if (args.condition && event.etag !== args.condition.etag) {
+    throw new GoogleToolError(
+      'The event changed after it was shown. Review it and confirm again.',
+      412
+    )
+  }
   const self = event.attendees.find((attendee) => attendee.self)
   if (!self) {
     throw new GoogleToolError(

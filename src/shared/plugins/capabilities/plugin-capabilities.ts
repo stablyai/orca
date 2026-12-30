@@ -3,6 +3,7 @@ import { PLUGIN_ENUM_SINCE_KEY } from '../manifest/plugin-engine-floor-keys'
 import { PLUGIN_APPEARANCE_SINCE } from '../workers/plugin-host-api-appearance'
 import { PLUGIN_HOST_API_1_8_SINCE } from '../workers/plugin-host-api-1-8'
 import { PLUGIN_HOST_API_1_9_SINCE } from '../workers/plugin-host-api-1-9'
+import { PLUGIN_HOST_API_1_12_SINCE } from '../workers/plugin-host-api-1-12'
 import {
   pluginFieldDoc,
   PLUGIN_HOST_ACTIONS_SINCE,
@@ -28,7 +29,12 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'workspace:create',
   'automation:read',
   'automation:write',
-  'history:read'
+  'history:read',
+  'google:accounts',
+  'google:gmail:read',
+  'google:gmail:draft',
+  'google:calendar:read',
+  'google:calendar:write'
 ] as const
 
 export type PluginCapabilityKind = (typeof PLUGIN_CAPABILITY_KINDS)[number]
@@ -49,7 +55,12 @@ export const PLUGIN_CAPABILITY_SINCE: Record<PluginCapabilityKind, string> = {
   'workspace:create': PLUGIN_HOST_API_1_8_SINCE,
   'automation:read': PLUGIN_HOST_API_1_8_SINCE,
   'automation:write': PLUGIN_HOST_API_1_8_SINCE,
-  'history:read': PLUGIN_HOST_API_1_9_SINCE
+  'history:read': PLUGIN_HOST_API_1_9_SINCE,
+  'google:accounts': PLUGIN_HOST_API_1_12_SINCE,
+  'google:gmail:read': PLUGIN_HOST_API_1_12_SINCE,
+  'google:gmail:draft': PLUGIN_HOST_API_1_12_SINCE,
+  'google:calendar:read': PLUGIN_HOST_API_1_12_SINCE,
+  'google:calendar:write': PLUGIN_HOST_API_1_12_SINCE
 }
 
 /** Format 1 capability names and what each now grants. `events:subscribe` split by event domain. */
@@ -67,12 +78,57 @@ export const pluginCapabilitySchema = z
     kind: z.enum(PLUGIN_CAPABILITY_KINDS).meta({
       ...pluginFieldDoc('Capability granted on user consent.', PLUGIN_SCHEMA_SINCE_V1),
       [PLUGIN_ENUM_SINCE_KEY]: PLUGIN_CAPABILITY_SINCE
-    })
+    }),
+    /** The connected Google accounts, mail labels and calendars this grant may use. */
+    scope: z
+      .strictObject({
+        accounts: z
+          .array(z.string().min(1).max(256))
+          .max(50)
+          .meta(
+            pluginFieldDoc(
+              'Only these connected Google account references or addresses.',
+              PLUGIN_HOST_API_1_12_SINCE
+            )
+          )
+          .optional(),
+        mail: z
+          .enum(['all', 'inbox'])
+          .meta(
+            pluginFieldDoc(
+              'Restrict Gmail reads to the inbox or allow the whole mailbox.',
+              PLUGIN_HOST_API_1_12_SINCE
+            )
+          )
+          .optional(),
+        calendarIds: z
+          .array(z.string().min(1).max(1024))
+          .max(100)
+          .meta(pluginFieldDoc('Only these Google calendar ids.', PLUGIN_HOST_API_1_12_SINCE))
+          .optional()
+      })
+      .meta(
+        pluginFieldDoc(
+          'Optional limits on what this Google grant may reach.',
+          PLUGIN_HOST_API_1_12_SINCE
+        )
+      )
+      .optional()
   })
   .strict()
+  .superRefine((capability, ctx) => {
+    if (capability.scope && !capability.kind.startsWith('google:')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['scope'],
+        message: 'scope is only available for Google capabilities'
+      })
+    }
+  })
   .meta({ id: 'Capability', description: 'A host API the plugin may call once the user consents.' })
 
 export type PluginCapability = z.infer<typeof pluginCapabilitySchema>
+export type PluginCapabilityScope = NonNullable<PluginCapability['scope']>
 
 /** Consent copy shown verbatim; describe only what the host actually enforces. */
 export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string> = {
@@ -97,7 +153,17 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
   'automation:write':
     'Create automations that start agents in your projects on a schedule, even when the plugin is not running, and change or delete them (Orca asks you first for ones the plugin did not create, and before it changes what one with extra agent settings runs)',
   'history:read':
-    "Read the list of your past agent sessions on this computer, from the history files of the coding agents Orca supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself"
+    "Read the list of your past agent sessions on this computer, from the history files of the coding agents Orca supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself",
+  'google:accounts':
+    'See the connected Google accounts available to use, their email addresses, services and whether they need to be reconnected; never their passwords or tokens',
+  'google:gmail:read':
+    'Search and read Gmail messages and attachment metadata in the selected Google accounts, without sending or changing anything',
+  'google:gmail:draft':
+    'Create, update and delete Gmail drafts in the selected Google accounts; it cannot send them',
+  'google:calendar:read':
+    'Read Google calendars, events and availability in the selected accounts, without changing them',
+  'google:calendar:write':
+    'Create, change, delete or answer Google Calendar events; Orca asks you to approve every change and shows the account, calendar and event first'
 }
 
 /** Canonicalize order, duplicates and field order so equivalent grants preserve consent across manifest formatting changes. */
@@ -107,8 +173,20 @@ export function canonicalizeCapabilitySet(capabilities: readonly PluginCapabilit
 
 /** One grant, key-sorted, so a scoped field such as hosts counts as part of what is granted. */
 export function canonicalizeCapability(capability: PluginCapability): string {
+  const scope = capability.scope
+    ? {
+        ...(capability.scope.accounts
+          ? { accounts: [...new Set(capability.scope.accounts)].sort() }
+          : {}),
+        ...(capability.scope.mail ? { mail: capability.scope.mail } : {}),
+        ...(capability.scope.calendarIds
+          ? { calendarIds: [...new Set(capability.scope.calendarIds)].sort() }
+          : {})
+      }
+    : undefined
+  const base = { kind: capability.kind, ...(scope ? { scope } : {}) }
   return JSON.stringify(
-    Object.fromEntries(Object.entries(capability).sort(([a], [b]) => a.localeCompare(b)))
+    Object.fromEntries(Object.entries(base).sort(([a], [b]) => a.localeCompare(b)))
   )
 }
 

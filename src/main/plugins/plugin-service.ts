@@ -102,6 +102,7 @@ export class PluginService {
         panels: pluginPanelBridgeServices(this.panelBridge),
         sinks: this.options,
         audit: this.audit,
+        google: this.options.google ?? null,
         log: (pluginKey) => this.installed.captureLog(pluginKey, 'info')
       })
     )

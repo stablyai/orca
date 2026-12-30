@@ -15491,7 +15491,12 @@
             "workspaceCreate": "Create workspaces (new Git branches and worktrees) in your projects, local and SSH; a project's setup script runs as its settings say",
             "automationRead": "Read your automations: their names, prompts, agents, projects, workspaces and schedules",
             "automationWrite": "Create automations that start agents in your projects on a schedule, even when the plugin is not running, and change or delete them (Orca asks you first for ones the plugin did not create, and before it changes what one with extra agent settings runs)",
-            "historyRead": "Read the list of your past agent sessions on this computer, from the history files of the coding agents Orca supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself"
+            "historyRead": "Read the list of your past agent sessions on this computer, from the history files of the coding agents Orca supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself",
+            "googleAccounts": "See the connected Google accounts available to use, their email addresses, services and whether they need to be reconnected; never their passwords or tokens",
+            "googleGmailRead": "Search and read Gmail messages and attachment metadata in the selected Google accounts, without sending or changing anything",
+            "googleGmailDraft": "Create, update and delete Gmail drafts in the selected Google accounts; it cannot send them",
+            "googleCalendarRead": "Read Google calendars, events and availability in the selected accounts, without changing them",
+            "googleCalendarWrite": "Create, change, delete or answer Google Calendar events; Orca asks you to approve every change and shows the account, calendar and event first"
           },
           "decisionFailed": "Could not save the permission decision. Try again.",
           "fullAccessWarning": "Full access: runs as a normal program and can read your files, use your saved logins and SSH keys, use the network, run other programs and control Orca, including your terminals and agents.",
@@ -16920,6 +16925,7 @@
             "terminals": "Terminals",
             "automations": "Automations",
             "history": "History",
+            "google": "Google",
             "appearance": "Appearance",
             "notifications": "Notifications",
             "ownData": "Its own data",
@@ -36280,6 +36286,20 @@
       "unknownProject": "an unknown project",
       "automationNewWorkspaces": "Automation {{id}}: a new workspace of {{project}} each run, on {{schedule}}.",
       "automationInWorkspace": "Automation {{id}}: in {{project}} / {{workspace}}, on {{schedule}}.",
+      "googleCalendar": {
+        "create": "create",
+        "update": "update",
+        "delete": "delete",
+        "respond": "answer",
+        "message": "{{plugin}} wants to {{action}} a Google Calendar event",
+        "account": "Account: {{account}}",
+        "calendar": "Calendar: {{calendar}}",
+        "event": "Event: {{event}}",
+        "when": "Time: {{start}} – {{end}}",
+        "response": "Response: {{response}}",
+        "change": "Change: {{change}}",
+        "confirm": "Confirm"
+      },
       "field": {
         "name": "name",
         "prompt": "prompt",

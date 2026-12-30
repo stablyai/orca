@@ -98,7 +98,10 @@ export async function pluginAutomationRefusal(
     return { reason: 'consent-unavailable' }
   }
   const automation = await confirmationIdentity(ctx, shown)
-  const answer = await ctx.services.confirm(ctx.pluginId, { ...asked, automation }, ctx.scope)
+  // SAFETY: asked is already an automation subject and only gains its shown identity.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: asked is already an automation subject.
+  const subject = { ...asked, automation } as PluginConfirmationSubject
+  const answer = await ctx.services.confirm(ctx.pluginId, subject, ctx.scope)
   if (answer !== 'allowed') {
     return { reason: answer === 'cancelled' ? 'cancelled' : 'consent-unavailable' }
   }

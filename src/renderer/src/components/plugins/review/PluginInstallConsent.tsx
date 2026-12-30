@@ -22,6 +22,7 @@ import { Button } from '../../ui/button'
 import { Collapse } from '../../ui/collapse'
 import { SecuritySurface } from '../../ui/security-surface'
 import {
+  pluginCapabilityScopeSummary,
   pluginCapabilityDescription,
   shownPluginCapabilities
 } from '../presentation/plugin-capability-presentation'
@@ -50,7 +51,17 @@ export const PLUGIN_CONSENT_ANCHOR_ID = 'plugin-consent'
 type PluginInstallConsentProps = {
   trust: PluginTrust
   /** Null until the plugin's own files were read; the button stays off until then. */
-  capabilities: readonly { kind: string; description: string }[] | null
+  capabilities:
+    | readonly {
+        kind: string
+        description: string
+        scope?: {
+          accounts?: readonly string[]
+          mail?: 'all' | 'inbox'
+          calendarIds?: readonly string[]
+        }
+      }[]
+    | null
   /** Shortcuts it binds; any that replace one of yours are named before consent. */
   shortcuts: readonly PluginPageShortcut[] | null
   /** Commands that run in place of Orca's own actions. */
@@ -308,6 +319,11 @@ export function PluginInstallConsent({
                     title={capability.kind}
                   >
                     {pluginCapabilityDescription(capability.kind, capability.description, t)}
+                    {pluginCapabilityScopeSummary(capability) ? (
+                      <span className="block text-muted-foreground">
+                        {pluginCapabilityScopeSummary(capability)}
+                      </span>
+                    ) : null}
                   </PermissionRow>
                 ))}
               </ul>

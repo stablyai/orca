@@ -17,6 +17,18 @@ export type PluginConfirmationAutomation = {
 /** What a plugin asks the person to allow; Orca writes the question, so a plugin cannot word it. */
 export type PluginConfirmationSubject =
   | {
+      kind: 'google.calendar'
+      action: 'create' | 'update' | 'delete' | 'respond'
+      accountEmail: string
+      calendarId: string
+      calendarName: string
+      eventSummary?: string
+      start?: string
+      end?: string
+      response?: 'accepted' | 'declined' | 'tentative'
+      change?: string
+    }
+  | {
       kind: 'automation.update'
       automation: PluginConfirmationAutomation
       /** The fields the change touches. */

@@ -124,9 +124,7 @@ it('names the folder workspace in the question, without characters that reorder 
       : null)
   }
 
-  expect(asked.map((subject) => subject.automation.workspace)).toEqual([
-    'Docs',
-    'Docs',
-    'folder:folder-docs'
-  ])
+  expect(
+    asked.map((subject) => ('automation' in subject ? subject.automation.workspace : undefined))
+  ).toEqual(['Docs', 'Docs', 'folder:folder-docs'])
 })

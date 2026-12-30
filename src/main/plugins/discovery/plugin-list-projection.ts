@@ -274,7 +274,20 @@ export async function buildPluginList(
         bundled,
         capabilities: plugin.manifest.capabilities.map((capability) => ({
           kind: capability.kind,
-          description: PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
+          description: PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind],
+          ...(capability.scope
+            ? {
+                scope: {
+                  ...(capability.scope.accounts
+                    ? { accounts: [...capability.scope.accounts] }
+                    : {}),
+                  ...(capability.scope.mail ? { mail: capability.scope.mail } : {}),
+                  ...(capability.scope.calendarIds
+                    ? { calendarIds: [...capability.scope.calendarIds] }
+                    : {})
+                }
+              }
+            : {})
         })),
         panels: plugin.manifest.contributes.panels.map((panel) => ({
           id: panel.id,

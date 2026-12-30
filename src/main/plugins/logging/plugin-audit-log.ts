@@ -10,7 +10,7 @@ export type PluginAuditEntry = {
   method: string
   /** Bounded summary only; full parameters may contain user content. */
   summary: string
-  outcome: 'attempt' | 'ok' | 'error'
+  outcome: 'attempt' | 'ok' | 'error' | 'allowed' | 'denied' | 'timeout'
 }
 
 export class PluginAuditLog {

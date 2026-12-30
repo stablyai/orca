@@ -5,6 +5,11 @@ import { PLUGIN_CAPABILITY_DESCRIPTIONS } from '../../../../../shared/plugins/ca
 import { reachablePluginCapabilities } from '../../../../../shared/plugins/capabilities/plugin-capability-reach'
 import type { PluginTrust } from '@/store/plugins/installation/plugin-access-profile'
 
+type CapabilityWithScope = {
+  kind: string
+  scope?: { accounts?: readonly string[]; mail?: 'all' | 'inbox'; calendarIds?: readonly string[] }
+}
+
 /** The grants a plugin of this trust can use; approvals never list the rest. */
 export function shownPluginCapabilities<T extends { kind: string }>(
   capabilities: readonly T[],
@@ -13,6 +18,20 @@ export function shownPluginCapabilities<T extends { kind: string }>(
   return trust?.worker
     ? [...capabilities]
     : reachablePluginCapabilities(capabilities, 'sandboxed-ui')
+}
+
+/** The exact account, mailbox and calendar boundaries, so a scoped grant never reads as unrestricted. */
+export function pluginCapabilityScopeSummary(capability: CapabilityWithScope): string {
+  const scope = capability.scope
+  if (!scope) {
+    return ''
+  }
+  const parts = [
+    ...(scope.accounts?.length ? [`Accounts: ${scope.accounts.join(', ')}`] : []),
+    ...(scope.mail ? [`Mail: ${scope.mail === 'inbox' ? 'Inbox only' : 'All mail'}`] : []),
+    ...(scope.calendarIds?.length ? [`Calendars: ${scope.calendarIds.join(', ')}`] : [])
+  ]
+  return parts.join(' · ')
 }
 
 export function pluginCapabilityDescription(
@@ -95,6 +114,31 @@ export function pluginCapabilityDescription(
       return t(
         'auto.components.settings.PluginConsentDialog.capability.historyRead',
         PLUGIN_CAPABILITY_DESCRIPTIONS['history:read']
+      )
+    case 'google:accounts':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.googleAccounts',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['google:accounts']
+      )
+    case 'google:gmail:read':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.googleGmailRead',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['google:gmail:read']
+      )
+    case 'google:gmail:draft':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.googleGmailDraft',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['google:gmail:draft']
+      )
+    case 'google:calendar:read':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.googleCalendarRead',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['google:calendar:read']
+      )
+    case 'google:calendar:write':
+      return t(
+        'auto.components.settings.PluginConsentDialog.capability.googleCalendarWrite',
+        PLUGIN_CAPABILITY_DESCRIPTIONS['google:calendar:write']
       )
     default:
       return fallback

@@ -274,6 +274,11 @@
     "auto.components.settings.PluginConsentDialog.capability.appearanceWrite",
     "auto.components.settings.PluginConsentDialog.capability.automationRead",
     "auto.components.settings.PluginConsentDialog.capability.automationWrite",
+    "auto.components.settings.PluginConsentDialog.capability.googleAccounts",
+    "auto.components.settings.PluginConsentDialog.capability.googleCalendarRead",
+    "auto.components.settings.PluginConsentDialog.capability.googleCalendarWrite",
+    "auto.components.settings.PluginConsentDialog.capability.googleGmailDraft",
+    "auto.components.settings.PluginConsentDialog.capability.googleGmailRead",
     "auto.components.settings.PluginConsentDialog.capability.historyRead",
     "auto.components.settings.PluginConsentDialog.capability.notificationsShow",
     "auto.components.settings.PluginConsentDialog.capability.secrets",
@@ -322,6 +327,7 @@
     "auto.components.settings.PluginInstallConsent.area.appearance",
     "auto.components.settings.PluginInstallConsent.area.automations",
     "auto.components.settings.PluginInstallConsent.area.files",
+    "auto.components.settings.PluginInstallConsent.area.google",
     "auto.components.settings.PluginInstallConsent.area.history",
     "auto.components.settings.PluginInstallConsent.area.notifications",
     "auto.components.settings.PluginInstallConsent.area.ownData",
@@ -2290,6 +2296,14 @@
     "plugins.actionConfirmation.field.schedule",
     "plugins.actionConfirmation.field.timezone",
     "plugins.actionConfirmation.fieldListSeparator",
+    "plugins.actionConfirmation.googleCalendar.account",
+    "plugins.actionConfirmation.googleCalendar.calendar",
+    "plugins.actionConfirmation.googleCalendar.change",
+    "plugins.actionConfirmation.googleCalendar.confirm",
+    "plugins.actionConfirmation.googleCalendar.event",
+    "plugins.actionConfirmation.googleCalendar.message",
+    "plugins.actionConfirmation.googleCalendar.response",
+    "plugins.actionConfirmation.googleCalendar.when",
     "plugins.actionConfirmation.newPrompt",
     "plugins.actionConfirmation.unknownProject",
     "plugins.blockedByTeam",
@@ -2960,6 +2974,7 @@
     "wslMove.orchestrator.removeNotFoundTitle"
   ],
   "prefixes": [
-    "bots.access."
+    "bots.access.",
+    "plugins.actionConfirmation.googleCalendar."
   ]
 }

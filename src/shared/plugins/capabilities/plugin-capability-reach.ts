@@ -11,7 +11,12 @@ const WORKER_ONLY_CAPABILITIES: ReadonlySet<string> = new Set<PluginCapabilityKi
   'workspace:create',
   'automation:read',
   'automation:write',
-  'history:read'
+  'history:read',
+  'google:accounts',
+  'google:gmail:read',
+  'google:gmail:draft',
+  'google:calendar:read',
+  'google:calendar:write'
 ])
 
 /** Whether a plugin of this profile can ever exercise the capability, so consent may name it. */

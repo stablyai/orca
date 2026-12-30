@@ -776,6 +776,11 @@
             "appearanceWrite": "Publish and select desktop application, editor and terminal colors",
             "automationRead": "Read your automations: their names, prompts, agents, projects, workspaces and schedules",
             "automationWrite": "Create automations that start agents in your projects on a schedule, even when the plugin is not running, and change or delete them (Orca asks you first for ones the plugin did not create, and before it changes what one with extra agent settings runs)",
+            "googleAccounts": "See the connected Google accounts available to use, their email addresses, services and whether they need to be reconnected; never their passwords or tokens",
+            "googleCalendarRead": "Read Google calendars, events and availability in the selected accounts, without changing them",
+            "googleCalendarWrite": "Create, change, delete or answer Google Calendar events; Orca asks you to approve every change and shows the account, calendar and event first",
+            "googleGmailDraft": "Create, update and delete Gmail drafts in the selected Google accounts; it cannot send them",
+            "googleGmailRead": "Search and read Gmail messages and attachment metadata in the selected Google accounts, without sending or changing anything",
             "historyRead": "Read the list of your past agent sessions on this computer, from the history files of the coding agents Orca supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself",
             "workspaceCreate": "Create workspaces (new Git branches and worktrees) in your projects, local and SSH; a project's setup script runs as its settings say"
           }
@@ -3664,6 +3669,15 @@
     }
   },
   "plugins": {
+    "actionConfirmation": {
+      "googleCalendar": {
+        "confirm": "Confirm",
+        "create": "create",
+        "delete": "delete",
+        "respond": "answer",
+        "update": "update"
+      }
+    },
     "displayText": {
       "t0b4f7e19": "Unofficial ports of VS Code's default color themes: Dark Modern, Light Modern, Dark+ and Light+.",
       "t0f9f5503": "GitHub's own VS Code themes: Light Default, Dark Default, Dark Dimmed and the high-contrast variants.",
@@ -4565,9 +4579,7 @@
       "openTerminals_other": "{{count}} open terminals in this project will be closed."
     },
     "offline": {
-      "driveProjectRefusal": "This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.",
-      "driveRefusal": "Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.",
-      "refusal": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it first: {{command}}"
+      "driveProjectRefusal": "This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal."
     },
     "orchestrator": {
       "autoMovedNoticeBlockedNamed_one": "{{count}} project stayed on this computer because Orca can’t move some of its saved data yet: {{names}}. Move projects on the {{distro}} host in Settings says why.",
