@@ -173,7 +173,6 @@ export function attachBrowserExtensionsToProfileSession(
 
 /** Unloads a profile session's extensions and Orca's wiring; its saved extension data stays. */
 async function unloadProfileSession(state: ProfileSessionState): Promise<void> {
-  forgetBrowserExtensionLoadFailures({ profileId: state.profile.id })
   await Promise.all([state.loading.catch(() => {}), state.loads.close()])
   for (const ext of state.session.extensions.getAllExtensions()) {
     removeBrowserExtensionFromSession(state.session, ext.id)
@@ -208,6 +207,7 @@ export async function detachBrowserExtensionsFromProfileSession(
       await unloadProfileSession(state)
     }
   } finally {
+    forgetBrowserExtensionLoadFailures({ profileId: profile.id })
     await forgetBrowserExtensionProfileData(profile.id)
   }
 }
@@ -219,6 +219,7 @@ export async function detachBrowserExtensionsFromAllProfileSessions(): Promise<v
   stateByProfileId.clear()
   profileIdByPartition.clear()
   await Promise.all([...states.map(unloadProfileSession), ...idleUnloads])
+  forgetBrowserExtensionLoadFailures({})
 }
 
 /**
