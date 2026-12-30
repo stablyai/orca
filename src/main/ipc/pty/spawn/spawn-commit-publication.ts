@@ -11,6 +11,7 @@ import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { peekCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { publishSpawnAccount } from './spawn-account'
 import {
+  codexAccountOfSpawn,
   codexReattachedHomeRouteField,
   recordCodexPaneAccountForSpawn
 } from '../../../pty/host-env/codex-home'
@@ -56,10 +57,12 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     ptyId: result.id,
     isDaemonHostSpawn: state.isDaemonHostSpawn,
     isReattach: result.isReattach === true,
-    pinnedByResume: state.codexResumeHomeSelected,
-    launchCodexHomePath: state.selectedCodexHomePath,
-    target: state.codexSelectionTarget,
-    settings
+    account: codexAccountOfSpawn({
+      spawn: state.spawnOptions,
+      preparedCodexHomePath: state.selectedCodexHomePath,
+      preparedAccount: state.codexLaunchAccount,
+      target: state.codexSelectionTarget
+    })
   })
   publishSpawnAccount(
     state,

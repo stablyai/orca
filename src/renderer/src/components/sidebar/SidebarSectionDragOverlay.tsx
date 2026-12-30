@@ -62,6 +62,12 @@ export function SidebarSectionDragArea({
       sensors={useSidebarSectionDragSensors()}
       modifiers={sidebarSectionDragModifiers}
       collisionDetection={pointerWithin}
+      onDragStart={({ activatorEvent }) => {
+        // A focused terminal would keep the Escape that cancels the drag.
+        if (activatorEvent instanceof MouseEvent && document.activeElement instanceof HTMLElement) {
+          document.activeElement.blur()
+        }
+      }}
       onDragEnd={({ active, over }) => {
         if (over && active.id !== over.id) {
           appStoreActions.swapSidebarSections(sectionOfHeader(active.id), sectionOfHeader(over.id))

@@ -290,7 +290,12 @@ async function resolveReusedBranch(
 
 function getCandidatePath(args: CreateCandidateArgs, sanitizedName: string): string {
   return ensurePathWithinWorkspace(
-    computeWorktreePath(sanitizedName, args.repo.path, args.worktreePathSettings),
+    computeWorktreePath(
+      sanitizedName,
+      args.repo.path,
+      args.worktreePathSettings,
+      args.workspaceRoot
+    ),
     args.workspaceRoot
   )
 }
