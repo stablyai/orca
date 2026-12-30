@@ -34,6 +34,10 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { MAILBOX_POINTER_ENTER_ATTEMPTED } from '../../db/messages/mailbox-pointer-enter-state'
 
+// A Windows host holds a pointer's Enter back longer than this test waits.
+vi.mock('../../../terminal/input/pty-write-host-platform', () => ({
+  resolvePtyWriteHostPlatform: () => 'darwin'
+}))
 vi.mock('electron', () => ({
   app: { getPath: vi.fn(() => tmpdir()), isPackaged: false },
   BrowserWindow: { fromId: vi.fn(() => null) },
@@ -94,7 +98,7 @@ describe('orchestration mailbox crash recovery', () => {
       subject: 'Finished while unbound',
       deliveryContract: 'current_delivery'
     })
-    runtime.notifyMessageArrived(report.to_handle, report.type)
+    runtime.parts.mail.notifyMessageArrived(report.to_handle, report.type)
     await vi.advanceTimersByTimeAsync(90 * 60_000)
     expect(pointerCount(write)).toBe(0)
     expect(db.inbox.getMessageById(report.id)?.delivered_at).toBeNull()
@@ -178,7 +182,7 @@ describe('orchestration mailbox crash recovery', () => {
       leafId: SECOND_LEAF_ID,
       incarnationId: 'second-pane-incarnation'
     })
-    runtime.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
+    runtime.parts.records.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
     const capture = join(__dirname, '../../../__fixtures__/codex-0-150-1-turn.txt')
     const screen = readFileSync(capture, 'utf8')
     runtime.parts.ingestion.onPtyData(SECOND_PTY_ID, `${screen}\r\nbash-prompt$ `, 1)

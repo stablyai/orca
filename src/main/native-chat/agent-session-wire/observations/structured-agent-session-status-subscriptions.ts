@@ -1,7 +1,9 @@
-import type { AgentSessionStatusEvent } from '../../../../shared/agent-session/agent-session-wire'
+import type {
+  AgentSessionChatPlaces,
+  AgentSessionStatusEvent
+} from '../../../../shared/agent-session/agent-session-wire'
 import type {
   RemovedStatusSession,
-  StructuredAgentSessionNamedChats,
   StructuredAgentSessionStatusSubscriber
 } from './structured-agent-session-status-feed-deps'
 
@@ -25,10 +27,6 @@ export class StructuredAgentSessionStatusSubscriptions {
     [...this.subscribers.values()].filter(
       (reader) => reader.readsPlaces && (!agent || reader.readsAgent?.(agent) !== false)
     )
-
-  has(subscriber: StructuredAgentSessionStatusSubscriber): boolean {
-    return this.subscribers.get(subscriber.id) === subscriber
-  }
 
   remove(sessions: readonly RemovedStatusSession[]): void {
     for (const session of sessions) {
@@ -68,24 +66,24 @@ export class StructuredAgentSessionStatusSubscriptions {
     }
   }
 
-  broadcast = (event: AgentSessionStatusEvent, naming?: StructuredAgentSessionNamedChats): void => {
+  broadcast = (event: AgentSessionStatusEvent): void => {
     if (event.type === 'status') {
       // A published status supersedes any prior removal tombstone for the same session.
       this.recentlyRemoved.delete(event.session.sessionId)
     }
     // Map iteration permits failed subscribers to remove themselves.
     for (const subscriber of this.subscribers.values()) {
-      this.emit(subscriber, event, naming)
+      this.emit(subscriber, event)
     }
   }
 
   emit(
     subscriber: StructuredAgentSessionStatusSubscriber,
     event: AgentSessionStatusEvent,
-    naming?: StructuredAgentSessionNamedChats
+    part?: AgentSessionChatPlaces['part']
   ): void {
     try {
-      subscriber.emit(event, naming)
+      subscriber.emit(event, part)
     } catch {
       this.subscribers.delete(subscriber.id)
     }

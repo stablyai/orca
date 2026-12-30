@@ -8,6 +8,8 @@ import type { MobileNativeChatUsageLimit } from '../../status/use-mobile-native-
 export type MobileNativeChatNoticeView = {
   hostName: string | null
   agentName?: string
+  /** A group room has no /clear, so some notices say another way out there. */
+  view?: 'chat' | 'group'
   continuation?: Pick<
     MobileStructuredInterruptedContinue,
     'continueAvailable' | 'offeredTurnItemId' | 'continueNow'

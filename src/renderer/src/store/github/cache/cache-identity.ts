@@ -109,16 +109,25 @@ export function issueCacheSuffix(
     : String(issueNumber)
 }
 
-export function issueCacheKey(
-  repoPath: string,
-  repoId: string | undefined,
-  issueNumber: number | string,
-  settings?: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null,
-  connectionId?: string | null,
-  executionHostId?: string | null,
+export function issueCacheKey({
+  repoPath,
+  repoId,
+  issueNumber,
+  settings,
+  connectionId,
+  executionHostId,
   hasRepoOwner = false,
+  ownerRepo
+}: {
+  repoPath: string
+  repoId: string | undefined
+  issueNumber: number | string
+  settings?: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null
+  connectionId?: string | null
+  executionHostId?: string | null
+  hasRepoOwner?: boolean
   ownerRepo?: GitHubOwnerRepo
-): string {
+}): string {
   return getGitHubRepoCacheKey(
     repoPath,
     repoId,
@@ -130,16 +139,25 @@ export function issueCacheKey(
   )
 }
 
-export function sourceScopedRepoCacheKey(
-  repoPath: string,
-  repoId: string | undefined,
-  suffix: string,
-  settings?: RuntimeFocusSettings,
-  connectionId?: string | null,
-  executionHostId?: string | null,
-  sourceContext?: TaskSourceContext | null,
+export function sourceScopedRepoCacheKey({
+  repoPath,
+  repoId,
+  suffix,
+  settings,
+  connectionId,
+  executionHostId,
+  sourceContext,
   hasRepoOwner = false
-): string {
+}: {
+  repoPath: string
+  repoId: string | undefined
+  suffix: string
+  settings?: RuntimeFocusSettings
+  connectionId?: string | null
+  executionHostId?: string | null
+  sourceContext?: TaskSourceContext | null
+  hasRepoOwner?: boolean
+}): string {
   if (sourceContext?.provider === 'github') {
     return composeRepoCacheKey(getTaskSourceCacheScope(sourceContext), repoId ?? repoPath, suffix)
   }

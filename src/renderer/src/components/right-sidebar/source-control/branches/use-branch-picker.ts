@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import {
   listRuntimeGitBranches,
@@ -96,6 +97,8 @@ export function useBranchPicker(options: BranchPickerOptions) {
     onOpenChangeRef.current?.(next)
   }, [])
   const [query, setQuery] = useState('')
+  // No branch name can hold a space, so typed words stand for the dashed name.
+  const branchQuery = query.trim().replace(/ +/g, '-')
   const [local, setLocal] = useState(EMPTY_LOCAL)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -154,12 +157,17 @@ export function useBranchPicker(options: BranchPickerOptions) {
     [open, local, context.worktreePath]
   )
   const localNames = useMemo(() => new Set(local.branches), [local])
-  const { currentRemote, currentDiscoveryError } = useRemoteBranchSearch(open, query, repoId, route)
+  const { currentRemote, currentDiscoveryError } = useRemoteBranchSearch(
+    open,
+    branchQuery,
+    repoId,
+    route
+  )
   const localSettled = local !== EMPTY_LOCAL || error !== null
   const settled = localSettled && (currentRemote !== null || currentDiscoveryError !== null)
   const rows = useMemo(
-    () => branchPickerRows(localRows, localNames, currentRemote, query, settled),
-    [localRows, localNames, currentRemote, query, settled]
+    () => branchPickerRows(localRows, localNames, currentRemote, branchQuery, settled),
+    [localRows, localNames, currentRemote, branchQuery, settled]
   )
   const { onSwitched, hostLabel, workspaceLabel, blocker, dirtyOnlyBlocker } = options
   const isBlocked = useCallback(
@@ -203,7 +211,7 @@ export function useBranchPicker(options: BranchPickerOptions) {
           {
             description:
               failure instanceof Error
-                ? failure.message
+                ? hostRpcErrorText(failure)
                 : translate(
                     'sourceControl.branchPicker.switchFailed',
                     "Orca couldn't switch branches. Try again."
@@ -243,7 +251,7 @@ export function useBranchPicker(options: BranchPickerOptions) {
     if (queuedName.current === null) {
       return
     }
-    const current = open && queuedName.current === query.trim()
+    const current = open && queuedName.current === branchQuery
     if (current && !settled) {
       return
     }
@@ -253,12 +261,13 @@ export function useBranchPicker(options: BranchPickerOptions) {
     if (current && currentRemote && exact.length === 1 && !isBlocked(exact[0])) {
       void select(exact[0])
     }
-  }, [open, query, settled, currentRemote, rows, isBlocked, select])
+  }, [open, branchQuery, settled, currentRemote, rows, isBlocked, select])
   return {
     open,
     openedAt,
     setOpen,
     query,
+    branchQuery,
     setQuery,
     rows,
     error,

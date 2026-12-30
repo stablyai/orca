@@ -142,7 +142,7 @@ beforeEach(() => {
         : {})
     })
   vi.spyOn(runtime.parts.chats, 'restoreStructuredAgentSessionTabs').mockResolvedValue(undefined)
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([linkedBot(SHARED), linkedBot(OTHER)])
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([SHARED, OTHER].map(linkedBot))
   // The shared bot's home, a file outside it, and a symlink in the home that points out.
   homes = { shared: join(directory, 'home-shared'), other: join(directory, 'home-other') }
   mkdirSync(join(homes.shared, 'notes'), { recursive: true })
@@ -167,7 +167,7 @@ beforeEach(() => {
     }
   )
   // What the owner's roster holds: where each bot is linked and what its SOUL.md says.
-  vi.spyOn(runtime.bots, 'roster').mockResolvedValue(
+  vi.spyOn(runtime.parts.bots.records, 'roster').mockResolvedValue(
     [SHARED, OTHER].map((bot) => ({
       id: bot.id,
       name: bot.id,
@@ -195,7 +195,7 @@ beforeEach(() => {
         }
       },
       // Every chat on the host, as the owner's own stream carries them.
-      subscribeStatus: ({ emit }: { emit: (event: unknown, naming?: unknown) => void }) => {
+      subscribeStatus: ({ emit }: { emit: (event: unknown) => void }) => {
         const summary = (sessionId: string) => ({ sessionId, agent: 'claude' })
         // Removal tombstones replay ahead of a reconnecting reader's snapshot: closed chats still on
         // record, and one deleted while the reader was away.
@@ -203,32 +203,9 @@ beforeEach(() => {
         emit({
           type: 'snapshot',
           sessions: SESSIONS.map(({ id }) => summary(id)),
-          conversationNames: SESSIONS.map(({ id }) => ({
-            sessionId: id,
-            conversationName: id,
-            agent: 'claude'
-          })),
+          conversationNames: SESSIONS.map(({ id }) => ({ sessionId: id, conversationName: id })),
           namingActiveSessionIds: SESSIONS.map(({ id }) => id)
         })
-        // Later parts of the names: other bots' chats only, naming ending, then one this reader sees.
-        const part = (id: string, active: string[], place = 'middle') =>
-          emit(
-            {
-              type: 'snapshot',
-              sessions: [],
-              conversationNames: [{ sessionId: id, conversationName: id, agent: 'claude' }],
-              namingActiveSessionIds: active
-            },
-            { records: [], part: place }
-          )
-        part(
-          ids.alicesOtherBotChat,
-          SESSIONS.map(({ id }) => id)
-        )
-        part(ids.alicesOtherBotChat, [])
-        part(ids.alicesOtherBotChat, [])
-        part(ids.bobsChat, [])
-        part(ids.alicesOtherBotChat, [], 'last')
         for (const { id } of SESSIONS) {
           emit({ type: 'status', session: summary(id) })
         }
@@ -394,7 +371,6 @@ async function streamStatus(): Promise<string[]> {
     (response) => {
       if (response.ok && response.streaming) {
         const event = StatusEvent.parse(response.result)
-        const before = streamed.length
         streamed.push(
           ...(event.type === 'snapshot'
             ? [
@@ -406,9 +382,6 @@ async function streamStatus(): Promise<string[]> {
               ? [`status:${event.session.sessionId}`]
               : event.sessionIds.map((sessionId) => `removed:${sessionId}`))
         )
-        if (streamed.length === before) {
-          streamed.push('empty')
-        }
       }
     },
     {
@@ -626,15 +599,8 @@ describe('the share guard', () => {
 
   it('streams a teammate the status and removals of every chat of the shared agent alone', async () => {
     const theirs = SESSIONS.filter((session) => session.bot === SHARED).map((session) => session.id)
-    const of = (...kinds: string[]) => kinds.flatMap((kind) => theirs.map((id) => `${kind}:${id}`))
-    // Empty messages say that naming ended and that the list did; any other part without their chats sends none.
-    const live = [
-      ...of('removed', 'snapshot', 'name', 'naming'),
-      'empty',
-      `name:${ids.bobsChat}`,
-      'empty',
-      ...of('status', 'removed')
-    ]
+    const frames = ['removed', 'snapshot', 'name', 'naming', 'status', 'removed']
+    const live = frames.flatMap((kind) => theirs.map((id) => `${kind}:${id}`))
     // A replayed removal hides another bot's closed chat but still clears a deleted chat's row.
     expect(await streamStatus()).toEqual([`removed:${ids.deletedChat}`, ...live])
   })
@@ -643,8 +609,8 @@ describe('the share guard', () => {
     const response = await call('status.get', undefined)
     const status: object | null = response.ok ? Object(response.result) : null
     expect(status).toMatchObject({
-      runtimeId: runtime.getRuntimeId(),
-      capabilities: runtime.getStatus().capabilities,
+      runtimeId: runtime.parts.host.getRuntimeId(),
+      capabilities: runtime.parts.host.getStatus().capabilities,
       authoritativeWindowId: null,
       liveTabCount: 0,
       liveLeafCount: 0
@@ -745,6 +711,11 @@ describe('the share guard', () => {
         'bots.teams.file',
         'bots.teams.name',
         'bots.teams.people',
+        'bots.teams.offered',
+        'bots.teams.setUp',
+        'bots.teams.redeem',
+        'bots.teams.cancel',
+        'bots.teams.wait',
         'bots.update'
       ].sort()
     )

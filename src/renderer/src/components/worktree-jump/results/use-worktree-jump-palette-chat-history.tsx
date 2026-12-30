@@ -26,6 +26,7 @@ import {
 } from '@/components/cmd-j/palette-extra-results'
 import { resolveWorktreeFilterHostId } from '@/components/cmd-j/palette-filter-options'
 import { getPaletteHostBadge } from '@/components/cmd-j/palette-host-badge'
+import { PaletteHostBadgeChip } from '@/components/cmd-j/PaletteHostBadgeChip'
 import {
   capPaletteSection,
   PALETTE_SECTION_RENDER_CAP
@@ -49,10 +50,7 @@ import {
 } from '@/lib/workspace/search/palette-repo-resolution'
 import { useAppStore } from '@/store'
 import { useShallow } from '@/store/shallow'
-import {
-  PaletteHostBadgeChip,
-  PaletteLocationChip
-} from '../rows/worktree-jump-palette-row-content'
+import { PaletteLocationChip } from '../rows/worktree-jump-palette-row-content'
 import type { WorktreeJumpPaletteLocalState } from '../state/use-worktree-jump-palette-local-state'
 import type { WorktreeJumpPaletteStoreState } from '../state/use-worktree-jump-palette-store-state'
 import type { WorktreeJumpPaletteOpenTabs } from '../tabs/use-worktree-jump-palette-open-tabs'
@@ -354,3 +352,5 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
   )
   return { ...otherRows, chatHistory }
 }
+
+export type WorktreeJumpPaletteChatHistory = ReturnType<typeof useWorktreeJumpPaletteChatHistory>

@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
+import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purge/worktree-purge-target'
 import { RemovalUnsavedFilesWarning } from '@/components/sidebar/workspace-actions/deletion/RemovalUnsavedFilesNotice'
 import { useRemovalUnsavedFiles } from '@/components/sidebar/workspace-actions/deletion/use-removal-unsaved-files'
 

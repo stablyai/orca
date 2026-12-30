@@ -15,7 +15,8 @@ import {
   fetchAntigravityReadingForTarget,
   finishAccountRead,
   readAntigravitySnapshotDecision,
-  stampAttributedAntigravityReading
+  stampAttributedAntigravityReading,
+  unattributedAntigravityReading
 } from './antigravity-reading-fetch'
 import type { AntigravityUsageProxySettings } from '../providers/antigravity/antigravity-usage-proxy-env'
 
@@ -167,6 +168,12 @@ export async function executeAntigravityTargetUsageRead(
   }
   if (!rawReading) {
     return EMPTY_READ
+  }
+  if (!read && decision?.unreadable) {
+    return {
+      reading: unattributedAntigravityReading(rawReading, ctx.target, decision.unreadable),
+      accounts: []
+    }
   }
   if (!read) {
     return { reading: rawReading, accounts: decision?.snapshot?.accounts ?? [] }

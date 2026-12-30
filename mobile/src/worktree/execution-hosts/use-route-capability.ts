@@ -11,7 +11,7 @@ export function useRouteCapability(capability: string): boolean {
   return hostCapabilities.includes(capability) && relayed
 }
 
-/** As useRouteCapability, but false for a screen mounted outside a host route (as the recorder mounts one). */
+/** As useRouteCapability, but false for a screen mounted outside a host route. */
 export function useOptionalRouteCapability(capability: string): boolean {
   const gates = useOptionalHostProtocolGates()
   const relayed = useRouteRelaysCapability(capability)

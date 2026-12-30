@@ -1,7 +1,7 @@
-import { StructuredAgentSessionAcceptedSends } from './structured-agent-session-accepted-sends'
-import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { ChildWorkFilter } from './structured-agent-session-open-child-work'
+import { StructuredAgentSessionAcceptedSends } from './structured-agent-session-accepted-sends'
+import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { createSavedStructuredStatusGroup } from './structured-agent-session-saved-status'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
@@ -10,7 +10,8 @@ import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/j
 import { createStructuredAgentSessionStatusReader } from './structured-agent-session-status-reader'
 import { StructuredAgentSessionStatusSubscriptions } from './structured-agent-session-status-subscriptions'
 import {
-  structuredAgentSessionNamingPart,
+  structuredAgentSessionNamingSnapshot,
+  structuredAgentSessionNamingSnapshots,
   notifyStructuredStatusObservers,
   notifyStructuredStatusPublication,
   type StatusFeedSession,
@@ -70,23 +71,19 @@ export class StructuredAgentSessionStatusFeed {
     this.deps.logger.warn(message, { scope, sessionId, error })
 
   subscribe(subscriber: StructuredAgentSessionStatusSubscriber): () => void {
-    let chats: AgentSessionConversationView[] = []
-    let named = 0
     // Naming completion must be observable even if a held journal cannot be read.
     if (!subscriber.rowsOnly && (this.deps.namingActiveSessionIds || this.deps.listConversations)) {
-      chats = this.deps.listConversations?.() ?? []
-      const { event, naming, next } = structuredAgentSessionNamingPart(
-        this.deps,
-        chats.length,
-        (i) => chats[i]!,
-        0,
-        subscriber.readsPlaces
-      )
-      named = next
+      const chats = this.deps.listConversations?.() ?? []
       if (subscriber.readsPlaces && this.subscriptions.placeReaders().length === 0) {
         chats.forEach(this.notePlaced)
       }
-      this.subscriptions.emit(subscriber, event, naming)
+      for (const { event, part } of structuredAgentSessionNamingSnapshots(
+        this.deps,
+        chats,
+        subscriber.readsPlaces
+      )) {
+        this.subscriptions.emit(subscriber, event, part)
+      }
     }
     // Reproject before registering: existing readers get changes; the new reader gets one snapshot.
     for (const [sessionId] of this.deps.sessions) {
@@ -97,43 +94,7 @@ export class StructuredAgentSessionStatusFeed {
       type: 'snapshot',
       sessions: retainedStructuredStatusSummaries(this.published.values(), this.deps)
     })
-    if (named < chats.length) {
-      void this.emitLaterNames(subscriber, chats, named)
-    }
     return unsubscribe
-  }
-
-  /** Each chat is read as its part goes, so a rename or delete sent meanwhile is never undone. */
-  private async emitLaterNames(
-    subscriber: StructuredAgentSessionStatusSubscriber,
-    chats: readonly AgentSessionConversationView[],
-    named: number
-  ): Promise<void> {
-    const wanted = (): boolean => this.subscriptions.has(subscriber)
-    const read = (index: number) => this.deps.getConversation(chats[index]!.sessionId)
-    try {
-      while (named < chats.length) {
-        await (subscriber.waitForRoom?.(wanted) ?? yieldToEventLoop())
-        if (!wanted()) {
-          return
-        }
-        const { event, naming, next } = structuredAgentSessionNamingPart(
-          this.deps,
-          chats.length,
-          read,
-          named,
-          subscriber.readsPlaces
-        )
-        named = next
-        this.subscriptions.emit(subscriber, event, naming)
-      }
-    } catch (error) {
-      this.deps.logger.warn('sending chat names failed', { scope: 'status-names', error })
-      // Ended, the reader asks again instead of keeping part of the names.
-      if (wanted()) {
-        this.subscriptions.unsubscribe(subscriber.id)
-      }
-    }
   }
 
   /** Revoke live ownership and remove sink children; with no tab left, its row goes too. */
@@ -205,11 +166,11 @@ export class StructuredAgentSessionStatusFeed {
 
   /** Naming activity is published even when the chat has no retained status row. */
   publishConversationName(sessionId: string): void {
-    const read = () => this.deps.getConversation(sessionId)
-    const { event, naming } = structuredAgentSessionNamingPart(this.deps, 1, read)
-    const { records } = naming
-    records.forEach(this.notePlaced)
-    this.broadcast(event, { records })
+    const record = this.deps.getConversation(sessionId)
+    if (record) {
+      this.notePlaced(record)
+    }
+    this.broadcast(structuredAgentSessionNamingSnapshot(this.deps, record ? [record] : []))
     this.publishRecordNotes(sessionId)
   }
 
@@ -294,8 +255,8 @@ export class StructuredAgentSessionStatusFeed {
       this.notePlaced(record)
       const readers = this.subscriptions.placeReaders(record.provider)
       if (readers.length > 0) {
-        const { event } = structuredAgentSessionNamingPart(this.deps, 1, () => record)
-        readers.forEach((reader) => this.subscriptions.emit(reader, event, { records: [record] }))
+        const event = structuredAgentSessionNamingSnapshot(this.deps, [record])
+        readers.forEach((reader) => this.subscriptions.emit(reader, event))
       }
     }
     const previous = publication?.summary
@@ -387,7 +348,7 @@ export class StructuredAgentSessionStatusFeed {
   }
   readChildWork = (sessionId: string): AgentChildWorkView[] | undefined =>
     this.readChildSafe(sessionId, () => this.ownership.readChildWork(sessionId), undefined)
-  childWorkOpen = (sessionId: string, filter?: 'non-agent'): boolean =>
+  childWorkOpen = (sessionId: string, filter?: ChildWorkFilter): boolean =>
     this.ownership.childWorkOpen(sessionId, filter)
   captureChildWorkStops = (sessionId: string, handleIds: readonly string[]) =>
     this.ownership.captureChildWorkStops(sessionId, handleIds)

@@ -13,12 +13,12 @@ import type {
   AgentSessionChatPlaces,
   AgentSessionStatusSummary
 } from '../../../../../../shared/agent-session/agent-session-wire'
-import type { StructuredAgentSessionNamedChats } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-status-feed-deps'
 import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { runsForBot } from '../../../../../bots/chats/bot-session-tabs'
+import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 /** Ties a stream to both ends that can close it — the runtime's subscription registry and the
  *  transport abort — so either one runs `onClose` exactly once. */
@@ -35,17 +35,11 @@ export function bindStructuredAgentSessionStream(
     ctx.signal?.removeEventListener('abort', onTransportAbort)
     onClose()
   }
-  let registration: { releaseIfCurrent: () => void }
-  if (typeof ctx.runtime.registerOwnedSubscriptionCleanup === 'function') {
-    registration = ctx.runtime.registerOwnedSubscriptionCleanup(
-      subscriptionId,
-      cleanup,
-      ctx.connectionId
-    )
-  } else {
-    ctx.runtime.registerSubscriptionCleanup(subscriptionId, cleanup, ctx.connectionId)
-    registration = { releaseIfCurrent: () => ctx.runtime.cleanupSubscription(subscriptionId) }
-  }
+  const registration = ctx.runtime.parts.events.subscriptions.registerOwned(
+    subscriptionId,
+    cleanup,
+    ctx.connectionId
+  )
   releaseTransportSubscription = registration.releaseIfCurrent
   ctx.signal?.addEventListener('abort', onTransportAbort, { once: true })
   if (ctx.signal?.aborted) {
@@ -87,7 +81,7 @@ function scopedRemovals(
 }
 
 /** Adds each chat's place in note order: -1 when it is not on this computer or never started. */
-function chatPlacesPacker({ part }: StructuredAgentSessionNamedChats) {
+function chatPlacesPacker(part: AgentSessionChatPlaces['part']) {
   const chatPlaces: AgentSessionChatPlaces = {
     workspaces: [],
     positions: [],
@@ -117,7 +111,7 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
     permission: 'workspace',
     share: SHARE_SCOPED,
     // Every session's status on one stream: the phone's chat reads the host's "Stopping…" from it.
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: null,
     handler: async (_params, ctx, emit) => {
       const restoration = prepareStructuredTabsIfSupported(ctx)
@@ -144,60 +138,54 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
       const sendsPlaces = !mobile && !scoped && ctx.callerScope?.kind !== 'bot-share'
       const project = (session: AgentSessionStatusSummary): AgentSessionStatusSummary => {
         const base = mobile ? projectMobileStatusSummary(session) : session
-        return ctx.runtime.bots !== undefined &&
-          runsForBot(ctx.runtime.bots, session.sessionId, host)
+        return runsForBot(ctx.runtime.parts.bots.records, session.sessionId, host)
           ? { ...base, keepRunningOnClose: true }
           : base
       }
-      let sentNamingActive: string | undefined
       const stopStatus = host.subscribeStatus({
         id: subscriptionId,
-        waitForRoom: ctx.waitForOutboundRoom,
         readsAgent: (agent) => clientReadsStructuredSessionAgent(ctx, agent),
         readsPlaces: sendsPlaces,
-        emit: (event, naming) => {
+        emit: (event, part) => {
           if (event.type === 'snapshot') {
             const visible = event.sessions.filter(
               (session) =>
                 clientReadsStructuredSessionAgent(ctx, session.agent) && listed(session.sessionId)
             )
             removals?.sent(visible)
-            const places = sendsPlaces && naming ? chatPlacesPacker(naming) : null
-            // A note's agent is its record's, read in this same turn.
-            const conversationNames = event.conversationNames?.filter(({ sessionId, agent }, i) => {
-              const shown =
-                agent !== undefined &&
-                clientReadsStructuredSessionAgent(ctx, agent) &&
-                listed(sessionId)
-              if (shown && naming) {
-                places?.add(naming.records[i]!)
-              }
-              return shown
-            })
-            const namingActiveSessionIds = event.namingActiveSessionIds?.filter((sessionId) => {
+            const places =
+              sendsPlaces && event.namingActiveSessionIds ? chatPlacesPacker(part) : null
+            const conversationNames = event.conversationNames?.filter(({ sessionId }) => {
               const record = host.deps.store.getConversation(sessionId)
-              return (
-                record &&
-                clientReadsStructuredSessionAgent(ctx, record.provider) &&
-                listed(sessionId)
-              )
-            })
-            if (namingActiveSessionIds) {
-              const active = JSON.stringify(namingActiveSessionIds)
-              // An opening list starts and ends with its first and last part, even without a chat to show.
-              const bounds = naming?.part !== undefined && naming.part !== 'middle'
-              const empty = !conversationNames?.length && !visible.length
-              // Only other people's chats: this reader has nothing to learn from it.
-              if (!bounds && empty && active === sentNamingActive) {
-                return
+              if (
+                !record ||
+                !clientReadsStructuredSessionAgent(ctx, record.provider) ||
+                !listed(sessionId)
+              ) {
+                return false
               }
-              sentNamingActive = active
+              places?.add(record)
+              return true
+            })
+            if (places && part === 'middle' && !conversationNames?.length) {
+              return
             }
             emit({
               ...event,
               ...(conversationNames ? { conversationNames } : {}),
-              ...(namingActiveSessionIds ? { namingActiveSessionIds } : {}),
               ...(places ? { chatPlaces: places.chatPlaces } : {}),
+              ...(event.namingActiveSessionIds
+                ? {
+                    namingActiveSessionIds: event.namingActiveSessionIds.filter((sessionId) => {
+                      const record = host.deps.store.getConversation(sessionId)
+                      return (
+                        record &&
+                        clientReadsStructuredSessionAgent(ctx, record.provider) &&
+                        listed(sessionId)
+                      )
+                    })
+                  }
+                : {}),
               sessions: visible.map(project)
             })
           } else if (event.type === 'removed' && removals) {
