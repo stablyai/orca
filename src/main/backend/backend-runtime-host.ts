@@ -143,6 +143,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     return notifyHost({ op: 'send', senderId, channel, args, documentId })
   }
   const coreIpcHost = createBackendCoreIpcHost({
+    push: (senderId, channel, args) => documentLifecycle.push(senderId, channel, args),
     sendToRenderer: (senderId, channel, sendArgs) =>
       sendBackendHostPush(sendToDocument, senderId, channel, sendArgs)
   })
@@ -311,7 +312,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     terminal: {
       ...terminalDirect,
       onAdmit: (binding, send) => {
-        if (documentLifecycle.admit(binding)) {
+        if (documentLifecycle.admit(binding, process.parentPort ? send : undefined)) {
           terminalDirect.onAdmit(binding, send)
         }
       },
