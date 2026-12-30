@@ -165,8 +165,10 @@ export function BotPluginSetupDialog(p: {
   }, [canStart])
   const answer = usePluginSignIn(calls, bot.id, signIn?.signIn ?? null, (news) => void take(news))
 
-  const live =
-    view.status === 'ready' ? view.accounts.find(({ id }) => id === claim?.accountId) : undefined
+  const accountOf = (wanted?: string) =>
+    view.status === 'ready' ? view.accounts.find(({ id }) => id === wanted) : undefined
+  const live = accountOf(claim?.accountId)
+  const saved = accountOf(accountId)
   const trouble =
     live?.state === 'plugin-stopped'
       ? pluginNotRunning(app.pluginKey, t)
@@ -217,7 +219,7 @@ export function BotPluginSetupDialog(p: {
           title={p.title}
           refusal={refusal}
           busy={busy}
-          initial={typed}
+          initial={{ ...saved?.typed, ...typed }}
           onEdit={() => setRefusal(null)}
           onSubmit={(login) => void connect(login)}
           onClose={p.onClose}
@@ -229,7 +231,7 @@ export function BotPluginSetupDialog(p: {
           lead={t(
             'bots.lark.manual.pairingPrompt',
             'Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app.',
-            { name: bot.name, service: app.name }
+            { name: claim.name ?? bot.name, service: app.name }
           )}
           code={claim.code}
           trouble={trouble}

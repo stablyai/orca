@@ -55,6 +55,9 @@ export type PluginChatListener = {
   received(message: ChatIncoming): Promise<void>
   /** One after the other, before what comes later. Rejecting ends the connection. */
   moved(from: string, to: string): Promise<void>
+  /** The app calls this chat a group, or `hasGrown`: it says that somebody joined it. Told at once,
+   *  whatever still waits, and settles once that is saved. */
+  grew(chat: ChatIncoming['chat'], hasGrown: boolean): Promise<void>
   /** Beside the messages: the chat app waits only seconds for the answer. */
   pressed(press: ChatPress): Promise<ChatPressed>
   /** Orca could not read a message, so it is lost. The connection stays: closing it would only bring
@@ -205,6 +208,9 @@ export function createPluginWorkerChatConnections(
     }
     waiting.messages += 1
     waiting.characters += characters
+    if (message.chat.kind === 'group') {
+      void growsNow(live, message.chat)
+    }
     try {
       const taken = await runKeyedSerializedOperation(chats, message.chat.id, async () => {
         await Promise.all([live.started.promise, moves])
@@ -324,11 +330,7 @@ export function createPluginWorkerChatConnections(
       if (method === CHAT_HOST_METHODS.refused) {
         const call = read(method, chatRefusedParamsSchema, params)
         if (!('refusal' in call)) {
-          const { live, params: refused } = call
-          log('warn', `a message was not taken: ${refused.refusal.detail}`)
-          void live.started.promise.then(
-            () => live.over || live.input.listener.refused(refused.refusal)
-          )
+          tellRefusal(call.live, call.params.refusal, log)
         }
         return Promise.resolve(CLOSED)
       }
@@ -360,8 +362,7 @@ export function createPluginWorkerChatConnections(
 /** False when it could not be saved: then nothing more may come in or go out. */
 function takeMove(
   live: Live,
-  from: string,
-  to: string,
+  tell: () => Promise<void>,
   end: (live: Live, reason: string) => void
 ): Promise<boolean> {
   const known = live.moves.then(async () => {
@@ -370,10 +371,10 @@ function takeMove(
       return false
     }
     try {
-      await live.input.listener.moved(from, to)
+      await tell()
       return true
     } catch (error) {
-      end(live, `the new id of a chat could not be saved: ${errorMessage(error)}`)
+      end(live, `what changed about a chat could not be saved: ${errorMessage(error)}`)
       return false
     }
   })
@@ -381,14 +382,35 @@ function takeMove(
   return known
 }
 
+/** Not awaited where the message itself is taken later: that saves it again, or fails. */
+function growsNow(live: Live, chat: ChatIncoming['chat'], hasGrown = false): Promise<void> {
+  const saved = live.input.listener.grew(chat, hasGrown)
+  saved.catch(() => undefined)
+  return saved
+}
+
+/** A message is lost, but not the word that its chat is a group. */
+function tellRefusal(live: Live, refusal: ChatRefusal, log: PluginWorkerLogSink): void {
+  const { chat, isGroup, detail } = refusal
+  log('warn', `a message was not taken: ${detail}`)
+  if (chat && isGroup) {
+    void growsNow(live, { id: chat, kind: 'group' })
+  }
+  void live.started.promise.then(() => live.over || live.input.listener.refused(refusal))
+}
+
 /** What people do beside writing. */
 function createEventCalls(end: (live: Live, reason: string) => void) {
   async function chatChanged(live: Live, change: ChatPlaceChange): Promise<PluginHostCallOutcome> {
-    if (change.what !== 'moved') {
-      return { ok: true, value: null }
+    const { listener } = live.input
+    let tell: (() => Promise<void>) | undefined
+    if (change.what === 'moved') {
+      tell = () => listener.moved(change.from, change.chat.id)
+    } else if (change.what === 'grown') {
+      const saved = growsNow(live, change.chat, true)
+      tell = () => saved
     }
-    const { from, chat } = change
-    return (await takeMove(live, from, chat.id, end)) ? { ok: true, value: null } : CLOSED
+    return !tell || (await takeMove(live, tell, end)) ? { ok: true, value: null } : CLOSED
   }
 
   async function pressed(live: Live, press: ChatPress): Promise<PluginHostCallOutcome> {
@@ -465,7 +487,8 @@ function createPostCalls(deps: {
       // No update waits for a big file, and all answers with it: the assistant hears that it ended.
       const result = readChatSendResult(await (post.files ? said : posts.track(said)))
       if (result.kind === 'moved') {
-        await takeMove(live, post.chat, result.to, end)
+        const { to } = result
+        await takeMove(live, () => live.input.listener.moved(post.chat, to), end)
       }
       return result.kind === 'never' && result.text !== undefined
         ? { ...result, text: live.ownerText(result.text) }
@@ -511,7 +534,8 @@ function createPostCalls(deps: {
       if (chat === null) {
         return { kind: 'unknown' }
       }
-      await takeMove(live, chat, result.to, end)
+      const { to } = result
+      await takeMove(live, () => live.input.listener.moved(chat, to), end)
       // What is in the old chat is out of reach.
       return { kind: 'never', why: 'gone' }
     } catch (error) {
