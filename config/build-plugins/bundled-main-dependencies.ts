@@ -5,8 +5,6 @@ export const BUNDLED_MAIN_DEPENDENCIES = new Set([
   'tldts',
   'yaml',
   'fflate',
-  'mime-types',
-  'mime-db',
   // Linear save confirmation; bundled like orcad so packaging needs no extra node_modules.
   'unified',
   'remark-parse',

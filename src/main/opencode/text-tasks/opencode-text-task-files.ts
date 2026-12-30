@@ -1,12 +1,24 @@
 import { open } from 'node:fs/promises'
 import path from 'node:path'
-import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
+import { lookupMimeType } from '#shared/file-preview/mime-type-lookup'
 
-type MimeLookup = (path: string) => string | false
-
-const loadMimeLookup = memoizeSuccessfulLoad((): Promise<MimeLookup> =>
-  import('mime-types').then((mod) => mod.lookup)
-)
+function isBinaryBuffer(bytes: Buffer): boolean {
+  const len = bytes.length
+  if (len === 0) {
+    return false
+  }
+  let controlCount = 0
+  for (let i = 0; i < len; i++) {
+    const byte = bytes[i]!
+    if (byte === 0) {
+      return true
+    }
+    if (byte < 9 || (byte > 13 && byte < 32)) {
+      controlCount++
+    }
+  }
+  return controlCount / len > 0.3
+}
 
 export async function readTaskFile(file: string, directory: string, signal: AbortSignal) {
   signal.throwIfAborted()
@@ -35,23 +47,21 @@ export async function readTaskFile(file: string, directory: string, signal: Abor
 
 export async function prepareV2File(file: string, directory: string, signal: AbortSignal) {
   const { filename, bytes } = await readTaskFile(file, directory, signal)
-  const lookup = await loadMimeLookup()
-  const detected = lookup(filename) || 'application/octet-stream'
+  const detected = lookupMimeType(filename) || 'application/octet-stream'
   const name = path.basename(filename)
   if (detected.startsWith('image/') || detected === 'application/pdf') {
     return { attachment: { name, uri: `data:${detected};base64,${bytes.toString('base64')}` } }
   }
-  const text = bytes.toString('utf8')
-  const binary =
-    bytes.includes(0) ||
-    (bytes.length > 0 &&
-      bytes.reduce((count, byte) => count + Number(byte < 9 || (byte > 13 && byte < 32)), 0) /
-        bytes.length >
-        0.3)
-  const mime = !binary && Buffer.from(text, 'utf8').equals(bytes) ? 'text/plain' : detected
-  return mime === 'text/plain'
-    ? { text: `<file name="${name}">\n${text}\n</file>` }
-    : { attachment: { name, uri: `data:${mime};base64,${bytes.toString('base64')}` } }
+  if (detected === 'text/plain') {
+    return { text: `<file name="${name}">\n${bytes.toString('utf8')}\n</file>` }
+  }
+  if (!isBinaryBuffer(bytes)) {
+    const text = bytes.toString('utf8')
+    if (Buffer.from(text, 'utf8').equals(bytes)) {
+      return { text: `<file name="${name}">\n${text}\n</file>` }
+    }
+  }
+  return { attachment: { name, uri: `data:${detected};base64,${bytes.toString('base64')}` } }
 }
 
 export async function prepareV1File(file: string, directory: string, signal: AbortSignal) {
@@ -59,7 +69,7 @@ export async function prepareV1File(file: string, directory: string, signal: Abo
   const text = bytes.toString('utf8')
   const mime = Buffer.from(text, 'utf8').equals(bytes)
     ? 'text/plain'
-    : (await loadMimeLookup())(filename) || 'application/octet-stream'
+    : lookupMimeType(filename) || 'application/octet-stream'
   return {
     type: 'file' as const,
     mime,

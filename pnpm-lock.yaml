@@ -549,9 +549,6 @@ importers:
       micromark-factory-whitespace:
         specifier: ^2.0.1
         version: 2.0.1
-      mime-types:
-        specifier: 3.0.2
-        version: 3.0.2
       monaco-editor:
         specifier: ^0.55.1
         version: 0.55.1(patch_hash=682720a01031206c4326e65c20355b6205ea02f3abd5617dd76c8e4b9c759b65)
