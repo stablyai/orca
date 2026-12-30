@@ -409,13 +409,21 @@ function growsNow(live: Live, chat: ChatIncoming['chat'], hasGrown = false): Pro
   return saved
 }
 
+/** Each other way in which the app says that a chat is a group, before anything is made of it. */
+function hearGroups(live: Live, chats: (Pick<ChatIncoming['chat'], 'id' | 'kind'> | string)[]) {
+  for (const chat of chats) {
+    const { id, kind } = typeof chat === 'string' ? { id: chat, kind: 'group' as const } : chat
+    if (kind === 'group') {
+      void growsNow(live, { id, kind })
+    }
+  }
+}
+
 /** A message is lost, but not the word that its chat is a group. */
 function tellRefusal(live: Live, refusal: ChatRefusal, log: PluginWorkerLogSink): void {
   const { chat, isGroup, detail } = refusal
   log('warn', `a message was not taken: ${detail}`)
-  if (chat && isGroup) {
-    void growsNow(live, { id: chat, kind: 'group' })
-  }
+  hearGroups(live, chat && isGroup ? [chat] : [])
   void live.started.promise.then(() => live.over || live.input.listener.refused(refusal))
 }
 
@@ -425,10 +433,13 @@ function createEventCalls(end: (live: Live, reason: string) => void) {
     const { listener } = live.input
     let tell: (() => Promise<void>) | undefined
     if (change.what === 'moved') {
+      hearGroups(live, [change.from, change.chat])
       tell = () => listener.moved(change.from, change.chat.id)
     } else if (change.what === 'grown') {
       void growsNow(live, change.chat, true)
       tell = () => growsNow(live, change.chat, true)
+    } else {
+      hearGroups(live, [change.chat])
     }
     return !tell || (await takeMove(live, tell, end)) ? { ok: true, value: null } : CLOSED
   }
@@ -508,6 +519,7 @@ function createPostCalls(deps: {
       const result = readChatSendResult(await (post.files ? said : posts.track(said)))
       if (result.kind === 'moved') {
         const { to } = result
+        hearGroups(live, [post.chat, to])
         await takeMove(live, () => live.input.listener.moved(post.chat, to), end)
       }
       return result.kind === 'never' && result.text !== undefined
@@ -549,12 +561,15 @@ function createPostCalls(deps: {
         return { ...result, text: live.ownerText(result.text) }
       }
       if (result.kind !== 'moved') {
+        const { chats = [], messages = [] } = result.kind === 'done' ? result : {}
+        hearGroups(live, [...chats, ...messages.map((message) => message.chat)])
         return result
       }
       if (chat === null) {
         return { kind: 'unknown' }
       }
       const { to } = result
+      hearGroups(live, [chat, to])
       await takeMove(live, () => live.input.listener.moved(chat, to), end)
       // What is in the old chat is out of reach.
       return { kind: 'never', why: 'gone' }
