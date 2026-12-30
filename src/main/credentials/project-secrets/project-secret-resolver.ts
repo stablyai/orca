@@ -1,5 +1,10 @@
-import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '#shared/concurrency/abort-signal-reason'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { PromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import type { ProjectSecretDeclaration } from '../../../shared/project/project-config-types'
 import type {
   HostProjectSecretBinding,
@@ -40,8 +45,10 @@ type CacheEntry = {
 }
 
 type BitwardenQuery = { name: string; required: boolean; itemId: string; sealedRef: string }
+type SecretRun = (signal?: AbortSignal) => Promise<ProjectSecretReadinessResult>
 
 const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000
+const BITWARDEN_CONCURRENCY = 2
 
 function matchesAllowedPrefixes(
   value: string,
@@ -66,9 +73,9 @@ function copyResult(result: ProjectSecretReadinessResult): ProjectSecretReadines
 export class ProjectSecretResolver {
   private readonly cache = new Map<string, CacheEntry>()
   // Overlap independent reads within the launch deadline, but bound CLI processes across launches.
-  private readonly bitwardenSlots = new PrioritySemaphore(2)
+  private readonly bitwardenSlots = new PrioritySemaphore(BITWARDEN_CONCURRENCY)
   // Concurrent cold resolves of one key share a run so the user sees one 1Password/SSO prompt.
-  private readonly inFlight = new Map<string, Promise<ProjectSecretReadinessResult>>()
+  private readonly inFlight = new Map<string, SecretRun>()
   private globalGeneration = 0
   private readonly projectGenerations = new Map<string, number>()
 
@@ -104,7 +111,9 @@ export class ProjectSecretResolver {
     stage?: 'build' | 'runtime' | 'all'
     cacheSalt?: string
     fresh?: boolean
+    signal?: AbortSignal
   }): Promise<ProjectSecretReadinessResult> {
+    throwIfSignalAborted(args.signal)
     const stage = args.stage ?? 'runtime'
     const activeDeclarations = args.declarations.filter((decl) => {
       if (stage === 'all') {
@@ -143,8 +152,8 @@ export class ProjectSecretResolver {
     )
     const cacheKey = `${args.projectId}\u0000${stage}\u0000${args.cacheSalt ?? ''}\u0000${sources}`
     const startGeneration = this.generationFor(args.projectId)
-    const run = async (): Promise<ProjectSecretReadinessResult> => {
-      const result = await this.resolveUncached(bindingByName, activeDeclarations)
+    const run: SecretRun = async (signal) => {
+      const result = await this.resolveUncached(bindingByName, activeDeclarations, signal)
       // Never cache failures so recovering auth (e.g. `aws sso login` / `op signin`) works immediately,
       // and never re-seed the cache if `invalidate()` ran while this resolve was in flight.
       if (
@@ -160,7 +169,7 @@ export class ProjectSecretResolver {
       return result
     }
     if (args.fresh) {
-      return copyResult(await run())
+      return copyResult(await run(args.signal))
     }
     const cached = this.cache.get(cacheKey)
     if (cached && cached.expiresAt > now) {
@@ -169,17 +178,45 @@ export class ProjectSecretResolver {
     // A failed run reports each caller's required flags (bots force them on), so only callers
     // that agree on them may share one; the cache holds fully resolved results, where they agree.
     const runKey = `${cacheKey}\u0000${activeDeclarations.map((d) => Number(d.required !== false)).join('')}`
-    return copyResult(await dedupeInFlightRun(this.inFlight, runKey, run))
+    const join = this.inFlight.get(runKey) ?? this.startSharedRun(runKey, run)
+    return copyResult(await join(bitwarden.length > 0 ? args.signal : undefined))
   }
 
-  private async readBitwarden({
-    itemId,
-    sealedRef
-  }: BitwardenQuery): ReturnType<typeof readBitwardenPassword> {
-    const release = await this.bitwardenSlots.acquire(0)
+  private startSharedRun(key: string, run: SecretRun): SecretRun {
+    const controller = new AbortController()
+    const clear = (): void => {
+      if (this.inFlight.get(key) === join) {
+        this.inFlight.delete(key)
+      }
+    }
+    const waiters = new PromiseSettlementWaiters(run(controller.signal), clear)
+    const join: SecretRun = (signal) =>
+      waiters.wait({
+        signal,
+        onAbandon: () => {
+          // Another launch or readiness check may still need the same reads.
+          if (waiters.waiterCount === 0) {
+            clear()
+            controller.abort()
+          }
+        }
+      })
+    this.inFlight.set(key, join)
+    return join
+  }
+
+  private async readBitwarden(
+    { itemId, sealedRef }: BitwardenQuery,
+    signal?: AbortSignal
+  ): ReturnType<typeof readBitwardenPassword> {
+    const release = await this.bitwardenSlots.acquire(0, signal)
     try {
-      const sessionKey = await this.deps.readHostVaultSecret(sealedRef).catch(() => null)
-      return await readBitwardenPassword(itemId, sessionKey)
+      throwIfSignalAborted(signal)
+      const sessionKey = await waitForPromiseWithSignal(
+        this.deps.readHostVaultSecret(sealedRef).catch(() => null),
+        signal
+      )
+      return await readBitwardenPassword(itemId, sessionKey, signal)
     } finally {
       release()
     }
@@ -187,7 +224,8 @@ export class ProjectSecretResolver {
 
   private async resolveUncached(
     bindingByName: ReadonlyMap<string, HostProjectSecretBinding>,
-    activeDeclarations: readonly ProjectSecretDeclaration[]
+    activeDeclarations: readonly ProjectSecretDeclaration[],
+    signal?: AbortSignal
   ): Promise<ProjectSecretReadinessResult> {
     const entries: ProjectSecretCheckEntry[] = []
     const resolvedEnv: Record<string, string> = {}
@@ -306,7 +344,9 @@ export class ProjectSecretResolver {
     }
 
     if (bwQueries.length > 0) {
-      const results = await Promise.all(bwQueries.map((query) => this.readBitwarden(query)))
+      const results = await mapWithConcurrency(bwQueries, BITWARDEN_CONCURRENCY, (query) =>
+        this.readBitwarden(query, signal)
+      )
       for (const [index, { name, required }] of bwQueries.entries()) {
         const result = results[index]
         if ('error' in result) {

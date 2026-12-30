@@ -273,7 +273,7 @@ export class HostProjectSecretBindingStore {
 
   /** Resolve secret values on the executing host. Never send the returned env across IPC. */
   async resolveEnv(
-    args: ProjectSecretRead & { stage?: 'build' | 'runtime' | 'all' }
+    args: ProjectSecretRead & { stage?: 'build' | 'runtime' | 'all'; signal?: AbortSignal }
   ): Promise<ProjectSecretReadinessResult> {
     if (args.declarations.length === 0) {
       return { ready: true, resolvedEnv: {}, entries: [] }
@@ -323,6 +323,7 @@ export class HostProjectSecretBindingStore {
       declarations: args.declarations,
       bindings,
       stage: args.stage,
+      signal: args.signal,
       cacheSalt: JSON.stringify(args.connectors ?? null),
       fresh: args.fresh
     })

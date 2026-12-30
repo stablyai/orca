@@ -41,6 +41,7 @@ export type ResolveProjectRuntimeContextArgs = {
     declarations: readonly ProjectSecretDeclaration[]
     connectors?: ProjectSecretConnectorsConfig
     stage: 'build' | 'runtime'
+    signal?: AbortSignal
   }) => Promise<ProjectSecretReadinessResult>
 }
 
@@ -287,12 +288,14 @@ export async function resolveProjectRuntimeContext(
     (args.timeoutMs ?? 0) > 0 &&
     required.length > 0 &&
     required.length < active.length
+  const controller = (args.timeoutMs ?? 0) > 0 ? new AbortController() : undefined
   const resolve = (declarations: ProjectSecretDeclaration[]) =>
     resolveFn({
       projectId: project.id,
       declarations,
       connectors: project.config?.secretConnectors,
-      stage
+      stage,
+      signal: controller?.signal
     })
   const deadline = Date.now() + (args.timeoutMs ?? 0)
   const settled = await resolveWithOptionalTimeout(
@@ -301,6 +304,7 @@ export async function resolveProjectRuntimeContext(
   )
 
   if (settled.timedOut) {
+    controller?.abort()
     console.warn('[project-runtime-context] secret resolution timed out', {
       projectId: project.id,
       principal: args.principal.kind,
@@ -317,6 +321,7 @@ export async function resolveProjectRuntimeContext(
     const extra =
       remaining > 0 ? await resolveWithOptionalTimeout(resolve(optional), remaining) : null
     if (!extra || extra.timedOut) {
+      controller?.abort()
       context.timedOut = true
       context.timedOutRequired = false
     } else {

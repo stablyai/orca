@@ -8,7 +8,8 @@ const FAILED = 'Bitwarden lookup failed. Check the bw CLI on this host.'
 
 export async function readBitwardenPassword(
   itemId: string,
-  sessionKey: string | null
+  sessionKey: string | null,
+  signal?: AbortSignal
 ): Promise<{ password: string } | { error: string }> {
   if (typeof itemId !== 'string' || !BITWARDEN_ITEM_ID_RE.test(itemId)) {
     return { error: 'Invalid Bitwarden item ID. Enter a login item UUID.' }
@@ -21,6 +22,8 @@ export async function readBitwardenPassword(
       program: await resolveWindowsCommandAsync('bw'),
       args: ['get', 'item', itemId, '--nointeraction', '--response'],
       env: { ...process.env, BW_SESSION: sessionKey },
+      signal,
+      terminationBarrier: true,
       timeoutMs: 10_000
     })
     if (result.timedOut) {
