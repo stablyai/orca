@@ -74,6 +74,8 @@ export function createPtyOutputProcessor({
   /** The last text was an image, or came in place of output that one shows: no output before the next has its escape. */
   let followsImage = false
   let imageSeq: number | undefined
+  /** Where an older host's image ends that does not tell its escape; undefined before the first image, which does. */
+  let hiddenEscapeAt: number | null | undefined
   const imageStatusRecord = new ImageStatusRecord()
   let outputSeq: number | undefined
   let ignoresOpenStatusRecord = false
@@ -237,6 +239,10 @@ export function createPtyOutputProcessor({
     const suppressAttentionEvents = options.suppressAttentionEvents === true
     const continuesImage =
       followsImage && (meta?.seq === undefined || continueBehindImage(data, meta.seq - rawLength))
+    const escapeUnknown =
+      typeof hiddenEscapeAt === 'number' &&
+      meta?.seq !== undefined &&
+      meta.seq - rawLength >= hiddenEscapeAt
     const escapeBefore = partialEscapeTail
     const continuesImageEscape = continuesImage && escapeBefore !== ''
     followsImage =
@@ -252,6 +258,16 @@ export function createPtyOutputProcessor({
     }
     if (followsImage) {
       imageSeq = options.snapshotSeq
+    }
+    if (options.snapshotSeq !== undefined) {
+      hiddenEscapeAt =
+        hiddenEscapeAt === undefined ||
+        options.pendingEscapeTailAnsi !== undefined ||
+        outputBeforeImage?.seq === options.snapshotSeq
+          ? null
+          : options.snapshotSeq
+    } else if (meta?.seq !== undefined) {
+      hiddenEscapeAt = null
     }
     if (outputBeforeImage && outputBeforeImage.seq === options.snapshotSeq && data) {
       // An older host leaves out the escape that its image ends in, but the output has just shown it.
@@ -325,7 +341,8 @@ export function createPtyOutputProcessor({
         rawLength,
         ...((data !== arrived || continuesImageEscape) && rawLength === arrived.length
           ? { unstrippedData: escapeBefore + arrived }
-          : {})
+          : {}),
+        ...(escapeUnknown ? { escapeUnknown } : {})
       })
     } else {
       callbacks.onData?.(data)
@@ -353,6 +370,7 @@ export function createPtyOutputProcessor({
       titleScanTail = ''
       outputSeq = undefined
       outputBeforeImage = null
+      hiddenEscapeAt = undefined
     },
     pausePendingSideEffects: () => {
       sideEffects.pause()

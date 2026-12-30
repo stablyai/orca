@@ -27,7 +27,6 @@ export class RestoredSnapshotBaseline {
   private pushedImageFollowsSeq = 0
   // The unfinished escape that image ends in; older hosts push it without one.
   private pushedImageEscape: { seq: number; isRestored: boolean } | null = null
-  private pushedImageHidesEscape = false
   private lastArrival: { ptyId: string; seq: number } | null = null
   private wentBackSinceAsk = false
   private arrivedBeforeAsk = true
@@ -44,7 +43,6 @@ export class RestoredSnapshotBaseline {
     paintsContent: boolean
   ): void {
     this.baseline = null
-    this.pushedImageHidesEscape = false
     if (!paintsContent || (snapshot.seq ?? 0) < (this.pushedImage?.seq ?? 0)) {
       this.pushedImage = null
     }
@@ -77,7 +75,6 @@ export class RestoredSnapshotBaseline {
     this.baseline = null
     this.pushedImage = null
     this.pushedImageEscape = null
-    this.pushedImageHidesEscape = false
     this.pushedImageFollowsSeq = 0
   }
 
@@ -122,7 +119,6 @@ export class RestoredSnapshotBaseline {
       seq !== undefined && lastArrival?.ptyId === ptyId && lastArrival.seq <= seq
         ? lastArrival.seq
         : 0
-    this.pushedImageHidesEscape = escapeTail === undefined && seq !== undefined
     if (seq !== undefined && this.baseline?.ptyId === ptyId) {
       if (seq < this.baseline.seq) {
         // The pane no longer shows the newer snapshot, so what that one covers is written again.
@@ -132,10 +128,9 @@ export class RestoredSnapshotBaseline {
     }
   }
 
-  /** Output that starts at `startSeq` arrived, and the pushed image that ends at `imageSeq` shows its start. */
-  noteCoveredArrival(ptyId: string | null, startSeq: number, imageSeq: number): void {
-    const isAfterGap = this.lastArrival !== null && startSeq > this.lastArrival.seq
-    if (ptyId !== null && !(isAfterGap && this.pushedImageHidesEscape)) {
+  /** Output arrived, and the pushed image that ends at `imageSeq` shows its start. */
+  noteCoveredArrival(ptyId: string | null, imageSeq: number): void {
+    if (ptyId !== null) {
       this.lastArrival = { ptyId, seq: imageSeq }
     }
   }
@@ -178,7 +173,6 @@ export class RestoredSnapshotBaseline {
     ) {
       return undefined
     }
-    this.pushedImageHidesEscape = false
     const isEscapeKnown =
       [0, startSeq].includes(this.pushedImageFollowsSeq) ||
       this.pushedImageEscape?.isRestored === true
@@ -194,12 +188,11 @@ export class RestoredSnapshotBaseline {
   ): RestoredSnapshotReconciliation {
     const { baseline } = this
     const arrivedThroughSeq = this.noteArrival(ptyId, meta)
-    if (this.pushedImageHidesEscape && typeof meta?.seq === 'number') {
-      this.pushedImageHidesEscape = false
+    if (meta?.escapeUnknown && typeof meta.seq === 'number') {
       const startSeq = meta.seq - (meta.rawLength ?? data.length)
-      if (arrivedThroughSeq !== null && startSeq > arrivedThroughSeq) {
-        // Output that skips some can start anywhere inside an escape: only a newer image shows it right.
-        return { action: 'force-fresh-restore', gapEndSeq: startSeq }
+      if (baseline?.ptyId !== ptyId || baseline.seq < startSeq) {
+        // Only an image that shows its start shows it right.
+        return { action: 'force-fresh-restore', gapEndSeq: startSeq + 1 }
       }
     }
     if (baseline === null) {

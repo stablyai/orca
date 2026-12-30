@@ -366,15 +366,19 @@ it('asks again when the answer to lost output holds no image', async () => {
 })
 
 it('repaints when an older host does not tell what its image ends in', async () => {
-  const { getMainBufferSnapshot } = createSnapshotRequests()
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
   const { session, writes } = createRemotePane(getMainBufferSnapshot)
-  session.dataCallback('one', { seq: 3, rawLength: 3 })
-  session.replayDataCallback('one two', { snapshotSeq: 10 })
+  const processor = createPtyOutputProcessor({})
+  const callbacks = { onData: session.dataCallback, onReplayData: session.replayDataCallback }
+  processor.processData('one', callbacks, {}, { seq: 3, rawLength: 3 })
+  processor.processData('one two', callbacks, { replayingBufferedData: true, snapshotSeq: 10 })
   await vi.advanceTimersByTimeAsync(100)
-  session.dataCallback('1mred', { seq: 15, rawLength: 5 })
+  processor.processData(`1mred${CLIPBOARD}`, callbacks, {}, { seq: 27, rawLength: 17 })
   await vi.advanceTimersByTimeAsync(100)
   expect(writes).toEqual(['one', 'one two'])
-  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(1)
+  answer(0, { seq: 27 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes.at(-1)).toBe(`\x18\x1b^\x1b\\${CLIPBOARD}`)
 })
 
 it('does not run the escape of an image with a query that an older host sends behind it', async () => {

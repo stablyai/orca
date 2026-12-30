@@ -50,6 +50,8 @@ export type PtyDataMeta = {
    * The unfinished escape that the output before them ended in comes first.
    */
   unstrippedData?: string
+  /** An older host's image comes before this, and nothing tells which unfinished escape that image ends in. */
+  escapeUnknown?: true
 }
 
 /** Sidecar PTY-data observers, invoked AFTER the primary handler so a side-effect-only watcher can't delay xterm rendering. */

@@ -108,7 +108,6 @@ function cutToOutputAfterNewerImage(
   if (meta.seq !== undefined) {
     session.restoredSnapshot.noteCoveredArrival(
       session.transport.getPtyId(),
-      meta.seq - (meta.rawLength ?? data.length),
       Math.min(meta.seq, doneThroughSeq)
     )
   }
