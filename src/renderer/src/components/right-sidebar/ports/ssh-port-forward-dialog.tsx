@@ -206,7 +206,7 @@ function PortForwardForm({
     try {
       const change = {
         localPort: lPort,
-        remoteHost: remoteHost || 'localhost',
+        remoteHost: remoteHost.trim() || 'localhost',
         remotePort: rPort,
         label: label || undefined
       }

@@ -168,6 +168,7 @@ export type WslMoveDriverDeps = {
   quiesce: Pick<
     WslMoveQuiesceDeps,
     | 'sleepWorkspaces'
+    | 'lateSleepEnds'
     | 'livePtyIds'
     | 'terminalName'
     | 'captureRestoreHints'
