@@ -69,6 +69,7 @@ export type ActivityInboxEntry =
       at: number
       bot: Bot
       item: BotItem
+      readThrough?: number
       read: boolean
       /** Its host is too old to say what is new to you: it stays until it is answered. */
       todo?: true
@@ -131,7 +132,13 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
         a.bot === b.bot
       )
     case 'item':
-      return b.kind === 'item' && a.bot === b.bot && a.item === b.item && a.todo === b.todo
+      return (
+        b.kind === 'item' &&
+        a.bot === b.bot &&
+        a.item === b.item &&
+        a.readThrough === b.readThrough &&
+        a.todo === b.todo
+      )
     case 'access':
       return b.kind === 'access' && a.request === b.request && a.bot === b.bot
   }
@@ -310,6 +317,7 @@ function ItemEntryRow({
   onOpened
 }: RowProps<'item'> & Omit<EntryRowProps, 'entry' | 'onOpenThread'>): React.JSX.Element {
   const { bot, item } = entry
+  const [readThrough, setReadThrough] = React.useState<number>()
   const gone = entry.gone === true
   const t = useTranslate()
   const ask = item.question?.gist ?? item.waitingAsk
@@ -346,6 +354,7 @@ function ItemEntryRow({
   }
   return (
     <ActivityInboxBotItemPopover
+      readThrough={readThrough}
       bot={bot}
       item={item}
       open={popoverOpen}
@@ -371,6 +380,9 @@ function ItemEntryRow({
           popupExpanded={popoverOpen}
           popupControlsId={controlsId}
           onOpen={(event) => {
+            if (!popoverOpen) {
+              setReadThrough(entry.readThrough)
+            }
             onOpened(entry)
             // Kept after leaving Needs you: open while the bot is live, unless a landed full Items list already dropped it.
             if (!canOpenInBot) {

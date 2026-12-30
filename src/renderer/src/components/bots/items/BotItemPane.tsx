@@ -41,6 +41,7 @@ export function BotItemPane({
   bot,
   uid,
   listed,
+  readThrough,
   walk,
   offline,
   onBack,
@@ -51,6 +52,7 @@ export function BotItemPane({
   uid: string
   /** The item's list row: its header shows from it while the item reads. */
   listed?: BotItem
+  readThrough?: number
   walk: BotItemWalkState
   offline: boolean
   onBack: () => void
@@ -69,6 +71,7 @@ export function BotItemPane({
               bot={bot}
               uid={uid}
               listed={listed}
+              readThrough={readThrough}
               takeFocus={takeFocus}
               commentRef={slots.comment}
               nav={slots.nav}

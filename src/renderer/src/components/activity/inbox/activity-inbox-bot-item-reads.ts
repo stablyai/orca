@@ -28,6 +28,7 @@ import type { ActivityInboxEntry } from './activity-inbox-entries'
 import type { BotItemsNeedingYou } from './ActivityInboxBotRows'
 import {
   botItemMarkKey,
+  botItemReadThrough,
   botItemOthersLast,
   isBotItemCleared,
   isBotItemUnread,
@@ -152,6 +153,7 @@ export function buildBotItemEntries(
         at: item.lastActivityAt,
         bot,
         item,
+        readThrough: botItemReadThrough(item, seen, mark),
         read: !isBotItemUnread(item, seen, mark),
         ...(cleared ? { openedOnly: true as const } : {}),
         ...(todo ? { todo: true as const } : {})

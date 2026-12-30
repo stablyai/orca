@@ -89,6 +89,21 @@ export function isBotItemUnread(
   return othersLast > seen && othersLast > (mark?.seen ?? 0)
 }
 
+// Hold the boundary before opening advances the item or the whole list.
+export function botItemReadThrough(
+  item: BotItem,
+  seen: number | null,
+  mark: BotItemActivityMark | undefined
+): number | undefined {
+  if (seen === null) {
+    return undefined
+  }
+  const through = Math.max(seen, mark?.seen ?? 0)
+  return mark?.unread && mark.unread === botItemOthersLast(item)
+    ? Math.min(through, mark.unread - 1)
+    : through
+}
+
 /** The mark after reading the item's latest event; also drops a manual unread. */
 export function readBotItemMarkPatch(
   mark: BotItemActivityMark | undefined,

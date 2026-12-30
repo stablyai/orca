@@ -1,6 +1,12 @@
 import React, { useMemo, useState } from 'react'
 import { Collapse, CollapsePresence } from '@/components/ui/collapse'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { useAppStore } from '@/store'
+import { readBotItemsSeen } from '@/lib/bot-items-seen'
+import {
+  botItemReadThrough,
+  readBotItemMark
+} from '@/components/activity/inbox/activity-inbox-bot-item-marks'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { botRefKey } from '@/lib/bot-hosts'
 import { useHostBots } from '@/lib/bot-catalog'
@@ -8,7 +14,7 @@ import { useBotHostDown } from '@/lib/bot-host-views'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/items/bot-items'
+import { parseBotItemEventId, type BotItem } from '#shared/bots/items/bot-items'
 import { ChatWorkersActivity } from '../work/ChatWorkersActivity'
 import { BotUpNextSection } from '../automations/BotUpNextSection'
 import { NO_ACTIVITY, useBotActivityAuthorityRead } from '../work/use-bot-activity'
@@ -280,7 +286,18 @@ function BotActivityTab({
     setReturnTo(null)
     walk.open(uid)
   })
+  // Home marks the list seen before a click. Only the first visit to each row uses the old cursor.
+  const visited = React.useRef(new Set<string>())
+  const [reading, setReading] = useState<{ uid: string; through?: number } | null>(null)
   const openListed = (item: BotItem): void => {
+    const initial = seenAtOpen === null ? null : parseBotItemEventId(seenAtOpen)
+    const seen =
+      initial !== null && visited.current.has(item.uid)
+        ? Math.max(initial, readBotItemsSeen(bot))
+        : initial
+    const mark = readBotItemMark(useAppStore.getState().botItemActivityMarks, bot, item)
+    visited.current.add(item.uid)
+    setReading({ uid: item.uid, through: botItemReadThrough(item, seen, mark) })
     const needs = list.groups.needs_you.some((each) => each.uid === item.uid)
     openItem(item.uid, needs ? beginItemChatFollow(bot, item.uid) : undefined)
   }
@@ -288,7 +305,14 @@ function BotActivityTab({
     setReturnTo(null)
     walk.close()
   }
-  useBotItemOpenRequest(bot, (uid, _owner, follow) => openItem(uid, follow), showList)
+  useBotItemOpenRequest(
+    bot,
+    (uid, _owner, follow) => {
+      setReading(null)
+      openItem(uid, follow)
+    },
+    showList
+  )
   const back = (): void => {
     const left = walk.close()
     const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => walkList.groups[id].map((item) => item.uid))
@@ -340,6 +364,7 @@ function BotActivityTab({
           bot={itemBot}
           uid={openUid}
           listed={listedOpenItem}
+          readThrough={reading?.uid === openUid && itemBot === bot ? reading.through : undefined}
           walk={walk}
           offline={offline}
           onBack={back}

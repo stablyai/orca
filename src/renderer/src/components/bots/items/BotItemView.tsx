@@ -67,6 +67,7 @@ import { useBotItemOffline } from './bot-item-offline-context'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
 
 type BotItemViewChrome = {
+  readThrough?: number
   /** Whether the item should take focus as it shows (nothing else in the pane holds it). */
   takeFocus?: () => boolean
   /** Where the comment box's handle goes, for the pane's type-to-focus. */
@@ -114,6 +115,7 @@ export function BotItemView(
     <BotItemBody
       bot={bot}
       view={view}
+      readThrough={p.readThrough}
       item={item}
       notice={deleted ? <BotItemDeletedNotice /> : null}
       deleted={deleted}
@@ -380,6 +382,7 @@ export function BotItemBody(
                                   bot={bot}
                                   item={early ? { ...item, links: [] } : item}
                                   events={events}
+                                  readThrough={p.readThrough}
                                   early={early !== null}
                                   pending={pending}
                                   quickReplies={quickReplies}
