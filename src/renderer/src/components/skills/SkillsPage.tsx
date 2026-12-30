@@ -254,7 +254,6 @@ export default function SkillsPage(): React.JSX.Element {
       : null
   const refreshing = view === 'shared' ? ownedShares.loading : loading
   const refreshSkills = (): void => {
-    deleteFlow.reprobe()
     // After a failed scan, join the walk a slow host may still be running instead of starting another.
     void loadSkills(!scanError)
   }
