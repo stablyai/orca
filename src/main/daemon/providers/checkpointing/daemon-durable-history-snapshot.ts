@@ -18,9 +18,10 @@ import {
   rebaseOnOlderRows,
   restoreSegments
 } from './daemon-history-row-join'
-import type {
-  ColdRestoreInfo,
-  IncrementalLogReplay
+import {
+  CUT_LOG_SEQ,
+  type ColdRestoreInfo,
+  type IncrementalLogReplay
 } from '../../history/restoration/terminal-history-cold-restore-info'
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
@@ -44,15 +45,15 @@ export async function foldDurableHistorySnapshot(opts: {
 }): Promise<TerminalSnapshot> {
   const { liveSnapshot, pendingRecords } = opts
   const requiredSeq = opts.requiredPreviousPendingOutputSeq
+  const missesOutputAfter = (savedSeq: number | undefined): boolean =>
+    savedSeq === CUT_LOG_SEQ ||
+    (requiredSeq !== undefined && (opts.isOtherShell === true || savedSeq !== requiredSeq))
   const folded: { snapshot?: TerminalSnapshot } = {}
   // Seeds and idle folds read the serialized restore info; any other fold extends the log replay in place.
   const continueLogReplay =
     pendingRecords.length > 0 && !opts.isFirstTake
       ? async (replayed: IncrementalLogReplay): Promise<boolean> => {
-          if (
-            requiredSeq !== undefined &&
-            (opts.isOtherShell || replayed.lastBatchSeq !== requiredSeq)
-          ) {
+          if (missesOutputAfter(replayed.lastBatchSeq)) {
             if (opts.joinsOverGap) {
               return false
             }
@@ -91,8 +92,8 @@ export async function foldDurableHistorySnapshot(opts: {
     return folded.snapshot
   }
   const hasGap =
-    requiredSeq !== undefined &&
-    (opts.isOtherShell === true || restoreInfo?.pendingOutputSeq !== requiredSeq)
+    (!opts.isFirstTake || requiredSeq !== undefined) &&
+    missesOutputAfter(restoreInfo?.pendingOutputSeq)
   const savedTake = opts.isOtherShell ? 0 : lastSavedTake(restoreInfo, requiredSeq ?? Infinity)
   if ((!restoreInfo && !opts.isFirstTake) || (hasGap && !opts.joinsOverGap)) {
     console.warn('[history] durable continuity unproven; using live snapshot:', opts.sessionId)

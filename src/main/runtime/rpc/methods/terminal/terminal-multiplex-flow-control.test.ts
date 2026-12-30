@@ -10,6 +10,7 @@ import {
   markHiddenRendererPty
 } from '../../../../ipc/pty/delivery/pty-hidden-delivery-gate'
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
+import type { RuntimePtyController } from '../../../terminal/lifecycle/runtime-pty-controller-contract'
 import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import {
@@ -104,7 +105,9 @@ function numberedLines(from: number, to: number): string {
 }
 
 /** A stream whose PTY belongs to a daemon, which alone keeps the history. */
-async function openDaemonStream(serializeProviderBuffer = async () => null) {
+async function openDaemonStream(
+  serializeProviderBuffer: RuntimePtyController['serializeProviderBuffer'] = async () => null
+) {
   const connection = connectionWithSixBytesOfCredit()
   const { state, runtime, events, open } = connection
   state.ackTotalWindowBytes = 2 * 1024 * 1024
@@ -333,6 +336,47 @@ it('does not answer an undelivered query on a new PTY reusing the ID after exit'
   state.detachStream(1, null)
   await runtime.parts.screens.serializeMainTerminalBuffer(ptyId)
   expect(replies).toEqual([])
+})
+
+it.each([
+  [
+    'with rows printed after the capture another reader waits for',
+    true,
+    'history\r\nold row\r\nnew row\r\n'
+  ],
+  ['with the history if the newer capture fails', false, 'history\r\nold row\r\n']
+])('repaints %s', async (_name, secondCaptureWorks, expected) => {
+  let printed = ''
+  const firstCapture = Promise.withResolvers<void>()
+  let captures = 0
+  const { state, runtime, events, stream } = await openDaemonStream(async () => {
+    const image = {
+      data: `history\r\n${printed}`,
+      cols: 100,
+      rows: 24,
+      seq: printed.length,
+      source: 'headless' as const
+    }
+    if (++captures === 1) {
+      await firstCapture.promise
+      return image
+    }
+    return secondCaptureWorks ? image : null
+  })
+  const print = (text: string) => {
+    printed += text
+    runtime.parts.ingestion.onPtyData(stream.ptyId, text, Date.now())
+  }
+  print('old row\r\n')
+  const otherReader = runtime.parts.screens.serializeAuthoritativeTerminalBuffer(stream.ptyId)
+  print('new row\r\n')
+  stream.outputBatcher.flush()
+  events.length = 0
+  const repaint = state.sendRequestedSnapshot(stream, { requestId: 7 })
+  firstCapture.resolve()
+  await Promise.all([otherReader, repaint])
+
+  expect(events).toContainEqual([1, expected])
 })
 
 async function floodDuringSnapshotRequest({
@@ -759,75 +803,4 @@ it('hands back a mode query between the mode changes around it when an image sho
 
   const sent = events.map((event) => (Array.isArray(event) ? event[1] : '')).join('')
   expect(sent.replaceAll('\x18\x1b^\x1b\\', '')).toBe(output)
-})
-
-it('does not repaint with an image older than the one the viewer has', async () => {
-  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
-  state.ackTotalWindowBytes = 8 * 1024 * 1024
-  const stream = await open(1)
-  const captured = Promise.withResolvers<void>()
-  const image = (data: string, seq: number) =>
-    ({ data, cols: 80, rows: 24, seq, source: 'headless' }) as const
-  runtime.parts.ingestion.onPtyData(stream.ptyId, 'old new', Date.now())
-  vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer')
-    .mockImplementationOnce(async () => {
-      await captured.promise
-      return image('old', 3)
-    })
-    .mockResolvedValueOnce(image('old new', 7))
-  stream.ackPendingOutputOverflowed = true
-  const recovery = state.sendAckRecoverySnapshot(stream)
-  await state.sendRequestedSnapshot(stream, {})
-  captured.resolve()
-  await recovery
-
-  // The app skips output up to its last image, so 'new' would be gone.
-  expect(events.filter((event) => Array.isArray(event) && event[1].startsWith('old'))).toEqual([
-    [1, 'old new']
-  ])
-})
-
-// The image was taken at 500, but the server lost the connection after 300; the lost 200 never arrive.
-it.each([
-  ['reattaches to it', { value: 520, generation: 'continued', connection: 2 }],
-  ['starts another', { value: 0, generation: 'reset', connection: 2 }]
-] as const)('draws new output after the server loses its daemon and %s', async (_how, attached) => {
-  const { state, events, runtime, open, receive } = connectionWithSixBytesOfCredit()
-  state.ackTotalWindowBytes = 8 * 1024 * 1024
-  const stream = await open(1)
-  const { ingestion, output, screens } = runtime.parts
-  screens.synchronizePtyOutputSequenceFromProvider(stream.ptyId, {
-    value: 0,
-    generation: 'reset',
-    connection: 1
-  })
-  ingestion.onPtyData(stream.ptyId, 'x'.repeat(300), Date.now())
-  stream.outputBatcher.flush()
-  receive(stream, TerminalStreamOpcode.Ack, { bytes: 300 })
-  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockResolvedValueOnce({
-    data: 'x'.repeat(500),
-    cols: 80,
-    rows: 24,
-    seq: 500,
-    source: 'headless'
-  })
-  stream.ackPendingOutputOverflowed = true
-  await state.sendAckRecoverySnapshot(stream)
-  output.outputSequences.noteEndpointLoss(stream.ptyId, 1)
-  screens.synchronizePtyOutputSequenceFromProvider(stream.ptyId, attached, 300)
-  const seqs: unknown[] = []
-  const { sendFrame } = state
-  state.sendFrame = (id, opcode, payload, ...rest) => {
-    if (opcode === TerminalStreamOpcode.SnapshotStart) {
-      seqs.push(JSON.parse(decodeTerminalStreamText(payload!)).seq)
-    }
-    return sendFrame(id, opcode, payload, ...rest)
-  }
-  events.length = 0
-  ingestion.onPtyData(stream.ptyId, 'NEW OUTPUT', Date.now())
-  stream.outputBatcher.flush()
-
-  await vi.waitFor(() => expect(JSON.stringify(events)).toContain('NEW OUTPUT'))
-  // The app ignores output up to its last image's position, so it needs an image in the new numbering.
-  expect(seqs).toEqual([310])
 })

@@ -20,6 +20,7 @@ type ActiveTeamProfile = {
   session:
     | Pick<OrcaCloudSession, 'identity' | 'capabilities' | 'organizations' | 'computerKey'>
     | undefined
+  known: boolean
   sessionRevision: number
 }
 
@@ -31,6 +32,17 @@ function getActiveCloudSession(): ActiveTeamProfile['session'] {
   const cloud = active?.profile.cloud
   const session = active?.session
   return cloud && session && sessionBelongsToProfile(session, cloud) ? session : undefined
+}
+
+export function areActiveTeamCapabilitiesKnown(): boolean {
+  return active?.known === true
+}
+
+export function getActiveTeamRules(): Pick<ActiveTeamProfile, 'profile' | 'session'> | undefined {
+  if (active?.known) {
+    return { profile: active.profile, session: getActiveCloudSession() }
+  }
+  return undefined
 }
 
 /** The active profile's authenticated account, fenced by the session owner's clear. */
@@ -136,6 +148,9 @@ export function checkTeamPolicyExpiry(): void {
 }
 
 function publishChange(previous: string, reset = false) {
+  if (active && !active.known && (!active.profile.cloud || getActiveCloudSession())) {
+    active.known = true
+  }
   const next = authorization()
   const cloud = active?.profile.cloud
   const cloudIdentity = JSON.stringify([
@@ -162,7 +177,13 @@ export function initializeActiveTeamProfile(
 ): (session: OrcaCloudSession | undefined) => void {
   // Read at each use, so a rule that arrives or expires applies to the next launch and approval.
   setAgentFullAccessPolicy(() => isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess))
-  const candidate: ActiveTeamProfile = { root, profile, session: undefined, sessionRevision: 0 }
+  const candidate: ActiveTeamProfile = {
+    root,
+    profile,
+    session: undefined,
+    known: !profile.cloud,
+    sessionRevision: 0
+  }
   active = candidate
   publishChange('', true)
   return (session) => {
@@ -178,7 +199,7 @@ export function observeActiveTeamProfile(root: string, profile: OrcaProfileSumma
   }
   const previous = authorization()
   if (active.profile.id !== profile.id) {
-    active = { root, profile, session: undefined, sessionRevision: 0 }
+    active = { root, profile, session: undefined, known: !profile.cloud, sessionRevision: 0 }
   } else {
     active.profile = profile
   }
@@ -188,7 +209,7 @@ export function observeActiveTeamProfile(root: string, profile: OrcaProfileSumma
 export function observeActiveTeamSession(
   root: string,
   profileId: string,
-  session: OrcaCloudSession | undefined
+  session: OrcaCloudSession | ActiveTeamProfile['session']
 ): void {
   if (active?.root !== root || active.profile.id !== profileId) {
     return
