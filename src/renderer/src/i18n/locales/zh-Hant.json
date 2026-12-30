@@ -1380,7 +1380,7 @@
       "browserComputerUse": "瀏覽器與電腦控制",
       "skillsMcp": "技能與 MCP",
       "remoteHosts": "遠端主機",
-      "mobile": "行動裝置",
+      "mobile": "行動版",
       "integrations": "整合",
       "sharing": "分享",
       "workspacesInput": "工作區與輸入",
@@ -33024,7 +33024,7 @@
       "wslSetup": {
         "waiting": "正在等待 {{distro}}…",
         "installing": "將 Orca 的伺服器安裝到 ~/.orca-remote",
-        "connecting": "連線",
+        "connecting": "正在連線",
         "installingHint": "第一次還會下載它的 Linux Node 執行環境。",
         "failedTitle": "無法設定 {{distro}}",
         "details": "詳細資料",
