@@ -62,7 +62,11 @@ function computeIsClaudeAgent(title: string): boolean {
 export const isClaudeAgent: (title: string) => boolean =
   memoizeTitleClassification(computeIsClaudeAgent)
 
-function computeAgentLabel(title: string): string | null {
+/** Both label readers share this ladder; they differ only in which Pi/OMP state markers may name the pane. */
+export function computeAgentLabel(
+  title: string,
+  piStateBrand: (title: string) => string | null
+): string | null {
   if (isClaudeManagementTitle(title)) {
     return null
   }
@@ -83,7 +87,7 @@ function computeAgentLabel(title: string): string | null {
   ) {
     return 'Claude Code'
   }
-  const piBrand = getPiStateTitleBrand(title) ?? getPiCompatibleTitleBrand(title)
+  const piBrand = piStateBrand(title) ?? getPiCompatibleTitleBrand(title)
   if (piBrand) {
     return piBrand
   }
@@ -167,5 +171,6 @@ function computeAgentLabel(title: string): string | null {
 }
 
 /** Pure in `title` — memoized so repeated selector reads skip the regex ladder. */
-export const getAgentLabel: (title: string) => string | null =
-  memoizeTitleClassification(computeAgentLabel)
+export const getAgentLabel: (title: string) => string | null = memoizeTitleClassification((title) =>
+  computeAgentLabel(title, getPiStateTitleBrand)
+)
