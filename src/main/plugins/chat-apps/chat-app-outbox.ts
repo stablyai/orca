@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { Bot } from '#shared/bot-types'
@@ -21,10 +22,17 @@ import {
   dropStaleBindingReplies,
   type DiscardableReplyJournal
 } from '../../local-connectors/disconnect-replies'
+import type { LocalFileWay, OutboundFileSendResult } from '../../local-connectors/outbound-files'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
+import {
+  sendChatAppFiles,
+  threadAround,
+  type ChatAppAnswerEnd,
+  type ChatAppFilePlace
+} from './chat-app-file-posts'
 import type { ChatAppInboxAccount } from './chat-app-inbox'
 import { cutPosts, halvePost, toPostMarkdown } from './chat-app-post-text'
-import type { ChatAppPlan, ChatAppStateStore } from './chat-app-state-store'
+import { keep, type ChatAppPlan, type ChatAppStateStore } from './chat-app-state-store'
 
 const PAGE_ROWS = 50
 const HOUR_MS = 60 * 60_000
@@ -32,6 +40,7 @@ const DAY_MS = 24 * HOUR_MS
 /** When the app does not say how long to wait. */
 const LATER_MS = 15_000
 const DETAIL_MAX_CHARS = 120
+const MOST_REMEMBERED = 200
 
 export type ChatAppOwnerNotice = {
   botId: string
@@ -64,8 +73,14 @@ type Outcome = 'over' | 'wait'
  *  that nothing is sent twice and nothing is lost without a word. */
 export class ChatAppOutbox {
   private readonly open = new Map<string, Open>()
-  private readonly running = new Set<string>()
+  private readonly running = new Map<string, Promise<void>>()
   private readonly again = new Set<string>()
+  /** Conversations that get their answers right now. */
+  private readonly answering = new Map<string, Promise<void>>()
+  /** What became of the last answers, for the files that follow one. */
+  private readonly ends = new Map<string, ChatAppAnswerEnd>()
+  /** So that a reply sent twice brings its files once; forgotten when Orca quits. */
+  private readonly fileReplies = new Map<string, Promise<OutboundFileSendResult>>()
   private readonly pauses = new Map<string, ReturnType<typeof setTimeout>>()
   /** One post at a time in each chat, also of two conversations. */
   private readonly chats = new Map<string, Promise<void>>()
@@ -147,12 +162,54 @@ export class ChatAppOutbox {
     return { chat, message: result.id, ...(thread ? { thread } : {}) }
   }
 
+  /** How files of the assistant get there; null while the account is not connected. */
+  filesTo(externalId: string): LocalFileWay | null {
+    const open = this.open.get(parsePluginConversation(externalId).account)
+    if (!open) {
+      return null
+    }
+    const { now = Date.now } = this.deps
+    const { account, connection } = open
+    const place: ChatAppFilePlace = {
+      isOpen: () => this.open.get(account.id) === open,
+      isPaused: () => this.pauses.has(externalId) || this.pauses.has(`${account.id}:`),
+      answered: (ms) => this.answered(account.id, externalId, ms),
+      send: (post, options) => this.send(open, externalId, post, { ...options, joins: true })
+    }
+    return {
+      name: account.appName,
+      maxBytes: connection.limits.files?.maxBytes ?? null,
+      send: (files, { id, hasWords }) => {
+        const key = answerKey(externalId, id)
+        const endOf = hasWords ? () => this.ends.get(key) : undefined
+        const sent = this.fileReplies.get(key) ?? sendChatAppFiles(place, files, now, endOf)
+        keep(this.fileReplies, key, sent, MOST_REMEMBERED)
+        return sent
+      }
+    }
+  }
+
+  /** Resolves once no answer can go out in a conversation for now, at the latest after `ms`. */
+  private async answered(account: string, externalId: string, ms: number): Promise<void> {
+    const over = new AbortController()
+    const settle = async () => {
+      let mine: Promise<void> | undefined
+      do {
+        this.drain(account)
+        await this.running.get(account)
+        mine = this.answering.get(externalId)
+        await mine
+      } while (mine && !over.signal.aborted)
+    }
+    await Promise.race([settle(), delayUnlessAborted(ms, over.signal)])
+    over.abort()
+  }
+
   /** One pass at a time, so that none sends from what it read before another one was done. */
   private drain(account: string): void {
     this.again.add(account)
     if (!this.running.has(account)) {
-      this.running.add(account)
-      void this.passes(account)
+      this.running.set(account, this.passes(account))
     }
   }
 
@@ -176,6 +233,8 @@ export class ChatAppOutbox {
       return
     }
     await this.deps.state.ready()
+    // From before the reading: what these send meanwhile would still be in it.
+    const busy = new Map(this.answering)
     const conversations = new Map<string, Row[]>()
     let after: string | null = null
     for (;;) {
@@ -205,16 +264,32 @@ export class ChatAppOutbox {
         break
       }
     }
-    await Promise.all(
-      [...conversations].map(async ([externalId, rows]) => {
-        if (!this.pauses.has(externalId)) {
-          await this.answerAll(open, journal, rows).catch((error: unknown) => {
-            console.warn('[chat-apps] could not send an answer', error)
-            this.pause(account, externalId, LATER_MS)
-          })
-        }
-      })
-    )
+    for (const [externalId, rows] of conversations) {
+      if (this.answering.has(externalId)) {
+        void busy.get(externalId)?.then(() => this.drain(account))
+      } else if (busy.has(externalId)) {
+        this.again.add(account)
+      } else if (!this.pauses.has(externalId)) {
+        this.answering.set(externalId, this.answerNow(open, journal, externalId, rows))
+      }
+    }
+  }
+
+  /** No other conversation waits for it: a big file may be under way in its chat. */
+  private async answerNow(
+    open: Open,
+    journal: DiscardableReplyJournal,
+    externalId: string,
+    rows: Row[]
+  ): Promise<void> {
+    try {
+      await this.answerAll(open, journal, rows)
+    } catch (error) {
+      console.warn('[chat-apps] could not send an answer', error)
+      this.pause(open.account.id, externalId, LATER_MS)
+    }
+    this.answering.delete(externalId)
+    this.deps.drained(open.account.id)
   }
 
   private async answerAll(
@@ -231,6 +306,11 @@ export class ChatAppOutbox {
       async (first) => {
         const outcome = waits ? 'wait' : await this.answer(open, first)
         waits = outcome === 'wait'
+        const key = answerKey(first.conversation.externalId, first.fill.answerDeliveryId)
+        if (!waits && !this.ends.has(key)) {
+          const { thread, alone } = this.deps.state.plan(open.account.id, key) ?? {}
+          keep(this.ends, key, { kind: 'sent', thread, alone }, MOST_REMEMBERED)
+        }
         return outcome === 'over'
       },
       undefined,
@@ -281,6 +361,7 @@ export class ChatAppOutbox {
           return 'wait'
         }
         this.tell(open, row, 'answerTooOld')
+        keep(this.ends, key, { kind: 'refused' }, MOST_REMEMBERED)
         return 'over'
       }
       if (result.alone) {
@@ -308,6 +389,7 @@ export class ChatAppOutbox {
         result.kind === 'never' && result.why === 'too-long' ? halvePost(post.text) : null
       if (result.kind === 'never' && !halves) {
         this.tell(open, row, 'answerRefused', result.text)
+        keep(this.ends, key, { kind: 'refused', text: result.text }, MOST_REMEMBERED)
         plan.posts = []
       } else {
         plan.posts.splice(0, 1, ...(halves ?? []).map(newPost))
@@ -338,6 +420,7 @@ export class ChatAppOutbox {
     this.tell(open, row, 'answerUnsure', plan.posts[0]!.text)
     plan.posts.shift()
     const key = answerKey(row.conversation.externalId, row.fill.answerDeliveryId)
+    keep(this.ends, key, { kind: 'unknown' }, MOST_REMEMBERED)
     this.deps.state.setPlan(open.account.id, key, plan)
     await this.deps.state.saved()
   }
@@ -378,7 +461,7 @@ export class ChatAppOutbox {
   private async send(
     open: Open,
     externalId: string,
-    post: Pick<ChatOutgoing, 'id' | 'text' | 'working'>,
+    post: Pick<ChatOutgoing, 'id' | 'text' | 'working' | 'files'>,
     options: {
       replyTo?: string
       joins?: true
@@ -404,8 +487,14 @@ export class ChatAppOutbox {
         root === undefined ? (id ?? options.thread) : state.threadOf(account.id, chat, externalId)
       const thread = options.alone ? options.thread : known
       const question = options.alone || kind === 'direct' ? undefined : (replyTo ?? root)
-      const { id: postId, text, working } = post
-      const plain = { id: postId, chat, text, ...(working ? { working } : {}) }
+      const { id: postId, text, working, files } = post
+      const plain = {
+        id: postId,
+        chat,
+        text,
+        ...(working ? { working } : {}),
+        ...(files ? { files } : {})
+      }
       let alone: true | undefined
       let result = await connection.send({
         ...plain,
@@ -414,6 +503,10 @@ export class ChatAppOutbox {
       })
       const isGone = result.kind === 'never' && result.why === 'gone' && (thread || question)
       if (isGone && !working && !isOver()) {
+        // A second upload takes as long as the first one.
+        if (files && before && !(await before())) {
+          return null
+        }
         // Somebody may still wait for it, so it goes into the chat by itself.
         result = await connection.send(plain)
         alone = true
@@ -453,10 +546,6 @@ export class ChatAppOutbox {
     }
   }
 }
-
-/** Not one that would only open under the post: there the rest would be out of sight. */
-const threadAround = ({ id, thread }: { id?: string; thread?: string }): string | undefined =>
-  thread === id ? undefined : thread
 
 const answerKey = (externalId: string, answerDeliveryId: string): string =>
   `${externalId}\0${answerDeliveryId}`
