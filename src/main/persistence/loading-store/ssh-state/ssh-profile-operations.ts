@@ -10,7 +10,7 @@ import {
   getRemovedSshTargetTombstones as getRemovedSshTargetTombstonesOperation,
   getSshTarget as getSshTargetOperation,
   getSshTargets as getSshTargetsOperation,
-  removeDeletedSshConfigAliases as removeDeletedSshConfigAliasesOperation,
+  removeDeletedSshConfigAlias as removeDeletedSshConfigAliasOperation,
   removeRemovedSshTargetTombstone as removeRemovedSshTargetTombstoneOperation,
   releaseRemovedSshTargetTombstone as releaseRemovedSshTargetTombstoneOperation,
   removeSshTarget as removeSshTargetOperation,
@@ -92,8 +92,8 @@ export class SshProfileOperations {
     addDeletedSshConfigAliasOperation(this.getSshTargetStateOperations(), alias)
   }
 
-  removeDeletedSshConfigAliases(aliases: ReadonlySet<string>): void {
-    removeDeletedSshConfigAliasesOperation(this.getSshTargetStateOperations(), aliases)
+  removeDeletedSshConfigAlias(alias: string): void {
+    removeDeletedSshConfigAliasOperation(this.getSshTargetStateOperations(), alias)
   }
 
   getRemovedSshTargetTombstones(): RemovedSshTargetTombstone[] {
