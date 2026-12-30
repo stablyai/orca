@@ -43,6 +43,8 @@ export const BACKEND_READY_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-process-ready-backend.ts',
   '/src/main/ipc/lazy-speech-handlers.ts',
   '/src/main/ipc/dashboard/dashboard-popout.ts',
+  // A window's resource view reports to this at every start.
+  '/src/main/perf-notices/perf-notice-signals.ts',
   // Profile listing and the pending bot link check run on every restored window.
   '/src/main/orca-profiles/profile-ui-scope.ts',
   '/src/main/bots/access/bot-team-policy.ts',
@@ -224,7 +226,6 @@ export const BACKEND_TOOL_ROOT_SUFFIXES = [
   '/src/main/macos-update-requirement/macos-upgrade-support.ts',
   '/src/main/media/backend-media-preview-reader.ts',
   '/src/main/memory/collector.ts',
-  '/src/main/perf-notices/perf-notice-signals.ts',
   '/src/main/startup/quit/quit-and-stop-all-sessions-prompt.ts',
   '/src/main/window/capture/native-chat-frame-capture.ts',
   '/src/main/window/clipboard/clipboard-ipc-handlers.ts',
