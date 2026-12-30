@@ -79,18 +79,23 @@ export function useAddAccount(
     }
     if (provider === 'claude') {
       void runClaudeAccountAction('adding', () =>
-        trackAccountAddition(provider, accountOwner, accountRuntime, (receive, receiveCodeUrl) => {
-          if (remote) {
-            return signInClaudeAccountOnHost(accountOwner)
+        trackAccountAddition(
+          provider,
+          accountOwner,
+          accountRuntime,
+          (receive, receiveCodeUrl, browserUrlMissing) => {
+            if (remote) {
+              return signInClaudeAccountOnHost(accountOwner)
+            }
+            const signIn = window.api.claudeAccounts.add({ ...target, copyLink: linkSupported })
+            if (linkSupported) {
+              void window.api.claudeAccounts
+                .waitForPastedCodeSignInLink()
+                .then(receiveCodeUrl, () => receiveCodeUrl(null))
+            }
+            return withCopiedClaudeLink(linkSupported, signIn, receive, browserUrlMissing)
           }
-          const signIn = window.api.claudeAccounts.add({ ...target, copyLink: linkSupported })
-          if (linkSupported) {
-            void window.api.claudeAccounts
-              .waitForPastedCodeSignInLink()
-              .then(receiveCodeUrl, () => receiveCodeUrl(null))
-          }
-          return withCopiedClaudeLink(linkSupported, signIn, receive)
-        })
+        )
       )
     } else {
       void runCodexAccountAction('adding', () =>
@@ -121,26 +126,26 @@ export function useAddAccount(
       hostLabel={model.accountRuntimeSentenceLabel}
     />
   ) : null
-  const claudeCopyUrl =
-    provider === 'claude' && addition
-      ? (addition.codeUrl ?? (addition.codeUrlResolved ? addition.url : null))
-      : undefined
-  const showClaudeCodeForm =
-    provider === 'claude' && Boolean(addition?.showCodeForm && addition.codeUrl)
+  const codeUrl = provider === 'claude' ? (addition?.codeUrl ?? null) : null
+  const openUrl = addition?.url ?? (addition?.browserUrlMissing ? codeUrl : null)
+  const showClaudeCodeForm = Boolean(addition?.showCodeForm && codeUrl)
   const row =
     !addition || !here ? null : remote ? (
       hostPrompt
     ) : linkSupported ? (
       <AccountSignInRow
         title={title}
-        url={addition.url}
-        copyUrl={claudeCopyUrl}
+        url={openUrl}
+        copyUrl={codeUrl ?? openUrl}
         verifying={addition.verifyingCode}
         onCancel={cancel}
-        onLinkCopied={
-          provider === 'claude' && addition.codeUrl
+        onLinkCopied={codeUrl ? () => revealAccountAdditionCodeForm('claude') : undefined}
+        onLinkUsed={
+          codeUrl
             ? () => {
-                revealAccountAdditionCodeForm('claude')
+                if (openUrl === codeUrl) {
+                  revealAccountAdditionCodeForm('claude')
+                }
                 requestAnimationFrame(() => codeInputRef.current?.focus())
               }
             : undefined

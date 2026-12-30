@@ -15,7 +15,7 @@ type Addition = {
   runtime: LocalAccountRuntime
   url: string | null
   codeUrl: string | null
-  codeUrlResolved: boolean
+  browserUrlMissing: boolean
   showCodeForm: boolean
   verifyingCode: boolean
 }
@@ -68,7 +68,8 @@ export async function trackAccountAddition<T>(
   runtime: LocalAccountRuntime,
   run: (
     receive: (url: string) => void,
-    receiveCodeUrl: (codeUrl: string | null) => void
+    receiveCodeUrl: (codeUrl: string | null) => void,
+    browserUrlMissing: () => void
   ) => Promise<T>
 ): Promise<T> {
   const id = Symbol(provider)
@@ -78,7 +79,7 @@ export async function trackAccountAddition<T>(
     runtime,
     url: null,
     codeUrl: null,
-    codeUrlResolved: false,
+    browserUrlMissing: false,
     showCodeForm: false,
     verifyingCode: false
   }
@@ -87,7 +88,8 @@ export async function trackAccountAddition<T>(
   try {
     return await run(
       (url) => patchAddition(provider, id, { url }),
-      (codeUrl) => patchAddition(provider, id, { codeUrl, codeUrlResolved: true })
+      (codeUrl) => patchAddition(provider, id, { codeUrl }),
+      () => patchAddition(provider, id, { browserUrlMissing: true })
     )
   } finally {
     if (additions.get(provider)?.id === id) {

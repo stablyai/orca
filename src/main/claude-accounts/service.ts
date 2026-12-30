@@ -17,6 +17,7 @@ import {
 import { runClaudeCommandProcess } from './sign-in/claude-command-process'
 import { runClaudeLoginSession } from './sign-in/claude-login-session'
 import { runClaudePastedCodeLogin } from './sign-in/claude-pasted-code-login'
+import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../shared/agent-accounts/claude/claude-sign-in-link'
 import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
 import type { ClaudeRuntimeAuthService } from './runtime-auth-service'
 import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
@@ -176,7 +177,7 @@ export class ClaudeAccountService {
 
   submitPendingLoginCode(code: string): void {
     if (!this.submitPendingCode) {
-      throw new Error('This sign-in is not waiting for a code.')
+      throw new Error(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE)
     }
     this.submitPendingCode(code)
     this.signIn.setWay('pasted_code')
@@ -343,7 +344,9 @@ export class ClaudeAccountService {
     this.supersedePendingLogin(true)
     // Expose the link promises before queueing so the renderer can request them immediately.
     const signInLink = copyLink ? Promise.withResolvers<string | null>() : null
-    const pastedCodeLink = copyLink ? Promise.withResolvers<string | null>() : null
+    // Signing in again has no code form, so it must still fail when no browser link arrives.
+    const pastedCodeLink =
+      copyLink && !request.accountId ? Promise.withResolvers<string | null>() : null
     this.pendingSignInLink = signInLink?.promise ?? null
     this.pendingPastedCodeLink = pastedCodeLink?.promise ?? null
     let ownSubmit: ((code: string) => void) | null = null
@@ -361,6 +364,7 @@ export class ClaudeAccountService {
             pastedCodeLink
               ? {
                   onLink: pastedCodeLink.resolve,
+                  onBrowserLinkMissing: () => signInLink?.resolve(null),
                   setSubmit: (submit) => {
                     if (submit) {
                       ownSubmit = submit

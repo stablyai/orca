@@ -57,3 +57,20 @@ export const claudePastedCodeNarrow = defineFixture({
   width: 360,
   render: () => <ClaudeSignInRowPreview initialCodeForm />
 })
+
+export const claudeIncompleteCode = defineFixture({
+  width: 560,
+  render: () => <ClaudeSignInRowPreview initialCodeForm />,
+  interact: (frame) => {
+    const input = frame.querySelector('input')
+    if (!input) {
+      return
+    }
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+      input,
+      'half-of-the-code'
+    )
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    requestAnimationFrame(() => input.form?.requestSubmit())
+  }
+})

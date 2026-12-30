@@ -5,6 +5,9 @@ import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 
+// Claude keeps waiting, without failing, on a code missing either side of its `#`.
+const COMPLETE_CODE = /^[^\s#]+#[^\s#]+$/
+
 export function ClaudePastedCodeForm({
   inputRef,
   verifying,
@@ -32,6 +35,15 @@ export function ClaudePastedCodeForm({
       onSubmit={(event) => {
         event.preventDefault()
         if (!answer || busy) {
+          return
+        }
+        if (!COMPLETE_CODE.test(answer)) {
+          setRefusal(
+            t(
+              'accounts.directory.claudeCodeIncomplete',
+              'That is not the full code. Copy all of it, including the # in the middle.'
+            )
+          )
           return
         }
         setPending(true)

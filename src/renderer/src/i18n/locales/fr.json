@@ -29587,7 +29587,8 @@
       "openBrowser": "Ouvrir le navigateur",
       "approveAccess": "Orca ajoute le compte une fois l’accès autorisé.",
       "googleCode": "Saisissez le code fourni par Google",
-      "claudeCode": "Saisissez le code fourni par Claude"
+      "claudeCode": "Saisissez le code fourni par Claude",
+      "claudeCodeIncomplete": "Ce n’est pas le code complet. Copiez-le en entier, y compris le # au milieu."
     },
     "mistralVibe": {
       "title": "Mistral Vibe",

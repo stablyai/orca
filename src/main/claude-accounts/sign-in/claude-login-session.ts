@@ -1,3 +1,4 @@
+import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { runAsWslUserAct } from '../../wsl/discovery/wsl-user-act-scope'
 import type { ClaudeCommandConfig, ClaudeCommandOptions } from './claude-command-process'
@@ -21,6 +22,8 @@ type ClaudeLoginSessionDependencies = {
 
 export type ClaudeLoginPastedCodeHooks = {
   onLink: (signInLink: string) => void
+  /** The login goes on with only the pasted-code link. */
+  onBrowserLinkMissing: () => void
   setSubmit: (submit: ((code: string) => void) | null) => void
 }
 
@@ -71,28 +74,26 @@ export async function runClaudeLoginSession(
         return
       }
       if (onLink) {
-        if (!codeLinkPublished) {
-          linkMissing = true
-          controller.abort()
+        if (codeLinkPublished) {
+          pastedCode?.onBrowserLinkMissing()
+          return
         }
+        linkMissing = true
+        controller.abort()
       } else {
         // Keep login cancellable; Copy link remains available as a fallback.
         console.warn('[claude-accounts] Claude handed over no WSL sign-in link to open.')
       }
     })
     pastedCode?.setSubmit((code) => {
-      const trimmed = code.trim()
-      if (!trimmed) {
-        throw new Error('Enter an authorization code.')
-      }
       if (!sendToClaude || !codeLinkPublished || controller.signal.aborted) {
-        throw new Error('This sign-in is not waiting for a code.')
+        throw new Error(CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE)
       }
       if (codeSent) {
-        throw new Error('That code was already sent. Wait for the sign-in to finish.')
+        return
       }
       codeSent = true
-      sendToClaude(`${trimmed}\n`)
+      sendToClaude(`${code.trim()}\n`)
     })
     try {
       // Sign-in is a user act: its wsl.exe starts the distro, which background holds must hear.

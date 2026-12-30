@@ -28586,7 +28586,8 @@
       "openBrowser": "Abrir navegador",
       "approveAccess": "Orca añade la cuenta cuando autorizas el acceso.",
       "googleCode": "Introduce el código de Google",
-      "claudeCode": "Introduce el código de Claude"
+      "claudeCode": "Introduce el código de Claude",
+      "claudeCodeIncomplete": "Ese no es el código completo. Cópialo entero, incluido el # del medio."
     },
     "mistralVibe": {
       "title": "Mistral Vibe",

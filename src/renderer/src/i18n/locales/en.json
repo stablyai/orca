@@ -28983,7 +28983,8 @@
       "openBrowser": "Open browser",
       "approveAccess": "Orca adds the account after you approve access.",
       "googleCode": "Enter the code from Google",
-      "claudeCode": "Enter the code from Claude"
+      "claudeCode": "Enter the code from Claude",
+      "claudeCodeIncomplete": "That is not the full code. Copy all of it, including the # in the middle."
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
