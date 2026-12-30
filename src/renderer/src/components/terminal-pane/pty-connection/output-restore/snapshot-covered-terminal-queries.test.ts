@@ -61,8 +61,17 @@ function createRestoreSession(isReplaying: () => boolean = () => false) {
   bindHiddenOutputRestoreChunk(session)
   bindHiddenOutputRestoreDrain(session)
   bindAbandonHiddenOutputRestore(session)
+  const arrive = (data: string, seq: number): void =>
+    session.unwrittenOutput.noteArrival('remote-pty', session.transportStreamGeneration, data, {
+      seq
+    })
   return {
     session,
+    arrive,
+    queue: (data: string, seq: number): void => {
+      arrive(data, seq)
+      session.queueLiveChunkDuringRestore(data, { seq })
+    },
     terminal,
     replies,
     writes,
@@ -73,9 +82,9 @@ function createRestoreSession(isReplaying: () => boolean = () => false) {
 
 describe('snapshot-covered terminal queries', () => {
   it('answers a queued Codex exit DA1 once after preceding terminal reports', async () => {
-    const { session, replies, writes, write, settle } = createRestoreSession()
+    const { session, queue, replies, writes, write, settle } = createRestoreSession()
     write('\x1b[?1$p')
-    session.queueLiveChunkDuringRestore('old display\x1b[6n\x1b[c', { seq: 100 })
+    queue('old display\x1b[6n\x1b[c', 100)
     expect(session.drainPendingLiveChunksAfterSnapshot(100)).toBe('drained')
     await settle()
 
@@ -85,9 +94,9 @@ describe('snapshot-covered terminal queries', () => {
   })
 
   it('answers a split DA1 covered by a snapshot without repainting covered text', async () => {
-    const { session, replies, writes, settle } = createRestoreSession()
-    session.queueLiveChunkDuringRestore('old display\x1b[', { seq: 99 })
-    session.queueLiveChunkDuringRestore('c', { seq: 100 })
+    const { session, queue, replies, writes, settle } = createRestoreSession()
+    queue('old display\x1b[', 99)
+    queue('c', 100)
     session.drainPendingLiveChunksAfterSnapshot(100)
     await settle()
 
@@ -96,7 +105,8 @@ describe('snapshot-covered terminal queries', () => {
   })
 
   it('answers a live DA1 suppressed by a completed snapshot and preserves newer display bytes', async () => {
-    const { session, replies, writes, settle } = createRestoreSession()
+    const { session, arrive, replies, writes, settle } = createRestoreSession()
+    arrive('old\x1b[cnew', 103)
     const result = session.reconcileChunkAgainstRestoredSnapshot('old\x1b[cnew', {
       seq: 103,
       rawLength: 9
@@ -112,9 +122,11 @@ describe('snapshot-covered terminal queries', () => {
   })
 
   it('does not reuse a split query from another stream generation', async () => {
-    const { session, replies, writes, settle } = createRestoreSession()
+    const { session, arrive, replies, writes, settle } = createRestoreSession()
+    arrive('\x1b[', 99)
     session.reconcileChunkAgainstRestoredSnapshot('\x1b[', { seq: 99 })
     session.transportStreamGeneration += 1
+    arrive('c', 100)
     session.reconcileChunkAgainstRestoredSnapshot('c', { seq: 100 })
     await settle()
 
@@ -123,12 +135,14 @@ describe('snapshot-covered terminal queries', () => {
   })
 
   it('does not answer the same covered DA1 again or reply after stream replacement', async () => {
-    const { session, replies, settle } = createRestoreSession()
+    const { session, arrive, replies, settle } = createRestoreSession()
+    arrive('\x1b[c', 90)
     session.reconcileChunkAgainstRestoredSnapshot('\x1b[c', { seq: 90 })
     session.reconcileChunkAgainstRestoredSnapshot('\x1b[c', { seq: 90 })
     await settle()
     expect(replies).toEqual(['\x1b[?1;2c'])
 
+    arrive('\x1b[c', 100)
     session.reconcileChunkAgainstRestoredSnapshot('\x1b[c', { seq: 100 })
     session.transportStreamGeneration += 1
     await settle()
@@ -136,8 +150,8 @@ describe('snapshot-covered terminal queries', () => {
   })
 
   it('answers a covered DA1 and pixel-size burst in query order', async () => {
-    const { session, replies, writes, settle } = createRestoreSession()
-    session.queueLiveChunkDuringRestore('\x1b[c\x1b[14t\x1b[16t', { seq: 100 })
+    const { session, queue, replies, writes, settle } = createRestoreSession()
+    queue('\x1b[c\x1b[14t\x1b[16t', 100)
     session.drainPendingLiveChunksAfterSnapshot(100)
     await settle()
 

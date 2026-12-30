@@ -2,7 +2,7 @@ import { advanceWholeEscapeTail } from '../protocol/escape/terminal-partial-esca
 import { CoveredOutputSignals } from './terminal-covered-output-signals'
 
 // More than a viewer queues, and short enough to read at once.
-const MAX_CHARS = 320 * 1024
+const DEFAULT_MAX_CHARS = 320 * 1024
 const BLOCK_CHARS = 32
 
 /** How far a viewer has the output, or at least its signals. */
@@ -38,7 +38,8 @@ export class UnreadTerminalOutput {
   constructor(
     openEscape: string,
     seq: number,
-    private readonly currentNumbering: () => number
+    private readonly currentNumbering: () => number,
+    private readonly maxChars = DEFAULT_MAX_CHARS
   ) {
     this.numbering = currentNumbering()
     this.startIn(openEscape, seq)
@@ -69,7 +70,7 @@ export class UnreadTerminalOutput {
     this.endSeq = meta.seq
     this.openEscape = escapeTail ? escapeTail.after : advanceWholeEscapeTail(this.openEscape, data)
     this.chars += data.length + BLOCK_CHARS
-    if (this.chars > MAX_CHARS) {
+    if (this.chars > this.maxChars) {
       this.trim()
     }
   }
@@ -181,7 +182,7 @@ export class UnreadTerminalOutput {
     let chars = this.chars
     for (let index = 0; index < blocks.length; index += 1) {
       const { startSeq, startsInEscape, data } = blocks[index]!
-      if (startSeq > settledSeq && this.chars <= MAX_CHARS) {
+      if (startSeq > settledSeq && this.chars <= this.maxChars) {
         break
       }
       if (!startsInEscape) {
@@ -191,7 +192,7 @@ export class UnreadTerminalOutput {
       chars -= data.length + BLOCK_CHARS
     }
     blocks.splice(0, count)
-    if (this.chars > MAX_CHARS) {
+    if (this.chars > this.maxChars) {
       // One endless escape or block: what follows only needs to know whether an escape is open.
       this.startIn(this.openEscape, last.seq)
     }

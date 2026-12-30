@@ -10,6 +10,7 @@ import {
 } from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { sliceFromCharacter } from '../../pty-transport/delivery/terminal-stream-position'
+import { MAX_DEFERRED_REATTACH_LIVE_CHARS } from '../output/deferred-reattach-live-data-queue'
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
 
 // eslint-disable-next-line no-control-regex -- terminal control sequences
@@ -66,7 +67,12 @@ function takeStandInSignals(standIn: { data: string }): string[] {
 export class PaneUnwrittenOutput {
   private readonly reader = { settledSeq: 0 }
   private numbering = 0
-  private readonly output = new UnreadTerminalOutput('', 0, () => this.numbering)
+  private readonly output = new UnreadTerminalOutput(
+    '',
+    0,
+    () => this.numbering,
+    MAX_DEFERRED_REATTACH_LIVE_CHARS
+  )
   private ptyId: string | null = null
   private generation = 0
   private answeredSeq = 0

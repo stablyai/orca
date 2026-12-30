@@ -113,8 +113,8 @@ it('still writes held output when a blank image wipes the one that showed it', a
 
 it.each([
   ['shows the rest of a chunk that a repaint covers in part', 'done $ ', ['$ '], 1],
-  ['repaints instead of printing the rest of an escape a repaint cut', 'abc\x1b[31m', [], 2],
-  ['repaints instead of printing half of an emoji a repaint cut', 'done\u{1f600}$ ', [], 2]
+  ['finishes an escape a repaint cut', 'abc\x1b[31m', [], 1],
+  ['shows a whole emoji a repaint cut', 'done\u{1f600}$ ', ['\u{1f600}$ '], 1]
 ])('%s', async (_name, chunk, shown, repaints) => {
   const { getMainBufferSnapshot, answer } = createSnapshotRequests()
   const { session, writes } = createRemotePane(getMainBufferSnapshot)
@@ -381,50 +381,3 @@ it('still discloses a loss whose 35 seconds ran out while the tab was hidden', a
   }
   expect(failures).toHaveLength(7)
 })
-
-it.each([
-  ['waited for a newer image that the pane asked for', 'queued', '\x1b[3'],
-  ['came after a newer image that the pane asked for', 'late', '\x1b[3'],
-  ['waited for a newer image that ends in no escape', 'queued', ''],
-  ['waited for a newer image that the host pushed', 'pushed', '\x1b[3'],
-  ['follows the image it came for', 'own', '']
-])(
-  'leaves the terminal where the image on screen ends when a title %s',
-  async (_how, when, tail) => {
-    let answer = (_snapshot: unknown): void => {}
-    const { session } = createRemotePane(() => new Promise((resolve) => (answer = resolve)))
-    let written = ''
-    session.writePtyOutputToXterm = (data) => {
-      written += data
-    }
-    const sent = '\x18\x1b^\x1b\\\x1b]0;busy\x07\x1b]0;id'
-    const sendTitle = () =>
-      session.dataCallback(sent, { rawLength: sent.length, coveredOutput: 'text' })
-    session.replayDataCallback('old', { snapshotSeq: 50, pendingEscapeTailAnsi: '\x1b]0;id' })
-    if (when !== 'pushed') {
-      await vi.advanceTimersByTimeAsync(10)
-    }
-    if (when === 'queued' || when === 'late') {
-      session.markHiddenOutputRestoreNeeded()
-      if (when === 'queued') {
-        sendTitle()
-      }
-      answer({ data: 'new', cols: 80, rows: 24, seq: 100, pendingEscapeTailAnsi: tail })
-      await vi.advanceTimersByTimeAsync(100)
-    }
-    if (when !== 'queued') {
-      sendTitle()
-    }
-    if (when === 'pushed') {
-      session.replayDataCallback('new', { snapshotSeq: 100, pendingEscapeTailAnsi: tail })
-    }
-    await vi.advanceTimersByTimeAsync(100)
-    const leave = '\x18\x1b^\x1b\\'
-    expect(written).toBe(when === 'own' ? sent : `${leave}${sent}${leave}${tail}`)
-    // The program goes on, so the escape of that image is behind it.
-    session.dataCallback('live', { seq: 104, rawLength: 4 })
-    written = ''
-    sendTitle()
-    expect(written).toBe(sent)
-  }
-)

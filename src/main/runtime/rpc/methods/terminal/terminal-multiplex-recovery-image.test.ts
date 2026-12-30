@@ -205,24 +205,14 @@ it('sends a clipboard write again when an image cuts its end in half', async () 
     seq: start.length,
     source: 'headless'
   })
-  const { sendFrame } = state
-  const tails: unknown[] = []
-  state.sendFrame = (id, opcode, payload, ...rest) => {
-    if (opcode === TerminalStreamOpcode.SnapshotStart) {
-      tails.push(JSON.parse(decodeTerminalStreamText(payload!)).pendingEscapeTailAnsi)
-    }
-    return sendFrame(id, opcode, payload, ...rest)
-  }
   await state.sendRequestedSnapshot(stream, { requestId: 1 })
-  expect(tails).toEqual([start])
-
   stream.ackPendingOutputOverflowed = true
   await state.sendAckRecoverySnapshot(stream)
   events.length = 0
   ingestion.onPtyData(stream.ptyId, '\\two', NOW)
   stream.outputBatcher.flush()
   expect(events).toEqual([
-    [1, `\x18\x1b^\x1b\\${CLIPBOARD}\x1b`],
+    [1, `\x18\x1b^\x1b\\${start}`],
     [1, '\\two']
   ])
 })
@@ -288,7 +278,7 @@ it('sends a clipboard write that was still queued when two images cut its end in
   ingestion.onPtyData(stream.ptyId, '\\two', NOW)
   stream.outputBatcher.flush()
   expect(events).toEqual([
-    [1, `\x18\x1b^\x1b\\${CLIPBOARD}\x1b`],
+    [1, `\x18\x1b^\x1b\\${start}`],
     [1, '\\two']
   ])
 })
@@ -349,7 +339,7 @@ it('sends a clipboard write again when output passes the image that cuts its end
   stream.ackPendingOutputOverflowed = true
   await state.sendAckRecoverySnapshot(stream)
   expect(events.slice(-2)).toEqual([
-    [1, `\x18\x1b^\x1b\\${CLIPBOARD}\x1b`],
+    [1, `\x18\x1b^\x1b\\${start}`],
     [1, '\\two']
   ])
 })

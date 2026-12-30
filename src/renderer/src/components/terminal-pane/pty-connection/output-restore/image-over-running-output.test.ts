@@ -1,0 +1,274 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { Terminal } from '@xterm/xterm'
+import { createTerminalStructuralReplayCoordinator } from '@/lib/pane-manager/terminal-replay/terminal-structural-replay-coordinator'
+import { openEscapeOf } from '#shared/terminal/output/unread-terminal-output'
+import { TerminalIdleCursorReset } from '../../emulation/terminal-idle-cursor-reset'
+import { createPtyOutputProcessor } from '../../pty-transport/output/pty-output-processor'
+import { bindWritePtyOutputToXterm } from '../output/write-pty-output-to-xterm'
+import { bindHiddenStartupRendererQueryWrite } from '../output/hidden-startup-renderer-query-write'
+import { bindDeferredColdRestoreAndSnapshot } from '../deferred-cold-restore-and-snapshot'
+import { createRemotePane } from './hidden-output-restore-pane-fixture'
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+const COPY = '\x1b]52;c;aGk=\x07'
+const FOLDER = '\x1b]7;file://h/new\x07'
+const STATUS = '\x1b]9999;{"state":"working"}\x07'
+
+/**
+ * Plays a program's output into a pane with a real terminal. `output` is cut into blocks at each
+ * `|`, and steps name such a cut: `print 1` delivers what is before the first.
+ */
+async function play(output: string, steps: string) {
+  const cuts = [0]
+  const text = output.replace(/\|/g, (_mark, at: number) => {
+    cuts.push(at - cuts.length + 1)
+    return ''
+  })
+  cuts.push(text.length)
+  const requests: ((snapshot: unknown) => void)[] = []
+  const { session } = createRemotePane(() => new Promise((resolve) => requests.push(resolve)))
+  const terminal = new Terminal({ cols: 80, rows: 24, allowProposedApi: true })
+  const signals: string[] = []
+  for (const code of [7, 11, 52]) {
+    terminal.parser.registerOscHandler(code, (data) => signals.push(data) > 0)
+  }
+  const answer = (): void => void signals.push('answer')
+  terminal.onData(answer)
+  Object.assign(session, {
+    pane: { id: 1, terminal },
+    deps: { ...session.deps, replayingPanesRef: { current: new Map() } },
+    terminalCapabilityRepliesDisposable: { replyPrimaryDeviceAttributesQuery: answer },
+    structuralReplayCoordinator: createTerminalStructuralReplayCoordinator(terminal),
+    idleCursorReset: new TerminalIdleCursorReset(),
+    inputEchoDelay: { samples: [], pendingInputAt: null },
+    gridDriftProbe: { schedule: () => {} },
+    kittyKeyboardModes: { isAlternateScreen: false, snapshotFlags: 0, scan: () => {} },
+    lastTerminalInputAt: 0,
+    synchronizedForegroundMarkerTail: '',
+    scheduleReattachIdleAgentCursorReset: () => {},
+    shouldPreserveAgentReattachModes: () => false,
+    isLatencySensitiveForegroundOutput: () => false,
+    beforeTerminalOutputWrite: () => {},
+    sendDesktopQueryReplyImmediate: answer,
+    shouldAnswerPaneOscColorQueries: () => false,
+    writeAbandonedRestoreGap: () => {}
+  })
+  bindDeferredColdRestoreAndSnapshot(session)
+  bindWritePtyOutputToXterm(session)
+  bindHiddenStartupRendererQueryWrite(session)
+  const processor = createPtyOutputProcessor({})
+  const callbacks = { onData: session.dataCallback, onReplayData: session.replayDataCallback }
+  const imageAt = (seq: number) => {
+    const shown = text.slice(0, seq)
+    // oxlint-disable-next-line no-control-regex -- an image holds text only
+    const data = shown.replace(/\x1b(?:\[[\d;]*[a-z]?|\][^\x07\x1b]*(?:\x07|\x1b\\?)?)?/g, '')
+    return {
+      data: `\x1b[2J\x1b[H${data.replace(/[\ud800-\udbff]$/, '')}`,
+      escape: openEscapeOf(shown)
+    }
+  }
+  const write = terminal.write.bind(terminal)
+  let from = 0
+  for (const step of steps.split(', ')) {
+    const [action, cut] = step.split(' ')
+    const seq = cuts[Number(cut)]
+    if (action === 'print') {
+      const block = text.slice(from, seq)
+      processor.processData(block, callbacks, {}, { seq, rawLength: block.length })
+      from = seq
+    } else if (action === 'lose') {
+      from = seq
+    } else if (action === 'signals') {
+      // What the host sends in place of output that its image shows.
+      // oxlint-disable-next-line no-control-regex -- terminal control sequences
+      const kept = text.slice(from, seq).match(/\x1b\][^\x07]*\x07/g) ?? []
+      const data = `\x18\x1b^\x1b\\${kept.join('')}`
+      processor.processData(data, callbacks, {}, { rawLength: data.length, coveredOutput: 'text' })
+      from = seq
+    } else if (action === 'query') {
+      processor.processData('\x1b[c', callbacks, {}, {})
+    } else if (action === 'image' || action === 'oldimage') {
+      const { data, escape } = imageAt(seq)
+      processor.processData(data, callbacks, {
+        replayingBufferedData: true,
+        snapshotSeq: seq,
+        ...(action === 'image' ? { pendingEscapeTailAnsi: escape } : {})
+      })
+    } else if (action === 'ask') {
+      session.markHiddenOutputRestoreNeeded()
+    } else if (action === 'answer') {
+      const { data, escape } = imageAt(seq)
+      requests.shift()?.({ data, cols: 80, rows: 24, seq, pendingEscapeTailAnsi: escape })
+    } else if (action === 'stall') {
+      terminal.write = (data, parsed) => void setTimeout(() => write(data, parsed), 2_000)
+    } else if (action === 'exit') {
+      const ptyId = session.transport.getPtyId()
+      session.transport.getPtyId = () => null
+      session.handledExitPtyId = ptyId
+      session.writeHeldOutputOfEndedPty(ptyId ?? '')
+    } else {
+      await vi.advanceTimersByTimeAsync(action === 'pause' ? 1_000 : 100)
+    }
+  }
+  await vi.advanceTimersByTimeAsync(60_000)
+  const screen = terminal.buffer.active.getLine(0)?.translateToString(true)
+  terminal.dispose()
+  return [screen, ...signals]
+}
+
+const copied = 'c;aGk='
+const folder = 'file://h/new'
+it.each([
+  ['a color', 'o|ne\x1b[3|1mtwo', ['onetwo']],
+  ['a character', 'o|ne\ud83d|\ude00two', ['one\u{1f600}two']],
+  ['a clipboard write', `o|ne${COPY.slice(0, 9)}|${COPY.slice(9)}two`, ['onetwo', copied]],
+  [
+    'a long clipboard write',
+    `o|ne\x1b]52;c;${'aGk='.repeat(1_100)}|aGk=\x07two`,
+    ['onetwo', `c;${'aGk='.repeat(1_101)}`]
+  ],
+  ['the end of a folder', 'o|ne\x1b]7;file://h/new\x1b|\\two', ['onetwo', folder]],
+  ['a status report', `o|ne${STATUS.slice(0, 15)}|${STATUS.slice(15)}two`, ['onetwo']],
+  ['nothing behind a status report', `o|${STATUS}ne|two`, ['onetwo']],
+  ['a link', 'o|ne\x1b]8;;https://exa|mple\x07two', ['onetwo']]
+])('goes on inside %s that an image ends in', async (_what, output, expected) => {
+  for (const steps of [
+    'image 2, wait, print 3',
+    'image 2, print 3',
+    'oldimage 2, wait, print 3',
+    'oldimage 2, print 3',
+    'image 2, print 3, exit',
+    'oldimage 2, print 3, exit',
+    'ask, answer 2, wait, print 3',
+    'ask, print 3, answer 2',
+    'ask, print 2, print 3, answer 2',
+    'ask, print 2, image 2, answer 2, wait, print 3',
+    'print 2, ask, print 3, answer 3',
+    'print 2, wait, image 2, wait, print 3',
+    'print 2, wait, ask, print 3, wait, answer 3'
+  ]) {
+    if (/\bprint 2/.test(steps) && /\ud83d\|/.test(output)) {
+      continue // No host cuts a block inside a character.
+    }
+    expect([steps, ...(await play(output, `print 1, ${steps}`))]).toEqual([steps, ...expected])
+  }
+})
+
+const OLD_FOLDER = FOLDER.replace('new', 'old')
+const FULL = '\x1b[m'.repeat(200_000)
+it.each([
+  ['in the order it was made', `o|ne${COPY}${FOLDER}|two`, [copied, folder]],
+  ['when the output before it ends inside a color', `o\x1b[3|1mne${COPY}|two`, [copied]],
+  ['when it began in output that is on screen', `o\x1b]52;c;a|Gk=\x07ne|two`, [copied]],
+  ['when a link follows it', `o|ne${COPY}\x1b]8;;https://exa|mple\x07two`, [copied]],
+  ['when half a clipboard write follows it', `o|ne${COPY}\x1b]5|2;c;aGk=\x07two`, [copied, copied]],
+  ['before a newer one', `o|ne${OLD_FOLDER}|${FOLDER}two`, ['file://h/old', folder]],
+  ['when a status report came before it', `o|${STATUS}ne${COPY}|two`, [copied]],
+  ['when it is a query', `o|${STATUS}ne\x1b[c|two`, ['answer']]
+])('keeps a signal in output that an image shows, %s', async (_how, output, signals) => {
+  for (const steps of [
+    'ask, print 2, answer 2, print 3',
+    'ask, print 2, print 3, answer 2',
+    'ask, print 3, answer 2',
+    'ask, print 2, wait, answer 2, wait, print 3',
+    'ask, print 2, image 2, print 3, wait, answer 3',
+    'ask, print 2, image 2, wait, answer 2, print 3',
+    'image 1, print 2, image 2, print 3',
+    'image 1, print 3, image 2',
+    'oldimage 1, print 2, oldimage 2, print 3',
+    'image 2, print 3',
+    'oldimage 2, wait, print 3',
+    'stall, ask, print 2, answer 2, print 3',
+    'stall, ask, print 2, answer 2, pause, print 3',
+    'stall, image 1, print 2, image 2, print 3',
+    'print 2, image 2, print 3'
+  ]) {
+    const played = await play(output, `print 1, ${steps}`)
+    expect([steps, ...played]).toEqual([steps, 'onetwo', ...signals])
+  }
+})
+
+it.each([
+  [
+    'writes no clipboard from both sides of a gap',
+    'o|ne\x1b]52;c;aG|k=|x\x07',
+    'print 1, image 1, print 2, lose 3, print 4, image 4',
+    ['one']
+  ],
+  [
+    'writes the clipboard once when one image ends inside the write and the next behind it',
+    'o|ne\x1b]52;c;|aGk=\x07|two',
+    'print 1, image 1, print 2, image 2, wait, ask, print 3, answer 3, wait, print 4',
+    ['onetwo', copied]
+  ],
+  [
+    'keeps a clipboard write that the terminal had not read yet',
+    `o|ne${COPY}\x1b[3|1mtwo`,
+    'print 1, print 2, ask, answer 2, print 3',
+    ['onetwo', copied]
+  ],
+  [
+    'sets no color that is older than the image',
+    `o|ne\x1b]11;#000000\x07${COPY}|two`,
+    'print 1, ask, print 2, answer 2, print 3',
+    ['onetwo', copied]
+  ],
+  [
+    'cuts output whose first character was held back',
+    `o|ne\x1b|[0m|two${COPY}|`,
+    'print 1, print 2, ask, print 4, answer 3',
+    ['onetwo', copied]
+  ],
+  [
+    'answers a query whose first character was held back',
+    'o|ne\x1b|[c|two',
+    'print 1, print 2, ask, print 3, print 4, answer 3',
+    ['onetwo', 'answer']
+  ],
+  [
+    'answers once when the queue drops a query in a block that an image cuts',
+    `o|ne|\x1b[ctwo|${FULL}|`,
+    'print 1, ask, oldimage 2, print 3, print 4, answer 4, wait, answer 4',
+    ['onetwo', 'answer']
+  ],
+  [
+    'answers once when the queue drops the query',
+    `o|ne\x1b[c|${FULL}|two`,
+    'print 1, ask, print 2, print 3, print 4, answer 3, wait, answer 3',
+    ['onetwo', 'answer']
+  ],
+  [
+    'answers a query behind an image that ends in a color',
+    'o|ne\x1b[3|1mtwo',
+    'print 1, image 2, query, wait, print 3',
+    ['onetwo', 'answer']
+  ],
+  [
+    'goes on behind signals in place of output',
+    `o|ne${COPY}\x1b[3|1mtwo`,
+    'print 1, image 1, signals 2, image 2, wait, print 3',
+    ['onetwo', copied]
+  ],
+  [
+    'goes on behind signals that come after their image',
+    `o|ne${COPY}\x1b[3|1mtwo`,
+    'print 1, image 2, wait, signals 2, print 3',
+    ['onetwo', copied]
+  ],
+  [
+    'goes on behind signals older than the image',
+    `o|ne${COPY}\x1b[3|1mtwo\x1b[|0mend`,
+    'print 1, ask, signals 2, answer 3, wait, print 4',
+    ['onetwoend', copied]
+  ]
+])('%s', async (_what, output, steps, expected) => {
+  expect(await play(output, steps)).toEqual(expected)
+})
