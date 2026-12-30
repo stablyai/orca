@@ -15,7 +15,7 @@ import { closeElectronAppForE2E } from './electron-process-shutdown'
 import * as oracle from './main-started-pane-spawn-oracle'
 import { recordElectronShutdownTiming } from '../../e2e/desktop/electron-fixtures/electron-shutdown-timing'
 import { getOrcaElectronLaunchArgs } from '../../e2e/desktop/electron-fixtures/electron-launch-args'
-import { watchPageForLayoutCacheOracle } from './layout-cache-oracle-e2e'
+import { watchPageForLayoutCacheOracle } from '../layout-checks/layout-cache-oracle-e2e'
 import { retryTransientMainEvaluate } from '../../e2e/desktop/electron-fixtures/electron-main-evaluate-retry'
 import { getE2ECompletedOnboardingProfile } from '../../e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile'
 import {

@@ -3,11 +3,11 @@ export const SPACELESS_SCRIPT_RANGES = String.raw`\u2e80-\u302d\u3030-\u312f\u31
 const SPACELESS_SCRIPT_CHAR = new RegExp(`[${SPACELESS_SCRIPT_RANGES}]`, 'u')
 
 /** Shared with whatever splits the drawn text into words, so both end words alike. */
-export function isSpacelessScriptChar(char: string): boolean {
+function isSpacelessScriptChar(char: string): boolean {
   return SPACELESS_SCRIPT_CHAR.test(char)
 }
 
-export const NATIVE_CHAT_TEXT_REVEAL_DELAY_MS = 350
+const NATIVE_CHAT_TEXT_REVEAL_DELAY_MS = 350
 
 type TextArrival = { from: number; to: number; at: number }
 
@@ -40,7 +40,7 @@ function endsWord(char: string): boolean {
   return /\s/.test(char) || isSpacelessScriptChar(char)
 }
 
-export function pacedTextEnd(text: string, position: number, holdPartialWord: boolean): number {
+function pacedTextEnd(text: string, position: number, holdPartialWord: boolean): number {
   const from = Math.floor(position)
   if (from >= text.length) {
     return text.length
@@ -68,7 +68,7 @@ function keptMode(
     : {}
 }
 
-export function arriveNativeChatText(
+function arriveNativeChatText(
   previous: NativeChatTextReveal,
   source: string,
   at: number
@@ -87,7 +87,7 @@ export function arriveNativeChatText(
 }
 
 /** Each arrival has its own deadline; later arrivals can only bring earlier text forward. */
-export function advanceNativeChatText(
+function advanceNativeChatText(
   previous: NativeChatTextReveal,
   now: number,
   revealMs = NATIVE_CHAT_TEXT_REVEAL_DELAY_MS

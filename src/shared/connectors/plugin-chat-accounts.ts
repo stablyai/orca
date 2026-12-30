@@ -62,7 +62,7 @@ export const isPluginRef = (text: string): boolean =>
   // An id with spaces needs the rest as well.
   (PLUGIN_CHAT_APPS_ENABLED &&
     /^plugin:[^:/\s]+\/[^:/\s]+\/[^:/]*\/[^:/]+:/.test(text) &&
-    (text.endsWith(':workspace') || parsePluginRef(text) !== null))
+    (/^[^:]*:[^:]*:workspace$/.test(text) || parsePluginRef(text) !== null))
 
 export type PluginRef = {
   account: string
