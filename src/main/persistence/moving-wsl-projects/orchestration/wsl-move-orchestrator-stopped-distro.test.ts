@@ -56,26 +56,27 @@ it('tries again by itself after the host could not be set up, only while the dis
 
 const wslFailed = () => Object.assign(new Error('WSL failed'), { exitCode: -1, stdout: '' })
 
-it.each([
-  { runsPastFailure: 'stopped', failures: undefined },
-  { runsPastFailure: 'unverifiable', failures: undefined },
-  { runsPastFailure: 'running', failures: 1 }
-] as const)(
-  'counts a WSL failure during a set-up only for a distro still running: $runsPastFailure',
-  async ({ runsPastFailure, failures }) => {
+it.each(['stopped', 'unverifiable', 'running'] as const)(
+  'counts a WSL failure during a set-up at once only while the distro runs: %s',
+  async (runsPastFailure) => {
     const { ports } = stage2
+    const failures = () => stage2.orchestrator().list()[0]?.failing?.tries ?? 0
+    const first = runsPastFailure === 'running' ? 1 : 0
     stage2.running = ['Ubuntu']
     stage2.runsPastFailure = runsPastFailure
     stage2.connect.mockRejectedValueOnce(wslFailed()).mockRejectedValueOnce(wslFailed())
     await stage2.orchestrator().trigger('Ubuntu', 'project-restored')
-    expect(stage2.orchestrator().list()[0]?.failing?.tries).toBe(failures)
+    expect(failures()).toBe(first)
 
+    stage2.running = []
     await ports.advance(FIVE_MINUTES)
-    expect(stage2.connect).toHaveBeenCalledTimes(2)
-    // The set-up itself may be what ends the distro: the waits grow.
+    expect(stage2.connect).toHaveBeenCalledTimes(1)
+    // Twice in a row, the set-up itself may be what ends the distro.
+    stage2.running = ['Ubuntu']
     await ports.advance(FIVE_MINUTES)
-    expect(stage2.connect).toHaveBeenCalledTimes(2)
-    await ports.advance(5 * FIVE_MINUTES)
+    expect(failures()).toBe(first + 1)
+
+    await ports.advance(6 * FIVE_MINUTES)
     expect(ports.start).toHaveBeenCalledTimes(1)
   }
 )
