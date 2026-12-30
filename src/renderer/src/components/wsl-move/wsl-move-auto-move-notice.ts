@@ -70,19 +70,50 @@ function keptChatsText(count: number): string | null {
     : null
 }
 
+function nextMoveText(count: number): string {
+  return translate(
+    'wslMove.orchestrator.autoMovedPartNoticeNext',
+    'Orca tries the other {{count}} the next time you’re away.',
+    { count, defaultValue_one: 'Orca tries the other one the next time you’re away.' }
+  )
+}
+
 function noticeText(
   record: WslMoveOrchestratorRecord,
   notice: WslMoveOrchestratorNotice,
   nameOf: WslAutoMoveNoticeProjectName,
   chats: number
 ) {
-  const { distro } = record
+  const { distro, state } = record
   if (notice.kind === 'moved') {
     const moved = translate(
       'wslMove.orchestrator.autoMovedNoticeDetail',
       'They open from the host now. The sidebar lists them under Moved to WSL hosts.'
     )
     const skipped = skippedText(distro, notice, nameOf)
+    // The user's own later move took the rest.
+    const allMoved = state.kind === 'done' && state.nextCheckAt === undefined
+    if (notice.later && !allMoved) {
+      return {
+        title: translate(
+          'wslMove.orchestrator.autoMovedPartNotice',
+          'Orca moved some of your {{distro}} projects to its WSL host while you were away.',
+          { distro }
+        ),
+        description: [
+          translate(
+            'wslMove.orchestrator.autoMovedPartNoticeDetail',
+            'Together they hold too much for one move.'
+          ),
+          // Not once the user said Not now, or cancelled the next move.
+          state.kind === 'parked' ? null : nextMoveText(notice.later),
+          keptChatsText(chats),
+          skipped
+        ]
+          .filter(Boolean)
+          .join(' ')
+      }
+    }
     return {
       title: translate(
         'wslMove.orchestrator.autoMovedNotice',
@@ -102,7 +133,6 @@ function noticeText(
       description: skippedText(distro, notice, nameOf) ?? ''
     }
   }
-  const { state } = record
   const line =
     state.kind === 'parked' && state.reason === notice.reason
       ? wslMoveOrchestratorLine(record)

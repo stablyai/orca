@@ -1,5 +1,5 @@
 /** Parking removes pane byte parsers; run pane-less watchers until reveal, exit or teardown. */
-import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '@/store/index'
 import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'

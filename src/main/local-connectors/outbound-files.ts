@@ -50,6 +50,8 @@ export type OutboundFileSendResult = {
   readonly failed?: OutboundFileRefusalReason
   /** The connector's own words, uncut; shown only for a refusal. */
   readonly failedDetail?: string
+  /** The text is there already, whatever becomes of the files. */
+  readonly textArrived?: true
 }
 
 type SenderHost = {
@@ -301,7 +303,7 @@ export async function sendLocalFiles(input: {
     await queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
     wakeReplyDrainers(runtime)
   }
-  const { sent, failed, failedDetail } = await send(prepared)
+  const { sent, failed, failedDetail, textArrived } = await send(prepared)
   if (sent > 0 || failed === 'unknown_outcome') {
     connectorPostAttempts.attempted(paneKey, replyId, externalId)
   }
@@ -313,7 +315,8 @@ export async function sendLocalFiles(input: {
       throw wordsRefusal(app, rest, failed, failedDetail)
     }
     const isWaiting = failed === 'unreachable' || failed === 'too_slow'
-    const textState = !text ? 'none' : sent === 0 && isWaiting ? 'queued' : 'posted'
+    const isQueued = sent === 0 && isWaiting && !textArrived
+    const textState = !text ? 'none' : isQueued ? 'queued' : 'posted'
     const posted = names.slice(0, sent)
     throw refusalFor(app, rest[0]!, failed, textState, posted, failedDetail, plugin ? rest : [])
   }

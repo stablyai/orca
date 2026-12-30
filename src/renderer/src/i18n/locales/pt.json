@@ -773,7 +773,9 @@
         "setAsideContainer": "O Orca não conseguiu verificar {{distro}}: o Orca também está em execução em um contêiner lá. Nada foi alterado. Feche-o no contêiner e tente novamente.",
         "setAsideUnanswered": "O Orca não conseguiu verificar {{distro}}: o servidor anterior não deu uma resposta clara. Nada foi alterado. Feche o Orca em qualquer outro lugar em que esteja conectado a {{distro}} e tente novamente. Se isso continuar acontecendo, execute `wsl --shutdown` no Windows e conecte novamente. Isso também encerra todas as outras distribuições e o Docker Desktop.",
         "setAsideMoveFailed": "O Orca não conseguiu verificar {{distro}}: não foi possível mover os arquivos antigos. Nada foi alterado. Verifique se o disco não está cheio nem é somente leitura e tente novamente.",
-        "setAsideUnfinished": "O Orca não conseguiu verificar {{distro}}: algo mudou durante a verificação. Nada foi alterado. Tente novamente."
+        "setAsideUnfinished": "O Orca não conseguiu verificar {{distro}}: algo mudou durante a verificação. Nada foi alterado. Tente novamente.",
+        "unrecordedServer": "Outro servidor do Orca está em execução em {{distro}}, e o Orca não consegue confirmar se é seguro usá-lo. Se o Orca estiver conectado a {{distro}} a partir de outro lugar, feche-o lá e tente novamente. Se isso não ajudar, salve seu trabalho em {{distro}}, execute `{{command}}` no PowerShell e tente novamente. Isso encerra tudo o que está em execução em {{distro}}.",
+        "unrecordedServerBusy": "O servidor do Orca em {{distro}} estava mudando enquanto o Orca tentava se conectar. Aguarde um momento e tente novamente."
       },
       "setAside": {
         "button": "Separar arquivos antigos do servidor…",
@@ -2277,6 +2279,7 @@
         "needJson": "Os cookies do {{browser}} exigem um arquivo JSON.",
         "another": "Escolher outro arquivo",
         "add": "Adicionar arquivo exportado",
+        "cookiesExpired": "Estes cookies expiraram. Exporte um novo arquivo e tente novamente.",
         "expired": "Escolha novamente o arquivo exportado para continuar."
       },
       "historyShared": "Compartilhado por todos os seus perfis do navegador do Orca",
@@ -7920,9 +7923,7 @@
           "973741a871": "Mantenha as sessões existentes da Gemini CLI disponíveis. As credenciais do Gemini não permitem entrar no Antigravity.",
           "0c64dc2a64": "Gemini CLI (versão legada)",
           "3d245ef7d9": "O Codex informou que este login está desatualizado",
-          "589eba1eee": "Precisa reautenticar",
           "b4c9450319": "{{value0}} usa seu login padrão do Codex até você adicionar uma conta aqui.",
-          "93c47b333a": "Precisa entrar",
           "f2a265f8c7": "Padrão do sistema",
           "94d351af4a": "Contas de IA",
           "ef91cfa06b": "Codex",
@@ -7940,10 +7941,7 @@
           "0b4591ff93": "Escolha onde ver e adicionar contas do Claude e do Codex.",
           "0c67a2a1aa": "O WSL não está disponível nesta máquina.",
           "2cd197025c": "Veja e adicione contas em {{value0}} ou no WSL.",
-          "fd62f37c24": "O login do Codex em {{value0}} está desatualizado.",
           "e4a28e8894": "Faça login novamente no Codex em {{value0}} antes de iniciar novas sessões.",
-          "75ca9b718e": "O Codex informou que a conta ativa precisa de um novo login. Reautentique-a antes de iniciar novas sessões do Codex.",
-          "e05d0ff737": "Usar o login do Claude em {{value0}}.",
           "8e6f0cb1d8": "O cookie do MiniMax não foi salvo.",
           "8d61637a77": "Cookie do MiniMax salvo.",
           "b43e761fe5": "Falha ao atualizar o cookie do MiniMax.",
@@ -17950,6 +17948,7 @@
           "stagedDiff": "{{name}} (diff das alterações no stage)",
           "branchDiff": "{{name}} (diff da branch)",
           "commitDiff": "{{name}} (diff do commit)",
+          "pullRequestDiff": "{{name}} (PR #{{number}})",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (pré-visualização)",
           "allChanges": "Todas as Alterações",
@@ -18229,9 +18228,7 @@
           "confirmHost": "Em {{host}}.",
           "confirmPermanent": "Isso não pode ser desfeito.",
           "failed": "Não foi possível excluir as skills",
-          "hostUnavailable": "Não foi possível alcançar a máquina selecionada. Atualize e tente novamente.",
           "hostUnresolved": "Ainda procurando a máquina que possui estas skills.",
-          "hostUpdateRequired": "Atualize o Orca na máquina selecionada para excluir skills.",
           "nothingOne": "Essa skill não pode ser excluída a partir daqui.",
           "placementSummaryParts": "Remove {{parts}} em {{roots}}.",
           "placementJoin": " e ",
@@ -29538,7 +29535,6 @@
       "adcTitle": "Credenciais do gcloud",
       "environment": "Ambiente",
       "googleLogin": "Login do Google",
-      "expired": "Expirado",
       "expiredUnused": "Expirou em {{date}} · não salvo",
       "expiredOn": "Expirou em {{date}}",
       "signInAgain": "Entrar novamente",
@@ -29633,21 +29629,17 @@
     },
     "claude": {
       "added": "Conta adicionada. Selecione-a para usar no próximo Claude que iniciar.",
-      "systemDefaultSignInHelp": "Execute claude auth login em um novo terminal em {{value0}} e atualize o uso.",
       "nextLaunch": "{{value0}} → {{value1}}. O próximo terminal do Claude que você iniciar usará essa conta. Os terminais do Claude em execução mantêm suas contas.",
       "systemDefault": "Padrão do sistema",
       "unnamedAccount": "Conta do Claude",
-      "systemDefaultNamed": "Padrão do sistema: {{value0}}",
       "systemDefaultMissingSignIn": "Nenhum login do Claude foi encontrado para {{value0}}.",
       "systemDefaultExpiredSignIn": "O login do Claude para {{value0}} precisa de um novo login.",
       "systemDefaultIsSaved": "O Padrão do sistema está conectado como {{value0}}, que também é uma conta salva. Uma versão anterior do Orca pode ter copiado esse login para lá. Se não for seu próprio login, selecione Padrão do sistema e execute claude /login.",
       "systemDefaultIsSavedDismiss": "Dispensar",
       "signInRequired": "Entre novamente para usar esta conta",
-      "signInAgain": "Entrar novamente",
       "usageSignInLabel": "Entrar novamente",
       "usageSignInMessage": "Esta conta precisa de um novo login.",
       "signIn": "Entrar",
-      "moreSignInOptions": "Mais opções de login",
       "copySignInLink": "Copiar link de login",
       "signInLinkCopyFailed": "Não foi possível copiar o link.",
       "switchSessions": {
@@ -29722,14 +29714,15 @@
       "organizationSuffix": "Organização ···{{suffix}}",
       "personalOrganization": "Pessoal",
       "signedInAsOther": "Conectado como {{value0}} em vez desta conta. Entre novamente para usar esta conta",
-      "signedInAsOtherInfo": "Atenção necessária · Conectado como {{value0}} em vez desta conta",
-      "signedInAsOtherShort": "Conectado como {{value0}} em vez desta conta"
+      "signedInAsOtherShort": "Conectado como {{value0}} em vez desta conta",
+      "systemDefaultSignInSteps": "Execute isto em um novo terminal em {{value0}} e depois atualize o uso."
     },
     "codex": {
       "usageSignInLabel": "Desconectado",
       "usageSignInMessage": "Entre para ver o uso.",
       "usageSignInSettingsMessage": "Abra Configurações → Contas para entrar.",
-      "signInAgain": "Entrar novamente"
+      "signInAgain": "Entrar novamente",
+      "signInBeforeSessions": "Entre novamente antes de iniciar novas sessões do Codex."
     },
     "managedData": {
       "description": "Execute este comando no host do Orca. Sua escolha vale para novas inicializações explícitas nele. Relay SSH direto e inicializações no WSL hospedado no Windows usam suas próprias credenciais.",
@@ -29737,7 +29730,6 @@
       "add": "Copiar comando de configuração",
       "refresh": "Atualizar contas",
       "upgrade": "Se as contas não aparecerem, atualize ou reinicie o host do Orca.",
-      "system": "Padrão do sistema",
       "remove": "Remover",
       "removeTitle": "Remover conta gerenciada?",
       "removeFilesInUse": "Outro programa ainda está usando os arquivos desta conta. Feche-o e tente novamente.",
@@ -29791,7 +29783,8 @@
       "handle": "Reordenar {{account}}",
       "moveDown": "Mover para baixo",
       "moveUp": "Mover para cima",
-      "saveFailed": "Não foi possível salvar a ordem das contas"
+      "saveFailed": "Não foi possível salvar a ordem das contas",
+      "drag": "Arraste para definir a prioridade"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} ficou sem uso disponível. Você só tem uma conta {{agent}} salva, portanto não há outra conta para alternar.",
@@ -29809,13 +29802,17 @@
     "automaticSwitch": {
       "saveFailed": "Não foi possível salvar a troca automática de contas",
       "title": "Trocar de conta automaticamente",
-      "codexSystemDefaultNote": "A troca automática só muda para contas salvas no Orca."
+      "codexSystemDefaultNote": "A troca automática só muda para contas salvas no Orca.",
+      "offForOne": "Desativada para {{value0}}",
+      "offForTwo": "Desativada para {{value0}} e {{value1}}",
+      "offForMany": "Desativada para {{value0}} provedores"
     },
     "pause": {
-      "pause": "Pausar conta na troca automática",
-      "resume": "Retomar conta na troca automática",
       "badge": "Pausada",
-      "badgeTooltip": "Pausada na troca automática"
+      "badgeTooltip": "Pausada na troca automática",
+      "pauseSwitching": "Pausar na troca automática",
+      "resumeSwitching": "Retomar a troca automática",
+      "inUse": "Em uso, pausada na troca automática"
     },
     "rowMenu": {
       "moreActions": "Mais ações",
@@ -29846,14 +29843,12 @@
       "codexSessions": "Apenas novas sessões do Codex usam a conta selecionada.",
       "details": "Detalhes",
       "done": "Concluído",
-      "include": "Incluir na troca automática",
       "keep": "As sessões em execução permanecem na conta anterior.",
       "loadError": "Não foi possível carregar as contas",
       "loading": "Carregando contas…",
       "more": "Mais provedores",
       "multiple": "{{value0}} ativas",
       "noWsl": "O WSL não está disponível neste host.",
-      "order": "Arraste para definir a prioridade quando Claude, Codex ou Antigravity tiver duas ou mais contas salvas. Você ainda pode trocar para contas pausadas manualmente.",
       "pending": "Conclua ou cancele o login atual primeiro.",
       "refresh": "Atualizar uso do Claude e do Codex",
       "restart": "As sessões elegíveis são reiniciadas na nova conta, interrompendo qualquer trabalho em andamento.",
@@ -31519,6 +31514,7 @@
       "counts": "Projetos: {{projects}} · Espaços de trabalho: {{workspaces}} · Terminais: {{terminals}} · Chats: {{chats}}",
       "whatHappens": "Seus arquivos permanecem onde estão. Os terminais reiniciam na mesma pasta; a saída, o histórico do shell e as conversas com agentes são mantidos.",
       "whyHost": "O trabalho passa a rodar dentro do Linux, ao lado dos seus arquivos, então terminais, Git e alterações de arquivos ficam mais rápidos e confiáveis. Seus projetos não mudam.",
+      "staysUsable": "Enquanto isso, você pode continuar usando estes projetos pelo Windows.",
       "projects": "Projetos em {{distro}}",
       "folderBadge": "Pasta",
       "notMoving": "Não será movido",
@@ -31814,8 +31810,10 @@
       "titleOne": "1 projeto em {{distro}} é aberto pelo Windows",
       "titleMany": "{{n}} projetos em {{distro}} são abertos pelo Windows",
       "why": "Uma atualização futura deixará de abrir projetos do WSL pelo Windows. Seus arquivos ficam onde estão.",
-      "switchOff": "Ative os hosts do WSL e depois mova-os para o host {{distro}}.",
-      "declined": "Mova-os para o host {{distro}} para continuar a usá-los no Orca.",
+      "turnOnThenMoveOne": "Ative os hosts do WSL e depois mova o projeto para o host {{distro}}.",
+      "turnOnThenMoveMany": "Ative os hosts do WSL e depois mova os projetos para o host {{distro}}.",
+      "moveOne": "Mova o projeto para o host {{distro}} para continuar a usá-lo no Orca.",
+      "moveMany": "Mova os projetos para o host {{distro}} para continuar a usá-los no Orca.",
       "copyCommand": "Copiar comando",
       "copied": "Comando copiado",
       "turnOn": "Ativar hosts do WSL",
@@ -31953,6 +31951,7 @@
       "botPaused": "{{bot}} está pausado, então o Orca pulou esta execução.",
       "earlierRunQueued": "Uma execução agendada anterior ainda aguardava para iniciar, então o Orca pulou esta.",
       "mailSenderNotConfirmed": "Um novo e-mail correspondeu a esta regra, mas o Orca não conseguiu confirmar o remetente pelas verificações do Gmail, então ele foi pulado.",
+      "chatMoveInProgress": "Este chat está sendo movido. Nenhuma mensagem foi enviada.",
       "sessionBusy": "Sessão ocupada",
       "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",
       "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",
@@ -38272,6 +38271,11 @@
     "undo": "Desfazer"
   },
   "wslDriveWorktreeMove": {
+    "offlineGit": {
+      "where": "Este espaço de trabalho está offline, então execute o Git em um terminal do {{distro}}, por exemplo um no espaço de trabalho principal deste projeto. Nele, vá até a pasta com:",
+      "keepWorking": "Você pode continuar trabalhando nele no host {{distro}}: abra este espaço de trabalho e escolha “{{button}}”. Isso não exclui nada. As abas e os chats continuam na entrada antiga.",
+      "removeToGoOn": "Remova este espaço de trabalho para continuar."
+    },
     "filesAndMore": "{{names}} e mais {{more}}",
     "card": {
       "text": "{{count}} espaços de trabalho deste projeto estão dentro de {{distro}}, onde o Git para Windows não consegue usá-los. O Orca pode recriá-los na sua unidade do Windows e mudar este projeto para o Git para Windows. As pastas antigas continuam no disco; o Orca não exclui nada nelas.",
@@ -38343,15 +38347,15 @@
       "unsavedCommits": "O último commit dele não está em nenhuma branch. Crie uma branch para ele primeiro.",
       "noCommit": "Ainda não tem nenhum commit.",
       "locked": "Bloqueado com git worktree lock. Desbloqueie primeiro.",
-      "worktreeInside": "Outro espaço de trabalho está dentro da pasta dele: {{path}}.",
+      "worktreeInside": "Outro espaço de trabalho está dentro da pasta dele: {{path}}. Mova-o para fora primeiro com git worktree move.",
       "folderMissing": "A pasta dele não existe mais.",
       "folderUnreadable": "O Orca não conseguiu ler a pasta dele.",
       "otherRepo": "A pasta dele pertence a outro repositório.",
-      "submodules": "Usa submódulos, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
-      "lfs": "Usa Git LFS, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
-      "contentFilter": "Usa um filtro de conteúdo do Git, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
-      "sparseCheckout": "Usa sparse checkout, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
-      "worktreeConfig": "Tem configurações próprias do Git, que o Orca ainda não consegue mover. Remova este espaço de trabalho para continuar.",
+      "submodules": "Usa submódulos, que o Orca ainda não consegue mover. {{next}}",
+      "lfs": "Usa Git LFS, que o Orca ainda não consegue mover. {{next}}",
+      "contentFilter": "Usa um filtro de conteúdo do Git, que o Orca ainda não consegue mover. {{next}}",
+      "sparseCheckout": "Usa sparse checkout, que o Orca ainda não consegue mover. {{next}}",
+      "worktreeConfig": "Tem configurações próprias do Git, que o Orca ainda não consegue mover. {{next}}",
       "nameNotAllowed": "O Windows não permite este nome de arquivo: {{path}}.",
       "namesDifferByCase": "O Windows não consegue manter os dois: {{first}} e {{second}} só diferem em maiúsculas e minúsculas.",
       "symlinks": "O Git para Windows não consegue criar links simbólicos neste computador: {{path}}.",
@@ -38543,5 +38547,12 @@
     "menuItem": "Mover para Espaço de Trabalho…",
     "title": "Mover Aba para Espaço de Trabalho",
     "description": "Escolha um espaço de trabalho do mesmo host."
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "Aprovadas: {{count}}",
+    "couldNotLoadChecks": "Não foi possível carregar as verificações",
+    "loadingChecks": "Carregando verificações",
+    "noChecksYet": "Nenhuma verificação ainda",
+    "openOnProvider": "Abrir no {{provider}}"
   }
 }

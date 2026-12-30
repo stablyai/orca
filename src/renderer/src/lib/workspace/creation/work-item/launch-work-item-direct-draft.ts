@@ -1,8 +1,8 @@
-import { resolveGitHubWorkItemIdentity } from '../../../../../../shared/new-workspace/github-work-item-identity'
+import { resolveGitHubWorkItemIdentity } from '#shared/new-workspace/github-work-item-identity'
 import {
   getWorkspaceIntentName,
   getLinearIssueWorkspaceName
-} from '../../../../../../shared/workspace/naming/workspace-name'
+} from '#shared/workspace/naming/workspace-name'
 import { getWorkspaceSeedName } from '@/lib/workspace/creation/new-workspace'
 import type { LaunchableWorkItem } from '@/lib/workspace/creation/work-item/launch-work-item-direct-types'
 
