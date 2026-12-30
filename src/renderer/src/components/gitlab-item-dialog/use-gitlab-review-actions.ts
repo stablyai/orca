@@ -29,6 +29,7 @@ export function useGitLabReviewActions(
 ) {
   const {
     claimDetailsOwner,
+    clearInlineCommentTarget,
     details,
     inlineCommentBody,
     inlineCommentFilePath,
@@ -188,7 +189,7 @@ export function useGitLabReviewActions(
     }
     const oldLine = getGitLabContextLineOldNumber(file.diff, line)
     const ownsResult = claimDetailsOwner()
-    await sendInlineComment(async () => {
+    const sent = await sendInlineComment(async () => {
       const result = await gitLabApiFor(repoSelector).addMRInlineComment({
         ...repoSelector,
         iid: item.number,
@@ -225,9 +226,14 @@ export function useGitLabReviewActions(
       if (mountedRef.current) {
         showGitLabMutationError(error)
       }
+      return false
     })
+    if (sent) {
+      clearInlineCommentTarget({ filePath: inlineCommentFilePath, line: inlineCommentLine })
+    }
   }, [
     claimDetailsOwner,
+    clearInlineCommentTarget,
     details,
     inlineCommentBody,
     inlineCommentFilePath,
@@ -245,6 +251,7 @@ export function useGitLabReviewActions(
         return
       }
       setResolvingThreadId(threadId)
+      const ownsResult = claimDetailsOwner()
       try {
         const res = await gitLabApiFor(repoSelector).resolveMRDiscussion({
           ...repoSelector,
@@ -254,7 +261,7 @@ export function useGitLabReviewActions(
           projectRef: item.projectRef
         })
         if (res.ok) {
-          if (mountedRef.current) {
+          if (ownsResult()) {
             setDetails((current) =>
               current
                 ? {
@@ -275,12 +282,12 @@ export function useGitLabReviewActions(
           showGitLabMutationError(error)
         }
       } finally {
-        if (mountedRef.current) {
+        if (ownsResult()) {
           setResolvingThreadId(null)
         }
       }
     },
-    [item, repoSelector, mountedRef, setDetails, setResolvingThreadId]
+    [claimDetailsOwner, item, mountedRef, repoSelector, setDetails, setResolvingThreadId]
   )
 
   return {

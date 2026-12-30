@@ -52,7 +52,9 @@ export function retainLiveSleptWorktreeIdentities(
   const still = new Set<string>()
   for (const id of previous) {
     const wt = confirmedByIdentity.get(id)
-    if (id.startsWith('runtime:') !== listsServerRows || (wt && wt.liveTerminalCount > 0)) {
+    // A chat keeps its workspace active without a terminal.
+    const active = wt && (wt.liveTerminalCount > 0 || wt.hasHostSidebarActivity)
+    if (id.startsWith('runtime:') !== listsServerRows || active) {
       still.add(id)
     }
   }
@@ -128,6 +130,8 @@ export function applyWorktreeRowDisplayState(
           emptyChatAgentTypes: undefined,
           liveTerminalCount: 0,
           hasAttachedPty: false,
+          hasHostSidebarActivity: false,
+          sidebarStatus: undefined,
           status: 'inactive' as const
         }
       : null
