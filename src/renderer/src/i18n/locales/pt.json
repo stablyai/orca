@@ -7614,7 +7614,6 @@
             "0acdc17891": "Família de fonte padrão do terminal para novos painéis e atualizações em tempo real.",
             "33031c1465": "tamanho do texto",
             "0fe0073f0c": "Tamanho de fonte padrão do terminal para novos painéis e atualizações em tempo real.",
-            "ask_before_closing_running_terminals_description": "Confirme antes de fechar um terminal com um comando ou agente ativo.",
             "scrollSpeed": {
               "description": "Ajuste a rolagem normal, rápida e em tela cheia do terminal.",
               "dd481aaad2": "Velocidade de Rolagem"
@@ -7631,11 +7630,6 @@
             "wheel": "roda",
             "trackpad": "trackpad",
             "tui": "tui",
-            "a0c44061ee": "confirmar",
-            "close_terminal": "fechar",
-            "running": "em execução",
-            "command": "comando",
-            "agent": "agente",
             "process": "processo",
             "prompt": "prompt",
             "stop": "parar",

@@ -14748,7 +14748,6 @@
             "0acdc17891": "新窗格的預設終端機字型，變更會即時套用。",
             "33031c1465": "文字大小",
             "0fe0073f0c": "新窗格的預設終端機字型大小，變更會即時套用。",
-            "ask_before_closing_running_terminals_description": "關閉有命令或代理程式正在執行的終端機前，先要求確認。",
             "scrollSpeed": {
               "description": "調整一般、快速與全螢幕終端機捲動。",
               "dd481aaad2": "捲動速度"
@@ -14765,11 +14764,6 @@
             "wheel": "滾輪",
             "trackpad": "觸控板",
             "tui": "TUI",
-            "a0c44061ee": "確認",
-            "close_terminal": "關閉",
-            "running": "執行中",
-            "command": "命令",
-            "agent": "代理程式",
             "process": "行程",
             "prompt": "提示詞",
             "stop": "停止",

@@ -13373,7 +13373,6 @@
               "keyword_yaml": "yaml",
               "keyword_custom": "自定义"
             },
-            "ask_before_closing_running_terminals_description": "关闭有活动命令或智能体的终端前要求确认。",
             "scrollSpeed": {
               "description": "调整普通、快速和全屏终端滚动。",
               "dd481aaad2": "滚动速度"
@@ -13390,11 +13389,6 @@
             "wheel": "滚轮",
             "trackpad": "触控板",
             "tui": "TUI",
-            "a0c44061ee": "确认",
-            "close_terminal": "关闭",
-            "running": "运行中",
-            "command": "命令",
-            "agent": "智能体",
             "process": "进程",
             "prompt": "提示词",
             "stop": "停止",

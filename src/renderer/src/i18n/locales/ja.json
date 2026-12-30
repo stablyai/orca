@@ -13410,7 +13410,6 @@
             "0acdc17891": "新規ペインとライブアップデート用のデフォルトのターミナルフォントファミリー。",
             "33031c1465": "文字サイズ",
             "0fe0073f0c": "新規ペインとライブアップデートのデフォルトのターミナルフォントサイズ。",
-            "ask_before_closing_running_terminals_description": "コマンドや Agent が動作中のターミナルを閉じる前に確認します。",
             "scrollSpeed": {
               "description": "通常、高速、全画面のターミナルスクロールを調整します。",
               "dd481aaad2": "スクロール速度"
@@ -13427,11 +13426,6 @@
             "wheel": "ホイール",
             "trackpad": "トラックパッド",
             "tui": "TUI",
-            "a0c44061ee": "確認",
-            "close_terminal": "閉じる",
-            "running": "実行中",
-            "command": "コマンド",
-            "agent": "Agent",
             "process": "プロセス",
             "prompt": "プロンプト",
             "stop": "停止",

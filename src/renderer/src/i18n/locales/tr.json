@@ -14752,7 +14752,6 @@
             "0acdc17891": "Yeni bölmeler ve canlı güncellemeler için varsayılan terminal yazı tipi ailesi.",
             "33031c1465": "metin boyutu",
             "0fe0073f0c": "Yeni bölmeler ve canlı güncellemeler için varsayılan terminal yazı tipi boyutu.",
-            "ask_before_closing_running_terminals_description": "Etkin komutu veya ajanı olan bir terminali kapatmadan önce onay isteyin.",
             "scrollSpeed": {
               "description": "Normal, hızlı ve tam ekran terminal kaydırmasını ayarlayın.",
               "dd481aaad2": "Kaydırma Hızı"
@@ -14769,11 +14768,6 @@
             "wheel": "tekerlek",
             "trackpad": "trackpad",
             "tui": "tui",
-            "a0c44061ee": "onayla",
-            "close_terminal": "kapat",
-            "running": "çalışıyor",
-            "command": "komut",
-            "agent": "ajan",
             "process": "işlem",
             "prompt": "prompt",
             "stop": "durdur",

@@ -14749,7 +14749,6 @@
             "0acdc17891": "Standardschriftfamilie für neue Terminal-Bereiche und direkte Aktualisierungen.",
             "33031c1465": "Textgröße",
             "0fe0073f0c": "Standardschriftgröße im Terminal für neue Bereiche und Aktualisierungen bestehender Bereiche.",
-            "ask_before_closing_running_terminals_description": "Vor dem Schließen eines Terminals mit aktivem Befehl oder Agenten nachfragen.",
             "scrollSpeed": {
               "description": "Normales, schnelles und Vollbild-Terminalscrollen anpassen.",
               "dd481aaad2": "Scrollgeschwindigkeit"
@@ -14766,11 +14765,6 @@
             "wheel": "Mausrad",
             "trackpad": "Trackpad",
             "tui": "TUI",
-            "a0c44061ee": "Bestätigen",
-            "close_terminal": "Schließen",
-            "running": "laufend",
-            "command": "Befehl",
-            "agent": "Agent",
             "process": "Prozess",
             "prompt": "Prompt",
             "stop": "Stoppen",
