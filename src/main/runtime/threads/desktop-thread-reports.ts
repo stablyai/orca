@@ -214,6 +214,10 @@ function takeSnoozeEnd(
 ): void {
   const saved = store.savedSnooze(thread)?.row
   const setAt = saved?.setAt ?? 0
+  const choice = findThreadRecord(store.records(), thread)?.choice
+  if (choice?.state === 'done' && choice.at >= endedAt) {
+    return
+  }
   const isEnd =
     saved && 'cleared' in saved
       ? saved.returnedAt === undefined && Math.abs(setAt - endedAt) < SAME_SNOOZE_MS
@@ -282,8 +286,9 @@ export function syncWithDesktop(
   }
   const now = Date.now()
   const threads = threadsForDesktops(store, now)
-  const next = contentSnapshotId(JSON.stringify(threads))
+  const floor = store.floor()
+  const next = contentSnapshotId(JSON.stringify([floor, threads]))
   return next === revision
     ? { revision: next, unchanged: true }
-    : { revision: next, now, floor: store.floor(), threads }
+    : { revision: next, now, floor, threads }
 }
