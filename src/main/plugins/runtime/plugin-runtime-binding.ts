@@ -11,6 +11,7 @@ import { installPluginHookRunner } from '../hooks/plugin-hook-participants'
 import { installPluginOpenedTerminalPruning } from '../workers/host-api/plugin-opened-terminals'
 import { installPluginAutomationOwnershipEnd } from '../contributions/plugin-automation-ownership'
 import { installPluginMcpServerSync } from '../contributions/plugin-mcp-server-sync'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
 import { sharedMcpProcesses } from '../../mcp-servers/shared-process/shared-mcp-processes'
 import { installPluginResidentWorkerWarmer } from '../workers/worker-admission/plugin-resident-worker'
@@ -103,7 +104,9 @@ export function pluginRuntimeDelegate(
         ? { delivered: false }
         : runtime.parts.events.mobileNotifications.dispatchPlugin(input),
     listAgentStatuses: agentStatuses,
-    listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.parts.crew.listAgentTasksByPaneKey())
+    listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.parts.crew.listAgentTasksByPaneKey()),
+    readChatSessionInfo: (sessionId) =>
+      getStructuredAgentSessionHost()?.reads.sessionInfoSnapshot(sessionId) ?? null
   }
 }
 

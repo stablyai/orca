@@ -15,6 +15,31 @@ import {
   latestAgentSessionContextClearSequence
 } from './agent-session-context-clear'
 
+export const AGENT_CONTEXT_USAGE_BASES = [
+  'reported',
+  'estimated',
+  'percentage-only',
+  'unknown'
+] as const
+
+export type AgentContextUsageBasis = (typeof AGENT_CONTEXT_USAGE_BASES)[number]
+
+/** Read-only context window occupancy snapshot for plugins and CLI JSON. */
+export type AgentContextUsageSummary = {
+  usedTokens: number | null
+  capacityTokens: number | null
+  percentage: number | null
+  basis: AgentContextUsageBasis
+  capturedAt: number | null
+}
+
+/** Effective model, reasoning effort, and context occupancy for a chat or agent session. */
+export type AgentSessionInfoSummary = {
+  modelId: string | null
+  reasoningEffort: string | null
+  contextUsage: AgentContextUsageSummary | null
+}
+
 export type StructuredAgentContextUsage = {
   /** Null, with the window, when the provider states only a percentage. */
   usedTokens: number | null
@@ -94,7 +119,7 @@ export function selectStructuredAgentSessionContextUsage(
   )
 }
 
-function mergeLiveContextUsage(
+export function mergeLiveContextUsage(
   persisted: AgentSessionContextUsage,
   live: AgentSessionContextUsage | null | undefined
 ): AgentSessionContextUsage {
@@ -113,6 +138,79 @@ function mergeLiveContextUsage(
     ...(used ? { used } : {}),
     ...(window ? { window } : {})
   }
+}
+
+function roundUsagePercentage(value: number): number | null {
+  return Number.isFinite(value) && value >= 0 ? Math.round(value * 10) / 10 : null
+}
+
+function finiteTimestamp(value: number): number | null {
+  return Number.isFinite(value) ? value : null
+}
+
+/** Read-only occupancy summary for plugins and CLI JSON; null when usage was never reported. */
+export function summarizeAgentContextUsage(
+  persisted: AgentSessionContextUsage | null | undefined,
+  live?: AgentSessionContextUsage | null
+): AgentContextUsageSummary | null {
+  const { used: fact, window } = mergeLiveContextUsage(persisted ?? {}, live)
+  if (!fact) {
+    return null
+  }
+  const windowTokens =
+    window && Number.isFinite(window.tokens) && window.tokens > 0 ? window.tokens : null
+  if (fact.kind === 'report') {
+    const usedTokens =
+      Number.isFinite(fact.usedTokens) && fact.usedTokens >= 0 ? fact.usedTokens : null
+    const capacityTokens =
+      Number.isFinite(fact.windowTokens) && fact.windowTokens > 0 ? fact.windowTokens : null
+    const percentage =
+      roundUsagePercentage(fact.percentage) ??
+      (usedTokens !== null && capacityTokens !== null
+        ? roundUsagePercentage((usedTokens / capacityTokens) * 100)
+        : null)
+    return {
+      usedTokens,
+      capacityTokens,
+      percentage,
+      basis: 'reported',
+      capturedAt: finiteTimestamp(fact.capturedAt)
+    }
+  }
+  if (fact.kind === 'percentage') {
+    return {
+      usedTokens: null,
+      capacityTokens: null,
+      percentage: roundUsagePercentage(fact.percentage),
+      basis: 'percentage-only',
+      capturedAt: finiteTimestamp(fact.capturedAt)
+    }
+  }
+  if (fact.kind === 'estimate') {
+    const rawUsed = contextTokensFromUsage(fact.usage)
+    const usedTokens = Number.isFinite(rawUsed) && rawUsed >= 0 ? rawUsed : null
+    const percentage =
+      usedTokens !== null && windowTokens !== null
+        ? roundUsagePercentage((usedTokens / windowTokens) * 100)
+        : null
+    return {
+      usedTokens,
+      capacityTokens: windowTokens,
+      percentage,
+      basis: 'estimated',
+      capturedAt: finiteTimestamp(fact.capturedAt)
+    }
+  }
+  if (fact.kind === 'unknown') {
+    return {
+      usedTokens: null,
+      capacityTokens: windowTokens,
+      percentage: null,
+      basis: 'unknown',
+      capturedAt: finiteTimestamp(fact.capturedAt)
+    }
+  }
+  return null
 }
 
 function summarizeStructuredAgentContextFacts({

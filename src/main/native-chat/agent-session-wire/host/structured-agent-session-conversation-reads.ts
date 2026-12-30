@@ -34,7 +34,9 @@ import {
   quitKeepsStructuredAgent
 } from '../termination/structured-agent-session-quit-keeps-agent'
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
+import type { AgentSessionInfoSummary } from '#shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import type { RemoteServerUpdateStoppedChat } from '../../../../shared/remote-runtime/host-catalog/remote-server-update'
+import { readStructuredAgentSessionInfoSummary } from '../options/structured-agent-session-effective-options'
 
 type ReadContext = {
   deps: StructuredAgentSessionHostDeps
@@ -95,7 +97,18 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     return opened
   }
   const journalOf = async (id: string) => (await context().conversation(id)).journal
+  const sessionInfoSnapshot = (sessionId: string): AgentSessionInfoSummary | null => {
+    const { deps, sessions, clientDelivery } = context()
+    const record = deps.store.getConversation(sessionId)
+    const child = sessions.get(sessionId)?.child
+    const contextFacts = clientDelivery.subscribers.contextUsage.latestMerged(sessionId)
+    if (!record && !child && !contextFacts) {
+      return null
+    }
+    return readStructuredAgentSessionInfoSummary({ record, child, contextFacts })
+  }
   return {
+    sessionInfoSnapshot,
     currentWorkAtRest: async (sessionId: string) => {
       await context().conversation(sessionId)
       const { deps, sessions } = context()
@@ -110,7 +123,7 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     /** Opened at rest; pending prompts wait only while the conversation can answer them. */
     agentReadPage: async (sessionId: string, limit: number): Promise<AgentReadJournalPage> => {
       const journal = await journalOf(sessionId)
-      const { deps, sessions, runtimeState } = context()
+      const { deps, sessions, runtimeState, clientDelivery } = context()
       const work = await hostStructuredAgentSessionCurrentWork(
         { store: deps.store, sessions },
         sessionId
@@ -122,8 +135,18 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
         (itemId) => actionable?.has(itemId) ?? true,
         (readers) => runtimeState.currentEventSink(sessionId)?.liveText(readers) ?? []
       )
+      const persistedUsage = (await journal.reads.optionsContext(true)).contextUsage ?? null
+      clientDelivery.subscribers.contextUsage.rememberPersisted(sessionId, persistedUsage)
       const record = deps.store.getRecord(sessionId)
       const session = sessions.get(sessionId)
+      const sessionInfo = readStructuredAgentSessionInfoSummary({
+        record: record ?? deps.store.getConversation(sessionId),
+        child: session?.child,
+        contextFacts: clientDelivery.subscribers.contextUsage.latestMerged(
+          sessionId,
+          persistedUsage
+        )
+      })
       // A dead owner cannot be working; a completion the snapshot proved stays proved.
       if (
         page.state === 'working' &&
@@ -132,9 +155,9 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
           (!session?.child && session?.lastEndedChild?.rootGone))
       ) {
         const { state: _state, ...content } = page
-        return content
+        return { ...content, session: sessionInfo }
       }
-      return page
+      return { ...page, session: sessionInfo }
     },
 
     readModelCatalog,

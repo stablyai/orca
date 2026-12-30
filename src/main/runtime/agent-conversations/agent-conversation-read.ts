@@ -27,6 +27,7 @@ import {
   isReverseLookupUnavailable,
   type ReverseLookupUnavailable
 } from '../../agent-hooks/identity/agent-identity-worker-protocol'
+import { normalizeEffectiveModelId } from '../../native-chat/agent-session-wire/options/structured-agent-session-effective-options'
 import type { ResolvedAgentConversation } from './agent-conversation-address'
 import { AgentConversationRefusal } from './agent-conversation-refusal'
 
@@ -79,6 +80,7 @@ async function readChat(
     kind: 'chat',
     agent: record.provider,
     source: 'chat',
+    ...(page.session ? { session: page.session } : {}),
     entries: page.entries,
     limited: page.limited,
     ...(page.state ? { state: page.state } : {})
@@ -161,11 +163,19 @@ async function readTerminalTranscript(
   }
   const entries = transcriptEntries(transcript.messages)
   const state = transcriptTurnState(transcript.turn, transcript.messages)
+  const liveRow = agentHookServer
+    .getStatusSnapshot()
+    .find((row) => row.orcaSessionId === orcaSessionId && !row.providerSessionOnly && row.model)
   return {
     orcaSessionId,
     kind: 'terminal',
     agent: key.agent,
     source: 'transcript',
+    session: {
+      modelId: normalizeEffectiveModelId(liveRow?.model),
+      reasoningEffort: null,
+      contextUsage: null
+    },
     entries,
     limited: transcript.limited,
     ...(state ? { state } : {})

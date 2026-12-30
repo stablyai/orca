@@ -1,3 +1,4 @@
+import type { AgentSessionInfoSummary } from '#shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import { PLUGIN_WORKSPACE_TERMINAL_LIMIT } from '../../../../shared/plugins/workers/plugin-host-api'
 import type { PluginHostServices, PluginDesktopFrameServices } from './plugin-host-method-bindings'
 import type { PluginPanelBridgeServices } from './plugin-host-panel-method-bindings'
@@ -48,6 +49,8 @@ export type PluginRuntimeDelegate = {
   listAgentStatuses?(): readonly PluginAgentStatusRow[]
   /** Dispatched orchestration task titles by pane key; absent where no runtime dispatches tasks. */
   listAgentTaskTitles?(): ReadonlyMap<string, string>
+  /** Read-only in-memory snapshot of a chat's effective model, effort, and context usage. */
+  readChatSessionInfo?(sessionId: string): AgentSessionInfoSummary | null
   /** The runtime RPC the `orca` CLI calls, in process; absent where none is bound. */
   callRuntime?: PluginRuntimeRpc
 }
@@ -111,6 +114,13 @@ export function bindPluginHostServices(input: {
       } catch {
         // Task titles are optional; an orchestration read failure must not lose the agent rows.
         return new Map()
+      }
+    },
+    readChatSessionInfo: (sessionId) => {
+      try {
+        return delegate.readChatSessionInfo?.(sessionId) ?? null
+      } catch {
+        return null
       }
     },
     sendTerminalText: async (terminalId, action) => {

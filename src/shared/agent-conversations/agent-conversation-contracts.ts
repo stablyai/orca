@@ -2,6 +2,7 @@ import type {
   AgentStatusState,
   AgentWorkingMode
 } from '../agent-status/contracts/agent-status-types'
+import type { AgentSessionInfoSummary } from '../agent-session/conversation-context/structured-agent-session-context-usage'
 import type { RuntimeListingHostScope } from '../execution-host/runtime-listing-host-scope'
 
 export type AgentConversationKind = 'chat' | 'terminal'
@@ -57,6 +58,8 @@ type AgentReadEntryBody =
   | { kind: 'approval' | 'question'; text: string; pending: boolean }
   | { kind: 'error'; text: string }
 
+export type AgentReadSessionInfo = AgentSessionInfoSummary
+
 export type AgentReadResult = {
   orcaSessionId: string
   kind: AgentConversationKind
@@ -68,6 +71,8 @@ export type AgentReadResult = {
    *  `agent list`/`show` may differ. A terminal agent that exited mid-turn may keep reading
    *  `working`; check `orca agent show`. */
   state?: AgentStatusState
+  /** Effective model, reasoning effort, and context occupancy; absent from older hosts. */
+  session?: AgentReadSessionInfo
   entries: AgentReadEntry[]
   /** Conversation content was omitted or an entry was shortened. */
   limited: boolean

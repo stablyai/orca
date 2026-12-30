@@ -15,6 +15,7 @@ import {
   commandInputs,
   suppressRanOptionsAfterLaunchClear
 } from './structured-agent-session-launch-reset'
+import { noteStructuredAgentSessionEffectiveOptions } from './structured-agent-session-effective-options'
 
 type RanOptionsContext = {
   deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'logger' | 'agents' | 'modelCatalog'>
@@ -80,6 +81,7 @@ export function noteStructuredAgentSessionRuntimeOptions(
   initial = false,
   steering?: AgentSessionCapabilities['steering']
 ): void {
+  noteStructuredAgentSessionEffectiveOptions(child, reported)
   const previous = childRuns.get(child)
   if ('fallbackModel' in reported) {
     childRuns.set(child, { ...previous, fallbackModel: reported.fallbackModel })
