@@ -38,6 +38,7 @@ export type QueuedMessageDrainDeps = {
     journal: SqlAgentSessionJournal
   ) => Promise<JournalAutomaticSelection>
   wakeDelivery: (sessionId: string) => void
+  replacementWaits?: (sessionId: string) => Promise<boolean>
   /** The daemon still holds this chat's agent from the last run; its attach writes and wakes the drain. */
   keptAgentPending?: (sessionId: string) => Promise<boolean>
   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
@@ -120,6 +121,9 @@ export class StructuredAgentSessionQueuedMessageDrain {
     }
     const journal = session.journal
     if (journal.queuedMessages.waitingCount() === 0 && journal.reopenFloor() === null) {
+      return
+    }
+    if (session.child && (await this.deps.replacementWaits?.(sessionId))) {
       return
     }
     const fence = this.deps.conversationFence(sessionId)

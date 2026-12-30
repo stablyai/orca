@@ -1,3 +1,4 @@
+import { claudeReplacementWaits } from '../operations/structured-agent-session-provider-switch-owed-work'
 import type {
   AgentSessionMutationEnvelope,
   AgentSessionMutationResult
@@ -105,6 +106,9 @@ export function sendAllQueuedStructuredAgentMessages(
         if (await keptAgentPending(ctx.sessionId)) {
           return invalid(QUEUE_BATCH_BLOCK_COPY.working)
         }
+      }
+      if (await claudeReplacementWaits(context, ctx.sessionId)) {
+        return { ok: false, refusal: queuedPick.owedSwitchWorkRefusal('backgroundTasksRunning') }
       }
       const picksApply =
         context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()

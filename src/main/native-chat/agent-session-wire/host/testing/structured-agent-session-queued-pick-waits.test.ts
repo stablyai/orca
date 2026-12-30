@@ -146,3 +146,34 @@ it('names a switch held by an open worker task only while background work runs, 
   expect(sent[1]).toContain('second')
   expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
 })
+
+it('keeps a send queued through a manual Send until the outdated Claude finishes its command', async () => {
+  const current = (rig = await createQueuedMessageTestRig({ agent: 'claude', restartable: true }))
+  const opening = await current.workingSend()
+  await current.settleAccepted(opening, 'opening')
+  const session = current.host.collaboratorsForTests().sessions.get(SESSION)!
+  const child = session.child!
+  child.cliTooOld = true
+  const handle = { idKind: 'task_id', id: 'command' } as const
+  current.host.publishChildWorkEvidence(SESSION, [
+    {
+      type: 'live',
+      observedAt: 1,
+      child: { handle, kind: 'command', residency: 'background', state: 'working', stoppable: true }
+    }
+  ])
+  const { id, result } = current.send('after the command', 'queue-if-active')
+  expect(await result).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
+  expect(await current.sendNow(id)).toMatchObject({
+    ok: false,
+    refusal: { details: { reason: 'backgroundTasksRunning' } }
+  })
+  await current.host.queued.refresh.andDeliver(SESSION)
+  expect(await current.handoff(id)).toBeUndefined()
+  expect(session.child).toBe(child)
+  current.host.publishChildWorkEvidence(SESSION, [
+    { type: 'ended', observedAt: 2, handle, outcome: 'succeeded' }
+  ])
+  await eventually(async () => expect((await current.handoff(id))?.handedOverAt).toBeDefined())
+  expect(session.child!.fence).toBeGreaterThan(child.fence)
+})

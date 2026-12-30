@@ -139,14 +139,19 @@ export function readJournalDomainLifecycle(
             OR json_extract(payload_json,'$.body.failure.cliTooOld.agent')='claude')
         LIMIT 1`)
       .get(...prefix, limitedTurnItem.itemId, launchFence, fence)
-  // A live switch marks its child directly. Only a reattachment needs its earlier fences.
+  // Before a kept child reattaches, its last fence has no in-memory switch marker either.
+  const endFence = operation.input.restoring ? fence + 1 : fence
   const modelTooOld = Boolean(
     (failure && failure.kind === 'modelUnavailable') ||
-    (launchFence < fence &&
+    (launchFence < endFence &&
       db
         .prepare(`SELECT 1 FROM journal_settlements
       WHERE session_id=? AND epoch=? AND settlement_id>=? AND settlement_id<? LIMIT 1`)
-        .get(...prefix, refusedClaudeSwitchPrefix(launchFence), refusedClaudeSwitchPrefix(fence)))
+        .get(
+          ...prefix,
+          refusedClaudeSwitchPrefix(launchFence),
+          refusedClaudeSwitchPrefix(endFence)
+        ))
   )
   const next =
     nextClientMessageId === undefined

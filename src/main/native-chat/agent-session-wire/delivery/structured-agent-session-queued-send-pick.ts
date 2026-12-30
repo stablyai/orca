@@ -1,3 +1,4 @@
+import { claudeReplacementWaits } from '../operations/structured-agent-session-provider-switch-owed-work'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
@@ -99,7 +100,7 @@ export function callerReadsAgentRefusal(
   return null
 }
 
-function owedSwitchWorkRefusal(block: ProviderSwitchOwedWorkBlock): AgentSessionWireRefusal {
+export function owedSwitchWorkRefusal(block: ProviderSwitchOwedWorkBlock): AgentSessionWireRefusal {
   return block === 'workerTaskOpen'
     ? refuse(
         'agent_session_operation_invalid',
@@ -237,6 +238,9 @@ export async function prepareQueuedSendDispatch(args: {
       ? { ...row, targetSelection: record.stagedTargetSelection }
       : row
   const picksOtherAgent = queuedCardPicksOtherAgent(record, retargeted, picksApply)
+  if (await claudeReplacementWaits(context, sessionId)) {
+    return { kind: 'refused', refusal: owedSwitchWorkRefusal('backgroundTasksRunning') }
+  }
   const refusal = picksOtherAgent
     ? await queuedSendPickRefusal(context, caller, sessionId, retargeted, work)
     : null
