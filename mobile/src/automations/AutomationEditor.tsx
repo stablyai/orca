@@ -144,6 +144,8 @@ export function AutomationEditor(props: {
     }
     let active = true
     const generation = props.client.getGeneration?.()
+    // The connection changed path mid-read, so its answer can't be trusted; read again.
+    const moved = () => generation !== props.client.getGeneration?.()
     const saved =
       row && !settled
         ? automationShowRead
@@ -152,7 +154,11 @@ export function AutomationEditor(props: {
         : undefined
     void Promise.all([loadAutomationTargets(props.client, inventoryLimit), saved])
       .then(([next, automation]) => {
-        if (!active || generation !== props.client.getGeneration?.()) {
+        if (!active) {
+          return
+        }
+        if (moved()) {
+          setReload((value) => value + 1)
           return
         }
         setTargets(next)
@@ -165,7 +171,12 @@ export function AutomationEditor(props: {
         }
       })
       .catch((failure: unknown) => {
-        if (active && generation === props.client.getGeneration?.()) {
+        if (!active) {
+          return
+        }
+        if (moved()) {
+          setReload((value) => value + 1)
+        } else {
           setError(automationErrorMessage(failure, translate))
         }
       })

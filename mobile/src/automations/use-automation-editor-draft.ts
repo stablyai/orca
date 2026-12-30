@@ -51,7 +51,7 @@ export function useAutomationEditorDraft(
   const [saved] = useState(() => (initialDraft ? null : readAutomationEditorDraft(draftKey)))
   const [draft, setDraft] = useState(() => initialDraft ?? { ...opened, ...saved })
   // The user's choices, even where one equals the form it was opened on.
-  const chosen = useRef(new Set(Object.keys(initialDraft ?? saved ?? {})))
+  const chosen = useRef(new Set(Object.keys(saved ?? {})))
 
   useEffect(() => {
     return watchAutomationEditorDraft(draftKey, (edits) => {

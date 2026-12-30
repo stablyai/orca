@@ -32,16 +32,27 @@ export function useAutomationAgents(args: {
     }
     let active = true
     const generation = client.getGeneration?.()
-    const current = () => active && generation === client.getGeneration?.()
+    // The connection changed path mid-read, so its answer can't be trusted; read again.
+    const moved = () => generation !== client.getGeneration?.()
     void loadAutomationAgents(client, setup, workspaceId)
       .then((agents) => {
-        if (current()) {
+        if (!active) {
+          return
+        }
+        if (moved()) {
+          setReload((count) => count + 1)
+        } else {
           setRead({ scope, agents })
           onRead(agents)
         }
       })
       .catch((error: unknown) => {
-        if (current()) {
+        if (!active) {
+          return
+        }
+        if (moved()) {
+          setReload((count) => count + 1)
+        } else {
           setRead({ scope, agents: NO_AGENTS, failure: { error } })
         }
       })
