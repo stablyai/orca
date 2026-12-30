@@ -13,6 +13,7 @@ import {
   LOG_HEADER_BYTES
 } from './terminal-history-log'
 import {
+  newTerminalHistoryMeta,
   readTerminalHistoryMetaFromDirAsync,
   updateTerminalHistoryProbedCwd,
   replaceTerminalHistoryMetaAsync,
@@ -29,6 +30,7 @@ import { readTerminalHistoryJsonAsync } from './terminal-history-file-reader'
 import { TERMINAL_HISTORY_CHECKPOINT_MAX_BYTES } from './terminal-history-file-limits'
 import { serializeTerminalCheckpointWithinLimit } from '../restoration/terminal-checkpoint-serializer'
 import {
+  PRIVATE_DIR_MODE,
   PRIVATE_FILE_MODE,
   tightenPathModeAsync
 } from '../../endpoint/publication/daemon-private-file-modes'
@@ -49,6 +51,10 @@ export type KeptOutput = {
   records: PendingOutputRecord[]
   /** False when output before it may be missing too; the log must have no gap. */
   followsLog: boolean
+}
+
+async function isMissing(path: string): Promise<boolean> {
+  return isFileMissing(await fsPromises.access(path).catch((error: unknown) => error))
 }
 
 export class TerminalHistorySessionWriter {
@@ -216,6 +222,9 @@ export class TerminalHistorySessionWriter {
     snapshot: TerminalSnapshot,
     opts?: HistoryCheckpointOptions
   ): Promise<{ result: 'committed' } | { result: 'retryable'; error: Error }> {
+    if (opts?.startsOver) {
+      await this.recreateFolder()
+    }
     // Damaged metadata can be any size, and this save replaces it.
     const meta = this.damaged?.meta ?? (await readTerminalHistoryMetaFromDirAsync(this.dir))
     // Keep the last known cwd until the shell sends OSC 7.
@@ -241,6 +250,14 @@ export class TerminalHistorySessionWriter {
         result: 'retryable',
         error: error instanceof Error ? error : new Error(String(error))
       }
+    }
+    if (!meta && (opts?.startsOver || (await isMissing(join(this.dir, 'meta.json'))))) {
+      // Nothing restores a checkpoint without metadata.
+      const { cols, rows } = snapshot
+      await replaceTerminalHistoryMetaAsync(
+        this.dir,
+        newTerminalHistoryMeta({ cwd: effectiveCwd ?? '', cols, rows }, null)
+      )
     }
     await this.publishCheckpoint(data, this.outputUnsaved || opts?.tryOnce === true)
     this.logTorn = false
@@ -269,6 +286,13 @@ export class TerminalHistorySessionWriter {
     this.kept = null
     this.outputUnsaved = false
     return { result: 'committed' }
+  }
+
+  /** Fails while the folder of all terminals is away too: that one can come back with every row. */
+  private async recreateFolder(): Promise<void> {
+    if (await isMissing(this.dir)) {
+      await fsPromises.mkdir(this.dir, { mode: PRIVATE_DIR_MODE })
+    }
   }
 
   /** The rename is the one step that replaces the old text; anything failing before it changes nothing. */

@@ -204,7 +204,7 @@ export class HistoryReader {
     }
   }
 
-  private async isSessionFolderMissing(sessionId: string): Promise<boolean> {
+  async isSessionFolderMissing(sessionId: string): Promise<boolean> {
     const dir = join(this.basePath, getHistorySessionDirName(sessionId))
     return isFileMissing(await access(dir).catch((error: unknown) => error))
   }
