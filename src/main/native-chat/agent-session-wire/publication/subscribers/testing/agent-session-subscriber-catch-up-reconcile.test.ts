@@ -14,6 +14,8 @@ import { settleStructuredAgentSessionLateDispatch } from '../../../operations/st
 import type { StructuredAgentSessionMutationContext } from '../../../operations/structured-agent-session-mutation-context'
 import { closeTestJournalHostDatabase } from '../../../../agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { AgentSessionSubscribers } from '../structured-agent-session-subscribers'
+import type { QueuePublication } from '../../../delivery/structured-agent-session-queued-publication'
+import type { AgentSessionBackgroundTaskState } from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
 import {
   fixture,
   journals,
@@ -310,6 +312,120 @@ describe('subscriber catch-up reconciliation after transient authority changes',
           { blocks: [{ text: 'the reply' }] }
         ])
       )
+    } finally {
+      close()
+    }
+  })
+
+  it('withholds a changed queue list on out-of-band subscriber frames until catch-up delivers the handoff submission', async () => {
+    const journal = await openCodexJournal()
+    const steerCardId = 'steer-1'
+    const handoffId = 'handoff-2'
+    const steerBody = {
+      kind: 'message' as const,
+      role: 'user' as const,
+      blocks: [{ type: 'text' as const, text: '> Proceed?\n\nYes' }]
+    }
+    const waitingCards: QueuePublication['queuedMessages'] = [
+      {
+        messageId: steerCardId,
+        position: 1,
+        body: steerBody,
+        state: 'waiting',
+        steers: true
+      }
+    ]
+    let queuePublication: QueuePublication = {
+      queuedMessages: waitingCards,
+      queuePause: null,
+      nextQueuedMessageId: null
+    }
+    let backgroundTasks: AgentSessionBackgroundTaskState | null = null
+    const subscribers = new AgentSessionSubscribers({
+      readSessionJournal: () => journal,
+      readQueuePublication: () => queuePublication,
+      readBackgroundTasks: () => backgroundTasks,
+      readBackgroundTaskLane: () => ({ kind: 'roster', fence: 1, state: backgroundTasks })
+    })
+
+    let clientState: StructuredAgentSessionState = EMPTY_STRUCTURED_AGENT_SESSION
+    let sawTornHandoff = false
+    const close = subscribers.open({
+      id: 'sub-desktop',
+      sessionId: SESSION,
+      journal,
+      fence: 1,
+      emit: (event) => {
+        clientState = reduceStructuredAgentSession(clientState, { type: 'event', event })
+        const hasCard =
+          clientState.queuedMessages?.some((card) => card.messageId === steerCardId) ?? false
+        const hasHandoff = clientState.submissions.some(
+          (row) => row.queuedMessageId === steerCardId
+        )
+        if (clientState.status === 'ready' && !hasCard && !hasHandoff) {
+          sawTornHandoff = true
+        }
+      }
+    })
+
+    try {
+      await vi.waitFor(() => {
+        expect(clientState.queuedMessages?.map((card) => card.messageId)).toEqual([steerCardId])
+        expect(clientState.nextQueuedMessageId).toBeNull()
+      })
+
+      // Unchanged card list with an updated nextQueuedMessageId still rides background-task frames.
+      queuePublication = {
+        queuedMessages: waitingCards,
+        queuePause: null,
+        nextQueuedMessageId: steerCardId
+      }
+      backgroundTasks = {
+        state: 'monitoring',
+        tasks: [{ id: 'bg-1', kind: 'command', state: 'working' }]
+      }
+      subscribers.republishBackgroundTasks(SESSION)
+      await vi.waitFor(() => {
+        expect(clientState.nextQueuedMessageId).toBe(steerCardId)
+        expect(clientState.queuedMessages?.map((card) => card.messageId)).toEqual([steerCardId])
+      })
+
+      // Hand off the steer in SQLite, then run an out-of-band background-tasks frame before catch-up.
+      await journal.appendSubmission({
+        clientMessageId: handoffId,
+        queuedMessageId: steerCardId,
+        payloadFingerprint: 'fp-handoff',
+        body: steerBody,
+        fence: 1
+      })
+      queuePublication = {
+        queuedMessages: [],
+        queuePause: null,
+        nextQueuedMessageId: null
+      }
+      backgroundTasks = {
+        state: 'monitoring',
+        tasks: [{ id: 'bg-1', kind: 'command', state: 'done' }]
+      }
+      subscribers.republishBackgroundTasks(SESSION)
+      await vi.waitFor(() => {
+        expect(clientState.backgroundTasks?.tasks?.[0]?.state).toBe('done')
+      })
+
+      // Out-of-band frame must not leak queuedMessages: [] before catch-up delivers handoff-2.
+      expect(sawTornHandoff).toBe(false)
+      expect(clientState.queuedMessages?.map((card) => card.messageId)).toEqual([steerCardId])
+      expect(clientState.submissions).toHaveLength(0)
+
+      // Journal catch-up then delivers the submission and empty queue atomically.
+      subscribers.deliverFrames(SESSION, journal, undefined, true)
+      await vi.waitFor(() => {
+        expect(clientState.submissions).toMatchObject([
+          { clientMessageId: handoffId, queuedMessageId: steerCardId, dispatchState: 'pending' }
+        ])
+        expect(clientState.queuedMessages).toEqual([])
+      })
+      expect(sawTornHandoff).toBe(false)
     } finally {
       close()
     }
