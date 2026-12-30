@@ -230,7 +230,9 @@
         "setAsideContainer": "Orca couldn’t check {{distro}}: Orca is also running in a container there. Nothing was changed. Close it in the container, then try again.",
         "setAsideUnanswered": "Orca couldn’t check {{distro}}: the earlier server didn’t give a clear answer. Nothing was changed. Close Orca anywhere else it’s connected to {{distro}}, then try again. If this keeps happening, run `wsl --shutdown` in Windows and connect again. That also stops every other distro and Docker Desktop.",
         "setAsideMoveFailed": "Orca couldn’t check {{distro}}: the old files couldn’t be moved. Nothing was changed. Make sure its disk isn’t full or read-only, then try again.",
-        "setAsideUnfinished": "Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again."
+        "setAsideUnfinished": "Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again.",
+        "unrecordedServer": "Another Orca server is running in {{distro}}, and Orca can’t confirm it’s safe to use. If Orca is connected to {{distro}} from somewhere else, close it there and try again. If that doesn’t help, save your work in {{distro}}, run `{{command}}` in PowerShell, then try again. This ends everything running in {{distro}}.",
+        "unrecordedServerBusy": "The Orca server in {{distro}} was changing while Orca tried to connect. Wait a moment, then try again."
       },
       "setAside": {
         "button": "Set aside old server files…",
@@ -9292,9 +9294,7 @@
           "confirmHost": "On {{host}}.",
           "confirmPermanent": "This cannot be undone.",
           "failed": "Could not delete skills",
-          "hostUnavailable": "Could not reach the selected machine. Refresh and try again.",
           "hostUnresolved": "Still finding the machine that owns these skills.",
-          "hostUpdateRequired": "Update Orca on the selected machine to delete skills.",
           "nothingOne": "That skill cannot be deleted from here.",
           "placementSummaryParts": "Removes {{parts}} across {{roots}}.",
           "placementJoin": " and ",
@@ -19000,6 +19000,13 @@
             "createInProgress": "Create PR in progress...",
             "workspaceHostUnresolved": "The workspace host is unresolved. Refresh the workspace and retry.",
             "branchDiscoveryFailed": "Branch discovery failed."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Base branch, {{value0}}",
+            "pushAndCreateDraft": "Push & Create Draft {{value0}}",
+            "createDraft": "Create Draft {{value0}}",
+            "generate": "Generate title and description",
+            "stop": "Stop generating title and description"
           }
         }
       },
@@ -20984,6 +20991,7 @@
           "stagedDiff": "{{name}} (staged diff)",
           "branchDiff": "{{name}} (branch diff)",
           "commitDiff": "{{name}} (commit diff)",
+          "pullRequestDiff": "{{name}} (PR #{{number}})",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (preview)",
           "allChanges": "All Changes",
@@ -35571,6 +35579,8 @@
       "answerTooOld": "{{app}} did not take it within a day. The answer is in Orca.",
       "answerMayMiss": "Part of {{bot}}'s answer may be missing in {{app}}",
       "answerUnsure": "{{app}} did not confirm this part:",
+      "chatClosed": "Somebody joined it, so the bot no longer reads or writes there. To go on together, make a new group with the bot.",
+      "chatStopped": "{{bot}} stopped in a direct chat in {{app}}",
       "webhookNeedsLook": "{{bot}}'s webhook needs a look",
       "webhookRefusals": "\"{{automation}}\" refused {{refused}} calls in the last 10 minutes. If you don't expect them, pause it.",
       "webhookHourlyCap": "\"{{automation}}\" reached its {{limit}} runs an hour; more calls wait. To stop them, pause it."
@@ -37837,5 +37847,12 @@
     "menuItem": "Move to Workspace…",
     "title": "Move Tab to Workspace",
     "description": "Choose a workspace on the same host."
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} passed",
+    "couldNotLoadChecks": "Couldn't load checks",
+    "loadingChecks": "Loading checks",
+    "noChecksYet": "No checks yet",
+    "openOnProvider": "Open on {{provider}}"
   }
 }

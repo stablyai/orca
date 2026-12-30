@@ -8913,9 +8913,7 @@
           "confirmHost": "Sur {{host}}.",
           "confirmPermanent": "Action irréversible.",
           "failed": "Impossible de supprimer les skills",
-          "hostUnavailable": "Impossible de joindre la machine sélectionnée. Actualisez puis réessayez.",
           "hostUnresolved": "La machine qui héberge ces skills est encore en cours d'identification.",
-          "hostUpdateRequired": "Mettez à jour Orca sur la machine sélectionnée pour supprimer des skills.",
           "nothingOne": "Ce skill ne peut pas être supprimé depuis ici.",
           "placementSummaryParts": "Supprime {{parts}} dans {{roots}}.",
           "placementJoin": " et ",
@@ -18736,6 +18734,13 @@
             "createInProgress": "Création de la PR en cours...",
             "workspaceHostUnresolved": "L'hôte de l'espace de travail n'a pas pu être résolu. Actualisez l'espace de travail et réessayez.",
             "branchDiscoveryFailed": "Échec de la détection des branches."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Branche de base, {{value0}}",
+            "pushAndCreateDraft": "Pusher & créer un brouillon de {{value0}}",
+            "createDraft": "Créer un brouillon de {{value0}}",
+            "generate": "Générer le titre et la description",
+            "stop": "Arrêter la génération du titre et de la description"
           }
         }
       },
@@ -35581,6 +35586,8 @@
       "answerTooOld": "{{app}} ne l’a pas acceptée en un jour. La réponse se trouve dans Orca.",
       "answerMayMiss": "Une partie de la réponse de {{bot}} manque peut-être dans {{app}}",
       "answerUnsure": "{{app}} n’a pas confirmé cette partie :",
+      "chatClosed": "Quelqu’un l’a rejointe, le bot n’y lit et n’y écrit donc plus. Pour continuer ensemble, créez un nouveau groupe avec le bot.",
+      "chatStopped": "{{bot}} s’est arrêté dans une discussion directe sur {{app}}",
       "webhookNeedsLook": "Le webhook de {{bot}} demande votre attention",
       "webhookRefusals": "« {{automation}} » a refusé {{refused}} appels au cours des 10 dernières minutes. Si vous ne les attendez pas, mettez-la en pause.",
       "webhookHourlyCap": "« {{automation}} » a atteint sa limite de {{limit}} exécutions par heure ; les autres appels attendent. Pour les arrêter, mettez-la en pause.",

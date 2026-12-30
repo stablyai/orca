@@ -9278,9 +9278,7 @@
           "confirmHost": "Speicherort: {{host}}.",
           "confirmPermanent": "Dies kann nicht rückgängig gemacht werden.",
           "failed": "Skills konnten nicht gelöscht werden",
-          "hostUnavailable": "Der ausgewählte Rechner konnte nicht erreicht werden. Aktualisieren und erneut versuchen.",
           "hostUnresolved": "Der Rechner, auf dem diese Skills liegen, wird noch ermittelt.",
-          "hostUpdateRequired": "Zum Löschen von Skills Orca auf dem ausgewählten Rechner aktualisieren.",
           "nothingOne": "Dieser Skill kann von hier aus nicht gelöscht werden.",
           "placementSummaryParts": "Entfernt {{parts}} in {{roots}}.",
           "placementJoin": " und ",
@@ -18986,6 +18984,13 @@
             "createInProgress": "Wird erstellt…",
             "workspaceHostUnresolved": "Der Host des Arbeitsbereichs konnte nicht ermittelt werden. Den Arbeitsbereich aktualisieren und erneut versuchen.",
             "branchDiscoveryFailed": "Branch-Erkennung fehlgeschlagen."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Basis-Branch, {{value0}}",
+            "pushAndCreateDraft": "Pushen und {{value0}} als Entwurf erstellen",
+            "createDraft": "{{value0}} als Entwurf erstellen",
+            "generate": "Titel und Beschreibung generieren",
+            "stop": "Generierung von Titel und Beschreibung stoppen"
           }
         }
       },
@@ -35445,6 +35450,8 @@
       "answerTooOld": "{{app}} hat sie innerhalb eines Tages nicht angenommen. Die Antwort steht in Orca.",
       "answerMayMiss": "In {{app}} fehlt möglicherweise ein Teil der Antwort von {{bot}}",
       "answerUnsure": "{{app}} hat diesen Teil nicht bestätigt:",
+      "chatClosed": "Jemand ist dazugekommen, deshalb liest und schreibt der Bot dort nicht mehr. Um gemeinsam weiterzumachen, lege eine neue Gruppe mit dem Bot an.",
+      "chatStopped": "{{bot}} hat in einem Direktchat in {{app}} aufgehört",
       "webhookNeedsLook": "Der Webhook von {{bot}} braucht deine Aufmerksamkeit",
       "webhookRefusals": "„{{automation}}“ hat in den letzten 10 Minuten {{refused}} Aufrufe abgelehnt. Wenn du sie nicht erwartest, pausiere die Automatisierung.",
       "webhookHourlyCap": "„{{automation}}“ hat die Grenze von {{limit}} Ausführungen pro Stunde erreicht; weitere Aufrufe warten. Um sie zu stoppen, pausiere die Automatisierung.",
