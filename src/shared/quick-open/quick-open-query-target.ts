@@ -45,21 +45,31 @@ export function preferListedQuickOpenTarget(
   parsed: QuickOpenQueryTarget,
   files: readonly string[]
 ): QuickOpenQueryTarget {
-  const trimmed = query.trim()
-  const { pathQuery } = parsed
-  if (
-    pathQuery !== trimmed &&
-    (files.includes(trimmed) ||
-      (TOOL_LOCATION.test(trimmed) &&
-        hasFileMatchingLocation(trimmed, trimmed.slice(pathQuery.length), files)))
-  ) {
-    return { pathQuery: trimmed }
+  const typed = query.trim()
+  const text = quickOpenPathText(query)
+  const listedName = [typed, text].find(
+    (name) => name !== parsed.pathQuery && namesListedFile(name, files)
+  )
+  if (listedName !== undefined) {
+    return { pathQuery: listedName }
   }
   // `git diff` names the two sides of `src/cart.ts` `a/src/cart.ts` and `b/src/cart.ts`.
-  const undiffed = /^[ab]\//.test(pathQuery) ? pathQuery.slice(2) : null
-  return undiffed !== null && files.includes(undiffed) && !files.includes(pathQuery)
-    ? { ...parsed, pathQuery: undiffed }
-    : parsed
+  if (!/^[ab]\//.test(text) || files.includes(parsed.pathQuery)) {
+    return parsed
+  }
+  const undiffed = text.slice(2)
+  const target = files.includes(undiffed)
+    ? { pathQuery: undiffed }
+    : parseQuickOpenQueryTarget(undiffed)
+  return files.includes(target.pathQuery) ? target : parsed
+}
+
+function namesListedFile(name: string, files: readonly string[]): boolean {
+  if (files.includes(name)) {
+    return true
+  }
+  const path = TOOL_LOCATION.exec(name)?.[1]
+  return path !== undefined && hasFileMatchingLocation(name, name.slice(path.length), files)
 }
 
 /** Real names such as `notes#L12.md` hold location suffixes too. */
