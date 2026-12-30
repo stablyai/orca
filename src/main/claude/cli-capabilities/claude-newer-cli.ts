@@ -1,6 +1,6 @@
-import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { BoundedMap } from '#shared/collections/bounded-map'
-import { launchedAgentCliOwner } from '../../agent-cli-update/agent-cli-own-install'
+import { onAgentCliUpdateFinished } from '../../agent-cli-update/agent-cli-update-events'
 import {
   claudeProbeEnvAsync,
   resolveClaudeChildEnvSources,
@@ -18,24 +18,29 @@ export type RunningClaude = {
 /** Whether a start now would run a newer Claude than the running one. When either version can't be
  *  read, yes for one agent per chat and program, so a refusal never restarts the same one again. */
 export function createNewerClaudeCheck(
-  deps: ClaudeEnvDeps & { cliFlags: Pick<ClaudeCliFlagSupport, 'installed'> }
+  deps: ClaudeEnvDeps & {
+    cliFlags: Pick<ClaudeCliFlagSupport, 'installed' | 'noteCliUpdateFinished'>
+  }
 ): (running: RunningClaude) => Promise<boolean> {
   const unread = new BoundedMap<string, { program: string; generation: string }>({ maxEntries: 64 })
+  onAgentCliUpdateFinished((agent) => {
+    if (agent === 'claude') {
+      unread.clear()
+      deps.cliFlags.noteCliUpdateFinished()
+    }
+  })
   const installed = async (cwd: string) => {
     const sources = await resolveClaudeChildEnvSources({
       ...deps,
       resolveWorkingDirectory: () => cwd
     })
-    const { command, prefixArgs, configuredProgram } = sources
-    const custom = configuredProgram !== undefined
-    const owner = await launchedAgentCliOwner({ command, prefixArgs, custom })
-    const launch = { command, prefixArgs, cwd, env: await claudeProbeEnvAsync(sources) }
-    // A wrapper or a version manager's shim stays the same file when the Claude behind it changes.
-    return deps.cliFlags.installed(launch, owner === 'unknown')
+    const { command, prefixArgs } = sources
+    const env = await claudeProbeEnvAsync(sources)
+    return deps.cliFlags.installed({ command, prefixArgs, cwd, env })
   }
   return async ({ sessionId, generation, version, cwd }) => {
     const next = await installed(cwd).catch(() => ({ program: '', version: null }))
-    if (version && next.version) {
+    if (version && isValidAppVersion(version) && next.version) {
       return compareAppVersions(next.version, version) > 0
     }
     const last = unread.get(sessionId)
