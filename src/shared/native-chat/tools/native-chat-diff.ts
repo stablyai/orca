@@ -60,6 +60,7 @@ type DiffStructure = {
   metaIndices: Set<number>
   /** The text has a unified diff header or a patch opener and file header. */
   isStructuredDiff: boolean
+  isPatchEnvelope: boolean
 }
 
 /** Recognize adjacent --- old / +++ new headers only outside hunks; a single --- prefix can be removed -- comment or --i content. */
@@ -75,11 +76,18 @@ function scanDiffStructure(
   headerLineIndices: ReadonlyMap<number, SectionBody>
 ): DiffStructure {
   const metaIndices = new Set<number>()
-  let isStructuredDiff = BEGIN_PATCH.test(lines[0] ?? '') && PATCH_FILE_HEADER.test(lines[1] ?? '')
+  const isPatchEnvelope = BEGIN_PATCH.test(lines[0] ?? '') && PATCH_FILE_HEADER.test(lines[1] ?? '')
+  let isStructuredDiff = isPatchEnvelope
   let inHunk = false
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index] ?? ''
     if (headerLineIndices.has(index)) {
+      metaIndices.add(index)
+      inHunk = false
+      continue
+    }
+    // Content lines in a patch envelope always start with a space, + or -.
+    if (isPatchEnvelope && line.startsWith('*** ')) {
       metaIndices.add(index)
       inHunk = false
       continue
@@ -113,7 +121,7 @@ function scanDiffStructure(
       index += 1
     }
   }
-  return { metaIndices, isStructuredDiff }
+  return { metaIndices, isStructuredDiff, isPatchEnvelope }
 }
 
 type BoundedLines = {
@@ -279,7 +287,10 @@ export function diffFromText(
     return null
   }
   const bounded = toLines(text, maxLines)
-  const { metaIndices, isStructuredDiff } = scanDiffStructure(bounded.lines, headerLineIndices)
+  const { metaIndices, isStructuredDiff, isPatchEnvelope } = scanDiffStructure(
+    bounded.lines,
+    headerLineIndices
+  )
   let markers = 0
   let raw = false
   const lines = bounded.lines.map((line, index): NativeChatDiffLine => {
@@ -305,7 +316,10 @@ export function diffFromText(
     if (line.startsWith('-')) {
       return { kind: 'del', text: line.slice(1) }
     }
-    return { kind: 'context', text: line }
+    return {
+      kind: 'context',
+      text: isPatchEnvelope && line.startsWith(' ') ? line.slice(1) : line
+    }
   })
   // Structured diffs can contain one change; otherwise require two markers to avoid coloring ordinary dash-led prose.
   if (markers < (isStructuredDiff ? 1 : 2)) {
