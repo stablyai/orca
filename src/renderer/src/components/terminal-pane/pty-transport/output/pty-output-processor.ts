@@ -66,6 +66,8 @@ export function createPtyOutputProcessor({
   let processAgentStatusChunk = createAgentStatusOscProcessor()
   let scanProgramStatus = createProgramStatusSideEffectScanner()
   let partialEscapeTail = ''
+  /** The last text was an image, or came in place of output that one shows: no output before the next has its escape. */
+  let followsImage = false
   // Unterminated OSC title prefix from earlier chunks, so titles split across chunks are still read.
   let titleScanTail = ''
   const titleObserver = createPtyOutputTitleObserver({
@@ -193,6 +195,9 @@ export function createPtyOutputProcessor({
     const rawLength = meta?.rawLength ?? data.length
     const suppressAttentionEvents = options.suppressAttentionEvents === true
     const escapeBefore = partialEscapeTail
+    const continuesImageEscape = followsImage && escapeBefore !== ''
+    followsImage =
+      options.snapshotSeq !== undefined || (meta !== undefined && meta.seq === undefined)
     partialEscapeTail = advancePartialEscapeTail(partialEscapeTail, data)
     if (options.pendingEscapeTailAnsi) {
       partialEscapeTail = options.pendingEscapeTailAnsi
@@ -240,7 +245,7 @@ export function createPtyOutputProcessor({
       callbacks.onData?.(data, {
         ...meta,
         rawLength,
-        ...(data !== arrived && rawLength === arrived.length
+        ...((data !== arrived || continuesImageEscape) && rawLength === arrived.length
           ? { unstrippedData: escapeBefore + arrived }
           : {})
       })

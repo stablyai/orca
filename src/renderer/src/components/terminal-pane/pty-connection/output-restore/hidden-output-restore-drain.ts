@@ -119,7 +119,9 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
           session.hiddenRestoreQueue.lostOutputAfter(replayed.seq) ||
           session.hiddenRestore.needsSnapshotAfter(replayed.seq) ||
           session.hiddenRestoreQueue.chunks.some(
-            (chunk) => session.getChunkDataAfterSnapshot(chunk, replayed.seq) === null
+            (chunk) =>
+              chunk.unstrippedData === undefined &&
+              session.getChunkDataAfterSnapshot(chunk, replayed.seq) === null
           )
         preserveReplayState = !needsRepaint
         if (needsRepaint) {

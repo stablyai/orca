@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { POST_REPLAY_REATTACH_RESET } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { createPtyOutputProcessor } from '../../pty-transport/output/pty-output-processor'
 import { bindWritePtyOutputToXterm } from '../output/write-pty-output-to-xterm'
 import { createRemotePane, createSnapshotRequests } from './hidden-output-restore-pane-fixture'
@@ -571,29 +572,32 @@ it('goes on inside a large clipboard write that an image ends in', async () => {
   expect(written.endsWith('bbbb\x07done')).toBe(true)
 })
 
-it('keeps a clipboard write when an image cuts output that began with a held back escape', async () => {
-  const [first, second] = ['one\x1b', `[0mtwo${CLIPBOARD}`]
-  const end = first.length + second.length
-  const getImage = vi.fn(async () => ({ data: 'image', cols: 80, rows: 24, seq: end }))
-  getImage.mockResolvedValueOnce({ data: 'image', cols: 80, rows: 24, seq: first.length + 5 })
-  const { session } = createRemotePane(getImage)
-  let written = ''
-  session.writePtyOutputToXterm = (data) => {
-    written += data
+it.each(['', '\x1b'])(
+  'cuts output that began with a held back escape, and ends in %j',
+  async (escape) => {
+    const [first, second] = ['one\x1b', `[0mtwo${CLIPBOARD}${escape}`]
+    const end = first.length + second.length
+    const getImage = vi.fn(async () => ({ data: 'image', cols: 80, rows: 24, seq: end }))
+    getImage.mockResolvedValueOnce({ data: 'image', cols: 80, rows: 24, seq: first.length + 5 })
+    const { session } = createRemotePane(getImage)
+    let written = ''
+    session.writePtyOutputToXterm = (data) => {
+      written += data
+    }
+    const processor = createPtyOutputProcessor({})
+    const deliver = (block: string, seq: number): void =>
+      processor.processData(block, { onData: session.dataCallback }, undefined, {
+        seq,
+        rawLength: block.length
+      })
+    deliver(first, first.length)
+    written = ''
+    session.markHiddenOutputRestoreNeeded()
+    deliver(second, end)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(written).toBe(`o${CLIPBOARD}`)
   }
-  const processor = createPtyOutputProcessor({})
-  const deliver = (block: string, seq: number): void =>
-    processor.processData(block, { onData: session.dataCallback }, undefined, {
-      seq,
-      rawLength: block.length
-    })
-  deliver(first, first.length)
-  written = ''
-  session.markHiddenOutputRestoreNeeded()
-  deliver(second, end)
-  await vi.advanceTimersByTimeAsync(100)
-  expect(written).toBe(`o${CLIPBOARD}`)
-})
+)
 
 it('answers a query behind an image when the reader held its first character back', async () => {
   const { session } = createRemotePane(async () => null)
@@ -611,4 +615,18 @@ it('answers a query behind an image when the reader held its first character bac
   session.replayDataCallback('one', { snapshotSeq: 1 + query.length })
   await vi.advanceTimersByTimeAsync(100)
   expect(reply).toHaveBeenCalledTimes(1)
+})
+
+it('goes on in the color that a repaint of a running stream ends in', async () => {
+  const { session } = createRemotePane(async () => null)
+  const epilogues: string[] = []
+  session.chooseReattachReplayReset = () => POST_REPLAY_REATTACH_RESET
+  session.writeReplayEpilogue = async (reset) => {
+    epilogues.push(reset)
+  }
+  for (const seq of [3, 6]) {
+    session.replayDataCallback('\x1b[31mone', { snapshotSeq: seq })
+    await vi.advanceTimersByTimeAsync(100)
+  }
+  expect(epilogues.map((reset) => reset.includes('\x1b[0m'))).toEqual([true, false])
 })

@@ -1,5 +1,13 @@
-import { RELEASE_SYNCHRONIZED_OUTPUT } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { waitForTerminalOutputParsed } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
+import {
+  POST_REPLAY_REATTACH_RESET,
+  POST_REPLAY_RUNNING_STREAM_RESET,
+  RELEASE_SYNCHRONIZED_OUTPUT
+} from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import {
+  flushTerminalOutput,
+  waitForTerminalOutputParsed
+} from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
+import { readPendingXtermWrites } from '@/lib/pane-manager/terminal-output/xterm-pending-writes'
 import {
   safeFit,
   safeFitAndThen,
@@ -110,6 +118,8 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
   session.pendingReplayData = null
   session.replayPayloadGeneration = 0
   let replayDrainQueued = false
+  // The stream of the last image; its next image is a repaint, and nothing died in between.
+  let lastImageGeneration: number | null = null
   // Fit destination geometry after the whole source-grid replay transaction parses.
   let replayedAtSourceGrid = false
   const drainReplayDataQueue = async (
@@ -144,6 +154,9 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
         carriesHistory
       } = payload
       session.pendingReplayData = null
+      const isRepaint =
+        terminalOwner !== 'shell' && lastImageGeneration === payload.streamGeneration
+      lastImageGeneration = payload.snapshotSeq === undefined ? null : payload.streamGeneration
       const isCurrentPayload = (): boolean =>
         !session.disposed &&
         payload.generation === session.replayPayloadGeneration &&
@@ -187,8 +200,17 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
       if (!isCurrentPayload()) {
         continue
       }
+      const reset = session.chooseReattachReplayReset(
+        data,
+        false,
+        alternateScreen,
+        terminalOwner,
+        lastTitle
+      )
       await session.writeReplayEpilogue(
-        session.chooseReattachReplayReset(data, false, alternateScreen, terminalOwner, lastTitle),
+        isRepaint && reset === POST_REPLAY_REATTACH_RESET
+          ? POST_REPLAY_RUNNING_STREAM_RESET
+          : reset,
         session.writeReplayDataAsync
       )
       if (!isCurrentPayload()) {
@@ -285,8 +307,12 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
           },
           {
             // Up to 2 MB can still wait for the parser; it should scroll by, not stay behind a frozen frame.
-            beforeHold: () =>
-              waitForTerminalOutputParsed(session.pane.terminal, MAX_BACKLOG_PARSE_MS),
+            beforeHold: async () => {
+              flushTerminalOutput(session.pane.terminal)
+              if (readPendingXtermWrites(session.pane.terminal).length > 0) {
+                await waitForTerminalOutputParsed(session.pane.terminal, MAX_BACKLOG_PARSE_MS)
+              }
+            },
             shouldRestore: () =>
               !session.disposed &&
               paneShowsPty(session, scheduledPtyId) &&

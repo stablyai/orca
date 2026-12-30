@@ -33,6 +33,9 @@ export const POST_REPLAY_LIVE_SNAPSHOT_RESET = `${RESET_TERMINAL_CURSOR_STYLE}\x
 // No Kitty reset in any reattach profile: the replay epilogue restores the host's flags instead.
 export const POST_REPLAY_REATTACH_RESET = `${RESET_GRAPHIC_RENDITION}${RESET_TERMINAL_CURSOR_STYLE}\x1b[?25h${RESET_MOUSE_REPORTING}\x1b[?1004l${SAVE_GROUNDED_CURSOR}`
 
+/** For a host's next image of a stream that is running: its output goes on in the pen that the image ends in. */
+export const POST_REPLAY_RUNNING_STREAM_RESET = `${RESET_TERMINAL_CURSOR_STYLE}\x1b[?25h${RESET_MOUSE_REPORTING}\x1b[?1004l`
+
 // Why: a foreground proof says the app is gone, so its Kitty flags go with its other modes.
 export const CONFIRMED_SHELL_MODE_RESET = `${POST_REPLAY_REATTACH_RESET}${RESET_KITTY_KEYBOARD_PROTOCOL}${RESET_MODIFY_OTHER_KEYS}`
 

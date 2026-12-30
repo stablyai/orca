@@ -205,7 +205,7 @@ export class RestoredSnapshotBaseline {
     if (startSeq >= baseline.seq) {
       return { action: 'write', data, meta }
     }
-    if (rawLength !== data.length) {
+    if (rawLength !== data.length || meta.unstrippedData !== undefined) {
       // Why: renderer-only OSC stripping makes raw seq offsets unmappable onto cleaned text; refetch instead of risking duplicate output.
       return { action: 'force-fresh-restore' }
     }

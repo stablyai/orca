@@ -239,7 +239,8 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
       return chunk.data
     }
     const offset = coveredSeq - startSeq
-    if (rawLength !== chunk.data.length) {
+    // An escape that the reader held back can shift the text without changing its length.
+    if (rawLength !== chunk.data.length || chunk.unstrippedData !== undefined) {
       return null
     }
     return sliceFromCharacter(chunk.data, offset)
