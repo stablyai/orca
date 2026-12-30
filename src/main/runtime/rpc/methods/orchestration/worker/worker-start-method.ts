@@ -87,10 +87,12 @@ export async function startWorker(
     startParams.on || startParams.terminal
       ? undefined
       : snapshotCoordinatorChatPermission(orchestrationCaller)
-  const startedFor = await startedWorkIsFor(
-    runtime,
-    sessionCallerOf(orchestrationCaller)?.sessionId
-  )
+  // Waiting mail goes on with the worker for whom it worked, not for whom the coordinator's chat is now.
+  const startedFor = startFollowUp?.takesMailOf
+    ? runtime.parts.orchestration
+        .getOrchestrationDb()
+        .dispatchBriefs.workersActedFor(startFollowUp.takesMailOf, startFollowUp.of)
+    : await startedWorkIsFor(runtime, sessionCallerOf(orchestrationCaller)?.sessionId)
   const checked =
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
