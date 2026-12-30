@@ -3,6 +3,7 @@ import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, vi } from 'vitest'
+import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { PluginService } from '../plugin-service'
 import type { PluginWorkerChatHandle } from '../workers/parent-process/plugin-host-process-types'
 import type {
@@ -11,23 +12,37 @@ import type {
 } from '../workers/parent-process/plugin-worker-chat-connections'
 
 export const emptyInbox = {
+  connected: () => undefined,
+  seen: async () => undefined,
   received: async () => undefined,
   people: async () => [],
   forget: async () => undefined,
   close: () => undefined
+}
+export const emptyOutbox = {
+  connected: () => undefined,
+  disconnected: () => undefined,
+  repliesFilled: () => undefined
 }
 /** For an Orca in which nobody writes. */
 export const noConversations = {
   bot: () => undefined,
   seam: () => null,
   host: () => ({}),
-  journal: () => null
+  journal: async () => null,
+  tellOwner: () => undefined
 }
 
 type FakeConnection = { input: PluginChatConnectInput; closed: boolean; started?: string }
 
 export const SCOUT = { id: 'scout', name: 'Scout' }
 export const APP = { pluginKey: 'acme.my-app', app: 'my-app' }
+const INSTALLED = {
+  pluginKey: APP.pluginKey,
+  manifest: {
+    contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 1, fields: [] }] }
+  }
+}
 
 /** The chat app and its plugin; it knows how many connections of a login are open at a time. */
 export class FakePlugin {
@@ -38,21 +53,21 @@ export class FakePlugin {
   /** Runs inside `connect`; throws to fail it. */
   onConnect: (input: PluginChatConnectInput) => void | Promise<void> = () => undefined
   onClose: () => void | Promise<void> = () => undefined
+  posts: ChatOutgoing[] = []
+  onPost: (message: ChatOutgoing) => ChatSendResult = () => ({ kind: 'done' })
+  private version = 'version 1'
   private listeners = new Set<(event: { contentPacksChanged: boolean }) => void>()
   private chat: PluginWorkerChatHandle | null = this.newProcess()
 
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slot calls only these four members.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the slot calls only these members.
   service = {
     onChanged: (listener: (event: { contentPacksChanged: boolean }) => void) => {
       this.listeners.add(listener)
       return () => this.listeners.delete(listener)
     },
     runningWorker: () => (this.chat ? { chat: this.chat } : null),
-    findApprovedPlugin: () => ({
-      manifest: {
-        contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 1, fields: [] }] }
-      }
-    }),
+    getDiscovered: () => [INSTALLED],
+    findApprovedPlugin: () => ({ ...INSTALLED, consentFingerprint: this.version }),
     captureLog: () => () => undefined
   } as unknown as PluginService
 
@@ -72,13 +87,22 @@ export class FakePlugin {
     this.listeners.forEach((listener) => listener({ contentPacksChanged: false }))
   }
 
+  update(): void {
+    this.version = 'version 2'
+    this.startAgain()
+  }
+
   startAgain(): void {
     this.chat = this.newProcess()
     this.listeners.forEach((listener) => listener({ contentPacksChanged: false }))
   }
 
   private newProcess(): PluginWorkerChatHandle {
-    return { apps: ['my-app'], connect: (input) => this.connect(input) }
+    return {
+      apps: ['my-app'],
+      connect: (input) => this.connect(input),
+      holdPosts: async () => () => undefined
+    }
   }
 
   private async connect(input: PluginChatConnectInput): Promise<PluginChatConnection> {
@@ -100,7 +124,10 @@ export class FakePlugin {
         this.started += 1
         entry.started = me.id
       },
-      send: async () => ({ kind: 'done' }),
+      send: async (message) => {
+        this.posts.push(message)
+        return this.onPost(message)
+      },
       close: async () => {
         await this.onClose()
         entry.closed = true
@@ -137,7 +164,7 @@ class ChatAppTestWorld {
     vi.useRealTimers()
     vi.unstubAllEnvs()
     for (const folder of [this.folder, ...this.killed.splice(0)]) {
-      await rm(folder, { recursive: true, force: true })
+      await rm(folder, { recursive: true, force: true, maxRetries: 5 })
     }
   }
 
@@ -175,8 +202,10 @@ class ChatAppTestWorld {
       store,
       botExists: (botId) => bots.includes(botId),
       botBeingDeleted: () => false,
+      bot: () => undefined,
       listAccounts: async () => undefined,
       inbox: emptyInbox,
+      outbox: emptyOutbox,
       clearPluginData: (pluginKey, account) => {
         if (this.clearFails) {
           throw new Error('disk is full')
