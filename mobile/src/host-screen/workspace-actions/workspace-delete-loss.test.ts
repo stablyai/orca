@@ -1,6 +1,6 @@
 // Data loss: a clean answer from an earlier look, or from before the phone lost the computer, must not
 // leave Delete on while the computer is asked again, since an agent may have written files since.
-import { QueryClientProvider } from '@tanstack/react-query'
+import { focusManager, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -17,6 +17,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 vi.mock('@react-native-async-storage/async-storage', () => ({ default: {} }))
 
 afterEach(() => {
+  focusManager.setFocused(undefined)
   vi.useRealTimers()
 })
 
@@ -87,6 +88,28 @@ it('waits for a new answer when the computer comes back under an open confirm', 
   act(() => fake.pushState('connected'))
   await pass(0)
   expect(seen.loss).toEqual({ kind: 'checking' })
+  await answer(['src/billing.ts'])
+  expect(seen.loss).toMatchObject({ kind: 'known', changeCount: 1 })
+  act(() => confirm.unmount())
+  queries.clear()
+})
+
+it('drops an answer asked for before the app was left', async () => {
+  const { fake, queries, seen, pass, open, answer } = openedConfirms()
+  const confirm = await open()
+  const asked = fake.requests.splice(0)
+  await pass(3000)
+  expect(seen.loss).toEqual({ kind: 'unchecked' })
+
+  act(() => focusManager.setFocused(false))
+  await pass(60_000)
+  act(() => focusManager.setFocused(true))
+  await pass(0)
+  const askedAgain = fake.requests.splice(0)
+  fake.requests.push(...asked)
+  await answer([])
+  expect(seen.loss).toEqual({ kind: 'checking' })
+  fake.requests.push(...askedAgain)
   await answer(['src/billing.ts'])
   expect(seen.loss).toMatchObject({ kind: 'known', changeCount: 1 })
   act(() => confirm.unmount())

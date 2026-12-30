@@ -1,5 +1,10 @@
-import { useEffect, useState } from 'react'
-import { focusManager, type UseQueryResult } from '@tanstack/react-query'
+import { useEffect, useEffectEvent, useState } from 'react'
+import {
+  focusManager,
+  useQueryClient,
+  type QueryClient,
+  type UseQueryResult
+} from '@tanstack/react-query'
 import * as z from 'zod'
 import type { WorktreeAtRiskLocalFiles } from '../../../../src/shared/worktree/removal/at-risk-local-files'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
@@ -11,6 +16,7 @@ import {
 } from '../../../../src/shared/worktree/id'
 import { useShownAfter } from '../../components/motion/use-shown-after'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
+import { hostQueryKey } from '../../query/host-query-key'
 import {
   gitStatusSummaryQuery,
   serverGitStatusSummaryQuery
@@ -52,7 +58,6 @@ function isOlderHostRefusal(code: string): boolean {
 const atRiskLocalFilesQuery = defineHostQuery({
   family: 'git.atRiskLocalFiles',
   staleTime: 15_000,
-  refetchOnWindowFocus: true,
   fetch: async (client: RpcClient, target): Promise<AtRiskLocalFiles | null> => {
     const outcome = await atRiskLocalFilesRead.request(client, {
       worktree: `id:${target.worktree ?? ''}`
@@ -70,16 +75,28 @@ const atRiskLocalFilesQuery = defineHostQuery({
 const CHECK_LIMIT_MS = 2000
 
 /** When the person last began looking: the confirm opened, the app came back or the computer reconnected. */
-function useLookingSince(client: RpcClient | null): number {
+function useLookingSince(
+  client: RpcClient | null,
+  askAgain: (queries: QueryClient) => void
+): number {
   const [since, setSince] = useState(Date.now)
+  const queries = useQueryClient()
+  const onBack = useEffectEvent(() => {
+    setSince(Date.now())
+    askAgain(queries)
+  })
   useEffect(() => {
-    const renewIf = (back: boolean) => {
-      if (back) {
+    const stopFocus = focusManager.subscribe((focused) => {
+      if (focused) {
+        onBack()
+      }
+    })
+    // Every read of this computer is asked again as it reconnects (host-connection-invalidation).
+    const stopState = client?.onStateChange((state) => {
+      if (state === 'connected') {
         setSince(Date.now())
       }
-    }
-    const stopFocus = focusManager.subscribe(renewIf)
-    const stopState = client?.onStateChange((state) => renewIf(state === 'connected'))
+    })
     return () => {
       stopFocus()
       stopState?.()
@@ -133,18 +150,21 @@ export function useWorkspaceDeleteLoss(args: {
   const enabled = !isFolderWorkspaceRemoval(row) && row.isMainWorktree !== true
   const host = { hostId, client: enabled ? rowClient : null }
   const target = { exec: routeHost ?? LOCAL_EXECUTION_HOST_ID, worktree: row.worktreeId }
-  const status = useHostQuery(
-    routeHost ? serverGitStatusSummaryQuery : gitStatusSummaryQuery,
-    host,
-    target,
-    {}
-  )
+  const statusQuery = routeHost ? serverGitStatusSummaryQuery : gitStatusSummaryQuery
+  const status = useHostQuery(statusQuery, host, target, {})
   const ignored = useHostQuery(atRiskLocalFilesQuery, host, target, {})
-  const since = useLookingSince(host.client)
+  const since = useLookingSince(host.client, (queries) => {
+    for (const { family } of [statusQuery, atRiskLocalFilesQuery]) {
+      const queryKey = hostQueryKey(hostId, family, target, {})
+      // A first read still out was asked before the app left, and a refetch alone would join it.
+      void queries.cancelQueries({ queryKey })
+      void queries.refetchQueries({ queryKey })
+    }
+  })
   const statusOut = isUnanswered(status, since)
   const ignoredOut = isUnanswered(ignored, since)
   const pending = rowClient !== null && (statusOut || ignoredOut)
-  const overdue = useShownAfter(pending, CHECK_LIMIT_MS)
+  const overdue = useShownAfter(pending, CHECK_LIMIT_MS, since)
   if (!enabled) {
     return { kind: 'none' }
   }

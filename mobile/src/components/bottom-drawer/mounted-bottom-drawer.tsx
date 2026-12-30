@@ -124,8 +124,8 @@ export function MountedBottomDrawer({
   const insideModalHost = useBottomDrawerModalHost() !== null
   const footerSpace = footer ? footerHeight : 0
   const stageHeight = Math.max(0, screenHeight - footerSpace)
-  const [tapsHeld, holdTaps] = useTapHold()
-  const contentTouches = tapsHeld ? 'none' : undefined
+  const tapHold = useTapHold()
+  const contentTouches = tapHold.held ? 'none' : undefined
   // Registered before the open effect below runs, so the page's first open is on the compositor.
   const pageLayers = useDrawerPageLayers({
     progress,
@@ -169,7 +169,7 @@ export function MountedBottomDrawer({
     } else {
       Keyboard.dismiss()
       setKeyboardInset(0)
-      hideDrawer(motion, onHidden)
+      hideDrawer(motion, () => tapHold.afterHold(onHidden))
     }
   }, [onHidden, visible])
 
@@ -348,7 +348,7 @@ export function MountedBottomDrawer({
 
   const overlay = (
     <Animated.View
-      pointerEvents={visible && interactive ? 'auto' : 'none'}
+      pointerEvents={(visible || tapHold.held) && interactive ? 'auto' : 'none'}
       style={[styles.overlay, { zIndex, elevation: zIndex }]}
       accessibilityViewIsModal={interactive}
       aria-modal={interactive}
@@ -421,7 +421,7 @@ export function MountedBottomDrawer({
                   sheetHeight.value = event.nativeEvent.layout.height
                 }}
               >
-                <HoldTapsContext.Provider value={holdTaps}>{body}</HoldTapsContext.Provider>
+                <HoldTapsContext.Provider value={tapHold.hold}>{body}</HoldTapsContext.Provider>
                 <View style={styles.bottomExtension} />
               </Animated.View>
             </View>

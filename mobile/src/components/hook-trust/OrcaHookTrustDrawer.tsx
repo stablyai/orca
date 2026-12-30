@@ -99,7 +99,7 @@ export function OrcaHookTrustDrawer({
 
           {/* Keyed by the script: one that changed under the finger is a new question. */}
           <RisenSheetRows
-            key={prompt.contentHash}
+            key={`answers:${prompt.contentHash}`}
             style={[styles.trustActionGroup, busy && styles.trustActionsBusy]}
           >
             {repoWideTrust ? (
