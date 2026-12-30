@@ -1,0 +1,271 @@
+import type { Node, Tree } from '@vscode/tree-sitter-wasm'
+import { findNameNodeAtCursor } from './lexical-name-scope'
+
+/** Their `name` field is a parameter or local variable. In any other node it is a type, a member or a call. */
+const VARIABLE_TYPE =
+  /^(?:formal_parameter|catch_formal_parameter|resource|enhanced_for_statement|instanceof_expression|variable_declarator)$/
+/** Code inside these cannot use the local variables around them. */
+const STATIC_TYPE = /^(?:enum|interface|record|annotation_type)_declaration$/
+
+/** The parameter or local variable that the plain name at the 1-based cursor means or declares. */
+export function findJavaLocalDeclaration(
+  tree: Tree,
+  symbolName: string,
+  lineNumber: number,
+  column: number
+): Node | null {
+  const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
+  if (user?.type !== 'identifier' || !isVariableName(user)) {
+    return null
+  }
+  const crossedClasses: Node[] = []
+  for (let node = user; node.parent; node = node.parent) {
+    const { parent } = node
+    const declared = findVisibleName(parent, node, symbolName)
+    if (declared) {
+      return crossedClasses.some((body) => hasField(body, symbolName)) ? null : declared
+    }
+    if (STATIC_TYPE.test(parent.type)) {
+      return null
+    }
+    if (parent.type === 'class_body') {
+      crossedClasses.push(parent)
+    }
+  }
+  return null
+}
+
+/** False for `opts()`, `x.opts`, `Other::opts`, `@Ann(opts = 1)`, labels and the names of types and members. */
+function isVariableName(user: Node): boolean {
+  const parent = user.parent
+  const isField = (field: string): boolean => parent?.childForFieldName(field)?.id === user.id
+  switch (parent?.type) {
+    case undefined:
+    case 'scoped_identifier':
+    case 'record_pattern':
+    case 'labeled_statement':
+    case 'break_statement':
+    case 'continue_statement':
+      return false
+    case 'field_access':
+      return !isField('field')
+    case 'method_reference':
+      return parent?.firstNamedChild?.id === user.id
+    case 'element_value_pair':
+      return !isField('key')
+    case 'variable_declarator':
+      return (
+        !isField('name') || !/^(?:field|constant)_declaration$/.test(parent?.parent?.type ?? '')
+      )
+    default:
+      return !isField('name') || VARIABLE_TYPE.test(parent?.type ?? '')
+  }
+}
+
+/** The name that `parent` itself binds where its child `from` stands. */
+function findVisibleName(parent: Node, from: Node, name: string): Node | null {
+  const isFrom = (...fields: string[]): boolean =>
+    fields.some((field) => parent.childForFieldName(field)?.id === from.id)
+  switch (parent.type) {
+    case 'method_declaration':
+    case 'constructor_declaration':
+    case 'record_declaration':
+    case 'lambda_expression':
+      return isFrom('parameters', 'body')
+        ? findDeclaredName(parent.childForFieldName('parameters'), name)
+        : null
+    case 'local_variable_declaration':
+    case 'resource_specification':
+      return findFirst(listBefore(parent, from).concat(from), (node) =>
+        findDeclaredName(node, name)
+      )
+    case 'block':
+    case 'constructor_body':
+    case 'switch_block_statement_group':
+    case 'switch_rule':
+    case 'switch_label':
+      return findFirst(listBefore(parent, from), (node) => findNameForNext(node, name))
+    case 'switch_block':
+      // `case 1: int x; break; case 2: x = 2;` is one scope, but patterns stay in their own `case`.
+      return findFirst(listBefore(parent, from), (group) =>
+        findFirst(group.namedChildren, (node) =>
+          node.type === 'local_variable_declaration' ? findDeclaredName(node, name) : null
+        )
+      )
+    case 'for_statement': {
+      const declared = findDeclaredName(parent.childForFieldName('init'), name)
+      return declared || !isFrom('body', 'update') ? declared : findTestedName(parent, name, true)
+    }
+    case 'enhanced_for_statement':
+      return isFrom('name', 'body') ? findDeclaredName(parent, name) : null
+    case 'try_with_resources_statement':
+      return isFrom('body') ? findDeclaredName(parent.childForFieldName('resources'), name) : null
+    case 'catch_clause':
+      return findFirst(parent.namedChildren, (node) =>
+        node.type === 'catch_formal_parameter' ? findDeclaredName(node, name) : null
+      )
+    case 'if_statement':
+    case 'ternary_expression':
+      return isFrom('consequence', 'alternative')
+        ? findTestedName(parent, name, isFrom('consequence'))
+        : null
+    case 'while_statement':
+      return isFrom('body') ? findTestedName(parent, name, true) : null
+    case 'binary_expression':
+      return isFrom('right') && /^(?:&&|\|\|)$/.test(operatorOf(parent) ?? '')
+        ? findMatchedName(parent.childForFieldName('left'), name, operatorOf(parent) === '&&')
+        : null
+    case 'instanceof_expression':
+      return isFrom('name') ? from : null
+    case 'type_pattern':
+    case 'record_pattern_component':
+      return from.type === 'identifier' ? from : null
+    default:
+      return null
+  }
+}
+
+/** The name that a statement or a `case` label binds for the code after it. */
+function findNameForNext(node: Node, name: string): Node | null {
+  switch (node.type) {
+    case 'local_variable_declaration':
+      return findDeclaredName(node, name)
+    case 'switch_label':
+      return findFirst(node.namedChildren, (child) => findNameForNext(child, name))
+    case 'pattern':
+      return findPatternName(node, name)
+    case 'guard':
+      return findMatchedName(node.firstNamedChild, name, true)
+    case 'if_statement': {
+      // `if (!(x instanceof Box box)) { return; }` leaves `box` to the statements after it.
+      const skipsThen = endsInJump(node.childForFieldName('consequence'))
+      const skipsElse = endsInJump(node.childForFieldName('alternative'))
+      return skipsThen === skipsElse ? null : findTestedName(node, name, skipsElse)
+    }
+    case 'while_statement':
+    case 'do_statement':
+    case 'for_statement':
+      return findTestedName(node, name, false)
+    default:
+      return null
+  }
+}
+
+/** Whether this statement always leaves the code around it, so what follows runs only when it was skipped. */
+function endsInJump(statement: Node | null): boolean {
+  if (statement?.type === 'block') {
+    return endsInJump(
+      statement.namedChildren.findLast((child) => !child?.type.endsWith('_comment')) ?? null
+    )
+  }
+  if (statement?.type === 'if_statement') {
+    return (
+      endsInJump(statement.childForFieldName('consequence')) &&
+      endsInJump(statement.childForFieldName('alternative'))
+    )
+  }
+  return /^(?:return|throw|break|continue|yield)_statement$/.test(statement?.type ?? '')
+}
+
+function findTestedName(statement: Node, name: string, outcome: boolean): Node | null {
+  return findMatchedName(statement.childForFieldName('condition'), name, outcome)
+}
+
+/** The `instanceof` pattern variable that has a value when this condition is `outcome`. */
+function findMatchedName(condition: Node | null, name: string, outcome: boolean): Node | null {
+  switch (condition?.type) {
+    case 'parenthesized_expression':
+      return findFirst(condition.namedChildren, (child) => findMatchedName(child, name, outcome))
+    case 'unary_expression':
+      return operatorOf(condition) === '!'
+        ? findMatchedName(condition.childForFieldName('operand'), name, !outcome)
+        : null
+    case 'binary_expression':
+      return operatorOf(condition) === (outcome ? '&&' : '||')
+        ? (findMatchedName(condition.childForFieldName('right'), name, outcome) ??
+            findMatchedName(condition.childForFieldName('left'), name, outcome))
+        : null
+    case 'instanceof_expression':
+      return outcome
+        ? (findDeclaredName(condition, name) ??
+            findPatternName(condition.childForFieldName('pattern'), name))
+        : null
+    case undefined:
+    default:
+      return null
+  }
+}
+
+function findPatternName(pattern: Node | null, name: string): Node | null {
+  const parts = pattern?.descendantsOfType(['type_pattern', 'record_pattern_component']) ?? []
+  return findFirst(parts, ({ lastNamedChild }) =>
+    lastNamedChild?.type === 'identifier' && lastNamedChild.text === name ? lastNamedChild : null
+  )
+}
+
+/** The parameter, variable or resource called `name` in this declaration or list of them. */
+function findDeclaredName(node: Node | null, name: string): Node | null {
+  switch (node?.type) {
+    case 'identifier':
+      return node.text === name ? node : null
+    case 'formal_parameters':
+    case 'inferred_parameters':
+    case 'spread_parameter':
+    case 'resource_specification':
+    case 'local_variable_declaration':
+      return findFirst(node.namedChildren, (child) => findDeclaredName(child, name))
+    case 'formal_parameter':
+    case 'catch_formal_parameter':
+    case 'resource':
+    case 'enhanced_for_statement':
+    case 'instanceof_expression':
+    case 'variable_declarator':
+      return findDeclaredName(node.childForFieldName('name'), name)
+    case undefined:
+    default:
+      return null
+  }
+}
+
+/** A field of an anonymous or local class, or of its superclass in this file, hides the variables around that class. */
+function hasField(body: Node, name: string): boolean {
+  const owner = body.parent
+  const superclass =
+    owner?.childForFieldName('superclass')?.firstNamedChild ?? owner?.childForFieldName('type')
+  const superName = /^[\w$.]*?([\w$]+)(?:<|$)/.exec(superclass?.text ?? '')?.[1]
+  const superBodies = superName
+    ? body.tree.rootNode
+        .descendantsOfType('class_declaration')
+        .filter((declaration) => declaration?.childForFieldName('name')?.text === superName)
+        .map((declaration) => declaration?.childForFieldName('body'))
+    : []
+  return [body, ...superBodies].some((members) =>
+    members?.namedChildren.some(
+      (member) =>
+        member?.type === 'field_declaration' &&
+        member.childrenForFieldName('declarator').some((field) => findDeclaredName(field, name))
+    )
+  )
+}
+
+function listBefore(parent: Node, from: Node): (Node | null)[] {
+  const siblings = parent.namedChildren
+  return siblings.slice(
+    0,
+    siblings.findIndex((sibling) => sibling?.id === from.id)
+  )
+}
+
+function findFirst(nodes: (Node | null)[], find: (node: Node) => Node | null): Node | null {
+  for (const node of nodes) {
+    const found = node && find(node)
+    if (found) {
+      return found
+    }
+  }
+  return null
+}
+
+function operatorOf(expression: Node): string | undefined {
+  return expression.childForFieldName('operator')?.type
+}
