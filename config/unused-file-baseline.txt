@@ -1,19 +1,12 @@
 # Files in src/ and mobile/ that the app never reaches: at most tests, fixtures and each other import them.
 # RATCHET: this list may only SHRINK. Each row says why the file is still here, as "1 <path> # <why>".
 # Prune after deleting or wiring one: pnpm check:unused-export-ratchet --prune
-1 mobile/src/ui/components/Avatar.tsx # new phone UI kit, no screen uses it yet
-1 mobile/src/ui/components/Badge.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/Banner.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/Bar.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/Button.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/EmptyState.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/IconButton.tsx # new phone UI kit, no screen uses it yet
-1 mobile/src/ui/components/ListRow.tsx # new phone UI kit, no screen uses it yet
-1 mobile/src/ui/components/ListSection.tsx # new phone UI kit, no screen uses it yet
-1 mobile/src/ui/components/SegmentedControl.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/Spinner.tsx # new phone UI kit, no screen uses it yet
-1 mobile/src/ui/components/Switch.tsx # new phone UI kit, no screen uses it yet
-1 mobile/src/ui/components/TabBar.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/Text.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/TextAction.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/components/text-ancestor.ts # new phone UI kit, no screen uses it yet
