@@ -11,6 +11,7 @@ import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transacti
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { mailTakerKey, sessionMailTaker } from '../../db/messages/mail-taker'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
+import { TAKERS_LINKED_TO_SQL } from './question-taker-links'
 
 /** What a decision reads about a party (a taker key, or a linked worker's), read fresh by the caller. */
 export type QuestionPartyFacts = {
@@ -270,20 +271,7 @@ export function takersLinkedTo(
   leftQuestion: string | null = null
 ): string[] {
   return db.db
-    .prepare(
-      `WITH RECURSIVE up(id, creator, for_id) AS (
-         SELECT id, creator_dispatch_id, for_message_id FROM dispatch_contexts WHERE id = ?
-         UNION SELECT NULL, NULL, ?
-         UNION SELECT d.id, d.creator_dispatch_id, d.for_message_id
-         FROM dispatch_contexts d JOIN up ON d.id = up.creator
-       )
-       SELECT b.taken_by FROM up JOIN bot_requests b ON b.message_id = up.for_id
-       WHERE b.awaiting = 1
-       UNION SELECT q.taken_by FROM up JOIN question_threads q ON q.message_id = up.for_id
-       WHERE q.awaiting = 1
-       UNION SELECT r.taken_by FROM up JOIN remote_owned_questions r ON r.message_id = up.for_id
-       WHERE r.awaiting = 1`
-    )
+    .prepare(TAKERS_LINKED_TO_SQL)
     .all(dispatchId, leftQuestion)
     .flatMap(({ taken_by }) => (typeof taken_by === 'string' ? [taken_by] : []))
 }
