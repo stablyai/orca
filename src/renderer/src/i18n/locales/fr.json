@@ -504,11 +504,8 @@
       "retry": "Réessayer",
       "done": "Terminé",
       "title": "Importer les données de navigation",
-      "subtitle": "Choisissez les données à importer dans le navigateur intégré",
-      "fromLabel": "Source",
       "noBrowsers": "Aucun navigateur compatible trouvé sur cet appareil.",
       "detectingBrowsers": "Recherche des navigateurs installés…",
-      "fromFile": "Fichier de cookies…",
       "cancel": "Annuler",
       "importing": "Importation en cours…",
       "submit": "Importer",
@@ -554,8 +551,6 @@
         "writeRejected_other": "{{count}} cookies n’ont pas pu être enregistrés dans la session."
       },
       "actionShort": "Importer",
-      "completeSubtitle": "Récapitulatif pour {{browser}}",
-      "completeSubtitleGeneric": "Consultez les résultats de l’importation ci-dessous",
       "status": {
         "success": "Importé",
         "warning": "Importé avec des avertissements",
@@ -2475,6 +2470,8 @@
     "automaticUpdates": {
       "title": "Comportement des mises à jour",
       "description": "Vérifiez les mises à jour en arrière-plan, installez automatiquement celles qui sont éligibles ou désactivez les mises à jour.",
+      "serverTitle": "Mettre à jour {{host}} automatiquement",
+      "serverDescription": "Orca y installe les nouvelles versions et redémarre uniquement quand rien n’y est en cours.",
       "saveFailed": "Impossible d’enregistrer le réglage des mises à jour automatiques.",
       "modeOff": "Désactivé",
       "modeNotify": "Vérifier",
