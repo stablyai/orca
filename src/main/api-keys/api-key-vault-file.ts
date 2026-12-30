@@ -28,6 +28,7 @@ import {
   type BrowserPasswordStoreFailure
 } from '../browser-passwords/browser-password-vault-file'
 import { writeCredentialEnvelope } from '../credentials/credential-file-io'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const FORMAT = 'orca-api-keys-v1'
 
@@ -126,12 +127,8 @@ export function unsealApiKeyValue(
   return apiKeysUnavailable(UNSEALABLE)
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function readAttach(value: unknown): ApiKeyAttach | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   if (value.kind === 'header' && typeof value.header === 'string') {
@@ -149,7 +146,7 @@ function readAttach(value: unknown): ApiKeyAttach | null {
 
 function readEntry(value: unknown): ApiKeyEntry | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     typeof value.id !== 'string' ||
     typeof value.name !== 'string' ||
     typeof value.service !== 'string' ||
@@ -191,7 +188,7 @@ function readEntry(value: unknown): ApiKeyEntry | null {
 }
 
 function readSealedMap(value: unknown): Record<string, string> | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const map: Record<string, string> = {}
@@ -206,7 +203,7 @@ function readSealedMap(value: unknown): Record<string, string> | null {
 
 function parseState(text: string): ApiKeyVaultState | null {
   const value: unknown = JSON.parse(text)
-  if (!isRecord(value) || value.version !== 1 || value.format !== FORMAT) {
+  if (!isPlainRecord(value) || value.version !== 1 || value.format !== FORMAT) {
     return null
   }
   const values = readSealedMap(value.values)
@@ -217,7 +214,7 @@ function parseState(text: string): ApiKeyVaultState | null {
   const index: unknown = JSON.parse(
     getSecretStore().decryptString(Buffer.from(value.index, 'base64'))
   )
-  if (!isRecord(index) || !Array.isArray(index.entries)) {
+  if (!isPlainRecord(index) || !Array.isArray(index.entries)) {
     return null
   }
   const entries = index.entries.map(readEntry)
