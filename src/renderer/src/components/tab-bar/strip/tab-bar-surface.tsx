@@ -41,7 +41,7 @@ function TabStripWorkspaceLabel({ worktreeId }: { worktreeId: string }): React.J
   return name ? (
     <span
       title={name}
-      className="mx-2 max-w-[min(9rem,22%)] shrink-0 self-center truncate text-xs font-medium text-muted-foreground @max-[200px]/tab-strip:hidden"
+      className="titlebar-no-drag mx-2 max-w-[min(9rem,22%)] shrink-0 self-center truncate text-xs font-medium text-muted-foreground @max-[200px]/tab-strip:hidden"
     >
       {name}
     </span>
@@ -135,7 +135,11 @@ export function renderTabBarSurface(
     })
 
   return (
-    <div ref={surfaceRef} className="flex items-stretch h-full overflow-hidden flex-1 min-w-0">
+    // Use the space left after window chips and actions for the label, chevrons and new-tab button.
+    <div
+      ref={surfaceRef}
+      className="@container/tab-strip flex items-stretch h-full overflow-hidden flex-1 min-w-0"
+    >
       {!bot && !botGroup && !pinnedCount && strip.stripHasTabs ? (
         <TabStripWorkspaceLabel worktreeId={worktreeId} />
       ) : null}
