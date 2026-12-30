@@ -19,7 +19,7 @@ import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { handleDesktopHostAction, routeBackendHostSend } from './backend-desktop-host-actions'
-import { DesktopRuntimeSenderLifecycle } from './desktop-runtime-sender-lifecycle'
+import { DesktopRuntimeSenderLifecycle } from '../../window/desktop-runtime-sender-lifecycle'
 
 export type BackendRuntimeControlClient = {
   callRuntimeControl(
@@ -28,6 +28,7 @@ export type BackendRuntimeControlClient = {
     signal?: AbortSignal,
     options?: BackendPortRpcCallOptions
   ): Promise<unknown>
+  readonly rendererSenders?: DesktopRuntimeSenderLifecycle
 }
 
 export type BackendRuntimeForwarder = {
@@ -72,14 +73,19 @@ export function createBackendRuntimeForwarder(
       }
     }
   }
-  const senders = new DesktopRuntimeSenderLifecycle(
-    { cleanupSubscriptionsForConnection: () => {} },
-    (connectionId, senderId) => {
-      void backend
-        .callRuntimeControl(BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD, { connectionId, senderId })
-        .catch(() => {})
-    }
-  )
+  const senders =
+    backend.rendererSenders ??
+    new DesktopRuntimeSenderLifecycle(
+      { cleanupForConnection: () => {} },
+      (connectionId, senderId) => {
+        void backend
+          .callRuntimeControl(BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD, {
+            connectionId,
+            senderId
+          })
+          .catch(() => {})
+      }
+    )
 
   const releaseStream = (
     streamKey: string,
@@ -121,6 +127,7 @@ export function createBackendRuntimeForwarder(
               {
                 method: args.method,
                 params: args.params,
+                senderId: event.sender.id,
                 connectionId: senders.connectionIdFor(event.sender),
                 windowKey: windowOfSender(event.sender)?.windowKey,
                 ...(args.orchestration ? { orchestration: args.orchestration } : {})
@@ -177,6 +184,7 @@ export function createBackendRuntimeForwarder(
             .callRuntimeControl(
               BACKEND_RUNTIME_SUBSCRIBE_METHOD,
               {
+                senderId: sender.id,
                 subscriptionId,
                 windowKey,
                 method: args.method,
@@ -213,6 +221,13 @@ export function createBackendRuntimeForwarder(
         const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse(params)
         if (parsed.op !== 'send') {
           return handleDesktopHostAction(parsed, onJiraGrants, signal)
+        }
+        if (
+          parsed.documentId &&
+          (parsed.senderId === null ||
+            senders.currentDocumentId(parsed.senderId) !== parsed.documentId)
+        ) {
+          return null
         }
         routeBackendHostSend(parsed, {
           broadcastToWindows,
