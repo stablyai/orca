@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import fsp from 'node:fs/promises'
+import os from 'node:os'
 import path from 'node:path'
 import type {
   LinuxPackageInstallRecovery,
@@ -12,17 +13,13 @@ import {
   captureEntryIdentity,
   removeCachedLinuxPackageArtifact,
   resolveReadOnlyPendingCacheEntryPath,
-  type CachedEntryIdentity,
-  type RemoveCachedLinuxPackageOptions
+  type CachedEntryIdentity
 } from './linux-package-cache-containment'
 
-export {
-  removeCachedLinuxPackageArtifact,
-  type CachedEntryIdentity,
-  type RemoveCachedLinuxPackageOptions
-}
+export { removeCachedLinuxPackageArtifact }
 
 const SHA512_BYTE_LENGTH = 64
+const PENDING_DIRECTORY_NAME = 'pending'
 
 export type LinuxPackageArtifact = {
   packageType: LinuxRootPackageType
@@ -156,13 +153,32 @@ export function captureLinuxPackageArtifact(event: unknown): LinuxPackageArtifac
   return artifact
 }
 
+function isInsideDirectory(root: string, target: string): boolean {
+  const relative = path.relative(root, target)
+  return relative.length > 0 && !relative.startsWith('..') && !path.isAbsolute(relative)
+}
+
+function getUpdaterCacheRoot(): string {
+  // Match electron-updater’s XDG_CACHE_HOME handling, including relative paths.
+  return process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache')
+}
+
 /** Anchor paths under the real cache root to exclude other users’ swap locations; same-user writes remain possible. */
 export async function isInUpdaterPendingCache(filePath: string): Promise<boolean> {
-  try {
-    return (await resolveReadOnlyPendingCacheEntryPath(filePath)) !== null
-  } catch {
+  const cacheRoot = path.resolve(getUpdaterCacheRoot())
+  if (!isInsideDirectory(cacheRoot, path.resolve(filePath))) {
     return false
   }
+  const realCacheRoot = path.resolve(await fsp.realpath(cacheRoot))
+  const realParent = path.resolve(await fsp.realpath(path.dirname(filePath)))
+  if (!isInsideDirectory(realCacheRoot, path.join(realParent, path.basename(filePath)))) {
+    return false
+  }
+  if (path.basename(realParent) !== PENDING_DIRECTORY_NAME) {
+    return false
+  }
+  // The updater cache directory sits directly under the cache root, so `pending` is exactly two down.
+  return path.dirname(path.dirname(realParent)) === realCacheRoot
 }
 
 function decodeExpectedDigest(sha512: string): Buffer | null {

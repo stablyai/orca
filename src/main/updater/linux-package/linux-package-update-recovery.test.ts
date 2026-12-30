@@ -3,7 +3,6 @@ import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as NodeFs from 'node:fs'
 import type {
   LinuxPackageInstallRecovery,
   UpdateStatus
@@ -12,14 +11,11 @@ import type { LinuxPackageArtifact } from './linux-package-update-recovery'
 import type * as RecoveryModule from './linux-package-update-recovery'
 import type * as RecoveryActionsModule from './updater-package-recovery'
 
-const { getPackageTypeMock, buildCommandMock, showItemInFolderMock, hashPasses } = vi.hoisted(
-  () => ({
-    getPackageTypeMock: vi.fn(),
-    buildCommandMock: vi.fn(),
-    showItemInFolderMock: vi.fn(),
-    hashPasses: { count: 0 }
-  })
-)
+const { getPackageTypeMock, buildCommandMock, showItemInFolderMock } = vi.hoisted(() => ({
+  getPackageTypeMock: vi.fn(),
+  buildCommandMock: vi.fn(),
+  showItemInFolderMock: vi.fn()
+}))
 
 vi.mock('electron', () => ({
   shell: { showItemInFolder: showItemInFolderMock }
@@ -34,17 +30,6 @@ vi.mock('./linux-update-package-type', () => ({ getLinuxRootPackageType: getPack
 vi.mock('./linux-package-install-command', () => ({
   buildLinuxPackageInstallCommand: buildCommandMock
 }))
-
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof NodeFs>()
-  return {
-    ...actual,
-    createReadStream: (...args: Parameters<typeof actual.createReadStream>) => {
-      hashPasses.count += 1
-      return actual.createReadStream(...args)
-    }
-  }
-})
 
 // These fixtures require POSIX modes, symlinks, and XDG cache paths.
 const describePosix = describe.skipIf(process.platform === 'win32')
@@ -110,7 +95,6 @@ function createRecoveryHarness(packageType: 'deb' | 'rpm') {
 
 beforeEach(async () => {
   vi.resetModules()
-  hashPasses.count = 0
   getPackageTypeMock.mockReset().mockReturnValue('deb')
   buildCommandMock.mockReset().mockReturnValue({ ok: true, command: 'installed command' })
   showItemInFolderMock.mockReset()
@@ -364,7 +348,7 @@ describeLinux('cached package eviction safety', () => {
     const lstatSpy = vi.spyOn(fsp, 'lstat').mockImplementation(async (...args) => {
       const target = String(args[0])
       const result = await originalLstat(...args)
-      if (target.startsWith('/proc/self/fd/')) {
+      if (target.startsWith('/proc/self/fd/') && target.endsWith(`/${path.basename(filePath)}`)) {
         sawProcFdLeaf = true
         owned = false
       }

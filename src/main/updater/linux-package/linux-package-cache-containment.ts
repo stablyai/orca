@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import type { LinuxRootPackageType } from '#shared/updater/update-status-types'
 
-const DEFAULT_UPDATER_CACHE_DIR_NAME = 'orca-updater'
+const UPDATER_CACHE_DIR_NAME = 'orca-updater'
 const PENDING_DIRECTORY_NAME = 'pending'
 
 const HAS_NOFOLLOW_DIR_FLAGS =
@@ -26,7 +26,6 @@ export type CachedEntryIdentity = {
 }
 
 export type RemoveCachedLinuxPackageOptions = {
-  updaterCacheDirName?: string
   canMutate?: () => boolean
   expectedEntry?: CachedEntryIdentity
 }
@@ -49,17 +48,6 @@ function codedError(message: string, code: string): Error & { code: string } {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
-}
-
-function resolveDirectCacheChild(realCacheRoot: string, updaterDirName: string): string {
-  if (!isValidDirectorySegment(updaterDirName)) {
-    throw codedError('Invalid updater cache directory name', 'EINVAL')
-  }
-  const updaterPath = path.join(realCacheRoot, updaterDirName)
-  if (path.dirname(updaterPath) !== realCacheRoot) {
-    throw codedError('Invalid updater cache directory path', 'EINVAL')
-  }
-  return updaterPath
 }
 
 // Serialize cache mutations across recovery actions.
@@ -128,20 +116,16 @@ function isValidPendingPackageFileName(
   return isValidDirectorySegment(fileName) && fileName.toLowerCase().endsWith(`.${packageType}`)
 }
 
-/** Read-only pending cache lookup; keeps in-root updater alias support separate from mutation containment. */
+/** Read-only pending cache lookup for deb/rpm validation; keeps in-root updater alias support separate from mutation containment. */
 export async function resolveReadOnlyPendingCacheEntryPath(
   filePath: string,
-  expectedPackageType?: LinuxRootPackageType
+  expectedPackageType: LinuxRootPackageType
 ): Promise<string | null> {
   if (typeof filePath !== 'string' || !path.isAbsolute(filePath) || filePath.includes('\0')) {
     return null
   }
   const fileName = path.basename(filePath)
-  if (expectedPackageType) {
-    if (!isValidPendingPackageFileName(fileName, expectedPackageType)) {
-      return null
-    }
-  } else if (!isValidDirectorySegment(fileName)) {
+  if (!isValidPendingPackageFileName(fileName, expectedPackageType)) {
     return null
   }
   const cacheRoot = path.resolve(getUpdaterCacheRoot())
@@ -244,11 +228,8 @@ async function openNoFollowDirectory(dirPath: string): Promise<{
   }
 }
 
-async function openPinnedPendingDirectory(
-  realCacheRoot: string,
-  updaterDirName: string
-): Promise<PinnedPendingDirectory> {
-  const updaterPath = resolveDirectCacheChild(realCacheRoot, updaterDirName)
+async function openPinnedPendingDirectory(realCacheRoot: string): Promise<PinnedPendingDirectory> {
+  const updaterPath = path.join(realCacheRoot, UPDATER_CACHE_DIR_NAME)
   const updater = await openNoFollowDirectory(updaterPath)
   const pendingPath = path.join(updaterPath, PENDING_DIRECTORY_NAME)
   try {
@@ -322,8 +303,7 @@ async function verifyPinnedPendingDirectory(pinned: PinnedPendingDirectory): Pro
 
 async function resolveMutationTarget(
   artifactPath: string,
-  packageType: LinuxRootPackageType,
-  updaterDirName: string
+  packageType: LinuxRootPackageType
 ): Promise<{ fileName: string; resolvedParent: string; realCacheRoot: string } | null> {
   if (
     typeof artifactPath !== 'string' ||
@@ -333,10 +313,7 @@ async function resolveMutationTarget(
     return null
   }
   const fileName = path.basename(artifactPath)
-  if (
-    !isValidPendingPackageFileName(fileName, packageType) ||
-    !isValidDirectorySegment(updaterDirName)
-  ) {
+  if (!isValidPendingPackageFileName(fileName, packageType)) {
     return null
   }
   const cacheRoot = path.resolve(getUpdaterCacheRoot())
@@ -354,8 +331,16 @@ async function resolveMutationTarget(
     return null
   }
   const resolvedParent = path.dirname(resolvedPath)
-  const expectedLexicalPending = path.join(cacheRoot, updaterDirName, PENDING_DIRECTORY_NAME)
-  const expectedRealPending = path.join(realCacheRoot, updaterDirName, PENDING_DIRECTORY_NAME)
+  const expectedLexicalPending = path.join(
+    cacheRoot,
+    UPDATER_CACHE_DIR_NAME,
+    PENDING_DIRECTORY_NAME
+  )
+  const expectedRealPending = path.join(
+    realCacheRoot,
+    UPDATER_CACHE_DIR_NAME,
+    PENDING_DIRECTORY_NAME
+  )
   if (
     path.basename(resolvedPath) !== fileName ||
     (resolvedParent !== expectedLexicalPending && resolvedParent !== expectedRealPending)
@@ -365,7 +350,7 @@ async function resolveMutationTarget(
   return { fileName, resolvedParent, realCacheRoot }
 }
 
-/** Safely deletes a broken cached `.deb`/`.rpm` inside the configured updater `pending` directory without following symlinks or deleting non-empty directories. */
+/** Safely deletes a broken cached `.deb`/`.rpm` inside the Orca updater `pending` directory without following symlinks or deleting non-empty directories. */
 export async function removeCachedLinuxPackageArtifact(
   artifact: { packageType: LinuxRootPackageType; path: string },
   options?: RemoveCachedLinuxPackageOptions
@@ -374,19 +359,24 @@ export async function removeCachedLinuxPackageArtifact(
     if (options?.canMutate && !options.canMutate()) {
       return false
     }
-    const updaterDirName = options?.updaterCacheDirName ?? DEFAULT_UPDATER_CACHE_DIR_NAME
-    const target = await resolveMutationTarget(artifact.path, artifact.packageType, updaterDirName)
+    const target = await resolveMutationTarget(artifact.path, artifact.packageType)
     if (!target) {
       return false
     }
     let pinned: PinnedPendingDirectory
     try {
-      pinned = await openPinnedPendingDirectory(target.realCacheRoot, updaterDirName)
+      pinned = await openPinnedPendingDirectory(target.realCacheRoot)
     } catch {
       return false
     }
     try {
-      if (path.resolve(await fsp.realpath(target.resolvedParent)) !== pinned.pendingPath) {
+      let realTargetParent: string
+      try {
+        realTargetParent = path.resolve(await fsp.realpath(target.resolvedParent))
+      } catch {
+        return false
+      }
+      if (realTargetParent !== pinned.pendingPath) {
         return false
       }
       if (!(await verifyPinnedPendingDirectory(pinned))) {
