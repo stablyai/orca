@@ -3,9 +3,7 @@ import {
   cloneElement,
   isValidElement,
   useContext,
-  useEffect,
   useMemo,
-  useState,
   type ComponentProps,
   type ReactNode
 } from 'react'
@@ -47,6 +45,8 @@ import { isBoldOnlyParagraph } from './native-chat-bold-paragraph'
 import { useNativeChatInsightQuotes, withInsightCallouts } from './native-chat-insight-callout'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
+import { useNativeChatPluginLinks } from './native-chat-markdown-plugin-links'
+import { useWordFadeArmed } from './native-chat-word-fade-armed'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
   createNativeChatMentionExtension,
@@ -60,20 +60,6 @@ import { NativeChatLinkPeekContext } from '../links/previews/native-chat-link-pe
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
 import { renderNativeChatFindDrawnSource } from '../viewport/find/NativeChatFindDrawnSource'
 import './native-chat-markdown.css'
-
-/** Existing words stay opaque when a reply first starts growing. */
-function useWordFadeArmed(fading: boolean): boolean {
-  const [armed, setArmed] = useState(false)
-  useEffect(() => {
-    if (!fading) {
-      setArmed(false)
-      return
-    }
-    const frame = requestAnimationFrame(() => setArmed(true))
-    return () => cancelAnimationFrame(frame)
-  }, [fading])
-  return armed && fading
-}
 
 type NativeChatMarkdownProps = Omit<
   ComponentProps<typeof CommentMarkdown>,
@@ -360,7 +346,7 @@ export function NativeChatMarkdown({
   // A Slack message's drawn form has its tokens drawn already.
   const chatSlackPeople = useContext(NativeChatSlackPeopleContext)
   const slackPeople = slackMentions ? null : chatSlackPeople
-  const extension = useMemo(
+  const ownExtension = useMemo(
     () =>
       createNativeChatImageExtension(
         visualExtension,
@@ -383,6 +369,7 @@ export function NativeChatMarkdown({
       visualExtension
     ]
   )
+  const extension = useNativeChatPluginLinks(ownExtension, variant === 'document')
   const fileLinkExists = useNativeChatFileLinkExists(
     linkifyFilePaths && onLinkClick !== undefined,
     streaming

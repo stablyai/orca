@@ -53,6 +53,7 @@ type AddsReplaces = AddedReplyField<PluginHostListEntry['commands'][number], 're
 
 /** Optional to clients because older hosts lack them; this version sends them for a valid plugin. */
 type AlwaysSent =
+  | 'chatLinks'
   | 'customEditors'
   | 'execution'
   | 'fonts'
@@ -322,6 +323,7 @@ export async function buildPluginList(
           ...(command.replaces ? ({ replaces: command.replaces } satisfies AddsReplaces) : {})
         })),
         statusBarItems: plugin.manifest.contributes.statusBarItems,
+        chatLinks: plugin.manifest.contributes.chatLinks,
         hooks: plugin.manifest.contributes.hooks.map((hook) => hook.event),
         hasWorker: Boolean(plugin.manifest.main),
         mcpServers: plugin.manifest.contributes.mcpServers.map(pluginMcpServerListing),

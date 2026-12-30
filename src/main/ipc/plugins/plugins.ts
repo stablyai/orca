@@ -1,5 +1,6 @@
 import { ipcMain } from 'electron'
 import { z } from 'zod'
+import { addFanoutListeners } from '../../runtime/events/event-listener-fanout'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginHostCallOutcome } from '../../../shared/plugins/frames/plugin-protocol'
@@ -53,6 +54,9 @@ const invokeCommandArgsSchema = lazyZodSchema(() =>
   })
 )
 
+const chatLinkArgsSchema = lazyZodSchema(() =>
+  z.object({ pluginKey: z.string().min(1), request: z.unknown() })
+)
 const logsArgsSchema = lazyZodSchema(() => z.object({ pluginKey: z.string().min(1) }))
 
 // Preserve import compatibility; runtime RPC uses the Electron-free client-list module.
@@ -231,6 +235,46 @@ export function registerPluginHandlers(
     const parsed = invokeCommandArgsSchema.parse(args)
     const startBy = parsed.timeoutMs === undefined ? undefined : askedAt + parsed.timeoutMs
     return pluginService.invokeCommand(parsed.pluginKey, parsed.commandId, parsed.args, startBy)
+  })
+
+  // Per window, its current document: aborted when a reload or crash replaces it.
+  const chatDocuments = new WeakMap<Electron.WebContents, AbortController>()
+  const chatDocumentOf = (sender: Electron.WebContents): AbortSignal => {
+    let current = chatDocuments.get(sender)
+    if (!current) {
+      current = new AbortController()
+      chatDocuments.set(sender, current)
+      addFanoutListeners(sender, ['did-navigate', 'render-process-gone', 'destroyed'], () => {
+        chatDocuments.get(sender)?.abort()
+        chatDocuments.set(sender, new AbortController())
+        pluginService.panelBridge.dropReveals(rendererPanelOwner(sender.id))
+      })
+    }
+    return current.signal
+  }
+  ipc.handle('plugins:chatLink', async (event, args: unknown) => {
+    // Why before any await: a reload from here on makes this click stale.
+    const documentGone = chatDocumentOf(event.sender)
+    await pluginService.whenReady()
+    const parsed = chatLinkArgsSchema.parse(args)
+    const { requestPluginChatLink } =
+      await import('../../plugins/chat-links/plugin-chat-link-request')
+    return requestPluginChatLink(
+      {
+        findApprovedPlugin: (key) => pluginService.findApprovedPlugin(key),
+        ensureWorker: (plugin) => pluginService.eventDelivery.ensureWorker(plugin),
+        grantedCapabilities: (key) => pluginService.getGrantedCapabilities(key),
+        reveal: (target, payload) =>
+          pluginService.panelBridge.reveal(
+            { ...target, ownerKey: rendererPanelOwner(event.sender.id) },
+            payload
+          ),
+        log: (key) => (line) => pluginService.captureLog(key)('warn', line)
+      },
+      parsed.pluginKey,
+      parsed.request,
+      documentGone
+    )
   })
 
   ipc.handle('plugins:getLogs', async (_event, args: unknown) => {

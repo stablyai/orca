@@ -8,9 +8,6 @@ import { PLUGIN_EVENT_PAYLOAD_SCHEMAS } from '../../../shared/plugins/events/plu
 import {
   createPanelMessageBudget,
   measureStructuredCloneMessage,
-  STRUCTURED_CLONE_MAX_DEPTH,
-  STRUCTURED_CLONE_MAX_OBJECTS,
-  type StructuredCloneRefusal,
   type PanelMessageBudget
 } from '../../../shared/plugins/frames/plugin-panel-message-budget'
 import {
@@ -32,6 +29,13 @@ import { errorMessage } from '../../../shared/errors/error-message'
 const PLUGIN_JSON_VALUE = lazyZodSchema(() => z.json())
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
+import {
+  PluginPanelReveals,
+  pluginRevealRevision,
+  type PluginPanelRevealRefusal,
+  type PluginPanelRevealTarget
+} from './plugin-panel-reveals'
+import { panelRefusalReason } from './plugin-panel-refusal-reason'
 import { PluginHostCallError } from '../workers/host-api/plugin-host-call-scope'
 import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-service-bindings'
 import { readPluginWorkspaceChange } from '../runtime/plugin-runtime-binding'
@@ -41,7 +45,10 @@ import {
 } from '../workers/host-api/plugin-workspace-projection'
 
 type PushChannel = {
+  ownerKey?: string
   pluginKey: string
+  contributionId: string
+  surface: PluginPanelCaller['surface']
   deliver: (push: PluginPanelPush) => void
 }
 
@@ -79,14 +86,32 @@ export class PluginPanelBridge {
   private readonly subscriptions = new Map<string, Set<PluginEventName>>()
   // Subscriptions still owed their current state, delivered once the panel's channel is open.
   private readonly replays = new Map<string, Set<PluginEventName>>()
+  private readonly reveals = new PluginPanelReveals(this.channels, (pluginKey) => {
+    const plugin = this.deps.findApprovedPlugin(pluginKey)
+    return plugin ? pluginRevealRevision(plugin) : null
+  })
 
   constructor(private readonly deps: PluginPanelBridgeDependencies) {}
 
   /** A renderer listens to one open panel; the returned function stops it. */
-  open(caller: PluginPanelCaller, pluginKey: string, deliver: PushChannel['deliver']): () => void {
-    const channel: PushChannel = { pluginKey, deliver }
+  open(
+    caller: PluginPanelCaller,
+    pluginKey: string,
+    deliver: PushChannel['deliver'],
+    ownerKey?: string
+  ): () => void {
+    const channel: PushChannel = {
+      ownerKey,
+      pluginKey,
+      contributionId: caller.contributionId,
+      surface: caller.surface,
+      deliver
+    }
     this.channels.set(caller.id, channel)
     void this.replay(caller.id)
+    if (caller.surface === 'panel') {
+      this.reveals.opened(caller.id, ownerKey, pluginKey, caller.contributionId)
+    }
     return () => {
       if (this.channels.get(caller.id) === channel) {
         this.channels.delete(caller.id)
@@ -194,17 +219,35 @@ export class PluginPanelBridge {
     return json.data
   }
 
+  /**
+   * A chat link's reveal for one of the plugin's panels: now if it is open, else once it opens.
+   * Spends the plugin's `orca.panels.post` budget, so it is held to the same size and rate.
+   * Returns why it was refused, or null.
+   */
+  reveal(target: PluginPanelRevealTarget, payload: unknown): PluginPanelRevealRefusal | null {
+    // Why here: the window can reload while the worker answers or this bridge loads.
+    if (target.document?.aborted) {
+      return { code: 'cancelled', reason: 'the window reloaded' }
+    }
+    const refusal = this.admitPost(target.pluginKey, payload ?? null)
+    if (refusal) {
+      this.deps.log(target.pluginKey)(
+        `chat link reveal for panel ${target.panelId} dropped: ${refusal.reason}`
+      )
+      return refusal
+    }
+    return this.reveals.reveal(target, payload)
+  }
+
+  dropReveals(ownerKey: string): void {
+    this.reveals.drop(ownerKey)
+  }
+
   /** `orca.panels.post`: dropped (and logged) past the plugin's size and rate budget. */
   onWorkerPost(pluginKey: string, post: PluginWorkerPanelPost): void {
-    const budget = this.postBudget(pluginKey)
-    const size = measureStructuredCloneMessage(post.payload ?? null, PLUGIN_PANEL_POST_MAX_BYTES)
-    const refusal = budget.admit(this.deps.now?.() ?? Date.now(), size.bytes)
+    const refusal = this.admitPost(pluginKey, post.payload ?? null)
     if (refusal) {
-      const reason =
-        refusal === 'rate_limited'
-          ? 'too many posts'
-          : `payload ${panelRefusalReason(size.refusal) ?? `over ${PLUGIN_PANEL_POST_MAX_BYTES / 1024} KiB`}`
-      this.deps.log(pluginKey)(`orca.panels.post("${post.event}") dropped: ${reason}`)
+      this.deps.log(pluginKey)(`orca.panels.post("${post.event}") dropped: ${refusal.reason}`)
       return
     }
     const push: PluginPanelPush = {
@@ -270,6 +313,20 @@ export class PluginPanelBridge {
     return controller
   }
 
+  /** Why a payload past the plugin's post budget is refused, or null when it may go. */
+  private admitPost(pluginKey: string, payload: unknown): PluginPanelRevealRefusal | null {
+    const size = measureStructuredCloneMessage(payload, PLUGIN_PANEL_POST_MAX_BYTES)
+    const refusal = this.postBudget(pluginKey).admit(this.deps.now?.() ?? Date.now(), size.bytes)
+    if (!refusal) {
+      return null
+    }
+    if (refusal === 'rate_limited') {
+      return { code: 'rate_limited', reason: 'too many posts' }
+    }
+    const why = panelRefusalReason(size.refusal) ?? `over ${PLUGIN_PANEL_POST_MAX_BYTES / 1024} KiB`
+    return { code: 'too_large', reason: `payload ${why}` }
+  }
+
   private postBudget(pluginKey: string): PanelMessageBudget {
     let budget = this.postBudgets.get(pluginKey)
     if (!budget) {
@@ -280,19 +337,5 @@ export class PluginPanelBridge {
       this.postBudgets.set(pluginKey, budget)
     }
     return budget
-  }
-}
-
-function panelRefusalReason(reason: StructuredCloneRefusal | null): string | null {
-  switch (reason) {
-    case 'objects':
-      return `has more than ${STRUCTURED_CLONE_MAX_OBJECTS.toLocaleString('en-US')} objects`
-    case 'depth':
-      return `exceeds ${STRUCTURED_CLONE_MAX_DEPTH} levels of nesting`
-    case 'unsupported':
-      return 'contains an unsupported value'
-    case 'bytes':
-    case null:
-      return null
   }
 }

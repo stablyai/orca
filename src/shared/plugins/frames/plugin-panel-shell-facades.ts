@@ -37,9 +37,33 @@ export const PLUGIN_FRAME_FACADES_SCRIPT = `
     }
     return subscription
   }
+  var revealListeners = new Set()
+  var heldReveal = null
+  var heldReplay = null
+  function receiveReveal(payload, at) {
+    // A newer reveal always wins over a replay still waiting, listeners or not.
+    clearTimeout(heldReplay)
+    heldReplay = null
+    if (revealListeners.size === 0) { heldReveal = { payload: payload, at: at || Date.now() }; return }
+    Array.from(revealListeners).forEach(function (fn) {
+      try { Promise.resolve(fn(payload)).catch(function (e) { console.error(e) }) } catch (e) { console.error(e) }
+    })
+  }
+  orca.chatLinks = Object.freeze({
+    // A chat link opened this panel at something; held until the panel's script listens.
+    onReveal: function (fn) {
+      if (typeof fn !== 'function') throw new TypeError('a listener must be a function')
+      revealListeners.add(fn)
+      var held = heldReveal
+      heldReveal = null
+      if (held && Date.now() - held.at < 15000) heldReplay = setTimeout(function () { receiveReveal(held.payload, held.at) }, 0)
+      return Object.freeze({ dispose: function () { revealListeners.delete(fn) } })
+    }
+  })
   function receivePush(p) {
     if (!p) return
-    if (p.kind === 'message') fire(pluginListeners, String(p.event), p.payload)
+    if (p.kind === 'reveal') receiveReveal(p.payload)
+    else if (p.kind === 'message') fire(pluginListeners, String(p.event), p.payload)
     else if (p.kind === 'event') emit(String(p.event), p.payload)
     else if (p.kind === 'changed') fire(dataListeners, String(p.area), Object.freeze({ key: String(p.key) }))
   }

@@ -505,6 +505,36 @@ ones the user added themselves. Each one has a `name` and either a `url` (a remo
   update again. Disabling or uninstalling the plugin removes them and signs them out.
 - When a name is already taken on that host, Orca gives yours a free one (`acme-2`).
 
+### Chat links
+
+`contributes.chatLinks` turns ids your plugin knows (`Q112`, `JIRA-42`) into links in agent chat messages. Orca matches each `pattern` as a whole word, outside code and existing links, and asks your worker about every match; nothing about a link is drawn by plugin code:
+
+```json
+"execution": "trusted-worker",
+"main": "worker/main.mjs",
+"contributes": {
+  "chatLinks": [{ "id": "question", "pattern": "Q\\d{1,5}", "title": "Questions" }]
+}
+```
+
+```js
+orca.chatLinks.handle('question', {
+  // Only the texts that name something real become links; leave it out to link every match.
+  resolve: (texts, { workspaceId }) => texts.filter((text) => questions.has(text)),
+  // A hover card Orca draws: title, subtitle, text, items, up to 6 buttons.
+  card: (text) => ({
+    title: 'Ship it?',
+    text: questions.get(text),
+    buttons: [{ id: 'yes', label: 'Yes', primary: true }]
+  }),
+  press: (text, button) => ({ message: `Answered ${text}`, card: null }),
+  // A click: open a panel at the entry, a URL, a file at a line, or nothing.
+  open: (text) => ({ kind: 'panel', panel: 'status', reveal: { id: text } })
+})
+```
+
+The panel in the clicked chat's window gets `reveal` from `orca.chatLinks.onReveal(payload => …)` once it is open; a reveal that arrives before the panel's script listens is held for 15 s. `workspaceId` is the chat's workspace only when the manifest asks for `workspace:read` and the user approved it; otherwise it is null. A reveal counts as an `orca.panels.post`, with the same size and rate limits; past them the click fails with an error. Patterns run in the chat's renderer, so they are kept cheap: only bounded quantifiers (`?`, `{n}`, `{m,n}`, never `*`, `+` or `{m,}`), no anchors, lookaround or backreferences, at most 64 UTF-16 code units per match (`.`, `[^…]`, `\D`, `\W`, `\S`, `\p{…}` and characters outside the BMP count as two), and few enough ways to match (`[A-Z]{2,8}-\d{1,6}` is fine, `\w{1,32}\w{1,32}` is not). At most 100 links are drawn per block of text. Chat links run where the chat's window runs plugins (the desktop app); elsewhere the text stays plain.
+
 ## 2. Load it while you work
 
 From the plugin folder, run:

@@ -22,10 +22,10 @@ import {
 } from './plugin-contribution-row-labels'
 
 /** The manifest points shown as named rows; commands, shortcuts, events and settings have their
- *  own lists, and hooks show as the trusted-worker access they need. */
+ *  own lists, and hooks and chat links show as the trusted-worker access they need. */
 export type PluginContributionKind = Exclude<
   PluginContributionPoint,
-  'commands' | 'keybindings' | 'events' | 'hooks' | 'settings'
+  'commands' | 'keybindings' | 'events' | 'hooks' | 'settings' | 'chatLinks'
 >
 
 /** One named thing a plugin adds, ready to show as a row. */

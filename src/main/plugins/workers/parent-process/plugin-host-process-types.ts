@@ -38,6 +38,8 @@ export type PluginWorkerHandle = {
   deliverEvent(event: PluginEventName, payload: unknown): void
   /** A panel's `plugin.request`; rejects with a {@link PluginWorkerRequestError}. */
   requestFromPanel(request: PluginWorkerPanelRequest): Promise<unknown>
+  /** One `chatLink.request`; rejects with a {@link PluginWorkerRequestError}. */
+  requestChatLink?(params: unknown, timeoutMs: number, signal?: AbortSignal): Promise<unknown>
   /** One hook's handlers; resolves with the worker's raw decision, which the host validates. */
   runHook(event: PluginHookName, payload: unknown, timeoutMs: number): Promise<unknown>
   /** Fire-and-forget: the worker's `storage`/`settings` `onDidChange` listeners. */

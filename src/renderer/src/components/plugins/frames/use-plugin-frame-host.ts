@@ -56,7 +56,9 @@ export function usePluginFrameHost(options: {
   // Why a ref: main rotates sessions without replacing the document or its in-flight calls.
   const sessionTokenRef = useRef(sessionToken)
   const visibleRef = useRef(visible)
+  const frameKeyRef = useRef(frameKey)
   useLayoutEffect(() => {
+    frameKeyRef.current = frameKey
     onUnresponsiveRef.current = options.onUnresponsive
     onGuestGoneRef.current = options.onGuestGone
     sessionTokenRef.current = sessionToken
@@ -147,6 +149,24 @@ export function usePluginFrameHost(options: {
     watchdog
   ])
 
+  // A chat link reveal that came before the frame loaded; a guest cannot be sent to until then.
+  const heldReveal = useRef<{ frameKey: string; push: unknown } | null>(null)
+  const loadedFrameKeyRef = useRef(loadedFrameKey)
+  useLayoutEffect(() => {
+    loadedFrameKeyRef.current = loadedFrameKey
+    const held = heldReveal.current
+    if (!held) {
+      return
+    }
+    // Why the current key too: the old page can finish loading as the frame is already its successor.
+    if (held.frameKey !== frameKey) {
+      heldReveal.current = null
+    } else if (loadedFrameKey === frameKey) {
+      heldReveal.current = null
+      getFrameWindow()?.postMessage(pluginEvent(FRAME_EVENTS.push, held.push), '*')
+    }
+  }, [frameKey, getFrameWindow, loadedFrameKey])
+
   // Worker posts, subscribed events and data changes for this panel, while its document lives.
   useEffect(() => {
     const subscribe = window.api?.plugins?.subscribePanelPush
@@ -154,8 +174,14 @@ export function usePluginFrameHost(options: {
       return
     }
     return subscribe(sessionToken, (raw) => {
+      // Why: between a new document's commit and this cleanup the ref already points at it.
+      if (frameKeyRef.current !== frameKey) {
+        return
+      }
       const push = pluginPanelPushSchema.safeParse(raw)
-      if (push.success) {
+      if (push.data?.kind === 'reveal' && loadedFrameKeyRef.current !== frameKey) {
+        heldReveal.current = { frameKey, push: push.data }
+      } else if (push.success) {
         getFrameWindow()?.postMessage(pluginEvent(FRAME_EVENTS.push, push.data), '*')
       }
     })

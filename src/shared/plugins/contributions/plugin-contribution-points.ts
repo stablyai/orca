@@ -56,6 +56,11 @@ import {
   pluginStatusBarItemContributionSchema
 } from './plugin-status-bar-item-contribution'
 import {
+  PLUGIN_CHAT_LINK_LIMIT,
+  PLUGIN_CHAT_LINKS_SINCE,
+  pluginChatLinkContributionSchema
+} from './plugin-chat-link-contribution'
+import {
   PLUGIN_SETTING_LIMIT,
   pluginSettingContributionSchema
 } from './plugin-settings-contribution'
@@ -78,7 +83,8 @@ export const PLUGIN_CONTRIBUTION_POINTS = [
   'newFiles',
   'settings',
   'statusBarItems',
-  'mcpServers'
+  'mcpServers',
+  'chatLinks'
 ] as const
 
 export type PluginContributionPoint = (typeof PLUGIN_CONTRIBUTION_POINTS)[number]
@@ -244,6 +250,12 @@ export const pluginContributesFields = {
     PLUGIN_MCP_SERVER_LIMIT,
     'MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers.',
     PLUGIN_MCP_SERVERS_SINCE
+  ),
+  chatLinks: contributionList(
+    pluginChatLinkContributionSchema,
+    PLUGIN_CHAT_LINK_LIMIT,
+    'Text in agent chat messages that becomes a link: hovering shows a card the worker answers, a click runs the action it answers. Registered with `orca.chatLinks.handle`.',
+    PLUGIN_CHAT_LINKS_SINCE
   )
 } satisfies Record<PluginContributionPoint, z.ZodType>
 
@@ -295,5 +307,7 @@ export const PLUGIN_CONTRIBUTION_POINT_POLICY: Record<
   // Why declarative: a static item only names its own command; updating it needs a worker.
   statusBarItems: { execution: 'declarative', catalogType: null, bindsContent: false },
   // Why bound: a command server runs on the host for every agent session, so approval names it.
-  mcpServers: { execution: 'declarative', catalogType: 'instructions', bindsContent: true }
+  mcpServers: { execution: 'declarative', catalogType: 'instructions', bindsContent: true },
+  // Why trusted-worker: only a worker answers a link, and it reads every match in the chat.
+  chatLinks: { execution: 'trusted-worker', catalogType: null, bindsContent: false }
 }
