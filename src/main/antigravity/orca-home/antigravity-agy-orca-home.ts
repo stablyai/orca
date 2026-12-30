@@ -2,7 +2,10 @@
 // settings.json picks the method, so the person's own ~/.gemini login and settings stay untouched.
 
 import type { AcpPreparedAccount } from '../../acp/launch/acp-launch-contract'
-import { privateAntigravityAccountsEnabled } from '../accounts/agy-account-selection'
+import {
+  AGY_HOST_SELECTION,
+  privateAntigravityAccountsEnabled
+} from '../accounts/agy-account-selection'
 import { basename, join } from 'node:path'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
@@ -226,7 +229,12 @@ function orcaHomeAccount(
         failListingBoundary(purpose, error)
       }
       const googleChat = role === 'chat' && isGoogle(auth.method)
-      if (googleChat && purpose === 'listing' && privateAntigravityAccountsEnabled()) {
+      if (
+        googleChat &&
+        purpose === 'listing' &&
+        privateAntigravityAccountsEnabled() &&
+        (await AGY_HOST_SELECTION.atLaunch())
+      ) {
         return
       }
       let account
