@@ -83,10 +83,10 @@ export function ProjectValueField({
         {...fieldProps}
         ref={areaRef}
         spellCheck={false}
+        density={density === 'compact' ? 'compact' : 'small'}
         adornment={adornment}
         className={cn(
-          'block max-h-[7lh] min-h-0 resize-none text-xs [field-sizing:content] md:text-xs',
-          density === 'compact' && 'border-border bg-input/50 px-2 py-1.5 shadow-none',
+          'block max-h-[7lh] min-h-0 resize-none [field-sizing:content]',
           hidden && '[-webkit-text-security:disc]'
         )}
       />
