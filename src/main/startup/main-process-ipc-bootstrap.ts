@@ -13,8 +13,11 @@ import {
   openAppViewInMainWindow,
   quitAfterRendererStoppedAllSessions
 } from './main-window/main-window-actions'
-import { registerAgentSessionPresence } from '../ipc/agent-session-presence'
-import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
+import {
+  onStructuredAgentSessionsHeldChanged,
+  structuredAgentSessionsHeld
+} from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { subscribeAgentSessionUploadRemoval } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 
 async function restoreTerminals(sender: WebContents, step: TerminalRestoreStep): Promise<void> {
   const lifetime = state.backend?.role === 'runtime' ? abortWhenRendererGone(sender) : null
@@ -55,9 +58,15 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('app:prepareTerminalStartupRestoration', (event) =>
     restoreTerminals(event.sender, 'prepare')
   )
-  if (!isDesktopCoreOwnerBackend() || state.isServeMode) {
-    registerAgentSessionPresence(ipcMain, sendToAllFullWindows)
-  }
+  // Only hosts holding a saved/new structured chat have local rows for the renderer to mirror.
+  ipcMain.handle('app:holdsStructuredAgentSessions', () => structuredAgentSessionsHeld())
+  onStructuredAgentSessionsHeldChanged((held) => {
+    sendToAllFullWindows('app:structuredAgentSessionsHeldChanged', held)
+  })
+  // Draft restore checks pastes only once; notify when a later sweep removes them.
+  subscribeAgentSessionUploadRemoval((uploadDir) => {
+    sendToAllFullWindows('app:agentSessionUploadRemoved', uploadDir)
+  })
   ipcMain.handle('app:recoverLegacyWorkerTerminalsForRendererStartup', async (event, options) => {
     return restoreTerminals(
       event.sender,
@@ -86,7 +95,7 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('ui:consumePendingBotLink', async (event) => {
     const { areHostBotsEnabled } = await import('../bots/access/bot-team-policy')
     // Bots off: the link only brings Orca forward.
-    if (!areHostBotsEnabled(state.store?.getSettings())) {
+    if (!areHostBotsEnabled(state.store?.getSettings() ?? state.nativeSettings?.getSettings())) {
       state.deepLinks.discardConnectorLinks()
       state.deepLinks.consumeBotLink()
       return null

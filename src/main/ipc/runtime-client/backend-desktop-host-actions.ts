@@ -31,6 +31,14 @@ import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-render
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
 import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
 import { applyBackendTeamRules } from '../../startup/backend-team-capabilities'
+import { relaunchApp } from '../../startup/quit/app-relaunch'
+import { mainProcessState as state } from '../../startup/main-process-state'
+import { fenceMainProcessCloudOnQuit } from '../../startup/cloud-startup/cloud-lifecycle'
+import {
+  scheduleProfileRelaunch,
+  type ProfileRelaunchReason,
+  type ProfileReopenNotice
+} from '../profiles/orca-profile-relaunch'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
 import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
@@ -183,6 +191,27 @@ export function forwardSystemPowerSignalsToBackend(
   }
 }
 
+// Electron keeps a successful registration across vetoes. Only registration is one-shot.
+let registerProfileRelaunch = (reason: ProfileRelaunchReason): void => {
+  relaunchApp(reason)
+  registerProfileRelaunch = () => {}
+}
+
+export function relaunchBackendProfile(
+  reason: ProfileRelaunchReason,
+  senderId?: number,
+  notice?: ProfileReopenNotice
+) {
+  state.isQuitting = true
+  fenceMainProcessCloudOnQuit()
+  return scheduleProfileRelaunch(
+    reason,
+    senderId === undefined ? null : (webContents.fromId(senderId) ?? null),
+    notice,
+    registerProfileRelaunch
+  )
+}
+
 export async function handleDesktopHostAction(
   parsed: Exclude<BackendRuntimeCoreIpcHostParams, { op: 'send' }>,
   onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void,
@@ -209,6 +238,9 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
   }
+  if (parsed.op === 'profileRelaunch') {
+    return relaunchBackendProfile(parsed.reason, parsed.senderId, parsed.notice)
+  }
   if (parsed.op === 'openExternal') {
     try {
       const { allowedAccountUrl } = await import('./backend-account-url')
@@ -224,6 +256,17 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'sshHolds') {
     retainBackendSshHolds(parsed.value)
+    return null
+  }
+  if (parsed.op === 'isOwnAppProcess') {
+    const { isOwnAppProcess } =
+      await import('../../browser/network/tunnels/remote-browser-socks-client-owner')
+    return isOwnAppProcess(parsed.pid)
+  }
+  if (parsed.op === 'clearServerStorage') {
+    const { retireServerStorage } =
+      await import('../runtime-environments/catalog/runtime-environment-catalog-broadcast')
+    retireServerStorage(parsed.environmentId, Promise.resolve())
     return null
   }
   if (parsed.op === 'clearSshBrowserStorage') {
@@ -296,8 +339,7 @@ export async function handleDesktopHostAction(
     reportProfileStateSaveDelay(parsed.delayed)
     return null
   }
-  await applySavedProxySettings(parsed)
-  return null
+  return applySavedProxySettings(parsed)
 }
 
 /** Routes backend `runtime-ipc.host` `op: 'send'` pushes to main-owned windows. */
@@ -349,12 +391,7 @@ export function routeBackendHostSend(
   }
   if (
     parsed.channel === 'app:structuredAgentSessionsHeldChanged' ||
-    parsed.channel === 'app:agentSessionUploadRemoved'
-  ) {
-    sendToAllFullWindows(parsed.channel, ...parsed.args)
-    return
-  }
-  if (
+    parsed.channel === 'app:agentSessionUploadRemoved' ||
     isCatalogBroadcast(parsed.channel) ||
     BACKEND_SSH_HOST_SEND_CHANNELS.some((channel) => channel === parsed.channel)
   ) {

@@ -18,7 +18,10 @@ import {
 } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failures'
 import { wslMoveKeepsFailing } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-failing'
 import { HOST_NOT_WSL_LAUNCHED } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-outcome'
-import type { WslMoveOrchestratorStore } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
+import {
+  readWslMoveOrchestratorRecords,
+  type WslMoveOrchestratorStore
+} from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
 import {
   noteWslMoveLeftToUser,
   noteWslMoveOpenWork,
@@ -134,8 +137,13 @@ function stoppedStateReason(state: WslMoveOrchestratorState): WslMoveStoppedReas
   }
 }
 
-function noteStoppedMoves(records: ReadonlyMap<string, WslMoveOrchestratorRecord>): void {
-  for (const record of records.values()) {
+/** At launch, before the window restores a project: the orchestrator reads its records only later. */
+export async function noteSavedStoppedMoves(userDataPath: string): Promise<void> {
+  noteStoppedMoves((await readWslMoveOrchestratorRecords(userDataPath)) ?? [])
+}
+
+function noteStoppedMoves(records: Iterable<WslMoveOrchestratorRecord>): void {
+  for (const record of records) {
     const isLeftToUser = wslMoveIsLeftToUser(record)
     const reason = wslMoveStoppedReason(record)
     if (reason && !(isLeftToUser && reason === 'window_unavailable')) {
@@ -170,12 +178,12 @@ export function holdOnlineForStoppedMoves(
       listing = loaded.kind === 'readable' && loaded.holdDistrosOnceListed === true
       void noteWslMovesRead(loaded.kind === 'unreadable' || listing ? 'all' : new Set(distros))
       if (loaded.kind === 'readable') {
-        noteStoppedMoves(loaded.records)
+        noteStoppedMoves(loaded.records.values())
       }
       return loaded
     },
     save: (records, holdDistrosOnceListed) => {
-      noteStoppedMoves(records)
+      noteStoppedMoves(records.values())
       if (listing && !holdDistrosOnceListed) {
         listing = false
         void noteWslMovesRead(new Set())

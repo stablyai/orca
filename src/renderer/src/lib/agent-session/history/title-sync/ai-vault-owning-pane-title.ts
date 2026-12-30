@@ -1,7 +1,7 @@
 import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { findRegisteredTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
-import { getDecorativeAgentTitleSignature } from '../../../../../../shared/agent-status/title/agent-decorative-title-signature'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { getDecorativeAgentTitleSignature } from '#shared/agent-status/title/agent-decorative-title-signature'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AppState } from '@/store/types'
 import type { AiVaultTitleRequest } from './ai-vault-tab-title-requests'
 

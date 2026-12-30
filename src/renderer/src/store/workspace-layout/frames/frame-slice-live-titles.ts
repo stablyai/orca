@@ -1,7 +1,7 @@
 // Frame builds title each terminal from the live title main reports for the pane it focuses.
 
-import type { LayoutContentFacts } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { PublishedTab } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { LayoutContentFacts } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { PublishedTab } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
 
 export type FocusOf = (tabId: string) => string | null | undefined

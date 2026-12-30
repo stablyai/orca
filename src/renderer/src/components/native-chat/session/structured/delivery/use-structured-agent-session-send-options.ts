@@ -1,13 +1,13 @@
 import { useCallback } from 'react'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { isStructuredAgentId } from '../../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import type { StructuredAgentSessionSendControl } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { isStructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import type { StructuredAgentSessionSendControl } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   structuredAgentSessionMessageSendControl,
   structuredAgentSessionSendSelection
-} from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
+} from '#shared/agent-session/options/view/structured-agent-session-option-view'
 import { getStructuredAgentSessionLaunchSelection } from '@/lib/agent-session/launch/structured-agent-session-launch-options'
 import type { StructuredAgentSessionLaunchView } from '../../../host-access/use-native-chat-provisional-launch'
 import type { useStructuredAgentSessionOptions } from '../../options/structured/use-structured-agent-session-options'

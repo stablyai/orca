@@ -1,4 +1,3 @@
-import { syncBackendChats } from './backend-chat'
 import {
   BACKEND_MAIN_WINDOW_LOADED,
   BACKEND_PROFILE_OWNER
@@ -24,10 +23,18 @@ import {
   registerLazyPetWindowHandlers,
   registerLazyWorkspaceSpaceWindowHandlers
 } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
+import { quitAttemptCoordinator } from '../window/quit-attempt-coordinator'
+import { deferredMacQuitCancelled, updateInstallAborted } from '../updater/updater-service-slot'
+import {
+  backendLossRecovery,
+  createBackendProfileRecovery
+} from './profile-startup/backend-profile-recovery'
+import { isQuittingOrUpdating } from './quit/installed-bundle-restart'
 import { registerRendererShutdownCheckpointHandler } from '../ipc/renderer-shutdown-checkpoint'
 import { registerSettingsGetSyncHandler } from '../ipc/settings/settings-get-sync-handler'
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import {
+  relaunchBackendProfile,
   forwardSystemPowerSignalsToBackend,
   forwardWslSignalsToBackend,
   setDesktopSettingsSnapshotHandler
@@ -44,7 +51,7 @@ import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-cor
 import { registerBackendRepoPickers } from '../ipc/repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
-import { sendToAllFullWindows } from '../window/app-window-routing'
+import { sendToAllFullWindows, sendToMainWindow } from '../window/app-window-routing'
 import { createBackendWindowHostBridge } from '../window/ownership/backend-window-host-bridge'
 import { appWindowList } from '../window/window-list/app-window-list-coordinator'
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
@@ -83,7 +90,10 @@ import { createBackendProfileTelemetryOwnerSync } from './profile-startup/deskto
 import type { MainProcessRuntimeLaunchOptions } from './runtime-startup/main-process-runtime-launch'
 import { getWindowsNotificationAppUserModelId } from '../notifications/windows-notification-app-user-model-id'
 
-/** Opens the window without waiting for the backend runtime. */
+/**
+ * Starts desktop main when `ORCA_DESKTOP_CORE_OWNER=backend`: skips main's Store and runtime,
+ * boots the runtime backend supervisor, forwards runtime RPC, and opens the window without waiting.
+ */
 export async function initializeBackendOwnedMainProcessReady(
   options: MainProcessRuntimeLaunchOptions
 ): Promise<void> {
@@ -171,7 +181,9 @@ export async function initializeBackendOwnedMainProcessReady(
   let readWindowRestore:
     | ReturnType<typeof createBackendWindowHostBridge>['readWindowRestore']
     | undefined
+  const recovery = createBackendProfileRecovery(relaunchBackendProfile)
   const backend = new BackendSupervisor(null, {
+    deferRestart: recovery.deferRestart,
     role: 'runtime',
     readWindowRestore: () => readWindowRestore?.(),
     onRuntimeControl: (method, params, signal) =>
@@ -243,7 +255,10 @@ export async function initializeBackendOwnedMainProcessReady(
   const notifications = registerBackendNotifications(nativeSettings, backend)
   const backendTrayAndQuit = installBackendTrayAndQuit({ backend, nativeSettings, hangWatchdog })
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
-  const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(backendCheckpoints)
+  const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(
+    backendCheckpoints,
+    () => recovery.deferRestart() || backend.getConnectionState().phase === 'stopped'
+  )
   state.awaitPendingBackendShutdownCheckpoint = async () => {
     const [checkpoint] = await Promise.all([
       backendCheckpoints.awaitPending(),
@@ -317,8 +332,8 @@ export async function initializeBackendOwnedMainProcessReady(
   )
   const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
-    if (connected) {
-      syncBackendChats(backend, state.deepLinks)
+    if (connected && state.deepLinks.hasPendingBotLink()) {
+      sendToMainWindow('ui:botLinkPending')
     }
     nativeUiWrites.onConnectionChanged(connected)
     notifications.connectionChanged(connected)
@@ -336,7 +351,23 @@ export async function initializeBackendOwnedMainProcessReady(
     markDesktopCoreOwnerBackendReady()
   }
   publishConnection(initialConnection.connected, initialConnection.incarnation)
+  const resumeAfterVeto = (): void => {
+    if (!isQuittingOrUpdating()) {
+      recovery.onQuitAborted(backend)
+    }
+  }
+  const unregisterQuit = quitAttemptCoordinator.registerParticipant({
+    onQuitAttemptAborted: resumeAfterVeto
+  })
+  const unsubscribeInstall = updateInstallAborted.subscribe(resumeAfterVeto)
+  const unsubscribeMacQuit = deferredMacQuitCancelled.subscribe(resumeAfterVeto)
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
+    if (next.phase === 'reconnecting' || next.phase === 'unavailable') {
+      const reason = backendLossRecovery(getProfileUserDataPath(), profile.profile.id)
+      if (recovery.onLoss(backend, reason, isQuittingOrUpdating())) {
+        return
+      }
+    }
     publishConnection(next.connected, next.incarnation)
     if (next.connected) {
       markDesktopCoreOwnerBackendReady()
@@ -382,6 +413,9 @@ export async function initializeBackendOwnedMainProcessReady(
     disposeSettingsGetSync()
     disposeShutdownCheckpoint()
     jiraImages.clear()
+    unregisterQuit()
+    unsubscribeInstall()
+    unsubscribeMacQuit()
     unsubscribeBackendState()
     windowGraphLifecycle.dispose()
     visibility.dispose()

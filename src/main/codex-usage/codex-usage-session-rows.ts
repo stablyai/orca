@@ -2,7 +2,7 @@ import type {
   CodexUsageRange,
   CodexUsageScope,
   CodexUsageSessionRow
-} from '../../shared/agent-usage/analytics/codex-usage-types'
+} from '#shared/agent-usage/analytics/codex-usage-types'
 import type { CodexUsagePersistedState } from './types'
 import { withoutFastLabel } from './codex-model-pricing'
 import { getFilteredSessions, getScopedSessionModels } from './codex-usage-scope-filters'

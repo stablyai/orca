@@ -4,7 +4,7 @@ import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absenc
 import type {
   GitAbortOperationRequest,
   GitConflictOperation
-} from '../../../../shared/git/status/git-status-types'
+} from '#shared/git/status/git-status-types'
 
 import {
   type GitRuntimeOptions,
@@ -13,7 +13,7 @@ import {
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
 import { runWithGitReadCacheInvalidation } from '../git-read-cache-invalidation'
-import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
+import { runWithGitWorktreeOperationLock } from '#shared/git/worktrees/git-worktree-operation-lock'
 import { resolveGitDir } from '../resolve-git-dir'
 import { assertOperationRunIdentity } from './operation-run-identity'
 

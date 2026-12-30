@@ -4,9 +4,9 @@ import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-la
 import type {
   WorkspaceLayoutChangeFrame,
   WorkspaceLayoutRecordsFrame
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { WorkspaceLayoutRecordChange } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-records'
+} from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayoutRecordChange } from '#shared/workspace-layout/published-layout/workspace-layout-records'
 import { verifyRendererUnshownTracking } from '../testing/renderer-layout-cache-oracle-harness'
 
 export type PendingWorkspaceChanges = {

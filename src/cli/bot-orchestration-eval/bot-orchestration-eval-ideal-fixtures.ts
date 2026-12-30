@@ -2,7 +2,7 @@
 // pull request, an empty-state task, and a repository the bot has no GitHub connector for. Work the
 // bot started is in Orca's work record; GitHub's answers about its pull request are fixtures.
 import { EVAL_BOT, type EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
-import type { CheckStatus } from '../../shared/github/pull-requests/pull-request-types'
+import type { CheckStatus } from '#shared/github/pull-requests/pull-request-types'
 import {
   EMPTY_WORLD,
   ORCA_REPO,
