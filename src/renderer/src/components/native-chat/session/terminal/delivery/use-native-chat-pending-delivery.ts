@@ -212,10 +212,12 @@ export function useNativeChatPendingDelivery(args: {
     [save]
   )
   const holdUnanswered = useCallback(
-    (id: string, since: number) =>
+    (id: string) =>
       save((entries) =>
         entries.some((entry) => entry.id === id)
-          ? entries.map((entry) => (entry.id === id ? { ...entry, unanswered: { since } } : entry))
+          ? entries.map((entry) =>
+              entry.id === id ? { ...entry, unanswered: { since: Date.now() } } : entry
+            )
           : entries
       ),
     [save]
@@ -271,11 +273,12 @@ export function useNativeChatPendingDelivery(args: {
                 'components.native-chat.failureWords.unconfirmed',
                 "Couldn't confirm whether this was sent. It hasn't been resent."
               ),
-        ...(composerRef
+        // A resend adds its row before this one goes, which can push out another unsent message.
+        ...(composerRef && entry.delivery === 'rejected'
           ? {
               onSend: () => {
                 if (composerRef.current?.resend?.(entry.text, entry.imagePaths)) {
-                  remove(entry.id)
+                  cancel(entry.id, true)
                 }
               }
             }
@@ -290,7 +293,7 @@ export function useNativeChatPendingDelivery(args: {
     }
     return result
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
-  }, [pending, remove, returnToDraft, composerRef, languageRevision, t])
+  }, [pending, cancel, remove, returnToDraft, composerRef, languageRevision, t])
   return {
     pending,
     record,

@@ -71,8 +71,7 @@ function reportUnansweredSend(
   void handle.outcome?.then(async (outcome) => {
     const accepted = await allAccepted()
     if (pendingId && (outcome !== 'submitted' || !accepted)) {
-      // A message that never left has no transcript row to wait for.
-      report?.holdUnanswered(pendingId, outcome === 'not-submitted' ? 0 : Date.now())
+      report?.holdUnanswered(pendingId)
     }
   })
 }
@@ -175,7 +174,7 @@ export function useNativeChatPtyComposerSend(args: {
             }
           : launchSendOptions
       const allAccepted =
-        classification === 'chat' && (imagePaths.length > 0 || text.trim().length > 0)
+        !retry && classification === 'chat' && (imagePaths.length > 0 || text.trim().length > 0)
           ? watchUnobservedAnswers(args.agent, target.ptyId)
           : null
       // Why: slash-like text must not silently drop its attached images.
