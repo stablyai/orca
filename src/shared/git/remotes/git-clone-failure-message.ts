@@ -1,5 +1,10 @@
 import { stripAnsiEscapeSequences } from '../../terminal/protocol/escape/ansi-escape-sequences'
-import { stripCredentialsFromMessage } from './git-remote-error'
+import { isGitConnectionFailure } from './git-access-failure'
+import {
+  REMOTE_READ_FAILURE_LINE,
+  findRemoteReadFailureCause,
+  stripCredentialsFromMessage
+} from './git-remote-error'
 import { iterateLinesFromEnd } from '../../text/line-iteration'
 
 // Noninteractive clones cannot prompt and use keys on the destination host; users may otherwise compare failures to successful client-local clones.
@@ -37,6 +42,9 @@ const HTTPS_SIGN_IN_PROMPT_REFUSED =
 const SSH_TRANSPORT_DIAGNOSTIC =
   /\bssh|permission denied \(|connection (?:closed|reset|refused|timed out) by/i
 
+/** ssh's own reason it could not connect. A failed jump host prints a vaguer line after it. */
+const SSH_CONNECT_FAILURE_LINE = /^ssh: .+/m
+
 export function getGitCloneFailureMessage(
   stderr: string,
   options: { clonePath?: string | null } = {}
@@ -64,8 +72,10 @@ function appendCloneTransportGuidance(message: string, scrubbedStderr: string): 
     return `${message} ${CLONE_HTTPS_SIGN_IN_HINT}`
   }
   // Git’s HTTP helper shares this diagnostic; append key/agent guidance only with independent SSH evidence.
+  // Keys play no part when ssh never reached the server.
   return /could not read from remote repository/i.test(scrubbedStderr) &&
-    SSH_TRANSPORT_DIAGNOSTIC.test(scrubbedStderr)
+    SSH_TRANSPORT_DIAGNOSTIC.test(scrubbedStderr) &&
+    !isGitConnectionFailure(scrubbedStderr)
     ? `${message} ${CLONE_HOST_NOTE}`
     : message
 }
@@ -84,7 +94,10 @@ function getGitCloneFailureLine(
     fallbackLine ??= line
     const fatalIndex = line.indexOf('fatal:')
     if (fatalIndex !== -1) {
-      return formatGitCloneFailureLine(line.slice(fatalIndex), options)
+      const fatalLine = line.slice(fatalIndex)
+      return fatalLine === REMOTE_READ_FAILURE_LINE
+        ? (findSshFailureLine(scrubbedStderr) ?? fatalLine)
+        : formatGitCloneFailureLine(fatalLine, options)
     }
     const errorIndex = line.indexOf('error:')
     if (errorIndex !== -1) {
@@ -93,6 +106,12 @@ function getGitCloneFailureLine(
   }
 
   return formatGitCloneFailureLine(fallbackLine ?? 'unknown error', options)
+}
+
+/** Git's closing line names no reason; ssh or the server printed it earlier. */
+function findSshFailureLine(scrubbedStderr: string): string | null {
+  const before = scrubbedStderr.slice(0, scrubbedStderr.lastIndexOf(REMOTE_READ_FAILURE_LINE))
+  return SSH_CONNECT_FAILURE_LINE.exec(before)?.[0] ?? findRemoteReadFailureCause(before)
 }
 
 function formatGitCloneFailureLine(line: string, options: { clonePath?: string | null }): string {
