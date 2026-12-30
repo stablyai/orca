@@ -45,6 +45,7 @@ export const uiTerminalAndSessionTabsApi = {
       resumeProviderSession?: AgentProviderSessionMetadata
       launchToken?: string
       launchAgent?: TuiAgent
+      customTerminalAgentId?: string
       viewMode?: 'terminal' | 'chat'
       targetGroupId?: string
       afterTabId?: string

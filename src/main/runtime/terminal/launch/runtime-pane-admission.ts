@@ -83,13 +83,23 @@ function admissionFor(args: AdmittedSpawnArgs, equalize?: boolean): TerminalPane
     ...(args.groupId ? { groupId: args.groupId } : {}),
     ...(args.afterTabId ? { afterTabId: args.afterTabId } : {}),
     ...(args.index !== undefined ? { index: args.index } : {}),
-    ...(row?.viewMode ? { viewMode: row.viewMode } : {}),
+    ...(row?.customTerminalAgentId
+      ? { viewMode: 'terminal' as const }
+      : row?.viewMode
+        ? { viewMode: row.viewMode }
+        : {}),
     ...(row?.customTitle ? { title: row.customTitle } : {}),
-    ...(args.cwd || args.launchAgent || args.launchRuntime?.pty.shellOverride
+    ...(args.cwd ||
+    args.launchAgent ||
+    args.launchRuntime?.pty.shellOverride ||
+    row?.customTerminalAgentId
       ? {
           creation: {
             ...(args.cwd ? { startupCwd: args.cwd } : {}),
             ...(args.launchAgent ? { launchAgent: args.launchAgent } : {}),
+            ...(row?.customTerminalAgentId
+              ? { customTerminalAgentId: row.customTerminalAgentId }
+              : {}),
             ...(args.launchRuntime?.pty.shellOverride
               ? { shellOverride: args.launchRuntime.pty.shellOverride }
               : {})

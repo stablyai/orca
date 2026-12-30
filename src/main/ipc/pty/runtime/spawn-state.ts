@@ -146,6 +146,7 @@ export type RuntimePtySpawnArgs = {
   cwd?: string
   command?: string
   launchAgent?: TuiAgent
+  customTerminalAgentId?: string
   trustWorktreeId?: string
   launchConfig?: SleepingAgentLaunchConfig
   /** Options `command` applies, recorded for the process once it commits. */

@@ -244,6 +244,12 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       claudeSideloadRefused,
       networkProxySettings: ptySettings,
       explicitEnv: baseEnv,
+      ...(args.customTerminalAgentId
+        ? {
+            customTerminalAgentId: args.customTerminalAgentId,
+            ...(args.customTerminalEnv ? { customTerminalEnv: args.customTerminalEnv } : {})
+          }
+        : {}),
       routeBrowserOpensToClient: deps.runtime?.parts.host.shouldRelayTerminalBrowserOpens(),
       hasPairedRemoteClients,
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false,

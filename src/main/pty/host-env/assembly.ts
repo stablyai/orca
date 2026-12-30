@@ -46,6 +46,46 @@ import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './ope
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 import { applyCustomCliHookPresetEnv } from './custom-cli-hook-env'
 
+function applyAccountOverlayForHostEnv(
+  baseEnv: Record<string, string>,
+  opts: BuildPtyHostEnvOptions & PtyHookSelection,
+  command: string | undefined
+): void {
+  const { museConfigHome } = applyManagedDataAccountEnvironment(baseEnv, {
+    ...opts,
+    launchCommand: command
+  })
+  // Account overlay still fills variables the preset leaves unset; preset-set variables always win.
+  if (opts.customTerminalAgentId && opts.customTerminalEnv) {
+    for (const [key, value] of Object.entries(opts.customTerminalEnv)) {
+      baseEnv[key] = value
+    }
+  }
+  ensureMuseManagedHooksForPty(opts.customTerminalAgentId ? undefined : museConfigHome, opts)
+}
+
+function applyAgentViewEnvForHostEnv(
+  baseEnv: Record<string, string>,
+  opts: BuildPtyHostEnvOptions & PtyHookSelection,
+  claudeAllowed: boolean | undefined
+): void {
+  if (opts.customTerminalAgentId) {
+    return
+  }
+  const viewOptions = claudeAllowed ? opts : { ...opts, agentStatusHooksEnabled: false }
+  claude.applyClaudeAgentViewEnv(baseEnv, viewOptions)
+}
+
+function applyClaudeHookPluginEnvForHostEnv(
+  baseEnv: Record<string, string>,
+  opts: BuildPtyHostEnvOptions & PtyHookSelection,
+  claudeAllowed: boolean | undefined
+): void {
+  if (claudeAllowed && !opts.customTerminalAgentId) {
+    claude.applyClaudeHookPluginEnv(baseEnv, opts)
+  }
+}
+
 function ensureMuseManagedHooksForPty(
   museConfigHome: string | undefined,
   opts: Pick<
@@ -81,14 +121,9 @@ export function buildPtyHostEnv(
   const { allowLocalHook, disabledTuiAgents } = opts
   const openCode = captureOpenCodeSourceConfig(baseEnv, opts.userDataPath, allowLocalHook)
   const command = resolveSetupAgentSequenceLaunchCommand(baseEnv, opts.launchCommand)
-  const { museConfigHome } = applyManagedDataAccountEnvironment(baseEnv, {
-    ...opts,
-    launchCommand: command
-  })
-  ensureMuseManagedHooksForPty(museConfigHome, opts)
+  applyAccountOverlayForHostEnv(baseEnv, opts, command)
   const claudeAllowed = allowLocalHook?.('claude') !== false || opts.awaitingHookDecision
-  const viewOptions = claudeAllowed ? opts : { ...opts, agentStatusHooksEnabled: false }
-  claude.applyClaudeAgentViewEnv(baseEnv, viewOptions)
+  applyAgentViewEnvForHostEnv(baseEnv, opts, claudeAllowed)
   const explicitPiAgentKind = isPiCompatibleAgentType(opts.launchAgent)
     ? opts.launchAgent
     : opts.launchAgent === undefined
@@ -116,7 +151,9 @@ export function buildPtyHostEnv(
       ? resolvePiAgentSourceDir(baseEnv, 'prime-agent')
       : resolveScopedPiAgentSourceDir(baseEnv, 'prime-agent')
 
-  const openCodeAgent = applyOpenCodeStatusPluginEnv(id, baseEnv, openCode, opts, command)
+  const openCodeAgent = opts.customTerminalAgentId
+    ? undefined
+    : applyOpenCodeStatusPluginEnv(id, baseEnv, openCode, opts, command)
   // Older builds redirected MIMOCODE_HOME; a nested pane must not inherit that overlay.
   restoreOrStripOverlayEnv(baseEnv, {
     primary: 'MIMOCODE_HOME',
@@ -156,9 +193,7 @@ export function buildPtyHostEnv(
       : null
   if (opts.agentStatusHooksEnabled || opts.awaitingHookDecision) {
     Object.assign(baseEnv, agentHookServer.buildPtyEnv(opts.awaitingHookDecision))
-    if (claudeAllowed) {
-      claude.applyClaudeHookPluginEnv(baseEnv, opts)
-    }
+    applyClaudeHookPluginEnvForHostEnv(baseEnv, opts, claudeAllowed)
     if (wslHookRelay) {
       // Windows loopback is outside WSL's NAT namespace; use the guest relay endpoint.
       const distro = opts.wslDistro ?? null
@@ -172,7 +207,9 @@ export function buildPtyHostEnv(
         baseEnv.ORCA_AGENT_HOOK_ENDPOINT = guestEndpoint
       }
       const guestOptions = { ...opts, ...opts.wslClaudePreparation }
-      claude.applyWslClaudeAgentViewEnv(baseEnv, guestOptions, wslHookRelay, distro)
+      if (!opts.customTerminalAgentId) {
+        claude.applyWslClaudeAgentViewEnv(baseEnv, guestOptions, wslHookRelay, distro)
+      }
       // OpenCode must load status hooks from its guest-resident overlay.
       const opencodeOverlayDir = openCodeAgent
         ? wslHookRelay.getOpenCodeOverlayDir(distro, openCodeAgent)

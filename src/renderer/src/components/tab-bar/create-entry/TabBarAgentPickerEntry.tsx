@@ -30,6 +30,8 @@ export function TabBarAgentPickerEntry({
   customAgentRows,
   hideAgents = false,
   botHome = null,
+  customTerminalAgentOptions,
+  onLaunchCustomTerminalAgent,
   ...props
 }: PickerEntryProps & {
   /** In a bot's home its chats take the agents' place: typing an agent's name finds its side chat.
@@ -56,7 +58,13 @@ export function TabBarAgentPickerEntry({
   return hideAgents ? (
     <TabBarCreateEntry {...props} />
   ) : (
-    <TabBarCreateEntry {...props} agentPickerEntries={entries} agentOptions={launchOptions} />
+    <TabBarCreateEntry
+      {...props}
+      agentPickerEntries={entries}
+      agentOptions={launchOptions}
+      customTerminalAgentOptions={customTerminalAgentOptions}
+      onLaunchCustomTerminalAgent={onLaunchCustomTerminalAgent}
+    />
   )
 }
 

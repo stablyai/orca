@@ -22,6 +22,7 @@ import type {
   RuntimeWorktreeTerminalCloseResult
 } from '../../terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalSend } from '../../terminal/runtime/runtime-terminal-send-contract'
+import type { RuntimeTerminalCreate } from '../../terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalReveal } from '../../workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import type { WindowTabCreateReply } from './window-tab-start-params'
 
@@ -39,6 +40,7 @@ export type TerminalRpcResults = {
   'terminal.closeAll': RuntimeWorktreeTerminalCloseResult
   'terminal.closeTab': { close: RuntimeTerminalClose }
   'terminal.create': WindowTabCreateReply & { frameSeq?: number }
+  'customTerminalAgent.launch': { terminal: RuntimeTerminalCreate; frameSeq?: number }
   'terminal.createAgentSession': RuntimeCreateAgentSessionResult
   'terminal.ensureAgentSession': RuntimeEnsureAgentSessionResult
   'terminal.focus': { focus: RuntimeTerminalFocus }

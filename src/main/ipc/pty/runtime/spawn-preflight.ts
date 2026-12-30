@@ -160,6 +160,8 @@ export async function prepareRuntimePtySpawn(
     command: args.command,
     resumeProviderSession: args.resumeProviderSession,
     env: ctx.env,
+    customTerminalAgentId: args.customTerminalAgentId,
+    ...(args.customTerminalAgentId && args.env ? { customTerminalEnv: args.env } : {}),
     cwd: ctx.cwd,
     shellOverride: ctx.daemonShellOverride,
     expectedWslDistro: ctx.expectedWslDistro,

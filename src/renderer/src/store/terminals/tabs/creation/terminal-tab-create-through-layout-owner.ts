@@ -51,7 +51,8 @@ export function withMainTerminalFacts(tab: TerminalTab): TerminalTab {
           'shellOverride',
           'startupCwd',
           'forceHostRuntime',
-          'launchAgent'
+          'launchAgent',
+          'customTerminalAgentId'
         ])
       : {})
   }
@@ -71,7 +72,8 @@ export function mainFirstTerminalCreationFields(tab: TerminalTab) {
     ...(tab.shellOverride ? { shellOverride: tab.shellOverride } : {}),
     ...(tab.startupCwd ? { startupCwd: tab.startupCwd } : {}),
     ...(tab.forceHostRuntime ? { forceHostRuntime: true } : {}),
-    ...(tab.launchAgent ? { launchAgent: tab.launchAgent } : {})
+    ...(tab.launchAgent ? { launchAgent: tab.launchAgent } : {}),
+    ...(tab.customTerminalAgentId ? { customTerminalAgentId: tab.customTerminalAgentId } : {})
   }
 }
 
@@ -100,7 +102,11 @@ export function terminalTabCreateCommand(
         }
       : {}),
     ...(afterTabId ? { afterTabId } : {}),
-    ...(entry?.viewMode ? { viewMode: entry.viewMode } : {}),
+    ...(tab.customTerminalAgentId
+      ? { viewMode: 'terminal' as const }
+      : entry?.viewMode
+        ? { viewMode: entry.viewMode }
+        : {}),
     ...(tab.quickCommandLabel?.trim() ? { quickCommandLabel: tab.quickCommandLabel.trim() } : {}),
     createdAt: entry?.createdAt ?? tab.createdAt,
     creation: terminalCreationFields(tab)

@@ -30,6 +30,7 @@ import {
 } from '../../applying-settings/terminal-settings-migrations'
 import { readLegacySidekickFlag } from '../../applying-settings/onboarding-normalization'
 import { normalizeDefaultTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { normalizeCustomTerminalAgents } from '#shared/agent-launch/catalog/custom-terminal-agent'
 import { normalizeDefaultWorktreeHostId } from '../../../../shared/execution-host/default-worktree-host'
 import { normalizeMachineName } from '../../../../shared/remote-runtime/host-metadata/machine-name'
 import { normalizeWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -115,6 +116,10 @@ export function normalizeLoadedGlobalSettings(
       defaults.settings
     ),
     defaultTuiAgent: normalizeDefaultTuiAgent(parsed.settings?.defaultTuiAgent),
+    customTerminalAgents: normalizeCustomTerminalAgents(
+      parsed.settings?.customTerminalAgents,
+      process.platform
+    ),
     defaultWorktreeHostId: normalizeDefaultWorktreeHostId(parsed.settings?.defaultWorktreeHostId),
     agentDefaultSurface: normalizeAgentDefaultSurface(parsed.settings?.agentDefaultSurface),
     nativeChatAppearance: normalizeNativeChatAppearanceSettings(

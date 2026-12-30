@@ -69,7 +69,11 @@ export function createTerminalTab(
     customTitle: command.title ?? null,
     color: command.color ?? null,
     ...(command.quickCommandLabel ? { quickCommandLabel: command.quickCommandLabel } : {}),
-    ...(command.viewMode ? { viewMode: command.viewMode } : {}),
+    ...(command.creation?.customTerminalAgentId
+      ? { viewMode: 'terminal' as const }
+      : command.viewMode
+        ? { viewMode: command.viewMode }
+        : {}),
     kind: 'terminal',
     terminal: { defaultTitle: `Terminal ${ordinal}`, ...command.creation },
     panes: { root: { type: 'leaf', leafId } }
@@ -193,10 +197,12 @@ export function setTabProps(
   if ((command.clearLaunchAgent || command.viewMode !== undefined) && tab.kind !== 'terminal') {
     return refuse('invalid_params')
   }
+  const requestedViewMode =
+    tab.kind === 'terminal' && tab.terminal.customTerminalAgentId ? 'terminal' : command.viewMode
   const props = {
     ...(command.color !== undefined ? { color: command.color } : {}),
     ...(command.isPinned !== undefined ? { isPinned: command.isPinned } : {}),
-    ...(command.viewMode !== undefined ? { viewMode: command.viewMode } : {})
+    ...(requestedViewMode !== undefined ? { viewMode: requestedViewMode } : {})
   }
   const next: LayoutTab =
     command.clearLaunchAgent && tab.kind === 'terminal'

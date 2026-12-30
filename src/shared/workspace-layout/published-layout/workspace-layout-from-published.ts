@@ -45,12 +45,14 @@ function layoutTab(tab: PublishedTab): LayoutTab {
       'shellOverride',
       'forceHostRuntime',
       'startupCwd',
-      'launchAgent'
+      'launchAgent',
+      'customTerminalAgentId'
     ]),
     panes: {
       root: terminal.root ?? null,
       ...pickStoredFields(terminal, ['chatLeafId'])
-    }
+    },
+    ...(terminal.customTerminalAgentId ? { viewMode: 'terminal' as const } : {})
   }
 }
 

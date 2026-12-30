@@ -9,18 +9,24 @@ export function newTabIn(opts: {
   title?: string
   presentation?: RuntimeTerminalPresentation
   saveTitle?: true
+  customTerminalAgentId?: string
 }): {
   placement: TerminalPanePlacement
   groupId?: string
 } {
-  const { viewMode, targetGroupId } = opts
-  const title = opts.presentation === 'background' && !opts.saveTitle ? undefined : opts.title
+  const { viewMode, targetGroupId, customTerminalAgentId } = opts
+  const title =
+    opts.presentation === 'background' && !opts.saveTitle && !customTerminalAgentId
+      ? undefined
+      : opts.title
   const row = {
-    ...(viewMode ? { viewMode } : {}),
-    ...(title ? { customTitle: title } : {})
+    ...(customTerminalAgentId ? { viewMode: 'terminal' as const } : viewMode ? { viewMode } : {}),
+    ...(title ? { customTitle: title } : {}),
+    ...(customTerminalAgentId ? { customTerminalAgentId } : {})
   }
   return {
-    placement: viewMode || title ? { kind: 'new-tab', row } : { kind: 'new-tab' },
+    placement:
+      viewMode || title || customTerminalAgentId ? { kind: 'new-tab', row } : { kind: 'new-tab' },
     ...(targetGroupId ? { groupId: targetGroupId } : {})
   }
 }

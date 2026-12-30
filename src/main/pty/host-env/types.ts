@@ -37,6 +37,9 @@ export type BuildPtyHostEnvOptions = {
   disabledTuiAgents?: Iterable<unknown> | null
   networkProxySettings?: NetworkProxySettings
   explicitEnv?: Readonly<Record<string, string>>
+  /** Custom terminal presets skip agent-view plugin env and keep preset env values over account overlays. */
+  customTerminalAgentId?: string
+  customTerminalEnv?: Readonly<Record<string, string>>
   /** Headless paired runtimes hand browser launches to the client-hosted Orca browser. */
   routeBrowserOpensToClient?: boolean
   /** True when this host has authenticated paired remote clients that may later attach to local terminals (#74772). */

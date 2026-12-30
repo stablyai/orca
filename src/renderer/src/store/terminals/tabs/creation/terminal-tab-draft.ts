@@ -96,6 +96,9 @@ export function buildTerminalTabDraft(
     ...(startupCwd && startupCwd.length > 0 ? { startupCwd } : {}),
     ...(options?.forceHostRuntime ? { forceHostRuntime: true } : {}),
     ...(options?.launchAgent ? { launchAgent: options.launchAgent } : {}),
+    ...(options?.customTerminalAgentId
+      ? { customTerminalAgentId: options.customTerminalAgentId }
+      : {}),
     ...(options?.agentLaunchPane ? { agentLaunchPane: options.agentLaunchPane } : {}),
     // Tag click-driven spawn so bind cannot reorder Recent/Smart via activity/sortEpoch.
     ...(options?.pendingActivationSpawn ? { pendingActivationSpawn: true } : {})
@@ -129,7 +132,11 @@ export function buildUnifiedTerminalTab(
     sortOrder,
     createdAt: tab.createdAt,
     // Why: omit for non-agent tabs so they keep the implicit 'terminal' view mode.
-    ...(viewMode ? { viewMode } : {})
+    ...(tab.customTerminalAgentId
+      ? { viewMode: 'terminal' as const }
+      : viewMode
+        ? { viewMode }
+        : {})
   }
 }
 
@@ -258,7 +265,11 @@ export function buildMainFirstTerminalTabCreateCommand(
     leafId: draft.initialLeafId,
     ...(groupId ? { groupId } : {}),
     ...(anchor ? { afterTabId: anchor.id } : {}),
-    ...(options?.viewMode ? { viewMode: options.viewMode } : {}),
+    ...(draft.tab.customTerminalAgentId
+      ? { viewMode: 'terminal' as const }
+      : options?.viewMode
+        ? { viewMode: options.viewMode }
+        : {}),
     ...(draft.tab.quickCommandLabel?.trim()
       ? { quickCommandLabel: draft.tab.quickCommandLabel.trim() }
       : {}),

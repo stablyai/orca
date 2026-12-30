@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../execution-host/execution-host'
 import type { WorkspaceSessionState } from '../workspace-session/workspace-session-state-types'
 import { loadWorkspaceLayout } from './persistence/workspace-layout-load'
+import { loadTerminalTab } from './persistence/workspace-layout-load-tabs'
+import type { TerminalTab } from './terminal-tab-types'
+import type { Tab } from './tab-groups/tab-types'
+import { terminalTabSchema } from '../workspace-session/workspace-session-tab-schemas'
 import { checkWorkspaceLayoutModelRules } from './invariants/workspace-layout-model-rules'
 import { checkWorkspaceLayoutRules } from './invariants/workspace-layout-rules'
 import { saveWorkspaceLayout } from './persistence/workspace-layout-save'
@@ -70,6 +74,46 @@ describe('workspace layout Loader and Serializer', () => {
       expect(checkWorkspaceLayoutModelRules([loaded.layout])).toEqual([])
     }
   )
+
+  it('preserves customTerminalAgentId on load and forces viewMode terminal over stored chat', () => {
+    const row: TerminalTab = {
+      id: 'tab-custom',
+      ptyId: null,
+      worktreeId: '/w',
+      title: 'Team Wrapper',
+      defaultTitle: 'Team Wrapper',
+      customTitle: 'Team Wrapper',
+      color: null,
+      viewMode: 'chat',
+      customTerminalAgentId: 'custom-terminal:alpha',
+      sortOrder: 0,
+      createdAt: 1
+    }
+    const entry: Tab = {
+      id: 'tab-custom',
+      entityId: 'tab-custom',
+      groupId: 'group-a',
+      worktreeId: '/w',
+      contentType: 'terminal',
+      label: 'Team Wrapper',
+      customLabel: 'Team Wrapper',
+      color: null,
+      sortOrder: 0,
+      createdAt: 1,
+      viewMode: 'chat'
+    }
+    const loaded = loadTerminalTab(row, entry)
+    expect(loaded.viewMode).toBe('terminal')
+    expect(loaded.terminal.customTerminalAgentId).toBe('custom-terminal:alpha')
+
+    expect(
+      terminalTabSchema.parse({ ...row, customTerminalAgentId: 'custom-terminal:alpha' })
+        .customTerminalAgentId
+    ).toBe('custom-terminal:alpha')
+    expect(
+      terminalTabSchema.parse({ ...row, customTerminalAgentId: 'bad' }).customTerminalAgentId
+    ).toBeUndefined()
+  })
 
   it('keeps one record per tab and per-view state out of the model', () => {
     const { loaded } = roundTrip(LOCAL_EXECUTION_HOST_ID, localDesktopSession())

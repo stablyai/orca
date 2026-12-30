@@ -29,6 +29,10 @@ export function agentLaunchSettingsRollbackUpdates(
     Object.is(current.agentCmdOverrides, applied.agentCmdOverrides)
       ? { agentCmdOverrides: before.agentCmdOverrides ?? {} }
       : {}),
+    ...(Object.hasOwn(updates, 'customTerminalAgents') &&
+    Object.is(current.customTerminalAgents, applied.customTerminalAgents)
+      ? { customTerminalAgents: before.customTerminalAgents ?? [] }
+      : {}),
     ...(Object.hasOwn(updates, 'agentPermissionDefault') &&
     Object.is(current.agentPermissionDefault, applied.agentPermissionDefault)
       ? { agentPermissionDefault: before.agentPermissionDefault }

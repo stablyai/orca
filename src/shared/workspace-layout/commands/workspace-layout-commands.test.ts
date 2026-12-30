@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { applyLayoutCommand } from '../workspace-layout-commands'
 import type { CommandOf, LayoutCommand } from '../workspace-layout-command-types'
-import { build, testContext, WS } from './workspace-layout-command.test-fixture'
+import { build, terminalTab, testContext, WS } from './workspace-layout-command.test-fixture'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
 import '../persistence/workspace-layout-save'
 
@@ -283,6 +283,137 @@ describe('layout command refusals', () => {
       effects: { startPaneKeys: [] }
     })
     expect(cleared.ok && cleared.model.workspaces[WS]!.leaves![leafB]).toEqual({ ptyId: 'pty-b' })
+  })
+})
+
+describe('custom terminal agent pane moves', () => {
+  it('carries customTerminalAgentId and terminal viewMode into detached and moved-to tabs', () => {
+    const ctx = testContext()
+    const { model, results } = build(ctx, [
+      {
+        type: 'createTerminalTab',
+        workspace: WS,
+        creation: { customTerminalAgentId: 'custom-terminal:alpha' }
+      },
+      { type: 'createTerminalTab', workspace: WS }
+    ])
+    const tabA = results[0]!.tabId!
+    const leafA = results[0]!.leafId!
+    const tabB = results[1]!.tabId!
+    const leafB = results[1]!.leafId!
+    const split = build(
+      ctx,
+      [{ type: 'splitPane', workspace: WS, tabId: tabA, leafId: leafA, direction: 'vertical' }],
+      model
+    )
+    const movedLeaf = split.results[0]!.leafId!
+
+    const detached = applyLayoutCommand(
+      split.model,
+      { type: 'movePaneToNewTab', workspace: WS, tabId: tabA, leafId: movedLeaf },
+      ctx
+    )
+    if (!detached.ok || !detached.result.tabId) {
+      throw new Error('expected movePaneToNewTab to succeed')
+    }
+    const detachedTab = terminalTab(detached.model, detached.result.tabId)
+    expect(detachedTab.terminal.customTerminalAgentId).toBe('custom-terminal:alpha')
+    expect(detachedTab.viewMode).toBe('terminal')
+
+    const ws = detached.model.workspaces[WS]!
+    const withPty: WorkspaceLayoutModel = {
+      ...detached.model,
+      workspaces: {
+        ...detached.model.workspaces,
+        [WS]: {
+          ...ws,
+          leaves: {
+            ...ws.leaves,
+            [movedLeaf]: { ...ws.leaves?.[movedLeaf], ptyId: 'pty-custom' }
+          }
+        }
+      }
+    }
+    const joined = applyLayoutCommand(
+      withPty,
+      {
+        type: 'movePaneToTab',
+        workspace: WS,
+        tabId: detached.result.tabId,
+        targetTabId: tabB,
+        leafId: movedLeaf,
+        targetLeafId: leafB,
+        side: 'right',
+        expectedPtyId: 'pty-custom'
+      },
+      { ...ctx, isBindingLive: () => true }
+    )
+    if (!joined.ok) {
+      throw new Error(`expected movePaneToTab to succeed, got ${joined.code}`)
+    }
+    const joinedTab = terminalTab(joined.model, tabB)
+    expect(joinedTab.terminal.customTerminalAgentId).toBe('custom-terminal:alpha')
+    expect(joinedTab.viewMode).toBe('terminal')
+  })
+})
+
+describe('custom terminal agent chat-pane move guard', () => {
+  it('keeps target custom tab in terminal view when a chat pane moves into it', () => {
+    const ctx = testContext()
+    const { model, results } = build(ctx, [
+      {
+        type: 'createTerminalTab',
+        workspace: WS,
+        creation: { customTerminalAgentId: 'custom-terminal:alpha' }
+      },
+      { type: 'createTerminalTab', workspace: WS }
+    ])
+    const targetTab = results[0]!.tabId!
+    const targetLeafId = results[0]!.leafId!
+    const sourceTab = results[1]!.tabId!
+    const chatLeaf = results[1]!.leafId!
+    const withChat = build(
+      ctx,
+      [{ type: 'setChatPane', workspace: WS, tabId: sourceTab, leafId: chatLeaf }],
+      model
+    ).model
+    const ws = withChat.workspaces[WS]!
+    const seeded: WorkspaceLayoutModel = {
+      ...withChat,
+      workspaces: {
+        ...withChat.workspaces,
+        [WS]: {
+          ...ws,
+          tabs: ws.tabs.map((t) =>
+            t.entityId === sourceTab ? { ...t, viewMode: 'chat' as const } : t
+          ),
+          leaves: {
+            ...ws.leaves,
+            [chatLeaf]: { ...ws.leaves?.[chatLeaf], ptyId: 'pty-chat' }
+          }
+        }
+      }
+    }
+    const res = applyLayoutCommand(
+      seeded,
+      {
+        type: 'movePaneToTab',
+        workspace: WS,
+        tabId: sourceTab,
+        targetTabId: targetTab,
+        leafId: chatLeaf,
+        targetLeafId,
+        side: 'right',
+        expectedPtyId: 'pty-chat'
+      },
+      { ...ctx, isBindingLive: () => true }
+    )
+    if (!res.ok) {
+      throw new Error(`expected chat pane move to succeed, got ${res.code}`)
+    }
+    const movedTarget = terminalTab(res.model, targetTab)
+    expect(movedTarget.terminal.customTerminalAgentId).toBe('custom-terminal:alpha')
+    expect(movedTarget.viewMode).toBe('terminal')
   })
 })
 

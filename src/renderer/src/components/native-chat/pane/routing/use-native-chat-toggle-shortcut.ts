@@ -134,6 +134,7 @@ export function useNativeChatToggleShortcut(worktreeId: string, isWorktreeActive
       if (
         !canToggleNativeChat({
           contentType: 'terminal',
+          customTerminalAgentId: terminalTab?.customTerminalAgentId ?? null,
           launchAgent: detectedAgent || !tabWideFallbackSafe ? null : terminalTab?.launchAgent,
           detectedAgent,
           resolvedAgent: detectedAgent ? null : titleFallbackAgent,

@@ -139,12 +139,19 @@ export const CLIENT_UI_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: AgentLaunchSettingsMutation,
-    handler: async (
-      params,
-      { runtime }
-    ): Promise<RpcResultByMethod['settings.mutateAgentLaunch']> => ({
-      settings: await runtime.parts.commands.clientSettings.mutateAgentLaunch(params)
-    })
+    handler: async (params, context): Promise<RpcResultByMethod['settings.mutateAgentLaunch']> => {
+      const { runtime, caller, plugin } = context
+      if (
+        (params.type === 'custom-terminal-agent-upsert' ||
+          params.type === 'custom-terminal-agent-remove') &&
+        (plugin || isAgentRpcCaller(caller))
+      ) {
+        throw new InvalidArgumentError('Change custom terminal agents from Orca Settings.')
+      }
+      return {
+        settings: await runtime.parts.commands.clientSettings.mutateAgentLaunch(params)
+      }
+    }
   }),
   defineMethod({
     name: 'settings.get',

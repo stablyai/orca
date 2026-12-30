@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buildAgentDraftLaunchPlan, buildAgentStartupPlan } from './tui-agent-startup'
+import { buildCustomTerminalStartupPlan } from './custom-terminal-startup'
+import type { CustomTerminalAgent } from '../catalog/custom-terminal-agent'
 import { buildAgentResumeStartupPlan } from './tui-agent-resume-startup'
 import { tokenizeStartupCommand, type AgentStartupShell } from './tui-agent-startup-shell'
 import { hasControlByte } from '../../shell/launch/startup-command-submission'
@@ -219,6 +221,220 @@ describe('quoted executable override head (#62791)', () => {
       ['posix', "'/opt/Vendor App/agent' --model fast"]
     ] as const) {
       expect(launch(shell, override)?.launchCommand).toBe(override)
+    }
+  })
+})
+
+function expectedPsCustomLine(literalArgs: string): string {
+  return `& { $p = 'my-agent'; $t = @(${literalArgs}); $c = Get-Command $p -ErrorAction SilentlyContinue | Select-Object -First 1; $s = $c -and ($c.CommandType -in @('Function','Cmdlet','Alias') -or ($c.Source -like '*.ps1' -and -not [IO.File]::Exists([IO.Path]::ChangeExtension($c.Source, '.cmd')))); $a = if ($s) { $t } else { @(__OrcaEscapeNativeArgs $p $t) }; & $p @a }`
+}
+
+describe('buildCustomTerminalStartupPlan', () => {
+  it('quotes posix argv prompt and clones env without inlining env into the command', () => {
+    const entry: CustomTerminalAgent = {
+      id: 'custom-terminal:alpha',
+      label: 'Wrapper',
+      command: '"/opt/my tools/wrapper"',
+      args: '--profile work',
+      promptInjectionMode: 'argv',
+      env: { TEAM_HOME: '/tmp/home' }
+    }
+    const plan = buildCustomTerminalStartupPlan({
+      entry,
+      prompt: "it's ready",
+      platform: 'linux',
+      shell: 'posix'
+    })
+    if (!plan.ok) {
+      throw new Error(plan.error)
+    }
+    expect(plan.command).toBe(`'/opt/my tools/wrapper' '--profile' 'work' 'it'"'"'s ready'`)
+    expect(plan.command).not.toContain('TEAM_HOME=')
+    expect(plan.command).not.toContain('--dangerously-skip-permissions')
+    expect(plan.env).toEqual({ TEAM_HOME: '/tmp/home' })
+    if (plan.env) {
+      plan.env.TEAM_HOME = '/changed'
+    }
+    expect(entry.env?.TEAM_HOME).toBe('/tmp/home')
+  })
+
+  it('keeps -- before --prompt-interactive so the wrapper forwards the flag after its terminator', () => {
+    const plan = buildCustomTerminalStartupPlan({
+      entry: {
+        id: 'custom-terminal:alpha',
+        label: 'Wrapper',
+        command: 'my-wrapper',
+        args: '--',
+        promptInjectionMode: 'flag-prompt-interactive'
+      },
+      prompt: 'fix bug',
+      platform: 'linux',
+      shell: 'posix'
+    })
+    expect(plan).toEqual({
+      ok: true,
+      command: `'my-wrapper' '--' --prompt-interactive 'fix bug'`
+    })
+  })
+
+  it('quotes executable per shell including cmd single-quote input and refuses control bytes everywhere', () => {
+    const psPath = buildCustomTerminalStartupPlan({
+      entry: {
+        id: 'custom-terminal:alpha',
+        label: 'Wrapper',
+        command: '"C:\\Program Files\\my tools\\agent.exe"',
+        promptInjectionMode: 'argv'
+      },
+      platform: 'win32',
+      shell: 'powershell'
+    })
+    expect(psPath).toEqual({ ok: true, command: "& 'C:\\Program Files\\my tools\\agent.exe'" })
+
+    const cmdPath = buildCustomTerminalStartupPlan({
+      entry: {
+        id: 'custom-terminal:alpha',
+        label: 'Wrapper',
+        command: "'C:\\Program Files\\agent.exe'",
+        promptInjectionMode: 'argv'
+      },
+      platform: 'win32',
+      shell: 'cmd'
+    })
+    expect(cmdPath).toEqual({ ok: true, command: `"C:\\Program Files\\agent.exe"` })
+
+    for (const [shell, platform] of [
+      ['powershell', 'win32'],
+      ['cmd', 'win32'],
+      ['posix', 'linux']
+    ] as const) {
+      const refused = buildCustomTerminalStartupPlan({
+        entry: {
+          id: 'custom-terminal:alpha',
+          label: 'Wrapper',
+          command: 'my-wrapper',
+          promptInjectionMode: 'argv'
+        },
+        prompt: 'a\x03b',
+        platform,
+        shell
+      })
+      expect(refused.ok).toBe(false)
+    }
+  })
+
+  it('routes PowerShell native tokens through __OrcaEscapeNativeArgs and guards tabs on POSIX lines', () => {
+    const base = {
+      id: 'custom-terminal:ps',
+      label: 'Wrapper',
+      command: 'my-agent',
+      promptInjectionMode: 'argv' as const
+    }
+    expect(
+      buildCustomTerminalStartupPlan({
+        entry: base,
+        prompt: 'say "hello"',
+        platform: 'win32',
+        shell: 'powershell'
+      })
+    ).toEqual({ ok: true, command: expectedPsCustomLine(`'say "hello"'`) })
+    expect(
+      buildCustomTerminalStartupPlan({
+        entry: base,
+        prompt: '"hello world"',
+        platform: 'win32',
+        shell: 'powershell'
+      })
+    ).toEqual({ ok: true, command: expectedPsCustomLine(`'"hello world"'`) })
+    expect(
+      buildCustomTerminalStartupPlan({
+        entry: { ...base, args: `--json '{"a":"b"}'` },
+        platform: 'win32',
+        shell: 'powershell'
+      })
+    ).toEqual({ ok: true, command: expectedPsCustomLine(`'--json', '{"a":"b"}'`) })
+    expect(
+      buildCustomTerminalStartupPlan({
+        entry: { ...base, promptInjectionMode: 'flag-prompt-interactive' },
+        prompt: 'say "hi"',
+        platform: 'win32',
+        shell: 'powershell'
+      })
+    ).toEqual({ ok: true, command: expectedPsCustomLine(`'--prompt-interactive', 'say "hi"'`) })
+
+    expect(
+      buildCustomTerminalStartupPlan({
+        entry: base,
+        prompt: 'line1\nline2',
+        platform: 'linux',
+        shell: 'posix'
+      })
+    ).toEqual({ ok: true, command: `'my-agent' 'line1\nline2'` })
+    expect(
+      buildCustomTerminalStartupPlan({
+        entry: base,
+        prompt: 'line1\nline2',
+        platform: 'win32',
+        shell: 'powershell'
+      })
+    ).toEqual({ ok: true, command: expectedPsCustomLine('"line1`nline2"') })
+
+    const cmdTooLong = buildCustomTerminalStartupPlan({
+      entry: base,
+      prompt: 'x'.repeat(9000),
+      platform: 'win32',
+      shell: 'cmd'
+    })
+    expect(cmdTooLong.ok).toBe(false)
+    if (!cmdTooLong.ok) {
+      expect(cmdTooLong.error).toContain('8,191')
+    }
+    expect(
+      buildCustomTerminalStartupPlan({
+        entry: base,
+        prompt: 'x'.repeat(9000),
+        platform: 'win32',
+        shell: 'powershell'
+      }).ok
+    ).toBe(true)
+
+    const tabPosix = buildCustomTerminalStartupPlan({
+      entry: base,
+      prompt: 'hello\tworld',
+      platform: 'linux',
+      shell: 'posix'
+    })
+    expect(tabPosix.ok).toBe(false)
+    if (!tabPosix.ok) {
+      expect(tabPosix.error).toContain('Tab')
+    }
+
+    const cmdMulti = buildCustomTerminalStartupPlan({
+      entry: base,
+      prompt: 'line1\nline2',
+      platform: 'win32',
+      shell: 'cmd'
+    })
+    expect(cmdMulti.ok).toBe(false)
+    if (!cmdMulti.ok) {
+      expect(cmdMulti.error).toContain('Newlines')
+    }
+  })
+
+  it('rejects unclosed quote in Arguments before launching', () => {
+    const plan = buildCustomTerminalStartupPlan({
+      entry: {
+        id: 'custom-terminal:alpha',
+        label: 'Wrapper',
+        command: 'my-wrapper',
+        args: '--foo "unterminated',
+        promptInjectionMode: 'argv'
+      },
+      platform: 'linux',
+      shell: 'posix'
+    })
+    expect(plan.ok).toBe(false)
+    if (!plan.ok) {
+      expect(plan.error).toContain('Arguments are invalid')
     }
   })
 })

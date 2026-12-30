@@ -65,6 +65,9 @@ export function terminalSpawnOptions({
 }) {
   return {
     ...spawnShellInputs(launchOpts),
+    ...(launchOpts.customTerminalAgentId
+      ? { customTerminalAgentId: launchOpts.customTerminalAgentId }
+      : {}),
     ...(terminalColorQueryReplies ? { terminalColorQueryReplies } : {}),
     ...launcherSpawnArgs,
     terminalKittyKeyboardProtocol: launchOpts.terminalKittyKeyboardProtocol,

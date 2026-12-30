@@ -80,6 +80,8 @@ export type PtySpawnOptions = {
   startupCommandDelivery?: StartupCommandDelivery
   /** Minimal allowlisted launch ownership preserved by daemon reattach. */
   launchAgent?: TuiAgent
+  /** Custom terminal-only preset marker: keep caller command and env free of built-in plugin injection. */
+  customTerminalAgentId?: string
   /** Workspace identity also scopes local shell history. */
   worktreeId?: string
   /** Stable pane metadata for remote routing even when it cannot be exported into the shell env. */

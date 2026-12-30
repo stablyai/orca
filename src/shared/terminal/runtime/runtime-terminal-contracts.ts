@@ -275,6 +275,7 @@ type RuntimeTerminalCreateBaseRequestPayload = {
   resumeOrigin?: 'saved'
   launchToken?: string
   launchAgent?: TuiAgent
+  customTerminalAgentId?: string
   /** Options `command` applies; the window spawns with them so paired phones can show them. */
   sessionOptions?: Record<string, string | boolean>
   trustWorktreeId?: string

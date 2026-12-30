@@ -11,6 +11,7 @@ import type {
   AgentLaunchSettingsMutation,
   AgentLaunchSettingsSource
 } from '../../../../shared/agent-launch/choices/agent-launch-settings'
+import { AGENT_LAUNCH_CUSTOM_TERMINAL_AGENTS_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import {
   AGENT_LAUNCH_AUTO_PERMISSIONS_CAPABILITY,
   AGENT_LAUNCH_NATIVE_CHAT_PERMISSIONS_CAPABILITY,
@@ -329,4 +330,13 @@ export function hostSupportsOwnChatPermissions(owner: AgentLaunchSettingsOwner):
 
 export function hostSupportsLaunchChoices(owner: AgentLaunchSettingsOwner): Promise<boolean> {
   return runtimeEnvironmentSupportsCapability(owner.environmentId, AGENT_LAUNCH_CHOICES_CAPABILITY)
+}
+
+export function hostSupportsCustomTerminalAgents(
+  owner: AgentLaunchSettingsOwner
+): Promise<boolean> {
+  return runtimeEnvironmentSupportsCapability(
+    owner.environmentId,
+    AGENT_LAUNCH_CUSTOM_TERMINAL_AGENTS_CAPABILITY
+  )
 }

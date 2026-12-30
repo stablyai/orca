@@ -255,6 +255,7 @@ export function buildDefaultSettings(args: {
     geminiCliOAuthEnabled: false,
     claudeOAuthUsageEnabled: true,
     agentCmdOverrides: {},
+    customTerminalAgents: [],
     // Arguments hold only the user's own text; the permission flag comes from the choice below.
     agentDefaultArgs: {},
     agentLaunchChoices: {},

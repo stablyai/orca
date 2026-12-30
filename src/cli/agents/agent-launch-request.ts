@@ -20,7 +20,8 @@ import {
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY,
-  AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY
+  AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_CUSTOM_TERMINAL_AGENTS_CAPABILITY
 } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { ANTIGRAVITY_EFFORT_LEVELS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
@@ -116,6 +117,67 @@ export function readCliAgentLaunch(
 
 export function hasLaunchModelFlags(flags: Flags): boolean {
   return flags.has('model') || flags.has('effort')
+}
+
+export function readCliCustomTerminalLaunch(flags: Flags): { prompt?: string } {
+  const surface = readSurfaceFlag(flags)
+  if (surface === 'chat') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Custom terminal agents only support terminal launches. Omit --surface or pass --surface terminal.'
+    )
+  }
+  if (hasLaunchModelFlags(flags)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Custom terminal agents do not support --model or --effort. Put model flags in the custom agent Arguments in Settings.'
+    )
+  }
+  if (flags.has('retry-launch')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--retry-launch is not supported for custom terminal agents.'
+    )
+  }
+  const prompt = getOptionalPromptFlag(flags)
+  return prompt !== undefined ? { prompt } : {}
+}
+
+export async function resolveCliCustomTerminalAgentId(
+  client: RuntimeClient,
+  rawSelector: string,
+  capabilities: readonly string[] | null
+): Promise<{ id: string; label: string }> {
+  if (!capabilities?.includes(AGENT_LAUNCH_CUSTOM_TERMINAL_AGENTS_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot launch custom terminal agents. Update Orca on the execution host.'
+    )
+  }
+  const reply = await client.call('settings.getAgentLaunch')
+  const entries = reply.result.settings.customTerminalAgents ?? []
+  const exactIdMatches = entries.filter((entry) => entry.id === rawSelector)
+  const needle = rawSelector.trim().toLowerCase()
+  const candidates =
+    exactIdMatches.length > 0
+      ? exactIdMatches
+      : entries.filter((entry) => entry.label.trim().toLowerCase() === needle)
+  const [first] = candidates
+  if (!first) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Unknown custom terminal agent "${rawSelector}". Configure it in Settings → Agents on the execution host.`
+    )
+  }
+  if (candidates.length > 1) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Custom terminal agent name "${rawSelector}" is ambiguous. Pass one of these ids: ${candidates
+        .map((candidate) => candidate.id)
+        .join(', ')}`
+    )
+  }
+  return { id: first.id, label: first.label }
 }
 
 // An older host strips `surface` and follows its own setting, so an explicit pick never reaches it.

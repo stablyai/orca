@@ -36,6 +36,7 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
         resumeProviderSession,
         launchToken,
         launchAgent,
+        customTerminalAgentId,
         viewMode,
         targetGroupId,
         afterTabId,
@@ -136,6 +137,9 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
                         // Why: a paired client resolved explicit mode before PTY materialization; only omitted mode uses host defaults.
                         ...(viewMode ? { viewMode } : {})
                       }
+                    : {}),
+                  ...(customTerminalAgentId
+                    ? { customTerminalAgentId, viewMode: 'terminal' as const }
                     : {}),
                   ...(cwd ? { startupCwd: cwd } : {}),
                   ...(afterTabId ? { afterTabId } : {}),

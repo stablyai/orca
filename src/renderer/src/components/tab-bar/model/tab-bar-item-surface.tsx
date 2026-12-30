@@ -125,6 +125,7 @@ export function renderTabBarItems({
         unifiedTabForItem !== undefined &&
         canToggleNativeChat({
           contentType: 'terminal',
+          customTerminalAgentId: item.data.customTerminalAgentId ?? null,
           launchAgent: tabWideFallbackSafe ? item.data.launchAgent : null,
           detectedAgent,
           resolvedAgent: tabWideFallbackSafe ? resolvedAgent : null,

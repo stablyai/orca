@@ -19,6 +19,8 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     command: args.command,
     resumeProviderSession: args.resumeProviderSession,
     env: ctx.baseEnv,
+    customTerminalAgentId: args.customTerminalAgentId,
+    ...(args.customTerminalAgentId && args.env ? { customTerminalEnv: args.env } : {}),
     cwd: ctx.cwd,
     shellOverride: ctx.effectiveShellOverride,
     expectedWslDistro: ctx.expectedWslDistro,

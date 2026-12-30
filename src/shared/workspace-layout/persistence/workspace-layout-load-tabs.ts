@@ -12,7 +12,8 @@ const TERMINAL_CREATION_FIELDS = [
   'shellOverride',
   'forceHostRuntime',
   'startupCwd',
-  'launchAgent'
+  'launchAgent',
+  'customTerminalAgentId'
 ] as const satisfies readonly (keyof LayoutTerminalCreation)[]
 
 function contentFields(entry: Tab) {
@@ -62,6 +63,7 @@ export function loadTerminalTab(
     customTitle: row.customTitle,
     color: row.color,
     kind: 'terminal',
+    ...(row.customTerminalAgentId ? { viewMode: 'terminal' as const } : {}),
     terminal: pickStoredFields(row, TERMINAL_CREATION_FIELDS)
   }
 }

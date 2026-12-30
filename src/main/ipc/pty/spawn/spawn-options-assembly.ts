@@ -41,6 +41,7 @@ export type PtySpawnLaunchOptionsInput = {
     rows: number
     cell?: PtyCellSize
     launchAgent?: unknown
+    customTerminalAgentId?: string
     command?: string
     commandDelivery?: PtySpawnOptions['commandDelivery']
     startupCommandDelivery?: PtySpawnOptions['startupCommandDelivery']
@@ -133,6 +134,9 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   })
   const settings = input.getSettings?.()
   const env = { ...openCodeLaunch.env }
+  if (args.customTerminalAgentId) {
+    delete env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR
+  }
   if (input.isDaemonHostSpawn && isLocalHostShell && input.expectedWslDistro === null) {
     suppressDeniedDaemonExtensions(env, input.envToDelete, settings)
   }

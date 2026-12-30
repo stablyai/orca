@@ -10,6 +10,7 @@ export type LocalPtyProviderOptions = {
       explicitEnv?: PtySpawnOptions['env']
       command?: string
       launchAgent?: PtySpawnOptions['launchAgent']
+      customTerminalAgentId?: PtySpawnOptions['customTerminalAgentId']
       codexHomePathOverride?: PtySpawnOptions['codexHomePathOverride']
       antigravityAccountPrepared?: boolean
       cwd?: string

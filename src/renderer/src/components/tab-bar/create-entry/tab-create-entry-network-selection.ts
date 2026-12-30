@@ -44,6 +44,7 @@ export function useNetworkSafeTabEntrySelection({
     pinnedOptionIndex < 0 &&
     (pinnedOptionId?.startsWith('chat:') ||
       pinnedOptionId?.startsWith('cli:') ||
+      pinnedOptionId?.startsWith('custom-terminal:') ||
       pinnedOptionId?.startsWith(BOT_CHAT_OPTION_ID_PREFIX))
   const rankedOption = pinnedOptionIndex < 0 ? activeOptions[0] : undefined
   const rankedClassification =

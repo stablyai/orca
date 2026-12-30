@@ -33,6 +33,7 @@ describe('portable settings', () => {
       'agentCmdOverrides',
       'agentDefaultArgs',
       'agentDefaultEnv',
+      'customTerminalAgents',
       'agentPermissionDefault',
       'agentPermissionOverrides',
       'allowedUncHosts',

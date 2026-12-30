@@ -12,6 +12,7 @@ import {
   Search,
   Smartphone,
   TabletSmartphone,
+  Terminal,
   TerminalSquare
 } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
@@ -119,7 +120,10 @@ export function EntryActionRow({
   const t = useTranslate()
   const presentation = getActionPresentation(option, labelOverride, t)
   const agentOption = option.kind === 'agent' ? option.option : null
-  const launchDisabled = rowDisabled || (!!agentOption && tabAgentLaunchOptionDisabled(agentOption))
+  const launchDisabled =
+    rowDisabled ||
+    (!!agentOption && tabAgentLaunchOptionDisabled(agentOption)) ||
+    (option.kind === 'custom-terminal-agent' && Boolean(terminalPending))
   const setupEntry = onUseAgent ? agentOption?.pickerEntry : undefined
   const buttonRef = useRef<HTMLButtonElement>(null)
   const focusSearchInput = () =>
@@ -360,6 +364,14 @@ function getActionPresentation(
       icon: <AgentIcon agent={option.option.agent} size={14} />,
       label:
         labelOverride ?? t('auto.components.tab.bar.TabBarCreateEntry.b27864279e', 'Launch agent'),
+      showDetail: true
+    }
+  }
+  if (option.kind === 'custom-terminal-agent') {
+    return {
+      detail: option.option.command,
+      icon: <Terminal className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />,
+      label: option.option.label,
       showDetail: true
     }
   }

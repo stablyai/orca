@@ -74,6 +74,12 @@ export function revealCreatedTerminal(args: {
           ...(launchToken ? { launchToken } : {}),
           ...(launchOpts.launchAgent ? { launchAgent: launchOpts.launchAgent } : {}),
           ...(launchOpts.viewMode ? { viewMode: launchOpts.viewMode } : {}),
+          ...(launchOpts.customTerminalAgentId
+            ? {
+                customTerminalAgentId: launchOpts.customTerminalAgentId,
+                viewMode: 'terminal' as const
+              }
+            : {}),
           activate: presentation === 'focused',
           ...(presentation ? { presentation } : {}),
           ...terminalRevealViewerOptions(opts),

@@ -104,6 +104,7 @@ export function useTerminalPaneChatState({
       })
       return canToggleNativeChat({
         contentType: 'terminal',
+        customTerminalAgentId: terminalTab?.customTerminalAgentId ?? null,
         launchAgent: detectedAgent ? null : launchAgent,
         detectedAgent,
         resolvedAgent: detectedAgent ? null : resolveTitleAgentForLeaf(leafId),
@@ -114,6 +115,7 @@ export function useTerminalPaneChatState({
       tabAgentTypeByLeaf,
       nativeChatTranscriptIsLocalReadable,
       terminalTab?.launchAgent,
+      terminalTab?.customTerminalAgentId,
       getNativeChatLeafIds,
       getTabWideAgentHintLeafId,
       resolveTitleAgentForLeaf

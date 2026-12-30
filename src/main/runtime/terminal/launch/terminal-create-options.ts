@@ -38,6 +38,7 @@ export type TerminalCreateOptions = {
   resumeOrigin?: 'saved'
   launchToken?: string
   launchAgent?: TuiAgent
+  customTerminalAgentId?: string
   trustWorktreeId?: string
   startupAgent?: TuiAgent
   /** Offer initial text only to compatible startupAgent launch commands; otherwise refuse instead of silently dropping it.

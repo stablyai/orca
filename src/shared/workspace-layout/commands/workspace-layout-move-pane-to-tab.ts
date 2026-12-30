@@ -81,7 +81,17 @@ export function movePaneToTab(
       ...target.panes,
       root: insertLeafBeside(target.panes.root, targetLeafId, leafId, side),
       ...(movingChat && { chatLeafId: leafId })
-    }
+    },
+    ...((source.terminal.customTerminalAgentId ?? target.terminal.customTerminalAgentId)
+      ? {
+          viewMode: 'terminal' as const,
+          terminal: {
+            ...target.terminal,
+            customTerminalAgentId:
+              source.terminal.customTerminalAgentId ?? target.terminal.customTerminalAgentId
+          }
+        }
+      : {})
   })
   return applied(withWorkspace(model, workspace, moved), {
     tabId: target.entityId,

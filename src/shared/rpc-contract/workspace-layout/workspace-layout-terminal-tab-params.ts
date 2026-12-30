@@ -4,6 +4,7 @@ import { isTerminalLeafId } from '../../workspace-layout/stable-pane-id'
 import { isValidHostTerminalTabId } from '../../workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
+import { CustomTerminalAgentIdSchema } from '../../agent-launch/catalog/custom-terminal-agent'
 
 const workspace = lazyZodSchema(() => z.string().min(1))
 
@@ -26,7 +27,8 @@ const TerminalCreation = lazyZodSchema(() =>
     forceHostRuntime: z.literal(true).optional(),
     launchAgent: z
       .custom<TuiAgent>((value) => typeof value === 'string' && isTuiAgent(value))
-      .optional()
+      .optional(),
+    customTerminalAgentId: CustomTerminalAgentIdSchema.optional()
   })
 )
 

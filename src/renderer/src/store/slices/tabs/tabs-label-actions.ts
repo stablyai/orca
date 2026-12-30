@@ -18,6 +18,17 @@ function oppositeViewMode(mode: 'terminal' | 'chat'): 'terminal' | 'chat' {
   return mode === 'chat' ? 'terminal' : 'chat'
 }
 
+function isCustomTerminalTab(state: AppState, tabId: string): boolean {
+  const found = findTabAndWorktree(state.unifiedTabsByWorktree, tabId)
+  if (!found || found.tab.contentType !== 'terminal') {
+    return false
+  }
+  return Boolean(
+    (state.tabsByWorktree[found.worktreeId] ?? []).find((t) => t.id === found.tab.entityId)
+      ?.customTerminalAgentId
+  )
+}
+
 export function createTabsLabelActions(
   set: AppStoreSet,
   get: AppStoreGet
@@ -33,6 +44,9 @@ export function createTabsLabelActions(
 > {
   function drawTabViewModeInStore(tabId: string, mode: 'terminal' | 'chat'): void {
     set((state) => {
+      if (mode === 'chat' && isCustomTerminalTab(state, tabId)) {
+        return state
+      }
       const tabPatch = patchTab(state.unifiedTabsByWorktree, tabId, { viewMode: mode })
       const rowPatch = patchTerminalTabRow(state.tabsByWorktree, tabId, { viewMode: mode })
       if (!tabPatch && !rowPatch.tabsByWorktree) {
@@ -47,6 +61,9 @@ export function createTabsLabelActions(
   }
 
   function setTabViewModeHere(tabId: string, mode: 'terminal' | 'chat'): void {
+    if (mode === 'chat' && isCustomTerminalTab(get(), tabId)) {
+      return
+    }
     drawTabViewModeInStore(tabId, mode)
     mirrorTabViewModeToHost(get(), tabId, mode)
   }
@@ -78,6 +95,9 @@ export function createTabsLabelActions(
           ? 'chat'
           : 'terminal'
       const nextMode = oppositeViewMode(fromMode)
+      if (nextMode === 'chat' && isCustomTerminalTab(state, tabId)) {
+        return state
+      }
       const agent = launchAgentOf(state, found.worktreeId, found.tab.entityId)
       toggled = { from: fromMode, to: nextMode, agent }
       return {
@@ -108,6 +128,9 @@ export function createTabsLabelActions(
     shown?: () => void
   ): boolean {
     const state = get()
+    if (mode === 'chat' && isCustomTerminalTab(state, tabId)) {
+      return true
+    }
     // Why an object: only this send's answer clears its entry, not an earlier send's of the same mode.
     const entry = { mode }
     const settle = (): void => {

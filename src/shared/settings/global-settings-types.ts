@@ -1,5 +1,6 @@
 import type { ThreadRowDisplay } from './thread-row-display'
 import type { AgentLaunchChoices } from '../agent-launch/choices/agent-launch-choices'
+import type { CustomTerminalAgent } from '../agent-launch/catalog/custom-terminal-agent'
 import type { TelemetrySettings } from '../telemetry/telemetry-settings-types'
 import type { BrowserProfileScope } from '../browser/profiles/browser-profile-scope'
 import type { GlobalSettingsBase } from './global-settings-base'
@@ -379,6 +380,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   claudeOAuthUsageEnabled: boolean
   /** Per-agent CLI command overrides. A missing key means use the catalog default binary name. */
   agentCmdOverrides: Partial<Record<TuiAgent, string>>
+  // Host-local custom terminal-only launch definitions; env values stay on this host.
+  customTerminalAgents?: CustomTerminalAgent[]
   /** Off keeps each Codex home's history to itself: Orca links no sessions between accounts or
    *  into ~/.codex, and removes nothing already linked (#24511). Absent means on (#10770). */
   codexShareHistoryAcrossAccounts?: boolean

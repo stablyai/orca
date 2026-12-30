@@ -3,6 +3,10 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { AGENT_PERMISSION_CHOICES } from '../../agent-launch/permissions/tui-agent-permission-choice'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
+import {
+  CUSTOM_TERMINAL_PROMPT_MODES,
+  CustomTerminalAgentIdSchema
+} from '../../agent-launch/catalog/custom-terminal-agent'
 
 const Agent = lazyZodSchema(() =>
   z.custom<TuiAgent>((value) => typeof value === 'string' && isTuiAgent(value))
@@ -45,6 +49,57 @@ const Name = lazyZodSchema(() =>
     .max(256)
     .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'Invalid variable name')
 )
+const CustomId = CustomTerminalAgentIdSchema
+const CustomLabel = lazyZodSchema(() =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(80)
+    .refine((v) => !/[\0\r\n]/.test(v))
+)
+const CustomCommand = lazyZodSchema(() =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(1024)
+    .refine((v) => !/[\0\r\n]/.test(v))
+)
+const CustomArgs = lazyZodSchema(() =>
+  z
+    .string()
+    .max(4096)
+    .refine((v) => !v.includes('\0'))
+)
+const CustomEnvName = lazyZodSchema(() =>
+  z
+    .string()
+    .min(1)
+    .max(256)
+    .regex(/^[A-Za-z_][A-Za-z0-9_]*$/)
+    .refine((v) => !/^ORCA_/i.test(v), 'ORCA_ variable names are reserved')
+    // zod records silently drop __proto__; refuse it explicitly instead of dropping it.
+    .refine((v) => v !== '__proto__', '__proto__ is not allowed')
+)
+const CustomEnvValue = lazyZodSchema(() =>
+  z
+    .string()
+    .max(4096)
+    .refine((v) => !v.includes('\0'))
+)
+const CustomEnvPatch = lazyZodSchema(() =>
+  z
+    .unknown()
+    // Check raw input before z.record's plain-object copy drops __proto__.
+    .refine(
+      (v) => !(typeof v === 'object' && v !== null && Object.hasOwn(v, '__proto__')),
+      '__proto__ is not allowed'
+    )
+    .pipe(z.record(CustomEnvName, z.union([CustomEnvValue, z.null()])))
+    .refine((v) => Object.keys(v).length <= 32)
+)
+const CustomPromptMode = lazyZodSchema(() => z.enum(CUSTOM_TERMINAL_PROMPT_MODES))
 
 export const AgentLaunchSettingsMutation = lazyZodSchema(() =>
   z.discriminatedUnion('type', [
@@ -99,6 +154,22 @@ export const AgentLaunchSettingsMutation = lazyZodSchema(() =>
     z
       .object({ type: z.literal('environment-set'), agent: Agent, name: Name, value: Value })
       .strict(),
-    z.object({ type: z.literal('environment-remove'), agent: Agent, name: Name }).strict()
+    z.object({ type: z.literal('environment-remove'), agent: Agent, name: Name }).strict(),
+    z
+      .object({
+        type: z.literal('custom-terminal-agent-upsert'),
+        agent: z
+          .object({
+            id: CustomId,
+            label: CustomLabel,
+            command: CustomCommand,
+            args: CustomArgs.optional(),
+            promptInjectionMode: CustomPromptMode,
+            env: CustomEnvPatch.optional()
+          })
+          .strict()
+      })
+      .strict(),
+    z.object({ type: z.literal('custom-terminal-agent-remove'), id: CustomId }).strict()
   ])
 )

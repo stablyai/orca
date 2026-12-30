@@ -114,6 +114,7 @@ export type RuntimeNotifier = {
       launchConfig?: SleepingAgentLaunchConfig
       launchToken?: string
       launchAgent?: TuiAgent
+      customTerminalAgentId?: string
       viewMode?: 'terminal' | 'chat'
       targetGroupId?: string
       afterTabId?: string

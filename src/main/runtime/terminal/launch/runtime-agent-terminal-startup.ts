@@ -62,6 +62,7 @@ export async function resolveAgentTerminalCreateOptions(
   const store = host.store ?? undefined
   // Preserve raw commands such as codex exec; Settings defaults apply only to unmanaged repo-backed bare agents.
   const callerSuppliedLaunch =
+    opts.customTerminalAgentId ||
     opts.env ||
     opts.launchConfig ||
     opts.launchAgent ||

@@ -8,6 +8,10 @@ import {
   type TerminalQuickCommandMutation
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { applyCustomTerminalAgentUpsert } from '#shared/agent-launch/catalog/custom-terminal-agent'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { errorMessage } from '#shared/errors/error-message'
+import { InvalidArgumentError } from '../../rpc/core'
 import { provenAccountId } from '../../agent-session/records/agent-session-account-move'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -49,6 +53,13 @@ import { projectSourceControlLaunchRecipes } from './runtime-client-source-contr
 import * as hookReconcile from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
 import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-limit-telemetry'
+
+type AgentLaunchDurableValue = {
+  settings: AgentLaunchSettings
+  reconcileHooks: boolean
+  reconcileHermesHooks: boolean
+  rejection: string | null
+}
 
 export class RuntimeClientSettingsController {
   private reconciliationGeneration = 0
@@ -185,19 +196,46 @@ export class RuntimeClientSettingsController {
     }
     const applySettings = store.updateSettings.bind(store)
     const heldProof = hookReconcile.pendingBirthProof()
+    // Reject input-only invalid custom upserts before entering the durable runner: a throw inside it
+    // closes profile write admission for the lifetime of the host process.
+    if (mutation.type === 'custom-terminal-agent-upsert') {
+      try {
+        applyCustomTerminalAgentUpsert([], mutation.agent, process.platform)
+      } catch (error) {
+        throw new InvalidArgumentError(errorMessage(error))
+      }
+    }
     const committed = await store.runDurableMutation(() => {
       const before = store.getSettings()
-      const updates = agentLaunchSettingsMutationUpdates(before, mutation, process.platform)
+      let updates: Partial<GlobalSettings>
+      try {
+        updates = agentLaunchSettingsMutationUpdates(before, mutation, process.platform)
+      } catch (error) {
+        const refusalValue: AgentLaunchDurableValue = {
+          settings: projectAgentLaunchSettings(before, process.platform),
+          reconcileHooks: false,
+          reconcileHermesHooks: false,
+          rejection: errorMessage(error)
+        }
+        return {
+          value: refusalValue,
+          persist: false as const,
+          writtenHostIds: [],
+          rollback: () => {}
+        }
+      }
       applySettings(updates, { notifyListeners: true })
       const applied = store.getSettings()
+      const value: AgentLaunchDurableValue = {
+        settings: projectAgentLaunchSettings(applied, process.platform),
+        reconcileHooks:
+          updates.disabledTuiAgents !== undefined &&
+          !haveSameDisabledTuiAgents(before.disabledTuiAgents, applied.disabledTuiAgents),
+        reconcileHermesHooks: hermesLaunchNeedsPlugin(before, applied),
+        rejection: null
+      }
       return {
-        value: {
-          settings: projectAgentLaunchSettings(applied, process.platform),
-          reconcileHooks:
-            updates.disabledTuiAgents !== undefined &&
-            !haveSameDisabledTuiAgents(before.disabledTuiAgents, applied.disabledTuiAgents),
-          reconcileHermesHooks: hermesLaunchNeedsPlugin(before, applied)
-        },
+        value,
         writtenHostIds: [],
         rollback: () => {
           const rollback = agentLaunchSettingsRollbackUpdates(
@@ -212,6 +250,9 @@ export class RuntimeClientSettingsController {
         }
       }
     })
+    if (committed.rejection) {
+      throw new InvalidArgumentError(committed.rejection)
+    }
     if (committed.reconcileHooks || committed.reconcileHermesHooks) {
       void this.reconcileManagedAgentHooks({
         hermesOnly: !committed.reconcileHooks,

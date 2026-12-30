@@ -172,7 +172,9 @@ function LocalAgentLaunchSettings({
         return
       }
       const after = await write(
-        mutation.type !== 'default' && 'agent' in mutation ? mutation.agent : undefined,
+        mutation.type !== 'default' && 'agent' in mutation && typeof mutation.agent === 'string'
+          ? mutation.agent
+          : undefined,
         (latest, platform) => agentLaunchSettingsMutationUpdates(latest, mutation, platform)
       )
       notify(before, permissions(after), mutation, follow)

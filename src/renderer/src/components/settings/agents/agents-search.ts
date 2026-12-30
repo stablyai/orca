@@ -128,6 +128,19 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     ),
     keywords: buildAgentSettingsKeywords()
   },
+  {
+    targetSectionId: 'custom-terminal-agents',
+    title: translate('settings.agents.customTerminal.title', 'Custom terminal agents'),
+    description: translate(
+      'settings.agents.customTerminal.description',
+      'Run your own CLI or wrapper in a terminal tab with its own command, arguments, and environment. Terminal launches only; never used for Chat.'
+    ),
+    keywords: searchKeywords([
+      ['settings.agents.customTerminal.search.customAgent', 'custom agent', { englishOnly: true }],
+      ['settings.agents.customTerminal.search.wrapper', 'wrapper', { englishOnly: true }],
+      ['settings.agents.customTerminal.search.terminalCli', 'terminal cli', { englishOnly: true }]
+    ])
+  },
   ...getAgentCatalog().map((agent) => ({
     title: agent.label,
     description: agent.cmd,

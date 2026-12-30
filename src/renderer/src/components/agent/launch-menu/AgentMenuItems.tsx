@@ -8,6 +8,14 @@ import {
 import React, { useRef, useState } from 'react'
 import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
 import { OpenAgentSettingsMenuItem } from './OpenAgentSettingsMenuItem'
+import { Terminal } from 'lucide-react'
+import { CustomTerminalMenuDropdownItems } from './CustomTerminalMenuDropdownItems'
+import {
+  matchesCustomTerminalAgentMenuOption,
+  useCustomTerminalAgentMenuOptions,
+  type CustomTerminalAgentMenuOption
+} from '@/lib/agent-session/launch/custom-terminal/custom-terminal-agent-menu'
+import { launchCustomTerminalAgentInTab } from '@/lib/agent-session/launch/custom-terminal/launch-custom-terminal-agent'
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -48,12 +56,23 @@ import {
 export { useTabAgentMenuLaunch, type QuickLaunchAgentMenuItemsProps }
 export { AgentMenuLoadingRows }
 
+const EMPTY_CUSTOM_TERMINAL_OPTIONS: readonly CustomTerminalAgentMenuOption[] = []
+
 function QuickLaunchAgentMenuItemsInner(props: QuickLaunchAgentMenuItemsProps): React.JSX.Element {
   useUiLanguageRevision()
   const detectionTarget = useAgentDetectionTargetForWorktree(props.worktreeId)
   const model = useNewTabAgentMenuRows(props.worktreeId, true, detectionTarget)
   const runLaunch = useTabAgentMenuLaunch(props)
-  return <ProjectedAgentMenuItems {...props} model={model} runLaunch={runLaunch} />
+  const customOptions = useCustomTerminalAgentMenuOptions(props.worktreeId, true)
+  return (
+    <ProjectedAgentMenuItems
+      {...props}
+      model={model}
+      runLaunch={runLaunch}
+      worktreeId={props.worktreeId}
+      customTerminalAgents={customOptions}
+    />
+  )
 }
 
 export function ProjectedAgentMenuItems({
@@ -63,7 +82,10 @@ export function ProjectedAgentMenuItems({
   runLaunch,
   pickerInventory: latestInventory,
   onSelectPickerAgent,
-  hidePickerSearch
+  hidePickerSearch,
+  worktreeId,
+  groupId,
+  customTerminalAgents = EMPTY_CUSTOM_TERMINAL_OPTIONS
 }: {
   disabled?: boolean
   prompt?: string
@@ -72,6 +94,9 @@ export function ProjectedAgentMenuItems({
   pickerInventory?: AgentPickerInventorySource
   onSelectPickerAgent?: (agent: AgentPickerEntry['agent']) => void
   hidePickerSearch?: boolean
+  worktreeId?: string
+  groupId?: string
+  customTerminalAgents?: readonly CustomTerminalAgentMenuOption[]
 }): React.JSX.Element {
   const t = useTranslate()
   // Agents that become listable push "Agent settings…" down: not while the pointer is on it.
@@ -106,6 +131,19 @@ export function ProjectedAgentMenuItems({
     }
   } = model
   const detectionError = needsServerUpdate || (detectedIds === null && detectionFailed)
+  const terminalLaunchDisabled = Boolean(disabled || model.terminalPending)
+  const launchCustom = (option: CustomTerminalAgentMenuOption): void => {
+    if (!worktreeId || terminalLaunchDisabled) {
+      return
+    }
+    void launchCustomTerminalAgentInTab({
+      worktreeId,
+      customAgentId: option.id,
+      ...(groupId ? { groupId } : {}),
+      ...(prompt?.trim() ? { prompt } : {}),
+      presentation: 'focused'
+    })
+  }
   const zeroReady = isAgentMenuZeroReady(model)
   const hold = (): void => {
     if (!held && hostUnavailableReason) {
@@ -149,6 +187,24 @@ export function ProjectedAgentMenuItems({
           runLaunch={runLaunch}
           onSelectAgent={onSelectPickerAgent}
           hideSearch={hidePickerSearch}
+          {...(customTerminalAgents.length
+            ? {
+                choices: customTerminalAgents.map((option) => ({
+                  id: option.id,
+                  label: option.label,
+                  searchDetail: option.command,
+                  icon: <Terminal className="size-4 shrink-0 text-muted-foreground" />,
+                  matches: (query: string) => matchesCustomTerminalAgentMenuOption(option, query),
+                  onSelect: (event?: Event) => {
+                    if (terminalLaunchDisabled) {
+                      event?.preventDefault()
+                      return
+                    }
+                    launchCustom(option)
+                  }
+                }))
+              }
+            : {})}
         />
       ) : zeroReady ? (
         <AgentInstallOffers
@@ -226,6 +282,13 @@ export function ProjectedAgentMenuItems({
           )
         })
       )}
+      {!pickerInventory || (detectionError && rows.length === 0) ? (
+        <CustomTerminalMenuDropdownItems
+          options={customTerminalAgents}
+          disabled={terminalLaunchDisabled}
+          onLaunch={launchCustom}
+        />
+      ) : null}
       <div
         // A mouse the menu opened under sends enter without focus, so blur could not release it.
         onPointerEnter={(event) => {

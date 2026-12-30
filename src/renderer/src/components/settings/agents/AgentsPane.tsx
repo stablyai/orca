@@ -65,6 +65,7 @@ import {
 } from '../form-controls/SettingsFormControls'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { AgentLaunchSettingsSection } from './launch/AgentLaunchSettingsSection'
+import { CustomTerminalAgentsSettingsSection } from './custom-terminal/CustomTerminalAgentsSettingsSection'
 import {
   AgentPermissionsSetting,
   type AgentPermissionsSettingProps
@@ -198,6 +199,9 @@ export function AgentsPane({
         target={customCli.target}
         onSave={customCli.saveAgent}
       />
+      <SettingsGroup>
+        <CustomTerminalAgentsSettingsSection hostScope={hostScope} />
+      </SettingsGroup>
       <SettingsGroup>
         <SearchableSetting
           className="@container"

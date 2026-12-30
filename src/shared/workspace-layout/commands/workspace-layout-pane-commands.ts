@@ -272,12 +272,19 @@ export function movePaneToNewTab(
     createdAt: context.now(),
     customTitle: null,
     color: null,
-    ...(tab.panes.chatLeafId === leafId ? { viewMode: 'chat' as const } : {}),
+    ...(tab.terminal.customTerminalAgentId
+      ? { viewMode: 'terminal' as const }
+      : tab.panes.chatLeafId === leafId
+        ? { viewMode: 'chat' as const }
+        : {}),
     kind: 'terminal',
     terminal: {
       defaultTitle: `Terminal ${ordinal}`,
       ...(startupCwd ? { startupCwd } : {}),
-      ...(tab.terminal.shellOverride ? { shellOverride: tab.terminal.shellOverride } : {})
+      ...(tab.terminal.shellOverride ? { shellOverride: tab.terminal.shellOverride } : {}),
+      ...(tab.terminal.customTerminalAgentId
+        ? { customTerminalAgentId: tab.terminal.customTerminalAgentId }
+        : {})
     },
     panes: {
       root: { type: 'leaf', leafId },

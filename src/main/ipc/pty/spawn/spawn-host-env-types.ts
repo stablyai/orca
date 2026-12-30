@@ -53,6 +53,8 @@ export type PtySpawnHostEnvArgs = {
   resumeProviderSession: AgentProviderSessionMetadata | undefined
   /** The lane's spawn env before Orca's host env. */
   env: Record<string, string> | undefined
+  customTerminalAgentId?: string
+  customTerminalEnv?: Readonly<Record<string, string>>
   cwd: string | undefined
   shellOverride: string | undefined
   expectedWslDistro: string | null

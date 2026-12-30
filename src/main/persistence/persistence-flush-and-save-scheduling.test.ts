@@ -16,6 +16,7 @@ import {
 } from './persistence-test-harness'
 import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
 import { ProfileStateSqliteAuthority } from './profile-state/profile-state-sqlite-authority'
+import { RuntimeClientSettingsController } from '../runtime/client/settings/runtime-client-settings'
 import { loadWslMoveFenceAndMovedChats } from './moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup'
 import './persistence-session-fixtures'
 import '../../shared/orca-profiles/constants'
@@ -192,6 +193,51 @@ describe('Store', () => {
     })
     await Promise.all([cleared, selection.remove('a')])
     expect(readPersistedState().settings.activeCodexManagedAccountIdsByRuntime?.host).toBeNull()
+  })
+
+  it('keeps durable profile persistence writable after rejected custom preset upserts', async () => {
+    const store = createStore()
+    const settings = new RuntimeClientSettingsController(store)
+    const baseAgent = {
+      label: 'Wrapper',
+      command: '/opt/bin/my-agent',
+      promptInjectionMode: 'argv' as const
+    }
+
+    await expect(
+      settings.mutateAgentLaunch({
+        type: 'custom-terminal-agent-upsert',
+        agent: { id: 'custom-terminal:a', ...baseAgent, command: 'my-agent --flag' }
+      })
+    ).rejects.toThrow('Move flags to Arguments')
+
+    const first = await settings.mutateAgentLaunch({
+      type: 'custom-terminal-agent-upsert',
+      agent: { id: 'custom-terminal:a', ...baseAgent, env: { A: '1', B: '2' } }
+    })
+    expect(first.customTerminalAgents).toHaveLength(1)
+
+    const extraEnv = Object.fromEntries(
+      Array.from({ length: 32 }, (_, index) => [`V${index}`, String(index)])
+    )
+    await expect(
+      settings.mutateAgentLaunch({
+        type: 'custom-terminal-agent-upsert',
+        agent: { id: 'custom-terminal:a', ...baseAgent, env: extraEnv }
+      })
+    ).rejects.toThrow('At most 32 environment variables are allowed')
+    expect(store.getSettings().customTerminalAgents?.[0]?.env).toEqual({ A: '1', B: '2' })
+
+    const after = await settings.mutateAgentLaunch({
+      type: 'custom-terminal-agent-upsert',
+      agent: { id: 'custom-terminal:a', ...baseAgent, label: 'Saved Again' }
+    })
+    expect(after.customTerminalAgents?.[0]?.label).toBe('Saved Again')
+
+    await closeTestStores()
+    const reloaded = createStore()
+    expect(reloaded.getSettings().customTerminalAgents?.[0]?.label).toBe('Saved Again')
+    expect(reloaded.getSettings().customTerminalAgents?.[0]?.env).toEqual({ A: '1', B: '2' })
   })
 
   it('keeps Orca cleanup off after a failed opt-in, another save and a restart', async () => {

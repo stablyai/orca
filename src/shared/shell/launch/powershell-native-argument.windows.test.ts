@@ -5,6 +5,7 @@ import '../../source-control/ai/source-control-ai-operation-policy'
 import '../../source-control/ai/recipes/source-control-action-launch-preferences'
 import '../../agent-launch/startup/agent-startup-plan-inputs'
 import '../../agent-launch/startup/tui-agent-startup'
+import { buildCustomTerminalStartupPlan } from '../../agent-launch/startup/custom-terminal-startup'
 import { spawnSync } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -124,6 +125,85 @@ const POWERSHELLS = [
 describe.each(POWERSHELLS)(
   '__OrcaEscapeNativeArgs under $name',
   ({ powershell, prelude, available }) => {
+    it.skipIf(!available)(
+      'binds custom terminal launch tokens as written to user .ps1 parameters',
+      async () => {
+        const root = await mkdtemp(join(tmpdir(), 'orca-custom-ps1-'))
+        try {
+          const scriptPath = join(root, 'wrapper.ps1')
+          await writeFile(
+            scriptPath,
+            [
+              'param([string]$A, [string]$B, [string]$C, [string]$D)',
+              '@{ a = $A; b = $B; c = $C; d = $D } | ConvertTo-Json -Compress'
+            ].join('\n')
+          )
+          const cases = [
+            {
+              args: 'work',
+              prompt: 'fix bug',
+              expected: { a: 'work', b: 'fix bug', c: '', d: '' }
+            },
+            {
+              args: `'C:\\data\\cfg.json' '{"theme":"light"}' ''`,
+              prompt: 'say "hi"',
+              expected: {
+                a: 'C:\\data\\cfg.json',
+                b: '{"theme":"light"}',
+                c: '',
+                d: 'say "hi"'
+              }
+            }
+          ]
+          for (const item of cases) {
+            const plan = buildCustomTerminalStartupPlan({
+              entry: {
+                id: 'custom-terminal:bind',
+                label: 'Bind',
+                command: `"${scriptPath}"`,
+                args: item.args,
+                promptInjectionMode: 'argv'
+              },
+              prompt: item.prompt,
+              platform: 'win32',
+              shell: 'powershell'
+            })
+            if (!plan.ok) {
+              throw new Error(plan.error)
+            }
+            const result = await runProcess({
+              program: powershell,
+              args: [
+                '-NoProfile',
+                '-NonInteractive',
+                '-ExecutionPolicy',
+                'Bypass',
+                '-Command',
+                [
+                  prelude,
+                  "$ErrorActionPreference = 'Stop'",
+                  getPowerShellEscapeNativeArgsFunction(),
+                  plan.command
+                ]
+                  .filter(Boolean)
+                  .join('\n')
+              ]
+            })
+            expect(result.code, JSON.stringify(result)).toBe(0)
+            const parsed: Record<string, unknown> = JSON.parse(result.stdout.trim())
+            const actual: Record<string, string> = {
+              a: String(parsed.a ?? ''),
+              b: String(parsed.b ?? ''),
+              c: String(parsed.c ?? ''),
+              d: String(parsed.d ?? '')
+            }
+            expect(actual).toEqual(item.expected)
+          }
+        } finally {
+          await rm(root, { recursive: true, force: true })
+        }
+      }
+    )
     it.skipIf(!available)('delivers embedded quotes and backslashes exactly', async () => {
       const root = await mkdtemp(join(tmpdir(), 'orca-ps-native-args-'))
       try {

@@ -1,5 +1,5 @@
 import { Suspense } from 'react'
-import { Bot, ChevronDown } from 'lucide-react'
+import { Bot, ChevronDown, Terminal } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useAppStore } from '../../../store/index'
@@ -31,6 +31,11 @@ import {
   rowLabel,
   rowStatusLabel
 } from '../../agent/launch-menu/agent-menu-row-presentation'
+import {
+  filterCustomTerminalAgentMenuOptions,
+  useCustomTerminalAgentMenuOptions
+} from '@/lib/agent-session/launch/custom-terminal/custom-terminal-agent-menu'
+import { launchCustomTerminalAgentInTab } from '@/lib/agent-session/launch/custom-terminal/launch-custom-terminal-agent'
 import {
   readNewAgentTabDefault,
   resolveTerminalAgentTabShortcut
@@ -172,8 +177,13 @@ export function LandingAgentResults({
           )
         })
       : []
-  useLandingResultsChange(matches.map(rowId), onResultsChange)
-  if (matches.length === 0) {
+  const customOptions = useCustomTerminalAgentMenuOptions(worktreeId, true)
+  const customMatches = filterCustomTerminalAgentMenuOptions(customOptions, query)
+  useLandingResultsChange(
+    [...matches.map(rowId), ...customMatches.map((option) => `custom:${option.id}`)],
+    onResultsChange
+  )
+  if (matches.length === 0 && customMatches.length === 0) {
     return null
   }
   return (
@@ -190,6 +200,25 @@ export function LandingAgentResults({
           {rowStatusLabel(row, t) ? (
             <span className="text-xs text-muted-foreground">{rowStatusLabel(row, t)}</span>
           ) : null}
+        </CommandItem>
+      ))}
+      {customMatches.map((option) => (
+        <CommandItem
+          key={option.id}
+          value={`custom-terminal:${option.id}`}
+          selection="palette"
+          onSelect={() => {
+            void launchCustomTerminalAgentInTab({
+              worktreeId,
+              customAgentId: option.id,
+              groupId,
+              presentation: 'focused'
+            })
+          }}
+        >
+          <Terminal className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate">{option.label}</span>
+          <span className="max-w-48 truncate text-xs text-muted-foreground">{option.command}</span>
         </CommandItem>
       ))}
     </CommandGroup>

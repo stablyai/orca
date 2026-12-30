@@ -75,8 +75,10 @@ export function saveTerminalRow(
       'shellOverride',
       'forceHostRuntime',
       'startupCwd',
-      'launchAgent'
-    ])
+      'launchAgent',
+      'customTerminalAgentId'
+    ]),
+    ...(tab.terminal.customTerminalAgentId ? { viewMode: 'terminal' as const } : {})
   }
 }
 

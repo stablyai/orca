@@ -19,6 +19,7 @@ export type NativeChatAvailabilityInput = {
   nativeChatTranscriptIsLocalReadable?: boolean
   /** Allow return to terminal even if a restart lost agent evidence. */
   isChatViewMode?: boolean
+  customTerminalAgentId?: string | null
 }
 
 /** The first identity claim in detected/launch/resolved order; an unsupported claim is not skipped. */
@@ -43,6 +44,9 @@ export function isNativeChatAgentAvailable(
 
 /** Existing chat views may return to terminal; entry requires supported, readable agent identity in detected/launch/resolved order. */
 export function canToggleNativeChat(input: NativeChatAvailabilityInput): boolean {
+  if (input.customTerminalAgentId) {
+    return false
+  }
   if (input.contentType !== 'terminal') {
     return false
   }

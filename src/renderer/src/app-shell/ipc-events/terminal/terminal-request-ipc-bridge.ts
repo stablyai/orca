@@ -97,6 +97,9 @@ export function registerTerminalRequestIpcBridge(unsubs: (() => void)[]): void {
             : undefined
         const createOptions = {
           ...tabOptions,
+          ...(data.customTerminalAgentId
+            ? { customTerminalAgentId: data.customTerminalAgentId, viewMode: 'terminal' as const }
+            : {}),
           ...(pendingStartup ? { pendingStartup } : {}),
           ...(data.afterTabId ? { afterTabId: data.afterTabId } : {}),
           // IPC request callers synchronously apply title, reveal, or background mount right after createTab.

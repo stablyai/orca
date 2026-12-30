@@ -45,6 +45,12 @@ import { EMPTY_AGENT_OPTIONS, EMPTY_MENU_OPTIONS } from './tab-create-entry-empt
 import type { TabEntryActionClassification } from './tab-create-entry-classifier'
 import type { TabBarCreateEntryProps } from './tab-create-entry-props'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  filterCustomTerminalAgentMenuOptions,
+  type CustomTerminalAgentMenuOption
+} from '@/lib/agent-session/launch/custom-terminal/custom-terminal-agent-menu'
+
+const EMPTY_CUSTOM_TERMINAL_OPTIONS: readonly CustomTerminalAgentMenuOption[] = []
 
 export default function TabBarCreateEntry(props: TabBarCreateEntryProps): React.JSX.Element {
   return <TabBarCreateEntrySession key={String(props.menuOpen)} {...props} />
@@ -60,6 +66,8 @@ function TabBarCreateEntrySession({
   onDidOpenEntry,
   onLaunchAgent,
   onLaunchAgentOption,
+  customTerminalAgentOptions = EMPTY_CUSTOM_TERMINAL_OPTIONS,
+  onLaunchCustomTerminalAgent,
   onOpenDefaultTerminal,
   onOpenEntry,
   onQueryChange,
@@ -150,6 +158,14 @@ function TabBarCreateEntrySession({
     [agentOptions, agentPickerEntries, query, terminalPending, terminalQueryMode]
   )
 
+  const matchingCustomTerminalOptions = useMemo(() => {
+    if (terminalQueryMode) {
+      return EMPTY_CUSTOM_TERMINAL_OPTIONS
+    }
+    const matched = filterCustomTerminalAgentMenuOptions(customTerminalAgentOptions, query)
+    return query.trim() ? matched : matched.slice(0, 5)
+  }, [customTerminalAgentOptions, query, terminalQueryMode])
+
   const disabled = !onOpenEntry
   const hasQuery = query.trim().length > 0
   const parserStatus = useListedDomainParserReady()
@@ -160,6 +176,10 @@ function TabBarCreateEntrySession({
     ...tabResults.map((option) => ({ kind: 'tab' as const, option })),
     ...matchingMenuOptions.map((option) => ({ kind: 'menu' as const, option })),
     ...matchingAgentOptions.map((option) => ({ kind: 'agent' as const, option })),
+    ...matchingCustomTerminalOptions.map((option) => ({
+      kind: 'custom-terminal-agent' as const,
+      option
+    })),
     ...placeHistoryRowsInEntryOptions(options, historyRows)
   ]
   const {
@@ -251,6 +271,14 @@ function TabBarCreateEntrySession({
         onDidOpenEntry?.()
       }
       return accepted
+    }
+    if (selectedOption.kind === 'custom-terminal-agent') {
+      if (terminalPending) {
+        return false
+      }
+      onLaunchCustomTerminalAgent?.(selectedOption.option)
+      onDidOpenEntry?.()
+      return
     }
     // Route history through typed-URL navigation to preserve workspace targeting and SSH resolution.
     const classification: TabEntryActionClassification =

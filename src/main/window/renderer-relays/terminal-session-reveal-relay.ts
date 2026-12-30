@@ -92,6 +92,9 @@ export function revealTerminalSessionInHoldingWindow(args: {
       ...(opts.launchToken ? { launchToken: opts.launchToken } : {}),
       ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
       ...(opts.viewMode ? { viewMode: opts.viewMode } : {}),
+      ...(opts.customTerminalAgentId
+        ? { customTerminalAgentId: opts.customTerminalAgentId, viewMode: 'terminal' as const }
+        : {}),
       ...(opts.targetGroupId ? { targetGroupId: opts.targetGroupId } : {}),
       ...(opts.afterTabId ? { afterTabId: opts.afterTabId } : {}),
       ...(opts.shellOverride ? { shellOverride: opts.shellOverride } : {}),

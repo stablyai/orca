@@ -4,6 +4,7 @@ import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import { terminalTabIdSchema } from '../workspace-layout/terminal-surfaces/terminal-tab-id-schema'
 import { parseExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
 import { isTuiAgent } from '../agent-launch/catalog/tui-agent-config'
+import { CustomTerminalAgentIdSchema } from '../agent-launch/catalog/custom-terminal-agent'
 import { tabContentTypeSchema } from './workspace-session-tab-type-schema'
 import { isStructuredAgentId } from '../agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { AI_VAULT_TITLE_AGENTS } from '../ai-vault/contracts/ai-vault-session-title'
@@ -50,7 +51,8 @@ export const terminalTabSchema = lazyZodSchema(() =>
     launchAgent: z
       .custom<TuiAgent>((v) => isTuiAgent(v))
       .optional()
-      .catch(undefined)
+      .catch(undefined),
+    customTerminalAgentId: CustomTerminalAgentIdSchema.optional().catch(undefined)
   })
 )
 

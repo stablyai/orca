@@ -73,8 +73,13 @@ export async function createDesktopTerminal(
     ...(opts.checkResume === 'saved' ? { resumeOrigin: 'saved' } : {}),
     ...(opts.launchToken ? { launchToken: opts.launchToken } : {}),
     ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
+    ...(opts.customTerminalAgentId ? { customTerminalAgentId: opts.customTerminalAgentId } : {}),
     ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
-    ...(opts.viewMode ? { viewMode: opts.viewMode } : {}),
+    ...(opts.customTerminalAgentId
+      ? { viewMode: 'terminal' as const }
+      : opts.viewMode
+        ? { viewMode: opts.viewMode }
+        : {}),
     startupCommandDelivery: opts.startupCommandDelivery,
     title: opts.title,
     activate: presentation === 'focused',

@@ -147,6 +147,12 @@ export function configureLocalPtyProvider(args: {
       claudeSideloadRefused,
       networkProxySettings: ptySettings,
       explicitEnv: ctx?.explicitEnv,
+      ...(ctx?.customTerminalAgentId
+        ? {
+            customTerminalAgentId: ctx.customTerminalAgentId,
+            ...(ctx.explicitEnv ? { customTerminalEnv: ctx.explicitEnv } : {})
+          }
+        : {}),
       routeBrowserOpensToClient: runtime?.parts.host.shouldRelayTerminalBrowserOpens(),
       hasPairedRemoteClients,
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false

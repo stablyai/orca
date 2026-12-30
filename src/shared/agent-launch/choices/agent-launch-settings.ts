@@ -1,4 +1,11 @@
 import { resolveLocalWindowsAgentStartupShell } from '../../shell/launch/windows-terminal-shell'
+import {
+  applyCustomTerminalAgentUpsert,
+  normalizeCustomTerminalAgents,
+  projectCustomTerminalAgentSummaries,
+  type CustomTerminalAgentSummary,
+  type CustomTerminalAgentUpsert
+} from '../catalog/custom-terminal-agent'
 import { resolveStartupShell } from '../startup/tui-agent-startup-shell'
 import { agentPermissionHostPlatform } from '../permissions/agent-permission-env'
 import { isTuiAgent } from '../catalog/tui-agent-config'
@@ -52,6 +59,7 @@ export type AgentLaunchSettingsSource = Partial<
     | 'agentLaunchChoices'
     | 'agentDefaultArgs'
     | 'agentDefaultEnv'
+    | 'customTerminalAgents'
     | 'agentPermissionDefault'
     | 'agentPermissionOverrides'
     | 'nativeChatPermissionMode'
@@ -68,6 +76,8 @@ export type AgentLaunchSettings = {
   agentCmdOverrides: NonNullable<GlobalSettings['agentCmdOverrides']>
   agentDefaultArgs: NonNullable<GlobalSettings['agentDefaultArgs']>
   environmentNames: Partial<Record<TuiAgent, string[]>>
+  /** Terminal-only presets; env values stay on the host. Absent on older hosts. */
+  customTerminalAgents?: CustomTerminalAgentSummary[]
   permissionMode: Exclude<AgentPermissionMode, 'auto'>
   autoPermissionMode?: true
   /** With Auto on: the combined mode of agents Auto doesn't cover. Absent from older hosts. */
@@ -110,6 +120,8 @@ export type AgentLaunchSettingsMutation =
   | { type: 'launch-choices'; agent: TuiAgent; patch?: AgentChoicePatch; userArgs?: string }
   | { type: 'environment-set'; agent: TuiAgent; name: string; value: string }
   | { type: 'environment-remove'; agent: TuiAgent; name: string }
+  | { type: 'custom-terminal-agent-upsert'; agent: CustomTerminalAgentUpsert }
+  | { type: 'custom-terminal-agent-remove'; id: string }
 
 export function projectAgentLaunchSettings(
   settings: AgentLaunchSettingsSource,
@@ -140,6 +152,10 @@ export function projectAgentLaunchSettings(
         agent,
         Object.keys(env ?? {}).sort()
       ])
+    ),
+    customTerminalAgents: projectCustomTerminalAgentSummaries(
+      settings.customTerminalAgents,
+      hostPlatform
     ),
     // Older clients understand Mixed and ignore the optional automatic-mode marker.
     permissionMode: permissionMode === 'auto' ? 'mixed' : permissionMode,
@@ -295,5 +311,20 @@ export function agentLaunchSettingsMutationUpdates(
     case 'environment-set':
     case 'environment-remove':
       return agentEnvironmentMutationUpdates(settings, mutation, platform)
+    case 'custom-terminal-agent-upsert':
+      return {
+        customTerminalAgents: applyCustomTerminalAgentUpsert(
+          normalizeCustomTerminalAgents(settings.customTerminalAgents, platform),
+          mutation.agent,
+          platform
+        )
+      }
+    case 'custom-terminal-agent-remove':
+      return {
+        customTerminalAgents: normalizeCustomTerminalAgents(
+          settings.customTerminalAgents,
+          platform
+        ).filter((entry) => entry.id !== mutation.id)
+      }
   }
 }

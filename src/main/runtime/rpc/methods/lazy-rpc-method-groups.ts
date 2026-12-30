@@ -15,6 +15,12 @@ import { LAZY_REPOSITORY_RPC_METHOD_GROUPS } from './lazy-repository-rpc-method-
 const SERVICE_GROUPS = [
   group(['chatMove.'], async () => (await import('./chat-move')).CHAT_MOVE_METHODS),
   group(['ssh.'], async () => (await import('./ssh/ssh')).SSH_METHODS),
+  group(
+    ['customTerminalAgent.'],
+    async () =>
+      (await import('./custom-terminal-agents/custom-terminal-agent-methods'))
+        .CUSTOM_TERMINAL_AGENT_METHODS
+  ),
   group([], async () => (await import('./plugins/plugin-list-rpc')).PLUGIN_LIST_METHODS, {
     exactNames: ['plugins.list']
   }),

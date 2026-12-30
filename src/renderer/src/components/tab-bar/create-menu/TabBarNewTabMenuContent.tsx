@@ -26,6 +26,11 @@ import { advanceAgentSessionsTourPastNewTab } from '@/components/contextual-tour
 import { floatingTerminalCreateActions } from '@/components/floating-terminal/workspace/use-floating-terminal-create-actions'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import {
+  useCustomTerminalAgentMenuOptions,
+  type CustomTerminalAgentMenuOption
+} from '@/lib/agent-session/launch/custom-terminal/custom-terminal-agent-menu'
+import { launchCustomTerminalAgentInTab } from '@/lib/agent-session/launch/custom-terminal/launch-custom-terminal-agent'
 
 export type TabBarNewTabMenuContentProps = {
   props: TabBarProps
@@ -165,6 +170,18 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
 
   const botOffers = bot ? botHomeOffers(bot, agentMenu, sharedBot) : null
   const workspaceTabs = botOffers?.workspaceTabs ?? 'all'
+  const customTerminalAgentOptions = useCustomTerminalAgentMenuOptions(
+    worktreeId,
+    newTabMenuOpen && showAgentLaunchItems && !botGroup
+  )
+  const launchCustomTerminalOption = (option: CustomTerminalAgentMenuOption): void => {
+    void launchCustomTerminalAgentInTab({
+      worktreeId,
+      customAgentId: option.id,
+      groupId: resolvedGroupId,
+      presentation: 'focused'
+    })
+  }
 
   return (
     <>
@@ -190,6 +207,8 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
               bot && botOffers && !terminalOnly ? { bot, agents: botOffers.searchAgents } : null
             }
             onLaunchAgentOption={launchAgentFromNewTabEntry}
+            customTerminalAgentOptions={bot ? undefined : customTerminalAgentOptions}
+            onLaunchCustomTerminalAgent={launchCustomTerminalOption}
             onOpenDefaultTerminal={
               workspaceTabs === 'none'
                 ? undefined
@@ -256,6 +275,9 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
               onSelectPickerAgent={selectPickerAgent}
               hidePickerSearch={!terminalOnly && Boolean(onOpenEntry)}
               runLaunch={launchAgentRow}
+              worktreeId={worktreeId}
+              groupId={resolvedGroupId}
+              customTerminalAgents={bot ? [] : customTerminalAgentOptions}
             />
           )}
         </>

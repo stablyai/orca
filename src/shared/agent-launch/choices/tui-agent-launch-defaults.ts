@@ -22,6 +22,10 @@ import {
   type AgentStartupShell
 } from '../startup/tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
+import {
+  normalizeCustomTerminalAgents,
+  resolveCustomTerminalPlatform
+} from '../catalog/custom-terminal-agent'
 import { resolveLocalWindowsAgentStartupShell } from '../../shell/launch/windows-terminal-shell'
 
 const UNSUPPORTED_TUI_AGENT_ARGS: Partial<Record<TuiAgent, readonly string[]>> = {
@@ -35,6 +39,7 @@ export type AgentLaunchProfileSettings = Partial<
     GlobalSettings,
     | 'agentDefaultArgs'
     | 'agentDefaultEnv'
+    | 'customTerminalAgents'
     | 'agentLaunchChoices'
     | 'agentPermissionDefault'
     | 'agentPermissionOverrides'
@@ -158,6 +163,12 @@ export function sanitizeAgentLaunchProfileUpdates(
   if ('agentDefaultEnv' in updates) {
     target.agentDefaultEnv = normalizeTuiAgentEnvRecord(updates.agentDefaultEnv)
     target.agentYoloDefaultsMigrated = true
+  }
+  if ('customTerminalAgents' in updates) {
+    target.customTerminalAgents = normalizeCustomTerminalAgents(
+      updates.customTerminalAgents,
+      resolveCustomTerminalPlatform()
+    )
   }
   if ('agentLaunchChoices' in updates) {
     target.agentLaunchChoices = normalizeAgentLaunchChoices(updates.agentLaunchChoices)
