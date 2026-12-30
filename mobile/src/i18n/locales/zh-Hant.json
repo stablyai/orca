@@ -4114,7 +4114,10 @@
       "noConflicts": "沒有衝突"
     },
     "checkStatus": {
-      "cancelled": "已取消"
+      "cancelled": "已取消",
+      "actionRequired": "需要操作",
+      "checksNeedAction_other": "{{count}} 項檢查需要處理",
+      "checksNeedAction_one": "{{count}} 項檢查需要處理"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "建立 PR 前，請先簽出分支。",

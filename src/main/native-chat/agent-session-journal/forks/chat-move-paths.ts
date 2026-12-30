@@ -49,7 +49,11 @@ export function moveText(text: string, source: MovePaths, target: string, raw = 
       continue
     }
     const named = /[\\/]/.test(text.charAt(idEnd))
-    const name = named && names.find((n) => text.startsWith(n, idEnd + 1))
+    const isHere = (n: string) => {
+      const here = text.slice(idEnd + 1, idEnd + 1 + n.length)
+      return here === n || (source.windows && here.toLowerCase() === n.toLowerCase())
+    }
+    const name = named && names.find(isHere)
     const end = name ? idEnd + 1 + name.length : idEnd
     const path = [target, source.ids?.get(uploadId) ?? uploadId, ...(name ? [name] : [])].join(sep)
     const before = text.charAt(rootStart - 1)

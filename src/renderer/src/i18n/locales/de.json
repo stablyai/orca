@@ -23211,6 +23211,7 @@
         "close": "Schließen",
         "listLabel": "Agenten",
         "untitled": "Agent ohne Titel",
+        "dismiss": "Verwerfen",
         "dismissAll": "Alle verwerfen",
         "retry": "Wiederholen",
         "stateStopped": "Angehalten",

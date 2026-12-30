@@ -275,9 +275,9 @@ it('keeps quoted upload paths intact across Windows, Linux and a Mac with spaces
   const c = `@"${win}\\${id}\\one.png" @"${win}\\${id}\\two files.txt"`
   expect(moveText(a, { root: linux, windows: false, names }, mac)).toBe(b)
   expect(moveText(b, { root: mac, windows: false, names }, win)).toBe(c)
-  expect(moveText(c, { root: win, windows: true, names }, linux)).toBe(
-    `@"${linux}/${id}/one.png" @"${linux}/${id}/two files.txt"`
-  )
+  expect(
+    moveText(c.replaceAll('one.png', 'ONE.PNG'), { root: win, windows: true, names }, linux)
+  ).toBe(`@"${linux}/${id}/one.png" @"${linux}/${id}/two files.txt"`)
   const one = `${linux}/${id}/one.png`
   const beside = `![a](${one}) \`${one}\` see ${one}, or ${one}.`
   const there = `![a](<${mac}/${id}/one.png>) \`${mac}/${id}/one.png\` see "${mac}/${id}/one.png", or "${mac}/${id}/one.png".`

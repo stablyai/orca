@@ -80,7 +80,7 @@ export class ChatMoveWriter {
     if (step.kind === 'complete') {
       this.line({ rows: step.count })
       this.line(this.queue)
-      for (const card of this.queue) {
+      for (const card of this.queue.cards) {
         collectMoveReferences(this.root, card.body, this.refs)
       }
       const claimed = this.db.prepare(
@@ -160,7 +160,7 @@ export class ChatMoveReader implements JournalForkStageRows {
       const { paths, rowBytes } = this.source.assets
       const queue = MoveQueue.parse(this.line(CHAT_MOVE_LIMIT))
       this.accept()
-      for (const card of queue) {
+      for (const card of queue.cards) {
         if (
           card.body.role !== 'user' ||
           card.body.origin !== undefined ||

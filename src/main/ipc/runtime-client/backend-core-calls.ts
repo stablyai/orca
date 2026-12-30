@@ -24,7 +24,7 @@ import {
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
-function isBackendUnavailable(error: unknown): error is Error {
+export function isBackendUnavailable(error: unknown): error is Error {
   if (!(error instanceof Error)) {
     return false
   }

@@ -462,6 +462,7 @@ it('moves the whole visible history without losing failed sends or publishing a 
   const gone = join('agent-session-attachments', '10000000-0000-0000-0000-000000000002', 'lost.png')
   await mkdir(join(root, folder), { recursive: true })
   await writeFile(join(root, folder, 'image.png'), 'pixels')
+  const pick = { agent: 'codex', options: { model: 'gpt' }, permissionMode: 'ask' }
   for (const messageId of ['first', 'next', 'last']) {
     await source.queuedMessages.insert({
       messageId,
@@ -472,6 +473,7 @@ it('moves the whole visible history without losing failed sends or publishing a 
               blocks: [{ type: 'image-ref', path: join(root, folder, 'image.png') }]
             }
           : textMessage(messageId),
+      targetSelection: pick,
       options: { model: 'sonnet' }
     })
     if (messageId === 'first') {
@@ -621,7 +623,8 @@ it('moves the whole visible history without losing failed sends or publishing a 
   expect(cards.map((c) => c.messageId)).toEqual(['first', 'next', 'last'])
   expect(cards[1]).toMatchObject({
     body: { blocks: [{ type: 'image-ref', path: picture }] },
-    options: { model: 'sonnet' }
+    options: { model: 'sonnet' },
+    targetSelection: pick
   })
   expect(await readFile(picture, 'utf8')).toBe('pixels')
   expect(await target.queuedMessages.pauses()).toMatchObject([
@@ -681,6 +684,12 @@ it('recovers lost move answers, including when the destination moved on and was 
     ownerFence: 1,
     turnScope: AGENT_JOURNAL_THREAD_SCOPE
   })
+  const broke = { kind: 'turn', turnId: 'x', state: 'completed', outcome: 'failure' } as const
+  await chat.appendItem({ provider: 'orca', clientMessageId: 'x' }, broke, {
+    fence: 1,
+    turnScope: AGENT_JOURNAL_THREAD_SCOPE
+  })
+  await chat.write({ kind: 'queue-resume', fence: 1 })
   await chat.close()
   const copy = await packChat(await database(a), sessionId, installationId)
   const lock = { action: 'lock' as const, identity: cancelled, proof: copy.proof, label: 'B' }
@@ -698,18 +707,11 @@ it('recovers lost move answers, including when the destination moved on and was 
     const { data } = await readChatChunk(from, file, 0)
     await stageChatChunk(to, file, 0, data)
     const target = await store(to)
-    const id = move.targetSessionId
+    const { targetSessionId: id, targetInstallationId: _, ...source } = move
     const dest = await journal(to, id)
     try {
       const forkInstall = await dest.stageMove(
-        {
-          file,
-          movedFrom: {
-            sessionId: move.sessionId,
-            installationId: move.installationId,
-            label: 'From'
-          }
-        },
+        { file, movedFrom: { ...source, label: 'From' } },
         { ...operation, fence: 1 }
       )
       try {
@@ -717,6 +719,7 @@ it('recovers lost move answers, including when the destination moved on and was 
           forkInstall,
           receipt: moveReceipt(target, id, record)
         }))
+        expect(await dest.queuedMessages.pauses()).toEqual([])
       } catch (error) {
         await dest.abortFork(forkInstall)
         throw error
@@ -762,7 +765,7 @@ it('recovers lost move answers, including when the destination moved on and was 
   expect(await middle.moveChat({ action: 'cancel', identity })).toBe('arrived')
   expect((await store(a)).getRecord(sessionId)).toBeNull()
   const through = middle.requireWritableRecord(targetSessionId).movedFrom?.through
-  expect(through?.sequence).toBe(2)
+  expect(through?.sequence).toBe(3)
   const next = await packChat(await database(b), targetSessionId, targetInstallationId)
   expect(await middle.moveChat({ ...lock, identity: onward, label: 'C', proof: next.proof })).toBe(
     'locked'
