@@ -238,3 +238,39 @@ it('keeps a lookup slot for a renewal after two closes in the same stalled folde
   }
   await vi.waitFor(() => expect(loginSaveResults).toHaveLength(1))
 })
+
+it('lets a direct chat save its renewal on interrupt before closing its input', async () => {
+  const { openClaudeStreamJsonConnection } =
+    await import('../../claude/claude-stream-json-connection')
+  const cli = join(cwd, 'renew.js')
+  await writeFile(
+    cli,
+    `
+    const fs = require('node:fs')
+    const lock = '.oauth_refresh.lock'
+    fs.writeFileSync(lock, '')
+    fs.writeFileSync(lock + '.owner', JSON.stringify({ pid: process.pid }))
+    require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+      const { request_id, request } = JSON.parse(line)
+      if (request?.subtype === 'interrupt') {
+        fs.writeFileSync('saved', 'renewed')
+        fs.unlinkSync(lock)
+      }
+      console.log(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id, response: {} } }))
+    })
+  `
+  )
+  const connection = await openClaudeStreamJsonConnection({
+    cwd,
+    relayChatKey: 'login-save',
+    pathToClaudeCodeExecutable: cli,
+    env: { CLAUDE_CONFIG_DIR: cwd, HOME: cwd },
+    options: {}
+  })
+  try {
+    await connection.initializationResult()
+  } finally {
+    await connection.close()
+  }
+  expect(await fs.readFile(join(cwd, 'saved'), 'utf8')).toBe('renewed')
+})
