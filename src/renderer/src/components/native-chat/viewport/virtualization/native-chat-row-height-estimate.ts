@@ -14,7 +14,7 @@ import {
 } from '#shared/native-chat/transcript/folding/native-chat-user-message-fold'
 import { shownRowCount } from '#shared/list-overflow'
 
-export type NativeChatRowContentMetrics = {
+type NativeChatRowContentMetrics = {
   role: NativeChatMessage['role']
   compactAgentMessage?: boolean
   /** Wrapped display lines of prose, not source lines. */
@@ -29,7 +29,7 @@ export type NativeChatRowContentMetrics = {
   backgroundTaskCount: number
 }
 
-export type NativeChatRowChromeMetrics = {
+type NativeChatRowChromeMetrics = {
   hasReceipt: boolean
   hasStatus: boolean
   hasTurnDiff: boolean
@@ -43,7 +43,7 @@ export type NativeChatRowChromeMetrics = {
 }
 
 /** How many pictures share a row, by where they are drawn. */
-export type NativeChatImagesPerRow = { viewed: number; thumbnail: number; sent: number }
+type NativeChatImagesPerRow = { viewed: number; thumbnail: number; sent: number }
 
 export type NativeChatRowTypography = {
   lineHeightPx: number
@@ -119,7 +119,7 @@ export const NATIVE_CHAT_ROW_GAP_PX = 16
 // Cap estimates to keep scrolling usable; mounted measurements may legitimately exceed this limit.
 const ROW_MAX_PX = 1600
 
-export function estimateNativeChatTextLines(
+function estimateNativeChatTextLines(
   markdown: string,
   charsPerLine = DEFAULT_ROW_TYPOGRAPHY.charsPerLine,
   maxLines = Number.POSITIVE_INFINITY

@@ -1,10 +1,11 @@
 // The MCP servers screens' changes: each one asks first where the mocks do (an agent's own settings
 // file, Move, Remove), shows the host's answer at once, and says it applies to new sessions with a
 // Restart action once the host can count the terminals still on the old list.
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BotToolInput } from '../../../src/shared/bot-tools'
 import { mcpMoveRemovesFrom, type McpFileAgent } from '../../../src/shared/mcp-servers/mcp-servers'
 import { toolChangeErrorText } from '../bots/core/bot-failure-message'
+import { useOptimisticSwitches } from '../components/controls/use-optimistic-switches'
 import type { Translate } from '../i18n/mobile-i18n'
 import { triggerError } from '../platform/haptics/haptics'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
@@ -40,6 +41,11 @@ type McpConfirm = {
 }
 
 const WRITE = { failWhenDisconnected: true } as const
+// How long a plain toast stays up.
+const FAILURE_SHOWN_MS = 3_000
+
+const agentSwitch = (server: PhoneMcpServer, agent: string) => JSON.stringify([server.id, agent])
+const sharedSwitch = (server: PhoneMcpServer) => JSON.stringify([server.id])
 
 export function useMcpServerActions(args: {
   client: RpcClient | null
@@ -51,10 +57,7 @@ export function useMcpServerActions(args: {
 }) {
   const { client, list, applyServer, applyAgentFiles, showToast, t } = args
   const [confirm, setConfirm] = useState<McpConfirm | null>(null)
-  const [agentsBusy, setAgentsBusy] = useState(false)
-  const agentsLocked = useRef(false)
-  const [sharedBusy, setSharedBusy] = useState(false)
-  const sharedLocked = useRef(false)
+  const { valueOf, flip } = useOptimisticSwitches()
 
   const run = useCallback(
     async <T>(work: (client: RpcClient) => Promise<T>): Promise<T | null> => {
@@ -78,68 +81,89 @@ export function useMcpServerActions(args: {
     [client, run, showToast, t]
   )
 
+  const writes = useRef<{
+    tail: Promise<unknown>
+    out: number
+    saved: boolean
+    failed: boolean
+    say?: ReturnType<typeof setTimeout>
+  }>({ tail: Promise.resolve(), out: 0, saved: false, failed: false })
+  useEffect(() => {
+    const queue = writes.current
+    return () => clearTimeout(queue.say)
+  }, [])
+  // One at a time: an answer is the whole server, so an older one landing last would undo a newer.
   const change = useCallback(
-    async (work: (client: RpcClient) => Promise<{ server: PhoneMcpServer }>) => {
-      const answer = await run(work)
-      if (answer) {
-        applyServer(answer.server)
-        void sayApplies()
-      }
-      return answer !== null
+    (work: (client: RpcClient) => Promise<{ server: PhoneMcpServer }>): Promise<boolean> => {
+      const queue = writes.current
+      clearTimeout(queue.say)
+      queue.out += 1
+      const write = queue.tail.then(async () => {
+        const answer = await run(work)
+        queue.out -= 1
+        if (answer) {
+          queue.saved = true
+          applyServer(answer.server)
+        } else {
+          queue.failed = true
+        }
+        // Several changes in a row say it once, after the last, and never over why one failed.
+        if (queue.out === 0) {
+          const { saved, failed } = queue
+          queue.failed = false
+          if (saved) {
+            queue.say = setTimeout(
+              () => {
+                queue.saved = false
+                void sayApplies()
+              },
+              failed ? FAILURE_SHOWN_MS : 0
+            )
+          }
+        }
+        return answer !== null
+      })
+      queue.tail = write.catch(() => {})
+      return write
     },
     [run, applyServer, sayApplies]
   )
 
-  const runAgentUpdates = useCallback(
-    async (
+  const flipAgents = useCallback(
+    (
       server: PhoneMcpServer,
       agents: readonly string[],
       enabled: boolean,
       allowFirst: readonly McpFileAgent[] = []
     ) => {
-      if (!client || agentsLocked.current) {
-        return
-      }
-      agentsLocked.current = true
-      setAgentsBusy(true)
-      let last: PhoneMcpServer | null = null
-      try {
-        for (const agent of allowFirst) {
-          const allowed = mcpServerAgentFilesAllow.interpret(
-            await mcpServerAgentFilesAllow.request(client, { agent, allowed: true }, WRITE)
-          )
-          applyAgentFiles(allowed.agentFiles)
-        }
-        for (const agent of agents) {
-          last = mcpServerSetAgentEnabled.interpret(
-            await mcpServerSetAgentEnabled.request(client, { id: server.id, agent, enabled }, WRITE)
-          ).server
-        }
-      } catch (error) {
-        showToast(toolChangeErrorText(error))
-      } finally {
-        agentsLocked.current = false
-        setAgentsBusy(false)
-        if (last) {
-          applyServer(last)
-          void sayApplies()
-        }
+      for (const agent of agents) {
+        flip(agentSwitch(server, agent), enabled, () =>
+          change(async (live) => {
+            const file = allowFirst.find((entry) => entry === agent)
+            if (file) {
+              const allowed = mcpServerAgentFilesAllow.interpret(
+                await mcpServerAgentFilesAllow.request(live, { agent: file, allowed: true }, WRITE)
+              )
+              applyAgentFiles(allowed.agentFiles)
+            }
+            return mcpServerSetAgentEnabled.interpret(
+              await mcpServerSetAgentEnabled.request(live, { id: server.id, agent, enabled }, WRITE)
+            )
+          })
+        )
       }
     },
-    [applyAgentFiles, applyServer, client, sayApplies, showToast]
+    [applyAgentFiles, change, flip]
   )
 
   /** Turns agents on or off; a file-based agent Orca hasn't been let into asks first. */
   const setAgents = useCallback(
     (server: PhoneMcpServer, agents: readonly string[], enabled: boolean) => {
-      if (agentsLocked.current || !client) {
-        return
-      }
       const asking = enabled
         ? agents.filter(isMcpFileAgent).filter((agent) => list?.agentFiles[agent] !== true)
         : []
       if (asking.length === 0) {
-        void runAgentUpdates(server, agents, enabled)
+        flipAgents(server, agents, enabled)
         return
       }
       const names = asking.map(mcpAgentName)
@@ -160,10 +184,10 @@ export function useMcpServerActions(args: {
               'Orca will keep your MCP servers in their settings files. Your own entries stay as they are.'
             ),
         confirmLabel: t('mcpServers.allow', 'Allow'),
-        onConfirm: () => void runAgentUpdates(server, agents, enabled, asking)
+        onConfirm: () => flipAgents(server, agents, enabled, asking)
       })
     },
-    [client, list, runAgentUpdates, t]
+    [flipAgents, list, t]
   )
 
   // Writes go one at a time in the order they were made; a tap's names the choice it edited
@@ -206,22 +230,15 @@ export function useMcpServerActions(args: {
   )
 
   const setShared = useCallback(
-    (server: PhoneMcpServer, enabled: boolean) => {
-      if (sharedLocked.current || !client) {
-        return
-      }
-      sharedLocked.current = true
-      setSharedBusy(true)
-      void change(async (live) =>
-        mcpServerSetSharedProcess.interpret(
-          await mcpServerSetSharedProcess.request(live, { id: server.id, enabled }, WRITE)
+    (server: PhoneMcpServer, enabled: boolean) =>
+      flip(sharedSwitch(server), enabled, () =>
+        change(async (live) =>
+          mcpServerSetSharedProcess.interpret(
+            await mcpServerSetSharedProcess.request(live, { id: server.id, enabled }, WRITE)
+          )
         )
-      ).finally(() => {
-        sharedLocked.current = false
-        setSharedBusy(false)
-      })
-    },
-    [change, client]
+      ),
+    [change, flip]
   )
 
   const update = useCallback(
@@ -306,8 +323,10 @@ export function useMcpServerActions(args: {
     confirm,
     ask: setConfirm,
     closeConfirm: () => setConfirm(null),
-    agentsBusy,
-    sharedBusy,
+    /** What each switch shows: the last tap until the computer answers it. */
+    agentOn: (server: PhoneMcpServer, agent: string) =>
+      valueOf(agentSwitch(server, agent), !server.agentsOff.includes(agent)),
+    sharedOn: (server: PhoneMcpServer) => valueOf(sharedSwitch(server), server.sharedProcess),
     setAgents,
     setWorkspaces,
     setShared,
