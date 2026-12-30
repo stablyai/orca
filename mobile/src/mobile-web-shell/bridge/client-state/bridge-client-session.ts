@@ -26,6 +26,8 @@ export type BridgeShellSession = {
   pageRouteGrants: readonly { pathname: string; grants: readonly string[] }[] | null
   safeAreaInsets: BridgeSafeAreaInsets
   keyboardInset: number
+  /** How long the keyboard takes to reach `keyboardInset`; undefined from apps that do not say. */
+  keyboardMotionMs: number | undefined
   // Older shells omit this and paint dark native chrome, so absent means dark.
   colorScheme: BridgeColorScheme
   /** The fold splitting the page on a partially folded device; null when none does, which is
@@ -63,6 +65,7 @@ export function readShellSession(
     pageRouteGrants: message.pageRouteGrants ?? null,
     safeAreaInsets: message.safeAreaInsets ?? ZERO_SAFE_AREA_INSETS,
     keyboardInset: message.keyboardInset ?? 0,
+    keyboardMotionMs: message.keyboardMotionMs,
     pageGeometry: message.pageGeometry ?? EMPTY_PAGE_GEOMETRY,
     foldDivision: message.foldDivision ?? null,
     terminalKeyRail: message.terminalKeyRail ?? [],

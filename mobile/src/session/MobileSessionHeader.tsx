@@ -345,6 +345,7 @@ export function MobileSessionHeader({
       </GestureDetector>
       <MobileSessionHeaderMoreMenu
         controller={controller}
+        tabs={tabs}
         anchorRef={botItems ? titleRef : moreRef}
         align={botItems ? 'center' : 'end'}
       />

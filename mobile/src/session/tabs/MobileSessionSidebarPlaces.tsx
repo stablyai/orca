@@ -4,6 +4,7 @@ import { Text, View } from 'react-native'
 import { Folder, GitBranch, ListChecks } from 'lucide-react-native'
 import { CountBadge } from '../../components/feedback/CountBadge'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useSourceControlPrefetch } from '../../source-control/changes/use-source-control-prefetch'
 import { prStateIcon } from '../../source-control/review/status/pr-state-token'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -30,7 +31,7 @@ type Place = {
 
 export type MobileSessionSidebarPlacesController = Pick<
   MobileSessionGroups,
-  'route' | 'screenLayout' | 'panelRoutes' | 'bot'
+  'route' | 'connection' | 'screenLayout' | 'panelRoutes' | 'bot'
 >
 
 /** The workspace's places: a bot's Items, else Source control and Files; then Checks. */
@@ -77,6 +78,12 @@ export function MobileSessionSidebarPlaces({
   })
   // A bot's home isn't a repository: its Items take Source control's place, and its Files are a tab there.
   const botItems = itemsOnPhone && routeBot
+  const { client, connState } = controller.connection
+  useSourceControlPrefetch(
+    hostId,
+    connState === 'connected' && !botItems ? client : null,
+    worktreeId
+  )
   const places: Place[] = [
     ...(botItems
       ? [
