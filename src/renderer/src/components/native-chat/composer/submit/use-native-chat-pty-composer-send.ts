@@ -54,6 +54,34 @@ export function nativeChatPtySendRoute(
   return classification !== 'chat' && imageCount === 0 ? 'command' : 'message'
 }
 
+/** Claude's sends already report their own answers, and a local write has none. */
+function watchUnobservedAnswers(agent: AgentType, ptyId: string): (() => Promise<boolean>) | null {
+  return agent !== 'claude' && nativeChatComposerTargetIsRemote(ptyId)
+    ? watchRuntimePtyAnswers(ptyId)
+    : null
+}
+
+function reportUnansweredSend(
+  handle: NativeChatSendHandle,
+  allAccepted: () => Promise<boolean>,
+  pendingId: string | undefined,
+  isRetry: boolean,
+  report: NativeChatOptimisticSendOutcome | undefined
+): void {
+  // The whole message has left by then, so its recovery actions cannot race it.
+  void handle.outcome?.then(async (outcome) => {
+    const accepted = await allAccepted()
+    if (!pendingId) {
+      return
+    }
+    if (isRetry && outcome === 'not-submitted') {
+      report?.reject(pendingId)
+    } else if (outcome !== 'submitted' || !accepted) {
+      report?.holdUnanswered(pendingId)
+    }
+  })
+}
+
 export function useNativeChatPtyComposerSend(args: {
   agent: AgentType
   draft: string
@@ -152,11 +180,8 @@ export function useNativeChatPtyComposerSend(args: {
             }
           : launchSendOptions
       const allAccepted =
-        args.agent !== 'claude' &&
-        classification === 'chat' &&
-        (imagePaths.length > 0 || text.trim().length > 0) &&
-        nativeChatComposerTargetIsRemote(target.ptyId)
-          ? watchRuntimePtyAnswers(target.ptyId)
+        classification === 'chat' && (imagePaths.length > 0 || text.trim().length > 0)
+          ? watchUnobservedAnswers(args.agent, target.ptyId)
           : null
       // Why: slash-like text must not silently drop its attached images.
       if (route === 'command') {
@@ -189,16 +214,13 @@ export function useNativeChatPtyComposerSend(args: {
         if (pendingHandle) {
           args.trackPendingSend(pendingHandle, pendingId)
           if (allAccepted) {
-            const id = pendingId
-            // The whole message has left by now, so its recovery actions cannot race it.
-            void pendingHandle.outcome?.then(async (outcome) => {
-              const accepted = await allAccepted()
-              if (id && retry && outcome === 'not-submitted') {
-                args.optimisticSendOutcome?.reject(id)
-              } else if (id && (outcome !== 'submitted' || !accepted)) {
-                args.optimisticSendOutcome?.holdUnanswered(id)
-              }
-            })
+            reportUnansweredSend(
+              pendingHandle,
+              allAccepted,
+              pendingId,
+              retry !== undefined,
+              args.optimisticSendOutcome
+            )
           } else if (retry && pendingId) {
             const id = pendingId
             void pendingHandle.outcome?.then((outcome) => {

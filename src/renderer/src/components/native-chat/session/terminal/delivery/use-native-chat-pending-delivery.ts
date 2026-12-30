@@ -41,6 +41,62 @@ function holdStartedAt(entry: NativeChatPendingSend): number | undefined {
 const PENDING_DELIVERY_SENDING: NativeChatDeliveryNotice = { sending: true }
 const NO_NOTICES: ReadonlyMap<string, NativeChatDeliveryNotice> = new Map()
 
+/** Marks a send unconfirmed once its hold has passed without a transcript row. */
+function useUnconfirmedSendHold(args: {
+  pending: NativeChatPendingSend[]
+  messages: NativeChatMessage[]
+  sessionId: string | null
+  save: (update: (entries: NativeChatPendingSend[]) => NativeChatPendingSend[]) => void
+}): void {
+  const { pending, messages, sessionId, save } = args
+  // Only lost acknowledgments trigger uncertainty; acknowledged/queued sends wait for their transcript row.
+  const nextHoldDeadline = useMemo(() => {
+    // A send whose row has landed can never be due; its past deadline would block later ones.
+    const deadlines = visibleNativeChatPendingSends(pending, messages).flatMap((entry) => {
+      const since = holdStartedAt(entry)
+      return since === undefined ? [] : [since + NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS]
+    })
+    return deadlines.length > 0 ? Math.min(...deadlines) : null
+  }, [pending, messages])
+  useEffect(() => {
+    if (nextHoldDeadline === null) {
+      return
+    }
+    const timer = setTimeout(
+      () => {
+        const now = Date.now()
+        save((entries) => {
+          // Other writes may already own a matching transcript row.
+          const visible = visibleNativeChatPendingSends(
+            releaseEmptyTranscriptClaims(entries, sessionId),
+            messages
+          )
+          const due = new Set(
+            visible
+              .filter(
+                (entry) =>
+                  (holdStartedAt(entry) ?? Infinity) + NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS <= now
+              )
+              .map((entry) => entry.id)
+          )
+          if (due.size === 0) {
+            return entries
+          }
+          return entries.map((entry) =>
+            !due.has(entry.id)
+              ? entry
+              : entry.unanswered
+                ? { ...entry, unanswered: { ...entry.unanswered, shown: true as const } }
+                : { ...entry, delivery: 'unconfirmed' as const }
+          )
+        })
+      },
+      Math.max(0, nextHoldDeadline - Date.now())
+    )
+    return () => clearTimeout(timer)
+  }, [nextHoldDeadline, messages, save, sessionId])
+}
+
 /** Keep optimistic PTY echoes and definite transport outcomes until reconciliation. */
 export function useNativeChatPendingDelivery(args: {
   paneKey: string
@@ -189,51 +245,7 @@ export function useNativeChatPendingDelivery(args: {
     [save]
   )
 
-  // Only lost acknowledgments trigger uncertainty; acknowledged/queued sends wait for their transcript row.
-  const nextHoldDeadline = useMemo(() => {
-    const deadlines = pending.flatMap((entry) => {
-      const since = holdStartedAt(entry)
-      return since === undefined ? [] : [since + NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS]
-    })
-    return deadlines.length > 0 ? Math.min(...deadlines) : null
-  }, [pending])
-  useEffect(() => {
-    if (nextHoldDeadline === null) {
-      return
-    }
-    const timer = setTimeout(
-      () => {
-        const now = Date.now()
-        save((entries) => {
-          // Other writes may already own a matching transcript row.
-          const visible = visibleNativeChatPendingSends(
-            releaseEmptyTranscriptClaims(entries, sessionId),
-            messages
-          )
-          const due = new Set(
-            visible
-              .filter(
-                (entry) =>
-                  (holdStartedAt(entry) ?? Infinity) + NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS <= now
-              )
-              .map((entry) => entry.id)
-          )
-          if (due.size === 0) {
-            return entries
-          }
-          return entries.map((entry) =>
-            !due.has(entry.id)
-              ? entry
-              : entry.unanswered
-                ? { ...entry, unanswered: { ...entry.unanswered, shown: true as const } }
-                : { ...entry, delivery: 'unconfirmed' as const }
-          )
-        })
-      },
-      Math.max(0, nextHoldDeadline - Date.now())
-    )
-    return () => clearTimeout(timer)
-  }, [nextHoldDeadline, messages, save, sessionId])
+  useUnconfirmedSendHold({ pending, messages, sessionId, save })
 
   const notices = useMemo(() => {
     if (!pending.some((entry) => entry.delivery !== 'unconfirmed')) {
