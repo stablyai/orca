@@ -6,7 +6,10 @@ import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
+import {
+  isWindowVisible,
+  windowPollSlowdown
+} from '@/lib/window-activity/window-visibility-interval'
 import { ORCA_TERMINAL_COMMAND_FINISHED_EVENT } from '@/lib/terminal/output/terminal-command-finished-event'
 import {
   isRepoOnCatalogHost,
@@ -17,8 +20,8 @@ import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { TaskFolderMemberCheckout } from '../../../../../shared/project/task-folder/task-folder-types'
 import { openHeaderCreateComposer } from '@/lib/workspace/creation/header-create-workspace-target'
-import { createGitStatusRefreshScheduler } from '../source-control/sync/git-status-refresh-scheduler'
-import { SLOW_GIT_POLL_BACKOFF } from '../source-control/sync/use-worktree-git-status-observation'
+import { createGitStatusRefreshScheduler } from '@/components/right-sidebar/source-control/sync/git-status-refresh-scheduler'
+import { SLOW_GIT_POLL_BACKOFF } from '@/components/right-sidebar/source-control/sync/use-worktree-git-status-observation'
 import { RepositoryStatusList } from './FolderWorkspaceNestedReposSection'
 
 export function OriginalFolderOverview({
@@ -87,7 +90,9 @@ export function OriginalFolderOverview({
       safetyIntervalMs: 60_000,
       activityDebounceMs: 125,
       activityMinGapMs: 3000,
-      slowTaskBackoff: SLOW_GIT_POLL_BACKOFF
+      slowTaskBackoff: SLOW_GIT_POLL_BACKOFF,
+      // Agents working behind another app must not drive git status in every repository each 3 s.
+      activityCadenceScale: () => (windowPollSlowdown() === 1 ? 1 : 20)
     })
     const refreshWhileVisible = (): void => {
       if (isWindowVisible()) {
