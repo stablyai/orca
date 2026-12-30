@@ -30,11 +30,25 @@ it.each([
   ],
   ['token:\n  DB_PASS: "my private words"', 'token=[redacted]'],
   ['token:\n  AUTHORIZATION: Basic abc123==', 'token=[redacted]'],
-  ['token:\n  DATABASE_URL=\n  "my private words"', 'token:\n  DATABASE_URL=\n  [redacted]'],
+  ['token:\n  DATABASE_URL=\n  "my private words"', 'token=[redacted]'],
   ['token:\n  CLIENT_SECRET="first\nsecond"', 'token:\n  CLIENT_SECRET=[redacted]'],
   ['token:\n  "my private words"', 'token=[redacted]'],
   ['password:\n  QUJDREVG==', 'password=[redacted]'],
   ['token:\n  "secret=my private words"', 'token=[redacted]'],
+  [
+    'Authorization: Basic QUJDREU=\nError: failed',
+    'Authorization: [redacted-secret]\nError: failed'
+  ],
+  ['token:\nBearer "my private words"', 'token=[redacted]'],
+  ['token:\nBearer password="my private words"', 'token=[redacted]'],
+  ['token:\nFOO=\nTypeError: failed', 'token=[redacted]\nTypeError: failed'],
+  ['token:\nQUJDREU=\nError: failed', 'token=[redacted]\nError: failed'],
+  [
+    'password:\nFOO=\n  at async checkAuth (/app/auth.ts:12)',
+    'password=[redacted]\n  at async checkAuth ([redacted-path])'
+  ],
+  ['password:\nuser: password="my private words"', 'password=[redacted]'],
+  ['password:\nuser: Bearer password="my private words"', 'password=[redacted]'],
   ['GITHUB_TOKEN=   \nTypeError: ECONNREFUSED', 'GITHUB_TOKEN=   \nTypeError: ECONNREFUSED'],
   [
     'Error: missing token:\n  at new CheckAuth (/app/auth.ts:12)',

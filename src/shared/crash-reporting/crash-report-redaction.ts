@@ -10,9 +10,8 @@ import {
 } from '../observability/server-path-redaction'
 import {
   NEXT_DIAGNOSTIC,
-  NEXT_LINE,
-  FOLLOWING_LABEL,
-  QUOTED_LINE_VALUE
+  QUOTED_LINE_VALUE,
+  wrappedValueStart
 } from '../observability/credential-assignment-redaction'
 import { replaceSecretKeys } from '../observability/secret-key-shapes'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
@@ -36,14 +35,15 @@ const BEFORE_NEXT_SECRET = String.raw`(?!${NEXT_SECRET})`
 const BEFORE_NEXT_QUOTED_SECRET = String.raw`(?!${NEXT_SECRET}[ \t]*")`
 // Unclosed quotes cut at EOL/EOF still redact through line end without eating the newline.
 const QUOTED_VALUE_END = String.raw`(?=\r|\n|$)`
-const NEXT_LABEL = String.raw`${NEXT_LINE}${SECRET_KEY}[ \t]*[:=]\s*(?=[^\s=,;&])`
-const WRAPPED_LABELS = String.raw`(?:${NEXT_LINE}${FOLLOWING_LABEL})+\s*`
-// A bare secret on the next line owns its value. Cover other label-shaped prefixes with their values.
-const SECRET_ASSIGNMENT_PATTERN = new RegExp(
-  String.raw`(\b(${SECRET_KEY})${SECRET_KEY_END})(?!${NEXT_DIAGNOSTIC}|${NEXT_LABEL})` +
-    String.raw`(?:(${WRAPPED_LABELS})|\s*)` +
-    String.raw`(?:${QUOTED_LINE_VALUE}|\\"(?:${BEFORE_NEXT_SECRET}(?:\\[^"\r\n]|[^"\\\r\n]))*(?:\\"|\\?${QUOTED_VALUE_END}|(?=${NEXT_SECRET}))|"(?:${BEFORE_NEXT_QUOTED_SECRET}(?:\\.|[^"\\\r\n]))*"|"(?:${BEFORE_NEXT_SECRET}(?:\\.|[^"\\\r\n]))*(?:\\?${QUOTED_VALUE_END}|(?=${NEXT_SECRET}))|'[^'\r\n]*(?:'|${QUOTED_VALUE_END})|(?:(?:Bearer|Basic|Token)[ \t]+)?[^&\s,;]+)`,
+const NEXT_LABEL = new RegExp(String.raw`^${SECRET_KEY}[ \t]*[:=]`, 'i')
+const independentSecretLabel = (label: string) => NEXT_LABEL.test(label)
+const SECRET_LABEL = new RegExp(
+  String.raw`\b(?:(${SECRET_KEY})${SECRET_KEY_END}(?!${NEXT_DIAGNOSTIC})|authorization${SECRET_KEY_END}(?=\s*(?:Basic|Bearer|Token)[ \t]+))\s*`,
   'gi'
+)
+const SECRET_VALUE = new RegExp(
+  String.raw`(?:${QUOTED_LINE_VALUE}|\\"(?:${BEFORE_NEXT_SECRET}(?:\\[^"\r\n]|[^"\\\r\n]))*(?:\\"|\\?${QUOTED_VALUE_END}|(?=${NEXT_SECRET}))|"(?:${BEFORE_NEXT_QUOTED_SECRET}(?:\\.|[^"\\\r\n]))*"|"(?:${BEFORE_NEXT_SECRET}(?:\\.|[^"\\\r\n]))*(?:\\?${QUOTED_VALUE_END}|(?=${NEXT_SECRET}))|'[^'\r\n]*(?:'|${QUOTED_VALUE_END})|(?!${NEXT_SECRET}\s*[^=,;&\s])[^&\s,;]+)`,
+  'iy'
 )
 
 // Quoted paths retain spaces; unquoted paths outside stack frames stop at whitespace to preserve prose.
@@ -73,6 +73,36 @@ const LATE_PATH_PATTERNS = [
   /\[redacted-path\](?:\\ [^\s"'`<>)]*)+/g
 ]
 
+function redactSecretAssignments(input: string): string {
+  const parts: string[] = []
+  let copiedThrough = 0
+  SECRET_LABEL.lastIndex = 0
+  for (let match = SECRET_LABEL.exec(input); match; match = SECRET_LABEL.exec(input)) {
+    const start = SECRET_LABEL.lastIndex
+    const valueStart = wrappedValueStart(input, start, independentSecretLabel)
+    if (valueStart === undefined) {
+      continue
+    }
+    SECRET_VALUE.lastIndex = valueStart
+    if (!SECRET_VALUE.test(input)) {
+      continue
+    }
+    const next = input.slice(start, valueStart)
+    const keep =
+      /[\r\n\u2028\u2029]/.test(match[0]) &&
+      /^(?:[A-Z_][A-Z0-9_]*[ \t]*=|\\?["'][\w-]+\\?["'][ \t]*[:=])[ \t]*$/.test(next)
+    parts.push(
+      input.slice(copiedThrough, match.index),
+      !match[1] ? match[0] : keep ? input.slice(match.index, valueStart) : `${match[1]}=`,
+      match[1] ? '[redacted]' : '[redacted-secret]'
+    )
+    copiedThrough = SECRET_VALUE.lastIndex
+    SECRET_LABEL.lastIndex = copiedThrough
+  }
+  parts.push(input.slice(copiedThrough))
+  return parts.join('')
+}
+
 /** `value` with tokens, keys, credentialed URLs and `password=`-style assignments redacted, and
  *  nothing else touched. */
 export function redactSecretLike(value: string): string {
@@ -81,14 +111,7 @@ export function redactSecretLike(value: string): string {
     redacted = redacted.replace(pattern, '[redacted-secret]')
   }
   redacted = redacted.replace(CREDENTIAL_URL_PATTERN, '[redacted-credential]@')
-  redacted = redacted.replace(
-    SECRET_ASSIGNMENT_PATTERN,
-    (_match, label: string, key: string, next: string | undefined) => {
-      return next && ((!next.includes(':') && next === next.toUpperCase()) || /["']/.test(next))
-        ? `${label}${next}[redacted]`
-        : `${key}=[redacted]`
-    }
-  )
+  redacted = redactSecretAssignments(redacted)
   // After assignments and Bearer values, which a marker inside would cut short.
   redacted = replaceSecretKeys(
     redacted.replace(BEARER_PATTERN, '[redacted-secret]'),

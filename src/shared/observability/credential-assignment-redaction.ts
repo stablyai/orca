@@ -3,16 +3,16 @@ export const HORIZONTAL_SPACE = String.raw`[^\S\r\n\u2028\u2029]*`
 const START_OF_LINE = String.raw`(?<=${LINE_END.source}${HORIZONTAL_SPACE})`
 const END_OF_LINE = String.raw`(?=${HORIZONTAL_SPACE}(?:${LINE_END.source}|$))`
 // Only skip recognizable diagnostics. A quoted or bare value may legitimately wrap after its label.
-export const NEXT_LINE = String.raw`${HORIZONTAL_SPACE}${LINE_END.source}\s*`
+const NEXT_LINE = String.raw`${HORIZONTAL_SPACE}${LINE_END.source}\s*`
 export const NEXT_DIAGNOSTIC = String.raw`${NEXT_LINE}(?:(?:[A-Z]\w*)?Error:[ \t]+|at[ \t]+(?:(?:async|new)[ \t]+)?\S+[ \t]+\()`
 const CREDENTIAL_ASSIGNMENT = new RegExp(
   String.raw`(?<![\w-])(?:\\?["'])?([\w-]+)(?:\\?["'])?\s*[:=](?!${NEXT_DIAGNOSTIC})\s*`,
   'g'
 )
-// An assignment that opens its line. `=` cannot start its value, so base64 padding is not one.
+// A padded token can look like an empty assignment. Stop before any diagnostic on the next line.
 // Quotes must close around the name: `"secret=a b"` is the outer label's value.
-export const FOLLOWING_LABEL = String.raw`(?<quote>\\?["']|)([\w-]+)\k<quote>${HORIZONTAL_SPACE}[:=](?=\s*[^\s=,;&])`
-const LINE_ASSIGNMENT = new RegExp(String.raw`${START_OF_LINE}${FOLLOWING_LABEL}\s*`, 'y')
+const FOLLOWING_LABEL = String.raw`(?<quote>\\?["']|)([\w-]+)\k<quote>${HORIZONTAL_SPACE}[:=](?=\s*(?:[^\s=,;&]|=+\\?["']))(?!${NEXT_DIAGNOSTIC})\s*`
+const LINE_START = new RegExp(START_OF_LINE, 'y')
 const LINE_START_MARKER = new RegExp(
   String.raw`${START_OF_LINE}(["']?)\[redacted:[\w-]+\]\1${END_OF_LINE}`,
   'y'
@@ -28,7 +28,8 @@ const BARE_CREDENTIAL_NAME = /^(?:api[-_]?key|token|secret|password|bearer|autho
 const SHORT_PASSWORD_NAME = /_(?:PASS|PWD|PASSWD|passwd)$/
 const SHORT_PASSWORD_LABEL = /_(?:PASS|PWD|passwd)/
 const ENV_LABEL = /^[A-Z_][A-Z0-9_]*\s*=/
-const AUTH_SCHEME = /(?:Basic|Bearer|Token)[^\S\r\n\u2028\u2029]+/iy
+const VALUE_PREFIX = /(?:(?:Basic|Bearer|Token)[^\S\r\n\u2028\u2029]+(?=\S)|=+(?=\\?["']))/iy
+const NESTED_ASSIGNMENT = new RegExp(FOLLOWING_LABEL, 'y')
 
 export const isCredentialName = (name: string): boolean =>
   CREDENTIAL_NAME.test(name.replace(/[-_]/g, ''))
@@ -42,8 +43,7 @@ function credentialValueSpan(
   const escaped = input[start] === '\\' && /["']/.test(input[start + 1] ?? '')
   const quote = input[start + (escaped ? 1 : 0)]
   if (quote !== '"' && quote !== "'") {
-    AUTH_SCHEME.lastIndex = start
-    let end = AUTH_SCHEME.test(input) ? AUTH_SCHEME.lastIndex : start
+    let end = start
     while (end < input.length && !/\s/.test(input[end]!)) {
       end++
     }
@@ -71,24 +71,33 @@ function credentialValueSpan(
   return { end, quoteSize, closed: false }
 }
 
-// Leave an independent assignment for its own rule. Otherwise cover its value along with the label.
-function wrappedValueStart(input: string, start: number): number | undefined {
+const independentLabel = (label: string, name: string) =>
+  isCredentialName(name) ||
+  isShortPasswordName(name) ||
+  (ENV_LABEL.test(label) && !LINE_END.test(label))
+
+// Leave a new, independently protected line to its own matcher. Otherwise cover nested labels too.
+export function wrappedValueStart(
+  input: string,
+  start: number,
+  independent: (label: string, name: string) => boolean
+): number | undefined {
   let at = start
+  LINE_START.lastIndex = start
   for (;;) {
-    LINE_ASSIGNMENT.lastIndex = at
-    const next = LINE_ASSIGNMENT.exec(input)
+    VALUE_PREFIX.lastIndex = at
+    if (VALUE_PREFIX.test(input)) {
+      at = VALUE_PREFIX.lastIndex
+    }
+    NESTED_ASSIGNMENT.lastIndex = at
+    const next = NESTED_ASSIGNMENT.exec(input)
     if (!next) {
       return at
     }
-    if (
-      at === start &&
-      (isCredentialName(next[2]!) ||
-        isShortPasswordName(next[2]!) ||
-        (ENV_LABEL.test(next[0]) && !LINE_END.test(next[0])))
-    ) {
+    if (at === start && LINE_START.test(input) && independent(next[0], next[2]!)) {
       return undefined
     }
-    at = LINE_ASSIGNMENT.lastIndex
+    at = NESTED_ASSIGNMENT.lastIndex
   }
 }
 
@@ -124,22 +133,26 @@ export function redactCredentialAssignments(
     if (LINE_START_MARKER.test(input)) {
       continue
     }
-    const valueStart = wrappedValueStart(input, start)
+    const valueStart = wrappedValueStart(input, start, independentLabel)
     if (valueStart === undefined) {
       nextLabelAt = start
       continue
     }
     const span = credentialValueSpan(input, valueStart)
     const quote = input.slice(valueStart, valueStart + span.quoteSize)
+    const env = ENV_LABEL.test(match[0]) && !LINE_END.test(match[0])
+    const separated = !span.quoteSize && input[span.end - 1] === ','
+    const envMarker = env && (separated || input.slice(start, span.end) === '[redacted:env-value]')
     // Keep .env markers and adjacent fields stable on the next pass.
     const preserveLabel =
+      env ||
       !BARE_CREDENTIAL_NAME.test(match[1]!) ||
       (match.index === nextLabelAt &&
         (ENV_LABEL.test(match[0]) || (span.end < input.length && !LINE_END.test(input[span.end]!))))
     parts.push(
       input.slice(copiedThrough, match.index),
       preserveLabel ? input.slice(match.index, start) + quote : '',
-      '[redacted:labeled-kv]',
+      envMarker ? '[redacted:env-value]' : '[redacted:labeled-kv]',
       preserveLabel && span.closed ? quote : ''
     )
     copiedThrough = span.end

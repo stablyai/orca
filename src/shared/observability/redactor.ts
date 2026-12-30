@@ -65,8 +65,8 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
 // After user: a raw delimiter still belongs to the password; before it, it ends the authority.
 const URL_USERINFO = /(https?:\/\/)(?:[^\s/?#"<>]+|[^\s/@:?#"<>]*:[^\s/@]+)@/gi
 
-// Preserve plain log fields after a marker. Another environment assignment still masks the line.
-const MARKED_FIELD = String.raw`(?<quote>["']?)\[redacted:labeled-kv\]\k<quote>(?=(?:[ \t]+[a-z][\w-]*=[\w.-]+)+[ \t]*$)`
+// Only a closed quote, an explicit separator or a prior environment pass can delimit log fields.
+const MARKED_FIELD = String.raw`(?:(?<quote>["'])\[redacted:labeled-kv\]\k<quote>|\[redacted:env-value\])(?=(?:[ \t]+[a-z][\w-]*=[\w.-]+)+[ \t]*$)`
 // Match whole multiline .env values, including Bearer tails, but skip empty values.
 const ENV_LINE = new RegExp(
   String.raw`^${HORIZONTAL_SPACE}([A-Z_][A-Z0-9_]*)${HORIZONTAL_SPACE}=${HORIZONTAL_SPACE}(?:${MARKED_FIELD}|${QUOTED_LINE_VALUE}${HORIZONTAL_SPACE}|\S.*)`,

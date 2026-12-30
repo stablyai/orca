@@ -87,6 +87,15 @@ describe('redactor — labeled key-value', () => {
       'request client_token=\n  auth_token="[redacted:labeled-kv]"'
     ],
     ['token:\n  db_passwd: "my secret words"', 'token:\n  db_passwd: "[redacted:labeled-kv]"'],
+    ['token:\nBearer "my private words"', '[redacted:labeled-kv]'],
+    ['token:\nBearer password="my private words"', '[redacted:labeled-kv]'],
+    ['token:\nFOO=\nTypeError: failed', '[redacted:labeled-kv]\nTypeError: failed'],
+    ['token:\nQUJDREU=\nError: failed', '[redacted:labeled-kv]\nError: failed'],
+    ['password:\nDATABASE_URL=\nError: ECONNREFUSED', '[redacted:labeled-kv]\nError: ECONNREFUSED'],
+    ['token:\nconfig: password="my private words"', '[redacted:labeled-kv]'],
+    ['token:\nconfig: Bearer password="my private words"', '[redacted:labeled-kv]'],
+    ['CLIENT_SECRET=first second=private', 'CLIENT_SECRET=[redacted:env-value]'],
+    ['DATABASE_URL="Bearer opaque" status=401', 'DATABASE_URL=[redacted:env-value] status=401'],
     ['GITHUB_TOKEN=   \nError: ECONNREFUSED', 'GITHUB_TOKEN=   \nError: ECONNREFUSED'],
     [
       'Error: missing token:\n  at async checkAuth (/app/auth.ts:12)',
