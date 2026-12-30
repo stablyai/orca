@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { SectionList, type SectionListRenderItemInfo } from 'react-native'
 import { CircleDashed, Lock } from 'lucide-react-native'
-import { EMPTY_PROJECT_GROUP_KEY } from '../../../../src/shared/github/projects/project-group-sort'
+import { EMPTY_PROJECT_GROUP_KEY } from '#shared/github/projects/project-group-sort'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { FoldRow, useSectionFolds } from '../../components/list/section-fold'
@@ -12,6 +12,7 @@ import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-ke
 import { spacing } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { projectRowStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
+import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { TaskListRow, TaskRow } from '../task-list/TaskListRow'
@@ -30,11 +31,12 @@ const withData = (
 /** The open view's rows, under a heading for each group that folds them. */
 export function GitHubProjectRows({
   model,
-  openRow,
+  openCard,
   bottomBarHeight
 }: {
   model: ConnectionPresentationModel & ProjectBoard
-  openRow: (row: GitHubProjectRow) => void
+  /** A draft has no issue whose page could open. */
+  openCard: (row: GitHubProjectRow) => void
   bottomBarHeight: number
 }) {
   const t = useMobileTranslation()
@@ -50,7 +52,9 @@ export function GitHubProjectRows({
     insets,
     pullBoard,
     pullingBoard,
+    setActionItem,
     setCollapsedGitHubProjectGroups,
+    taskUiReady,
     visibleGitHubProjectRows,
     workspaceFor
   } = model
@@ -72,6 +76,14 @@ export function GitHubProjectRows({
     () => githubProjectSummaryFields.filter(({ id }) => id !== groupField?.id),
     [githubProjectSummaryFields, groupField]
   )
+  const openTask = useCallback(
+    (task: TaskItem) => {
+      if (taskUiReady && task.provider === 'github') {
+        setActionItem(task)
+      }
+    },
+    [setActionItem, taskUiReady]
+  )
   const renderRow = useCallback(
     ({
       item: row,
@@ -89,7 +101,7 @@ export function GitHubProjectRows({
               item={task}
               workspace={workspaceFor(task)}
               details={details}
-              onPress={() => openRow(row)}
+              onPress={openTask}
             />
           ) : (
             <TaskRow
@@ -99,13 +111,13 @@ export function GitHubProjectRows({
               line={{ text: [status, details].filter(Boolean).join(' · ') }}
               at={row.updatedAt}
               accessibilityRole={restricted ? undefined : 'button'}
-              onPress={restricted ? undefined : () => openRow(row)}
+              onPress={restricted ? undefined : () => openCard(row)}
             />
           )}
         </FoldRow>
       )
     },
-    [colors, fields, openRow, phaseOf, reduced, t, tasks, workspaceFor]
+    [colors, fields, openCard, openTask, phaseOf, reduced, t, tasks, workspaceFor]
   )
   const toggle = (key: string) => {
     begin(key)

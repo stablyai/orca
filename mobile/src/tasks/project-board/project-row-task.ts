@@ -1,13 +1,17 @@
+import { githubProjectHost } from '#shared/github/projects/project-identity'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { resolveGitHubWorkItemTarget } from '#shared/github/work-items/work-item-target'
 import {
   createGitHubTask,
   projectRowGitHubRepository,
-  projectRowType
+  projectRowType,
+  type HostedItemState
 } from '../item-detail/mobile-tasks-item-mapping'
-import type { TaskItem } from '../mobile-tasks-project-workspace-types'
-import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
+import type { ActionableTaskItem, TaskItem } from '../mobile-tasks-project-workspace-types'
+import type { GitHubProjectRow, GitHubProjectTable } from '../mobile-tasks-view-state-types'
 import type { ProjectBoardRepositories } from './use-project-board-repositories'
 
-export type ProjectRowTask = Extract<TaskItem, { provider: 'github' }>
+type ProjectRowTask = Extract<TaskItem, { provider: 'github' }>
 
 /** The issue or pull request on a board row; null for a draft, which is only a card. */
 function projectRowTask(
@@ -61,4 +65,33 @@ export function projectRowTasks(
     }
   }
   return tasks
+}
+
+/** The table once `item` is in `state`, for the rows that draw it. */
+export function withProjectItemState(
+  table: GitHubProjectTable,
+  item: ActionableTaskItem,
+  state: HostedItemState
+): GitHubProjectTable {
+  const target = item.provider === 'github' ? resolveGitHubWorkItemTarget(item.source) : null
+  if (!target) {
+    return table
+  }
+  const host = githubProjectHost(table.project.host)
+  const repoKey = githubRepoIdentityKey(target.repository)
+  const isItem = (row: GitHubProjectRow) => {
+    const repository = projectRowGitHubRepository(row, host)
+    return (
+      row.content.number === target.number &&
+      projectRowType(row) === target.type &&
+      repository !== null &&
+      githubRepoIdentityKey(repository) === repoKey
+    )
+  }
+  return {
+    ...table,
+    rows: table.rows.map((row) =>
+      isItem(row) ? { ...row, content: { ...row.content, state: state.toUpperCase() } } : row
+    )
+  }
 }

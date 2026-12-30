@@ -84,8 +84,7 @@ export function useProjectBoardRows(
     () =>
       visibleGitHubProjectGroups.map((group) => {
         const closed = grouped && collapsedGitHubProjectGroups.has(group.key)
-        const data = closed ? [] : (group.rows as unknown as GitHubProjectRow[])
-        return { key: group.key, group, closed, data }
+        return { key: group.key, group, closed, data: closed ? [] : group.rows }
       }),
     [collapsedGitHubProjectGroups, grouped, visibleGitHubProjectGroups]
   )

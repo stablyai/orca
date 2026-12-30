@@ -7,6 +7,7 @@ import {
   prCheckSummary,
   prCount,
   prFlag,
+  prMergeMethodSettings,
   prNullableFlag,
   prNullableText,
   prStringList,
@@ -38,13 +39,15 @@ export const githubWorkItemDetailSchema = z
         title: prText('title'),
         state: salvagedOptional('state', z.enum(PR_STATE)),
         updatedAt: prText('updatedAt'),
+        author: prNullableText('author'),
         mergeable: salvagedOptional('mergeable', z.enum(MERGEABLE_STATE)),
         mergeStateStatus: prNullableText('mergeStateStatus'),
         mergeQueueRequired: prNullableFlag('mergeQueueRequired'),
         autoMergeEnabled: prFlag('autoMergeEnabled'),
         checksSummary: prCheckSummary('checksSummary'),
         labels: prStringList('labels'),
-        reviewDecision: prNullableText('reviewDecision')
+        reviewDecision: prNullableText('reviewDecision'),
+        mergeMethodSettings: prMergeMethodSettings('mergeMethodSettings')
       })
     ),
     assignees: prStringList('assignees'),

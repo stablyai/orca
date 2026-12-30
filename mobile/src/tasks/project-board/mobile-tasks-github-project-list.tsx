@@ -15,7 +15,7 @@ import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 
 export function renderMobileTasksGitHubProjectList(
   model: ConnectionPresentationModel & ProjectBoard,
-  openRow: (row: GitHubProjectRow) => void,
+  openCard: (row: GitHubProjectRow) => void,
   bottomBarHeight: number
 ) {
   const {
@@ -92,6 +92,6 @@ export function renderMobileTasksGitHubProjectList(
       bottomInset={bottomBarHeight}
     />
   ) : (
-    <GitHubProjectRows model={model} openRow={openRow} bottomBarHeight={bottomBarHeight} />
+    <GitHubProjectRows model={model} openCard={openCard} bottomBarHeight={bottomBarHeight} />
   )
 }

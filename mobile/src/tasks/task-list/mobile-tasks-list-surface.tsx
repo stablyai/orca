@@ -9,7 +9,7 @@ import type { TaskTabLists } from './use-task-list-place'
 
 export function renderMobileTasksListSurface(
   model: ConnectionPresentationModel & ProjectBoard,
-  openProjectRow: OpenProjectRow['setProjectRowItem'],
+  openProjectCard: OpenProjectRow['setProjectRowItem'],
   bottomBarHeight: number,
   tabLists: TaskTabLists
 ) {
@@ -21,6 +21,6 @@ export function renderMobileTasksListSurface(
     return <MobileTasksList model={model} bottomBarHeight={bottomBarHeight} tabLists={tabLists} />
   }
   return model.isGithubProjectSearch
-    ? renderMobileTasksGitHubProjectList(model, openProjectRow, bottomBarHeight)
+    ? renderMobileTasksGitHubProjectList(model, openProjectCard, bottomBarHeight)
     : renderMobileTasksLinearBoard(model, bottomBarHeight)
 }
