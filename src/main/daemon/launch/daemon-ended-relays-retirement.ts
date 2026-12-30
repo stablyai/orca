@@ -25,6 +25,12 @@ type EndedRelaysRetirement =
   /** The connection dropped before its answer, so it may be exiting. */
   | { outcome: 'unanswered'; endedRelayCount: number; error: unknown }
 
+function throwIfCanceled(options: CleanupDaemonForProtocolOptions | undefined): void {
+  if (options?.isCanceled?.()) {
+    throw new DaemonOperationCanceledError('Daemon cleanup canceled')
+  }
+}
+
 async function listRelaysWhenNothingRuns(
   client: DaemonClient,
   listed: ListSessionsResult | null
@@ -54,6 +60,7 @@ export async function retireDaemonRunningNothing(
   if (!listed || !relays) {
     return { outcome: 'keep' }
   }
+  throwIfCanceled(options)
   const endedRelayCount = countEndedDaemonRelays(listed)
   await Promise.allSettled(
     relays
@@ -62,6 +69,7 @@ export async function retireDaemonRunningNothing(
         client.request('relayClose', { relayId: relay.relayId }, ENDED_RELAY_CLOSE_TIMEOUT_MS)
       )
   )
+  throwIfCanceled(options)
   try {
     if (await requestIdleRetirement(client, options.isCanceled)) {
       return { outcome: 'retiring', endedRelayCount }
@@ -93,9 +101,7 @@ export function assertShutdownMayProceed(
   if (!needsShutdown(retirement)) {
     return
   }
-  if (options?.isCanceled?.()) {
-    throw new DaemonOperationCanceledError('Daemon cleanup canceled')
-  }
+  throwIfCanceled(options)
   if (!client.isConnected()) {
     throw new DaemonConnectionLostError('Daemon disconnected before shutdown')
   }

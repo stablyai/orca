@@ -1,4 +1,5 @@
 // A stale daemon holding only ended agents, stopped through a real server and connection (#57828).
+import { rm } from 'node:fs/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createRelayCensusDaemon } from '../../orcad/daemon/orcad-relay-census.test-fixture'
 import type { ProviderRelayListResult } from '../protocol/daemon-provider-relay-protocol'
@@ -7,7 +8,7 @@ import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import type { ListSessionsResult, ShutdownIfIdleResult } from '../protocol/daemon-rpc-contract'
 import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
 import { DaemonClient } from '../transport/client/daemon-client'
-import { getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
+import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
 import { stopStaleDaemonRunningNothing } from './daemon-stale-ended-agents-stop'
 
 // Windows holds agents only with the native job addon, which a test run may not have built.
@@ -46,13 +47,11 @@ afterEach(async () => {
 const listRelays = async () =>
   (await daemon.client.request<ProviderRelayListResult>('relayList', {})).relays
 
-const stop = () =>
-  stopStaleDaemonRunningNothing(
-    fixture.dir,
-    daemon.client.getDaemonIdentity(),
-    undefined,
-    daemon.client
-  )
+const stop = (options: { isCanceled?: () => boolean; onStopAccepted?: () => void } = {}) =>
+  stopStaleDaemonRunningNothing(fixture.dir, daemon.client.getDaemonIdentity(), {
+    ...options,
+    adoptionClient: daemon.client
+  })
 
 /** An agent that exited by itself after the app took its output and left. */
 async function holdEndedAgent(): Promise<void> {
@@ -82,8 +81,12 @@ async function holdUnclosableAgent(): Promise<void> {
 
 it('closes an ended agent, after which the daemon retires by itself', async () => {
   await holdEndedAgent()
-  expect(await stop()).toBe(true)
+  // The fixture's made-up record would never read as an exited process; a real daemon removes its own.
+  await rm(getDaemonPidPath(fixture.dir, PROTOCOL_VERSION))
+  const onStopAccepted = vi.fn()
+  expect(await stop({ onStopAccepted })).toBe(true)
   await daemon.idled
+  expect(onStopAccepted).toHaveBeenCalledTimes(1)
 })
 
 it('shuts down a daemon that refuses to retire over an agent it can never close', async () => {
@@ -91,7 +94,9 @@ it('shuts down a daemon that refuses to retire over an agent it can never close'
   expect(await daemon.client.request<ShutdownIfIdleResult>('shutdownIfIdle', {})).toMatchObject({
     retiring: false
   })
-  expect(await stop()).toBe(true)
+  const onStopAccepted = vi.fn()
+  expect(await stop({ onStopAccepted })).toBe(true)
+  expect(onStopAccepted).toHaveBeenCalledTimes(1)
 })
 
 it('keeps a terminal another app opens once the daemon refused to retire', async () => {
@@ -110,4 +115,24 @@ it('keeps a terminal another app opens once the daemon refused to retire', async
   expect(await stop()).toBe(false)
   const { sessions } = await otherApp.request<ListSessionsResult>('listSessions', undefined)
   expect(sessions).toMatchObject([{ sessionId: 'new', isAlive: true }])
+})
+
+it.each([
+  { during: 'relayList', relaysLeft: 1 },
+  { during: 'relayClose', relaysLeft: 0 }
+])('leaves the daemon running when canceled during $during', async ({ during, relaysLeft }) => {
+  await holdEndedAgent()
+  let isCanceled = false
+  const request = daemon.client.request.bind(daemon.client)
+  vi.spyOn(daemon.client, 'request').mockImplementation(async (type, payload, timeout, signal) => {
+    const answer = await request(type, payload, timeout, signal)
+    isCanceled ||= type === during
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real answer, passed through.
+    return answer as never
+  })
+
+  expect(await stop({ isCanceled: () => isCanceled })).toBe(false)
+  await otherApp.ensureConnectedWithin(3_000)
+  const { relays } = await otherApp.request<ProviderRelayListResult>('relayList', {})
+  expect(relays).toHaveLength(relaysLeft)
 })

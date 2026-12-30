@@ -128,17 +128,20 @@ export async function replaceStaleOrMismatchedDaemon(
       if (
         handover?.status === 'declined' &&
         params.stalePackagedBundle &&
-        (await stopStaleDaemonRunningNothing(
-          params.runtimeDir,
-          incumbent,
-          params.isCanceled,
-          adoptedForCleanup?.isConnected() ? adoptedForCleanup : undefined
-        ))
+        (await stopStaleDaemonRunningNothing(params.runtimeDir, incumbent, {
+          isCanceled: params.isCanceled,
+          adoptionClient: adoptedForCleanup?.isConnected() ? adoptedForCleanup : undefined,
+          onStopAccepted: () => {
+            trackDaemonReplaced('stale_bundle', 0)
+            if (params.expectedOwner) {
+              params.onIncumbentReplaced?.(params.expectedOwner, { provenStopped: false })
+            }
+          }
+        }))
       ) {
         if (params.expectedOwner) {
           params.onIncumbentReplaced?.(params.expectedOwner, { confirmedAbsentOnly: true })
         }
-        trackDaemonReplaced('stale_bundle', 0)
         console.warn(
           '[daemon] Replaced daemon launched before the current app bundle was installed'
         )

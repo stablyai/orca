@@ -146,7 +146,9 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
       const session = { sessionId: 'running', cols: 80, rows: 24 }
       await client.request('createOrAttach', session)
 
-      expect(await stopStaleDaemonRunningNothing(dir, incumbent, undefined, client)).toBe(false)
+      expect(await stopStaleDaemonRunningNothing(dir, incumbent, { adoptionClient: client })).toBe(
+        false
+      )
       expect(server.host.listSessions()).toHaveLength(1)
       expect(client.isConnected()).toBe(true)
 
@@ -154,8 +156,10 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
       await vi.waitFor(() => expect(server.host.listSessions()).toHaveLength(0), { timeout: 5_000 })
 
       // It refuses while a second client is connected, so this also needs the open client reused.
-      expect(await stopStaleDaemonRunningNothing(dir, incumbent, undefined, client)).toBe(true)
-      expect(retiredByItself).toBe(true)
+      expect(await stopStaleDaemonRunningNothing(dir, incumbent, { adoptionClient: client })).toBe(
+        true
+      )
+      await vi.waitFor(() => expect(retiredByItself).toBe(true), { timeout: 5_000 })
     } finally {
       client.disconnect()
       await server.shutdown().catch(() => {})

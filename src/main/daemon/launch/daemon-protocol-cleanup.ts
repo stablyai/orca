@@ -99,6 +99,7 @@ export async function cleanupDaemonForProtocol(
   let shutdownTarget = typeof expectedOwner === 'object' ? expectedOwner : null
   let idleTransportFailed = false
   let keepReusableClient = false
+  let isRetiring = idleOnly
   const isTargetKnownExited = (): boolean =>
     !options?.isCanceled?.() &&
     (options?.targetConfirmedExited === true ||
@@ -131,6 +132,7 @@ export async function cleanupDaemonForProtocol(
         return { cleaned: false, killedCount: 0 }
       }
       endedRelayCount = retirement?.endedRelayCount
+      isRetiring = retirement?.outcome === 'retiring'
       ;({ killedCount, killedRelayCount } = countKilledWork(listed ?? { sessions: [] }))
       endedRelays.assertShutdownMayProceed(client, retirement, options)
       options?.onShutdownRequested?.()
@@ -211,8 +213,11 @@ export async function cleanupDaemonForProtocol(
     didRequestShutdown &&
     (protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION || options?.waitForProcessExit)
   ) {
-    if (idleOnly) {
-      return confirmIdleRetirement(target, options)
+    if (isRetiring) {
+      return {
+        ...(await confirmIdleRetirement(target, options)),
+        ...withEnded(endedRelayCount)
+      }
     }
     await probes.settleNonIdleShutdownExit({
       socketPath,

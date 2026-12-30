@@ -14,7 +14,9 @@ const daemon = vi.hoisted(() => ({
   alive: true,
   identified: true,
   exitsOnShutdown: true,
-  dropsOnRetire: false
+  dropsOnRetire: false,
+  /** Its endpoint closes on retirement, but its process never ends. */
+  lingersAfterRetire: false
 }))
 
 vi.mock('../transport/client/daemon-client', () => ({
@@ -186,7 +188,7 @@ const useFakeClock = () =>
 beforeEach(() => {
   // The daemon's pid is made up: never ask this machine about it.
   vi.spyOn(process, 'kill').mockImplementation(() => {
-    if (!daemon.alive) {
+    if (!daemon.alive && !daemon.lingersAfterRetire) {
       throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' })
     }
     return true
@@ -198,6 +200,7 @@ beforeEach(() => {
   daemon.launchNonce = incumbent.launchNonce
   daemon.exitsOnShutdown = true
   daemon.dropsOnRetire = false
+  daemon.lingersAfterRetire = false
   exit.shutdownAt = Number.POSITIVE_INFINITY
   exit.lateProbes = 0
   exit.reprobes = []
@@ -212,6 +215,16 @@ it('counts a daemon that exited without answering the retirement as stopped', as
   listing({ liveRelays: 1, runningRelays: 0 })
   daemon.dropsOnRetire = true
   expect(await stop()).toMatchObject({ cleaned: true, endedRelayCount: 1 })
+  expect(daemon.requests).toEqual(RETIRED)
+})
+
+it('neither counts a retiring daemon as stopped while its process runs nor keeps it', async () => {
+  useFakeClock()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  listing({ liveRelays: 1, runningRelays: 0 })
+  daemon.lingersAfterRetire = true
+  const result = stopStaleDaemonRunningNothing('/nonexistent-runtime', incumbent)
+  await expect(settle(result)).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
   expect(daemon.requests).toEqual(RETIRED)
 })
 

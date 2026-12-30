@@ -9,6 +9,7 @@ import {
   DAEMON_SELF_SHUTDOWN_WAIT_MS,
   DaemonShutdownExitTimeoutError
 } from './daemon-protocol-cleanup'
+import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { getDaemonSocketPath } from './daemon-spawner'
 import type { DaemonClient } from '../transport/client/daemon-client'
 
@@ -38,20 +39,39 @@ async function isEndpointGone(socketPath: string): Promise<boolean> {
 export async function stopStaleDaemonRunningNothing(
   runtimeDir: string,
   incumbent: DaemonEndpointIdentity | null,
-  isCanceled?: () => boolean,
-  adoptionClient?: DaemonClient
+  {
+    isCanceled,
+    adoptionClient,
+    onStopAccepted
+  }: {
+    isCanceled?: () => boolean
+    adoptionClient?: DaemonClient
+    /** The daemon agreed to stop, so its exit is no crash even if it is never seen to finish. */
+    onStopAccepted?: () => void
+  } = {}
 ): Promise<boolean> {
   if (!incumbent || isCanceled?.()) {
     return false
   }
   let endedRelayCount: number | undefined
+  let stopAccepted = false
+  const acceptStop = (): void => {
+    if (!stopAccepted) {
+      stopAccepted = true
+      onStopAccepted?.()
+    }
+  }
+  let retiringTimedOut = false
   try {
     const result = await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, incumbent, {
       unlessRunning: true,
       isCanceled,
+      onShutdownAcknowledged: acceptStop,
+      onShutdownAccepted: acceptStop,
       ...(adoptionClient ? { existingClient: adoptionClient, keepClientOnBusy: true } : {})
     })
-    if (!result.cleaned) {
+    retiringTimedOut = result.idleOutcome === 'retiring-timeout'
+    if (!result.cleaned && !retiringTimedOut) {
       return false
     }
     endedRelayCount = result.endedRelayCount
@@ -67,6 +87,12 @@ export async function stopStaleDaemonRunningNothing(
       return false
     }
     endedRelayCount = error.endedRelayCount
+  }
+  if (retiringTimedOut) {
+    // It closed its endpoint but still runs: neither keep it nor start another beside it.
+    throw new DaemonEndpointOwnershipError(
+      'Daemon replacement aborted: the retiring stale daemon did not exit in time'
+    )
   }
   console.warn(
     `[daemon] Stopped stale daemon that ran no terminal or agent; dropped ${endedRelayCount ?? 0} ended agent relay(s) whose output was already collected`
