@@ -1,3 +1,4 @@
+import { AGENT_SESSION_WRITE_NOTICE_COPY } from '#shared/agent-session/failures/agent-session-write-notice-copy'
 import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import { findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
@@ -36,6 +37,16 @@ export function withTerminalConversationCopy<
   return agentCopy ? { ...request, agentCopy } : request
 }
 
+export function missingAgentCopyError(id: string, resuming: boolean): Error {
+  return resuming
+    ? agentSessionRefusalError(
+        'agent_session_identity_required',
+        { reason: 'agentCopyMissing' },
+        AGENT_SESSION_WRITE_NOTICE_COPY.agentCopyMissing
+      )
+    : new Error(`Unknown agent copy "${id}"`)
+}
+
 /**
  * The named agent copy the chat runs as; one this host lacks refuses before anything exists. A fork
  * runs as its source's copy, so one that names another is malformed, refused before the source is copied.
@@ -64,7 +75,7 @@ export function refuseAgentCopy(
   }
   const copy = findAgentCopy(runtime.requireStore().getSettings(), id)
   if (copy?.agent !== args.agent) {
-    throw new Error(`Unknown agent copy "${id}"`)
+    throw missingAgentCopyError(id, !!args.resumeFrom)
   }
   if (
     copy.disabled &&

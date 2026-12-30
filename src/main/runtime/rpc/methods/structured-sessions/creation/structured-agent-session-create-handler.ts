@@ -1,4 +1,7 @@
-import { withTerminalConversationCopy } from './structured-agent-session-create-prepared'
+import {
+  missingAgentCopyError,
+  withTerminalConversationCopy
+} from './structured-agent-session-create-prepared'
 import { findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import { structuredAgentRuntimeMetadata } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
 import { isHostShuttingDown } from '../../../../../host/host-shutdown-state'
@@ -229,7 +232,7 @@ function resolveCreateSupport(params: z.infer<typeof CreateSupportParams>, ctx: 
     findAgentCopy(ctx.runtime.parts.host.requireStore().getSettings(), agentCopy)?.agent !==
       params.agent
   ) {
-    throw new Error(`Unknown agent copy "${agentCopy}"`)
+    throw missingAgentCopyError(agentCopy, !!params.resumeFrom)
   }
   const options = { resumesConversation: params.resumeFrom !== undefined, agentCopy }
   const createSupportAt = (place: string | { repo: string }) =>

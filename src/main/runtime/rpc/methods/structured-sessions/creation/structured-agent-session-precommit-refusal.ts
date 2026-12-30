@@ -62,6 +62,9 @@ const PRECOMMIT_REFUSAL_MESSAGE = 'Orca cannot open a structured agent chat for 
 function precommitRefusal(error: unknown, agent?: string): AgentSessionWireRefusal {
   // A refusal the host raised keeps its situation; a bare code names none.
   if (isAgentSessionRefusalError(error)) {
+    if (error.refusal.details?.reason === 'agentCopyMissing') {
+      return error.refusal
+    }
     if (error.refusal.details?.reason === 'agentCopyDisabled') {
       return {
         ...error.refusal,

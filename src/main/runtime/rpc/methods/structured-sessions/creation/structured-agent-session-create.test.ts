@@ -1,3 +1,6 @@
+import { handleStructuredAgentSessionCreateSupport } from './structured-agent-session-create-handler'
+import { isAgentSessionCreateAdmissionRefusal } from '#shared/agent-session/failures/agent-session-definitive-refusal'
+import type { RpcContext } from '../../../core'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -174,4 +177,29 @@ it('adopts the recorded terminal copy without a client hint after the pane and h
     await closeTestStores()
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+it('refuses a deleted copy before closing its terminal and again at chat create', async () => {
+  const args = forkArgs('claude.deleted')
+  delete args.forkFrom
+  args.resumeFrom = { providerSessionId: 'existing' }
+  const { worktree, agent, agentCopy, resumeFrom, runtime } = args
+  const expected = {
+    code: 'agent_session_identity_required',
+    details: { reason: 'agentCopyMissing' },
+    message: 'The agent copy for this conversation no longer exists on this computer.'
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an in-process caller needs only the host store before refusal.
+  const ctx = { runtime } as RpcContext
+  await expect(
+    handleStructuredAgentSessionCreateSupport({ worktree, agent, agentCopy, resumeFrom }, ctx)
+  ).rejects.toMatchObject({ refusal: expected })
+  const result = await resolveUncommittedStructuredCreate(() =>
+    prepareStructuredAgentSessionCreateForWorktree(args)
+  )
+  if (!('refusal' in result)) {
+    throw new Error('Deleted copy admitted')
+  }
+  expect(result.refusal).toMatchObject({ ...expected, createAttemptRefusedBeforeCommit: true })
+  expect(isAgentSessionCreateAdmissionRefusal(result.refusal)).toBe(true)
 })

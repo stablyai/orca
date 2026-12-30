@@ -138,6 +138,11 @@ function baseWriteNoticeSentences(
     notAvailable: () => t('session.writeNotice.notAvailable', "This isn't available in this chat."),
     agentCopyDisabled: () =>
       t('session.writeNotice.agentCopyDisabled', 'This agent copy is turned off.'),
+    agentCopyMissing: () =>
+      t(
+        'session.writeNotice.agentCopyMissing',
+        'The agent copy for this conversation no longer exists on this computer.'
+      ),
     cannotRunHere: () =>
       t('session.writeNotice.cannotRunHere', "Orca can't run this agent in a chat here."),
     unreachable: () => t('session.writeNotice.unreachable', "Orca couldn't reach the agent."),

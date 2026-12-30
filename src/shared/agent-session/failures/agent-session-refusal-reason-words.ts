@@ -181,6 +181,7 @@ const REASON_WORDS = {
     recordMissing: codeWords('retry')
   },
   agent_session_identity_required: {
+    agentCopyMissing: causeWords('agentCopyMissing', 'actFirst'),
     recordMissing: causeWords('chatNotFound', 'goElsewhere', 'startNewChat'),
     // Usually not written yet: the agent saves it after its first reply.
     transcriptNotFound: causeWords('historyUnavailable', 'retry', 'tryAgain'),
