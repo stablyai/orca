@@ -3,16 +3,16 @@ import { observeElementResize } from '@/lib/dom/shared-resize-observer'
 import { cn } from '@/lib/class-names'
 import { AccountCutText } from './account-cut-text'
 
-/** Publishes how wide a row's buttons are, in the shown language, so its name ends before them. */
+/** Publishes the room a row's buttons take, in the shown language: beside its name, or on a line under it. */
 export function measureProviderActions(actions: HTMLElement | null): (() => void) | undefined {
   const row = actions?.parentElement
   if (!actions || !row) {
     return undefined
   }
   const publish = (): void => {
-    // On a line of their own they take nothing from the name.
-    const width = getComputedStyle(actions).position === 'static' ? 0 : actions.offsetWidth
-    row.style.setProperty('--provider-actions', `${width}px`)
+    const ownLine = getComputedStyle(actions).getPropertyValue('--own-line') === '1'
+    row.style.setProperty('--provider-actions', `${ownLine ? 0 : actions.offsetWidth}px`)
+    row.style.setProperty('--provider-actions-line', `${ownLine ? actions.offsetHeight : 0}px`)
   }
   publish()
   return observeElementResize(actions, publish)

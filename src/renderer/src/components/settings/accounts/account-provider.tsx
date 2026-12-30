@@ -72,13 +72,14 @@ function closedRowDisplay({
   }
 }
 
-/** The narrowest rows give the buttons a line under the name; they stay in view there, so it is never blank. */
+/** The narrowest rows give the buttons a line under the name; they stay in view there, so it is never blank.
+ *  The row's own button reaches down behind that line, and a sign-in button comes first on it. */
 const PROVIDER_ACTIONS_OWN_LINE_CLASS =
-  '@max-[340px]/providers:static @max-[340px]/providers:h-auto @max-[340px]/providers:has-[>span:not(:empty)]:min-h-8 @max-[340px]/providers:has-[>span:not(:empty)]:pb-2 @max-[340px]/providers:[&>span]:pointer-events-auto! @max-[340px]/providers:[&>span]:opacity-100!'
+  '@max-[340px]/providers:[--own-line:1] @max-[340px]/providers:pointer-events-none @max-[340px]/providers:inset-x-0 @max-[340px]/providers:top-auto @max-[340px]/providers:bottom-0 @max-[340px]/providers:h-auto @max-[340px]/providers:[&_button]:pointer-events-auto @max-[340px]/providers:[&>div>*]:order-first @max-[340px]/providers:has-[>span:not(:empty)]:min-h-8 @max-[340px]/providers:has-[>span:not(:empty)]:pb-2 @max-[340px]/providers:[&>span]:pointer-events-auto! @max-[340px]/providers:[&>span]:opacity-100!'
 
 /** "Sign in again" is a long word in many languages, so its line comes sooner. */
 const PROVIDER_SIGN_IN_OWN_LINE_CLASS =
-  '@max-[460px]/providers:static @max-[460px]/providers:h-auto @max-[460px]/providers:flex-wrap @max-[460px]/providers:pb-2 @max-[460px]/providers:[&>span]:pointer-events-auto! @max-[460px]/providers:[&>span]:opacity-100!'
+  '@max-[460px]/providers:[--own-line:1] @max-[460px]/providers:pointer-events-none @max-[460px]/providers:inset-x-0 @max-[460px]/providers:top-auto @max-[460px]/providers:bottom-0 @max-[460px]/providers:h-auto @max-[460px]/providers:[&_button]:pointer-events-auto @max-[460px]/providers:[&>div>*]:order-first @max-[460px]/providers:flex-wrap @max-[460px]/providers:pb-2 @max-[460px]/providers:[&>span]:pointer-events-auto! @max-[460px]/providers:[&>span]:opacity-100!'
 
 export function AccountProvider({
   id,
@@ -169,7 +170,7 @@ export function AccountProvider({
       </span>
     ) : null
   const header = (
-    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @min-[670px]/providers:grid-cols-[minmax(0,1fr)_minmax(12rem,max-content)_1.75rem]">
+    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 pb-[var(--provider-actions-line,0px)] @min-[670px]/providers:grid-cols-[minmax(0,1fr)_minmax(12rem,max-content)_1.75rem]">
       <ProviderRowName
         title={title}
         matches={matchCount}
