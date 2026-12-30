@@ -153,7 +153,8 @@ export function useMobileAgentInstall(input: {
       terminal: tab.terminal,
       scanChildProcesses: true
     })
-    return terminalProcessInspect.interpret(reply)?.childProcessEvidence === 'no-children'
+    const seen = terminalProcessInspect.interpret(reply)
+    return seen?.idleShellProven === true || seen?.childProcessEvidence === 'no-children'
   }
   const lookNow = async (): Promise<void> => {
     if (!client || !missing) {
