@@ -45,6 +45,37 @@ async function matchesByFile(query: string, includePattern?: string): Promise<un
   ])
 }
 
+it('finds a whole word that is written with the symbol beside it', async () => {
+  writeFileSync(
+    join(root, 'cart.ts'),
+    'total(items) + subtotal(items)\n<Row>x.y</Row> $total\nx\u203fname(\u203fname(\n'
+  )
+  const matches = async (query: string) => {
+    const options = { query, rootPath: root, wholeWord: true, includePattern: 'cart.ts' }
+    const result = await runBundledRipgrepTextSearch({
+      options,
+      rootPath: root,
+      resultRootPath: root,
+      onSpawn: () => () => undefined
+    })
+    return result.files.flatMap((file) => file.matches.map(({ line, column }) => [line, column]))
+  }
+  expect(await matches('total(')).toEqual([[1, 1]])
+  expect(await matches('(items)')).toEqual([
+    [1, 6],
+    [1, 24]
+  ])
+  expect(await matches('<Row>')).toEqual([[2, 1]])
+  expect(await matches('.y')).toEqual([[2, 7]])
+  expect(await matches('.')).toEqual([[2, 7]])
+  // \u203f joins words, so only the second one starts a word.
+  expect(await matches('\u203fname(')).toEqual([[3, 8]])
+  expect(await matches('total')).toEqual([
+    [1, 1],
+    [2, 17]
+  ])
+})
+
 it('matches $ before CRLF without rejecting \\r or losing \\z on LF files', async () => {
   expect(await matchesByFile('1;$')).toEqual([
     ['unix.txt', [[1, 5, 2]]],
