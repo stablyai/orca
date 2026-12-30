@@ -1,4 +1,4 @@
-import { chatPaneKeySessionId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/structured-agent-session-projection'
 import type { AgentStatusSlice } from '../contracts/agent-status-slice-contract'
 import type { AgentStatusRuntime } from '../status-ownership/agent-status-runtime'
 import { collectWorktreeIdsForConnection } from './agent-status-connection-worktree-scope'

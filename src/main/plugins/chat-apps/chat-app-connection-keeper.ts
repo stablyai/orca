@@ -25,7 +25,7 @@ import {
   type ChatAppRefusal
 } from './chat-app-line'
 import {
-  chatAppPluginStaysOn,
+  chatAppStaysOn,
   logChatApp,
   onChatAppPluginsChanged,
   runningChatApp
@@ -158,11 +158,11 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
   /** Whether an account of a bot's record is connected or connects again without its owner. */
   staysOn(id: string): boolean {
     return this.list().some(
-      ({ listedId: listed, state, pluginKey }) =>
+      ({ listedId: listed, state, pluginKey, app }) =>
         listed === id &&
         (state === 'connected' ||
           (['connecting', 'waiting', 'plugin-stopped'].includes(state) &&
-            chatAppPluginStaysOn(pluginKey)))
+            chatAppStaysOn(pluginKey, app)))
     )
   }
 

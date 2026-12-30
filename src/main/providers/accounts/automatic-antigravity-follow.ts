@@ -29,7 +29,6 @@ export function followAgyHostMove(
       !deps.isAgyHost() ||
       !savedChatAuthIsPersonal(settings.antigravityChatAuth) ||
       antigravitySignInHoldsNativeLogin() ||
-      !settings.automaticAccountSwitching ||
       !(at > automaticAccountSwitchAfter(settings, 'antigravity') && at <= Date.now())
     ) {
       return false

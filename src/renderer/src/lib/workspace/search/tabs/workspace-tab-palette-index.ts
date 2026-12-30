@@ -1,12 +1,12 @@
 import { shallow } from '@/store/shallow'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { collectAgentMetadataFromIndex, getPaneKeyTabId } from './workspace-tab-agent-metadata'
 import {
   buildPaletteTabDocument,
   type PaletteTabDocumentInput
-} from '../../../../../../shared/palette-match/tab-document'
-import type { PaletteDocument } from '../../../../../../shared/palette-match/palette-document'
+} from '#shared/palette-match/tab-document'
+import type { PaletteDocument } from '#shared/palette-match/palette-document'
 import { buildWorktreeTabEntries } from './workspace-tab-palette-entry-builder'
 import {
   createWorkspaceTabBuildScope,
