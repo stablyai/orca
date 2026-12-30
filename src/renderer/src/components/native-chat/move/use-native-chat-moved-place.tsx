@@ -1,4 +1,7 @@
+import { ChatMoveStepReply } from '#shared/rpc-contract/chat-move/chat-move-start'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
+import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { useTranslate } from '@/i18n/use-translate'
 import { connectRuntimeHostAndReloadProjects } from '@/runtime/hosts/connections/runtime-environment-explicit-connect'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -87,6 +90,7 @@ export function useNativeChatMovedPlace({
   const run = useSyncExternalStore(subscribeChatMoveRuns, () => readChatMoveRun(sessionId))
   // One pane can show another chat later, so what was tried counts only for its own place.
   const place = movedTo ? `${sessionId}:${movedTo.sessionId}` : ''
+  const [copying, setCopying] = useState(false)
   const [followed, setFollowed] = useState<{ place: string; failed: boolean }>()
   const followedHere = followed?.place === place ? followed : undefined
   const reachable = environmentId === '' || connected
@@ -121,13 +125,13 @@ export function useNativeChatMovedPlace({
     }
   }, [sessionId, shown])
   useEffect(() => {
-    if (shown && state === 'locked' && !run && reachable) {
+    if (!copying && shown && state === 'locked' && !run && reachable) {
       void ask('resolve')
     }
-  }, [ask, reachable, run, shown, state])
+  }, [ask, copying, reachable, run, shown, state])
 
   const continuesAs = state === 'moved' ? movedTo?.sessionId : undefined
-  const follow = Boolean(continuesAs && shown && reachable && !followedHere)
+  const follow = Boolean(!copying && continuesAs && shown && reachable && !followedHere)
   useEffect(() => {
     if (!follow || !continuesAs) {
       return
@@ -204,6 +208,34 @@ export function useNativeChatMovedPlace({
   }
   const unsure = run?.result?.state === 'locked' || run?.result?.state === 'failed'
   if (!moving && (unreachable || unsure)) {
+    const copy = async () => {
+      if (!movedTo || copying) {
+        return
+      }
+      setCopying(true)
+      try {
+        const params = { action: 'copy', sessionId, targetSessionId: movedTo.sessionId }
+        const { promise, resolve } = Promise.withResolvers<string | null>()
+        const failed = () => resolve(null)
+        const stream = await subscribeRuntimeRpc(target, 'chatMove.step', params, {
+          onEvent: (frame) => {
+            if (frame !== 'checking') {
+              const reply = ChatMoveStepReply.safeParse(frame).data
+              resolve(reply && 'copyId' in reply ? reply.copyId : null)
+            }
+          },
+          onClose: failed,
+          onError: failed
+        })
+        const id = await promise.finally(() => stream.unsubscribe())
+        if (!id || !(await followMovedChat({ sessionId, tabId }, { sessionId: id, target }))) {
+          showChatOpenUnavailable()
+        }
+      } catch {
+        showChatOpenUnavailable()
+      }
+      setCopying(false)
+    }
     return say(
       {
         text: t(
@@ -211,7 +243,18 @@ export function useNativeChatMovedPlace({
           'Can’t reach {{computer}}. The chat may already be there.',
           { computer }
         ),
-        action: { ...tryAgain, onClick: () => void ask('resolve') }
+        action: {
+          ...tryAgain,
+          disabled: copying,
+          onClick: () => void ask('resolve'),
+          status: state === 'locked' && (
+            <NativeChatActionButton
+              label={t('components.native-chat.move.continueInCopy', 'Continue in a copy')}
+              disabled={copying || Boolean(asking)}
+              onClick={() => void copy()}
+            />
+          )
+        }
       },
       true
     )
