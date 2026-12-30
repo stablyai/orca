@@ -290,6 +290,6 @@ export function syncWithDesktop(
   const floor = store.floor()
   const next = contentSnapshotId(JSON.stringify([floor, threads]))
   return next === revision
-    ? { revision: next, unchanged: true }
+    ? { revision: next, now, unchanged: true }
     : { revision: next, now, floor, threads }
 }

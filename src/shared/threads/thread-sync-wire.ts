@@ -12,6 +12,6 @@ export type SyncedThread = SharedThread & { snooze?: SharedSnooze }
 
 /** All times are on the host's clock, `now` included, for a desktop to learn how far its own is off. */
 export type ThreadsSyncResult =
-  | { revision: string; unchanged: true }
+  | { revision: string; now: number; unchanged: true }
   /** `floor`: this host takes no thread it does not know whose last activity is no newer. */
   | { revision: string; now: number; floor: number; threads: SyncedThread[] }
