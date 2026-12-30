@@ -154,50 +154,51 @@ export function useMobileAgentInstall(input: {
     })
     return terminalProcessInspect.interpret(reply)?.childProcessEvidence === 'no-children'
   }
-  /** True while the installer still runs, so the next look comes. */
-  const look = useEffectEvent(async (): Promise<boolean> => {
+  const look = useEffectEvent(async (): Promise<void> => {
     if (!client || !missing) {
-      return false
+      return
     }
     if (install?.phase !== 'running') {
       await refreshHostAgents(client, worktreeId)
-      return false
+      return
     }
     if (Date.now() - install.at < LOOK_INTERVAL_MS || !(await terminalEnded(install.tabId))) {
-      return true
+      return
     }
     if (!(await refreshHostAgents(client, worktreeId))) {
-      return true
+      return
     }
     // The frame that ends the wait clears a found agent; still missing here, the install failed.
     const answer = mobileStructuredAgentAvailabilityFeed(client).getSnapshot()
     if (answer.state === 'received' && answer.byAgent.get(agent)?.chatProgram === 'missing') {
       setInstall({ phase: 'failed' })
     }
-    return false
   })
   const installing = install?.phase === 'running'
   useEffect(() => {
     if (!shown) {
       return
     }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let stopped = false
-    const next = async (): Promise<void> => {
-      const again = await look().catch(() => installing)
-      if (again && !stopped) {
-        timer = setTimeout(() => void next(), LOOK_INTERVAL_MS)
+    let looking = false
+    const lookOnce = (): void => {
+      if (!looking) {
+        looking = true
+        void look()
+          .catch(() => {})
+          .finally(() => {
+            looking = false
+          })
       }
     }
-    void next()
+    lookOnce()
+    const timer = installing ? setInterval(lookOnce, LOOK_INTERVAL_MS) : undefined
     const foreground = AppState.addEventListener('change', (state) => {
-      if (state === 'active' && !installing) {
-        void look().catch(() => false)
+      if (state === 'active') {
+        lookOnce()
       }
     })
     return () => {
-      stopped = true
-      clearTimeout(timer)
+      clearInterval(timer)
       foreground.remove()
     }
   }, [shown, agent, installing])

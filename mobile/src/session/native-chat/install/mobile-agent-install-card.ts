@@ -167,14 +167,11 @@ function runningTitle(
   agent: string,
   t: Translate
 ): string | null {
-  switch (phase) {
-    case 'downloading':
-      return t('chat.install.downloading', 'Downloading {{agent}}', { agent })
-    case 'extracting':
-      return t('chat.install.unpacking', 'Unpacking {{agent}}', { agent })
-    case 'verifying':
-      return t('chat.install.checking', 'Checking the download')
-    default:
-      return null
+  if (phase === 'downloading') {
+    return t('chat.install.downloading', 'Downloading {{agent}}', { agent })
   }
+  if (phase === 'extracting') {
+    return t('chat.install.unpacking', 'Unpacking {{agent}}', { agent })
+  }
+  return phase === 'verifying' ? t('chat.install.checking', 'Checking the download') : null
 }
