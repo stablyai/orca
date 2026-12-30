@@ -1,4 +1,4 @@
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
@@ -70,7 +70,9 @@ async function runSameHostFork(
     void source.request(throughItemId, { question }, destination)
     return true
   }
-  activateAndRevealWorktree(workspace.worktreeId, { sidebarRevealBehavior: 'auto' })
+  if (!activateAndRevealWorkspace(workspace.worktreeId, { sidebarRevealBehavior: 'auto' })) {
+    return false
+  }
   void source.request(throughItemId, undefined, destination, draft)
   return true
 }

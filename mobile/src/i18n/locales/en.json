@@ -5401,8 +5401,7 @@
     },
     "agentSession": {
       "launchFailed": "Could not open {{agent}} chat.",
-      "launchUnconfirmed": "The {{agent}} chat result could not be confirmed.",
-      "hostUnanswered": "The host didn’t answer. Reconnect, then try again."
+      "launchUnconfirmed": "The {{agent}} chat result could not be confirmed."
     },
     "fileAttachment": {
       "attachFailed": "Couldn't attach that file",

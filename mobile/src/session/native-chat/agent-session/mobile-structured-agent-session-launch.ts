@@ -32,7 +32,6 @@ import {
 import {
   failedMessage,
   offlineRefusalMessage,
-  probeUnansweredMessage,
   unconfirmedMessage
 } from './mobile-structured-launch-messages'
 import { rememberMobileCreatedStructuredSession } from './mobile-created-structured-sessions'
@@ -51,8 +50,6 @@ export type MobileStructuredAgentLaunchResult =
       kind: 'unsupported'
       reason?: StructuredCreateSupport['reason']
       refusal?: AgentSessionRefusalReference
-      /** The probe got no answer: a lost connection, not a host that lacks support. */
-      unanswered?: true
     }
   | { kind: 'failed'; message: string; refusal?: AgentSessionRefusalReference }
   | { kind: 'unknown'; message: string }
@@ -103,7 +100,7 @@ async function createSupportRefusal(
   let supportResponse
   for (let attempt = 0; ; attempt += 1) {
     try {
-      // Bounded across reconnects: a probe that never answers takes the unanswered path.
+      // Bounded across reconnects: a probe that never answers reads as unsupported.
       supportResponse = await structuredAgentSupportProbe.request(
         client,
         { worktree, agent, ...(resumeFrom ? { resumeFrom } : {}) },
@@ -111,10 +108,10 @@ async function createSupportRefusal(
       )
     } catch (error) {
       const retryDelayMs = CREATE_SUPPORT_RETRY_DELAYS_MS[attempt]
-      if (!hasRuntimeRpcErrorCode(error, SELECTOR_NOT_RESOLVABLE_CODE)) {
-        return { kind: 'unsupported', unanswered: true }
-      }
-      if (retryDelayMs === undefined) {
+      if (
+        retryDelayMs === undefined ||
+        !hasRuntimeRpcErrorCode(error, SELECTOR_NOT_RESOLVABLE_CODE)
+      ) {
         return { kind: 'unsupported' }
       }
       await sleep(retryDelayMs)
@@ -162,11 +159,10 @@ export async function createMobileStructuredAgentSession(
   resumeFrom?: StructuredAgentSessionResumeSource
 ): Promise<MobileStructuredAgentLaunchResult> {
   const worktree = `id:${worktreeId}`
-  const refusal = forkFrom ? null : await createSupportRefusal(client, worktree, agent)
-  // A fork's recap or placed copy needs a newer host; an unanswered probe must not say it is older.
-  if (refusal?.unanswered && (firstMessageText || resumeFrom)) {
-    return { kind: 'failed', message: probeUnansweredMessage() }
-  }
+  // A fork's copy, recap or placed transcript goes only to a host advertising it, and the user picked
+  // Chat: the legacy probe would apply the host's Terminal launch default to it.
+  const explicitChat = forkFrom || firstMessageText || resumeFrom
+  const refusal = explicitChat ? null : await createSupportRefusal(client, worktree, agent)
   return (
     refusal ??
     requestStructuredAgentSessionCreate(

@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { launchAgentSessionContinuation } from '@/lib/agent-session/launch/continuation/launch-agent-session-continuation'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import {
   buildChatForkRecap,
   type ChatForkRecapScope
@@ -56,7 +56,9 @@ export async function runNativeChatRecapFork(input: {
   }
   const worktree = useAppStore.getState().getKnownWorktreeById(input.worktreeId)
   // The launch owns itself from here: showing the destination hides the window, whose cleanup aborts its signal.
-  activateAndRevealWorktree(input.worktreeId, { sidebarRevealBehavior: 'auto' })
+  if (!activateAndRevealWorkspace(input.worktreeId, { sidebarRevealBehavior: 'auto' })) {
+    return false
+  }
   return launchAgentSessionContinuation({
     agent: input.agent,
     prompt: input.draft ? `${recap}\n\n${input.draft}` : recap,
