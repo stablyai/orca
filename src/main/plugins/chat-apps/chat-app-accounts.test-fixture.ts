@@ -6,6 +6,7 @@ import { afterEach, beforeEach, vi } from 'vitest'
 import type {
   ChatOptionalCall,
   ChatOutgoing,
+  ChatDone,
   ChatSendResult
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { PluginService } from '../plugin-service'
@@ -19,6 +20,7 @@ export const emptyInbox = {
   connected: () => undefined,
   seen: async () => undefined,
   received: async () => undefined,
+  moved: async () => true,
   people: async () => [],
   forget: async () => undefined,
   leave: async () => undefined,
@@ -46,7 +48,7 @@ export const APP = { pluginKey: 'acme.my-app', app: 'my-app' }
 const INSTALLED = {
   pluginKey: APP.pluginKey,
   manifest: {
-    contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 'trial-1', fields: [] }] }
+    contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 'trial-2', fields: [] }] }
   }
 }
 
@@ -66,7 +68,7 @@ export class FakePlugin {
   /** The functions a plugin may leave out, and what was asked of them. */
   can: ChatOptionalCall[] = []
   changes: [ChatOptionalCall, string, string?][] = []
-  onChange: () => ChatSendResult = () => ({ kind: 'done' })
+  onChange: () => ChatDone = () => ({ kind: 'done' })
   private version = 'version 1'
   private listeners = new Set<(event: { contentPacksChanged: boolean }) => void>()
   private chat: PluginWorkerChatHandle | null = this.newProcess()
