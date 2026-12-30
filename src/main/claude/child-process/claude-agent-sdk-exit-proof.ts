@@ -51,6 +51,7 @@ export type ClaudeChildTreeReaperDeps = {
   /** The root's exit. Given, the Windows tree is snapshotted before the first forced taskkill, so
    *  its exit stays provable after a failed taskkill or the root's exit. */
   windowsRootExit?: Promise<void>
+  captureBeforeEof?: boolean
   /** Controls for the relay's Windows kill-on-close job during forced tree verification. */
   windowsJob?: WindowsProcessTreeJobControls
   /** Root identity captured at spawn while its handle was held, for a late post-exit snapshot. */
@@ -61,6 +62,7 @@ export type ClaudeChildTreeReaperDeps = {
 }
 
 export type ClaudeChildTreeReaper = {
+  readonly verifySelfExit?: boolean
   /** Capture before root exit reparents descendants; failed reads remain retryable while it lives. */
   capture(): Promise<void>
   /** Refresh a live root's snapshot at the close boundary; a failed refresh keeps the prior proof. */
@@ -83,7 +85,7 @@ export function createClaudeChildTreeReaper(
 ): ClaudeChildTreeReaper {
   const platform = deps.platform ?? process.platform
   const exited = (): boolean => child.leaderExited === true || deps.exited?.() === true
-  // Windows reaches the tree through the held root instead, so it takes no descendant snapshot here.
+  // The Windows judge owns snapshots by creation time.
   const snapshots = platform !== 'win32'
   const capture = deps.captureDescendants ?? captureDescendantSnapshot
   // undefined permits capture retries; null invalidates the snapshot after root exit or identity loss.
@@ -117,6 +119,9 @@ export function createClaudeChildTreeReaper(
 
   function captureOnce(): Promise<void> {
     if (!snapshots) {
+      if (deps.captureBeforeEof && child.pid && !forcedReapAttempted) {
+        return windowsJudge.capture(child.pid)
+      }
       return Promise.resolve()
     }
     if (refreshing) {
@@ -261,6 +266,9 @@ export function createClaudeChildTreeReaper(
   }
 
   return {
+    get verifySelfExit() {
+      return windowsJudge.capturedBeforeEof
+    },
     capture: captureOnce,
     refresh,
     reap() {

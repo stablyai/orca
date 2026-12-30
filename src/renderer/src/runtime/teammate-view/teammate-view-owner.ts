@@ -10,6 +10,7 @@
 // Restart: none. Viewing is never persisted; `teammateViewReturnTarget` lives in memory only and
 // session serialization rewrites active selection back to the owner's workspace.
 // The workspace runs on its view environment (teammateViewHostId): the paired paths draw and act on it.
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
@@ -227,20 +228,24 @@ export function endTeammateView(
   if (!worktreeId) {
     return
   }
+  const goBack = () =>
+    state.setActiveWorktree(worktreeId, executionHostId, {
+      skipActivationSpawn: true,
+      ...(matchedTarget
+        ? {
+            stateTransition: () => ({
+              activate: true,
+              patch: { activeRepoId: matchedTarget.activeRepoId }
+            })
+          }
+        : {})
+    })
   // A list that went away takes the person back without their asking.
-  if (exit !== 'list-gone') {
+  if (exit === 'list-gone') {
+    runAsAutomaticWorkspaceOpen(goBack)
+  } else {
     viewMoves += 1
+    goBack()
   }
-  state.setActiveWorktree(worktreeId, executionHostId, {
-    skipActivationSpawn: true,
-    ...(matchedTarget
-      ? {
-          stateTransition: () => ({
-            activate: true,
-            patch: { activeRepoId: matchedTarget.activeRepoId }
-          })
-        }
-      : {})
-  })
   onLeft?.()
 }

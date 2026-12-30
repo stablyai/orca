@@ -154,7 +154,7 @@ export function createAgentStatusLiveActions(
     requestFreshness(true)
     if (builtResult.completionRefreshWorktreeId) {
       const worktreeId = builtResult.completionRefreshWorktreeId
-      queueMicrotask(() => get().refreshGitHubForWorktreeIfStale(worktreeId))
+      queueMicrotask(() => get().refreshGitHubForWorktreeIfStale(worktreeId, 'agent-completion'))
     }
   }
 
