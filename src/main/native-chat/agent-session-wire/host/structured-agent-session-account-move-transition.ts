@@ -140,8 +140,8 @@ export const moving = new WeakMap<
     send: (queued: boolean) => void
     cancel: AbortController
     turn?: MoveTurn
-    /** Moving to another computer: any Stop of this chat is a Stop of the move. */
-    chatMove?: true
+    /** The id of its move to another computer: any Stop of this chat is a Stop of the move. */
+    chatMove?: string
     /** What the agent's close for that move reported. */
     closed?: AgentSessionCloseEvidence
   }

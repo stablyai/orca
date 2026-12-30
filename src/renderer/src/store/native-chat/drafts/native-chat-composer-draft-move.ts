@@ -5,7 +5,8 @@ import {
 import { deleteNativeChatComposerDraft } from './native-chat-composer-draft-removal'
 import {
   parseDraftPane,
-  pendingCreationId
+  pendingCreationId,
+  structuredAgentSessionIdOfDraftScope
 } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { pendingLaunchReceipts } from '@/store/native-chat/drafts/native-chat-launch-draft-checkpoint'
 import { preparePendingLaunchDraftMove } from '@/store/native-chat/drafts/native-chat-launch-draft-recovery'
@@ -30,6 +31,7 @@ import {
   isNativeChatMemoryOnlyDraft,
   installNativeChatDraftRecord,
   load,
+  nextSavedAt,
   notifyScope,
   reconcileRestoredImageChecks,
   records,
@@ -266,7 +268,14 @@ export function moveNativeChatComposerDraft(
   }
   const checkpoint = launch && preparePendingLaunchDraftMove(sourceScope, destinationScope, owner)
   movePendingInput(sourceScope, destinationScope)
+  // Between two chats, the write that saves the draft there also removes it here.
+  const together = [sourceScope, destinationScope].every(structuredAgentSessionIdOfDraftScope)
+  const removeSource = (savedAt: number) =>
+    deferredRemovals.set(sourceScope, { destinationScope, savedAt, ...(together && { together }) })
   if (nonempty) {
+    if (together) {
+      removeSource(nextSavedAt())
+    }
     const durable = appendToNativeChatComposerDraft(
       destinationScope,
       checkpoint
@@ -279,11 +288,15 @@ export function moveNativeChatComposerDraft(
     const waitForStorage = checkpoint
       ? !isNativeChatMemoryOnlyDraft(sourceScope) &&
         (hasLocalChange(destinationScope) || load.appendsBeforeLoad.has(destinationScope))
-      : !durable
+      : together
+        ? !hasLocalChange(destinationScope)
+        : !durable
     if (destination && waitForStorage) {
-      deferredRemovals.set(sourceScope, { destinationScope, savedAt: destination.savedAt })
+      removeSource(destination.savedAt)
       if (checkpoint) {
         pendingLaunchReceipts.set(destinationScope, checkpoint.transferId)
+      } else if (together) {
+        persistNativeChatComposerDraft(destinationScope, 'immediate')
       }
     }
   }

@@ -192,6 +192,7 @@ export function setUnreadableRecord(
       chatMove: Object.freeze({
         state: move.state,
         label: move.label,
+        workspaceId: conversation.location.workspaceId,
         installationId: move.targetInstallationId,
         sessionId: move.targetSessionId
       })

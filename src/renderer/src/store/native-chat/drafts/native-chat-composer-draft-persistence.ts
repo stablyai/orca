@@ -108,13 +108,16 @@ function persist(scopeKey: string): void {
   unconfirmed.set(scopeKey, change)
   const storage = nativeChatComposerDraftStorage()
   const receipt = draft?.launchReceipt ?? launches.pendingLaunchReceipts.get(scopeKey)
+  const movedIn = [...deferredRemovals]
+    .filter(([, move]) => move.together && move.destinationScope === scopeKey && at >= move.savedAt)
+    .map(([from]) => from)
   const write =
     change.retire || replay
       ? writeMovedPaneDraft(scopeKey, change, replay)
-      : draft
-        ? storage.write(scopeKey, draft, receipt ?? paneEdits.firstPaneDraftWrite(record))
-        : receipt
-          ? storage.update(scopeKey, () => null, [], [receipt])
+      : movedIn.length || (!draft && receipt)
+        ? storage.update(scopeKey, () => draft, movedIn, receipt ? [receipt] : [])
+        : draft
+          ? storage.write(scopeKey, draft, receipt ?? paneEdits.firstPaneDraftWrite(record))
           : storage.remove([scopeKey])
   const written = write.then(
     () => {
