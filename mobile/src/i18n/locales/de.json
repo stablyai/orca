@@ -95,7 +95,6 @@
       "antigravityChanged": "Die Anmeldung in agy hat sich geändert. Wähle vor dem Start von agy erneut ein gespeichertes Konto aus.",
       "antigravitySwitched": "Zu {{account}} gewechselt. Neue Chats verwenden ab jetzt dieses Konto. Chats mit laufendem Durchgang wechseln bei ihrer nächsten Nachricht.",
       "antigravitySwitchFailed": "Antigravity-Konto konnte nicht aktualisiert werden.",
-      "pairingInvalidMessage": "Dieses Smartphone erneut mit dem Desktop koppeln, um dessen Konten anzuzeigen.",
       "weeklyWindow": "7 Tage",
       "signedOut": "Abgemeldet",
       "addAccount": "Konto hinzufügen",
@@ -308,11 +307,13 @@
       "systemMono": "System (festbreit)",
       "defaultFont": "Standard",
       "resetFont": "Schrifteinstellungen zurücksetzen",
-      "phoneSize": "Smartphone-Größe",
+      "fontReset": "Schrifteinstellungen zurückgesetzt",
+      "phoneSize": "Nie",
       "offline": "Offline",
       "fontAndSize": "Schriftart und Größe",
       "keyRow": "Tastenleiste",
-      "leaveAppFooter": "Timer stellen die Desktopgröße wieder her.",
+      "leaveAppFooter": "Wann Terminals wieder die Größe deines Computers annehmen. Bei „Nie“ bleibt die Smartphone-Größe.",
+      "leaveAppSaveFailed": "Deine Auswahl für {{name}} wurde nicht gespeichert. Versuche es erneut.",
       "noComputers": "Noch keine Computer gekoppelt.",
       "pinchFooter": "In einem Terminal mit zwei Fingern auf- oder zuziehen, um die Größe zu ändern.",
       "reorderKeys": "Tasten neu anordnen",
@@ -403,12 +404,13 @@
     "stream": {
       "updateApp": "Die Orca-App aktualisieren, um Browser-Tabs hier zu streamen.",
       "hostCannotStream": "Dieser Host kann keine Browser-Tabs hierher streamen.",
-      "checking": "Unterstützung für Browser-Streaming auf dem Desktop wird geprüft.",
       "pageUnavailable": "Browserseite ist noch nicht verfügbar.",
       "timedOut": "Zeitüberschreitung beim Browser-Stream.",
       "stopped": "Stream gestoppt",
       "dialogTitle": "Browser-Dialog",
-      "failed": "Browser-Stream fehlgeschlagen."
+      "failed": "Browser-Stream fehlgeschlagen.",
+      "noPictureFrom": "Kein Bild von {{host}}. Der Bildschirm ist möglicherweise aus.",
+      "noPicture": "Kein Bild von deinem Computer. Der Bildschirm ist möglicherweise aus."
     },
     "loadFailure": {
       "retry": "Erneut versuchen",
@@ -1945,6 +1947,7 @@
   },
   "common": {
     "details": "Details",
+    "undo": "Rückgängig",
     "loadError": {
       "title": "Laden fehlgeschlagen",
       "generic": "Etwas ist schiefgelaufen. Versuche es erneut.",
@@ -1952,8 +1955,7 @@
     },
     "offline": {
       "waitingFor": "Warten auf {{host}}",
-      "waiting": "Warten auf Host",
-      "message": "Prüfen, ob der Host nicht im Ruhezustand ist und Orca läuft.",
+      "waiting": "Warten auf deinen Computer",
       "reconnect": "Erneut verbinden"
     },
     "noMatch": {
@@ -2391,7 +2393,9 @@
       "delete": "Löschen",
       "deleteKey": "{{label}} löschen",
       "yourKeys": "Deine Tasten",
-      "resetKeys": "Tasten zurücksetzen"
+      "resetKeys": "Tasten zurücksetzen",
+      "resetTitle": "Tastenleiste zurücksetzen?",
+      "resetMessage": "Symbolleiste, Tasten und Reihenfolge werden auf die Standardwerte zurückgesetzt. Deine eigenen Tasten bleiben."
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "Ratenlimit-Zurücksetzung verwenden?",
@@ -2414,7 +2418,8 @@
       "modelExtracting": "{{size}} · wird entpackt…",
       "modelProgress": "{{size}} · {{progress}} %",
       "modelSize": "{{size}} MB",
-      "recommended": "Empfohlen"
+      "recommended": "Empfohlen",
+      "needsKey": "Benötigt einen OpenAI-Schlüssel. Füge ihn in Orca auf deinem Computer hinzu."
     },
     "workspaceDetailPlaceholder": {
       "description": "Einen Arbeitsbereich in der Seitenleiste auswählen, um dessen Terminal hier zu öffnen.",
@@ -3423,6 +3428,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Du musst gerade nichts tun",
+      "nothingWasWaiting": "Stand {{time}}: nichts wartete auf dich",
       "moreInSessions": "{{count}} weitere unter Threads",
       "ask": {
         "plan": "Plan wartet auf deine Prüfung",
@@ -3528,6 +3534,10 @@
       "terminals_one": "{{count}} Terminal",
       "terminals_other": "{{count}} Terminals",
       "upToDate": "Aktuell",
+      "automatic": "Automatisch aktualisieren",
+      "automaticOnNote": "Startet nur neu, wenn dort nichts läuft.",
+      "automaticOffNote": "Neue Versionen erscheinen hier zum Installieren.",
+      "automaticNotSaved": "Einstellung konnte nicht gespeichert werden",
       "alreadyCurrent": "Orca ist aktuell",
       "olderThanClient": "Älter als diese App",
       "olderThanHost": "Älter als {{host}}",
@@ -4371,7 +4381,9 @@
       "titleOthers_one": "{{count}} anderen Tab schließen?",
       "titleOthers_other": "{{count}} andere Tabs schließen?",
       "confirm_one": "{{count}} Tab schließen",
-      "confirm_other": "{{count}} Tabs schließen"
+      "confirm_other": "{{count}} Tabs schließen",
+      "stops_one": "{{count}} Agent ist noch nicht fertig. Beim Schließen wird er gestoppt.",
+      "stops_other": "{{count}} Agenten sind noch nicht fertig. Beim Schließen werden sie gestoppt."
     },
     "commandDock": {
       "liveInputHint": "Eingegebener Text wird direkt an das aktive Terminal gesendet",
@@ -4623,7 +4635,6 @@
     "header": {
       "backToChat": "Zurück zum Chat",
       "moreActions": "Weitere Sitzungsaktionen",
-      "reconnectToDesktop": "Erneut mit dem Desktop verbinden",
       "showSidebar": "Seitenleiste anzeigen",
       "terminalTitle": "Terminal",
       "terminalLayout": "Terminal-Layout",
@@ -5330,6 +5341,9 @@
     },
     "terminalSelection": {
       "selectAll": "Alles auswählen"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "Nicht gesendet, Verbindung wird wiederhergestellt"
     }
   },
   "settings": {
@@ -5434,7 +5448,9 @@
       "spacingCompact": "Kompakt",
       "spacingDefault": "Standard",
       "spacingRelaxed": "Weit",
-      "reset": "Texteinstellungen zurücksetzen"
+      "reset": "Texteinstellungen zurücksetzen",
+      "resetDone": "Texteinstellungen zurückgesetzt",
+      "sample": "Der Test schlug fehl, weil er die Antwort **zu früh** las. Jetzt wartet er.\n\n- Alle 42 Tests bestehen\n- Prüfen mit `pnpm test resume`"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Zustellungseinstellungen konnten nicht geladen werden. Für einen neuen Versuch diese Ansicht erneut öffnen.",
@@ -5490,16 +5506,13 @@
       "pseudoLanguage": "Pseudosprache (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "Mit einem Desktop verbinden, um die Einstellungen für die Spracheingabe zu verwalten.",
       "deleteFailed": "Löschen fehlgeschlagen",
       "autoMode": "Automatisch",
       "downloadFailed": "Download fehlgeschlagen",
       "holdMode": "Gedrückt halten",
       "loadFailed": "Einstellungen für die Spracheingabe konnten nicht geladen werden.",
-      "loadFailedMessage": "Die Einstellungen für die Spracheingabe konnten nicht geladen werden.",
       "noneSelected": "Keines ausgewählt",
       "selectModelFailed": "Modell konnte nicht ausgewählt werden",
-      "loading": "Einstellungen für die Spracheingabe werden geladen…",
       "toggleModeHint": "Zum Starten tippen, zum Stoppen erneut tippen",
       "holdModeHint": "Sprechen, solange du gedrückt hältst",
       "autoModeHint": "Zum Starten und Stoppen tippen; auf dem Computer das Tastenkürzel gedrückt halten",
@@ -5526,7 +5539,9 @@
       "download": "Für dieses Telefon herunterladen",
       "downloadSize": "Etwa {{size}} MB",
       "phoneChecking": "Wird geprüft…",
-      "footer": "„Automatisch“ nutzt nach Möglichkeit dieses Telefon."
+      "footer": "„Automatisch“ nutzt nach Möglichkeit dieses Telefon.",
+      "saveFailed": "Deine Auswahl wurde nicht gespeichert. Versuche es erneut.",
+      "downloadFailed": "Die Sprache wurde nicht geladen. Prüfe deine Verbindung und versuche es erneut."
     },
     "bots": {
       "memoryAlreadySaved": "Diese Erinnerung ist bereits gespeichert.",
@@ -6146,7 +6161,7 @@
       "stageAll": "Alle vormerken",
       "mergedCleanly": "Ohne Konflikte gemergt",
       "unstageAll": "Alle Vormerkungen aufheben",
-      "onThisBranch": "Auf diesem Branch {{count}}",
+      "onThisBranchHeading": "Auf diesem Branch",
       "versusBase": "vs. {{base}}"
     },
     "diff": {
@@ -6290,7 +6305,6 @@
       "allTeams": "Alle Teams",
       "changeStatus": "Status ändern",
       "statesFailed": "Status konnten nicht geladen werden. Zum erneuten Versuch noch einmal öffnen.",
-      "linearIssue": "Linear-Issue",
       "loadingStates": "Statusoptionen werden geladen…",
       "noStates": "Keine Statusoptionen verfügbar",
       "switchWorkspaceFailed": "Arbeitsbereich konnte nicht gewechselt werden.",
@@ -6351,14 +6365,16 @@
       "mergeMergeRequest": "Merge Request mergen",
       "mergePullRequest": "Pull Request mergen",
       "addCommentFailed": "Kommentar konnte nicht hinzugefügt werden",
-      "addLinearCommentFailed": "Linear-Kommentar konnte nicht hinzugefügt werden",
       "copyLinkFailed": "Link konnte nicht kopiert werden",
       "copyTextFailed": "Text konnte nicht kopiert werden",
       "githubMergeConflicts": "GitHub meldet Merge-Konflikte. Öffne den Vorgang in GitHub, um fortzufahren.",
       "mergeFailed": "Merge fehlgeschlagen",
-      "updateGitLabItemFailed": "GitLab-Eintrag konnte nicht aktualisiert werden",
       "updateLinearIssueFailed": "Linear-Issue konnte nicht aktualisiert werden",
-      "openWorkspace": "Workspace öffnen"
+      "openWorkspace": "Workspace öffnen",
+      "closed": "{{item}} geschlossen",
+      "reopened": "{{item}} wieder geöffnet",
+      "merged": "{{item}} gemergt",
+      "mergeScheduled": "{{item}} wird gemergt, sobald alles bereit ist"
     },
     "itemDetailContent": {
       "checks": "Checks",
@@ -6678,7 +6694,6 @@
       "noSupportedViews": "Dieses Projekt hat keine unterstützten Ansichten.",
       "selectProjectFailed": "Projekt konnte nicht ausgewählt werden",
       "updateGitHubItemFailed": "GitHub-Eintrag konnte nicht aktualisiert werden",
-      "updateGitHubStatusFailed": "GitHub-Status konnte nicht aktualisiert werden",
       "updateItemFailed": "Eintrag konnte nicht aktualisiert werden",
       "updateStatusFailed": "Status konnte nicht aktualisiert werden"
     },
@@ -8572,7 +8587,7 @@
         "done": "Als erledigt markieren",
         "changeStatus": "Status ändern",
         "openChat": "{{chat}} öffnen",
-        "cancelShort": "Abbrechen"
+        "cancelItem": "Eintrag abbrechen"
       },
       "stale": {
         "confirm_one": "{{count}} veralteten Eintrag abbrechen?",

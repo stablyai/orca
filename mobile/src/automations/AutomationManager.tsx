@@ -1,14 +1,18 @@
 import { useAutomationSetupConsent } from './use-automation-setup-consent'
 import { OrcaHookTrustDrawer } from '../components/hook-trust/OrcaHookTrustDrawer'
 import { automationOwnedBy, automationRunScope, useAutomationRuns } from './use-automation-runs'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useAutomationCreateAttempt } from './use-automation-create-attempt'
-import { ScrollView, View } from 'react-native'
+import { ScrollView, View, type ScrollViewInstance } from 'react-native'
+import { RefreshControl } from '../components/list/RefreshControl'
+import { useAskedRefresh } from '../components/list/use-asked-refresh'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useAutomationPageStack } from './use-automation-page-stack'
 import { useRouteShown } from '../navigation/route-shown'
 import { AutomationPages } from './AutomationPages'
+import { scrollListToTop } from '../components/list/scroll-to-top'
+import { useTabPlaces } from '../components/list/use-tab-places'
 import {
   AutomationCatalogNotes,
   AutomationNewButton,
@@ -104,6 +108,13 @@ export function AutomationManager(props: {
   }
   const runFilters = useAutomationRunFilters(catalog.rows)
   const listSearch = useAutomationListSearch(catalog, tab)
+  const list = useRef<ScrollViewInstance>(null)
+  const { outcome, query } = runFilters
+  const tabPlaces = useTabPlaces(
+    list,
+    tab,
+    tab === 'runs' ? JSON.stringify([runFilters.scope, outcome, query]) : listSearch.query
+  )
   const toast = useTransientToast()
   const insets = useSafeAreaInsets()
   const startRun = useStartOnRun(
@@ -263,7 +274,11 @@ export function AutomationManager(props: {
   const tabs = onLeave ? null : (
     <AutomationTabs
       selected={tab}
-      onSelect={(next) => leaveThrough(props.leaveGuard, () => setTab(next))}
+      onSelect={(next) =>
+        next === tab
+          ? scrollListToTop(list.current)
+          : leaveThrough(props.leaveGuard, () => setTab(next))
+      }
       disabled={catalog.busy}
     />
   )
@@ -293,14 +308,22 @@ export function AutomationManager(props: {
   const listBar: AutomationHeaderBar = onLeave
     ? automationRootedListBar(runsTab, runFilters.automationName, onLeave, t)
     : { trailing: <AutomationNewButton disabled={disabled || !catalog.loaded} onPress={create} /> }
+  const [pulling, pull] = useAskedRefresh(() =>
+    runsTab ? history.reload() : catalog.refresh(true)
+  )
   const listPage = (
     <View style={styles.screen}>
       {header(listBar)}
       <ScrollView
+        ref={list}
+        {...tabPlaces}
         style={styles.screen}
         contentContainerStyle={[styles.grouped, covered !== null && { paddingBottom: covered }]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        refreshControl={
+          <RefreshControl refreshing={pulling} onRefresh={pull} enabled={!disabled} />
+        }
       >
         {notes(loadFailed)}
         {loadFailed ? null : runsTab ? (
