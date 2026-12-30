@@ -221,6 +221,31 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     return { cancelled: true }
   }
 
+  supportsTurnInterrupt: SessionAdapter['supportsTurnInterrupt'] = (sessionId, agent) =>
+    stop.acpTurnInterruptKeepsSteers(this.session(sessionId)?.spec.dialect, agent)
+
+  interruptTurn: NonNullable<SessionAdapter['interruptTurn']> = async (input) => {
+    let session: AcpStructuredSession
+    try {
+      session = this.live(input.sessionId)
+    } catch {
+      return { cancelled: false, refusal: { turnNotRunning: true } }
+    }
+    if (session.fence !== input.fence) {
+      return { cancelled: false, refusal: { turnNotRunning: true } }
+    }
+    const liveTurnId = session.lane.openTurnId
+    if (liveTurnId !== null && liveTurnId !== input.turnId) {
+      return { cancelled: false, refusal: { turnNotRunning: true } }
+    }
+    if (!stop.acpStopHasWork(session)) {
+      return { cancelled: false, refusal: { turnNotRunning: true } }
+    }
+    // A mail interrupt never ends subagents the way a chat Stop does.
+    stop.interruptAcpTurn(session)
+    return { cancelled: true, turnId: liveTurnId ?? input.turnId }
+  }
+
   private readonly graceMs = (): number => this.deps.stopGraceMs ?? adapterDeps.ACP_STOP_GRACE_MS
 
   private readonly live = (sessionId: string): AcpStructuredSession => {

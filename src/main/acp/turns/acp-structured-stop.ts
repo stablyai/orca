@@ -46,6 +46,17 @@ export function interruptAcpTurn(
   session.lane.agentTurn.end('cancelled', reason)
 }
 
+/**
+ * Mail interrupts may only cancel the running prompt; held native steers are a person's input
+ * that `turns.stop` would discard, so they need the dialect's own recycling path instead.
+ */
+export function acpTurnInterruptKeepsSteers(
+  dialect: { promptSteers?: true } | undefined,
+  agent?: string
+): boolean {
+  return !agent && dialect?.promptSteers !== true
+}
+
 /** Wait for turn completion or grace expiry using the Date.now clock. */
 export async function awaitAcpTurnEnd(
   session: AcpStoppableSession,
