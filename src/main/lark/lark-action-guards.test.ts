@@ -80,6 +80,7 @@ function makeRig(options?: {
       }
     } as unknown as LocalActionContext['runtime'],
     wakingTarget: options?.wakingTarget ?? null,
+    readIsFor: async () => ({ kind: 'owner' }),
     ...(options?.signal ? { signal: options.signal } : {})
   }
   return { client, host, context, stateStore }
