@@ -46,16 +46,13 @@ export function resolveOrcadAotOrderConfig({ argv, root, bunExecutable, enableAo
   return {
     recordOrder,
     orderFilePath,
-    bunOrderArgPath: DEFAULT_ORCAD_AOT_ORDER_RELATIVE_PATH,
     useAotOrder
   }
 }
 
 /** Builds an instrumented `orcad` AOT binary in a temp dir, runs startup probes, and writes a portable `.order` profile. */
 export function recordOrcadAotOrderProfile({
-  bunExecutable,
-  root,
-  baseBunArgs,
+  buildRecordBinary,
   orderFilePath,
   rootPackageVersion
 }) {
@@ -66,8 +63,7 @@ export function recordOrcadAotOrderProfile({
   const stageBinPath = join(stageDir, 'orcad')
   try {
     mkdirSync(orderOutDir, { recursive: true })
-    const compileArgs = [...baseBunArgs, '--aot-record-order', '--outfile', stageBinPath]
-    const compileResult = spawnSync(bunExecutable, compileArgs, { cwd: root, stdio: 'inherit' })
+    const compileResult = buildRecordBinary(stageBinPath)
     if (compileResult.error || compileResult.status !== 0) {
       throw new Error(
         `bun build --compile --aot-record-order failed (status=${compileResult.status ?? 'unknown'} error=${compileResult.error?.message ?? 'none'})`

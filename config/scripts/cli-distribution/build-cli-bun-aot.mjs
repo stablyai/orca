@@ -17,16 +17,16 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
-import { ORCAD_EXTERNAL_MODULES } from '../orcad-distribution/server-bundle/orcad-entry-build.mjs'
-import { BUN_AOT_CLI_TRIM_REMOVE, runBunAotBuild } from '../desktop-build/bun-aot-compile.mjs'
+import {
+  BUN_AOT_CLI_TRIM_REMOVE,
+  BUN_AOT_UNSHIPPED_EXTERNALS,
+  runBunAotBuild
+} from '../desktop-build/bun-aot-compile.mjs'
 import {
   mergePortableAotOrderFiles,
   supportsBunAotOrder
 } from '../desktop-build/bun-aot-order-file.mjs'
-import {
-  BUN_AOT_TSCONFIG,
-  BUN_AOT_TYPED_SOURCE_ARGS
-} from '../desktop-build/bun-aot-typed-source.mjs'
+import { BUN_AOT_TSCONFIG } from '../desktop-build/bun-aot-typed-source.mjs'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
@@ -81,63 +81,36 @@ try {
   }
 
   const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
-  const externals = [...ORCAD_EXTERNAL_MODULES, 'cpu-features']
   const entryPoint = join(ROOT, 'src', 'cli', 'index.ts')
 
   const buildStart = performance.now()
-  const compileRes = explainKind
-    ? spawnSync(
-        bunExecutable,
-        [
-          'build',
-          entryPoint,
-          '--compile',
-          '--minify',
-          '--aot',
-          ...BUN_AOT_TYPED_SOURCE_ARGS,
-          ...(supportsTrim ? ['--trim'] : []),
-          ...(supportsNoSource ? ['--no-compile-function-source'] : []),
-          ...(useAotOrder ? [`--aot-order=${orderFilePath}`] : []),
-          ...(isMac ? [] : ['--disallow-code-generation-from-strings=strict']),
-          `--explain=${explainKind}`,
-          '--define',
-          `__ORCA_CLI_VERSION__=${JSON.stringify(cliVersion)}`,
-          '--define',
-          '__ORCA_BUN_AOT__=true',
-          '--no-compile-autoload-dotenv',
-          '--no-compile-autoload-bunfig',
-          '--outfile',
-          cliBinPath,
-          ...externals.flatMap((mod) => ['--external', mod])
-        ],
-        { cwd: ROOT, stdio: 'inherit' }
-      )
-    : runBunAotBuild(
-        bunExecutable,
-        {
-          entrypoints: [entryPoint],
-          minify: true,
-          conditions: ['orca-source'],
-          tsconfig: BUN_AOT_TSCONFIG,
-          define: {
-            __ORCA_CLI_VERSION__: JSON.stringify(cliVersion),
-            __ORCA_BUN_AOT__: 'true'
-          },
-          external: externals,
-          compile: {
-            outfile: cliBinPath,
-            aot: true,
-            ...(recordOrder ? { aotRecordOrder: true } : {}),
-            ...(useAotOrder ? { aotOrder: orderFilePath } : {}),
-            autoloadDotenv: false,
-            autoloadBunfig: false,
-            ...(supportsNoSource ? { functionSource: false } : {}),
-            ...(isMac ? {} : { disallowCodeGenerationFromStrings: 'strict' }),
-            ...(supportsTrim ? { trim: { remove: BUN_AOT_CLI_TRIM_REMOVE } } : {})
-          }
-        },
-        ROOT
-      )
+  const compileRes = runBunAotBuild(
+    bunExecutable,
+    {
+      entrypoints: [entryPoint],
+      minify: true,
+      conditions: ['orca-source'],
+      tsconfig: BUN_AOT_TSCONFIG,
+      define: {
+        __ORCA_CLI_VERSION__: JSON.stringify(cliVersion),
+        __ORCA_BUN_AOT__: 'true'
+      },
+      stubUnshippedExternals: BUN_AOT_UNSHIPPED_EXTERNALS,
+      compile: {
+        outfile: cliBinPath,
+        aot: true,
+        ...(recordOrder ? { aotRecordOrder: true } : {}),
+        ...(useAotOrder ? { aotOrder: orderFilePath } : {}),
+        ...(explainKind ? { explain: [explainKind] } : {}),
+        autoloadDotenv: false,
+        autoloadBunfig: false,
+        ...(supportsNoSource ? { functionSource: false } : {}),
+        ...(isMac ? {} : { disallowCodeGenerationFromStrings: 'strict' }),
+        ...(supportsTrim ? { trim: { remove: BUN_AOT_CLI_TRIM_REMOVE } } : {})
+      }
+    },
+    ROOT
+  )
   if (compileRes.status !== 0) {
     throw new Error(
       `[build-cli-bun-aot] bun build --compile --aot failed with exit code ${compileRes.status ?? 'unknown'}`

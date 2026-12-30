@@ -4,6 +4,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       - 'config/bundled-bun-aot-runtime.cjs'
+      - 'config/scripts/desktop-build/bun-aot-compile.mjs'
       - 'config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs'
       - 'config/scripts/desktop-build/build-daemon-jit-runtime.mjs'
       - 'config/scripts/desktop-build/build-mac-daemon-jit-asset.mjs'

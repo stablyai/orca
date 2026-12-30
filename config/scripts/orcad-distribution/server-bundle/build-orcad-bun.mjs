@@ -25,7 +25,6 @@ import {
   ORCAD_CHILD_ENTRY_POINTS,
   ORCAD_BUN_COMMONJS_MODULE_OPTIONS,
   ORCAD_EXTERNAL_MODULES,
-  ORCAD_PRODUCTION_DEFINES,
   ORCAD_SERVER_BUILD_TARGET,
   orcadChildOutputFilename
 } from './orcad-entry-build.mjs'
@@ -62,7 +61,7 @@ import { verifyNativeBinaryFormat } from '../../native-build/native-binary-forma
 import { windowsConptyRuntimeDir } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
 import { prepareAgentLaunchSmoke, verifyAgentLaunch } from './orcad-agent-launch-smoke.mjs'
 import { recordOrcadAotOrderProfile, resolveOrcadAotOrderConfig } from './orcad-aot-order.mjs'
-import { BUN_AOT_TYPED_SOURCE_ARGS } from '../../desktop-build/bun-aot-typed-source.mjs'
+import { compileOrcadBunBinary } from './orcad-bun-compile.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..', '..')
 const argv = process.argv.slice(2)
@@ -89,7 +88,8 @@ const bunExecutable = process.env.ORCAD_BUN_EXECUTABLE || 'bun'
 const explicitDisableAot = argv.includes('--no-aot') || process.env.ORCAD_BUN_AOT === '0'
 const explicitEnableAot =
   !explicitDisableAot && (argv.includes('--aot') || process.env.ORCAD_BUN_AOT === '1')
-const enableTrim = argv.includes('--trim') || process.env.ORCAD_BUN_TRIM === '1'
+const explicitDisableTrim = argv.includes('--no-trim') || process.env.ORCAD_BUN_TRIM === '0'
+const explicitEnableTrim = argv.includes('--trim') || process.env.ORCAD_BUN_TRIM === '1'
 const keepFunctionSource = argv.includes('--keep-function-source')
 const outDir = resolve(
   argValue('--out-dir') ??
@@ -140,6 +140,8 @@ if (explicitEnableAot && !bunSupportsAot) {
 }
 // Default AOT ON for native host builds when the active Bun binary supports `--aot`.
 const enableAot = !explicitDisableAot && isHostTarget && bunSupportsAot
+// Keep `--trim` opt-in on `orcad`: `aotAllowCodeFromDisk` caps savings at ~176 KiB while dropping `undici`/`node-fetch` for plugins.
+const enableTrim = enableAot && !explicitDisableTrim && explicitEnableTrim
 const allowAotCodeFromDisk =
   !argv.includes('--no-aot-allow-code-from-disk') &&
   (enableAot ||
@@ -164,45 +166,31 @@ const allowUnsafeOutDir =
 const SMOKE_PROBE_TIMEOUT_MS = 60_000
 const SMOKE_SHUTDOWN_TIMEOUT_MS = 15_000
 const aotOrderConfig = resolveOrcadAotOrderConfig({ argv, root: ROOT, bunExecutable, enableAot })
-const ORCAD_BUN_ENTRY_POINT = 'config/scripts/orcad-distribution/server-bundle/orcad-bun-entry.ts'
-const bunExternalModules = [...ORCAD_EXTERNAL_MODULES, 'cpu-features']
 const rootPackageVersion = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version
-const baseBunArgs = [
-  'build',
-  join(ROOT, ORCAD_BUN_ENTRY_POINT),
-  '--compile',
-  '--minify',
-  '--no-compile-autoload-dotenv',
-  '--no-compile-autoload-bunfig',
-  '--define',
-  `__ORCA_CLI_VERSION__=${JSON.stringify(rootPackageVersion)}`,
-  '--define',
-  `__ORCA_BUN_AOT__=${enableAot ? 'true' : 'false'}`,
-  '--define',
-  '__ORCA_ORCAD_STANDALONE__=true',
-  // Bun aliases import.meta.env to process.env, so an undefined MODE would follow the host's environment.
-  ...Object.entries(ORCAD_PRODUCTION_DEFINES).flatMap(([name, value]) => [
-    '--define',
-    `${name}=${value}`
-  ]),
-  ...(enableAot
-    ? [
-        '--aot',
-        ...BUN_AOT_TYPED_SOURCE_ARGS,
-        ...(allowAotCodeFromDisk ? ['--aot-allow-code-from-disk'] : []),
-        ...(enableTrim ? ['--trim'] : []),
-        ...(!keepFunctionSource ? ['--no-compile-function-source'] : [])
-      ]
-    : []),
-  // Native --aot compiles directly for the host without fetching remote cross-compile targets.
-  ...(!enableAot && effectiveBunTarget ? [`--target=${effectiveBunTarget}`] : []),
-  ...bunExternalModules.flatMap((mod) => ['--external', mod])
-]
+const explainEq = argv.find((token) => token.startsWith('--explain='))
+const rawExplain = explainEq ? explainEq.slice('--explain='.length) : argValue('--explain')
+const explainKind = rawExplain && !rawExplain.startsWith('-') ? rawExplain : null
+if ((argv.includes('--explain') || explainEq !== undefined) && !explainKind) {
+  throw new Error('[build-orcad-bun] --explain requires a report kind (e.g. json, trim).')
+}
+if (aotOrderConfig.recordOrder && explainKind) {
+  throw new Error('[build-orcad-bun] --record-order cannot be combined with --explain.')
+}
+const compileOptions = {
+  bunExecutable,
+  root: ROOT,
+  rootPackageVersion,
+  enableAot,
+  allowAotCodeFromDisk,
+  enableTrim,
+  keepFunctionSource,
+  explainKind,
+  effectiveBunTarget
+}
 if (aotOrderConfig.recordOrder) {
   recordOrcadAotOrderProfile({
-    bunExecutable,
-    root: ROOT,
-    baseBunArgs,
+    buildRecordBinary: (outfile) =>
+      compileOrcadBunBinary({ ...compileOptions, outfile, recordOrder: true }),
     orderFilePath: aotOrderConfig.orderFilePath,
     rootPackageVersion
   })
@@ -216,13 +204,11 @@ assertSafeOrcadBunOutDir(outDir, {
 })
 rmSync(outDir, { recursive: true, force: true })
 mkdirSync(join(outDir, 'bin'), { recursive: true })
-const bunArgs = [
-  ...baseBunArgs,
-  ...(aotOrderConfig.useAotOrder ? [`--aot-order=${aotOrderConfig.bunOrderArgPath}`] : []),
-  '--outfile',
-  orcadBinPath
-]
-const compileResult = spawnSync(bunExecutable, bunArgs, { cwd: ROOT, stdio: 'inherit' })
+const compileResult = compileOrcadBunBinary({
+  ...compileOptions,
+  outfile: orcadBinPath,
+  aotOrder: aotOrderConfig.useAotOrder ? aotOrderConfig.orderFilePath : null
+})
 if (compileResult.status !== 0) {
   throw new Error(`bun build --compile failed with exit code ${compileResult.status ?? 'unknown'}`)
 }

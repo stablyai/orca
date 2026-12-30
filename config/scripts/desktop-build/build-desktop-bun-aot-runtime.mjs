@@ -33,7 +33,7 @@ import { buildSqliteMacos, SQLITE_MACOS_PIN } from '../native-build/macos/build-
 import { smokeUsageBackend } from './usage-backend-smoke.mjs'
 import { createScannerSmokeFixture } from './scanner-smoke-fixture.mjs'
 import { mergePortableAotOrderFiles, supportsBunAotOrder } from './bun-aot-order-file.mjs'
-import { runBunAotBuild } from './bun-aot-compile.mjs'
+import { BUN_AOT_UNSHIPPED_EXTERNALS, runBunAotBuild } from './bun-aot-compile.mjs'
 import { BUN_AOT_TSCONFIG } from './bun-aot-typed-source.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
@@ -131,20 +131,13 @@ const stageDir =
   shouldSmoke || recordOrder ? mkdtempSync(join(tmpdir(), 'orca-desktop-bun-aot-stage-')) : null
 const buildBinPath = stageDir ? join(stageDir, binaryFileName) : runtimeBinPath
 
-const externalModules = [
-  'electron',
-  'node-pty',
-  '@parcel/watcher',
-  'fsevents',
-  'cpu-features',
-  ...core.externalModules
-]
 const bunBuildConfig = {
   entrypoints: [entryPoint, ...bundledWorkerEntries, ...core.entries],
   minify: true,
   conditions: ['orca-source'],
   tsconfig: BUN_AOT_TSCONFIG,
   subsetMainLocales: includeCore,
+  stubUnshippedExternals: BUN_AOT_UNSHIPPED_EXTERNALS,
   define: {
     __ORCA_CLI_VERSION__: JSON.stringify(cliVersion),
     __ORCA_BUN_AOT__: 'true',
@@ -152,7 +145,7 @@ const bunBuildConfig = {
     __ORCA_DESKTOP_AOT_USAGE_ONLY__: String(!includeCore),
     ...core.defines
   },
-  external: externalModules,
+  external: core.externalModules,
   compile: {
     outfile: buildBinPath,
     aot: true,

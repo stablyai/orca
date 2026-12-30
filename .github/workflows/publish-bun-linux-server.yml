@@ -16,8 +16,10 @@ on:
     paths:
       - '.github/workflows/publish-bun-linux-server.yml'
       - '.github/workflows/plan-daemon-jit-runtime.yml'
+      - 'config/scripts/desktop-build/bun-aot-compile.mjs'
       - 'config/scripts/orcad-distribution/server-artifact/**'
       - 'config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs'
+      - 'config/scripts/orcad-distribution/server-bundle/orcad-bun-compile.mjs'
       - 'config/scripts/orcad-distribution/template/build-orcad-template.mjs'
 
 permissions: {}
