@@ -13,6 +13,7 @@ import type {
 
 export const emptyInbox = {
   connected: () => undefined,
+  seen: async () => undefined,
   received: async () => undefined,
   people: async () => [],
   forget: async () => undefined,
@@ -54,6 +55,7 @@ export class FakePlugin {
   onClose: () => void | Promise<void> = () => undefined
   posts: ChatOutgoing[] = []
   onPost: (message: ChatOutgoing) => ChatSendResult = () => ({ kind: 'done' })
+  private version = 'version 1'
   private listeners = new Set<(event: { contentPacksChanged: boolean }) => void>()
   private chat: PluginWorkerChatHandle | null = this.newProcess()
 
@@ -65,7 +67,7 @@ export class FakePlugin {
     },
     runningWorker: () => (this.chat ? { chat: this.chat } : null),
     getDiscovered: () => [INSTALLED],
-    findApprovedPlugin: () => INSTALLED,
+    findApprovedPlugin: () => ({ ...INSTALLED, consentFingerprint: this.version }),
     captureLog: () => () => undefined
   } as unknown as PluginService
 
@@ -85,13 +87,22 @@ export class FakePlugin {
     this.listeners.forEach((listener) => listener({ contentPacksChanged: false }))
   }
 
+  update(): void {
+    this.version = 'version 2'
+    this.startAgain()
+  }
+
   startAgain(): void {
     this.chat = this.newProcess()
     this.listeners.forEach((listener) => listener({ contentPacksChanged: false }))
   }
 
   private newProcess(): PluginWorkerChatHandle {
-    return { apps: ['my-app'], connect: (input) => this.connect(input) }
+    return {
+      apps: ['my-app'],
+      connect: (input) => this.connect(input),
+      holdPosts: async () => () => undefined
+    }
   }
 
   private async connect(input: PluginChatConnectInput): Promise<PluginChatConnection> {

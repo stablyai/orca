@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { z } from 'zod'
 import { pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
-import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ChatIncoming, ChatSeen } from '#shared/plugins/workers/plugin-chat-protocol'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../../bots/core/profile-state-root'
 import { ConnectorStateFile } from '../../local-connectors/connector-state-file'
@@ -12,8 +12,10 @@ const MAX_SEEN = 10_000
 const MAX_CHAINED = 10_000
 const MAX_PEOPLE = 5_000
 const MAX_GROUPS = 5_000
+const MAX_LAST = 5_000
 /** One of a chat that was deleted meanwhile stays behind. */
 const MAX_PLANS = 1_000
+const MAX_QUESTIONS = 1_000
 /** What must be safe is flushed; the rest may wait, as each write is the whole file. */
 const WRITE_AFTER_MS = 2_000
 
@@ -40,7 +42,15 @@ const accountSchema = lazyZodSchema(() =>
     people: z.array(personSchema),
     groups: z.array(z.string()),
     threads: z.array(z.tuple([z.string(), z.string()])).default([]),
-    plans: z.array(z.tuple([z.string(), planSchema])).default([])
+    plans: z.array(z.tuple([z.string(), planSchema])).default([]),
+    questions: z.array(z.tuple([z.string(), z.literal(true)])).default([]),
+    datesPosts: z.boolean().optional(),
+    since: z.number().optional(),
+    last: z
+      .array(
+        z.tuple([z.string(), z.object({ message: z.string(), sentAt: z.number().optional() })])
+      )
+      .default([])
   })
 )
 const stateSchema = lazyZodSchema(() =>
@@ -59,6 +69,14 @@ class AccountState {
   /** Threads that the app opened for a post of ours, and the conversation that went on there. */
   readonly threads: Map<string, string>
   readonly plans: Map<string, ChatAppPlan>
+  /** Posts that showed a question: a reply to a closed one must not become an order. */
+  readonly questions: Map<string, true>
+  /** Whether the app says when a post was sent. */
+  datesPosts: boolean | undefined
+  /** When the first message that Orca took was written, by the clock of the app. */
+  since: number | undefined
+  /** The newest message that Orca took in each chat. */
+  readonly last: Map<string, ChatSeen['chats'][string]>
 
   constructor(saved?: z.infer<typeof accountSchema>) {
     this.seen = new Map(saved?.seen)
@@ -67,6 +85,10 @@ class AccountState {
     this.groups = new Set(saved?.groups)
     this.threads = new Map(saved?.threads)
     this.plans = new Map(saved?.plans)
+    this.questions = new Map(saved?.questions)
+    this.datesPosts = saved?.datesPosts
+    this.since = saved?.since
+    this.last = new Map(saved?.last)
   }
 
   toJSON(): z.infer<typeof accountSchema> {
@@ -76,7 +98,11 @@ class AccountState {
       people: [...this.people.values()],
       groups: [...this.groups],
       threads: [...this.threads],
-      plans: [...this.plans]
+      plans: [...this.plans],
+      questions: [...this.questions],
+      datesPosts: this.datesPosts,
+      since: this.since,
+      last: [...this.last]
     }
   }
 }
@@ -154,7 +180,9 @@ export class ChatAppStateStore {
   wasTaken(account: string, chat: string, message: string): boolean {
     const state = this.accounts.get(account)
     const key = messageKey(chat, message)
-    return Boolean(state?.seen.has(key) || state?.chained.has(key))
+    return Boolean(
+      state?.seen.has(key) || state?.chained.has(key) || state?.last.get(chat)?.message === message
+    )
   }
 
   chainOf(account: string, chat: string, message: string): string | undefined {
@@ -176,6 +204,46 @@ export class ChatAppStateStore {
       seen.delete(old)
     }
     this.file.changed()
+  }
+
+  /** Undefined until the first message: what was written before is nobody's question. */
+  seen(account: string): ChatSeen | undefined {
+    const { since, last } = this.accounts.get(account) ?? {}
+    return last?.size ? { since, chats: Object.fromEntries(last) } : undefined
+  }
+
+  /** For a new message. Never goes back when the app brings an older one late. */
+  passed(account: string, { id: message, chat, sentAt }: ChatIncoming): void {
+    const state = this.of(account)
+    state.since ??= sentAt
+    if ((sentAt ?? Infinity) >= (state.last.get(chat.id)?.sentAt ?? 0)) {
+      keep(state.last, chat.id, { message, sentAt }, MAX_LAST)
+    }
+    this.file.changed()
+  }
+
+  wasQuestion(account: string, chat: string, post: string): boolean {
+    return this.accounts.get(account)?.questions.has(messageKey(chat, post)) ?? false
+  }
+
+  asked(account: string, chat: string, post: string): void {
+    keep(this.of(account).questions, messageKey(chat, post), true, MAX_QUESTIONS)
+    this.file.changed()
+  }
+
+  posted(account: string, sentAt: number | undefined): void {
+    // Never `of`: the account may be gone by now.
+    const state = this.accounts.get(account)
+    if (state && state.datesPosts !== (sentAt !== undefined)) {
+      state.datesPosts = sentAt !== undefined
+      this.file.changed()
+    }
+  }
+
+  /** Whether the app says when messages were written, theirs and ours. */
+  datesAll(account: string): boolean {
+    const state = this.accounts.get(account)
+    return state?.since !== undefined && state.datesPosts === true
   }
 
   threadOpened(account: string, chat: string, thread: string, conversation: string): void {
