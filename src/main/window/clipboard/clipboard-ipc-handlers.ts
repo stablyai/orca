@@ -9,12 +9,11 @@ import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { saveRequestedClipboardImage } from './clipboard-image-save-request'
 import { runProcess } from '@orca/process-host'
+import { open as openUnpatched } from '../../filesystem/asar-transparent-fs'
 import { PATH_ACCESS_DENIED_MESSAGE } from '../../filesystem/access/filesystem-auth'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
-import {
-  NOT_A_REGULAR_FILE_MESSAGE,
-  openLocalRegularFile
-} from '../../filesystem/local-file-io/local-regular-file-read'
+import { LOCAL_READ_OPEN_FLAGS } from '../../filesystem/local-file-io/local-regular-file-read'
+import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import {
   assertTrustedClipboardSender,
   assertTrustedClipboardTextSender,
@@ -314,21 +313,23 @@ async function resolveClipboardWritePath(
 ): Promise<{ ok: true; path: string } | { ok: false; reason: string }> {
   try {
     const authorizedPath = await authorizeLocalPath(filePath)
-    const fileStats = await stat(authorizedPath)
     if (fileOnly) {
-      if (!fileStats.isFile()) {
-        return { ok: false, reason: 'not-a-file' }
+      const handle = await openUnpatched(windowsFsPath(authorizedPath), LOCAL_READ_OPEN_FLAGS)
+      try {
+        const fileStats = await handle.stat()
+        if (!fileStats.isFile()) {
+          return { ok: false, reason: 'not-a-file' }
+        }
+      } finally {
+        await handle.close()
       }
-      const opened = await openLocalRegularFile(authorizedPath)
-      await opened.handle.close()
+    } else {
+      await stat(authorizedPath)
     }
     return { ok: true, path: authorizedPath }
   } catch (error) {
     if (error instanceof Error && error.message === PATH_ACCESS_DENIED_MESSAGE) {
       return { ok: false, reason: 'access-denied' }
-    }
-    if (error instanceof Error && error.message === NOT_A_REGULAR_FILE_MESSAGE) {
-      return { ok: false, reason: 'not-a-file' }
     }
     if (isENOENT(error)) {
       return { ok: false, reason: 'not-found' }
