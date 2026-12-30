@@ -9,6 +9,7 @@ import { BaseRefPicker } from '../../../source-control/BaseRefPicker'
 import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { getRepositoryGitWorktreeSearchMetadata } from './repository-git-worktree-search-entries'
+import { useHostWorkspaceDirectory } from './use-host-workspace-directory'
 import { useTranslate } from '@/i18n/use-translate'
 import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -41,6 +42,7 @@ export function RepositoryWorktreeDefaultsSection({
 }: RepositoryWorktreeDefaultsSectionProps): React.JSX.Element {
   const t = useTranslate()
   const selectId = useId()
+  const hostWorkspaceDirectory = useHostWorkspaceDirectory(repo, settings)
   const editedLocationRepoRef = useRef<string | null>(null)
   const {
     identity: [externalWorktreesSearch, baseSearch, locationSearch]
@@ -200,7 +202,7 @@ export function RepositoryWorktreeDefaultsSection({
         <RepoSettingsDraftInput
           repoId={repo.id}
           storeValue={repo.worktreeBasePath ?? ''}
-          placeholder={settings?.workspaceDir ?? ''}
+          placeholder={hostWorkspaceDirectory}
           onTextChange={() => {
             editedLocationRepoRef.current = repo.id
           }}
