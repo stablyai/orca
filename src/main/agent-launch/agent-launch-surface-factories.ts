@@ -160,6 +160,18 @@ export function assertTerminalLaunchAdmissible(
   mode: AgentLaunchMode
 ): void {
   if (
+    intent.agent === 'gemini-app' &&
+    (mode !== 'structured' ||
+      intent.reuseTerminal ||
+      process.platform !== 'win32' ||
+      process.type !== 'browser')
+  ) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      'Use Gemini App in a local Windows chat.'
+    )
+  }
+  if (
     mode === 'terminal' &&
     isStructuredOnlyWorkerLaunchPreferences(intent.agent) &&
     hasExplicitModelOrEffortOption(intent.sessionOptions)

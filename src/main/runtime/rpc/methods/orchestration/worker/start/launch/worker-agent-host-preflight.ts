@@ -131,6 +131,18 @@ export async function refuseUninstalledWorkerAgent(
   }
 ): Promise<void> {
   const { agent, repoSelector } = target
+  if (
+    agent === 'gemini-app' &&
+    (process.platform !== 'win32' ||
+      process.type !== 'browser' ||
+      target.mode !== 'structured' ||
+      target.terminal)
+  ) {
+    throw new OrchestrationError(
+      WORKER_AGENT_UNAVAILABLE,
+      'Start a fresh Gemini App chat on this Windows desktop.'
+    )
+  }
   if (!agent || target.terminal || !repoSelector) {
     return
   }

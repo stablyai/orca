@@ -1,3 +1,4 @@
+import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { getCatalogPlatform } from './agent-catalog-platform'
 import openClaudeLogoUrl from '../../../../../resources/openclaude-logo.png?url'
 import {
@@ -144,6 +145,16 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'gemini',
       homepageUrl: 'https://github.com/google-gemini/gemini-cli'
     },
+    ...(getCatalogPlatform() === 'win32'
+      ? [
+          {
+            id: 'gemini-app' as const,
+            label: TUI_AGENT_DISPLAY_NAMES['gemini-app'],
+            cmd: 'orca-gemini-app',
+            homepageUrl: 'https://gemini.google/desktop'
+          }
+        ]
+      : []),
     {
       id: 'antigravity',
       label: translate('auto.lib.agent.catalog.691dd11789', 'Antigravity'),

@@ -969,6 +969,10 @@ module.exports = {
       ...createPlatformRustHelperResources('win32'),
       ...windowsRuntimeResources,
       {
+        from: 'native/gemini-app-windows/.build/orca-gemini-app.exe',
+        to: 'bin/orca-gemini-app.exe'
+      },
+      {
         from: 'resources/win32/bin/orca.cmd',
         to: 'bin/orca.cmd'
       },
