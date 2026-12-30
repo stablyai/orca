@@ -19,7 +19,7 @@ type TerminalLivePendingBatch = {
   readonly control: boolean
 }
 
-export type TerminalLivePendingFlushState = {
+type TerminalLivePendingFlushState = {
   onFailure: ((handle: string, failure: TerminalLiveInputFailure) => void) | null
   current: Promise<boolean> | null
   cancelCurrent: (() => void) | null

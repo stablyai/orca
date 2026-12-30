@@ -38,7 +38,7 @@ import {
 } from './native-chat/history/use-mobile-native-chat-fork'
 import { resolveMobileNativeChatSessionId } from './native-chat/conversation/mobile-native-chat-eligibility'
 
-export type prepareMessageDraftController = Pick<
+type prepareMessageDraftController = Pick<
   MobileSessionGroups,
   'connection' | 'selection' | 'feedback' | 'nativeChat' | 'accessorySelection'
 >
