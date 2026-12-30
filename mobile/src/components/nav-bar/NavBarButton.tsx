@@ -1,6 +1,9 @@
 import { createContext, type ComponentType, type Ref } from 'react'
 import { Pressable, View, type HostInstance } from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
+import { cssTransition, MotionView } from '../motion/css-transition'
+import { MOTION_ROLES } from '../motion/motion-roles'
+import { EASE_OUT } from '../motion/sheet-motion-values'
 import { feedback, radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -23,6 +26,8 @@ type IconProps = { size?: number; color?: string; strokeWidth?: number }
 type NavBarButtonProps = {
   ref?: Ref<HostInstance>
   icon: ComponentType<IconProps>
+  /** A two-state button's other icon, cross-faded with `icon`. */
+  swap?: { icon: ComponentType<IconProps>; shown: boolean }
   accessibilityLabel: string
   onPress: () => void
   size?: number
@@ -40,6 +45,7 @@ type NavBarButtonProps = {
 export function NavBarButton({
   ref,
   icon: Icon,
+  swap,
   accessibilityLabel,
   onPress,
   size = NAV_BAR_BUTTON_SIZE,
@@ -51,6 +57,13 @@ export function NavBarButton({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const iconSize = Icon === ChevronLeft ? BACK_ICON_SIZE : NAV_BAR_ICON_SIZE
+  const draw = (Drawn: ComponentType<IconProps>) => (
+    <Drawn
+      size={iconSize}
+      color={iconColor ?? colors.textPrimary}
+      strokeWidth={(ICON_STROKE * LUCIDE_BOX) / iconSize}
+    />
+  )
   return (
     <Pressable
       // Keep opacity on Pressable (collapsable={false}) so pressing never reparents children during Android Fabric screen pops.
@@ -74,15 +87,27 @@ export function NavBarButton({
           active && styles.active
         ]}
       >
-        <Icon
-          size={iconSize}
-          color={iconColor ?? colors.textPrimary}
-          strokeWidth={(ICON_STROKE * LUCIDE_BOX) / iconSize}
-        />
+        {swap ? (
+          <>
+            <MotionView style={[styles.swapLayer, swapState(!swap.shown)]}>{draw(Icon)}</MotionView>
+            <MotionView style={[styles.swapLayer, swapState(swap.shown)]}>
+              {draw(swap.icon)}
+            </MotionView>
+          </>
+        ) : (
+          draw(Icon)
+        )}
       </View>
     </Pressable>
   )
 }
+
+const SWAP = MOTION_ROLES.controlSwap
+const swapState = (shown: boolean) => ({
+  opacity: shown ? 1 : 0,
+  transform: [{ scale: shown ? 1 : SWAP.fromScale }],
+  ...cssTransition(['opacity', 'transform'], SWAP.ms, EASE_OUT)
+})
 
 const stylesSheet = themedStyleSheet((colors) => ({
   target: { padding: TARGET_PAD, margin: -TARGET_PAD },
@@ -93,6 +118,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
+  swapLayer: { position: 'absolute' },
   active: {
     backgroundColor: colors.cardPillFill
   },

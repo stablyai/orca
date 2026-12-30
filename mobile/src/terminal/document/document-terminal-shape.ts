@@ -16,7 +16,10 @@ type BufferMargins = {
 type TerminalRowChange = { index: number; amount: number }
 
 export type TerminalDocumentCore = XtermUnicodeServiceCore & {
-  _renderService?: { dimensions?: { css: { cell: { height: number; width: number } } } }
+  _renderService?: {
+    dimensions?: { css: { cell: { height: number; width: number } } }
+    refreshRows?: (start: number, end: number, sync: boolean) => void
+  }
   _writeBuffer?: { flushSyncAttempt?: () => void; _pendingData?: number }
   buffers?: {
     normal?: BufferMargins

@@ -14,7 +14,7 @@ import type { MotionSpec, MotionState } from './page-motion'
 // Markdown parse or an RPC decode on the page's one thread cannot stall it.
 
 type PageMotionFrame = { transform?: string; opacity?: number | string }
-export type PageMotionTiming = { duration: number; easing: string }
+export type PageMotionTiming = { duration: number; easing: string; delay?: number }
 
 /** Where an interrupted motion stopped, for the next one to start from. */
 const stoppedAt = new WeakMap<HTMLElement, PageMotionFrame>()

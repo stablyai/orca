@@ -10,6 +10,8 @@ import { pressedStyle } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-session-styles'
+import { SessionPageStage } from './motion/SessionPageStage'
+import type { SessionPageMotion } from './motion/use-session-page-motion'
 import { MobileSessionActiveContent } from './MobileSessionActiveContent'
 import {
   MobileSessionCommandDock,
@@ -37,6 +39,7 @@ export type MobileSessionContentRowController = Pick<
   | 'feedback'
   | 'dictationControls'
   | 'nativeChat'
+  | 'tabState'
   | 'bulkClose'
   | 'panelRoutes'
   | 'bot'
@@ -48,9 +51,11 @@ export type MobileSessionContentRowController = Pick<
 // Memoized so sidebar shown/open transitions never re-render the live chat or terminal subtree.
 export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   controller,
+  motion,
   connectionIssue
 }: {
   controller: MobileSessionContentRowController
+  motion: SessionPageMotion
   connectionIssue: boolean
 }) {
   const colors = useMobileColors()
@@ -121,18 +126,24 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
           </View>
         ) : null}
         <MobileDictationLiveContext.Provider value={dictationLive}>
-          <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
-            <MobileSessionActiveContent
+          <SessionPageStage
+            motion={motion}
+            tabId={controller.tabState.activeSessionTabId}
+            view={controller.nativeChat.showNativeChat ? 'chat' : 'tab'}
+          >
+            <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
+              <MobileSessionActiveContent
+                controller={controller}
+                onTerminalHeightChange={setTerminalHeight}
+              />
+            </MobileSessionDockOverlapContext.Provider>
+            {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
+            <MobileSessionCommandDock
               controller={controller}
-              onTerminalHeightChange={setTerminalHeight}
+              terminalHeight={terminalHeight}
+              onOverlapChange={setDockOverlap}
             />
-          </MobileSessionDockOverlapContext.Provider>
-          {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
-          <MobileSessionCommandDock
-            controller={controller}
-            terminalHeight={terminalHeight}
-            onOverlapChange={setDockOverlap}
-          />
+          </SessionPageStage>
         </MobileDictationLiveContext.Provider>
         <MobileSessionConnectionBanner controller={controller} connectionIssue={connectionIssue} />
       </View>
