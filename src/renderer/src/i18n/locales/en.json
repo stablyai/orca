@@ -27566,6 +27566,7 @@
       "fileOwnerResolveFailed": "Failed to resolve file owner."
     },
     "agentNotes": {
+      "customCliUnavailable": "Your notes are still editable. Choose a built-in agent if available.",
       "targetSelected": "selected",
       "targetActive": "active",
       "empty": "No notes to send.",
@@ -37029,6 +37030,8 @@
     "usage": {
       "blockedUntilReset": "Blocked until the {{window}} limit resets in {{duration}}",
       "blockedUntilResetUnknown": "Blocked until the {{window}} limit resets",
+      "limitReached": "{{limit}} limit reached · {{usage}}",
+      "modelWeekly": "{{model}} weekly",
       "cursorModelsPool": "Cursor Models"
     }
   },
