@@ -1,5 +1,6 @@
 import { noteWindowSessionSaveUnchangedIfLoaded } from '../../browser/extensions/browser-extension-runtime-hooks'
 import { unloadedPageIds } from '../../browser/extensions/tabs-and-windows/browser-extension-unloaded-pages'
+import { admitResourceView } from './backend-resource-view'
 import {
   BrowserWindow,
   ipcMain,
@@ -189,6 +190,8 @@ export function createBackendCoreIpcForwarder(
     args: unknown[],
     surviveReload: boolean
   ): Promise<unknown> => {
+    const resourceView =
+      channel === 'memory:getSnapshot' && admitResourceView(event.sender, args[0])
     const senderWindow = resolveCoreSenderWindow(event.sender, channel)
     // A sender can outlive its window registration. Never reuse earlier trust for deletion.
     if (
@@ -252,6 +255,9 @@ export function createBackendCoreIpcForwarder(
       }
       return result
     } catch (error) {
+      if (resourceView) {
+        return null
+      }
       throw coreIpcError(error)
     } finally {
       activeControllers.delete(controller)

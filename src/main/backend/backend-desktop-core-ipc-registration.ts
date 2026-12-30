@@ -36,6 +36,8 @@ type BackendDesktopCoreResult =
   | ListLocalSshTargetIdsResult
   | BrowserStartupStateResult
   | boolean
+  | Record<string, unknown>
+  | null
 
 /** Handles main-only `desktop:core` questions against the backend's Store and attachment store. */
 export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDeps): () => void {
@@ -76,6 +78,10 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
           await import('../startup/pty-startup/legacy-worker-renderer-recovery')
         await restoreTerminalsForWindow(runtime, req.args.step)
         return true
+      }
+      if (req.call === 'flushDiagnostics') {
+        const { flushCoreDiagnostics } = await import('../observability/index')
+        return flushCoreDiagnostics(req.cutoffMs)
       }
       if (req.call === 'settleCloudSessions') {
         const { settleCloudSessions } =
