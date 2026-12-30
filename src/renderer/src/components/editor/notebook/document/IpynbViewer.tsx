@@ -7,6 +7,7 @@ import { NEW_IPYNB_CONTENT } from '#shared/editor/notebooks/new-ipynb-content'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
+import { Button } from '@/components/ui/button'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
@@ -209,8 +210,16 @@ export default function IpynbViewer({
       <MarkdownPreviewImageContext value={imageContext}>
         <div data-ipynb-cells className="mx-auto flex max-w-[980px] flex-col gap-2 py-5 pr-5 pl-2">
           {notebook.cells.length === 0 ? (
-            <div className="flex items-center justify-center rounded-md border border-border bg-background p-8 text-sm text-muted-foreground">
-              {t('auto.components.editor.IpynbViewer.d6f37a640b', 'Empty notebook')}
+            <div className="flex flex-col items-center justify-center gap-3 rounded-md border border-border bg-background p-8 text-sm text-muted-foreground">
+              <span>{t('auto.components.editor.IpynbViewer.d6f37a640b', 'Empty notebook')}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => insertCell(0, 'code')}
+              >
+                {t('auto.components.editor.IpynbViewer.addCodeCell', 'Add code cell')}
+              </Button>
             </div>
           ) : (
             notebook.cells.map((cell, index) => {

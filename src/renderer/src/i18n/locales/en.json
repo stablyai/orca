@@ -20368,6 +20368,7 @@
           "10ed04a685": "Notebook cells execute local Python on this machine from the notebook folder. Only run cells from files you trust.",
           "9e06ae5d36": "Run Notebook Code?",
           "d6f37a640b": "Empty notebook",
+          "addCodeCell": "Add code cell",
           "15ec40a735": "Save notebook",
           "c1601b23b2": "Unable to render notebook",
           "66a3f7d330": "Notebook HTML output",
