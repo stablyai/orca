@@ -1,10 +1,4 @@
 import type { Bot } from '../../bot-types'
-import {
-  BOT_MAX_CONNECTOR_WORKSPACES,
-  BOT_MAX_MEMBERS,
-  BOT_MAX_REMOVED_INSTALLATIONS,
-  BOT_MAX_SKILL_PROJECTS
-} from '../core/bot-record-schemas'
 
 /** Agents the previous release's bot schema reads; it drops bots on any other agent when it loads. */
 const BOT_AGENTS_OLDER_BUILDS_READ: ReadonlySet<string> = new Set([
@@ -17,15 +11,23 @@ const BOT_AGENTS_OLDER_BUILDS_READ: ReadonlySet<string> = new Set([
   'antigravity'
 ])
 
-/** Whether a list is longer than older builds read; one that is loses them the whole bot. */
+/** The longest lists older builds read, as numbers: raising a limit now doesn't change those builds. */
 export function overOlderBuildLimits(bot: Bot): boolean {
-  return (
-    bot.members.length > BOT_MAX_MEMBERS ||
-    (bot.slackApps?.length ?? 0) > BOT_MAX_CONNECTOR_WORKSPACES ||
-    (bot.linearWorkspaces?.length ?? 0) > BOT_MAX_CONNECTOR_WORKSPACES ||
-    (bot.github?.removedInstallationIds?.length ?? 0) > BOT_MAX_REMOVED_INSTALLATIONS ||
-    (bot.skillProjects?.length ?? 0) > BOT_MAX_SKILL_PROJECTS
-  )
+  const lists: [saved: readonly unknown[] | undefined, longest: number][] = [
+    // Longer loses them the whole bot.
+    [bot.members, 200],
+    [bot.slackApps, 8],
+    [bot.linearWorkspaces, 8],
+    [bot.github?.removedInstallationIds, 100],
+    [bot.skillProjects, 20],
+    // Longer loses them the list, or its end.
+    [bot.discordServers, 7],
+    [bot.teamsCompanies, 8],
+    [bot.telegramBots, 8],
+    [bot.larkApps, 8],
+    [bot.handedPairedWorkspaces, 50]
+  ]
+  return lists.some(([saved, longest]) => (saved?.length ?? 0) > longest)
 }
 
 /** Bots saved where an older build, after a rollback, cannot drop them: it ignores keys it does not know. */

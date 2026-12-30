@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { partitionPersistedBots } from '../../shared/bot-types'
 import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
 import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
 import {
@@ -100,13 +101,32 @@ describe('unreadable bot records', () => {
   const rows = (count: number) => Array.from({ length: count }, (_, i) => row(i))
   const texts = (count: number) => Array.from({ length: count }, (_, i) => `${i}`)
 
-  it.each([
+  const overLimits = [
     { members: rows(205) },
     { slackApps: texts(9).map((i) => ({ appId: `A${i}`, teamId: `T${i}` })) },
     { linearWorkspaces: texts(9).map((i) => ({ workspaceId: `w${i}`, workspaceName: 'W' })) },
     { github: { removedInstallationIds: texts(101) } },
-    { skillProjects: texts(21) }
-  ])(
+    { skillProjects: texts(21) },
+    { discordServers: texts(8).map((i) => ({ guildId: `10000000000000000${i}`, guildName: 'G' })) },
+    {
+      teamsCompanies: texts(9).map((i) => ({
+        companyId: `00000000-0000-0000-0000-00000000000${i}`,
+        state: 'unknown',
+        since: 1
+      }))
+    },
+    {
+      telegramBots: texts(9).map((i) => ({
+        telegramBotId: `100${i}`,
+        botName: 'B',
+        botUsername: 'b_bot'
+      }))
+    },
+    { larkApps: texts(9).map((i) => ({ appId: `cli_${i}`, region: 'lark' })) },
+    { handedPairedWorkspaces: texts(51).map((i) => ({ environmentId: 'e', worktreeId: i })) }
+  ]
+
+  it.each(overLimits)(
     'loads a bot whose list is over its limit, saved where no older build drops it: %o',
     async (long) => {
       const large = { ...makeTestBot({ id: 'large', folder: 'large' }), ...long }
@@ -131,6 +151,16 @@ describe('unreadable bot records', () => {
       }
     }
   )
+
+  it.each(overLimits)('prefers a copy within the limits to one over: %o', (long) => {
+    const old = { ...makeTestBot({ name: 'Old' }), ...long }
+    for (const bots of [
+      [old, makeTestBot({ name: 'Now' })],
+      [makeTestBot({ name: 'Now' }), old]
+    ]) {
+      expect(partitionPersistedBots(bots, []).bots.map((bot) => bot.name)).toEqual(['Now'])
+    }
+  })
 
   it('saves a bot apart while its list is over the limit, in its place in the order', async () => {
     seed({ bots: ['a', 'b', 'c'].map((id) => makeTestBot({ id, folder: id })) })
