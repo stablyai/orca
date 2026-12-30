@@ -81,9 +81,10 @@ export function assistantMessageItem(
   }
 }
 
-export function usageLimitStatusItem(
+export function accountFailureStatusItem(
   turnItemId: string,
-  at: number
+  at: number,
+  signedOut = false
 ): Omit<AgentJournalRenderItem, 'revision' | 'sequence'> {
   return {
     itemId: `limit-${turnItemId}`,
@@ -91,7 +92,9 @@ export function usageLimitStatusItem(
     body: {
       kind: 'status',
       ...agentSessionFailureWords(
-        agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: RESETS_AT } }),
+        signedOut
+          ? agentSessionFailureFact('notSignedIn')
+          : agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: RESETS_AT } }),
         { surface: 'row' }
       )
     }

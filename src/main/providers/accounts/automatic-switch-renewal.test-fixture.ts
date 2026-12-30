@@ -310,3 +310,11 @@ export async function createRenewalRig(
     }
   }
 }
+
+export async function acceptOnB(t: Awaited<ReturnType<typeof createRenewalRig>>) {
+  t.enable()
+  await t.sweep()
+  await eventually(() => expect(t.sends()).toBe(1))
+  await t.acceptLast(SESSION)
+  t.setClock(NOW + 5000)
+}

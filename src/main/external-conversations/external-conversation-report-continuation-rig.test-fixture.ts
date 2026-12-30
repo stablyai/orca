@@ -26,7 +26,7 @@ import {
   RESETS_AT,
   SESSION_ID,
   turnRecordItem,
-  usageLimitStatusItem,
+  accountFailureStatusItem,
   WORKTREE_ID
 } from './external-conversation-report-continuation.test-fixture'
 
@@ -214,13 +214,14 @@ export function createReportContinuationRig() {
     at: number
     assistantText?: string
     usageLimit?: boolean
+    signedOut?: boolean
   }): Promise<void> {
     const turnId = input.turnId ?? `provider-${input.turnItemId}`
     if (input.assistantText) {
       pushItem(assistantMessageItem(input.turnItemId, input.at, input.assistantText))
     }
-    if (input.usageLimit) {
-      pushItem(usageLimitStatusItem(input.turnItemId, input.at))
+    if (input.usageLimit || input.signedOut) {
+      pushItem(accountFailureStatusItem(input.turnItemId, input.at, input.signedOut))
     }
     pushItem(
       turnRecordItem({

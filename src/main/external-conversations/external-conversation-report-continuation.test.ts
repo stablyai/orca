@@ -1,3 +1,4 @@
+import { readJournalConnectorReplies } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import { StructuredAgentSessionUsageLimitContinue } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -99,16 +100,28 @@ describe('report turn continuation keeps its connector thread link', () => {
     }
   })
 
-  it.each(['antigravity', 'codex', 'claude'] as const)(
-    'keeps the Slack answer when a second %s account also runs out',
-    async (provider) => {
+  it.each(
+    ['antigravity', 'codex', 'claude'].flatMap((provider) =>
+      ['quota', 'signed-out', 'signed-out last'].map((reason) => ({ provider, reason }))
+    )
+  )(
+    'keeps the Slack reply when the second $provider account fails ($reason)',
+    async ({ provider, reason }) => {
       const r = rig!
-      const onward = provider === 'antigravity'
+      const signedOut = reason !== 'quota'
+      const last = reason === 'signed-out last'
+      const onward = signedOut || provider === 'antigravity'
       const cut = {
         turnItemId: onward ? 'a' : 'b',
         resetsAt: RESETS_AT,
         chain: onward ? 0 : 1,
-        signedOut: onward ? { cause: 'quota' as const, at: NOW + 1300, turnItemId: 'b' } : undefined
+        signedOut: onward
+          ? {
+              ...(signedOut ? {} : { cause: 'quota' as const }),
+              at: NOW + 1300,
+              turnItemId: 'b'
+            }
+          : undefined
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supply the loaded journal cut and the switch in progress.
       const limit = new StructuredAgentSessionUsageLimitContinue({
@@ -123,7 +136,12 @@ describe('report turn continuation keeps its connector thread link', () => {
           },
           usageLimitAutoContinue: { isEnabled: () => true }
         },
-        accountSwitch: { bind: () => {}, holdsEnd: () => 'quiet', awaitSwitch: async () => 'moved' }
+        accountSwitch: {
+          bind: () => {},
+          holdsEnd: () => 'quiet',
+          awaitSwitch: async (_id: string, turn: string) =>
+            last && turn === 'b' ? 'stays' : 'moved'
+        }
       } as never)
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the seam asks only for the usage limit decision.
       setStructuredAgentSessionHost({ usageLimitContinue: limit } as never)
@@ -146,8 +164,21 @@ describe('report turn continuation keeps its connector thread link', () => {
           opener: b,
           at: NOW + 1300,
           outcome: 'failure',
-          usageLimit: true
+          usageLimit: !signedOut,
+          signedOut
         })
+        if (last) {
+          await ended
+          const replies = () => readJournalConnectorReplies(r.journalDb).map((row) => row.fill)
+          expect(replies()).toEqual([undefined])
+          r.setDisposition('ended')
+          await r.recover()
+          await r.recover()
+          expect(replies()).toMatchObject([
+            { outcome: 'failed', failure: { category: 'signed_out' } }
+          ])
+          return
+        }
         if (onward) {
           await ended
         }

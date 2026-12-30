@@ -1,3 +1,4 @@
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { CodexResetCreditCoordinator } from '../../codex-accounts/reset-credits/codex-reset-credit-coordinator'
 import { buildCodexResetCreditExpectedScope } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
@@ -27,7 +28,7 @@ import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routi
 import * as resume from '../../codex/history/resume/codex-resume-account-eligibility'
 import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
-import { createRenewalRig, HOUR, NOW } from './automatic-switch-renewal.test-fixture'
+import { acceptOnB, createRenewalRig, HOUR, NOW } from './automatic-switch-renewal.test-fixture'
 
 vi.mock('../../rate-limits/providers/codex/codex-fetcher', () => ({
   fetchCodexRateLimits: vi.fn(async () => null)
@@ -494,11 +495,7 @@ describe('provider-dated marks after an early reset', () => {
 it.each(['c', 'a'])('goes on to %s when a Claude account has no plan', async (last) => {
   const t = await start('claude', last === 'c' ? ['a', 'b', 'c'] : ['a', 'b'], 'a', {})
   await t.stop(SESSION, NOW + 3 * HOUR, NOW)
-  t.enable()
-  await t.sweep()
-  await eventually(() => expect(t.sends()).toBe(1))
-  await t.acceptLast(SESSION)
-  t.setClock(NOW + 5000)
+  await acceptOnB(t)
   await t.stop(SESSION, 'no-plan', NOW + 4000, false, 'second', true)
   await t.sweep()
   await eventually(() => expect(t.moves).toEqual(['b', last]))
@@ -528,11 +525,7 @@ it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count
   }
   const resetAt = unnamed ? unnamed.hours && NOW + unnamed.hours * HOUR : end
   await t.stop(SESSION, resetAt, NOW, !unnamed)
-  t.enable()
-  await t.sweep()
-  await eventually(() => expect(t.sends()).toBe(1))
-  await t.acceptLast(SESSION)
-  t.setClock(NOW + 5000)
+  await acceptOnB(t)
   if (batch) {
     await t.attachOn('session-b', 'b')
   }
@@ -582,6 +575,10 @@ it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count
   await t.sweep()
   expect(t.active()).toBe('a')
   expect(t.sends()).toBe(2)
+  if (scenario === 'b signs out') {
+    const turn = agentJournalItemKey({ provider: 'orca', clientMessageId: 'second' })
+    expect(await t.host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('moved')
+  }
   if (scenario === 'host moved') {
     await t.acceptLast(SESSION)
     t.setClock(NOW + 10_000)

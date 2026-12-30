@@ -168,15 +168,22 @@ export function replyEndState(
 
 async function replyNotice(
   end: ChatTurnEnd,
-  turnItemId: string,
+  turn: EndedChatTurn,
   link: ExternalConversationLink,
   { failure }: ReturnType<typeof turnFailure>,
   filled: FilledTurn
 ) {
   const limit = getStructuredAgentSessionHost()?.usageLimitContinue
+  const signedOutContinue =
+    failure?.category === 'signed_out' &&
+    turn.opener?.body.kind === 'message' &&
+    turn.opener.body.connectorClaim?.cutKind === 'usage_limit'
   const notice = await (
-    link.source === 'slack' && failure?.category === 'usage_limit' && limit
-      ? limit.noticeAt(end.news.sessionId, turnItemId)
+    link.source === 'slack' &&
+    (failure?.category === 'usage_limit' || signedOutContinue) &&
+    limit &&
+    turn.turnItemId
+      ? limit.noticeAt(end.news.sessionId, turn.turnItemId)
       : filled.resumesAt?.()
   )?.catch(() => undefined)
   return replyEndState(failure, filled.paused, notice)
@@ -258,7 +265,7 @@ export async function endRepliedTurn(
   if (!outboxed) {
     return threw ? 'unsafe' : 'not-covered'
   }
-  const state = await replyNotice(end, turn.turnItemId, link, failure, filled)
+  const state = await replyNotice(end, turn, link, failure, filled)
   await end.workersChecked()
   const liveLink = reportCurrentLink?.()
   if (

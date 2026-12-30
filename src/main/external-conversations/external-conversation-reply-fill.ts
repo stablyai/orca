@@ -187,15 +187,18 @@ export function conversationReplyFill(
     if (own.some((row) => retry?.sending(row))) {
       return { covered, paused: false }
     }
+    const signedOutContinue =
+      turn.failure?.category === 'signed_out' &&
+      rows.some((row) => row.cut?.kind === 'usage_limit' && (claimedHere(row) || cutHere(row)))
     const paused =
-      turn.outcome === 'failure' && turn.failure?.category === 'usage_limit'
+      turn.outcome === 'failure' && (turn.failure?.category === 'usage_limit' || signedOutContinue)
         ? own.length > 0
           ? await pause?.(turn, own)
           : // Recovery recorded this turn's pause first.
             rows.some((row) => cutHere(row) && row.claimMessageId === undefined) && {}
         : false
     if (paused) {
-      return { covered, paused: true, ...paused }
+      return { covered, paused: true, ...(signedOutContinue ? {} : paused) }
     }
     const directed = new Map<string, boolean>()
     if (turn.bot && turn.outcome === 'success') {
