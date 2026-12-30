@@ -1,3 +1,4 @@
+import { withSignInReason } from '../../telemetry/sign-in-failure'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 
 export function waitForAgyLoginExit(child: ChildProcessWithoutNullStreams, signal: AbortSignal) {
@@ -17,9 +18,11 @@ export function waitForAgyLoginExit(child: ChildProcessWithoutNullStreams, signa
         terminate('SIGTERM')
       }
     }
-    child.on('error', () => {
+    child.on('error', (error) => {
       if (child.pid === undefined) {
-        reject(new Error('Could not start Antigravity sign-in.'))
+        const failure = new Error('Could not start Antigravity sign-in.')
+        const missing = 'code' in error && error.code === 'ENOENT'
+        reject(withSignInReason(failure, missing ? 'cli_missing' : 'cli_unrunnable'))
       } else {
         failed = true
         stop()

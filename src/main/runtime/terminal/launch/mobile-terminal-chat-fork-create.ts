@@ -219,7 +219,7 @@ export class MobileChatForkCreation {
       }
       try {
         const notifier = this.host.getNotifier()
-        if (!notifier?.revealTerminalSession) {
+        if (!notifier) {
           throw new Error('runtime_unavailable')
         }
         const revealed = await notifier.revealTerminalSession(worktreeId, {

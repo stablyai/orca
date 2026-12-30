@@ -42,11 +42,11 @@ export function* jwtSpans(input: string): Generator<{ start: number; end: number
   }
 }
 
-export function replaceJwts(input: string, marker: string): string {
+export function replaceJwts(input: string, marker: (jwt: string) => string): string {
   const parts: string[] = []
   let copiedThrough = 0
   for (const { start, end } of jwtSpans(input)) {
-    parts.push(input.slice(copiedThrough, start), marker)
+    parts.push(input.slice(copiedThrough, start), marker(input.slice(start, end)))
     copiedThrough = end
   }
   if (parts.length === 0) {

@@ -50,7 +50,7 @@ export function buildLinearIssueListRequestSignature(options: {
     : 'local'
   const workspace = options.workspaceId ?? 'default'
   if (options.searchQuery && options.searchQuery.trim().length > 0) {
-    return `${sourceScope}::${workspace}::search::${options.searchQuery.trim()}`
+    return `${sourceScope}::${workspace}::search::${options.searchQuery.trim()}::${options.teamIds?.join() ?? ''}`
   }
   const signature = linearIssueAttributeFilterSignature(options.attributeFilter)
   return `${sourceScope}::${workspace}::list::${options.filter ?? 'all'}::${options.limit}::${options.teamIds?.join() ?? ''}::${signature}`
