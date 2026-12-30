@@ -15,3 +15,7 @@ export function journalStartFailureRow(
     turnScope: AGENT_JOURNAL_THREAD_SCOPE
   }
 }
+
+// Fixed width keeps the reattached process's range in settlement key order.
+export const refusedClaudeSwitchPrefix = (fence: number) =>
+  `claude-model-refused:${String(fence).padStart(16, '0')}:`

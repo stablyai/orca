@@ -427,7 +427,12 @@ export async function beginStructuredAgentSessionInputHandover(
       quitting: isDisposed,
       holdClosedInput: (id, fence, cause) =>
         deps.holdClosedInput?.(sessionId, id, fence, cause) ?? Promise.resolve(),
-      settled: (id) => settleRestartSelection(session, id),
+      settled: (id, cliTooOld) => {
+        if (cliTooOld) {
+          binding.cliTooOld = true
+        }
+        settleRestartSelection(session, id)
+      },
       settleEndedInput: async (owner) => {
         if (session.lastEndedChild && sameProviderChild(session.lastEndedChild, binding)) {
           await deps.settleLeftovers?.(sessionId, owner)

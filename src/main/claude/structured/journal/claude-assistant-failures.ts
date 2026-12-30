@@ -254,7 +254,7 @@ export class ClaudeAssistantFailures {
           : undefined
       const tooOld = minVersion ? this.cliTooOld(minVersion) : null
       if (tooOld) {
-        return tooOld
+        return this.failureRow('modelUnavailable', undefined, tooOld)
       }
     }
     if (message.error !== 'authentication_failed') {
@@ -335,7 +335,26 @@ export class ClaudeAssistantFailures {
       : claudeAuthFailureKind(message, text, this.isExternalAuth())
   }
 
-  private cliTooOld(minVersion: string): ClaudeFailureRow | null {
+  refusedModel(text: string, model: string) {
+    const prefix = 'API error: 400 '
+    if (text.startsWith(prefix)) {
+      text = text.slice(prefix.length)
+    }
+    if (text.startsWith('{')) {
+      try {
+        text = JSON.parse(text)?.error?.message
+      } catch {
+        return
+      }
+    }
+    const minimum = typeof text === 'string' && CLI_TOO_OLD.exec(text)?.[1]
+    const cliTooOld = minimum && this.cliTooOld(minimum, model)
+    return cliTooOld
+      ? agentSessionFailureFact('modelUnavailable', { cliTooOld, account: this.account?.() })
+      : undefined
+  }
+
+  private cliTooOld(minVersion: string, picked?: string): AgentSessionCliTooOld | null {
     const cli = this.runningCli?.()
     const own = cli?.owner === 'own'
     // A gateway can hide the real version; an update would not help then.
@@ -343,11 +362,11 @@ export class ClaudeAssistantFailures {
       return null
     }
     // Claude's own name for the model it ran: a pick can be an alias such as `opus`.
-    const model = this.initModel ?? this.model?.()
-    return this.failureRow('modelUnavailable', undefined, {
+    const model = picked ?? this.initModel ?? this.model?.()
+    return {
       model: model ? savedModelLabel('claude', withoutWindowSuffix(model)) : 'this model',
-      ...(own ? { agent: 'claude' as const, minVersion } : {})
-    })
+      ...(own ? { agent: 'claude' as const, minVersion, cliVersion: cli.version ?? undefined } : {})
+    }
   }
 
   private failureRow(

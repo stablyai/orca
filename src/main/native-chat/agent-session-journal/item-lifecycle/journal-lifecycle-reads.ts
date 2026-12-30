@@ -17,6 +17,7 @@ export type JournalOutgrownChildRead = {
 }
 
 export type JournalOutgrownChild = {
+  modelTooOld?: boolean
   signedOut: boolean
   usageLimited: boolean
   newestTurnCompletedAt: number | undefined

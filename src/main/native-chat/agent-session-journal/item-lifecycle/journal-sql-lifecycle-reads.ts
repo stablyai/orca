@@ -1,3 +1,4 @@
+import { refusedClaudeSwitchPrefix } from '../writing/journal-start-failure-settlement'
 import type Database from '../../../sqlite/sync-database'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -127,16 +128,25 @@ export function readJournalDomainLifecycle(
       : newestTurnItem
   // A live process that hit a usage limit keeps its in-memory login; replacing it on the next
   // send lets it pick up a fresh external login (e.g. `agy` in a terminal).
-  const usageLimited = Boolean(
+  const failure =
     limitedTurnItem &&
     readAgentJournalTurnOutcome(readAgentJournalTurn(limitedTurnItem.body)) === 'failure' &&
     db
-      .prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_stop_turn
+      .prepare(`SELECT json_extract(payload_json,'$.body.failure.kind') AS kind FROM journal_items INDEXED BY journal_items_stop_turn
         WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
           AND COALESCE(execution_owner,owner_fence) BETWEEN ? AND ?
-          AND json_extract(payload_json,'$.body.failure.kind')='usageLimitReached'
+          AND (json_extract(payload_json,'$.body.failure.kind')='usageLimitReached'
+            OR json_extract(payload_json,'$.body.failure.cliTooOld.agent')='claude')
         LIMIT 1`)
       .get(...prefix, limitedTurnItem.itemId, launchFence, fence)
+  // A live switch marks its child directly. Only a reattachment needs its earlier fences.
+  const modelTooOld = Boolean(
+    (failure && failure.kind === 'modelUnavailable') ||
+    (launchFence < fence &&
+      db
+        .prepare(`SELECT 1 FROM journal_settlements
+      WHERE session_id=? AND epoch=? AND settlement_id>=? AND settlement_id<? LIMIT 1`)
+        .get(...prefix, refusedClaudeSwitchPrefix(launchFence), refusedClaudeSwitchPrefix(fence)))
   )
   const next =
     nextClientMessageId === undefined
@@ -153,7 +163,8 @@ export function readJournalDomainLifecycle(
     kind: 'outgrown-child',
     child: {
       signedOut,
-      usageLimited,
+      usageLimited: Boolean(failure && failure.kind === 'usageLimitReached'),
+      modelTooOld,
       newestTurnCompletedAt: newestTurn?.completedAt,
       nextMessage: body?.kind === 'message' ? body : null
     }

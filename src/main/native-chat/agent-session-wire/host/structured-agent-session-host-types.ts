@@ -111,6 +111,8 @@ type StructuredAgentSessionChildClose = {
 export type StructuredAgentSessionProviderChild = StructuredAgentSessionProviderChildIdentity & {
   /** No input or authoritative options until host open settles. */
   phase: Provider.StructuredAgentSessionProviderChildPhase
+  /** The live agent refused a model because its CLI needs replacing. */
+  cliTooOld?: true
   /** MCP servers handed to the agent whose session open has not answered yet, memory-only. */
   startingMcpServers?: readonly string[]
   /** Immutable, memory-only opening send ID; distinguishes its restart from another start. */
@@ -399,7 +401,7 @@ export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverC
   holdClosedInput?: (id: string, fence: number, cause: UnsentSendHold['cause']) => Promise<void>
   settleEndedInput?: (owner: () => void) => Promise<void>
   /** The journal recorded this send as accepted or rejected. */
-  settled?: (clientMessageId: string) => void
+  settled?: (clientMessageId: string, cliTooOld?: true) => void
   /** A message the agent took: a chat keeps, where it has none saved, the options it ran. */
   recordRanOptions?: ReturnType<StructuredAgentSessionRanRecorder>
   turnContext?: StructuredAgentSessionTurnContext | undefined

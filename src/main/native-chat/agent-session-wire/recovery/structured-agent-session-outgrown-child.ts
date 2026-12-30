@@ -151,6 +151,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchAuthRetired?: () => boolean
     launchAuthSwitched?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
+    cliReplayReady?: () => Promise<boolean>
     launchCliOutdated?: () => Promise<boolean>
     runLaunchFence?: number
     /** The send about to be handed over; a new model pick may need the requested approval mode. */
@@ -221,10 +222,19 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchFence: deps.runLaunchFence,
     ...(deps.next ? { nextClientMessageId: deps.next.clientMessageId } : {})
   })
-  const reason =
-    child.phase !== 'starting' && !child.close && facts.signedOut
+  const running = child.phase !== 'starting' && !child.close
+  const tooOld = running && (child.cliTooOld || facts.modelTooOld)
+  if (tooOld) {
+    child.cliTooOld = true
+    if (deps.cliReplayReady && !(await deps.cliReplayReady())) {
+      return 'deferred'
+    }
+  }
+  const reason = tooOld
+    ? 'cli-upgrade'
+    : running && facts.signedOut
       ? 'signed-out'
-      : child.phase !== 'starting' && !child.close && facts.usageLimited
+      : running && facts.usageLimited
         ? 'usage-limit'
         : picksNewLaunchModel(facts.nextMessage, deps.next, deps.requiresModelTransitionRestart)
           ? 'model'

@@ -256,12 +256,13 @@ export async function dispatchClaudeTurn(
         return {
           state: 'rejected',
           ...claudeDispatchRejection(
-            agentSessionFailureFact(
-              'providerRejected',
-              error.cause instanceof ClaudeControlRequestError
-                ? { detail: providerDiagnostic(error.message, 'person') }
-                : {}
-            )
+            error.rejection ??
+              agentSessionFailureFact(
+                'providerRejected',
+                error.cause instanceof ClaudeControlRequestError
+                  ? { detail: providerDiagnostic(error.message, 'person') }
+                  : {}
+              )
           )
         }
       }

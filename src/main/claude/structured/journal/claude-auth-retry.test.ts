@@ -43,7 +43,7 @@ function claudeChat(
     },
     true
   )
-  return { items, send }
+  return { items, send, journal }
 }
 
 // Claude refreshes the login before attempt 2; a 401 still retried at attempt 3 is the blind loop.
@@ -184,15 +184,26 @@ it("never tells people to update Orca's own Claude, or for a refusal that is not
     })
     return items.map((item) => item.body).filter((body) => body.kind === 'status')
   }
+  const live = claudeChat({ cliOwner: () => 'own' })
+  live.send({
+    type: 'system',
+    subtype: 'init',
+    model: 'claude-sonnet-5-6',
+    claude_code_version: '2.1.278'
+  })
+  const switchError =
+    'API error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"Claude Code 2.1.278 does not support this model; version 2.1.280 or newer is required."}}'
+  const failure = {
+    kind: 'modelUnavailable',
+    cliTooOld: { model: 'Opus 5.5', agent: 'claude', minVersion: '2.1.280', cliVersion: '2.1.278' }
+  }
+  expect(live.journal.refusedModel(switchError, 'claude-opus-5-5[1m]')).toEqual(failure)
   expect(refusal('own', tooOld)).toEqual([
     {
       kind: 'status',
       tone: 'error',
       text: 'Opus 5.5 requires Claude Code 2.1.280 or later.',
-      failure: {
-        kind: 'modelUnavailable',
-        cliTooOld: { model: 'Opus 5.5', agent: 'claude', minVersion: '2.1.280' }
-      }
+      failure
     }
   ])
   expect(refusal('own', olderClaude)).toEqual(refusal('own', tooOld))

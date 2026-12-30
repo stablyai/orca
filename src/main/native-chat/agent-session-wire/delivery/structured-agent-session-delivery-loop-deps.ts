@@ -169,6 +169,11 @@ export async function launchRefreshDue(
     return tools
   }
   const child = deps.sessions.get(sessionId)?.child
+  if (child?.cliTooOld && !child.close) {
+    const owes = async () => (await deps.retainedWork?.(sessionId, continuingId)) === true
+    const kept = await deps.adapter.keptLaunchOutgrown?.(sessionId, true, owes)
+    return kept === 'pending' || kept === false || (await owes()) ? 'pending' : 'due'
+  }
   if (!child || child.phase !== 'ready' || child.close || !deps.adapter.requiresCliUpgradeRestart) {
     return 'not-due'
   }

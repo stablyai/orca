@@ -208,6 +208,12 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
       runLaunchFence: session?.child
         ? agentSessionRunLaunchFence(deps.store.getRecord(sessionId), session.child.fence)
         : undefined,
+      cliReplayReady: async () => {
+        const kept = await deps.adapter.keptLaunchOutgrown?.(sessionId, true, () =>
+          structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId))
+        )
+        return kept !== false && kept !== 'pending'
+      },
       launchToolsChanged: async () => {
         const kept = await deps.adapter.keptLaunchOutgrown?.(
           sessionId,

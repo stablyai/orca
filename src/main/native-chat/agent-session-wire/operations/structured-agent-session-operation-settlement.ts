@@ -1,3 +1,7 @@
+import {
+  journalStartFailureRow,
+  refusedClaudeSwitchPrefix
+} from '../../agent-session-journal/writing/journal-start-failure-settlement'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
 import { DISPATCH_DOUBT_PERSISTENCE_FAILED } from '../../agent-session-journal/projection/journal-dispatch-doubt-reasons'
@@ -132,6 +136,18 @@ export async function resolveHandover(
     return
   }
   try {
+    if (outcome.state === 'rejected' && outcome.rejection?.cliTooOld?.agent === 'claude') {
+      const key = refusedClaudeSwitchPrefix(ctx.fence) + clientMessageId
+      await ctx.journal.appendLifecycleBatch({
+        settlementId: key,
+        fence: ctx.fence,
+        ownerFence: ctx.fence,
+        mutations: [journalStartFailureRow(key, outcome)],
+        dispatches: [{ clientMessageId, fence: ctx.fence, ...outcome }]
+      })
+      ctx.settled?.(clientMessageId, true)
+      return
+    }
     await ctx.journal.resolveDispatch(
       outcome.state === 'accepted'
         ? {
