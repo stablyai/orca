@@ -16,6 +16,7 @@ import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPi
 import type { ConnectorSetupOptions } from '../connectors/ConnectorSetupDialogs'
 import { hasTeamsRoom } from '../teams/teams-setup-request'
 import { RemovedGitHubOrgs } from '../github/RemovedGitHubOrgs'
+import { PLUGIN_BRAND } from '../plugin-chat/plugin-setup-request'
 import { BotAppBrandLogo } from './BotAppBrandLogo'
 import { BotAppLogo, BotAppRow, BotAppRowButton } from './BotAppRow'
 import {
@@ -34,12 +35,29 @@ export type DirectRow = { name: string; added: boolean } & (
       /** It can be managed, but not added to another place now. */
       full?: boolean
     }
+  | { app: Extract<BotDirectApp, { route: 'plugin' }> }
   | {
       app: Extract<BotDirectApp, { route: 'mcp' }>
       /** The site or host it was added at, when not the default. */
       tag?: string
     }
 )
+
+/** Two plugins may name their chat app the same. */
+export const directRowKey = ({ app, name }: DirectRow): string =>
+  app.route === 'plugin' ? `${app.plugin.pluginKey}/${app.plugin.app}` : name
+
+export function DirectAppLogo({
+  row,
+  size
+}: {
+  row: DirectRow
+  size: 'sm' | 'catalog'
+}): React.JSX.Element {
+  const app =
+    'connector' in row ? row.connector : row.app.route === 'plugin' ? PLUGIN_BRAND : row.app
+  return <BotAppBrandLogo app={app} size={size} />
+}
 
 function AddAnotherButton({
   label,
@@ -165,7 +183,7 @@ export function DirectAppRow({
   return (
     <>
       <BotAppRow
-        logo={<BotAppBrandLogo app={'connector' in row ? row.connector : row.app} size="catalog" />}
+        logo={<DirectAppLogo row={row} size="catalog" />}
         added={row.added}
         name={row.name}
         tag={'tag' in row ? row.tag : startupTag}
@@ -209,6 +227,12 @@ export function DirectAppRow({
                     pairedFallback: true
                   })}
                   onChoose={(destination) => onAnother('github', { destination })}
+                />
+              ) : row.app.route === 'plugin' ? (
+                <AddAnotherButton
+                  label={t('bots.connectors.addWorkspace', 'Add workspace')}
+                  ariaLabel={t('bots.connectors.addAnotherWorkspace', 'Add another workspace')}
+                  onClick={() => onAdd(row)}
                 />
               ) : another && connector ? (
                 <AddAnotherButton
