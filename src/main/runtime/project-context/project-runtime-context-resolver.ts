@@ -188,6 +188,20 @@ async function resolveWithOptionalTimeout<T>(
   }
 }
 
+/** Windows variable names ignore case, so two spellings are one variable there. */
+const envNameIdentity = (name: string): string =>
+  process.platform === 'win32' ? name.toUpperCase() : name
+
+function projectEnvMissingFrom(
+  env: Record<string, string | undefined> | undefined,
+  projectEnv: Record<string, string>
+): Record<string, string> {
+  const present = new Set(Object.keys(env ?? {}).map(envNameIdentity))
+  return Object.fromEntries(
+    Object.entries(projectEnv).filter(([key]) => !present.has(envNameIdentity(key)))
+  )
+}
+
 export function mergeProjectEnvDefaults(
   projectEnv: Record<string, string>,
   spawnOptions: { env?: Record<string, string> },
@@ -196,14 +210,12 @@ export function mergeProjectEnvDefaults(
   if (Object.keys(projectEnv).length === 0) {
     return
   }
-  spawnOptions.env = { ...projectEnv, ...spawnOptions.env }
-  if (!processEnv) {
-    return
+  spawnOptions.env = {
+    ...projectEnvMissingFrom(spawnOptions.env, projectEnv),
+    ...spawnOptions.env
   }
-  for (const [key, value] of Object.entries(projectEnv)) {
-    if (!(key in processEnv)) {
-      processEnv[key] = value
-    }
+  if (processEnv) {
+    Object.assign(processEnv, projectEnvMissingFrom(processEnv, projectEnv))
   }
 }
 
@@ -232,9 +244,16 @@ export async function resolveProjectRuntimeContext(
   const effectiveDeclarations = filterDeclarationsForPrincipal(mergedDeclarations, args.principal)
 
   const env: Record<string, string> = {}
+  const spellings = new Map<string, string>()
+  const setEnv = (key: string, value: string): void => {
+    const identity = envNameIdentity(key)
+    delete env[spellings.get(identity) ?? key]
+    spellings.set(identity, key)
+    env[key] = value
+  }
   for (const [key, value] of Object.entries(project.config?.envVars ?? {})) {
     if (isAllowedProjectSecretEnvName(key) && !isWindowsPathOnPosix(key, value)) {
-      env[key] = value
+      setEnv(key, value)
     }
   }
 
@@ -306,7 +325,7 @@ export async function resolveProjectRuntimeContext(
   }
   for (const [key, value] of Object.entries(resolved)) {
     if (isAllowedProjectSecretEnvName(key)) {
-      env[key] = value
+      setEnv(key, value)
     }
   }
 

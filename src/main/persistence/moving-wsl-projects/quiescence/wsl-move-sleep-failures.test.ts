@@ -398,6 +398,7 @@ function quiesce(
         activeDispatchIds: []
       }),
       sleepWorkspaces,
+      listPanes: () => [],
       livePtyIds: () => [],
       captureRestoreHints: () => Promise.resolve(NO_HINTS),
       proveExited: (scope) =>

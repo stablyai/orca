@@ -3,6 +3,7 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   BotAgentSchema,
+  botLinearWorkspaces,
   botMemberSource,
   botSlackApps,
   withoutBotMember,
@@ -194,6 +195,7 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
     | 'shares'
     | 'slackPending'
     | 'teamsCompanies'
+    | 'pluginAccounts'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait
@@ -322,6 +324,18 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.linearWorkspaces = rest.linear ? [rest.linear] : []
   }
   // People go with their server, company or app, as Slack's go with their workspace.
+  if (rest.linearWorkspaces || rest.linear !== undefined) {
+    const workspaceIds = botLinearWorkspaces(next).map((workspace) => workspace.workspaceId)
+    next.members = membersStillIn(next.members, 'linear', workspaceIds)
+  }
+  if (rest.github !== undefined) {
+    const removedIds = rest.github?.removedInstallationIds ?? []
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'github' ||
+        (rest.github !== null && !removedIds.includes(member.workspaceId ?? ''))
+    )
+  }
   if (rest.discordServers) {
     const guildIds = rest.discordServers.map((server) => server.guildId)
     next.members = membersStillIn(next.members, 'discord', guildIds)
@@ -330,6 +344,10 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     // On every update, as Slack's: an add that lands after a disconnect lets nobody in later.
     const companyIds = next.teamsCompanies.map((company) => company.companyId)
     next.members = membersStillIn(next.members, 'teams', companyIds)
+  }
+  if (next.pluginAccounts) {
+    const accountIds = next.pluginAccounts.map((account) => account.id)
+    next.members = membersStillIn(next.members, 'plugin', accountIds)
   }
   if (rest.telegramBots) {
     const telegramBotIds = rest.telegramBots.map((entry) => entry.telegramBotId)

@@ -214,7 +214,7 @@ describe('pre-dispatch handover provider exit', () => {
     })
 
     const sub = (await rig.submission(sent.id))!
-    expect(sub.rejection).toMatchObject({ kind: 'cancelled' })
+    expect(sub.rejection).toMatchObject({ kind: 'cancelled', neverReachedAgent: true })
     expect(agentSubmissionNeverHandedOver(sub)).toBe(false)
     expect(dispatchRejectedByTransientStartFailure(sub)).toBe(false)
     expect(failures).toEqual([])

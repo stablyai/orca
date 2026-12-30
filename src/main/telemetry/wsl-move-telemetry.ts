@@ -25,6 +25,7 @@ import {
   wslMoveUnverifiableReasons
 } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
+import { observeWslMoveSleeps } from './wsl-move-sleep-telemetry'
 
 type Props = EventProps<'wsl_move'>
 
@@ -60,13 +61,6 @@ function bytesBucket(bytes: number): Props['bytes_bucket'] {
     return '1mb_10mb'
   }
   return bytes < 100 * mb ? '10mb_100mb' : 'gte_100mb'
-}
-
-function unprovenChatsProps(count: number): Pick<Props, 'unproven_chats_bucket'> {
-  if (count === 0) {
-    return {}
-  }
-  return { unproven_chats_bucket: count === 1 ? '1' : count <= 5 ? '2_5' : 'gte_6' }
 }
 
 function phaseValue(phase: WslMoveCutoverPhase | null): Props['phase'] {
@@ -115,6 +109,13 @@ export function wslMoveLargestPartProps(
 ): Pick<Props, 'manifest_largest_part'> {
   return refusal.code === 'wsl_move_manifest_too_large' && refusal.largestPart
     ? { manifest_largest_part: refusal.largestPart }
+    : {}
+}
+
+/** What stopped a `scope_changed` move after its pause; nothing for any other refusal. */
+export function wslMoveChangedPartProps(refusal: WslMoveRefusal): Pick<Props, 'changed_part'> {
+  return refusal.code === 'wsl_move_scope_changed' && refusal.changedPart
+    ? { changed_part: refusal.changedPart }
     : {}
 }
 
@@ -184,6 +185,7 @@ export function wslMoveOutcomeProps(
         ...wslMovePauseReasonProps(result),
         ...wslMoveHostFailureProps(result),
         ...wslMoveLargestPartProps(result),
+        ...wslMoveChangedPartProps(result),
         ...wslMoveExportReasonProps(result),
         ...wslMoveUnverifiableReasonProps(result.blockers),
         ...wslMovePathConflictProps(result.refused),
@@ -231,19 +233,11 @@ export async function runTrackedWslMove(
     phase: null,
     bytesTotal: 0
   }
-  // By id: a move sleeps its chats twice, and again after a failure.
-  const unprovenChats = new Set<string>()
+  const sleeps = observeWslMoveSleeps(deps.quiesce)
   const tracked: WslMoveDriverDeps = {
     ...deps,
     initiator,
-    quiesce: {
-      ...deps.quiesce,
-      sleepWorkspaces: async (workspaceIds, pausedIds) => {
-        const slept = await deps.quiesce.sleepWorkspaces(workspaceIds, pausedIds)
-        slept.unprovenChatIds?.forEach((id) => unprovenChats.add(id))
-        return slept
-      }
-    },
+    quiesce: sleeps.quiesce,
     progress: (event) => {
       observed.phase = event.phase ?? observed.phase
       observed.bytesTotal = event.bytesTotal ?? observed.bytesTotal
@@ -271,7 +265,7 @@ export async function runTrackedWslMove(
       reset_reason: wslMoveResetReason(errorMessage(error), wslMoveErrorCode(error)),
       duration_bucket: durationBucket(Math.max(0, deps.now().getTime() - startedAt)),
       bytes_bucket: bytesBucket(observed.bytesTotal),
-      ...unprovenChatsProps(unprovenChats.size),
+      ...sleeps.props(),
       initiator
     })
     throw error
@@ -281,7 +275,7 @@ export async function runTrackedWslMove(
       ...observed,
       durationMs: Math.max(0, deps.now().getTime() - startedAt)
     }),
-    ...unprovenChatsProps(unprovenChats.size),
+    ...sleeps.props(),
     initiator
   })
   return result

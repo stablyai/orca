@@ -1368,6 +1368,11 @@ body[data-modal-overlay-open]
     -moz-osx-font-smoothing: grayscale;
   }
 
+  /* A selection drag that leaves its pane must not tint the whole page. */
+  webview {
+    user-select: none;
+  }
+
   /* Chromium breaks Korean lines at any syllable; keep words whole unless one cannot fit. */
   :root:lang(ko) {
     word-break: keep-all;
@@ -2506,8 +2511,7 @@ html.native-shell .app-layout[data-landing] > [data-orca-status-bar] {
 }
 
 /* Sharing the page's tiles relies on a non-scrolling native shell with no positioned ancestors. */
-html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-terminal-toggle],
-html.native-shell body > .status-bar-change-notice-card {
+html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-terminal-toggle] {
   position: absolute;
 }
 
@@ -2866,9 +2870,14 @@ html.native-shell body > .status-bar-change-notice-card {
   -webkit-app-region: no-drag;
 }
 
+/* An outgoing preview can be invisible while Radix still holds it for the exit animation. */
+[data-radix-popper-content-wrapper]:has(> [data-row-hover-card][data-state='closed']),
+[data-row-hover-card][data-state='closed'] {
+  pointer-events: none !important;
+}
+
 /* Modal inline pointer styles must not turn noninteractive labels into hit targets. */
 [data-radix-popper-content-wrapper]:has(> [data-slot='tooltip-content'].pointer-events-none),
-[data-radix-popper-content-wrapper]:has(> [data-workspace-board-moved-hint]),
 [data-slot='tooltip-content'].pointer-events-none {
   pointer-events: none !important;
 }
@@ -3339,6 +3348,24 @@ html.native-shell body > .status-bar-change-notice-card {
   --jump-palette-selection-surface: color-mix(in srgb, var(--foreground) 14%, transparent);
   background: var(--jump-palette-selection-surface);
   box-shadow: none;
+}
+
+/* The bottom edge of a `lane` command list fades until the list ends. A strip over the list, since a
+   mask on the list repaints every row on each scroll frame. An ancestor of both sets timeline-scope. */
+@keyframes command-list-fade {
+  from,
+  85% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.command-list-fade {
+  opacity: 0;
+  animation: command-list-fade linear both;
+  animation-timeline: --command-list;
 }
 
 /* Keep shimmer on the compositor: animate transform on a clipped pseudo-element instead of background-position. */
@@ -3880,94 +3907,6 @@ html.native-shell body > .status-bar-change-notice-card {
 
 .dark .worktree-agent-row-hover[data-focused-agent-pane='true'] {
   background: color-mix(in srgb, var(--accent) 70%, transparent);
-}
-
-/* Why: one-shot sidebar education cards need stronger separation than
-   worktree-sidebar-accent, which sits almost on top of the sidebar fill. */
-.worktree-sidebar-notice-card {
-  position: relative;
-  border: 1px solid
-    color-mix(in srgb, var(--worktree-sidebar-foreground) 24%, var(--worktree-sidebar-border));
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, var(--worktree-sidebar));
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--worktree-sidebar-foreground) 8%, transparent),
-    0 1px 2px color-mix(in srgb, var(--worktree-sidebar-foreground) 10%, transparent);
-}
-
-.dark .worktree-sidebar-notice-card {
-  border-color: color-mix(
-    in srgb,
-    var(--worktree-sidebar-foreground) 32%,
-    var(--worktree-sidebar-border)
-  );
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 14%, var(--worktree-sidebar));
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--worktree-sidebar-foreground) 12%, transparent),
-    0 1px 4px rgb(0 0 0 / 0.28);
-}
-
-/* Why: the project-order notice sits directly under the Projects header; a
-   caret aligned to that label reads as a callout instead of a random card. */
-.worktree-sidebar-notice-card--to-section-title::before {
-  content: '';
-  position: absolute;
-  top: -5px;
-  left: 1.75rem;
-  width: 10px;
-  height: 10px;
-  transform: rotate(45deg);
-  border-left: 1px solid
-    color-mix(in srgb, var(--worktree-sidebar-foreground) 24%, var(--worktree-sidebar-border));
-  border-top: 1px solid
-    color-mix(in srgb, var(--worktree-sidebar-foreground) 24%, var(--worktree-sidebar-border));
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 9%, var(--worktree-sidebar));
-}
-
-.dark .worktree-sidebar-notice-card--to-section-title::before {
-  border-left-color: color-mix(
-    in srgb,
-    var(--worktree-sidebar-foreground) 32%,
-    var(--worktree-sidebar-border)
-  );
-  border-top-color: color-mix(
-    in srgb,
-    var(--worktree-sidebar-foreground) 32%,
-    var(--worktree-sidebar-border)
-  );
-  background: color-mix(in srgb, var(--worktree-sidebar-foreground) 14%, var(--worktree-sidebar));
-}
-
-/* Opaque token-based gradient lifts the callout above surrounding chrome. */
-.status-bar-change-notice-card {
-  --status-bar-notice-border: color-mix(in srgb, var(--popover-foreground) 12%, var(--border));
-  --status-bar-notice-surface-bottom: color-mix(
-    in srgb,
-    var(--popover-foreground) 4%,
-    var(--popover)
-  );
-  border: 1px solid var(--status-bar-notice-border);
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--popover-foreground) 10%, var(--popover)),
-    var(--status-bar-notice-surface-bottom)
-  );
-  color: var(--popover-foreground);
-  /* STYLEGUIDE: floating elevation for popovers that escape the editor surface. */
-  box-shadow: var(--shadow-floating);
-}
-
-/* Why: caret points down at the usage meters this notice explains. */
-.status-bar-change-notice-card::after {
-  content: '';
-  position: absolute;
-  left: 1.25rem;
-  bottom: -6px;
-  width: 12px;
-  height: 12px;
-  transform: rotate(45deg);
-  border-right: 1px solid var(--status-bar-notice-border);
-  border-bottom: 1px solid var(--status-bar-notice-border);
-  background: var(--status-bar-notice-surface-bottom);
 }
 
 /* Why: the first-run Mobile Emulator intro sits directly under that menu row;

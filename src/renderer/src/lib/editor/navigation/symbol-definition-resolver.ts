@@ -4,13 +4,11 @@ import type {
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
 import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
-import { escapeRegex } from '../../../../../shared/text/regex-escaping'
 import {
-  buildDeclarationPattern,
   buildRipgrepExcludePattern,
   createTimedLruCache,
+  declarationSearches,
   mapWithBoundedConcurrency,
-  MAX_DECLARATION_RESULTS,
   selectRankedCrossFileCandidates
 } from './definition-candidate-ranking'
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
@@ -242,6 +240,12 @@ export async function resolveSymbolDefinitions(
   if (request.signal?.aborted) {
     return []
   }
+  if (sameFile?.localBindingTarget) {
+    // Hover has no declaration line to show for a parameter or loop variable.
+    const localResult = request.passive ? [] : [sameFile.localBindingTarget]
+    resolutionCache.set(cacheKey, localResult)
+    return localResult
+  }
   const goPackage = await confirmGoPackage(
     sameFile?.goPackageQualifier ?? null,
     request,
@@ -399,16 +403,12 @@ export async function resolveSymbolDefinitions(
   }
   // Uses alone can fill the cap, in arbitrary order; then search for the lines that declare it.
   const reachedCap = mentions.totalMatches >= MAX_RIPGREP_RESULTS
-  const declarationSearch: SearchOptions = {
-    ...textSearch,
-    query: buildDeclarationPattern(escapeRegex(request.symbolName), grammar.family),
-    useRegex: true,
-    wholeWord: false,
-    maxResults: MAX_DECLARATION_RESULTS
-  }
+  const searches = declarationSearches(textSearch, grammar.family)
+  const search = (options: SearchOptions) =>
+    host.searchFiles(options, request.signal).catch(() => null)
   let declarationResult: Promise<SearchResult | null> | undefined
   const searchDeclarations = (): Promise<SearchResult | null> =>
-    (declarationResult ??= host.searchFiles(declarationSearch, request.signal).catch(() => null))
+    (declarationResult ??= search(searches[0]))
 
   const javaImport = grammar.family === 'java' ? findJavaTypeImport(request) : null
   const importedTypes = javaImport
@@ -428,9 +428,13 @@ export async function resolveSymbolDefinitions(
   readCandidates.clear()
 
   let results = await findInFiles(mentions.files)
-  if (results.length === 0 && !request.signal?.aborted) {
+  for (const options of searches) {
+    if (results.length || request.signal?.aborted) {
+      break
+    }
     if (reachedCap) {
-      const declarations = await searchDeclarations()
+      const declarations =
+        options === searches[0] ? await searchDeclarations() : await search(options)
       if (!declarations) {
         return []
       }
@@ -438,7 +442,7 @@ export async function resolveSymbolDefinitions(
     } else if (!javaImport && mentions.files.length > MAX_CANDIDATE_FILES) {
       // The file cap can hide declarations already visible in the search snippets.
       const unread = mentions.files.filter((file) => !readCandidates.has(file.filePath))
-      const declaringPaths = await findDeclaringFilePaths(unread, declarationSearch.query)
+      const declaringPaths = await findDeclaringFilePaths(unread, options.query)
       results = await findInFiles(unread.filter((file) => declaringPaths.includes(file.filePath)))
     }
   }

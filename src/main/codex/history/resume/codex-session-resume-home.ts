@@ -4,6 +4,7 @@ import {
   getRuntimePathBasename,
   normalizeRuntimePathForComparison
 } from '../../../../shared/file-access/cross-platform-path'
+import { lstatIfPresent } from '../bridges/codex-legacy-session-copy-name-ops'
 import { listCodexSessionRolloutFilesIncrementally } from '../rollouts/codex-session-file-listing'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 import {
@@ -45,9 +46,10 @@ async function resolveExistingRolloutPath(
   return (await fileIsRegular(compressedPath)) ? compressedPath : null
 }
 
-async function resolveTrustedCodexSessionResume(args: {
+export async function resolveTrustedCodexSessionResume(args: {
   transcriptPath: string | undefined
   trustedCodexHomes: readonly string[]
+  requireReadable?: boolean
   canonicalHomes?: () => readonly string[]
   fileIsRegular?: (filePath: string) => boolean
 }): Promise<{ homePath: string; transcriptPath: string } | null> {
@@ -56,7 +58,9 @@ async function resolveTrustedCodexSessionResume(args: {
     return null
   }
 
-  const fileIsRegular = args.fileIsRegular ?? isRegularFile
+  const fileIsRegular = args.requireReadable
+    ? async (path: string) => (await lstatIfPresent(path))?.isFile() ?? false
+    : (args.fileIsRegular ?? isRegularFile)
   const accept = async (homePath: string, rootPath: string, path: string, layout: RegExp) => {
     if (args.fileIsRegular) {
       return { homePath, transcriptPath: path }
