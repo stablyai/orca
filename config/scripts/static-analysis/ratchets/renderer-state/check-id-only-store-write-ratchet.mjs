@@ -64,15 +64,15 @@ export const NOT_HOST_TWINNED = new Map([
   ['RepoLifecycleOperations.reorderReposForHost', 'its second parameter scopes it to one host'],
   [
     'RetiredWorktreeNamePersistence.addRetiredWorktreeName',
-    'twins share one id-keyed bucket by design; re-keying it is a non-goal (D7)'
+    'twins share one id-keyed bucket by design; re-keying it is a non-goal'
   ],
   [
     'RetiredWorktreeNamePersistence.mergeRetiredWorktreeNames',
-    'twins share one id-keyed bucket by design; re-keying it is a non-goal (D7)'
+    'twins share one id-keyed bucket by design; re-keying it is a non-goal'
   ],
   [
     'SparsePresetPersistence.removeSparsePreset',
-    'twins share one id-keyed bucket by design; re-keying it is a non-goal (D7)'
+    'twins share one id-keyed bucket by design; re-keying it is a non-goal'
   ],
   ['SshProfileOperations.removeSshTarget', 'the id names the host itself'],
   ['SshProfileOperations.updateSshTarget', 'the id names the host itself']

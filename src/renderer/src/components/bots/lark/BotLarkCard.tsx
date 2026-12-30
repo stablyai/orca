@@ -2,16 +2,17 @@ import React, { Suspense, useState } from 'react'
 import { Copy, ExternalLink, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { LarkIcon } from '@/components/icons/LarkIcon'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { refreshBotHost } from '@/lib/bot-catalog'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
 import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
+import { larkEndpoints } from '#shared/connector-bot-lark-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { copyConnectorDiagnostics } from '../connectors/bot-connector-diagnostics-copy'
@@ -85,17 +86,17 @@ export function BotLarkCard(p: {
   const people = useLarkWhoCanAsk(bot, app)
 
   const copyAdminApprovalLink = async (): Promise<void> => {
-    try {
-      await window.api.ui.writeClipboardText(larkAdminApprovalUrl(app.region, app.appId))
-      toast.success(
-        t('bots.lark.connection.adminLinkCopied', 'Admin approval link copied to clipboard')
+    await copyClipboardText({
+      text: larkAdminApprovalUrl(app.region, app.appId),
+      failureMessage: t(
+        'bots.lark.connection.adminLinkCopyFailed',
+        'Could not copy admin approval link'
+      ),
+      successMessage: t(
+        'bots.lark.connection.adminLinkCopied',
+        'Admin approval link copied to clipboard'
       )
-    } catch (error: unknown) {
-      toast.error(
-        t('bots.lark.connection.adminLinkCopyFailed', 'Could not copy admin approval link'),
-        { description: describeClipboardWriteFailure(error) }
-      )
-    }
+    })
   }
 
   const checkApproval = async (): Promise<void> => {
@@ -190,8 +191,19 @@ export function BotLarkCard(p: {
     </Button>
   )
   const pairingCode = face.kind === 'pairing-needed' ? face.live?.pairingCode : undefined
+  // Setting up again replaces every agent's saved credentials, so only the owner may.
+  const unreadable = face.kind === 'credentials-unreadable'
   const lead =
-    face.kind === 'credentials-unreadable' ? (
+    unreadable && bot.shareViewer ? (
+      <LarkCardCallout
+        title={t('bots.connector.credentialsUnreadable', 'Couldn’t read credentials')}
+        detail={t(
+          'bots.connector.credentialsUnreadableOwner',
+          'Couldn’t read the saved credentials on {{host}}. The owner has to set it up again on that computer.',
+          { host: hostLabel }
+        )}
+      />
+    ) : unreadable ? (
       <LarkCardCallout
         title={t('bots.connector.credentialsUnreadable', 'Couldn’t read credentials')}
         detail={t(
@@ -305,6 +317,30 @@ export function BotLarkCard(p: {
           label={t('bots.lark.manual.copyPairingCode', 'Copy pairing message')}
         />
       </LarkCardCallout>
+    ) : face.overQuota ? (
+      <LarkCardCallout
+        title={t('bots.lark.connection.planLimitReached', '{{service}} plan limit reached', {
+          service
+        })}
+        detail={
+          <>
+            {t(
+              'bots.lark.connection.planLimitDetail',
+              'Your company’s {{service}} plan has no app usage left this month.',
+              { service }
+            )}{' '}
+            <Button
+              type="button"
+              variant="link"
+              size="inlineText"
+              onClick={() => openAppHttpLink(larkEndpoints(app.region).adminConsoleUrl)}
+            >
+              {t('bots.lark.connection.openAdmin', 'Open {{service}} admin', { service })}
+              <ExternalLink className="size-3" />
+            </Button>
+          </>
+        }
+      />
     ) : null
 
   return (

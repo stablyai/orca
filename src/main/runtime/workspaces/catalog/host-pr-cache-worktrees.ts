@@ -26,7 +26,7 @@ export async function listHostPRCacheWorktrees(
   if (worktreeCatalog.isFresh()) {
     return { worktrees: (await worktreeCatalog.snapshot()).worktrees, repos }
   }
-  const prCache = store?.getGitHubCache?.().pr
+  const prCache = store?.getGitHubCache().pr
   const openPrRepoIds = prCache
     ? repoIdsWithCachedOpenPR(
         repos,

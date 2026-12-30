@@ -3,8 +3,9 @@ import {
   listGitLabWorkItemsForSource,
   lookupGitLabWorkItemByPathForSource
 } from '@/lib/work-items/gitlab/gitlab-work-item-source-lookup'
-import { parseGitLabIssueOrMRLink } from '../../../../../shared/new-workspace/gitlab-links'
-import { RESULT_LIMIT } from '../name-field/smart-workspace-name-field-model'
+import { parseGitLabIssueOrMRLink } from '#shared/new-workspace/gitlab-links'
+import { findLinkInText } from '#shared/text/link-in-text'
+import { RESULT_LIMIT } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { useSourceSearchRecovery } from './use-source-search-recovery'
 import type { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
 
@@ -31,7 +32,8 @@ export function useSmartWorkspaceGitlabSearch({
   } = foundation
   // Why: the project-internal /-/ separator excludes non-GitLab URLs.
   const parsedGlLink = useMemo(
-    () => (sourceQueryWithinLimit ? parseGitLabIssueOrMRLink(debouncedQuery) : null),
+    () =>
+      sourceQueryWithinLimit ? findLinkInText(debouncedQuery, parseGitLabIssueOrMRLink) : null,
     [debouncedQuery, sourceQueryWithinLimit]
   )
 

@@ -7,7 +7,8 @@ import { themedStyleSheet } from '../../../../theme/themed-styles'
 export function scaledType(size: number, fontScale: number, leading = 6) {
   return { fontSize: size * fontScale, lineHeight: (size + leading) * fontScale }
 }
-export const MONO_SIZE = 13
+/** Code, at the captions' size. */
+export const MONO_SIZE = type.chatMeta.fontSize
 
 function scaledRole({ fontSize, lineHeight }: { fontSize: number; lineHeight: number }) {
   return (fontScale: number) => scaledType(fontSize, fontScale, lineHeight - fontSize)
@@ -142,8 +143,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   unsentNotice: {
     maxWidth: '88%',
     marginTop: spacing.xs,
-    color: colors.statusRed,
-    fontSize: typography.metaSize
+    color: colors.statusRed
   },
   showFull: {
     alignSelf: 'flex-start',
@@ -151,7 +151,6 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   },
   showFullText: {
     color: colors.textMuted,
-    fontSize: typography.metaSize,
     fontWeight: '600'
   },
   imageRef: {

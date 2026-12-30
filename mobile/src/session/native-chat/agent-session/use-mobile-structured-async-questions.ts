@@ -6,6 +6,7 @@ import { mobileStructuredSessionStatusFeed } from './mobile-structured-session-s
 import { callAgentSession } from './mobile-structured-agent-session-rpc'
 import type { MobileStructuredAgentSessionArgs } from './mobile-structured-agent-session-contract'
 import type { AgentSessionAwaitedQuestion } from '../../../../../src/shared/agent-session/agent-session-wire'
+import { subscribeToNothing } from '../../../../../src/shared/collections/subscribe-to-nothing'
 
 export type MobileStructuredAsyncQuestionSkip = {
   skippedThrough: string | undefined
@@ -14,8 +15,6 @@ export type MobileStructuredAsyncQuestionSkip = {
   /** Absent where a paired desktop relays the route without passing Skip on. */
   save?: (itemId: string) => Promise<unknown>
 }
-
-const noSubscription = (): (() => void) => () => {}
 
 /** Where the chat's async questions come from, and the Skip its host saved for every device
  *  (read from the status feed; null on an older host, which leaves Skip to this screen). */
@@ -40,7 +39,7 @@ export function useMobileStructuredAsyncQuestions(
       ? mobileStructuredSessionStatusFeed(client)
       : null
   const subscribe = useCallback(
-    (listener: () => void) => (feed ? feed.subscribe(listener) : noSubscription()),
+    (listener: () => void) => (feed ? feed.subscribe(listener) : subscribeToNothing()),
     [feed]
   )
   const read = useCallback(

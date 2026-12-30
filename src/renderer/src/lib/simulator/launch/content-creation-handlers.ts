@@ -4,7 +4,7 @@ import {
   rememberPrelaunchedSimulatorSession
 } from '@/lib/simulator/launch/simulator-launch-coordination'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { EMULATOR_SESSION_ENDED_EVENT } from '@/components/emulator-pane/session/use-emulator-pane-session-events'
+import { EMULATOR_SESSION_ENDED_EVENT } from '@/lib/simulator/launch/use-emulator-pane-session-events'
 import type { EmulatorEvent } from './content-creation-ipc-bridge'
 
 export function applyEmulatorAutoAttach({

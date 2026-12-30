@@ -13,7 +13,7 @@ import type { OpenCheckRunDetailsState } from '../../../../../../shared/editor/v
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import type { OpenFile } from '../types/open-file'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
-import { reconcileCheckDetailsReadingCache } from '@/components/editor/check-details/reading/check-details-reading-cache'
+import { reconcileCheckDetailsReadingCache } from '@/lib/editor/view-state/check-details-reading-cache'
 import {
   findCheckRequestTabId,
   captureCheckRunReload,

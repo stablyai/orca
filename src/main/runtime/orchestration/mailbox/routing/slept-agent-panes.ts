@@ -195,6 +195,16 @@ export class SleptAgentPanes {
     return (leaf ? this.host.leafHandles.handleOf(leaf) : null) ?? this.handleForPane(paneKey)
   }
 
+  /** Whether a terminal, even a stopped one, or a slept pane already answers to this handle. */
+  isHandleTaken(handle: string): boolean {
+    this.host.watchRecords()
+    return (
+      this.identity.handles.has(handle) ||
+      this.identity.firstReversePtyId(handle) !== undefined ||
+      this.host.recordIndex.paneForHandle(handle) !== null
+    )
+  }
+
   /** A resume under a slept agent's saved name takes it over from the stopped process: its aliases go.
    *  A pane-bound name moves on with its leaf instead (SleptLeafHandles.retain). */
   releaseStoppedName(ptyId: string, handle: string): void {

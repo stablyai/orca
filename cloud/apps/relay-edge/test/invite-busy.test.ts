@@ -22,18 +22,28 @@ type Edge = Awaited<ReturnType<typeof ownerOnEdge>>
 
 async function ownerOnEdge() {
   const h = setup()
-  const { assignmentEpoch } = (await h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl: EDGE_URL })) as { assignmentEpoch: number }
+  const { assignmentEpoch } = (await h.relay.directorAssign({
+    userId: USER,
+    relayHostId: h.key.relayHostId,
+    cellUrl: EDGE_URL
+  })) as { assignmentEpoch: number }
   const signIn = () => h.activate(assignmentEpoch)
   const control = await signIn()
   const credentials = new RelayCredentialStore(h.relay['database'].store.database)
-  const { inviteToken } = await credentials.createInvite({ userId: USER, relayHostId: h.key.relayHostId }, DEVICE)
+  const { inviteToken } = await credentials.createInvite(
+    { userId: USER, relayHostId: h.key.relayHostId },
+    DEVICE
+  )
   let dials = 0
   const dial = async (token = inviteToken) => {
     const connId = `${h.key.relayHostId}.0.${String(++dials).padStart(22, '0')}`
     const answer = await h.relay.authorizePhone(connId, token)
     return { connId, answer, code: answer.ok ? 'admitted' : answer.code }
   }
-  const invite = () => h.state.db.prepare('SELECT state, attempt_count FROM relay_invites WHERE token_hash = ?').get(hashCredential(inviteToken))
+  const invite = () =>
+    h.state.db
+      .prepare('SELECT state, attempt_count FROM relay_invites WHERE token_hash = ?')
+      .get(hashCredential(inviteToken))
   return { h, signIn, control, credentials, inviteToken, dial, invite }
 }
 
@@ -63,25 +73,65 @@ describe('an invite after a failed try', () => {
     expect(invite()).toMatchObject({ state: 'invalidated', attempt_count: 5 })
   })
 
-  it.each<[string, (edge: Edge) => Promise<unknown>]>([
-    ['expired', async () => elapse(10 * 60 * SECOND)],
-    ['revoked', ({ h, credentials }) => credentials.revoke({ userId: USER, relayHostId: h.key.relayHostId }, DEVICE)],
-    ['replaced by a newer one', ({ h, credentials }) => credentials.createInvite({ userId: USER, relayHostId: h.key.relayHostId }, DEVICE)],
-    ['spent', async ({ h, credentials, dial }) => {
-      elapse(2 * SECOND)
+  // Held for its full lease instead, the invite refuses the same phone for 15 s and its pairing fails.
+  it('goes to the next dial, and only to it, when the phone dropped before it was paired', async () => {
+    const { h, credentials, dial } = await ownerOnEdge()
+    const attach = async () => {
       const { connId, answer } = await dial()
       const generation = answer.ok ? answer.generation : 0
       expect((await h.relay.confirmSplice(connId, generation)).ok).toBe(true)
-      await credentials.installCredential({
-        userId: USER,
-        relayHostId: h.key.relayHostId,
-        relayDeviceId: DEVICE,
-        reqId: 'install-1',
-        newResumeTokenHash: hashCredential('resume'),
-        owningControlGeneration: generation,
-        authorization: { mode: 'relay-basis', basisConnId: connId }
-      })
-    }]
+      const install = () =>
+        credentials.installCredential({
+          userId: USER,
+          relayHostId: h.key.relayHostId,
+          relayDeviceId: DEVICE,
+          reqId: `install-${connId}`,
+          newResumeTokenHash: hashCredential(connId),
+          owningControlGeneration: generation,
+          authorization: { mode: 'relay-basis', basisConnId: connId }
+        })
+      return { connId, install }
+    }
+    const dropped = await attach()
+    await h.relay.spliceClosed(dropped.connId)
+    expect((await dial()).code).toBe(4429)
+    elapse(2 * SECOND)
+    const next = await attach()
+    // The dropped connection could otherwise spend the invite the next one holds.
+    await expect(dropped.install()).rejects.toThrow('invalid_relay_basis')
+    expect((await next.install()).currentVersion).toBe(1)
+  })
+
+  it.each<[string, (edge: Edge) => Promise<unknown>]>([
+    ['expired', async () => elapse(10 * 60 * SECOND)],
+    [
+      'revoked',
+      ({ h, credentials }) =>
+        credentials.revoke({ userId: USER, relayHostId: h.key.relayHostId }, DEVICE)
+    ],
+    [
+      'replaced by a newer one',
+      ({ h, credentials }) =>
+        credentials.createInvite({ userId: USER, relayHostId: h.key.relayHostId }, DEVICE)
+    ],
+    [
+      'spent',
+      async ({ h, credentials, dial }) => {
+        elapse(2 * SECOND)
+        const { connId, answer } = await dial()
+        const generation = answer.ok ? answer.generation : 0
+        expect((await h.relay.confirmSplice(connId, generation)).ok).toBe(true)
+        await credentials.installCredential({
+          userId: USER,
+          relayHostId: h.key.relayHostId,
+          relayDeviceId: DEVICE,
+          reqId: 'install-1',
+          newResumeTokenHash: hashCredential('resume'),
+          owningControlGeneration: generation,
+          authorization: { mode: 'relay-basis', basisConnId: connId }
+        })
+      }
+    ]
   ])('refuses a resting invite with 4401 once it is %s', async (_name, end) => {
     const edge = await ownerOnEdge()
     const first = await edge.dial()
@@ -93,7 +143,10 @@ describe('an invite after a failed try', () => {
 
   it('answers a wrong secret 4401 whatever the real invite is doing', async () => {
     const { h, inviteToken, dial } = await ownerOnEdge()
-    const wrong = [`${inviteToken.slice(0, -1)}${inviteToken.endsWith('A') ? 'B' : 'A'}`, hashCredential(inviteToken)]
+    const wrong = [
+      `${inviteToken.slice(0, -1)}${inviteToken.endsWith('A') ? 'B' : 'A'}`,
+      hashCredential(inviteToken)
+    ]
     const askAll = async () => Promise.all(wrong.map(async (token) => (await dial(token)).code))
     expect(await askAll()).toEqual([4401, 4401])
     const first = await dial()

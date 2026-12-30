@@ -4,7 +4,7 @@ import React, { useRef, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
@@ -73,7 +73,7 @@ export function McpServersPane({
   const { list, discovered, problems, error, refreshing, checkingProblems, refresh } =
     useMcpServers(target, true)
   const agents = useMcpServerAgents(target)
-  const workspaces = useMcpHostWorkspaces(target, list?.projectBoundBotHomeKeys)
+  const { workspaces } = useMcpHostWorkspaces(target, list?.projectBoundBotHomeKeys)
   const [adding, setAdding] = useState(false)
   const [signingIn, setSigningIn] = useState<McpSignInServer | null>(null)
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())

@@ -31,6 +31,13 @@ describe('parseLinearCustomViewInput', () => {
     })
   })
 
+  it('accepts the www.linear.app host', () => {
+    expect(parseLinearCustomViewInput(`https://www.linear.app/stably/view/${VIEW_UUID}`)).toEqual({
+      viewIdOrSlug: VIEW_UUID,
+      organizationUrlKey: 'stably'
+    })
+  })
+
   it('rejects non-linear hosts, issue URLs, credentials, and non-http protocols', () => {
     expect(parseLinearCustomViewInput('')).toBeNull()
     expect(parseLinearCustomViewInput(`https://evil.com/stably/view/${VIEW_UUID}`)).toBeNull()

@@ -109,7 +109,8 @@ export async function readMobileWorktreeFileBaseline(
   // Editable files are never images, so their text read is files.read.
   const reply = await filePreviewTextRead.request(client, {
     worktree: `id:${source.worktreeId}`,
-    relativePath: source.relativePath
+    relativePath: source.relativePath,
+    forSave: true
   })
   const verdict = filePreviewTextRead.interpret(reply)
   if (!verdict.accepted) {

@@ -1,3 +1,4 @@
+import { AGENT_HOOK_NOTICE_CHANNEL } from '#shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
   isPerfNoticeOff,
@@ -6,6 +7,8 @@ import {
   withPerfNoticeOff
 } from '../../../shared/perf-notices/perf-notice-settings'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { AgentHookEditResult } from '../../agent-hooks/installation/agent-hook-settings-transition'
+import { managedAgentHookEvents } from '../../agent-hooks/installation/managed-agent-hook-status-report'
 import {
   sharedCodexServersEnabled,
   withEffectiveSharedCodexServersSetting
@@ -13,21 +16,32 @@ import {
 import { keepMainRecordedPREntries } from '../../github/pull-requests/refresh/main-recorded-pr-entries'
 import type { Store } from '../../persistence/loading-store/store'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { readSettingsWithRuntimeEnvironmentPreference } from '../runtime-environments/catalog/runtime-environment-preference'
+import { readSettingsWithRuntimeEnvironmentPreference } from '../../runtime/environments/catalog/runtime-environment-preference'
 
 type SettledSettingsReader = {
   pendingRailSaves: Set<Promise<GlobalSettings>>
   readSettledSettings: () => Promise<GlobalSettings>
 }
 
+function withoutClaudeUsers<T extends Partial<GlobalSettings>>(settings: T): T {
+  const accounts = settings.claudeManagedAccounts?.map((row) => ({ ...row, claudeUser: undefined }))
+  return accounts ? { ...settings, claudeManagedAccounts: accounts } : settings
+}
+
+/** The settings a window may read. */
+export function windowSettings(settings: GlobalSettings): GlobalSettings {
+  return withoutClaudeUsers(withEffectiveSharedCodexServersSetting(settings))
+}
+
 export function settingsChangedPayload(
   updates: Partial<GlobalSettings>,
   settings: GlobalSettings
 ): Partial<GlobalSettings> {
+  const shown = withoutClaudeUsers(updates)
   return 'experimentalSharedCodexServers' in updates ||
     'experimentalSharedCodexServersUserSet' in updates
-    ? { ...updates, experimentalSharedCodexServers: sharedCodexServersEnabled(settings) }
-    : updates
+    ? { ...shown, experimentalSharedCodexServers: sharedCodexServersEnabled(settings) }
+    : shown
 }
 
 /** Registers the settings and GitHub cache IPC that main and the backend answer identically. */
@@ -42,7 +56,7 @@ export function registerSharedSettingsHandlers(
     while (pendingRailSaves.size) {
       await Promise.allSettled(pendingRailSaves)
     }
-    return withEffectiveSharedCodexServersSetting(store.getSettings())
+    return windowSettings(store.getSettings())
   }
 
   registrar.handle('settings:get', async () => {
@@ -110,4 +124,51 @@ export function registerSharedSettingsHandlers(
   })
 
   return { pendingRailSaves, readSettledSettings }
+}
+
+export function registerSharedAgentHookSettingsHandlers(
+  store: Store,
+  registrar: IpcHandleRegistrar,
+  broadcastChanged: () => void
+): () => void {
+  managedAgentHookEvents.on('changed', broadcastChanged)
+  registrar.handle('settings:set-agent-hook-enabled', async (_event, args: unknown) => {
+    const { setAgentHookRow } =
+      await import('../../agent-hooks/installation/agent-hook-enable-result')
+    return setAgentHookRow(store, args)
+  })
+  registrar.handle('settings:get-agent-hook-rows', async (_event, agents: unknown) => {
+    const { readAgentHookRows } =
+      await import('../../agent-hooks/installation/agent-hook-enable-result')
+    return readAgentHookRows(store, agents)
+  })
+  return () => {
+    managedAgentHookEvents.off('changed', broadcastChanged)
+  }
+}
+
+export async function deliverAgentHookSettingsEditNotice(
+  store: Store,
+  sender: { isDestroyed(): boolean; send(channel: string, ...args: unknown[]): void },
+  edit: {
+    sanitizedArgs: Partial<GlobalSettings>
+    before: GlobalSettings
+    result: GlobalSettings
+    hookResult?: AgentHookEditResult
+  }
+): Promise<void> {
+  if (!edit.hookResult) {
+    return
+  }
+  const { noteAgentHookSettingsEdit } =
+    await import('../../agent-hooks/installation/first-cli-launch-hook-notice')
+  const turnedOn = edit.sanitizedArgs.agentStatusHooksEnabled === true
+  const finish = noteAgentHookSettingsEdit(store, edit.before, edit.result, turnedOn)
+  void edit.hookResult.then((statuses) =>
+    finish(statuses, (next) => {
+      if (!sender.isDestroyed()) {
+        sender.send(AGENT_HOOK_NOTICE_CHANNEL, next)
+      }
+    })
+  )
 }

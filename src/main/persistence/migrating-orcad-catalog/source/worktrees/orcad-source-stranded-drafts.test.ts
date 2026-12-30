@@ -2,9 +2,9 @@ import { expect, it } from 'vitest'
 import {
   getDefaultPersistedState,
   getDefaultWorkspaceSession
-} from '../../../../../shared/orca-profiles/constants'
-import { foldRepeatedEditorFiles } from '../../../../../shared/workspace-session/repeated-editor-files'
-import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/orca-profiles/constants'
+import { foldRepeatedEditorFiles } from '#shared/workspace-session/repeated-editor-files'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { collectOrcadMigrationSourceWorkspaceSession } from '../sessions/orcad-source-workspace-session'
 import {
   collectOrcadMigrationSourceDrafts,

@@ -19,12 +19,17 @@ export class FrontDoorHold {
   // The director's drain or export of the host: hold the front door until its next assignment.
   // Never on an object that holds no host (a drain must not give it storage).
   async hold(): Promise<void> {
-    if (this.database.pushed()) { await this.storage.put(FRONT_DOOR_HOLD_KEY, true) }
+    if (this.database.pushed()) {
+      await this.storage.put(FRONT_DOOR_HOLD_KEY, true)
+    }
   }
 
   // Read first, so an assignment that finds no hold (the steady state) writes nothing.
   async release(): Promise<void> {
-    if (this.database.pushed() && (await this.storage.get<boolean>(FRONT_DOOR_HOLD_KEY)) !== undefined) {
+    if (
+      this.database.pushed() &&
+      (await this.storage.get<boolean>(FRONT_DOOR_HOLD_KEY)) !== undefined
+    ) {
       await this.storage.delete(FRONT_DOOR_HOLD_KEY)
     }
   }
@@ -33,7 +38,13 @@ export class FrontDoorHold {
   // 'held': the director is taking the host away (reported apart, so a stuck hold is visible).
   async answers(relayHostId: string): Promise<'yes' | 'not_here' | 'held'> {
     const { backend, cellId } = edgeConfig(this.env)
-    if (backend !== 'object' || !this.database.pushed() || !verifiesHere(this.database.store, cellId, relayHostId)) { return 'not_here' }
+    if (
+      backend !== 'object' ||
+      !this.database.pushed() ||
+      !verifiesHere(this.database.store, cellId, relayHostId)
+    ) {
+      return 'not_here'
+    }
     return (await this.storage.get<boolean>(FRONT_DOOR_HOLD_KEY)) === true ? 'held' : 'yes'
   }
 }

@@ -41,8 +41,9 @@ export function resolveZoomTarget(args: {
   activeView: TopLevelView
   activeTabType: WorkspaceVisibleTabType
   activeElement: unknown
+  startPageShown?: boolean
 }): 'terminal' | 'editor' | 'simulator' | 'chat' | 'browser' | 'ui' {
-  const { activeView, activeTabType, activeElement } = args
+  const { activeView, activeTabType, activeElement, startPageShown = false } = args
   const terminalInputFocused =
     typeof activeElement === 'object' &&
     activeElement !== null &&
@@ -64,7 +65,10 @@ export function resolveZoomTarget(args: {
   if (focusedBrowserPageId(activeElement)) {
     return 'browser'
   }
-  if (activeView !== 'terminal') {
+  if (startPageShown && terminalInputFocused) {
+    return 'terminal'
+  }
+  if (activeView !== 'terminal' || startPageShown) {
     return 'ui'
   }
   if (activeTabType === 'simulator') {

@@ -15,6 +15,7 @@ import { isPathAbsentError } from '../../filesystem/local-file-io/filesystem-pat
 import { canonicalPathForArtifactComparison } from '../terminal/artifacts/artifact-integrity'
 import { normalizeLeadingSlashDrivePath } from '../terminal/terminal-file-path'
 import {
+  guardRuntimeLinkedRead,
   requireRuntimeReadFileProvider,
   type RuntimeFileExplorerPath,
   type RuntimeLocalFileHost
@@ -92,8 +93,9 @@ export async function readHostFilePathsExistence(
       return { exists: false }
     }
     try {
-      const canonicalPath = await canonicalPathForArtifactComparison(resolvedPath)
-      const stats = await stat(canonicalPath)
+      const stats = await guardRuntimeLinkedRead(resolvedPath, async () =>
+        stat(await canonicalPathForArtifactComparison(resolvedPath))
+      )
       const exists = options.filesOnly ? stats.isFile() : stats.isFile() || stats.isDirectory()
       return { exists }
     } catch (error) {

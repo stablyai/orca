@@ -74,6 +74,27 @@ function triggerFacts(trigger: AutomationEventTrigger): BotAutomationTrigger {
         event: trigger.event,
         ...placeFacts(trigger)
       }
+    case 'lark':
+      return {
+        id: trigger.id,
+        source: trigger.source,
+        event: trigger.event,
+        ...placeFacts(trigger)
+      }
+    case 'telegram':
+      return {
+        id: trigger.id,
+        source: trigger.source,
+        event: trigger.event,
+        ...placeFacts(trigger)
+      }
+    case 'teams':
+      return {
+        id: trigger.id,
+        source: trigger.source,
+        event: trigger.event,
+        ...placeFacts(trigger)
+      }
     case 'webhook':
       return { id: trigger.id, source: trigger.source, event: trigger.event }
     case 'gmail':

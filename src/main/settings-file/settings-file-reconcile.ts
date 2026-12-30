@@ -1,15 +1,15 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isPortableSettingKey,
   isValidPortableSetting,
   PORTABLE_SETTING_KEYS,
   type PortableSettingKey
-} from '../../shared/settings/settings-file/portable-settings'
+} from '#shared/settings/settings-file/portable-settings'
 import type {
   PendingSettingBase,
   SettingsFileState
-} from '../../shared/settings/settings-file/settings-file-types'
+} from '#shared/settings/settings-file/settings-file-types'
 import type { SettingsFileValues } from './settings-file-names'
 
 export type SettingsFileReconciliation = {

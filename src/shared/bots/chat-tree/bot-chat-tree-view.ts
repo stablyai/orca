@@ -2,6 +2,7 @@
 import {
   CHAT_TREE_CAPS,
   botOwnChatTree,
+  isConnectorChatOrigin,
   type BotChatTreeChat,
   type BotChatTreeWorker
 } from './bot-chat-tree'
@@ -308,7 +309,5 @@ export function botChatPlace(chat: BotChatTreeChat): string | null {
   if (chat.originLabel && !chat.title.startsWith(chat.originLabel)) {
     return chat.originLabel
   }
-  return chat.origin === 'slack' || chat.origin === 'linear' || chat.origin === 'github'
-    ? CONNECTOR_SOURCE_NAMES[chat.origin]
-    : null
+  return isConnectorChatOrigin(chat.origin) ? CONNECTOR_SOURCE_NAMES[chat.origin] : null
 }

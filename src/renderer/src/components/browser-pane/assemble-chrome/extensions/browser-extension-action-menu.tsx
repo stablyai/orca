@@ -15,15 +15,15 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { browserExtensionRemovalDescription } from '@/components/browser-pane/assemble-chrome/extensions/browser-extension-removal-description'
 import { type Translate, useTranslate } from '@/i18n/use-translate'
 import { browserExtensionFailureMessage } from '@/components/settings/browser/extensions/browser-extension-failure-message'
 import { cn } from '@/lib/class-names'
-import type { BrowserExtensionContextMenuItem } from '../../../../../../shared/browser/extensions/browser-extension-context-menu-types'
-import type { BrowserExtensionActionResult } from '../../../../../../shared/browser/extensions/browser-extension-types'
-import type { BrowserExtensionToolbarAction } from '../../../../../../shared/browser/extensions/browser-extension-toolbar-types'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { BrowserExtensionContextMenuItem } from '#shared/browser/extensions/browser-extension-context-menu-types'
+import type { BrowserExtensionActionResult } from '#shared/browser/extensions/browser-extension-types'
+import type { BrowserExtensionToolbarAction } from '#shared/browser/extensions/browser-extension-toolbar-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { useBrowserExtensionActionContextMenu } from './browser-extension-action-context-items'
 import {
   browserExtensionMenuCheck,

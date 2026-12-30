@@ -1,5 +1,5 @@
 import React from 'react'
-import { Check, Filter, PanelLeftClose, Search } from 'lucide-react'
+import { Check, ListFilter, PanelLeftClose, Search } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { HorizontalCollapse } from '@/components/ui/collapse'
@@ -229,7 +229,7 @@ function CombinedDiffFileTreePanel({
                 )}
                 className={cn(activeFilterCount > 0 && 'border-foreground/30 text-foreground')}
               >
-                <Filter className="size-3.5" />
+                <ListFilter className="size-3.5" />
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" side="bottom" sideOffset={6} className="w-56 p-0">

@@ -1,3 +1,4 @@
+import type { AgentCliOwner } from '../../../agent-cli-update/agent-cli-own-install'
 import type { ClaudeAccountOverrideNotice } from '../startup/claude-account-override-notice'
 import type { ClaudeFullAccessRefusalNotice } from '../permissions/claude-full-access-refusal-notice'
 import type { ClaudeBackgroundTaskRow } from '../../background-tasks/claude-background-task-row-lifecycle'
@@ -17,6 +18,7 @@ import type {
 import type { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import type { ClaudeCommandStart } from '../turns/claude-command-turn'
+import type { ClaudeUnansweredResults } from '../turns/claude-unanswered-results'
 import type { ClaudeOpenTurn } from '../turns/claude-open-turn'
 import type { ClaudeCurrentTurn } from '../turns/claude-turn-lifecycle-item'
 import type { ClaudeToolUse } from './claude-structured-item-translation'
@@ -36,9 +38,13 @@ export type ClaudeJournalTranslatorDeps = {
   fallbackIdPrefix?: string
   onBackgroundTaskJournalFailure?: (error: Error) => void
   account?: () => AgentSessionAccountKind | undefined
+  /** Where the launched Claude keeps its commands' output, when this host can read it. */
+  commandOutputPlace?: () => { root: string; cwd: string } | null
   model?: () => string | undefined
   /** True when Claude routes via a custom endpoint, 3P provider, or external credential. */
   externalAuth?: () => boolean
+  /** Whose Claude Code the running process is; absent for an imported transcript. */
+  cliOwner?: () => AgentCliOwner
   goalBackgroundWork?: () => ClaudeGoalBackgroundWork
   /** The agent was handed to the terminal host at quit: its open tasks aren't settled. */
   handedOff?: () => boolean
@@ -56,6 +62,7 @@ export type ClaudeJournalTranslatorDeps = {
 
 export type ClaudeJournalTranslator = {
   readonly taskInvocations: ClaudeTaskInvocations
+  readonly taskAnswers: Pick<ClaudeUnansweredResults, 'takeChange' | 'expiry'>
   handle: (event: ClaudeStructuredSessionEvent) => void
   journalPrompts: Pick<
     ClaudeJournalPrompts,
@@ -73,6 +80,9 @@ export type ClaudeJournalTranslator = {
     | 'openedInLiveProviderCycle'
     | 'ownsLiveProviderCycle'
     | 'confirmProviderCycle'
+    | 'anchorToOpeningSend'
+    | 'command'
+    | 'allowReopen'
     | 'identity'
     | 'userItemId'
   >

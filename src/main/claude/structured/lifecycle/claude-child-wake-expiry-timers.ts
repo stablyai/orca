@@ -1,6 +1,6 @@
 // A held child-work wake expires with no frame at all, so the row has to be restated on a timer.
 
-import { CodexSubagentPollScheduler } from '../../../../shared/agent-hook-listener/transcripts/codex-subagent-poll-scheduler'
+import { CodexSubagentPollScheduler } from '#shared/agent-hook-listener/transcripts/codex-subagent-poll-scheduler'
 
 /** Restates a session's row once its child-work wake lease runs out. */
 export class ClaudeChildWakeExpiryTimers {

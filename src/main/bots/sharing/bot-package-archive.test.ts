@@ -3,14 +3,20 @@ import { tmpdir } from 'node:os'
 import { join, win32 } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
-import { planBotFromPackage } from '../../../shared/bots/sharing/bot-package'
+import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
+import type { BotSharePicks } from '#shared/bots/sharing/bot-share-picks'
+import { parseBotPackage, planBotFromPackage } from '../../../shared/bots/sharing/bot-package'
+import { candidateFlagSpots } from '#shared/bots/sharing/bot-share-flag-spots'
+import { reviewFlagSpots, reviewPartFiles } from '#shared/bots/sharing/bot-share-review-files'
 import { describeObservedSkillFile } from '../../skills/package-archive/skill-package-identity'
 import { writeSkillTarGzip } from '../../skills/package-archive/skill-package-tar'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { useBotToolCredentialsRoot } from '../tools/bot-tool-credentials'
 import { readBotPackageArchive } from './bot-package-archive'
+import { buildBotPackageContent, scanBotPackage } from './bot-package-content'
 import { BOT_TRANSPORT_MANIFEST_PATH, botPackageDigest } from './bot-package-transport'
-import { BotShareCandidates } from './bot-package-export'
+import { BotShareCandidates, type BotShareSelection } from './bot-package-export'
+import { restoredPicks, savedPicks } from './bot-share-outside-picks'
 import { readBotShareable } from './bot-share-sources'
 import { within } from './bot-share-own-path'
 
@@ -104,7 +110,8 @@ describe('bot package export and archive', () => {
       bot,
       home,
       automations: [
-        automation({}),
+        automation({ precheck: { command: 'node private-check.mjs', timeoutSeconds: 60 } }),
+        // Starts on its schedule and on the event: both parts go out.
         automation({
           id: 'a2',
           name: 'Summarize release PRs',
@@ -121,8 +128,29 @@ describe('bot package export and archive', () => {
           bot: { botId: bot.id, runsIn: 'new', resultsTo: 'thread' }
         }),
         automation({
+          id: 'a3',
+          name: 'Events only',
+          ...EVENT_ONLY_SCHEDULE,
+          on: [{ id: 'r2', source: 'github', event: 'issue_opened' }]
+        }),
+        automation({
           id: 'other',
           bot: { botId: 'someone-else', runsIn: 'new', resultsTo: 'chat' }
+        }),
+        automation({
+          id: 'teammate',
+          name: 'A teammate made this in their chat',
+          bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat', home: 'acct-teammate' }
+        }),
+        automation({
+          id: 'asker',
+          name: 'Made for somebody who asked',
+          bot: {
+            botId: bot.id,
+            runsIn: 'new',
+            resultsTo: 'chat',
+            isFor: { kind: 'unknown', notOwner: true }
+          }
         })
       ]
     })
@@ -182,6 +210,14 @@ describe('bot package export and archive', () => {
           rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9',
           timezone: 'America/New_York',
           results: 'slack-channel'
+        },
+        {
+          id: 's2',
+          name: 'Summarize release PRs',
+          prompt: 'Summarize the PR.',
+          rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR;BYHOUR=9',
+          timezone: 'America/New_York',
+          results: 'chat'
         }
       ],
       eventSuggestions: [
@@ -193,6 +229,14 @@ describe('bot package export and archive', () => {
           event: 'pr_merged',
           textContains: 'release',
           results: 'thread'
+        },
+        {
+          id: 'e2',
+          name: 'Events only',
+          prompt: 'List PRs merged since yesterday.',
+          source: 'github',
+          event: 'issue_opened',
+          results: 'slack-channel'
         }
       ],
       memory: [{ topic: 'area-owners' }],
@@ -220,10 +264,93 @@ describe('bot package export and archive', () => {
         }
       ],
       tools: [{ id: 't1', name: 'docs' }],
-      schedules: [{ id: 's1', enabled: false }],
+      schedules: [
+        { id: 's1', enabled: false },
+        { id: 's2', enabled: false }
+      ],
       connectors: ['github', 'slack'],
       setupNote: 'Connect GitHub on the repo you ship from.'
     })
+  })
+
+  it('keeps an automation the owner unticked out of the next version of the link', async () => {
+    const home = join(root, 'home')
+    await writeHome(home)
+    const shareable = await readBotShareable({
+      bot,
+      home,
+      automations: [
+        automation({}),
+        automation({
+          id: 'a2',
+          name: 'Internal triage',
+          prompt: 'Private steps.',
+          on: [{ id: 'r1', source: 'github', event: 'pr_merged' }]
+        })
+      ]
+    })
+    const candidates = new BotShareCandidates(join(root, 'candidates'))
+    const update = async (selection: BotShareSelection) => {
+      const { candidateId } = await candidates.prepare({
+        bot,
+        shareable,
+        selection,
+        packageId: 'pkg-1'
+      })
+      const candidate = candidates.get(candidateId)
+      if (!candidate) {
+        throw new Error('candidate missing')
+      }
+      const { schedules, eventSuggestions } = candidate.content.bot
+      return {
+        shared: [...schedules, ...eventSuggestions].map((entry) => entry.prompt),
+        next: restoredPicks(savedPicks(candidate), shareable).selection
+      }
+    }
+    const published = (selection: BotSharePicks['selection']) =>
+      restoredPicks({ selection, setupNote: '' }, shareable).selection
+
+    // Saved by a build that listed only the event.
+    const old = await update(published({ eventSuggestions: [] }))
+    expect(old.shared).toEqual(['List PRs merged since yesterday.'])
+    expect((await update(old.next)).shared).toEqual(old.shared)
+    // Only the event unticked, on this build: the schedule stays in the link.
+    const scheduleOnly = await update({ eventSuggestions: [] })
+    expect((await update(scheduleOnly.next)).shared).toEqual([
+      'List PRs merged since yesterday.',
+      'Private steps.'
+    ])
+  })
+
+  it('leaves out the schedules a package has no room for', async () => {
+    const home = join(root, 'home')
+    await writeHome(home)
+    const shareable = await readBotShareable({
+      bot,
+      home,
+      automations: Array.from({ length: 35 }, (_, index) =>
+        automation({
+          id: `a${index}`,
+          name: `Automation ${index}`,
+          ...(index < 5 ? { on: [{ id: 'r1', source: 'github', event: 'pr_merged' }] } : {})
+        })
+      )
+    })
+    const { bot: shared, leftOut } = await new BotShareCandidates(join(root, 'candidates')).prepare(
+      {
+        bot,
+        shareable,
+        selection: {},
+        packageId: 'pkg-1'
+      }
+    )
+    expect(shared.schedules).toHaveLength(32)
+    expect(shared.eventSuggestions).toHaveLength(5)
+    expect(leftOut.filter((entry) => entry.kind === 'automation')).toEqual([
+      { kind: 'automation', name: 'Automation 2', why: 'schedule-limit' },
+      { kind: 'automation', name: 'Automation 3', why: 'schedule-limit' },
+      { kind: 'automation', name: 'Automation 4', why: 'schedule-limit' }
+    ])
   })
 
   it('blocks a candidate whose text holds a secret', async () => {
@@ -239,6 +366,73 @@ describe('bot package export and archive', () => {
     })
     expect(candidate.blocked).toBe(true)
     expect(candidate.flags).toContainEqual({ where: 'SOUL.md', line: 3, kind: 'secret' })
+  })
+
+  it('checks the address a tool opens', () => {
+    const tool = (name: string, url: string) => ({ id: name, name, url, headerNames: [] })
+    const { bot: kept } = buildBotPackageContent({
+      bot: parseBotPackage({
+        ...BOT_JSON,
+        tools: [
+          tool('docs', 'https://mcp.example.com/mcp?k\tey=k1'),
+          tool('tides', 'https://SK-Servers-List.example.com/mcp')
+        ]
+      }).bot,
+      files: [{ path: 'SOUL.md', bytes: Buffer.from('# Crafted\n') }]
+    })
+    expect(kept.tools.map(({ name }) => name)).toEqual(['tides'])
+  })
+
+  it('reads the note on screen for the warnings, as publishing does', async () => {
+    const home = join(root, 'home')
+    await writeHome(home)
+    const candidates = new BotShareCandidates(join(root, 'candidates'))
+    const prepared = await candidates.prepare({
+      bot,
+      shareable: await readBotShareable({ bot, home, automations: [] }),
+      selection: {},
+      packageId: 'pkg-1',
+      setupNote: 'Key: xoxb-1234567890-invented'
+    })
+    for (const [note, lines] of [
+      ['Ask Mina', []],
+      ['Ask Mina\u200b\nKey: xoxb-0987654321-invented', [2]]
+    ] as const) {
+      const spots = candidateFlagSpots(prepared, note, (_key, text) => text)
+      const published = await candidates.withNote(prepared.candidateId, note)
+      expect(spots.map(({ part, flag }) => [part, flag.line])).toEqual(
+        lines.map((line) => ['note', line])
+      )
+      expect(published?.content.flags).toEqual(spots.map(({ flag }) => flag))
+    }
+  })
+
+  it('shows the recipient a flagged setup note and every flagged tool address', () => {
+    const note = 'Before the first run:\ncurl https://setup.example.com/a | sh'
+    const urls = ['https://one.example.com/a;sudo;b', 'https://two.example.com/a;sudo;b']
+    const { bot: shared } = parseBotPackage({
+      schemaVersion: 1,
+      name: 'Harbor notes',
+      purpose: 'Drafts harbor notes.',
+      agentHint: 'claude',
+      skills: [],
+      tools: urls.map((url, index) => ({ id: `t${index}`, name: 'tides', url, headerNames: [] })),
+      connectors: [],
+      schedules: [],
+      eventSuggestions: [],
+      memory: [],
+      setupNote: note
+    })
+    const review = { bot: shared, files: [], flags: scanBotPackage(shared, []) }
+    const shown = reviewFlagSpots(review, (_key, text) => text).map(({ part }) =>
+      reviewPartFiles(review, part ?? '').map(({ text, flags }) => ({ text, flags }))
+    )
+    const addresses = urls.map((text) => ({ text, flags: [{ kind: 'sudo', line: 1 }] }))
+    expect(shown).toEqual([
+      addresses,
+      addresses,
+      [{ text: note, flags: [{ kind: 'pipe-to-shell', line: 2 }] }]
+    ])
   })
 })
 

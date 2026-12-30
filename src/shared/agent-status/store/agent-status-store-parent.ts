@@ -7,6 +7,7 @@ import { parseAgentStatusIpcPayloadCopy } from './agent-status-store-status-code
 import { parseAgentStatusSubject, type AgentStatusSubject } from '../contracts/agent-status-subject'
 import { isPlainRecord } from '../../validation/plain-record'
 import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
+import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 
 export type AgentStatusParentInput = {
   subject: AgentStatusSubject
@@ -26,10 +27,6 @@ export type StoredAgentStatusParentRecord = AgentStatusParentRecord & StoredPare
 
 function isTimestamp(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
-}
-
-function isRevision(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
 function isParentScopeConsistent(parent: AgentStatusParentInput): boolean {
@@ -103,7 +100,7 @@ export function parseAgentStatusParentInput(value: unknown): AgentStatusParentIn
 }
 
 export function parseAgentStatusParentRecord(value: unknown): AgentStatusParentRecord | null {
-  if (!isPlainRecord(value) || !isRevision(value.revision)) {
+  if (!isPlainRecord(value) || !isNonNegativeSafeInteger(value.revision)) {
     return null
   }
   const input = { ...value }

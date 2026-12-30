@@ -17,12 +17,11 @@ import {
   notifyBotFolders,
   subscribeBotFolders
 } from './bot-folder-preference'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type Snapshot = { raw: string | null; layout: FolderLayout }
 const empty: Snapshot = { raw: null, layout: readFolderLayout(null) }
 const readEmpty = () => empty
-const skip = () => () => {}
-
 // Mounted sidebars own the snapshot, including any embedded folder icons.
 let cached: WeakRef<Snapshot> | undefined
 function current(raw = localStorage.getItem(key)): Snapshot {
@@ -70,7 +69,7 @@ async function mirrorFolders(layout: FolderLayout): Promise<void> {
 
 export function useBotFolders(enabled: boolean): FolderLayout {
   const snapshot = useSyncExternalStore(
-    enabled ? subscribeBotFolders : skip,
+    enabled ? subscribeBotFolders : subscribeToNothing,
     enabled ? read : readEmpty,
     readEmpty
   )

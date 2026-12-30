@@ -1,5 +1,6 @@
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { ListWorkItemsResult } from '../../../../../shared/github/work-items/work-item-types'
+import { isWorkItemPageIncomplete } from '../../../../../shared/github/work-items/work-item-page-errors'
 import type { WorkItemsCacheSources } from '../cache/cache-model'
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
@@ -9,7 +10,7 @@ import { nextProviderRequestId } from '../requests/request-coordination'
 import { withBoundedCacheEntry, evictStaleEntries } from '../cache/cache-policy'
 import { foldReportedCandidates } from './source-candidate-evidence'
 import { workItemsCacheKey } from '../cache/cache-identity'
-import { taskPageGitHubResumeCache } from '@/components/task-page/github/cache/task-page-github-resume-cache'
+import { taskPageGitHubResumeCache } from '@/store/github/sources/task-page-github-resume-cache'
 import {
   GitHubSourceOwnership,
   githubCollectionScope,
@@ -210,7 +211,7 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
       return false
     }
     if (firstPage && attempt.binding && attempt.owner) {
-      if (envelope.errors?.issues || envelope.errors?.prs) {
+      if (isWorkItemPageIncomplete(envelope.errors)) {
         delete this.evidence[this.evidenceKey(attempt, query)]
         return true
       }
@@ -288,10 +289,9 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
         this.counts.delete(key)
       }
     }
-    const oldIds = new Set<number>()
+    const oldIds = new Set(owners.map((owner) => owner.id))
     for (const owner of owners) {
       taskPageGitHubResumeCache.retireOwner(owner.id)
-      oldIds.add(owner.id)
       owner.id = nextProviderRequestId()
     }
     this.store.setState((state) => {

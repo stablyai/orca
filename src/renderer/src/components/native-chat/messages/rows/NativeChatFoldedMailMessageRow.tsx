@@ -9,7 +9,7 @@ import {
   foldedMailSenderLabel,
   type FoldedMailItem
 } from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
-import { useAgentMessageSenderName } from '../agent-senders/native-chat-agent-message-sender-label'
+import { useAgentMessageSenderName } from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
 import { useAgentMessageSenderOpens } from '../agent-senders/native-chat-agent-message-sender-view'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
@@ -55,6 +55,7 @@ export function NativeChatFoldedMailMessageRow({
         {hasBody ? (
           <button
             type="button"
+            data-native-chat-message-fold=""
             aria-expanded={bodyShown}
             className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => setOpen((current) => !current)}

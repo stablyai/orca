@@ -5,19 +5,20 @@ import type {
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { dispatchAppCommand } from '@/lib/app-commands/app-command-dispatch'
 import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
-import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
-import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
-import { useAppStore } from '@/store'
-import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
+  activateAndRevealFolderWorkspaceWithOutcome,
+  activateAndRevealWorktree
+} from '@/lib/workspace/activation/worktree-activation'
+import { useAppStore } from '@/store'
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
+import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../../../shared/workspace/identity/workspace-scope'
+import { resolvePluginHostWorkspace, type PluginHostWorkspace } from './plugin-view-host-workspace'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 /** A plugin worker's `editor.open` and `commands.run`, run in this window. */
 
@@ -35,25 +36,9 @@ function workspaceFilePath(worktreePath: string, relativePath: string): string {
   return [worktreePath.replace(/[\\/]+$/, ''), ...parts].join(separator)
 }
 
-/** A `workspace.list` id (a worktree id, its host-naming `identity:` key, or a folder key) as
- *  this window's workspace id and folder path. */
-function resolveWorkspace(workspaceId: string): { id: string; root: string } | null {
-  const state = useAppStore.getState()
-  const scope = parseWorkspaceKey(workspaceId)
-  if (scope?.type === 'folder') {
-    const folder = selectFolderWorkspaces(state)?.find(
-      (entry) => entry.id === scope.folderWorkspaceId
-    )
-    return folder ? { id: workspaceId, root: folder.folderPath } : null
-  }
-  const worktrees = selectWorktreesByRepo(state)
-  const identity = workspaceId.startsWith('identity:') ? workspaceId.slice(9) : null
-  const worktree = identity
-    ? Object.values(worktrees)
-        .flat()
-        .find((entry) => entry.identity?.key === identity)
-    : getIndexedWorktreeMap(worktrees).get(workspaceId)
-  return worktree ? { id: worktree.id, root: worktree.path } : null
+/** A plugin's open on another server is not the user's own act, so it never wakes that server. */
+function openOnServer<T>(serverHostId: ExecutionHostId | undefined, open: () => T): T {
+  return serverHostId ? runAsAutomaticWorkspaceOpen(open) : open()
 }
 
 export async function pluginEditorOpened(worktreeId: string, fileId: string): Promise<boolean> {
@@ -66,20 +51,23 @@ export async function openWorkspaceFile(
   request: Extract<PluginViewRequest, { kind: 'open-file' }>
 ): Promise<PluginViewReply> {
   const { requestId, worktreeId, relativePath } = request
-  const workspace = resolveWorkspace(worktreeId)
-  if (!workspace) {
-    return fail(requestId, 'workspace_not_found', `This window does not list ${worktreeId}.`)
+  const workspace = resolvePluginHostWorkspace(worktreeId, request.wslHosts)
+  if ('code' in workspace) {
+    return fail(requestId, workspace.code, workspace.message)
   }
+  const { serverHostId } = workspace
   const filePath = workspaceFilePath(workspace.root, relativePath)
-  const fileId = await useAppStore.getState().openFile(
-    {
-      filePath,
-      relativePath: relativePath.split(/[\\/]/).filter(Boolean).join('/'),
-      worktreeId: workspace.id,
-      language: detectLanguage(filePath),
-      mode: 'edit'
-    },
-    { preview: false }
+  const fileId = await openOnServer(serverHostId, () =>
+    useAppStore.getState().openFile(
+      {
+        filePath,
+        relativePath: relativePath.split(/[\\/]/).filter(Boolean).join('/'),
+        worktreeId: workspace.id,
+        language: detectLanguage(filePath),
+        mode: 'edit'
+      },
+      { preview: false, ...(serverHostId ? { executionHostId: serverHostId } : {}) }
+    )
   )
   return fileId && (await pluginEditorOpened(workspace.id, fileId))
     ? { requestId, ok: true }
@@ -91,26 +79,73 @@ export function openFolderWorkspace(
   request: Extract<PluginViewRequest, { kind: 'open-folder-workspace' }>
 ): PluginViewReply {
   const { requestId, folderWorkspaceId } = request
-  const state = useAppStore.getState()
-  if (!selectFolderWorkspaces(state)?.some((folder) => folder.id === folderWorkspaceId)) {
-    return fail(requestId, 'workspace_not_found', `This window does not list that folder.`)
+  const workspace = resolvePluginHostWorkspace(
+    folderWorkspaceKey(folderWorkspaceId),
+    request.wslHosts
+  )
+  if ('code' in workspace) {
+    return fail(requestId, workspace.code, workspace.message)
   }
+  return showFolderWorkspace(requestId, folderWorkspaceId, workspace)
+}
+
+function showFolderWorkspace(
+  requestId: string,
+  folderWorkspaceId: string,
+  { hostId, serverHostId }: PluginHostWorkspace
+): PluginViewReply {
   // A bot's Home opens as the bot's page, whose Home chat is its surface, never a seeded terminal.
   const bot = readBotsEnabled()
-    ? findBotByWorkspace(readBots(), folderWorkspaceKey(folderWorkspaceId))
+    ? findBotByWorkspace(readBots(), folderWorkspaceKey(folderWorkspaceId), hostId)
     : null
   if (bot) {
-    return openBotHome(bot)
+    return openOnServer(serverHostId, () => openBotHome(bot))
       ? { requestId, ok: true }
       : fail(requestId, 'action_failed', `Orca cannot open that agent's Home.`)
   }
   // Why: the sidebar's entry point, so the folder joins back/forward history like a click does.
-  const outcome = activateAndRevealFolderWorkspaceWithOutcome(folderWorkspaceId)
+  const outcome = openOnServer(serverHostId, () =>
+    activateAndRevealFolderWorkspaceWithOutcome(
+      folderWorkspaceId,
+      serverHostId ? { executionHostId: serverHostId } : undefined
+    )
+  )
   if ('refused' in outcome) {
     return outcome.refused.reason === 'path-blocked'
       ? fail(requestId, 'action_failed', `Orca cannot open that folder's path.`)
       : fail(requestId, 'workspace_not_found', `This window does not list that folder.`)
   }
+  if (serverHostId) {
+    useAppStore.getState().leaveStartPage()
+  }
+  return { requestId, ok: true }
+}
+
+/** `workspace.open` of a WSL host's workspace, which the runtime does not list. */
+export function openWslHostWorkspace(
+  request: Extract<PluginViewRequest, { kind: 'open-wsl-host-workspace' }>
+): PluginViewReply {
+  const { requestId, workspaceId } = request
+  const workspace = resolvePluginHostWorkspace(workspaceId, request.wslHosts)
+  if ('code' in workspace) {
+    return fail(requestId, workspace.code, workspace.message)
+  }
+  const { id, serverHostId } = workspace
+  const scope = parseWorkspaceKey(id)
+  if (scope?.type === 'folder') {
+    return showFolderWorkspace(requestId, scope.folderWorkspaceId, workspace)
+  }
+  const activated = openOnServer(serverHostId, () =>
+    activateAndRevealWorktree(id, {
+      showWorkspaceList: true,
+      revealInSidebar: false,
+      ...(serverHostId ? { executionHostId: serverHostId } : {})
+    })
+  )
+  if (activated === false) {
+    return fail(requestId, 'action_failed', 'Orca cannot open that workspace.')
+  }
+  useAppStore.getState().leaveStartPage()
   return { requestId, ok: true }
 }
 

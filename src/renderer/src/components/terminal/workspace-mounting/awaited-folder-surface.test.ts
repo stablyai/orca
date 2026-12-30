@@ -8,8 +8,8 @@ import { makeTab } from '../../../store/terminals/testing/terminal-tab.test-fixt
 import {
   BackgroundMountTabOwners,
   shouldMountBackgroundWorktreeTab
-} from './background-terminal-worktree-mount'
-import { MountedTerminalWorktrees } from './split-group-mount'
+} from '@/store/terminals/mounting/background-terminal-worktree-mount'
+import { MountedTerminalWorktrees } from '@/store/terminals/mounting/split-group-mount'
 import type { StartupTerminalTabHold } from './startup-terminal-tab-hold'
 import { applyTerminalColdActivation } from './terminal-cold-activation'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'

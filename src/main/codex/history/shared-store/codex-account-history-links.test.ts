@@ -93,6 +93,14 @@ describe('shareCodexAccountHistory', () => {
     expect(existsSync(join(f.account, 'app-server-control'))).toBe(false)
   })
 
+  it('leaves the home of an account removed while its pass was queued deleted', async () => {
+    const f = fixture()
+    rmSync(f.account, { recursive: true })
+
+    expect(await f.share()).toBe('private')
+    expect(existsSync(f.account)).toBe(false)
+  })
+
   it('migrates stale store memories links back to real folders and leaves external links alone', async () => {
     const f = fixture()
     mkdirSync(join(f.store, 'memories', 'rollout_summaries'), { recursive: true })

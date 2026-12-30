@@ -214,6 +214,7 @@ export function useSourceControlFileListing({
 
   const {
     isExecutingBulk,
+    isStaging,
     bulkOperation,
     bulkStagePaths,
     bulkUnstagePaths,
@@ -282,6 +283,7 @@ export function useSourceControlFileListing({
     handleStageWorktreeChanges,
     handleUnstagePaths,
     isExecutingBulk,
+    isStaging,
     isGitHistoryVisible,
     normalizedFilter,
     openCommittedDiff,

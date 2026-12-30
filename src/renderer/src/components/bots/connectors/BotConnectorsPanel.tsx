@@ -1,18 +1,19 @@
 import React from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BotConnectorsSection } from '../../settings/bots/BotConnectorsSection'
-import { useBotForWorkspace } from '../workspaces/bot-workspace'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useBotHostHas } from '@/lib/bot-host-status'
-import { BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { botRefKey } from '@/lib/bot-hosts'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 
 /** The bot page's Connectors tab: the same list as Settings › Bots › Connectors. */
 export default function BotConnectorsPanel(): React.JSX.Element | null {
   const workspaceId = useAppStoreKey('activeWorktreeId')
-  const bot = useBotForWorkspace(workspaceId)
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
+  const bot = useBotForWorkspace(workspaceId, hostId)
   return bot ? <BotConnectorsPanelBody key={botRefKey(bot)} bot={bot} /> : null
 }
 

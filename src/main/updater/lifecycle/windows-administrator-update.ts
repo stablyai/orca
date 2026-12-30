@@ -12,7 +12,9 @@ export async function prepareWindowsUpdateRelaunch(
   updater: object,
   readStatus: () => Promise<boolean | null> = getWindowsAdministratorStatus
 ): Promise<void> {
-  if ((await readStatus()) !== true || configured.has(updater)) {
+  // The first answer can come from a check another caller started, so an unanswered one is asked again.
+  const isAdministrator = (await readStatus()) ?? (await readStatus())
+  if (isAdministrator !== true || configured.has(updater)) {
     return
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Windows uses NsisUpdater, whose spawnLog is protected.

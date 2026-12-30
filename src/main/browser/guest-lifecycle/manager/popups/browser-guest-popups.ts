@@ -1,4 +1,4 @@
-import { normalizeExternalBrowserUrl } from '../../../../../shared/browser/navigation/browser-url'
+import { normalizeExternalBrowserUrl } from '#shared/browser/navigation/browser-url'
 import {
   trackBrowserGuestInputGesture,
   type ObservedBrowserGuestGesture

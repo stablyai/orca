@@ -5,10 +5,10 @@ import type { AgentChildRowModel } from '../../../../../shared/agent-status/pres
 import { backgroundTaskRowStopId } from '../../../../../shared/agent-status/presentation/background-tasks/background-task-roster'
 import type { StructuredSessionBackgroundTasksView } from '../../../../../shared/agent-session/view/structured-session-background-tasks-view'
 import { structuredSessionBackgroundTaskGroups } from '../tools/tasks/background-task-roster'
-import { sayBackgroundTaskTranslated as sayTask } from '../tools/tasks/background-task-words-text'
+import { sayBackgroundTaskTranslated as sayTask } from '@/lib/agent-status/presentation/background-task-words-text'
 import { useStructuredSessionChildRowContext } from '../tools/tasks/use-structured-session-child-row-context'
 import type { StructuredSessionTaskStop } from '../tools/tasks/use-structured-session-task-stop'
-import { NATIVE_CHAT_SUBAGENT_SHEET_CLOSE_ATTRIBUTE } from './native-chat-open-subagent'
+import { NATIVE_CHAT_SUBAGENT_SHEET_CLOSE_ATTRIBUTE } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 
 function rowFor(
   rows: readonly AgentChildRowModel[],
@@ -67,10 +67,13 @@ export function NativeChatStructuredSubagentStop({
           type="button"
           variant="outline"
           size="xs"
+          className="min-w-0 shrink"
           disabled={stopping}
           onClick={() => stop.onStop(stopId)}
         >
-          {stopping ? t('components.native-chat.status.stopping', 'Stopping…') : sayTask('stop')}
+          <span className="truncate">
+            {stopping ? t('components.native-chat.status.stopping', 'Stopping…') : sayTask('stop')}
+          </span>
         </Button>
       )}
     </span>

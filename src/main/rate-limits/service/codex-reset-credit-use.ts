@@ -112,6 +112,8 @@ export class CodexResetCreditUse {
     codexGeneration: number
   ): Promise<RateLimitState> {
     const { cycles, backoff, readings } = this.deps
+    const redeemedAt = Date.now()
+    const source = this.deps.codex.readingSource
     let fresh: ProviderRateLimits = stateBeforeReset.codex ?? {
       provider: 'codex',
       session: null,
@@ -167,6 +169,9 @@ export class CodexResetCreditUse {
       : fresh
     const scopedCodex = applyStalePolicy(attributed, stateBeforeReset.codex)
     if (stillActive) {
+      if (outcome === 'reset' && source && source === this.deps.codex.readingSource) {
+        this.deps.codex.readingSource = { ...source, redeemedAt }
+      }
       // Redemption is newer than prior reads; invalidate their generations before publishing.
       this.deps.codex.generation += 1
       backoff.track('codex', fresh)

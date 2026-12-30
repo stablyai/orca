@@ -43,7 +43,9 @@ describe('paired-server ask admission and Off races', () => {
 
   function pauseNextServerNameLookup() {
     const runtime = rig.computer.runtime
-    const resolveServer = runtime.resolveOrchestrationWorkerServer.bind(runtime)
+    const resolveServer = runtime.parts.orchestration.resolveOrchestrationWorkerServer.bind(
+      runtime.parts.orchestration
+    )
     let entered = () => {}
     const atLookup = new Promise<void>((resolve) => {
       entered = resolve
@@ -52,13 +54,14 @@ describe('paired-server ask admission and Off races', () => {
     const gate = new Promise<void>((resolve) => {
       release = resolve
     })
-    vi.spyOn(runtime, 'resolveOrchestrationWorkerServer').mockImplementationOnce(
-      async (selector) => {
-        entered()
-        await gate
-        return resolveServer(selector)
-      }
-    )
+    vi.spyOn(
+      runtime.parts.orchestration,
+      'resolveOrchestrationWorkerServer'
+    ).mockImplementationOnce(async (selector) => {
+      entered()
+      await gate
+      return resolveServer(selector)
+    })
     return { atLookup, release }
   }
 

@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Give timed-out shutdowns a brief handle-release grace without granting Force Delete a second full budget.
 export const ABANDONED_SWEEP_GRACE_MS = 2_000

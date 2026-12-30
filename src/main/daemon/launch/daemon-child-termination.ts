@@ -22,10 +22,17 @@ export function exitCausedByDeliveredSignal(
 }
 
 /** On failure, signal child.pid: systemd-run --scope execs the daemon in place, without an intermediate child. */
-export async function terminateLaunchedDaemonChild(child: ChildProcess): Promise<boolean> {
+export async function terminateLaunchedDaemonChild(
+  child: ChildProcess,
+  beforeSignal?: () => Promise<void>
+): Promise<boolean> {
   const sentSignals = new Set<NodeJS.Signals>()
   let causedByHostSignal = false
   try {
+    if (childProcessHasExited(child)) {
+      return false
+    }
+    await beforeSignal?.()
     if (childProcessHasExited(child)) {
       return false
     }

@@ -4,7 +4,10 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { lastVerifiedRuntimeStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+import {
+  isRuntimeHostPairingRefused,
+  lastVerifiedRuntimeStatus
+} from '#shared/remote-runtime/host-status/runtime-host-status'
 import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { isFollowableRelayedWslHost } from '../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { relayedWslDirectCopies } from '../../../shared/remote-runtime/relay/relayed-wsl-direct-copies'
@@ -83,6 +86,9 @@ export function listRelayedWslBotHosts(
       target &&
       (!input.runtimeEnvironmentCatalogHydrated ||
         pairedMachineIds.has(target.pairedEnvironmentId)) &&
+      !isRuntimeHostPairingRefused(
+        input.runtimeStatusByEnvironmentId?.get(target.pairedEnvironmentId)
+      ) &&
       !input.answeredRelayedMachines?.has(target.pairedEnvironmentId) &&
       previous.state(hostId) !== null
     ) {

@@ -7,11 +7,8 @@ import type {
   CodexUsageScope,
   CodexUsageSummary
 } from '../../shared/agent-usage/analytics/codex-usage-types'
-import type {
-  CodexLongContextTokens,
-  CodexUsageDailyAggregate,
-  CodexUsagePersistedState
-} from './types'
+import type { CodexUsageDailyAggregate, CodexUsagePersistedState } from './types'
+import { withoutFastLabel } from './codex-model-pricing'
 import { estimateCostUsd } from './codex-usage-cost-estimate'
 import {
   getFilteredDaily,
@@ -67,10 +64,8 @@ export function buildSummary(
     reasoningOutputTokens += row.reasoningOutputTokens
     totalTokens += row.totalTokens
     events += row.eventCount
-    byModel.set(
-      row.model ?? 'Unknown model',
-      (byModel.get(row.model ?? 'Unknown model') ?? 0) + row.totalTokens
-    )
+    const modelKey = withoutFastLabel(row.model ?? 'Unknown model')
+    byModel.set(modelKey, (byModel.get(modelKey) ?? 0) + row.totalTokens)
     byProject.set(row.projectKey, (byProject.get(row.projectKey) ?? 0) + row.totalTokens)
   })
 
@@ -126,8 +121,6 @@ export function buildBreakdown(
   kind: CodexUsageBreakdownKind
 ): CodexUsageBreakdownRow[] {
   const rows = new Map<string, CodexUsageBreakdownRow>()
-  // Keep billing-only long-context counts out of renderer-facing rows.
-  const longContextByKey = new Map<string, CodexLongContextTokens>()
   const filteredDaily = getFilteredDaily(state, scope, range)
   if (filteredDaily.length === 0) {
     return []
@@ -135,8 +128,9 @@ export function buildBreakdown(
   const filteredSessions = getFilteredSessions(state, scope, range)
 
   for (const daily of filteredDaily) {
-    const key = kind === 'model' ? (daily.model ?? 'unknown') : daily.projectKey
-    const label = kind === 'model' ? (daily.model ?? 'Unknown model') : daily.projectLabel
+    const key = kind === 'model' ? withoutFastLabel(daily.model ?? 'unknown') : daily.projectKey
+    const label =
+      kind === 'model' ? withoutFastLabel(daily.model ?? 'Unknown model') : daily.projectLabel
     const existing = rows.get(key) ?? {
       key,
       label,
@@ -157,27 +151,24 @@ export function buildBreakdown(
     existing.reasoningOutputTokens += daily.reasoningOutputTokens
     existing.totalTokens += daily.totalTokens
     existing.hasInferredPricing ||= daily.hasInferredPricing
-    rows.set(key, existing)
-    const longContext = longContextByKey.get(key) ?? {
-      longContextInputTokens: 0,
-      longContextCachedInputTokens: 0,
-      longContextOutputTokens: 0
+    // Fast and standard turns share a row, so price them before they are summed.
+    const cost = kind === 'model' ? estimateCostUsd(daily.model, daily) : null
+    if (cost !== null) {
+      existing.estimatedCostUsd = (existing.estimatedCostUsd ?? 0) + cost
     }
-    longContext.longContextInputTokens += daily.longContextInputTokens
-    longContext.longContextCachedInputTokens += daily.longContextCachedInputTokens
-    longContext.longContextOutputTokens += daily.longContextOutputTokens
-    longContextByKey.set(key, longContext)
+    rows.set(key, existing)
   }
 
   for (const session of filteredSessions) {
     if (kind === 'model') {
       const seen = new Set<string>()
       for (const model of getScopedSessionModels(session, scope)) {
-        if (seen.has(model.modelKey)) {
+        const key = withoutFastLabel(model.modelKey)
+        if (seen.has(key)) {
           continue
         }
-        seen.add(model.modelKey)
-        const row = rows.get(model.modelKey)
+        seen.add(key)
+        const row = rows.get(key)
         if (row) {
           row.sessions++
         }
@@ -198,12 +189,6 @@ export function buildBreakdown(
         row.sessions++
       }
     }
-  }
-
-  for (const row of rows.values()) {
-    const longContext = longContextByKey.get(row.key)
-    row.estimatedCostUsd =
-      kind === 'model' && longContext ? estimateCostUsd(row.key, { ...row, ...longContext }) : null
   }
 
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)

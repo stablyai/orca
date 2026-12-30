@@ -111,7 +111,12 @@ export function dispatchDelivery(
   // delivery (an accept after its resolve) never runs before it.
   switch (delivery.kind) {
     case 'trigger':
-      return doneOnly(deliveryId, machine.runTrigger, delivery, 'automation_not_listening')
+      return doneOnly(
+        deliveryId,
+        machine.runTrigger,
+        { ...delivery, account: host.account },
+        'automation_not_listening'
+      )
     case 'webhook_notice':
       return doneOnly(deliveryId, machine.webhookNotice, delivery, 'webhook_not_found')
     case 'share_resolved':

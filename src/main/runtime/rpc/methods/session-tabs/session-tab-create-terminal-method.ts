@@ -14,24 +14,30 @@ export const SESSION_TAB_CREATE_TERMINAL_METHOD = defineLayoutWriteMethod({
   requires: terminalCreateFeatureRequirement,
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
   params: CreateTerminalTab,
   handler: async (params, context) => {
     const { runtime, signal, clientKind, clientCapabilities } = context
     const tabTarget = await resolveSessionTabTarget(params, context)
     if (params.command && parseResumeInvocations(params.command).length > 0) {
-      const workspace = await runtime
-        .resolveTerminalWorkspaceLaunchScope?.(params.worktree, undefined, { readOnly: true })
+      const workspace = await runtime.parts.catalog
+        .resolveTerminalWorkspaceLaunchScope(params.worktree, undefined, { readOnly: true })
         .catch(() => null)
-      await (workspace && runtime.checkFreshTerminalStart
-        ? runtime.checkFreshTerminalStart(workspace, params.cwd || workspace.path, undefined, {
-            command: params.command,
-            shellOverride: params.shell
-          })
+      await (workspace
+        ? runtime.parts.launches.checkFreshTerminalStart(
+            workspace,
+            params.cwd || workspace.path,
+            undefined,
+            {
+              command: params.command,
+              shellOverride: params.shell
+            }
+          )
         : assertLegacyAiVaultResumeCommandAllowed(params.command, () =>
-            runtime.ensureStructuredAgentSessionHost()
+            runtime.parts.chatHost.ensureStructuredAgentSessionHost()
           ))
     }
-    return runtime.createMobileSessionTerminal(params.worktree, {
+    return runtime.parts.mobileTerminals.createMobileSessionTerminal(params.worktree, {
       ...(params.sourceChatFork ? { sourceChatFork: params.sourceChatFork } : {}),
       terminalImageViewerSupported: terminalImageViewerSupported(context),
       afterTabId: params.afterTabId,

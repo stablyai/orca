@@ -3,6 +3,9 @@ import { jiraRequest, type JiraClientForSite } from './authenticated-request'
 export type JiraRecord = Record<string, unknown>
 
 export type JiraSearchResponse = {
+  startAt?: number
+  maxResults?: number
+  total?: number
   issues?: JiraRecord[]
   nextPageToken?: string
   isLast?: boolean

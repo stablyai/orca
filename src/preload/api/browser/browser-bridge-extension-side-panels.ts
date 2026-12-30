@@ -4,7 +4,7 @@ import type { PreloadApi } from '../../api-types'
 import {
   BROWSER_EXTENSION_SIDE_PANELS_CHANGED_CHANNEL,
   type BrowserExtensionSidePanel
-} from '../../../shared/browser/extensions/browser-extension-side-panel-types'
+} from '#shared/browser/extensions/browser-extension-side-panel-types'
 
 export const browserExtensionSidePanelApi = {
   extensionsSidePanels: (): Promise<BrowserExtensionSidePanel[]> =>

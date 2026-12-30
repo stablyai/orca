@@ -51,6 +51,8 @@ type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
   hostDisabledTuiAgents?: TuiAgent[]
   /** Lets the text picker save model lists the CLI reports. */
   writeSourceControlAiSettings?: (patch: SourceControlAiSettingsPatch) => Promise<void>
+  /** The settings catalog receiving discovered models: a remote host's own or this device's. */
+  modelDiscoveryCatalog?: 'this-device' | 'host'
   onTextModelChoiceChange?: (
     actionId: ActionId,
     choice: SourceControlAiModelChoice | undefined,
@@ -106,6 +108,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
   remoteEnvironmentId,
   hostDefaultTuiAgent,
   hostDisabledTuiAgents,
+  modelDiscoveryCatalog,
   onTextModelChoiceChange,
   writeSourceControlAiSettings,
   setupDiscardSignal,
@@ -202,6 +205,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
               remoteEnvironmentId={remoteEnvironmentId}
               hostDefaultTuiAgent={hostDefaultTuiAgent}
               hostDisabledTuiAgents={hostDisabledTuiAgents}
+              modelDiscoveryCatalog={modelDiscoveryCatalog}
               draft={draftValue}
               draftScope={draftScope}
               disabled={isSavingTemplate}

@@ -2,7 +2,7 @@ import {
   isAiVaultSessionRecoverableEmpty,
   isAiVaultSessionResumableContent,
   type AiVaultSession
-} from '../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import { dedupeScannedSessions, sessionAliasKey } from '../parsing/session-root-dedup'
 import { codexSessionRootRank } from '../scanners/codex/codex-session-root-dedup'
 

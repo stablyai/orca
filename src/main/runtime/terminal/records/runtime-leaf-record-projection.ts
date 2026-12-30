@@ -1,21 +1,21 @@
 // Join holder layout with PTY registry into mirror-shaped tab/leaf records.
 // Write mutations to fact owners—PTY connection/output/tail or title/status tracker—then reproject.
 
-import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import type { RuntimeSyncedTab } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   applyPlainShellDisambiguation,
   disambiguatePlainShellTabTitles,
   type PlainShellDisambiguatedLabel
-} from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+} from '#shared/workspace-layout/tab-groups/tab-title-resolution'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
 import {
   tabsInOrder,
   type LayoutTerminalTab
-} from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { PaneTerminalFact } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-status'
-import { resolveWorkspaceSelection } from '../../../../shared/workspace-layout/client-views/workspace-layout-views'
+} from '#shared/workspace-layout/workspace-layout-model'
+import type { PaneTerminalFact } from '#shared/workspace-layout/commands/workspace-layout-pane-status'
+import { resolveWorkspaceSelection } from '#shared/workspace-layout/client-views/workspace-layout-views'
 import type { RuntimeLeafRecord, RuntimePtyWorktreeRecord } from './runtime-terminal-state-records'
 import { getPtyTerminalState } from '../wait/terminal-wait-results'
 

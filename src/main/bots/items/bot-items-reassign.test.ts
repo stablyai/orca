@@ -1,3 +1,5 @@
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -121,7 +123,10 @@ describe('bot item reassignment', () => {
     expect(mails).toHaveLength(1)
     expect(mails[0]!.ownerBotId).toBe(BOT_B.id)
     expect(mails[0]!.chatId).toBe(BOT_B.chatSessionId)
-    const wakeText = botItemChangeMail(mails[0]!.changes)
+    const wakeText = botItemChangeMail(
+      mails[0]!.changes,
+      botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS)
+    )
     expect(wakeText?.subject).toContain('reassigned it to you')
     expect(wakeText?.body).toContain('Release team owns this check.')
     expect(wakeText?.body).toContain('orca bot item show 1')
@@ -139,5 +144,33 @@ describe('bot item reassignment', () => {
     expect(followUp).toHaveLength(1)
     expect(followUp[0]!.ownerBotId).toBe(BOT_B.id)
     expect(followUp[0]!.chatId).toBe(BOT_B.chatSessionId)
+  })
+
+  it('names the sibling chat that asked, until that bot takes the item over in a chat', () => {
+    const { store } = openStore()
+    const uid = seedItem(store)
+    const sibling = { ...ACTOR_A, chatId: '33333333-3333-4333-8333-333333333333' }
+    const askingChat = () => store.get(uid, BOT_A.id)?.sibling
+    store.set(uid, { status: 'needs_you', comment: 'Ship it?' }, ACTOR_A, 3_000)
+    expect(askingChat()).toBeNull()
+    store.set(uid, { status: 'needs_you', comment: 'Or wait for Monday?' }, sibling, 4_000)
+    expect(store.get(uid)).toMatchObject({
+      description: 'Fails intermittently on Linux.',
+      doneMeans: 'Green across 3 runs.'
+    })
+    expect(store.get(uid, BOT_A.id)).toEqual({
+      chatId: BOT_A.chatSessionId,
+      sibling: sibling.chatId
+    })
+    expect(store.get(uid, BOT_B.id)).toBeNull()
+    const next = '44444444-4444-4444-8444-444444444444'
+    store.reassign(
+      uid,
+      { kind: 'bot', botId: BOT_A.id, chatId: next, name: null },
+      ACTOR_A,
+      {},
+      5_000
+    )
+    expect(store.get(uid, BOT_A.id)).toEqual({ chatId: next, sibling: null })
   })
 })

@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  AGENT_SESSION_HISTORY_MAX_LIMIT,
-  type AgentSessionHistoryResult
-} from '../../../../../../../shared/agent-session/agent-session-wire'
+import { AGENT_SESSION_HISTORY_MAX_LIMIT } from '../../../../../../../shared/agent-session/agent-session-wire'
 import {
   EMPTY_STRUCTURED_AGENT_SESSION,
   oldestStructuredAgentSessionCursor,
@@ -11,7 +8,7 @@ import {
 } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import type { NativeChatOlderPageResult } from '../../../viewport/history/native-chat-pagination'
+import type { NativeChatOlderPageResult } from '@/runtime/native-chat/session-read/native-chat-pagination'
 
 type HistoryWindow = { generation: number; state: StructuredAgentSessionState }
 
@@ -38,7 +35,7 @@ export function useStructuredAgentSessionHistoryWindow(
 
   const read = useCallback(
     (cursor: { epoch: string; sequence: number }, signal?: AbortSignal) =>
-      callStructuredAgentSession<AgentSessionHistoryResult>(
+      callStructuredAgentSession(
         target,
         'agentSession.history',
         {

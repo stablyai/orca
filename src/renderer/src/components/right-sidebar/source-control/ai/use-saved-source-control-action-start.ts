@@ -19,10 +19,8 @@ import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-ag
 import { projectSelectedSourceControlActionLaunch } from '../../../../../../shared/source-control/ai/recipes/source-control-action-launch-preferences'
 import { sourceControlLaunchAppliesAgentArgs } from './source-control-launch-agent-args-applicability'
 import { buildSourceControlAgentDeliveryPlan } from './buildSourceControlAgentDeliveryPlan'
-import {
-  runSourceControlAgentActionStart,
-  type RunSourceControlAgentActionStartArgs
-} from './runSourceControlAgentActionStart'
+import { runSourceControlAgentActionStart } from './runSourceControlAgentActionStart'
+import type { RunSourceControlAgentActionStartArgs } from './source-control-agent-action-start-args'
 import { runWithFinally } from '@/lib/run-with-finally'
 
 /** Primary events own saved starts; opening an editor never authorizes execution. */
@@ -70,7 +68,7 @@ export function useSavedSourceControlActionStart() {
           const [choices, agentLaunchPreferences] = await Promise.all([
             acquireAgentLaunchChoices(
               workspace,
-              () => ensureDetectedAgentsForWorktree(store, worktreeId),
+              () => ensureDetectedAgentsForWorktree(store, worktreeId, { wakeWslDistro: true }),
               signal
             ),
             ensureAgentLaunchPreferences(store, workspace, signal)

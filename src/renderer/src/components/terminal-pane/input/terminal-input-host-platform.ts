@@ -13,7 +13,7 @@ import { isWslShellOverride } from './paste/terminal-paste-runtime'
 import {
   runtimeHostPlatform,
   sshTargetRemotePlatform
-} from '../pty-transport/host-ownership/pty-owner-machine-platform'
+} from '@/runtime/hosted-terminals/identity/pty-owner-machine-platform'
 
 type TerminalInputHostPlatformState = Pick<
   AppState,

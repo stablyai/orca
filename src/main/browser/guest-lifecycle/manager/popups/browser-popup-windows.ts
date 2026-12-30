@@ -96,13 +96,8 @@ export class BrowserPopupWindows {
       origin: safeOrigin(targetUrl),
       action: opened ? 'opened-in-orca' : 'blocked'
     })
-    const ownerTabId = this.deps.guests.owningPageId(openerGuest.id)
-    if (opened && ownerTabId) {
-      this.deps.pageEvents.emit(ownerTabId, {
-        kind: 'popup',
-        action: 'window',
-        origin: safeOrigin(targetUrl)
-      })
+    if (opened) {
+      this.recordOpenedPopup({ openerWebContentsId: openerGuest.id, url: targetUrl })
     }
     // Close session-bearing popups with their owning guest to avoid orphan windows.
     const closePopupWithOpener = (): void => popup.close()
@@ -113,6 +108,18 @@ export class BrowserPopupWindows {
       }
     })
     return popup.contentWebContents
+  }
+
+  /** Adds the window to the effects of the agent action running on the opener's page. */
+  recordOpenedPopup(input: { openerWebContentsId: number; url: string }): void {
+    const ownerTabId = this.deps.guests.owningPageId(input.openerWebContentsId)
+    if (ownerTabId) {
+      this.deps.pageEvents.emit(ownerTabId, {
+        kind: 'popup',
+        action: 'window',
+        origin: safeOrigin(input.url)
+      })
+    }
   }
 
   // A server page's popup is listed as a tab; the paired client whose click opened it moves to it.

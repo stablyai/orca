@@ -1,4 +1,4 @@
-import { leadingJsonEnvelope } from '../../../shared/json-stream/json-rpc-record-prefix'
+import { leadingJsonEnvelope } from '#shared/json-stream/json-rpc-record-prefix'
 import type { AcpUpdateNormalization } from '../acp-dialects/acp-update-normalization-dialect'
 
 type MessageRowId = AcpUpdateNormalization['messageRowId']
@@ -100,7 +100,7 @@ export function acpSessionUpdateFields(line: string, rowId?: MessageRowId): AcpU
     : { ...fields, child: true, sessionUpdate: fields.sessionUpdate ?? CHILD_STATUS }
 }
 
-const CHILD_ENDED = /"status"\s*:\s*"(?:completed|failed|interrupted)"/
+const CHILD_ENDED = /"status"\s*:\s*"(?:completed|failed|interrupted|cancelled|aborted)"/
 
 /** The OpenCode child session a status line reports ended, if this line is one. */
 export function acpChildSessionEnded(line: string): string | null {

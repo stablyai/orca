@@ -2,8 +2,8 @@ import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { useConfirmationDialog } from '../dismiss/confirmation/confirmation-dialog-context'
-import { persistConfirmationSkipPreference } from '../dismiss/confirmation/confirmation-skip-preference'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
+import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import type { PairedMobileDevice } from './paired-mobile-devices'
 
 /** Asks before a phone is removed. One signed in to Orca is signed out everywhere, so it always asks. */

@@ -36,7 +36,7 @@ describe('durable push acceptance', () => {
     const { store, advance } = await fixture()
     await store.accept('host', 'phone', notification(1))
     expect(
-      (await store.accept('host', 'phone', { ...notification(1), body: 'changed' })).status
+      (await store.accept('host', 'phone', { ...notification(1), worktreeId: 'changed' })).status
     ).toBe('error')
     const delivery = (await store.claim())!
     await store.finish(delivery, 10 * 60_000)
@@ -65,7 +65,9 @@ describe('durable push acceptance', () => {
 
 it('serializes concurrent instances at the quota boundary', async () => {
   const { db, store, clock } = await fixture()
-  for (let seq = 0; seq < 299; seq++) await store.accept('host', 'phone', notification(seq))
+  for (let seq = 0; seq < 299; seq++) {
+    await store.accept('host', 'phone', notification(seq))
+  }
   const second = new DurablePushStore(db, clock)
   const results = await Promise.all(
     Array.from({ length: 6 }, (_, index) =>

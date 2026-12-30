@@ -2,7 +2,7 @@ import type { ChildProcess } from 'node:child_process'
 import { spawn } from 'node:child_process'
 import type * as ChildProcessModule from 'node:child_process'
 import { once } from 'node:events'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi, type MockInstance } from 'vitest'
 import {
   canSpawnOnWorkerThread,
   spawnProcessOnWorkerThread,
@@ -211,7 +211,7 @@ type ReusedPidWorld = {
 async function abandonWriterOnReusedPid(world: ReusedPidWorld): Promise<{
   occupantPid: number
   terminated: () => boolean
-  rawKill: ReturnType<typeof vi.spyOn>
+  rawKill: MockInstance<typeof process.kill>
 }> {
   const occupant = await startRoot()
   const occupantPid = occupant.pid!

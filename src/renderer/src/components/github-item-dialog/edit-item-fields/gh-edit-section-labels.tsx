@@ -5,7 +5,7 @@ import type { RepoLabelsMetadataView } from '@/lib/work-items/github/useGitHubRe
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { resolveGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
+import { resolveGitHubLabelColor } from '#shared/github/work-items/label-colors'
 import { GitHubLabelsSettingsLink } from './github-labels-settings-link'
 
 const checkIcon = (

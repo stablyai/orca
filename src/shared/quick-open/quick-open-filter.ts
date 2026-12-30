@@ -29,8 +29,9 @@ export const HIDDEN_DIR_BLOCKLIST: ReadonlySet<string> = new Set([
 // `.local` may hold user files; block only the generated `.local/share` runtime subtree.
 const HIDDEN_PATH_BLOCKLIST: readonly string[] = ['.local/share']
 
-// Separate from HIDDEN_DIR_BLOCKLIST: node_modules isn't a dotdir but must still be pruned.
-const NON_DOTTED_PRUNE = 'node_modules'
+// Separate from HIDDEN_DIR_BLOCKLIST: generated dirs that aren't dotdirs must still be pruned.
+const NODE_MODULES = 'node_modules'
+const PYCACHE = '__pycache__'
 
 function containsBlockedRelPath(path: string, blockedPath: string): boolean {
   return (
@@ -57,7 +58,8 @@ export function shouldIncludeQuickOpenPath(path: string): boolean {
     }
     if (
       (path[start] === '.' && HIDDEN_DIR_BLOCKLIST.has(path.slice(start, end))) ||
-      (end - start === NON_DOTTED_PRUNE.length && path.startsWith(NON_DOTTED_PRUNE, start))
+      (end - start === NODE_MODULES.length && path.startsWith(NODE_MODULES, start)) ||
+      (end - start === PYCACHE.length && path.startsWith(PYCACHE, start))
     ) {
       return false
     }
@@ -122,7 +124,7 @@ function escapeGlob(segment: string): string {
   return out
 }
 
-function escapeGlobPath(relPath: string): string {
+export function escapeGlobPath(relPath: string): string {
   // Split on '/' so the separators are not themselves escaped.
   return relPath.split('/').map(escapeGlob).join('/')
 }
@@ -132,9 +134,9 @@ function isParentRelativePath(relPath: string): boolean {
   return relPath === '..' || relPath.startsWith('../')
 }
 
-/** Directory-match globs prune traversal, unlike contents-only exclusions; include node_modules. */
+/** Directory-match globs prune traversal, unlike contents-only exclusions. */
 export function buildHiddenDirExcludeGlobs(): string[] {
-  const names = [NON_DOTTED_PRUNE, ...HIDDEN_DIR_BLOCKLIST]
+  const names = [NODE_MODULES, PYCACHE, ...HIDDEN_DIR_BLOCKLIST]
   const out: string[] = []
   for (const name of names) {
     out.push('--glob', `!**/${escapeGlob(name)}`)

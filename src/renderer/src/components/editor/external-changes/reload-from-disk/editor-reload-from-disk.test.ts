@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { FileContent } from '../../loading/editor-panel-content-types'
-import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 
 const mocks = vi.hoisted(() => {
   const openFiles: OpenFile[] = []
@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => mocks.state } }))
 vi.mock('@/runtime/files/reads/runtime-file-read-client', () => ({
-  readRuntimeFileContent: mocks.read
+  readEditorRuntimeFileContent: mocks.read
 }))
 vi.mock('@/lib/workspace/ownership/connection-context', () => ({
   getConnectionIdForFile: () => null
@@ -42,7 +42,7 @@ vi.mock('@/lib/workspace/ownership/worktree-runtime-owner-index', () => ({
 vi.mock('@/store/workspaces/catalog/workspace-record-fields', () => ({
   selectWorktreesByRepo: () => ({})
 }))
-vi.mock('../../autosave/editor-autosave', async (importOriginal) => ({
+vi.mock('@/lib/editor/autosave/editor-autosave', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   notifyEditorExternalFileChange: mocks.notify
 }))
@@ -54,7 +54,9 @@ vi.mock('../editor-conflict-report-count', () => ({
     return { reported: () => mocks.marks.count !== start, stop: () => {} }
   }
 }))
-vi.mock('../editor-self-write-registry', () => ({ getRecentSelfWrite: mocks.selfWrite }))
+vi.mock('@/lib/editor/external-changes/editor-self-write-registry', () => ({
+  getRecentSelfWrite: mocks.selfWrite
+}))
 // Each tab is its own model in these tests; sibling rules are covered by the save-queue suites.
 vi.mock('../../save/queue/editor-save-disk-precondition', () => ({
   editorModelSiblingTabs: (_state: unknown, file: OpenFile) => [

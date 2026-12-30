@@ -1,4 +1,5 @@
-import { isThematicBreak } from './markdown-list-parse'
+import { isThematicBreak, trimQuoteText } from './markdown-list-parse'
+import { quotedItemLines } from './markdown-quote-escape'
 import { headingMarkdown } from './markdown-headings'
 import { codeBlockMarkdown } from './html-code-block-markdown'
 import { alignedSeparator, escapeTableCell } from './markdown-table-rows'
@@ -7,26 +8,46 @@ import { BLOCK_WRAPPER, listMarkdown } from './html-list-markdown'
 import { LIST_RUN_ATTRIBUTE, SOURCE_BREAK_ATTRIBUTE } from './markdown-inline-render'
 import { isWrapBreak } from './html-emphasis-delimiter'
 import { escapeParagraphLines } from './markdown-paragraph-escape'
+import type { BlockMarkdownCache } from './block-markdown-cache'
 
 const BLOCK = /^(h[1-6]|blockquote|pre|ul|ol|table|hr)$/i
 
 // A line after a typed blank line opens a paragraph on reload, so its indent is spelled as an entity or it reads as code.
-function paragraphMarkdown(nodes: Iterable<Node>, escapeBlockStarts = true): string {
+function paragraphMarkdown(
+  nodes: Iterable<Node>,
+  escapeBlockStarts = true,
+  followsBlock = false
+): string {
   const indentOffsets: number[] = []
   let shift = 0
-  const text = inlineNodesMarkdown(nodes)
-    .trim()
-    .replace(/(\r\n|\r(?!\n)|\n)[ \t]+(?=\r|\n)/g, '$1')
-    .replace(
-      /((?:\r\n|\r(?!\n)|\n)[^\S\r\n]*(?:\r\n|\r(?!\n)|\n))([ \t])(?=[^\r\n]*\S)/g,
-      (_, gap: string, indent: string, offset: number) => {
-        const entity = indent === '\t' ? '&#9;' : '&#32;'
-        indentOffsets.push(offset + shift + gap.length)
-        shift += entity.length - 1
-        return `${gap}${entity}`
+  let read = 0
+  let line = 0
+  const markdown = inlineNodesMarkdown(nodes)
+  const trimmed = escapeBlockStarts ? markdown.trim() : trimQuoteText(markdown)
+  // Below another block an indented marker would nest or read as text on reload; once trimmed, the lines under it cannot be placed.
+  const losesIndent = followsBlock && trimmed.startsWith(' ')
+  const source = (losesIndent ? trimmed.trim() : trimmed).replace(
+    /(\r\n|\r(?!\n)|\n)[ \t]+(?=\r|\n)/g,
+    '$1'
+  )
+  const itemLines = escapeBlockStarts || losesIndent ? null : quotedItemLines(source)
+  const text = source.replace(
+    /((?:\r\n|\r(?!\n)|\n)[^\S\r\n]*(?:\r\n|\r(?!\n)|\n))([ \t])(?=[^\r\n]*\S)/g,
+    (match, gap: string, indent: string, offset: number) => {
+      if (itemLines) {
+        line += source.slice(read, offset + gap.length).match(/\r\n?|\n/g)!.length
+        read = offset + gap.length
+        if (itemLines.has(line)) {
+          return match
+        }
       }
-    )
-  return escapeParagraphLines(text, escapeBlockStarts, indentOffsets)
+      const entity = indent === '\t' ? '&#9;' : '&#32;'
+      indentOffsets.push(offset + shift + gap.length)
+      shift += entity.length - 1
+      return `${gap}${entity}`
+    }
+  )
+  return escapeParagraphLines(text, escapeBlockStarts, indentOffsets, itemLines)
 }
 
 // A paste may nest a list under several spans. Index each wrapper once instead of rescanning its subtree.
@@ -111,7 +132,8 @@ export function blocksMarkdown(
   element: Element,
   context: 'document' | 'quote',
   legacyChildIndent = false,
-  metadata?: Element | null
+  metadata?: Element | null,
+  cache?: BlockMarkdownCache
 ): string {
   const blocks: string[] = []
   let previous: Element | null = null
@@ -128,7 +150,21 @@ export function blocksMarkdown(
   let inline: Node[] = []
   const flushInline = () => {
     if (inline.length) {
-      push(paragraphMarkdown(inline, context !== 'quote'), inline[0]!.parentElement)
+      const nodes = inline
+      const parent = nodes[0]!.parentElement
+      const write = () =>
+        // Text below a code block reloads on its own, so its indent stays readable.
+        paragraphMarkdown(
+          nodes,
+          context !== 'quote',
+          previous !== null && previous.localName !== 'pre'
+        )
+      const wholeParagraph =
+        cache &&
+        parent?.localName === 'p' &&
+        parent.childNodes.length === nodes.length &&
+        nodes.every((node) => node.parentNode === parent)
+      push(wholeParagraph ? cache.markdownOf(parent, write) : write(), parent)
       inline = []
     }
   }
@@ -155,7 +191,8 @@ export function blocksMarkdown(
       }
       if (BLOCK.test(tag)) {
         flushInline()
-        push(blockMarkdown(child, legacyChildIndent), child)
+        const write = () => blockMarkdown(child, legacyChildIndent)
+        push(cache ? cache.markdownOf(child, write) : write(), child)
         continue
       }
     }

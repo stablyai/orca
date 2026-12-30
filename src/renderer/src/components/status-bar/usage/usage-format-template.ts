@@ -13,7 +13,7 @@ import { selectAntigravitySummaryBuckets } from '../../../../../shared/agent-usa
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import { formatCompactResetDuration, formatWindowLabel } from './rate-limit-window-localized-label'
-import { formatPlanLabel } from './usage-roster-formatting'
+import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
 
 export type UsageFormatValues = Record<string, string>
 
@@ -48,7 +48,7 @@ export type UsageFormatValueOptions = {
   t: Translate
   /** Test hook; production uses the viewer's zone. */
   timeZone?: string
-  locale?: string
+  locale: string
 }
 
 function pickAntigravityWindow(
@@ -158,6 +158,8 @@ export function buildUsageFormatValues(
   values.buckets = (p.buckets ?? [])
     .map((bucket) => `${bucket.name} ${percent(bucket, options.display)}`)
     .join(' · ')
-  values.balance = p.prepaidBalance ? formatPrepaidBalanceSummary(p.prepaidBalance) : ''
+  values.balance = p.prepaidBalance
+    ? formatPrepaidBalanceSummary(p.prepaidBalance, options.locale)
+    : ''
   return values
 }

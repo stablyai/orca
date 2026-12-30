@@ -22,7 +22,7 @@ import {
   type TerminalArtifactGrantTarget
 } from './runtime-terminal-artifact-grant'
 
-type GrantTarget = TerminalArtifactGrantTarget
+type GrantTarget = TerminalArtifactGrantTarget & { forSave: true }
 
 /** The decoded text on the host, null when missing, undefined when not comparable text. */
 async function readGrantedText(
@@ -36,7 +36,8 @@ async function readGrantedText(
       {
         worktree: toRuntimeWorktreeSelector(args.worktreeId),
         grantId,
-        absolutePath: args.absolutePath
+        absolutePath: args.absolutePath,
+        forSave: args.forSave
       },
       {
         timeoutMs: 15_000,
@@ -94,16 +95,17 @@ async function hostHoldsContent(
 
 /** Saves a host file outside every workspace through its grant; never touches this computer's files. */
 export async function writeRuntimeTerminalArtifactFile(
-  unpinned: GrantTarget & {
+  unpinned: TerminalArtifactGrantTarget & {
     grantId: string
     content: string
     precondition?: FileWriteDiskPrecondition
-    beforeSend?: () => void
+    beforeSend?: (provenRuntimeId?: string) => void
+    expectedEnvironmentRuntimeId?: string
     /** The tab keeps the renewed grant so later reads and saves skip renewal. */
     onGrantRenewed?: (grantId: string) => void
   }
 ): Promise<FileWriteResult> {
-  const args = pinTerminalArtifactGrantTarget(unpinned)
+  const args = pinTerminalArtifactGrantTarget({ ...unpinned, forSave: true as const })
   if (new TextEncoder().encode(args.content).byteLength > TERMINAL_ARTIFACT_WRITE_MAX_BYTES) {
     throw new Error('This file is too large to save to its host (512 KB limit).')
   }
@@ -127,8 +129,8 @@ export async function writeRuntimeTerminalArtifactFile(
   const send = async (grantId: string): Promise<FileWriteResult> => {
     let sent = false
     try {
-      await sendOnce(grantId, () => {
-        args.beforeSend?.()
+      await sendOnce(grantId, (provenRuntimeId) => {
+        args.beforeSend?.(provenRuntimeId)
         sent = true
       })
     } catch (error) {
@@ -139,7 +141,10 @@ export async function writeRuntimeTerminalArtifactFile(
     }
     return FILE_WRITE_OK
   }
-  const sendOnce = async (grantId: string, beforeSend: () => void): Promise<void> => {
+  const sendOnce = async (
+    grantId: string,
+    beforeSend: (provenRuntimeId?: string) => void
+  ): Promise<void> => {
     await callRuntimeRpc(
       args.target,
       'files.writeTerminalArtifact',
@@ -153,7 +158,9 @@ export async function writeRuntimeTerminalArtifactFile(
       {
         timeoutMs: 15_000,
         beforeSend,
-        expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
+        expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision,
+        expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
+        pinCompatibilityRuntimeId: true
       }
     )
   }

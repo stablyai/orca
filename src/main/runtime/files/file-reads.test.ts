@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
-import { invalidateAuthorizedRootsCache } from '../../ipc/worktrees/removal/registered-worktree-roots-cache'
+import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -74,6 +74,9 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
   if (process.platform !== 'win32') {
     await symlink(join(base, 'does-not-exist'), join(botHome, 'broken-link'))
     await symlink('loop-link', join(botHome, 'loop-link'))
+    await mkdir(join(botHome, 'docs'))
+    await symlink('./docs/', join(botHome, 'local-link'))
+    await symlink('local-link', join(botHome, 'indirect-link'))
   }
 
   const store = partialRuntimeStore({
@@ -141,6 +144,15 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
     isDirectory: true,
     isSymlink: true
   })
+
+  if (process.platform !== 'win32') {
+    expect(followed.find((entry) => entry.name === 'local-link')).toMatchObject({
+      symlinkTargetName: 'docs'
+    })
+    expect(followed.find((entry) => entry.name === 'indirect-link')).not.toHaveProperty(
+      'symlinkTargetName'
+    )
+  }
 
   // Stat, directory listing, nested listing, text read, image preview, and chunk read all follow the link.
   expect(

@@ -13,6 +13,7 @@ export function withRenamedPreviewOwners(
   newWorktreeId: string
 ): Partial<AppState> {
   const files = patch.openFiles ?? state.openFiles
+  const openFileIds = new Set<string | undefined>(files.map((file) => file.id))
   const rekeys: OpenFilePathRekey[] = []
   for (const file of files) {
     const newFileId = moveMarkdownPreviewOwner(file.id, oldWorktreeId, newWorktreeId)
@@ -26,7 +27,7 @@ export function withRenamedPreviewOwners(
       oldFilePath: file.filePath,
       newFilePath: file.filePath,
       newRelativePath: file.relativePath,
-      newMarkdownPreviewSourceFileId: files.some((open) => open.id === sourceId)
+      newMarkdownPreviewSourceFileId: openFileIds.has(sourceId)
         ? sourceId
         : buildOwnedEditorFileId(file.filePath, newWorktreeId, file.runtimeEnvironmentId)
     })
@@ -38,7 +39,7 @@ export function withRenamedPreviewOwners(
   // That frame can also leave the window's selection on the id it replaced.
   const selected = renamed.activeFileId
   const selectedFileId =
-    selected && !files.some((file) => file.id === selected)
+    selected && !openFileIds.has(selected)
       ? moveMarkdownPreviewOwner(selected, oldWorktreeId, newWorktreeId)
       : selected
   if (rekeys.length === 0 && selectedFileId === selected) {

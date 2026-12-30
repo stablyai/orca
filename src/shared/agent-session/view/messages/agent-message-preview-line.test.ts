@@ -21,3 +21,21 @@ describe('agentMessagePreviewLine inline code spans', () => {
     expect(agentMessagePreviewLine('*Done `x`* go').line).toBe('Done x go')
   })
 })
+
+describe('agentMessagePreviewLine single emphasis', () => {
+  it('drops marks around words ending in punctuation, not those of globs, calls or names', () => {
+    expect(agentMessagePreviewLine('*All tests pass.*').line).toBe('All tests pass.')
+    expect(agentMessagePreviewLine('_All tests pass._').line).toBe('All tests pass.')
+    expect(agentMessagePreviewLine('*Done (twice)* and _why?_').line).toBe('Done (twice) and why?')
+    expect(agentMessagePreviewLine('***完了。***').line).toBe('完了。')
+    for (const text of [
+      'Match *.ts,*.js and src/**/*.ts',
+      'Delete *tmp in cache/*',
+      'Call f(*args, *) then COUNT(*)',
+      'Read _build and cache/_',
+      'Deleted C:\\logs\\*app.*'
+    ]) {
+      expect(agentMessagePreviewLine(text).line).toBe(text)
+    }
+  })
+})

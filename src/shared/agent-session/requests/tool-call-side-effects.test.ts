@@ -17,12 +17,21 @@ describe('toolCallHasSideEffects', () => {
       ['shell', { command: "/bin/zsh -lc 'cat a.txt'" }],
       ['read', { command: "bash -lc 'sed -n 1,20p a.ts'" }],
       ['read_file', { path: 'a.ts' }],
+      ['view_file', { AbsolutePath: '/repo/a.ts' }],
+      ['list_dir', { DirectoryPath: '/repo/src' }],
+      ['grep_search', { Query: 'foo', SearchPath: '/repo/src' }],
+      ['find_by_name', { SearchDirectory: '/repo/src', Pattern: '*.ts' }],
+      ['search_web', { query: 'orca release notes' }],
+      ['read_url_content', { Url: 'https://example.com/docs' }],
       ['Bash', { command: 'git -C /repo --no-pager status && cat "a b" && ls *.ts' }],
       ['Bash', { command: 'cat docs/план.md && rg -n привет 計画.md | head' }],
       ['Bash', { command: 'cat cafe\u0301.md' }]
     ]
     const acts: [string, unknown][] = [
       ['Edit', { file_path: 'a.ts' }],
+      ['write_to_file', { TargetFile: '/repo/a.ts' }],
+      ['replace_file_content', { TargetFile: '/repo/a.ts' }],
+      ['search_replace', { file_path: '/repo/a.ts' }],
       ['apply_patch', { changes: [] }],
       ['Task', { prompt: 'fix it' }],
       ['slack/post_message', { text: 'hi' }],

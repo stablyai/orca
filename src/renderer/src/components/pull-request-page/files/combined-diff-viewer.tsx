@@ -16,6 +16,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { useTranslate } from '@/i18n/use-translate'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { DiffSectionItem } from '@/components/editor/diff/sections/DiffSectionItem'
 import { CombinedDiffFileTree } from '../../editor/combined-diff/browse-files/combined-diff-file-tree'
 import { useCombinedDiffSectionIndexMap } from '../../editor/combined-diff/resolve-changes/use-combined-diff-section-index-map'
@@ -31,6 +32,7 @@ import {
   gitHubPRFileToBranchEntry,
   indexPRFiles,
   usePRFileCommentableLines,
+  getPRFilesViewKey,
   type PRFilesCombinedDiffViewerProps
 } from '@/components/github/pr-file-diff-mapping'
 import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
@@ -105,14 +107,11 @@ export function PRFilesCombinedDiffViewer({
     [baseSha, diffEntrySignature, headSha, prNumber, prRepo, repoId, sourceScope]
   )
   const viewStateKey = useMemo(
-    () =>
-      [repoId || repoPath, prNumber, prRepo ? githubRepoIdentityKey(prRepo) : '', sourceScope].join(
-        '\0'
-      ),
-    [prNumber, prRepo, repoId, repoPath, sourceScope]
+    () => getPRFilesViewKey({ repoId, repoPath, prNumber, prRepo, sourceContext }),
+    [prNumber, prRepo, repoId, repoPath, sourceContext]
   )
   const [sections, setSections] = useState<DiffSection[]>([])
-  const [sideBySide, setSideBySide] = useState(false)
+  const sideBySide = useAppStoreKey('settings', (s) => s?.diffDefaultView === 'side-by-side')
   const [fileTreeCollapsed, setFileTreeCollapsed] = useState(false)
   const treeToggle = useUserFileTreeToggle(fileTreeCollapsed, setFileTreeCollapsed)
   const [sectionHeights, setSectionHeights] = usePRFileSectionHeights(entrySignature)
@@ -153,7 +152,6 @@ export function PRFilesCombinedDiffViewer({
       loadingIndicesRef.current.clear()
       setSections(restoredSections)
       setSectionHeights(cached.sectionHeights)
-      setSideBySide(cached.sideBySide)
       setFileTreeCollapsed(cached.fileTreeCollapsed)
       setActiveTreeSectionKey(cached.activeTreeSectionKey)
       pendingRestoreScrollTopRef.current =
@@ -258,7 +256,6 @@ export function PRFilesCombinedDiffViewer({
     viewStateKey,
     entrySignature,
     sectionHeights,
-    sideBySide,
     fileTreeCollapsed,
     activeTreeSectionKey: visibleActiveTreeSectionKey,
     loadedIndicesRef,
@@ -287,7 +284,7 @@ export function PRFilesCombinedDiffViewer({
     (index: number) => {
       const path = sectionsRef.current[index]?.path
       if (path) {
-        void openPullRequestFileOnGitHub(prUrl, path)
+        openPullRequestFileOnGitHub(prUrl, path)
       }
     },
     [prUrl]
@@ -346,7 +343,6 @@ export function PRFilesCombinedDiffViewer({
         onFileTreeCollapsedChange={treeToggle.toggle}
         treeToggleUserInitiatedRef={treeToggle.userInitiatedRef}
         onToggleAllCollapsed={() => setAllSectionsCollapsed(!allSectionsCollapsed)}
-        onSideBySideChange={setSideBySide}
       />
       <div className="flex min-h-0 flex-1">
         {/* Why: below ~670px the tree would leave the diff too narrow to read; the toolbar hides its toggle too. */}
@@ -399,6 +395,7 @@ export function PRFilesCombinedDiffViewer({
                     openSectionTitle={openOnGitHubTitle}
                     renderHeaderTrailingContent={renderViewedCheckbox}
                     imageUploadAddress={imageUploadAddress}
+                    draftScope={viewStateKey}
                     onAddLineComment={handleAddLineComment}
                     addLineCommentLabel={addCommentLabel}
                     addLineCommentPlaceholder={addCommentPlaceholder}

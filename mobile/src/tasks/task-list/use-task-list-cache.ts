@@ -1,4 +1,10 @@
-import { hashKey, skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  hashKey,
+  replaceEqualDeep,
+  skipToken,
+  useQuery,
+  useQueryClient
+} from '@tanstack/react-query'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { type HostQueryKey, type HostQueryParams, hostScopeKey } from '../../query/host-query-key'
 import { persistedHostQueryKey, restoreStoredHostQueries } from '../../query/host-query-persistence'
@@ -85,7 +91,9 @@ export function useTaskListCache(view: TaskListView) {
       }
       if (kept.github) {
         const { sources } = kept.github
-        view.setGithubRepoSources((current) => ({ ...current, ...sources }))
+        view.setGithubRepoSources((current) =>
+          replaceEqualDeep(current, { ...current, ...sources })
+        )
         view.setGithubPages([kept.items])
         view.setGithubSourceErrors(kept.github.sourceErrors)
         view.setGithubSourceFallbacks(kept.github.sourceFallbacks)
@@ -206,7 +214,9 @@ export function useTaskListCache(view: TaskListView) {
       }
       if (snapshot?.github) {
         const { github } = snapshot
-        setGithubRepoSources((current) => ({ ...current, ...github.sources }))
+        setGithubRepoSources((current) =>
+          replaceEqualDeep(current, { ...current, ...github.sources })
+        )
         setGithubSourceErrors(github.sourceErrors)
         setGithubSourceFallbacks(github.sourceFallbacks)
         setGithubPages((pages) => [snapshot.items, ...(keepPages ? pages.slice(1) : [])])

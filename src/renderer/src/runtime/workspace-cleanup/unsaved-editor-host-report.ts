@@ -1,7 +1,7 @@
 // Tell each host, this app's own included, which of its workspaces hold this window's unsaved edits, so its cleanup keeps them.
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useEffect } from 'react'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import {
@@ -138,7 +138,8 @@ function windowReporterId(): string {
 
 /** Reports changes per host, and again whenever contact with it is regained: a host drops a closed socket's report. */
 export function installUnsavedEditorHostReport(): () => void {
-  const reporterId = windowReporterId()
+  // Defer sessionStorage read until first send so window mount avoids synchronous storage init.
+  let reporterId: string | undefined
   // A web client's local target is its paired host, which already gets this window's report.
   const hasLocalRuntime = !isWebClientLocation()
   const sent = new Map<string, string>()
@@ -164,12 +165,13 @@ export function installUnsavedEditorHostReport(): () => void {
   const send = (host: string, report: HostReport): void => {
     sent.set(host, signatureOf(report))
     inFlight.add(host)
+    reporterId ??= windowReporterId()
     callRuntimeRpc(hostTarget(host), 'workspaceCleanup.reportUnsavedEditors', {
       worktreeIds: report.worktreeIds,
       reporterId
     })
       .catch((error: unknown) => {
-        if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_259)) {
           // A host from before automatic cleanup removes nothing on its own.
           unsupported.add(host)
           return

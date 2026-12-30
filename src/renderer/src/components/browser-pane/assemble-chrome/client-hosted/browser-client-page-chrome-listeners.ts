@@ -1,13 +1,13 @@
 import {
   browserNavigationLeavesFaviconOrigin,
   clientTabFavicon
-} from '../../../../../../shared/browser/browser-favicon-url'
+} from '#shared/browser/browser-favicon-url'
 import { browserGuestFaviconReaderFor } from './browser-client-page-favicon-guest-read'
 import {
   applyBrowserExtensionPageFavicon,
   isChromeExtensionPageUrl
 } from '../../host-guest/metadata/browser-extension-page-favicon'
-import { cachedBrowserGuestMetadata } from '../../host-guest/metadata/browser-guest-metadata-cache'
+import { cachedBrowserGuestMetadata } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import {
   reportedBrowserGuestFavicons,
   type ReportedGuestFavicons

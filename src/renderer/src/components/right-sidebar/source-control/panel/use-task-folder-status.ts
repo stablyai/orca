@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
-import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
+import type { MultiRepoWorkspaceStatusSnapshot } from '#shared/project/source-control/multi-repo-source-control-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import {
   normalizeRuntimePathForLocalPlatform,
   isWindowsAbsolutePathLike,
   foldDarwinPrivateTmp
-} from '../../../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import {
   getTaskFolderStatus,
   isUnknownTaskFolderMethodError,
@@ -20,7 +20,7 @@ import { useAppStore } from '@/store'
 import {
   ORCA_EDITOR_FILE_SAVED_EVENT,
   type EditorFileSavedDetail
-} from '@/components/editor/autosave/editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 

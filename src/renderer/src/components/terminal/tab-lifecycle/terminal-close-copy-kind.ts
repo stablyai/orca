@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store'
-import type { CloseTerminalDialogCopyKind } from '../../terminal-pane/layout/close/CloseTerminalDialog'
+import type { CloseTerminalDialogCopyKind } from '@/store/slices/tabs/closing/running-terminal-close-confirm'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import {
   isTerminalLeafId,

@@ -51,6 +51,14 @@ function jsonStringBytes(value: string, remaining: number): number {
   return bytes
 }
 
+/** JSON escapes use at most six bytes per UTF-16 code unit, plus the surrounding quotes. */
+export function jsonStringFitsByteLimit(value: string, maxBytes: number): boolean {
+  return (
+    value.length * 6 + 2 <= maxBytes ||
+    (Buffer.byteLength(value) + 2 <= maxBytes && jsonStringBytes(value, maxBytes) <= maxBytes)
+  )
+}
+
 function normalizedJsonValue(value: unknown, container: unknown): unknown {
   const tag =
     value !== null && typeof value === 'object' ? Object.prototype.toString.call(value) : ''

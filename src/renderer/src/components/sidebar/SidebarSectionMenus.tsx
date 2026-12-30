@@ -20,6 +20,7 @@ import {
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
 import type { SidebarSection } from '../../../../shared/sidebar-section-order'
+import { isSidebarSectionOffered } from './sidebar-section-visibility'
 import { openSidebarSectionsSettings, useSidebarSectionControls } from './sidebar-section-controls'
 
 function useSectionMenuControls() {
@@ -60,36 +61,42 @@ export function SidebarSectionContextMenu({
   )
 }
 
-function SidebarSectionItems() {
+function SidebarSectionItems({ quietIcons = false }: { quietIcons?: boolean }) {
   const t = useTranslate()
+  const settings = useAppStoreKey('settings')
   const controls = useSectionMenuControls()
+  const quietIconClass = 'size-[15px] stroke-[1.5] text-muted-foreground opacity-60'
   return (
     <>
       <DropdownMenuLabel>
         {t('settings.sidebarSections.title', 'Sidebar sections')}
       </DropdownMenuLabel>
-      {Object.entries(controls).map(([id, control]) => (
-        <DropdownMenuCheckboxItem
-          key={id}
-          checked={control.checked}
-          disabled={control.disabled}
-          onSelect={(event) => event.preventDefault()}
-          onCheckedChange={control.onChange}
-        >
-          <control.icon className="size-4 text-muted-foreground" />
-          {control.label}
-        </DropdownMenuCheckboxItem>
-      ))}
+      {Object.entries(controls)
+        .filter(([id]) => isSidebarSectionOffered(settings, id))
+        .map(([id, control]) => (
+          <DropdownMenuCheckboxItem
+            key={id}
+            checked={control.checked}
+            disabled={control.disabled}
+            onSelect={(event) => event.preventDefault()}
+            onCheckedChange={control.onChange}
+          >
+            <control.icon
+              className={quietIcons ? quietIconClass : 'size-4 text-muted-foreground'}
+            />
+            {control.label}
+          </DropdownMenuCheckboxItem>
+        ))}
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={openSidebarSectionsSettings}>
-        <Settings className="size-4" />
+        <Settings className={quietIcons ? quietIconClass : 'size-4'} />
         {t('settings.sidebarSections.open', 'Sidebar settings')}
       </DropdownMenuItem>
     </>
   )
 }
 
-export function SidebarSectionsSubmenu() {
+export function SidebarSectionsSubmenu({ quietIcons = false }: { quietIcons?: boolean }) {
   const t = useTranslate()
   if (!isMainWindow()) {
     return null
@@ -103,7 +110,7 @@ export function SidebarSectionsSubmenu() {
           {t('settings.sidebarSections.customize', 'Customize sidebar')}
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent density="comfortable">
-          <SidebarSectionItems />
+          <SidebarSectionItems quietIcons={quietIcons} />
         </DropdownMenuSubContent>
       </DropdownMenuSub>
     </>

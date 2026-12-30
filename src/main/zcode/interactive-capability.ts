@@ -1,7 +1,7 @@
 import { runProcess } from '@orca/process-host'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import {
-  isZCodeMissingTuiOutput,
+  classifyZCodeProbe,
   type ZCodeInteractiveCapability
 } from '../../shared/agent-launch/installation/zcode-missing-tui'
 import { structuredAgentCommandPlan } from '../../shared/agent-launch/startup/tui-agent-launch-command-override'
@@ -62,9 +62,7 @@ async function probe({ program, prefixArgs }: ZCodeCommand): Promise<ZCodeIntera
     if (result.timedOut) {
       return 'unknown'
     }
-    return isZCodeMissingTuiOutput(`${result.stderr}\n${result.stdout}`)
-      ? 'missing-tui'
-      : 'interactive'
+    return classifyZCodeProbe(result.code, `${result.stderr}\n${result.stdout}`)
   } catch {
     // Spawn failure proves no capability; preserve unknown rather than accuse a healthy CLI.
     return 'unknown'

@@ -1,6 +1,6 @@
 import type { AgentType } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { noteMobileNativeChatSetupRowsTail } from '../bot-cards/mobile-native-chat-setup-run'
+import { noteMobileNativeChatRowTail } from './mobile-native-chat-row-tail'
 import { isOrphanRowId } from '../../../../../../src/shared/native-chat/tools/native-chat-folded-tool-results'
 import { subagentItemBlock } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-items'
 import {
@@ -34,23 +34,23 @@ function rowStaysInTail(row: NativeChatMessage): boolean {
 
 /** Streaming replaces the last message or appends one: re-project only the last unit or two, or null for a full pass. */
 export function projectMobileNativeChatTail(
-  input: readonly NativeChatMessage[],
+  recorded: readonly NativeChatMessage[],
   agent: AgentType,
   previous: MobileNativeChatProjection
-): MobileNativeChatProjection | null {
-  const candidate = input.at(-1)
-  const kept = input.length - 1
-  if (!candidate || (kept !== previous.input.length && kept !== previous.input.length - 1)) {
+): Omit<MobileNativeChatProjection, 'input'> | null {
+  const candidate = recorded.at(-1)
+  const kept = recorded.length - 1
+  if (!candidate || (kept !== previous.recorded.length && kept !== previous.recorded.length - 1)) {
     return null
   }
-  const replaced = previous.input[kept]
+  const replaced = previous.recorded[kept]
   if (replaced && replaced.id !== candidate.id) {
     return null
   }
   for (let index = 0; index < kept; index += 1) {
     if (
-      input[index] !== previous.input[index] ||
-      (!replaced && input[index]!.id === candidate.id) ||
+      recorded[index] !== previous.recorded[index] ||
+      (!replaced && recorded[index]!.id === candidate.id) ||
       previous.sources[index]!.parentId === candidate.id
     ) {
       return null
@@ -99,6 +99,8 @@ export function projectMobileNativeChatTail(
   if (oldRows.length > 0 && rescan.pop() !== oldRows[0]) {
     return null
   }
+  // What is left is one unit, or its start.
+  const settled = rescan.length
   rescan.push(...newRows)
   // A tool substitution checks the old row too. A replaced row no longer belongs to this fold.
   const removed = oldRows[0] !== newRows[0] ? oldRows[0] : undefined
@@ -107,7 +109,7 @@ export function projectMobileNativeChatTail(
   }
   // Orphan names depend on every earlier id, so a re-projected unit with orphans takes the full pass.
   const rebuilt: Unit[] = []
-  for (const members of groupNativeChatFoldUnitMembers(rescan, kinds)) {
+  for (const members of groupNativeChatFoldUnitMembers(rescan, kinds, settled)) {
     const held = previous.units.findLast((unit) => unit.sources[0]!.id === members[0]!.id)
     const unit = buildNativeChatFoldUnit(
       members,
@@ -132,10 +134,10 @@ export function projectMobileNativeChatTail(
         rebuilt.flatMap((unit) => unit.rows)
       )
   if (rows !== previous.rows) {
-    noteMobileNativeChatSetupRowsTail(rows, previous.rows, keptRows)
+    noteMobileNativeChatRowTail(rows, previous.rows, keptRows, 'all')
   }
   return {
-    input,
+    recorded,
     agent,
     sources: replaceTail(previous.sources, kept, [source]),
     images: replaceTail(

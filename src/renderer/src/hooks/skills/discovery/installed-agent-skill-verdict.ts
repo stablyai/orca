@@ -1,4 +1,4 @@
-import { relativePathInsideRoot } from '../../../../../shared/file-access/cross-platform-path'
+import { isClaudeSyncedSkillCopy } from '#shared/skills/discovery/claude-synced-skill'
 import type {
   DiscoveredSkill,
   SkillDiscoverySource,
@@ -65,9 +65,5 @@ export function getInstalledAgentSkillVerdict(
 
 // Why: Claude desktop owns `~/.claude/skills/synced/<bucket>/<name>` copies; they are not Orca feature installs.
 export function isClaudeDesktopSyncedSkill(skill: DiscoveredSkill): boolean {
-  if (skill.sourceKind !== 'home' || !skill.providers.includes('claude')) {
-    return false
-  }
-  const segments = relativePathInsideRoot(skill.rootPath, skill.directoryPath)?.split('/') ?? []
-  return segments.length >= 3 && segments[0] === 'synced'
+  return skill.sourceKind === 'home' && isClaudeSyncedSkillCopy(skill)
 }

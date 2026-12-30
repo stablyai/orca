@@ -1,5 +1,5 @@
 import { createContext } from 'react'
-import type { PluginLinkClick } from '../../../../../shared/plugins/view/plugin-view-protocol'
+import type { PluginLinkClick } from '#shared/plugins/view/plugin-view-protocol'
 
 /**
  * What a drawn panel needs from its host beyond events: plugin image files (as object URLs the

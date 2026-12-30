@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../db/orchestration-db'
+import { makeStructuredAgentStatusSubject } from '#shared/agent-status/contracts/agent-status-subject'
+import { retainProviderFailures } from './worker-dock-provider-failures'
+import { readWorkerDock } from './worker-dock-read'
 import { workerDockActivitySource } from './worker-dock-activity'
 import { subscribeWorkerDock } from './worker-dock-stream'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
@@ -57,10 +60,16 @@ function readyStructuredWorker(handle: string, sessionId: string, runId: string)
 }
 
 const runtime = {
-  readAgentStatusOfPanes: () => [],
-  readObservedAgentStatusPaneIdentityFn: () => ({ kind: 'unobserved' as const }),
-  getAgentStatusTerminalHandleForPaneKey: () => undefined,
-  getTerminalProcessIncarnation: () => null
+  parts: {
+    records: { getTerminalProcessIncarnation: () => null },
+    host: {
+      readObservedAgentStatusPaneIdentityFn: () => ({ kind: 'unobserved' as const })
+    },
+    agents: {
+      readAgentStatusOfPanes: () => [],
+      getAgentStatusTerminalHandleForPaneKey: () => undefined
+    }
+  }
 }
 
 describe('worker dock activity verdict', () => {
@@ -94,9 +103,11 @@ describe('worker dock activity verdict', () => {
       party,
       (snapshot) => states.push(snapshot.rows.map((row) => row.state).join()),
       workerDockActivitySource(db, party, {
-        ...runtime,
-        readAgentStatusOfPanes: () => [status],
-        subscribeAgentStatusRowChanges: () => () => {}
+        parts: {
+          ...runtime.parts,
+          host: { ...runtime.parts.host, subscribeAgentStatusRowChanges: () => () => {} },
+          agents: { ...runtime.parts.agents, readAgentStatusOfPanes: () => [status] }
+        }
       }),
       true,
       true
@@ -119,4 +130,38 @@ describe('worker dock activity verdict', () => {
 
     expect(states).toEqual(['coordinator', 'waiting', 'coordinator'])
   })
+})
+
+it('keeps both failure reasons when a provider settles two agents in one update', () => {
+  const parent = makeStructuredAgentStatusSubject(
+    { executionHostId: 'local', wslDistro: null, workspaceId: '/w', workspaceKind: 'folder' },
+    source
+  )
+  retainProviderFailures(
+    db,
+    source,
+    ['Build failed', 'Tests failed'].map((lastMessage, index) => ({
+      providerId: `thread-${index}`,
+      child: {
+        childWorkId: `child-${index}`,
+        parent,
+        provider: 'codex',
+        kind: 'agent',
+        state: 'done',
+        membership: 'settled',
+        outcome: 'failed',
+        lastMessage,
+        firstObservedAt: NOW - 1000,
+        observedAt: NOW,
+        settledAt: NOW,
+        stoppable: false,
+        invocation: { invocationId: `run-${index}`, generation: 1 },
+        provenance: { source: 'structured-session', producerId: 'host' },
+        revision: 1
+      }
+    }))
+  )
+
+  const { rows } = readWorkerDock(db, { party, direction: 'around' })
+  expect(rows.map((row) => row.reason).sort()).toEqual(['Build failed', 'Tests failed'])
 })

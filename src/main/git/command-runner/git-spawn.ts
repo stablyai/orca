@@ -71,10 +71,7 @@ export async function withGitAdmission(
   spawnChild?: () => ChildProcess
 ): Promise<ChildProcess> {
   const options = routeLocalGitOptions(callerOptions)
-  const admission = admitWslGit(options)
-  if (admission) {
-    await admission
-  }
+  const unlessStopped = await admitWslGit(options)
   const span = startGitSpan({ args, cwd: options.cwd, admissionTier: options.admissionTier })
   let grant: Awaited<ReturnType<typeof acquireGitAdmission>> | null = null
   try {
@@ -107,6 +104,7 @@ export async function withGitAdmission(
     }
     // A WSL read whose distro may have stopped since it began starts no wsl.exe.
     throwIfWslStopTripped()
+    unlessStopped?.()
     const child = runSpawn()
     let finalized = false
     let liveError: Error | null = null

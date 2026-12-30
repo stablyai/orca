@@ -11,7 +11,7 @@ import { OrchestrationError } from '../orchestration-error'
 import { parseFederatedWorkerReportPayload } from './federation-worker-report-payload'
 import {
   encodeTurnFailureResult,
-  PROVIDER_TURN_FAILURE_KIND
+  PROVIDER_TURN_FAILURE_KINDS
 } from '../db/dispatch-context/dispatch-worker-result'
 
 export type RelayedMessage = {
@@ -111,7 +111,7 @@ export function parseFederatedLifecycle(
     outcome: payload.outcome,
     result:
       payload.outcome === 'failed' &&
-      payload.failureKind === PROVIDER_TURN_FAILURE_KIND &&
+      PROVIDER_TURN_FAILURE_KINDS.has(payload.failureKind) &&
       messageId.startsWith('msg_stop_')
         ? encodeTurnFailureResult({ ...report, failureKind: payload.failureKind })
         : JSON.stringify({ provenance: 'worker_report', ...report })

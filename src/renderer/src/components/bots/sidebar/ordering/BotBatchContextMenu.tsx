@@ -2,7 +2,7 @@ import { MoveToBotFolder } from '../../folders/BotFolderMenu'
 import React, { useMemo } from 'react'
 import { BellMinus, BellRing, Mail, MailOpen, Pause, Play, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -25,8 +25,8 @@ import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-hos
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { resolveBotBatchMenuPlan } from './bot-batch-menu-policy'
 import { BotBatchWindowMenuItems } from './BotBatchWindowMenuItems'
 import { botErrorMessage } from '../../core/bot-presentation'

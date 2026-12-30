@@ -7,7 +7,9 @@ import {
   DaemonProtocolError,
   decodeDaemonResponseError
 } from '../../protocol/daemon-errors'
-import type { RpcResponse } from '../../protocol/daemon-rpc-contract'
+import type { RpcResponse, RpcResponseError } from '../../protocol/daemon-rpc-contract'
+import { decodeDaemonConnectionError } from '../../protocol/daemon-connection-error'
+import { decodeProviderRelayError } from '../../protocol/provider-relay-error'
 
 import { addNodePtyRecoveryHint } from '../../pty-subprocess/node-pty-error-hints'
 
@@ -15,6 +17,23 @@ export type PendingRequest = {
   resolve: (value: unknown) => void
   reject: (reason: Error) => void
   cancelDeadline: () => void
+}
+
+function responseFailure(response: RpcResponseError): Error {
+  const failure = parseTerminalStartFailure(response.terminalStartFailure)
+  if (failure) {
+    return terminalStartError(response.error, failure.cause, failure.incarnationId)
+  }
+  const codedError =
+    decodeProviderRelayError(response.error, response.relayErrorCode) ??
+    decodeDaemonConnectionError(response.error, response.connectionErrorCode)
+  if (codedError) {
+    return codedError
+  }
+  const decoded = decodeDaemonResponseError(response.error)
+  return decoded instanceof DaemonProtocolError
+    ? new DaemonProtocolError(addNodePtyRecoveryHint(response.error))
+    : decoded
 }
 
 export class DaemonPendingRequests {
@@ -41,15 +60,7 @@ export class DaemonPendingRequests {
         if (response.ok) {
           pending.resolve(response.payload)
         } else {
-          const failure = parseTerminalStartFailure(response.terminalStartFailure)
-          const decoded = failure
-            ? terminalStartError(response.error, failure.cause, failure.incarnationId)
-            : decodeDaemonResponseError(response.error)
-          pending.reject(
-            decoded instanceof DaemonProtocolError
-              ? new DaemonProtocolError(addNodePtyRecoveryHint(response.error))
-              : decoded
-          )
+          pending.reject(responseFailure(response))
         }
       }
     }

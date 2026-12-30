@@ -5,15 +5,15 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { useBotAvatarLook } from '../avatars/bot-avatar-image'
 import type { BotOutfitArt } from '../avatars/bot-mascot-look'
 import { botFallback } from '../../../../../shared/bots/avatars/bot-avatar-fallback'
-import { useNativeChatTabOwnerWorktreeId } from '../../native-chat/pane/ownership/use-native-chat-tab-owner'
+import { useNativeChatTabOwnerWorktreeId } from '@/lib/agent-session/tab-identity/use-native-chat-tab-owner'
 import type { NativeChatStructuredViewProps } from '../../native-chat/native-chat-view-types'
 import { useBotsEnabled } from '@/lib/bot-catalog'
-import { useBotsForHome } from '../workspaces/bot-workspace'
+import { useBotsForHome } from '@/lib/bots/workspaces/bot-workspace'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { botOwnsChatSession } from '../../../../../shared/bots/chats/bot-chat-identity'
-import { selectFolderWorkspaceOnHost } from '../../../store/folder-workspaces/folder-workspace-record-index'
+import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 
 export type BotChatIdentity = {
   showName?: boolean

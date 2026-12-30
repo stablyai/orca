@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { NsisUpdater, type UpdateInfo } from 'electron-updater'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { prepareWindowsUpdateRelaunch } from '../lifecycle/windows-administrator-update'
 import { runWindowsBridgeOneHop } from './runner'
 import {
   evaluateOneHopEligibility,
@@ -188,10 +187,7 @@ it('waits for administrator status even when the bridge download is already cach
         lastGoodTag: null,
         source: 'newer'
       }),
-      loadAutoUpdater: () => {
-        void prepareWindowsUpdateRelaunch(updater)
-        return updater
-      },
+      loadAutoUpdater: () => updater,
       createUpdaterLogger: () => null,
       resolveInstallDirectory: () => undefined,
       createFinishingWindow: () => ({ show: noop, setProgress: noop, closeQuietly: noop }),

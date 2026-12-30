@@ -1,6 +1,6 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { agentSuppressesOscColorQueryReplies } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { isOscColorQueryReply } from '../../../../shared/terminal/protocol/queries/terminal-query-reply'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { agentSuppressesOscColorQueryReplies } from '#shared/agent-launch/catalog/tui-agent-config'
+import { isOscColorQueryReply } from '#shared/terminal/protocol/queries/terminal-query-reply'
 
 /* oxlint-disable no-control-regex -- query replies are ESC/DCS control sequences by definition */
 const XTVERSION_REPLY = new RegExp('^\u001bP>\\|[^\u001b]*\u001b\\\\$')

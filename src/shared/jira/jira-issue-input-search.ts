@@ -1,4 +1,5 @@
 import type { JiraIssue } from './jira-types'
+import { parseJiraIssueUrl } from './jira-issue-url'
 import {
   buildJiraIssueKeysJql,
   buildJiraTextMatchJql,
@@ -22,7 +23,7 @@ export type JiraInputSearchResult = {
 }
 
 /** Jira's reason when it rejected the request as malformed (HTTP 400); null for other failures. */
-export function getJiraBadRequestReason(error: unknown): string | null {
+function getJiraBadRequestReason(error: unknown): string | null {
   const status = error instanceof Error ? parseJiraStatusError(error.message) : null
   return status?.code === 400 ? status.details : null
 }
@@ -90,6 +91,16 @@ export async function searchJiraIssuesByInput(
   const trimmed = query.trim()
   if (mode === 'jql') {
     return { issues: await search(trimmed), jqlRejection: null }
+  }
+  const link = parseJiraIssueUrl(trimmed)
+  if (link) {
+    const found = await searchJiraIssueKeys([link.issueKey], search)
+    // Another connected site can have the same key.
+    const issues = found.filter((issue) => {
+      const own = parseJiraIssueUrl(issue.url)
+      return own?.origin === link.origin && own.sitePath === link.sitePath
+    })
+    return { issues: await includeJiraTextMatches(trimmed, search, issues), jqlRejection: null }
   }
   if (!mayBeJql(trimmed)) {
     return {

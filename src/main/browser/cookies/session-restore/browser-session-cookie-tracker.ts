@@ -23,14 +23,15 @@ export type SessionCookieTracker = {
   /** Sealed blobs from other OS keychains preserved across saves so switching keychains restores them. */
   alternates: string[]
   /**
-   * 'same': the file holds `saved`. 'stale': a clear's write failed, so it may still hold cookies
-   * `saved` dropped, and the next save must rewrite it. 'unread': launch could not read it, so
-   * `saved` is empty and says nothing of what it holds. Its bytes may read on a later launch, so
-   * this launch writes over it only for a full clear (or removes it with the profile).
+   * 'same': the file holds `saved`. 'stale': a clear's write failed or launch dropped rows it
+   * can't restore, so it may still hold cookies `saved` lacks, and the next save must rewrite it.
+   * 'unread': launch could not read it, so `saved` is empty and says nothing of what it holds. Its
+   * bytes may read on a later launch, so this launch writes over it only for a full clear (or
+   * removes it with the profile).
    */
   savedFile: 'same' | 'stale' | 'unread'
   unreadReason: SessionCookieSnapshotUnreadReason | null
-  /** Set once the one timer retry of a failed clear's rewrite has run: later saves write only real changes. */
+  /** Set once the one try at rewriting a 'stale' file has run: later saves write only real changes. */
   rewriteRetried: boolean
   /** Consecutive autonomous capture failures without a new cookie event. */
   captureFailures: number

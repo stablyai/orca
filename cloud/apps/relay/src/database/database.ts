@@ -23,11 +23,7 @@ export type RelayDatabase = {
   // Ahead of every queued query() for the next free connection; see
   // PostgresPoolPressure. Absent means plain query().
   queryPriority?(sql: string, params?: unknown[]): Promise<SqlRow[]>
-  queryLocked(
-    sql: string,
-    params?: unknown[],
-    options?: RelayLockOptions
-  ): Promise<SqlRow[]>
+  queryLocked(sql: string, params?: unknown[], options?: RelayLockOptions): Promise<SqlRow[]>
   transaction<T>(
     operation: (transaction: RelayDatabase) => Promise<T>,
     options?: RelayTransactionOptions
@@ -43,6 +39,8 @@ export async function commitWithFinalWrite(
   sql: string,
   params: unknown[] = []
 ): Promise<boolean> {
-  if (database.commitWithFinal) return await database.commitWithFinal(sql, params)
+  if (database.commitWithFinal) {
+    return await database.commitWithFinal(sql, params)
+  }
   return (await database.query(sql, params)).length > 0
 }

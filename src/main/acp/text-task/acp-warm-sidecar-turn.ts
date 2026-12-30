@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { selectFastAntigravityModelId } from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { selectFastAntigravityModelId } from '#shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
 
 export type WarmSidecarRunInput = {
   accountHome: AgentSessionAccountHome
@@ -47,8 +47,8 @@ async function runProtocolCleanup(
   try {
     await waitForPromiseWithSignal(work(), AbortSignal.timeout(2_000))
     return true
-  } catch (error) {
-    logger?.warn('Warm sidecar protocol cleanup failed', { scope: 'acp-warm-sidecar', error })
+  } catch {
+    logger?.warn('Warm sidecar protocol cleanup failed', { scope: 'acp-warm-sidecar' })
     return false
   }
 }

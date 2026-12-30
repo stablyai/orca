@@ -5,6 +5,7 @@ import {
 } from '../command-runner/git-runtime-options'
 import { gitReportedPath } from './git-pathspec'
 import { readStampedGitConfig } from './input-stamps/stamped-git-config'
+import { isGitConfigTrue } from './status/status-untracked-directories'
 
 /**
  * How the index spells a file it lists only under another letter case, else null. Where file names
@@ -17,7 +18,7 @@ export async function readTrackedLetterCase(
   options: GitRuntimeOptions
 ): Promise<string | null> {
   const config = await readStampedGitConfig(repoRoot, options)
-  if (config?.values.get('core.ignorecase')?.trim().toLowerCase() !== 'true') {
+  if (!isGitConfigTrue(config?.values.get('core.ignorecase'))) {
     return null
   }
   const gitPath = gitReportedPath(filePath, repoRoot, options)

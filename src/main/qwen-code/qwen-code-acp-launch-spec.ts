@@ -56,13 +56,21 @@ export const QWEN_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
   permissionModeConfig: {
     values: { ask: 'default', 'accept-edits': 'auto-edit', auto: 'auto', 'full-access': 'yolo' }
   },
-  // 1.0.0 previews added `--list-models` without opening a session; older releases list in chats.
+  // 1.0.0 previews added `--list-models`; from 0.30.8, releases can delete a listing session.
   modelDiscovery: {
     kind: 'command',
     args: QWEN_CODE_MODEL_LISTING_ARGS,
     parse: parseQwenCodeModelListing,
     listingNamesConfiguredModel: false,
-    supportsVersion: (version) => hasReachedAppVersion(version, QWEN_CODE_MODEL_LISTING_MIN_VERSION)
+    supportsVersion: (version) =>
+      hasReachedAppVersion(version, QWEN_CODE_MODEL_LISTING_MIN_VERSION),
+    otherReleasesListInSession: {
+      inPrivateFolder: true,
+      signInMayComeFromProject: true,
+      supportsVersion: (version) => hasReachedAppVersion(version, '0.30.8'),
+      // Deleting a session leaves its empty project folder, which would pile up in QWEN_HOME.
+      envInSessionFolder: (folder) => ({ QWEN_RUNTIME_DIR: folder })
+    }
   },
   // Project config is left out: one listing serves every folder, so it must not follow any one.
   modelConfigFiles: ({ env, homePath }) => {
@@ -75,6 +83,6 @@ export const QWEN_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
   compactionInstructions: true,
   transcriptImport: null,
   sessionHistory: QWEN_CODE_SESSION_HISTORY,
-  // No session/delete: a naming task's session would land in the user's Qwen history.
+  // Before 0.30.8 there is no session/delete: a naming task's session would stay in Qwen's history.
   keepsEverySession: true
 }

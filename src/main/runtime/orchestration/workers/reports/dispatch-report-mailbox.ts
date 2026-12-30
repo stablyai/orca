@@ -1,4 +1,5 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { dispatchReadsMail } from '../../db/dispatch-mailbox-selection'
 import type { DispatchContextRow, MessageType } from '../../db/orchestration-records'
 
 export function federatedMessageNamesOnlyHome(
@@ -29,9 +30,7 @@ export function activeCreatorDispatch(
   const creator = dispatch.creator_dispatch_id
     ? db.dispatches.getDispatchContextById(dispatch.creator_dispatch_id)
     : undefined
-  return creator &&
-    creator.run_id === dispatch.run_id &&
-    (creator.status === 'pending' || creator.status === 'dispatched')
+  return creator && creator.run_id === dispatch.run_id && dispatchReadsMail(creator)
     ? creator
     : undefined
 }

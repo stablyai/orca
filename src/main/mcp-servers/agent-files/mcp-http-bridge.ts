@@ -1,7 +1,7 @@
 import type { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
-import { normalizeMcpToolsListResult } from '../../../shared/mcp-servers/mcp-antigravity-schema'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { normalizeMcpToolsListResult } from '#shared/mcp-servers/mcp-antigravity-schema'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   cancelledRequestId,
   createHttpTransport,
@@ -22,6 +22,8 @@ import {
 
 export type { Connect, UpstreamTransport } from './mcp-http-bridge-protocol'
 
+const CONNECTION_CLOSED = 'The MCP connection closed.'
+
 /**
  * stdio to a Streamable HTTP server. When a send fails (Orca restarted, so its relay moved and its
  * token changed, or the server dropped the session), it asks the host again, replays the agent's
@@ -38,9 +40,12 @@ export class HttpBridge {
   private initialized = false
   private readonly pending = new Map<
     string | number,
-    { upstream: UpstreamTransport; normalize: boolean }
+    { upstream: UpstreamTransport | null; sending: JSONRPCMessage | null; normalize: boolean }
   >()
-  private readonly sending = new Set<string | number>()
+  /** Sessions being ended on their server; shutdown waits for them. */
+  private readonly ending = new Map<UpstreamTransport, Promise<void>>()
+  /** Replayed handshakes still being sent: a session has no id to end until the server answers. */
+  private readonly opening = new Map<UpstreamTransport, Promise<void>>()
   private readonly replies = new Map<
     string | number,
     {
@@ -86,13 +91,39 @@ export class HttpBridge {
     }
     if (reopeningUpstream) {
       this.failPendingFor(reopeningUpstream, closeError)
-      await reopeningUpstream.close().catch(() => {})
+      void this.endSession(reopeningUpstream)
     }
     if (upstream) {
-      await terminateSessionWithTimeout(upstream, this.terminateSessionTimeoutMs)
-      await upstream.close().catch(() => {})
+      void this.endSession(upstream)
     }
+    await Promise.all(this.ending.values())
     await this.stdio.close()
+  }
+
+  /** `close()` only drops the connection: without a DELETE the server keeps the session. */
+  private endSession(upstream: UpstreamTransport): Promise<void> {
+    // Closing aborts the DELETE too, so a second caller waits for the first.
+    const running = this.ending.get(upstream)
+    if (running) {
+      return running
+    }
+    const terminate = async (): Promise<void> => {
+      if (!upstream.sessionId) {
+        // Without its id the DELETE would be skipped; the answer to the handshake brings it.
+        await this.opening.get(upstream)?.catch(() => {})
+      }
+      // Some servers give every session the same id: a DELETE would end the live one too.
+      if (upstream.sessionId && upstream.sessionId === this.upstream?.sessionId) {
+        return
+      }
+      await upstream.terminateSession()
+    }
+    const ended = terminateSessionWithTimeout(terminate, this.terminateSessionTimeoutMs)
+      .then(() => upstream.close())
+      .catch(() => {})
+      .finally(() => this.ending.delete(upstream))
+    this.ending.set(upstream, ended)
+    return ended
   }
 
   private async create(connection: HttpConnection): Promise<UpstreamTransport> {
@@ -100,7 +131,7 @@ export class HttpBridge {
     upstream.onmessage = (message) => this.fromServer(upstream, message)
     // Transient GET SSE or sibling POST errors fire onerror without closing healthy in-flight POSTs.
     upstream.onerror = () => {}
-    upstream.onclose = () => this.failPendingFor(upstream, new Error('The MCP connection closed.'))
+    upstream.onclose = () => this.failPendingFor(upstream, new Error(CONNECTION_CLOSED))
     await upstream.start()
     return upstream
   }
@@ -109,7 +140,7 @@ export class HttpBridge {
   private install(upstream: UpstreamTransport): void {
     if (this.closed) {
       this.failPendingFor(upstream, new Error('The MCP bridge closed.'))
-      void upstream.close().catch(() => {})
+      void this.endSession(upstream)
       return
     }
     const previous = this.upstream
@@ -117,13 +148,13 @@ export class HttpBridge {
     this.generation += 1
     if (previous) {
       this.failPendingFor(previous, new Error('The MCP session was replaced.'))
-      void previous.close().catch(() => {})
+      void this.endSession(previous)
     }
   }
 
   private failPendingFor(upstream: UpstreamTransport, error: unknown): void {
     for (const [id, entry] of this.pending) {
-      if (entry.upstream === upstream && !this.sending.has(id)) {
+      if (entry.upstream === upstream && !entry.sending) {
         this.pending.delete(id)
         this.sendError(id, error)
       }
@@ -176,20 +207,25 @@ export class HttpBridge {
       await upstream.send(message)
       return
     }
-    this.pending.set(message.id, {
-      upstream,
-      normalize: this.normalizeForAntigravity && message.method === 'tools/list'
-    })
-    this.sending.add(message.id)
+    const pending = this.pending.get(message.id)
+    // Cancellation can remove the request and the agent can reuse its id during either wait.
+    if (pending?.sending !== message) {
+      return
+    }
+    pending.upstream = upstream
     try {
-      await upstream.send(message)
+      await upstream.send(message, {
+        onUnresumableResponseEnd: () => {
+          if (this.pending.get(message.id) === pending && pending.upstream === upstream) {
+            this.pending.delete(message.id)
+            this.sendError(message.id, CONNECTION_CLOSED)
+          }
+        }
+      })
+      pending.sending = null
     } catch (error) {
-      if (this.pending.get(message.id)?.upstream === upstream) {
-        this.pending.delete(message.id)
-      }
+      pending.upstream = null
       throw error
-    } finally {
-      this.sending.delete(message.id)
     }
   }
 
@@ -204,6 +240,13 @@ export class HttpBridge {
     if (cancelledId !== null) {
       this.pending.delete(cancelledId)
     }
+    if (isRequest(message)) {
+      this.pending.set(message.id, {
+        upstream: null,
+        sending: message,
+        normalize: this.normalizeForAntigravity && message.method === 'tools/list'
+      })
+    }
     // A message that comes in while the session is being replaced waits for the new one.
     await this.reopening?.catch(() => {})
     if (this.closed) {
@@ -212,7 +255,7 @@ export class HttpBridge {
     }
     const current = this.upstream
     if (!current) {
-      this.fail(message, new Error('The MCP connection closed.'))
+      this.fail(message, new Error(CONNECTION_CLOSED))
       return
     }
     const sentOn = this.generation
@@ -239,7 +282,7 @@ export class HttpBridge {
       }
       await this.reopening
       if (this.closed || !this.upstream) {
-        throw new Error('The MCP connection closed.')
+        throw new Error(CONNECTION_CLOSED)
       }
       await this.sendOver(this.upstream, message)
     } catch (error) {
@@ -253,7 +296,8 @@ export class HttpBridge {
   }
 
   private fail(message: JSONRPCMessage, error: unknown): void {
-    if (isRequest(message)) {
+    if (isRequest(message) && this.pending.get(message.id)?.sending === message) {
+      this.pending.delete(message.id)
       this.sendError(message.id, error)
     }
   }
@@ -283,7 +327,8 @@ export class HttpBridge {
       }
     } catch (error) {
       // The old session stays in place, so the next message fails the same way and tries again.
-      await upstream.close().catch(() => {})
+      // Not awaited: messages wait for this reopen, and a stalled server would hold them.
+      void this.endSession(upstream)
       throw error
     } finally {
       if (this.reopeningUpstream === upstream) {
@@ -291,7 +336,7 @@ export class HttpBridge {
       }
     }
     if (this.closed) {
-      await upstream.close().catch(() => {})
+      await this.endSession(upstream)
       throw new Error('The MCP bridge closed.')
     }
     this.install(upstream)
@@ -315,8 +360,21 @@ export class HttpBridge {
     })
     // Shutdown rejects this while the send is still in flight, before anything awaits it.
     void answered.catch(() => {})
+    const sent = upstream.send(
+      { ...handshake, id },
+      {
+        onUnresumableResponseEnd: () => {
+          const reply = this.replies.get(id)
+          if (reply?.upstream === upstream) {
+            this.replies.delete(id)
+            reply.reject(new Error(CONNECTION_CLOSED))
+          }
+        }
+      }
+    )
+    this.opening.set(upstream, sent)
     try {
-      await Promise.race([upstream.send({ ...handshake, id }), answered, expired])
+      await Promise.race([sent, answered, expired])
       const answer = await Promise.race([answered, expired])
       if ('error' in answer) {
         throw new Error(answer.error.message || 'The server rejected the replayed handshake.')
@@ -332,6 +390,7 @@ export class HttpBridge {
     } finally {
       cancel()
       this.replies.delete(id)
+      void sent.catch(() => {}).finally(() => this.opening.delete(upstream))
     }
   }
 }

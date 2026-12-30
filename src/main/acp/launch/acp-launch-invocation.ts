@@ -32,6 +32,7 @@ import {
 } from '../../../shared/shell/launch/environment-overlay'
 import { childEnvironmentView } from './acp-structured-launch-skill-roots'
 import type { AcpKeptLaunch, AcpLaunchSpec } from './acp-launch-contract'
+import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 
 export type AcpStructuredLaunch = StructuredAgentCommand &
   AcpVisualsLaunchFields &
@@ -67,6 +68,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     launchModel?: string
     /** The chat's saved model and effort picks, carried for replacement restoration. */
     intendedOptions?: { model?: string; effort?: string }
+    /** The agent whose conversation is being handed to this one, not a model picker change. */
+    handoffFrom?: string
     /** See `AcpLaunchInvocation.kept`; `only` also when the login couldn't be prepared for it. */
     kept?: contract.AcpKeptLaunch
     /** Set by the account's preparation (`prepareAcpLaunch`). */
@@ -141,7 +144,7 @@ export type AcpLaunchInvocation = StructuredAgentCommand & {
   antigravityChatAuth?: AntigravityChatAuthConfig
 }
 
-export function acpLaunchSettingsKey(agent: string, settings?: AcpLaunchSettings): string {
+export function acpLaunchSettingsKey(agent: TuiAgent, settings?: AcpLaunchSettings): string {
   const cmd = settings?.agentCmdOverrides?.[agent]?.trim() ?? ''
   const env = Object.entries(settings?.agentDefaultEnv?.[agent] ?? {}).sort(([a], [b]) =>
     a.localeCompare(b)

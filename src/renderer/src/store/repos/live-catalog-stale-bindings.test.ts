@@ -5,7 +5,7 @@ import { NO_HIDDEN_PROJECTS } from '../../../../shared/project/catalog/hidden-pr
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { EMPTY_PAIRED_DEVICE_IDS_BY_ENVIRONMENT } from '../../../../shared/workspace-view/workspace-creator-visibility'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { computeVisibleWorktrees } from '@/components/sidebar/worktree-list/listing/compute-visible-worktrees'
+import { computeVisibleWorktrees } from '@/lib/workspace/sidebar-visibility/compute-visible-worktrees'
 import { replacedDistroGhostState } from './replaced-distro-ghost.test-fixture'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'

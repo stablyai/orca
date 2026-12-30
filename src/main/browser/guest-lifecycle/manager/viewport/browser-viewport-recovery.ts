@@ -1,4 +1,4 @@
-import type { BrowserViewportOverride } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserViewportOverride } from '#shared/browser/workspaces/browser-workspace-types'
 import * as cdp from '../../../cdp/debugger/guest-cdp-metrics'
 import type {
   ApplyViewportOptions,

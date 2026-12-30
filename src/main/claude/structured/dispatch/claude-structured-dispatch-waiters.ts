@@ -33,6 +33,7 @@ export function waitForReplay(
       sentUuid,
       dispatchSequence: session.dispatchSequence,
       requestedAt,
+      openTurnIdAtSend: session.translator?.currentTurnId ?? null,
       replayContentKey,
       resolve
     }

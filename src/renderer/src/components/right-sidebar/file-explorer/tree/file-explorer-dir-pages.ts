@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { sortDirEntries } from '../../../../../../shared/file-listing/file-name-sort'
-import type { DirCache } from './file-explorer-types'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerDirLoadTracker } from './file-explorer-dir-load-tracker'
 import {
   fileExplorerEntriesToTreeNodes,

@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { RemoteRuntimeClientError } from '../../shared/remote-runtime/remote-runtime-client-error'
-import { eventSchemas } from '../../shared/telemetry/telemetry-event-registry'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
 
 const track = vi.hoisted(() => vi.fn())
 vi.mock('./client', () => ({ track }))
@@ -8,8 +8,8 @@ vi.mock('./client', () => ({ track }))
 import { runTrackedWslMovePreview } from './wsl-move-preview-telemetry'
 import { WslMoveKeyCollisionError } from '../persistence/moving-wsl-projects/manifest-scope/wsl-move-canonical-form'
 import { WslMoveJournalUnreadableError } from '../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
-import { parseRetiredNames } from '../../shared/orcad-migration/orcad-migration-dormant-state-entry-validation'
-import { wslMoveErrorCode } from '../../shared/wsl-move/wsl-move-error-code'
+import { parseRetiredNames } from '#shared/orcad-migration/orcad-migration-dormant-state-entry-validation'
+import { wslMoveErrorCode } from '#shared/wsl-move/wsl-move-error-code'
 import { wslMoveResetReason } from './wsl-move-reset-reason'
 
 it('reports each reason a preview fails for once, and never its text', async () => {

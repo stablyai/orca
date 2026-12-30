@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { parsePathInput } from './remote-file-browser-entry-actions'
+import {
+  parsePathInput,
+  resolveSegmentStep,
+  typedBrowsePath
+} from './remote-file-browser-entry-actions'
 
 describe('parsePathInput', () => {
   it.each([
@@ -41,5 +45,53 @@ describe('parsePathInput', () => {
     expect(parsePathInput('~/a\\b', 'posix')).toEqual(
       expect.objectContaining({ base: 'home', committedSegments: [], trailingFilter: 'a\\b' })
     )
+  })
+})
+
+describe('typedBrowsePath', () => {
+  it.each([
+    ['~/proj', 'posix', '~/proj'],
+    ['~/proj/src/', 'posix', '~/proj/src'],
+    ['/srv/a /', 'posix', '/srv/a /'],
+    ['/srv/a\\b', 'posix', '/srv/a\\b'],
+    ['../other', 'posix', '/srv/app/../other'],
+    ['C:\\Projects\\app', 'win32', 'C:\\Projects\\app'],
+    ['c:', 'win32', 'C:\\'],
+    ['/M:/data', 'win32', 'M:\\data'],
+    ['~//proj', 'posix', null],
+    ['proj', 'posix', null]
+  ] as const)('opens exactly the folder typed as %s on a %s host', (raw, pathFlavor, expected) => {
+    expect(typedBrowsePath(raw, '/srv/app', pathFlavor)).toBe(expected)
+  })
+
+  it('does not guess a relative folder before the current one is known', () => {
+    expect(typedBrowsePath('src/app', null, 'posix')).toBeNull()
+    expect(typedBrowsePath('~/proj', null, 'posix')).toBe('~/proj')
+  })
+})
+
+describe('resolveSegmentStep', () => {
+  it('opens the folder in the typed Unicode spelling when only case differs', () => {
+    const composed = { name: 'caf\u00e9', isDirectory: true }
+    const decomposed = { name: 'cafe\u0301', isDirectory: true }
+
+    expect(resolveSegmentStep('CAF\u00c9', '/srv', [decomposed, composed])).toEqual({
+      type: 'descend',
+      name: 'caf\u00e9'
+    })
+    expect(resolveSegmentStep('CAFE\u0301', '/srv', [composed, decomposed])).toEqual({
+      type: 'descend',
+      name: 'cafe\u0301'
+    })
+    expect(resolveSegmentStep('CAF\u00c9', '/srv', [decomposed])).toEqual({
+      type: 'descend',
+      name: 'cafe\u0301'
+    })
+    expect(
+      resolveSegmentStep('CAF\u00c9', '/srv', [{ ...composed, isDirectory: false }, decomposed])
+    ).toEqual({
+      type: 'descend',
+      name: 'cafe\u0301'
+    })
   })
 })

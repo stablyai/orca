@@ -1,4 +1,4 @@
-import type { CommitMessageGenerationTarget } from '../../text-generation/source-control-text-generation-types'
+import type { LocalGenerationTarget } from '../../text-generation/source-control-text-generation-types'
 import {
   prepareLocalCommitMessageAgentEnv,
   type CommitMessageAgentEnvironmentResolvers
@@ -13,7 +13,7 @@ export type GenerationTargetDeps = {
 }
 
 export type GenerationTargetPreparation =
-  | { kind: 'ready'; target: CommitMessageGenerationTarget }
+  | { kind: 'ready'; target: LocalGenerationTarget }
   /** Background naming must not boot a distro stopped since the hook fired. */
   | { kind: 'wsl-stopped'; distro: string }
   | { kind: 'env-failed' }
@@ -76,7 +76,7 @@ export async function resolveGenerationTarget(
   workspace: { worktreeId: string; cwd: string },
   agentId: string,
   deps: GenerationTargetDeps
-): Promise<CommitMessageGenerationTarget | null> {
+): Promise<LocalGenerationTarget | null> {
   const prepared = await prepareGenerationTarget(workspace, agentId, deps)
   return prepared.kind === 'ready' ? prepared.target : null
 }

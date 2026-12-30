@@ -1,0 +1,12 @@
+{
+  "name": "@xterm/addon-fit",
+  "version": "0.12.0-beta.336",
+  "private": true,
+  "license": "MIT",
+  "main": "lib/addon-fit.js",
+  "module": "lib/addon-fit.mjs",
+  "types": "typings/addon-fit.d.ts",
+  "peerDependencies": {
+    "@xterm/xterm": "workspace:*"
+  }
+}

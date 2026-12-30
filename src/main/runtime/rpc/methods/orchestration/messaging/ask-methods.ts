@@ -10,13 +10,16 @@ import { rejectFederatedExplicitTarget } from '../routing'
 import { askRemoteRunHome } from '../../../../orchestration/legacy-remote/ask-remote'
 import {
   mailboxAddressOf,
-  runCoordinatorKey
+  runCoordinatorKey,
+  sessionCallerOf
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { currentCoordinatorAddress } from '../runs/displaced-coordinator'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { assertWorkerCanReport } from '../../../../orchestration/workers/reports/worker-report-admission'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
 import { finishedWorkerDispatch, refuseFinishedRemoteWorker } from './finished-worker-mail'
+import { newWorkSenderMailbox } from './new-work-sender-mailbox'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import {
   askedQuestionReceipt,
@@ -33,6 +36,7 @@ export const ORCHESTRATION_ASK_METHODS = [
     },
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AskParams,
     handler: async (
       params,
@@ -52,7 +56,7 @@ export const ORCHESTRATION_ASK_METHODS = [
         )
       }
 
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const from = params.from ?? 'unknown'
       // Echo the clamped budget on every return so callers report time actually waited.
       const timeoutMs = clampOrchestrationAskTimeoutMs(params.timeoutMs)
@@ -166,32 +170,46 @@ export const ORCHESTRATION_ASK_METHODS = [
           )
         }
         const reportTo = dispatchReportMailbox(db, askingDispatch)
+        const target = params.to ? resolveOrchestrationParty(params.to, db).address : null
         if (
           params.to &&
           params.to !== `run:${run.id}` &&
           params.to !== reportTo &&
-          resolveOrchestrationParty(params.to, db).address !==
-            mailboxAddressOf(runCoordinatorKey(run))
+          // The handle the Run stored stays a valid name for it: run-show still prints it.
+          target !== mailboxAddressOf(runCoordinatorKey(run)) &&
+          target !== currentCoordinatorAddress(runtime, db, run)
         ) {
           throw new OrchestrationError(
             'dispatch_run_mismatch',
             `ask from Dispatch ${askingDispatch.id} must target its owning Run ${run.id}.`
           )
         }
+        const session = sessionCallerOf(orchestrationCaller)
+        // A finished worker whose Run no one reads asks the chat that sent the work it is on now.
+        const newWorkSender =
+          !workingDispatch && !params.to && session && reportTo === `run:${run.id}`
+            ? await newWorkSenderMailbox(runtime, db, {
+                sessionId: session.sessionId,
+                orcaSessionId: session.orcaSessionId,
+                runId: run.id
+              })
+            : null
         // An explicit Run or coordinator target still reaches the Run; otherwise the asker's creator.
-        const to = params.to && params.to !== reportTo ? `run:${run.id}` : reportTo
+        const to =
+          newWorkSender ?? (params.to && params.to !== reportTo ? `run:${run.id}` : reportTo)
         const created = db.questions.createQuestion({
           runId: run.id,
           dispatchId: askingDispatch.id,
           askerHandle: from,
           question: params.question as string,
           options,
-          to
+          to,
+          outsideRun: newWorkSender !== null
         })
         question = created.question
         // No one coordinates the Run, or its chat was deleted: its worker is told at once.
         dropReaderlessRunQuestions(db, run.id, deletedCoordinatorChat(run))
-        runtime.notifyMessageArrived(to, created.message.type)
+        runtime.parts.mail.notifyMessageArrived(to, created.message.type)
       }
 
       const questionId = question.message_id

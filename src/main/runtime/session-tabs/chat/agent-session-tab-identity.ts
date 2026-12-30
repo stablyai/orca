@@ -17,7 +17,7 @@ export function newReopenedChatTabId(): string {
 }
 
 export function mobileChatTabId(sessionId: string): string {
-  const id = getStructuredAgentSessionHost()?.getSessionTabId(sessionId)
+  const id = getStructuredAgentSessionHost()?.tabs.getSessionTabId(sessionId)
   return id && isReopenedChatTabId(id) ? id : `agent-session:${sessionId}`
 }
 
@@ -48,7 +48,7 @@ export function reconcileChatTabIdentities(
   const currentBySession = new Map<string, string | null>()
   const currentId = (sessionId: string) => {
     if (!currentBySession.has(sessionId)) {
-      currentBySession.set(sessionId, host.getSessionTabId(sessionId))
+      currentBySession.set(sessionId, host.tabs.getSessionTabId(sessionId))
     }
     return currentBySession.get(sessionId) ?? null
   }

@@ -7,7 +7,7 @@ import {
   normalizeRuntimePathSeparators
 } from '../../../../shared/file-access/cross-platform-path'
 import { resolveCreatePathAlias } from '../../../workspaces/creation/worktree-create-in-flight'
-import { withoutWin32Namespace } from '../../../runtime/repositories/win32-namespaced-project-path'
+import { withoutWin32Namespace } from '../../../filesystem/win32-namespaced-project-path'
 import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
 
 export type ClaimedCloneTarget = {
@@ -15,16 +15,37 @@ export type ClaimedCloneTarget = {
   ownedDirectoryIdentity: CloneDirectoryIdentity | null
 }
 
-type CloneDirectoryIdentity = Pick<Stats, 'dev' | 'ino' | 'birthtimeMs'>
+type CloneDirectoryIdentity = Pick<Stats, 'dev' | 'ino'>
 
 // A github.com repository is exactly owner/name, so anything after that belongs to a web page.
 // Git resolves dot segments itself, so an address holding one is left alone.
 const GITHUB_PAGE_URL =
   /^(?!\S*\/\.\.?(?:[/?#]|$))(https?:\/\/(?:www\.)?github\.com\/[^/?#\s]+\/[^/?#\s]+)(?:\/+[^/?#]|\/*[?#])/i
 
-/** The repository address for a pasted github.com page (pull request, branch, tab); other URLs are unchanged. */
-export function cloneUrlFromGitHubPage(url: string): string {
-  return GITHUB_PAGE_URL.exec(url)?.[1] ?? url
+// GitLab ends a project's path before `/-/` on every host. An address ending in .git may be a real repository there.
+const GITLAB_PAGE_URL =
+  /^(?!\S*(?:\/\.\.?(?:[/?#]|$)|\.git\/*$))(https?:\/\/[^/?#\s@]+(?:\/(?!-\/)[^/?#\s]+){2,})\/-\/[^/?#\s]/i
+
+const GITLAB_PROJECT_ROOT_URL =
+  /^(https?:\/\/gitlab\.com(?:\/(?!(?:\.{1,2}|-)[/?#])[^\\/?#\s]+){2,})\/*[?#]/i
+
+// An Azure DevOps repository is the one name after `/_git/`, except in its `_git/_full/<name>` clone addresses.
+const AZURE_DEVOPS_PAGE_URL =
+  /^(?!\S*(?:\/\.\.?(?:[/?#]|$)|\.git\/*$))(https?:\/\/[^/?#\s@]+\/(?:[^/?#\s]+\/)*?_git\/(?!_(?:full|optimized)\/)[^/?#\s]+)(?:\/+[^/?#\s]|\/*[?#])/i
+
+// Bitbucket Cloud and Codeberg repositories are exactly owner/name, except Bitbucket snippets, which nest deeper.
+const BITBUCKET_OR_CODEBERG_PAGE_URL =
+  /^(?!\S*\/\.\.?(?:[/?#]|$))((?:https?:\/\/(?:www\.)?bitbucket\.org(?!\/snippets\/)|https?:\/\/codeberg\.org)\/[^/?#\s]+\/[^/?#\s]+)(?:\/+[^/?#]|\/*[?#])/i
+
+/** The repository address for a pasted forge page; other URLs are unchanged. */
+export function cloneUrlFromForgePage(url: string): string {
+  const page =
+    GITHUB_PAGE_URL.exec(url) ??
+    GITLAB_PAGE_URL.exec(url) ??
+    GITLAB_PROJECT_ROOT_URL.exec(url) ??
+    AZURE_DEVOPS_PAGE_URL.exec(url) ??
+    BITBUCKET_OR_CODEBERG_PAGE_URL.exec(url)
+  return page?.[1] ?? url
 }
 
 /** Path part of a clone source: scp-style host prefixes removed, URL schemes kept. */
@@ -32,7 +53,7 @@ function cloneSourcePath(url: string): { path: string; windows: boolean } {
   if (/^[A-Za-z]:[\\/]/.test(url) || url.startsWith('\\\\')) {
     return { path: url.replace(/\.git[\\/]*$/, ''), windows: true }
   }
-  const source = url.replace(/\.git\/?$/, '')
+  const source = url.replace(/\.git\/*$/, '')
   const scpPath = !source.includes('://')
     ? source.match(/^(?:[^@/:]+@)?(?:\[[^\]]+\]|[^:/\s]+):(.+)$/)?.[1]
     : undefined
@@ -176,13 +197,13 @@ export async function cleanupClaimedCloneTarget(
 }
 
 function cloneDirectoryIdentity(stats: Stats): CloneDirectoryIdentity {
-  // Birthtime distinguishes replacements when rapid remove/create cycles reuse an inode.
-  return { dev: stats.dev, ino: stats.ino, birthtimeMs: stats.birthtimeMs }
+  // No birthtime: over \\wsl.localhost it changes when Git writes into the folder.
+  return { dev: stats.dev, ino: stats.ino }
 }
 
 function isSameCloneDirectoryIdentity(
   a: CloneDirectoryIdentity,
   b: CloneDirectoryIdentity
 ): boolean {
-  return a.dev === b.dev && a.ino === b.ino && a.birthtimeMs === b.birthtimeMs
+  return a.dev === b.dev && a.ino === b.ino
 }

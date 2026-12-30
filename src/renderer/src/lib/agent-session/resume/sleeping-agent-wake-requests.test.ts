@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
+import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import {
   rememberMailWakeLaunchToken,
   requestSleepingAgentWakeOnMount,
