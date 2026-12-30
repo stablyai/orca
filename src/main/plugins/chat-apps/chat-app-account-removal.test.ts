@@ -6,7 +6,7 @@ import type { Bot } from '#shared/bot-types'
 import type { BotController } from '../../bots/core/bot-controller'
 import type { BotMessagingHosts } from '../../runtime/agent-session/bots/bot-removal'
 import { installTestPlugin } from '../plugin-service.test-fixture'
-import { APP, chatAppTestWorld } from './chat-app-accounts.test-fixture'
+import { APP, chatAppTestWorld, noConversations } from './chat-app-accounts.test-fixture'
 
 describe('Removing the accounts of a chat app', () => {
   const world = chatAppTestWorld()
@@ -158,7 +158,8 @@ describe('Removing the accounts of a chat app', () => {
           records: {
             update: (...input: Parameters<BotController['update']>) => controller.update(...input)
           }
-        })
+        }),
+        chatHost: { ensureStructuredAgentSessionHost: async () => null }
       }
     }
     const host = () => messaging.chatAppHostLifecycle!
@@ -217,7 +218,8 @@ describe('Removing the accounts of a chat app', () => {
     return {
       bots,
       store,
-      disconnect: (id: string) => remove!.handler({ botId: 'bot-1', accountId: id }, context),
+      disconnect: (id: string) =>
+        remove!.handler({ botId: 'bot-1', accountId: id, query: '' }, context),
       update: runtime.parts.bots.records.update,
       host,
       start,
@@ -409,7 +411,7 @@ describe('Removing the accounts of a chat app', () => {
         botExists: () => true,
         botBeingDeleted: () => false,
         listAccounts: async () => undefined,
-        received: async () => undefined
+        ...noConversations
       }
     })
     await vi.waitFor(() => expect(existsSync(file)).toBe(false))

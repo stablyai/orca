@@ -2,7 +2,15 @@ import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
-import { APP, chatAppTestWorld, FakePlugin, SCOUT } from './chat-app-accounts.test-fixture'
+import {
+  APP,
+  chatAppTestWorld,
+  emptyInbox,
+  emptyOutbox,
+  FakePlugin,
+  noConversations,
+  SCOUT
+} from './chat-app-accounts.test-fixture'
 
 describe('ChatAppConnectionKeeper', () => {
   const world = chatAppTestWorld()
@@ -298,7 +306,8 @@ describe('ChatAppConnectionKeeper', () => {
       botExists: () => true,
       botBeingDeleted: () => false,
       listAccounts: async () => undefined,
-      received: async () => undefined,
+      inbox: emptyInbox,
+      outbox: emptyOutbox,
       clearPluginData: () => undefined
     })
     const started = keeper.start()
@@ -473,7 +482,7 @@ describe('ChatAppConnectionKeeper', () => {
         botExists: () => true,
         botBeingDeleted: () => false,
         listAccounts: async () => undefined,
-        received: async () => undefined
+        ...noConversations
       }
     })
     expect(await host.ensureStarted()).toEqual({ status: 'off' })

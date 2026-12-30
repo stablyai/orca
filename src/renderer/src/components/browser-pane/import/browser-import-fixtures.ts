@@ -77,6 +77,12 @@ function previewBrowser(family: string, directory: string) {
   return { historyCount, passwordCount, siteCount, extensions: indices.map((i) => EXTENSIONS[i]) }
 }
 
+function previewFolder(id: string) {
+  return id === 'work'
+    ? { historyCount: 274, extensions: EXTENSIONS.slice(0, 3) }
+    : { historyCount: 1000, extensions: EXTENSIONS.slice(0, 2) }
+}
+
 const FOLDER = '/Users/sam/Library/Application Support/Thorium'
 
 export function setupImportExample() {
@@ -109,10 +115,11 @@ export function setupImportExample() {
             ]
       }
     },
-    previewFolder: async (id) =>
-      id === 'work'
-        ? { historyCount: 274, extensions: EXTENSIONS.slice(0, 3) }
-        : { historyCount: 1000, extensions: EXTENSIONS.slice(0, 2) },
+    previewFolderCounts: async (id) => {
+      const { historyCount, extensions } = previewFolder(id)
+      return { historyCount, extensionCount: extensions.length }
+    },
+    previewFolder: async (id) => previewFolder(id),
     previewBrowser: async (family, directory) => previewBrowser(family, directory),
     chooseFile: async (_id, kinds) => ({
       status: 'selected',
