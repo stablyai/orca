@@ -271,6 +271,49 @@ describe('readPressQuoteTargetFromDom', () => {
       verticalRatio: 0.1
     })
   })
+
+  it('retains unmarked body blocks inside marked list items while skipping bullet markers', () => {
+    const bubble = document.createElement('div')
+    bubble.innerHTML = `
+      <div ${MOBILE_MARKDOWN_BLOCKS_ATTR}="" ${MOBILE_MARKDOWN_BLOCK_OFFSET_ATTR}="0">
+        <div class="list">
+          <div class="item" ${MOBILE_MARKDOWN_SOURCE_LINES_ATTR}="0:5">
+            <span class="bullet">•</span>
+            <div class="body">
+              <div dir="auto" ${MOBILE_MARKDOWN_SOURCE_LINES_ATTR}="0:1">Intro text</div>
+              <div class="details-block">
+                <span>Build log summary</span>
+              </div>
+              <div class="image-block">
+                <span>Architecture diagram</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    `
+    document.body.append(bubble)
+
+    const bullet = bubble.querySelector('.bullet')!
+    const detailsSpan = bubble.querySelector('.details-block span')!
+    const imageSpan = bubble.querySelector('.image-block span')!
+
+    // Pressing the unmarked <details> or image block inside listItemBody resolves directly to that block.
+    expect(readPressQuoteTargetFromDom(detailsSpan, bubble)).toEqual({
+      paragraphIndex: 1,
+      pressedText: 'Build log summary'
+    })
+    expect(readPressQuoteTargetFromDom(imageSpan, bubble)).toEqual({
+      paragraphIndex: 2,
+      pressedText: 'Architecture diagram'
+    })
+    // Pressing the bullet marker still skips the bullet and resolves to Intro text.
+    expect(readPressQuoteTargetFromDom(bullet, bubble)).toEqual({
+      paragraphIndex: 0,
+      pressedText: 'Intro text',
+      sourceLines: { startLine: 0, endLine: 1, blockStartOffset: 0 }
+    })
+  })
 })
 
 describe('selectTextRangeInElement, scrollSelectedRangeIntoView, and widening selection', () => {

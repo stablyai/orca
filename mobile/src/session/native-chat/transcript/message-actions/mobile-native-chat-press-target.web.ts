@@ -86,7 +86,7 @@ function collectEntriesInNode(
   node: Element,
   root: Element,
   entries: LeafBlockEntry[],
-  insideMarkedWrapper: boolean
+  directChildOfMarkedWrapper: boolean
 ): void {
   if ((node.textContent ?? '').trim().length === 0) {
     return
@@ -98,15 +98,14 @@ function collectEntriesInNode(
     return
   }
   if (isMarked || hasMarkedDescendant) {
-    const nextInsideMarked = insideMarkedWrapper || isMarked
+    // Skip direct unmarked children of a marked wrapper (list bullets/numbers), while retaining
+    // unmarked body blocks inside unmarked containers (such as listItemBody or blockquotes).
     for (const child of node.children) {
-      collectEntriesInNode(child, root, entries, nextInsideMarked)
+      collectEntriesInNode(child, root, entries, isMarked)
     }
     return
   }
-  // Retain unmarked block subtrees beside marked paragraphs (e.g. tables inside blockquotes),
-  // while skipping inline markers/bullets that live inside a marked list-item wrapper.
-  if (!insideMarkedWrapper) {
+  if (!directChildOfMarkedWrapper) {
     entries.push({ element: node, root })
   }
 }
@@ -149,13 +148,24 @@ function findHitEntryIndex(
   if (!owningRoot || !roots.includes(owningRoot)) {
     return null
   }
-  // Deepest marked leaf wins; a marked wrapper (e.g. list item with nested children) resolves to its nearest leaf.
+  // Walk up to the deepest retained entry first so both marked leaves and retained unmarked
+  // nested blocks (e.g. image paragraphs or <details> inside listItemBody) resolve to themselves.
+  const indexByElement = new Map<Element, number>(
+    entries.map((entry, index) => [entry.element, index])
+  )
+  for (
+    let cursor: Element | null = targetEl;
+    cursor && cursor !== owningRoot;
+    cursor = cursor.parentElement
+  ) {
+    const index = indexByElement.get(cursor)
+    if (index !== undefined) {
+      return { index, element: cursor, root: owningRoot }
+    }
+  }
+  // Otherwise a marked wrapper (e.g. a list item's bullet or padding) resolves to its nearest leaf.
   const marked = targetEl.closest(SOURCE_LINES_SELECTOR)
   if (marked && owningRoot.contains(marked)) {
-    const exactIndex = entries.findIndex((entry) => entry.element === marked)
-    if (exactIndex !== -1) {
-      return { index: exactIndex, element: marked, root: owningRoot }
-    }
     const contained = entries
       .map((entry, index) => ({ entry, index }))
       .filter(({ entry }) => marked.contains(entry.element))
@@ -172,19 +182,6 @@ function findHitEntryIndex(
           ]
         : contained[0]
     return { index: picked.index, element: picked.entry.element, root: picked.entry.root }
-  }
-  const indexByElement = new Map<Element, number>(
-    entries.map((entry, index) => [entry.element, index])
-  )
-  for (
-    let cursor: Element | null = targetEl;
-    cursor && cursor !== owningRoot;
-    cursor = cursor.parentElement
-  ) {
-    const index = indexByElement.get(cursor)
-    if (index !== undefined) {
-      return { index, element: cursor, root: owningRoot }
-    }
   }
   return null
 }

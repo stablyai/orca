@@ -260,10 +260,13 @@ function renderBlock(
         text
       )
       if (withImages) {
-        return withImages
+        return withSourceLinesWrapper(key, ctx, node, withImages)
       }
       if (node.children.length === 1 && only?.type === 'image' && /^https?:\/\//i.test(only.url)) {
-        return (
+        return withSourceLinesWrapper(
+          key,
+          ctx,
+          node,
           <Pressable
             key={key}
             style={({ pressed }) => [styles.imageFrame, pressed && pressedStyle]}

@@ -278,6 +278,19 @@ describe('resolveInitialParagraphSelection', () => {
     expect(elapsedMs).toBeLessThan(200)
   })
 
+  it('handles 20,000 spaces in non-table paragraphs in linear time without table-regex backtracking', () => {
+    const spaces = `First\n${' '.repeat(20_000)}x\n\nTarget`
+    const startedAt = Date.now()
+    const resolved = resolveInitialParagraphSelection(spaces, {
+      pressedText: 'Target'
+    })
+    const elapsedMs = Date.now() - startedAt
+
+    expect(resolved).not.toBeNull()
+    expect(spaces.slice(resolved!.start, resolved!.end)).toBe('Target')
+    expect(elapsedMs).toBeLessThan(100)
+  })
+
   it('maps real markdown-it token.map positions for tight/loose headings and list items', () => {
     const parseLines = (node?: {
       position?: { start?: { line?: number }; end?: { line?: number } }
@@ -335,6 +348,32 @@ describe('resolveInitialParagraphSelection', () => {
     expect(listTableTrailing.slice(tableFallback!.start, tableFallback!.end)).toBe(
       '| H | V |\n| --- | --- |\n| M | 512Mi |'
     )
+
+    // HTML-reparsed fragments must omit fragment-relative positions so pressing an HTML-wrapped table
+    // does not map lines 0:3 onto "Intro.\n\n<div>".
+    const htmlWrappedTable =
+      'Intro.\n\n<div>\n| A | B |\n| --- | --- |\n| C | D |\n</div>\n\nAfter.'
+    const htmlTree = parseMobileMarkdownTree(htmlWrappedTable, false, true)
+    const reparsedTable = htmlTree.children.find((node) => node.type === 'table')
+    expect(reparsedTable).toBeDefined()
+    expect(reparsedTable?.position).toBeUndefined()
+    const htmlTableRange = resolveInitialParagraphSelection(htmlWrappedTable, {
+      paragraphIndex: 1,
+      pressedText: 'ABCD'
+    })
+    expect(htmlWrappedTable.slice(htmlTableRange!.start, htmlTableRange!.end)).toBe(
+      '<div>\n| A | B |\n| --- | --- |\n| C | D |\n</div>'
+    )
+
+    // Directly parsed math blocks keep source positions.
+    const mathMsg = 'Intro.\n\n$$\nx + y\n$$\n\nAfter.'
+    const mathTree = parseMobileMarkdownTree(mathMsg, false, true)
+    const mathNode = mathTree.children[1]
+    expect(String(mathNode?.type)).toBe('math')
+    expect(mathNode?.position).toEqual({
+      start: { line: 3, column: 1 },
+      end: { line: 5, column: 1 }
+    })
   })
 
   it('falls back to vertical ratio and then to the first non-empty paragraph', () => {

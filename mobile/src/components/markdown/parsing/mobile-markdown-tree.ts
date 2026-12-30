@@ -161,14 +161,34 @@ function withTokenPosition<T extends RootContent>(node: T, token: Token): T {
   return position ? { ...node, position } : node
 }
 
+function maybeTokenPosition<T extends RootContent>(
+  node: T,
+  token: Token,
+  includePositions: boolean
+): T {
+  return includePositions ? withTokenPosition(node, token) : node
+}
+
+function stripNodePosition<T extends RootContent>(node: T, includePositions: boolean): T {
+  if (!includePositions && 'position' in node) {
+    delete node.position
+  }
+  return node
+}
+
 /** markdown-it's flat token stream as the mdast tree the renderer draws. */
-function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
+function toTree(
+  tokens: readonly Token[],
+  source: string,
+  env: MathEnv,
+  includePositions = true
+): Root {
   const root: Root = { type: 'root', children: [] }
   const lines = source.includes('\r') ? source.split(/\r\n?|\n/) : source.split('\n')
   const stack: Parent[] = [root]
   let table: Table | undefined
   const open = (node: Parent & RootContent, token?: Token): void => {
-    const positioned = token ? withTokenPosition(node, token) : node
+    const positioned = token ? maybeTokenPosition(node, token, includePositions) : node
     stack.at(-1)!.children.push(positioned)
     stack.push(positioned)
   }
@@ -208,7 +228,11 @@ function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
         numberChatListItem(parent, token, env)
         break
       case 'table_open':
-        table = withTokenPosition({ type: 'table', align: [], children: [] }, token)
+        table = maybeTokenPosition(
+          { type: 'table', align: [], children: [] },
+          token,
+          includePositions
+        )
         open(table)
         break
       case 'tr_open':
@@ -235,10 +259,12 @@ function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
         break
       case 'fence':
       case 'code_block':
-        parent.children.push(mathFenceNode(codeNode(token, lines)))
+        parent.children.push(
+          stripNodePosition(mathFenceNode(codeNode(token, lines)), includePositions)
+        )
         break
       case 'math_block':
-        parent.children.push(withTokenPosition(mathBlockNode(token), token))
+        parent.children.push(maybeTokenPosition(mathBlockNode(token), token, includePositions))
         break
       case 'hr':
         parent.children.push({ type: 'thematicBreak' })
@@ -302,7 +328,8 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
       if (nested) {
         return [{ type: 'paragraph', children: [{ type: 'text', value: showTags(text, env) }] }]
       }
-      const blocks = toTree(markdown.parse(text, env), text, env)
+      // Reparsed HTML fragments have fragment-relative token maps, not original-source line numbers.
+      const blocks = toTree(markdown.parse(text, env), text, env, false)
       withoutHtml(blocks, true, env, images)
       return blocks.children
     })

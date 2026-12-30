@@ -258,16 +258,27 @@ function stripInlineMarkdown(value: string): string {
     .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+\.\s+)/gm, '')
 }
 
-const TABLE_SEPARATOR_ROW = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/
+const TABLE_SEPARATOR_CELL = /^:?-{3,}:?$/
+
+/** Linear-time GFM table separator check (avoids overlapping whitespace quantifiers). */
+function isTableSeparatorRow(line: string): boolean {
+  const trimmed = line.trim()
+  if (!trimmed.includes('|')) {
+    return false
+  }
+  const inner = trimmed.replace(/^\|/, '').replace(/\|$/, '')
+  const cells = inner.split('|')
+  return cells.length > 0 && cells.every((cell) => TABLE_SEPARATOR_CELL.test(cell.trim()))
+}
 
 /** Normalizes a GFM pipe table into concatenated cell text so unmarked table DOM presses match it. */
 function compactTableComparisonText(paragraph: string): string | null {
   const lines = paragraph.split(/\r\n|[\r\n]/)
-  if (!lines.some((line) => TABLE_SEPARATOR_ROW.test(line))) {
+  if (!lines.some(isTableSeparatorRow)) {
     return null
   }
   const cells = lines
-    .filter((line) => !TABLE_SEPARATOR_ROW.test(line))
+    .filter((line) => !isTableSeparatorRow(line))
     .map((line) => stripInlineMarkdown(line).replace(/\|/g, ''))
     .join('')
   return cells.replace(/\s+/g, '').toLowerCase() || null
@@ -455,7 +466,18 @@ export function extractSelectionPassage(text: string, range: TextSelectionRange)
   return slice.length > 0 ? slice : null
 }
 
-const EDGE_BLANK_LINES = /^(?:[ \t]*\r?\n)+|(?:\r?\n[ \t]*)+$/g
+function trimEdgeBlankLines(text: string): string {
+  const lines = scanParserSourceLines(text)
+  let first = 0
+  while (first < lines.length && text.slice(lines[first].start, lines[first].end).trim() === '') {
+    first += 1
+  }
+  let last = lines.length - 1
+  while (last >= first && text.slice(lines[last].start, lines[last].end).trim() === '') {
+    last -= 1
+  }
+  return first > last ? '' : text.slice(lines[first].start, lines[last].end)
+}
 
 /** Computes each drawn text block's starting offset in `nativeChatMessageCopyText(message)`.
  *  Returns `undefined` when marker removal or other normalization alters a block's text so source-line
@@ -477,8 +499,7 @@ export function userTextBlockOffsets(
     }
     const stripped =
       imageCount > 0 ? stripSentImagePromptMarkers(block.text, imageCount) : block.text
-    const copyBlockText =
-      stripped === block.text ? block.text : stripped.replace(EDGE_BLANK_LINES, '')
+    const copyBlockText = stripped === block.text ? block.text : trimEdgeBlankLines(stripped)
     if (!copyBlockText.trim()) {
       return undefined
     }
