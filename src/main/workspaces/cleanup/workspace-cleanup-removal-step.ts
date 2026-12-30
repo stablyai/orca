@@ -7,7 +7,7 @@ import {
   type WorkspaceCleanupEvaluation,
   type WorkspaceCleanupFolderVerdict
 } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import type { WorkspaceCleanupBlocker } from '../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupBlocker } from '#shared/workspace-cleanup/workspace-cleanup'
 import type { WorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import {
