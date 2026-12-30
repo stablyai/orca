@@ -32,7 +32,7 @@ type ProjectComboboxProps = {
   openSearchRef?: React.Ref<() => void>
   menuTrigger?: {
     label: string
-    searchHint: React.ReactNode
+    content: React.ReactNode
     shortcut: (id: string | null) => React.ReactNode
     recentIds?: readonly string[]
     onChat?: () => void
@@ -306,6 +306,7 @@ export default function ProjectCombobox({
         <PopoverTrigger asChild>
           <Button
             ref={menuTriggerRef}
+            data-contextual-tour-target="workspace-creation-project"
             data-project-combobox-root="true"
             type="button"
             variant="choice-chip"
@@ -313,10 +314,9 @@ export default function ProjectCombobox({
             aria-label={`${menuTrigger.label} · ${t('startPage.projectOrFolder', 'Project or folder')}`}
             aria-describedby={describedBy}
             aria-invalid={invalid || undefined}
-            className="h-7"
+            className="min-w-0 max-w-full"
           >
-            {menuTrigger.label}
-            {menuTrigger.searchHint}
+            {menuTrigger.content}
             <ChevronDown className="size-3.5" />
           </Button>
         </PopoverTrigger>
@@ -384,7 +384,7 @@ export default function ProjectCombobox({
       {open ? (
         <PopoverContent
           ref={contentRef}
-          align={menuTrigger ? 'end' : 'start'}
+          align="start"
           sideOffset={4}
           collisionPadding={8}
           className={cn(

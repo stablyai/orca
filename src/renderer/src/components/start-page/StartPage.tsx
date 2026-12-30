@@ -118,18 +118,16 @@ function StartPageContent({
     (draft: StartPageDraft) => appStoreActions.reportStartPageDraft(id, draft),
     [id]
   )
-  const reopened = opened > 1
   const taskBox = useMemo(
     () => ({
       draftScopeKey,
-      reopened,
       submitted,
       threadListOnly,
       render: (props: StartPageTaskBoxProps) => (
         <StartPageTaskBox {...props} draftScopeKey={draftScopeKey} />
       )
     }),
-    [draftScopeKey, reopened, threadListOnly]
+    [draftScopeKey, threadListOnly]
   )
   const isGone = useCallback(
     () =>

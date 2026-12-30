@@ -83,7 +83,6 @@ export type StartPageWorkspaceOptions = {
 export type StartPageComposerProps = {
   /** The page's opening order stays put while a different project is selected. */
   projectChips?: StartPageProjects
-  showOnlySelectedProject?: boolean
   readWorkspaceChoices?: () => string
   /** Tells this page's picks from another's. */
   draftScopeKey: string
