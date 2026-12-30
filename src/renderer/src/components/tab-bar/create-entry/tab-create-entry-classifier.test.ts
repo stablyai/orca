@@ -261,5 +261,10 @@ describe('tab create entry file locations', () => {
       engine: 'google',
       query: '"hello world"'
     })
+    expect(optionsFor('"/etc/passwd" vs "/etc/shadow"')).toContainEqual({
+      kind: 'search',
+      engine: 'google',
+      query: '"/etc/passwd" vs "/etc/shadow"'
+    })
   })
 })

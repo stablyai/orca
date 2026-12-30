@@ -7,8 +7,10 @@ import { isAbsolutePathLike } from '../../editor/view-mode/editor-panel-file-mod
 export type TabEntryLocalPlatform = 'posix' | 'windows'
 
 export function isTabEntryAbsolutePathLike(query: string): boolean {
-  // Windows "Copy as path" puts quotes around the path; parseQuickOpenQueryTarget drops them too.
-  return isAbsolutePathLike(quickOpenPathText(query))
+  const typed = query.trim()
+  const path = quickOpenPathText(typed)
+  // Windows "Copy as path" quotes one whole path; `"/a" vs "/b"` is search text.
+  return isAbsolutePathLike(path) && (path === typed || !path.includes(typed[0]))
 }
 
 function assertTabEntryPathHasNoControlCharacters(trimmed: string, t: Translate = translate): void {
