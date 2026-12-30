@@ -13,6 +13,7 @@ import {
   isSpawnableCommand,
   type ResolveCommandOptions
 } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import { findDesktopExecutableBundle } from './zcode-desktop-bundle'
 
 // Measured answers arrive under a second; timeouts mean unknown, never proven missing TUI.
 const PROBE_TIMEOUT_MS = 6_000
@@ -27,7 +28,7 @@ function isDirectZCodeExecutable(program: string, platform: NodeJS.Platform): bo
   return platform === 'win32' ? /^zcode(?:\.(?:exe|cmd|bat|ps1))?$/i.test(name) : name === 'zcode'
 }
 
-/** Resolve a bare zcode executable to probe; skip user launch wrappers and custom flags so advisory probes never execute them. */
+/** Resolve a bare zcode executable to probe; skip the Desktop app, user launch wrappers and custom flags so advisory probes never execute them. */
 async function resolveZCodeCommand(
   settings: Partial<Pick<GlobalSettings, 'agentCmdOverrides'>> | null | undefined,
   options: ResolveCommandOptions
@@ -45,7 +46,14 @@ async function resolveZCodeCommand(
     return null
   }
   const program = await resolveExecutableCommandAsync(plan.program, options)
-  return program && isSpawnableCommand(platform, program) ? { program, prefixArgs: [] } : null
+  if (
+    !program ||
+    !isSpawnableCommand(platform, program) ||
+    (await findDesktopExecutableBundle(program))
+  ) {
+    return null
+  }
+  return { program, prefixArgs: [] }
 }
 
 async function probe({ program, prefixArgs }: ZCodeCommand): Promise<ZCodeInteractiveCapability> {
