@@ -11,7 +11,8 @@ const ORCAS_FIELDS: Record<string, readonly string[]> = {
 const STARTS_WITH_ORCAS = new RegExp(
   `^\\{("requestId":"[^"]*","botAnswer"|"(${Object.keys(ORCAS_FIELDS).join('|')})"):`
 )
-const SETTINGS_AT_END = /,"workerSettings":\{(?:"(?:requested|configured|runtime)":.*|[^{}:]*)$/s
+const SETTINGS_AT_END =
+  /,"workerSettings":(?:\{(?:"(?:requested|configured|runtime)":.*|[^{}:]*))?$/s
 
 /** What the sender wrote, without Orca's own fields; null when nothing is left. */
 function payloadForPeople(payload: string): string | null {

@@ -164,7 +164,10 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     })
     const shown = `\`\`\`\n${JSON.stringify(sent)}\n\`\`\``
     expect(mailPayloadDisplayText(settled)).toBe(shown)
-    expect(mailPayloadDisplayText(settled.slice(0, -4))).toBe(shown.replace('}', ''))
+    const value = settled.indexOf('{"requested"')
+    for (const cut of [value, value + 1, value + 5, settled.length - 4]) {
+      expect(mailPayloadDisplayText(settled.slice(0, cut))).toBe(shown.replace('}', ''))
+    }
     expect(mailPayloadDisplayText(JSON.stringify(sent))).toBe(shown)
     const beside = JSON.stringify({ botItems: [], isFor: [], ...sent })
     expect(mailPayloadDisplayText(beside)).toBe(shown)
