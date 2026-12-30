@@ -1,4 +1,4 @@
-import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
+import { recognizeAgentProcess } from '../../../agent-status/process/agent-process-recognition'
 
 /** `agentInFront`: some installers end by starting the agent, or run a program of its name on the
  *  way; only the host's own look for the agent tells which. */
