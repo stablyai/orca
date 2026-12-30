@@ -131,7 +131,8 @@ function applyProbeHostStopped(
     const key = cacheKey(effective)
     if (!notified?.has(key)) {
       notified?.add(key)
-      recordWslDistroMayHaveStopped(effective, { notify: true, observedAt })
+      const windowAt = performance.now()
+      recordWslDistroMayHaveStopped(effective, { notify: true, observedAt, windowAt })
     }
   }
 }

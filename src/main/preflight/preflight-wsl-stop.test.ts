@@ -4,8 +4,9 @@ import type * as DistroCatalog from '../wsl/discovery/distro-catalog'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import { installBackendWslReask } from '../backend/backend-wsl-reask'
 import * as gate from '../wsl/discovery/wsl-background-distro-gate'
-import { mayStartWslExec, runAsWslExecUserAct } from '../wsl/discovery/wsl-background-exec-gate'
+import * as execGate from '../wsl/discovery/wsl-background-exec-gate'
 import { onWslDistroLaunchSignal } from '../wsl/discovery/wsl-distro-launch-signal'
+import { wslStopConfirmFloor } from '../wsl/discovery/wsl-distro-stop-window'
 import { resolveRunningWslDistros } from '../wsl/discovery/wsl-running-distro-cache'
 import { isWslUserActFor } from '../wsl/discovery/wsl-user-act-scope'
 import { runAsWslUserAct } from '../wsl/filesystem/wsl-unc-access-gate'
@@ -24,6 +25,7 @@ const wsl = vi.hoisted(() => {
     lxss: { registrations: { id: string; distro: string }[]; defaultId: string } | null
     lists: { count: number; open: number; mostOpen: number }
     started: string[]
+    delay: number
     answer: (script: string, signal?: AbortSignal) => Run
   } = {
     listed: [],
@@ -31,6 +33,7 @@ const wsl = vi.hoisted(() => {
     lxss: null,
     lists: { count: 0, open: 0, mostOpen: 0 },
     started: [],
+    delay: 50,
     answer: () => ({ code: 0, stdout: '', stderr: '' })
   }
   return state
@@ -43,7 +46,7 @@ vi.mock('@orca/process-host', async (importOriginal) => ({
     const script = (spec.args ?? []).join(' ')
     wsl.started.push(script)
     // ast-grep-ignore: test-no-real-time-wait -- fake clock; a run must take time, or a list from before it counts as fresh
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await new Promise((resolve) => setTimeout(resolve, wsl.delay))
     return { signal: null, timedOut: false, ...wsl.answer(script, spec.signal) }
   }
 }))
@@ -83,6 +86,7 @@ const CLAUDE_FOUND = { code: 0, stdout: '__ORCA_AGENT_PATH__claude\t/usr/bin/cla
 const hostFail = (code: number | null, stderr = ''): Run => ({ code, stdout: '', stderr })
 const pinDefault = (d: string) => ({ registrations: [{ id: '{d}', distro: d }], defaultId: '{d}' })
 const stopAfter = (ms: number, run: Run) => () => (setTimeout(() => (wsl.listed = []), ms), run)
+const { mayStartWslExec, runAsWslExecUserAct } = execGate
 const detectDistro = (distro?: string) =>
   runAsWslExecUserAct(distro, () => detectWslCommandsOnPath(distro ? { distro } : {}, ['claude']))
 const runNone = (distro: string, script: string, gated = false, signal?: AbortSignal) => {
@@ -97,9 +101,8 @@ const withSignals = async (
   const stopThrow = gate.onWslDistroGateNote(() => {
     throw new Error('gate listener boom')
   })
-  const registrar = { on: () => {}, removeListener: () => {} }
   const stopB = installBackendWslReask({
-    registrar,
+    registrar: { on: () => {}, removeListener: () => {} },
     callHost: async () => false,
     notifyHost: async (p) => void stops.push(p)
   })
@@ -148,6 +151,7 @@ beforeEach(() => {
   wsl.started = []
   wsl.installed = []
   wsl.lxss = null
+  wsl.delay = 50
   wsl.lists = { count: 0, open: 0, mostOpen: 0 }
   _resetPreflightCache()
 })
@@ -303,25 +307,22 @@ it('sees a distro started outside Orca when agents are asked for, and starts not
 
 it('records stop on host failure and unasked null kill, but not on normal exit 1, timeout, or abort', async () => {
   await withSignals(async (launched, stops) => {
-    const kills = [
+    for (const [d, code] of [
       ['HostFail', 0xffffffff],
       ['UnaskedNull', null]
-    ] as const
-    for (const [d, code] of kills) {
+    ] as const) {
       setWsl({ started: [], listed: [d], answer: stopAfter(1_000, hostFail(code)) })
       const act = runAsWslExecUserAct(d, async () => {
         await runNone(d, 'printf ok', true)
         expect(isWslUserActFor(d)).toBe(false)
         await runNone(d, 'printf second', true)
       })
-      expect(await settle(act)).toMatchObject(stoppedErr(d))
-      expect(wsl.started).toHaveLength(1)
+      expect([await settle(act), wsl.started.length]).toMatchObject([stoppedErr(d), 1])
       hasStop(stops, d)
     }
     expect(launched).toEqual([])
-    const t = 'TimeoutAndAbort'
+    const [t, ctrl] = ['TimeoutAndAbort', new AbortController()]
     setWsl({ started: [], listed: [t] })
-    const ctrl = new AbortController()
     const res = await settle(
       runAsWslExecUserAct(t, async () => {
         wsl.answer = () => ({ ...hostFail(null), timedOut: true })
@@ -335,15 +336,14 @@ it('records stop on host failure and unasked null kill, but not on normal exit 1
     expect([res.status, wsl.started.length]).toEqual(['fulfilled', 2])
     setWsl({ started: [], listed: ['NormalExit1'], answer: () => killed })
     const okAct = runAsWslExecUserAct('NormalExit1', async () => {
-      expect((await runNone('NormalExit1', 'test -f /nope', true)).code).toBe(1)
-      expect(isWslUserActFor('NormalExit1')).toBe(true)
+      const c1 = (await runNone('NormalExit1', 'test -f /nope', true)).code
+      expect([c1, isWslUserActFor('NormalExit1')]).toEqual([1, true])
       return (await runNone('NormalExit1', 'printf ok', true)).code
     })
     expect(await settle(okAct)).toMatchObject({ value: 1 })
     expect([wsl.started.length, launched.includes('NormalExit1')]).toEqual([2, true])
   })
 })
-
 it('revokes a user act on login-probe host failure or unexpected kill even after prior silent profile exit 1', async () => {
   for (const [d, kill] of [
     ['ProbeHostFailAfterSilent', hostFail(0xffffffff, 'wsl.exe failed')],
@@ -353,7 +353,7 @@ it('revokes a user act on login-probe host failure or unexpected kill even after
       setWsl({ started: [], listed: [d], answer: (s) => (isPathProbe(s) ? killed : CLAUDE_FOUND) })
       const first = await settle(detectWslCommandsOnPath({ distro: d }, ['claude']))
       expect([first, stops]).toEqual([expect.objectContaining({ value: new Set(['claude']) }), []])
-      await vi.advanceTimersByTimeAsync(6_000)
+      await adv(6_000)
       launched.length = 0
       setWsl({ started: [], answer: stopAfter(1_000, kill) })
       expect(await settle(detectDistro(d))).toMatchObject(stoppedErr(d))
@@ -362,42 +362,37 @@ it('revokes a user act on login-probe host failure or unexpected kill even after
     })
   }
 })
-
 it('revokes default-distro preflight on definitive kills, shares unresolved probe deaths, and preserves silent profile fallback', async () => {
   await withSignals(async (launched, stops) => {
-    const reset = (lxss: typeof wsl.lxss, listed: string[]) => {
-      guestEnv.invalidateWslGuestEnvironment(undefined)
-      launched.length = stops.length = 0
-      setWsl({ lxss, installed: [], listed, started: [] })
-    }
+    const reset = (lxss: typeof wsl.lxss, listed: string[], answer?: typeof wsl.answer) => (
+      guestEnv.invalidateWslGuestEnvironment(undefined),
+      (launched.length = stops.length = 0),
+      setWsl({ lxss, installed: [], listed, started: [], ...(answer ? { answer } : {}) })
+    )
     for (const pin of [true, false]) {
       reset(pin ? pinDefault('DefaultSilentOk') : null, pin ? ['DefaultSilentOk'] : [])
       wsl.answer = (s) => (isPathProbe(s) ? killed : CLAUDE_FOUND)
-      const before = performance.now()
-      let finishedAt = 0
+      let [before, finishedAt] = [performance.now(), 0]
       const res = await settle(detectDistro().finally(() => (finishedAt = performance.now())))
       expect(res).toMatchObject({ value: new Set(['claude']) })
       expect([nonProbes().length, finishedAt - before < 1_000]).toEqual([1, true])
     }
-    reset(pinDefault('PinnedDefault'), ['PinnedDefault'])
-    wsl.answer = stopAfter(1_000, hostFail(0xffffffff))
+    reset(pinDefault('PinnedDefault'), ['PinnedDefault'], stopAfter(1_000, hostFail(0xffffffff)))
     const pinnedAt = performance.now()
     expect(await settle(detectDistro())).toMatchObject(stoppedErr('PinnedDefault'))
     const pWoken = gate.wasWslDistroWokenSince('PinnedDefault', pinnedAt)
     expect([nonProbes(), pWoken, launched]).toEqual([[], false, []])
     hasStop(stops, 'PinnedDefault')
     for (const kill of [hostFail(0xffffffff), hostFail(null)]) {
-      reset(null, [])
-      wsl.answer = () => kill
+      reset(null, [], () => kill)
       const t0 = performance.now()
       const shared = () =>
         runAsWslExecUserAct(undefined, () => {
           const p = detectWslCommandsOnPath({}, ['claude'])
           return ((wsl.lxss = pinDefault('LateResolvedDefault')), p)
         })
-      const [a, b] = await settleAll([shared(), shared()], 1_000)
       const unv = { reason: { code: 'WSL_DISTRO_UNVERIFIABLE' } }
-      expect([a, b]).toMatchObject([unv, unv])
+      expect(await settleAll([shared(), shared()], 1_000)).toMatchObject([unv, unv])
       const late = gate.wasWslDistroWokenSince('LateResolvedDefault', t0)
       expect([probes(), nonProbes(), launched, late]).toEqual([1, [], [], false])
       setWsl({ lxss: null, answer: () => CLAUDE_FOUND })
@@ -405,10 +400,9 @@ it('revokes default-distro preflight on definitive kills, shares unresolved prob
     }
   })
 })
-
 it('clears default-distro silent preflight failure, enforces unguarded gates, and timestamps delayed probe stops', async () => {
   guestEnv.invalidateWslGuestEnvironment(undefined)
-  const d = 'PinnedSilentClear'
+  const [d, u] = ['PinnedSilentClear', 'UnguardedMultiStep']
   const silentAns = (s: string) => (isPathProbe(s) ? answerPathProbe(s) : killed)
   setWsl({ lxss: pinDefault(d), listed: [d], answer: silentAns })
   expect(await settle(detectDistro())).toMatchObject({ value: new Set() })
@@ -417,31 +411,35 @@ it('clears default-distro silent preflight failure, enforces unguarded gates, an
   await adv(61_000)
   wsl.answer = stopAfter(1_000, killed)
   expect(await settle(detectDistro())).toMatchObject(stoppedErr(d))
-  const u = 'UnguardedMultiStep'
   setWsl({ listed: [u], started: [], answer: stopAfter(1_000, hostFail(0xffffffff)) })
   const act = runAsWslUserAct(u, async () => {
     await runNone(u, 'printf plugin-metadata')
     await runNone(u, 'printf mandatory-scan')
   })
-  expect(await settle(act)).toMatchObject(stoppedErr(u))
-  expect(wsl.started).toHaveLength(1)
+  expect([await settle(act), wsl.started.length]).toMatchObject([stoppedErr(u), 1])
   await withSignals(async (launched, stops) => {
-    const [dp, sp] = ['DelayedProbe', 'SharedNamedProbe']
-    setWsl({ started: [], listed: [dp], answer: () => hostFail(0xffffffff) })
+    const [dp, sp, t0] = ['DelayedProbe', 'SharedNamedProbe', performance.now()]
+    setWsl({ started: [], listed: [dp], delay: 3_500, answer: () => hostFail(0xffffffff) })
     const delayed = guestEnv.getWslGuestEnvironment(dp, 4_000, {
       program: 'wsl.exe',
       cwd: undefined
     })
-    await adv(20)
+    await adv(1_000)
     const newerAt = performance.now()
-    let kept = false
-    const newer = runAsWslExecUserAct(dp, async () => (await delayed, (kept = isWslUserActFor(dp))))
-    expect(await settle(newer)).toMatchObject({ status: 'fulfilled' })
-    const woken = gate.wasWslDistroWokenSince(dp, newerAt)
-    expect([kept, launched, woken]).toEqual([true, [dp], true])
+    const newer = runAsWslExecUserAct(dp, async () => {
+      await delayed
+      return [isWslUserActFor(dp), wslStopConfirmFloor(dp)] as const
+    })
+    const [kept, floor] = (await Promise.all([newer, adv(2_500)]))[0]
+    const got = [kept, floor, launched, gate.wasWslDistroWokenSince(dp, newerAt)]
+    expect(got).toEqual([true, t0 + 8_500, [dp], true])
     hasStop(stops, dp)
+    await adv(2_500)
+    setTimeout(() => (wsl.listed = []), 1_000)
+    const bg = execGate.blockedWslDistroForExec(dp, { fresh: true })
+    expect((await Promise.all([bg, adv(3_000)]))[0]).toEqual({ distro: dp, state: 'stopped' })
     launched.length = stops.length = 0
-    setWsl({ started: [], listed: [sp], answer: stopAfter(1_000, hostFail(0xffffffff)) })
+    setWsl({ started: [], listed: [sp], delay: 50, answer: stopAfter(1_000, hostFail(0xffffffff)) })
     const first = detectDistro(sp)
     await adv(20)
     expect(await settleAll([first, detectDistro(sp)])).toMatchObject([

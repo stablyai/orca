@@ -15,6 +15,8 @@ export const WSL_STOP_CONFIRM_MAX_WAIT_MS = 15_000
 const mayHaveStoppedAt = new Map<string, number>()
 // The latest possible stop that may be a real one; a guest shell that said it was exiting is not.
 const suspectedStopAt = new Map<string, number>()
+const stopSettleAt = new Map<string, number>()
+const stopConfirmAt = new Map<string, number>()
 const wokenAt = new Map<string, number>()
 // When the last user act that woke the distro started; only one begun after a stop proves a start.
 const wakeActStartedAt = new Map<string, number>()
@@ -39,30 +41,30 @@ export function wslStopWindowKey(distro: string): string {
  */
 export function recordWslDistroMayHaveStopped(
   distro: string,
-  {
-    seen = false,
-    shellExit = false,
-    disappeared = false,
-    observedAt,
-    notify = false
-  }: {
+  options: {
     seen?: boolean
     shellExit?: boolean
     disappeared?: boolean
     observedAt?: number
+    windowAt?: number
     notify?: boolean
   } = {}
 ): void {
+  const { seen, shellExit, disappeared, observedAt, windowAt, notify } = options
   const key = wslStopWindowKey(distro)
   const now = performance.now()
   const at =
     observedAt !== undefined && Number.isFinite(observedAt) ? Math.min(now, observedAt) : now
+  const winAt =
+    windowAt !== undefined && Number.isFinite(windowAt) ? Math.max(at, Math.min(now, windowAt)) : at
   mayHaveStoppedAt.set(key, Math.max(mayHaveStoppedAt.get(key) ?? -Infinity, at))
+  stopSettleAt.set(key, Math.max(stopSettleAt.get(key) ?? -Infinity, winAt))
   if ((!shellExit && !seen) || disappeared) {
     suspectedStopAt.set(key, Math.max(suspectedStopAt.get(key) ?? -Infinity, at))
+    stopConfirmAt.set(key, Math.max(stopConfirmAt.get(key) ?? -Infinity, winAt))
   }
   if (seen) {
-    stopSeenAt.set(key, Math.max(stopSeenAt.get(key) ?? -Infinity, at))
+    stopSeenAt.set(key, Math.max(stopSeenAt.get(key) ?? -Infinity, winAt))
   }
   if (notify && key) {
     for (const listener of recordedStopListeners) {
@@ -96,9 +98,9 @@ export function recordWslRunningListObserved(
   probeStartedAt: number
 ): void {
   const listed = new Set(distros.map(wslStopWindowKey))
-  for (const [key, stoppedAt] of mayHaveStoppedAt) {
+  for (const [key, stoppedAt] of stopSettleAt) {
     if (probeStartedAt >= stoppedAt && !listed.has(key)) {
-      stopSeenAt.set(key, stoppedAt)
+      stopSeenAt.set(key, Math.max(stopSeenAt.get(key) ?? -Infinity, stoppedAt))
     }
   }
 }
@@ -126,7 +128,7 @@ export function wslDistroWokenAt(distro: string): number {
 
 /** The earliest start a read may have past the latest stop's settle; -Infinity without a stop. */
 export function wslStopSettleFloor(distro: string): number {
-  const stoppedAt = mayHaveStoppedAt.get(wslStopWindowKey(distro))
+  const stoppedAt = stopSettleAt.get(wslStopWindowKey(distro))
   return stoppedAt === undefined ? -Infinity : stoppedAt + WSL_STOP_SETTLE_MS
 }
 
@@ -144,7 +146,7 @@ export function settledWslRunningFloor(distro: string): number {
  */
 export function wslStopConfirmFloor(distro: string): number {
   const key = wslStopWindowKey(distro)
-  const stoppedAt = suspectedStopAt.get(key)
+  const stoppedAt = stopConfirmAt.get(key)
   if (
     stoppedAt === undefined ||
     wslDistroWakeActStartedAt(distro) >= stoppedAt ||

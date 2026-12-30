@@ -7,7 +7,7 @@ import {
   noteWslDistroMayHaveStopped,
   wasWslDistroMayHaveStoppedSince
 } from '../wsl/discovery/wsl-background-distro-gate'
-import { WSL_STOP_CONFIRM_MS } from '../wsl/discovery/wsl-distro-stop-window'
+import { WSL_STOP_CONFIRM_MS, wslRunningProofFloor } from '../wsl/discovery/wsl-distro-stop-window'
 import {
   activeWslDefaultUserActDistro,
   isWslUserActFor,
@@ -63,7 +63,7 @@ export function notePreflightWslWorked(target: WslPreflightTarget, command: stri
 /** Right after a stop sign `canStart` waits for a list that proves the distro runs. */
 export function preflightWslBudgetMs(target: WslPreflightTarget, budgetMs: number): number {
   const distro = effectivePreflightWslDistro(target)
-  return distro && wasWslDistroMayHaveStoppedSince(distro, performance.now() - WSL_STOP_CONFIRM_MS)
+  return distro && wslRunningProofFloor(distro) > performance.now()
     ? budgetMs + WSL_STOP_CONFIRM_MS
     : budgetMs
 }

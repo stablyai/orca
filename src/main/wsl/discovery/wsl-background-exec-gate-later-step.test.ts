@@ -65,7 +65,7 @@ it('refuses a later background step in a distro that stopped unnoticed since the
 const readNow = () => distroGate.readConfirmedRunningWslDistros({ startedAfter: performance.now() })
 const adv = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 const { mayStartWslExec: mayExec, runAsWslExecUserAct: runExec } = execGate
-const expectRevokedAct = async (d: string, body: () => Promise<void>) => {
+const expectRevokedAct = async (d: string, body: () => Promise<unknown>) => {
   const launched: string[] = []
   const stop = onWslDistroLaunchSignal((x) => launched.push(x))
   const [res] = await Promise.all([Promise.allSettled([runExec(d, body)]), adv(6_000)]).finally(
@@ -74,7 +74,6 @@ const expectRevokedAct = async (d: string, body: () => Promise<void>) => {
   expect(res[0]).toMatchObject({ reason: { code: 'WSL_DISTRO_STOPPED', distro: d } })
   expect(launched.filter((x) => x !== 'OtherDistro')).toEqual([])
 }
-
 it('revokes an active user act on mid-act unasked stop, keeps cold-start/shellExit active, and preserves stopped holds', async () => {
   const [d, cold, held] = ['MidActRevoke', 'SlowColdStart', 'HoldAfterStop']
   const t0 = performance.now()
@@ -111,20 +110,18 @@ it('revokes an active user act on mid-act unasked stop, keeps cold-start/shellEx
   await adv(6_000)
   expect([...beforeAdv, stopHold.isWslDistroStoppedHeld(held)]).toEqual([0, true, true])
 })
-
 it('distinguishes pre-click delayed list disappearance from post-start and post-click retry disappearances', async () => {
   const d = 'DisappearedRunning'
-  const seed = async (next: object) => {
-    Object.assign(wsl, { delay: 0, inc: false, late: 0, listed: [d] })
-    await readNow()
+  const seed = async (next: object) => (
+    Object.assign(wsl, { delay: 0, inc: false, late: 0, listed: [d] }),
+    await readNow(),
     Object.assign(wsl, { listed: [], ...next })
-  }
+  )
   await seed({ delay: 200 })
   const preClick = readNow()
   await adv(50)
   await runExec(d, async () => {
-    await adv(200)
-    await preClick
+    await Promise.all([preClick, adv(200)])
     expect([isWslUserActFor(d), await mayExec(d)]).toEqual([true, true])
   })
   await seed({})
@@ -144,10 +141,9 @@ it('distinguishes pre-click delayed list disappearance from post-start and post-
     await seed(cfg)
     const preRetry = readNow()
     await adv(50)
-    await expectRevokedAct(d, async () => {
-      await preRetry
-      expect(isWslUserActFor(d)).toBe(false)
-      await mayExec(d)
-    })
+    await expectRevokedAct(
+      d,
+      async () => (await preRetry, expect(isWslUserActFor(d)).toBe(false), await mayExec(d))
+    )
   }
 })
