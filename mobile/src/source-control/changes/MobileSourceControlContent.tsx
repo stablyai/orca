@@ -13,8 +13,8 @@ import { MobileLoadErrorState, MobileStateView } from '../../components/feedback
 import { MobileSourceControlChangesHeader } from './MobileSourceControlChangesHeader'
 import { MobileCommitFailurePanel } from '../commits/MobileCommitFailurePanel'
 import { MobileSourceControlFileList } from './MobileSourceControlFileList'
-import { mobileStatusReadError } from './mobile-status-read-error'
 import { SourceControlErrorText } from './SourceControlErrorText'
+import { mobileStatusReadError } from './mobile-status-read-error'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
 import { stylesSheet } from '../mobile-source-control-styles'
 import { hubStylesSheet } from '../panel/mobile-source-control-hub-styles'
@@ -84,6 +84,8 @@ export function MobileSourceControlContent({
     branchCompareResult,
     commitCount,
     actionError,
+    actionErrorLead,
+    dismissActionError,
     commitFailureRecovery,
     commitFailureRecoveryAction,
     openBranchPicker,
@@ -189,10 +191,12 @@ export function MobileSourceControlContent({
             />
           </ListGroup>
         ) : feedbackError ? (
-          // Whole but bounded: a git error's useful part ("hint: …") is usually its last lines.
+          // Bounded, so a long hook log scrolls here instead of pushing the files away.
           <ScrollView style={styles.feedbackScroll} nestedScrollEnabled>
             <SourceControlErrorText
               error={feedbackError}
+              lead={actionErrorLead}
+              onClose={actionError ? dismissActionError : undefined}
               style={[styles.feedbackText, styles.feedbackError]}
             />
           </ScrollView>

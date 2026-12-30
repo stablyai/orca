@@ -1,3 +1,5 @@
+import { BackendDocumentDelivery, serverStreamEndpoint } from '../backend/backend-document-delivery'
+import { serverSubscriptionControls } from '../ipc/runtime-environments/subscriptions/runtime-environment-binary-payload'
 import { isDocumentRuntimeMethod } from '#shared/rpc-contract/document-runtime-methods'
 import { BACKEND_DOCUMENT_RPC_LIMITS } from '#shared/backend/backend-runtime-contract'
 import { EventEmitter } from 'node:events'
@@ -744,4 +746,39 @@ it('preserves a page across port loss and releases its sender in either close or
   expect(pages.admit(last)).toBe(false)
   expect(pages.current(1)).toBeUndefined()
   expect(senders.count()).toBe(0)
+})
+
+it('retires server output and keeps the replacement page out of the old stream', () => {
+  const events: unknown[] = []
+  const first = new BackendDocumentDelivery((frame) => !!events.push(frame.p))
+  const old = serverStreamEndpoint(first, 'stream')
+  const replacement = new BackendDocumentDelivery(() => true)
+  const next = serverStreamEndpoint(replacement, 'stream')
+  const controls = serverSubscriptionControls({
+    pendingSubscriptions: new Map(),
+    remoteRuntimeSubscriptions: new Map([
+      [
+        'stream',
+        {
+          ownerWebContentsId: old.hostId,
+          environmentId: 'server',
+          requestId: 'request',
+          setupController: new AbortController(),
+          disposeRendererLifetime() {},
+          notifyClosed() {},
+          sendBinary: () => true,
+          close() {}
+        }
+      ]
+    ])
+  })
+  const input = { subscriptionId: 'stream', bytes: new Uint8Array([65]) }
+  expect(controls.sendBinaryToOwnedSubscription(old.hostId, input)).toBe(true)
+  expect(controls.sendBinaryToOwnedSubscription(next.hostId, input)).toBe(false)
+  expect(controls.unsubscribe(next.hostId, 'stream').unsubscribed).toBe(false)
+  old.send('runtimeEnvironments:subscriptionEvent', input)
+  first.close()
+  expect(old.watchRetirement().signal.aborted).toBe(true)
+  old.send('runtimeEnvironments:subscriptionEvent', input)
+  expect(events).toEqual([input])
 })
