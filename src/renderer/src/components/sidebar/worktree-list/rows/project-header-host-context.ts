@@ -42,15 +42,29 @@ export function projectHeaderContextKey(row: Extract<HostSectionRow, { type: 'he
 function singleProjectWorkspaceId(
   rows: readonly HostSectionRow[],
   index: number,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId,
+  canonicalHostId: (id: ExecutionHostId) => ExecutionHostId
 ): string | undefined {
   const row = rows[index]
   if (row.type !== 'header' || !row.repo || row.count !== 1) {
     return undefined
   }
-  if (row.worktreeIds || row.hostWorktreeIds) {
-    const ids = row.worktreeIds ?? row.hostWorktreeIds?.get(hostId)
-    return ids?.length === 1 ? ids[0] : undefined
+  if (row.worktreeIds) {
+    return row.worktreeIds.length === 1 ? row.worktreeIds[0] : undefined
+  }
+  if (row.hostWorktreeIds) {
+    // SSH and its managed runtime can list the same workspace under both IDs.
+    let workspaceId: string | undefined
+    for (const [memberHostId, ids] of row.hostWorktreeIds) {
+      if (canonicalHostId(memberHostId) !== hostId || !ids.length) {
+        continue
+      }
+      if (ids.length !== 1 || (workspaceId !== undefined && workspaceId !== ids[0])) {
+        return undefined
+      }
+      workspaceId = ids[0]
+    }
+    return workspaceId
   }
   // Expanded headers can leave membership on the item row, after any notices.
   for (let i = index + 1; i < rows.length; i++) {
@@ -60,7 +74,8 @@ function singleProjectWorkspaceId(
     }
     if (item.type === 'item') {
       const { worktree } = item
-      return item.sectionKey === row.key && (!worktree.hostId || worktree.hostId === hostId)
+      return item.sectionKey === row.key &&
+        (!worktree.hostId || canonicalHostId(worktree.hostId) === hostId)
         ? worktree.id
         : undefined
     }
@@ -115,8 +130,9 @@ export function getProjectHeaderHostContexts(args: {
     ownerHostId: ExecutionHostId,
     inHostSection = false
   ): void => {
+    const hostId = canonicalHostId(ownerHostId)
     const workspaceId = args.ephemeralVmWorkspaceNames?.size
-      ? singleProjectWorkspaceId(args.rows, index, ownerHostId)
+      ? singleProjectWorkspaceId(args.rows, index, hostId, canonicalHostId)
       : undefined
     const workspaceName = workspaceId
       ? args.ephemeralVmWorkspaceNames?.get(composeWorktreeHostIdentity(ownerHostId, workspaceId))
@@ -124,7 +140,6 @@ export function getProjectHeaderHostContexts(args: {
     if (inHostSection && !workspaceName) {
       return
     }
-    const hostId = canonicalHostId(ownerHostId)
     const host = hostOf(hostId)
     candidates.set(key, {
       hostId,
