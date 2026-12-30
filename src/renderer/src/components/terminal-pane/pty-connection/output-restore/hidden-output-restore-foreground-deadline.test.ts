@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { restorePtyModelsAfterPortReplacement } from '../../pty-transport/delivery/pty-model-restore-channel'
 import { TerminalStreamPosition } from '../../pty-transport/delivery/terminal-stream-position'
+import { createPtyOutputProcessor } from '../../pty-transport/output/pty-output-processor'
 import { bindModelRestoreNeededSubscription } from '../output/model-restore-needed-subscription'
 import { bindForegroundOutputRefresh } from '../output/foreground-output-refresh'
 import { bindLiveDataCallback } from '../output/live-data-callback'
@@ -138,8 +139,8 @@ function createSnapshotRequests() {
         answers.push(resolve)
       })
   )
-  const answer = (request: number): void => {
-    answers[request]?.({ data: 'frame', cols: 80, rows: 24, seq: 100 })
+  const answer = (request: number, { data = 'frame', seq = 100 } = {}): void => {
+    answers[request]?.({ data, cols: 80, rows: 24, seq })
   }
   return { getMainBufferSnapshot, answer }
 }
@@ -410,6 +411,79 @@ it('cuts what an older host sent across its image when the shell ends while that
   session.handledExitPtyId = ptyId
   await vi.advanceTimersByTimeAsync(100)
   expect(writes.at(-1)).toBe(' live')
+})
+
+it.each([
+  ['before', 'one\r\n\x1b]9999;{"state":"working"}\x07two\r\nbye', 35],
+  ['after', 'one\r\ntwo\r\n\x1b]9999;{"state":"working"}\x07bye', 8]
+])(
+  'cuts it exactly when the app took a status report out of it %s the end of that image',
+  async (_where, output, snapshotSeq) => {
+    const { session, writes } = createRemotePane(async () => null)
+    const ptyId = session.transport.getPtyId()
+    session.replayDataCallback('one\r\ntwo', { snapshotSeq })
+    createPtyOutputProcessor({}).processData(output, { onData: session.dataCallback }, undefined, {
+      seq: output.length,
+      rawLength: output.length
+    })
+    session.transport.getPtyId = () => null
+    session.handledExitPtyId = ptyId
+    await vi.advanceTimersByTimeAsync(100)
+    expect(writes.slice(1)).toEqual(['\r\nbye'])
+  }
+)
+
+it('finishes an escape that an older host left out of the image it pushed', async () => {
+  const { session } = createRemotePane(async () => null)
+  let written = ''
+  session.writePtyOutputToXterm = (data) => {
+    written += data
+  }
+  session.replayDataCallback('abc', { snapshotSeq: 5 })
+  await vi.advanceTimersByTimeAsync(100)
+  session.dataCallback('abc\x1b[31mred', { seq: 11, rawLength: 11 })
+  expect(written).toBe('\x1b[31mred')
+})
+
+it.each([
+  ['pushed', true],
+  ['requested', false]
+])(
+  'writes output whole after a blank image the host %s wiped the older one',
+  async (_how, pushed) => {
+    const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+    const { session, writes } = createRemotePane(getMainBufferSnapshot)
+    session.replayDataCallback('image at 200', { snapshotSeq: 200 })
+    await vi.advanceTimersByTimeAsync(100)
+    if (pushed) {
+      session.replayDataCallback('', { snapshotSeq: 195 })
+    } else {
+      session.markHiddenOutputRestoreNeeded()
+      answer(0, { data: '\r\n', seq: 201 })
+    }
+    await vi.advanceTimersByTimeAsync(100)
+    session.dataCallback('..... live', { seq: 205, rawLength: 10 })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(writes.at(-1)).toBe('..... live')
+  }
+)
+
+it('asks again when the answer to lost output holds no image', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  session.requestRemoteProgramRedraw = vi.fn()
+  session.markHiddenOutputRestoreNeeded()
+  for (let block = 1; block <= 6; block += 1) {
+    session.dataCallback(String(block).repeat(100_000), {
+      seq: block * 100_000,
+      rawLength: 100_000
+    })
+  }
+  answer(0, { data: '', seq: 600_000 })
+  await vi.advanceTimersByTimeAsync(100)
+  answer(1, { seq: 600_000 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes.at(-1)).toBe('frame')
 })
 
 it('still writes held output when a blank image wipes the one that showed it', async () => {

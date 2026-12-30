@@ -20,7 +20,7 @@ type ReattachLiveDataDeferralSession = PaneSessionBase &
     | 'dataCallback'
     | 'handledExitPtyId'
     | 'answerSnapshotCoveredQueries'
-    | 'getChunkDataAfterSnapshot'
+    | 'getLastCopyAfterSnapshot'
     | 'writePtyOutputToXterm'
     | 'hiddenRestore'
     | 'queueLiveChunkDuringRestore'
@@ -168,7 +168,7 @@ export class ReattachLiveDataDeferral {
       session.restoredSnapshot.takePushedImageEndInside(ptyId, data, meta)
     const held = { data, ...meta, coveredThroughSeq }
     session.answerSnapshotCoveredQueries(held, coveredThroughSeq)
-    const uncovered = session.getChunkDataAfterSnapshot(held, undefined) ?? data
+    const uncovered = session.getLastCopyAfterSnapshot(held, undefined)
     if (!uncovered) {
       return
     }

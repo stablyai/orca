@@ -45,6 +45,8 @@ export type PtyDataMeta = {
   midEscape?: true | 'unknown'
   /** A host image that arrived after this held chunk already shows the output up to here. */
   coveredThroughSeq?: number
+  /** The bytes as they arrived, when this app took status reports out of them; places an image's end in the rest. */
+  unstrippedData?: string
 }
 
 /** Sidecar PTY-data observers, invoked AFTER the primary handler so a side-effect-only watcher can't delay xterm rendering. */

@@ -191,7 +191,7 @@ export function streamDeliveryOf(
  * Cut-off bytes holding an 8-bit C1 control are not scanned; main's boundary tracking does not
  * follow C1 either.
  */
-function escapeTailBeforeCut(
+export function escapeTailBeforeCut(
   data: string,
   delivered: { data: string; midEscape?: true | 'unknown' }
 ): string {

@@ -197,6 +197,7 @@ export function createPtyOutputProcessor({
       partialEscapeTail = options.pendingEscapeTailAnsi
     }
     const processed = processAgentStatusChunk(data)
+    const arrived = data
     data = processed.cleanData
     const programStatus = scanProgramStatus(data)
     if (options.replayingBufferedData && callbacks.onReplayData) {
@@ -225,7 +226,11 @@ export function createPtyOutputProcessor({
         callbacks.onReplayData(data)
       }
     } else if (meta) {
-      callbacks.onData?.(data, { ...meta, rawLength })
+      callbacks.onData?.(data, {
+        ...meta,
+        rawLength,
+        ...(data !== arrived && rawLength === arrived.length ? { unstrippedData: arrived } : {})
+      })
     } else {
       callbacks.onData?.(data)
     }

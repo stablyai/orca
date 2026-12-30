@@ -219,9 +219,11 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
       session.hiddenRestore.notePaintedImage(shownSeq, payload.restoreRequest)
       session.reattachDeferral.setCovered(shownSeq, payload.generation)
       session.hiddenRestoreQueue.setCovered(shownSeq, payload.generation)
-      if (shownSeq !== undefined) {
-        session.restoredSnapshot.continueAtPushedImage(payload.ptyId, shownSeq)
-      }
+      session.restoredSnapshot.continueAtPushedImage(
+        payload.ptyId,
+        shownSeq,
+        Boolean(pendingEscapeTailAnsi)
+      )
       appliedCurrentPayload = true
     }
     return appliedCurrentPayload

@@ -13,7 +13,10 @@ import { resolveHiddenRestoreScrollbackRows } from '../../snapshots/terminal-hid
 
 import { HIDDEN_OUTPUT_RESTORE_MAX_LOOP_ITERATIONS } from './hidden-output-restore-limits'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
-import { restoredSnapshotPaintsPrintableContent } from '../../snapshots/restored-snapshot-coverage'
+import {
+  restoredSnapshotPaintsPrintableContent,
+  snapshotCarriesNoImage
+} from '../../snapshots/restored-snapshot-coverage'
 
 import type { HiddenOutputRestoreRequestSession } from './hidden-output-restore-request-session'
 import {
@@ -205,7 +208,13 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         session.ackHiddenOutputRestoreApplied(currentPtyId, coveredDropEpisode)
         const needsFreshSnapshot =
           session.hiddenRestore.finishReplay(paintedSeq) || mustRestoreAgainForInlineImages(session)
-        const drainOutcome = session.drainPendingLiveChunksAfterSnapshot(paintedSeq)
+        // An answer without an image leaves lost output unseen, whatever its seq.
+        const showsLostOutput =
+          newerImageSeq !== undefined ||
+          !snapshotCarriesNoImage(snapshot) ||
+          !session.hiddenRestoreQueue.lostOutputAfter(undefined)
+        const shownSeq = showsLostOutput ? paintedSeq : undefined
+        const drainOutcome = session.drainPendingLiveChunksAfterSnapshot(shownSeq)
         if (drainOutcome === 'drained' && !needsFreshSnapshot) {
           session.hiddenRestore.complete()
           requestInlineImageRedraw(session)
@@ -219,7 +228,8 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         // A round that lost more output is progress: each one replaces output the pane never had to parse.
         if (
           session.hiddenRestoreQueue.lossCount === lossesBefore ||
-          !session.hiddenRestoreQueue.lostOutputAfter(paintedSeq)
+          !session.hiddenRestoreQueue.lostOutputAfter(shownSeq) ||
+          !showsLostOutput
         ) {
           restoreIterations += 1
         }

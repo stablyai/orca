@@ -11,6 +11,15 @@ export function restoredSnapshotPaintsPrintableContent(snapshot: {
   return hasPrintableContent(snapshot.data) || hasPrintableContent(snapshot.scrollbackAnsi)
 }
 
+/** The host answered without any image; that does not say the pane is empty. */
+export function snapshotCarriesNoImage(snapshot: {
+  data: string
+  scrollbackAnsi?: string
+  alternateScreen?: boolean
+}): boolean {
+  return snapshot.alternateScreen !== true && snapshot.data === '' && !snapshot.scrollbackAnsi
+}
+
 function hasPrintableContent(value: string | undefined): boolean {
   if (!value) {
     return false

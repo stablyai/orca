@@ -113,8 +113,13 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
     const pendingWrites: { data: string; chunk: (typeof pendingChunks)[number] }[] = []
     for (const chunk of pendingChunks) {
       session.answerSnapshotCoveredQueries(chunk, chunk.coveredThroughSeq ?? replayedSeq)
-      const sliced = session.getChunkDataAfterSnapshot(chunk, replayedSeq ?? undefined)
-      pendingWrites.push({ data: sliced ?? chunk.data, chunk })
+      const data = session.getLastCopyAfterSnapshot(chunk, replayedSeq ?? undefined)
+      const cutStripped = chunk.unstrippedData !== undefined && data !== chunk.data
+      pendingWrites.push({
+        data,
+        // The rest is placed by its own length, not by that of the bytes that held status reports.
+        chunk: cutStripped ? { data, seq: chunk.seq, rawLength: data.length } : chunk
+      })
     }
     if (replayingSnapshot) {
       session.restoredSnapshot.set(

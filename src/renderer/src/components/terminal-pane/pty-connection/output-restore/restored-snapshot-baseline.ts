@@ -21,6 +21,8 @@ export class RestoredSnapshotBaseline {
   private baseline: Baseline | null = null
   // The end of an image the host pushed, until the next output comes.
   private pushedImage: { ptyId: string; seq: number } | null = null
+  // Older hosts push images without the unfinished escape they end in.
+  private omittedEscapeTailAt: number | null = null
 
   set(
     ptyId: string,
@@ -28,6 +30,9 @@ export class RestoredSnapshotBaseline {
     paintsContent: boolean
   ): void {
     this.baseline = null
+    if (!paintsContent || (snapshot.seq ?? 0) < (this.pushedImage?.seq ?? 0)) {
+      this.pushedImage = null
+    }
     if (typeof snapshot.seq !== 'number') {
       return
     }
@@ -54,6 +59,7 @@ export class RestoredSnapshotBaseline {
   clear(): void {
     this.baseline = null
     this.pushedImage = null
+    this.omittedEscapeTailAt = null
   }
 
   belongsTo(ptyId: string): boolean {
@@ -71,12 +77,26 @@ export class RestoredSnapshotBaseline {
     }
   }
 
-  /** An image that the host pushed shows everything up to `seq`; output goes on from there. */
-  continueAtPushedImage(ptyId: string | null, seq: number): void {
-    this.pushedImage = ptyId === null ? null : { ptyId, seq }
-    if (this.baseline?.ptyId === ptyId) {
+  /** An image that the host pushed shows everything up to `seq`, or nothing without one; output goes on from there. */
+  continueAtPushedImage(
+    ptyId: string | null,
+    seq: number | undefined,
+    carriedEscapeTail: boolean
+  ): void {
+    this.pushedImage = ptyId === null || seq === undefined ? null : { ptyId, seq }
+    this.omittedEscapeTailAt = carriedEscapeTail ? null : (this.pushedImage?.seq ?? null)
+    if (seq !== undefined && this.baseline?.ptyId === ptyId) {
       this.advanceTo(seq)
     }
+  }
+
+  /** Once: whether the pushed image that ends at `seq` came without an escape tail. */
+  takeOmittedEscapeTailAt(seq: number): boolean {
+    if (this.omittedEscapeTailAt !== seq) {
+      return false
+    }
+    this.omittedEscapeTailAt = null
+    return true
   }
 
   /** Older hosts can send a block across their own image: where that image ends inside the first output after it. */
