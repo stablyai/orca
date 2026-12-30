@@ -5277,8 +5277,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Arbeitsbereich-Ports sind für diesen Ausführungs-Host nicht verfügbar.",
-        "managementUnsupported": "Die verbundene Laufzeitumgebung unterstützt noch keine Arbeitsbereich-Portverwaltung."
+        "targetUnavailable": "Arbeitsbereich-Ports sind für diesen Ausführungs-Host nicht verfügbar."
       }
     },
     "hooks": {

@@ -5291,8 +5291,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Workspace ports are unavailable for this execution host.",
-        "managementUnsupported": "The connected runtime does not support workspace port management yet."
+        "targetUnavailable": "Workspace ports are unavailable for this execution host."
       }
     },
     "hooks": {

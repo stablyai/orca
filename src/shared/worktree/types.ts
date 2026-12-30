@@ -275,7 +275,7 @@ export type GitLabMrStartPoint = {
 
 export type WorktreeOwnership = 'orca-managed' | 'external' | 'unknown-legacy' | 'agent-scratch'
 
-type DetectedWorktreeListSource = 'git' | 'metadata-fallback' | 'session-fallback'
+type DetectedWorktreeListSource = 'git' | 'metadata-fallback'
 
 export type DetectedWorktree = Worktree & {
   ownership: WorktreeOwnership

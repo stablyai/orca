@@ -25,11 +25,6 @@ const workspacePortsServerSshUpdateReason = (): string =>
     'auto.lib.workspacePortScan.serverSshUpdateRequired',
     'Update the server to see ports on its SSH hosts.'
   )
-const workspacePortManagementUnsupportedReason = (): string =>
-  translate(
-    'auto.lib.workspacePorts.managementUnsupported',
-    'The connected runtime does not support workspace port management yet.'
-  )
 const WORKSPACE_PORT_RPC_TIMEOUT_MS = 15_000
 
 const WORKSPACE_PORT_PLATFORMS = new Set<NodeJS.Platform | 'unknown'>([
@@ -125,27 +120,14 @@ export async function runWorkspacePortScanForTarget(
       await window.api.workspacePorts.scan(fresh ? { ...params, fresh } : params)
     )
   }
-  try {
-    const result = await callRuntimeRpc(
-      target,
-      'workspacePorts.scan',
-      params,
-      // A visible panel needs listeners, but a periodic refresh must never wake an idle host.
-      { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS, background: mode !== 'manual' }
-    )
-    return requireWorkspacePortScanResult(result)
-  } catch (error) {
-    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_9)) {
-      return {
-        platform: 'unknown',
-        scannedAt: Date.now(),
-        ports: [],
-        unavailableReason: workspacePortManagementUnsupportedReason(),
-        requestFailed: true
-      }
-    }
-    throw error
-  }
+  const result = await callRuntimeRpc(
+    target,
+    'workspacePorts.scan',
+    params,
+    // A visible panel needs listeners, but a periodic refresh must never wake an idle host.
+    { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS, background: mode !== 'manual' }
+  )
+  return requireWorkspacePortScanResult(result)
 }
 
 /** An SSH host scanned by the endpoint that owns it, addressed as the panel resolved it. */
@@ -225,18 +207,11 @@ export async function requestWorkspacePortKill(
   if (target.kind === 'local') {
     return localizeWorkspacePortKillResult(await window.api.workspacePorts.kill(args))
   }
-  try {
-    return localizeWorkspacePortKillResult(
-      await callRuntimeRpc(target, 'workspacePorts.kill', args, {
-        timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS
-      })
-    )
-  } catch (error) {
-    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_9)) {
-      return { ok: false, reason: workspacePortManagementUnsupportedReason() }
-    }
-    throw error
-  }
+  return localizeWorkspacePortKillResult(
+    await callRuntimeRpc(target, 'workspacePorts.kill', args, {
+      timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS
+    })
+  )
 }
 
 /** Stops a row on the host it was scanned on; the server refuses when the workspace moved. */
