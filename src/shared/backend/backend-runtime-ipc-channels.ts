@@ -91,6 +91,8 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
   ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS,
   ...BACKEND_LOCAL_TOOLS_IPC_INVOKE_CHANNELS,
+  'memory:getSnapshot',
+  'memory:readPerfNoticeSignals',
   'app:getFloatingTerminalCwd',
   'app:getFloatingMarkdownDirectory',
   'slackHandOff:redeem',
