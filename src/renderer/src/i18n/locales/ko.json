@@ -28538,6 +28538,7 @@
       "removeTitle": "관리 계정을 삭제할까요?",
       "removeFilesInUse": "다른 프로그램이 아직 이 계정의 파일을 사용 중입니다. 해당 프로그램을 닫고 다시 시도하세요.",
       "removeOpenCode": "이 계정에서 실행 중인 OpenCode 채팅이 중지됩니다. 채팅은 그대로 유지되며 다른 로그인 계정에서 이어집니다.",
+      "removeOpenCodeTerminalHistory": "이 계정의 OpenCode 터미널에서 나눈 대화는 삭제됩니다.",
       "systemHistory": "이 경우 OpenCode는 이 컴퓨터의 로컬 기록에 채팅을 저장합니다.",
       "removeDescription": "먼저 이 프로필을 사용하는 에이전트를 중지하세요. 삭제하면 저장된 자격 증명과 대화 데이터가 지워집니다. 시스템 로그인은 변경되지 않습니다.",
       "cancel": "취소"
