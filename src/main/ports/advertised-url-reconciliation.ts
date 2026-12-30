@@ -81,7 +81,7 @@ export function shouldEvictAdvertisedUrl(args: {
   current: ListenerScanState
   source: AdvertisedUrlScanSnapshot['source']
   listeners?: readonly AdvertisedUrlListenerObservation[]
-  listener?: Pick<AdvertisedUrlListenerObservation, 'terminalPtyId' | 'creationTimeMs'>
+  listener?: Pick<AdvertisedUrlListenerObservation, 'host' | 'terminalPtyId' | 'creationTimeMs'>
 }): boolean {
   const { entry } = args
   if (args.current.kind === 'absent') {
@@ -114,6 +114,8 @@ export function shouldEvictAdvertisedUrl(args: {
   const changedPid =
     entry.validatedListenerPid === undefined &&
     entry.baseline?.kind === 'present' &&
+    // A partial scan can visit two independent listeners on different bind addresses.
+    (!entry.baseline.host || !args.listener?.host || entry.baseline.host === args.listener.host) &&
     scanStateChanged(entry.baseline, args.current)
   if (!checkReprint && !changedPid && !entry.laterBanner) {
     entry.allowStartupAbsence = false
@@ -165,6 +167,10 @@ export function evictAdvertisedUrlsAfterScan(args: {
       continue
     }
     const current = listenerScanState(observedByPort, entry.port)
+    if (current.kind === 'absent') {
+      // A reprint can survive one empty scan, but the old listener cannot.
+      cache.forgetListener(key)
+    }
     if (
       shouldEvictAdvertisedUrl({
         entry,

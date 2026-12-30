@@ -19,7 +19,7 @@ import type {
 import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 
 export type CachedAdvertisedUrl = AdvertisedUrl & {
-  baseline?: ListenerScanState
+  baseline?: ListenerScanState & { host?: string }
   allowStartupAbsence?: boolean
   snapshotListenerPid?: number
   reprintListenerPid?: number
@@ -36,7 +36,7 @@ export class AdvertisedUrlCache {
     CacheKey,
     {
       candidates: Map<string, CachedAdvertisedUrl>
-      owner?: { pid: number; ptyId: string }
+      lastListener?: { kind: 'present'; pid: number; host?: string; ptyId?: string }
     }
   >()
   private count = 0
@@ -66,33 +66,43 @@ export class AdvertisedUrlCache {
   forListener(
     key: CacheKey,
     livePid?: number,
-    listener?: Pick<AdvertisedUrlListenerObservation, 'pid' | 'terminalPtyId'>
+    listener?: Pick<AdvertisedUrlListenerObservation, 'host' | 'pid' | 'terminalPtyId'>
   ): CachedAdvertisedUrl | undefined {
     const port = this.ports.get(key)
     if (!port) {
       return undefined
     }
-    // A scan can temporarily skip ancestry. Only reuse an explicit match for the same PID.
-    if (
-      livePid !== undefined &&
-      (listener?.terminalPtyId !== undefined || port.owner?.pid !== livePid)
-    ) {
-      port.owner =
-        listener?.terminalPtyId === undefined
-          ? undefined
-          : { pid: livePid, ptyId: listener.terminalPtyId }
-    }
     const pid = livePid ?? listener?.pid
-    const known = port.owner && port.owner.pid === pid ? port.owner.ptyId : undefined
-    return this.get(key, listener?.terminalPtyId ?? known)
+    const previous = port.lastListener
+    const ptyId = listener?.terminalPtyId ?? (previous?.pid === pid ? previous?.ptyId : undefined)
+    if (livePid !== undefined && (previous?.pid !== livePid || previous.ptyId !== ptyId)) {
+      port.lastListener = { kind: 'present', pid: livePid, host: listener?.host, ptyId }
+      // A partial scan can be the first evidence of a listener. Record it for
+      // banners already waiting on this port without validating any other PTY.
+      if (!previous) {
+        for (const entry of port.candidates.values()) {
+          entry.baseline ??= port.lastListener
+        }
+      }
+    }
+    return this.get(key, ptyId)
+  }
+
+  forgetListener(key: CacheKey): void {
+    const port = this.ports.get(key)
+    if (port) {
+      port.lastListener = undefined
+    }
   }
 
   set(key: CacheKey, entry: CachedAdvertisedUrl): void {
-    let candidates = this.ports.get(key)?.candidates
-    if (!candidates) {
-      candidates = new Map()
-      this.ports.set(key, { candidates })
+    let port = this.ports.get(key)
+    if (!port) {
+      port = { candidates: new Map() }
+      this.ports.set(key, port)
     }
+    entry.baseline ??= port.lastListener
+    const { candidates } = port
     // Insertion order breaks ties when several chunks arrive in the same millisecond.
     if (!candidates.delete(entry.ptyId)) {
       this.count++

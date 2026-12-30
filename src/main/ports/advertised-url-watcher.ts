@@ -49,6 +49,7 @@ export type AdvertisedUrlChangeEvent = {
 
 export type AdvertisedUrlListenerObservation = {
   port: number
+  host?: string
   pid?: number
   terminalPtyId?: string
   creationTimeMs?: number
@@ -207,7 +208,10 @@ export class AdvertisedUrlWatcher {
     worktreeId: string,
     port: number,
     currentListenerPid?: number,
-    listener?: Pick<AdvertisedUrlListenerObservation, 'pid' | 'terminalPtyId' | 'creationTimeMs'>
+    listener?: Pick<
+      AdvertisedUrlListenerObservation,
+      'host' | 'pid' | 'terminalPtyId' | 'creationTimeMs'
+    >
   ): AdvertisedUrl | undefined {
     const key = cacheKey(worktreeId, port)
     const entry = this.cache.forListener(key, currentListenerPid, listener)
