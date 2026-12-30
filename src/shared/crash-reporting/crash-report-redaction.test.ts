@@ -69,7 +69,8 @@ it('flags secret-shaped assignments without blocking ordinary issue titles', () 
     'Fix token:ORC-1234 parsing',
     'design_token=blue500',
     'password=req.body.p1',
-    'The `token=` parameter is lost in step2'
+    'The `token=` parameter is lost in step2',
+    'The `token=` parameter breaks oauth2 with `state`'
   ]) {
     expect(containsSecretLike(input), input).toBe(false)
   }

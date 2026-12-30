@@ -79,7 +79,7 @@ const LATE_PATH_PATTERNS = [
 // A spaced colon often introduces prose in issue titles. Only accept a quoted value there.
 const SECRET_ASSIGNMENT_CANDIDATE = new RegExp(
   String.raw`(\\?["'\x60])?\b(?<!\blabel:["']?)${SECRET_KEY}(?<!\bdesign[ _-]token)\1[ \t]*` +
-    String.raw`(?:[:=][ \t]*(\\?["'\x60])((?:(?!\2)(?:\\.|[^\\\r\n]))*)\2` +
+    String.raw`(?:[:=][ \t]*(\\?["'\x60])(?![ \t])((?:(?!\2)(?:\\.|[^\\\r\n]))*)\2` +
     // An unclosed quote takes one word, so a quoted name such as `token=` does not take the prose after it.
     String.raw`|(?:=[ \t]*|[:=][ \t]*\\?["'\x60]|(:))([^\s&;,)"'\x60]+))`,
   'gi'
