@@ -50,6 +50,41 @@ function createReaderDrain(
   return () => (drain ??= finish())
 }
 
+async function readClaudeMessages(
+  session: AsyncIterable<unknown>,
+  waitUntilReadable: () => Promise<void>,
+  readerTimedOut: () => boolean,
+  deliver: (message: Record<string, unknown>) => void
+): Promise<void> {
+  const iterator = session[Symbol.asyncIterator]()
+  let completed = false
+  try {
+    for (;;) {
+      await waitUntilReadable()
+      if (readerTimedOut()) {
+        break
+      }
+      const next = await iterator.next()
+      if (next.done) {
+        completed = true
+        break
+      }
+      await waitUntilReadable()
+      if (readerTimedOut()) {
+        break
+      }
+      if (!isRecord(next.value)) {
+        throw new Error('claude stream-json yielded a non-object message')
+      }
+      deliver(next.value)
+    }
+  } finally {
+    if (!completed) {
+      await iterator.return?.()
+    }
+  }
+}
+
 export type ClaudeStreamJsonLaunch = {
   /** Orca's resolved user CLI; the SDK falls back to a bundled binary that is not installed. */
   pathToClaudeCodeExecutable: string
@@ -247,40 +282,12 @@ export async function openClaudeStreamJsonConnection(
     handleUnexpectedEnd(error)
   }
 
-  const readerDone = (async () => {
-    try {
-      const iterator = session[Symbol.asyncIterator]()
-      let completed = false
-      try {
-        for (;;) {
-          await waitUntilReadable()
-          if (readerTimedOut()) {
-            break
-          }
-          const next = await iterator.next()
-          if (next.done) {
-            completed = true
-            break
-          }
-          await waitUntilReadable()
-          if (readerTimedOut()) {
-            break
-          }
-          if (!isRecord(next.value)) {
-            throw new Error('claude stream-json yielded a non-object message')
-          }
-          handlers.onMessage?.(next.value)
-          spawner.handled(next.value)
-        }
-      } finally {
-        if (!completed) {
-          await iterator.return?.()
-        }
-      }
-    } catch (error: unknown) {
-      await handleTransportFailure(error instanceof Error ? error : new Error(String(error)))
-    }
-  })()
+  const readerDone = readClaudeMessages(session, waitUntilReadable, readerTimedOut, (message) => {
+    handlers.onMessage?.(message)
+    spawner.handled(message)
+  }).catch((error: unknown) =>
+    handleTransportFailure(error instanceof Error ? error : new Error(String(error)))
+  )
 
   const drainReader = createReaderDrain(readerDone, () => readingBarrier?.promise)
 
