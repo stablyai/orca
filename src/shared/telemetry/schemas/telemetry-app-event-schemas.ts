@@ -161,6 +161,7 @@ export const appUpdateOutcomeSchema = lazyZodSchema(() =>
         'none',
         'download_stalled',
         'download_error',
+        'metered_network',
         'externally_managed',
         'signature_check_blocked',
         'blocked_by_process',
