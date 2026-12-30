@@ -49,7 +49,8 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     note,
     selectedRepoGitHubSourceContext,
     setNote,
-    smartNameJiraSourceContext
+    smartNameJiraSourceContext,
+    smartNameMatterSourceContext
   } = groups.sourceContextState
   const {
     baseBranch,
@@ -88,6 +89,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
   const {
     handleClearSmartNameSelection,
     handleSmartJiraIssueSelect,
+    handleSmartMatterIssueSelect,
     handleSmartLinearIssueSelect,
     smartNameSelection
   } = groups.issueSourceActions
@@ -157,9 +159,11 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     onSmartNameModeChange: setSmartNameMode,
     onSmartLinearIssueSelect: handleSmartLinearIssueSelect,
     onSmartJiraIssueSelect: handleSmartJiraIssueSelect,
+    onSmartMatterIssueSelect: handleSmartMatterIssueSelect,
     onOpenJiraSettings: handleOpenJiraSettings,
     smartNameGitHubSourceContext: selectedRepoGitHubSourceContext,
     smartNameJiraSourceContext,
+    smartNameMatterSourceContext,
     smartNameMode,
     smartNameSelection,
     onClearSmartNameSelection: handleClearSmartNameSelection,

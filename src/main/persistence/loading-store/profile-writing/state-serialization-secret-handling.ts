@@ -242,6 +242,10 @@ export class StateSerializationSecretHandlingOperations {
             {
               slot: PROTECTED_SECRET_SLOT.httpProxyUrl,
               plaintext: state.settings.httpProxyUrl ?? ''
+            },
+            {
+              slot: PROTECTED_SECRET_SLOT.matterToken,
+              plaintext: state.settings.matterToken ?? ''
             }
           ]
         : []),
@@ -331,7 +335,8 @@ export class StateSerializationSecretHandlingOperations {
       ...(this.runtime.protectedSecrets.sealedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT)
         ? { opencodeGoApiKey: encrypt(LEGACY_OPENCODE_GO_API_KEY_SLOT, '') }
         : {}),
-      httpProxyUrl: encrypt(PROTECTED_SECRET_SLOT.httpProxyUrl, settings.httpProxyUrl ?? '')
+      httpProxyUrl: encrypt(PROTECTED_SECRET_SLOT.httpProxyUrl, settings.httpProxyUrl ?? ''),
+      matterToken: encrypt(PROTECTED_SECRET_SLOT.matterToken, settings.matterToken ?? '')
     }
   }
 }

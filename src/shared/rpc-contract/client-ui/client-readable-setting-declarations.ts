@@ -6,7 +6,7 @@ import { normalizePRAutoRefreshCadence } from '../../source-control/hosted-revie
 import { normalizeSourceControlGroupOrder } from '../../source-control/listing/source-control-group-order'
 import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../terminal/input/terminal-word-separator'
 import { normalizeDesktopTerminalScrollbackRows } from '../../terminal/replay/terminal-scrollback-policy'
-import { TASK_PROVIDERS } from '../../work-items/task-providers'
+import { DEFAULT_VISIBLE_TASK_PROVIDERS } from '../../work-items/task-providers'
 
 type UpdateReplyChoice<K> = K extends keyof z.output<typeof SettingsUpdate>
   ? { leftOutOfUpdateReply?: never }
@@ -48,7 +48,7 @@ export const CLIENT_READABLE_SETTINGS = {
   },
   defaultTaskSource: { read: (saved) => saved ?? 'github' },
   defaultTaskViewPreset: { read: (saved) => saved ?? 'issues' },
-  visibleTaskProviders: { read: (saved) => saved ?? [...TASK_PROVIDERS] },
+  visibleTaskProviders: { read: (saved) => saved ?? [...DEFAULT_VISIBLE_TASK_PROVIDERS] },
   defaultRepoSelection: { read: (saved) => saved ?? null },
   // Persisted settings can violate the paired client's string-array contract.
   defaultLinearTeamSelection: {

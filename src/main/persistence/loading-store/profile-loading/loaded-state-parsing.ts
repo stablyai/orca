@@ -154,6 +154,16 @@ export class LoadedStateParsingOperations {
             this.runtime.load.requestSave()
           }
         }
+        if (typeof parsed.settings?.matterToken === 'string' && parsed.settings.matterToken) {
+          const decryptedMatterToken = this.runtime.protectedSecrets.decryptWithStatus(
+            PROTECTED_SECRET_SLOT.matterToken,
+            parsed.settings.matterToken
+          )
+          parsed.settings.matterToken =
+            decryptedMatterToken.status === 'unavailable' || !decryptedMatterToken.plaintext
+              ? ''
+              : decryptedMatterToken.plaintext
+        }
         if (parsed.ui?.browserKagiSessionLink) {
           parsed.ui.browserKagiSessionLink = this.runtime.protectedSecrets.decrypt(
             PROTECTED_SECRET_SLOT.browserKagiSessionLink,

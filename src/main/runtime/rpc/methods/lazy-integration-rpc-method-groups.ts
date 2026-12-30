@@ -97,6 +97,10 @@ export const LAZY_INTEGRATION_RPC_METHOD_GROUPS = [
     async () => (await import('./integrations/jira/jira')).JIRA_METHODS
   ),
   prefixRpcMethodGroup(
+    ['matter.'],
+    async () => (await import('./integrations/matter/matter')).MATTER_METHODS
+  ),
+  prefixRpcMethodGroup(
     ['computer.'],
     async () => (await import('./computer/computer')).COMPUTER_METHODS
   ),

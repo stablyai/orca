@@ -58,6 +58,7 @@ type AlwaysSent =
   | 'fonts'
   | 'hooks'
   | 'mcpServers'
+  | 'taskSources'
   | 'newFiles'
   | 'statusBarItems'
   | 'types'
@@ -328,6 +329,10 @@ export async function buildPluginList(
         ...(plugin.manifest.contributes.chatApps?.length
           ? { chatApps: plugin.manifest.contributes.chatApps.map(({ id, name }) => ({ id, name })) }
           : {}),
+        taskSources: plugin.manifest.contributes.taskSources.map((source) => ({
+          name: source.name,
+          detail: source.type
+        })),
         vmRecipes: service.contentPacks.vmRecipes.preview(plugin.pluginKey).map(({ recipe }) => ({
           id: recipe.id,
           name: recipe.name,

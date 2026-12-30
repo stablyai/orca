@@ -131,7 +131,24 @@ const COPY: Record<TaskProviderErrorCode, () => string> = {
     translate(
       'taskProviders.errors.jira.invalidCloudId',
       'The site did not report a valid Atlassian cloud ID.'
-    )
+    ),
+  'matter.notConfigured': () =>
+    translate(
+      'taskProviders.errors.matter.notConfigured',
+      'Set the Matter server URL and personal access token in Settings > Tasks.'
+    ),
+  'matter.notAuthorized': () =>
+    translate(
+      'taskProviders.errors.matter.notAuthorized',
+      'Matter rejected the personal access token.'
+    ),
+  'matter.conflict': () =>
+    translate(
+      'taskProviders.errors.matter.conflict',
+      'This Matter issue changed elsewhere. Reopen it, then try again.'
+    ),
+  'matter.requestFailed': () =>
+    translate('taskProviders.errors.matter.requestFailed', 'Matter request failed.')
 }
 
 const LEGACY_CODES: Record<string, TaskProviderErrorCode> = {

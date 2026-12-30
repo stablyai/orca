@@ -8,6 +8,7 @@ import { TaskPageGitHubList } from './github/listing/List'
 import { TaskPageGitLabTodoList } from './gitlab/TodoList'
 import { TaskPageGitLabItemList } from './gitlab/ItemList'
 import { TaskPageJiraContent } from './jira/Content'
+import { TaskPageMatterContent } from './matter/Content'
 export function TaskPageContent({ groups }: { groups: TaskPageGroups }): React.JSX.Element | null {
   const t = useTranslate()
   const { repoSelection } = groups.repoScope
@@ -71,6 +72,10 @@ export function TaskPageContent({ groups }: { groups: TaskPageGroups }): React.J
     <TaskPageGitHubList groups={groups} />
   ) : taskSource === 'gitlab' && gitlabView === 'todos' ? (
     <TaskPageGitLabTodoList groups={groups} />
+  ) : taskSource === 'jira' ? (
+    <TaskPageJiraContent groups={groups} />
+  ) : taskSource === 'matter' ? (
+    <TaskPageMatterContent groups={groups} />
   ) : taskSource === 'gitlab' ? (
     <TaskPageGitLabItemList groups={groups} />
   ) : (

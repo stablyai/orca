@@ -20,13 +20,14 @@ export function useTaskPageSourceDisplay(
   >
 ) {
   const { selectedRepos } = groups.repoScope
-  const { selectedLinearWorkspace, selectedJiraSite } = groups.accountScope
+  const { selectedLinearWorkspace, selectedJiraSite, matterStatus } = groups.accountScope
   const { sourceOptions } = groups.listOptions
   const { taskSource } = groups.sourceState
   const { taskSourceRepoContexts, hostRegistryById, hostLabelById } = groups.taskHosts
   const {
     taskSourceHostAvailability,
     accountBackedTaskSourceHostId,
+    matterTaskSourceHostId,
     accountBackedTaskSourceHostAvailability
   } = groups.sourceHosts
   const { githubMode } = groups.githubModeState
@@ -55,15 +56,17 @@ export function useTaskPageSourceDisplay(
         hostLabelById
       })
     }
-    if (taskSource === 'linear' || taskSource === 'jira') {
+    if (taskSource === 'linear' || taskSource === 'jira' || taskSource === 'matter') {
       return getTaskSourceContextSummary({
         provider: taskSource,
         providerLabel,
         hostAvailability: accountBackedTaskSourceHostAvailability,
-        accountHostId: accountBackedTaskSourceHostId,
+        accountHostId:
+          taskSource === 'matter' ? matterTaskSourceHostId : accountBackedTaskSourceHostId,
         hostLabelById,
         linearWorkspaceName,
-        jiraSiteName
+        jiraSiteName,
+        matterAccountName: matterStatus?.workspaceName ?? matterStatus?.viewer?.name ?? null
       })
     }
     return getTaskSourceContextSummary({
@@ -90,6 +93,9 @@ export function useTaskPageSourceDisplay(
     hostRegistryById,
     jiraSiteName,
     linearWorkspaceName,
+    matterTaskSourceHostId,
+    matterStatus?.workspaceName,
+    matterStatus?.viewer?.name,
     selectedRepos.length,
     sourceOptions,
     taskSource,

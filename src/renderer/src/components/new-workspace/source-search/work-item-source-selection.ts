@@ -1,4 +1,5 @@
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { MatterIssue } from '#shared/matter/matter-types'
 import { getMatchingJiraSites, parseJiraIssueUrl } from '../../../../../shared/jira/jira-issue-url'
 import type { JiraSite } from '../../../../../shared/jira/jira-types'
 import {
@@ -6,6 +7,7 @@ import {
   buildGitLabWorkspaceSource,
   buildLinearWorkspaceSource,
   buildJiraWorkspaceSource,
+  buildMatterWorkspaceSource,
   type WorkspaceSourceLinkedItem
 } from '../../../../../shared/new-workspace/workspace-source'
 import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
@@ -14,9 +16,38 @@ import { bindJiraIssueSourceContext } from './use-jira-url-source'
 import type { RowEntry } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 
 export type WorkItemSourceContexts = Record<
-  'github' | 'gitlab' | 'linear' | 'jira',
+  'github' | 'gitlab' | 'linear' | 'jira' | 'matter',
   TaskSourceContext | null
 >
+function resolveMatterSourceRow(
+  issue: MatterIssue,
+  source: TaskSourceContext | null
+):
+  | (WorkspaceSourceLinkedItem & { identifier?: string; taskSourceContext?: TaskSourceContext })
+  | null {
+  if (!source) {
+    return null
+  }
+  const previousIdentity =
+    source.providerIdentity?.provider === 'matter' ? source.providerIdentity : null
+  const context: TaskSourceContext = {
+    ...source,
+    projectId: issue.projectId ?? source.projectId,
+    providerIdentity: {
+      provider: 'matter',
+      issueId: issue.id || null,
+      workspaceId: previousIdentity?.workspaceId ?? null,
+      projectId: issue.projectId ?? null,
+      baseUrl: previousIdentity?.baseUrl ?? (issue.url.replace(/\/?\?issue=.*$/, '') || null)
+    }
+  }
+  return {
+    ...buildMatterWorkspaceSource(issue),
+    identifier: issue.id,
+    taskSourceContext: context
+  }
+}
+
 export function resolveWorkItemSourceRow(
   row: RowEntry,
   contexts: WorkItemSourceContexts,
@@ -66,6 +97,9 @@ export function resolveWorkItemSourceRow(
           }
         : undefined
     }
+  }
+  if (row.kind === 'matter') {
+    return resolveMatterSourceRow(row.issue, contexts.matter)
   }
   if (row.kind === 'jira') {
     const parsed = parseJiraIssueUrl(row.issue.url)

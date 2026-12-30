@@ -48,11 +48,12 @@ export function TaskPageListBands({
   const { closeTaskPage } = appStoreActions
   const { taskSource } = groups.sourceState
   const { taskSourceRepoContexts } = groups.taskHosts
-  const { accountBackedTaskSourceHostId } = groups.sourceHosts
+  const { accountBackedTaskSourceHostId, matterTaskSourceHostId } = groups.sourceHosts
   const showContext =
     taskSource === 'github' || taskSource === 'gitlab'
       ? taskSourceRepoContexts.some(({ hostId }) => hostId !== 'local')
-      : accountBackedTaskSourceHostId !== 'local'
+      : (taskSource === 'matter' ? matterTaskSourceHostId : accountBackedTaskSourceHostId) !==
+        'local'
   return (
     <>
       <RailPageHeader

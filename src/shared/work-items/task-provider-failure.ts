@@ -41,6 +41,10 @@ export type TaskProviderErrorCode =
   | 'jira.incompleteProjectPage'
   | 'jira.projectListLimit'
   | 'jira.invalidCloudId'
+  | 'matter.notConfigured'
+  | 'matter.notAuthorized'
+  | 'matter.conflict'
+  | 'matter.requestFailed'
 
 export function taskProviderFailure(
   errorCode: TaskProviderErrorCode,

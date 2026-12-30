@@ -51,6 +51,8 @@ export function useWorkItemSourcePresentation(
     gitlabSourceAvailable,
     gitlabItems,
     jiraIssues,
+    matterAvailable,
+    matterIssues,
     linearAvailable,
     linearStatusChecked,
     linearIssues,
@@ -61,6 +63,7 @@ export function useWorkItemSourcePresentation(
     branchesLoading,
     linearLoading,
     jiraLoading,
+    matterLoading,
     linearUrlLoadingFeedbackQuery,
     settledLinearUrlQuery
   } = foundation
@@ -132,6 +135,12 @@ export function useWorkItemSourcePresentation(
         value,
         debouncedQuery
       }),
+      matterAvailable,
+      matterIssues: getVisibleHeldProviderResults({
+        items: matterIssues,
+        value,
+        debouncedQuery
+      }),
       linearAvailable: linearAvailable && !linearUrlLookupFailed,
       linearIssues: prioritizeSmartWorkspaceLinearIssueResults(
         value,
@@ -169,6 +178,8 @@ export function useWorkItemSourcePresentation(
     jiraSource.intent,
     jiraSource.issue,
     jiraIssues,
+    matterAvailable,
+    matterIssues,
     linearAvailable,
     linearIssues,
     linearUrlIntentOwnsInput,
@@ -260,6 +271,7 @@ export function useWorkItemSourcePresentation(
       branchesLoading ||
       visibleLinearLoading ||
       jiraLoading ||
+      (matterLoading && (mode === 'smart' || mode === 'matter')) ||
       (mode === 'jira' && !foundation.disabled && !foundation.jiraConnection.loaded)
   // Why: only spin on first load, not refreshes with retained rows.
   const showSearchSpinner = loading && searchResultRows.length === 0

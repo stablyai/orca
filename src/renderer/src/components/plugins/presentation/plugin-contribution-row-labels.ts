@@ -69,6 +69,21 @@ export function mcpServerContributionRows(
   }))
 }
 
+/** Each task source the plugin declares, named by what the user sees in Tasks. */
+export function taskSourceContributionRows(
+  names: readonly string[],
+  t: Translate = translate
+): PluginContribution[] {
+  const label = t('auto.components.settings.pluginContributions.taskSource', 'Task source')
+  return names.map((name, index) => ({
+    key: `taskSources:${index}`,
+    kind: 'taskSources',
+    title: name,
+    detail: label,
+    tone: 'default'
+  }))
+}
+
 export function vmRecipeContributionRows(
   titles: readonly string[],
   t: Translate = translate

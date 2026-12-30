@@ -17,6 +17,7 @@ import {
   fontContributionRows,
   mcpServerContributionRows,
   statusBarContributionRows,
+  taskSourceContributionRows,
   vmRecipeContributionRows,
   statusBarItemTitles,
   withMode
@@ -68,6 +69,8 @@ export type PluginContributionSource = {
   /** Each server's name with its URL or the command line that starts it. */
   mcpServers: readonly { name: string; detail: string }[]
   chatApps: readonly string[]
+  /** Task sources the plugin lists beside Orca's built-in providers. */
+  taskSources: readonly string[]
 }
 
 export const EMPTY_CONTRIBUTION_SOURCE: PluginContributionSource = {
@@ -83,7 +86,8 @@ export const EMPTY_CONTRIBUTION_SOURCE: PluginContributionSource = {
   newFiles: [],
   statusBarItems: [],
   mcpServers: [],
-  chatApps: []
+  chatApps: [],
+  taskSources: []
 }
 
 /** "recipes/ubuntu-dev.json" → "Ubuntu dev"; manifests name these files by path only. */
@@ -120,7 +124,8 @@ export function manifestContributionSource(manifest: PluginManifest): PluginCont
     newFiles: contributes.newFiles,
     statusBarItems: statusBarItemTitles(contributes.statusBarItems),
     mcpServers: contributes.mcpServers.map(pluginMcpServerListing),
-    chatApps: contributes.chatApps?.map((chatApp) => chatApp.name) ?? []
+    chatApps: contributes.chatApps?.map((chatApp) => chatApp.name) ?? [],
+    taskSources: contributes.taskSources.map((source) => source.name)
   }
 }
 
@@ -164,7 +169,8 @@ export function summaryContributionSource(
     // Why no detail: install checks a summary's names, not its details, so a catalog's address or
     // command line could differ from what runs.
     mcpServers: of('mcpServers').map((item) => ({ name: item.name, detail: '' })),
-    chatApps: of('chatApps').map((item) => item.name)
+    chatApps: of('chatApps').map((item) => item.name),
+    taskSources: of('taskSources').map((item) => item.name)
   }
 }
 
@@ -309,6 +315,7 @@ export function describePluginContributions(
   rows.push(...statusBarContributionRows(source.statusBarItems, t))
   rows.push(...mcpServerContributionRows(source.mcpServers, t))
   rows.push(...chatAppContributionRows(source.chatApps, t))
+  rows.push(...taskSourceContributionRows(source.taskSources, t))
   rows.push(...vmRecipeContributionRows(source.vmRecipes, t))
   return rows
 }

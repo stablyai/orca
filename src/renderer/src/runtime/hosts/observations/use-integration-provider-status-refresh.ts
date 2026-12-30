@@ -25,8 +25,11 @@ export function useIntegrationProviderStatusRefresh(
   const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
   const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
   const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
+  const matterStatusChecked = useAppStoreKey('matterStatusChecked')
+  const matterStatusContextKey = useAppStoreKey('matterStatusContextKey')
   const checkLinearConnection = appStoreActions.checkLinearConnection
   const checkJiraConnection = appStoreActions.checkJiraConnection
+  const checkMatterConnection = appStoreActions.checkMatterConnection
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const { expectedPreflightContextKey, storePreflightRuntimeKey } = useAppStore(
     useShallow((s) => {
@@ -50,6 +53,7 @@ export function useIntegrationProviderStatusRefresh(
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
   const linearStatusCurrent = linearStatusContextKey === providerRuntimeContextKey
   const jiraStatusCurrent = jiraStatusContextKey === providerRuntimeContextKey
+  const matterStatusCurrent = matterStatusContextKey === providerRuntimeContextKey
   const pickedIdentity = hostScope?.available
     ? getEnvironmentRuntimeIdentityKey(
         hostScope.target.kind === 'environment' ? hostScope.target.environmentId : null
@@ -81,6 +85,9 @@ export function useIntegrationProviderStatusRefresh(
     if (!skipTaskTrackers && (!jiraStatusCurrent || !jiraStatusChecked)) {
       void checkJiraConnection()
     }
+    if (!skipTaskTrackers && (!matterStatusCurrent || !matterStatusChecked)) {
+      void checkMatterConnection(providerRuntimeContextKey)
+    }
     if (usesStorePreflight && (!preflightStatusCurrent || !preflightStatusChecked)) {
       void refreshPreflightStatus()
     }
@@ -89,9 +96,13 @@ export function useIntegrationProviderStatusRefresh(
     usesStorePreflight,
     checkJiraConnection,
     checkLinearConnection,
+    checkMatterConnection,
     jiraStatusChecked,
     jiraStatusCurrent,
     jiraStatusContextKey,
+    matterStatusChecked,
+    matterStatusCurrent,
+    matterStatusContextKey,
     linearStatusChecked,
     linearStatusCurrent,
     linearStatusContextKey,

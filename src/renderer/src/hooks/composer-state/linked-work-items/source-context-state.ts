@@ -129,6 +129,36 @@ export function useComposerSourceContextState(
     })
   }, [projects, selectedRepo, selectedRepoIsGit, selectedWorkspaceTarget, taskSourceContext])
 
+  const smartNameMatterSourceContext = useMemo(() => {
+    if (!selectedProjectId) {
+      return null
+    }
+    const sourceRepo = isProjectGroupTarget
+      ? (folderSourceRepos.find((repo) => repo.id === repoId) ?? null)
+      : selectedRepo
+    return normalizeTaskSourceContext({
+      provider: 'matter',
+      projectId: selectedProjectGroup?.id ?? selectedProjectId,
+      hostId: resolveJiraSourceHostId({
+        workspaceHostId:
+          selectedWorkspaceTarget.status === 'ready' ? selectedWorkspaceTarget.target.hostId : null,
+        group: selectedProjectGroup
+      }),
+      projectHostSetupId: selectedProjectGroup ? null : selectedProjectHostSetupId,
+      repoId: sourceRepo?.id ?? null,
+      providerIdentity: null,
+      accountLabel: null
+    })
+  }, [
+    folderSourceRepos,
+    isProjectGroupTarget,
+    repoId,
+    selectedProjectGroup,
+    selectedProjectHostSetupId,
+    selectedProjectId,
+    selectedRepo,
+    selectedWorkspaceTarget
+  ])
   const smartNameJiraSourceContext = useMemo(() => {
     if (!selectedProjectId) {
       return null
@@ -176,6 +206,7 @@ export function useComposerSourceContextState(
     setLinkedTaskSourceContext,
     taskSourceContext,
     selectedRepoGitHubSourceContext,
-    smartNameJiraSourceContext
+    smartNameJiraSourceContext,
+    smartNameMatterSourceContext
   }
 }

@@ -152,10 +152,18 @@ export function getLaunchableWorkItemDraftContent(args: {
   url: string
   title?: string
   linearIdentifier?: string
+  matterIdentifier?: string
   linkedContext?: LinkedWorkItemContext
 }): string {
   if (args.pasteContent?.trim()) {
     return args.pasteContent
+  }
+  if (args.provider === 'matter' && args.matterIdentifier?.trim()) {
+    return formatDraftContextBlock(
+      [`Linked Matter issue: ${args.matterIdentifier.trim()}`, args.url.trim()]
+        .filter(Boolean)
+        .join('\n')
+    )
   }
   if (isLinearWorkItemReference(args)) {
     const linearBlock = buildLinearLaunchContextBlock({

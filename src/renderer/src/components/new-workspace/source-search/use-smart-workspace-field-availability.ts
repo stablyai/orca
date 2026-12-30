@@ -46,7 +46,9 @@ export function useSmartWorkspaceFieldAvailability({
   linearStatusChecked,
   linearStatusPending,
   checkLinearConnection,
-  jiraConnection
+  jiraConnection,
+  matterStatus = null,
+  matterChecking = false
 }: {
   props: NormalizedWorkItemSourceSearchProps
   state: FieldState
@@ -64,6 +66,8 @@ export function useSmartWorkspaceFieldAvailability({
   linearStatusPending: boolean
   checkLinearConnection: () => Promise<void>
   jiraConnection: ReturnType<typeof useJiraSourceConnection>
+  matterStatus?: { connected?: boolean } | null
+  matterChecking?: boolean
 }) {
   const t = useTranslate()
   const { disabled, textOnly, repoBackedSourcesDisabled, branchesEnabled, value } = props
@@ -90,13 +94,15 @@ export function useSmartWorkspaceFieldAvailability({
   )
   const availableTaskProviders = useMemo(
     () =>
-      filterAvailableTaskProviders(['github', 'gitlab', 'linear'], {
+      filterAvailableTaskProviders(['github', 'gitlab', 'linear', 'matter'], {
         gitlabInstalled: gitlabSourceAvailable,
-        linearConnected: linearStatus.connected === true
+        linearConnected: linearStatus.connected === true,
+        matterConnected: matterStatus?.connected === true
       }),
-    [gitlabSourceAvailable, linearStatus.connected]
+    [gitlabSourceAvailable, linearStatus.connected, matterStatus?.connected]
   )
   const linearAvailable = availableTaskProviders.includes('linear')
+  const matterAvailable = availableTaskProviders.includes('matter')
   const availableModes = getSmartWorkspaceNameModes(t).filter((item) => {
     if (textOnly) {
       return item.id === 'text'
@@ -106,6 +112,9 @@ export function useSmartWorkspaceFieldAvailability({
     }
     if (item.id === 'gitlab') {
       return gitlabSourceAvailable
+    }
+    if (item.id === 'matter') {
+      return matterAvailable || (storedMode === 'matter' && matterChecking)
     }
     if (item.id === 'linear') {
       return linearAvailable
@@ -126,7 +135,11 @@ export function useSmartWorkspaceFieldAvailability({
   const mode =
     availableModes.some((item) => item.id === storedMode) ||
     (storedMode === 'linear' && linearStatusPending && !textOnly) ||
-    (storedMode === 'gitlab' && !preflightStatusCurrent && !textOnly && !repoBackedSourcesDisabled)
+    (storedMode === 'gitlab' &&
+      !preflightStatusCurrent &&
+      !textOnly &&
+      !repoBackedSourcesDisabled) ||
+    (storedMode === 'matter' && matterChecking && !textOnly)
       ? storedMode
       : (availableModes[0]?.id ?? 'text')
   useEffect(() => {
@@ -165,6 +178,7 @@ export function useSmartWorkspaceFieldAvailability({
     mode,
     gitlabSourceAvailable,
     linearAvailable,
+    matterAvailable,
     availableModes,
     mrStateFilters
   }

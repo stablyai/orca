@@ -7,6 +7,7 @@ type SmartWorkspaceCommandRowKind =
   | 'linear'
   | 'jira'
   | 'jira-account'
+  | 'matter'
 
 type SmartWorkspaceCommandRow = {
   kind: SmartWorkspaceCommandRowKind

@@ -44,6 +44,9 @@ export function useTaskPageStoreBindings() {
   const jiraStatus = useAppStoreKey('jiraStatus')
   const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
   const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
+  const matterStatus = useAppStoreKey('matterStatus')
+  const matterStatusChecked = useAppStoreKey('matterStatusChecked')
+  const matterStatusContextKey = useAppStoreKey('matterStatusContextKey')
   const providerRuntimeContextKey = getProviderRuntimeContextKey(settings)
   const providerRuntimeContextKeyRef = useRef(providerRuntimeContextKey)
   // Submit handlers must fence against the current provider context immediately.
@@ -51,13 +54,16 @@ export function useTaskPageStoreBindings() {
   providerRuntimeContextKeyRef.current = providerRuntimeContextKey
   const linearStatusCurrent = linearStatusContextKey === providerRuntimeContextKey
   const jiraStatusCurrent = jiraStatusContextKey === providerRuntimeContextKey
+  const matterStatusCurrent = matterStatusContextKey === providerRuntimeContextKey
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
   // Why: the shared preflight follows the focused host; only a local one answers for desktop-owned repos.
   const preflightDescribesDesktop = !isEnvironmentRuntimeContextKey(expectedPreflightContextKey)
   const linearStatusReady = linearStatusCurrent && linearStatusChecked
   const jiraStatusReady = jiraStatusCurrent && jiraStatusChecked
+  const matterStatusReady = matterStatusCurrent && matterStatusChecked
   const linearConnected = linearStatusCurrent && linearStatus.connected
   const jiraConnected = jiraStatusCurrent && jiraStatus.connected
+  const matterConnected = matterStatusCurrent && matterStatus.connected === true
   const submitShortcutLabel = getScreenSubmitShortcutLabel()
   return {
     taskPage: {
@@ -89,6 +95,12 @@ export function useTaskPageStoreBindings() {
       expectedPreflightContextKey,
       jiraStatus,
       jiraStatusContextKey,
+      matterStatus,
+      matterStatusChecked,
+      matterStatusContextKey,
+      matterStatusCurrent,
+      matterStatusReady,
+      matterConnected,
       providerRuntimeContextKey,
       providerRuntimeContextKeyRef,
       jiraStatusCurrent,

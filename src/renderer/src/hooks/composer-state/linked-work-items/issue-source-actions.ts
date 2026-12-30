@@ -24,6 +24,7 @@ import type {
   SmartWorkspaceNameSelection
 } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import { useMatterIssueSourceActions } from './matter-issue-source-actions'
 
 export function useIssueSourceActions(
   groups: Pick<
@@ -272,9 +273,32 @@ export function useIssueSourceActions(
     }) as SmartWorkspaceNameSelection | null
   }, [baseBranch, baseBranchNamesWorkspace, isProjectGroupTarget, linkedWorkItem])
 
+  const matterIssueActions = useMatterIssueSourceActions({
+    linkedWorkItem,
+    name,
+    baseBranchNamesWorkspace,
+    branchAutoNameRef,
+    lastAutoNameRef,
+    smartSourceSelectionRef,
+    setBaseBranch,
+    setBranchNameOverride,
+    setBranchNameOverridePreservesNameEdits,
+    setCompareBaseRef,
+    setForkPushWarning,
+    setLinkedGitLabIssue,
+    setLinkedGitLabMR,
+    setLinkedIssue,
+    setLinkedPR,
+    setLinkedTaskSourceContext,
+    setLinkedWorkItem,
+    setName,
+    setPushTarget
+  })
+
   return {
     handleSmartLinearIssueSelect,
     handleSmartJiraIssueSelect,
+    ...matterIssueActions,
     handleClearSmartNameSelection,
     smartNameSelection
   }

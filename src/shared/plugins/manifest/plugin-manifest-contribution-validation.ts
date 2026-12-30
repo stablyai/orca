@@ -7,6 +7,7 @@ import {
 } from '../contributions/plugin-event-contribution'
 import type { PluginFileMatch } from '../contributions/plugin-file-match'
 import { validatePluginStatusBarItems } from '../contributions/plugin-status-bar-item-contribution'
+import { validatePluginTaskSources } from '../contributions/plugin-task-source-contribution'
 
 type IdentifiedContribution = { id: string }
 type PathContribution = { path: string }
@@ -36,6 +37,7 @@ type ContributionValidationManifest = {
     statusBarItems: { id: string; command?: string }[]
     mcpServers: { name: string }[]
     chatApps?: IdentifiedContribution[]
+    taskSources: { id: string }[]
   }
   capabilities: { kind: string }[]
 }
@@ -174,6 +176,7 @@ export function validatePluginManifestContributions(
   }
 
   validatePluginStatusBarItems(manifest.contributes, ctx)
+  validatePluginTaskSources(manifest.contributes, ctx)
   const commands = new Map(manifest.contributes.commands.map((command) => [command.id, command]))
   for (const [index, command] of manifest.contributes.commands.entries()) {
     if (command.action !== undefined && !isPluginCommandAliasActionId(command.action)) {
