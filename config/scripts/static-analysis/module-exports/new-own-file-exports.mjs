@@ -41,8 +41,7 @@ function findNewOwnFileExports(changes, ownFile) {
   )
   const own = new Set(ownFile.map(({ file, name }) => `${file}\0${name}`))
   return changes.flatMap(({ file, source, basePath }) => {
-    const isBaseUnreadable = basePath && !before.has(basePath)
-    if (source === null || isBaseUnreadable || !REPORTED.test(file)) {
+    if (source === null || !REPORTED.test(file)) {
       return []
     }
     const base = before.get(basePath)
@@ -74,6 +73,10 @@ export function checkNewOwnFileExports(root, ownFile) {
     const base = resolveComparisonBase(root)
     const enforced = isGrowthEnforced(ENFORCED_FROM)
     const changes = readChangedSources(root, base, (file) => SOURCE.test(file))
+    const unreadable = changes.find(({ basePath, baseSource }) => basePath && baseSource === null)
+    if (unreadable) {
+      throw new Error(`git cannot read ${unreadable.basePath} at the base`)
+    }
     const found = findNewOwnFileExports(changes, ownFile).slice(0, MAX_FINDINGS)
     const added = dropReverts(root, base, found, { mayFetch: enforced })
     for (const { file, name, line, isRevert } of added) {
