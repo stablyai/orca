@@ -19,9 +19,7 @@ export function WorkspaceAttachmentSourceStatus({
 }): React.JSX.Element {
   const t = useTranslate()
   // The result list owns credential and generic Linear read messages.
-  const linearReadFailed =
-    (controller.mode === 'linear' || controller.linearUrlIntentOwnsInput) &&
-    Boolean(controller.linearReadError)
+  const linearReadFailed = controller.mode === 'linear' && Boolean(controller.linearReadError)
   let message: string | null =
     error ?? t('workspace.links.inlineSearchHint', 'Select a result to attach it.')
   let retry: (() => void) | null = null

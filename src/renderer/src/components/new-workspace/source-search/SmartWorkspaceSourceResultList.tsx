@@ -109,7 +109,6 @@ export function SmartWorkspaceSourceResultList({
     | 'showJiraSiteContext'
     | 'jiraConnectionStatus'
     | 'reserveLinearLoadingResults'
-    | 'linearUrlIntentOwnsInput'
     | 'showLinearUrlLoadingFeedback'
     | 'failedSources'
   >
@@ -144,14 +143,12 @@ export function SmartWorkspaceSourceResultList({
     showJiraSiteContext,
     jiraConnectionStatus,
     reserveLinearLoadingResults,
-    linearUrlIntentOwnsInput,
     showLinearUrlLoadingFeedback,
     linearReadError,
     failedSources
   } = model
-  // Why: only the Linear tab or a Linear link speaks for Linear; Smart lists what the other sources return.
-  const visibleLinearReadError =
-    mode === 'linear' || linearUrlIntentOwnsInput ? linearReadError : null
+  // Why: only the Linear tab speaks for Linear; Smart lists what the other sources return.
+  const visibleLinearReadError = mode === 'linear' ? linearReadError : null
   const credentialError =
     visibleLinearReadError && isIntegrationCredentialDecryptionError(visibleLinearReadError)
   const failedSourceLabels = failedSources.length
