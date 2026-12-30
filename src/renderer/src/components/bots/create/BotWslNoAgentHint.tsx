@@ -8,7 +8,7 @@ import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-te
 import { useAppStore } from '@/store'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { getRuntimeAgentInventoryKey } from '@/store/slices/agent-inventory/runtime-agent-inventory-key'
-import { agentSessionInstallCommand } from '../../../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { agentSessionInstallCommand } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 
 function reprobeWslAgents(environmentId: string, userInitiated = false): void {
   void useAppStore

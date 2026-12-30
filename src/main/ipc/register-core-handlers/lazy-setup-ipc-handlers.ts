@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import { CODEX_CONFIG_SYNC_IPC_CHANNELS } from '#shared/backend/backend-accounts-ipc-channels'
 import { PREFLIGHT_IPC_CHANNELS } from '../../../shared/backend/backend-local-tools-ipc-channels'
 import type { CodexAccountService } from '../../codex-accounts/service'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
@@ -24,7 +25,7 @@ export const ONBOARDING_IPC_CHANNELS = [
   'onboarding:getChatUiLaunchTipVariant'
 ] as const
 
-export const CODEX_CONFIG_SYNC_IPC_CHANNELS = ['codexConfigSync:status'] as const
+export { CODEX_CONFIG_SYNC_IPC_CHANNELS }
 
 export const LOCALHOST_WORKTREE_LABELS_IPC_CHANNELS = ['localhostWorktreeLabels:register'] as const
 

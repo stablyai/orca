@@ -14,6 +14,7 @@ import {
   ompSessionsRootDirs,
   uniqueDirs
 } from '../ai-vault/discovery/session-scanner-roots'
+import { archivedCodexRolloutPath } from '../codex/history/resume/codex-rollout-layout'
 import { resolveOrcaManagedCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
 import { resolveGrokSessionTiers } from './transcript-discovery/session-file-resolver-grok-tiers'
 import {
@@ -154,6 +155,22 @@ export async function resolveSessionFilePath(
     wslTier,
     signal
   )
+  // A live copy anywhere outranks the one Codex moved to its archive.
+  const archivedPath =
+    !resolved && transcriptAgent === 'codex' && jsonlHookPath
+      ? archivedCodexRolloutPath(jsonlHookPath)
+      : null
+  const archived =
+    archivedPath &&
+    (await resolveHookTranscriptPath(
+      archivedPath,
+      allowCompressedCodex,
+      (candidate) => toHostReadableTranscriptPath(candidate, { signal }),
+      signal
+    ))
+  if (archived) {
+    return archived
+  }
   if (!resolved && unavailable) {
     throw unavailable
   }

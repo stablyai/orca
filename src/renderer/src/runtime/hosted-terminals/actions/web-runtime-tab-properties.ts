@@ -1,4 +1,4 @@
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { runtimeEnvironmentIdUnlessTwin } from '../../../lib/workspace/ownership/resolve-owner'
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
@@ -6,8 +6,8 @@ import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-se
 import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId
-} from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/workspace-layout/terminal-surface-id'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   captureRuntimeEnvironmentCall,
   isWebRuntimeSessionActive

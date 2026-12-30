@@ -3,11 +3,11 @@ import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { AppState } from '@/store/types'
-import type { PortForwardEntry } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useWorktreeHostConnection } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { resolveSshWorkspaceBrowserRouteEligibility } from '@/lib/browser/workspace/ssh-workspace-browser-route-eligibility'
-import type { BrowserLoadFailureRoute } from '../../../../../../shared/browser/navigation/browser-load-failure'
+import type { BrowserLoadFailureRoute } from '#shared/browser/navigation/browser-load-failure'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   sshWorkspaceBrowserRouteKey,

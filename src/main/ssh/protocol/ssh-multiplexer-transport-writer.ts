@@ -1,12 +1,9 @@
-import {
-  HEADER_LENGTH,
-  MAX_MESSAGE_SIZE
-} from '../../../shared/remote-runtime/relay/relay-frame-decoder'
+import { HEADER_LENGTH, MAX_MESSAGE_SIZE } from '#shared/remote-runtime/relay/relay-frame-decoder'
 import { SshMultiplexerWriterLaneScheduler } from './ssh-multiplexer-writer-lane-scheduler'
 import type {
   WriteAmbiguityReason,
   WriteRefusalReason
-} from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 export type MultiplexerTransportWriteResult = { ok: true } | { ok: false; error: Error }
 

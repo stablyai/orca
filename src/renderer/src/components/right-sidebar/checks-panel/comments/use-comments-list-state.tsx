@@ -6,12 +6,12 @@ import {
   filterPRCommentsByAudience,
   getPRCommentAudienceCounts,
   type PRCommentAudienceFilter
-} from '../../../../../../shared/source-control/review-comments/pr-comment-audience'
+} from '#shared/source-control/review-comments/pr-comment-audience'
 import {
   getPRCommentGroupId,
   groupPRComments,
   type PRCommentGroup
-} from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
+} from '#shared/source-control/review-comments/pr-comment-groups'
 import {
   getPRCommentGroupActionState,
   isPRCommentGroupQueueableForAI,
@@ -20,10 +20,7 @@ import {
   sortPRCommentGroupsByRecency
 } from '@/lib/source-control/review/comments/pr-comment-action-state'
 import { getPRCommentPresentationClasses } from './pr-comment-presentation'
-import type {
-  GitHubReactionContent,
-  PRComment
-} from '../../../../../../shared/github/comments/comment-types'
+import type { GitHubReactionContent, PRComment } from '#shared/github/comments/comment-types'
 import {
   RightPanelCommentComposer,
   type RightPanelCommentSubmitResult

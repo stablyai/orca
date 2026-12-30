@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { TerminalProcessInspection } from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import {
   commandLineMatchesExpectedInvocation,
   inspectionShowsSameRunningCommand,

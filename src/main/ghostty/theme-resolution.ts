@@ -3,7 +3,7 @@ import path from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import { ghosttyConfigHome } from './discovery'
 import { parseGhosttyConfig } from './parser'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 // Bound theme reads to keep large or misidentified files out of main-process memory.
 const MAX_THEME_BYTES = 262_144

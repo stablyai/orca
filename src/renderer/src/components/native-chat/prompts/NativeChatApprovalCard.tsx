@@ -5,17 +5,17 @@ import { NativeChatApprovalHeader } from './NativeChatApprovalHeader'
 import { NativeChatApprovalOption } from './NativeChatApprovalOption'
 import { getNativeChatSendModifierLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
+import { nativeChatSendShortcut } from '#shared/native-chat/input/composer/native-chat-send-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
-import { approvalBlockedPathToShow } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-blocked-path'
+import { approvalBlockedPathToShow } from '#shared/agent-session/requests/prompts/agent-session-approval-blocked-path'
 import {
   isNewerApprovalSubject,
   isPlanApprovalSubject,
   isUrlApprovalSubject,
   readApprovalUrl,
   URL_APPROVAL_OPEN_OPTION_ID
-} from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
-import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+} from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
+import type { ChatApproval } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import {
   PROMPT_CARD_FOCUS_TARGET_SELECTOR,
   useNativeChatPromptCardFocus

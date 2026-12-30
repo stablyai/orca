@@ -9,7 +9,7 @@ import { isAgentInlineImageMimeType } from '#shared/native-chat/input/composer/a
 import {
   type DroppedPathConsumer,
   OS_FILE_DROP_OWNER_ATTRIBUTE
-} from '../../../../../../shared/file-import/native-file-drop-preparation'
+} from '#shared/file-import/native-file-drop-preparation'
 
 /** Workspace files use composer handlers; OS files use the pane’s native file owner. */
 export type NativeChatPaneDragKind = 'os' | 'workspace'

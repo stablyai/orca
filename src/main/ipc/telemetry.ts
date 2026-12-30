@@ -83,6 +83,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'automatic_account_switch_continued',
   'automatic_account_switch_limit_reached',
   'automatic_account_switching_setting_changed',
+  'automatic_account_switch_provider_changed',
   'native_chat_early_continue',
   'claude_login_save_on_close',
   'account_sign_in_result',
