@@ -246,7 +246,7 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
   )
   const save = useCallback(
     async (field: PrTextField, draft: string, current: string, base: string): Promise<boolean> => {
-      const edit = JSON.stringify([identity, field, base])
+      const edit = JSON.stringify([worktreeId, identity, field, base])
       const sentBodies = sentBodiesByEdit.get(edit) ?? []
       sentBodiesByEdit.set(edit, sentBodies)
       const finished = await ownership.save(() => write(field, draft, current, base, sentBodies))
@@ -255,7 +255,7 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
       }
       return finished
     },
-    [identity, ownership, sentBodiesByEdit, write]
+    [identity, ownership, sentBodiesByEdit, worktreeId, write]
   )
 
   return {
