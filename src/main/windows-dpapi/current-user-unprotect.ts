@@ -1,4 +1,4 @@
-import { loadWindowsSecurityAsync } from '../../shared/secure-storage/windows-security-addon'
+import { loadWindowsSecurityAsync } from '#shared/secure-storage/windows-security-addon'
 
 /**
  * Decrypts a current-user DPAPI blob (no entropy) given as single-line base64. Resolves null when

@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import { createBotContextRig } from '../bot-context-rig.test-fixture'
+import { createBotContextRig } from '../chats/bot-context-rig.test-fixture'
 
 const SOUL = '# Pip\n\nKeep status updates to three lines.\n'
 const NEW_SOUL = '# Pip\n\nInclude the deploy SHA in every update.\n'

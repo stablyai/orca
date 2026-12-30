@@ -9,7 +9,7 @@ import type { LocalFileAccess } from '../../../../shared/file-access/local-file-
 import {
   resolveDesktopAuthorizedPath,
   resolveLocalWriteRequestPath
-} from '../access/local-file-access-resolution'
+} from '../../../filesystem/access/local-file-access-resolution'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { registerFilesystemMutationHandlers } from './filesystem-mutations'
 import { registerAgentSessionAttachmentUploadHandlers } from '../../agent-attachments/agent-session-attachment-upload-ipc'
@@ -21,8 +21,12 @@ import type {
 import { writeLocalTextFileWithDiskPrecondition } from '../../../filesystem/local-file-io/local-disk-write-precondition'
 import { replaceLocalFileBytesIfUnchanged } from '../../../filesystem/local-file-io/local-disk-bytes-replace'
 import type { FileBytesWritePrecondition } from '../../../../shared/file-write/file-bytes-write'
+import { wslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
-import { TRASH_DELETE_FAILED_MESSAGE } from '../../../../shared/file-access/trash-delete-failure'
+import {
+  TRASH_DELETE_FAILED_MESSAGE,
+  WSL_DELETE_UNCONFIRMED_MESSAGE
+} from '../../../../shared/file-access/trash-delete-failure'
 import { errorMessage } from '../../../../shared/errors/error-message'
 
 export function registerFilesystemWriteHandlers(
@@ -132,10 +136,18 @@ export function registerFilesystemWriteHandlers(
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
+      const assertMayDelete = (path: string): void => {
+        if (args.permanent !== true && wslDistroForPath(path)) {
+          throw new Error(WSL_DELETE_UNCONFIRMED_MESSAGE)
+        }
+      }
+      // Before the resolve, whose read would start a stopped distro.
+      assertMayDelete(args.targetPath)
       // Delete the symlink entry, not a realpath target that may be outside allowed roots.
       const targetPath = await resolveDesktopAuthorizedPath(args.targetPath, store, {
         preserveSymlink: true
       })
+      assertMayDelete(targetPath)
       // WSL UNC has no Recycle Bin; hard-delete inside the distro (#6415).
       if (await tryDeleteWslUncPath(targetPath, { recursive: args.recursive })) {
         return

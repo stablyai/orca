@@ -13,12 +13,7 @@ import type { SeatDriftRepair } from './seat-drift-repair.js'
 // A demoted duplicate keeps its splices this long, then closes so the desktop re-assigns.
 const DEMOTION_CLOSE_MS = 60_000
 
-export type SeatDemotionOutcome =
-  | 'demoted'
-  | 'already-demoted'
-  | 'draining'
-  | 'not-seated'
-  | 'off'
+export type SeatDemotionOutcome = 'demoted' | 'already-demoted' | 'draining' | 'not-seated' | 'off'
 
 export class SeatDemotions {
   // Seat key -> the demoted control socket. Its own set, not the drained hosts: it ends with

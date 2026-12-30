@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { BOT_WORK_KINDS } from '../../../../../shared/bots/bot-change-scope'
+import { BOT_WORK_KINDS } from '../../../../../shared/bots/core/bot-change-scope'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -12,7 +12,7 @@ import {
   orderBotChats,
   type BotChatTreeRead,
   type BotChatTreeWorker
-} from '../../../../../shared/bots/bot-chat-tree'
+} from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import {
   botChatTreeCursor,
   mergeShownFinished
@@ -64,7 +64,7 @@ function compactChatTreeForKeep(read: BotChatTreeRead): BotChatTreeRead {
 }
 
 // One read per bot for the panel and the sidebar alike; kept, so unfolding a bot again shows its chats at once.
-const chatTreeRead = createBotHostRead<BotChatTreeRead>(
+const chatTreeRead = createBotHostRead(
   'bots.chatTree',
   (result: BotChatTreeRead) => result,
   'Failed to read bot chats:',
@@ -181,7 +181,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
       const shown = chats.find((chat) => chat.chatId === chatId)?.finished ?? []
       const last = shown.at(-1)
       loading.current.add(chatId)
-      void callBotRpc<BotChatTreeRead>({ hostId }, 'bots.chatTree', {
+      void callBotRpc({ hostId }, 'bots.chatTree', {
         botId,
         chatId,
         ...(last ? { finishedAfter: botChatTreeCursor(last) } : {})

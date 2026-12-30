@@ -31,6 +31,7 @@ import { MobileBotFormHeader } from '../core/MobileBotFormHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerSelection } from '../../platform/haptics/haptics'
 import { ImageLibraryPermissionError } from '../../platform/media-picking/media-picker-contract'
+import { useBotDraftBack } from './use-bot-draft-back'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import { SettingsNote } from '../../settings/settings-screen-frame'
 import { pressedStyle, radii, spacing } from '../../theme/mobile-theme'
@@ -108,20 +109,27 @@ export function MobileBotIdentityPage(props: {
       : props.avatar
   const trimmed = name.trim()
   const locked = props.disabled || busy
+  const changedMascot = mascot !== opened.mascot ? mascot : null
+  const changedColor = mascot && props.takesColor && color !== opened.color
+  const changedOutfit =
+    mascot && props.takesOutfit && picked !== undefined && picked !== opened.outfit
+  const png = mascot ? null : photo
+  const guard = useBotDraftBack(
+    Boolean(name !== opened.name || changedMascot || changedColor || changedOutfit || png),
+    busy,
+    t('bots.picture.profile', 'Bot profile'),
+    props.onCancel
+  )
   const done = async () => {
     if (locked || trimmed === '') {
       return
     }
     const updates: IdentityUpdates = {
       ...(trimmed !== opened.name ? { name: trimmed } : {}),
-      ...(mascot && mascot !== opened.mascot ? { avatar: mascotAvatar(mascot) } : {}),
-      ...(mascot && props.takesColor && color !== opened.color ? { avatarColor: color } : {}),
-      ...(mascot && props.takesOutfit && picked !== undefined && picked !== opened.outfit
-        ? { avatarOutfit: picked }
-        : {})
+      ...(changedMascot ? { avatar: mascotAvatar(changedMascot) } : {}),
+      ...(changedColor ? { avatarColor: color } : {}),
+      ...(changedOutfit ? { avatarOutfit: picked } : {})
     }
-    // A mascot picked after the photo replaces it.
-    const png = mascot ? null : photo
     const edits = Object.keys(updates).length > 0
     if (!edits && !png) {
       props.onCancel()
@@ -205,6 +213,7 @@ export function MobileBotIdentityPage(props: {
   const shown = tabs.some((entry) => entry.value === tab) ? tab : 'mascot'
   return (
     <>
+      {guard.prompt}
       <MobileBotFormHeader
         title={t('bots.picture.profile', 'Bot profile')}
         titleAccessibilityLabel={t('bots.picture.title', 'Name and picture')}

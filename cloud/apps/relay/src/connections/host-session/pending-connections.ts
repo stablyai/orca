@@ -146,6 +146,8 @@ export class PendingConnections {
       }
       rejectPhone(this.context, pending.client, code)
     }
+    // Or each phone's close would give the same things back a second time.
+    session.connections.clearPending()
     return releases
   }
 

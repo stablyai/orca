@@ -1,7 +1,7 @@
 import { Download, Loader2, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
-import type { SkillInstallResult } from '../../../../../shared/skills/installation/skill-install-contract'
+import type { SkillInstallResult } from '#shared/skills/installation/skill-install-contract'
 import { useTranslate } from '@/i18n/use-translate'
 
 type SkillInstallDialogFooterProps = {
@@ -13,6 +13,8 @@ type SkillInstallDialogFooterProps = {
   result: SkillInstallResult | null
   scope: 'global' | 'workspace'
   workspace: string
+  /** The chosen WSL host can't take an install now. */
+  hostBlocked: boolean
   onCancelInstall: () => void
   onClose: () => void
   onInspect: () => void
@@ -28,6 +30,7 @@ export function SkillInstallDialogFooter({
   result,
   scope,
   workspace,
+  hostBlocked,
   onCancelInstall,
   onClose,
   onInspect,
@@ -60,7 +63,7 @@ export function SkillInstallDialogFooter({
       (!result || ['conflict', 'partial', 'failed', 'cancelled'].includes(result.status)) ? (
         <Button
           type="button"
-          disabled={busy || (scope === 'workspace' && !workspace)}
+          disabled={busy || hostBlocked || (scope === 'workspace' && !workspace)}
           onClick={() => onInstall()}
           className="w-32"
         >

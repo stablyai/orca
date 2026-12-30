@@ -1,4 +1,4 @@
-import type { TerminalSnapshotUnavailableReason } from '../../../../../shared/terminal/replay/terminal-snapshot-unavailability'
+import type { TerminalSnapshotUnavailableReason } from '#shared/terminal/replay/terminal-snapshot-unavailability'
 
 export type RemoteRuntimeSnapshotImage = {
   data: string
@@ -64,6 +64,8 @@ export type RemoteRuntimeSnapshotInfo = {
   alternateScreen?: boolean
   terminalOwner?: 'shell'
   lastTitle?: string
+  mode2031Subscribed?: boolean
+  pushedAfterOverflow: boolean
   requestId?: number
   truncated?: boolean
   unavailable?: TerminalSnapshotUnavailableReason

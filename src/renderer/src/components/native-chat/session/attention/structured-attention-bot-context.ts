@@ -8,12 +8,9 @@ import {
   botGroupRoomMembers,
   findBotGroupRoomOfSession,
   isBotGroupMemberSession
-} from '../../../../../../shared/bots/bot-group'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { AgentSessionAttentionEdge } from '../../../../../../shared/agent-session/view/agent-session-attention'
+} from '#shared/bots/groups/bot-group'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { AgentSessionAttentionEdge } from '#shared/agent-session/view/agent-session-attention'
 import { readBotBackgroundSessionTabs } from '../../../bots/chats/bot-background-sessions'
 import { isBotBackgroundChatNews } from '../../../bots/chats/bot-background-chat-news'
 import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'

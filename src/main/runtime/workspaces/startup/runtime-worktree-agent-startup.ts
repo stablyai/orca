@@ -1,5 +1,5 @@
 import { prepareWorktreeModelStartupInputs } from './runtime-worktree-model-startup'
-import { withAntigravityAgentViewOnStart } from '../../../antigravity/antigravity-cli-settings'
+import { withAntigravityAgentViewOnStart } from '../../../antigravity/orca-home/antigravity-cli-settings'
 import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { agentStartedTelemetry } from '../../../agent-launch/agent-started-telemetry'

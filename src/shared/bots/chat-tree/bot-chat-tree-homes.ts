@@ -1,13 +1,13 @@
 // Whose Home Chat each row of an agent's chats tree is, on its host: the owner's Home row, a teammate's
 // made Home, and the placeholder row of a teammate's Home not made yet that holds their closed chat's work.
-import type { BotChatTreeChat, BotChatTreeRead } from '../bot-chat-tree'
+import type { BotChatTreeChat, BotChatTreeRead } from './bot-chat-tree'
 import type { BotChatFacts, BotChatTreeDispatch, BotChatTreePlaced } from './bot-chat-tree-model'
 import {
   botHomePlaceholderAccount,
   botHomePlaceholderId,
   sameBotHome,
   type BotHomeOf
-} from '../bot-home-of'
+} from '../chats/bot-home-of'
 
 /** The id an agent without a Home Chat yet lists its Home row by; opening it starts one. */
 export const NO_HOME_CHAT_ID = ''

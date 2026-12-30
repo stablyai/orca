@@ -5,10 +5,10 @@
 import type {
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
-} from '../../../shared/agent-session/agent-session-wire'
-import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { isLiveBotItemWorker } from '../../../shared/bots/items/bot-items'
-import { AUTO_CONTINUE_GRACE_MS, usageLimitStopOf } from '../../../shared/bots/bot-usage-limit-stop'
+} from '#shared/agent-session/agent-session-wire'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { isLiveBotItemWorker } from '#shared/bots/items/bot-items'
+import { AUTO_CONTINUE_GRACE_MS, usageLimitStopOf } from '#shared/bots/core/bot-usage-limit-stop'
 import type { BotItemLinkJoin } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
@@ -162,9 +162,11 @@ export class BotItemUsageLimitWaits {
     }
     let unsubscribe: (() => void) | undefined
     const boot = (): void => {
+      this.clearState()
       unsubscribe?.()
       unsubscribe = getStructuredAgentSessionHost()?.subscribeStatus({
         id: 'bot-item-usage-limit-waits',
+        rowsOnly: true,
         emit: (event) => this.saw(event)
       })
     }
@@ -184,13 +186,30 @@ export class BotItemUsageLimitWaits {
 
   saw(event: AgentSessionStatusEvent, now = Date.now()): void {
     if (event.type === 'snapshot') {
-      this.clearState()
-      event.sessions.forEach((session) => this.recordSummary(session))
-      for (const root of this.summariesByRoot.keys()) {
+      // Naming-only snapshots carry no status rows; ignore them so renames neither drop stops nor scan items.
+      if (
+        event.sessions.length === 0 &&
+        (event.namingActiveSessionIds !== undefined || event.conversationNames !== undefined)
+      ) {
+        return
+      }
+      // Merge snapshots like agent-session-status-snapshot-fold: only `removed` or a host swap drops rows.
+      const touched = new Set<string>()
+      for (const session of event.sessions) {
+        const { root, previousRoot } = this.recordSummary(session)
+        touched.add(root)
+        if (previousRoot) {
+          touched.add(previousRoot)
+        }
+      }
+      for (const root of touched) {
         this.reconcileRoot(root, now)
       }
+      if (now >= this.nextCutExpiryAt) {
+        this.reconcileActiveCuts(now, false)
+      }
       this.refreshNextCutExpiry()
-      // A snapshot always passes: a wait saved before a restart may outlive every stop.
+      // A status snapshot always passes: a wait saved before a restart may outlive every stop.
       this.run()
       return
     }

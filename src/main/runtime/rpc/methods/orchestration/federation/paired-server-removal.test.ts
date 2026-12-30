@@ -23,7 +23,7 @@ vi.mock(
   async () => (await import('../messaging/bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-session',
+  '../../../../../bots/chats/bot-chat-session',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
@@ -76,9 +76,11 @@ describe('removing a paired server', () => {
     const runtime = rig.computer.runtime
     let release = () => {}
     const held = new Promise<void>((resolve) => (release = resolve))
-    const resolveServer = runtime.resolveOrchestrationWorkerServer.bind(runtime)
+    const resolveServer = runtime.parts.orchestration.resolveOrchestrationWorkerServer.bind(
+      runtime.parts.orchestration
+    )
     const resolving = vi
-      .spyOn(runtime, 'resolveOrchestrationWorkerServer')
+      .spyOn(runtime.parts.orchestration, 'resolveOrchestrationWorkerServer')
       .mockImplementationOnce(async (selector) => {
         await held
         return resolveServer(selector)

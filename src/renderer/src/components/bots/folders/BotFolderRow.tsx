@@ -31,15 +31,15 @@ import { reorderFolder, type FolderRow } from './bot-sidebar-folders'
 import { cn } from '@/lib/class-names'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
-import { poppedOutBotEntryKeys } from '../bot-sidebar-entry-keys'
+import { poppedOutBotEntryKeys } from '../hosts/bot-sidebar-entry-keys'
 import { FolderMenuContext, FolderGlyph, folderTint, movePinByKey, PinItem } from './BotFolderMenu'
-import { saveBotPins } from '../bot-pins'
-import { revealBotSidebarRow } from '../sidebar/reveal-bot-sidebar-row'
+import { saveBotPins } from '../sidebar/ordering/bot-pins'
 import { SectionHeaderCollapseAffordance } from '@/components/sidebar/worktree-list/rows/SectionHeaderCollapseAffordance'
 import type { useBotSidebarList } from '../sidebar/use-bot-sidebar-list'
 import { BotFolderNeedsYou } from '../needs-you/BotFolderNeedsYou'
+import type { ReviewScope } from '../sharing/use-review-folder'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from '../sidebar/rows/BotRowText'
-import { BOT_SIDEBAR_ROW_CLASS_NAME } from '../BotSidebarRow'
+import { BOT_SIDEBAR_ROW_CLASS_NAME } from '../sidebar/rows/BotSidebarRow'
 import type { BotSidebarSelectionEntry as Entry } from '../sidebar/ordering/use-bot-sidebar-selection'
 
 function FolderActions({ row, context = false }: { row: FolderRow<Entry>; context?: boolean }) {
@@ -127,7 +127,7 @@ function PinnedNeedsYou({
 }: {
   members: Entry[]
   permissions: BotAskPanes
-  onReview: (review: FolderReview, pinned?: boolean) => void
+  onReview: (review: FolderReview, scope?: ReviewScope) => void
 }) {
   const t = useTranslate()
   const { count, waiting } = useFolderAttention(members, permissions, true)
@@ -135,7 +135,7 @@ function PinnedNeedsYou({
     <BotFolderNeedsYou
       name={t('auto.components.sidebar.worktree.list.groups.4aeefc5996', 'Pinned')}
       count={count}
-      onPress={() => onReview(waiting(), true)}
+      onPress={() => onReview(waiting(), 'pinned')}
     />
   ) : null
 }
@@ -146,7 +146,7 @@ export function BotPinnedHeader({
   onReview
 }: {
   list: ReturnType<typeof useBotSidebarList>
-  onReview: (review: FolderReview, pinned?: boolean) => void
+  onReview: (review: FolderReview, scope?: ReviewScope) => void
 }) {
   const t = useTranslate()
   const { pinned, permissions } = list
@@ -309,27 +309,6 @@ export function BotFolderRow({
           <FolderActions row={row} context />
         </ContextMenuContent>
       </ContextMenu>
-      {!folder.folded && separate.length > 0 && (
-        <div className="flex flex-wrap gap-x-2 py-1 pl-5 text-xs text-muted-foreground">
-          {t('bots.pins.also', 'Also pinned:')}
-          {separate.map((entry) => (
-            <Button
-              key={entry.id}
-              variant="link"
-              size="inlineText"
-              onClick={() =>
-                revealBotSidebarRow({
-                  sidebarKey: entry.id,
-                  isCurrent: () => true,
-                  focusName: true
-                })
-              }
-            >
-              {(entry.kind === 'bot' ? entry.bot : entry.group).name}
-            </Button>
-          ))}
-        </div>
-      )}
       {!folder.folded && !members.length && (!filtered || showFilterHint) && (
         <div className="pl-3">
           {filtered ? (

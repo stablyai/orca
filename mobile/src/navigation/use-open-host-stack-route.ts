@@ -10,13 +10,15 @@ import { WorkspacePeerContext } from './workspace-peer-route'
 import { useWorkspacePeerRouteSupport } from './use-workspace-peer-route-support'
 import { acceptsWorkspacePeerRoute } from '../mobile-web-shell/bridge/page-lifecycle/workspace-peer-route-support'
 import { workspaceExecutionHostsMatch } from './route-param-reader'
+import { openOnAppStack } from './open-on-app-stack'
 
 // One root navigator needs one pending transition so Resume and Tasks pushes can cancel each other.
 let pendingNavigation: PendingHostStackNavigation | null = null
 
 // Jump back in and notification taps open a session inside its host's document instead of a second one.
 export function useOpenHostStackRoute(
-  openInHostDocument = false
+  openInHostDocument = false,
+  keepPlacement = false
 ): (hostId: string, target: HostStackRouteTarget) => void {
   const screenNavigation = useNavigation<HostStackRootNavigation>()
   const container = useNavigationContainerRef()
@@ -62,16 +64,20 @@ export function useOpenHostStackRoute(
         console.warn('[page-bridge] workspace peer routes need a newer mobile app')
         return
       }
+      if (openOnAppStack(hostId, destination, openInHostDocument)) {
+        return
+      }
       pendingNavigation = coordinateHostStackNavigation(
         pendingNavigation,
         navigation,
         router,
         hostId,
         destination,
-        openInHostDocument
+        openInHostDocument,
+        keepPlacement
       )
       armedRef.current = pendingNavigation
     },
-    [navigation, openInHostDocument, router, peer, supportsPeerRoutes]
+    [keepPlacement, navigation, openInHostDocument, router, peer, supportsPeerRoutes]
   )
 }

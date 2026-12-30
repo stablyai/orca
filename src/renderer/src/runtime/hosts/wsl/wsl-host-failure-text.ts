@@ -3,11 +3,11 @@ import {
   WSL_HOST_STATUS_DETAIL_COPY as DETAIL,
   type WslHostCopyParams,
   type WslHostStatusDetailCode
-} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import {
   WSL_HOST_ADD_REFUSAL_TRANSLATIONS as ADD_COPY,
   type WslHostCopyValues as Values
-} from '@/components/sidebar/host-admission/wsl/wsl-host-add-refusal-translations'
+} from '@/runtime/hosts/wsl/wsl-host-add-refusal-translations'
 
 const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string | null> = {
   runningListUnavailable: () =>
@@ -85,6 +85,18 @@ const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string | 
       'sidebar.wslHosts.statusDetails.installLockWaitHolderGone',
       DETAIL.installLockWaitHolderGone
     ),
+  downloadingNode: () =>
+    translate('sidebar.wslHosts.statusDetails.downloadingNode', DETAIL.downloadingNode),
+  downloadingNodeSized: ({ count }) => {
+    const mb = count('mb')
+    return mb === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.downloadingNodeSized',
+          DETAIL.downloadingNodeSized,
+          { mb }
+        )
+  },
   setAsideServerRunning: ({ text, count }) => {
     const distro = text('distro')
     const pid = count('pid')
@@ -197,6 +209,26 @@ const DETAIL_COPY: Record<WslHostStatusDetailCode, (values: Values) => string | 
       : translate('sidebar.wslHosts.statusDetails.setAsideUnfinished', DETAIL.setAsideUnfinished, {
           distro
         })
+  },
+  unrecordedServer: ({ text }) => {
+    const distro = text('distro')
+    const command = text('command')
+    return distro === null || command === null
+      ? null
+      : translate('sidebar.wslHosts.statusDetails.unrecordedServer', DETAIL.unrecordedServer, {
+          distro,
+          command
+        })
+  },
+  unrecordedServerBusy: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.statusDetails.unrecordedServerBusy',
+          DETAIL.unrecordedServerBusy,
+          { distro }
+        )
   }
 }
 

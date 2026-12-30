@@ -79,6 +79,7 @@ export function createPaneStatusParts(
     aliases,
     tmuxStatus,
     rowTiming,
+    heldStops: programStatus.heldStops,
     launchAuthority,
     observedPanes,
     promptSent,
@@ -122,9 +123,11 @@ export function createPaneStatusParts(
     aliases,
     agents,
     endings,
+    exits,
     teardown,
     tmuxStatus,
     terminals,
+    heldStops: programStatus.heldStops,
     commits,
     persistence
   })

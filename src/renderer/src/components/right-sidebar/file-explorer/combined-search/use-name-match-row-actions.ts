@@ -8,9 +8,9 @@ import {
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { canDragOutFile, writeFileExplorerDragOut } from '../mutations/file-explorer-drag-out'
-import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
+import { getFileExplorerOperationExecutionHostId } from '@/lib/files/explorer/file-explorer-operation-owner'
 import { formatFileExplorerPathsForClipboard } from '../selection/file-explorer-selection'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { appStoreActions } from '@/store/actions'
 
 export type NameMatchRowActions = {

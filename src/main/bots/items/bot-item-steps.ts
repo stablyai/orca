@@ -6,7 +6,7 @@ import {
   type BotItemActor,
   type BotItemStatus
 } from '../../../shared/bots/items/bot-items'
-import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from '../bot-items-input'
+import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
 import type { BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
 import type { BotItemTransactions } from './bot-item-transactions'

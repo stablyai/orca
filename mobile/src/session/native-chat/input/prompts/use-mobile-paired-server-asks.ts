@@ -18,7 +18,7 @@ import {
 import {
   readBotChangeScope,
   botChangeConcerns
-} from '../../../../../../src/shared/bots/bot-change-scope'
+} from '../../../../../../src/shared/bots/core/bot-change-scope'
 import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 
 export type MobilePairedServerDecision = z.infer<typeof PairedServerAskDecideParams>['decision']

@@ -1,5 +1,7 @@
 import { lstat, readdir, realpath } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
+import { isMuseSessionRelativePath } from '#shared/agent-hook-listener/providers/muse/muse-session-log'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   AiVaultDeleteSessionResult,
   AiVaultSessionDeleteRemoval,
@@ -14,7 +16,7 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import {
   isAntigravityConversationOwnedOrUnknown,
   withAntigravitySlotTurn
-} from '../../antigravity/antigravity-session-slot-lookup'
+} from '../../antigravity/sessions/antigravity-session-slot-lookup'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import * as agyPaths from '../scanners/antigravity/session-scanner-antigravity-paths'
 import {
@@ -99,7 +101,7 @@ async function executeAiVaultSessionDelete(
     const realRootsCache = new Map<string, Promise<string>>()
     const ready: AiVaultSessionDeleteRemoval[] = []
     for (const removal of removals) {
-      const inspection = await inspectLocalRemoval(removal, realRootsCache)
+      const inspection = await inspectLocalRemoval(removal, realRootsCache, agent)
       if (inspection === 'missing') {
         continue
       }
@@ -143,7 +145,9 @@ async function executeAiVaultSessionDelete(
 async function inspectLocalWitnesses(
   witnesses: readonly AiVaultSessionDeleteWitness[],
   realRootsCache: Map<string, Promise<string>>
-): Promise<'ready' | 'unexpected-target-kind' | 'path-outside-known-roots'> {
+): Promise<
+  'ready' | 'unexpected-target-kind' | 'path-outside-known-roots' | 'no-session-directory'
+> {
   let foundValid = false
   for (const witness of witnesses) {
     const { path, roots } = witness
@@ -190,8 +194,15 @@ async function inspectLocalWitnesses(
 // Missing companions or externally removed transcripts are successful, idempotent removals.
 async function inspectLocalRemoval(
   removal: AiVaultSessionDeleteRemoval,
-  realRootsCache: Map<string, Promise<string>>
-): Promise<'missing' | 'ready' | 'unexpected-target-kind' | 'path-outside-known-roots'> {
+  realRootsCache: Map<string, Promise<string>>,
+  agent?: AiVaultAgent
+): Promise<
+  | 'missing'
+  | 'ready'
+  | 'unexpected-target-kind'
+  | 'path-outside-known-roots'
+  | 'no-session-directory'
+> {
   let stats
   try {
     stats = await lstat(removal.path)
@@ -220,7 +231,7 @@ async function inspectLocalRemoval(
     throw error
   }
   // Resolve parents and roots to catch symlink escapes while allowing symlinked session roots.
-  if (realResolvedPath !== removal.path) {
+  if (realResolvedPath !== removal.path || agent === 'muse') {
     const realRoots = await Promise.all(
       removal.roots.map((root) => {
         let pending = realRootsCache.get(root)
@@ -240,6 +251,18 @@ async function inspectLocalRemoval(
     )
     if (!withinAllowedRoot) {
       return 'path-outside-known-roots'
+    }
+    // Verify the physical directory still sits at YYYY/MM/DD/<sessionId> so a symlinked shard cannot redirect removal.
+    if (
+      agent === 'muse' &&
+      removal.kind === 'directory' &&
+      !realRoots.some(
+        (root) =>
+          isPathInsideOrEqual(root, realResolvedPath) &&
+          isMuseSessionRelativePath(join(relative(root, realResolvedPath), 'session.jsonl'))
+      )
+    ) {
+      return 'no-session-directory'
     }
   }
 

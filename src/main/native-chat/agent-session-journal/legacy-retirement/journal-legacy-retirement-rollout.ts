@@ -1,9 +1,6 @@
 import { dirname, relative } from 'node:path'
 import { journalRetirementDesktop } from './journal-legacy-retirement-desktop'
-import {
-  getAppEnvironment,
-  hasAppEnvironment
-} from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   receivedRolloutConfig,
   resolveRolloutFlag,

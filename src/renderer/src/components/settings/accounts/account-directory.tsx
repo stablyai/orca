@@ -9,7 +9,8 @@ import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/Setti
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { useAddAccount } from './add-account'
 import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
-import { AccountSwitchingBehavior, ProviderSettings } from './account-switching-behavior'
+import { AccountSwitchingBehavior } from './account-switching-behavior'
+import { ProviderSettings } from './provider-settings-dialog'
 import { AccountQuery } from './account-filter'
 import { ProviderDirectory } from './account-provider'
 import { AccountRowActionButton } from './provider-account-list'
@@ -158,7 +159,7 @@ export function AccountDirectory({
             />
           )}
         </h2>
-        {!model.isRemoteAccountScope && (
+        {!model.isRemoteAccountScope && model.accountRuntime.runtime === 'wsl' && (
           <span className="min-w-0 truncate text-settings-detail text-muted-foreground">
             {model.accountRuntime.label}
           </span>
@@ -238,7 +239,11 @@ export function AccountDirectory({
                     }
                   }}
                 >
-                  <span className="ml-5">{t('accounts.directory.more', 'More providers')}</span>
+                  <span className="ml-5">
+                    {all
+                      ? t('sessionHistory.settings.showFewer', 'Show fewer')
+                      : t('accounts.directory.more', 'More providers')}
+                  </span>
                   <ChevronDown className="mr-6.5 motion-safe:transition-transform motion-safe:duration-200 [[aria-expanded=true]>&]:rotate-180" />
                 </Button>
               </div>

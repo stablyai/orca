@@ -145,8 +145,11 @@ export function buildRelayCommandEnv(
     segments.add(segment)
   }
 
-  return {
+  const env: NodeJS.ProcessEnv = {
     ...baseEnv,
     [key]: [...segments].join(delimiter)
   }
+  // Launcher uses BUN_BE_BUN=1 for non-AOT standalone orcad; leaking it turns Bun-compiled CLIs into Bun.
+  delete env.BUN_BE_BUN
+  return env
 }

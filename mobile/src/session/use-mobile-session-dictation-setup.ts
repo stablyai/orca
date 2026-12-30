@@ -36,6 +36,11 @@ export function useMobileSessionDictationSetup(
   const { setDictationEnabled, showDictationSetup } = scope
   // The phone's own recognizer needs no computer setup, and chat inserts its words on the phone.
   const phoneDictation = usePhoneDictationReady()
+  const [hostMicHidden, setHostMicHidden] = useState(false)
+  useEffect(() => {
+    setDictationEnabled(phoneDictation.phoneKeepsMic || !hostMicHidden)
+  }, [hostMicHidden, phoneDictation.phoneKeepsMic, setDictationEnabled])
+
   // The host's filler switch and this worktree's terms, kept from its last setup read; fillers on until one says otherwise.
   const [removeFillerWords, setRemoveFillerWords] = useState(true)
   const [dictationTerms, setDictationTerms] = useState<DictationTerm[] | undefined>(undefined)
@@ -74,7 +79,7 @@ export function useMobileSessionDictationSetup(
             : terms
         )
         setSilenceSeconds(stopAfterSilenceSeconds(setup))
-        setDictationEnabled(!dictationMicHidden(setup))
+        setHostMicHidden(dictationMicHidden(setup))
         dictationNeedsSetupRef.current = dictationNeedsSetup(setup)
         // Refresh the mic gate until the selected import or download finishes.
         const polling = preparingModel(setup)
@@ -87,7 +92,7 @@ export function useMobileSessionDictationSetup(
       }
     }
     return undefined
-  }, [client, connState, setDictationEnabled, setDictationMode, worktreeId])
+  }, [client, connState, setDictationMode, worktreeId])
 
   // The drawer's last answer can be stale. Let the host judge taps until the next read.
   const closeDictationSetup = useCallback(() => {

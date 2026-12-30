@@ -1,16 +1,16 @@
 import { readFile } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
-import { loadLibprocAddon } from '../../shared/process-observation/darwin/libproc-addon'
+import { loadLibprocAddon } from '#shared/process-observation/darwin/libproc-addon'
 import {
   readFreshNativeTable,
   registerNativeRequest,
   isNativeReaderHealthy
-} from '../../shared/process-observation/darwin/libproc-native-reads'
-import { DEADLINE_PASSED, monotonicNow } from '../../shared/concurrency/deadline-settle-notifier'
+} from '#shared/process-observation/darwin/libproc-native-reads'
+import { DEADLINE_PASSED, monotonicNow } from '#shared/concurrency/deadline-settle-notifier'
 import {
   inProcessSliceMs,
   runPsInProcess
-} from '../../shared/process-observation/darwin/libproc-process-table'
+} from '#shared/process-observation/darwin/libproc-process-table'
 import { readProviderExecProcessRow } from './provider-exec-process-row'
 import {
   parseProcessTable,
@@ -153,15 +153,18 @@ async function readPsProcessRow(pid: number): Promise<ProcessRowRead> {
         timeoutMs: PROCESS_ROW_TIMEOUT_MS,
         maxOutputBytes: 4096
       }))
+    if (result.timedOut || result.signal !== null || result.outputTruncated) {
+      return 'unverifiable'
+    }
     const row = parseProcessTable(result.stdout).find((entry) => entry.pid === pid)
-    if (row) {
+    if (result.code === 0 && row) {
       const startedAtMs = Date.parse(`${row.startedAt} UTC`)
       return Number.isFinite(startedAtMs)
         ? { ...row, startedAt: new Date(startedAtMs).toISOString(), startResolution: 'second' }
         : 'unverifiable'
     }
     // ps exits 1 with no rows for a pid that does not exist; anything else is a failed read.
-    return !result.timedOut && result.code === 1 ? null : 'unverifiable'
+    return result.code === 1 && !result.stdout.trim() ? null : 'unverifiable'
   } catch {
     return 'unverifiable'
   }

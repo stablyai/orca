@@ -28,7 +28,11 @@ import {
   useTabStripCommitStartScroll,
   useTabStripListenerSubscribe
 } from './tab-strip-window'
-import { isTabStripScrolledToEnd, scrollTabStripByStep } from './tab-strip-scroll-controls'
+import {
+  getTabStripEndScrollLeft,
+  isTabStripScrolledToEnd,
+  scrollTabStripByStep
+} from './tab-strip-scroll-controls'
 import { useRevealFocusedTabStripSlot } from './use-reveal-focused-tab-strip-slot'
 
 export function useTabStripOverflowNavigation({
@@ -135,9 +139,9 @@ export function useTabStripOverflowNavigation({
 
     const handleStripResize = (): void => {
       updateTabStripOverflowState()
-      // Keep end-pinned strips at the right edge as live labels change scrollWidth.
+      // Why max: a user who scrolled on to a wide last tab's close button stays there.
       if (stickToEndRef.current && !isTabStripPointerGestureActive()) {
-        el.scrollLeft = Math.max(0, el.scrollWidth - el.clientWidth)
+        el.scrollLeft = Math.max(el.scrollLeft, getTabStripEndScrollLeft(el))
       }
       recordScrollAnchor()
       notifyTabStripListeners(stripResizeListenersRef)
@@ -217,7 +221,9 @@ export function useTabStripOverflowNavigation({
       if (!el) {
         return
       }
-      el.scrollLeft = Math.max(0, el.scrollWidth - el.clientWidth)
+      const end = getTabStripEndScrollLeft(el)
+      // Why exact on close: the browser, not the user, may have clamped past the last tab's left edge.
+      el.scrollLeft = stick || tabClosedThisCommitRef.current ? end : Math.max(el.scrollLeft, end)
       if (stick) {
         stickToEndRef.current = true
       }

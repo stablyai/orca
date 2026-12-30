@@ -1,7 +1,7 @@
 import type { applyWorktreeRecordUpdates } from './apply-worktree-records'
 import { withWorktreeEntry, sameStringArray } from './state-equality-core'
 import { withWorktreeTabEntry } from './presentation-record-drafts'
-import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   collectLayoutGroupIds,
   appendTabGroupLayout,
@@ -138,7 +138,7 @@ export function applyActiveStateUpdates(context: ActiveStateContext) {
   const { workspace, shown } =
     keepsSelection || selectsPairedDesktopPage(context, nextActiveGroupId)
       ? selectionAfterPairedDesktopFrame(context, nextActiveGroupId)
-      : selectionAfterFrame(context)
+      : selectionAfterFrame(context, nextActiveGroupId)
   const nextActiveTabIdByWorktree = withActiveIdEntry(
     context,
     'activeTabIdByWorktree',

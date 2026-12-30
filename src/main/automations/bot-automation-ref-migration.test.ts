@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { Automation } from '../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { ConnectorRefResolver } from '../connector-cloud/connector-ref-resolution'
 import { migrateBotAutomationPlaces } from './bot-automation-ref-migration'
 

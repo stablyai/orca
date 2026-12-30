@@ -5,7 +5,7 @@ import { cn } from '@/lib/class-names'
 import {
   uploadProgressPercent,
   type NativeChatStagedUploadState
-} from '../drafts/native-chat-staged-uploads'
+} from '@/store/native-chat/drafts/native-chat-staged-uploads'
 import { NativeChatUploadProgressRing } from './NativeChatUploadProgressRing'
 
 export const NativeChatComposerHostOfflineContext = createContext<{
@@ -120,11 +120,4 @@ export function NativeChatFileCard({
       {content}
     </button>
   )
-}
-
-/** The uppercased extension (`MD`, `HTML`), or `FILE` when there is none. */
-export function nativeChatFileType(path: string): string {
-  const name = path.split(/[\\/]/).pop() ?? path
-  const dot = name.lastIndexOf('.')
-  return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1).toUpperCase() : 'FILE'
 }

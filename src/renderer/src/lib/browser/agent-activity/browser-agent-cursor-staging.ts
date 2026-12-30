@@ -1,4 +1,4 @@
-import type { BrowserAgentCursorEvent } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
+import type { BrowserAgentCursorEvent } from '#shared/browser/automation/browser-agent-activity-contract'
 
 export const PENDING_CURSOR_MAX_AGE_MS = 1200
 const MAX_TRACKED_PAGES = 200

@@ -52,6 +52,7 @@ import {
   resetPreparationConsumeHistoryForTests
 } from './worktree-create-preparation-burst'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
+import { prepareUnlessDistroStopped } from './worktree-preparation-stopped-distro'
 import { timePhase, type ConsumePreparedWorktreeArgs } from './worktree-preparation-consumption'
 
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
@@ -121,7 +122,7 @@ async function prepareWorktreeCreateInBackground(
   if (store.getRepo && !store.getRepo(repo.id)) {
     return
   }
-  return startPreparation({
+  const args = {
     repoPath: repo.path,
     workspaceRoot,
     baseBranch,
@@ -129,7 +130,8 @@ async function prepareWorktreeCreateInBackground(
     options,
     beforeMaterialization,
     canPrepare: () => !store.getRepo || Boolean(store.getRepo(repo.id))
-  })
+  }
+  return prepareUnlessDistroStopped(args, startPreparation)
 }
 
 type ClaimedPreparation =
@@ -168,7 +170,8 @@ async function claimPreparedWorktree(
 }
 
 function startDeferredPreparation(preparation: DeferredPreparation): void {
-  void startPreparation(preparation.args, preparation.kind).catch(() => {
+  const start = (args: DeferredPreparation['args']) => startPreparation(args, preparation.kind)
+  void prepareUnlessDistroStopped(preparation.args, start).catch(() => {
     // A later create still has the normal add path if speculative preparation fails.
   })
 }
@@ -269,18 +272,18 @@ async function attemptPreparedWorktreeCreate(
           ? win32.dirname(args.worktreePath)
           : posix.dirname(args.worktreePath)
         await mkdir(toHostFilesystemPath(parentDir), { recursive: true })
-        return finalizePreparedWorktree(
-          args.repoPath,
-          entry.preparedPath,
-          args.worktreePath,
-          args.branch,
-          args.baseBranch,
-          args.refreshLocalBaseRef,
+        return finalizePreparedWorktree({
+          repoPath: args.repoPath,
+          preparedPath: entry.preparedPath,
+          worktreePath: args.worktreePath,
+          branch: args.branch,
+          baseBranch: args.baseBranch,
+          refreshLocalBaseRef: args.refreshLocalBaseRef,
           options,
-          entry.lockReason,
-          entry.operation,
-          entry.lockPath
-        )
+          expectedLockReason: entry.lockReason,
+          operation: entry.operation,
+          knownLockPath: entry.lockPath
+        })
       }
     )
     releasePreparationObligation(entry)

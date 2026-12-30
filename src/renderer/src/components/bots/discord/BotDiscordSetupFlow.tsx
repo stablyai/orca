@@ -19,11 +19,11 @@ import {
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { cancelConnectorConnect } from '@/lib/connector-connect-state'
 import { useResumeAfterConnect } from '@/lib/use-resume-after-connect'
-import { botDiscordServers, type Bot, type BotDiscordServer } from '../../../../../shared/bot-types'
+import { botDiscordServers, type Bot, type BotDiscordServer } from '#shared/bot-types'
 import type {
   ConnectorDiscordGuild,
   ConnectorDiscordGuildListEntry
-} from '../../../../../shared/connector-bot-discord-contract'
+} from '#shared/connector-bot-discord-contract'
 import {
   ConnectWaiting,
   ConnectorSetupHeader,
@@ -32,7 +32,7 @@ import {
 } from '../connectors/connector-connect-parts'
 import { useConfirmConnectorSignOut } from '../connectors/connector-sign-out-confirm'
 import { signedOutHere } from '@/lib/host-copy/bot-host-copy'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import type { useSetupStepAside } from '../connectors/connector-setup-surface'
 import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from '../connectors/orca-cloud-sign-in'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'

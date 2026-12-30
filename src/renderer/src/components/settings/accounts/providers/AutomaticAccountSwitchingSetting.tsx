@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, useTransition } from 'react'
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
+import { useEffect, useId, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { onAutomaticAccountSwitchChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
+import { onAutomaticAccountSwitchChanged } from '@/app-shell/ipc-events/runtime-events/runtime-client-events'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
@@ -10,9 +11,8 @@ import {
   type AutomaticAccountSwitchProvider
 } from '../../../../../../shared/settings/host-owned-settings'
 import type { PausedAccounts } from '../../../../../../shared/settings/paused-accounts'
-import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/use-host-setting'
+import { useServerSettingValue } from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
-import { SettingsTitleWithBadge } from '../../form-controls/SettingsTitleWithBadge'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import type { AccountsPanePaused, AccountsPaneSectionModel } from '../accounts-pane-types'
 
@@ -129,35 +129,36 @@ export function AutomaticAccountSwitchingSetting({
 }): React.JSX.Element {
   const t = useTranslate()
   const [saving, startTransition] = useTransition()
-  const badge = t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
+  const descriptionId = useId()
+  const description = t(
+    'accounts.directory.auto',
+    'Try the next eligible account when a usage limit is reached.'
+  )
+  const name = (
+    <>
+      <span className="@max-[440px]/providers:hidden">{label}</span>
+      <span className="@min-[440px]/providers:hidden">
+        {t('accounts.directory.autoShort', 'Auto-switch')}
+      </span>
+    </>
+  )
   return (
     <div id="accounts-automatic-switch" className="scroll-mt-6">
       <SearchableSetting title={label} forceVisible>
         <SettingsSwitchRow
+          className="py-3"
           label={
-            <SettingsTitleWithBadge
-              title={
-                <>
-                  <span className="@max-[440px]/providers:hidden">{label}</span>
-                  <span className="@min-[440px]/providers:hidden">
-                    {t('accounts.directory.autoShort', 'Auto-switch')}
-                  </span>
-                </>
-              }
-              badge={badge}
-            />
+            <span>
+              {name}
+              {enabled ? (
+                <span id={descriptionId} hidden>
+                  {description}
+                </span>
+              ) : null}
+            </span>
           }
-          description={
-            enabled
-              ? t(
-                  'accounts.directory.order',
-                  'Drag to set priority when Claude, Codex or Antigravity has two or more saved accounts. You can still switch to paused accounts manually.'
-                )
-              : t(
-                  'accounts.directory.auto',
-                  'Try the next eligible account when a usage limit is reached.'
-                )
-          }
+          description={enabled ? undefined : description}
+          describedBy={enabled ? descriptionId : undefined}
           ariaLabel={label}
           checked={enabled}
           disabled={saving}

@@ -2,19 +2,15 @@
 // images are committed inline-image files in this host's chat attachment store, under chat's limits;
 // files ride in the text as `@path`. Every store upload the comment names is claimed for the item's chat
 // before the event is written, so the chat's claims and sweep keep it exactly as long as that chat's own pastes.
-import {
-  botFailure,
-  botFailureEnglish,
-  type BotFailure
-} from '../../../shared/bots/bot-failure-copy'
+import { botFailure, botFailureEnglish, type BotFailure } from '#shared/bots/core/bot-failure-copy'
 import { isAbsolute } from 'node:path'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { isAgentInlineImagePath } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
-import { formatNativeChatFileReference } from '../../../shared/native-chat/input/composer/agent-image-paste'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
+import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
 import {
   BOT_ITEM_COMMENT_FILE_MAX_COUNT,
   type BotItemCommentImage
-} from '../../../shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-items'
 import { agentSessionAttachmentReferences } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { AgentSessionAttachmentClaimer } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import {
@@ -24,7 +20,7 @@ import {
   copyLocalAttachmentToStore,
   hasAttachmentStoreReference,
   type BotAttachmentStore
-} from '../bot-attachment-images'
+} from '../chats/bot-attachment-images'
 import { BotItemError } from './bot-item-error'
 import { botItemCommentAttachmentBody } from './bot-item-comment-attachment-body'
 import type { AdmittedCommentClaim } from './bot-item-comment-admitted-claims'

@@ -7,14 +7,16 @@ import {
   subscribeWorktreeDeselectionIntent,
   type EnclosingWorktreeRemoval
 } from '@/store/workspaces/selection/active-worktree-deselection-intent'
+import { opensInThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import { mayBePickedAutomatically } from '@/lib/workspace/activation/automatic-workspace-pick'
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
-import { createWorkspaceAsleepCheck } from '@/components/sidebar/worktree-list/listing/sleeping-sweep-visibility'
-import { getSidebarSleepingSweepRetainedIds } from '@/components/sidebar/worktree-list/listing/use-sleeping-sweep-retention'
+import { createWorkspaceAsleepCheck } from '@/lib/workspace/sidebar-visibility/sleeping-sweep-visibility'
+import { getSidebarSleepingSweepRetainedIds } from '@/lib/workspace/sidebar-visibility/use-sleeping-sweep-retention'
 import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { isSleepingSweepExempt } from '../../../../../shared/workspace-view/workspace-row-filters'
 import {
@@ -90,6 +92,7 @@ export function pickActiveWorktreeSuccessor(
   const siblings = (selectWorktreesByRepo(state)[removed.repoId] ?? []).filter(
     (worktree) =>
       mayBePickedAutomatically(state, worktree) &&
+      opensInThisWindow(worktree.id, worktree.hostId) &&
       !isHostedOnRuntimeOwnedSshTarget(worktree, repoById) &&
       !wouldWake(worktree)
   )
@@ -133,10 +136,12 @@ function activateRemovalSuccessor(state: AppState, removed: RemovedActiveRow): b
   // Keep successor focus from replacing the removed row's spatial context.
   return Boolean(
     successor &&
-    activateAndRevealWorktree(successor.id, {
-      revealInSidebar: false,
-      executionHostId: successor.hostId
-    })
+    runAsAutomaticWorkspaceOpen(() =>
+      activateAndRevealWorktree(successor.id, {
+        revealInSidebar: false,
+        executionHostId: successor.hostId
+      })
+    )
   )
 }
 

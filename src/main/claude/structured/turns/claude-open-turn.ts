@@ -1,18 +1,27 @@
-import type { AgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { AgentSessionContextUsage } from '#shared/agent-session/conversation-context/agent-session-context-usage'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { readPromptSuggestionText } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-prompt-suggestion-text'
 import {
   claudeCurrentTurnIdentity,
+  claudeProviderResumedTurnTimingAnchor,
   claudeTurnLifecycleItem,
   type ClaudeCurrentTurn,
   type ClaudeTurnEnd
 } from './claude-turn-lifecycle-item'
 import type { ClaudeCommandTurn } from './claude-command-turn'
-import { createClaudeTurnOpener, type ClaudeTurnSource } from './claude-turn-opening'
+import {
+  createClaudeTurnOpener,
+  mergeClaudeOriginCalls,
+  type ClaudeTurnOrigin,
+  type ClaudeTurnSource
+} from './claude-turn-opening'
 import {
   claudeQuotaTurnEndResolution,
   refineClaudeQuotaTurnEnd
@@ -68,11 +77,15 @@ export class ClaudeOpenTurn {
   private reopenSuppressed = false
   /** Track root work since cycle init; background output may open a turn before that init. */
   private cycleWorkObserved = false
+  /** Claude folds waiting sends into a running turn only after a tool result. */
+  private cycleToolResultObserved = false
   private cycleTurn: ClaudeCurrentTurn | null = null
   /** Input choices follow actual work; correlation also includes API errors. */
   inputChoiceWorkObserved = false
   /** The ending of a step a steer cut short, until the steer's own cycle starts. */
   private steerHandoffEnd: ClaudeTurnEnd | null = null
+  /** A turn cut by a steer spans two cycles, so a later echo cannot name its opener. */
+  private steeredTurn: ClaudeCurrentTurn | null = null
   private startedSend: ClaudeStartedSend | null = null
   private readonly opener: ReturnType<typeof createClaudeTurnOpener>
 
@@ -139,6 +152,24 @@ export class ClaudeOpenTurn {
     this.cycleTurn = this.current
   }
 
+  /** An echo before any tool result names the send that opened the turn, not one folded into it. */
+  anchorToOpeningSend(send: ClaudeStartedSend): void {
+    const turn = this.current
+    if (
+      !turn ||
+      turn.command ||
+      turn.originTurnItemId ||
+      turn === this.steeredTurn ||
+      this.cycleToolResultObserved ||
+      turn.userItemId !== claudeProviderResumedTurnTimingAnchor(turn.sessionId, turn.turnId)
+    ) {
+      return
+    }
+    turn.userItemId = agentJournalSubmissionKey(send.clientMessageId)
+    turn.requestedAt = send.requestedAt
+    this.publish(turn)
+  }
+
   /** Reset per frame so send ownership cannot leak into later frames. */
   observeStartedSend(send: ClaudeStartedSend | null): void {
     this.startedSend = send
@@ -150,16 +181,22 @@ export class ClaudeOpenTurn {
   /** Stop or idle before the steer runs ends the turn as that step ended, not as completed. */
   holdForSteer(end: ClaudeTurnEnd): void {
     this.steerHandoffEnd = this.current ? end : null
+    this.steeredTurn = this.current
   }
 
   observeProviderCycleStart(): void {
     this.steerHandoffEnd = null
     this.cycleTurn = null
     this.cycleWorkObserved = this.inputChoiceWorkObserved = this.reopenSuppressed = false
+    this.cycleToolResultObserved = false
   }
 
   observeProviderCycleWork(): void {
     this.cycleWorkObserved = true
+  }
+
+  observeProviderCycleToolResult(): void {
+    this.cycleToolResultObserved = true
   }
 
   /** Supersede the previous turn before opening another; a missing result must not leave old work live. */
@@ -177,7 +214,7 @@ export class ClaudeOpenTurn {
     if (!this.current) {
       this.current = turn
       this.cycleTurn = turn
-      this.cycleWorkObserved = this.inputChoiceWorkObserved = true
+      this.cycleWorkObserved = this.inputChoiceWorkObserved = this.cycleToolResultObserved = true
     }
   }
 
@@ -226,10 +263,23 @@ export class ClaudeOpenTurn {
     frame: Record<string, unknown>,
     source: ClaudeTurnSource | null,
     observedAt: number,
-    origin?: string
+    origin?: ClaudeTurnOrigin
   ): void {
     this.opener.noteOrigin(origin)
     this.opener.ensureOpen(frame, source, observedAt)
+  }
+
+  /** Other work reported while a notice's turn is open, so the reply may answer it too. */
+  addOriginCalls(callIds: readonly string[]): void {
+    const turn = this.current
+    if (!turn?.originTurnItemId) {
+      return
+    }
+    const merged = mergeClaudeOriginCalls(turn.originCallIds, callIds)
+    if (merged.length !== turn.originCallIds?.length) {
+      turn.originCallIds = merged
+      this.publish(turn)
+    }
   }
 
   /** Settle activity and context facts in the same turn revision. */
@@ -255,7 +305,7 @@ export class ClaudeOpenTurn {
       stopped: stopped !== undefined && quotaEnd(stopped.end)
     }
     this.suppressReopenOnFailure(readings.ran || readings.stopped)
-    this.cycleWorkObserved = this.inputChoiceWorkObserved = false
+    this.cycleWorkObserved = this.inputChoiceWorkObserved = this.cycleToolResultObserved = false
     this.cycleTurn = null
     this.usageLimitEvidence = null
     // End suppressed work even when no turn is open, at the real settle time.

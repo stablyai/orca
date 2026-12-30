@@ -2,7 +2,7 @@ import { AlertTriangle, HardDrive, Loader2, RefreshCw, X } from 'lucide-react'
 import { Button } from '../../../ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover'
 import { getWorkspaceSpaceScanningFallbackLabel } from '../workspace-space-format'
-import { formatBytes } from '../../../../../../shared/text/format-bytes'
+import { formatBytes } from '#shared/text/format-bytes'
 import { useTranslate } from '@/i18n/use-translate'
 import { Metric, UpdatedMetric } from './workspace-space-metrics'
 import { WorkspaceSpaceTreemap } from './workspace-space-treemap'
@@ -32,7 +32,7 @@ export function WorkspaceSpaceManagerOverview({
     scanError,
     setInspectedWorktreeId,
     setTreemapZoomWorktreeId,
-    sourceRows,
+    displayRows,
     zoomedWorktree
   } = model
   if (!analysis && !isScanning) {
@@ -194,7 +194,7 @@ export function WorkspaceSpaceManagerOverview({
       {hasRows || isInitialScan ? (
         <div className="grid min-h-0 grid-cols-[minmax(0,1.4fr)_minmax(16rem,0.6fr)] gap-2.5">
           <WorkspaceSpaceTreemap
-            rows={sourceRows}
+            rows={displayRows}
             isScanning={isInitialScan}
             selectedWorktreeId={
               inspectedWorktree ? getWorkspaceSpaceWorktreeIdentity(inspectedWorktree) : null

@@ -1,4 +1,4 @@
-import { WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { WORKTREE_CREATE_MEMBER_SELECTION_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { RuntimeClientError, type RuntimeCallOptions } from '../runtime/connection/types'
 
 export function readStatusCapabilities(raw: unknown): readonly string[] | null {

@@ -12,6 +12,7 @@ import { structuredAgentAccountRoute } from '../../../runtime/agent-session/laun
 import { isDeepStrictEqual } from 'node:util'
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionCloseEvidence } from '../providers/structured-agent-session-adapter-stop'
 import type { RestartAccountCheck } from '../providers/structured-agent-session-adapter'
 import type {
   StructuredAgentSessionHostDeps as Deps,
@@ -19,10 +20,28 @@ import type {
   StructuredAgentSessionProviderChildIdentity as Child
 } from './structured-agent-session-host-types'
 import { sameProviderChild } from './structured-agent-session-provider-child'
+import { getOrcadStopTerminalAdmission } from '../../../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
+
+const updateBlocksMove = (turn?: MoveTurn) =>
+  Boolean(turn && getOrcadStopTerminalAdmission()?.isClosed())
+
+export function moveAuthority(record?: AgentSessionRecord | null) {
+  return (
+    record && {
+      provider: record.provider,
+      location: record.location,
+      providerHandleChain: record.providerHandleChain,
+      launchedAccount: record.launchedAccount,
+      pendingAccountMove: record.pendingAccountMove,
+      lastRunPlacement: record.lastRunPlacement,
+      lease: { ...record.lease, lastRenewedAt: undefined, leaseDeadlineAt: undefined }
+    }
+  )
+}
 
 export type RestartSelection = { messageId: string; cardId?: string } & (
   | { current: RestartAccountCheck }
-  | { targetAccount: TargetAccount }
+  | ReturnType<typeof bindTarget>
 )
 
 type Proof = { session: Session; child?: Child; account?: AgentSessionRecord['launchedAccount'] }
@@ -33,7 +52,7 @@ export function bindTarget(session: Session, target: TargetAccount) {
     throw new Error('agent_session_ownership_unknown')
   }
   proofs.set(target, { session })
-  return target
+  return { targetAccount: target, verifiedSuccessor: verifiedSuccessor.bind(null, target) }
 }
 
 export function recordSuccessor(
@@ -48,7 +67,10 @@ export function recordSuccessor(
     return
   }
   if (
-    proof.child ||
+    proof.session.journal.identity.sessionId !== record.sessionId ||
+    (proof.child &&
+      (fence <= proof.child.fence ||
+        (proof.session.child && sameProviderChild(proof.session.child, proof.child)))) ||
     !target.current() ||
     !record.launchedAccount ||
     !generation ||
@@ -90,7 +112,15 @@ export type Result =
   | { outcome: 'refused'; reason: string }
   | { outcome: 'interrupted-unconfirmed'; exitProven: true; reason: 'resume-unconfirmed' }
   | { outcome: 'interrupted-without-resume'; exitProven: boolean; reason: string }
+export type WorkerMove = {
+  assigned: boolean
+  lateRefusal?: () => void
+  current: () => boolean
+  finish: (result: Result, status: 'lost' | 'refused' | 'interrupted' | 'silent') => void
+}
+
 export type AccountMove = {
+  beginChatWorkerMove?: (input: AccountMove) => WorkerMove | null
   record: AgentSessionRecord
   child?: Child
   queue?: Awaited<ReturnType<typeof captureMoveQueue>>
@@ -106,12 +136,36 @@ export type AccountMove = {
 
 export const moving = new WeakMap<
   object,
-  { send: (queued: boolean) => void; cancel: AbortController; turnId?: string }
+  {
+    send: (queued: boolean) => void
+    cancel: AbortController
+    turn?: MoveTurn
+    /** Moving to another computer: any Stop of this chat is a Stop of the move. */
+    chatMove?: true
+    /** What the agent's close for that move reported. */
+    closed?: AgentSessionCloseEvidence
+  }
 >()
-export function admitMove(input: AccountMove, deps: Deps, session?: Session): Result | undefined {
+export function workerMoveCurrent(input: AccountMove, deps: Deps, worker?: WorkerMove | null) {
+  if (worker?.assigned) {
+    return worker.current()
+  }
+  return (
+    !input.hasActiveWorkerDispatch(input.record.sessionId) &&
+    !deps.hasOpenDispatch?.(input.record) &&
+    (worker?.current() ?? true)
+  )
+}
+
+export function admitMove(
+  input: AccountMove,
+  deps: Deps,
+  session?: Session,
+  worker?: WorkerMove | null
+): Result | undefined {
   const { record, child, turn, facts, accountId, operationId } = input
-  if (input.hasActiveWorkerDispatch(record.sessionId) || deps.hasOpenDispatch?.(record)) {
-    return { outcome: 'refused', reason: 'active-worker' }
+  if (!workerMoveCurrent(input, deps, worker)) {
+    return { outcome: 'refused', reason: 'worker-changed' }
   }
   if (
     !hostCanStartRecord(deps, record) ||
@@ -135,6 +189,9 @@ export function admitMove(input: AccountMove, deps: Deps, session?: Session): Re
   if (session?.restartSelection || !!session?.child !== !!child || (turn && !child)) {
     return { outcome: 'superseded' }
   }
+  if (updateBlocksMove(turn)) {
+    return { outcome: 'refused', reason: 'update-in-progress' }
+  }
   return undefined
 }
 
@@ -150,6 +207,7 @@ export async function stopWriter(
   if (
     !session ||
     !writer ||
+    updateBlocksMove(turn) ||
     (!h.deps.adapter.disposeSession && !h.deps.adapter.closeSession) ||
     !child?.generation ||
     writer.phase !== 'ready' ||
@@ -164,7 +222,7 @@ export async function stopWriter(
   await h.lifetime.stopAgent(id, {
     cause,
     ...(!turn ? { resting: true } : {}),
-    onlyIf: () => session.child === writer && unchanged()
+    onlyIf: () => !updateBlocksMove(turn) && session.child === writer && unchanged()
   })
   const end = session.lastEndedChild
   return !!(end?.rootGone && end.cause === cause && sameProviderChild(end, child))

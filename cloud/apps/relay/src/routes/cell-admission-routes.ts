@@ -31,15 +31,16 @@ const AdminAdmissionSelectorApplySchema = z
     v: z.literal(1),
     attemptId: AdmissionSelectorAttemptIdSchema,
     expectedGeneration: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-    expectedMembershipSha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    expectedMembershipSha256: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
     membership: AdmissionSelectorMembershipSchema,
     // Deploy director before callers: old callers omit this safely, but old strict directors reject it with 400 before isolation/MUTATION_STARTED, leaving hosts pinned.
     rollIsolatedCells: z.array(CellIdSchema).max(256).optional()
   })
   .strict()
-  .refine(
-    (value) => value.expectedGeneration > 0 || value.expectedMembershipSha256 !== undefined
-  )
+  .refine((value) => value.expectedGeneration > 0 || value.expectedMembershipSha256 !== undefined)
 
 const AdminStagingAsiaProofAdmissionApplySchema = z
   .object({
@@ -65,11 +66,7 @@ const AdminAdmissionSelectorAddMigrationCellsSchema = z
           .object({
             cellId: CellIdSchema,
             cellUrl: z.string().url().max(2_048).refine(isCanonicalRelayOrigin),
-            capacityRequests: z
-              .number()
-              .int()
-              .positive()
-              .max(RELAY_MAX_CELL_CAPACITY_REQUESTS),
+            capacityRequests: z.number().int().positive().max(RELAY_MAX_CELL_CAPACITY_REQUESTS),
             region: RelayRegionSchema.default(RELAY_DEFAULT_REGION),
             connectionHardCap: RelayCellConnectionHardCapSchema,
             connectionUnobservedBound: z
@@ -103,7 +100,11 @@ const AdminAdmissionSelectorAddMigrationCellsSchema = z
   )
 
 const AdminCellAdmitModeSchema = z
-  .object({ v: z.literal(1), cellId: CellIdSchema, admitMode: z.enum(['db', 'reserve']).optional() })
+  .object({
+    v: z.literal(1),
+    cellId: CellIdSchema,
+    admitMode: z.enum(['db', 'reserve']).optional()
+  })
   .strict()
 
 const AdminCellStateSchema = z.union([
@@ -185,9 +186,7 @@ export function registerCellAdmissionRoutes(
       return context.json({ error: 'invalid_request' }, 400)
     }
     try {
-      const result = await operations.assignments.inspectCellAdmissionSelector(
-        body.data.attemptId
-      )
+      const result = await operations.assignments.inspectCellAdmissionSelector(body.data.attemptId)
       return context.json({ v: 1, ...result })
     } catch (error) {
       return rejectAdminOperation(context, error, 409)
@@ -244,11 +243,7 @@ export function registerCellAdmissionRoutes(
     try {
       await operations.assignments.setCellAdmissionState(
         body.data.cellId,
-        'state' in body.data
-          ? body.data.state
-          : body.data.enabled
-          ? 'general'
-          : 'existing-only'
+        'state' in body.data ? body.data.state : body.data.enabled ? 'general' : 'existing-only'
       )
       return context.json({ ok: true })
     } catch (error) {

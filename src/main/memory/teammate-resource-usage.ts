@@ -4,9 +4,9 @@ import type {
   ChatAgentMemory,
   SessionMemory,
   TeammateMemory
-} from '../../shared/diagnostics/process-stats-types'
-import type { Bot } from '../../shared/bot-types'
-import { teammatePersonName } from '../../shared/bots/bot-home-of'
+} from '#shared/diagnostics/process-stats-types'
+import type { Bot } from '#shared/bot-types'
+import { teammatePersonName } from '#shared/bots/chats/bot-home-of'
 import { teammateOfPtyId } from '../runtime/terminal/records/pty-audience'
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import type { PtyRegistration } from './pty-registry'

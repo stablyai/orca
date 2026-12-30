@@ -5,7 +5,9 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -28,7 +30,7 @@ import {
   openJournalDomainDatabase
 } from './journal-domain-database'
 import { readMailWithdrawal } from '../writing/mail-withdrawal-receipts'
-import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { structuredAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
 
@@ -109,6 +111,33 @@ it('publishes an empty incremental store that retains new authoritative state on
     last_sequence: 2
   })
 })
+
+// Windows needs a privilege to create a symlink.
+it.runIf(process.platform !== 'win32')(
+  'refuses a link whose database is missing instead of starting empty there, and opens it once restored',
+  async () => {
+    const stateDirectory = directory()
+    const filename = await initializeJournalDomainDatabase(stateDirectory)
+    const seeded = openJournalDomainDatabase(filename).db
+    seeded.exec(`INSERT INTO agent_session_records VALUES('saved','{"title":"saved chat"}')`)
+    seeded.close()
+    const localDisk = directory()
+    const target = join(localDisk, 'chats.db')
+    const elsewhere = join(directory(), 'chats.db')
+    renameSync(filename, elsewhere)
+    symlinkSync(target, filename)
+
+    await expect(initializeJournalDomainDatabase(stateDirectory)).rejects.toThrow(target)
+    expect(() => openJournalDomainDatabase(filename)).toThrow(target)
+    expect(readdirSync(localDisk)).toEqual([])
+
+    renameSync(elsewhere, target)
+    const restored = open(await initializeJournalDomainDatabase(stateDirectory))
+    expect(restored.prepare('SELECT record_json FROM agent_session_records').get()).toEqual({
+      record_json: '{"title":"saved chat"}'
+    })
+  }
+)
 
 it('copies opaque profile metadata in source order from the committed WAL, without copying transcripts or changing the original', async () => {
   const stateDirectory = directory()

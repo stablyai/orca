@@ -1,9 +1,9 @@
-// One row of the Items tab: its status glyph (a check circle while selecting), number and title, the
-// bot's question under a Needs you row, the unseen dot and its age (a snoozed row's wake time); and the
+// One row of the Items tab: its status glyph (a check circle while selecting), number and title, or a
+// Needs you item's card with the bot's question, the unseen dot and its age (a snoozed row's wake time); and the
 // floating bar while rows are checked.
 import { memo, useMemo, useRef, type ReactNode, type RefObject } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
-import { Circle, CircleCheck, CircleHelp, X } from 'lucide-react-native'
+import { Circle, CircleCheck, X } from 'lucide-react-native'
 import {
   botItemActivityAt,
   formatBotItemNumber,
@@ -24,6 +24,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { MobileBotItemImageThumb } from './MobileBotItemImageThumb'
+import { MobileBotNeedsYouCard, OPENED_LEAD_LINES } from './MobileBotNeedsYouCard'
 import { MobileBotItemStatusIcon } from './MobileBotItemStatusIcon'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
@@ -58,7 +59,7 @@ export function MobileBotItemRow({
   onLongPress: (anchor: RefObject<HostInstance | null>) => void
   /** In a group's list: the bot the item is from, named under its title, with optional outside source. */
   owner?: { name: string; avatar: MobileBotAvatarSource; source?: string }
-  /** Under a Needs you row: its question's answers, given what opens the item. */
+  /** On a Needs you card: its question's answers, given what opens the item. */
   answers?: (open: () => void) => ReactNode
   /** Host client for loading Needs-you ask image thumbnails when attached. */
   client?: RpcClient | null
@@ -84,8 +85,62 @@ export function MobileBotItemRow({
     : !snoozed && item.status === 'waiting'
       ? item.wait?.text
       : undefined
-  const subtitleLines = answers ? 3 : asking ? 2 : 1
   const Check = checked ? CircleCheck : Circle
+  const check =
+    checked === null ? undefined : (
+      <Check size={18} color={checked ? colors.textPrimary : colors.textMuted} strokeWidth={2} />
+    )
+  const age = (
+    <View style={styles.trailing}>
+      {unseen ? <View style={styles.unseen} /> : null}
+      <Text style={styles.age}>
+        {snoozed && item.snoozedUntil !== null
+          ? t('bots.items.snooze.rowUntil', 'until {{when}}', {
+              when: formatPhoneSnoozeTime(item.snoozedUntil, now, intlLocale)
+            })
+          : formatTimeAgo(botItemActivityAt(item, now), now, t)}
+      </Text>
+    </View>
+  )
+  const accessibilityLabel = `${
+    checked === null
+      ? `${formatBotItemNumber(item.number)} ${item.title}, ${botItemStatusName(item.status, t)}`
+      : t('bots.items.row.select', 'Select {{title}}', { title: item.title })
+  }${owner?.source ? `, ${owner.source}` : ''}`
+  if (asking) {
+    return (
+      <MobileBotNeedsYouCard
+        anchorRef={anchor}
+        owner={owner ? <MobileBotItemOwnerLine owner={owner} /> : undefined}
+        context={
+          question
+            ? `${formatBotItemNumber(item.number)} ${item.title}`
+            : formatBotItemNumber(item.number)
+        }
+        lead={question ?? item.title}
+        leadLines={item.question?.decisions?.length ? undefined : OPENED_LEAD_LINES}
+        leading={check}
+        trailing={age}
+        media={
+          askImages ? (
+            <MobileBotItemImageThumb
+              images={askImages}
+              source={imageSource}
+              size={48}
+              visible={listVisible && !disabled}
+            />
+          ) : undefined
+        }
+        disabled={disabled && checked === null}
+        checked={checked}
+        accessibilityLabel={question ? `${accessibilityLabel}, ${question}` : accessibilityLabel}
+        onPress={onPress}
+        onLongPress={() => onLongPress(anchor)}
+      >
+        {answers?.(onPress)}
+      </MobileBotNeedsYouCard>
+    )
+  }
   return (
     <View ref={anchor} collapsable={false}>
       <ListRow
@@ -94,65 +149,24 @@ export function MobileBotItemRow({
         emphasis="content"
         strong={unseen}
         subtitle={owner ? undefined : question}
-        subtitleLines={subtitleLines}
-        detail={
-          owner ? (
-            <MobileBotItemOwnerLine owner={owner} line={question} lines={subtitleLines} />
-          ) : undefined
-        }
+        subtitleLines={1}
+        detail={owner ? <MobileBotItemOwnerLine owner={owner} line={question} /> : undefined}
         leading={
-          checked === null ? (
-            asking ? (
-              // Needs you's own glyph, as its other asks draw theirs.
-              <CircleHelp size={17} strokeWidth={2.1} color={colors.agentQuestion} />
-            ) : (
-              <MobileBotItemStatusIcon
-                status={item.status}
-                live={isBotItemLive(item)}
-                stale={stale || snoozed}
-              />
-            )
-          ) : (
-            <Check
-              size={18}
-              color={checked ? colors.textPrimary : colors.textMuted}
-              strokeWidth={2}
+          check ?? (
+            <MobileBotItemStatusIcon
+              status={item.status}
+              live={isBotItemLive(item)}
+              stale={stale || snoozed}
             />
           )
         }
-        accessory={
-          <View style={askImages ? styles.trailingWithThumb : styles.trailing}>
-            <View style={styles.trailing}>
-              {unseen ? <View style={styles.unseen} /> : null}
-              <Text style={styles.age}>
-                {snoozed && item.snoozedUntil !== null
-                  ? t('bots.items.snooze.rowUntil', 'until {{when}}', {
-                      when: formatPhoneSnoozeTime(item.snoozedUntil, now, intlLocale)
-                    })
-                  : formatTimeAgo(botItemActivityAt(item, now), now, t)}
-              </Text>
-            </View>
-            {askImages ? (
-              <MobileBotItemImageThumb
-                images={askImages}
-                source={imageSource}
-                size={40}
-                visible={listVisible && !disabled}
-              />
-            ) : null}
-          </View>
-        }
+        accessory={age}
         disabled={disabled && checked === null}
         accessibilityRole={checked === null ? 'button' : 'checkbox'}
-        accessibilityLabel={`${
-          checked === null
-            ? `${formatBotItemNumber(item.number)} ${item.title}, ${botItemStatusName(item.status, t)}`
-            : t('bots.items.row.select', 'Select {{title}}', { title: item.title })
-        }${owner?.source ? `, ${owner.source}` : ''}`}
+        accessibilityLabel={accessibilityLabel}
         onPress={onPress}
         onLongPress={() => onLongPress(anchor)}
       />
-      {answers?.(onPress)}
     </View>
   )
 }
@@ -202,18 +216,16 @@ export const MobileBotChatAge = memo(function MobileBotChatAge({ at }: { at: num
 /** In a group's list: the member a row is from, its face and name, optional outside source, then the row's own line. */
 export function MobileBotItemOwnerLine({
   owner,
-  line,
-  lines = 1
+  line
 }: {
   owner: { name: string; avatar: MobileBotAvatarSource; source?: string }
   line?: string
-  lines?: number
 }) {
   const styles = useThemedStyles(stylesSheet)
   return (
     <View style={styles.owner}>
       <MobileBotAvatar avatar={owner.avatar} size={14} />
-      <Text style={styles.ownerText} numberOfLines={lines}>
+      <Text style={styles.ownerText} numberOfLines={1}>
         {owner.name}
         {owner.source ? (
           <>
@@ -267,7 +279,6 @@ export function MobileBotItemSelectionBar({
 
 const stylesSheet = themedStyleSheet((colors) => ({
   trailing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  trailingWithThumb: { alignItems: 'flex-end', gap: spacing.xs },
   owner: { flexDirection: 'row', alignItems: 'center', gap: spacing.xsm },
   ownerText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textSecondary },
   ownerSource: { color: colors.textPrimary, fontWeight: '500' },

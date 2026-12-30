@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, Loader2 } from 'lucide-react'
-import { ORCA_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '../../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
-import { moveFocusToRendererBeforeWebviewDetach } from '@/components/browser-pane/host-guest/webview-registry'
+import { ORCA_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '#shared/browser/guest-lifecycle/browser-guest-web-preferences'
+import { moveFocusToRendererBeforeWebviewDetach } from '@/lib/browser/guest/webview-registry'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -70,7 +70,7 @@ export function ArtifactPreview({ shareUrl }: { shareUrl: string }): React.JSX.E
     let disposed = false
     let detachPreview: (() => void) | undefined
     let cancelLoadTimeout: (() => void) | undefined
-    let loadFailed = false
+    let mainFrameLoadFailed = false
     const clearLoadTimeout = (): void => {
       cancelLoadTimeout?.()
       cancelLoadTimeout = undefined
@@ -78,18 +78,18 @@ export function ArtifactPreview({ shareUrl }: { shareUrl: string }): React.JSX.E
     const startLoadTimeout = (): void => {
       clearLoadTimeout()
       cancelLoadTimeout = scheduleArtifactPreviewTimeout(() => {
-        loadFailed = true
+        // The guest can still finish this navigation after the timeout.
         setState('unavailable')
       })
     }
     const onLoadStarted = (): void => {
-      loadFailed = false
+      mainFrameLoadFailed = false
       setState('loading')
       startLoadTimeout()
     }
     const onLoadStopped = (): void => {
       clearLoadTimeout()
-      if (!loadFailed) {
+      if (!mainFrameLoadFailed) {
         setState('ready')
       }
     }
@@ -98,7 +98,7 @@ export function ArtifactPreview({ shareUrl }: { shareUrl: string }): React.JSX.E
         return
       }
       clearLoadTimeout()
-      loadFailed = true
+      mainFrameLoadFailed = true
       setState('unavailable')
     }
 

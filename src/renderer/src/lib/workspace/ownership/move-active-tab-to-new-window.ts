@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import { isBotChatTab } from '@/components/bots/workspaces/bot-workspace'
+import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'

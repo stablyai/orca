@@ -1,26 +1,26 @@
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import { getFolderSourceRepos } from '../../shared/folder-workspaces/folder-workspace-source-repos'
-import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
-import type { Repo } from '../../shared/repository/repo-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { getFolderSourceRepos } from '#shared/folder-workspaces/folder-workspace-source-repos'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey,
   type WorkspaceKey
-} from '../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalWorktreeSelector } from './workspace-selector'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 
-export type FolderWorkspaceRepoChoice = {
+type FolderWorkspaceRepoChoice = {
   repo: string
   name: string
   path: string
 }
 
 /** The folder workspace whose terminal runs this command, from the env Orca sets on its terminals. */
-export function getCallerFolderWorkspaceKey(): WorkspaceKey | undefined {
+function getCallerFolderWorkspaceKey(): WorkspaceKey | undefined {
   return [process.env.ORCA_WORKSPACE_ID, process.env.ORCA_WORKTREE_ID]
     .map((id) => id?.trim())
     .find((id): id is WorkspaceKey => !!id && parseWorkspaceKey(id)?.type === 'folder')
@@ -67,9 +67,9 @@ async function readFolderWorkspaceRepos(
     return undefined
   }
   const [folders, groups, repos] = await Promise.all([
-    client.call<{ folderWorkspaces: FolderWorkspace[] }>('folderWorkspace.list'),
-    client.call<{ groups: ProjectGroup[] }>('projectGroup.list'),
-    client.call<{ repos: Repo[] }>('repo.list', {})
+    client.call('folderWorkspace.list'),
+    client.call('projectGroup.list'),
+    client.call<Extract<RpcResultByMethod['repo.list'], { repos: unknown }>>('repo.list', {})
   ])
   const folderWorkspace = folders.result.folderWorkspaces.find(
     (workspace) => workspace.id === parsed.folderWorkspaceId

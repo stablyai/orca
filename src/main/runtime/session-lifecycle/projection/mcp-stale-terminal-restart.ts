@@ -17,6 +17,7 @@ import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/termin
 import {
   isBusyAgentStatusRow,
   isTranscriptAccessible,
+  isUnsavedClaudeProfileFolder,
   mcpTerminalAgent,
   mcpRestartClaudeResumeFolder,
   sessionHolderKey,
@@ -104,15 +105,17 @@ export class McpStaleTerminals {
         this.addSessionHolder(holders, sessionHolderKey(session), pty.ptyId)
       }
     }
-    return checked.map((entry) => ({
-      ...entry,
-      restartable:
-        !entry.busy &&
-        entry.session !== null &&
-        !this.panes.isAgentTeamsLead(entry.pty.ptyId) &&
-        (holders.get(sessionHolderKey(entry.session))?.size ?? 0) <= 1 &&
-        this.restarts.refusalBeforeStop(entry.pty) === null
-    }))
+    return checked
+      .filter(({ pty }) => !this.isSharedClaude(pty))
+      .map((entry) => ({
+        ...entry,
+        restartable:
+          !entry.busy &&
+          entry.session !== null &&
+          !this.panes.isAgentTeamsLead(entry.pty.ptyId) &&
+          (holders.get(sessionHolderKey(entry.session))?.size ?? 0) <= 1 &&
+          this.restarts.refusalBeforeStop(entry.pty) === null
+      }))
   }
 
   private addSessionHolder(holders: Map<string, Set<string>>, key: string, ptyId: string): void {
@@ -165,6 +168,16 @@ export class McpStaleTerminals {
     return this.panes.statusRowsOf(recorded).some(isBusyAgentStatusRow)
   }
 
+  private isSharedClaude(pty: RuntimePtyWorktreeRecord): boolean {
+    const key = this.panes.paneKeyOf(pty)
+    return (
+      !!key &&
+      this.panes
+        .statusRowsOf(key)
+        .some((r) => r.agentType === 'claude' && r.executionHost === 'shared')
+    )
+  }
+
   /**
    * The count's read: the pane's cached foreground name, with no process scan, since it runs for
    * every stale terminal at once. A shell there means its agent exited; anything else is counted.
@@ -186,7 +199,7 @@ export class McpStaleTerminals {
     }
     const running = await this.panes.readForeground(pty.ptyId, agent)
     // An Agent Teams lead's restart would orphan its teammates: counted, never restarted.
-    return running === 'team' ? 'unchecked' : running
+    return typeof running === 'boolean' ? running : 'unchecked'
   }
 
   private async sessionOf(
@@ -220,16 +233,25 @@ export class McpStaleTerminals {
     }
     // A conversation with no message yet has no transcript, and a resume of it finds nothing.
     const { transcriptPath } = providerSession
-    if (
-      transcriptPath &&
-      !(await isTranscriptAccessible(pty, pane, transcriptPath, this.host.wslDistroOf(pty.ptyId)))
-    ) {
+    const wslDistro = this.host.wslDistroOf(pty.ptyId)
+    if (transcriptPath && !(await isTranscriptAccessible(pty, pane, transcriptPath, wslDistro))) {
       return null
     }
     const resumeAgent =
       row?.agentType && isTuiAgent(row.agentType) && isResumableTuiAgent(row.agentType)
         ? row.agentType
         : agent
+    if (
+      resumeAgent === 'claude' &&
+      !(pty.isWsl || pane.wsl || wslDistro || pty.wslDistro || pane.wslDistro) &&
+      isUnsavedClaudeProfileFolder(
+        providerSession,
+        this.host.claudeRestartNoteOf(pty),
+        this.host.getSettings()?.claudeManagedAccounts ?? []
+      )
+    ) {
+      return null
+    }
     return { agent: resumeAgent, providerSession }
   }
 

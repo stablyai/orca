@@ -1,7 +1,7 @@
 import { tmpdir } from 'node:os'
 import { describe, expect, it } from 'vitest'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/acp/antigravity-acp-launch-spec'
 import { COPILOT_LAUNCH_SPEC } from '../../../copilot/copilot-acp-launch-spec'
 import { HERMES_LAUNCH_SPEC } from '../../../hermes/hermes-acp-launch-spec'
 import { agentCliInstallationProblemOf } from '../../../native-chat/agent-launch/agent-cli-installation-error'

@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import {
-  requireSchemaLockTarget,
-  schemaLockTarget
-} from './schema-lock-target.js'
+import { requireSchemaLockTarget, schemaLockTarget } from './schema-lock-target.js'
 
 describe('catalog name folding', () => {
-
   it('reads a column drop as skipped once the column is gone, and refuses one without IF EXISTS', () => {
     expect(schemaLockTarget('ALTER TABLE t DROP COLUMN IF EXISTS Old_Col')).toEqual({
       kind: 'column',

@@ -1,14 +1,14 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { openBotChat } from '@/lib/bot-catalog'
-import { useWorkspaceAgent } from '../workspaces/bot-workspace'
-import { botErrorMessage } from '../bot-presentation'
+import { useWorkspaceAgent } from '@/lib/bots/workspaces/bot-workspace'
+import { botErrorMessage } from '../core/bot-presentation'
 import { readAgentSessionErrorRefusal } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAgentHomeDetection } from '@/lib/agent-session/launch/inventory/useAgentHomeDetection'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
-import { isBotHomeTab, isHostedBotChatTab } from '../../../../../shared/bots/bot-home-tab'
+import { isBotHomeTab, isHostedBotChatTab } from '../../../../../shared/bots/chats/bot-home-tab'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId

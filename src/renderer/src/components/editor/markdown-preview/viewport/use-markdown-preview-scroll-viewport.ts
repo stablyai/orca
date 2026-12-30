@@ -1,9 +1,6 @@
 import { useLayoutEffect } from 'react'
 import { markdownDomScrollTarget } from './markdown-preview-dom-reading-position'
-import {
-  scrollTopCache,
-  setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { scrollTopCache, setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import type { MarkdownPreviewFoundation } from '../surface/use-markdown-preview-foundation'
 
 export function useMarkdownPreviewScrollViewport({

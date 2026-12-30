@@ -1,5 +1,5 @@
 import { toast } from 'sonner'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { refreshRuntimeSidebar } from '@/hooks/ipc-events/workspace-catalog/runtime-sidebar-refresh'
 import { translate } from '@/i18n/i18n'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -31,13 +31,16 @@ export async function connectRuntimeEnvironmentAndRecordStatus(
  */
 export async function connectRuntimeHostAndReloadProjects(
   environmentId: string,
-  /** Null: the caller tells the failure itself. */
-  failureMessage?: string | null
+  /** Null: the caller tells the failure itself. A function decides once the connect has failed. */
+  failure?: string | null | (() => string | null)
 ): Promise<boolean> {
   const reachable = await connectRuntimeEnvironmentAndRecordStatus(environmentId, 5_000)
   if (reachable) {
     await refreshRuntimeSidebar(environmentId)
-  } else if (failureMessage !== null && !toastSetAsideOffer(environmentId)) {
+    return true
+  }
+  const failureMessage = typeof failure === 'function' ? failure() : failure
+  if (failureMessage !== null && !toastSetAsideOffer(environmentId)) {
     toast.error(
       failureMessage ??
         translate(
@@ -46,5 +49,5 @@ export async function connectRuntimeHostAndReloadProjects(
         )
     )
   }
-  return reachable
+  return false
 }

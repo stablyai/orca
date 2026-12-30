@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
+import { toast } from 'sonner'
 import type {
   OrcaHooks,
-  RepoHookSettings,
   SetupAgentStartupPolicy,
   SetupRunPolicy
 } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -33,7 +33,10 @@ import {
 import { RepositorySetupScriptExample } from './RepositorySetupScriptExample'
 import { OrcaYamlApprovalRow } from './OrcaYamlApprovalRow'
 import { RepositoryIssueCommandSetting } from './RepositoryIssueCommandSetting'
-import { useRepositoryHookSettingsDraft } from './use-repository-hook-settings-draft'
+import {
+  useRepositoryHookSettingsDraft,
+  type UpdateHookSettings
+} from './use-repository-hook-settings-draft'
 import { useRepositoryIssueCommand } from './use-repository-issue-command'
 import {
   getRepositoryGitHooksSearchParts,
@@ -54,7 +57,7 @@ type RepositoryHooksSectionProps = {
   copiedTemplate: boolean
   forceVisible?: boolean
   onCopyTemplate: () => void
-  onUpdateHookSettings: (settings: RepoHookSettings) => void
+  onUpdateHookSettings: UpdateHookSettings
 }
 
 export function RepositoryHooksSection({
@@ -92,11 +95,27 @@ export function RepositoryHooksSection({
   })
   const {
     hookSettingsDraft,
+    scriptSaveStatus,
     updateScriptDraft,
     commitScriptDraft,
     flushScriptDraftOnUnmount,
     updateHookSettingsPolicyDraft
-  } = useRepositoryHookSettingsDraft({ repo, repoHostIdentity, onUpdateHookSettings })
+  } = useRepositoryHookSettingsDraft({
+    repo,
+    repoHostIdentity,
+    onUpdateHookSettings,
+    // A project group reports its own failures.
+    onSaveFailed: gitRepo
+      ? () =>
+          toast.error(
+            t(
+              'components.settings.repositoryHooks.saveFailed',
+              'The hook settings for {{name}} may not have been saved. Check them and try again.',
+              { name: gitRepo.displayName }
+            )
+          )
+      : undefined
+  })
   const isFolder = isFolderRepo(repo)
   const hookSearch = getRepositoryGitHooksSearchParts(repo, t)
   const localHookFields = getLocalHookFields(t, isFolder)
@@ -162,6 +181,7 @@ export function RepositoryHooksSection({
             value={hookSettingsDraft.scripts.setup ?? ''}
             hasShared={hookPolicy.hasSharedSetupScript}
             sharedScript={yamlHooks?.scripts.setup}
+            saveStatus={scriptSaveStatus.setup}
             onChange={(next) => updateScriptDraft('setup', next)}
             onCommit={commitScriptDraft}
             sectionId={getRepositoryLocalCommandsSectionId(repo.id)}
@@ -230,6 +250,7 @@ export function RepositoryHooksSection({
               value={hookSettingsDraft.scripts.archive ?? ''}
               hasShared={hookPolicy.hasSharedArchiveScript}
               sharedScript={yamlHooks?.scripts.archive}
+              saveStatus={scriptSaveStatus.archive}
               onChange={(next) => updateScriptDraft('archive', next)}
               onCommit={commitScriptDraft}
             />

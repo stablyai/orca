@@ -8,11 +8,12 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useCardBot } from '@/lib/bot-catalog'
+import { useChatMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { cn } from '@/lib/class-names'
 import { BotAvatar, BotAvatarTile } from '../bots/avatars/BotAvatar'
 import { BOT_MASCOT_URLS } from '../bots/avatars/bot-mascots'
-import { botErrorMessage } from '../bots/bot-presentation'
+import { botErrorMessage } from '../bots/core/bot-presentation'
 import { useBotOfferCard } from '../bots/requests/use-bot-offer-card'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
@@ -123,7 +124,7 @@ function OfferCard({
   const { state, created } = card
   const { open, setOpen } = useNativeChatDisclosure(
     messageId ? `${BOT_CREATE_CARD_DISCLOSURE}${messageId}` : undefined,
-    false,
+    useChatMemberReason() !== null,
     BOT_CREATE_CARD_DISCLOSURE
   )
   const toggle = useRef<HTMLButtonElement>(null)

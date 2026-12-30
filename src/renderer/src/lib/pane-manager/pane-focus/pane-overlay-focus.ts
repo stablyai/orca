@@ -1,4 +1,4 @@
-import { focusNativeChatCover } from '@/components/terminal-pane/chat/native-chat-covered-pane'
+import { focusNativeChatCover } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
 import { isDocumentBodyOrNull } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { getOverlayFocusOwners } from '../../overlay-interaction/overlay-focus-ownership'
 import type { ManagedPane } from '../pane-manager-types'
@@ -20,6 +20,12 @@ export function focusPanePreservingOverlays(pane: OverlayFocusablePane): void {
     return
   }
   pane.terminal.focus()
+}
+
+/** A pane that ends by itself hands on only a keyboard it held or nobody held. */
+export function isFocusInsideOrUnclaimed(container: HTMLElement): boolean {
+  const focused = document.activeElement
+  return container.contains(focused) || isDocumentBodyOrNull(focused, document)
 }
 
 /** Refocus only when focus fell to <body>, so an intentionally focused control keeps it. */

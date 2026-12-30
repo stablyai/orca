@@ -103,6 +103,32 @@ it.each([false, true])(
   }
 )
 
+it.each(['ABab', 'AabB', 'AbaB', 'baBA'])(
+  'answers two photos with one caption once each, rows in order %s',
+  (order) => {
+    const { reader, addPhoto, restart } = fixture()
+    const turns: string[] = []
+    // Upper case is the outgoing copy; the incoming one was measured 1295 ms earlier.
+    const dates: Record<string, number> = { A: 1295, a: 0, B: 5295, b: 4000 }
+    for (const copy of order) {
+      addPhoto('\ufffcwhat is this?', copy === copy.toUpperCase() ? 1 : 0, start + dates[copy])
+      const batch = readSelfChat(reader, start + 6000, '[Scout]')
+      turns.push(...batch.requests.map((row) => row.text))
+      restart()
+    }
+    expect(turns).toEqual(['what is this?', 'what is this?'])
+  }
+)
+
+it('answers two photos with one caption once each when their uploads differ', () => {
+  const { reader, addPhoto } = fixture()
+  addPhoto('\ufffcwhat is this?', 0, start)
+  addPhoto('\ufffcwhat is this?', 0, start + 40_000)
+  addPhoto('\ufffcwhat is this?', 1, start + 45_000)
+  addPhoto('\ufffcwhat is this?', 1, start + 61_000)
+  expect(readSelfChat(reader, start + 62_000, '[Scout]').requests).toHaveLength(2)
+})
+
 it('reserves before invocation and pauses on uncertain delivery', async () => {
   const r = replay()
   r.pair('first')

@@ -1,12 +1,12 @@
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { pendingBotWorkResume } from '../../runtime/construction/bot-work-allowed'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import { releaseVerifiedGroupMail } from './bot-group-held-mail'
 import { removeBotGroupHome } from '../workspaces/bot-home-workspace'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotGroupRuntime } from './bot-group-runtime'
-import { requireStructuredHost } from '../bot-chat-session'
+import { requireStructuredHost } from '../chats/bot-chat-session'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 
 /** Gives each group saved before groups had homes its own home, and closes the spare bot session
  *  its room hung on. */
@@ -51,21 +51,19 @@ export async function migrateBotGroupHomes(
         throw new Error('The group changed while its home was being restored.')
       }
       const agent =
-        groups.runtime.bots.list().find((bot) => bot.id === legacy.members[0]?.botId)?.agent ??
-        'claude'
+        groups.runtime.parts.bots.records.list().find((bot) => bot.id === legacy.members[0]?.botId)
+          ?.agent ?? 'claude'
       const { anchorSessionId, reservedHome, ...group } = legacy
       let reserved = reservedHome
       if (reservedHome) {
-        const folders = groups.runtime.requireStore().getFolderWorkspaces?.()
-        if (!folders) {
-          throw new Error('Could not verify the reserved group home.')
-        }
+        const folders = groups.runtime.parts.host.requireStore().getFolderWorkspaces()
         if (!folders.some((folder) => folder.id === reservedHome.folderWorkspaceId)) {
           groups.untrackHomeFolderId(reservedHome.folderWorkspaceId)
           reserved = undefined
         }
       }
-      const home = reserved ?? (await groups.runtime.bots.createGroupHome(legacy.name, agent))
+      const home =
+        reserved ?? (await groups.runtime.parts.bots.records.createGroupHome(legacy.name, agent))
       try {
         if (!isCurrent() || pendingBotWorkResume(groups.runtime) || isHostShuttingDown()) {
           // Keep the anchor until a veto or the next process can finish the migration.
@@ -98,21 +96,21 @@ export async function migrateBotGroupHomes(
 }
 
 export function isBotGroupHomeFolderWorkspace(
-  runtime: Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>,
+  orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>,
   folderWorkspaceId: string
 ): boolean {
-  const orchestration = runtime.getExistingOrchestrationDb?.()
+  const db = orchestration.getExistingOrchestrationDb()
   return (
-    orchestration?.botGroups.botGroupStorageState() === 'populated' &&
-    orchestration.botGroups.records.botGroupOwnsFolder(folderWorkspaceId)
+    db?.botGroups.botGroupStorageState() === 'populated' &&
+    db.botGroups.records.botGroupOwnsFolder(folderWorkspaceId)
   )
 }
 
 export function assertNotBotGroupHomeFolderWorkspace(
-  runtime: Partial<Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>>,
+  orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>,
   folderWorkspaceId: string
 ): void {
-  if (isBotGroupHomeFolderWorkspace(runtime, folderWorkspaceId)) {
+  if (isBotGroupHomeFolderWorkspace(orchestration, folderWorkspaceId)) {
     throw new Error(
       'Cannot delete a bot group home folder workspace directly. Delete the bot group instead.'
     )

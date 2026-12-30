@@ -1,12 +1,15 @@
 import { Clock, Hourglass, Play, Webhook, Zap, type LucideIcon } from 'lucide-react'
 import { BotAppBrandMark } from '@/components/bots/apps/BotAppBrandLogo'
-import type { AutomationRowMark } from '../../../../../shared/automations/automation-chat-row'
+import type { AutomationRowMark } from '#shared/automations/automation-chat-row'
 
 // Connectors draw their own logo; the rest a plain mark.
 const PLAIN: Record<AutomationRowMark, LucideIcon | null> = {
   github: null,
   slack: null,
   linear: null,
+  lark: null,
+  telegram: null,
+  teams: null,
   google: null,
   schedule: Clock,
   webhook: Webhook,

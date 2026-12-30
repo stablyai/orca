@@ -1,4 +1,4 @@
-import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type { RuntimeWorktreeTerminalSleepState } from '../records/runtime-terminal-state-records'
 
 /** What a client connecting now must hear of the sleeps in progress and done. */

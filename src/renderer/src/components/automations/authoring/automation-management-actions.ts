@@ -7,7 +7,7 @@ import {
   dispatchAutomationDelete,
   dispatchAutomationUpdate
 } from '../hosts/automation-row-action-dispatch'
-import { persistConfirmationSkipPreference } from '@/components/dismiss/confirmation/confirmation-skip-preference'
+import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
 import type { AutomationsPageActionContext } from '../automations-page-action-context'
 import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'

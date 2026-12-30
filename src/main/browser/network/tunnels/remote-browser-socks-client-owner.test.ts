@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   resetWindowsSecurityLoadForTests,
   setWindowsSecurityForTests
-} from '../../../../shared/secure-storage/windows-security-addon'
+} from '#shared/secure-storage/windows-security-addon'
 import {
   createFakeWindowsSecurity,
   FAKE_USER_SID
-} from '../../../../shared/secure-storage/windows-security-addon.test-fixture'
+} from '#shared/secure-storage/windows-security-addon.test-fixture'
 import type { TcpClientOwner } from '@orca/windows-security'
 import {
   assertSocksClientOwnerLookup,
@@ -15,7 +15,10 @@ import {
 } from './remote-browser-socks-client-owner'
 
 // Orca's own Electron processes: the main process and its browser network process.
-vi.mock('electron', () => ({ app: { getAppMetrics: () => [{ pid: 100 }, { pid: 101 }] } }))
+vi.mock('#shared/app-lifecycle/app-environment', async (original) => ({
+  ...(await original<object>()),
+  getAppEnvironment: () => ({ getAppMetrics: () => [{ pid: 100 }, { pid: 101 }] })
+}))
 
 // Rows follow the kernel's tcp4_seq_show / get_timewait4_sock formats. Orca is uid 1000 with its
 // SOCKS listener on 127.0.0.1:40000 (9C40); its browser connects from 127.0.0.1:54321 (D431).

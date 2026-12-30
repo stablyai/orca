@@ -13,7 +13,8 @@ import { resolveLocalWindowsAgentStartupShell } from '../../../../../shared/shel
 import { resolveOpenCodeModelLaunchRoute } from '../../../../opencode/model-launch/opencode-model-startup-plan'
 import { resolveEffectiveWindowsTerminalShellAsync } from '../../../../pty/shell-startup/git-bash'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
-import type { AgentLaunchScope } from '../../../session-tabs/chat/runtime-structured-session-tabs'
+import type { RuntimeRepoSelector } from '../../../workspaces/catalog/runtime-repo-selector'
+import type { WorkspaceLookups } from '../../../workspaces/catalog/workspace-lookups-contract'
 import {
   newWorktreeLaunchScope,
   resolveAgentLaunchRuntime,
@@ -26,9 +27,9 @@ import { resolveConfiguredWorkerAgent } from './configured-worker-agent-selector
 export type WorkerAgentLaunchersHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
-  resolveRepoSelector(selector: string): Promise<Repo>
+  resolveRepoSelector(selector: RuntimeRepoSelector): Promise<Repo>
   resolveLaunchScope(worktreeSelector: string): Promise<TerminalWorkspaceLaunchScope>
-  getLaunchPlatform(scope: AgentLaunchScope): NodeJS.Platform
+  getLaunchPlatform: WorkspaceLookups['getAgentLaunchPlatformForWorkspace']
   getRuntimeId(): string
 }
 
@@ -80,7 +81,7 @@ export class WorkerAgentLaunchers {
   /** Whether the target starts its agents on this host itself, where this host's model listing holds. */
   async startsOnNativeHost(
     agent: TuiAgent,
-    target: { repo?: string; worktree?: string }
+    target: { repo?: RuntimeRepoSelector; worktree?: string }
   ): Promise<boolean> {
     const store = this.host.requireStore()
     const scope = target.repo

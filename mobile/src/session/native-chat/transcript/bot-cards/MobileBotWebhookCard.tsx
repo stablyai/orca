@@ -14,7 +14,7 @@ import { webhookCardFallbackText } from '../../../../../../src/shared/webhook-ca
 import {
   BOT_CATALOG_CHANGE_KINDS,
   BOT_CHANGE_KINDS
-} from '../../../../../../src/shared/bots/bot-change-scope'
+} from '../../../../../../src/shared/bots/core/bot-change-scope'
 import { startHostBotRefresh } from '../../../../bots/core/host-bot-refresh'
 import { useHostBotById } from '../../../../bots/core/host-bot-store'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -123,10 +123,10 @@ export function MobileBotWebhookCard({
     let live = true
     let hookLive = false
     let asked = 0
-    const readHook = (): void => {
+    const readHook = () => {
       // Only the newest answer counts.
       const ticket = ++asked
-      void webhookCardRead
+      return webhookCardRead
         .request(client, { hookId: directive.hookId })
         .then((response) => {
           const hook = webhookCardRead.interpret(response)
@@ -145,8 +145,8 @@ export function MobileBotWebhookCard({
             })
           }
         })
-        // What was read before stays.
         .catch(
+          // What was read before stays.
           () =>
             live &&
             ticket === asked &&

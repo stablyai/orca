@@ -17,7 +17,7 @@ import { writeLocalTextFileWithDiskPrecondition } from '../../filesystem/local-f
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
-import { profileStateRoot, type ProfileStatePaths } from '../profile-state-root'
+import { profileStateRoot, type ProfileStatePaths } from '../core/profile-state-root'
 
 type BotFileStamp = { size: number; mtimeMs: number; ctimeMs?: number; ino?: number }
 

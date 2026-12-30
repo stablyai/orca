@@ -1,4 +1,4 @@
-import type { BotGroup } from '../../../../src/shared/bots/bot-group-schema'
+import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group-schema'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId

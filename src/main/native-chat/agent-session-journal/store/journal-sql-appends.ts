@@ -1,8 +1,8 @@
 import type {
   AgentJournalCursor,
   AgentJournalItemIdentity
-} from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   JournalQueueReopenCause,
   JournalReopenFloor
@@ -37,7 +37,7 @@ import type { JournalWriterCommit } from '../writing/journal-writer-changes'
 import { isAssistantOutputWrite } from '../writing/journal-writer-command'
 import type { JournalOperationReceipt } from '../writing/journal-row-writer'
 import type { JournalWriterStep, JournalStepsResult } from '../writing/journal-writer-step'
-import type { StoppedHistoryDelivery } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import type { StoppedHistoryDelivery } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { JournalWriterSettled } from '../journal-sql-failure'
 import { restoreJournalSqlFailure } from '../journal-sql-failure'
 import { claimJournalAutomaticSubmission } from '../submissions/journal-sql-automatic-submission'
@@ -45,11 +45,11 @@ import type {
   JournalAutomaticAdmit,
   JournalAutomaticSelection
 } from '../journal-automatic-submission'
-import type { AgentMessageSource } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import type { QueuedMessageOwed } from '../queued-messages/queued-message-consume-error'
-import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindRecord } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { JournalRewindCut } from '../rewind/journal-domain-rewind-cut'
-import type { AgentSessionQueueBatch } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import type { AgentSessionQueueBatch } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import type { JournalCurrentWorkAuthority } from '../status/journal-observer-read'
 
 /**

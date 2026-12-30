@@ -1,4 +1,4 @@
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { JsonlRpcResponseError } from '../../../jsonl-rpc/peer-reply'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
@@ -73,6 +73,7 @@ export async function catchUpPiSession(input: {
     canContinue: canContinuePiImport,
     readView: (history, signal) => readPiHistoryJournalView(history, input.lineage, signal),
     prepare: async ({ view: readView, history, signal, deadline, check, yieldTurn, warn }) => {
+      leaf = undefined
       const view = await readView()
       const read = async (since: string | null) => {
         check()

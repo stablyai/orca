@@ -36,6 +36,9 @@ function withExplicitEnv(request: WorkerThreadChildRequest): WorkerThreadChildRe
 function helperEnv(): NodeJS.ProcessEnv {
   const env = { ...process.env }
   delete env.NODE_OPTIONS
+  if (process.versions.electron) {
+    env.ELECTRON_RUN_AS_NODE = '1'
+  }
   return env
 }
 

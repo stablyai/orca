@@ -1,7 +1,7 @@
 import { stripSentImagePromptMarkers } from '../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { BotFailureError } from '../bot-failure-copy'
+import { BotFailureError } from '../core/bot-failure-copy'
 import { botGroupCompactCommand } from './bot-group-compact-command'
-import { blankIndentedMentions, botGroupAudience, roomMentions } from '../bot-group-mentions'
+import { blankIndentedMentions, botGroupAudience, roomMentions } from './bot-group-mentions'
 
 /** Who a sent post reaches, and the command it is. */
 export function botGroupPostReach(

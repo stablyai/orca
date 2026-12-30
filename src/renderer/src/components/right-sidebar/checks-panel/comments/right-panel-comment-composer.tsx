@@ -4,13 +4,14 @@ import {
   type GitHubImageIntake
 } from '@/components/github/use-github-image-uploads'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Bold, Code2, Italic, List, Quote } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { cn } from '@/lib/class-names'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { replaceTextareaText } from '@/lib/text-input/replace-textarea-text'
 import {
   getCommentBodySubmitState,
   hasBoundedCommentBodyText
@@ -63,20 +64,26 @@ function applyMarkdownAction(value: string, start: number, end: number, action: 
         selectionStart: start + 1,
         selectionEnd: start + 1 + (selected || 'code').length
       }
-    case 'quote': {
-      const prefix = start === 0 || value[start - 1] === '\n' ? '> ' : '\n> '
-      return {
-        value: `${value.slice(0, start)}${prefix}${selected || 'quote'}${value.slice(end)}`,
-        selectionStart: start + prefix.length,
-        selectionEnd: start + prefix.length + (selected || 'quote').length
-      }
-    }
+    case 'quote':
     case 'list': {
-      const prefix = start === 0 || value[start - 1] === '\n' ? '- ' : '\n- '
+      const isQuote = action === 'quote'
+      const marker = isQuote ? '> ' : '- '
+      const leadingNewline = start === 0 || value[start - 1] === '\n' ? '' : '\n'
+      const lines = (selected || (isQuote ? 'quote' : 'item')).split('\n')
+      const formatted = lines
+        .map((line, index) => {
+          if (isQuote ? line === '' && index === lines.length - 1 : line.trim() === '') {
+            return line
+          }
+          return `${marker}${line}`
+        })
+        .join('\n')
+      const insertionStart = start + leadingNewline.length
+      const firstMarker = formatted.indexOf(marker)
       return {
-        value: `${value.slice(0, start)}${prefix}${selected || 'item'}${value.slice(end)}`,
-        selectionStart: start + prefix.length,
-        selectionEnd: start + prefix.length + (selected || 'item').length
+        value: `${value.slice(0, start)}${leadingNewline}${formatted}${value.slice(end)}`,
+        selectionStart: insertionStart + (firstMarker === -1 ? 0 : firstMarker + marker.length),
+        selectionEnd: insertionStart + formatted.length
       }
     }
   }
@@ -95,7 +102,15 @@ export function RightPanelCommentComposer({
   onCancel
 }: RightPanelCommentComposerProps): React.JSX.Element {
   const t = useTranslate()
-  const { body, setBody, sending: submitting, send, discard } = useUnsentReviewText(draftKey)
+  const {
+    body,
+    setBody,
+    setUploading,
+    discardBlank,
+    sending: submitting,
+    send,
+    discard
+  } = useUnsentReviewText(draftKey)
   const imagePending = useGitHubImagePending()
   const [error, setError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -105,6 +120,23 @@ export function RightPanelCommentComposer({
     onPending: imagePending.onPending,
     enabled: !!imageUploadAddress && !disabled && !submitting
   })
+  // The box shows an upload's label that the body leaves out, until it ends or is erased.
+  const uploading = images.value !== body
+  // Layout cleanup clears the flag before the draft store drops a blank draft left on unmount.
+  useLayoutEffect(() => {
+    if (!uploading) {
+      return
+    }
+    const textarea = textareaRef.current
+    setUploading(true)
+    return () => {
+      setUploading(false)
+      // A failed upload must not leave an empty box behind, nor close one being typed in.
+      if (document.activeElement !== textarea) {
+        discardBlank()
+      }
+    }
+  }, [discardBlank, setUploading, uploading])
   const autoFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const selectionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isMac = navigator.userAgent.includes('Mac')
@@ -155,13 +187,11 @@ export function RightPanelCommentComposer({
       if (!textarea) {
         return
       }
-      const next = applyMarkdownAction(
-        imageDisplayValue,
-        textarea.selectionStart,
-        textarea.selectionEnd,
-        action
-      )
-      changeImageBody(next.value)
+      const { selectionStart, selectionEnd, value } = textarea
+      const next = applyMarkdownAction(value, selectionStart, selectionEnd, action)
+      if (!replaceTextareaText(textarea, next.value, selectionStart, selectionEnd)) {
+        changeImageBody(next.value)
+      }
       scheduleRightPanelCommentFocusTimer(selectionTimerRef, () => {
         if (!textarea.isConnected) {
           return
@@ -170,7 +200,7 @@ export function RightPanelCommentComposer({
         textarea.setSelectionRange(next.selectionStart, next.selectionEnd)
       })
     },
-    [imageDisplayValue, changeImageBody]
+    [changeImageBody]
   )
 
   const submit = useCallback(async () => {

@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { runProcess } from '@orca/process-host'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type { WindowsNativeRegistryModule } from '../../windows/windows-native-registry'
 
 export const MAX_CLAUDE_POLICY_BYTES = 4 * 1024 * 1024
@@ -38,7 +38,7 @@ export async function readClaudeMacOsPolicyPlist(plistPath: string): Promise<str
   if (!info.isFile() || info.size > MAX_CLAUDE_POLICY_BYTES) {
     throw new Error(`Unreadable Claude policy profile: ${plistPath}`)
   }
-  const fingerprint = `${info.mtimeMs}:${info.size}`
+  const fingerprint = `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`
   const converted = convertedPlists.get(plistPath)
   if (converted?.fingerprint === fingerprint) {
     return converted.json

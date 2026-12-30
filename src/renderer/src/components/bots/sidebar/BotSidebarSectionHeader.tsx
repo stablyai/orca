@@ -2,7 +2,7 @@ import React from 'react'
 import { SidebarSectionHeader } from '@/components/sidebar/SidebarSectionHeader'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { BotSidebarEntry } from '../../../../../shared/bots/sidebar/bot-sidebar-entries'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import { BotCollapsedPreview } from './rows/BotCollapsedPreview'
@@ -23,6 +23,7 @@ export function BotSidebarSectionHeader({
   collapseAll,
   searchOpen,
   facts,
+  pinned,
   onOpenBot,
   onRenameBot,
   hasEntries,
@@ -47,6 +48,7 @@ export function BotSidebarSectionHeader({
   collapseAll: ReturnType<typeof useBotCollapseAll>
   searchOpen: boolean
   facts: React.ComponentProps<typeof BotCollapsedPreview>['facts']
+  pinned: React.ComponentProps<typeof BotCollapsedPreview>['pinned']
   onOpenBot: () => void
   onRenameBot: (entryKey: string) => void
   hasEntries: boolean
@@ -101,7 +103,12 @@ export function BotSidebarSectionHeader({
       }
       summary={
         collapsed ? (
-          <BotCollapsedPreview facts={facts} onOpenBot={onOpenBot} onRenameBot={onRenameBot} />
+          <BotCollapsedPreview
+            facts={facts}
+            pinned={pinned}
+            onOpenBot={onOpenBot}
+            onRenameBot={onRenameBot}
+          />
         ) : null
       }
       actions={

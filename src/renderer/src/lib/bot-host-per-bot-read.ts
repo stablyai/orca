@@ -5,8 +5,8 @@ import {
   botChangeBotIds,
   type BotChangeKind,
   type BotChangeScope
-} from '../../../shared/bots/bot-change-scope'
-import type { RpcMethodName } from '../../../shared/rpc-contract/rpc-params-catalog.generated'
+} from '../../../shared/bots/core/bot-change-scope'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { onBotsChanged } from './bots-changed-window-event'
@@ -20,7 +20,7 @@ export type BotHostPerBotRead<T> = {
   /** The bot's value; undefined when none, or from a host without the method. */
   useValue: (bot: BotRef | null) => T | undefined
   /** Null until confirmed, undefined for a confirmed empty answer. */
-  useCurrent: (bot: BotRef) => T | undefined | null
+  useCurrent: (bot: BotRef | null) => T | undefined | null
   /** Every host's values, by host then bot id. Passing enabled=false avoids starting reads. */
   useAll: <R>(enabled: boolean, select: (values: ReadonlyMap<ExecutionHostId, ByBot<T>>) => R) => R
   /** Outside React and never reading: the bot's value only while it is current, else undefined. */
@@ -35,12 +35,14 @@ type Wanted = 'all' | ReadonlySet<string>
 const joinWanted = (a: Wanted | null, b: Wanted): Wanted =>
   a === null ? b : a === 'all' || b === 'all' ? 'all' : new Set([...a, ...b])
 
+type PerBotMethod = 'bots.chats.own' | 'bots.upNext.unseen'
+
 /** `method` answers every bot's value on its host; `pick` takes them out of the answer. */
-export function createBotHostPerBotRead<T, Answer>(args: {
-  method: RpcMethodName
+export function createBotHostPerBotRead<T, Method extends PerBotMethod>(args: {
+  method: Method
   /** The kinds of change that can move the values. */
   kinds: readonly BotChangeKind[]
-  pick: (answer: Answer) => ByBot<T>
+  pick: (answer: RpcResultByMethod[Method]) => ByBot<T>
   /** An unchanged answer keeps the last one, so rows that read it don't re-render. */
   same: (a: T, b: T) => boolean
   /** The method answers `{ botIds }` for those bots only, so a notice naming bots reads only them. An
@@ -84,6 +86,14 @@ export function createBotHostPerBotRead<T, Answer>(args: {
     )
   }
 
+  const keepUnchanged = (last: ByBot<T> | undefined, answer: ByBot<T>): ByBot<T> =>
+    Object.fromEntries(
+      Object.entries(answer).map(([id, value]) => {
+        const before = last?.[id]
+        return [id, before !== undefined && same(before, value) ? before : value]
+      })
+    )
+
   const readOnce = async (hostId: ExecutionHostId, wanted: Wanted): Promise<void> => {
     if (wanted === 'all' && shouldReadHost && !shouldReadHost(hostId)) {
       return
@@ -91,8 +101,11 @@ export function createBotHostPerBotRead<T, Answer>(args: {
     const askedIn = stopListening === null ? null : listenGeneration
     try {
       const params = wanted === 'all' ? undefined : { botIds: [...wanted] }
-      const answer = pick(await callRuntimeRpc<Answer>(botHostTarget(hostId), method, params))
+      const picked = pick(
+        await callRuntimeRpc<RpcResultByMethod[Method]>(botHostTarget(hostId), method, params)
+      )
       const kept = byHost.get(hostId)
+      const answer = keepUnchanged(kept, picked)
       let values = answer
       if (wanted !== 'all') {
         const merged: Record<string, T> = { ...kept }
@@ -285,16 +298,16 @@ export type BotHostUnseenCounts = {
   read: (hostId: ExecutionHostId) => Promise<void>
 }
 
-/** `method` answers `{ unseen: Record<botId, number> }` for every bot on its host. */
+/** `method` answers a count for every bot on its host. */
 export function createBotHostUnseenCounts(
-  method: RpcMethodName,
+  method: 'bots.upNext.unseen',
   kinds: readonly BotChangeKind[],
   ownershipFilter?: {
     readonly shouldReadBot?: (hostId: ExecutionHostId, botId: string) => boolean
     readonly shouldReadHost?: (hostId: ExecutionHostId) => boolean
   }
 ): BotHostUnseenCounts {
-  const counts = createBotHostPerBotRead<number, { unseen: Record<string, number> }>({
+  const counts = createBotHostPerBotRead<number, 'bots.upNext.unseen'>({
     method,
     kinds,
     pick: (answer) => answer.unseen,

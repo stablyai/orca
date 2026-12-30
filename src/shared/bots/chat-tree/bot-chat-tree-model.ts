@@ -18,7 +18,7 @@ import {
   type BotChatHostFacts,
   type BotChatHostTree
 } from './bot-chat-tree-homes'
-import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from '../bot-chat-tree'
+import { CHAT_TREE_CAPS, type BotChatTreeChat, type BotChatTreeWorker } from './bot-chat-tree'
 import {
   botDispatchWorkspaceChatsByHost,
   botWorkspaceChats,
@@ -219,7 +219,7 @@ export function botChatTreeDispatchWorker(
       // Its Task's title, when the worker record could not be read.
       title: dispatch.title ? clipActivityTitle(dispatch.title) : '',
       state: dispatch.settled ? (dispatch.failed ? 'failed' : 'done') : 'running',
-      startedAt: dispatch.at,
+      startedAt: dispatch.startedAt ?? dispatch.at,
       ...(dispatch.settled ? { settledAt: dispatch.at } : {}),
       ...(dispatch.settled && dispatch.undated ? { settledUndated: true as const } : {}),
       ...(dispatch.worktreeId && !dispatch.serverEnvironmentId

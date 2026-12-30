@@ -2,8 +2,8 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
@@ -17,6 +17,7 @@ import type { RuntimeWorktreeLifecycleEvent } from '../lifecycle/worktree-lifecy
 import { interruptedRemovalStoppedDistro } from './interrupted-removal-stopped-distro'
 import type { InterruptedWorktreeRemovalHost } from './interrupted-worktree-removal-host'
 import { interruptedLocalWorktreeRemovalJob } from './runtime-interrupted-local-worktree-removal'
+import { assertStoredWorktreeCompanionsClean } from '../task-folder/project-worktree-companion-cleanup'
 
 export type InterruptedWorktreeRemovalsHost = {
   getStore(): RuntimeStore | null
@@ -73,7 +74,22 @@ export class InterruptedWorktreeRemovals {
     }
     const hostId = parseExecutionHostId(options.hostId)?.id
     const allowUnverifiedPtyStop = options.allowUnverifiedPtyStop === true
-    const { beforeCallerStop } = options
+    const { beforeCallerStop, keepCompanionChanges } = options
+    // A retry removes the other repositories too, so a phone's needs the same check.
+    const beforeRetry = keepCompanionChanges
+      ? async () => {
+          await assertStoredWorktreeCompanionsClean(
+            store,
+            target.id,
+            target.path,
+            options.force,
+            hostId ?? LOCAL_EXECUTION_HOST_ID,
+            allowUnverifiedPtyStop,
+            true
+          )
+          await options.beforePtyStop?.()
+        }
+      : options.beforePtyStop
     return retryFailedRemovalUnlessRegistered(
       target.id,
       target.path,
@@ -95,9 +111,11 @@ export class InterruptedWorktreeRemovals {
                 })
             }),
           options.force,
-          options.deleteBranch
+          options.deleteBranch,
+          keepCompanionChanges
         ),
-      options.force
+      options.force,
+      beforeRetry
     )
   }
 

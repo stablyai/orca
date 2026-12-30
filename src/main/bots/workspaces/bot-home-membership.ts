@@ -1,6 +1,6 @@
 // Whether a chat or caller lives in a bot's home folder: it is that bot's own conversation.
-import type { Bot } from '../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 /** The bot whose home holds this place, if any. */
 export function botOfHome<B extends Pick<Bot, 'folderWorkspaceId'>>(

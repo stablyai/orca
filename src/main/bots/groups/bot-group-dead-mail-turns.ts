@@ -1,6 +1,6 @@
-import { BOT_FAILURE_COPY, botFailure } from '../../../shared/bots/bot-failure-copy'
-import type { BotGroupMessage, BotGroupTurn } from '../../../shared/bots/bot-group'
-import { requireStructuredHost } from '../bot-chat-session'
+import { BOT_FAILURE_COPY, botFailure } from '#shared/bots/core/bot-failure-copy'
+import type { BotGroupMessage, BotGroupTurn } from '#shared/bots/groups/bot-group'
+import { requireStructuredHost } from '../chats/bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 /** What a mail turn whose operation can never run settles to, in place of "Starting…". */
@@ -71,7 +71,7 @@ async function settle(
   // answered: while it holds the id, or a retry of the same mail here, admission may be under way.
   // Unread mail not marked delivered is still owed: a refused attempt parks it for the chat's next
   // edge, and the line follows the next attempt. Lines saved before they were keyed by mail name none.
-  const db = groups.runtime.getOrchestrationDb()
+  const db = groups.runtime.parts.orchestration.getOrchestrationDb()
   const mailIds = lineMailIds(messageId, turn.sessionId)
   if (
     db.structuredMailSends.holdsStructuredMailSendOperation(turn.sessionId, turn.operationId) ||
@@ -87,7 +87,7 @@ async function settle(
     return false
   }
   const host = await requireStructuredHost(groups.runtime)
-  const answer = await host.sendAnswer(turn.sessionId, turn.operationId)
+  const answer = await host.reads.sendAnswer(turn.sessionId, turn.operationId)
   if (ANSWERED.has(answer.kind)) {
     return true
   }

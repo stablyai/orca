@@ -23,8 +23,13 @@ export type StructuredAgentSessionSendTurn =
   /** The turn it opened, which no other send went into or could have. */
   | { kind: 'turn'; itemId: string; turn: AgentJournalTurnLifecycle }
   /** Another send went, or may have gone, into the turn that answered it: their answers can't be told
-   *  apart. `turn` is that turn when its row is known. */
-  | { kind: 'shared'; turn?: { itemId: string; turn: AgentJournalTurnLifecycle } }
+   *  apart. `turn` is that turn when its row is known; `undecided` while only sends the provider has
+   *  yet to place could be in it. */
+  | {
+      kind: 'shared'
+      turn?: { itemId: string; turn: AgentJournalTurnLifecycle }
+      undecided?: boolean
+    }
   /** The agent refused it before any turn: the request failed, for `rejection` when the host said why. */
   | { kind: 'refused'; rejection?: AgentJournalSubmission['rejection'] }
   /** It will never have a turn of its own: taken back, or its host stopped before the provider answered. */
@@ -57,9 +62,16 @@ export function structuredAgentSessionSendTurn(
   // Before the rejection: a send a Stop took back before its echo still opened its turn.
   const opened = openedTurn(journal, submission, planned?.kind !== 'turn')
   if (opened) {
-    return soleInput(journal, submission, opened.index)
-      ? { kind: 'turn', itemId: opened.itemId, turn: opened.turn }
-      : { kind: 'shared', turn: { itemId: opened.itemId, turn: opened.turn } }
+    if (soleInput(journal, submission, opened.index)) {
+      return { kind: 'turn', itemId: opened.itemId, turn: opened.turn }
+    }
+    // Providers record a send's own turn before they accept it, so a pending one may still open its own.
+    const placed = journal.submissions.filter((other) => other.dispatchState !== 'pending')
+    return {
+      kind: 'shared',
+      turn: { itemId: opened.itemId, turn: opened.turn },
+      undecided: soleInput({ ...journal, submissions: placed }, submission, opened.index)
+    }
   }
   switch (submission.dispatchState) {
     case 'rejected':

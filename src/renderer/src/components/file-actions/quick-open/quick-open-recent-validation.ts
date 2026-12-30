@@ -1,13 +1,14 @@
 import { debounceRuntimeFileRequest } from '@/runtime/files/runtime-file-request-debounce'
 import { useEffect, useRef } from 'react'
-import { quickOpenRecentCandidateSet } from '../../../../../shared/quick-open/quick-open-recent-candidates'
-import { quickOpenCandidateMatcher } from '../../../../../shared/quick-open/quick-open-listing-path-filter'
+import { quickOpenRecentCandidateSet } from '#shared/quick-open/quick-open-recent-candidates'
+import { quickOpenCandidateMatcher } from '#shared/quick-open/quick-open-listing-path-filter'
 import {
   cancelRuntimeFileList,
   listRuntimeFiles
 } from '@/runtime/files/search/runtime-file-search-client'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { errorMessage } from '#shared/errors/error-message'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 
@@ -70,7 +71,7 @@ export async function mergeQuickOpenRecentCandidates(args: {
           'quickOpen.recentValidationFailed',
           'Recent files could not be checked: {{error}}',
           {
-            error: errorMessage(error)
+            error: readIpcErrorDetail(error) ?? errorMessage(error)
           }
         )
       }))

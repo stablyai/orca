@@ -24,6 +24,7 @@ export const GIT_DIFF_METHODS = [
     name: 'git.diff',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitDiff,
     handler: async (params, { runtime, clientKind, requestId }) => {
       const diff = await runtime.getRuntimeGitDiff(
@@ -33,7 +34,7 @@ export const GIT_DIFF_METHODS = [
         params.compareAgainstHead,
         remoteDiffContentBudget(clientKind, requestId),
         params.oldPath,
-        params.encoding,
+        { ...params.encoding, stagedInSubmodule: params.stagedInSubmodule },
         params.wakeWslDistro === true
       )
       // Mobile diffs are never editable, so they need no wrapping.
@@ -44,6 +45,7 @@ export const GIT_DIFF_METHODS = [
     name: 'git.branchDiff',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitBranchDiff,
     handler: async (params, { runtime, clientKind, requestId }) =>
       runtime.getRuntimeGitBranchDiff(
@@ -60,6 +62,7 @@ export const GIT_DIFF_METHODS = [
     name: 'git.commitDiff',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitCommitDiff,
     handler: async (params, { runtime, clientKind, requestId }) =>
       runtime.getRuntimeGitCommitDiff(
@@ -79,6 +82,7 @@ export const GIT_DIFF_METHODS = [
     name: 'git.blame',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GitBlame,
     handler: async (params, { runtime, clientKind, requestId }) => {
       const result = await runtime.getRuntimeGitBlame(

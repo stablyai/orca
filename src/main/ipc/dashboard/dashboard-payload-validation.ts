@@ -17,6 +17,7 @@ import {
 import { isDashboardLaunchOptions } from './dashboard-agent-launch-validation'
 import { admitDashboardWorkspaces } from './dashboard-workspace-payload-validation'
 import { isDashboardFilterOptions } from './dashboard-filter-payload-validation'
+import { isFiniteNumber } from '#shared/validation/finite-number'
 
 const MAX_DASHBOARD_CARDS = 1_000
 const MAX_DASHBOARD_REPO_ICONS = 500
@@ -56,10 +57,6 @@ function isBoundedString(value: unknown, maxLength: number, allowEmpty = false):
 
 function isOptionalBoundedString(value: unknown, maxLength: number): boolean {
   return value === undefined || isBoundedString(value, maxLength, true)
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
 }
 
 export function isDashboardRevealAgentArgs(value: unknown): value is DashboardRevealAgentArgs {

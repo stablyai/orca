@@ -1,5 +1,5 @@
-import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { describeUnconfirmedAgentStop } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { errorMessage } from '#shared/errors/error-message'
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import type {
   WorkerTerminalArchiveRow,
@@ -72,7 +72,7 @@ async function requestRemoteAttachmentRelease(
 > {
   const { runtime, attachment } = args
   const { dispatch_id: dispatchId } = attachment
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   let storedArchive
   try {
     storedArchive = db.terminalArchives.getWorkerTerminalArchive(dispatchId)
@@ -147,7 +147,7 @@ async function completeRemoteAttachmentRelease(
 ): Promise<RemoteReleaseReceipt> {
   const { runtime, attachment, observation } = args
   const { dispatch_id: dispatchId } = attachment
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const { terminalArchives: archives } = db
   if (!observation.exact || !observation.terminal) {
     if (args.mode !== 'recovery') {
@@ -207,7 +207,7 @@ async function completeRemoteAttachmentRelease(
       ? releaseCommitFieldsForStoredArchive(storedArchive)
       : releaseCommitFieldsForCapturedArchive(
           captureWorkerOutputReference({
-            runtime,
+            workers: runtime.parts.workers,
             terminalHandle: observation.terminal.handle,
             attachedAtMs: orchestrationTimestampToMs(attachment.created_at)
           })
@@ -254,7 +254,7 @@ async function completeRemoteAttachmentRelease(
   }
   // Close the exited worker's remaining record/tab before reporting closed_exited_terminal, as local release does.
   try {
-    const close = await runtime.closeTerminal(observation.terminal.handle)
+    const close = await runtime.parts.tabClose.closeTerminal(observation.terminal.handle)
     // A host-certified exit survives a no-op kill; other state surviving close remains uncertain.
     if (!close.ptyKilled && observation.status !== 'exited') {
       const reason = describeUnconfirmedAgentStop(close)

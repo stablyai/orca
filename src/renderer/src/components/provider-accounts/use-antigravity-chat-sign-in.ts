@@ -25,6 +25,7 @@ import type {
   AntigravityChatAuth,
   AntigravityChatSignInState
 } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** A running flow another client started: the host tells only its starter the id. */
 const otherClients = (flow: AntigravityChatSignInState | null): boolean =>
@@ -85,8 +86,6 @@ function signInAction(
   }
   return auth === 'signedIn' ? 'changeAccount' : 'signIn'
 }
-
-const subscribeToNothing = (): (() => void) => () => {}
 
 const NOT_FOLLOWED: AntigravityChatSignInView = {
   status: 'unknown',

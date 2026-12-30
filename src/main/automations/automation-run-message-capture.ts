@@ -15,7 +15,7 @@ import type {
   AutomationRunMessage,
   AutomationRunMessageEvent
 } from '../../shared/automations/automation-run-message'
-import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../shared/bots/groups/bot-group'
 import type { AutomationEventAsker } from './automation-event-prompt'
 
 function runEvent(
@@ -79,10 +79,14 @@ export function captureAutomationRunMessage(
     automation: botAutomationFacts(automation),
     trigger: run.trigger,
     ...(automation.bot?.home ? { home: automation.bot.home } : {}),
+    ...(automation.bot?.isFor ? { isFor: automation.bot.isFor } : {}),
     ...(run.trigger === 'scheduled' || run.rerun ? { scheduledFor: run.scheduledFor } : {}),
     ...(wait ? { wait } : {}),
     ...(automation.bot?.chat?.toConversation ? { toConversation: true as const } : {}),
-    ...(answersOnlyInItsChat(automation.bot) ? { sharesTurn: true as const } : {}),
+    // One for someone else never joins a turn that isn't theirs.
+    ...(answersOnlyInItsChat(automation.bot) && !automation.bot?.isFor
+      ? { sharesTurn: true as const }
+      : {}),
     ...(run.event ? { event: runEvent(run.event, run, asker) } : {}),
     instructionsLength: automation.prompt.length
   }

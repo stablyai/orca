@@ -9,8 +9,7 @@ import {
   EMPTY_AGENT_ROWS,
   getSharedWorktreeAgentRowsSelector
 } from './worktree-agent-rows-projection'
-
-const subscribeToNothing = (): (() => void) => () => {}
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export function useAgentPresentation<T>(
   channel: string,

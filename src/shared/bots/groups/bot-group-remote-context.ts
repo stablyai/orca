@@ -1,6 +1,7 @@
+import { quietBotResultText } from '../../bot-quiet-result'
 import { sliceTailAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
-import { remoteMemberKey } from '../bot-group-mentions'
-import type { BotGroupMessage } from '../bot-group-schema'
+import { remoteMemberKey } from './bot-group-mentions'
+import type { BotGroupMessage } from './bot-group-schema'
 
 // What a group member's room context takes from its remote members' questions and answers.
 
@@ -15,14 +16,19 @@ export function remoteMemberAsked(message: BotGroupMessage, remoteKey: string | 
 export function remoteAnswerLines(message: BotGroupMessage, remoteKey: string | null) {
   return (message.remoteAsks ?? []).flatMap((ask) => {
     const id = remoteMemberKey(ask)
+    if (id === remoteKey || ask.reply?.kind !== 'answer') {
+      return []
+    }
+    const text = quietBotResultText(ask.reply.text)
+    if (!text) {
+      return []
+    }
     const name = `${ask.name} (${ask.computer})`
-    return ask.reply?.kind === 'answer' && id !== remoteKey
-      ? [
-          {
-            author: { kind: 'bot' as const, id, name },
-            text: sliceTailAtCodeUnitLimit(ask.reply.text, 16_000)
-          }
-        ]
-      : []
+    return [
+      {
+        author: { kind: 'bot' as const, id, name },
+        text: sliceTailAtCodeUnitLimit(text, 16_000)
+      }
+    ]
   })
 }

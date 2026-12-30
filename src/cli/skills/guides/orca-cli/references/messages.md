@@ -33,5 +33,5 @@ A chat has no terminal handle, so only the first works on it. The second names a
 
 ## Read your mail
 
-- `ORCA orchestration check --peek --json` shows your unread mail and leaves it unread. Without `--peek`, `check` hands you the oldest batch and marks it handled.
+- `ORCA orchestration check --peek --json` shows your unread mail and leaves it unread. Without `--peek`, `check` hands you the next batch and marks it handled. When a Run or Dispatch mailbox holds more than one batch, urgent mail is picked first, then high, then normal; a batch is always listed in arrival order.
 - Other mail can come before your answer. The output shows the sender as `from`, with `--full` as `from_handle`. Only `--full` adds `thread_id`, the ID of the first message in the thread, normally your question.

@@ -1,4 +1,4 @@
-import type { BotGroup } from '../bot-group-schema'
+import type { BotGroup } from '../groups/bot-group-schema'
 import { getBotHomes, type BotHomeOwner, type BotPlacedAt } from '../workspaces/bot-homes'
 
 type BotHomeWorkspace = Parameters<typeof getBotHomes>[1][number]

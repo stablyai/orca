@@ -13,10 +13,16 @@ export function socketOpen(ws: WebSocket): boolean {
   return typeof ws.readyState !== 'number' || ws.readyState === WEBSOCKET_OPEN
 }
 
-type HibernatedSockets = Pick<DurableObjectState, 'getWebSockets' | 'getWebSocketAutoResponseTimestamp'>
+type HibernatedSockets = Pick<
+  DurableObjectState,
+  'getWebSockets' | 'getWebSocketAutoResponseTimestamp'
+>
 
 export class ControlSockets {
-  constructor(private readonly runtime: HibernatedSockets, private readonly env: Env) {}
+  constructor(
+    private readonly runtime: HibernatedSockets,
+    private readonly env: Env
+  ) {}
 
   all(): WebSocket[] {
     return this.runtime.getWebSockets()
@@ -42,8 +48,12 @@ export class ControlSockets {
     let best: Control | null = null
     for (const ws of this.controls()) {
       const a = this.attachment(ws)
-      if (a?.k !== 'control' || a.phase !== 'active' || !socketOpen(ws)) { continue }
-      if (!best || (a.activeAt ?? 0) > (best.a.activeAt ?? 0)) { best = { ws, a } }
+      if (a?.k !== 'control' || a.phase !== 'active' || !socketOpen(ws)) {
+        continue
+      }
+      if (!best || (a.activeAt ?? 0) > (best.a.activeAt ?? 0)) {
+        best = { ws, a }
+      }
     }
     return best
   }
@@ -93,7 +103,9 @@ export class ControlSockets {
   // answers must not leave it looking active.
   retire(ws: WebSocket, code: number, reason: string): void {
     const a = this.attachment(ws)
-    if (a?.k === 'control' && a.phase === 'active') { metric(this.env, 'control_close', 1, String(code), [], '', a.place) }
+    if (a?.k === 'control' && a.phase === 'active') {
+      metric(this.env, 'control_close', 1, String(code), [], '', a.place)
+    }
     this.detach(ws)
     this.close(ws, code, reason)
   }

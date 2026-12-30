@@ -82,7 +82,8 @@ export function bareUrlLink(node: Element): string {
   const url = (node.textContent ?? '').replace(/\u00a0/g, ' ')
   const exact =
     url === node.getAttribute(BARE_URL_LINK_ATTRIBUTE) ||
-    (node.previousSibling?.nodeValue?.endsWith('<') && node.nextSibling?.nodeValue?.startsWith('>'))
+    (node.previousSibling?.textContent?.endsWith('<') &&
+      node.nextSibling?.nodeValue?.startsWith('>'))
   return exact ? url : url.slice(0, bareUrlLinkEnd(url))
 }
 

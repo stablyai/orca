@@ -13,7 +13,7 @@ import type {
   BotChatTreeChat,
   BotChatTreeRead,
   BotChatTreeWorker
-} from '../bot-chat-tree'
+} from './bot-chat-tree'
 import type { BotChatSearchResult } from '../chats/bot-chat-search'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -38,9 +38,11 @@ const ORIGINS = hostUnionArms<BotChatOrigin>({
   linear: true,
   github: true,
   discord: true,
+  teams: true,
   telegram: true,
   lark: true,
   imessage: true,
+  plugin: true,
   automation: true,
   side: true
 })
@@ -85,6 +87,7 @@ const chatSchema = lazyZodSchema(() =>
     origin: openEnum(ORIGINS, 'side'),
     originLabel: salvagedOptional('originLabel', z.string()),
     live: openEnum(LIVE, 'idle'),
+    waitsOnBackground: salvagedOptional('waitsOnBackground', z.literal(true)),
     lastActiveAt: z.number(),
     unread: z.boolean(),
     turnDone: salvagedOptional('turnDone', z.looseObject({ paneKey: z.string(), at: z.number() })),

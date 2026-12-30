@@ -9,23 +9,17 @@ import {
   getRepoExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
-import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
+} from '#shared/execution-host/execution-host'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import {
   formatQualifiedWindowClaimLabel,
   formatWorkspaceWindowClaimLabel
-} from '../../../../../shared/window-ownership/window-claim-title-format'
-import type { WindowClaim } from '../../../../../shared/window-ownership/window-claims'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
-import {
-  getWorktreePathBasenameFromId,
-  splitWorktreeIdForFilesystem
-} from '../../../../../shared/worktree/id'
+} from '#shared/window-ownership/window-claim-title-format'
+import type { WindowClaim } from '#shared/window-ownership/window-claims'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getWorktreePathBasenameFromId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 
 type ClaimDescriberState = Pick<
   AppState,
@@ -52,15 +46,15 @@ function resolveHostLabel(hostId: ExecutionHostId, state: ClaimDescriberState): 
   if (hostId === LOCAL_EXECUTION_HOST_ID) {
     return null
   }
+  const override = getHostDisplayLabelOverrides(state.settings).get(hostId)
+  if (override) {
+    return override
+  }
   const parsed = parseExecutionHostId(hostId)
   if (parsed?.kind === 'ssh') {
     return state.sshTargetLabels.get(parsed.targetId)?.trim() || parsed.targetId
   }
   if (parsed?.kind === 'runtime') {
-    const override = getHostDisplayLabelOverrides(state.settings).get(hostId)
-    if (override) {
-      return override
-    }
     const env = state.runtimeEnvironments.find((entry) => entry.id === parsed.environmentId)
     return env?.name?.trim() || parsed.environmentId
   }

@@ -54,6 +54,8 @@ export function useTaskPageLinearListEffects(
       setLoading: finishLinearLoading,
       data: linearRows
     },
+    linearTeamKey,
+    linearSearchTeamKey,
     linearIssueLimit,
     setLinearIssueLimit,
     setLinearIssuePage,
@@ -72,6 +74,7 @@ export function useTaskPageLinearListEffects(
   const { selectedLinearCustomView } = groups.linearCustomViews
   const { searchLinearIssues, listLinearIssues, getCachedLinearIssues } = appStoreActions
   const getLinearRows = useEffectEvent(() => linearRows)
+  const readTeamKey = appliedLinearSearch.trim() ? linearSearchTeamKey : linearTeamKey
   // Why: debounce the Linear search input so we don't fire a request per keystroke (matching GitHub search).
   useTaskSearchDebouncedApply(linearSearchInput, taskResumeApplied, setAppliedLinearSearch)
   useTaskPageLinearViewPersistence(groups)
@@ -112,9 +115,11 @@ export function useTaskPageLinearListEffects(
     const trimmed = appliedLinearSearch.trim()
     const effectiveLinearIssueLimit = clampLinearIssueListLimit(linearIssueLimit)
     const searchActive = trimmed.length > 0
+    const teamIds = readTeamKey?.split(',')
     const listReadArgs = buildLinearIssueListReadArgs({
       filter: 'all',
       limit: effectiveLinearIssueLimit,
+      teamIds,
       attributeFilter: linearAttributeFilter,
       searchActive,
       allowAttributeFilter: selectedLinearWorkspaceId !== 'all'
@@ -123,7 +128,8 @@ export function useTaskPageLinearListEffects(
       ? ({
           kind: 'search',
           query: trimmed,
-          limit: LINEAR_ITEM_LIMIT
+          limit: LINEAR_ITEM_LIMIT,
+          teamIds
         } as const)
       : listReadArgs
     const cachedResult = getCachedLinearIssues(readArgs, {
@@ -146,6 +152,7 @@ export function useTaskPageLinearListEffects(
       workspaceId: selectedLinearWorkspaceId,
       filter: 'all',
       limit: effectiveLinearIssueLimit,
+      teamIds,
       attributeFilter: linearAttributeFilter,
       searchQuery: searchActive ? trimmed : undefined
     })
@@ -223,6 +230,7 @@ export function useTaskPageLinearListEffects(
       readArgs.kind === 'search'
         ? observe(
             searchLinearIssues(readArgs.query, LINEAR_ITEM_LIMIT, {
+              teamIds,
               force: forceRefresh || shouldProbeOnLanding,
               sourceContext: linearTaskSourceContext,
               workspaceId: selectedLinearWorkspaceId
@@ -246,6 +254,7 @@ export function useTaskPageLinearListEffects(
     selectedLinearWorkspaceId,
     appliedLinearSearch,
     linearIssueLimit,
+    readTeamKey,
     linearRefreshNonce,
     linearAttributeFilter,
     linearAttributeFilterWorkspaceId,

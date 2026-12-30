@@ -5,7 +5,7 @@ import type {
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { Bot } from '../../shared/bot-types'
 import type { BotRunCompletion } from '../bots/runs/bot-run-results'
-import type { BotRunSend, BotTurnWatch } from '../bots/bot-run-turn-watch'
+import type { BotRunSend, BotTurnWatch } from '../bots/runs/bot-run-turn-watch'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
 import type { BotAutomationSessions, BotRunResults } from './bot-automation-launch'
 import { AutomationLaunchWithdrawnError } from './launch/automation-launch-gate'

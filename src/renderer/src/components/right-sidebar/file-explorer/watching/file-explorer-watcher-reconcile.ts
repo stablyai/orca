@@ -1,17 +1,21 @@
 import type { Dispatch, SetStateAction } from 'react'
-import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
-import type { DirCache } from '../tree/file-explorer-types'
+import type { FsChangeEvent } from '#shared/file-watch/filesystem-change-event'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import { useAppStore } from '@/store/index'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import { canonicalizeFileExplorerWatchPath } from './file-explorer-watch-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { canonicalizeFileExplorerWatchPath } from '@/lib/files/explorer/file-explorer-watch-path'
 import { forEachPathPrefix, parentPathKey } from './file-explorer-path-prefixes'
 
 // dirCache is component-local; accept its setter without coupling the watch effect to Zustand.
 
 export function createSubtreeMatcher(
-  paths: ReadonlySet<string>
+  paths: ReadonlySet<string>,
+  scope: 'subtree' | 'exact' = 'subtree'
 ): (candidatePath: string) => boolean {
   const normalizedRoots = new Set([...paths].map(normalizeRuntimePathForComparison))
+  if (scope === 'exact') {
+    return (path) => normalizedRoots.has(normalizeRuntimePathForComparison(path))
+  }
   return (candidatePath) => {
     const candidate = normalizeRuntimePathForComparison(candidatePath)
     if (normalizedRoots.has(candidate)) {

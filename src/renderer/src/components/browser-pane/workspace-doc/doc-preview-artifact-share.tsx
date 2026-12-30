@@ -1,8 +1,5 @@
-import {
-  ARTIFACT_MAX_CONTENT_BYTES,
-  type ArtifactWriteRequest
-} from '../../../../../shared/artifacts/artifacts'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { ARTIFACT_MAX_CONTENT_BYTES, type ArtifactWriteRequest } from '#shared/artifacts/artifacts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { DocPreviewGrantOwner } from '../../../../../preload/api/document-preview/doc-preview-api'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
 import { ArtifactPublishPreparationError } from '@/components/artifacts/artifact-publish-flow'
@@ -21,8 +18,8 @@ import {
   isCaseInsensitiveRuntimeRoot,
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
-} from '../../../../../shared/file-access/cross-platform-path'
-import type { RuntimeFilePreviewResult } from '../../../../../shared/file-content/runtime-file-read'
+} from '#shared/file-access/cross-platform-path'
+import type { RuntimeFilePreviewResult } from '#shared/file-content/runtime-file-read'
 import {
   acquireTerminalArtifactGrant,
   pinTerminalArtifactGrantTarget,
@@ -72,7 +69,7 @@ async function readDocPreviewGrantFile(
       callRuntimeRpc(
         target,
         'files.resolveTerminalPath',
-        { worktree: owner.worktreeSelector, pathText: location.requestBase },
+        { worktree: owner.worktreeSelector, pathText: location.requestBase, forSave: false },
         {
           timeoutMs: 15_000,
           expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision

@@ -1,6 +1,6 @@
 import type { Bot } from '../../bot-types'
-import type { BotGroup } from '../bot-group-schema'
-import { botGroupSingleRecipient, roomMentions } from '../bot-group-mentions'
+import type { BotGroup } from './bot-group-schema'
+import { botGroupSingleRecipient, roomMentions } from './bot-group-mentions'
 
 // The whole word, so `@scope/name@5` leaves no `@5` behind and `@Injectable()` keeps its call, but
 // short of a code span opening right after it: two touching backticks would merge the spans.

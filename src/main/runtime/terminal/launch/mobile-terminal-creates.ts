@@ -94,7 +94,7 @@ export class MobileTerminalCreates {
       opts.person === 'owner'
         ? null
         : personTabListOf(
-            this.host.getStore()?.getBots?.() ?? [],
+            this.host.getStore()?.getBots() ?? [],
             await resolveWorktreeId(),
             opts.person
           )

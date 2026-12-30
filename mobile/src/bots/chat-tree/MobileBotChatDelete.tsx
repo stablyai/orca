@@ -5,13 +5,12 @@ import { View, type HostInstance } from 'react-native'
 import { ArrowUpRight, Trash2 } from 'lucide-react-native'
 import {
   AGENT_SESSION_PHONE_DELETE_RUNTIME_CAPABILITY,
-  orcaChatDeleteRefusalText,
-  type OrcaChatDeleteResult
+  orcaChatDeleteRefusalText
 } from '../../../../src/shared/agent-session/chat-deletion/orca-chat-delete'
 import {
   botChatOffersDelete,
   type BotChatTreeChat
-} from '../../../../src/shared/bots/bot-chat-tree'
+} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import type { PresentAutomationSheet } from '../../automations/AutomationSheets'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -42,7 +41,7 @@ export function useMobileBotChatDelete(
   }
   const remove = async (chat: BotChatTreeChat) => {
     try {
-      const result = await callAgentSession<OrcaChatDeleteResult>(
+      const result = await callAgentSession(
         client,
         'agentSession.delete',
         { sessionId: chat.chatId },

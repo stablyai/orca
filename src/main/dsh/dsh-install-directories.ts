@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 
 /** Where DSH's installers put its command, for a lookup that PATH misses. */
 export function dshInstallDirectories(input: {

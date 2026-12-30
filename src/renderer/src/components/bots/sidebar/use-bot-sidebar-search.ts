@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
-import { openBotGroup } from '@/lib/bot-group-catalog'
+import { openBotGroup, selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
+import { isBotHomeOpenableHere } from '@/lib/workspace/ownership/route-bot-open'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -13,7 +14,7 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 import { openBotFromSidebar } from './rows/BotRow'
 import type { BotSearchEntry } from './rows/BotSearchResultRow'
 import { pruneBotAutoUnfoldMemory } from './bot-auto-unfold-memory'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { pruneBotSidebarChildren } from './bot-sidebar-child-presence'
 import { pruneBotSidebarPaging } from './bot-sidebar-paging'
 import { pruneBotSidebarOlderChats } from './use-bot-sidebar-older-chats'
@@ -190,19 +191,14 @@ export function useBotSidebarSearch({
         })
         return
       }
-      if (
-        routeWorkspaceSelectionToOwner(
-          folderWorkspaceKey(entry.group.folderWorkspaceId),
-          entry.group.hostId
-        )
-      ) {
-        complete(entry.id)
-        return
-      }
+      const opensHere = isBotHomeOpenableHere(entry.group)
       void openBotGroup(entry.group).then(
         (roomId) => {
           if (roomId !== null && session === generation.current) {
-            onOpenBot()
+            // Another window may show the room, so this one stays as it is.
+            if (opensHere && selectActiveBotGroupRoomId(useAppStore.getState()) === roomId) {
+              onOpenBot()
+            }
             complete(entry.id)
           }
         },

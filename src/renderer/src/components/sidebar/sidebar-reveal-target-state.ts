@@ -25,12 +25,16 @@ import { isBotHostDown } from '@/lib/bot-host-views'
 import { readBotGroups, subscribeToBotGroupChanges } from '@/lib/bot-group-catalog-snapshot'
 import { withKeptBotHomes } from '@/lib/bot-host-kept-homes'
 import { selectBotsListed, selectProjectsListed } from './sidebar-section-visibility'
-import { getHostKeyedBotSidebarEntries } from '@/components/bots/bot-sidebar-entry-keys'
-import { hydrateBotPins, readBotPins, useBotPins } from '@/components/bots/bot-pins'
+import { getHostKeyedBotSidebarEntries } from '@/components/bots/hosts/bot-sidebar-entry-keys'
+import {
+  hydrateBotPins,
+  readBotPins,
+  useBotPins
+} from '@/components/bots/sidebar/ordering/bot-pins'
 import { askSet } from '@/lib/bot-catalog-attention'
 import { getKnownSidebarWorktreeById } from '@/components/sidebar/worktree-list/navigation/folder-reveal'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotGroup } from '../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'

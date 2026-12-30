@@ -1,7 +1,8 @@
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Bot } from '#shared/bot-types'
-import { chatFoldSummary, type BotChatTreeWorker } from '#shared/bots/bot-chat-tree'
+import { chatFoldSummary, type BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
 import type { BotOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
 import type { BotSidebarChatView } from '#shared/bots/sidebar/bot-sidebar-tree'
 import { useBotChatLabel } from './BotChatOriginIcon'
@@ -46,9 +47,11 @@ export function useBotChatAsks(
   }
   // The badge says what waits, which leaves the time when nothing runs.
   const time = chat.lastActiveAt > 0 ? ({ kind: 'time', at: chat.lastActiveAt } as const) : null
-  const beside = counts?.running
-    ? chatFoldSummary(t, { waiting: 0, running: counts.running })
-    : botChatTrailingText(t, counts ? time : trailing, intlLocale)
+  const beside = useNowSnapshot(60_000, (now) =>
+    counts?.running
+      ? chatFoldSummary(t, { waiting: 0, running: counts.running })
+      : botChatTrailingText(t, counts ? time : trailing, intlLocale, now)
+  )
   const name = useBotChatLabel(chat.live === 'needs-you' ? { ...chat, live: 'idle' } : chat, title)
   const label = [name, waiting ? needsYouLabel(t, waiting) : null, beside]
     .filter(Boolean)

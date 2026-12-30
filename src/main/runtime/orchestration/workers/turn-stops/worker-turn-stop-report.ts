@@ -14,6 +14,7 @@ import { recordRemoteQuotaReceipt, relayWorkerReport } from './worker-stop-repor
 import { describeApprovalClosed } from './worker-approval-text'
 import { describeStop, describeStopSubject } from './worker-turn-stop-wording'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
+import type { RedirectedMailWaits } from './redirected-mail-waits'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
 import type { ApprovalCoordinator } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-coordinator-approval-hold'
@@ -21,6 +22,7 @@ import type { UsageLimitStallTimers } from './chat-worker-usage-limit-stall'
 
 export type WorkerTurnStopReason =
   | 'finished'
+  | 'interrupted'
   | 'errored'
   | 'needs-input'
   | 'exited'
@@ -63,8 +65,8 @@ export type WorkerTurnStop = {
   /** A start that never got a terminal has no output to read. */
   neverStarted?: true
   /** For `start-blocked`: the screen a person must answer, and when the start fails if its agent
-   *  is still not ready. */
-  blockedStart?: { screen: string; readyBy: number }
+   *  is still not ready; a reused terminal's start waits however long the person takes. */
+  blockedStart?: { screen: string; readyBy?: number }
   /** For `start-unconfirmed`: where the brief waits, which decides how to check it. */
   startSurface?: 'terminal' | 'chat'
   /** For `start-unconfirmed`: when the brief and its Enter went in, and what the terminal showed since. */
@@ -121,6 +123,8 @@ export type WorkerTurnStopReportDeps = {
   getDb: () => OrchestrationDb | null
   /** `check --wait` holds a `dispatch:<id>` waiter: a deliberate wait. */
   isWaitingForMail: (mailbox: string) => boolean
+  /** The same wait on the worker's own Run, where its Dispatch's mail is redirected. */
+  redirectedMailWaits?: Pick<RedirectedMailWaits, 'hold' | 'release'>
   notify: (handle: string, messageType: string, committedEscalationId?: string) => void
   retryGoneReport?: (dispatchId: string, retry: () => Promise<boolean>) => void
   /** Whether a mailbox reaches a chat coordinator, whose user sees the approval card; unknown reads as no. */
@@ -164,23 +168,31 @@ export function isDeliberateRest(
     | 'requestError'
     | 'backgroundWait'
   >,
-  deps: Pick<WorkerTurnStopReportDeps, 'isWaitingForMail'>
-): boolean {
+  deps: Pick<WorkerTurnStopReportDeps, 'isWaitingForMail' | 'redirectedMailWaits'>
+): boolean | 'reported' | { mailboxes: string[] } {
   const dispatchId = workerTurnStopDispatchId(target)
-  if (stop.requestError && !stop.requestError.heldByWaits) {
+  if (stop.reason === 'interrupted' || (stop.requestError && !stop.requestError.heldByWaits)) {
     return false
   }
   if (stop.reason === 'background-wait') {
     return true
   }
-  return (
-    deps.isWaitingForMail(`dispatch:${dispatchId}`) ||
-    (stop.reason === 'finished' &&
-      (db.questions.awaitsAnswerToLatestQuestion(dispatchId) ||
-        rejectedReportInTurn(db, dispatchId, stop.turnStartedAt) ||
-        hasOutboundCoordinatorReport(db, target, stop) ||
-        (target.kind === 'local' && db.dispatchLookup.hasOpenHelperDispatch(dispatchId))))
-  )
+  const dispatchWait = deps.isWaitingForMail(`dispatch:${dispatchId}`)
+  if (stop.reason !== 'finished') {
+    return dispatchWait
+  }
+  const runWait = deps.redirectedMailWaits?.hold(db, dispatchId)
+  if (
+    dispatchWait ||
+    db.questions.awaitsAnswerToLatestQuestion(dispatchId) ||
+    (target.kind === 'local' && db.dispatchLookup.hasOpenHelperDispatch(dispatchId))
+  ) {
+    return runWait ?? true
+  }
+  if (hasOutboundCoordinatorReport(db, target, stop)) {
+    return 'reported'
+  }
+  return runWait ?? rejectedReportInTurn(db, dispatchId, stop.turnStartedAt)
 }
 
 /** Writes a stop report under `id`; `stored` runs in the same transaction as a local report's mail.

@@ -4,9 +4,7 @@ export const POSTGRES_STATEMENT_TIMEOUT_MS = 5_000
 // Allow routine 5–7s VM stalls to deliver already-timed replies; shorter read deadlines would destroy otherwise healthy clients (connect-burst RCA).
 const POSTGRES_READ_TIMEOUT_MARGIN_MS = 10_000
 
-export function relayPostgresStatementTimeoutMs(
-  env: NodeJS.ProcessEnv = process.env
-): number {
+export function relayPostgresStatementTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
   const configured = env.ORCA_RELAY_POSTGRES_STATEMENT_TIMEOUT_MS
   if (configured === undefined || configured === '') {
     return POSTGRES_STATEMENT_TIMEOUT_MS
@@ -20,9 +18,7 @@ export function relayPostgresStatementTimeoutMs(
   return milliseconds
 }
 
-export function relayPostgresReadTimeoutMarginMs(
-  env: NodeJS.ProcessEnv = process.env
-): number {
+export function relayPostgresReadTimeoutMarginMs(env: NodeJS.ProcessEnv = process.env): number {
   const configured = env.ORCA_RELAY_POSTGRES_READ_TIMEOUT_MARGIN_MS
   if (configured === undefined || configured === '') {
     return POSTGRES_READ_TIMEOUT_MARGIN_MS

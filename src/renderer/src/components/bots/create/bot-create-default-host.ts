@@ -11,9 +11,9 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { windowsRuntimeDefaultWslDistro } from '../../../../../shared/execution-host/windows-runtime-default-wsl-distro'
-import { sameWslDistroName } from '../../../../../shared/file-access/windows-path-access'
+} from '#shared/execution-host/execution-host'
+import { windowsRuntimeDefaultWslDistro } from '#shared/execution-host/windows-runtime-default-wsl-distro'
+import { sameWslDistroName } from '#shared/file-access/windows-path-access'
 import type { BotCreateHost } from './bot-create-hosts'
 
 export type BotCreateDefaultHost = {
@@ -34,7 +34,8 @@ export function botCreateDefaultHost(input: {
   pairedWeb: boolean
 }): BotCreateDefaultHost {
   if (input.pairedWeb) {
-    return THIS_COMPUTER
+    const server = input.hosts.find((host) => host.own)
+    return server ? { hostId: server.hostId, unavailable: null } : THIS_COMPUTER
   }
   const distro = input.windowsRuntimeDistro
   const candidate =

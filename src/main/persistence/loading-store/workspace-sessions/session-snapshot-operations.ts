@@ -4,6 +4,7 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { RecoveredText } from '../../../../shared/workspace-session/recovered-text'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { pruneWorkspaceSessionBrowserHistory } from '../../../../shared/workspace-session/workspace-session-browser-history'
@@ -16,6 +17,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 import { type SessionHostPartitionOperations, resolveHostId } from './session-host-partitions'
 import { storePartitionSession } from './teammate-tab-list-stamp'
 import { withRequiredWorkspaceSessionMaps } from './workspace-session-required-maps'
+import { withoutRecoveredTexts } from '../../restoring-sessions/missing-workspace-unsaved-texts'
 import { dropClosedTerminalTabs } from '../../closed-terminal-tab-write-fence'
 import { keepWslMoveFrozenSessionsForStore } from '../../moving-wsl-projects/terminal-state/wsl-move-session-freeze'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
@@ -30,6 +32,7 @@ import { rowShareRef } from '../../../../shared/workspace-layout/persistence/wor
 import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { noteRuntimeRevisionRaises } from './runtime-partition-topology-fence'
 import { hasWslMoveFrozenSessions } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { writeRestorable } from '../../terminal-topology/command-application/restorable-write'
 import { verifyRowOrderOracle } from './session-save-scoping-oracle'
 
 export class SessionSnapshotOperations {
@@ -116,22 +119,33 @@ export class SessionSnapshotOperations {
     this.publishSession(next, resolved, written, rewrites, topologyChanged, previous)
   }
 
-  /** Drops one pane's saved resume when `retire` accepts it. Topology is untouched, so rows keep
-   *  their order and the next coalesced save persists it. */
-  retireSleepingAgentSession(
+  /** Replaces or removes (`null`) one pane's saved resume; returns an undo, or `null` when
+   *  unchanged. Topology is untouched, so rows keep their order and the next coalesced save
+   *  persists it. */
+  editSleepingAgentSession(
     paneKey: string,
-    retire: (saved: SleepingAgentSessionRecord) => boolean,
+    edit: (saved: SleepingAgentSessionRecord) => SleepingAgentSessionRecord | null | undefined,
     hostId?: string | null
-  ): boolean {
+  ): (() => void) | null {
     const resolved = resolveHostId(hostId)
     const session = this.sessions.getWorkspaceSession(resolved)
     const records = session.sleepingAgentSessionsByPaneKey
     const saved = records?.[paneKey]
-    if (!records || !saved || !retire(saved)) {
-      return false
+    if (!records || !saved) {
+      return null
+    }
+    const replacement = edit(saved)
+    if (replacement === undefined || replacement === saved) {
+      return null
     }
     this.assertSnapshotAdmission()
-    const { [paneKey]: _retired, ...kept } = records
+    let kept: Record<string, SleepingAgentSessionRecord>
+    if (replacement === null) {
+      const { [paneKey]: _retired, ...rest } = records
+      kept = rest
+    } else {
+      kept = { ...records, [paneKey]: replacement }
+    }
     let next: WorkspaceSessionState = { ...session, sleepingAgentSessionsByPaneKey: kept }
     if (resolved === LOCAL_EXECUTION_HOST_ID) {
       next = keepWslMoveFrozenSessionsForStore(next, session)
@@ -143,8 +157,31 @@ export class SessionSnapshotOperations {
           refs: new Set([rowShareRef(pane.tabId)])
         }
       : undefined
-    this.publishSession(next, resolved, written, undefined, false, session)
-    return true
+    const stored =
+      resolved === LOCAL_EXECUTION_HOST_ID ? next : withRequiredWorkspaceSessionMaps(next)
+    // Store the exact object without rewrapping or re-stamping so rollback restores exact references.
+    const assign = (value: WorkspaceSessionState): void => {
+      this.storeHostSession(resolved, value, { stampTeammateTabList: false })
+    }
+    const undo = writeRestorable(() => this.sessions.getWorkspaceSession(resolved), assign, stored)
+    this.notifyPublishedSession(session, stored, resolved, written)
+    return undo
+  }
+
+  /** Drops saved texts that files of their own hold now. Topology is untouched. */
+  retireRecoveredTexts(recovered: readonly RecoveredText[], hostId?: string | null): void {
+    const resolved = resolveHostId(hostId)
+    const session = this.sessions.getWorkspaceSession(resolved)
+    const left = withoutRecoveredTexts(session, recovered)
+    if (!left) {
+      return
+    }
+    this.assertSnapshotAdmission()
+    let next: WorkspaceSessionState = { ...session, openFilesByWorktree: left.openFilesByWorktree }
+    if (resolved === LOCAL_EXECUTION_HOST_ID) {
+      next = keepWslMoveFrozenSessionsForStore(next, session)
+    }
+    this.publishSession(next, resolved, { workspaces: left.changed }, undefined, false, session)
   }
 
   /** Main's retirement of an exited terminal's surface: `retire` only removes from the stored
@@ -209,22 +246,41 @@ export class SessionSnapshotOperations {
       }
     }
     const scope = withStoreRewrites(written, rewrites)
-    const { runtime, scheduling } = this
+    this.storeHostSession(
+      hostId,
+      hostId === LOCAL_EXECUTION_HOST_ID ? session : withRequiredWorkspaceSessionMaps(session)
+    )
+    this.notifyPublishedSession(previous, this.sessions.getWorkspaceSession(hostId), hostId, scope)
+  }
+
+  private storeHostSession(
+    hostId: WorkspaceSessionPartitionId,
+    session: WorkspaceSessionState,
+    options?: { stampTeammateTabList?: boolean }
+  ): void {
     if (hostId === LOCAL_EXECUTION_HOST_ID) {
-      runtime.state.workspaceSession = session
+      this.runtime.state.workspaceSession = session
     } else {
-      storePartitionSession(runtime.state, hostId, withRequiredWorkspaceSessionMaps(session))
+      storePartitionSession(this.runtime.state, hostId, session, options)
     }
+  }
+
+  private notifyPublishedSession(
+    previous: WorkspaceSessionState | undefined,
+    stored: WorkspaceSessionState,
+    hostId: WorkspaceSessionPartitionId,
+    scope: WrittenWorkspaceScope | undefined
+  ): void {
     if (previous && scope && !hasWslMoveFrozenSessions()) {
       // Note the object readers will hold: a partition store wraps the session it is given.
       noteSlicedSessionPatch(
         previous,
-        this.sessions.getWorkspaceSession(hostId),
+        stored,
         [...scope.workspaces],
         scope.refs?.size ? [...scope.refs] : undefined
       )
     }
-    scheduling.scheduleSave(
+    this.scheduling.scheduleSave(
       hostId === LOCAL_EXECUTION_HOST_ID ? ['workspaceSession'] : ['workspaceSessionsByHostId'],
       hostId,
       scope

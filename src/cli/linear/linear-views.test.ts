@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseLinearCustomViewInput } from '../../shared/linear/links'
+import { parseLinearCustomViewInput } from '#shared/linear/links'
 
 const VIEW_UUID = '923e0ba3-43e8-4c3e-ba7c-086dbdc554ce'
 
@@ -26,6 +26,13 @@ describe('parseLinearCustomViewInput', () => {
     expect(
       parseLinearCustomViewInput(`https://linear.app/stably/team/STA/view/${VIEW_UUID}/projects`)
     ).toEqual({
+      viewIdOrSlug: VIEW_UUID,
+      organizationUrlKey: 'stably'
+    })
+  })
+
+  it('accepts the www.linear.app host', () => {
+    expect(parseLinearCustomViewInput(`https://www.linear.app/stably/view/${VIEW_UUID}`)).toEqual({
       viewIdOrSlug: VIEW_UUID,
       organizationUrlKey: 'stably'
     })

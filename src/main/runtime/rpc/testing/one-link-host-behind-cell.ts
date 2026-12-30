@@ -2,13 +2,13 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
-import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { RemoteRuntimeSharedControlConnection } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
+import { parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import { pairedRuntimeConnectionFromOffer } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { RemoteRuntimeSharedControlConnection } from '#shared/remote-runtime/control/remote-runtime-shared-control-connection'
 import {
   clearRemoteRuntimeOneLink,
   setRemoteRuntimeOneLink
-} from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
+} from '#shared/remote-runtime/control/remote-runtime-one-link'
 import type { RpcAnyMethodDeclaration } from '../core'
 import { STATUS_METHODS } from '../methods/host-management/status'
 import { OrcaRuntimeService } from '../../orca-runtime'

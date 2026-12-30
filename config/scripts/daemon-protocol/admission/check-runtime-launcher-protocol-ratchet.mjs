@@ -14,7 +14,8 @@ import {
 export const RUNTIME_LAUNCHER_PATHS = [
   // orcad handoff to its bundled runtime, and the pinned runtimes it can hand off to.
   'src/main/orcad/runtime-launch/orcad-bundled-runtime.ts',
-  'src/main/orcad/launcher.ts',
+  'src/main/orcad/launcher.cjs',
+  'src/main/orcad/boot.ts',
   'config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs',
   'config/scripts/orcad-distribution/server-bundle/orcad-node-javascript.mjs',
   'src/shared/node-runtime/node-runtime-pin.ts',

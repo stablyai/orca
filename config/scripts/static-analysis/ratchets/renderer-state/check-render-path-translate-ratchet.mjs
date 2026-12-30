@@ -1,12 +1,13 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { countPerFileCached } from '../../clone-result-cache/cached-file-counts.mjs'
 import {
-  countPerFile,
   describeCounts,
-  readTrackedSources,
-  runStrictCheck
+  runStrictCheck,
+  trackedSourceEntries
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
 import {
+  I18N_FUNCTIONS,
   SCAN_ROOT,
   collectI18nCalls,
   isRenderPathCall,
@@ -17,7 +18,7 @@ import {
 // translate()/getIntlLocale() read the language from module state, so a memoized render keeps
 // the old language; components and hooks read it from useTranslate()/useIntlLocale() instead.
 
-const I18N_CALL = /\b(?:translate|getIntlLocale)\b/
+const I18N_CALL = new RegExp(`\\b(?:${I18N_FUNCTIONS.join('|')})\\b`)
 
 export function countRenderPathTranslateCalls(rel, sourceText) {
   if (!I18N_CALL.test(sourceText)) {
@@ -27,8 +28,15 @@ export function countRenderPathTranslateCalls(rel, sourceText) {
 }
 
 export function collectRenderPathTranslateCounts(root = process.cwd()) {
-  return countPerFile(readTrackedSources(root, [SCAN_ROOT], isScannedRendererPath), (source, rel) =>
-    countRenderPathTranslateCalls(rel, source)
+  return countPerFileCached(
+    root,
+    {
+      name: 'render-path-translate-counts',
+      entry: import.meta.filename,
+      packages: ['typescript-api']
+    },
+    trackedSourceEntries(root, [SCAN_ROOT], isScannedRendererPath, I18N_FUNCTIONS),
+    (source, rel) => countRenderPathTranslateCalls(rel, source)
   )
 }
 

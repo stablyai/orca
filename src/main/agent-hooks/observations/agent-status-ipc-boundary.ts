@@ -5,15 +5,23 @@ import {
   type FleetEvidenceBinding
 } from '../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import { isValidTerminalTabId } from '../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { TerminalRecordsPart } from '../../runtime/terminal/records/terminal-records-part'
+import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
+import type { TerminalLaunches } from '../../runtime/terminal/launch/terminal-launches-contract'
 
-export type AgentStatusRuntimeEnrichment = Pick<
-  OrcaRuntimeService,
-  | 'getAgentStatusTerminalHandleForPaneKey'
-  | 'getAgentStatusOrchestrationContextForPaneKey'
-  | 'getTerminalProcessIncarnation'
-> &
-  Partial<Pick<OrcaRuntimeService, 'getLaunchStatementForPaneKey'>>
+export type AgentStatusRuntimeEnrichment = {
+  parts: {
+    records: Pick<TerminalRecordsPart, 'getTerminalProcessIncarnation'>
+    agents: Pick<
+      PaneAgentsPart,
+      'getAgentStatusTerminalHandleForPaneKey' | 'getAgentStatusOrchestrationContextForPaneKey'
+    >
+  }
+}
+
+export type AgentStatusIpcRuntime = AgentStatusRuntimeEnrichment & {
+  parts: { launches: Pick<TerminalLaunches, 'getLaunchStatementForPaneKey'> }
+}
 
 const MAX_AGENT_STATUS_DROP_TAB_ID_LENGTH = 160
 
@@ -34,15 +42,16 @@ export function resolveAgentStatusBinding(
   paneKey: string,
   runtime: AgentStatusRuntimeEnrichment | undefined
 ): FleetEvidenceBinding {
-  const terminalHandle = runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
+  const terminalHandle = runtime?.parts.agents.getAgentStatusTerminalHandleForPaneKey(paneKey)
   if (!terminalHandle) {
     return { kind: 'unresolved', reason: 'pane_not_bound' }
   }
-  const processIncarnation = runtime?.getTerminalProcessIncarnation(terminalHandle)
+  const processIncarnation = runtime?.parts.records.getTerminalProcessIncarnation(terminalHandle)
   if (!processIncarnation) {
     return { kind: 'unresolved', reason: 'incarnation_unbound' }
   }
-  const dispatchId = runtime?.getAgentStatusOrchestrationContextForPaneKey(paneKey)?.dispatchId
+  const dispatchId =
+    runtime?.parts.agents.getAgentStatusOrchestrationContextForPaneKey(paneKey)?.dispatchId
   return dispatchId
     ? { kind: 'worker', dispatchId, terminalHandle, paneKey, processIncarnation }
     : { kind: 'pane', terminalHandle, paneKey, processIncarnation }
@@ -88,14 +97,16 @@ export function mintAgentStatusFleetEvidence(
 /** Share identity lookup while preserving optional wire fields understood by older renderers. */
 export function enrichAgentStatusIpcPayload(
   data: AgentStatusIpcPayload,
-  runtime: AgentStatusRuntimeEnrichment | undefined
+  runtime: AgentStatusIpcRuntime | undefined
 ): AgentStatusIpcPayload {
   if (!runtime) {
     return data
   }
-  const terminalHandle = runtime.getAgentStatusTerminalHandleForPaneKey(data.paneKey)
-  const orchestration = runtime.getAgentStatusOrchestrationContextForPaneKey(data.paneKey)
-  const launchConfig = runtime.getLaunchStatementForPaneKey?.(data.paneKey, data.agentType)
+  const terminalHandle = runtime.parts.agents.getAgentStatusTerminalHandleForPaneKey(data.paneKey)
+  const orchestration = runtime.parts.agents.getAgentStatusOrchestrationContextForPaneKey(
+    data.paneKey
+  )
+  const launchConfig = runtime.parts.launches.getLaunchStatementForPaneKey(data.paneKey, data, true)
   return {
     ...data,
     ...(terminalHandle ? { terminalHandle } : {}),

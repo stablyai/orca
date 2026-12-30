@@ -37,6 +37,14 @@ const LEGACY_CLAUDE_BUILTIN_TOOLS = [
   'ReadMcpResourceTool'
 ]
 
+/** Claude adds the resource tools with any server that has resources, past `--tools` or an empty `tools`. */
+export const MANAGED_MCP_DISALLOWED_TOOLS: readonly string[] = [
+  'mcp__*',
+  'ListMcpResourcesTool',
+  'ReadMcpResourceTool',
+  'ReadMcpResourceDirTool'
+]
+
 /** Background policy is generated separately from user arguments. */
 export function claudeBackgroundArgs(strictMcp = true, userArgs: readonly string[] = []): string[] {
   // A literal option value also preserves existing hooks; never interpret user argument grammar.
@@ -77,7 +85,9 @@ export function claudeTextGenerationToolArgs(attempt: {
     // dontAsk refuses reads outside the checkout unless the tools are also granted.
     ...(tools.length > 0 ? ['--allowedTools', tools.join(',')] : []),
     // Without strict MCP, managed servers load; deny their tools so this attempt matches the strict one.
-    ...(attempt.strictMcp === false ? ['--disallowedTools', 'mcp__*'] : []),
+    ...(attempt.strictMcp === false
+      ? ['--disallowedTools', MANAGED_MCP_DISALLOWED_TOOLS.join(',')]
+      : []),
     '--permission-mode',
     'dontAsk'
   ]

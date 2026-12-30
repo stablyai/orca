@@ -1,16 +1,16 @@
 import { tmpdir } from 'node:os'
-import { memoizeSuccessfulLoad } from '../../../shared/concurrency/memoize-successful-load'
-import { readGitCommandFailureText } from '../../../shared/git/commands/git-command-failure-text'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
+import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
 import {
   normalizeNoProxyRules,
   normalizeProxyUrl,
   type NetworkProxySettings
-} from '../../../shared/network/network-proxy'
+} from '#shared/network/network-proxy'
 import {
   pluginGitResolveUrlArgs,
   pluginGitSupportsBlobFetch
-} from '../../../shared/plugins/installation/plugin-git-arguments'
-import { parsePluginGitUrl } from '../../../shared/plugins/installation/plugin-git-url'
+} from '#shared/plugins/installation/plugin-git-arguments'
+import { parsePluginGitUrl } from '#shared/plugins/installation/plugin-git-url'
 import { readNetworkProxySettings } from '../../browser/network/execution-routes/browser-network-proxy-settings-source'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import {

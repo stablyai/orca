@@ -1,11 +1,11 @@
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { joinPath } from '@/lib/path'
-import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
-import type { StagedRuntimeUploadFileIdentity } from '../../../../../shared/file-import/runtime-upload-staging-contract'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
+import type { StagedRuntimeUploadFileIdentity } from '#shared/file-import/runtime-upload-staging-contract'
 import {
   DROP_STAGING_GITIGNORE_CONTENT,
   DROP_STAGING_RELATIVE_DIR
-} from '../../../../../shared/file-import/drop-staging-ignore'
+} from '#shared/file-import/drop-staging-ignore'
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 import { readRuntimeHostContact } from '../../hosts/connections/runtime-host-contact-regained'
 import {
@@ -30,7 +30,7 @@ export type RuntimeUploadSource = {
   expected: StagedRuntimeUploadFileIdentity
 }
 
-/** Stream one staged file to a temp path, then commit it; the temp path is always cleaned up. */
+/** Stream one staged file to a temp path, then commit it; the temp path never outlives the call. */
 export async function uploadRuntimeFileWithoutClobber(
   session: RuntimeFileImportSession,
   worktreeId: string,
@@ -42,6 +42,7 @@ export async function uploadRuntimeFileWithoutClobber(
 ): Promise<void> {
   const tempRelativePath = runtimeSiblingTempPath(relativePath, 'upload')
   const contactAtStart = readRuntimeHostContact(session.target.environmentId)
+  let hostRemovedTemp = false
   try {
     session.assertCurrent()
     // Main owns file/socket handles and streams slices; renderer never loads the whole body.
@@ -76,6 +77,8 @@ export async function uploadRuntimeFileWithoutClobber(
       },
       30_000
     )
+    // The commit removes the temp file; older servers could fail to over SSH without saying so.
+    hostRemovedTemp = !expectedSshTargetId
   } finally {
     const temp = {
       worktree: toRuntimeWorktreeSelector(worktreeId),
@@ -85,9 +88,11 @@ export async function uploadRuntimeFileWithoutClobber(
       expectedSshConnectionGeneration,
       expectedExecutionHostId
     }
-    await removeRuntimeTempFile(session, temp, contactAtStart, () =>
-      callRuntimeFileImportMutation(session, 'files.delete', temp, 15_000, { background: true })
-    )
+    if (!hostRemovedTemp) {
+      await removeRuntimeTempFile(session, temp, contactAtStart, () =>
+        callRuntimeFileImportMutation(session, 'files.delete', temp, 15_000, { background: true })
+      )
+    }
   }
 }
 
@@ -100,12 +105,12 @@ export async function ensureRuntimeDirectory(
   if (!destinationArgs) {
     return
   }
-  const parts = normalizeRelativePath(destinationArgs.relativePath)
+  const parts = normalizeRelativePath(destinationArgs.relativePath, context.worktreePath)
     .split('/')
     .filter((part) => part.length > 0)
   let current = ''
   for (const part of parts) {
-    current = joinRuntimeRelativePath(current, part)
+    current = joinRuntimeRelativePath(current, part, context.worktreePath)
     const absolutePath = joinPath(context.worktreePath ?? '', current)
     session.assertCurrent()
     if (
@@ -135,7 +140,8 @@ export async function ensureRuntimeDropStagingIgnored(
   session: RuntimeFileImportSession
 ): Promise<void> {
   const destinationArgs = getRemoteFileArgs(context, destinationDir)
-  const destination = destinationArgs && normalizeRelativePath(destinationArgs.relativePath)
+  const destination =
+    destinationArgs && normalizeRelativePath(destinationArgs.relativePath, context.worktreePath)
   if (
     !destinationArgs ||
     (destination !== DROP_STAGING_RELATIVE_DIR &&
@@ -143,7 +149,11 @@ export async function ensureRuntimeDropStagingIgnored(
   ) {
     return
   }
-  const ignoreRelativePath = joinRuntimeRelativePath(DROP_STAGING_RELATIVE_DIR, '.gitignore')
+  const ignoreRelativePath = joinRuntimeRelativePath(
+    DROP_STAGING_RELATIVE_DIR,
+    '.gitignore',
+    context.worktreePath
+  )
   try {
     session.assertCurrent()
     // A user-edited ignore file is theirs to keep; a concurrent drop can only rewrite the same content.

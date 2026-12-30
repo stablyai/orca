@@ -5,7 +5,7 @@ import {
   type ExecutionHostId
 } from '../../execution-host/execution-host'
 import type { OrchestrationSessionWorker } from '../../orchestration-session-workers'
-import type { BotChatTreeWorker } from '../bot-chat-tree'
+import type { BotChatTreeWorker } from '../chat-tree/bot-chat-tree'
 import type {
   BotChatTreeCursor,
   BotChatTreeExtra,

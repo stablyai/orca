@@ -292,7 +292,7 @@ export function mobileDiffReviewNumberWidth(digits: number, charWidth: number): 
   return Math.ceil(digits * charWidth + NUMBER_PADDING)
 }
 
-// The page lets long lines run and the file scroll sideways under pinned cells (Kelvin's choice over wrapping).
+// The page lets long lines run and the file scroll sideways under pinned cells, instead of wrapping lines.
 const webPinned: ViewStyle =
   Platform.OS === 'web'
     ? {

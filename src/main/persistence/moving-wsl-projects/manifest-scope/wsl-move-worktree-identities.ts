@@ -1,15 +1,15 @@
 /** One folder can hold several saved sets of details, one per identity. The host keeps one per folder. */
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { serializeOrcadMigrationValue } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { serializeOrcadMigrationValue } from '#shared/orcad-migration/orcad-migration-manifest'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   composeWorktreeHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
-import { canonicalWorktreeIdentity } from '../../../../shared/worktree/identity'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+} from '#shared/worktree/host-qualified-identity'
+import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { mergeSpellingWorktreeMeta } from '../../../workspaces/catalog/worktree-spelling-meta-merge'
 
 type IdentityRow = { key: string; meta: WorktreeMeta & { instanceId: string } }

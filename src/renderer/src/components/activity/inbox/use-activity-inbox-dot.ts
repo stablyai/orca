@@ -8,6 +8,10 @@ import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agen
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import {
+  createOrphanedActivityRowCheck,
+  isOrphanedActivityAgentRow
+} from '../events/activity-orphaned-chat'
 import { isBotAgentRow, selectBotWorkspaceIdsKey } from './activity-inbox-bot-workspace'
 import {
   isLiveAccessRequest,
@@ -20,8 +24,9 @@ import { useLiveAccessRequests } from './use-live-access-requests'
 import { botsWithItemMarkedUnread } from './activity-inbox-bot-item-marks'
 
 // Same-turn heartbeats keep the epoch, so they never rerun the scan; turn and freshness changes bump it.
-const createAgentAttentionSelector = () =>
-  createAgentStatusEpochSelector(
+function createAgentAttentionSelector() {
+  const orphanedRows = createOrphanedActivityRowCheck()
+  const select = createAgentStatusEpochSelector(
     (
       state: AppState,
       migrationUnsupportedByPtyId: AppState['migrationUnsupportedByPtyId'],
@@ -32,7 +37,8 @@ const createAgentAttentionSelector = () =>
       _rowOwnersRevision: number,
       ptyIdsByTabId: AppState['ptyIdsByTabId'],
       // Empty without bots. Only changes when the set of bot-owned workspaces changes.
-      botWorkspaceKey: string
+      botWorkspaceKey: string,
+      _orphanedRowsRevision: number
     ) =>
       hasActivityInboxAgentAttention(
         {
@@ -44,9 +50,23 @@ const createAgentAttentionSelector = () =>
           ptyIdsByTabId
         },
         getAgentStatusEpochNow(state.agentStatusEpoch),
-        botWorkspaceKey ? (id, entry) => isBotAgentRow(state, readBots(), id, entry) : null
+        botWorkspaceKey ? (id, entry) => isBotAgentRow(state, readBots(), id, entry) : null,
+        orphanedRows.startScan(state)
       )
   )
+  return (state: AppState, botWorkspaceKey: string): boolean =>
+    select(
+      state,
+      state.migrationUnsupportedByPtyId,
+      state.acknowledgedAgentsByPaneKey,
+      state.activityClearedAtByPaneKey,
+      state.runtimeAgentOrchestrationByPaneKey,
+      state.agentStatusByPaneKey.projection.rowOwnersRevision(),
+      state.ptyIdsByTabId,
+      botWorkspaceKey,
+      orphanedRows.revision(state)
+    )
+}
 
 // Unrelated store writes keep the marks map, so they never rescan it.
 function createMarkedUnreadSelector() {
@@ -83,7 +103,8 @@ export function readActivityInboxAttention(state: AppState): boolean {
     hasActivityInboxAgentAttention(
       state,
       getAgentStatusEpochNow(state.agentStatusEpoch),
-      bots.length ? (id, entry) => isBotAgentRow(state, bots, id, entry) : null
+      bots.length ? (id, entry) => isBotAgentRow(state, bots, id, entry) : null,
+      (id, entry) => isOrphanedActivityAgentRow(state, id, entry)
     ) ||
     (enabled &&
       (hasActivityInboxBotAttention(enabled) ||
@@ -105,17 +126,8 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
   const botWorkspaceKey = useAppStoreWithHostStatuses((s, statuses) =>
     bots ? selectBotWorkspaceIdsKey(s, statuses, bots) : ''
   )
-  const agents = useAppStore((state) =>
-    selectAgentAttention(
-      state,
-      state.migrationUnsupportedByPtyId,
-      state.acknowledgedAgentsByPaneKey,
-      state.activityClearedAtByPaneKey,
-      state.runtimeAgentOrchestrationByPaneKey,
-      state.agentStatusByPaneKey.projection.rowOwnersRevision(),
-      state.ptyIdsByTabId,
-      botWorkspaceKey
-    )
+  const agents = useAppStoreWithHostStatuses((state) =>
+    selectAgentAttention(state, botWorkspaceKey)
   )
   // Never useBots(): it would start a bots.list. The snapshot notifies only when its lists change.
   const botTasks = useSyncExternalStore(subscribeToBotsAndSeen, () =>

@@ -1,4 +1,4 @@
-import type { RateLimitWindow } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { RateLimitWindow } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { isSameClaudeUsageReset } from './claude-usage-window'
 
 export type ClaudeLiveUsageWindowKind = 'session' | 'weekly'

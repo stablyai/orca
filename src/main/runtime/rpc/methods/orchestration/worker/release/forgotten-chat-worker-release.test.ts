@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { journalDatabasePath } from '../../../../../../native-chat/agent-session-journal/database/journal-host-database'
-import { createOrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address'
+import { createOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   mintStructuredWorkerHandle,
@@ -29,7 +29,7 @@ afterAll(() => {
 function settledChatWorkerWithoutRecord() {
   const fixture = createWorkerReleaseFixture()
   const { db, runtime, activeRunId } = fixture
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   const sessionId = createOrcaSessionId(randomUUID)
   const task = db.tasks.createTask({ spec: 'chat worker', runId: activeRunId })
   const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
@@ -64,7 +64,7 @@ function settledChatWorkerWithoutRecord() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: release reads only these host and store members.
     setStructuredAgentSessionHost({
       hasSession: () => false,
-      isSessionTabVisible: () => false,
+      tabs: { isSessionTabVisible: () => false },
       publishBackgroundTasks: () => {},
       reads: { agentStarting: () => false },
       deps: {

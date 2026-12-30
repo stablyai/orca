@@ -1,8 +1,12 @@
 import { rm } from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import { botForFreshRun } from '../../automations/bot-run-target'
+import { runWithActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
+import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { stageTarget } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-staged-target.test-fixture'
 import { botLocation, createBotHarness } from './bot-home-wiring.test-fixture'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
@@ -68,6 +72,54 @@ function trackDispatchedProviders(rig: QueuedMessageTestRig): string[] {
   })
   return dispatchedProviders
 }
+
+it('keeps the confirmed Home setup for fresh runs until the saved default catches up', async () => {
+  const bot = makeTestBot({ agent: 'claude', chatAgent: 'claude', chatSessionId: SESSION })
+  const env = await createBotHarness(bot, tempDirs)
+  const location = botLocation(bot.folderWorkspaceId)
+  const rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    location,
+    hostDeps: {
+      isProviderSwitchReleased: () => true,
+      onProviderSwitched: env.wiring.onProviderSwitched,
+      resolveSwitchAccountHome: async () => codexHome
+    }
+  })
+  try {
+    const pick = { agent: 'codex', options: { model: 'gpt-5.4', effort: 'high' } } as const
+    const fresh = (saved = bot) =>
+      botForFreshRun({ bot: saved, workspaceId: location.workspaceId }, rig.store)
+    const setup = { agent: 'codex', launch: { model: 'gpt-5.4', options: { effort: 'high' } } }
+    await runWithActiveRpcCaller({ kind: 'desktop' }, () => stageTarget(rig, pick))
+    expect(fresh().agent).toBe('claude')
+    await runWithActiveRpcCaller({ kind: 'desktop' }, () =>
+      stageTarget(rig, { ...pick, confirmedHomeSwitch: true })
+    )
+    expect(fresh()).toMatchObject(setup)
+    // Both Settings saves can reach the scheduler before either reaches Home.
+    const launch = { model: 'claude-sonnet-4-6' }
+    await env.bots.update(bot.id, { launch })
+    expect(fresh(env.bot())).toMatchObject({ agent: 'claude', launch })
+    await env.bots.update(bot.id, { launch: null })
+    expect(fresh(env.bot()).agent).toBe('claude')
+    await runWithActiveRpcCaller({ kind: 'desktop' }, () =>
+      stageTarget(rig, { ...pick, confirmedHomeSwitch: true })
+    )
+    const confirmed = env.bot()
+    expect(fresh(confirmed)).toMatchObject(setup)
+    await rig.send('Use this agent', undefined, { targetSelection: pick }).result
+    await eventually(() => expect(env.bot().chatAgent).toBe('codex'))
+    await rig.crashRestartHostFromDisk()
+    // A restart can recover Home's commit with only the old bot snapshot.
+    expect(fresh(confirmed)).toMatchObject(setup)
+    await env.bots.update(bot.id, { agent: 'claude' })
+    expect(fresh(env.bot()).agent).toBe('claude')
+  } finally {
+    await rig.dispose()
+  }
+})
 
 describe('owner Home Chat follows saved bots.update({ agent }) in-place', () => {
   it('does not cut off an active or paused turn, and switches prequeued mail before starting the next turn', async () => {

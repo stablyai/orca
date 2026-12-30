@@ -1,10 +1,11 @@
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../agent-session/installation/structured-agent-session-host-refusal'
 import { ensureStructuredAgentSessionHostAfterStartupOpen } from '../../agent-session/installation/structured-agent-session-runtime'
+import { hasPersistedStructuredAgentSessionStore } from '../../agent-session/records/agent-session-record-store-slot'
 import type { AgentSessionRecordStoreStartupOpen } from '../../agent-session/records/local-agent-session-record-store-startup-open'
 
 export type StructuredSessionStartupHost = {
-  hasSavedRecords(): boolean
   ensureSessionHost: Parameters<typeof ensureStructuredAgentSessionHostAfterStartupOpen>[1]
   refreshPtyRecords(): Promise<unknown>
   continueAfterRestoration(restoration: Promise<void>): Promise<void>
@@ -39,7 +40,7 @@ export class StructuredSessionStartup {
   }
 
   hasSavedRecords(): boolean {
-    return this.host.hasSavedRecords()
+    return hasPersistedStructuredAgentSessionStore(getProfileUserDataPath())
   }
 
   restoreTabs(): Promise<void> {

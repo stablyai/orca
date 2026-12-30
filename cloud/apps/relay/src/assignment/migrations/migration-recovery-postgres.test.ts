@@ -125,7 +125,9 @@ describePostgres('PostgreSQL migration recovery', () => {
         observedRequests: 0
       })
     }
-    for (const cell of Object.values(cells)) await heartbeat(cell)
+    for (const cell of Object.values(cells)) {
+      await heartbeat(cell)
+    }
     const identity = {
       userId: `recovery-user-${suffix}`,
       relayHostId: `recoveryhost${suffix.padStart(4, '0')}`
@@ -137,20 +139,7 @@ describePostgres('PostgreSQL migration recovery', () => {
         last_activity_at, reserved_controls, reserved_splices, reserved_invites,
         pending_installs, pending_confirmations, migration_leases)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        identity.userId,
-        identity.relayHostId,
-        cells.source.id,
-        1,
-        90_100,
-        now,
-        1,
-        0,
-        0,
-        0,
-        0,
-        0
-      ]
+      [identity.userId, identity.relayHostId, cells.source.id, 1, 90_100, now, 1, 0, 0, 0, 0, 0]
     )
     await database.query(
       `INSERT INTO relay_assignment_activity_leases
@@ -168,10 +157,9 @@ describePostgres('PostgreSQL migration recovery', () => {
         now
       ]
     )
-    await database.query(
-      `UPDATE relay_cells SET reserved_requests = 1 WHERE cell_id = ?`,
-      [cells.source.id]
-    )
+    await database.query(`UPDATE relay_cells SET reserved_requests = 1 WHERE cell_id = ?`, [
+      cells.source.id
+    ])
     await store.setCellEnabled(cells.source.id, false)
     const migration = await store.startEvacuation(identity, cells.failed.id)
     const targetControlId = await store.activateControl(identity, {
@@ -237,10 +225,7 @@ describePostgres('PostgreSQL migration recovery', () => {
       `${requestReason}/${invocationId}`,
       `operation-${input.cells.source.id}`
     )
-    await input.store.attestCellFenceAttempt(
-      evidence,
-      `operation-${input.cells.source.id}`
-    )
+    await input.store.attestCellFenceAttempt(evidence, `operation-${input.cells.source.id}`)
   }
 
   it('restores the 24-hour guard when the fenced source heartbeats again', async () => {
@@ -286,10 +271,7 @@ describePostgres('PostgreSQL migration recovery', () => {
     input.advancePastHeartbeat()
     await input.heartbeat(input.cells.source)
     await input.heartbeat(input.cells.replacement)
-    await input.store.attestCellFence(
-      input.cells.failed.id,
-      input.cellIncarnation
-    )
+    await input.store.attestCellFence(input.cells.failed.id, input.cellIncarnation)
     const supersession = {
       assignmentEpoch: input.migration.assignmentEpoch,
       sourceCellId: input.cells.source.id,
@@ -297,14 +279,8 @@ describePostgres('PostgreSQL migration recovery', () => {
       replacementTargetCellId: input.cells.replacement.id
     }
 
-    const first = await input.store.supersedeRegisteredEvacuation(
-      input.identity,
-      supersession
-    )
-    const retry = await input.store.supersedeRegisteredEvacuation(
-      input.identity,
-      supersession
-    )
+    const first = await input.store.supersedeRegisteredEvacuation(input.identity, supersession)
+    const retry = await input.store.supersedeRegisteredEvacuation(input.identity, supersession)
     expect(retry).toEqual(first)
     expect(first).toMatchObject({ previousEpoch: 2, assignmentEpoch: 3 })
     expect(
@@ -334,10 +310,7 @@ describePostgres('PostgreSQL migration recovery', () => {
     input.advancePastHeartbeat()
     await input.heartbeat(input.cells.source)
     await input.heartbeat(input.cells.replacement)
-    await input.store.attestCellFence(
-      input.cells.failed.id,
-      input.cellIncarnation
-    )
+    await input.store.attestCellFence(input.cells.failed.id, input.cellIncarnation)
 
     await expect(
       input.store.supersedeRegisteredEvacuation(input.identity, {

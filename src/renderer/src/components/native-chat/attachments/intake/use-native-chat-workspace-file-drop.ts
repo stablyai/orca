@@ -11,15 +11,16 @@ import {
 import {
   resolveNativeChatAttachmentOwnerForWorktree,
   resolveNativeChatAttachmentHost
-} from '../uploads/native-chat-attachment-owner'
+} from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import { nativeChatWorktreeNotReadyNotice } from './native-chat-attachment-notices'
 import { chatWorkspaceByTabId as findTerminalTabWorktreeId } from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   nativeChatAttachmentOwnerUnchanged,
   nativeChatWorkspaceAttachmentMismatchNotice
 } from '../uploads/native-chat-resolved-path-ownership'
 import type { NativeChatResolvedPathOptions } from '../uploads/native-chat-resolved-path-ownership'
+import type { NativeChatPaneDropClaim } from './native-chat-pane-file-drop'
 
 export type NativeChatResolvedPathSink = (
   paths: string[],
@@ -33,6 +34,7 @@ type WorkspaceFileDropHandlers = {
 }
 
 type Args = {
+  scopeEditor?: NativeChatPaneDropClaim['scopeEditor']
   attachResolvedPaths: NativeChatResolvedPathSink
   disabled: boolean
   setNotice: (notice: string | null) => void
@@ -64,6 +66,7 @@ function setDropEffect(dataTransfer: DataTransfer, effect: 'copy' | 'none'): voi
 
 export function useNativeChatWorkspaceFileDrop({
   attachResolvedPaths,
+  scopeEditor,
   disabled,
   setNotice,
   structuredWorktreeId,
@@ -153,13 +156,14 @@ export function useNativeChatWorkspaceFileDrop({
       }
 
       const targetHost = parseExecutionHostId(targetExecutionHostId)
+      scopeEditor?.()?.positionFileDrop?.(event.nativeEvent)
       attachResolvedPaths(
         dragPaths.paths,
         targetHost?.kind === 'ssh' ? targetHost.targetId : undefined,
         { targetOwnerIsCurrent }
       )
     },
-    [attachResolvedPaths, disabled, setNotice, structuredWorktreeId, terminalTabId]
+    [attachResolvedPaths, disabled, scopeEditor, setNotice, structuredWorktreeId, terminalTabId]
   )
 
   return { onDragOverCapture, onDropCapture }

@@ -1,9 +1,9 @@
 // The Chats search on the desktop panel and the phone: the bot's host matches every chat and worker,
 // asked once typing pauses.
 import type * as React from 'react'
-import type { BotChatTreeChat } from '../bot-chat-tree'
+import type { BotChatTreeChat } from '../chat-tree/bot-chat-tree'
 import type { BotChatSearchResult } from './bot-chat-search'
-import { botChatSearchHits, type BotChatSearchState } from '../bot-chat-tree-view'
+import { botChatSearchHits, type BotChatSearchState } from '../chat-tree/bot-chat-tree-view'
 
 /** Typing pauses this long before the host is asked. */
 export const BOT_CHAT_SEARCH_DEBOUNCE_MS = 175

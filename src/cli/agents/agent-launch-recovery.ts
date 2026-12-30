@@ -30,11 +30,11 @@ export async function withCliAgentLaunchRecovery<T>(
     ) {
       throw error
     }
-    // A replay method's ordinary refusal proves no effects; legacy errors may follow a spawn.
+    // A replay method's ordinary refusal proves no effects; an unmarked error may follow a spawn.
     if (
       recovery.operationId &&
       error instanceof RuntimeRpcFailureError &&
-      error.code !== 'runtime_error' &&
+      (error.code !== 'runtime_error' || hasNoEffects(error.data)) &&
       classifyAgentLaunchReplayRefusal(error, recovery.replayed === true) !== 'unknown'
     ) {
       throw error

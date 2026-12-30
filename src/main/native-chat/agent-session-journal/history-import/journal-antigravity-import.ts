@@ -1,7 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { antigravityConversationIdFromTranscriptPath } from '../../../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
-import { createAntigravityImportCollector } from '../../../antigravity/antigravity-imported-turn-record'
+import { createAntigravityImportCollector } from '../../../antigravity/transcripts/antigravity-imported-turn-record'
 import {
   decodeAntigravityTranscriptRecord,
   isAntigravitySystemMessageRecord
@@ -11,7 +11,7 @@ import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bou
 import { readLegacyImportTranscript } from './journal-legacy-transcript-stream'
 import type { RecordIdImportResult } from './journal-record-id-import'
 import { replacementItem } from './journal-replacement-items'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const preparedImports = new Map<
   string,

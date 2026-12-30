@@ -1,4 +1,4 @@
-import { botCodedText } from '../../../../src/shared/bots/bot-failure-copy'
+import { botCodedText } from '../../../../src/shared/bots/core/bot-failure-copy'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { ArrowUpRight, X } from 'lucide-react-native'
 import {

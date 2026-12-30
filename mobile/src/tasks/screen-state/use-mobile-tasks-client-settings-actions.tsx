@@ -1,5 +1,4 @@
-import type { ProjectRepositoryResolutionModel } from '../project-board/use-mobile-tasks-project-repository-resolution'
-import type { GitHubProjectSettings } from '../project-board/github-project-reference'
+import type { ProjectProjectionModel } from '../project-board/use-mobile-tasks-project-projection'
 import {
   approvedCreateSetup,
   persistSetupHookTrustApproval,
@@ -13,54 +12,20 @@ import { taskSettingsWrite, taskUiStateWrite } from './mobile-task-runtime-opera
 import { patchTaskHydration, type TaskHydration } from './task-queries'
 import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query'
 
-export function useMobileTasksClientSettingsActions(model: ProjectRepositoryResolutionModel) {
+export function useMobileTasksClientSettingsActions(model: ProjectProjectionModel) {
   const {
     client,
     clientRef,
     repos,
-    githubProjectFieldVisibilityScope,
     hostId,
     setGithubPages,
-    setGithubProjectHiddenFieldIdsByView,
-    setGithubProjectSettings,
     setGithubRepoSlugCache,
     setGithubRepoSources,
     setGithubSourceErrors,
     setGithubSourceFallbacks,
     setGithubCountedTotalPages,
     setItems,
-    setOrcaYamlTrustPrompt,
-    setSetupPrompt,
-    setShowWorkspaceAdvanced,
-    setShowWorkspaceAgentPicker,
-    setShowWorkspaceBaseBranchPicker,
-    setShowWorkspaceCreateRepoPicker,
-    setShowWorkspaceSparsePicker,
     setTrustedOrcaHooks,
-    setWorkspaceAgent,
-    setWorkspaceAgentOverridden,
-    setWorkspaceBaseBranch,
-    setWorkspaceBaseBranchError,
-    setWorkspaceBaseBranchLoading,
-    setWorkspaceBaseBranchQuery,
-    setWorkspaceBaseBranchResults,
-    setWorkspaceBranchAutoName,
-    setWorkspaceBranchNameOverride,
-    setWorkspaceCreateDraft,
-    setWorkspaceDetectedAgentIds,
-    setWorkspaceLastAutoName,
-    setWorkspaceNameDraft,
-    setWorkspaceRepoPickerItem,
-    setWorkspaceSparseDraft,
-    setWorkspaceSparsePresetId,
-    setWorkspaceSparsePresets,
-    setWorkspaceSparsePresetsError,
-    setWorkspaceSparsePresetsLoaded,
-    setWorkspaceSparsePresetsLoading,
-    setWorkspaceSparseReloadKey,
-    setWorkspaceSparseSaving,
-    setWorkspaceSshConnecting,
-    setWorkspaceSshState,
     taskResumeRef,
     taskUiReady,
     trustedOrcaHooks
@@ -87,7 +52,7 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
   )
   // Commit stale-client guards before task-loading passive effects run.
   const resetGitHubItemsState = useCallback(() => {
-    setGithubRepoSources({})
+    setGithubRepoSources((current) => replaceEqualDeep(current, {}))
     setGithubPages([])
     setGithubCountedTotalPages(null)
     setGithubSourceErrors([])
@@ -128,31 +93,6 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
     [client, keepUi, taskUiReady]
   )
 
-  const toggleGitHubProjectFieldVisibility = useCallback(
-    (fieldId: string) => {
-      if (!githubProjectFieldVisibilityScope) {
-        return
-      }
-      setGithubProjectHiddenFieldIdsByView((current) => {
-        const hidden = new Set(current[githubProjectFieldVisibilityScope] ?? [])
-        if (hidden.has(fieldId)) {
-          hidden.delete(fieldId)
-        } else {
-          hidden.add(fieldId)
-        }
-        const next = { ...current }
-        if (hidden.size === 0) {
-          delete next[githubProjectFieldVisibilityScope]
-        } else {
-          next[githubProjectFieldVisibilityScope] = [...hidden]
-        }
-        persistTaskResumeState({ githubProjectHiddenFieldIdsByView: next })
-        return next
-      })
-    },
-    [githubProjectFieldVisibilityScope, persistTaskResumeState]
-  )
-
   const persistRepoSelection = useCallback(
     (selection: Set<string>, allRepos: RepoSummary[]) => {
       if (!client || !taskUiReady) {
@@ -163,20 +103,6 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
       keepSettings({ defaultRepoSelection: nextSelection })
       void taskSettingsWrite.request(client, { defaultRepoSelection: nextSelection }).catch(() => {
         // The local repo picker already reflects the choice.
-      })
-    },
-    [client, keepSettings, taskUiReady]
-  )
-
-  const persistGitHubProjectSettings = useCallback(
-    (nextSettings: GitHubProjectSettings) => {
-      setGithubProjectSettings(nextSettings)
-      if (!client || !taskUiReady) {
-        return
-      }
-      keepSettings({ githubProjects: nextSettings })
-      void taskSettingsWrite.request(client, { githubProjects: nextSettings }).catch(() => {
-        // Project selection remains usable in this session.
       })
     },
     [client, keepSettings, taskUiReady]
@@ -204,40 +130,6 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
     },
     [client, keepUi, repos, trustedOrcaHooks]
   )
-
-  const resetWorkspaceCreateState = useCallback((): void => {
-    setWorkspaceRepoPickerItem(null)
-    setWorkspaceCreateDraft(null)
-    setWorkspaceNameDraft('')
-    setWorkspaceLastAutoName('')
-    setWorkspaceBranchAutoName('')
-    setWorkspaceBranchNameOverride(undefined)
-    setWorkspaceBaseBranch(null)
-    setWorkspaceBaseBranchQuery('')
-    setWorkspaceBaseBranchResults([])
-    setWorkspaceBaseBranchLoading(false)
-    setWorkspaceBaseBranchError('')
-    setWorkspaceSparsePresets([])
-    setWorkspaceSparsePresetsLoading(false)
-    setWorkspaceSparsePresetsLoaded(false)
-    setWorkspaceSparsePresetsError('')
-    setWorkspaceSparseReloadKey(0)
-    setWorkspaceSparsePresetId(null)
-    setWorkspaceSparseDraft(null)
-    setWorkspaceSparseSaving(false)
-    setWorkspaceAgent(null)
-    setWorkspaceAgentOverridden(false)
-    setWorkspaceDetectedAgentIds(null)
-    setWorkspaceSshState(null)
-    setWorkspaceSshConnecting(false)
-    setShowWorkspaceAgentPicker(false)
-    setShowWorkspaceCreateRepoPicker(false)
-    setShowWorkspaceAdvanced(false)
-    setShowWorkspaceBaseBranchPicker(false)
-    setShowWorkspaceSparsePicker(false)
-    setSetupPrompt(null)
-    setOrcaYamlTrustPrompt(null)
-  }, [])
   return {
     ...model,
     keepLinearWorkspace,
@@ -245,11 +137,8 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
     resetGitHubItemsState,
     boundClient,
     persistTaskResumeState,
-    toggleGitHubProjectFieldVisibility,
     persistRepoSelection,
-    persistGitHubProjectSettings,
-    persistSetupHookTrust,
-    resetWorkspaceCreateState
+    persistSetupHookTrust
   }
 }
 

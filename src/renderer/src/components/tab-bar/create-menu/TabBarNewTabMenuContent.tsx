@@ -11,6 +11,7 @@ import {
   TabBarStaticCreateMenu,
   type TabBarStaticCreateMenuActions
 } from './tab-bar-static-create-menu'
+import { EMPTY_MENU_OPTIONS } from '../create-entry/tab-create-entry-empty-options'
 import { NewTabMenuContent } from '../menu-fit/NewTabMenuContent'
 import {
   botHomeOffers,
@@ -19,7 +20,7 @@ import {
 import type { BuiltInWindowsTerminalShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import { BotNewChatMenuItems } from '../../bots/chats/BotNewChatMenuItems'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { BotGroupNewThreadMenuItems } from '../../bots/groups/BotGroupNewThreadMenuItems'
 import { advanceAgentSessionsTourPastNewTab } from '@/components/contextual-tours/agent-sessions-tour-new-tab'
 import { floatingTerminalCreateActions } from '@/components/floating-terminal/workspace/use-floating-terminal-create-actions'
@@ -171,12 +172,17 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
         <>
           <TabBarAgentPickerEntry
             inventory={agentPickerInventory}
+            customAgentRows={
+              agentMenu.state === 'settled'
+                ? agentMenu.rows.filter((row) => 'custom' in row && row.custom === true)
+                : undefined
+            }
             terminalPending={agentMenu.state === 'settled' && agentMenu.terminalPending}
             worktreeId={worktreeId}
             groupId={resolvedGroupId}
             excludedTabId={excludedTabId}
             menuOpen={newTabMenuOpen}
-            menuOptions={createMenuOptions}
+            menuOptions={workspaceTabs === 'none' ? EMPTY_MENU_OPTIONS : createMenuOptions}
             // A group's home offers its agents only through its thread, below; a bot's
             // home searches its own chats in their place.
             hideAgents={botGroup !== null}
@@ -184,10 +190,14 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
               bot && botOffers && !terminalOnly ? { bot, agents: botOffers.searchAgents } : null
             }
             onLaunchAgentOption={launchAgentFromNewTabEntry}
-            onOpenDefaultTerminal={() => {
-              queueNewActiveTerminalFocusAfterNewTabMenuClose()
-              onNewTerminalTab()
-            }}
+            onOpenDefaultTerminal={
+              workspaceTabs === 'none'
+                ? undefined
+                : () => {
+                    queueNewActiveTerminalFocusAfterNewTabMenuClose()
+                    onNewTerminalTab()
+                  }
+            }
             onOpenEntry={onOpenEntry}
             onQueryChange={setCreateMenuQuery}
             onQueueSwitchFocus={queueFocusAfterNewTabMenuClose}
@@ -204,10 +214,11 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
             bot={bot}
             offers={botOffers}
             workspaceId={worktreeId}
+            groupId={resolvedGroupId}
             model={agentMenu}
             runLaunch={launchAgentRow}
           />
-          <DropdownMenuSeparator />
+          {workspaceTabs === 'none' ? null : <DropdownMenuSeparator />}
         </>
       ) : null}
       {botGroup && !terminalOnly ? (
@@ -216,7 +227,7 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
           {showStaticCreateMenuItems ? <DropdownMenuSeparator /> : null}
         </>
       ) : null}
-      {showStaticCreateMenuItems ? (
+      {showStaticCreateMenuItems && workspaceTabs !== 'none' ? (
         <TabBarStaticCreateMenu
           props={staticCreateMenuActions}
           groupId={resolvedGroupId}

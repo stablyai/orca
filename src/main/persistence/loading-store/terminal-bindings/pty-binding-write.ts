@@ -1,7 +1,7 @@
 // Write one PTY binding into the Store's partition as a new session, restorable if the disk write fails.
 
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { freezePublishedWorkspaceSession } from '../../restoring-sessions/published-workspace-session-freeze'
 import type { DurableProfileStateMutation, StoreRuntimeState } from '../store-runtime-state'
 import type {

@@ -1,13 +1,13 @@
 import {
   chatAgentsShareConversations,
   CLI_CONVERSATION_ADOPTING_AGENTS
-} from '../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
+} from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { sessionIdFromFileName } from '../../ai-vault/parsing/session-scanner-accumulator'
 
@@ -57,7 +57,7 @@ export function keysMayMatch(left: ConversationKey, right: ConversationKey): boo
 
 // A session-file agent's terminal may name the file; Session History lists its file-name id.
 function sameConversationId(family: string, left: string, right: string): boolean {
-  if (family === 'opencode') {
+  if (family === 'opencode' || family === 'zcode') {
     return left === right
   }
   const normalize = (id: string) =>

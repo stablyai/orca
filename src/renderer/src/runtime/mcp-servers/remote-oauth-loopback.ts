@@ -3,7 +3,7 @@ import type {
   OauthLoopbackHost,
   OauthLoopbackOutcome,
   OauthLoopbackWaitResult
-} from '../../../../shared/oauth-loopback-ipc'
+} from '#shared/oauth-loopback-ipc'
 
 const DEFAULT_CALLBACK_PATH = '/callback'
 const DEFAULT_TIMEOUT_MS = 10 * 60_000

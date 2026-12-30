@@ -6,6 +6,7 @@ import type {
   AiVaultAgent,
   AiVaultScope,
   AiVaultSession,
+  AiVaultSessionKind,
   AiVaultSort
 } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 
@@ -21,6 +22,7 @@ export function buildMobileAgentHistorySections(
   options: {
     query: string
     agents: readonly AiVaultAgent[]
+    sessionKind: AiVaultSessionKind
     sort: AiVaultSort
     scope: AiVaultScope
     scopeFilterPaths: readonly string[]
@@ -32,6 +34,7 @@ export function buildMobileAgentHistorySections(
     query: options.query,
     agents: options.agents,
     scope: narrowByPath ? 'workspace' : 'all',
+    sessionKind: options.sessionKind,
     sort: options.sort,
     activeWorktreePaths: narrowByPath ? options.scopeFilterPaths : [],
     hideEmptySessions: true

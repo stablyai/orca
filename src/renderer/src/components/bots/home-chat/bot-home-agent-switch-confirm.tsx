@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
-import { persistConfirmationSkipPreference } from '@/components/dismiss/confirmation/confirmation-skip-preference'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
+import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useAppStore } from '@/store'
@@ -32,7 +32,7 @@ export function useConfirmBotHomeAgentSwitch(): (
             }),
         description: translate(
           'bots.homeAgentSwitch.body',
-          "Home Chat, new chats, and automations will use {{agent}}. Other chats and Slack threads won't change.",
+          "Home Chat, new chats, and automations will use {{agent}}. Groups switch too. Other chats and Slack threads won't change.",
           { agent: label }
         ),
         confirmLabel: translate('bots.homeAgentSwitch.action', 'Switch to {{agent}}', {

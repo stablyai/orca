@@ -3,7 +3,7 @@ import { PAIRING_ENDPOINT_MAX_CHARACTERS } from '../../../../../../shared/remote
 import {
   isPairingWildcardHostname,
   normalizePairingUrl
-} from '../../../../../../shared/network/pairing-url'
+} from '#shared/remote-runtime/pairing/pairing-url'
 
 export const INVALID_PAIRING_ENDPOINT_GUIDANCE =
   'Use a reachable hostname, host:port, IPv4/IPv6 literal, or ws(s):// URL. HTTP(S) URLs are normalized to WebSocket URLs.'

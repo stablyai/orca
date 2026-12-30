@@ -1,4 +1,5 @@
-import { BotFailureError } from '../../../shared/bots/bot-failure-copy'
+import type { BotController } from '../core/bot-controller'
+import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
 import {
@@ -7,10 +8,10 @@ import {
   type BotGroupCreate,
   type BotGroupMember,
   type BotGroupUpdate
-} from '../../../shared/bots/bot-group'
+} from '../../../shared/bots/groups/bot-group'
 import { frozenBotGroupTurnItems } from './bot-group-frozen-turn-items'
 import { botChatReads } from '../chats/bot-chat-reads'
-import type { BotGroupTurnStretch } from '../../../shared/bots/bot-group-turn-takeovers'
+import type { BotGroupTurnStretch } from '../../../shared/bots/groups/bot-group-turn-takeovers'
 import { groupTakesOver } from './bot-group-follow-up-delivery'
 import type { Bot } from '../../../shared/bot-types'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
@@ -26,12 +27,12 @@ import { removeBotGroupHome } from '../workspaces/bot-home-workspace'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
 export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]): Bot[] {
-  groups.runtime.bots.assertEnabled()
+  groups.runtime.parts.bots.records.assertEnabled()
   if (new Set(ids).size !== ids.length) {
     throw new BotFailureError('groupBotTwice')
   }
   return ids.map((id) => {
-    const bot = groups.runtime.bots.list().find((bot) => bot.id === id)
+    const bot = groups.runtime.parts.bots.records.list().find((bot) => bot.id === id)
     if (!bot) {
       throw new BotFailureError('groupBotGone')
     }
@@ -51,9 +52,9 @@ export async function createBotGroup(
   const id = randomUUID()
   const permissions = newBotGroupSeatPermissions(groups.runtime)
   const members = await startMembers(groups, bots, permissions)
-  let home: Awaited<ReturnType<typeof groups.runtime.bots.createGroupHome>> | null = null
+  let home: Awaited<ReturnType<BotController['createGroupHome']>> | null = null
   try {
-    home = await groups.runtime.bots.createGroupHome(input.name, bots[0].agent)
+    home = await groups.runtime.parts.bots.records.createGroupHome(input.name, bots[0].agent)
     const group: BotGroup = {
       id,
       name: input.name,

@@ -1,6 +1,9 @@
 import { createMarkdownFenceTracker } from '../../../../../../shared/markdown/markdown-fence-scanner'
 
-const DELIMITER_ROW = /^\|(?:[ \t]*:?-+:?[ \t]*\|)+[ \t]*$/
+const DELIMITER_ROW =
+  /^(?=[^\n]*[:|]) {0,3}(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/
+
+const SPACE_BESIDE_TEXT = /[^| ] +\||\| +[^| ]/
 
 /** `end` is exclusive; the delimiter row is `start + 1`. */
 type PipeTable = { start: number; end: number; header: string }
@@ -13,16 +16,18 @@ function findTopLevelTables(lines: readonly string[]): PipeTable[] {
     if (
       fences.consume(line) ||
       fences.insideFence ||
-      !line.startsWith('|') ||
+      !line.includes('|') ||
       !DELIMITER_ROW.test(lines[start + 1] ?? '')
     ) {
       continue
     }
     let end = start + 2
-    while (end < lines.length && lines[end].startsWith('|')) {
+    while (end < lines.length && lines[end].includes('|') && !fences.consume(lines[end])) {
       end += 1
     }
     const header = line
+      .trim()
+      .replace(/^\||\|$/g, '')
       .split('|')
       .map((cell) => cell.trim())
       .join('|')
@@ -52,36 +57,54 @@ function hasPaddedCell(row: string): boolean {
 }
 
 function compactRow(row: string): string {
-  return row
-    .split('|')
-    .map((cell) => cell.slice(0, cell.length - Math.max(0, countTrailingSpaces(cell) - 1)))
-    .join('|')
+  const indent = row.length - row.trimStart().length
+  const cells = row.slice(indent).split('|')
+  return (
+    row.slice(0, indent) +
+    cells
+      .map((cell) => cell.slice(0, cell.length - Math.max(0, countTrailingSpaces(cell) - 1)))
+      .join('|')
+  )
+}
+
+/** Leaves the row's indentation and escaped pipes alone, and a backslash apart from its pipe. */
+function withoutPipeSpaces(compact: string): string {
+  return compact.replace(/([^\s\\]) (?=\|)/g, '$1').replace(/(^|[^\\])\| /g, '$1|')
 }
 
 /** The serializer pads every table to its column widths. Returns a function that removes that padding
- *  from the canonical tables whose source is compact, so a merge sees no edits in untouched rows. */
+ *  from the canonical tables whose source is compact (`| a | b |` or `|a|b|`), so a merge sees no edits in untouched rows. */
 export function createTablePaddingMatcher(source: string): (canonical: string) => string {
   const sourceLines = source.split('\n')
-  const sourceTables = findTopLevelTables(sourceLines).map(({ start, end, header }) => ({
-    header,
-    compact: !sourceLines.slice(start, end).some((row, index) => index !== 1 && hasPaddedCell(row))
-  }))
+  const sourceTables = findTopLevelTables(sourceLines).map(({ start, end, header }) => {
+    const rows = sourceLines.slice(start, end).filter((_, index) => index !== 1)
+    return {
+      header,
+      compact: !rows.some(hasPaddedCell),
+      // Spaces in a table without any text say nothing about its style.
+      tight:
+        rows.some((row) => /[^| ]/.test(row)) &&
+        !rows.some((row) => SPACE_BESIDE_TEXT.test(row.trim()))
+    }
+  })
   if (!sourceTables.some((table) => table.compact)) {
     return (canonical) => canonical
   }
-  const compactByHeader = new Map(sourceTables.map((table) => [table.header, table.compact]))
+  const tableByHeader = new Map(sourceTables.map((table) => [table.header, table]))
   return (canonical) => {
     const lines = canonical.split('\n')
     const tables = findTopLevelTables(lines)
     // Order survives a header edit; headers survive an added or removed table.
     const sameOrder = tables.length === sourceTables.length
     tables.forEach(({ start, end, header }, index) => {
-      if (!(sameOrder ? sourceTables[index].compact : compactByHeader.get(header))) {
+      const table = sameOrder ? sourceTables[index] : tableByHeader.get(header)
+      if (!table?.compact) {
         return
       }
       for (let row = start; row < end; row += 1) {
-        lines[row] =
+        const compact =
           row === start + 1 ? lines[row].replace(/-{3,}/g, '---') : compactRow(lines[row])
+        lines[row] = table.tight ? withoutPipeSpaces(compact) : compact
       }
     })
     return lines.join('\n')

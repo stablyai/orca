@@ -25,7 +25,9 @@ export class ObjectSocket {
     return structuredClone(this.attachment)
   }
   send(text: string): void {
-    if (this.readyState !== 1) { throw new Error('closed') }
+    if (this.readyState !== 1) {
+      throw new Error('closed')
+    }
     this.sent.push(JSON.parse(text) as Record<string, unknown>)
   }
   close(code: number, reason: string): void {
@@ -40,7 +42,7 @@ function hostKey() {
   return { relayHostId, publicKeyB64: Buffer.from(keys.publicKey).toString('base64') }
 }
 
-export function setup() {
+export function setup(vars: Record<string, string> = {}) {
   const key = hostKey()
   const state = fakeObjectState()
   const sockets: ObjectSocket[] = []
@@ -50,7 +52,8 @@ export function setup() {
       ws.tags.push(...tags)
       sockets.push(ws)
     },
-    getWebSockets: (tag?: string) => sockets.filter((ws) => tag === undefined || ws.tags.includes(tag))
+    getWebSockets: (tag?: string) =>
+      sockets.filter((ws) => tag === undefined || ws.tags.includes(tag))
   }
   vi.stubGlobal(
     'WebSocketPair',
@@ -68,15 +71,26 @@ export function setup() {
       }
     }
   )
-  const env: Record<string, unknown> = { ...baseEnv('{"keys":[]}') }
+  const env: Record<string, unknown> = { ...baseEnv('{"keys":[]}'), ...vars }
   let relay = new HostRelay(ctx as never, env as never)
-  const claims = { userId: USER, profileId: 'profile-1', organizationId: '', relayHostId: key.relayHostId, exp: Date.now() + 300_000 }
+  const claims = {
+    userId: USER,
+    profileId: 'profile-1',
+    organizationId: '',
+    relayHostId: key.relayHostId,
+    exp: Date.now() + 300_000
+  }
 
   // `caps`: the x-orca-host-capabilities header (e.g. 'client-keepalive-v1').
   const open = async (caps = ''): Promise<ObjectSocket> => {
     await relay.fetch(
       new Request('https://edge.internal/', {
-        headers: { 'x-edge-kind': 'control', 'x-edge-origin': EDGE_URL, 'x-edge-claims': JSON.stringify(claims), 'x-orca-host-capabilities': caps }
+        headers: {
+          'x-edge-kind': 'control',
+          'x-edge-origin': EDGE_URL,
+          'x-edge-claims': JSON.stringify(claims),
+          'x-orca-host-capabilities': caps
+        }
       })
     )
     return sockets.at(-1)!
@@ -84,12 +98,26 @@ export function setup() {
   const hello = (ws: ObjectSocket, assignmentEpoch: number) =>
     relay.webSocketMessage(
       ws as never,
-      JSON.stringify({ type: 'host-hello', v: 1, relayHostId: key.relayHostId, assignmentEpoch, hostPublicKeyB64: key.publicKeyB64, appVersion: '1.0.0' })
+      JSON.stringify({
+        type: 'host-hello',
+        v: 1,
+        relayHostId: key.relayHostId,
+        assignmentEpoch,
+        hostPublicKeyB64: key.publicKeyB64,
+        appVersion: '1.0.0'
+      })
     )
   // The proof the object expects (white-box: its attachment holds it), as a desktop would answer.
   const prove = (ws: ObjectSocket) => {
     const a = ws.attachment as { challengeId: string; expectedProof: string }
-    return relay.webSocketMessage(ws as never, JSON.stringify({ type: 'host-challenge-ack', challengeId: a.challengeId, proofB64: a.expectedProof }))
+    return relay.webSocketMessage(
+      ws as never,
+      JSON.stringify({
+        type: 'host-challenge-ack',
+        challengeId: a.challengeId,
+        proofB64: a.expectedProof
+      })
+    )
   }
   const activate = async (epoch: number, caps = ''): Promise<ObjectSocket> => {
     const ws = await open(caps)

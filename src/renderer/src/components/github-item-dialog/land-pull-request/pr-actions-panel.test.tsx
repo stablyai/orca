@@ -6,15 +6,17 @@ import { useAppStore } from '@/store/index'
 import {
   clearLastConfirmedClientValues,
   getLastConfirmedClientValue
-} from '@/components/task-page/github/mutations/task-page-github-confirmed-client-values'
+} from '@/store/github/task-records/task-page-github-confirmed-client-values'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { PRActionsPanel } from './pr-actions-panel'
 
 const mockConfirm = vi.hoisted(() => vi.fn(async () => true))
 const mockRunPullRequestStateUpdate = vi.hoisted(() => vi.fn(async () => undefined))
-const mockMergePR = vi.hoisted(() => vi.fn(async () => ({ ok: true })))
+const mockMergePR = vi.hoisted(() =>
+  vi.fn(async (): Promise<{ ok: true; queued?: boolean }> => ({ ok: true }))
+)
 
-vi.mock('@/components/dismiss/confirmation/confirmation-dialog-context', () => ({
+vi.mock('@/lib/confirmation/confirmation-dialog-context', () => ({
   useConfirmationDialog: () => mockConfirm
 }))
 
@@ -164,6 +166,24 @@ describe('PRActionsPanel ownerRepo scoping', () => {
         host: 'github.com'
       })
     ).toBe('merged')
+  })
+
+  it('keeps a pull request open when GitHub only added it to the merge queue', async () => {
+    mockMergePR.mockResolvedValueOnce({ ok: true, queued: true })
+    const onMutated = renderPanel(makePR('org', 'fork'))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Merge pull request' }))
+    await waitFor(() => expect(onMutated).toHaveBeenCalledTimes(1))
+
+    const cached = useAppStore.getState().workItemsCache[CACHE_KEY]?.data ?? []
+    expect(cached.map((row) => row.state)).toEqual(['open', 'open'])
+    expect(
+      getLastConfirmedClientValue(null, REPO_ID, 'pr:42', 'state', {
+        owner: 'org',
+        repo: 'fork',
+        host: 'github.com'
+      })
+    ).toBeUndefined()
   })
 
   it('patches the row when the API host differs from the web host', async () => {

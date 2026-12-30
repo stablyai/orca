@@ -4,7 +4,7 @@ import {
   COMPOSIO_CURATED_APPS,
   type ComposioCuratedApp
 } from '../../composio/composio-curated-apps'
-import type { BotMcpApp } from '../bot-mcp-apps'
+import type { BotMcpApp } from './bot-mcp-apps'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
 

@@ -7,8 +7,9 @@ import {
   type BotToolDetails,
   type BotToolServer
 } from '../../bot-tools'
+import { toolInputHostCopyText } from '../../host-copy/tool-input-host-copy'
 import type { CopyTranslate } from '../../i18n/english-translate'
-import { botFailure, botFailureText } from '../bot-failure-copy'
+import { botFailure, botFailureText } from '../core/bot-failure-copy'
 
 export type SecretDraft = {
   id: string
@@ -94,9 +95,9 @@ export function botToolDraftError(
   t: CopyTranslate,
   saved?: BotToolDetails
 ): string | null {
-  const validationError = botToolInputError(botToolDraftInput(draft), platform, t)
+  const validationError = botToolInputError(botToolDraftInput(draft), platform)
   if (validationError) {
-    return validationError
+    return toolInputHostCopyText(validationError, t)
   }
   const remote = draft.mode === 'url'
   const rows = remote ? draft.headers : draft.env

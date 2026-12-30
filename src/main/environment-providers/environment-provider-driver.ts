@@ -3,7 +3,7 @@
 import type {
   EphemeralVmRecipeResult,
   JsonValue
-} from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 
 export type EnvironmentProviderCapabilities = Readonly<{
   /** Suspend keeps memory and processes; false means suspend/resume is a reboot from disk. */

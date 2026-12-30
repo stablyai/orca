@@ -124,10 +124,13 @@ export function findLarkGroupThread(
   }
   // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
   const byRoot = stateStore.findThread(appId, { rootMessageId: rootId })
-  return byRoot?.threadId.startsWith('omt_')
-    ? (stateStore
-        .listThreadsForApp(appId)
-        .find((t) => t.rootMessageId === rootId && !t.threadId.startsWith('omt_')) ?? null)
+  // Over quota none was opened yet, so only a message inside the later topic belongs to it.
+  const follows = (t: LarkThreadRecord): boolean =>
+    t.rootMessageId === rootId &&
+    !t.threadId.startsWith('omt_') &&
+    (!t.unopened || threadId !== undefined)
+  return byRoot && !follows(byRoot)
+    ? (stateStore.listThreadsForApp(appId).find(follows) ?? null)
     : byRoot
 }
 
@@ -140,7 +143,9 @@ export const ATTACHMENT_ONLY_MSG_TYPES: ReadonlySet<string> = new Set([
   'sticker'
 ])
 
-const CARD_MENTION = /<at\b[^>]*\bmention_key=["']?(@_user_\d+)[^>]*>[^<]*<\/at>/gi
+// The lookahead takes only a closed tag, so an unclosed one can't backtrack for seconds.
+const CARD_MENTION =
+  /<at\b(?=[^<>]*>[^<]*<\/at>)[^<>]*\bmention_key=["']?(@_user_\d+)[^<>]*>[^<]*<\/at>/gi
 
 const EMPTY_KEYS: ReadonlySet<string> = new Set()
 
@@ -167,18 +172,13 @@ export function isLarkAddressedToOther(
   return true
 }
 
-// Single-pass longest-key-first replacement avoids prefix collisions, cascading rewrites, and `$` expansion.
-export function replaceLarkMentionPlaceholders(
-  text: string,
+function mentionReplacements(
   mentions: readonly LarkMessageMention[],
-  stripKeys: ReadonlySet<string> = EMPTY_KEYS
-): string {
-  const replacements = new Map<string, string>()
-  for (const key of stripKeys) {
-    if (key) {
-      replacements.set(key, '')
-    }
-  }
+  stripKeys: ReadonlySet<string>
+): Map<string, string> {
+  const replacements = new Map<string, string>(
+    [...stripKeys].filter(Boolean).map((key) => [key, ''])
+  )
   for (const mention of mentions) {
     if (!mention.key || replacements.has(mention.key)) {
       continue
@@ -194,6 +194,16 @@ export function replaceLarkMentionPlaceholders(
       replacements.set(mention.key, `@${name}`)
     }
   }
+  return replacements
+}
+
+// Single-pass longest-key-first replacement avoids prefix collisions, cascading rewrites, and `$` expansion.
+export function replaceLarkMentionPlaceholders(
+  text: string,
+  mentions: readonly LarkMessageMention[],
+  stripKeys: ReadonlySet<string> = EMPTY_KEYS
+): string {
+  const replacements = mentionReplacements(mentions, stripKeys)
   if (replacements.size === 0) {
     return text
   }
@@ -221,6 +231,17 @@ export function extractLarkMessageText(
     if (msgType === 'text') {
       rawText = asLarkString(parsed?.text) ?? ''
     } else if (msgType === 'interactive') {
+      if (parsed?.user_dsl || parsed?.schema === '2.0') {
+        // In a sender's original card only a tag carries a mention key. A cell can say "@_user_1".
+        const replacements = mentionReplacements(mentions, botMentionKeys)
+        return extractLarkCardText(content, (text, formatName) =>
+          text.replace(CARD_MENTION, (tag, key, offset) => {
+            const name = formatName(replacements.get(key) ?? key, offset)
+            const next = text[offset + tag.length]
+            return next && !/\s/.test(next) ? `${name} ` : name
+          })
+        ).trim()
+      }
       // Its tags hold the sender's ids; the key each one carries names this app's mention.
       rawText = extractLarkCardText(content).replace(CARD_MENTION, '$1 ')
     } else if (msgType === 'post') {
@@ -253,7 +274,6 @@ export function formatLarkListedMessage(
     mentions?: readonly LarkMessageMention[]
   },
   options?: {
-    botOpenId?: string
     localCardText?: string
     mentionNames?: ReadonlyMap<string, string>
     placeholder?: boolean
@@ -262,14 +282,21 @@ export function formatLarkListedMessage(
   if (msg.deleted) {
     return options?.placeholder ? '[deleted message]' : null
   }
+  const mentions = (msg.mentions ?? []).map((m) =>
+    m.name?.trim() || !m.openId ? m : { ...m, name: options?.mentionNames?.get(m.openId) }
+  )
   if (msg.msgType === 'interactive') {
-    const people = (msg.mentions ?? [])
-      .filter((mention) => !isLarkBroadcastMention(mention))
-      .map((m) => ({ ...m, name: m.name || options?.mentionNames?.get(m.openId ?? '') }))
+    const people = mentions.filter((mention) => !isLarkBroadcastMention(mention))
+    const original = isOriginalLarkCard2(msg.bodyContent)
+    if (!options?.localCardText && original) {
+      return extractLarkCardText(msg.bodyContent, (text, formatName) =>
+        resolveLarkCardMentions(text, people, options?.mentionNames, formatName)
+      )
+    }
     const text = options?.localCardText || extractLarkCardText(msg.bodyContent)
     return resolveLarkCardMentions(
       // Only Lark's normal form holds mention keys; an original can say "@_user_1" in its own words.
-      isOriginalLarkCard2(msg.bodyContent) ? text : replaceLarkMentionPlaceholders(text, people),
+      original ? text : replaceLarkMentionPlaceholders(text, people),
       people,
       options?.mentionNames
     )
@@ -280,13 +307,7 @@ export function formatLarkListedMessage(
   if (options?.placeholder && ATTACHMENT_ONLY_MSG_TYPES.has(msg.msgType)) {
     return `[${msg.msgType}]`
   }
-  const mentions = msg.mentions ?? []
-  const extracted = extractLarkMessageText(
-    msg.msgType,
-    msg.bodyContent ?? '',
-    mentions,
-    options?.botOpenId
-  )
+  const extracted = extractLarkMessageText(msg.msgType, msg.bodyContent ?? '', mentions)
   if (!extracted) {
     return options?.placeholder ? `[${msg.msgType}]` : null
   }

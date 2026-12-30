@@ -131,8 +131,8 @@ export class HostAccountSelection {
     this.store.updateSettings({
       activeCodexManagedAccountId: null,
       activeCodexManagedAccountIdsByRuntime: {
-        ...normalizeCodexRuntimeSelection(settings),
-        host: null
+        host: null,
+        wsl: normalizeCodexRuntimeSelection(settings).wsl
       }
     })
   }

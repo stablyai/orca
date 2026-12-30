@@ -13,7 +13,7 @@ import { wakeAlreadyActiveOrcad } from './orcad-already-active-wake'
 import {
   clearManagedOrcadUpdateDeferral,
   recordManagedOrcadUpdateDeferral
-} from './orcad-managed-update-deferrals'
+} from './updates/orcad-managed-update-deferrals'
 
 import {
   isForceableOrcadDeferral,
@@ -34,12 +34,12 @@ import {
 } from './orcad-managed-version-gc'
 
 import { deployOrcadForHost } from './orcad-bun-deploy'
-import { clearOrcadUpdateFailedThisLaunch } from './orcad-managed-update-failure-memory'
+import { clearOrcadUpdateFailedThisLaunch } from './updates/orcad-managed-update-failure-memory'
 import {
   admitConfirmedIncumbent,
   admitOrcadRecordForIntent,
   managedOrcadUpdateForce
-} from './orcad-managed-update-decision'
+} from './updates/orcad-managed-update-decision'
 import { collectManagedTerminalCensus } from './orcad-terminal-census-client'
 import { updateTerminalCounts } from '../activation/orcad-fenced-stop'
 import { refreshMaintainedOrcadPairing } from './orcad-maintenance-pairing-refresh'
@@ -93,6 +93,7 @@ export async function runManagedOrcadUpdate(
   context: OrcadRemoteContext,
   args: {
     assessChatRestart?: boolean
+    keepRunningTurns?: boolean
     force?: OrcadUpdateForce
     signal?: AbortSignal
     localOrcadDir?: string
@@ -107,7 +108,8 @@ export async function runManagedOrcadUpdate(
     const { countFirst, ...recount } = updateTerminalCounts((options) =>
       collectManagedTerminalCensus(userDataPath, environment, context.activationRecord, undefined, {
         ...options,
-        assessChatRestart: args.assessChatRestart && options.closeAdmissionForMs !== 0
+        assessChatRestart: args.assessChatRestart && options.closeAdmissionForMs !== 0,
+        keepRunningTurns: args.keepRunningTurns
       })
     )
     const census = await countFirst()

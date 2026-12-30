@@ -6,25 +6,35 @@ import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { DATA_ACCOUNT_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type {
-  ManagedDataAccountProvider,
-  ManagedDataAccountsState
-} from '../../shared/agent-accounts/managed-account-types'
+import type { ManagedDataAccountProvider } from '../../shared/agent-accounts/managed-account-types'
 import {
   withInteractiveLoginCleanup,
   type InteractiveLoginSession
 } from './interactive-login-interruption'
 import { getWslAccountTarget } from './account-wsl-location'
 import { formatDataAccounts } from './account-list-format'
+import { writeSignInXdgOpen } from './sign-in-xdg-open'
 
-export async function assertDataAccountsSupported(ctx: HandlerContext): Promise<void> {
-  const status = await ctx.client.call<RuntimeStatus>('status.get')
+export async function assertDataAccountsSupported(
+  ctx: HandlerContext,
+  provider?: ManagedDataAccountProvider
+): Promise<void> {
+  const status = await ctx.client.call('status.get')
   if (!status.result.capabilities?.includes(DATA_ACCOUNT_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',
-      'Update or restart this Orca host to manage OpenCode and Devin accounts.'
+      'Update or restart this Orca host to manage OpenCode, Devin, and Muse accounts.'
     )
+  }
+  if (provider === 'muse') {
+    // Older hosts advertise DATA_ACCOUNT_RUNTIME_CAPABILITY without Muse in their provider enum.
+    const snapshot = await ctx.client.call('accounts.listData')
+    if (!snapshot.result.muse) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'Update or restart this Orca host to manage Muse accounts.'
+      )
+    }
   }
 }
 
@@ -36,7 +46,8 @@ export async function addDataAccount(
     args: string[],
     extraEnv: Record<string, string>,
     json: boolean,
-    session: InteractiveLoginSession
+    session: InteractiveLoginSession,
+    pathPrefix: string | null
   ) => Promise<void>
 ): Promise<void> {
   if (getWslAccountTarget(ctx.cwd)?.runtime === 'wsl') {
@@ -44,6 +55,10 @@ export async function addDataAccount(
       'invalid_argument',
       'Run this command inside the WSL host runtime; Windows-hosted WSL account import is not supported.'
     )
+  }
+  if (provider === 'devin' && process.platform === 'win32') {
+    // Windows Devin ignores XDG/APPDATA overrides, so a staged login would replace the System sign-in and capture nothing.
+    throw new RuntimeClientError('unsupported', 'Managed accounts are unavailable on this host.')
   }
   const label = ctx.flags.get('label') ?? provider
   if (typeof label !== 'string' || !label.trim() || label.trim().length > 120) {
@@ -63,7 +78,7 @@ export async function addDataAccount(
     )
   }
   const loginOptions = readOpenCodeLoginOptions(ctx, provider)
-  await assertDataAccountsSupported(ctx)
+  await assertDataAccountsSupported(ctx, provider)
   const directory = mkdtempSync(join(tmpdir(), `orca-account-add-${provider}-`))
   const session: InteractiveLoginSession = {
     child: null,
@@ -77,6 +92,13 @@ export async function addDataAccount(
     },
     async () => {
       const dataHome = join(directory, 'data')
+      const configHome = join(directory, 'config')
+      const stagedXdg = {
+        XDG_DATA_HOME: dataHome,
+        XDG_CONFIG_HOME: configHome,
+        XDG_CACHE_HOME: join(directory, 'cache'),
+        XDG_STATE_HOME: join(directory, 'state')
+      }
       await login(
         provider,
         provider === 'opencode'
@@ -87,27 +109,37 @@ export async function addDataAccount(
               ...loginOptions,
               '--standalone'
             ]
-          : ['auth', 'login', '--force-manual-token-flow'],
+          : provider === 'muse'
+            ? ['login']
+            : ['auth', 'login', '--force-manual-token-flow'],
         {
-          XDG_DATA_HOME: dataHome,
-          XDG_CONFIG_HOME: join(directory, 'config'),
-          XDG_CACHE_HOME: join(directory, 'cache'),
-          XDG_STATE_HOME: join(directory, 'state'),
+          ...stagedXdg,
           ...(provider === 'opencode'
             ? {
-                OPENCODE_CONFIG_DIR: join(directory, 'config', 'opencode'),
+                OPENCODE_CONFIG_DIR: join(configHome, 'opencode'),
                 OPENCODE_AUTH_CONTENT: '',
                 OPENCODE_DB: 'opencode.db'
               }
-            : {})
+            : provider === 'muse'
+              ? {
+                  TBH_CREDENTIAL_BACKEND: 'file',
+                  META_API_KEY: '',
+                  MUSE_NO_AUTO_UPDATE: '1',
+                  MUSE_LAUNCHER_INSTALL: '0'
+                }
+              : {})
         },
         ctx.json,
-        session
+        session,
+        process.platform === 'linux'
+          ? writeSignInXdgOpen(join(directory, 'bin'), Object.keys(stagedXdg))
+          : null
       )
       session.registering = true
-      return ctx.client.call<ManagedDataAccountsState>('accounts.addDataFromHome', {
+      return ctx.client.call('accounts.addDataFromHome', {
         provider,
         sourceDataHome: dataHome,
+        ...(provider === 'muse' ? { sourceConfigHome: configHome } : {}),
         label: label.trim()
       })
     }
@@ -163,14 +195,14 @@ function readOpenCodeLoginOptions(
 }
 
 export async function listDataAccounts(ctx: HandlerContext, provider: unknown): Promise<void> {
-  if (provider !== 'opencode' && provider !== 'devin') {
-    throw new RuntimeClientError('invalid_argument', 'Use --agent opencode or --agent devin.')
+  if (provider !== 'opencode' && provider !== 'devin' && provider !== 'muse') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Use --agent opencode, --agent devin, or --agent muse.'
+    )
   }
   await assertDataAccountsSupported(ctx)
-  const result =
-    await ctx.client.call<Partial<Record<ManagedDataAccountProvider, ManagedDataAccountsState>>>(
-      'accounts.listData'
-    )
+  const result = await ctx.client.call('accounts.listData')
   printResult(result, ctx.json, (snapshot) => {
     const state = snapshot[provider]
     if (!state) {

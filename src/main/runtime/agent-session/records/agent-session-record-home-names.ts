@@ -2,10 +2,10 @@
 // share row, the only copy of their name: the record store's reads put "<name>’s Home" on the record
 // (their email until a name arrives), and nothing ever writes it. A name the owner gave the Home wins.
 // Everything else that shows a Home reads the store; a census test keeps it that way.
-import type { Bot } from '../../../../shared/bot-types'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { Bot } from '#shared/bot-types'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { AgentSessionClearedFromIndex } from './agent-session-cleared-from-index'
-import { botHomeName, botHomes, legacyTeammateHomeNames } from '../../../../shared/bots/bot-home-of'
+import { botHomeName, botHomes, legacyTeammateHomeNames } from '#shared/bots/chats/bot-home-of'
 
 type NamedRecord = { sessionId: string; conversationName?: string; conversationNameSource?: 'user' }
 

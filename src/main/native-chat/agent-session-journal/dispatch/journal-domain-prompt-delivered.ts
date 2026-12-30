@@ -1,6 +1,6 @@
 import type Database from '../../../sqlite/sync-database'
 import type { JournalWriterCoordinate } from '../journal-writer-effects'
-import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalPromptDeliveredInput } from '../journal-store-contracts'
 import { applyJournalDomainItem } from '../items/journal-domain-item'
 import { journalDomainTimelineReads } from '../chat-reads/journal-domain-timeline-reads'

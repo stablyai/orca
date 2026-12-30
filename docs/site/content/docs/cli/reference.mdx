@@ -9,7 +9,7 @@ The `orca` CLI talks to a running Orca runtime. Use it when a shell script or ag
 
 ## Verify the runtime
 
-Register the CLI under [Settings → General → Orca CLI](/docs/settings), then check that it can reach Orca.
+Register the CLI under [Settings → General → Command line](/docs/settings), then check that it can reach Orca.
 
 <Callout title="On Linux the command is orca-ide">
   GNOME Orca — the screen reader that ships with most GNOME desktops — already owns `/usr/bin/orca`,
@@ -114,6 +114,8 @@ orca repo unhide --repo id:<repoId> --json
 
 Set the repo base ref before creating lots of worktrees so new tasks branch from the right place by default.
 
+`repo list --json` and `project list --json` omit embedded images from `repoIcon.src`; `repo show --json` includes them.
+
 `repo hide` takes a project out of the sidebar, project pickers and the workspace switcher without stopping anything: its terminals, agents and automations keep running, `repo list` still lists it with `hiddenAt` set, and commands that name it keep working. Hiding applies to one host's copy of a project; add `--host <host>` to pick which copy when it is set up on several. On a paired Orca server the setting lives on that server, so hiding a project there hides it for everyone connected to it. `repo unhide`, or the Hidden projects list at the bottom of the sidebar, shows it again.
 
 `repo add` defaults to `--kind git`. Use `--kind folder` to open an ordinary directory, including a repo-tool root containing separate Git repositories, as a folder workspace without Git worktrees or source control. With `--environment`, use an absolute path on that Orca server.
@@ -141,7 +143,7 @@ orca worktree create --repo id:<repoId> --name fix-login --json
 orca worktree create --name child-task --agent codex --prompt "Investigate the flaky login test" --json
 orca worktree set --worktree active --comment "reproduced failure; testing token refresh fix" --json
 orca worktree set --worktree active --workspace-status in-review --unread --json
-orca worktree rm --worktree id:<worktreeId> --force --json
+orca worktree rm --worktree "id:<worktreeId>" --json
 ```
 
 When `worktree create` runs from inside an Orca-managed worktree, Orca records the new worktree as a child when it can infer the relationship. Pass `--parent-worktree active` to be explicit, or `--no-parent` when the new work is independent.
@@ -184,13 +186,19 @@ Folder-based repositories can store numeric links through these commands, but a 
 
 ### Workspace cleanup
 
+Inspect cleanup without deleting anything. Add `--environment <selector>` to target a paired server.
+
 ```bash
+orca workspace cleanup rules --json
 orca workspace cleanup preview --json
-orca workspace cleanup run --json
 orca workspace cleanup report --json
 ```
 
-`preview` shows what your cleanup rules would remove now and why every other workspace stays. `run` applies the rules now: each workspace is checked again right before removal and nothing is forced. `report` lists recent runs and when the next one is due. With no rule on, nothing is removed. With **Delete Orca chats when a workspace is deleted** (Settings > Agents, on by default for new installs) on, `run` also deletes Orca chats from workspaces that no longer exist; **Delete Claude Code and Codex history when a workspace is deleted** does the same for those agents' transcripts. Rules are opt-in and set in Orca settings — these commands never change them; see [Automatic workspace cleanup](/docs/model/worktrees#automatic-workspace-cleanup) before enabling them. Add `--environment <id>` to run them on a paired server.
+`rules` shows the host-wide rules. Project overrides still apply. `preview` shows what the rules would remove or keep and why. `report` lists recent runs and when the next one is due.
+
+If a workspace is missing from the text preview, use `orca workspace cleanup preview --json` to see every row the host returned. The text view skips workspaces that no rule watches, including main workspaces and projects with cleanup turned off.
+
+**Running cleanup can delete workspaces and chat history.** `orca workspace cleanup run` applies enabled rules immediately. Adding `--json` changes only the output. Orca rechecks each workspace before removing it and never forces removal. Even with every workspace rule off, cleanup can permanently delete chats from previously deleted workspaces. Check your [chat history settings](/docs/model/worktrees#automatic-workspace-cleanup).
 
 ## Ports
 
@@ -561,7 +569,7 @@ A selection applies to every agent of that provider launched on the host after i
 
 ## Artifacts
 
-Publish HTML or Markdown through the signed-in Orca account. Viewing a public link does not require sign-in; create/list/update/delete do. Publishing follows **Settings → Artifacts → Allow publishing public artifact links** on the device: on by default for new profiles, while profiles created before this default keep their previous setting. Only a human can change it; there is no CLI flag that grants the gate. `list`, `unshare`, and `delete` stay available so you can audit or revoke links after turning publishing off.
+Publish HTML or Markdown through the signed-in Orca account. Viewing a public link does not require sign-in; create/list/update/delete do. Publishing follows **Settings → Sharing → Artifacts → Allow publishing public artifact links** on the device: on by default for new profiles, while profiles created before this default keep their previous setting. Only a human can change it; there is no CLI flag that grants the gate. `list`, `unshare`, and `delete` stay available so you can audit or revoke links after turning publishing off.
 
 ```bash
 orca artifacts share ./report.html --json
@@ -606,7 +614,7 @@ orca environment stop --environment <selector> --yes --json
 orca environment forget --environment <selector> --yes --json
 ```
 
-`--environment` names a managed Orca server this machine deployed over SSH (the same actions as **Settings → Managed servers**); `stop` decommissions a server and `forget` unlinks one whose host is gone. See [SSH worktrees → Managed Orca server](/docs/ssh#managed-orca-server).
+`--environment` names a managed Orca server this machine deployed over SSH (the same actions as **Settings → Remote hosts**); `stop` decommissions a server and `forget` unlinks one whose host is gone. See [SSH worktrees → Managed Orca server](/docs/ssh#managed-orca-server).
 
 Remote runtime environments:
 

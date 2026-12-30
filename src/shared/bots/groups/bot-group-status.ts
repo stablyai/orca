@@ -5,8 +5,8 @@ import {
   createAgentPaneActivityFlags,
   type WorktreeStatus
 } from '../../worktree/row-display/worktree-status-rollup'
-import type { BotGroup } from '../bot-group-schema'
-import { botGroupRoomMembers } from '../bot-group'
+import type { BotGroup } from './bot-group-schema'
+import { botGroupRoomMembers } from './bot-group'
 import { chatPaneKey } from '../../agent-session/view/chat-pane-address'
 
 type BotGroupDot = Extract<WorktreeStatus, 'permission' | 'working'> | null

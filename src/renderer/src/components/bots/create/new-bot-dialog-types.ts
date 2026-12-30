@@ -34,6 +34,8 @@ export type NewBotDialogProps = {
   returnFocusTo?: React.RefObject<HTMLElement | null>
   /** Offers bringing a bot over from another app instead, when this is the owner's first bot. */
   onImport?: () => void
+  /** Opens Bot templates in place of the plain open, so its bot goes where this one would have. */
+  onTemplates?: () => void
   /** The computers it may go on; every one by default. */
   hosts?: readonly ExecutionHostId[]
   /** The proposing bot's computer, picked first. Made on another, the workspaces it named stay behind. */

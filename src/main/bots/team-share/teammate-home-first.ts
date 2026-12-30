@@ -1,10 +1,10 @@
 // A teammate's own list in their agent's Home is never first read empty: before any of their calls
 // reads or writes a tab list, their Home Chat is opened into it, selected, as `bots.chat.open` makes it.
-import { botHomeOpenable } from '../../../shared/bots/bot-home-of'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { botHomeOpenable } from '#shared/bots/chats/bot-home-of'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { tabListOfPty } from '../../runtime/session-tabs/person/person-workspace-target'
-import { runtimeBotChats } from '../bot-chat-session'
+import { runtimeBotChats } from '../chats/bot-chat-session'
 import { showBotSessionTab } from '../chats/bot-session-tab-show'
 import { teammateTabListKey, type TabTeammate } from './teammate-rules'
 
@@ -33,7 +33,7 @@ export function teammateHomeFirst(
   runtime: OrcaRuntimeService,
   teammate: TabTeammate
 ): Promise<void> {
-  const agent = runtime.bots.list().find((entry) => entry.id === teammate.botId)
+  const agent = runtime.parts.bots.records.list().find((entry) => entry.id === teammate.botId)
   const of = { accountId: teammate.accountId }
   if (!agent || !botHomeOpenable(agent, of)) {
     return Promise.resolve()
@@ -42,7 +42,7 @@ export function teammateHomeFirst(
     worktreeId: folderWorkspaceKey(agent.folderWorkspaceId),
     holder: teammateTabListKey(teammate)
   })
-  if (runtime.teammateWorkspaceFrames.hasHeldTabs(list)) {
+  if (runtime.parts.tabs.teammateWorkspaceFrames.hasHeldTabs(list)) {
     return Promise.resolve()
   }
   const share = agent.shares?.find(
@@ -54,12 +54,12 @@ export function teammateHomeFirst(
   let open = byList.get(key)
   if (!open) {
     const started: Promise<void> = Promise.resolve()
-      .then(() => runtime.bots.assertEnabled())
+      .then(() => runtime.parts.bots.records.assertEnabled())
       .then(() =>
         runtimeBotChats(runtime).withChat(teammate.botId, of, async (sessionId) => {
           // A reveal of theirs may have filed a tab meanwhile; theirs then stands.
-          if (!runtime.teammateWorkspaceFrames.hasHeldTabs(list)) {
-            await showBotSessionTab(runtime, agent, sessionId)
+          if (!runtime.parts.tabs.teammateWorkspaceFrames.hasHeldTabs(list)) {
+            await showBotSessionTab(runtime.parts.chats, agent, sessionId)
           }
         })
       )

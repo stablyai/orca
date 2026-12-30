@@ -13,7 +13,7 @@ import {
   botGroupRoomMembers,
   isBotGroupMemberSession,
   type BotGroup
-} from '../../../../../shared/bots/bot-group'
+} from '../../../../../shared/bots/groups/bot-group'
 import { botGroupStatus } from '../../../../../shared/bots/groups/bot-group-status'
 import type { BotOthersWorkScope } from '../../../../../shared/bots/sharing/bot-others-work'
 import {

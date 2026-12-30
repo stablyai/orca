@@ -32,11 +32,9 @@ export function readLastVisitedWorktreeRecord(
   }
 }
 
-export function readLastVisitedWorktreeRepoId(raw: string | null, hostId: string): string | null {
-  const record = readLastVisitedWorktreeRecord(raw)
-  if (!record || record.hostId !== hostId) {
-    return null
-  }
-  const repoId = getRepoIdFromWorktreeId(record.worktreeId).trim()
+export function readLastVisitedWorktreeRepoId(
+  visited: Pick<LastVisitedWorktreeRecord, 'worktreeId'> | null
+): string | null {
+  const repoId = visited ? getRepoIdFromWorktreeId(visited.worktreeId).trim() : ''
   return repoId || null
 }

@@ -5,7 +5,7 @@ import {
   BotGroupSchema,
   BotGroupMessageSchema,
   BotGroupPostedReplySchema
-} from '../../../src/shared/bots/bot-group-schema'
+} from '../../../src/shared/bots/groups/bot-group-schema'
 import { BotGroupReplyPosition } from '../../../src/shared/bots/groups/bot-group-command-schemas'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'

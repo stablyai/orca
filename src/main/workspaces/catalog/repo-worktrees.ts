@@ -1,6 +1,6 @@
 import { preserveFolderUpgradeWorktreePath } from './folder-upgrade-worktree-path'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   listVisibleWorktreeGraphSharedStrict,
   listWorktreeGraph,
@@ -12,23 +12,29 @@ import {
   resolveWorktreeScanRuntime
 } from '../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
 import type { Store } from '../../persistence/loading-store/store'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
-import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
+import { WorktreeCatalogUnavailableError } from '#shared/worktree/catalog/worktree-catalog-availability'
 import { isWslMovedGitProject, WslMovedProjectCatalogError } from './wsl-moved-project-worktrees'
 import { listRegisteredWorktreeCatalog } from './worktree-catalog-scan-availability'
 
 type LocalRepoWorktreeListOptions = {
   wslDistro?: string
   signal?: AbortSignal
+  /** Background callers only; see `GitWorktreeExecOptions`. */
+  keepDistrosStopped?: boolean
 }
 
 function hasLocalRepoWorktreeListOptions(options: LocalRepoWorktreeListOptions | undefined) {
-  return options?.wslDistro !== undefined || options?.signal !== undefined
+  return (
+    options?.wslDistro !== undefined ||
+    options?.signal !== undefined ||
+    options?.keepDistrosStopped === true
+  )
 }
 
 export function createFolderWorktree(repo: Repo): GitWorktreeInfo {

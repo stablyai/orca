@@ -196,6 +196,10 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   abortedTurnIds?: Set<string>
   /** The open turn's latest item is the model's answer, which a steer would cut off. */
   writingAnswer?: boolean
+  /** Codex's last goal report said it keeps working on the goal by itself. */
+  goalActive?: boolean
+  /** The latest turn, when the goal opened it rather than a send. */
+  goalTurnId?: string
   turnOpenWaits: CodexTurnOpenWaits
   dispatchPending?: boolean
   prompts: CodexAcquisitionWindow['prompts']

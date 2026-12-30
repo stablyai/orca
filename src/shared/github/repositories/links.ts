@@ -1,4 +1,8 @@
 // Share URL parsing between main terminal side-effect PR facts and renderer link pickers.
+import { getPublicForgeProviderForHost } from '../../git/remotes/public-forge-host'
+import { findLinkInText, soleLinkField } from '../../text/link-in-text'
+import { openItemUrl } from '../../text/open-item-url'
+
 const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
 
 export type RepoSlug = {
@@ -32,9 +36,10 @@ export function isSchemelessGitHubUrl(value: string): boolean {
 }
 
 function parseHttpUrl(value: string): URL | null {
+  const link = soleLinkField(value)
   try {
-    const url = new URL(isSchemelessGitHubUrl(value) ? `https://${value}` : value)
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url : null
+    const url = new URL(isSchemelessGitHubUrl(link) ? `https://${link}` : link)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? openItemUrl(url) : null
   } catch {
     return null
   }
@@ -43,6 +48,11 @@ function parseHttpUrl(value: string): URL | null {
 function parseGitHubItemNumber(value: string): number | null {
   const parsed = Number.parseInt(value, 10)
   return parsed > 0 ? parsed : null
+}
+
+function isKnownNonGitHubPublicForge(url: URL): boolean {
+  const provider = getPublicForgeProviderForHost(url.host)
+  return provider !== null && provider !== 'github'
 }
 
 /** Parse bare/# issue or PR numbers and full GitHub URLs. */
@@ -58,7 +68,7 @@ export function parseGitHubIssueOrPRNumber(input: string): number | null {
   }
 
   const url = parseHttpUrl(trimmed)
-  if (!url) {
+  if (!url || isKnownNonGitHubPublicForge(url)) {
     return null
   }
 
@@ -72,16 +82,17 @@ export function parseGitHubIssueOrPRNumber(input: string): number | null {
 
 /** Parse owner/repo/number from GitHub-shaped issue/PR URLs; return null for other inputs. */
 export function parseGitHubIssueOrPRLink(input: string): GitHubIssueOrPRLink | null {
-  const trimmed = input.trim()
-  if (!trimmed) {
-    return null
-  }
+  const url = parseHttpUrl(input.trim())
+  return url && !isKnownNonGitHubPublicForge(url) ? readGitHubItemLink(url) : null
+}
 
-  const url = parseHttpUrl(trimmed)
-  if (!url) {
-    return null
-  }
+/** Attachments saved as GitHub on another forge's host must keep naming their own repository, not the checkout's. */
+export function parseSavedGitHubItemLink(savedUrl: string): GitHubIssueOrPRLink | null {
+  const url = parseHttpUrl(savedUrl.trim())
+  return url ? readGitHubItemLink(url) : null
+}
 
+function readGitHubItemLink(url: URL): GitHubIssueOrPRLink | null {
   const match = matchGitHubItemPath(url)
   if (!match) {
     return null
@@ -101,4 +112,9 @@ export function parseGitHubIssueOrPRLink(input: string): GitHubIssueOrPRLink | n
     type: match[3].toLowerCase() === 'pull' ? 'pr' : 'issue',
     number
   }
+}
+
+/** Parse text that is, or contains, a GitHub issue/PR URL; the first one wins. */
+export function findGitHubIssueOrPRLinkInText(input: string): GitHubIssueOrPRLink | null {
+  return findLinkInText(input, parseGitHubIssueOrPRLink)
 }

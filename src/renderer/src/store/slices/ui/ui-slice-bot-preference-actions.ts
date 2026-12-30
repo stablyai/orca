@@ -6,7 +6,7 @@ import {
 } from '../../../../../shared/sidebar-section-order'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
-import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/bot-chat-tree'
+import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import { withBotGroupItemsScope } from '../../../../../shared/bots/groups/bot-group-items-scope-choice'
 import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../../../shared/bots/items/bot-item-activity-marks'
 import { writeBotItemActivityMarks } from './bot-item-activity-marks-write'
@@ -94,12 +94,19 @@ export function createUiBotPreferenceActions(set: AppStoreSet, get: AppStoreGet)
     },
     sidebarBotsHeight: null,
     sidebarThreadsHeight: null,
-    setSidebarSectionHeights: ({ bots, threads }) => {
+    sidebarThreadsSizedWithoutProjects: false,
+    setSidebarSectionHeights: ({ bots, threads, threadsSizedWithoutProjects }) => {
+      const current = get().sidebarThreadsSizedWithoutProjects
+      const sizedWithoutProjects = threadsSizedWithoutProjects ?? current
       const heights = {
         ...(bots === undefined ? {} : { sidebarBotsHeight: normalizeSidebarBotsHeight(bots) }),
         ...(threads === undefined
           ? {}
-          : { sidebarThreadsHeight: normalizeSidebarBotsHeight(threads) })
+          : { sidebarThreadsHeight: normalizeSidebarBotsHeight(threads) }),
+        // Kept in the same write: each desktop write echoes every saved height back.
+        ...(sizedWithoutProjects === current
+          ? {}
+          : { sidebarThreadsSizedWithoutProjects: sizedWithoutProjects })
       }
       window.api.ui.set(heights).catch(console.error)
       set(heights)

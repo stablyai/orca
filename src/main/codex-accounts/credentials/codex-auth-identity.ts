@@ -1,5 +1,5 @@
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import { codexPlanWorkspaceLabel } from '../../../shared/agent-accounts/codex/codex-plan-workspace-label'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import { codexPlanWorkspaceLabel } from '#shared/agent-accounts/codex/codex-plan-workspace-label'
 
 export type CodexAuthIdentity = {
   chatgptUserId?: string | null
