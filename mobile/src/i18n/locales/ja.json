@@ -3492,9 +3492,7 @@
       "orca": "Orca",
       "updatingTo": "{{version}} に更新中…",
       "hide": "非表示",
-      "version": "バージョン",
       "updateOrca": "Orca を更新",
-      "restarting": "{{host}} の Orca を再起動中…",
       "notBack": "{{host}} がまだオンラインに戻っていません",
       "mayStillInstall": "まだインストール中の可能性があります。",
       "checkAgain": "再確認",
@@ -3502,7 +3500,6 @@
       "restartOrca": "Orca を再起動",
       "downloading": "ダウンロード中",
       "percent": "{{percent}}%",
-      "download": "ダウンロード",
       "failedGeneric": "更新が完了する前に停止しました。",
       "failedManual": "このコンピュータは手動で更新する必要があります。",
       "failedPolicy": "この更新は更新ポリシーで許可されていません。",
@@ -3514,7 +3511,6 @@
       "failedTimeout": "更新について、コンピュータからの応答がなくなりました。",
       "failedOffline": "コンピュータとの接続が切れました。",
       "impactUnknown": "実行中の項目を確認できませんでした。Orca が直接実行している Agent とターミナルは停止します。",
-      "willRestart": "再起動の対象",
       "moreRestart": "ほか {{number}} 件",
       "sshTerminal": "SSH ターミナル",
       "chat": "チャット",
@@ -6445,7 +6441,6 @@
       "viewNumber": "ビュー #{{number}}",
       "viewOrder": "ビューの並び順"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} 件のコメント",
       "comments_other": "{{count}} 件のコメント",
@@ -6478,13 +6473,11 @@
       "cloneTo": "{{host}} にクローン",
       "chooseItsFolder": "フォルダーを選択…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "説明",
       "noDescription": "説明はありません。",
       "title": "タイトル"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "すべてのリポジトリ",
       "upstreamSource": "upstream · {{slug}}",

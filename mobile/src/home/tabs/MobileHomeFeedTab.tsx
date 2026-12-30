@@ -233,6 +233,7 @@ export function MobileHomeFeedTab(
                 onRemove={props.onRemoveHost}
                 now={data.agentList.now}
                 onPairDesktop={props.onPairDesktop}
+                shown={props.active}
               />
             </FeedSection>
             <FeedSection>

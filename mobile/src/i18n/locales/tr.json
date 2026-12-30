@@ -3427,9 +3427,7 @@
       "orca": "Orca",
       "updatingTo": "{{version}} sürümüne güncelleniyor…",
       "hide": "Gizle",
-      "version": "Sürüm",
       "updateOrca": "Orca'yı güncelle",
-      "restarting": "{{host}} üzerinde Orca yeniden başlatılıyor…",
       "notBack": "{{host}} henüz yeniden bağlanmadı",
       "mayStillInstall": "Kurulum hâlâ sürüyor olabilir.",
       "checkAgain": "Yeniden kontrol et",
@@ -3437,7 +3435,6 @@
       "restartOrca": "Orca'yı yeniden başlat",
       "downloading": "İndiriliyor",
       "percent": "%{{percent}}",
-      "download": "İndir",
       "failedGeneric": "Güncelleme tamamlanmadan durdu.",
       "failedManual": "Bu bilgisayarın elle güncellenmesi gerekiyor.",
       "failedPolicy": "Güncelleme politikanız bu güncellemeye izin vermiyor.",
@@ -3449,7 +3446,6 @@
       "failedTimeout": "Bilgisayar güncellemeyle ilgili yanıt vermeyi bıraktı.",
       "failedOffline": "Bilgisayarla bağlantı kesildi.",
       "impactUnknown": "Orada nelerin çalıştığı kontrol edilemedi. Orca'nın kendi çalıştırdığı ajanlar ve terminaller duracak.",
-      "willRestart": "Yeniden başlatılacaklar",
       "moreRestart": "{{number}} tane daha",
       "sshTerminal": "SSH terminali",
       "chat": "Sohbet",
@@ -6286,7 +6282,6 @@
       "viewNumber": "Görünüm #{{number}}",
       "viewOrder": "Görünüm sırası"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} yorum",
       "comments_other": "{{count}} yorum",
@@ -6319,13 +6314,11 @@
       "cloneTo": "{{host}} üzerine klonla",
       "chooseItsFolder": "Klasörünü seç…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Açıklama",
       "noDescription": "Açıklama yok.",
       "title": "Başlık"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Tüm repository'ler",
       "upstreamSource": "Upstream · {{slug}}",

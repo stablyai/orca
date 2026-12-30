@@ -3492,9 +3492,7 @@
       "orca": "Orca",
       "updatingTo": "{{version}}(으)로 업데이트 중…",
       "hide": "숨기기",
-      "version": "버전",
       "updateOrca": "Orca 업데이트",
-      "restarting": "{{host}}의 Orca를 다시 시작하는 중…",
       "notBack": "{{host}}이(가) 아직 다시 연결되지 않음",
       "mayStillInstall": "아직 설치 중일 수 있습니다.",
       "checkAgain": "다시 확인",
@@ -3502,7 +3500,6 @@
       "restartOrca": "Orca 다시 시작",
       "downloading": "다운로드 중",
       "percent": "{{percent}}%",
-      "download": "다운로드",
       "failedGeneric": "업데이트가 완료되기 전에 중단되었습니다.",
       "failedManual": "이 컴퓨터는 직접 업데이트해야 합니다.",
       "failedPolicy": "업데이트 정책에서 이 업데이트를 허용하지 않습니다.",
@@ -3514,7 +3511,6 @@
       "failedTimeout": "컴퓨터가 더 이상 업데이트 요청에 응답하지 않습니다.",
       "failedOffline": "컴퓨터와의 연결이 끊어졌습니다.",
       "impactUnknown": "컴퓨터에서 실행 중인 항목을 확인하지 못했습니다. Orca가 직접 실행하는 에이전트와 터미널은 중지됩니다.",
-      "willRestart": "다시 시작될 항목",
       "moreRestart": "외 {{number}}개",
       "sshTerminal": "SSH 터미널",
       "chat": "채팅",
@@ -6451,7 +6447,6 @@
       "viewNumber": "보기 #{{number}}",
       "viewOrder": "보기 순서"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "댓글 {{count}}개",
       "comments_other": "댓글 {{count}}개",
@@ -6484,13 +6479,11 @@
       "cloneTo": "{{host}}에 복제",
       "chooseItsFolder": "폴더 선택…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "설명",
       "noDescription": "설명이 없습니다.",
       "title": "제목"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "모든 저장소",
       "upstreamSource": "업스트림 · {{slug}}",

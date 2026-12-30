@@ -3584,9 +3584,7 @@
       "orca": "Orca",
       "updatingTo": "Mise à jour vers {{version}}…",
       "hide": "Masquer",
-      "version": "Version",
       "updateOrca": "Mettre Orca à jour",
-      "restarting": "Redémarrage d'Orca sur {{host}}…",
       "notBack": "{{host}} n'est pas revenu en ligne",
       "mayStillInstall": "L'installation est peut-être encore en cours.",
       "checkAgain": "Revérifier",
@@ -3594,7 +3592,6 @@
       "restartOrca": "Redémarrer Orca",
       "downloading": "Téléchargement",
       "percent": "{{percent}} %",
-      "download": "Télécharger",
       "failedGeneric": "La mise à jour s'est arrêtée avant la fin.",
       "failedManual": "Cet ordinateur doit être mis à jour manuellement.",
       "failedPolicy": "Cette mise à jour n’est pas autorisée par votre politique de mise à jour.",
@@ -3606,7 +3603,6 @@
       "failedTimeout": "L'ordinateur ne donne plus de nouvelles de la mise à jour.",
       "failedOffline": "Connexion à l'ordinateur perdue.",
       "impactUnknown": "Impossible de vérifier ce qui s'y exécute. Les agents et les terminaux exécutés par Orca lui-même s'arrêteront.",
-      "willRestart": "Vont redémarrer",
       "moreRestart": "{{number}} de plus",
       "sshTerminal": "Terminal SSH",
       "chat": "Chat",
@@ -6613,7 +6609,6 @@
       "viewNumber": "Vue n° {{number}}",
       "viewOrder": "Ordre de la vue"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_many": "{{count}} commentaires",
       "comments_one": "{{count}} commentaire",
@@ -6647,13 +6642,11 @@
       "cloneTo": "Cloner sur {{host}}",
       "chooseItsFolder": "Choisir son dossier…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Description",
       "noDescription": "Aucune description.",
       "title": "Titre"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Tous les dépôts",
       "upstreamSource": "Upstream · {{slug}}",

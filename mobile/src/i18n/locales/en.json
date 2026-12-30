@@ -347,9 +347,7 @@
       "orca": "Orca",
       "updatingTo": "Updating to {{version}}…",
       "hide": "Hide",
-      "version": "Version",
       "updateOrca": "Update Orca",
-      "restarting": "Restarting Orca on {{host}}…",
       "notBack": "{{host}} hasn’t come back",
       "mayStillInstall": "It may still be installing.",
       "checkAgain": "Check again",
@@ -357,7 +355,6 @@
       "restartOrca": "Restart Orca",
       "downloading": "Downloading",
       "percent": "{{percent}}%",
-      "download": "Download",
       "failedGeneric": "The update stopped before it finished.",
       "failedManual": "This computer has to be updated by hand.",
       "failedPolicy": "This update is not allowed by your update policy.",
@@ -369,7 +366,6 @@
       "failedTimeout": "The computer stopped answering about the update.",
       "failedOffline": "Lost the connection to the computer.",
       "impactUnknown": "Couldn’t check what’s running there. Agents and terminals Orca runs itself will stop.",
-      "willRestart": "Will restart",
       "moreRestart": "{{number}} more",
       "chat": "Chat",
       "terminals_one": "{{count}} terminal",
@@ -405,7 +401,19 @@
         "serveUpdateIncomplete": "The server update did not complete: {{reason}}",
         "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes.",
         "releaseNotReady": "A newer release isn't available for this device yet. Check again later."
-      }
+      },
+      "waitingNote": "Orca restarts as soon as nothing is running there. Keep the app open.",
+      "restartingNote": "{{host}} is away for a moment.",
+      "hideNote": "You can hide this and keep working. Open terminals keep running.",
+      "restartWhenQuiet": "Restart when nothing is running",
+      "restartNow": "Restart now",
+      "downloaded": "Downloaded",
+      "downloadingVersion": "Downloading {{version}}",
+      "waitingStep": "Waiting until nothing is running",
+      "restartingStep": "Restarting Orca",
+      "restartStops": "Restarting now stops",
+      "waitingToRestart": "Waiting to restart",
+      "readyToRestart": "Restart"
     },
     "updateNotice": {
       "toast": "Needs a newer Orca on {{host}}",
@@ -1095,7 +1103,9 @@
       "searchNeedsYou": "Search needs you"
     },
     "computers": {
-      "pairComputer": "Pair a computer"
+      "pairComputer": "Pair a computer",
+      "updateLabel": "{{state}}, Orca on {{computer}}",
+      "updateAllNote": "Each computer is away for a moment while it restarts. Open terminals keep running."
     },
     "hostCard": {
       "activeCount": "{{count}} active",
@@ -6243,7 +6253,6 @@
       "mergePullRequestTitle": "Merge Pull Request",
       "updateItemTitle": "Update Item"
     },
-    "prFileDiff": {},
     "smartSourceModes": {
       "smart": "Smart",
       "branch": "Branch",
@@ -6443,13 +6452,11 @@
       "cloneTo": "Clone to {{host}}",
       "chooseItsFolder": "Choose its folder…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "title": "Title",
       "description": "Description",
       "noDescription": "No description."
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "All repositories",
       "upstreamSource": "Upstream · {{slug}}",

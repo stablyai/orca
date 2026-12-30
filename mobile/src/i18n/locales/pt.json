@@ -3584,9 +3584,7 @@
       "orca": "Orca",
       "updatingTo": "Atualizando para {{version}}…",
       "hide": "Ocultar",
-      "version": "Versão",
       "updateOrca": "Atualizar o Orca",
-      "restarting": "Reiniciando o Orca em {{host}}…",
       "notBack": "{{host}} ainda não voltou",
       "mayStillInstall": "A instalação ainda pode estar em andamento.",
       "checkAgain": "Verificar novamente",
@@ -3594,7 +3592,6 @@
       "restartOrca": "Reiniciar o Orca",
       "downloading": "Baixando",
       "percent": "{{percent}}%",
-      "download": "Baixar",
       "failedGeneric": "A atualização parou antes de terminar.",
       "failedManual": "Este computador precisa ser atualizado manualmente.",
       "failedPolicy": "Esta atualização não é permitida pela sua política de atualização.",
@@ -3606,7 +3603,6 @@
       "failedTimeout": "O computador parou de responder sobre a atualização.",
       "failedOffline": "A conexão com o computador foi perdida.",
       "impactUnknown": "Não foi possível verificar o que está em execução lá. Os agentes e terminais que o próprio Orca executa serão interrompidos.",
-      "willRestart": "Serão reiniciados",
       "moreRestart": "Mais {{number}}",
       "sshTerminal": "Terminal SSH",
       "chat": "Chat",
@@ -6507,7 +6503,6 @@
       "viewNumber": "Visualização #{{number}}",
       "viewOrder": "Ordem da visualização"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_many": "{{count}} comentários",
       "comments_one": "{{count}} comentário",
@@ -6541,13 +6536,11 @@
       "cloneTo": "Clonar em {{host}}",
       "chooseItsFolder": "Escolher a pasta…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Descrição",
       "noDescription": "Sem descrição.",
       "title": "Título"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Todos os repositórios",
       "upstreamSource": "Upstream · {{slug}}",

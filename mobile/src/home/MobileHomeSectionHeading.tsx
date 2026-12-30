@@ -1,5 +1,5 @@
 import { ChevronRight, type LucideIcon } from 'lucide-react-native'
-import type { Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
 import { CountBadge } from '../components/feedback/CountBadge'
 import { SectionHeader } from '../components/list/ListGroup'
@@ -18,6 +18,8 @@ export function MobileHomeSectionHeading(props: {
   onAsidePress?: () => void
   asideAccessibilityLabel?: string
   asideRef?: Ref<HostInstance>
+  /** A button at the header's end that acts here instead of going somewhere. */
+  action?: ReactNode
   headingRef?: Ref<HostInstance>
   /** On the Feed, whose padding already lines the cards up with its title: start where they start. */
   flush?: boolean
@@ -85,7 +87,7 @@ export function MobileHomeSectionHeading(props: {
           (badge ?? note)
         )
       }
-      action={link}
+      action={link ?? props.action}
       expanded={props.expanded}
       onToggle={props.onToggle}
       first={props.first}

@@ -3597,9 +3597,7 @@
       "orca": "Orca",
       "updatingTo": "Обновление до {{version}}…",
       "hide": "Скрыть",
-      "version": "Версия",
       "updateOrca": "Обновить Orca",
-      "restarting": "Перезапуск Orca на {{host}}…",
       "notBack": "{{host}} всё ещё не в сети",
       "mayStillInstall": "Возможно, установка ещё идёт.",
       "checkAgain": "Проверить снова",
@@ -3607,7 +3605,6 @@
       "restartOrca": "Перезапустить Orca",
       "downloading": "Скачивание",
       "percent": "{{percent}}%",
-      "download": "Скачать",
       "failedGeneric": "Обновление остановилось, не завершившись.",
       "failedManual": "Этот компьютер нужно обновить вручную.",
       "failedPolicy": "Это обновление запрещено вашей политикой обновлений.",
@@ -3619,7 +3616,6 @@
       "failedTimeout": "Компьютер перестал отвечать на запросы об обновлении.",
       "failedOffline": "Соединение с компьютером потеряно.",
       "impactUnknown": "Не удалось проверить, что там запущено. Агенты и терминалы, запущенные самой Orca, остановятся.",
-      "willRestart": "Будут перезапущены",
       "moreRestart": "Ещё {{number}}",
       "sshTerminal": "SSH-терминал",
       "chat": "Чат",
@@ -6608,7 +6604,6 @@
       "viewNumber": "Представление № {{number}}",
       "viewOrder": "Порядок представления"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_few": "{{count}} комментария",
       "comments_many": "{{count}} комментариев",
@@ -6643,13 +6638,11 @@
       "cloneTo": "Клонировать на {{host}}",
       "chooseItsFolder": "Выбрать папку…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Описание",
       "noDescription": "Описания нет.",
       "title": "Заголовок"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Все репозитории",
       "upstreamSource": "Вышестоящий · {{slug}}",

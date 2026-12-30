@@ -3423,9 +3423,7 @@
       "orca": "Orca",
       "updatingTo": "正在更新到 {{version}}…",
       "hide": "隐藏",
-      "version": "版本",
       "updateOrca": "更新 Orca",
-      "restarting": "正在重启 {{host}} 上的 Orca…",
       "notBack": "{{host}} 尚未恢复连接",
       "mayStillInstall": "可能仍在安装中",
       "checkAgain": "再次检查",
@@ -3433,7 +3431,6 @@
       "restartOrca": "重启 Orca",
       "downloading": "正在下载",
       "percent": "{{percent}}%",
-      "download": "下载",
       "failedGeneric": "更新在完成前停止了",
       "failedManual": "这台电脑需要手动更新",
       "failedServerPolicy": "此服务器的管理员策略不允许此次更新。",
@@ -3442,7 +3439,6 @@
       "failedTimeout": "电脑不再响应有关此更新的请求",
       "failedOffline": "与电脑的连接已断开",
       "impactUnknown": "无法检查那里正在运行什么。Orca 自己运行的智能体和终端会停止",
-      "willRestart": "将会重启",
       "moreRestart": "另外 {{number}} 个",
       "sshTerminal": "SSH 终端",
       "chat": "聊天",
@@ -6376,7 +6372,6 @@
       "viewNumber": "视图 #{{number}}",
       "viewOrder": "视图顺序"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} 条评论",
       "comments_other": "{{count}} 条评论",
@@ -6409,13 +6404,11 @@
       "cloneTo": "克隆到 {{host}}",
       "chooseItsFolder": "选择其文件夹…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "描述",
       "noDescription": "没有描述",
       "title": "标题"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "所有仓库",
       "upstreamSource": "上游 · {{slug}}",

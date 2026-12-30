@@ -3499,9 +3499,7 @@
       "orca": "Orca",
       "updatingTo": "Wird auf {{version}} aktualisiert…",
       "hide": "Ausblenden",
-      "version": "Version",
       "updateOrca": "Orca aktualisieren",
-      "restarting": "Orca auf {{host}} wird neu gestartet…",
       "notBack": "{{host}} ist noch nicht wieder online",
       "mayStillInstall": "Die Installation läuft möglicherweise noch.",
       "checkAgain": "Erneut prüfen",
@@ -3509,7 +3507,6 @@
       "restartOrca": "Orca neu starten",
       "downloading": "Wird heruntergeladen",
       "percent": "{{percent}} %",
-      "download": "Herunterladen",
       "failedGeneric": "Das Update wurde vor dem Abschluss abgebrochen.",
       "failedManual": "Dieser Computer muss manuell aktualisiert werden.",
       "failedPolicy": "Dieses Update ist durch deine Update-Richtlinie nicht erlaubt.",
@@ -3521,7 +3518,6 @@
       "failedTimeout": "Der Computer antwortet nicht mehr auf Anfragen zum Update.",
       "failedOffline": "Die Verbindung zum Computer wurde unterbrochen.",
       "impactUnknown": "Es konnte nicht geprüft werden, was dort läuft. Agenten und Terminals, die Orca selbst ausführt, werden beendet.",
-      "willRestart": "Werden neu gestartet",
       "moreRestart": "{{number}} weitere",
       "sshTerminal": "SSH-Terminal",
       "chat": "Chat",
@@ -6452,7 +6448,6 @@
       "viewNumber": "Ansicht #{{number}}",
       "viewOrder": "Reihenfolge der Ansicht"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} Kommentar",
       "comments_other": "{{count}} Kommentare",
@@ -6485,13 +6480,11 @@
       "cloneTo": "Nach {{host}} klonen",
       "chooseItsFolder": "Ordner auswählen…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Beschreibung",
       "noDescription": "Keine Beschreibung.",
       "title": "Titel"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Alle Repositorys",
       "upstreamSource": "Upstream · {{slug}}",
