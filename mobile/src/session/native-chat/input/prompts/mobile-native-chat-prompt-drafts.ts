@@ -219,11 +219,16 @@ export function captureMobileNativeChatAskAnswer(
 ): MobileDictationDraftWriter {
   const recording = Symbol()
   save(key, { recording }, wait)
+  const ownDraft = () => {
+    const draft = drafts.get(key)
+    // Typing while the wait was unknown can move to a repeat; adding words here would split the two.
+    return draft?.recording === recording && !draft.pending ? draft : undefined
+  }
   return {
+    owns: () => ownDraft() !== undefined,
     insert(text) {
-      const draft = drafts.get(key)
-      // Typing while the wait was unknown can move to a repeat; adding words here would split the two.
-      if (draft?.recording !== recording || draft.pending) {
+      const draft = ownDraft()
+      if (!draft) {
         return false
       }
       const insert = (current: string) =>
@@ -303,7 +308,18 @@ export function claimMobileNativeChatPromptDraft(
 ): void {
   const draft = held(key, wait, terminal)
   if (draft && (draft.wait !== wait || draft.pending)) {
-    setBoundedScopeCacheEntry(drafts, key, { ...draft, wait, pending: undefined })
+    // This row may be a repeat or a re-dated replay: the typed answer stays, late words don't join it.
+    const unproven =
+      draft.pending &&
+      wait.source === 'update' &&
+      draft.wait?.source !== 'lead' &&
+      draft.wait?.startedAt !== wait.startedAt
+    setBoundedScopeCacheEntry(drafts, key, {
+      ...draft,
+      wait,
+      pending: undefined,
+      recording: unproven ? undefined : draft.recording
+    })
   }
 }
 

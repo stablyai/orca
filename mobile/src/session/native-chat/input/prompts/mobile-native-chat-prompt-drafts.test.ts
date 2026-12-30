@@ -58,8 +58,28 @@ it('keeps late dictation out of a repeat of the question it was spoken for', () 
     expect(mobileNativeChatAskDrafts(key)!.takesDictation).toBe(false)
     claimMobileNativeChatPromptDraft(key, asked)
     expect(mobileNativeChatAskDrafts(key, asked)!.takesDictation).toBe(true)
+    expect(during.owns?.()).toBe(true)
     expect(during.insert('staging')).toBe(true)
     expect(saved(asked)?.['0']?.other).toBe('Typed later staging')
+
+    // Typing in the gap keeps the card, and its answer, on screen for the next wait.
+    const update: TerminalAskWait = { source: 'update', startedAt: 100 }
+    const replay: TerminalAskWait = { source: 'snapshot', startedAt: 200, authorityId: 'second' }
+    for (const [before, after, owned] of [
+      [asked, repeated, false],
+      [update, { ...update, startedAt: 200 }, false],
+      [update, { ...update }, true],
+      [update, replay, true]
+    ] as const) {
+      dropMobileNativeChatPromptDraft(key)
+      const carried = captureMobileNativeChatAskAnswer(key, '0', null, '', before)
+      mobileNativeChatAskDrafts(key)!.onChange(typed, '0')
+      claimMobileNativeChatPromptDraft(key, after)
+      expect(mobileNativeChatAskDrafts(key, after)!.takesDictation).toBe(true)
+      expect(carried.owns?.()).toBe(owned)
+      expect(saved(after)).toEqual(typed)
+    }
+    dropMobileNativeChatPromptDraft(key)
 
     const late = captureMobileNativeChatAskAnswer(key, '0', null, 'Use ', asked)
     claimMobileNativeChatPromptDraft(key, repeated)

@@ -16,6 +16,8 @@ import { insertDictationText } from './mobile-dictation-text-insertion'
 // An item comment or answer has its own draft, outside the chat's tab.
 export type MobileDictationDraftWriter = {
   insert: (text: string) => boolean
+  /** False once the draft no longer holds this dictation, so an open field refuses its words too. */
+  owns?: () => boolean
   release?: () => void
 }
 
