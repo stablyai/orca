@@ -1,4 +1,4 @@
-import { readApiKeyFromStdin } from '../arguments/stdin-api-key'
+import { readSecretFromStdin } from '../arguments/stdin-secret'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -15,7 +15,8 @@ export const runLinearConnect: CommandHandler = async ({ client, flags, json }) 
     // The server refuses a pairing's CLI; stop before the key is read or sent.
     throw new RuntimeClientError('linear_connect_on_server', linearConnectOnServerSteps(server))
   }
-  const apiKey = await readApiKeyFromStdin({
+  const apiKey = await readSecretFromStdin({
+    label: 'key',
     name: 'a Linear API key',
     pipeExample: linearConnectCommand(),
     maxLength: LINEAR_API_KEY_MAX_LENGTH
