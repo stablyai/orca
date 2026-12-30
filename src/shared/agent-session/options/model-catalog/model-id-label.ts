@@ -28,6 +28,10 @@ export function labelFromModelId(id: string): string {
         if (/^deepseek$/i.test(part)) {
           return 'DeepSeek'
         }
+        // OpenAI's "o" is part of the name, not a size unit like 8b or 32k.
+        if (part === '4o') {
+          return part
+        }
         return part.length <= 3 && /^\d/.test(part)
           ? part.toUpperCase()
           : part.charAt(0).toUpperCase() + part.slice(1)

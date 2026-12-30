@@ -239,7 +239,7 @@ export function RemoteBrowserPageViewport({
             // Keys and paste reach the page through the proxy, so the phone's lock and Draw take its focus too.
             inert={phoneDriven || markupActive}
             style={remoteImageStyle}
-            className="absolute top-0 left-0 max-w-none bg-white outline-none"
+            className="absolute top-0 left-0 max-w-none bg-white outline-none select-none"
             onPointerDown={handleRemotePointerDown}
             onPointerMove={handleRemotePointerMove}
             onPointerLeave={handleRemotePointerMove}
