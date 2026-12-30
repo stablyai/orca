@@ -78,6 +78,7 @@ function keepRowInView(list: HTMLDivElement | null): (() => void) | undefined {
   const onFocus = (): void => queueMicrotask(keep)
   const stop = (): void => {
     resized.disconnect()
+    list.style.overflowAnchor = ''
     list.removeEventListener('focusin', onFocus)
     list.removeEventListener('scroll', onScroll)
   }
@@ -87,6 +88,8 @@ function keepRowInView(list: HTMLDivElement | null): (() => void) | undefined {
       stop()
     }
   }
+  // The browser's own correction for growing rows would look like the person's scroll.
+  list.style.overflowAnchor = 'none'
   resized.observe(list)
   resized.observe(rows)
   list.addEventListener('focusin', onFocus)
