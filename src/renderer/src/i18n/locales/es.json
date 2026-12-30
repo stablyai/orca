@@ -38260,7 +38260,7 @@
     "offlineGit": {
       "where": "Este espacio de trabajo está sin conexión, así que ejecuta Git en una terminal de {{distro}}, por ejemplo una del espacio de trabajo principal de este proyecto. Ve allí a la carpeta con:",
       "remove": "«{{button}}» no basta mientras este espacio de trabajo esté sin conexión, porque Git conserva su registro. Ejecuta esto en una terminal de {{distro}}, por ejemplo una del espacio de trabajo principal de este proyecto. Elimina la carpeta con sus archivos ignorados y se niega si hay cambios sin confirmar:",
-      "removeSubmodules": "«{{button}}» no basta mientras este espacio de trabajo esté sin conexión, porque Git conserva su registro. Primero haz commit y push de lo que quieras conservar, también dentro de sus submódulos. Si están extraídos, Git solo elimina el espacio de trabajo con git worktree remove --force ., que también borra los archivos sin confirmar y los commits de submódulos que no hayas subido. Ejecútalo en una terminal de {{distro}}, por ejemplo una del espacio de trabajo principal de este proyecto. Ve allí a la carpeta con:"
+      "removeSubmodules": "«{{button}}» no basta mientras este espacio de trabajo esté sin conexión, porque Git conserva su registro. Primero haz commit y push de lo que quieras conservar, también dentro de sus submódulos. Si están extraídos, Git solo elimina el espacio de trabajo con «git worktree remove --force .», que también borra los archivos sin confirmar y los commits de submódulos que no hayas subido. Ejecútalo en una terminal de {{distro}}, por ejemplo una del espacio de trabajo principal de este proyecto. Ve allí a la carpeta con:"
     },
     "filesAndMore": "{{names}} y {{more}} más",
     "card": {

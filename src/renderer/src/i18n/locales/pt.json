@@ -38276,7 +38276,7 @@
     "offlineGit": {
       "where": "Este espaço de trabalho está offline, então execute o Git em um terminal do {{distro}}, por exemplo um no espaço de trabalho principal deste projeto. Nele, vá até a pasta com:",
       "remove": "“{{button}}” não basta enquanto este espaço de trabalho está offline, porque o Git mantém o registro dele. Execute isto em um terminal do {{distro}}, por exemplo um no espaço de trabalho principal deste projeto. O comando exclui a pasta com os arquivos ignorados e se recusa se houver alterações sem commit:",
-      "removeSubmodules": "“{{button}}” não basta enquanto este espaço de trabalho está offline, porque o Git mantém o registro dele. Primeiro faça commit e push do que quiser manter, também dentro dos submódulos. Se eles estiverem baixados, o Git só remove o espaço de trabalho com git worktree remove --force ., que também exclui arquivos sem commit e commits de submódulos que você não enviou. Execute-o em um terminal do {{distro}}, por exemplo um no espaço de trabalho principal deste projeto. Nele, vá até a pasta com:"
+      "removeSubmodules": "“{{button}}” não basta enquanto este espaço de trabalho está offline, porque o Git mantém o registro dele. Primeiro faça commit e push do que quiser manter, também dentro dos submódulos. Se eles estiverem baixados, o Git só remove o espaço de trabalho com “git worktree remove --force .”, que também exclui arquivos sem commit e commits de submódulos que você não enviou. Execute-o em um terminal do {{distro}}, por exemplo um no espaço de trabalho principal deste projeto. Nele, vá até a pasta com:"
     },
     "filesAndMore": "{{names}} e mais {{more}}",
     "card": {

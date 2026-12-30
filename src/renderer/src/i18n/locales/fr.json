@@ -38260,7 +38260,7 @@
     "offlineGit": {
       "where": "Cet espace de travail est hors ligne. Exécutez donc Git dans un terminal {{distro}}, par exemple dans l’espace de travail principal de ce projet. Pour y ouvrir le dossier :",
       "remove": "« {{button}} » ne suffit pas tant que cet espace de travail est hors ligne, car Git conserve son enregistrement. Exécutez ceci dans un terminal {{distro}}, par exemple dans l’espace de travail principal de ce projet. La commande supprime le dossier avec ses fichiers ignorés et refuse s’il y a des modifications non commitées :",
-      "removeSubmodules": "« {{button}} » ne suffit pas tant que cet espace de travail est hors ligne, car Git conserve son enregistrement. Commitez et poussez d’abord ce que vous voulez garder, y compris dans ses sous-modules. S’ils sont extraits, Git ne supprime l’espace de travail qu’avec git worktree remove --force ., qui efface aussi les fichiers non commités et les commits de sous-modules non poussés. Exécutez-la dans un terminal {{distro}}, par exemple dans l’espace de travail principal de ce projet. Pour y ouvrir le dossier :"
+      "removeSubmodules": "« {{button}} » ne suffit pas tant que cet espace de travail est hors ligne, car Git conserve son enregistrement. Commitez et poussez d’abord ce que vous voulez garder, y compris dans ses sous-modules. S’ils sont extraits, Git ne supprime l’espace de travail qu’avec « git worktree remove --force . », qui efface aussi les fichiers non commités et les commits de sous-modules non poussés. Exécutez-la dans un terminal {{distro}}, par exemple dans l’espace de travail principal de ce projet. Pour y ouvrir le dossier :"
     },
     "filesAndMore": "{{names}} et {{more}} de plus",
     "card": {

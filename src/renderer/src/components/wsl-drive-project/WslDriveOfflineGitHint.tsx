@@ -85,7 +85,7 @@ function hintFor(
     ? {
         text: t(
           'wslDriveWorktreeMove.offlineGit.removeSubmodules',
-          '“{{button}}” isn’t enough while this workspace is offline, because Git keeps its record. First commit and push what you want to keep, also inside its submodules. If they are checked out, Git removes the workspace only with git worktree remove --force ., which also deletes uncommitted files and submodule commits you haven’t pushed. Run it from a terminal in {{distro}}, such as one in this project’s main workspace. Go to the folder there with:',
+          '“{{button}}” isn’t enough while this workspace is offline, because Git keeps its record. First commit and push what you want to keep, also inside its submodules. If they are checked out, Git removes the workspace only with “git worktree remove --force .”, which also deletes uncommitted files and submodule commits you haven’t pushed. Run it from a terminal in {{distro}}, such as one in this project’s main workspace. Go to the folder there with:',
           { distro, button }
         ),
         command: `cd ${folder}`
