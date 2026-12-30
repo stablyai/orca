@@ -25969,6 +25969,7 @@
       },
       "connectorAsker": {
         "anApp": "Приложение",
+        "captionPlace": "через {{place}}",
         "directMessage": "Личные сообщения: {{source}}",
         "earlierMessages": "Более ранних сообщений в обсуждении: {{count}}",
         "earlierMessages_one": "{{count}} более раннее сообщение в обсуждении",

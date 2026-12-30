@@ -25115,6 +25115,7 @@
       },
       "connectorAsker": {
         "anApp": "某個應用程式",
+        "captionPlace": "透過 {{place}}",
         "directMessage": "{{source}} 私訊",
         "earlierMessages": "討論串中有 {{count}} 則較早的訊息",
         "earlierMessages_other": "討論串中有 {{count}} 則較早的訊息",

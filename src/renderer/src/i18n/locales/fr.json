@@ -24842,6 +24842,7 @@
       },
       "connectorAsker": {
         "anApp": "Une application",
+        "captionPlace": "via {{place}}",
         "directMessage": "DM {{source}}",
         "earlierMessages": "{{count}} messages précédents dans le fil",
         "earlierMessages_one": "{{count}} message précédent dans le fil",

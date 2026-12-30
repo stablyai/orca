@@ -24919,6 +24919,7 @@
       },
       "connectorAsker": {
         "anApp": "Bir uygulama",
+        "captionPlace": "{{place}} aracılığıyla",
         "directMessage": "{{source}} özel mesajı",
         "earlierMessages": "Dizideki önceki {{count}} mesaj",
         "earlierMessages_one": "İleti dizisindeki önceki {{count}} mesaj",

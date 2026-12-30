@@ -23991,6 +23991,7 @@
       },
       "connectorAsker": {
         "anApp": "某个应用",
+        "captionPlace": "通过 {{place}}",
         "directMessage": "{{source}} 私信",
         "earlierMessages": "话题中更早的 {{count}} 条消息",
         "earlierMessages_other": "话题中更早的 {{count}} 条消息",

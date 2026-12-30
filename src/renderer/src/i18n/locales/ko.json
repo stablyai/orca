@@ -23786,6 +23786,7 @@
       },
       "connectorAsker": {
         "anApp": "어떤 앱",
+        "captionPlace": "{{place}} 경유",
         "directMessage": "{{source}} DM",
         "earlierMessages": "스레드의 이전 메시지 {{count}}개",
         "earlierMessages_one": "스레드의 이전 메시지 {{count}}개",

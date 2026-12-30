@@ -25129,6 +25129,7 @@
       },
       "connectorAsker": {
         "anApp": "An app",
+        "captionPlace": "via {{place}}",
         "directMessage": "{{source}} DM",
         "earlierMessages": "{{count}} earlier messages in the thread",
         "earlierMessages_one": "{{count}} earlier message in the thread",
