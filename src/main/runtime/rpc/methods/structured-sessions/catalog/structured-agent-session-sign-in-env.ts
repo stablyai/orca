@@ -24,7 +24,7 @@ export function agentSessionSignInAccountEnv(
   }
   const spec = acpLaunchSpecFor(provider)
   if (!spec) {
-    // A non-ACP chat (Pi) launches with the record's home as it is, as pinnedAgentSessionLaunchEnv sets it.
+    // A non-ACP chat (Pi) launches with the record's home as it is.
     return { [home.variable]: home.path }
   }
   const backend = spec.hostBackend

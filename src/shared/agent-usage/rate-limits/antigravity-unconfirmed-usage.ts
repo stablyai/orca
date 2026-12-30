@@ -22,3 +22,14 @@ export function antigravityAccountUnconfirmedUsage(
     }
   }
 }
+
+export const UNATTRIBUTED_ACCOUNTS_UNREADABLE_SUFFIX = ':accounts-unreadable'
+
+export function isUnattributedAntigravityReading(
+  limits: ProviderRateLimits | null | undefined
+): boolean {
+  return (
+    limits?.provider === 'antigravity' &&
+    Boolean(limits.usageMetadata?.authProvenance?.endsWith(UNATTRIBUTED_ACCOUNTS_UNREADABLE_SUFFIX))
+  )
+}

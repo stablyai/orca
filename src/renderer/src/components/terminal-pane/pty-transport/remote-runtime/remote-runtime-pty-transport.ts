@@ -2369,13 +2369,16 @@ export function createRemoteRuntimePtyTransport(
     getRecoveryState,
 
     // Why: dedup exists to stop one outage spamming the surface; once the user dismisses it, the next occurrence is new information again.
-    notifyErrorSurfaceDismissed() {
-      shownErrors.dismissAll()
+    notifyErrorSurfaceDismissed(message) {
+      shownErrors.dismiss(message)
     },
 
     wakeForUse: (askedToReconnect) => userWake.ask(askedToReconnect ? 'reconnect' : 'reveal'),
 
-    reopenAfterHostReturned() {
+    reopenAfterHostReturned(refusal) {
+      if (refusal !== undefined && !shownErrors.has(refusal)) {
+        return false
+      }
       // Why only an idle pane: one already retrying or connected owns its own path back.
       if (bound.connecting || recovery.currentPhase !== 'idle') {
         return false
