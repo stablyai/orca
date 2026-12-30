@@ -111,7 +111,8 @@ function GroupChats({ group, offline }: { group: BotGroup; offline: boolean }): 
         <Users />
         <span className="truncate">{group.name}</span>
       </DropdownMenuRadioItem>
-      {group.threads?.map((thread) => (
+      {/* The host appends new threads, so newest-first keeps recent chats at the top. */}
+      {group.threads?.toReversed().map((thread) => (
         <DropdownMenuRadioItem
           key={thread.id}
           value={thread.id}
