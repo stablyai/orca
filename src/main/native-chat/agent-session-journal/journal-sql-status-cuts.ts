@@ -1,5 +1,6 @@
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { isNativeChatUsageLimitContinue } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { agentTurnVerdict } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import {
   readAgentJournalTurn,
@@ -84,6 +85,8 @@ export function latestRequestBoundary(
   | { kind: 'user'; candidate: JournalStatusItem }
   | {
       kind: 'turn'
+      retryUnsent?: true
+      refusedContinue?: AgentJournalSubmission
       item: JournalStatusItem['item']
       position: JournalStatusItem['position']
       lifecycle: NonNullable<ReturnType<typeof readAgentJournalTurn>>
@@ -126,6 +129,7 @@ export function latestRequestBoundary(
     retry = send
     return true
   }
+  let refusedContinue: AgentJournalSubmission | null | undefined
   const hit = scanJournalRequestBoundary(
     state
       .select({ kind: 'turns', root: true, floor, ...(maxRows !== undefined ? { maxRows } : {}) })
@@ -136,7 +140,11 @@ export function latestRequestBoundary(
     budget,
     ({ item }) =>
       switching?.has(item.itemId) ||
-      isJournalSqlSkippedRequestRow(state, item, commands, skipUnsent) ||
+      isJournalSqlSkippedRequestRow(state, item, commands, skipUnsent, (send) => {
+        if (send === retry || refusedContinue === undefined) {
+          refusedContinue = isNativeChatUsageLimitContinue(item.body, true) ? send : null
+        }
+      }) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
         !readAgentJournalTurn(item.body))
   )
@@ -152,13 +160,7 @@ export function latestRequestBoundary(
       return { kind: 'bounded' }
     }
     const limit = readJournalSqlTurnUsageLimit(state, item.itemId, floor)
-    const resetsAt = limit?.resetsAt ?? retry.usageLimitContinuation?.resetsAt
-    if (
-      !limit ||
-      resetsAt === undefined ||
-      usageLimitContinueTag({ turnItemId: item.itemId, resetsAt }) !==
-        hostUsageLimitContinueTag(retry)
-    ) {
+    if (!limit || !matchesLimit(retry, item.itemId, limit)) {
       return { kind: 'none' }
     }
   }
@@ -168,6 +170,8 @@ export function latestRequestBoundary(
     item,
     position,
     lifecycle,
+    ...(retry && { retryUnsent: true }),
+    ...(refusedContinue && { refusedContinue }),
     verdict: agentTurnVerdict({
       state: lifecycle.state,
       outcome: readAgentJournalTurnOutcome(lifecycle)
@@ -208,12 +212,16 @@ function usageLimitCutForTurn(
   if (!chainResult) {
     return { bounded: true, cut: null }
   }
-  const fence = state.itemFence(latest.item.itemId)
+  const retry = latest.refusedContinue
+  const turnItemId = latest.item.itemId
+  const fence = state.itemFence(turnItemId)
   const launchAccount = state.itemLaunchAccount(latest.item.itemId)
   return {
     bounded: false,
     cut: {
-      turnItemId: latest.item.itemId,
+      turnItemId,
+      ...(latest.retryUnsent && { retryUnsent: true }),
+      ...(retry && matchesLimit(retry, turnItemId, limit) && { retryStoppedCommands: true }),
       ...chainResult,
       ...(fence === undefined ? {} : { fence }),
       ...(launchAccount ? { launchAccount } : {}),
@@ -255,6 +263,19 @@ export function readJournalSqlUsageLimitCutBounded(
   return latest.kind === 'found'
     ? usageLimitCutForTurn(state, latest, floor, budget)
     : { bounded: latest.kind === 'bounded', cut: null }
+}
+
+function matchesLimit(
+  input: AgentJournalSubmission,
+  turnItemId: string,
+  limit: AgentSessionUsageLimit,
+  tag = hostUsageLimitContinueTag(input)
+): boolean {
+  const ptr = input.usageLimitContinuation
+  const resetsAt =
+    limit.resetsAt ??
+    (ptr?.resetFromSwitch && ptr.turnItemId === turnItemId ? ptr.resetsAt : undefined)
+  return resetsAt !== undefined && tag === usageLimitContinueTag({ turnItemId, resetsAt })
 }
 
 /** Follow only the automatic opener joins; unrelated requests end the chain. */
@@ -347,16 +368,7 @@ export function readUsageLimitChain(
     if (!limit) {
       break
     }
-    const reset =
-      limit.resetsAt ??
-      (input.usageLimitContinuation?.resetFromSwitch === true &&
-      input.usageLimitContinuation.turnItemId === previous.item.itemId
-        ? input.usageLimitContinuation.resetsAt
-        : undefined)
-    if (
-      reset === undefined ||
-      usageLimitContinueTag({ turnItemId: previous.item.itemId, resetsAt: reset }) !== tag
-    ) {
+    if (!matchesLimit(input, previous.item.itemId, limit, tag)) {
       break
     }
     if (acceptPredecessor && !acceptPredecessor(current.itemId, previous, limit)) {

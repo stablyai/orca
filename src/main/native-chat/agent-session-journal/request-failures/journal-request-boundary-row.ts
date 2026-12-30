@@ -12,7 +12,8 @@ export function isJournalSqlSkippedRequestRow(
   state: JournalSqlStatusContext,
   item: JournalStatusItem['item'],
   commands: Pick<ReadonlySet<string>, 'has'>,
-  skipSend?: (send: AgentJournalSubmission) => boolean
+  skipSend?: (send: AgentJournalSubmission) => boolean,
+  onRefused?: (send: AgentJournalSubmission) => void
 ): boolean {
   if (isStructuredAgentSessionNonRequestRow(item, commands)) {
     return true
@@ -21,11 +22,12 @@ export function isJournalSqlSkippedRequestRow(
     return isJournalSqlNoWorkWakeTurn(state.scope, item)
   }
   const send = state.inputForItem(item.itemId)
+  if (send && (refusedUsageLimitContinue(send) || skipSend?.(send))) {
+    onRefused?.(send)
+    return true
+  }
   return (
     send !== undefined &&
-    (agentJournalSubmissionReturnedToCard(send) ||
-      send.answeredInTurn?.via === 'steer' ||
-      refusedUsageLimitContinue(send) ||
-      skipSend?.(send) === true)
+    (agentJournalSubmissionReturnedToCard(send) || send.answeredInTurn?.via === 'steer')
   )
 }

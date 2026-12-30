@@ -86,7 +86,10 @@ export function start(
         promoteOnReaderSuccess(): void
       }
     }
-    runtimeState: { hasDeliveryWork(id: string, scope?: 'execution'): boolean }
+    runtimeState: {
+      hasDeliveryWork(id: string, scope?: 'execution'): boolean
+      hasDirectActivity(id: string): boolean
+    }
   }
 ): StructuredAgentSessionUsageLimitContinue {
   const { journalDatabase: db } = context.deps
@@ -143,19 +146,19 @@ export function start(
       readLoaded,
       delivery.reobserveTurnEnd
     ),
-    agentBusy: (id, ignoreCommands) => {
+    agentBusy: (id, filter) => {
       const child = context.sessions.get(id)?.child
-      // Journal activity includes commands. Account attribution checks live turns and questions.
-      const commands = ignoreCommands && context.childWorkOpen(id, 'commands')
       return (
         conversationDelivery.hasPendingWake(id) ||
-        runtimeState.hasDeliveryWork(id, commands ? 'execution' : undefined) ||
+        runtimeState.hasDeliveryWork(id, filter && 'execution') ||
         (child != null &&
           (child.phase === 'starting' ||
-            context.childWorkOpen(id, commands ? 'non-command' : undefined) ||
-            (!commands && db.isSessionActive(id))))
+            context.childWorkOpen(id, filter) ||
+            // Journal activity includes the child work that a filter lets go.
+            (filter ? runtimeState.hasDirectActivity(id) : db.isSessionActive(id))))
       )
     },
+    hasRunningCommands: (id) => context.childWorkOpen(id, 'commands'),
     hasLiveAgent: (id) => context.sessions.get(id)?.child != null,
     updateMailHold(id, saved, cut, holds, attempts) {
       const { store, usageLimitAutoContinue: auto } = context.deps

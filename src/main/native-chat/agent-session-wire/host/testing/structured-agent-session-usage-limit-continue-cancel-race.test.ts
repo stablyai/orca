@@ -180,6 +180,8 @@ it('cancels through usageLimitContinue.cancel with reset 0 before the reset time
 it.each([
   ['hostRestarted', 'refused'],
   ['hostRestarted', 'limited'],
+  ['hostRestarted', 'long'],
+  ['hostRestarted', 'short'],
   ['providerStartFailed', 'refused'],
   ['providerStartFailed', 'replacement exit'],
   ['restartFailed', 'refused'],
@@ -189,13 +191,14 @@ it.each([
   ['cancelled', 'closed'],
   ['restartFailed', 'newer message']
 ] as const)('allows one reset retry only before handover: %s, %s', async (first, scenario) => {
-  const { journal, cut, fence } = await dueChat()
+  const { host, journal, cut, fence } = await dueChat()
   const replaced = scenario === 'replacement exit'
   for (const retry of [false, true]) {
     const kind = retry && first === 'hostRestarted' ? 'startFailed' : first
     const { envelope, body } = await usageLimitContinueMutation({
       sessionId: SESSION,
       cut,
+      stopsCommands: scenario === 'long',
       at: RESET,
       expectedRuntimeFence: fence
     })
@@ -241,6 +244,16 @@ it.each([
         )
       }
     })
+    if (scenario === 'long' || scenario === 'short') {
+      const reopened = await journal.reads.usageLimitSweepCut()
+      expect(reopened?.retryStoppedCommands).toBe(scenario === 'long' ? true : undefined)
+      await host.usageLimitContinue.tick()
+      const [sent] = await journal.reads.pendingSubmissions()
+      expect(
+        (await journal.reads.item(agentJournalSubmissionKey(sent.clientMessageId)))?.body
+      ).toMatchObject({ blocks: body.blocks })
+      return
+    }
     if (scenario === 'newer message') {
       await journal.appendItem(
         { provider: 'orca', clientMessageId: 'newer' },
@@ -257,6 +270,6 @@ it.each([
       }
       return
     }
-    expect(await journal.reads.usageLimitSweepCut()).toEqual(cut)
+    expect(await journal.reads.usageLimitSweepCut()).toEqual({ ...cut, retryUnsent: true })
   }
 })

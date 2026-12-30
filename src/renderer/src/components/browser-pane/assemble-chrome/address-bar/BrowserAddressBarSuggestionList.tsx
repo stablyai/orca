@@ -43,6 +43,7 @@ export default function BrowserAddressBarSuggestionList({
         <CommandGroup>
           {suggestions.map((entry) => (
             <CommandItem
+              selection="menu"
               key={entry.url}
               value={entry.url}
               // Keep the address focused so blur cannot dismiss the row before click.
@@ -68,7 +69,9 @@ export default function BrowserAddressBarSuggestionList({
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="truncate text-sm">{entry.title}</span>
                 {entry.subtitle ? (
-                  <span className="truncate text-xs text-muted-foreground">{entry.subtitle}</span>
+                  <span className="truncate text-xs text-muted-foreground in-data-[selected=true]:text-popover-foreground/85">
+                    {entry.subtitle}
+                  </span>
                 ) : null}
               </div>
               {hasSwitchTarget(entry) ? (
