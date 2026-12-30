@@ -1,3 +1,4 @@
+import { MAX_TIMER_DELAY_MS } from '#shared/concurrency/timer-delay'
 import { scheduleMailRecheck, type MailDatabaseOwner } from './structured-mail-recheck'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
@@ -11,11 +12,11 @@ import { StructuredMailAgentCameUp } from './structured-mail-agent-came-up'
 export const DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS: readonly number[] = [
   10_000, 30_000, 90_000, 270_000, 600_000
 ]
-const RUN_MAIL_PROBE_MS = 30 * 60_000
+const RUN_MAIL_PROBE_DELAYS_MS = [30, 60, 120, 240].map((minutes) => minutes * 60_000)
 
 type MailboxRetryState = {
   sessionId: string
-  /** Initial backoffs used since last acceptance, shared across refusals and rejections. */
+  /** Retries scheduled since last acceptance, shared across refusals and rejections. */
   attempts: number
   deadline: number | null
   /** `rejected` and `final` hold the owner's mail: a retry budget still pending, or a start that cannot succeed. */
@@ -119,9 +120,8 @@ export class StructuredMailStartRetry {
     mode: 'rejected' | 'refused',
     now: number
   ): boolean {
-    const delay = this.delays[state.attempts]
+    let delay = this.delays[state.attempts]
     if (delay !== undefined) {
-      state.attempts += 1
       state.mode = mode
     } else {
       if (!mailboxHandle.startsWith('run:') || restoredMailNeedsRunningAgent(mailboxHandle)) {
@@ -129,9 +129,15 @@ export class StructuredMailStartRetry {
         return false
       }
       // A coordinator may recover without another arrival. New mail can still go ahead of this probe.
+      const probe = Math.min(
+        state.attempts - this.delays.length,
+        RUN_MAIL_PROBE_DELAYS_MS.length - 1
+      )
+      delay = RUN_MAIL_PROBE_DELAYS_MS[probe]!
       state.mode = mode === 'rejected' ? 'probe' : 'refused'
     }
-    state.deadline = now + (delay ?? RUN_MAIL_PROBE_MS)
+    state.attempts += 1
+    state.deadline = now + delay
     this.armTimer(mailboxHandle, state.deadline, now)
     return true
   }
@@ -323,7 +329,7 @@ export class StructuredMailStartRetry {
   private armTimer(mailboxHandle: string, deadline: number, now = Date.now()): void {
     this.clearTimer(mailboxHandle)
     const cancel = scheduleMailRecheck(
-      Math.max(0, deadline - now),
+      Math.min(MAX_TIMER_DELAY_MS, Math.max(0, deadline - now)),
       () => {
         this.timers.delete(mailboxHandle)
         this.recheck(mailboxHandle)

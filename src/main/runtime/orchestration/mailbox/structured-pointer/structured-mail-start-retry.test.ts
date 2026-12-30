@@ -569,11 +569,11 @@ describe('structured mail start-failure retries', () => {
       await h.waitSettled()
       read()
     }
-    await vi.advanceTimersByTimeAsync(30 * 60_000)
+    await vi.advanceTimersToNextTimerAsync()
     await h.waitSettled()
     read()
     h.setStartFailure(() => ({ failure: { kind: 'launchPreparationFailed' } }))
-    await vi.advanceTimersByTimeAsync(30 * 60_000)
+    await vi.advanceTimersToNextTimerAsync()
     await h.waitSettled()
     read()
     expect(h.unread()).toBe(1)
