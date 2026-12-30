@@ -7,6 +7,7 @@ import {
   type BotRequestAsker,
   type BotRequestPerson
 } from '#shared/bots/access/bot-acts-for'
+import { inlineUntrusted } from '#shared/quoted-text-fence'
 import type { ConnectorTurnPerson } from '../../connector-cloud/connector-actions'
 import {
   formatOrcaSessionAddress,
@@ -64,11 +65,33 @@ function wroteAlone(turn: BotActingTurn, whom: BotRequestPerson): boolean {
 const relayedUnlessAlone = (turn: BotActingTurn, whom: BotRequestAsker): BotRequestAsker =>
   whom.kind === 'person' && !wroteAlone(turn, whom) ? { ...whom, relayed: true } : whom
 
+/** Whose limits work for these people keeps to: the first who may only ask, with no permission of theirs
+ *  once anybody else has a part in it. */
+function limitedTo(
+  runtime: RosterRuntime,
+  botId: string,
+  people: readonly BotRequestAsker[]
+): BotRequestAsker {
+  const limited = people
+    .map((asker) => whomByAccess(runtime, botId, [asker]))
+    .find((whom) => whom.kind === 'person')
+  return limited && people.length > 1
+    ? { ...limited, relayed: true }
+    : (limited ?? whomByAccess(runtime, botId, people))
+}
+
+/** What a person is told when their own access couldn't be used; it says nothing about any place. */
+export function whyNotAsThem({ name }: BotRequestPerson): string {
+  const who = inlineUntrusted(name ?? '', 120)
+  return `Orca can't use ${who ? `${who}'s` : "the person's"} own access for this: others wrote in the request, a card was answered, or another assistant passed it on. ${who || 'They'} can ask for it again in one message of their own.`
+}
+
 const NOT_THE_OWNER = { kind: 'unknown', notOwner: true } as const
 
 /** Whom a read is for. `turnFor`: as the cloud hears it, absent for a teammate with full access and
  *  where nobody is named. `person`: whom the cloud reads as, only when they alone wrote the turn, as
- *  the chat Orca verified the read came from (`verifiedSessionId`) says. */
+ *  the chat Orca verified the read came from (`verifiedSessionId`) says; `notAlone`: them, when they
+ *  didn't. */
 export async function whomReadIsFor(
   runtime: OrcaRuntimeService,
   botId: string,
@@ -79,6 +102,7 @@ export async function whomReadIsFor(
   turnFor?: 'owner' | 'someone_else'
   whom: BotRequestAsker
   person?: BotRequestPerson
+  notAlone?: BotRequestPerson
   turn?: BotActingTurn
 }> {
   const another = { turnFor: 'someone_else', whom: NOT_THE_OWNER } as const
@@ -95,8 +119,9 @@ export async function whomReadIsFor(
       return { turnFor: 'owner', whom: { kind: 'owner' } }
     }
     if (whom.kind === 'person') {
-      const named = verifiedSessionId !== undefined && wroteAlone(turn, whom)
-      return { ...another, whom, ...(named ? { person: whom } : {}) }
+      const verified = verifiedSessionId !== undefined
+      const named = wroteAlone(turn, whom) ? { person: whom } : { notAlone: whom }
+      return { ...another, whom, ...(verified ? named : {}) }
     }
     // Only a chat from before Orca kept whom it acts for can't say: the turn's askers count its people.
     return isAnother(whom) ||
@@ -149,11 +174,10 @@ export async function startedWorkIsFor(
   }
 }
 
-/** Whoever opened a turn. A colleague may have added to the task a helper reports on; it stays whose
- *  it was. */
+/** Whoever opened a turn, or everyone the work behind the mail that did is for. */
 function openerOf(turn: BotActingTurn): readonly BotRequestAsker[] {
   const { reportFor, isFor } = turn.goesOn ?? turn
-  return reportFor?.slice(0, 1) ?? isFor?.asked ?? peopleTurnIsFor(turn)
+  return reportFor ?? isFor?.asked ?? peopleTurnIsFor(turn)
 }
 
 /** Whom a question a chat's running turn asks is for, whoever opened the turn first. */
@@ -202,12 +226,7 @@ export async function whomCallerWorksFor(
   if (sessionId && bot) {
     const read = () => runningTurnOf(runtime, sessionId)
     const turn = await read().catch(read)
-    const opener = openerOf(turn)
-    // Asked for several people, it keeps to the first of them who may only ask.
-    const limited = opener
-      .map((asker) => whomByAccess(runtime, judgedBy, [asker]))
-      .find(({ kind }) => kind === 'person')
-    return relayedUnlessAlone(turn, limited ?? whomByAccess(runtime, judgedBy, opener))
+    return relayedUnlessAlone(turn, limitedTo(runtime, judgedBy, openerOf(turn)))
   }
   if (sessionId && (await ownerOpened(runtime, sessionId).catch(() => false))) {
     return { kind: 'owner' }
@@ -228,7 +247,7 @@ export async function whomCallerWorksFor(
     db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey) ??
     (over && (await agents.isTerminalRunningAgent(handle)) ? over : undefined)
   const people = stamp ? stampedActsFor(stamp) : task && db.dispatchBriefs.workersActedFor(task.id)
-  return people && whomByAccess(runtime, judgedBy, people.slice(0, 1))
+  return people && limitedTo(runtime, judgedBy, people)
 }
 
 /** `answers`: a question's answer, which a worker that finished still takes, at its newest Dispatch. */

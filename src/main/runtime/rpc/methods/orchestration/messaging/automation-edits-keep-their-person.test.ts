@@ -4,21 +4,27 @@ import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import type { AutomationUpdateInput } from '#shared/automations/automation-definition'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { whomReadIsFor } from '../../../../../bots/turns/bot-read-for'
-import { botTurnFor } from '../../../../../bots/turns/bot-turn-for'
+import {
+  startedWorkIsFor,
+  whomBotTurnIsFor,
+  whomReadIsFor
+} from '../../../../../bots/turns/bot-read-for'
+import { botTurnFor, runningTurnOf } from '../../../../../bots/turns/bot-turn-for'
 import { editedFor, withWhomItIsFor } from '../../automations/runs-in-caller-chat'
 import { resultPlaceAskers } from '../../automations/result-place-askers'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import {
   askedBy,
   caller,
+  dispatchWorker,
   DOCS_CHAT,
   journals,
   message,
   RANGER_THREAD,
   runOf,
   serveLiveChats,
-  setupBotMail
+  setupBotMail,
+  WORKER
 } from './bot-recipient.test-fixture'
 
 vi.mock(
@@ -297,6 +303,65 @@ describe('an automation a turn changes', () => {
       editedFor({ runtime: mail.runtime }, DOCS_CHAT, { bot, prompt: 'Old' }, { prompt: 'New' })
     await expect(change(docs)).rejects.toThrow('Only the owner')
     expect(await change(made)).toEqual({})
+  })
+
+  /** A helper outside the bot's home, at a task for `people`; its report's id. */
+  const helperOf = (people: readonly BotRequestAsker[]) => {
+    mail.db.db.prepare("UPDATE dispatch_contexts SET status = 'completed'").run()
+    const { id: dispatchId } = dispatchWorker(mail.db)
+    mail.db.db
+      .prepare('UPDATE dispatch_contexts SET acts_for = ? WHERE id = ?')
+      .run(JSON.stringify(people), dispatchId)
+    return mail.db.messages.insertMessage({
+      from: `orca_session_id:${WORKER}`,
+      to: `orca_session_id:${RANGER_THREAD}`,
+      subject: 'done',
+      type: 'worker_done',
+      payload: JSON.stringify({ dispatchId })
+    }).id
+  }
+
+  it('keeps a helper of several people from doing what only the owner may', async () => {
+    turn({ ...fromDana, carriedAskers: [askedBy('U_ELI', 'Eli').asker] })
+    const people = await startedWorkIsFor(mail.runtime, RANGER_THREAD)
+    expect(people).toEqual([NOT_OWNER])
+    helperOf(people!)
+    const made = (precheck?: typeof command) =>
+      withWhomItIsFor({ runtime: mail.runtime }, WORKER, digest, precheck)
+    expect((await made()).isFor).toEqual(NOT_OWNER)
+    await expect(made(command)).rejects.toThrow('can add a check command.')
+    const change = editedFor({ runtime: mail.runtime }, WORKER, { bot: digest }, { prompt: 'New' })
+    await expect(change).rejects.toThrow(NOT_YOURS)
+  })
+
+  it('says a report beside unknown mail isn’t the owner’s only when somebody else is in it', async () => {
+    for (const [people, whom] of [
+      [[{ kind: 'unknown' }], { kind: 'unknown' }],
+      [[NOT_OWNER], NOT_OWNER],
+      [[DANA], NOT_OWNER],
+      [[OWNER], OWNER]
+    ] as const) {
+      const messages = [helperOf(people), 'msg_unknown'].map((messageId) => ({ messageId }))
+      journals[RANGER_THREAD] = [
+        message('m0', typed),
+        message('t0', { kind: 'turn', turnId: 'p0', state: 'completed', userItemId: 'm0' }),
+        message('m', {
+          from: { sessionId: WORKER, orchestration: { message: 'mail-notice', messages } }
+        }),
+        message('t', { kind: 'turn', turnId: 'p', state: 'running', userItemId: 'm' })
+      ]
+      const running = await runningTurnOf(mail.runtime, RANGER_THREAD)
+      expect(whomBotTurnIsFor(mail.runtime, 'ranger', running)).toEqual(whom)
+    }
+  })
+
+  it('refuses a run for somebody Orca can’t name what only the owner may do', async () => {
+    turn(runOf({ ...digest, isFor: NOT_OWNER }))
+    expect((await make()).isFor).toEqual(NOT_OWNER)
+    await expect(make(command)).rejects.toThrow('can add a check command.')
+    for (const updates of whatItDoes) {
+      await expect(edit(digest, updates)).rejects.toThrow(NOT_YOURS)
+    }
   })
 
   it('checks a result place for whoever a run was made for, beside whom it posts as', async () => {

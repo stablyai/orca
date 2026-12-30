@@ -853,22 +853,25 @@ describe('the person a read names', () => {
     }
   })
 
-  it('leaves an app this computer reads the person on record, whoever else wrote', async () => {
-    const whom: unknown[] = []
+  it('names a person to an app this computer reads as it does to the cloud', async () => {
+    const whom: BotRequestAsker[] = []
     onTestFinished(() => void (journal.request = null))
     larkReads((asker) => whom.push(asker))
     journal.request = { askers: [DANA], askedBy: [DANA] }
-    const device = { ...message, typedBy: { by: 'device', deviceId: 'd', own: true } }
-    for (const [opens, chat] of [
-      [fromDana, OWNER],
-      [mailOf('req-1'), OWNER],
-      [device, DANA]
-    ]) {
-      runningTurn(opens, false, [], typed)
-      journal.actsFor = [chat]
+    const isFor = { ...DANA, relayed: true }
+    const run = { runId: 'run-1', automation: { id: 'auto-1', name: 'Digest' }, isFor }
+    for (const [opens, joins] of [
+      [fromDana, []],
+      [fromDana, [fromBob]],
+      [mailOf('req-1'), []],
+      [{ ...message, memorySource: 'Digest', automationRun: run }, []]
+    ] as const) {
+      runningTurn(opens, false, [...joins], typed)
+      journal.actsFor = [OWNER]
       await readsLark(CHAT)
     }
-    expect(whom).toMatchObject([DANA, DANA, DANA].map(({ userId }) => ({ userId })))
+    const nobody = { kind: 'unknown', notOwner: true }
+    expect(whom).toEqual([expect.objectContaining({ userId: DANA.userId }), nobody, nobody, nobody])
   })
 
   it('stays out of everything but reads, and of another session’s reads', async () => {

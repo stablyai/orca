@@ -21,8 +21,7 @@ import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { getLocalChatActions } from '../../../../local-connectors/chat-actions'
 import { actsForOwner, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { BotActingTurn } from '../../../../bots/access/bot-request-asker'
-import { whomReadIsFor } from '../../../../bots/turns/bot-read-for'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { whomReadIsFor, whyNotAsThem } from '../../../../bots/turns/bot-read-for'
 import type { RpcContext } from '../../core'
 import { ConnectorActError } from './connector-act-error'
 import { noteBotRequestPost } from '../orchestration/messaging/bot-request-outcome'
@@ -77,20 +76,26 @@ export function scopeCloudResponse(
 /** The chat Orca verified the action came from, and its running turn when already read. */
 type LocalCaller = { verifiedSessionId: string | undefined; turn?: BotActingTurn }
 
+type ReadIsFor = Awaited<ReturnType<typeof whomReadIsFor>>
+
+/** A refused read, with why it wasn't made as the person it is for. */
+export function withWhyNotAsThem(
+  answer: ConnectorActionResponse,
+  notAlone: ReadIsFor['notAlone']
+): ConnectorActionResponse {
+  return !answer.ok && answer.refusal === 'not_reachable' && notAlone
+    ? { ...answer, message: `${answer.message} ${whyNotAsThem(notAlone)}` }
+    : answer
+}
+
 /** Whom a local read is for, as Orca Cloud decides for the apps it serves. */
-async function localReadIsFor(
-  runtime: OrcaRuntimeService,
-  { bot, sessionId }: { bot: Bot; sessionId: string },
-  { verifiedSessionId, turn: known }: LocalCaller,
+function localReadIsFor(
+  { turnFor, whom, person, turn }: ReadIsFor,
   answersConversation: boolean
-): Promise<BotRequestAsker> {
-  const { turnFor, whom, turn } = await whomReadIsFor(
-    runtime,
-    bot.id,
-    sessionId,
-    verifiedSessionId,
-    known
-  )
+): BotRequestAsker {
+  if (whom.kind === 'person' && !person) {
+    return { kind: 'unknown', notOwner: true }
+  }
   if (turnFor || !turn) {
     return whom
   }
@@ -137,13 +142,18 @@ export async function dispatchLocalConnectorAction(
     null
   const { text } = input.args
   const args = text ? { ...input.args, text: redactPostText(text) } : input.args
+  let read: ReadIsFor | undefined
   const answer = await adapter.act(
     { verb: input.verb, ref: input.ref, args },
     {
       bot: input.bot,
       runtime,
       wakingTarget: target,
-      readIsFor: () => localReadIsFor(runtime, input, caller, target !== null),
+      readIsFor: async () => {
+        const { verifiedSessionId, turn } = caller
+        read = await whomReadIsFor(runtime, input.bot.id, input.sessionId, verifiedSessionId, turn)
+        return localReadIsFor(read, target !== null)
+      },
       ...(context.signal ? { signal: context.signal } : {})
     }
   )
@@ -152,5 +162,5 @@ export async function dispatchLocalConnectorAction(
       console.warn('[bots] could not note a post for a bot request', error)
     )
   }
-  return answer
+  return withWhyNotAsThem(answer, read?.notAlone)
 }

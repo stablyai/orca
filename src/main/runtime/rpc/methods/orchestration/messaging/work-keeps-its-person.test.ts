@@ -304,19 +304,24 @@ describe('work a turn starts', () => {
     expect(await inShell()).toEqual({})
   })
 
-  it('counts a turn a helper reports in as whose its task was, whoever added to it', async () => {
+  it('keeps a helper, and the turn it reports in, to the limits of whoever added to its task', async () => {
     chatOf(RANGER_THREAD, OWNER)
-    for (const [opens, adds, isFor] of [
-      [typed, fromDana, undefined],
-      [fromDana, typed, expect.objectContaining({ userId: 'U_DANA' })]
+    for (const [opens, adds, others] of [
+      [typed, fromDana, { relayed: true }],
+      [fromDana, askedBy('U_ELI', 'Eli'), { relayed: true }],
+      [fromDana, typed, {}]
     ] as const) {
       turns(RANGER_THREAD, opens)
       const { id } = await start()
       turns(RANGER_THREAD, adds)
       await mail.send(RANGER_THREAD, { to: `orca_session_id:${WORKER}`, subject: 'And the map' })
-      turns(RANGER_THREAD, adds, mailed(report(id)))
-      const made = await withWhomItIsFor({ runtime: mail.runtime }, RANGER_THREAD, digest)
-      expect(made.isFor).toEqual(isFor)
+      turns(RANGER_THREAD, typed, mailed(report(id)))
+      for (const chat of [WORKER, RANGER_THREAD]) {
+        const made = await withWhomItIsFor({ runtime: mail.runtime }, chat, digest)
+        expect(made.isFor).toMatchObject({ userId: 'U_DANA', ...others })
+        const edit = editedFor({ runtime: mail.runtime }, chat, { bot: digest }, { prompt: 'New' })
+        await expect(edit).rejects.toThrow('Only the owner')
+      }
     }
   })
 
@@ -747,6 +752,8 @@ describe('work a turn starts', () => {
     expect(await says(RANGER_THREAD)).toBe('someone_else')
     turns(RANGER_THREAD, typed, mailed(owners, danas))
     expect(await whom(RANGER_THREAD)).toMatchObject({ userId: 'U_DANA' })
+    const { isFor } = await withWhomItIsFor({ runtime: mail.runtime }, RANGER_THREAD, digest)
+    expect(isFor).toMatchObject({ userId: 'U_DANA', relayed: true })
     // Two reports in turn: the running turn is the newer one's.
     turns(RANGER_THREAD, typed, mailed(danas), mailed(owners))
     expect(await whom(RANGER_THREAD)).toEqual(OWNER)

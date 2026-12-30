@@ -1,10 +1,12 @@
+import { isChatAppSource, refSourceOf } from '#shared/connectors/chat-app-registry'
 import { slackPlaceOfConversation } from '../../../../../shared/connectors/slack-place'
 import { cloudConversation } from '../../../../../shared/connectors/connector-cloud-contract'
 import { CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE } from '../../../../../shared/connector-cloud-features'
 import {
   dispatchLocalConnectorAction,
   enforceScopedSource,
-  scopeCloudResponse
+  scopeCloudResponse,
+  withWhyNotAsThem
 } from './connector-act-scope'
 import { ConnectorAct } from '../../../../../shared/rpc-contract/connectors/connector-params'
 import {
@@ -184,7 +186,7 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   // A post (its words, or a file and its comment) shows another Orca bot whom its turn acts for.
   // Any other verb says owner, or that it is for someone else.
   const posts = verb === 'post' || verb === 'reply' || verb === 'attach'
-  const { turnFor, person } = posts
+  const { turnFor, person, notAlone } = posts
     ? { turnFor: await botTurnFor(runtime, sessionId, { verifiedSessionId }, turn) }
     : await whomReadIsFor(runtime, bot.id, sessionId, verifiedSessionId, turn)
   // Only what reads names its person: `check --join` joins the channel.
@@ -231,7 +233,13 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       botName: bot.name
     })
   }
-  const scoped = scopeCloudResponse(source, answer.value)
+  // Only a chat app reads as the person.
+  const app = source ?? (place ? refSourceOf(place) : null)
+  const readsAsThem = reads && app !== null && isChatAppSource(app)
+  const scoped = withWhyNotAsThem(
+    scopeCloudResponse(source, answer.value),
+    readsAsThem ? notAlone : undefined
+  )
   if (verb === 'post' && !scheduled && scoped.ok) {
     // Before the bot's next command, so a reply right after it knows the answer is already posted.
     await noteBotRequestPost(runtime, sessionId, ref).catch((error: unknown) =>

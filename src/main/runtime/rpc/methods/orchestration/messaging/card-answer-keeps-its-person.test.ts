@@ -1,5 +1,6 @@
 // Work a card's answer wakes stays for whom the question was asked, whoever answers or wrote since.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
@@ -11,9 +12,12 @@ import {
 } from '../../../../../bots/turns/bot-read-for'
 import { botTurnFor, runningTurnOf } from '../../../../../bots/turns/bot-turn-for'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { registerLocalChatActions } from '../../../../../local-connectors/chat-actions'
+import { hearingNotes } from '../../automations/automation-trigger-omissions'
 import { withWhomItIsFor } from '../../automations/runs-in-caller-chat'
 import { sendBotItemMail } from '../../bots/items/items-mail'
 import { BOT_ITEMS_WRITE_METHODS } from '../../bots/items/write-methods'
+import { CONNECTOR_ACT_METHOD } from '../../connectors/connector-act'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { workerMailIsFor } from './bot-request-record'
 import {
@@ -31,6 +35,8 @@ import {
   WORKER
 } from './bot-recipient.test-fixture'
 
+const postConnectorAction = vi.hoisted(() => vi.fn())
+vi.mock('../../../../../connector-cloud/connector-actions', () => ({ postConnectorAction }))
 vi.mock(
   '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('./bot-recipient.test-fixture')).botSessionTabsMock
@@ -187,7 +193,7 @@ describe('a card’s answer', () => {
     const changes = await changesFor()
     expect(changes).toEqual(isDanas ? expect.objectContaining(danasLogin) : undefined)
     expect(await says(RANGER_THREAD)).toBe(isDanas || byDana ? 'someone_else' : 'owner')
-    const line = 'This work is still for Dana: it can read and change only what they may.'
+    const line = 'This work is still for Dana: it can never read or change more than they may.'
     expect(body.includes(line)).toBe(isDanas)
     expect(body.includes('This work is still for')).toBe(isDanas)
   })
@@ -287,6 +293,69 @@ describe('a card’s answer', () => {
     expect(await says(RANGER_THREAD)).toBe('someone_else')
     expect(await whom(RANGER_THREAD)).toEqual({ kind: 'unknown', notOwner: true })
     expect(await changesFor()).toMatchObject(danasLogin)
+  })
+
+  it('says why a refused read isn’t the person’s own, when it is saved and when it runs', async () => {
+    const why =
+      "Orca can't use Dana's own access for this: others wrote in the request, a card was answered, or another assistant passed it on. Dana can ask for it again in one message of their own."
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an action reaches the cloud reading only these.
+    const cloud = { cloudFeatures: () => new Set(['actions']), status: () => 'ready' } as never
+    vi.spyOn(mail.runtime.parts.bots, 'getConnectorCloud').mockReturnValue(cloud)
+    let refusal = 'not_reachable'
+    postConnectorAction.mockImplementation(async () => ({
+      ok: true,
+      value: { ok: false, refusal, message: 'No.' }
+    }))
+    onTestFinished(
+      registerLocalChatActions({
+        source: 'lark',
+        places: async () => [],
+        capabilities: async () => null,
+        resultPlaces: async () => ({ places: [], state: 'complete' as const }),
+        resultPlace: async () => ({ ref: '', label: '', hasPerson: async () => false }),
+        act: async (_input, { readIsFor }) => {
+          await readIsFor()
+          return { ok: false, refusal: 'not_reachable', message: 'No.' }
+        }
+      })
+    )
+    const read = async (ref: string) =>
+      CONNECTOR_ACT_METHOD.handler(
+        { sessionId: RANGER_THREAD, verb: 'read', ref, args: {} },
+        { runtime: mail.runtime, orchestrationCaller: caller(RANGER_THREAD) }
+      )
+    const saved = async (bot: AutomationBotTarget) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the note reads only these fields.
+      const automation = { id: 'auto-1', enabled: true, bot } as Automation
+      const notes = await hearingNotes(
+        { runtime: mail.runtime, caller: { kind: 'local-cli' } },
+        automation
+      )
+      return notes.hearingNotes?.['auto-1']
+    }
+    const madeNow = () => withWhomItIsFor({ runtime: mail.runtime }, RANGER_THREAD, digest)
+    turns(RANGER_THREAD, fromDana)
+    const alone = await madeNow()
+    await asks()
+    turns(RANGER_THREAD, fromDana, itemMail((await answers(dana)).id))
+    const afterCard = await madeNow()
+    expect(await saved(alone)).toBeUndefined()
+    expect(await saved(afterCard)).toBe(why)
+    for (const [made, message] of [
+      [alone, 'No.'],
+      [afterCard, `No. ${why}`]
+    ] as const) {
+      turns(RANGER_THREAD, runOf(made))
+      refusal = 'not_reachable'
+      // Whether or not there is such a channel.
+      for (const ref of ['slack:T1:C1', 'slack:T1:C_NONE', 'lark:cli_1:oc_1']) {
+        expect(await read(ref)).toMatchObject({ message })
+      }
+      // Other apps never read as the person, and a passing failure is no refusal.
+      expect(await read('github:acme/docs#4')).toMatchObject({ message: 'No.' })
+      refusal = 'unavailable'
+      expect(await read('slack:T1:C1')).toMatchObject({ message: 'No.' })
+    }
   })
 
   it('stays with the person a helper’s question came from', async () => {

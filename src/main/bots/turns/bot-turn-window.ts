@@ -196,13 +196,16 @@ export function reportIsFor(
     })
   const known = workers.filter((people) => people !== null)
   const people = distinctAskers(known.flat())
-  if (known.length > 0 && known.length === workers.length) {
-    return { reportFor: people }
+  if (known.length === 0 || (known.length < workers.length && actsForOwner(people))) {
+    return {}
   }
-  // Mail nobody is known for, delivered together with someone's, never makes it the owner's.
-  return people.length > 0 && !actsForOwner(people)
+  // Mail nobody is known for, delivered together with someone else's, never makes it the owner's.
+  const others = people.some((one) =>
+    one.kind === 'person' ? one.role !== 'owner' : one.kind === 'unknown' && one.notOwner
+  )
+  return known.length < workers.length && others
     ? { reportFor: distinctAskers([...people, { kind: 'unknown', notOwner: true }]) }
-    : {}
+    : { reportFor: people }
 }
 
 /** Someone Orca can't name, when a card's mail that joined the turn isn't the owner's alone. */

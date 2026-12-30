@@ -15,7 +15,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../../core'
 import { isAgentRpcCaller, isPersonRpcCaller } from '../../callers/rpc-caller-identity'
 import type { BotRequestAsker, BotRequestPerson } from '#shared/bots/access/bot-acts-for'
-import { whomCallerWorksFor } from '../../../../bots/turns/bot-read-for'
+import { isAnother, whomCallerWorksFor } from '../../../../bots/turns/bot-read-for'
 import { teammateOf } from '../../../../bots/turns/bot-turn-audience'
 import { fromOwnersTerminal } from '../bots/access/owner-turn'
 import { memberInTurn } from '../bots/access/member-turn'
@@ -134,12 +134,14 @@ export async function withWhomItIsFor(
   precheck?: AutomationUpdateInput['precheck']
 ): Promise<AutomationBotTarget> {
   const whom = await whoAsks(context, caller, target.botId)
-  if (whom?.kind !== 'person') {
+  if (!whom || !isAnother(whom)) {
     return target
   }
   refuseIf(precheck, NO_CHECK)
   // When others wrote in the turn too, a teammate's own says so: it brings nobody's permission.
-  return target.home && !whom.relayed ? target : { ...target, isFor: whom }
+  return target.home && whom.kind === 'person' && !whom.relayed
+    ? target
+    : { ...target, isFor: whom }
 }
 
 /** Who asks to change what an automation does, or to delete it: refused for someone who may only ask,
@@ -151,7 +153,8 @@ export async function whoChanges(
   what = 'change this automation. I can make one of your own.'
 ): Promise<BotRequestAsker | undefined> {
   const whom = await whoAsks(context, caller, bot?.botId)
-  const others = whom?.kind === 'person' && !(bot && isTheirs(bot, whom))
+  const theirs = whom?.kind === 'person' && bot && isTheirs(bot, whom)
+  const others = whom && isAnother(whom) && !theirs
   refuseIf(others, `Only the owner, or somebody with full access, can ${what}`)
   return whom
 }
@@ -179,7 +182,7 @@ export async function editedFor(
   const there = moved
     ? await whoChanges(context, caller, { ...updates.bot!, home: bot?.home, isFor: bot?.isFor })
     : whom
-  if (whom?.kind === 'person' || there?.kind === 'person') {
+  if ([whom, there].some((one) => one && isAnother(one))) {
     refuseIf(updates.precheck, NO_CHECK)
     return {}
   }

@@ -142,7 +142,7 @@ export function botItemChangeMail(
       ? `${who} answered your question, and the item is In progress again: carry on with that answer. ${questions.reask}`
       : null,
     answered && worksFor
-      ? `This work is still for ${inlineUntrusted(worksFor, 120)}: it can read and change only what they may. For anything more, your owner asks for it in a message of their own.`
+      ? `This work is still for ${inlineUntrusted(worksFor, 120)}: it can never read or change more than they may. For more, your owner asks for it in a message of their own.`
       : null,
     replied ? `${who} replied on the item, so it moved to In progress. ${questions.reask}` : null,
     tos.some(isClosed)
