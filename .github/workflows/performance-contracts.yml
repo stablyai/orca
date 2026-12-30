@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify TypeScript loads only for actual RPC comparisons and time both paths
+run-name: Measure uninstrumented full RPC comparisons on two independent ARM hosts
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Older-host replies on ${{ matrix.os }} starting with ${{ matrix.order }}
+    name: Full comparison on ARM starting with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -17,14 +17,10 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04-arm
-            order: head
-          - os: ubuntu-24.04
             order: parent
-          - os: windows-2022
+          - os: ubuntu-24.04-arm
             order: head
-          - os: macos-15
-            order: parent
-    timeout-minutes: 23
+    timeout-minutes: 13
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -46,7 +42,7 @@ jobs:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Check changed sources, missing contracts and cold process costs
+      - name: Alternate clean processes and compare compiler peaks
         shell: bash
         run: |
           set -euo pipefail
@@ -56,148 +52,47 @@ jobs:
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -eu
-          export PYTHONUTF8=1
           node config/scripts/workspace-package-build/build-workspace-packages.mjs
-          git show HEAD^:config/scripts/static-analysis/process-boundaries/check-older-host-reply-ratchet.mjs >"$RUNDIR/parent.mjs"
-          py=python3
-          if [[ "$RUNNER_OS" = Windows ]];then py=python;fi
-          "$py" -u "$RUNDIR/measure.py" verify time full
+          python3 -u "$RUNDIR/control.py"
           PROBE
-          cat > "$RUNDIR/select.mjs" <<'PROBE'
-          import {registerHooks} from 'node:module'
-          import fs from 'node:fs'
-          import {pathToFileURL} from 'node:url'
-          import path from 'node:path'
-          const entry=pathToFileURL(path.resolve(process.argv[1])).href
-          const source=fs.readFileSync(path.join(import.meta.dirname,'parent.mjs'),'utf8')
-          const variant=process.env.CASE
-          let used=false,loaded=false
-          registerHooks({
-           resolve(name,config,next) {
-            if(name==='typescript-api')loaded=true
-            return next(name,config)
-           },
-           load(url,context,next){
-            if(url!==entry)return next(url,context)
-            used=true
-            return variant==='parent'?{format:'module',source,shortCircuit:true}:next(url,context)
-           }
-          })
-          process.on('exit',()=>{
-           const u=process.cpuUsage()
-           const measured={used,loaded,rss:process.resourceUsage().maxRSS/1024,own:(u.user+u.system)/1e6}
-           fs.writeFileSync(process.env.PROOF,JSON.stringify(measured))
-          })
-          PROBE
-          cat > "$RUNDIR/measure.py" <<'PROBE'
-          import os,sys,time,statistics as st,subprocess as sp,hashlib,json,tempfile
+          cat > "$RUNDIR/control.py" <<'PROBE'
           from pathlib import Path
-          d=Path(__file__).parent.resolve()
-          root=Path.cwd()
-          entry=root/'config/scripts/static-analysis/process-boundaries/check-older-host-reply-ratchet.mjs'
-          linux=sys.platform=='linux'
-          order=['parent','head'] if os.getenv('PAIR','parent')=='parent' else ['head','parent']
-          def git(cwd,*args):
-           return sp.check_output(['git','-c','commit.gpgsign=false','-c','user.name=Comparison','-c','user.email=check@example.invalid',*args],cwd=cwd,timeout=36,text=True).strip()
-          def call(cwd,case,label,needed,code=0,ci=True,base='HEAD'):
-           proof=d/'last.json'
-           proof.unlink(missing_ok=True)
-           flags=dict(os.environ,CASE=case,PROOF=str(proof),ORCA_CODE_QUALITY_BASE=base,CI='true',GITHUB_EVENT_NAME='workflow_dispatch',NO_COLOR='1',ORCA_OLDER_HOST_REPLY_CACHE='0',ORCA_BACKGROUND_LAUNCH='1')
-           if not ci:
-            for key in ['CI','GITHUB_ACTIONS','ORCA_OLDER_HOST_REPLY_CACHE']:flags.pop(key,None)
-           cmd=['node','--import',(d/'select.mjs').as_uri(),entry]
-           if linux and label:cmd=['bash',d/'scope.sh',d/'meter.py',case,label,*cmd]
-           t=time.monotonic()
-           p=sp.run(cmd,cwd=cwd,env=flags,stdout=sp.PIPE,stderr=sp.STDOUT,encoding='utf8',errors='replace',timeout=122)
-           elapsed=time.monotonic()-t
-           if p.returncode!=code:print('ERROR',case,label,p.returncode,p.stdout[-680:],flush=True)
-           assert p.returncode==code,(case,label,p.returncode,p.stdout[-390:])
-           data=json.loads(proof.read_text())
-           assert data['used'] and data['loaded']==(case=='parent'or needed),(label,case,data)
-           assert (code==0 and 'older-host-reply OK'in p.stdout)or(code==1 and '::error::'in p.stdout),p.stdout[-391:]
-           if label:
-            row=dict(kind=case,label=label,wall=elapsed,rss=data['rss'],own=data['own'])
-            if linux:
-             metrics=json.loads((d/'metrics').read_text().splitlines()[-1])
-             assert metrics['kind']==case and metrics['label']==label
-             row.update({k:metrics[k]for k in ('wall','cpu','pss','peak','stable','memorySeconds','scope')})
-            samples.append(row)
-            print('METRIC',json.dumps(row),flush=True)
-           return p.stdout
+          import tempfile,os,json,subprocess as sp,statistics as st
+          d=Path(__file__).resolve().parent
+          target=Path('config/scripts/static-analysis/process-boundaries/check-older-host-reply-ratchet.mjs')
+          sources={'head':target.read_bytes(),'parent':sp.check_output(['git','show','HEAD^:'+target.as_posix()])}
+          assert sources['parent']!=sources['head']
+          order=['parent','head'] if os.environ['PAIR']=='parent' else ['head','parent']
+          env=dict(os.environ,ORCA_CODE_QUALITY_BASE='HEAD^',ORCA_OLDER_HOST_REPLY_CACHE='0',NO_COLOR='1')
+          assert not sp.check_output(['git','status','--porcelain'])
           samples=[]
-          def pair(cwd,label,needed,code=0,ci=True,base='HEAD'):
-           a,b=[call(cwd,k,label,needed,code,ci,base)for k in order]
-           assert a==b,(a[-432:],b[-432:])
-           order.reverse()
-           return a
-          def verify():
-           with tempfile.TemporaryDirectory(dir=d)as f:
-            base=Path(f)
-            def save(p,text):
-             file=base/p;file.parent.mkdir(parents=True,exist_ok=True)
-             file.write_bytes((text+'\n').encode())
-            spec='src/shared/rpc-contract/entry-rpc-results.ts'
-            result='src/shared/rpc-contract/rpc-result-by-method.ts'
-            data='src/shared/kinds/ticket.ts'
-            unrelated='src/renderer/src/file.ts'
-            first="export type Ticket = { id: string }"
-            mapping="import type { Ticket } from '../kinds/ticket'\nexport type Result = {\n  'ticket.get': Ticket\n}"
-            git(base,'init','-q')
-            save('package.json','{"name":"scratch-project","version":"1.0.0"}')
-            save(data,first)
-            save(spec,mapping)
-            save(result,"export type { Result as RpcResultByMethod } from './entry-rpc-results'")
-            save(unrelated,'export const value = 1')
-            git(base,'add','.')
-            git(base,'commit','-qm','base')
-            pair(base,'',False)
-            save(unrelated,'export const value = 2')
-            pair(base,'',False,ci=False)
-            save('src/shared/other.test.ts','export const checked = 1')
-            pair(base,'',True)
-            (base/'src/shared/other.test.ts').unlink()
-            save('package.json','{"name":"scratch-project","version":"1.0.1"}')
-            pair(base,'',True)
-            save(data,'export type Ticket = { id: string, key: number }')
-            bad=pair(base,'',True,1)
-            assert 'ticket.get:'in bad and 'key'in bad
-            save(data,'export type Ticket = { id: string, key?: number }')
-            pair(base,'',True,ci=False)
-            git(base,'restore','--','package.json')
-            git(base,'mv',data,'src/shared/kinds/info.ts')
-            save(spec,mapping.replace('../kinds/ticket','../kinds/info'))
-            pair(base,'',True)
-            (base/result).unlink()
-            assert 'Cannot find module'in pair(base,'',True,1)
-            print('PASS same outputs with clean, renderer, untracked shared test, package, narrowing, optional, moved and deleted input cases',flush=True)
-          def timing():
-           saved=git(root,'status','--porcelain')
-           assert not saved or 'check-older-host-reply-ratchet.mjs'in saved
-           base='HEAD^' if not saved else 'HEAD'
-           assert all(not f.startswith('src/shared/')and f!='package.json' for f in git(root,'diff','--name-only',base).splitlines())
+          with tempfile.NamedTemporaryFile(dir='src/shared',suffix='.test.ts',prefix='devex-',delete=False)as f:
+           candidate=Path(f.name)
+           f.write(b'export const unrelated = 42\n')
+          try:
            for i in range(4):
-            pair(root,'empty'+str(i),False,base=base)
-           print('PASS four no-comparison pairs on the repository. Parent loads TypeScript, head never loads it.',flush=True)
-           if linux and 'full' in sys.argv:
-            with tempfile.NamedTemporaryFile(dir=root/'src/shared',suffix='.test.ts',prefix='devex-',delete=False)as f:
-             candidate=Path(f.name)
-             f.write(b'export const unrelated = 42\n')
-            try:
-             for i in range(2):pair(root,'full'+str(i),True,base=base)
-            finally:candidate.unlink()
-            print('PASS two full comparisons on a new shared test. Both versions load TypeScript.',flush=True)
-           assert git(root,'status','--porcelain')==saved
-          if __name__=='__main__':
-           if 'verify'in sys.argv:verify()
-           if 'time'in sys.argv:timing()
-           report=['### Older-host reply check','','Four alternating pairs for the existing early return and two full comparison pairs on Linux. CPU and peak on Linux cover the whole process tree with two CPUs. Peak is anonymous and shared memory plus swap above baseline. RSS is the Node process high-water mark.','','| Input | Version | Wall s | CPU s | Peak MiB | Node RSS MiB |','|---|---|---:|---:|---:|---:|']
-           for k in ['empty','full']:
-            for case in ['parent','head']:
-             rows=[r for r in samples if r['kind']==case and r['label'].startswith(k)]
-             if rows:report.append('| '+' | '.join([k,case]+[str(round(st.mean(r[t]for r in rows),3))if t in rows[0]else '—' for t in ['wall','cpu','peak','rss']])+' |')
-           print(*report,sep='\n')
-           if 'GITHUB_STEP_SUMMARY'in os.environ:
-            with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf8')as f:print(*report,sep='\n',file=f)
+            pair=[]
+            for kind in order:
+             target.write_bytes(sources[kind])
+             p=sp.run(['bash',d/'scope.sh',d/'meter.py',kind,str(i),'node',target],env=env,capture_output=True,text=True,timeout=110)
+             assert p.returncode==0 and 'older-host-reply OK'in p.stdout,(p.stdout[-314:],p.stderr[-314:])
+             pair.append((p.stdout,p.stderr))
+             row=json.loads((d/'metrics').read_text().splitlines()[-1])
+             assert row['kind']==kind and row['peak']>400
+             print('METRIC',json.dumps(row),flush=True)
+             samples.append(row)
+            assert pair[0]==pair[1]
+            order.reverse()
+          finally:
+           target.write_bytes(sources['head'])
+           candidate.unlink()
+          assert not sp.check_output(['git','status','--porcelain'])
+          print('PASS four full comparison pairs with no import instrumentation and unchanged diagnostics')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:
+           print('### Older-host comparisons with a new shared test\n\nLinux ARM with two CPUs. Four alternating pairs. Peak is process-tree anonymous and shared memory plus swap above baseline.\n\n| Script | Wall s | CPU s | Peak MiB | MiB seconds |\n|---|---:|---:|---:|---:|',file=f)
+           for kind in ['parent','head']:
+            rows=[r for r in samples if r['kind']==kind]
+            print('| '+' | '.join([kind]+[str(round(st.mean(r[k]for r in rows),2))for k in ['wall','cpu','peak','memorySeconds']])+' |',file=f)
           PROBE
           cat > "$RUNDIR/meter.py" <<'PROBE'
           from pathlib import Path
@@ -294,7 +189,7 @@ jobs:
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 1160s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 560s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
