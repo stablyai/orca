@@ -12,7 +12,7 @@ import type {
   CsvWorkerResponse,
   CsvWorkerValue
 } from './csv-preview-worker-protocol'
-import { errorMessage } from '../../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 let index: CsvByteIndex | null = null
 let delimiter = ','

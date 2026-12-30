@@ -132,7 +132,7 @@ export function useProjectGroupSetup(
           .then(async () => {
             const saved = await useAppStore
               .getState()
-              .updateProjectGroup(group.id, { hookSettings }, { hostId })
+              .updateProjectGroup(group.id, { setupAgentStartupPolicy: policy }, { hostId })
               .catch(() => false)
             if (!saved) {
               const latest = await checkRuntimeGroupHooks(hostId, group.id, {

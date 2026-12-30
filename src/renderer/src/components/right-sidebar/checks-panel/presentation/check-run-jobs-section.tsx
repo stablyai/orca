@@ -4,8 +4,8 @@ import {
   isGitLabAllowedFailureJob
 } from '@/components/github/pr-check-presentation'
 import { useTranslate } from '@/i18n/use-translate'
-import type { PRCheckDetail, PRCheckJob } from '../../../../../../shared/github/checks/check-types'
-import { resolveStepOutcome } from '../../../../../../shared/source-control/checks/pr-check-step-status'
+import type { PRCheckDetail, PRCheckJob } from '#shared/github/checks/check-types'
+import { resolveStepOutcome } from '#shared/source-control/checks/pr-check-step-status'
 import { CheckJobLogTail } from '../logs/check-job-log-tail'
 
 /** Lists only the failed jobs when any failed, otherwise every job. */

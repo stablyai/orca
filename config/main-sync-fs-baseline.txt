@@ -75,8 +75,10 @@
 6 src/main/claude/hooks/windows-hook-files.ts
 1 src/main/claude/transcripts/claude-rewind-transcript.ts
 1 src/main/cli/appimage/appimage-copy-pre-extraction.ts
+5 src/main/cli/appimage/appimage-descriptor.ts # one-shot AppImage O_NOFOLLOW descriptor open/fstat/read/close split out of appimage-runtime-identity.ts (net 0 sync fs, #17321)
 3 src/main/cli/appimage/appimage-extracted-root.ts
 1 src/main/cli/appimage/appimage-generation-lease.ts
+4 src/main/cli/appimage/appimage-runtime-identity.ts
 16 src/main/cli/appimage/appimage-stable-launcher.ts
 1 src/main/cli/appimage/cli-appimage.ts
 1 src/main/cli/installation/cli-command-inspection.ts
@@ -162,7 +164,6 @@
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
 1 src/main/daemon/launch/daemon-generation-liveness.ts
 1 src/main/daemon/launch/daemon-launch-paths.ts
-1 src/main/daemon/launch/daemon-legacy-process-liveness.ts
 8 src/main/daemon/launch/daemon-spawner.ts
 1 src/main/daemon/observability/daemon-file-log.ts
 3 src/main/daemon/permissions/daemon-tcc-attribution.ts
@@ -437,10 +438,8 @@
 1 src/main/system/linux-rttime-limit.ts
 2 src/main/text-generation/prompts/source-control-prompt-files.ts
 1 src/main/updater/lifecycle/windows-update-install-directory.ts
-5 src/main/updater/linux-package/appimage-descriptor.ts # one-shot AppImage O_NOFOLLOW descriptor open/fstat/read/close split out of appimage-runtime-identity.ts (net 0 sync fs, #17321)
-4 src/main/updater/linux-package/appimage-runtime-identity.ts
 1 src/main/updater/linux-package/linux-package-install-command.ts
-2 src/main/updater/linux-package/linux-update-package-type.ts
+1 src/main/updater/linux-package/linux-update-package-type.ts
 6 src/main/updater/serve-update-handoff.ts
 1 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
 1 src/main/warp-themes/discovery.ts
@@ -503,7 +502,7 @@
 1 src/shared/remote-runtime/host-store/runtime-environment-store-records.ts
 2 src/shared/remote-runtime/orcad-distribution/orcad-build-identity.ts
 3 src/shared/remote-runtime/serve-supervisor/serve-abort-park.ts
-7 src/shared/remote-runtime/serve-supervisor/serve-bundle-park.ts
+11 src/shared/remote-runtime/serve-supervisor/serve-bundle-park.ts # bounded nonblocking regular-file reader (openSync/fstatSync/readSync/closeSync + limit-boundary fstatSync recheck) replaces unbounded readFileSync for startup sentinel and serve park
 1 src/shared/remote-runtime/serve-supervisor/serve-user-data-path.ts
 2 src/shared/secure-storage/secure-file-async-write.ts # one renameSync per publish (POSIX + Windows compatible async), in the same turn as shouldPublish so sign-out/revocation cannot land between; staging and fsync are async
 13 src/shared/secure-storage/secure-file.ts

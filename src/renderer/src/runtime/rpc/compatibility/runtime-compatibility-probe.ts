@@ -40,6 +40,7 @@ export async function ensureRuntimeEnvironmentCompatible(
     /** An automatic caller (a poll, a catalog load): its probe is tagged so too, and never wakes
      *  a WSL host its machine stopped idle. A person's call probes untagged. */
     background?: boolean
+    onAdmissionSource?: (fromCache: boolean) => void
   } = {}
 ): Promise<RuntimeStatus | null> {
   const background = options.background === true
@@ -51,6 +52,7 @@ export async function ensureRuntimeEnvironmentCompatible(
   if (cached && canJoinCompatibilityCheck(cached, queuedAt)) {
     try {
       await waitForPromiseWithSignal(cached.check, options.admissionSignal)
+      options.onAdmissionSource?.(true)
       return cached.status
     } catch (error) {
       // A probe that met the idle stop proves nothing about compatibility; a wake probes afresh.
@@ -101,6 +103,7 @@ export async function ensureRuntimeEnvironmentCompatible(
     if (runtimeCompatibilityChecks.get(environmentId) === entry) {
       entry.provenCompatible = true
     }
+    options.onAdmissionSource?.(false)
     return entry.status
   } catch (error) {
     if (runtimeCompatibilityChecks.get(environmentId) === entry) {
@@ -138,7 +141,7 @@ export async function getRuntimeEnvironmentStatus(
       selector: trimmed,
       method: 'status.get',
       timeoutMs,
-      ...(entry.background ? { background: true } : {}),
+      ...(entry.background ? { background: true, wake: false } : {}),
       // Only an explicit act passes `wake` here.
       ...(wake ? { wake, personAsked: true } : {})
     })

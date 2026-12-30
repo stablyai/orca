@@ -4,11 +4,11 @@ import {
   GENERAL_WORKSPACE_CLEANUP_RULE_KEYS,
   getDefaultWorkspaceCleanupRules,
   type WorkspaceCleanupRules
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import type {
   WorkspaceCleanupPreview,
   WorkspaceCleanupPreviewRow
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { newRemovals, summarizeMatches } from './workspace-cleanup-preview-matches'
 import { setWorkspaceCleanupRuleEnabled } from './workspace-cleanup-rule-keys'
 
