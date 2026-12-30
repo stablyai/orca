@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
@@ -12,7 +12,11 @@ import {
 } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { cutCooldownResetAt } from '#shared/settings/host-owned-settings'
-import { antigravityBillingAccountId } from '../../antigravity/accounts/agy-usage-limit-accounts'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
+import {
+  agyUsageLimitAccounts,
+  antigravityBillingAccountId
+} from '../../antigravity/accounts/agy-usage-limit-accounts'
 import { CLAUDE_STRUCTURED_AGENT } from '../../claude/structured/claude-structured-agent-definition'
 import { CODEX_STRUCTURED_AGENT } from '../../codex/structured/launch/codex-structured-agent-definition'
 import { codexRunAccount } from '../../codex/structured/launch/codex-structured-launch-resolution'
@@ -458,4 +462,21 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       expect(cut2?.launchAccount?.accountId).toBe('acct-b')
     }
   )
+})
+
+it('keeps an Antigravity quota hold when the first vault read fails', async () => {
+  using _current = vi.spyOn(AGY_HOST_SELECTION, 'current').mockReturnValue(null)
+  const record = makeRecord('antigravity', AGY_HOME, 1)
+  const launch = AGY_HOST_SELECTION.atLaunch
+  try {
+    Object.assign(AGY_HOST_SELECTION, {
+      atLaunch: async () => {
+        throw new Error('locked')
+      }
+    })
+    expect(agyUsageLimitAccounts().launchAccountId(record)).toBeUndefined()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  } finally {
+    Object.assign(AGY_HOST_SELECTION, { atLaunch: launch })
+  }
 })
