@@ -5,7 +5,10 @@ import {
   queueBrowserFocusRequest
 } from '@/lib/browser/navigation/browser-focus'
 import { captureCmdJActiveGroupSnapshot } from '@/components/cmd-j/quick-action-context'
-import { usePaletteFallbackFocus } from '@/components/cmd-j/palette-focus-restore-target'
+import {
+  getPaletteBrowserFocusTarget,
+  usePaletteFallbackFocus
+} from '@/components/cmd-j/palette-focus-restore-target'
 import {
   CREATE_WORKTREE_ITEM_ID,
   getNextWorktreePaletteSelection
@@ -101,17 +104,14 @@ export function useWorktreeJumpPaletteSelectionLifecycle({
       if (!dialogElement?.contains(focused)) {
         previousWorktreeIdRef.current = activeWorktreeId
         previousActiveTabTypeRef.current = activeTabType
+        const browserTarget = getPaletteBrowserFocusTarget(focused)
         previousBrowserPageIdRef.current =
-          activeWorktreeId && activeTabType === 'browser'
+          browserTarget && activeWorktreeId && activeTabType === 'browser'
             ? ((browserTabsByWorktree[activeWorktreeId] ?? []).find(
                 (workspace) => workspace.id === activeBrowserTabId
               )?.activePageId ?? null)
             : null
-        previousBrowserFocusTargetRef.current = focused?.closest(
-          '[data-orca-browser-address-bar="true"]'
-        )
-          ? 'address-bar'
-          : 'webview'
+        previousBrowserFocusTargetRef.current = browserTarget ?? 'webview'
         previousFocusElementRef.current =
           focused instanceof HTMLElement && focused !== document.body ? focused : null
       }
