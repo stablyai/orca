@@ -230,14 +230,17 @@ export function turnOnAutomaticAccountSwitching(agent?: string): Promise<boolean
   )
 }
 
-/** Where this chat's provider already doesn't switch, the other providers keep switching. */
+/** Continues at the reset instead of switching. Only this chat's provider stops switching. */
 export function selectResumeOnUsageReset(agent?: string): Promise<boolean> {
+  const provider = switchProviderForAgent(agent)
   return saveSetting(
     {
       nativeChatAutoContinueAfterUsageLimit: true,
-      ...(isAutomaticSwitchingOn(useAppStore.getState().settings, agent)
-        ? { automaticAccountSwitching: false }
-        : {})
+      ...(!isAutomaticSwitchingOn(useAppStore.getState().settings, agent)
+        ? {}
+        : provider
+          ? { automaticAccountSwitchingByProvider: { [provider]: false } }
+          : { automaticAccountSwitching: false })
     },
     'components.native-chat.usageLimitAutoContinue.resumeFailed',
     "Couldn't re-enable automatic continuation. Try again."
