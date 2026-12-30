@@ -5,6 +5,7 @@ import {
   type AgentStartupShell
 } from '../../../agent-launch/startup/tui-agent-startup-shell'
 import {
+  isSafeSignInWord,
   isStockSignInProgramOnly,
   renderSignInArgv,
   resolveSignInOverrideHead
@@ -199,27 +200,31 @@ export function agentSessionSignInCommand(
     : renderSignInArgv(argv, options.shell)
 }
 
-/** Formats a custom ACP agent's configured sign-in argv for `shell`, matching built-in Command overrides. */
+/** Formats a custom ACP agent's configured sign-in argv for `shell`, reaching the program as built-in Command overrides do. */
 export function customAgentSignInCommand(
-  tokens: readonly string[] | null | undefined,
-  shell: AgentStartupShell | null | undefined
+  tokens: readonly string[] | null,
+  shell: AgentStartupShell | null
 ): string | null {
   if (!tokens?.length) {
     return null
   }
-  const program = tokens[0]
+  const [program, ...args] = tokens
   if (!program || program.startsWith('-')) {
     return null
   }
   if (shell === null) {
-    return renderSignInArgv(tokens, null, 'line')
+    return renderSignInArgv(tokens, null)
   }
-  const posix = shell !== 'cmd' && shell !== 'powershell'
   // Why: `env` reads any leading argument with `=` as an assignment, not a program path.
-  if (posix && program.includes('=')) {
-    return /[\\/]/.test(program) ? renderSignInArgv(tokens, shell) : null
+  const envAssignment = shell === 'posix' && program.includes('=')
+  if (envAssignment && !/[\\/]/.test(program)) {
+    return null
   }
-  return renderSignInArgv(tokens, shell, 'line')
+  // Why: only the program's `~/` is this host's home; in `ssh host ~/bin/x` it is the remote one.
+  return [
+    renderSignInArgv([program], shell, envAssignment ? undefined : 'line'),
+    ...args.map((arg) => (isSafeSignInWord(arg, shell) ? arg : quoteStartupArg(arg, shell)))
+  ].join(' ')
 }
 
 /** Human-readable command label for the sign-in hint, omitting shell-dispatch wrappers. */

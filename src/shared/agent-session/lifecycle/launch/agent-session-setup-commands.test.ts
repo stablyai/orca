@@ -76,11 +76,15 @@ describe('sign-in honors the Command setting', () => {
     )
     expect(customAgentSignInCommand(['C:\\Users\\dev\\vibe.cmd', 'login'], null)).toBeNull()
     expect(customAgentSignInCommand(['vibe', 'login'], null)).toBe('vibe login')
+    expect(customAgentSignInCommand(['vibe', 'login', '-x.y'], null)).toBeNull()
     expect(customAgentSignInCommand(['C:\\a=b\\vibe.cmd', 'login'], 'posix')).toBe(
       `'C:'"\\\\"'a=b'"\\\\"'vibe.cmd' login`
     )
     expect(customAgentSignInCommand(['~/bin/vibe', 'login'], 'posix')).toBe(
       "command env ~/'bin/vibe' login"
+    )
+    expect(customAgentSignInCommand(['ssh', 'host', '~/bin/vibe', 'login'], 'posix')).toBe(
+      "command env ssh host '~/bin/vibe' login"
     )
     expect(customAgentSignInCommand(['FOO=1', 'vibe'], 'posix')).toBeNull()
     expect(customAgentSignInCommand(['-bad', 'login'], 'posix')).toBeNull()
