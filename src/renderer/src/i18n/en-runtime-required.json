@@ -1712,12 +1712,6 @@
       "fixGoogleAction": "Turn off",
       "fixGoogleDetail": "For everyone, you included, from its next Google request.",
       "fixGoogleDone": "Google is off for {{name}}.",
-      "fixOnlyMe": "Keep {{name}} to yourself",
-      "fixOnlyMeAction": "Keep only me",
-      "fixOnlyMeConfirm": "Keep {{name}} to yourself?",
-      "fixOnlyMeConfirmDetail": "{{people}} can no longer ask {{name}}. Giving them access again asks you first.",
-      "fixOnlyMeDetail": "Removes the people you added here.",
-      "fixOnlyMeFailed": "Couldn’t remove {{names}}. Try again.",
       "here": "here",
       "newBot": "New bot…",
       "onlyYouApprove": "If it asks, only you can approve.",
@@ -1758,7 +1752,6 @@
       "titleMixed": "Give access to {{name}}?",
       "titleOne": "Give {{person}} access to {{name}}?",
       "trust": "Add only people you’d trust at your keyboard.",
-      "undo": "Undo",
       "whoCanAsk": "Who can ask {{name}}",
       "whoeverAskedApproves": "If it asks, whoever asked can approve.",
       "yourComputer": "your computer"
@@ -2040,6 +2033,12 @@
     },
     "notices": {
       "accessAsked": "{{person}} asked to use {{bot}}",
+      "answerLate": "{{app}} is not taking it yet. Orca keeps trying for a day.",
+      "answerMayMiss": "Part of {{bot}}'s answer may be missing in {{app}}",
+      "answerNotSent": "{{bot}}'s answer didn't reach {{app}}",
+      "answerRefused": "{{app}} refused it. The answer is in Orca.",
+      "answerTooOld": "{{app}} did not take it within a day. The answer is in Orca.",
+      "answerUnsure": "{{app}} did not confirm this part:",
       "askedYou": "{{bot}} asked you",
       "couldNotFinish": "{{bot}} couldn't finish",
       "folderMissing": "\"{{automation}}\" couldn't start because the bot's folder is missing.",
@@ -2102,9 +2101,6 @@
       }
     },
     "slack": {
-      "postAs": {
-        "line": "When you reply to a Slack thread from Orca, it posts as <picker>{{name}}</picker>"
-      },
       "setup": {
         "preview": {
           "ask": "<mention/> summarize this thread"
@@ -2144,10 +2140,6 @@
         "add": "Add signing secret…",
         "change": "Signing secret: {{sender}} · Change…"
       }
-    },
-    "whoCanAsk": {
-      "removeAllPrompt_one": "Remove all {{count}}?",
-      "removeAllPrompt_other": "Remove all {{count}}?"
     },
     "windowMenu": {
       "openCountInNewWindow_one": "Open {{count}} Bot in New Window",

@@ -214,7 +214,12 @@ export function BotConnectorRow(props: {
               <BotHowToAsk text={props.howToAsk} />
             </p>
           </BotConnectorSection>
-          <BotWhoCanAskList bot={bot} service={people} />
+          {/* A teammate's page, and a Slack page without its app, keep the chips. */}
+          <BotWhoCanAskList
+            bot={bot}
+            service={people}
+            rows={people.kind !== 'slack' && !bot.shareViewer}
+          />
         </>
       )}
       <BotConnectorPageSections.Provider value={false}>

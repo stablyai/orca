@@ -7,10 +7,7 @@ import {
 import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import {
-  RuntimeRpcEnvelopeSchema,
-  type RuntimeRpcFailure
-} from '../remote-runtime/rpc/runtime-rpc-envelope'
+import { RuntimeRpcEnvelopeSchema } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import {
   BACKEND_TERMINAL_INVOKE_CHANNELS,
   BACKEND_TERMINAL_NOTIFY_CHANNELS
@@ -33,14 +30,14 @@ import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS
 } from './backend-runtime-ipc-channels'
 
-import { BACKEND_RUNTIME_UNAVAILABLE_CODE } from './backend-document-ipc'
 export {
   BACKEND_RUNTIME_UNAVAILABLE_CODE,
+  backendRuntimeUnavailableResponse,
+  BACKEND_RUNTIME_CALL_METHOD,
+  BACKEND_RUNTIME_SUBSCRIBE_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD
 } from './backend-document-ipc'
 
-export const BACKEND_RUNTIME_CALL_METHOD = 'runtime-call.dispatch'
-export const BACKEND_RUNTIME_SUBSCRIBE_METHOD = 'runtime-subscribe.start'
 export const BACKEND_RUNTIME_STREAM_EVENT_METHOD = 'runtime-stream.event'
 export const BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD = 'runtime-cleanup.connection'
 export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
@@ -249,6 +246,11 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       channel: z.enum(BACKEND_CORE_IPC_HOST_SEND_CHANNELS),
       args: z.array(z.unknown()).max(4)
     }),
+    z.object({
+      op: z.literal('openExternal'),
+      url: z.string(),
+      consoleOrigin: z.string().optional()
+    }),
     z.object({ op: z.literal('trash'), path: z.string().min(1) }),
     z.object({
       op: z.literal('jiraGrant'),
@@ -279,12 +281,3 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   ])
 )
 export type BackendRuntimeCoreIpcHostParams = z.infer<typeof BackendRuntimeCoreIpcHostParamsSchema>
-
-export function backendRuntimeUnavailableResponse(id: string, message: string): RuntimeRpcFailure {
-  return {
-    id,
-    ok: false,
-    error: { code: BACKEND_RUNTIME_UNAVAILABLE_CODE, message },
-    _meta: { runtimeId: null }
-  }
-}
