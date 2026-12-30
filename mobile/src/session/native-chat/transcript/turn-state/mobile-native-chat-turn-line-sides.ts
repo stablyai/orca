@@ -5,6 +5,9 @@ import type {
   NativeChatTurnFoldRow
 } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold'
 import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
+import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
+import { ownCliTooOld } from '../../../../../../src/shared/agent-session/failures/agent-session-model-failure-words'
+import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import {
   barsAreOrdered,
   buildTurnSpans,
@@ -29,6 +32,15 @@ export type MobileNativeChatTurnBars = {
 export type MobileNativeChatTurnLineSide = 'above' | 'within' | 'below'
 
 const UNFINISHED_VERDICTS: ReadonlySet<string> = new Set(['failure', 'cancellation', 'superseded'])
+
+/** A card that asks to update the agent's CLI: the turn's line stands above it, as above the raw error. */
+function asksForCliUpdate(row: NativeChatMessage): boolean {
+  const notice = nativeChatNoticeBlock(row.blocks)
+  return (
+    notice?.presentation === 'antigravity-outdated' ||
+    ownCliTooOld(readWholeAgentSessionFailureFact(notice?.failure)) !== null
+  )
+}
 
 const drawsReply = (row: NativeChatTurnFoldRow): boolean => row.draws && row.role !== 'user'
 
@@ -136,7 +148,12 @@ function settledLine(
         continue
       }
       const row = ctx.foldRows[index]!
-      if (row.draws && !row.outlivesTurn && ctx.ownedTurnKeys[index] !== undefined) {
+      if (
+        row.draws &&
+        !row.outlivesTurn &&
+        ctx.ownedTurnKeys[index] !== undefined &&
+        !asksForCliUpdate(ctx.rows[index]!)
+      ) {
         return { index, side: 'below' }
       }
     }

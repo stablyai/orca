@@ -1,4 +1,4 @@
-import type { PanZoomPoint } from '../../../../../shared/document-preview/pan-zoom-view'
+import type { PanZoomPoint } from '#shared/document-preview/pan-zoom-view'
 
 /** Between device pixels an unscaled image is resampled and blurs; other scales are resampled anyway. */
 export function snapToDevicePixels(offset: PanZoomPoint, scale: number): PanZoomPoint {
