@@ -7,6 +7,7 @@ it('preserves quoted file patterns with wildcard extensions', () => {
   expect(markdownPlainText('**Found** tests with rg -g "*.test.*"')).toBe(
     'Found tests with rg -g "*.test.*"'
   )
+  expect(markdownPlainText('**Found** "*.my test.*"')).toBe('Found "*.my test.*"')
 })
 
 it('preserves wildcards in quoted file patterns with spaces alongside bold text', () => {
