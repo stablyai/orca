@@ -60,16 +60,21 @@ export function appendMobileNativeChatPending(
   // Sent again, a refused message takes its own place back rather than showing twice.
   const current = (previous[key] ?? []).filter((candidate) => candidate.id !== id)
   const claimed = new Set(current.flatMap((candidate) => candidate.claimedGluedRowIds ?? []))
-  const entry = assignNativeChatPendingOccurrence<MobileNativeChatPendingMessage>(current, {
-    id,
-    text,
-    sentAt: origin.sentAt,
-    queuedDuringWorkingEpoch: origin.queuedDuringWorkingEpoch,
-    ...origin.boundary,
-    ...(images?.length ? { images } : {}),
-    ...(claimed.size > 0 ? { claimedGluedRowIds: [...claimed] } : {})
-  })
-  return { ...previous, [key]: [...current, entry].slice(-NATIVE_CHAT_PENDING_SEND_LIMIT) }
+  const entry = assignNativeChatPendingOccurrence<MobileNativeChatPendingMessage>(
+    current.filter((candidate) => candidate.delivery !== 'rejected'),
+    {
+      id,
+      text,
+      sentAt: origin.sentAt,
+      queuedDuringWorkingEpoch: origin.queuedDuringWorkingEpoch,
+      ...origin.boundary,
+      ...(images?.length ? { images } : {}),
+      ...(claimed.size > 0 ? { claimedGluedRowIds: [...claimed] } : {})
+    }
+  )
+  // Numbered here, or a refused copy still listed would make this one wait for a second row.
+  const next = [...current, { matchingOccurrence: 1, ...entry }]
+  return { ...previous, [key]: next.slice(-NATIVE_CHAT_PENDING_SEND_LIMIT) }
 }
 
 function updatePendingEntry(
@@ -104,15 +109,11 @@ export function withdrawMobileNativeChatPending(previous: PendingByKey, id: stri
 export function mergeWaitingSessionPending(
   previous: PendingByKey,
   sessionKey: string,
-  waiting: readonly MobileNativeChatPendingMessage[],
-  sessionId: string
+  waiting: readonly MobileNativeChatPendingMessage[]
 ): PendingByKey {
   const current = previous[sessionKey] ?? []
   const currentIds = new Set(current.map((item) => item.id))
-  // Sent before the chat had a session, so every row of it is newer, whatever the host's clock says.
-  const moved = waiting
-    .filter((item) => !currentIds.has(item.id))
-    .map((item) => ({ ...item, afterEmptyTranscriptSessionId: sessionId }))
+  const moved = waiting.filter((item) => !currentIds.has(item.id))
   return moved.length > 0 ? { ...previous, [sessionKey]: [...current, ...moved] } : previous
 }
 

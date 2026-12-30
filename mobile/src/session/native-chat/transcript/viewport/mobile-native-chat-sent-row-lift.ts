@@ -32,7 +32,7 @@ export function liftMobileNativeChatSentRow(
     overflow: 'hidden',
     pointerEvents: 'none',
     zIndex: '1',
-    ...(drawn < height ? { maskImage: CUT_FADE } : {})
+    ...(drawn < height ? { maskImage: CUT_FADE, webkitMaskImage: CUT_FADE } : {})
   })
   const drop = (): void => copy.remove()
   return {

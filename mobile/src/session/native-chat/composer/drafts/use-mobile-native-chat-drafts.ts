@@ -286,17 +286,15 @@ export function useMobileNativeChatDrafts(args: {
     ? (pendingWaitingForSession[draftKey] ?? NO_PENDING_MESSAGES)
     : NO_PENDING_MESSAGES
   useEffect(() => {
-    if (!draftKey || !pendingKey || !sessionId || waitingForSession.length === 0) {
+    if (!draftKey || !pendingKey || waitingForSession.length === 0) {
       return
     }
     const movedIds = new Set(waitingForSession.map((item) => item.id))
-    setPendingBySession((state) =>
-      mergeWaitingSessionPending(state, pendingKey, waitingForSession, sessionId)
-    )
+    setPendingBySession((state) => mergeWaitingSessionPending(state, pendingKey, waitingForSession))
     setPendingWaitingForSession((previous) =>
       removeWaitingSessionPending(previous, draftKey, movedIds)
     )
-  }, [draftKey, pendingKey, sessionId, waitingForSession])
+  }, [draftKey, pendingKey, waitingForSession])
 
   const sessionPending = pendingKey
     ? (pendingBySession[pendingKey] ?? NO_PENDING_MESSAGES)
