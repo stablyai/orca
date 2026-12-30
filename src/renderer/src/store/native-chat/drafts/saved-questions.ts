@@ -126,8 +126,45 @@ export function changeQuestions(rows: SavedQuestion[], change: QuestionChange): 
 
 // Acquire this before publishing a claim. A moved tab can recover that exact
 // operation only after delivery settles or Chromium closes the sending window.
-export function questionDeliveryLock(operation: string): string {
+function questionDeliveryLock(operation: string): string {
   return `orca:saved-question:${operation}`
+}
+
+export async function withQuestionDelivery(
+  operation: string,
+  send: () => Promise<void>
+): Promise<void> {
+  const name = questionDeliveryLock(operation)
+  if (navigator.locks) {
+    return navigator.locks.request(name, send)
+  }
+  // HTTP Remote Web has IndexedDB but no Web Locks. Keep an empty, operation-specific
+  // database open as a lifetime marker. Its deletion waits for the connection to close,
+  // even when a sending window disappears. No draft transaction stays open across a send.
+  const marker = await new Promise<IDBDatabase>((resolve, reject) => {
+    const open = indexedDB.open(name)
+    open.onsuccess = () => resolve(open.result)
+    open.onerror = () => reject(open.error)
+  })
+  try {
+    await send()
+  } finally {
+    marker.close()
+    indexedDB.deleteDatabase(name)
+  }
+}
+
+export function waitForQuestionDelivery(operation: string, signal: AbortSignal): Promise<void> {
+  const name = questionDeliveryLock(operation)
+  if (navigator.locks) {
+    return navigator.locks.request(name, { mode: 'shared', signal }, () => {})
+  }
+  // Only a published claim gets here, so the sender already opened the marker.
+  return new Promise<void>((resolve, reject) => {
+    const removal = indexedDB.deleteDatabase(name)
+    removal.onsuccess = () => resolve()
+    removal.onerror = () => reject(removal.error)
+  })
 }
 
 export function savedQuestionOwner(environmentId: string | null, sessionId: string): string {

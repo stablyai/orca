@@ -23,7 +23,7 @@ import {
 import { refocusAfterQueueAction } from '../../queue/native-chat-queue-refocus'
 import { useNativeChatQueueRoom } from '../../queue/use-native-chat-queue-room'
 import { questionStorageError } from './save-composer-question'
-import { questionDeliveryLock } from '@/store/native-chat/drafts/saved-questions'
+import { waitForQuestionDelivery } from '@/store/native-chat/drafts/saved-questions'
 import type { useSavedQuestions } from './use-saved-questions'
 import { useSavedQuestionEditor } from './use-saved-question-editor'
 
@@ -278,10 +278,12 @@ function DraftRecovery({
   useEffect(() => {
     const controller = new AbortController()
     // Each attempt gets a unique operation. Once idle it cannot start again.
-    void navigator.locks
-      .request(questionDeliveryLock(operation), { mode: 'shared', signal: controller.signal }, () =>
-        setIdle(true)
-      )
+    void waitForQuestionDelivery(operation, controller.signal)
+      .then(() => {
+        if (!controller.signal.aborted) {
+          setIdle(true)
+        }
+      })
       .catch(() => {
         // Unmounted or unable to establish that delivery stopped. Keep the claim.
       })
