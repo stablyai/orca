@@ -288,7 +288,7 @@ export function readChatSendResult(answer: unknown): ChatSendResult {
 }
 
 /** `id`: at most 40 plain characters. */
-export type ChatButton = { id: string; label: string }
+export type ChatButton = { id: string; label: string; style?: 'good' | 'bad' }
 /** Without `buttons` they stay as they are. */
 export type ChatChange = { text: string; buttons?: ChatButton[] }
 
