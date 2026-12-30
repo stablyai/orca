@@ -5,7 +5,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { ConfirmationDialogProvider } from './components/dismiss/confirmation/confirmation-dialog'
 import DeleteWorktreeDialog from './components/sidebar/workspace-actions/deletion/DeleteWorktreeDialog'
-import PreservedBranchBatchReviewModal from './components/sidebar/workspace-actions/deletion/PreservedBranchBatchReviewModal'
+import PreservedBranchBatchReviewModal from './components/sidebar/workspace-actions/deletion/preserved-branches/PreservedBranchBatchReviewModal'
 import WorkspaceSpacePage from './components/workspace-space/WorkspaceSpacePage'
 import {
   fromSpaceWindowMessage,
@@ -13,7 +13,6 @@ import {
   selectSpaceWindowAnalysis
 } from './components/workspace-space/space-window-state'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
-import { markDocumentAnimationOffload } from './app-shell/appearance/animation-offload-document'
 import { applyDocumentTheme } from './app-shell/appearance/document-theme'
 import { useAppThemePaint } from './app-shell/appearance/use-app-theme-paint'
 import { buildAppFontFamily } from './app-shell/appearance/app-font-family'
@@ -30,7 +29,6 @@ const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
 import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 // Why before settings arrive: the window otherwise paints without a light or dark mode.
 applyDocumentTheme('system', { disableTransitions: false })
-markDocumentAnimationOffload()
 
 function SpaceWindowRoot(): React.JSX.Element {
   const { t } = useTranslation()

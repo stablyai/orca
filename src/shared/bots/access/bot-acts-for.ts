@@ -19,13 +19,14 @@ export type BotRequestPerson = {
   viaAccount?: string
 }
 
+/** `notOwner`: Orca can't name them, but knows they aren't the owner. */
 export type BotRequestAsker =
   | { kind: 'owner' }
   | BotRequestPerson
-  | { kind: 'unknown' }
+  | { kind: 'unknown'; notOwner?: true }
   | { kind: 'external'; source: 'a2a'; clientId: string }
 
-export const OWNER_ACTS_FOR: readonly BotRequestAsker[] = [{ kind: 'owner' }]
+export const OWNER_ACTS_FOR = [{ kind: 'owner' }] as const satisfies readonly BotRequestAsker[]
 
 /** Whether every person named is the bots' owner, by Orca's record or the cloud's verdict. */
 export function actsForOwner(askers: readonly BotRequestAsker[]): boolean {
@@ -93,7 +94,7 @@ export function distinctAskers(askers: readonly BotRequestAsker[]): BotRequestAs
         ? `person:${asker.source}:${asker.userId}:${asker.workspaceId ?? ''}:${asker.role ?? ''}`
         : asker.kind === 'external'
           ? `external:${asker.source}:${asker.clientId}`
-          : asker.kind
+          : `${asker.kind}${asker.kind === 'unknown' && asker.notOwner ? ':not-owner' : ''}`
     if (seen.has(key)) {
       return false
     }

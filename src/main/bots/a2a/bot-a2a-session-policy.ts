@@ -145,6 +145,8 @@ export function withBotA2aSessionPolicy(
         external(id) ? 0 : (wiring.turnContext.compactionGeneration?.(id) ?? 0),
       mentions: async (...args) =>
         external(args[0]) ? null : ((await wiring.turnContext.mentions?.(...args)) ?? null),
+      writerLine: async (...args) =>
+        external(args[0]) ? null : ((await wiring.turnContext.writerLine?.(...args)) ?? null),
       dispose: () => wiring.turnContext.dispose?.(),
       turnRunning: (id) => {
         if (!external(id)) {

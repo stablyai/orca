@@ -23,8 +23,8 @@ import {
   createDistroLinks,
   readDistroLinks,
   removeDistroLinks
-} from './git-checkpoint-distro-links'
-import type * as PathContainment from './git-checkpoint-path-containment'
+} from './git/git-checkpoint-distro-links'
+import type * as PathContainment from './git/git-checkpoint-path-containment'
 import { RewindCheckpointService } from './rewind-checkpoint-service'
 import { sqliteCheckpointStorage } from './rewind-checkpoint-sqlite-storage.test-fixture'
 
@@ -34,7 +34,7 @@ vi.mock('../../wsl/filesystem/wsl-mapped-drive-last-known-read', async (importOr
   ...(await importOriginal<typeof MappedDrives>()),
   wslMappedDriveDistroForPath: () => (share.root === null ? null : 'Ubuntu')
 }))
-vi.mock('./git-checkpoint-path-containment', async (importOriginal) => ({
+vi.mock('./git/git-checkpoint-path-containment', async (importOriginal) => ({
   ...(await importOriginal<typeof PathContainment>()),
   distroPathOf: (file: string) => ({ distro: 'Ubuntu', linuxPath: file })
 }))
@@ -258,8 +258,8 @@ describe.skipIf(!hasGnuTools)('Linux links that the agent or the user made', () 
       const { repo, capture, rewind } = await createChat()
       await capture()
       await symlink('nowhere', path.join(repo, 'agent-link'))
+      await symlink('nowhere', path.join(repo, 'agent-link-2'))
       distro.removal = removal
-
       const outcome = await rewind()
       share.root = null
       expect(outcome).toMatchObject({ ok: false, reason: 'file-restore-failed' })
@@ -267,8 +267,8 @@ describe.skipIf(!hasGnuTools)('Linux links that the agent or the user made', () 
       expect(await readFile(path.join(backupDir ?? '', 'files.txt'), 'utf8')).toMatch(
         /^\(link to nowhere\): .*agent-link$/m
       )
-      const isBack = (await readdir(repo)).includes('agent-link')
-      expect(isBack).toBe(removal === 'times out')
+      const back = (await readdir(repo)).filter((name) => name.startsWith('agent-link'))
+      expect(back).toHaveLength(removal === 'times out' ? 2 : 0)
     }
   )
 

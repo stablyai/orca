@@ -1,3 +1,4 @@
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { externalClaudeEnvironment } from '../../claude/structured/launch/claude-external-launch-policy'
 import { requireExternalClaudePolicy } from '../../claude/structured/launch/claude-external-managed-policy'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -40,6 +41,10 @@ it('keeps private startup inputs and every tool out of external sessions, includ
         instructions: async () => 'Review code supplied by this client.'
       },
       rootOfSession: () => ownerHome,
+      writerLines: {
+        line: async () => ({ text: 'Private writer identity', given: () => {} }),
+        forget: () => {}
+      },
       store: () => ({
         getBots: () => [
           {
@@ -85,13 +90,16 @@ it('keeps private startup inputs and every tool out of external sessions, includ
       true
     )
     expect(prompt).toBe('Review code supplied by this client.')
-    expect(
-      await wiring.turnContext.plan(sessionId, {
-        kind: 'message',
-        role: 'user',
-        blocks: [{ type: 'text', text: 'hello' }]
-      })
-    ).toBeNull()
+    const message: AgentJournalMessageItem = {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'hello' }]
+    }
+    expect(await wiring.turnContext.plan(sessionId, message)).toBeNull()
+    expect(await wiring.turnContext.writerLine?.(sessionId, message, false)).toBeNull()
+    expect(await wiring.turnContext.writerLine?.(ownerHome, message, false)).toMatchObject({
+      text: 'Private writer identity'
+    })
     expect(await wiring.resolveSessionEnv(record)).toEqual({
       CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
       CLAUDE_CODE_ENABLE_CFC: '0',

@@ -51,13 +51,13 @@ import {
   monotonicNow
 } from '../../../src/shared/concurrency/deadline-settle-notifier'
 import type { RuntimeRpcResponse } from '../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { createHarness } from '../../../src/renderer/src/components/browser-pane/stream-remote/remote-browser-stream-lifecycle-test-harness'
+import { createHarness } from '../../../src/renderer/src/components/browser-pane/stream-remote/stream/remote-browser-stream-lifecycle-test-harness'
 import type { RemoteBrowserRpcCall } from '../../../src/renderer/src/components/browser-pane/stream-remote/remote-browser-page-session'
-import type { RemoteBrowserScreencastSubscribe } from '../../../src/renderer/src/components/browser-pane/stream-remote/remote-browser-screencast-subscription'
+import type { RemoteBrowserScreencastSubscribe } from '../../../src/renderer/src/components/browser-pane/stream-remote/stream/remote-browser-screencast-subscription'
 import {
   remoteBrowserStreamUnreachableNotice,
   remoteBrowserStreamUnsupportedNotice
-} from '../../../src/renderer/src/components/browser-pane/stream-remote/remote-browser-stream-status'
+} from '../../../src/renderer/src/components/browser-pane/stream-remote/stream/remote-browser-stream-status'
 import { noClientBrowserPages } from '../../../src/main/runtime/rpc/testing/no-client-browser-pages.test-fixtures'
 
 type Transport = Pick<

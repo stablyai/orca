@@ -25,6 +25,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
 import { withGitHubMembersTagged } from '../../shared/bot-types'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
+import { installRuntimeLocalItemCards } from '../bots/items/bot-item-local-cards-runtime'
 import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installLocalThreadMute } from '../local-connectors/admission'
 import { installTelegramHost } from '../telegram/telegram-host-install'
@@ -101,10 +102,10 @@ export function installConnectorHost({
       list: () => store.listAutomations(),
       runs: (automationId) => store.listAutomationRuns(automationId),
       setTriggers: (id, on) => {
-        runtime.updateAutomation(id, { on }).catch(warnDropped)
+        runtime.parts.commands.automations.update(id, { on }).catch(warnDropped)
       },
       remove: (id) => {
-        runtime.deleteAutomation(id).catch(warnDropped)
+        runtime.parts.commands.automations.delete(id).catch(warnDropped)
       }
     },
     botFolder,
@@ -120,7 +121,7 @@ export function installConnectorHost({
     notifyOwner: (bot, automation, notice) =>
       notifyBotCouldNotFinish(runtimeBotOwnerNotice(runtime), bot, automation, notice),
     runForEvent: (automationId, event, gate) =>
-      runtime.runAutomationForEvent(automationId, event, gate)
+      runtime.parts.commands.automations.runForEvent(automationId, event, gate)
   })
   const avatars = new BotAvatarSync({
     bots: runtime.parts.bots.records,
@@ -146,7 +147,7 @@ export function installConnectorHost({
   runtime.parts.bots.phoneAccess = phoneAccess
   stops.push(() => phoneAccess?.stop())
   if (connector) {
-    runtime.setWebhooks(webhooks)
+    runtime.parts.commands.automations.setWebhooks(webhooks)
     const composio = installComposioUpkeep(runtime, webhooks)
     stops.push(
       () => webhooks.stop(),
@@ -246,9 +247,11 @@ export function installConnectorHost({
     installLocalThreadMute('telegram', null)
     installLocalThreadMute('lark', null)
   })
+  stops.push(installRuntimeLocalItemCards(runtime))
   const messageTriggers: LocalMessageTriggers = {
     automations: () => store.listAutomations(),
-    run: (automationId, event, gate) => runtime.runAutomationForEvent(automationId, event, gate)
+    run: (automationId, event, gate) =>
+      runtime.parts.commands.automations.runForEvent(automationId, event, gate)
   }
   const telegramInstall = installTelegramHost({
     deps: {

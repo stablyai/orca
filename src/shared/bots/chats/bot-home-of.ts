@@ -375,7 +375,7 @@ function memberAsker(accountId: string, name: string | null): BotRequestPerson {
 }
 
 /** Whom a person's Home acts for: the owner, or that teammate as a member, never with owner powers. */
-export function botHomeActsFor(bot: Pick<Bot, 'shares'>, of: BotHomeOf): BotRequestAsker[] {
+export function botHomeActsFor(bot: Pick<Bot, 'shares'>, of: BotHomeOf) {
   return of === 'owner' ? [...OWNER_ACTS_FOR] : [botShareAskerOf(bot, of.accountId)]
 }
 
@@ -383,7 +383,7 @@ export function botHomeActsFor(bot: Pick<Bot, 'shares'>, of: BotHomeOf): BotRequ
 export function automationActsFor(
   bot: Pick<Bot, 'shares'>,
   target: Pick<AutomationBotTarget, 'home'> | undefined
-): BotRequestAsker[] {
+) {
   return botHomeActsFor(bot, target?.home ? { accountId: target.home } : 'owner')
 }
 

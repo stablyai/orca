@@ -26,6 +26,7 @@
 1 src/main/automations/external-managers/external-manager-discovery.ts
 2 src/main/bots/access/bot-access-request-watch.ts
 1 src/main/bots/look-around/bot-look-around-store.ts
+1 src/main/bots/team-share/bot-share-roles.ts # one read of one small file on first use; who may do what is asked on every call, which cannot wait
 2 src/main/bots/tools/bot-tool-credentials.ts
 1 src/main/bots/tools/bot-tool-secret-scrub.ts
 1 src/main/bots/tools/bot-tools-claude-sign-in-folder.ts # claudeSignInFolder moved from bot-tools-host.ts
@@ -67,7 +68,7 @@
 3 src/main/claude-accounts/profiles/setup/claude-profile-setup.ts # Only the setup worker checks for both the marker and home before resuming deferred hooks.
 11 src/main/claude-accounts/profiles/setup/claude-profile-sharing.ts
 3 src/main/claude-accounts/sign-in/claude-account-folder.ts
-3 src/main/claude/agent-view/agent-view-install.ts
+1 src/main/claude/agent-view/agent-view-install.ts
 1 src/main/claude/hook-service.ts
 2 src/main/claude/hooks/claude-profile-hook-target.ts
 3 src/main/claude/hooks/statusline-install.ts
@@ -91,7 +92,7 @@
 1 src/main/codex-accounts/credentials/managed-codex-auth-readiness.ts
 1 src/main/codex-accounts/login/codex-login-auth-snapshot.ts
 2 src/main/codex-accounts/managed-homes/codex-config-mirror.ts
-5 src/main/codex-accounts/managed-homes/codex-managed-home-lifecycle.ts
+4 src/main/codex-accounts/managed-homes/codex-managed-home-lifecycle.ts
 6 src/main/codex-accounts/managed-homes/codex-managed-home-path.ts
 1 src/main/codex-accounts/managed-homes/guest-codex-account-homes.ts
 3 src/main/codex-accounts/managed-homes/host-codex-managed-home-ownership.ts
@@ -104,7 +105,7 @@
 1 src/main/codex-accounts/runtime-home/routing/host-selection-sync.ts
 14 src/main/codex-accounts/runtime-home/shared-codex-home-layout.ts
 1 src/main/codex/configuration/codex-path-observation.ts
-20 src/main/codex/configuration/homes/codex-home-paths.ts # once per Codex launch prep: list a present skills dir to replace the skills/.system codex login made (+1, #64387)
+17 src/main/codex/configuration/homes/codex-home-paths.ts # once per Codex launch prep: list a present skills dir to replace the skills/.system codex login made (+1, #64387)
 4 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts
 8 src/main/codex/configuration/homes/codex-managed-home-rules.ts
 5 src/main/codex/configuration/homes/codex-pane-account-registry.ts
@@ -197,9 +198,9 @@
 1 src/main/filesystem/watcher-process/watcher-event-root-path-rewrite.ts
 4 src/main/git/repositories/discovery/repo-detection.ts
 13 src/main/git/repositories/discovery/repo-git-marker-scan.ts
-1 src/main/google/google-pdf-text-client.ts
 1 src/main/google/google-setup-runs.ts
 2 src/main/google/google-trigger-state.ts
+1 src/main/google/pdf/google-pdf-text-client.ts
 3 src/main/grok/grok-hook-owners.ts
 4 src/main/grok/grok-hook-symlink-cleanup-marker.ts
 4 src/main/grok/hook-service.ts
@@ -209,10 +210,8 @@
 9 src/main/hang-watchdog/renderer-hang-records.ts
 1 src/main/hermes/hermes-default-home.ts
 7 src/main/hermes/hermes-home-filesystem.ts # install-time active-profile lookup (startup/toggle only)
-2 src/main/hermes/hook-service.ts
 2 src/main/host/secret-protection-report.ts
 4 src/main/ipc/diagnostics.ts
-1 src/main/ipc/ssh/ssh-connect-flow.ts
 5 src/main/jcode/hook-service.ts
 2 src/main/keybindings/keybinding-file-parser.ts
 1 src/main/keybindings/keybinding-file.ts
@@ -231,7 +230,6 @@
 3 src/main/muse/hook-service.ts
 2 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
 1 src/main/native-chat/agent-session-journal/database/journal-host-database.ts
-2 src/main/node-runtime/managed-runtime-release-install.ts
 5 src/main/node-runtime/managed-runtime-release.ts
 11 src/main/notebook/python-environments.ts
 1 src/main/observability/bounded-log-file-writer.ts
@@ -413,7 +411,6 @@
 3 src/main/ssh/system-transport/file-transfer/system-ssh-sftp-transfer.ts
 2 src/main/ssh/system-transport/ssh-control-socket.ts
 3 src/main/ssh/system-transport/system-ssh-binary.ts
-1 src/main/startup/animation-offload/animation-offload-marker.ts # startup-only: one tiny file decides a Chromium feature before the settings Store loads
 3 src/main/startup/cli-launch/cli-launch-redirect.ts
 2 src/main/startup/configure-process.ts
 1 src/main/startup/desktop-core-owner-store.ts # one-shot pre-Store startup read of desktop-core-owner.json
@@ -428,6 +425,7 @@
 5 src/main/startup/network-compatibility/http1-compatibility-profile-state.ts
 2 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
 4 src/main/startup/quit/appimage-mount-exit.ts # moved from appimage-crashpad-handler-exit.ts (net 0); Node exit hook requires sync /proc & mount stat reads (#18200)
+1 src/main/startup/quit/windows-administrator-restart.ts
 5 src/main/startup/windows-install-permissions/windows-install-dir-acl-poison-marker.ts
 1 src/main/startup/windows-install-permissions/windows-install-dir-acl-probe.ts
 1 src/main/startup/windows-install-permissions/windows-install-dir-package-acl-grant.ts
@@ -451,7 +449,6 @@
 1 src/main/webhooks/webhook-host-newer-agent-hooks.ts # one read of the small newer-agent hooks file per signed-in account, next to the ledger's own read (STA-16837)
 1 src/main/window/desktop-integration/custom-app-icon.ts
 3 src/main/window/desktop-integration/macos-press-and-hold-default.ts
-1 src/main/windows/windows-administrator-restart.ts
 1 src/main/windows/windows-process-table.ts
 2 src/main/worker-threads/forked-child-entry-path.ts
 3 src/main/worker-threads/worker-large-send-log.ts
@@ -494,7 +491,7 @@
 6 src/shared/file-content/node-bounded-file-reader.ts
 5 src/shared/file-content/node-file-content-equality.ts
 3 src/shared/file-write/windows-retry-file-operations.ts # removeFileWithWindowsRetry: the rmSync moved here from rolling-file-backup.ts, which dropped one
-1 src/shared/file-write/windows-transient-lock-removal.ts
+7 src/shared/file-write/windows-transient-lock-removal.ts # Windows deletes entry by entry, because Electron's rmSync follows junctions; the callers dropped 8 rmSync calls
 2 src/shared/open-directory.ts # opendirSync/readdirSync moved from history-reader.ts and agent-hook-endpoint-temp-cleanup.ts (each dropped by 1); Windows lists with readdir (#50997)
 1 src/shared/plugins/declarative/testing/orca-testing.ts
 1 src/shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch.ts
@@ -506,7 +503,7 @@
 1 src/shared/remote-runtime/host-store/runtime-environment-store-records.ts
 2 src/shared/remote-runtime/orcad-distribution/orcad-build-identity.ts
 3 src/shared/remote-runtime/serve-supervisor/serve-abort-park.ts
-7 src/shared/remote-runtime/serve-supervisor/serve-bundle-park.ts
+11 src/shared/remote-runtime/serve-supervisor/serve-bundle-park.ts # bounded nonblocking regular-file reader (openSync/fstatSync/readSync/closeSync + limit-boundary fstatSync recheck) replaces unbounded readFileSync for startup sentinel and serve park
 1 src/shared/remote-runtime/serve-supervisor/serve-user-data-path.ts
 2 src/shared/secure-storage/secure-file-async-write.ts # one renameSync per publish (POSIX + Windows compatible async), in the same turn as shouldPublish so sign-out/revocation cannot land between; staging and fsync are async
 13 src/shared/secure-storage/secure-file.ts
