@@ -44,14 +44,14 @@ export function getBrowserSitePermissionDecision(
   return store.get(profileId, origin)?.[permission]
 }
 
-/** Null forgets the answer, so the site is asked again. False when it applies but could not be saved. */
+/** Null forgets the answer, so the site is asked again. */
 export function setBrowserSitePermissionDecisions(
   profileId: string,
   origin: string,
   permissions: readonly BrowserSitePermissionKey[],
   decision: BrowserSitePermissionDecision | null
-): boolean {
-  return store.update(profileId, origin, (current) => {
+): void {
+  store.update(profileId, origin, (current) => {
     // Coalesced prompts settle once per waiting request; skip the durable write when nothing changes.
     if (permissions.every((permission) => (current?.[permission] ?? null) === decision)) {
       return current ?? null
@@ -66,6 +66,11 @@ export function setBrowserSitePermissionDecisions(
     }
     return Object.keys(decisions).length > 0 ? decisions : null
   })
+}
+
+/** False while an answer applies but is only in memory. */
+export function browserSitePermissionsSaved(): boolean {
+  return store.isSaved()
 }
 
 export function listBrowserSitePermissions(profileId: string): BrowserSitePermissionEntry[] {

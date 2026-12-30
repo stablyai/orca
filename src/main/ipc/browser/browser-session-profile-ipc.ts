@@ -32,6 +32,7 @@ import {
 } from '../../browser/identity/mode/browser-identity-mode-store'
 import {
   listBrowserSitePermissions,
+  browserSitePermissionsSaved,
   setBrowserSitePermissionDecisions
 } from '../../browser/site-settings/permissions/browser-site-permission-store'
 import {
@@ -209,13 +210,15 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
       ) {
         throw new Error('Unsupported site permission change')
       }
-      const saved = setBrowserSitePermissionDecisions(
+      setBrowserSitePermissionDecisions(
         args.profileId,
         args.origin,
         [args.permission],
         args.decision
       )
-      return { entries: listBrowserSitePermissions(args.profileId), saved }
+      // Listing can still save a change that waited for the file.
+      const entries = listBrowserSitePermissions(args.profileId)
+      return { entries, saved: browserSitePermissionsSaved() }
     }
   )
 
