@@ -114,9 +114,28 @@ export class ChatTurns {
   private readonly asked = (link: ExternalConversationLink): boolean =>
     opensRequest(link, this.deps.turnOpener(link.sessionId))
 
+  /** Whether the chat runs a `/compact`: its end is never told, so it is no turn here, not even one
+   *  whose row came before its opener could be read. */
+  private skipsCommand(paneKey: string): boolean {
+    const sessionId = this.deps.linkedFor(paneKey)?.link.sessionId
+    const body = sessionId === undefined ? null : this.deps.turnOpener(sessionId)?.body
+    if (body?.kind !== 'message' || !body.command) {
+      return false
+    }
+    this.drop(paneKey)
+    return true
+  }
+
+  /** No turn is open here any more, and none ended that the conversation hears of. */
+  private drop(paneKey: string): void {
+    this.startedAt.delete(paneKey)
+    this.told.delete(paneKey)
+    this.dates.forget(paneKey)
+  }
+
   /** A watch's snapshot tells of a turn begun before it, which is that turn from then on. */
   adopt(paneKey: string): number | null {
-    const at = this.turnOf(paneKey)
+    const at = this.skipsCommand(paneKey) ? null : this.turnOf(paneKey)
     if (at !== null) {
       this.remember(paneKey, at)
       // A turn adopted for its prompt stays adopted: its end tells no words.
@@ -172,8 +191,15 @@ export class ChatTurns {
     this.leadState.set(paneKey, lead.state)
     const open = this.startedAt.get(paneKey)
     if (lead.state !== 'working') {
+      // Its end is dated before its start: no turn ended, so a command ran, too quick to be seen.
+      if (lead.state === 'done' && open && lead.stateStartedAt < open && !this.told.has(paneKey)) {
+        this.drop(paneKey)
+      }
       void (this.workers.hasTasks(paneKey) && this.workers.check(paneKey, 'tasks'))
       void (previous === 'working' && !this.turnBusy(paneKey) && this.notifySettled(linked.link))
+      return
+    }
+    if (this.skipsCommand(paneKey)) {
       return
     }
     if (
@@ -213,6 +239,9 @@ export class ChatTurns {
       return
     }
     this.leadState.set(paneKey, lead.state)
+    if (this.skipsCommand(paneKey)) {
+      return
+    }
     this.startedAt.set(paneKey, lead.stateStartedAt)
     this.dates.started(paneKey, lead.stateStartedAt, this.openerOf(paneKey) ?? null)
     this.tell(paneKey, linked, lead.stateStartedAt)
@@ -236,9 +265,7 @@ export class ChatTurns {
       const linked = this.deps.linkedFor(paneKey)
       // Closed mid-turn, the turn ends with no completion: its delivery owns no later turn.
       this.deps.chatTurnOrigin(news.sessionId, this.startedAt.get(paneKey) ?? null)
-      this.startedAt.delete(paneKey)
-      this.told.delete(paneKey)
-      this.dates.forget(paneKey)
+      this.drop(paneKey)
       this.notifySettled(linked?.link)
       return
     }
