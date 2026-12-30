@@ -6,6 +6,7 @@ import {
 import type { AppState } from '@/store/types'
 import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
 import { recordChangeReaches } from '@/store/record-transitions/keyed-record-change-reads'
+import { terminalBellUnreadForPane } from './agent-row-terminal-bell'
 import {
   readAgentRowTurnRecords,
   type AgentRowUnreadState
@@ -24,7 +25,11 @@ export function selectAgentRowsUnread(
   agents: readonly Pick<DashboardAgentRow, 'paneKey'>[]
 ): boolean[] {
   const records = readAgentRowTurnRecords(state)
-  return agents.map((agent) => isAgentSubjectUnread(records, agent.paneKey))
+  return agents.map(
+    (agent) =>
+      isAgentSubjectUnread(records, agent.paneKey) ||
+      terminalBellUnreadForPane(state.unreadTerminalTabs, agent.paneKey)
+  )
 }
 
 /**
@@ -39,8 +44,12 @@ export function createRootsUnreadSelector(worktreeId: string) {
   let rootKeys: ReadonlySet<string> = new Set()
   let result: boolean[] = []
   const readsKey = (key: string): boolean => rootKeys.has(key)
+  let unreadTerminalTabs: AppState['unreadTerminalTabs'] | undefined
   return (
-    state: Pick<AppState, 'agentStatusByPaneKey' | 'acknowledgedAgentsByPaneKey'>,
+    state: Pick<
+      AppState,
+      'agentStatusByPaneKey' | 'acknowledgedAgentsByPaneKey' | 'unreadTerminalTabs'
+    >,
     nextRoots: readonly string[]
   ): boolean[] => {
     const nextProjection = state.agentStatusByPaneKey.projection
@@ -49,7 +58,9 @@ export function createRootsUnreadSelector(worktreeId: string) {
       nextRoots === roots &&
       nextProjection === projection &&
       nextRevision === revision &&
+      state.unreadTerminalTabs === unreadTerminalTabs &&
       !recordChangeReaches(state.acknowledgedAgentsByPaneKey, acknowledgements, readsKey)
+    unreadTerminalTabs = state.unreadTerminalTabs
     acknowledgements = state.acknowledgedAgentsByPaneKey
     if (unchanged) {
       return result

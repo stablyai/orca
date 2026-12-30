@@ -5,6 +5,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { useAgentPresentation } from './useWorktreeAgentRows'
 import { createRootsUnreadSelector } from './worktree-card-agent-ack-inputs'
 import { CompactAgentSummaryButton } from './worktree-card-compact-agents'
+import { createBellUnreadByPaneKeySelector } from './agent-row-terminal-bell'
 
 /** The compact pill over a card's root agents, from keyed groups unless rows must regroup. */
 export function KeyedSummary({
@@ -33,8 +34,15 @@ export function KeyedSummary({
   const selectUnread = useMemo(() => createRootsUnreadSelector(worktreeId), [worktreeId])
   // Same acknowledgement records the rows read, so the pill's unread count matches theirs.
   const unread = useAppStoreFields(
-    ['agentStatusByPaneKey', 'acknowledgedAgentsByPaneKey'],
+    ['agentStatusByPaneKey', 'acknowledgedAgentsByPaneKey', 'unreadTerminalTabs'],
     (state) => selectUnread(state, roots)
+  )
+  const selectBellUnread = useMemo(
+    () => createBellUnreadByPaneKeySelector(roots),
+    [roots]
+  )
+  const bellUnreadByPaneKey = useAppStoreFields(['unreadTerminalTabs'], (state) =>
+    selectBellUnread(state.unreadTerminalTabs)
   )
   const unreadByPaneKey = useMemo(
     () =>
@@ -58,6 +66,7 @@ export function KeyedSummary({
       agents={rootRows}
       groups={rootRows ? undefined : groups}
       unreadByPaneKey={unreadByPaneKey}
+      bellUnreadByPaneKey={bellUnreadByPaneKey}
       subjectLabel={t('sidebar.agentSummary.agentCount', '{{count}} agents', {
         count: roots.length,
         defaultValue_one: '{{count}} agent'

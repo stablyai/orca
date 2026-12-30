@@ -18,6 +18,7 @@ import {
   summarizeAgents
 } from './worktree-card-agent-summary'
 import { useTranslate } from '@/i18n/use-translate'
+import { FilledBellIcon } from '../identity/worktree-card-glyphs'
 
 function stopActivationKeyPropagation(e: React.KeyboardEvent): void {
   // Keep nested button Enter/Space local instead of activating the surrounding workspace row.
@@ -33,6 +34,8 @@ type CompactAgentSummaryButtonProps = {
   expanded: boolean
   onToggle: () => void
   unreadByPaneKey?: Readonly<Record<string, boolean>>
+  /** Terminal bell markers by pane key: bell attention is not an agent-turn completion. */
+  bellUnreadByPaneKey?: Readonly<Record<string, boolean>>
 }
 
 type CompactAgentExpansionProps = {
@@ -87,7 +90,8 @@ export function CompactAgentSummaryButton({
   subjectLabel,
   expanded,
   onToggle,
-  unreadByPaneKey
+  unreadByPaneKey,
+  bellUnreadByPaneKey
 }: CompactAgentSummaryButtonProps): React.JSX.Element {
   const t = useTranslate()
   const isUnread = unreadByPaneKey
@@ -111,6 +115,17 @@ export function CompactAgentSummaryButton({
         })
   const unreadCount = isUnread
     ? agents.reduce((count, agent) => count + (isUnreadDoneAgent(agent, isUnread) ? 1 : 0), 0)
+    : 0
+  const bellUnreadCount = bellUnreadByPaneKey
+    ? agents.reduce(
+        (count, agent) =>
+          count +
+          (bellUnreadByPaneKey[agent.paneKey] &&
+          !(isUnread && isUnreadDoneAgent(agent, isUnread))
+            ? 1
+            : 0),
+        0
+      )
     : 0
   const unreadSummary =
     unreadCount > 0
@@ -230,6 +245,13 @@ export function CompactAgentSummaryButton({
           )}
         </>
       )}
+      {bellUnreadCount > 0 ? (
+        <FilledBellIcon
+          aria-hidden
+          data-testid="summary-terminal-bell"
+          className="size-3 shrink-0 text-amber-500"
+        />
+      ) : null}
       <ChevronDown
         className={cn(
           'size-3 shrink-0 transition-transform duration-150',

@@ -43,6 +43,7 @@ export type SlotSnapshot = {
   /** Accepted panes whose status changed since `previous`; null when any may have. */
   liveChanges: ReadonlySet<string> | null
   acknowledgements: AppState['acknowledgedAgentsByPaneKey']
+  unreadTerminalTabs: AppState['unreadTerminalTabs']
   titles: AppState['runtimePaneTitlesByTabId']
   epoch: number
   /** The clock freshness is judged at; re-sampled only when the epoch moves. */
@@ -118,6 +119,7 @@ export function slotSnapshot(state: LineageState): SlotSnapshot {
       live: state.agentStatusByPaneKey,
       liveChanges: takeLiveChanges(state.agentStatusByPaneKey),
       acknowledgements: state.acknowledgedAgentsByPaneKey,
+      unreadTerminalTabs: state.unreadTerminalTabs,
       titles: state.runtimePaneTitlesByTabId,
       epoch: state.agentStatusEpoch,
       at: previous?.epoch === state.agentStatusEpoch ? previous.at : Date.now(),
@@ -308,5 +310,11 @@ function changedBetween(
   after.liveChanges.forEach(includePane)
   expired.forEach(includePane)
   forEachChangedKey(before.acknowledgements, after.acknowledgements, includePane)
+  forEachChangedKey(before.unreadTerminalTabs, after.unreadTerminalTabs, (tabId) => {
+    const owner = tabOwners.get(tabId) ?? liveTabOwners.get(tabId)
+    if (owner) {
+      result.add(owner)
+    }
+  })
   return result
 }

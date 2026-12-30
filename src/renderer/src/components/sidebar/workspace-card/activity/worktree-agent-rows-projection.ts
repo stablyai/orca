@@ -131,7 +131,8 @@ export const lineageFields = [
   'paneForegroundAgentByPaneKey',
   'runtimePaneTitlesByTabId',
   'agentStatusEpoch',
-  'acknowledgedAgentsByPaneKey'
+  'acknowledgedAgentsByPaneKey',
+  'unreadTerminalTabs'
 ] as const
 export type LineageState = Pick<AppState, (typeof lineageFields)[number]>
 
@@ -149,6 +150,7 @@ export function worktreeAgentProjectionInputs(state: LineageState): readonly unk
     state.runtimePaneTitlesByTabId,
     state.agentStatusByPaneKey,
     state.agentStatusEpoch,
-    state.acknowledgedAgentsByPaneKey
+    state.acknowledgedAgentsByPaneKey,
+    state.unreadTerminalTabs
   ]
 }

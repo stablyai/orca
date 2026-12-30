@@ -19,6 +19,7 @@ export function dashboardCardDotState(state: AgentRowState): DashboardCardDotSta
 export type AgentRowUnreadState = {
   agentStatusByPaneKey: AgentAttentionTurnRecords['liveTurns']
   acknowledgedAgentsByPaneKey: AgentAttentionTurnRecords['acknowledgedTurnStartedAt']
+  unreadTerminalTabs?: Readonly<Record<string, unknown>>
 }
 
 /** Unread reads live turn records that acknowledgment can clear; synthetic title/subagent/migration rows have no record and stay read. */
