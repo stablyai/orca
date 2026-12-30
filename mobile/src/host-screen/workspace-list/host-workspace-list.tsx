@@ -319,7 +319,10 @@ export function HostWorkspaceList({
         worktreesLoaded={controller.feed ? controller.feed.kind === 'ready' : state.worktreesLoaded}
         // A feed-built list counts its sections, so collapsed ones and a failing worktree.ps never blank it.
         displayCount={displayCount}
-        sectionCount={sections.length}
+        // The Bots heading shows even with nothing to work in, but a search's match there is a match.
+        sectionCount={sections.filter((s) => isSearching || !s.botPreview).length}
+        noProjects={state.servedProjectSections?.repos.length === 0}
+        onAddProject={actions.openNewWorktreeModal}
         catalogError={state.catalogError}
         search={state.search}
         activeFilterCount={controller.activeFilterCount}

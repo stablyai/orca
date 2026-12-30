@@ -3426,6 +3426,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Du musst gerade nichts tun",
+      "nothingWasWaiting": "Stand {{time}}: nichts wartete auf dich",
       "moreInSessions": "{{count}} weitere unter Threads",
       "ask": {
         "plan": "Plan wartet auf deine Prüfung",

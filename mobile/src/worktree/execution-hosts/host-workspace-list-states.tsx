@@ -27,6 +27,9 @@ export function HostWorkspaceListStates(
     onRetryPairing: (() => void) | null
     /** A workspace can start here, from the bar's +. */
     canCreate: boolean
+    /** The computer has no project to start one in. */
+    noProjects: boolean
+    onAddProject: () => void
     onClearFilters: () => void
     onRetryLoad: () => void
     onRepair: () => void
@@ -106,6 +109,19 @@ export function HostWorkspaceListStates(
   }
   if (state === 'empty') {
     const paused = props.pausedBotMatches ?? 0
+    if (props.noProjects && props.canCreate && !props.search && props.activeFilterCount === 0) {
+      return (
+        <MobileStateView
+          icon={FolderTree}
+          title={t('components.newWorktreeFormSheet.noProjectsYet', 'No projects yet')}
+          action={{
+            label: t('projectAdmission.addProject', 'Add project'),
+            onPress: props.onAddProject
+          }}
+          bottomInset={bottomInset}
+        />
+      )
+    }
     return props.search ? (
       paused > 0 && props.onShowPausedBots ? (
         <MobileNoMatchState

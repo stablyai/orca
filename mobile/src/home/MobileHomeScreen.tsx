@@ -63,6 +63,7 @@ import { HomeTabBarUnderKeyboard, HomeTabPane } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 import { AnnouncingHome } from '../whats-new/AnnouncingHome'
 import { MobileHomeWorkspacesTab } from './tabs/MobileHomeWorkspacesTab'
+import { useWorkspaceReadAhead } from './workspaces/use-workspace-read-ahead'
 
 // Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
 const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
@@ -98,6 +99,7 @@ export function MobileHomeScreen() {
   // A list that could not be read is empty too, but not proof that nothing is paired.
   const atStart = signInFirst && data.hostCatalogAuthoritative && data.hostCatalog.length === 0
   const { sortedHosts, applyAgentActivity } = data
+  useWorkspaceReadAhead(data)
   useHomeSparePage(data.hostCatalogLoaded ? sortedHosts.map((host) => host.id) : [])
   const insets = useSafeAreaInsets()
   const openMobileHostEdit = useOpenMobileHostEdit()

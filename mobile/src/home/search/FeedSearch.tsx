@@ -143,23 +143,20 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       onFocus={() => setOpen(true)}
       hasSearch={open}
       onClear={done}
-      primary={
-        hasBots || props.onNewWorkspace
+      primary={{
+        icon: Plus,
+        accessibilityLabel: t('home.bottomBar.new', 'New'),
+        onPress: props.onNewWorkspace ?? (() => setStartOpen(true)),
+        ...(hasBots
           ? {
-              icon: Plus,
-              accessibilityLabel: t('home.bottomBar.new', 'New'),
-              onPress: props.onNewWorkspace ?? (() => setStartOpen(true)),
-              ...(hasBots
-                ? {
-                    onLongPress: () => setStartOpen(true),
-                    accessibilityHint: t('home.start.hold', 'Hold for bots')
-                  }
-                : {}),
-              // Keep the plus button visually paired with the search field.
-              plain: true
+              onLongPress: () => setStartOpen(true),
+              accessibilityHint: t('home.start.hold', 'Hold for bots')
             }
-          : undefined
-      }
+          : {}),
+        disabled: !hasBots && !props.onNewWorkspace,
+        // Keep the plus button visually paired with the search field.
+        plain: true
+      }}
       onCoveredHeightChange={onBarHeightChange}
     />
   ) : null

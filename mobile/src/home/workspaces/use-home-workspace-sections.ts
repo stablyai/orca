@@ -67,11 +67,12 @@ export function useHomeWorkspaceSections(args: {
   clients: readonly { hostId: string; client: RpcClient }[]
   active: boolean
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
+  answering: ReadonlySet<string>
   value: HomeWorkspaceView
   search: string
 }) {
   const t = useMobileTranslation()
-  const { hosts, worktreeInfo, value, search } = args
+  const { hosts, worktreeInfo, answering, value, search } = args
   const { view, groupByComputer } = value
   const visibleComputerIds = useMemo(() => {
     const ids = hosts
@@ -86,14 +87,14 @@ export function useHomeWorkspaceSections(args: {
     [hosts, visibleComputerIds]
   )
   const { clients, active } = args
+  // One whose connection is gone still has its projects in memory, to group its kept rows by.
   const targets = useMemo(
     () =>
-      clients.filter(({ hostId }) => {
+      shown.flatMap(({ id: hostId }) => {
         const info = worktreeInfo[hostId]
-        return (
-          (info?.rows?.length || info?.wslWorkspaces?.length) &&
-          shown.some((host) => host.id === hostId)
-        )
+        return info?.rows?.length || info?.wslWorkspaces?.length
+          ? [{ hostId, client: clients.find((entry) => entry.hostId === hostId)?.client ?? null }]
+          : []
       }),
     [clients, worktreeInfo, shown]
   )
@@ -116,7 +117,7 @@ export function useHomeWorkspaceSections(args: {
       // Scope lineage before planning. Keep folder: prefixes and restore wire IDs before rendering.
       const scope = (id: string) => `${id}\u0000${host.id}`
       const info = worktreeInfo[host.id]
-      if (!info?.rows || catalogs[host.id]?.pending) {
+      if (!info?.rows) {
         continue
       }
       const listed = listedWorkspaces(info).map((row) => {
@@ -159,7 +160,7 @@ export function useHomeWorkspaceSections(args: {
       computerOf: owner,
       rowsByComputer: byComputer
     }
-  }, [shown, worktreeInfo, catalogs])
+  }, [shown, worktreeInfo])
 
   const lineageScopeOf = useMemo(() => {
     const scopes = new Map<string | undefined, MobileLineageScope>()
@@ -208,12 +209,21 @@ export function useHomeWorkspaceSections(args: {
   }, [allRepos, catalogs, repoById, t])
   // Rows name their computer once more than one is listed, unless their section already does.
   const nameComputers = shown.length > 1 && !groupByComputer
+  // When none answers, the tab's title says so once.
+  const someAnswer = shown.some((host) => answering.has(host.id))
   const hostContextOf = useMemo<WorktreeHostContextOf>(
     () => (row) => {
       const computer = computerOf.get(row)
-      return nameComputers && computer ? { hostContextLabel: titles.get(computer) } : undefined
+      return computer
+        ? {
+            hostContextLabel: nameComputers ? titles.get(computer) : undefined,
+            ...(someAnswer && !answering.has(computer)
+              ? { hostContextHealthLabel: t('agents.sections.offline', 'Offline') }
+              : {})
+          }
+        : undefined
     },
-    [computerOf, nameComputers, titles]
+    [answering, computerOf, nameComputers, someAnswer, t, titles]
   )
   const collapsedGroups = useMemo(() => new Set(view.collapsedGroups), [view.collapsedGroups])
   const filters = useMemo(() => rowFiltersForView(view), [view])
@@ -298,7 +308,6 @@ export function useHomeWorkspaceSections(args: {
     [view.filters, uniqueRepos, hiddenProjects]
   )
   return {
-    loadingRepos: Object.values(catalogs).some((data) => data.pending),
     visibleComputerIds,
     sections,
     rawSections,

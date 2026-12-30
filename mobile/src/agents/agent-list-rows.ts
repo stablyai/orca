@@ -242,27 +242,26 @@ export function rowNeedsYou(row: AgentListRow): boolean {
   return !row.stale && agentStatusGroup(row.dotState) === 'needs-you'
 }
 
-/** Working now, or when a computer still reconnecting was last read: a kept row that was waiting then
- *  has no claim to either heading until its computer answers. */
-export function rowWorks(row: AgentListRow, now: number): boolean {
-  const state = row.stale
-    ? (listedAgentVerdict(row.entry.agent)?.status ?? agentDotState(row.entry.agent, now))
-    : row.dotState
-  return agentStatusGroup(state) === 'working'
+/** The row's group now, or for a kept copy when its computer was last read. */
+function lastReadGroup(row: AgentListRow, now: number): AgentStatusGroup {
+  const { agent } = row.entry
+  return agentStatusGroup(
+    row.stale ? (listedAgentVerdict(agent)?.status ?? agentDotState(agent, now)) : row.dotState
+  )
 }
 
-/** Live agents that need the user, workers included: Feed's rows and both badge counts. */
-export function selectAgentsNeedingYou(input: AgentListInput): AgentListRow[] {
+/** Working now, or when its computer was last read. */
+export function rowWorks(row: AgentListRow, now: number): boolean {
+  return lastReadGroup(row, now) === 'working'
+}
+
+/** Agents that need the user, workers included, and those that did when their computer was last read. */
+export function selectWaitingAgents(input: AgentListInput): AgentListRow[] {
   return input.hosts
     .flatMap((host) => everyRow(hostAgents(input, host.id).roots))
-    .filter(rowNeedsYou)
+    .filter((row) => lastReadGroup(row, input.now) === 'needs-you')
     .map(asTopLevel)
     .sort(byStatusThenRecent)
-}
-
-const isActiveGroup = (state: AgentDotState): boolean => {
-  const group = agentStatusGroup(state)
-  return group === 'needs-you' || group === 'working'
 }
 
 /**
@@ -275,14 +274,10 @@ export function selectActiveAgents(
 ): AgentListRow[] {
   return input.hosts
     .flatMap((host) => everyRow(hostAgents(input, host.id).roots))
-    .filter((row) =>
-      row.stale
-        ? reaching(row.hostId) &&
-          isActiveGroup(
-            listedAgentVerdict(row.entry.agent)?.status ?? agentDotState(row.entry.agent, input.now)
-          )
-        : isActiveGroup(row.dotState)
-    )
+    .filter((row) => {
+      const group = lastReadGroup(row, input.now)
+      return (group === 'needs-you' || group === 'working') && (!row.stale || reaching(row.hostId))
+    })
     .map(asTopLevel)
     .sort(byStatusThenRecent)
 }

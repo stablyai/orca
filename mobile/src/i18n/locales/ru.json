@@ -3524,6 +3524,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Ничего не ждёт вас",
+      "nothingWasWaiting": "Последние данные, {{time}}: вас ничего не ждало",
       "moreInSessions": "Ещё {{count}} в «Обсуждениях»",
       "ask": {
         "plan": "План ждёт вашей проверки",

@@ -3511,6 +3511,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Nada requiere tu atención",
+      "nothingWasWaiting": "Última consulta, {{time}}: nada pendiente",
       "moreInSessions": "{{count}} más en Hilos",
       "ask": {
         "plan": "Plan listo para tu revisión",
