@@ -1,5 +1,5 @@
 import type { TabsSlice } from './tabs-slice-contract'
-import { collapseWorktreeGroupLayout } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+import { collapseWorktreeGroupLayout } from '#shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import { findGroupAndWorktree, findGroupForTab, findTabAndWorktree } from './tab-group-state'
 import {
@@ -7,7 +7,7 @@ import {
   recordRecentTabActivation,
   sanitizeRecentTabIds
 } from './tab-selection-history'
-import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
+import { dedupeTabOrder } from '#shared/workspace-layout/tab-groups/tab-order'
 import {
   replaceRecordEntries,
   replaceTabBuckets

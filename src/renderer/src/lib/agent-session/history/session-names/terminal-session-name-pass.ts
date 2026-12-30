@@ -1,7 +1,4 @@
-import {
-  isAiVaultAgent,
-  type AiVaultAgent
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { isAiVaultAgent, type AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { AppState } from '@/store/types'
 import {

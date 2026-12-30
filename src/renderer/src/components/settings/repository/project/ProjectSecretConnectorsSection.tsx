@@ -6,8 +6,8 @@ import type {
   ProjectOnePasswordConnector,
   ProjectSecretConnectorsConfig,
   ProjectUpdateArgs
-} from '../../../../../../shared/project/project-types'
-import { extractAwsRoleName } from '../../../../../../shared/project/cloud/aws-secrets-permissions-policy'
+} from '#shared/project/project-types'
+import { extractAwsRoleName } from '#shared/project/cloud/aws-secrets-permissions-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'

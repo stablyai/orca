@@ -21,7 +21,7 @@ import { WORKTREE_CREATE_TIMEOUT_MS } from './workspace-create-timeout'
 export const NO_PROJECT_NEEDS_NEWER_HOST = 'no_project_needs_newer_host'
 
 /** The same on every computer, so a draft keeps it when it moves. */
-export const NO_PROJECT: DraftGroup = { key: `paired:${THREAD_HOME_REQUEST}`, name: 'No project' }
+const NO_PROJECT: DraftGroup = { key: `paired:${THREAD_HOME_REQUEST}`, name: 'No project' }
 export const NO_PROJECT_DRAFT = draftGroup(NO_PROJECT)
 
 export const isNoProject = (group: { key: string } | null | undefined) =>

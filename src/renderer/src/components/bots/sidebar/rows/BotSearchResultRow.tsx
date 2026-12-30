@@ -16,19 +16,19 @@ import {
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
 import { cn } from '@/lib/class-names'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../../shared/bots/groups/bot-group'
-import { botGroupFaces } from '../../../../../../shared/bots/groups/bot-group-face-layout'
-import { foldBotStatus } from '../../../../../../shared/bots/sidebar/bot-row-status'
-import { botGroupMemberBots } from '../../../../../../shared/bots/groups/bot-group-roster'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { botGroupFaces } from '#shared/bots/groups/bot-group-face-layout'
+import { foldBotStatus } from '#shared/bots/sidebar/bot-row-status'
+import { botGroupMemberBots } from '#shared/bots/groups/bot-group-roster'
 import {
   botPurposeSnippet,
   splitBotSearchText,
   type BotSearchMatch,
   type BotSearchRange
-} from '../../../../../../shared/bots/sidebar/bot-sidebar-search'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/bots/sidebar/bot-sidebar-search'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   BotAvatarStatusBadge,
   botAvatarBadgeCutout,

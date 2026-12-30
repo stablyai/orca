@@ -20,7 +20,7 @@ const WINDOW_SAMPLES = (DICTATION_SAMPLE_RATE * WINDOW_MS) / 1000
 // More backlog than a second of page drains only adds lag.
 const MAX_BACKLOG_MS = 1_000
 
-export type MobileDictationMeterState = DictationMeterState & {
+type MobileDictationMeterState = DictationMeterState & {
   /** Date.now() when recording began; 0 while idle. */
   readonly startedAt: number
 }
@@ -42,7 +42,7 @@ const IDLE_METER: MobileDictationMeterState = { ...DEFAULT_DICTATION_METER, star
 type QueuedWindow = { readonly meter: DictationMeterState; readonly durationMs: number }
 
 // Measure the 16-bit PCM the phone already streams, so both shells get a level without a native event crossing the page bridge.
-export function createMobileDictationMeter(): MobileDictationMeter {
+function createMobileDictationMeter(): MobileDictationMeter {
   const listeners = createListenerSet()
   let snapshot = IDLE_METER
   let analyzer: DictationMeterAnalyzerState = createDictationMeterAnalyzerState()
