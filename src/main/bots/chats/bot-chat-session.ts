@@ -152,6 +152,22 @@ export function botChatSessions(deps: BotChatDependencies) {
       return saved !== null
     })
 
+  /** Releases `admitted` once a send is admitted; the agent's start and the dispatch settle after
+   *  it. */
+  const admittingTurnHost = (
+    host: BotChatHost
+  ): { admitting: StructuredAgentTurnHost; admitted: Promise<void> } => {
+    let release = (): void => {}
+    const admitted = new Promise<void>((resolve) => (release = resolve))
+    return {
+      admitted,
+      admitting: {
+        send: (...args) => host.send(...args).finally(release),
+        waitForSendSettlement: (...args) => host.waitForSendSettlement(...args)
+      }
+    }
+  }
+
   /** Holds `key` through admission only: the agent's start and the dispatch settle after it, so
    *  opening the Home, or the next send, never waits on a starting agent. */
   const deliverUnderLock = (
@@ -161,14 +177,9 @@ export function botChatSessions(deps: BotChatDependencies) {
   ): Promise<Delivered> => {
     let delivered: Promise<Delivered> | undefined
     return underLock(key, botId, async (host, bot) => {
-      let admitted = (): void => {}
-      const admission = new Promise<void>((resolve) => (admitted = resolve))
-      const admitting: StructuredAgentTurnHost = {
-        send: (...args) => host.send(...args).finally(admitted),
-        waitForSendSettlement: (...args) => host.waitForSendSettlement(...args)
-      }
+      const { admitting, admitted } = admittingTurnHost(host)
       delivered = work(host, bot, admitting)
-      await Promise.race([admission, delivered])
+      await Promise.race([admitted, delivered])
     }).then(() => delivered!)
   }
 
@@ -225,24 +236,36 @@ export function botChatSessions(deps: BotChatDependencies) {
 
   /** Starts a new Home for that person; the old conversation stops and leaves the tab bar but stays
    *  in history. Holds the retired Home's session key too, so a send into it can't race the close.
-   *  `requestedBy`: the chat whose agent asked, when one did. With `firstMessage`, the new Home takes
-   *  it as its first message, starting it; the host sends it because the asking chat's process stops
-   *  with the retired Home. */
+   *  `requestedBy`: the chat whose agent asked, when one did. With `firstMessage`, the new Home admits
+   *  it as its first message under this same lock, so a reset queued behind cannot take it; its
+   *  settlement is awaited outside the lock. The host sends it because the asking chat's process
+   *  stops with the retired Home. */
   const reset = async (
     botId: string,
     of: BotHomeOf,
     requestedBy?: string,
     firstMessage?: string
   ): Promise<string> => {
+    let delivered: Promise<Delivered> | undefined
     const sessionId = await underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
       const place = botHomePlace(deps, (saved, id) => shown(host, saved, of, id))
       const replaceHome = () => replace(host, bot, of, requestedBy, place)
-      return place.show(bot, await runKeyedSerializedOperation(queues, key, replaceHome))
+      const next = await place.show(
+        bot,
+        await runKeyedSerializedOperation(queues, key, replaceHome)
+      )
+      if (firstMessage === undefined) {
+        return next
+      }
+      const { admitting, admitted } = admittingTurnHost(host)
+      delivered = deliver(host, admitting, botId, next, firstMessage)
+      await Promise.race([admitted, delivered])
+      return next
     })
-    if (firstMessage !== undefined) {
-      const { outcome } = await send(botId, of, firstMessage)
+    if (delivered !== undefined) {
+      const { outcome } = await delivered
       if (outcome.kind === 'refused') {
         throw new BotSessionRefusedError(requireBot(botId).agent, outcome.refusal)
       }

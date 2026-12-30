@@ -99,6 +99,7 @@ describe('replacing a chat carries its unsent queued messages', () => {
       )
       expect(attached).toMatchObject({ ok: true })
     }
+    const closedQueued: { sessionId: string; texts: string[] }[] = []
     const chats = botChatSessions({
       bots: {
         list: () => [bot],
@@ -111,14 +112,21 @@ describe('replacing a chat carries its unsent queued messages', () => {
       createChat: async (_bot, sessionId) => (createChat ?? attach)(sessionId),
       showTab: async () => {},
       closeChat: async (sessionId) => {
+        const { journal } = await current.host.conversation(sessionId)
+        closedQueued.push({
+          sessionId,
+          texts: (await journal.queuedMessages.list()).map((card) => textOf(card.body))
+        })
         await current.host.close(sessionId, 'user-close')
         // Someone opens the closed chat from its history and starts editing a card.
         const { queuedMessages } = (await current.host.conversation(sessionId)).journal
         const editing = await queuedMessages.get('editing')
-        await queuedMessages.editLeases.acquire(
-          { callerKey: 'phone', editId: 'edit-1' },
-          { messageId: 'editing', fingerprint: editing!.fingerprint }
-        )
+        if (editing) {
+          await queuedMessages.editLeases.acquire(
+            { callerKey: 'phone', editId: 'edit-1' },
+            { messageId: 'editing', fingerprint: editing.fingerprint }
+          )
+        }
         return { stopped: true }
       },
       moveRunChat: async () => {},
@@ -155,7 +163,7 @@ describe('replacing a chat carries its unsent queued messages', () => {
       deliveryMode: 'steer'
     })
     await queuedMessages.insert({ messageId: 'editing', body: message('editing') })
-    return { chats }
+    return { chats, closedQueued }
   }
 
   async function queuedTexts(sessionId: string) {
@@ -230,6 +238,21 @@ describe('replacing a chat carries its unsent queued messages', () => {
     expect(bodies.map(textOf)).toContain('resume from the handoff')
     expect(bodies.filter((body) => textOf(body) === 'resume from the handoff')).toHaveLength(1)
     expect((await received(HOST_TEST_SESSION)).map(textOf)).not.toContain('resume from the handoff')
+  })
+
+  it('admits each reset’s first message to its own Home before a queued reset replaces it', async () => {
+    const { chats, closedQueued } = await setup()
+    const [first, second] = await Promise.all([
+      chats.reset('bot-1', 'owner', undefined, 'first handoff'),
+      chats.reset('bot-1', 'owner', undefined, 'second handoff')
+    ])
+    expect(first).not.toBe(second)
+    // B's reset retired A's Home only after A's first message was admitted to it.
+    expect(closedQueued).toContainEqual({
+      sessionId: first,
+      texts: expect.arrayContaining(['first handoff'])
+    })
+    expect((await received(second)).map(textOf)).toContain('second handoff')
   })
 
   it('reports when the new Home Chat refuses the first message', async () => {

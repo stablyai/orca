@@ -10,6 +10,7 @@ import {
   validateCommandAndFlags
 } from '../arguments/args'
 import { COMMAND_SPECS } from '../specs'
+import { formatCommandHelp } from '../discovery/help'
 import { BOT_HANDLERS } from './bot'
 
 const CALLS: { method: string; params: unknown }[] = []
@@ -73,6 +74,18 @@ describe('orca bot new-chat --text', () => {
     expect(() =>
       validateCommandAndFlags(COMMAND_SPECS, parse('bot', 'new-chat', '--bogus'))
     ).toThrow('Unknown flag --bogus')
+  })
+
+  it('documents --text-file <path|-> and stdin in the command help', () => {
+    const spec = findCommandSpec(COMMAND_SPECS, ['bot', 'new-chat'])
+    if (!spec) {
+      throw new Error('bot new-chat spec is missing')
+    }
+    const line = formatCommandHelp(spec)
+      .split('\n')
+      .map((entry) => entry.trimStart())
+      .find((entry) => entry.startsWith('--text-file'))
+    expect(line).toMatch(/^--text-file <path\|->\s+.*\bstdin\b/)
   })
 
   it('sends the --text-file contents as the new Home Chat’s first message', async () => {
