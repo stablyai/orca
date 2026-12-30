@@ -8,7 +8,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   useAppStoreWithHostStatuses,
   useAppStoreWithHostStatusesWhen,
-  useRuntimeHostStatusSelector
+  useRuntimeHostStatusSelector,
+  useRuntimeStatusesViewSelector
 } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
@@ -287,7 +288,7 @@ function useNativeChatInstall(
   const environmentId = input.target.kind === 'environment' ? input.target.environmentId : null
   const command = agentSessionInstallCommand(
     input.agent,
-    useAppStoreWithHostStatuses((_s, statuses) =>
+    useRuntimeStatusesViewSelector((statuses) =>
       environmentId ? runtimeHostPlatform(statuses, environmentId) : getRendererAppPlatform()
     )
   )
