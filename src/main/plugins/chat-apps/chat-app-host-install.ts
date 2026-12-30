@@ -153,6 +153,7 @@ export function installChatAppHost(options: {
         resultPlace: async () => {
           throw new Error('Results go to no chat app of a plugin yet.')
         },
+        resultPlaces: async () => ({ places: [], state: 'complete' }),
         act: async (input, context) =>
           (await (await startedActions())?.act(input, context)) ?? {
             ok: false,
