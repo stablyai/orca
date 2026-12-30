@@ -16,8 +16,7 @@ const daemon = vi.hoisted(() => ({
   exitsOnShutdown: true,
   /** Work another app starts right after the daemon refused to retire. */
   startsAfterRefusal: false,
-  dropsOnRetire: false,
-  disconnects: 0
+  dropsOnRetire: false
 }))
 
 vi.mock('../transport/client/daemon-client', () => ({
@@ -30,13 +29,6 @@ vi.mock('../transport/client/daemon-client', () => ({
       return daemon.identified
         ? { pid: daemon.pid, startedAtMs: daemon.startedAtMs, launchNonce: daemon.launchNonce }
         : null
-    }
-    constructor(readonly options: { socketPath: string; protocolVersion: number }) {}
-    get socketPath(): string {
-      return this.options.socketPath
-    }
-    get protocolVersion(): number {
-      return this.options.protocolVersion
     }
     async request(type: string, payload?: { relayId?: string }): Promise<unknown> {
       daemon.requests.push(type)
@@ -63,9 +55,7 @@ vi.mock('../transport/client/daemon-client', () => ({
       }
       return {}
     }
-    disconnect(): void {
-      daemon.disconnects += 1
-    }
+    disconnect(): void {}
   }
 }))
 function beginExit(): void {
@@ -118,9 +108,7 @@ vi.mock('../endpoint/publication/daemon-endpoint-probe', () => ({
 
 import { cleanupDaemonForProtocol, DaemonShutdownExitTimeoutError } from './daemon-protocol-cleanup'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
-import { getDaemonSocketPath } from './daemon-spawner'
 import { DaemonConnectionLostError } from '../protocol/daemon-errors'
-import { DaemonClient } from '../transport/client/daemon-client'
 import { stopStaleDaemonRunningNothing } from './daemon-stale-ended-agents-stop'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 
@@ -216,7 +204,6 @@ beforeEach(() => {
   daemon.exitsOnShutdown = true
   daemon.startsAfterRefusal = false
   daemon.dropsOnRetire = false
-  daemon.disconnects = 0
   exit.shutdownAt = Number.POSITIVE_INFINITY
   exit.lateProbes = 0
   exit.reprobes = []
@@ -263,26 +250,6 @@ it('counts a daemon that exited without answering the retirement as stopped', as
   daemon.dropsOnRetire = true
   expect(await stop()).toMatchObject({ cleaned: true, endedRelayCount: 1 })
   expect(daemon.requests).toEqual(RETIRED)
-})
-
-it("asks over the app's open connection, and leaves it open when the daemon is busy", async () => {
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const adoption = new DaemonClient({
-    socketPath: getDaemonSocketPath('/nonexistent-runtime', PROTOCOL_VERSION),
-    tokenPath: '/nonexistent-runtime/token',
-    protocolVersion: PROTOCOL_VERSION
-  })
-  const request = vi.spyOn(adoption, 'request')
-  const stopOverAdoption = () =>
-    stopStaleDaemonRunningNothing('/nonexistent-runtime', incumbent, undefined, adoption)
-
-  listing({ alivePtys: 1, liveRelays: 0, runningRelays: 0 })
-  expect(await stopOverAdoption()).toBe(false)
-  expect(daemon.disconnects).toBe(0)
-
-  listing({ liveRelays: 1, runningRelays: 0 })
-  expect(await stopOverAdoption()).toBe(true)
-  expect(request.mock.calls.map(([type]) => type)).toEqual(['listSessions', ...RETIRED])
 })
 
 it('aborts without listing or stopping when the endpoint owner cannot be identified', async () => {

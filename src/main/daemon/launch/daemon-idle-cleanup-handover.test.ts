@@ -22,6 +22,7 @@ import {
   publishDaemonPidFile
 } from './daemon-spawner'
 import { createSameProtocolHandoverAttempt } from './daemon-live-handover'
+import { stopStaleDaemonRunningNothing } from './daemon-stale-ended-agents-stop'
 
 describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () => {
   const tempDirs: string[] = []
@@ -120,6 +121,46 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
       }
     }
   )
+
+  it('keeps a stale daemon and its open client while a terminal runs, then has it retire itself', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const dir = await mkdtemp(join(tmpdir(), 'orca-stale-stop-'))
+    tempDirs.push(dir)
+    const endpoint = {
+      socketPath: getDaemonSocketPath(dir, PROTOCOL_VERSION),
+      tokenPath: getDaemonTokenPath(dir, PROTOCOL_VERSION),
+      protocolVersion: PROTOCOL_VERSION
+    }
+    let retiredByItself = false
+    const server = new DaemonServer({
+      ...endpoint,
+      launchNonce: 'nonce-stale-stop',
+      onIdleShutdown: () => void (retiredByItself = true),
+      spawnSubprocess: (opts) => createPtySubprocess(opts)
+    })
+    await server.start()
+    const client = new DaemonClient(endpoint)
+    try {
+      await client.ensureConnectedWithin(3_000)
+      const incumbent = client.getDaemonIdentity()
+      const session = { sessionId: 'running', cols: 80, rows: 24 }
+      await client.request('createOrAttach', session)
+
+      expect(await stopStaleDaemonRunningNothing(dir, incumbent, undefined, client)).toBe(false)
+      expect(server.host.listSessions()).toHaveLength(1)
+      expect(client.isConnected()).toBe(true)
+
+      await client.request('kill', { sessionId: 'running', immediate: true })
+      await vi.waitFor(() => expect(server.host.listSessions()).toHaveLength(0), { timeout: 5_000 })
+
+      // It refuses while a second client is connected, so this also needs the open client reused.
+      expect(await stopStaleDaemonRunningNothing(dir, incumbent, undefined, client)).toBe(true)
+      expect(retiredByItself).toBe(true)
+    } finally {
+      client.disconnect()
+      await server.shutdown().catch(() => {})
+    }
+  })
 
   it('retires an idle daemon via the connected adoption client, retries past trailing probes, and guards live PIDs', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-idle-cleanup-'))
