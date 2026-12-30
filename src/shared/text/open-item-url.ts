@@ -1,6 +1,7 @@
 const GITHUB_PROJECT_PATH = /^\/(?:orgs|users)\/[^/]+\/projects\/\d+(?:\/|$)/i
 const GITHUB_OPEN_ISSUE = /^([^|/]+)\|([^|/]+)\|(\d+)$/
 const GITLAB_ITEM_PATH = /\/-\/(?:issues\/(?:incident\/)?|work_items\/|merge_requests\/)\d/i
+const GITLAB_EPIC_LIST_PATH = /\/-\/epic(?:s|_boards)(?:\/|$)/i
 
 /** A GitHub project board or GitLab list names the issue open beside it in its query; this is that issue's own page. */
 export function openItemUrl(url: URL): URL {
@@ -29,8 +30,11 @@ function gitLabOpenItemPath(url: URL): string | null {
       return null
     }
     const project = String(item.full_path)
-    // An epic belongs to the group itself, so it has no project page.
-    if (isGroup && project.toLowerCase() === list.toLowerCase()) {
+    // An epic belongs to a group, so it has no project page.
+    if (
+      GITLAB_EPIC_LIST_PATH.test(url.pathname) ||
+      (isGroup && project.toLowerCase() === list.toLowerCase())
+    ) {
       return null
     }
     return `${project}/`.toLowerCase().startsWith(`${list}/`.toLowerCase())

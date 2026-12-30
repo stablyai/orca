@@ -75,10 +75,10 @@ it('reads the issue that is open beside a GitHub project board or a GitLab list'
     parseGitLabIssueOrMRLink(`https://gitlab.com/groups/acme/-/work_items?show=${show}`)
   ).toEqual({ slug: { host: 'gitlab.com', path: 'acme/shop' }, type: 'issue', number: 7 })
   expect(parseGitLabIssueOrMRLink('https://gitlab.com/groups/acme/-/work_items?show=x')).toBeNull()
-  // A group's own epic has no project page.
-  expect(
-    parseGitLabIssueOrMRLink(`https://gitlab.com/groups/acme/shop/-/epics?show=${show}`)
-  ).toBeNull()
+  // An epic has no project page, also when it belongs to a subgroup of the list's group.
+  for (const list of ['acme/shop/-/work_items', 'acme/-/epics', 'acme/-/epic_boards/3']) {
+    expect(parseGitLabIssueOrMRLink(`https://gitlab.com/groups/${list}?show=${show}`)).toBeNull()
+  }
   // A server in a subfolder: `show` leaves the folder out, so the issue's page is not known.
   expect(
     parseGitLabIssueOrMRLink(`https://example.com/gitlab/groups/acme/-/work_items?show=${show}`)
