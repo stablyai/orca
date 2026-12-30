@@ -73,17 +73,19 @@ export function watchAgentsSettingsDeepLinkTarget(args: {
       return
     }
     const revealTarget = getSettingsScrollTarget(scrollTargetId, container)
-    if (revealTarget && !isAgentRow) {
+    const wasHidden = Boolean(revealTarget?.closest('[hidden]'))
+    if (revealTarget) {
       requestSettingsTargetReveal(revealTarget)
     }
     setHighlightedSettingsTarget({ id: scrollTargetId })
-    focusRevealedTarget(scrollTargetId)
-    if (isAgentRow) {
+    if (isAgentRow && !wasHidden) {
+      focusRevealedTarget(scrollTargetId)
       scrollSubsectionIntoView(scrollTargetId, container)
     } else {
-      scheduleSettingsSubsectionScroll(pendingSubsectionScrollFrameRef, () =>
-        scrollSubsectionIntoView(scrollTargetId, contentScrollRef.current)
-      )
+      scheduleSettingsSubsectionScroll(pendingSubsectionScrollFrameRef, () => {
+        focusRevealedTarget(scrollTargetId)
+        scrollSubsectionIntoView(scrollTargetId, isAgentRow ? container : contentScrollRef.current)
+      })
     }
     dropTarget()
   }

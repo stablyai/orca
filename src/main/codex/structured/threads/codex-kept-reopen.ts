@@ -2,12 +2,12 @@ import type * as helperRows from '../../history/journal-views/codex-history-help
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import { digestPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import { codexTerminalRowIdentity } from '../journal/codex-frame-row-write'
@@ -64,7 +64,10 @@ export async function reopenKeptCodexState(input: {
   const { runningTools, ...kept } = await openKeptCodexState({
     ...input,
     chatKey: input.sessionId,
-    helpersLater: helpers !== undefined
+    helpersLater: helpers !== undefined,
+    ...(helpers?.leads.settled
+      ? { savedHelpers: new Set([...helpers.leads.working.keys(), ...helpers.leads.settled]) }
+      : {})
   })
   if (input.connection.relay?.relayId && input.journal && !input.signal?.aborted) {
     await healLegacyKeptCodexMcpElicitations({

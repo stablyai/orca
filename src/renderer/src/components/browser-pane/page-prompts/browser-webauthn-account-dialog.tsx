@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import type { BrowserWebAuthnAccountRequest } from '../../../../../shared/browser/prompts/browser-webauthn-account'
+import type { BrowserWebAuthnAccountRequest } from '#shared/browser/prompts/browser-webauthn-account'
 import { appStoreActions } from '@/store/actions'
 
 const BrowserWebAuthnAccountDialogSurface = lazy(() =>

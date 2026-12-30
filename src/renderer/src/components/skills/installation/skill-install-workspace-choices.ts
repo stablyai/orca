@@ -1,10 +1,11 @@
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 export type SkillInstallWorkspaceChoice = {
   id: string
@@ -55,10 +56,10 @@ export function searchSkillInstallWorkspaceChoices(
   if (!trimmed) {
     return choices
   }
-  const terms = trimmed.split(/\s+/).map(toComposedSearchQuery)
+  const terms = foldSearchText(trimmed).split(/\s+/).map(toComposedSearchQuery)
   return choices.filter((choice) => {
     const kindLabel = choice.kind === 'worktree' ? 'git worktree' : 'folder'
-    const searchTarget = `${choice.label} ${kindLabel}`.toLowerCase()
+    const searchTarget = foldSearchText(`${choice.label} ${kindLabel}`)
     return terms.every((term) => includesComposedSearchText(searchTarget, term))
   })
 }

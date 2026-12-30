@@ -51,6 +51,8 @@ export type BotRequestRecord = BotRequestCommandOrigin & {
   askers: BotRequestAsker[]
   /** Who asked the sending turn, for its labels and answer route; absent on records before it. */
   askedBy?: BotRequestAsker[]
+  /** Whom the sending turn's work is for (`turnsWorkIsFor`); absent on records before it. */
+  isFor?: BotRequestAsker[]
   /** The original message's text, when a person's. */
   request: string | null
   conversation: BotRequestConversation | null
@@ -64,6 +66,9 @@ export type BotRequestRecord = BotRequestCommandOrigin & {
   originPlace?: BotWakingPlace
   /** The sending chat, when the turn that sent it was its conversation's: answers to it go there. */
   askedInConversation?: string
+  /** Sent to a paired computer: the peer-mail conversation it went out on, the only one its answer
+   *  may come back on. Absent on a request to a bot of this Orca. */
+  peerConversation?: string
   /** The request from another chat the sending turn was answering: what comes back goes on there. */
   answersRequest?: string
 }

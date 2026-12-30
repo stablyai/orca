@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { getOptionalStringFlagAllowingEmpty } from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -78,7 +79,7 @@ async function readInstalledAgentsWithFallback(client: RuntimeClient, worktree?:
   try {
     return await readInstalledAgents(client, worktree)
   } catch (error) {
-    if (!(error instanceof RuntimeClientError) || error.code !== 'method_not_found') {
+    if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_268)) {
       throw error
     }
     if (worktree && parseExecutionHostId(worktree.hostId)?.kind !== 'local') {

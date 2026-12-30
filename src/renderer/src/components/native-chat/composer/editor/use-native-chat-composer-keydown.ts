@@ -50,6 +50,8 @@ export type UseNativeChatComposerKeyDownArgs = {
   send: (intent?: NativeChatComposerSendIntent) => void
   /** Cmd/Ctrl+Shift+Enter steers the head queued card, whatever the composer holds. */
   steerHead?: (() => boolean) | undefined
+  /** Up in an empty composer opens the newest queued card's editor; false when there is none. */
+  editNewestQueued?: (() => boolean) | undefined
   /** The alternate chord on an empty composer sends the head card now: in either follow-up mode, or when no turn runs (a stopped, paused queue). */
   chordSteersHead?: boolean
   /** What the alternate chord does for a typed draft, when it differs from a plain send. */
@@ -80,6 +82,7 @@ export function useNativeChatComposerKeyDown({
   interrupt,
   send,
   steerHead,
+  editNewestQueued,
   chordSteersHead = false,
   alternateSend,
   onPageEscape,
@@ -142,7 +145,8 @@ export function useNativeChatComposerKeyDown({
           autocomplete.dispatchable
         ) {
           event.preventDefault()
-          dispatchPickerCommand(item)
+          const pick = item.insertOnPick ? completePickerItem : dispatchPickerCommand
+          pick(item)
           return
         }
         if (picks && items.length > 0) {
@@ -182,7 +186,8 @@ export function useNativeChatComposerKeyDown({
           return
         }
         // With no picker open, Esc first drops a reply the message box holds, then interrupts.
-        if (!cancelNativeChatReplyFrom(event.target)) {
+        // A held key is one press, so it cannot confirm its own Stop.
+        if (!event.repeat && !cancelNativeChatReplyFrom(event.target)) {
           interrupt?.()
         }
         return
@@ -231,8 +236,15 @@ export function useNativeChatComposerKeyDown({
       const arrow = event.key === 'ArrowUp' || event.key === 'ArrowDown'
       // A modified arrow selects or jumps; attachments make the composer non-empty.
       const plain = !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey
+      if (!arrow || !plain || hasAttachments) {
+        return
+      }
+      if (event.key === 'ArrowUp' && draft === '' && editNewestQueued?.()) {
+        event.preventDefault()
+        return
+      }
       const recall = recallRef.current
-      if (!arrow || !plain || hasAttachments || !recall) {
+      if (!recall) {
         return
       }
       const recalling = isNativeChatRecallActive(recall.position, draft)
@@ -274,6 +286,7 @@ export function useNativeChatComposerKeyDown({
       send,
       sendShortcut,
       steerHead,
+      editNewestQueued,
       chordSteersHead,
       alternateSend,
       onPageEscape,

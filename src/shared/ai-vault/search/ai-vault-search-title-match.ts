@@ -16,7 +16,7 @@ export type AiVaultSearchNamedSession = { agent: string; sessionId: string; fit?
 export const AI_VAULT_SEARCH_NAMED_SESSIONS_MAX = 512
 
 /** The query's free-text words, folded; a title matches when it has every one at a word start. */
-export function aiVaultTitleSearchTerms(query: string): string[] {
+function aiVaultTitleSearchTerms(query: string): string[] {
   return titleSearchTerms(splitAiVaultSearchQuery(query).terms)
 }
 
@@ -49,7 +49,7 @@ export const AI_VAULT_TITLE_FIT = { none: 0, words: 1, start: 2, whole: 3 } as c
 export type AiVaultTitleFit = (typeof AI_VAULT_TITLE_FIT)[keyof typeof AI_VAULT_TITLE_FIT]
 
 /** A query as titles are graded against it: the terms a title must start words with, and the words in the order typed, repeats kept, so "go go" is the whole of "go go", not of "go". */
-export type AiVaultTitleQuery = { terms: string[]; typed: string[] }
+type AiVaultTitleQuery = { terms: string[]; typed: string[] }
 
 export function aiVaultTitleQuery(query: string): AiVaultTitleQuery {
   const split = splitAiVaultSearchQuery(query).terms
@@ -88,10 +88,7 @@ export function closerAiVaultTitleFit(
 }
 
 function titleWords(text: string): string[] {
-  return text
-    .split(/\s+/u)
-    .map((word) => word.replace(TERM_EDGES, ''))
-    .filter(Boolean)
+  return text.split(SEPARATORS).filter(Boolean)
 }
 
 export function aiVaultTitleMatchesTerms(title: string, terms: readonly string[]): boolean {

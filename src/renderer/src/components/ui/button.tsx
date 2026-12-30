@@ -10,6 +10,9 @@ const outlineButtonClasses =
 const mutedGhostButtonClasses =
   'text-muted-foreground hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50'
 
+const choiceToggleClasses =
+  'transition-none aria-pressed:border-ring aria-pressed:bg-secondary aria-pressed:text-foreground dark:aria-pressed:border-ring dark:aria-pressed:bg-secondary'
+
 const disabledOnAccentButtonClasses =
   'disabled:bg-accent disabled:text-muted-foreground disabled:opacity-100 disabled:hover:bg-accent disabled:hover:text-muted-foreground'
 
@@ -55,11 +58,10 @@ const buttonVariants = cva(
           'bg-theme-accent-fill text-theme-accent-foreground hover:bg-theme-accent-fill-hover',
         'notice-primary': 'bg-popover-foreground text-popover transition-none hover:underline',
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
+        'code-chip':
+          'bg-muted font-mono font-normal text-foreground hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 [&_svg]:text-muted-foreground',
         'chat-ghost':
           'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-1 forced-colors:focus-visible:outline-[Highlight]',
-        // The mic while dictating: a faint grey under a strong icon, so it never competes with Send.
-        'dictation-active':
-          'bg-muted-foreground/25 text-foreground hover:bg-muted-foreground/35 dark:bg-muted-foreground/18 dark:hover:bg-muted-foreground/28 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
         'ghost-muted': mutedGhostButtonClasses,
         // `ghost-muted` at the edge of a clipped pane, where an outset focus ring would lose a side.
@@ -71,8 +73,12 @@ const buttonVariants = cva(
         'ghost-muted-disclosure': `${mutedGhostButtonClasses} aria-expanded:bg-accent aria-expanded:text-accent-foreground`,
         // `ghost-muted` at body weight for a choice under the start page's box, filled while its list is open.
         'choice-chip': `${mutedGhostButtonClasses} font-normal aria-expanded:bg-accent aria-expanded:text-foreground`,
+        'choice-toggle': `${outlineButtonClasses} dark:bg-transparent ${choiceToggleClasses}`,
+        'choice-toggle-quiet': `${mutedGhostButtonClasses} border border-transparent ${choiceToggleClasses}`,
         // `outline` for a toggle that stays filled while its panel is open.
         'outline-disclosure': `${outlineButtonClasses} aria-expanded:bg-accent dark:aria-expanded:bg-accent`,
+        // `outline-disclosure` for a form field, whose dark border also turns red while invalid.
+        'outline-disclosure-field': `${outlineButtonClasses} aria-expanded:bg-accent dark:aria-expanded:bg-accent dark:aria-invalid:border-destructive`,
         // A row action over its hovered row's accent fill, where ghost's accent hover would not show.
         'ghost-on-accent': `text-accent-foreground hover:bg-foreground/10 ${disabledOnAccentButtonClasses}`,
         // `ghost-on-accent` at a clipped list's edge, where an outset ring would lose a side.
@@ -169,6 +175,10 @@ const buttonVariants = cva(
           'h-9 justify-start gap-2.5 rounded-none border-b border-border px-3.5 text-[13px] font-normal has-[>svg]:px-3.5',
         'menu-row':
           "h-7 justify-start gap-2 px-2 text-[13px] font-normal has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
+        'choice-row':
+          'h-auto min-h-13 w-full justify-start gap-3 px-2 py-1.75 text-left leading-5 font-normal whitespace-normal has-[>svg]:px-2',
+        'code-chip':
+          "h-6 gap-1.5 rounded-sm px-1.75 text-xs has-[>svg]:px-1.75 [&_svg:not([class*='size-'])]:size-3",
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         // `xs` at 11px with tighter horizontal padding for equal-width paired buttons in narrow sidebars.
         'xs-tight': "h-6 gap-1 rounded-md px-1 text-2xs [&_svg:not([class*='size-'])]:size-3",
@@ -189,6 +199,7 @@ const buttonVariants = cva(
         // A ghost name inside a row label: `inline`'s height, padded so its hover fill clears the text.
         inlineChip: 'h-6 gap-1 px-1.5',
         sm: 'h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5',
+        choice: 'h-7 gap-1.5 px-2 text-[13px] font-normal',
         // A rail page's header and toolbar bands: every control there is 28px.
         toolbar: 'h-7 gap-1.5 rounded-md px-2.5 text-xs has-[>svg]:px-2',
         // `toolbar` that collapses to a 28px square icon button below 480px.
@@ -206,6 +217,9 @@ const buttonVariants = cva(
         menu: 'h-8 gap-2 px-2 py-1.5 text-xs leading-5',
         // A launch-menu row's label segment, matching DropdownMenuItem's `launch` rows.
         'menu-launch': 'h-9 gap-2 px-2 text-[13px] leading-4',
+        // 28px and 32px form controls in the Pull request sidebar, on its 13px text.
+        'sidebar-field': 'h-7 gap-1.5 rounded-md px-2 text-[13px] font-normal',
+        'sidebar-action': 'h-8 gap-1.5 rounded-md px-3 text-[13px]',
         lg: 'h-10 rounded-md px-6 has-[>svg]:px-4',
         icon: 'size-9',
         'icon-xs': "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
@@ -217,6 +231,8 @@ const buttonVariants = cva(
         // The chat composer's round Send/Stop/Steer, and its compact form for one-line boxes.
         'icon-round': 'size-8 rounded-full pointer-coarse:size-10',
         'icon-round-compact': 'size-6 rounded-full pointer-coarse:size-8',
+        // `icon-round` with words in it, for a Send that does something else first.
+        'round-label': 'h-8 gap-1.5 rounded-full px-3.5 text-[13px] pointer-coarse:h-10',
         'icon-lg': 'size-10',
         // Matches the tab strip's 26px pill height (--pill-height).
         'strip-pill':

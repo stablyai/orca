@@ -6,12 +6,13 @@ import { budgetMobileSessionTabsReply } from './session-tabs-mobile-sender-budge
 import { projectSessionTabUnreadForClient } from './session-tab-unread-projection'
 import { prepareStructuredTabsIfSupported } from './structured-session-tab-restore'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_SCOPED } from '../../callers/rpc-method-callers'
 
 export const SESSION_TAB_LIST_METHOD = defineMethod({
   name: 'session.tabs.list',
   permission: 'workspace',
   share: 'not-shared',
-  callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+  callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
   params: SessionTabListRead,
   handler: async (
     params,

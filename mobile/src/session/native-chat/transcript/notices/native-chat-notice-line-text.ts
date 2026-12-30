@@ -4,6 +4,7 @@ import {
   type NativeChatTextBlock
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
+import { commandUnavailableText } from '../../../../../../src/shared/agent-session/failures/agent-session-command-refusal-words'
 import { agentSessionFailureSentence } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-words'
 import { nativeChatOrcaStopRowText } from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import { botCodedText } from '../../../../../../src/shared/bots/core/bot-failure-copy'
@@ -89,11 +90,15 @@ export function noticeLineText(
   if (failure?.kind === 'usageLimitReached') {
     return nativeChatUsageLimitText(failure.usageLimit, names.agentName, t)
   }
+  if (failure?.kind === 'commandUnavailable') {
+    return commandUnavailableText(notice.text, mobileAgentSessionFailureSay(t))
+  }
   // Only reword text fully described by its fact; other host text stays as written.
   const context = { agentName: names.agentName }
   const surface =
     failure &&
     (failure.wslOffline !== undefined ||
+      failure.startProblem !== undefined ||
       [
         'antigravityAuthUnreachable',
         'savedConversationMissing',
@@ -112,12 +117,20 @@ export function noticeLineText(
         'sessionRestoredWithHistory',
         'sessionReplacedForMcpServers'
       ].includes(failure.kind))
-      ? (['row', 'rejection'] as const).find(
-          (candidate) => notice.text === agentSessionFailureSentence(failure, candidate, context)
+      ? (['row', 'rejection'] as const).find((candidate) =>
+          // Some hosts record these words without the agent's name.
+          [context, {}].some(
+            (named) => notice.text === agentSessionFailureSentence(failure, candidate, named)
+          )
         )
       : undefined
   return failure && surface
-    ? agentSessionFailureSentence(failure, surface, context, mobileAgentSessionFailureSay(t))
+    ? agentSessionFailureSentence(
+        failure,
+        surface,
+        { ...context, view: names.view },
+        mobileAgentSessionFailureSay(t)
+      )
     : (nativeChatRestartNoteText(notice.text, t) ?? hostCopyStatusRowText(notice, t) ?? notice.text)
 }
 

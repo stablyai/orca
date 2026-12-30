@@ -7,7 +7,7 @@ import { publishFileWithoutOverwrite } from './atomic-file-publication'
 import {
   renameFileWithWindowsRetry,
   renameFileWithWindowsRetryAsync
-} from '../../shared/file-write/windows-retry-file-operations'
+} from '#shared/file-write/windows-retry-file-operations'
 import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
 
 export type DurableFilePayload =

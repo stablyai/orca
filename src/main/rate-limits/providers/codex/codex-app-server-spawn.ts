@@ -1,3 +1,4 @@
+import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
@@ -17,12 +18,14 @@ import {
   resolveHiddenProbeCwd
 } from '../../../lib/hidden-probe-cwd'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
-import { getMainHttpClient } from '../../../network/http-client'
 import {
   buildConfiguredProxyEnv,
   type NetworkProxySettings
 } from '../../../../shared/network/network-proxy'
-import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
+import {
+  CODEX_FILE_AUTH_STORE_ARGS,
+  CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS
+} from '../../../codex-cli/codex-read-only-app-server-args'
 import { resolveCodexCommandAsync } from '../../../codex-cli/command'
 // Import the pure helper directly so CLI-command mocks do not replace it.
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -44,7 +47,7 @@ import { sendGuardedCodexGet } from './codex-usage-retry-guard'
 
 export function requestCodexBackend(url: string, init: RequestInit): Promise<Response> {
   // Keep account authentication explicit; the desktop session may hold unrelated cookies.
-  return getMainHttpClient().fetch(url, { ...init, credentials: 'omit' })
+  return getRateLimitHttpClient().fetch(url, { ...init, credentials: 'omit' })
 }
 
 /** Automatic GETs stop resending a bearer the endpoint keeps refusing; the user's reset POST is never held. */
@@ -144,9 +147,13 @@ export async function runCodexAppServerProbe<T>(
   }) => Promise<T>
 ): Promise<T> {
   const codexHomePath = options.codexHomePath
-  // Managed/mirror homes own auth.json; force file store so macOS system Keychain never shadows them (#59150).
-  const codexArgs = isManagedHostCodexHome(codexHomePath)
-    ? ['-c', 'cli_auth_credentials_store=file', ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
+  const wslInfo = codexHomePath ? parseWslUncPath(codexHomePath) : null
+  const isManagedHome =
+    isManagedHostCodexHome(codexHomePath) ||
+    Boolean(wslInfo && !wslInfo.linuxPath.replace(/\/+$/, '').endsWith('/.codex'))
+  // Managed/mirror homes own auth.json; force file store so OS keyrings never shadow them (#59150).
+  const codexArgs = isManagedHome
+    ? [...CODEX_FILE_AUTH_STORE_ARGS, ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
     : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
   const wslCodex = codexHomePath ? buildWslCodexCommand(codexHomePath, codexArgs, options) : null
   const codexCommand = wslCodex ? 'codex' : await resolveCodexCommandAsync()

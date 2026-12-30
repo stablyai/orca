@@ -23,6 +23,32 @@ const DESTRUCTURED_NAMES = [OBJECT_PATTERN_NAMES, ARRAY_PATTERN_NAMES]
   ])
   .join('\n  ')
 
+const OBJECT_TYPE_MEMBERS = `(object_type [
+  (method_signature name: (property_identifier) @outline_name)
+  (property_signature name: (property_identifier) @outline_name)
+])`
+
+// `A & B & { c: 1 }` nests to the left, one level per `&`, so members are found up to four levels deep.
+const ALIASED_OBJECT_TYPES = [0, 1, 2, 3, 4]
+  .map((depth) => '(intersection_type '.repeat(depth) + OBJECT_TYPE_MEMBERS + ')'.repeat(depth))
+  .join('\n  ')
+
+const OBJECT_FUNCTIONS = `(object (pair
+  key: (property_identifier) @outline_name
+  value: [(arrow_function) (function_expression) (generator_function)]))`
+
+// File scope only, because the outline leaves out local variables.
+const fileScopeObjectFunctions = (object: string): string => `
+  (program (lexical_declaration (variable_declarator value: ${object})))
+  (program (export_statement declaration: (lexical_declaration (variable_declarator value: ${object}))))
+  (program (export_statement value: ${object}))`
+
+const TS_OBJECT_FUNCTIONS = `[
+  ${OBJECT_FUNCTIONS}
+  (as_expression ${OBJECT_FUNCTIONS})
+  (satisfies_expression [${OBJECT_FUNCTIONS} (as_expression ${OBJECT_FUNCTIONS})])
+]`
+
 export const TS_COMMON_DEFINITIONS = `
   (function_declaration name: (identifier) @name)
   (generator_function_declaration name: (identifier) @name)
@@ -37,14 +63,16 @@ export const TS_COMMON_DEFINITIONS = `
   (method_definition name: (property_identifier) @name)
   (method_definition name: (private_property_identifier) @name)
   (abstract_method_signature name: (property_identifier) @name)
+  (class_body (method_signature name: [(property_identifier) (private_property_identifier)] @name))
   (interface_declaration body: (interface_body [(method_signature name: (property_identifier) @outline_name) (property_signature name: (property_identifier) @outline_name)]))
-  (type_alias_declaration value: (object_type [(method_signature name: (property_identifier) @outline_name) (property_signature name: (property_identifier) @outline_name)]))
+  (type_alias_declaration value: [${ALIASED_OBJECT_TYPES}])
   (public_field_definition name: (property_identifier) @name)
   (public_field_definition name: (private_property_identifier) @name)
   (required_parameter [(accessibility_modifier) (override_modifier) "readonly"] pattern: (identifier) @name)
   (optional_parameter [(accessibility_modifier) (override_modifier) "readonly"] pattern: (identifier) @name)
   (variable_declarator name: (identifier) @name)
   ${DESTRUCTURED_NAMES}
+  ${fileScopeObjectFunctions(TS_OBJECT_FUNCTIONS)}
   (ambient_declaration (function_signature name: (identifier) @name))
   (ambient_declaration (statement_block (function_signature name: (identifier) @name)))
   (ambient_declaration (statement_block (export_statement declaration: (function_signature name: (identifier) @name))))
@@ -68,6 +96,7 @@ export const JS_DEFINITIONS = `
   (field_definition property: (private_property_identifier) @name)
   (variable_declarator name: (identifier) @name)
   ${DESTRUCTURED_NAMES}
+  ${fileScopeObjectFunctions(OBJECT_FUNCTIONS)}
   (assignment_expression
     left: (member_expression
       object: [(identifier) (member_expression)] @_exports
@@ -145,6 +174,7 @@ export const RUST_DEFINITIONS = `
   (macro_invocation) @import
   (macro_definition) @import
   (struct_item (field_declaration_list (field_declaration name: (field_identifier) @outline_name)))
+  (enum_variant (field_declaration_list (field_declaration name: (field_identifier) @outline_name)))
   (enum_variant name: (identifier) @outline_name)
 `
 
@@ -158,22 +188,48 @@ export const JAVA_DEFINITIONS = `
   (method_declaration name: (identifier) @name)
   (constructor_declaration name: (identifier) @name)
   (compact_constructor_declaration name: (identifier) @outline_name)
+  (record_declaration parameters: (formal_parameters [
+    (formal_parameter name: (identifier) @outline_name)
+    (spread_parameter (variable_declarator name: (identifier) @outline_name))
+  ]))
   (field_declaration declarator: (variable_declarator name: (identifier) @name))
   (constant_declaration declarator: (variable_declarator name: (identifier) @name))
   (enum_constant name: (identifier) @outline_name)
 `
+
+// Queries cannot recurse, so names are found under up to four scopes (`app::ui::Panel::Impl::draw`).
+function cppQualified(name: string, maxScopes = 4): string {
+  const patterns: string[] = []
+  for (let depth = 0, pattern = name; depth < maxScopes; depth += 1) {
+    pattern = `(qualified_identifier name: ${pattern})`
+    patterns.push(pattern)
+  }
+  return `[${patterns.join(' ')}]`
+}
+
+function cppNestedFunction(name: string): string {
+  const innermost = `(qualified_identifier
+    scope: [(namespace_identifier) @_scope (template_type name: (type_identifier) @_scope)]
+    name: ${name})`
+  return `(function_declarator declarator: ${cppQualified(innermost, 3)})`
+}
 
 export const CPP_DEFINITIONS = `
   (function_declarator declarator: (identifier) @name)
   (function_declarator declarator: (field_identifier) @name)
   (function_declarator declarator: (operator_name) @name)
   (function_declarator declarator: (qualified_identifier name: (identifier) @name))
-  (function_declarator declarator: (qualified_identifier name: (operator_name) @name))
+  (${cppNestedFunction('(identifier) @name')} (#not-eq? @_scope @name))
+  ; A constructor as a target would hide the class that F12 on the type should open.
+  (${cppNestedFunction('(identifier) @outline_name')} (#eq? @_scope @outline_name))
+  (function_declarator declarator: ${cppQualified('(operator_name) @name')})
   (function_declarator declarator: (destructor_name) @outline_name)
-  (function_declarator declarator: (qualified_identifier name: (destructor_name) @outline_name))
+  (function_declarator declarator: ${cppQualified('(destructor_name) @outline_name')})
   (class_specifier name: (type_identifier) @name)
   (struct_specifier name: (type_identifier) @name)
   (enum_specifier name: (type_identifier) @name)
+  (class_specifier name: ${cppQualified('(type_identifier) @name')} body: (_))
+  (struct_specifier name: ${cppQualified('(type_identifier) @name')} body: (_))
   (enumerator name: (identifier) @outline_name)
   (union_specifier name: (type_identifier) @name body: (_))
   (type_definition declarator: (type_identifier) @name)
@@ -214,6 +270,7 @@ export const CSHARP_DEFINITIONS = `
   (interface_declaration name: (identifier) @name)
   (enum_declaration name: (identifier) @name)
   (record_declaration name: (identifier) @name)
+  (record_declaration (parameter_list [(parameter name: (identifier) @outline_name) name: (identifier) @outline_name]))
   (delegate_declaration name: (identifier) @name)
   (method_declaration name: (identifier) @name)
   (local_function_statement name: (identifier) @outline_name)

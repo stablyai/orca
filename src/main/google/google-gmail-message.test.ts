@@ -32,6 +32,11 @@ const version = group('alternative', plain('first'), html('first-html'))
 describe('bodyParts', () => {
   it.each<[string, Part, string[]]>([
     [
+      'keeps a separate HTML-only alternative after a plain cover note',
+      group('mixed', plain('note'), group('alternative', emptyPlain, html('report'))),
+      ['note', 'report']
+    ],
+    [
       'keeps an HTML-only section after an alternative',
       group('mixed', version, file, html('second')),
       ['first', 'second']

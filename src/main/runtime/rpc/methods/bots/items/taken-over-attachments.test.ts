@@ -132,6 +132,29 @@ beforeEach(async () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only these ports are used, over real item, attachment and mail stores.
   runtime = {
     parts: {
+      commands: { automations: { list: () => [] } },
+      bots: {
+        lookAround: { botOfLook: (id: string) => looks.get(id) ?? null, botOfTidyUp: () => null },
+        botItems: {
+          store: () => memoryBotItemsRemote(items),
+          showView: async (item: BotItemRecord, after: number, limit: number) => {
+            const { rows, events } = items.showRows(item.uid, after, limit)
+            const [view] = await botItemViewsFromRows(VIEW_DEPS, [item], rows, false)
+            return { item: view, events: events.map(eventViewOf) }
+          },
+          openedStore: () => memoryBotItemsRemote(items),
+          existingStore: async () => memoryBotItemsRemote(items),
+          chatRootOf: (id: string) => id,
+          chatSource: () => ({ kind: 'home', title: null }),
+          owningChat: () => ({ id: SIDE, kind: 'chat', title: null })
+        },
+        records: {
+          list: () => [MAKER, FIXER],
+          assertEnabled: () => {},
+          setHome: async () => MAKER,
+          workChoices: () => BOT_WORK_CHOICE_DEFAULTS
+        }
+      },
       orchestration: {
         getOrchestrationDb: () => mail,
         getExistingOrchestrationDb: () => mail
@@ -139,26 +162,6 @@ beforeEach(async () => {
       chatHost: { ensureStructuredAgentSessionHost: async () => {} },
       chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' },
       mail: { notifyMessageArrived: () => {} }
-    },
-    lookAround: { botOfLook: (id: string) => looks.get(id) ?? null, botOfTidyUp: () => null },
-    bots: {
-      list: () => [MAKER, FIXER],
-      assertEnabled: () => {},
-      setHome: async () => MAKER,
-      workChoices: () => BOT_WORK_CHOICE_DEFAULTS
-    },
-    botItems: {
-      store: () => memoryBotItemsRemote(items),
-      showView: async (item: BotItemRecord, after: number, limit: number) => {
-        const { rows, events } = items.showRows(item.uid, after, limit)
-        const [view] = await botItemViewsFromRows(VIEW_DEPS, [item], rows, false)
-        return { item: view, events: events.map(eventViewOf) }
-      },
-      openedStore: () => memoryBotItemsRemote(items),
-      existingStore: async () => memoryBotItemsRemote(items),
-      chatRootOf: (id: string) => id,
-      chatSource: () => ({ kind: 'home', title: null }),
-      owningChat: () => ({ id: SIDE, kind: 'chat', title: null })
     }
   } as unknown as OrcaRuntimeService
 })

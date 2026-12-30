@@ -4,8 +4,8 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-import { teammateViewKeyOf } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { teammateViewKeyOf } from '#shared/workspace/identity/teammate-view-owner-name'
 import {
   onSessionTabsStreamFrame,
   onSessionTabsStreamRefused,
