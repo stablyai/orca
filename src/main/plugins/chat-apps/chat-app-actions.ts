@@ -50,6 +50,8 @@ export type ChatAppActionDeps = {
   state: ChatAppStateStore
   bot: (botId: string) => Bot | undefined
   outbox: Pick<ChatAppOutbox, 'connectionOf' | 'say'>
+  /** Whether an account that is not connected now connects again by itself. */
+  comesBack: (account: string) => boolean
 }
 
 /** The assistant writes without a question, and looks for places to write to. What it reaches is for
@@ -271,7 +273,8 @@ export class ChatAppActions {
     signal: AbortSignal
   ): Promise<{ named: ChatAppDest[]; unsure?: Failure }> {
     const wanted = written.toLowerCase()
-    const isNamed = ({ names }: ChatAppDest) => names.some((name) => name?.toLowerCase() === wanted)
+    const isNamed = ({ names }: Pick<ChatAppDest, 'names'>) =>
+      names.some((name) => name?.toLowerCase() === wanted)
     const people = lives.flatMap((live) => this.reach.people(live))
     if (wanted === 'owner') {
       return { named: people.filter(({ isOwner }) => isOwner) }
@@ -283,8 +286,13 @@ export class ChatAppActions {
     )
     const groups = asked.flatMap(({ live, chats }) => this.reach.groups(live, chats))
     const named = [...people, ...groups].filter(isNamed)
+    const gone = away.filter((account) => mayReachGroups(account, whom))
+    // Signed out, but a group it had is still a second place of that name.
+    const signedOut = gone.find(({ id: account }) =>
+      this.deps.state.groupsOf(account).some(({ id, name }) => isNamed({ names: [name, id] }))
+    )
     const silent =
-      away.find((account) => mayReachGroups(account, whom)) ??
+      gone.find(({ id }) => this.deps.comesBack(id)) ??
       asked.find(({ isSilent }) => isSilent)?.live.account
     const isCut = named.length > MOST_GROUPS || asked.some((each) => each.isCut)
     return {
@@ -296,14 +304,21 @@ export class ChatAppActions {
               `${shownName(silent.appName)} can't say right now which groups have that name. Try again, or pass a ref from \`orca chat-app find\`.`
             )
           }
-        : isCut
+        : signedOut
           ? {
               unsure: fail(
                 'ambiguous',
-                'More groups match than can be checked. Pass a ref from `orca chat-app find`.'
+                `${shownName(signedOut.appName)} has a group of that name, but is not connected. Pass a ref from \`orca chat-app find\` to post to another one.`
               )
             }
-          : {})
+          : isCut
+            ? {
+                unsure: fail(
+                  'ambiguous',
+                  'More groups match than can be checked. Pass a ref from `orca chat-app find`.'
+                )
+              }
+            : {})
     }
   }
 

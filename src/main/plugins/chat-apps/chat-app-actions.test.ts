@@ -25,6 +25,7 @@ let onSend: (post: ChatOutgoing) => ChatDone | Promise<ChatDone>
 let app: Pick<PluginChatConnection, 'can' | 'openDirect' | 'find' | 'isMember'>
 /** What one account of several finds. */
 let findOf: Record<string, () => ChatDone>
+let signedOut: string[]
 let actions: ChatAppActions
 /** Who is in which group, as the app says it. */
 let inside: Record<string, string[]>
@@ -40,6 +41,7 @@ beforeEach(() => {
   sent = []
   inside = {}
   findOf = {}
+  signedOut = []
   whom = { kind: 'owner' }
   verified = true
   bot = makeTestBot({
@@ -99,7 +101,12 @@ beforeEach(() => {
     )
   onSend = () => ({ kind: 'done', id: `p${sent.length}` })
   connect()
-  actions = new ChatAppActions({ state, outbox, bot: () => bot })
+  actions = new ChatAppActions({
+    state,
+    outbox,
+    bot: () => bot,
+    comesBack: (id) => !signedOut.includes(id)
+  })
 })
 afterEach(() => {
   state.close()
@@ -237,6 +244,19 @@ it('posts by name only once every account has said which groups it knows', async
   connect(other)
   answers.second = () => ({ kind: 'never', why: 'refused' })
   expect(await act('post', 'New')).toMatchObject({ target: {} })
+})
+
+it('does not wait for a signed out account, but knows the groups it had', async () => {
+  inside = { new: ['noor'] }
+  const other = twoAccounts({ first: newGroup, second: newGroup })
+  disconnect(other)
+  expect(await act('post', 'New')).toBe('failed')
+  signedOut = [other]
+  expect(await act('post', 'New')).toMatchObject({ target: {} })
+  state.isGroup(other, { id: 'old', kind: 'group', name: 'New' })
+  expect(await act('post', 'New')).toBe('ambiguous')
+  expect(await act('post', `plugin:${ID}:new:group`)).toMatchObject({ target: {} })
+  expect(chats()).toEqual(['new', 'new'])
 })
 
 it('does not wait for an account whose groups the one who asked cannot reach', async () => {

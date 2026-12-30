@@ -150,6 +150,14 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
     })
   }
 
+  /** Whether an account of a bot's record is connected or connects again without its owner. */
+  staysOn(id: string): boolean {
+    const row = this.list().find(({ listedId: listed }) => listed === id)
+    return (
+      row !== undefined && !['signed-out', 'blocked', 'other-bot', 'removing'].includes(row.state)
+    )
+  }
+
   accounts(): ConnectorPluginAccount[] {
     return this.list().map(({ listedId: id, pluginKey, app, botId, state, text, owner }) => {
       const login = Object.entries(this.loginOf(botId, id) ?? {})
