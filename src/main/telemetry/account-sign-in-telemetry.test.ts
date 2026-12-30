@@ -18,7 +18,7 @@ import { AgyForeignCredentialAuthority } from '../antigravity/credentials/agy-la
 import { CLAUDE_PASTED_CODE_REJECTED_MESSAGE } from '../claude-accounts/sign-in/claude-pasted-code-login'
 
 type Captured = { event: string; properties: Record<string, unknown> }
-let loginEnv: Record<string, string> | undefined
+let loginEnv: NodeJS.ProcessEnv | undefined
 type AppServerNotif = (method: string, params: unknown) => void
 const { captured, agyState, copyCompletion, appRoot } = vi.hoisted(() => {
   Object.assign(globalThis, {
@@ -61,7 +61,11 @@ vi.mock('../codex-cli/command', () => ({
 }))
 vi.mock('../codex/app-server/codex-app-server-session', () => ({
   runCodexAppServerSession: async (
-    opts: { env?: Record<string, string>; onNotification?: AppServerNotif },
+    opts: {
+      env?: Record<string, string>
+      envToDelete?: readonly string[]
+      onNotification?: AppServerNotif
+    },
     run: (rpc: { request: () => Promise<unknown>; signal?: AbortSignal }) => Promise<void>
   ) =>
     run({
@@ -78,7 +82,7 @@ vi.mock('../codex/app-server/codex-app-server-session', () => ({
             }),
           0
         )
-        loginEnv = opts.env
+        loginEnv = resolveProviderChildEnv(opts, process.env)
         return { loginId: 'login-1', authUrl: 'https://auth.openai.com/oauth/authorize?x=1' }
       }
     })
@@ -86,7 +90,11 @@ vi.mock('../codex/app-server/codex-app-server-session', () => ({
 
 import { ClaudeAccountService } from '../claude-accounts/service'
 import { HostAccountSignInFlows } from '../runtime/agent-session/environment/host-account-sign-in-flows'
-import { buildCodexLoginProxyEnv } from '../codex-accounts/login/codex-login-session'
+import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
+import {
+  buildCodexLoginProxyEnv,
+  runCodexLoginSession
+} from '../codex-accounts/login/codex-login-session'
 import { CodexAccountService } from '../codex-accounts/service'
 import {
   antigravitySignInReleased,
@@ -447,6 +455,70 @@ describe('account_sign_in_result telemetry', () => {
     expect(signInReason(failure)).toBe('storage')
   })
 
+  it.each([false, true])('isolates shell networking for Codex copyLink=%s', async (copyLink) => {
+    loginEnv = undefined
+    vi.stubEnv('OPENAI_API_KEY', undefined)
+    vi.stubEnv('CODEX_CA_CERTIFICATE', '/stale')
+    const network = {
+      HTTP_PROXY: 'http://shell.test:3128',
+      HTTPS_PROXY: 'http://shell.test:3128',
+      https_proxy: 'http://shell.test:3128',
+      all_proxy: 'http://fallback.test:3128',
+      no_proxy: 'internal.test',
+      http_proxy: 'http://shell.test:3128',
+      NO_PROXY: 'internal.test',
+      ALL_PROXY: 'http://fallback.test:3128',
+      SSL_CERT_DIR: '/certs',
+      SSL_CERT_FILE: '/ca',
+      NODE_EXTRA_CA_CERTS: '/extra',
+      CODEX_CA_CERTIFICATE: '/codex-ca'
+    }
+    copyCompletion.success = true
+    const login = runCodexLoginSession(makeRoot(), {
+      copyLink,
+      wslCommand: 'wsl.exe',
+      proxyEnv: buildCodexLoginProxyEnv({ httpProxyUrl: 'socks5://proxy.test:1080' }),
+      resolveBaseEnvironment: async () => ({ ...network, OPENAI_API_KEY: 'shell-secret' }),
+      spawn: ({ env }) => {
+        loginEnv = env
+        throw new Error('fixture')
+      },
+      killProcessTree() {},
+      setCancel() {},
+      onAuthUrl() {}
+    })
+    await (copyLink ? login : expect(login).rejects.toThrow('fixture'))
+    expect(loginEnv).toMatchObject(network)
+    expect(loginEnv).not.toHaveProperty('OPENAI_API_KEY')
+  })
+
+  it('cancels a Codex shell wait without starting either login path', async () => {
+    loginEnv = undefined
+    const waiting = Promise.withResolvers<void>()
+    let cancel = () => false
+    const login = runCodexLoginSession(makeRoot(), {
+      copyLink: true,
+      wslCommand: 'wsl.exe',
+      proxyEnv: {},
+      resolveBaseEnvironment: () => {
+        waiting.resolve()
+        return new Promise(() => {})
+      },
+      spawn: () => {
+        throw new Error('unexpected login')
+      },
+      killProcessTree() {},
+      setCancel(fn) {
+        cancel = fn
+      },
+      onAuthUrl() {}
+    })
+    await Promise.race([waiting.promise, login])
+    expect(cancel()).toBe(true)
+    await expect(login).rejects.toThrow('Codex sign-in was cancelled.')
+    expect(loginEnv).toBeUndefined()
+  })
+
   it('keeps copy-link failures and pinned provider details private', async () => {
     const store = makeStore(true)
     appRoot.dir = makeRoot()
@@ -457,9 +529,13 @@ describe('account_sign_in_result telemetry', () => {
     for (const scheme of ['socks', 'socks4', 'socks5']) {
       expect(buildCodexLoginProxyEnv({ httpProxyUrl: `${scheme}://proxy.test:1080` })).toEqual({})
     }
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    vi.stubEnv('Ssl_Cert_File', '/stale')
     vi.stubEnv('HTTPS_PROXY', 'http://inherited.test')
     vi.stubEnv('NO_PROXY', '*')
     onTestFinished(() => {
+      expect(loginEnv).not.toHaveProperty('Ssl_Cert_File')
+      expect(loginEnv?.CODEX_CA_CERTIFICATE).toBe('/codex-ca')
       expect(loginEnv?.HTTPS_PROXY === store.getSettings().httpProxyUrl).toBe(true)
       expect(loginEnv?.NO_PROXY).toBe('internal.test,example.test,localhost,127.0.0.1,::1')
       expect(JSON.stringify(signInEvents()).includes('proxy-secret')).toBe(false)
@@ -473,8 +549,14 @@ describe('account_sign_in_result telemetry', () => {
       syncForCurrentSelection: () => {},
       whenRunningAccountHistoryPassEnds: async () => {}
     }
+    const resolveBase = async () => ({
+      Https_Proxy: 'http://shell.test',
+      NO_PROXY: '*',
+      Codex_Ca_Certificate: '/codex-ca'
+    })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal fake boundaries for CodexAccountService copy-link test.
-    const codex = new CodexAccountService(store, rateLimits as never, runtimeHome as never)
+    const fixtures = [store, rateLimits as never, runtimeHome as never] as const
+    const codex = new CodexAccountService(...fixtures, undefined, resolveBase)
     const startFailures = [
       [{ syscall: 'write', code: 'EPIPE' }, 'process_exit'],
       [{ syscall: 'read', code: 'ECONNRESET' }, 'process_exit'],
