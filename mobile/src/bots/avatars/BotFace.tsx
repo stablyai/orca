@@ -1,7 +1,12 @@
 import { Gauge, Moon } from 'lucide-react-native'
 import type { ReactNode } from 'react'
-import { Text, View } from 'react-native'
-import { WorkingRing } from '../../agents/presentation/AgentStateDot'
+import { Animated, Text, View } from 'react-native'
+import {
+  useAgentRowVisible,
+  useAgentSpinnerActive
+} from '../../agents/presentation/agent-spinner-visibility'
+import { useWorkingRingRotation } from '../../components/motion/use-working-motion'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -60,12 +65,7 @@ export function BotFace(props: {
         />
       ) : null}
       {state === 'work' ? (
-        <WorkingRing
-          size={size.ring}
-          strokeWidth={size.stroke}
-          style={styles.ringAt}
-          visibilityKey={props.visibilityKey}
-        />
+        <WorkingFaceRing size={size} visibilityKey={props.visibilityKey} />
       ) : null}
       <View style={state === 'asleep' ? styles.asleep : undefined}>
         {props.children(size.avatar)}
@@ -89,6 +89,40 @@ export function BotFace(props: {
   )
 }
 
+// Keep the centre clear for the avatar, as on desktop.
+function WorkingFaceRing({
+  size,
+  visibilityKey
+}: {
+  size: (typeof SIZES)[keyof typeof SIZES]
+  visibilityKey?: string
+}) {
+  const colors = useMobileColors()
+  const reduced = useReduceMotion()
+  const active = useAgentSpinnerActive()
+  const visible = useAgentRowVisible(visibilityKey)
+  const ring = useWorkingRingRotation(!reduced && active && visible)
+  return (
+    <Animated.View
+      ref={ring.ref}
+      style={[
+        {
+          position: 'absolute',
+          top: 0,
+          left: 0,
+          width: size.ring,
+          height: size.ring,
+          borderRadius: radii.pill,
+          borderWidth: size.stroke,
+          borderColor: reduced ? colors.agentWorking : colors.agentWorkingTrack,
+          borderTopColor: colors.agentWorking
+        },
+        ring.style
+      ]}
+    />
+  )
+}
+
 const stylesSheet = themedStyleSheet((colors) => ({
   ring: {
     position: 'absolute',
@@ -97,7 +131,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     borderColor: colors.agentQuestion
   },
-  ringAt: { position: 'absolute', top: 0, left: 0 },
   asleep: { opacity: 0.45 },
   // Bottom right, ringed in the page so it reads as cut out of the avatar.
   badge: {

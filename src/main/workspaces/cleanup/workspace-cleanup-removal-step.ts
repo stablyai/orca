@@ -7,6 +7,7 @@ import {
   type WorkspaceCleanupEvaluation,
   type WorkspaceCleanupFolderVerdict
 } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import type { WorkspaceCleanupBlocker } from '#shared/workspace-cleanup/workspace-cleanup'
 import type { WorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import {
@@ -22,6 +23,7 @@ import * as paired from './workspace-cleanup-paired-folder-children'
 import * as termAct from './workspace-cleanup-terminal-activity'
 import { tagCleanupFailure } from '../../telemetry/bot-cleanup-outcomes'
 import { evaluateWithCleanupBlocker } from './workspace-cleanup-host-evidence'
+import { openWorkElsewhereBlocker, readCleanupOpenWork } from './workspace-cleanup-open-work'
 import { keptRunOutcome } from './workspace-cleanup-run-summary'
 import {
   createBotUsageLimitHoldChecker,
@@ -37,7 +39,10 @@ async function decideWorkspaceCleanup(
   runtime: OrcaRuntimeService,
   workspace: WorkspaceCleanupWorkspace,
   now: number,
-  usageLimitChecker: BotUsageLimitHoldChecker | null
+  usageLimitChecker: BotUsageLimitHoldChecker | null,
+  readOpenWorkBlocker?: (
+    ref: WorkspaceCleanupWorkspace['ref']
+  ) => Promise<WorkspaceCleanupBlocker | null>
 ): Promise<WorkspaceCleanupEvaluation> {
   if (workspace.removing) {
     return { action: 'keep', cause: 'removing' }
@@ -60,7 +65,8 @@ async function decideWorkspaceCleanup(
     workspace.ref.worktreeId,
     workspace.paneAgentStates
   )
-  const terminalBlocker = termAct.TERMINAL_ACTIVITY_BLOCKER[terminals]
+  const terminalBlocker =
+    termAct.TERMINAL_ACTIVITY_BLOCKER[terminals] ?? (await readOpenWorkBlocker?.(workspace.ref))
   if (terminalBlocker) {
     // Probed only for a would-remove verdict; the evaluator still owns the cause and its priority.
     return evaluateWithCleanupBlocker(workspace.input, terminalBlocker, workspace.policy, now)
@@ -108,13 +114,27 @@ export async function decideWorkspaceCleanups(
       : null
   const usageLimitChecker =
     options?.usageLimitChecker !== undefined ? options.usageLimitChecker : localUsageLimitChecker
+  // Read once for all, and only when a workspace would otherwise go.
+  let openWork: ReturnType<typeof readCleanupOpenWork> | undefined
+  const readOpenWorkBlocker = store
+    ? async (ref: WorkspaceCleanupWorkspace['ref']) => {
+        openWork ??= readCleanupOpenWork(runtime, store, options?.signal)
+        return openWorkElsewhereBlocker(store, ref, await openWork)
+      }
+    : undefined
   try {
     const verdicts: WorkspaceCleanupFolderVerdict[] = []
     for (const workspace of workspaces) {
       verdicts.push({
         identity: workspace.identity,
         folderSiblings: workspace.folderSiblings,
-        evaluation: await decideWorkspaceCleanup(runtime, workspace, now, usageLimitChecker)
+        evaluation: await decideWorkspaceCleanup(
+          runtime,
+          workspace,
+          now,
+          usageLimitChecker,
+          readOpenWorkBlocker
+        )
       })
     }
     const evaluations = keepFolderWorkspaceSiblings(verdicts)
