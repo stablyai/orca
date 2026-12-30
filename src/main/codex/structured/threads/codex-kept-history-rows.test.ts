@@ -96,6 +96,34 @@ it.each([
   expect(JSON.stringify(await readTestJournalItems(c.journal))).not.toContain(FILE_IMAGE.fileId)
 })
 
+it.each([
+  { name: 'before its reply', items: [{ type: 'agentMessage', id: 'a-0', text: 'answer 0' }] },
+  { name: 'without a reply', items: [] }
+])(
+  'never adds an image-only prompt an older Orca skipped below what followed it: $name',
+  async ({ items }) => {
+    const promptTurn = (content: Record<string, unknown>[], later: Record<string, unknown>[]) => ({
+      ...turn(0),
+      items: [{ type: 'userMessage', id: 'u-0', content }, ...items, ...later]
+    })
+    const c = await chat({ now: 1_700_000_000_000 })
+    // An older Orca saved the turn, but no row for its file-backed image.
+    await c.open([promptTurn([], []), turn(1)])
+    await c.reopen()
+    const saved = await c.texts()
+    const missed = { type: 'agentMessage', id: 'a-late', text: 'late reply' }
+    const turns = [promptTurn([FILE_IMAGE], [missed]), turn(1), turn(2)]
+    await c.open(turns, { returnedTurns: turns })
+    expect(await c.texts()).toEqual([
+      ...saved,
+      '(continued-outside)',
+      'assistant:late reply',
+      'user:ask 2',
+      'assistant:answer 2'
+    ])
+  }
+)
+
 const COMMAND = {
   type: 'commandExecution',
   id: 'cmd-1',

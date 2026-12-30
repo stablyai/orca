@@ -1,3 +1,6 @@
+import { isDeepStrictEqual } from 'node:util'
+import { CODEX_UNAVAILABLE_IMAGE } from '../../structured/items/codex-image-item-translation'
+import { codexMessageBlocks } from '../../structured/items/codex-structured-item-translation'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalHistoryItems } from '../../../native-chat/agent-session-journal/history/journal-history-items'
 import type {
@@ -15,6 +18,30 @@ export function skipsDelegatedPrompt(
     !saved &&
     turn.saved?.body.kind === 'turn' &&
     turn.saved.body.state !== 'running'
+  )
+}
+
+/** An older version saved nothing for a prompt of only unavailable images, and rows only append:
+ *  written now, it would land after the replies or turns that follow it. */
+export function skipsUnavailableImagePrompt(
+  turn: CodexHistoryObservedTurn,
+  observation: CodexHistoryObservation
+): boolean {
+  const { item, saved, identity } = observation
+  if (
+    saved ||
+    item.type !== 'userMessage' ||
+    !codexMessageBlocks(item).every((block) => isDeepStrictEqual(block, CODEX_UNAVAILABLE_IMAGE))
+  ) {
+    return false
+  }
+  const items = [...turn.items.values()]
+  const turnBody = turn.saved?.body
+  return (
+    items.slice(items.indexOf(observation) + 1).some((later) => later.saved) ||
+    (turnBody?.kind === 'turn' &&
+      turnBody.state !== 'running' &&
+      turnBody.userItemId === agentJournalItemKey(identity))
   )
 }
 
