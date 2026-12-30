@@ -133,10 +133,10 @@ export async function connect(ready, data) {
         new Promise((ok, no) => {
           let tail = ''
           const timer = setTimeout(() => {
-            s.on = null
+            s.on = s.on === mine ? null : s.on
             no(new Error(`no ${needle}; tail ${JSON.stringify(tail.slice(-300))}`))
           }, ms)
-          s.on = (p) => {
+          const mine = (p) => {
             tail = (tail + Buffer.from(p).toString('latin1')).slice(-600 - p.length)
             if (tail.includes(needle)) {
               clearTimeout(timer)
@@ -144,6 +144,7 @@ export async function connect(ready, data) {
               ok(performance.now())
             }
           }
+          s.on = mine
         })
       s.run = (script, ...args) => s.type(`node ${join(LAB, script)} ${args.join(' ')}\r`)
       return s
