@@ -15,6 +15,8 @@ export type BrowserDataImportSelection = Record<BrowserImportCategory, boolean>
 export type BrowserImportProfile = {
   name: string
   directory: string
+  /** Display-only folder name when directory is an opaque Firefox ID. */
+  directoryLabel?: string
   account?: string
   /** Local desktop discovery reports which files are present per profile. */
   available?: BrowserDataImportSelection
@@ -57,6 +59,30 @@ export type BrowserImportFolderPreview = {
     | 'extensions-off'
     | 'too-many-extensions'
     | 'history-too-large'
+}
+
+export type BrowserImportFileKind = 'passwords' | 'cookies'
+export type BrowserImportFile = {
+  id: string
+  name: string
+  kind: BrowserImportFileKind
+  count: number
+}
+
+export type BrowserImportFileChoice =
+  | { status: 'selected'; file: BrowserImportFile }
+  | { status: 'canceled' | 'invalid' | 'unavailable' | 'too-large' | 'unreadable'; name?: string }
+
+export type BrowserImportSourcesApi = {
+  chooseFolder: (profileId: string, path?: string) => Promise<BrowserImportFolderChoice>
+  previewFolder: (id: string) => Promise<BrowserImportFolderPreview>
+  previewBrowser: (family: string, directory: string) => Promise<BrowserImportPreview>
+  chooseFile: (
+    profileId: string,
+    kinds: BrowserImportFileKind[]
+  ) => Promise<BrowserImportFileChoice>
+  release: (id: string) => Promise<void>
+  stop: (runId: string) => Promise<void>
 }
 
 export type BrowserImportCategoryStatus = 'success' | 'warning' | 'error'

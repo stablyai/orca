@@ -101,6 +101,8 @@ export type TerminalCreateOptions = {
   focus?: boolean
   activate?: boolean
   presentation?: RuntimeTerminalPresentation
+  /** Main-internal: `title` names the tab although this host creates it in the background. */
+  saveTitle?: true
   surfaceOwner?: false
   /** Main-internal: recheck early publication when the host is ready to reveal its pane. */
   agentLaunchViewer?: () => AgentLaunchTabViewerRule

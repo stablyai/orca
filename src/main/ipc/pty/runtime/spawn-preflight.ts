@@ -157,6 +157,7 @@ export async function prepareRuntimePtySpawn(
     })
   }
   const hostEnv = await resolvePtySpawnHostEnv({
+    savedCodexAccountId: codexAccountRestart ? undefined : ctx.savedCodexAccountId,
     launchAgent: args.launchAgent,
     command: args.command,
     resumeProviderSession: args.resumeProviderSession,
@@ -187,6 +188,7 @@ export async function prepareRuntimePtySpawn(
   if (hostEnv.codexResumeLaunch.codexResumeHome?.windowsRestartKeptOldAccount === true) {
     markRuntimeWindowsFallbackSpawn(ctx)
   }
+  ctx.codexResumeLaunch = hostEnv.codexResumeLaunch
   ctx.agentResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
   if (hostEnv.codexResumeLaunch.droppedResumeArgv && args.launchConfig) {
     args.launchConfig = {

@@ -8,9 +8,9 @@ import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/st
 import {
   isAbsentLocalCleanupWorkspace,
   isOutsideLocalGitRepository
-} from './git-checkpoint-cleanup'
-import { checkpointCleanupDistroState } from './git-checkpoint-cleanup-distro'
-import { deleteGitCheckpointRefs } from './git-checkpoint-restore'
+} from './git/git-checkpoint-cleanup'
+import { checkpointCleanupDistroState } from './git/git-checkpoint-cleanup-distro'
+import { deleteGitCheckpointRefs } from './git/git-checkpoint-restore'
 import {
   checkpointScopeRefPrefix,
   CLEANUP_TIMEOUT_MS,
