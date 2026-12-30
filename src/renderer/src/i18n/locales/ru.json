@@ -28551,6 +28551,7 @@
       "redoDeleteKeptChanges": "«{{name}}» изменился после восстановления отменой, поэтому повтор действия сохранил его."
     },
     "agentNotes": {
+      "customCliUnavailable": "Заметки остаются доступными для редактирования. При возможности выберите встроенный агент.",
       "targetSelected": "выбранный",
       "targetActive": "активный",
       "empty": "Нет заметок для отправки.",
@@ -38331,6 +38332,8 @@
     "usage": {
       "blockedUntilReset": "Заблокировано до сброса лимита {{window}} через {{duration}}",
       "blockedUntilResetUnknown": "Заблокировано до сброса лимита {{window}}",
+      "limitReached": "Лимит ({{limit}}) достигнут · {{usage}}",
+      "modelWeekly": "{{model}} за неделю",
       "cursorModelsPool": "Модели Cursor"
     }
   },

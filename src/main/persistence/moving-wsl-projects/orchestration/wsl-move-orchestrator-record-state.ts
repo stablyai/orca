@@ -16,7 +16,13 @@ export function withWslMoveOrchestratorState(
   changes: Partial<
     Pick<
       WslMoveOrchestratorRecord,
-      'attempts' | 'appVersion' | 'answer' | 'userAsked' | 'userAskedAt' | 'notice'
+      | 'attempts'
+      | 'oneMoreTryUsed'
+      | 'appVersion'
+      | 'answer'
+      | 'userAsked'
+      | 'userAskedAt'
+      | 'notice'
     >
   > = {}
 ): WslMoveOrchestratorRecord {
