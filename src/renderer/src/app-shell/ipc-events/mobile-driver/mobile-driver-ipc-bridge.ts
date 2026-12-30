@@ -1,4 +1,5 @@
 import {
+  type BrowserDriverChangeEvent,
   hydrateBrowserDrivers,
   setDriverForBrowserPage
 } from '@/runtime/browser/ownership/browser-mobile-driver-store'
@@ -30,14 +31,12 @@ type PendingMobileStateEvent =
       }
     }
   | { kind: 'driver'; event: { ptyId: string; driver: RuntimeTerminalDriverState } }
-  | {
-      kind: 'browser-driver'
-      event: { browserPageId: string; driver: RuntimeTerminalDriverState }
-    }
 
 export function registerMobileDriverIpcBridge(unsubs: (() => void)[]): () => void {
   let mobileStateHydrated = false
+  let browserDriversHydrated = false
   const pendingMobileStateEvents: PendingMobileStateEvent[] = []
+  const pendingBrowserDriverEvents: BrowserDriverChangeEvent[] = []
   let disposed = false
 
   const applyPendingMobileStateEvents = (): void => {
@@ -45,10 +44,8 @@ export function registerMobileDriverIpcBridge(unsubs: (() => void)[]): () => voi
       if (pending.kind === 'fit') {
         const { ptyId, mode, cols, rows } = pending.event
         setFitOverride(ptyId, mode, cols, rows)
-      } else if (pending.kind === 'driver') {
+      } else {
         setDriverForPty(pending.event.ptyId, pending.event.driver)
-      } else if (pending.kind === 'browser-driver') {
-        setDriverForBrowserPage(pending.event.browserPageId, pending.event.driver)
       }
     }
     pendingMobileStateEvents.length = 0
@@ -60,7 +57,6 @@ export function registerMobileDriverIpcBridge(unsubs: (() => void)[]): () => voi
     }
   }
 
-  // Why no runtime guard: main reports only its own terminals and pages, never a server's.
   unsubs.push(
     window.api.runtime.onTerminalFitOverrideChanged((event) => {
       if (!mobileStateHydrated) {
@@ -92,8 +88,11 @@ export function registerMobileDriverIpcBridge(unsubs: (() => void)[]): () => voi
   }
   unsubs.push(
     window.api.runtime.onBrowserDriverChanged((event) => {
-      if (!mobileStateHydrated) {
-        enqueue({ kind: 'browser-driver', event })
+      if (!browserDriversHydrated) {
+        pendingBrowserDriverEvents.push(event)
+        if (pendingBrowserDriverEvents.length > MAX_PENDING_MOBILE_STATE_EVENTS) {
+          pendingBrowserDriverEvents.shift()
+        }
         return
       }
       setDriverForBrowserPage(event.browserPageId, event.driver)
@@ -142,19 +141,35 @@ export function registerMobileDriverIpcBridge(unsubs: (() => void)[]): () => voi
       settleClientHostedRowHydration()
     })
 
-  // Subscribe before snapshots; queued pushes replay in arrival order after all three hydrate.
+  // A late or failed browser snapshot must not delay Take back on terminals.
+  const settleBrowserDrivers = (drivers?: BrowserDriverChangeEvent[]): void => {
+    if (disposed) {
+      return
+    }
+    if (drivers) {
+      hydrateBrowserDrivers(drivers)
+    }
+    browserDriversHydrated = true
+    for (const event of pendingBrowserDriverEvents) {
+      setDriverForBrowserPage(event.browserPageId, event.driver)
+    }
+    pendingBrowserDriverEvents.length = 0
+  }
+  void window.api.runtime
+    .getBrowserDrivers()
+    .then(settleBrowserDrivers, () => settleBrowserDrivers())
+
+  // Subscribed above; queued pushes replay after these. Local terminals stay on screen under any default host.
   void Promise.all([
     window.api.runtime.getTerminalFitOverrides(),
-    window.api.runtime.getTerminalDrivers(),
-    window.api.runtime.getBrowserDrivers()
+    window.api.runtime.getTerminalDrivers()
   ])
-    .then(([overrides, drivers, browserDrivers]) => {
+    .then(([overrides, drivers]) => {
       if (disposed) {
         return
       }
       hydrateOverrides(overrides)
       hydrateDrivers(drivers)
-      hydrateBrowserDrivers(browserDrivers)
       mobileStateHydrated = true
       applyPendingMobileStateEvents()
     })
@@ -169,6 +184,7 @@ export function registerMobileDriverIpcBridge(unsubs: (() => void)[]): () => voi
 
   return () => {
     disposed = true
+    pendingBrowserDriverEvents.length = 0
     pendingMobileStateEvents.length = 0
     pendingClientHostedRowEvents.length = 0
   }

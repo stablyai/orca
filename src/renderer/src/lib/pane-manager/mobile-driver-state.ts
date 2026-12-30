@@ -56,12 +56,12 @@ export function isPtyLocked(ptyId: string): boolean {
   return driverByPtyId.get(ptyId)?.kind === 'mobile'
 }
 
+/** Replaces this device's drivers; `remote:` terminals get theirs from their own transport. */
 export function hydrateDrivers(
   drivers: { ptyId: string; driver: RuntimeTerminalDriverState }[]
 ): void {
-  // Why own ids only: a server pane learns its driver from its own stream, maybe before this reply.
   const affectedPtyIds = new Set(
-    [...driverByPtyId.keys()].filter((id) => !isRemoteRuntimePtyId(id))
+    [...driverByPtyId.keys()].filter((ptyId) => !isRemoteRuntimePtyId(ptyId))
   )
   for (const ptyId of affectedPtyIds) {
     driverByPtyId.delete(ptyId)

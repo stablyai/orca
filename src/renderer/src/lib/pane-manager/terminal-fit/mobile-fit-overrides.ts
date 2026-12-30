@@ -86,6 +86,7 @@ export function bindPanePtyId(paneId: number, ptyId: string | null, tabId?: stri
   }
 }
 
+/** Replaces this device's fits; `remote:` terminals get theirs from their own transport. */
 export function hydrateOverrides(
   overrides: {
     ptyId: string
@@ -94,18 +95,16 @@ export function hydrateOverrides(
     rows: number
   }[]
 ): void {
-  // Why own ids only: a server pane learns its hold from its own stream, maybe before this reply.
-  const previous = new Map([...overridesByPtyId].filter(([id]) => !isRemoteRuntimePtyId(id)))
+  const previous = new Map([...overridesByPtyId].filter(([ptyId]) => !isRemoteRuntimePtyId(ptyId)))
   for (const ptyId of previous.keys()) {
     overridesByPtyId.delete(ptyId)
   }
-  const own = new Map(overrides.map((o) => [o.ptyId, { mode: o.mode, cols: o.cols, rows: o.rows }]))
-  for (const [ptyId, override] of own) {
-    overridesByPtyId.set(ptyId, override)
+  for (const o of overrides) {
+    overridesByPtyId.set(o.ptyId, { mode: o.mode, cols: o.cols, rows: o.rows })
   }
 
   // Hydration can follow pane mount; notify overlays even without another live IPC event.
-  for (const [ptyId, override] of own) {
+  for (const { ptyId, ...override } of overrides) {
     const prior = previous.get(ptyId) ?? null
     notifyChange({
       ptyId,

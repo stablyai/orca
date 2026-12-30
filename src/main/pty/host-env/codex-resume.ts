@@ -133,7 +133,10 @@ export function resolveCodexResumeLaunch(
         command,
         notifyResumeUnavailable: false,
         droppedResumeArgv: false,
-        providerSession
+        providerSession:
+          providerSession.transcriptPath && prepared?.transcriptPath
+            ? { ...providerSession, transcriptPath: prepared.transcriptPath }
+            : providerSession
       }
     }
     const dropped = dropUnverifiedCodexResumeArgv({

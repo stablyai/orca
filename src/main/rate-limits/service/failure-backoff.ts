@@ -27,7 +27,10 @@ export function shouldSkipAutomatedFetch(
   limits: ProviderRateLimits | null
 ): boolean {
   return (
-    (provider === 'claude' || provider === 'antigravity' || provider === 'mistral-vibe') &&
+    (provider === 'claude' ||
+      provider === 'antigravity' ||
+      provider === 'cursor' ||
+      provider === 'mistral-vibe') &&
     isRetryAfterActive(limits)
   )
 }
