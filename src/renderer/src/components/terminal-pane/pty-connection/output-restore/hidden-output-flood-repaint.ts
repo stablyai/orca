@@ -11,7 +11,7 @@ export type HiddenOutputFloodRepaint = {
 type HiddenOutputFloodRepaintSession = PaneSessionBase &
   HiddenOutputFloodRepaint &
   HiddenRestoreProgress &
-  Pick<ConnectPanePtySession, 'restoreFlood'>
+  Pick<ConnectPanePtySession, 'restoreFlood' | 'hiddenRestoreBudget'>
 
 export function bindHiddenOutputFloodRepaint(session: HiddenOutputFloodRepaintSession): void {
   // Own-restore backpressure markers must defer to quiet repaint rather than re-arm the rc.7.perf fetch loop.
@@ -41,6 +41,13 @@ export function bindHiddenOutputFloodRepaint(session: HiddenOutputFloodRepaintSe
           // Only one request runs at a time; wait for the old one without losing the quiet rule.
           session.repaintHiddenOutputOnceQuiet(opts)
           return
+        }
+        if (
+          opts?.afterLastOutput &&
+          shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)
+        ) {
+          session.hiddenRestoreBudget.noteLastAskSent()
+          session.hiddenRestore.keepLossDisclosed()
         }
         if (session.hiddenRestore.inFlight !== null) {
           // The running repaint's screen is older than this loss.

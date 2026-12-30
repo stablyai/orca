@@ -91,8 +91,7 @@ export function bindAbandonHiddenOutputRestore(session: HiddenOutputRestoreAband
         session.writeRestoreUnavailableWarning()
       }
       // A slow answer is only thrown away while output waits for it, so a quiet terminal can still be repaired.
-      if (opts.snapshotPending && session.hiddenRestoreBudget.spendLastAsk()) {
-        session.hiddenRestore.keepLossDisclosed()
+      if (!session.hiddenRestoreBudget.endLastAsk() && opts.snapshotPending) {
         session.repaintHiddenOutputOnceQuiet({ afterLastOutput: true })
       }
     }

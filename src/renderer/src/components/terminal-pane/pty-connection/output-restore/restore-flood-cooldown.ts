@@ -6,6 +6,7 @@ import { HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS } from './hidden-output-restore
 export class RestoreFloodCooldown {
   private suppressedUntil = 0
   private lastOutputAt = 0
+  private afterLastOutput = false
   private repaintTimer: ReturnType<typeof setTimeout> | null = null
   private cancelPark: (() => void) | null = null
 
@@ -15,6 +16,11 @@ export class RestoreFloodCooldown {
 
   get repaintPending(): boolean {
     return this.repaintTimer !== null || this.cancelPark !== null
+  }
+
+  /** The pending repaint may be far off, since it waits for the program to stop printing. */
+  get waitsForLastOutput(): boolean {
+    return this.repaintPending && this.afterLastOutput
   }
 
   extend(): void {
@@ -33,6 +39,7 @@ export class RestoreFloodCooldown {
     opts: { afterLastOutput?: boolean } = {}
   ): void {
     this.cancelRepaint()
+    this.afterLastOutput = opts.afterLastOutput === true
     const repaintIfQuiet = (whenQuiet: () => void): void => {
       const quietIn = this.lastOutputAt + HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS - Date.now()
       if (opts.afterLastOutput && quietIn > 0) {

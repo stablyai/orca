@@ -11,7 +11,7 @@ export class HiddenOutputRestoreBudget {
   private hostRefusals = 0
   private localRefusals = 0
   private quietRearms = 0
-  private lastAskSpent = false
+  private lastAskSent = false
 
   spendDeferredRetry(): boolean {
     if (this.deferredRetries >= HIDDEN_OUTPUT_RESTORE_DEFERRED_RETRY_MAX) {
@@ -46,11 +46,15 @@ export class HiddenOutputRestoreBudget {
     return this.quietRearms
   }
 
-  /** One more request after the loss was disclosed; output that never lets one finish gets no second. */
-  spendLastAsk(): boolean {
-    const available = !this.lastAskSpent
-    this.lastAskSpent = true
-    return available
+  noteLastAskSent(): void {
+    this.lastAskSent = true
+  }
+
+  /** Each loss gets one ask after it was given up; returns whether this one had it. */
+  endLastAsk(): boolean {
+    const sent = this.lastAskSent
+    this.lastAskSent = false
+    return sent
   }
 
   reset(): void {
@@ -58,6 +62,6 @@ export class HiddenOutputRestoreBudget {
     this.hostRefusals = 0
     this.localRefusals = 0
     this.quietRearms = 0
-    this.lastAskSpent = false
+    this.lastAskSent = false
   }
 }

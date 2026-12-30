@@ -340,27 +340,35 @@ it('discloses the loss once after 35 seconds over all requests, and still repain
   expect(lines()).toBe(1)
 })
 
-it('repairs a loss it gave up on once the terminal has gone quiet', async () => {
+it('discloses every loss it gives up on, and repairs them once the terminal is quiet', async () => {
   const { getMainBufferSnapshot, answer } = createSnapshotRequests()
   const { session, writes } = createRemotePane(getMainBufferSnapshot)
   session.writeRestoreUnavailableWarning = () => writes.push('output was skipped')
-  session.markHiddenOutputRestoreNeeded()
-  for (let printed = 0; printed < 200; printed++) {
-    session.dataCallback('live', { seq: 104, rawLength: 4 })
-    await vi.advanceTimersByTimeAsync(100)
-    if (session.hiddenRestore.inFlight === null) {
-      answer(getMainBufferSnapshot.mock.calls.length - 1, { data: 'too late', seq: 100 })
+  const lines = (): number => writes.filter((text) => text === 'output was skipped').length
+  const loseWhilePrinting = async (): Promise<void> => {
+    session.markHiddenOutputRestoreNeeded()
+    for (let printed = 0; printed < 200; printed++) {
+      session.dataCallback('live', { seq: 104, rawLength: 4 })
+      await vi.advanceTimersByTimeAsync(100)
+      if (session.hiddenRestore.inFlight === null) {
+        answer(getMainBufferSnapshot.mock.calls.length - 1, { data: 'too late', seq: 100 })
+      }
     }
   }
-  // Every answer came too late while the program printed, and nothing asks until it stops.
+  // Every answer comes too late while the program prints, and nothing asks until it stops.
+  await loseWhilePrinting()
   expect(getMainBufferSnapshot).toHaveBeenCalledTimes(6)
+  expect(lines()).toBe(1)
+  await loseWhilePrinting()
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(12)
+  expect(lines()).toBe(2)
 
   await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS + 1_000)
-  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(7)
-  answer(6, { data: 'whole screen', seq: 200 })
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(13)
+  answer(12, { data: 'whole screen', seq: 200 })
   await vi.advanceTimersByTimeAsync(100)
   expect(writes).not.toContain('too late')
-  expect(writes.filter((text) => text === 'output was skipped')).toHaveLength(1)
+  expect(lines()).toBe(2)
   expect(writes.at(-1)).toBe('whole screen')
 })
 
