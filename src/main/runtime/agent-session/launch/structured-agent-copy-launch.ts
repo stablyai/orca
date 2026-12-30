@@ -1,6 +1,10 @@
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
 import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
-import type { StructuredAgentCopyLaunch } from '../installation/structured-agent-session-runtime-contract'
+import type {
+  StructuredAgentCopyLaunch,
+  StructuredAgentSessionRuntimeDeps
+} from '../installation/structured-agent-session-runtime-contract'
 
 type ResolveAgentCopyLaunch = (agent: string, copyId: string) => StructuredAgentCopyLaunch | null
 
@@ -28,4 +32,17 @@ export function agentCopyEnvironment(
   copy: Pick<StructuredAgentCopyLaunch, 'launchEnv'>
 ): () => Promise<Record<string, string>> {
   return async () => overlayEnvironmentVariables(await base(), copy.launchEnv, process.platform)
+}
+
+export async function launchArgsSetEffort(
+  deps: Pick<StructuredAgentSessionRuntimeDeps, 'resolveLaunchArgs' | 'resolveAgentCopyLaunch'>,
+  agent: string,
+  agentCopy?: string
+): Promise<boolean> {
+  const copy = agentCopyLaunch(deps.resolveAgentCopyLaunch, agent, agentCopy)
+  const args = copy?.launchArgs ?? (await deps.resolveLaunchArgs(agent))
+  const effort = getAgentSessionOptionLaunchCatalog(agent)?.unknownModelOptions?.find(
+    (option) => option.id === 'effort'
+  )
+  return effort?.apply.removeAgentArgs?.(args).length !== args.length
 }

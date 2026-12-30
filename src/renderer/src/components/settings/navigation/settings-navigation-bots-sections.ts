@@ -1,3 +1,4 @@
+import { botCopyName } from '@/components/bots/core/bot-agent-copy'
 import { botSettingsKey } from '@/lib/bots/settings/bot-settings-place'
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { translate } from '@/i18n/i18n'
@@ -80,7 +81,8 @@ export function buildBotsPageSettingsSections({
 export function buildBotSettingsSections({
   isWebClient,
   botsEnabled,
-  bots
+  bots,
+  agentCopies
 }: SettingsNavigationBuildOptions): SettingsNavSection[] {
   if (isWebClient || !botsEnabled) {
     return []
@@ -88,7 +90,7 @@ export function buildBotSettingsSections({
   return bots.map((bot) => ({
     id: botSettingsSectionId(botSettingsKey(bot)),
     title: bot.name,
-    description: botAgentLabel(bot.agent),
+    description: botCopyName(bot, agentCopies) ?? botAgentLabel(bot.agent),
     icon: BotFaceIcon,
     searchEntries: [
       {

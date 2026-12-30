@@ -237,6 +237,7 @@ export function useSettingsNavigationMetadata(
               showRemoteServerUpdates,
               repos,
               bots,
+              agentCopies: settings?.agentCopies,
               projectGroups,
               projectGrouping: {
                 projects: projectHostSetupProjection.projects,
@@ -282,6 +283,7 @@ export function useSettingsNavigationMetadata(
       showRemoteServerUpdates,
       repos,
       bots,
+      settings?.agentCopies,
       projectGroups,
       projectHostSetupProjection,
       groupingSettings,

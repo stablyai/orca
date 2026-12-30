@@ -1,3 +1,5 @@
+import { botCopyName } from '@/components/bots/core/bot-agent-copy'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, Copy, RotateCcw, X } from 'lucide-react'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
@@ -276,6 +278,7 @@ export function BotFirstScreen({
   isVisible: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const copies = useAppStoreKey('settings', (settings) => settings?.agentCopies)
   const bot = useBotForChat(useNativeChatVisualOwner())
   const failed = firstScreen.phase === 'failed'
   const rows = useMemo(() => firstLookRows(firstScreen.turn, failed), [firstScreen.turn, failed])
@@ -300,7 +303,7 @@ export function BotFirstScreen({
             {failed
               ? t('bots.firstScreen.failed', 'Couldn’t finish setting up')
               : t('bots.firstScreen.subtitle', 'Your new bot · runs your {{agent}}', {
-                  agent: botAgentLabel(bot.agent)
+                  agent: botCopyName(bot, copies) ?? botAgentLabel(bot.agent)
                 })}
           </p>
         </div>

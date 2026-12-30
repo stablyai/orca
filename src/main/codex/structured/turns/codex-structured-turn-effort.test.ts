@@ -1,5 +1,7 @@
 // Codex sends an effort below every level of its model as is, and the API refuses the turn with HTTP 400 (#82734).
 import { expect, it } from 'vitest'
+import { launchArgsSetEffort as checkLaunchEffort } from '../../../runtime/agent-session/launch/structured-agent-copy-launch'
+import { resolveStructuredAgentCopyLaunch } from '../../../runtime/agent-session/installation/structured-agent-copy-launch-resolver'
 import { AgentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import {
   pickAgentSessionOption,
@@ -352,8 +354,13 @@ const PICKED = { model: MODEL, effort: 'persistent' }
 /** A chat with these saved options: its host's real answer and the picker state an app holds. */
 async function savedCodexChat(
   options: Record<string, string>,
-  launchArgsSetEffort?: (chat: { record: AgentSessionRecord }) => Promise<boolean>,
-  listed = WITHOUT_PERSISTENT
+  launchArgsSetEffort?: (
+    chat: { record: AgentSessionRecord },
+    provider: AgentSessionRecord['provider'],
+    copy?: string
+  ) => Promise<boolean>,
+  listed = WITHOUT_PERSISTENT,
+  agentCopy?: string
 ) {
   const { models } = await listCodexModelPages(async () => ({
     data: [
@@ -364,7 +371,7 @@ async function savedCodexChat(
     nextCursor: null
   }))
   const chat: { record: AgentSessionRecord } = {
-    record: { ...agentSessionRecordFixture(), provider: 'codex', options }
+    record: { ...agentSessionRecordFixture(), provider: 'codex', options, agentCopy }
   }
   const { sessionId } = chat.record
   const session = {
@@ -393,7 +400,12 @@ async function savedCodexChat(
         captureRead: () => undefined,
         read: async () => ({ origin: 'probe', fetchedAt: 0, models })
       },
-      ...(launchArgsSetEffort ? { launchArgsSetEffort: () => launchArgsSetEffort(chat) } : {})
+      ...(launchArgsSetEffort
+        ? {
+            launchArgsSetEffort: (provider: AgentSessionRecord['provider'], copy?: string) =>
+              launchArgsSetEffort(chat, provider, copy)
+          }
+        : {})
     }
   }
   const answer = await readStructuredAgentSessionOptions(
@@ -410,6 +422,33 @@ async function savedCodexChat(
   )
   return { agents, answer, chat, models, state }
 }
+
+it('uses the resting Codex copy arguments to decide whether to send a replacement effort', async () => {
+  const host = {
+    requireStore: () => ({
+      getSettings: () => ({
+        agentCopies: [{ id: 'codex.blue', name: 'Blue', agent: 'codex' as const }]
+      })
+    }),
+    structuredAgentLaunchEnv: () => ({})
+  }
+  const deps = {
+    resolveLaunchArgs: () => ['--reasoning-effort', 'high'],
+    resolveAgentCopyLaunch: (agent: string, id: string) =>
+      resolveStructuredAgentCopyLaunch(host, agent, id)
+  }
+  const { state } = await savedCodexChat(
+    PICKED,
+    (_, agent, id) => checkLaunchEffort(deps, agent, id),
+    WITHOUT_PERSISTENT,
+    'codex.blue'
+  )
+  const { selection } = structuredAgentSessionMessageSendControl(
+    structuredAgentSessionOptionView(state, undefined, {}),
+    false
+  )
+  expect(selection?.effort).toBe('low')
+})
 
 it.each<
   [

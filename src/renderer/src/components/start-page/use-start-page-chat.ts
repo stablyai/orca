@@ -1,4 +1,4 @@
-import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
+import { hostLaunchSeedRequest } from '@/lib/agent-session/launch/new-chat-preview'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useEffect, useMemo, useState } from 'react'
 import { useNewChatOptionSnapshot } from '@/components/native-chat/session/options/structured/use-new-chat-option-snapshot'
@@ -36,30 +36,26 @@ function useHostLaunchSeed(
 ): { seed: LaunchSeed; unknown: boolean } {
   const shown = useAppStateViewActive()
   // The answer is the server's for every place on it, so another place does not clear it.
-  const key =
-    target?.kind === 'environment' && selector && agent
-      ? JSON.stringify([target.environmentId, agent, agentCopy])
-      : null
+  const request = useMemo(
+    () => hostLaunchSeedRequest(target, selector, agent, agentCopy),
+    [target, selector, agent, agentCopy]
+  )
+  const key = request?.key ?? null
   const [answer, setAnswer] = useState<{ key: string; seed: LaunchSeed } | null>(null)
   useEffect(() => {
-    if (!shown || !key || !target) {
+    if (!shown || !request || !target) {
       return
     }
     let current = true
-    // `key` is only set with a selector and an agent, which their types cannot say.
     callStructuredAgentSession<RpcResultByMethod['agentSession.createSupport']>(
       target,
       'agentSession.createSupport',
-      {
-        worktree: selector,
-        ...(agentCopy ? { agentCopy } : {}),
-        agent
-      } satisfies RpcSendParamsExcept<'agentSession.createSupport', 'worktree' | 'agent'>
+      request.params
     ).then(
       ({ supported, seedOptions }) => {
         if (current) {
           const seed = supported ? parseStructuredLaunchSeedOptions(seedOptions) : undefined
-          setAnswer({ key, seed })
+          setAnswer({ key: request.key, seed })
         }
       },
       () => {}
@@ -67,7 +63,7 @@ function useHostLaunchSeed(
     return () => {
       current = false
     }
-  }, [agent, agentCopy, key, selector, shown, target])
+  }, [request, shown, target])
   const known = answer !== null && answer.key === key
   return { seed: known ? answer.seed : undefined, unknown: key !== null && !known }
 }

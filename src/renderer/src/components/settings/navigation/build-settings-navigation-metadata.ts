@@ -60,6 +60,7 @@ export function buildSettingsNavigationMetadata(
     showRemoteServerUpdates = false,
     repos,
     bots = [],
+    agentCopies,
     projectGroups,
     projectGrouping
   }: Partial<Omit<SettingsNavigationBuildOptions, 'optInOnlyExperiments'>> &
@@ -119,6 +120,7 @@ export function buildSettingsNavigationMetadata(
     showRemoteServerUpdates,
     repos,
     bots,
+    agentCopies,
     projectGroups,
     projectGrouping
   }

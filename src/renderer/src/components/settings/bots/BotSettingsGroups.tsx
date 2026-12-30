@@ -1,3 +1,4 @@
+import { botCopyName } from '@/components/bots/core/bot-agent-copy'
 // Settings › Bots below the switches: each Orca account's Slack, Linear and GitHub once, then each
 // computer's own group (its Enable switch, connectors, Google and Composio key).
 import React, { useSyncExternalStore } from 'react'
@@ -189,6 +190,7 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
 /** The computer's bots, each opening its settings in place of this list. */
 function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JSX.Element | null {
   const t = useTranslate()
+  const copies = useAppStoreKey('settings', (settings) => settings?.agentCopies)
   const bots = useHostBots(computer.hostId)
   if (bots.length === 0) {
     return null
@@ -204,7 +206,7 @@ function ComputerBots({ computer }: { computer: BotSettingsComputer }): React.JS
             icon={<BotAvatar bot={bot} className="size-6 rounded-md text-xs" />}
             title={bot.name}
             detail={[
-              botAgentLabel(bot.agent),
+              botCopyName(bot, copies) ?? botAgentLabel(bot.agent),
               bot.paused
                 ? t('bots.settingsPage.paused', 'Paused')
                 : t('bots.settingsPage.active', 'Active')

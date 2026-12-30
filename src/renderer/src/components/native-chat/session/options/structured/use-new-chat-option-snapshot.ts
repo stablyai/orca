@@ -1,6 +1,5 @@
-import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { createLaunchSeedSelector } from '@/lib/agent-session/launch/new-chat-preview'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { applyAgentCopy, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import { useShallow } from '@/store/shallow'
@@ -14,7 +13,6 @@ import {
   settleStructuredAgentSessionBuiltinCatalog,
   type StructuredAgentSessionOptionState
 } from '#shared/agent-session/options/structured-agent-session-options'
-import { structuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { joinHostModelListingWait } from '#shared/agent-session/options/model-catalog/host-model-listing-waits'
 import { recordHostModelCatalogSnapshot } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import {
@@ -31,28 +29,6 @@ import {
 
 import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import type { AgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
-
-type LaunchSeedSettings = GlobalSettings | null | undefined
-
-function createLaunchSeedSelector(agent: TuiAgent | null, agentCopy?: string) {
-  let previous: LaunchSeedSettings
-  let seed: ReturnType<typeof structuredLaunchSeedOptions>
-  return (settings: LaunchSeedSettings) => {
-    if (settings !== previous) {
-      if (agentCopy) {
-        const copy = findAgentCopy(settings, agentCopy)
-        seed =
-          settings && copy && copy.agent === agent
-            ? structuredLaunchSeedOptions(applyAgentCopy(settings, copy), agent)
-            : undefined
-      } else {
-        seed = agent ? structuredLaunchSeedOptions(settings, agent, 'chat') : undefined
-      }
-      previous = settings
-    }
-    return seed
-  }
-}
 
 /** What a new chat shows. Its create replaces the saved selection once a pick names a model, so the picks alone count then. */
 export function newChatOptionDescriptors(
