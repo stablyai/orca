@@ -154,7 +154,21 @@ export function formatLinearMcpIssueList(result: LinearMcpIssueListResult): stri
     return 'No Linear issues found.'
   }
   return appendLinearListTruncation(
-    result.issues.map(formatSearchRow).join('\n'),
+    result.issues
+      .map((issue) => {
+        const row = formatSearchRow(issue)
+        if (!issue.relations) {
+          return row
+        }
+        const links = issue.relations.map(
+          (link) => `${safe(link.relationship)} ${safe(link.relatedIssue?.identifier ?? 'unknown')}`
+        )
+        if (issue.relationsMeta?.hasMore) {
+          links.push('… more links')
+        }
+        return links.length ? `${row}\n  ${links.join(', ')}` : row
+      })
+      .join('\n'),
     result.issues.length,
     result.truncated ?? result.meta.hasMore
   )

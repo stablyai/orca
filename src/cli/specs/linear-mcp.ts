@@ -44,7 +44,7 @@ export const LINEAR_MCP_COMMAND_SPECS: CommandSpec[] = [
     path: ['linear', 'list-issues'],
     summary: 'List Linear issues with MCP-compatible filters',
     usage:
-      'orca linear list-issues [--team <team>] [--cycle <cycle>] [--label <label>] [--limit <n>] [--query <text>] [--state <state>] [--cursor <cursor>] [--order-by createdAt|updatedAt] [--project <project>] [--release <release>] [--assignee <user|me|null>] [--delegate <user|me|null>] [--parent-id <issue|null>] [--priority <0-4>] [--created-at <datetime|duration>] [--updated-at <datetime|duration>] [--include-archived] [--workspace <id>|all] [--json]',
+      'orca linear list-issues [--team <team>] [--cycle <cycle>] [--label <label>] [--limit <n>] [--query <text>] [--state <state>] [--cursor <cursor>] [--order-by createdAt|updatedAt] [--project <project>] [--release <release>] [--assignee <user|me|null>] [--delegate <user|me|null>] [--parent-id <issue|null>] [--priority <0-4>] [--created-at <datetime|duration>] [--updated-at <datetime|duration>] [--include-archived] [--relations] [--workspace <id>|all] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'team',
@@ -64,10 +64,12 @@ export const LINEAR_MCP_COMMAND_SPECS: CommandSpec[] = [
       'created-at',
       'updated-at',
       'include-archived',
+      'relations',
       'workspace'
     ],
     examples: [
       'orca linear list-issues --team ENG --state started --assignee me --json',
+      'orca linear list-issues --project "Launch" --relations --json',
       'orca linear list-issues --query auth --updated-at -P7D --json',
       'orca linear list-issues --assignee me --priority 1 --limit 100 --json',
       'orca linear list-issues --cursor <cursor> --json'
@@ -75,6 +77,7 @@ export const LINEAR_MCP_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Omitting --limit returns every match (result.meta.limit is null); --limit <n> caps the read.',
       '--state takes a state name or type, or open for any state not done or canceled.',
+      '--relations includes up to 8 links in each direction per issue. If relationsMeta.hasMore is true, use orca linear issue <id> --relations for that issue.',
       'JSON sets result.truncated when a cap held results back; text prints truncated: showing N.',
       'Reuse --cursor from the previous page. Issued cursors bind the workspace; raw Linear cursors still need --workspace.',
       '--priority is 0=none, 1=urgent, 2=high, 3=medium, 4=low. JSON includes priorityLabel on each issue.'
