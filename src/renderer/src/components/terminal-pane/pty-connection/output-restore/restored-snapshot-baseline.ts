@@ -17,18 +17,25 @@ type Baseline = {
   nothingPending: boolean
 }
 
+/** The last image the host pushed. It goes when the stream restarts, or with the pane's snapshot. */
+type PushedImage = {
+  ptyId: string
+  seq: number
+  /** Output from before this has arrived, so output that starts there belongs to a restarted stream. */
+  followsSeq: number
+  /** Whether the terminal has the escape that the image ends in; older hosts leave it out. */
+  isEscapeRestored: boolean
+  /** Until the first output behind the image comes. */
+  awaitsOutput: boolean
+}
+
 /**
  * The last snapshot painted into this pane, so live chunks main still delivers from its ACK backlog
  * are neither repeated nor, when a pending-cap trim lost some, silently skipped.
  */
 export class RestoredSnapshotBaseline {
   private baseline: Baseline | null = null
-  // The end of an image the host pushed, until the next output comes.
-  private pushedImage: { ptyId: string; seq: number } | null = null
-  // Output from before this has arrived, so output that starts there belongs to a restarted stream.
-  private pushedImageFollowsSeq = 0
-  // The unfinished escape that image ends in; older hosts push it without one.
-  private pushedImageEscape: { seq: number; isRestored: boolean } | null = null
+  private pushedImage: PushedImage | null = null
   private lastArrival: { ptyId: string; seq: number } | null = null
   private wentBackSinceAsk = false
   private arrivedBeforeAsk = true
@@ -45,8 +52,8 @@ export class RestoredSnapshotBaseline {
     paintsContent: boolean
   ): void {
     this.baseline = null
-    if (!paintsContent || (snapshot.seq ?? 0) < (this.pushedImage?.seq ?? 0)) {
-      this.pushedImage = null
+    if (this.pushedImage && (!paintsContent || (snapshot.seq ?? 0) < this.pushedImage.seq)) {
+      this.pushedImage.awaitsOutput = false
     }
     if (typeof snapshot.seq !== 'number' || this.wentBackSinceAsk) {
       return
@@ -76,12 +83,13 @@ export class RestoredSnapshotBaseline {
   clear(): void {
     this.baseline = null
     this.pushedImage = null
-    this.pushedImageEscape = null
-    this.pushedImageFollowsSeq = 0
   }
 
   belongsTo(ptyId: string): boolean {
-    return this.baseline?.ptyId === ptyId || this.pushedImage?.ptyId === ptyId
+    return (
+      this.baseline?.ptyId === ptyId ||
+      (this.pushedImage?.awaitsOutput === true && this.pushedImage.ptyId === ptyId)
+    )
   }
 
   covers(ptyId: string, seq: number): boolean {
@@ -110,17 +118,19 @@ export class RestoredSnapshotBaseline {
     seq: number | undefined,
     escapeTail: string | undefined
   ): void {
-    this.pushedImage = ptyId === null || seq === undefined ? null : { ptyId, seq }
-    this.pushedImageEscape = this.pushedImage && {
-      seq: this.pushedImage.seq,
-      isRestored: escapeTail !== undefined
-    }
     const { lastArrival } = this
-    // Output past the image can only be from before a restart, or still waits for the image.
-    this.pushedImageFollowsSeq =
-      seq !== undefined && lastArrival?.ptyId === ptyId && lastArrival.seq <= seq
-        ? lastArrival.seq
-        : 0
+    this.pushedImage =
+      ptyId === null || seq === undefined
+        ? null
+        : {
+            ptyId,
+            seq,
+            // Output past the image can only be from before a restart, or still waits for the image.
+            followsSeq:
+              lastArrival?.ptyId === ptyId && lastArrival.seq <= seq ? lastArrival.seq : 0,
+            isEscapeRestored: escapeTail !== undefined,
+            awaitsOutput: true
+          }
     if (seq !== undefined && this.baseline?.ptyId === ptyId) {
       if (seq < this.baseline.seq) {
         // The pane no longer shows the newer snapshot, so what that one covers is written again.
@@ -139,17 +149,17 @@ export class RestoredSnapshotBaseline {
 
   /** Once: whether the pushed image that ends at `seq` came without an escape tail. */
   takeOmittedEscapeTailAt(seq: number): boolean {
-    const escape = this.pushedImageEscape
-    if (escape?.seq !== seq || escape.isRestored) {
+    const image = this.pushedImage
+    if (image?.seq !== seq || image.isEscapeRestored) {
       return false
     }
-    escape.isRestored = true
+    image.isEscapeRestored = true
     return true
   }
 
   /** Whether nothing is missing between the last pushed image and output that starts at `startSeq`. */
   pushedImageReaches(startSeq: number): boolean {
-    return this.pushedImageEscape !== null && startSeq <= this.pushedImageEscape.seq
+    return this.pushedImage !== null && startSeq <= this.pushedImage.seq
   }
 
   /**
@@ -162,22 +172,24 @@ export class RestoredSnapshotBaseline {
     meta: PtyDataMeta | undefined
   ): { seq: number; isEscapeKnown: boolean } | undefined {
     const image = this.pushedImage
-    if (image === null || typeof meta?.seq !== 'number' || meta.coveredThroughSeq !== undefined) {
+    if (
+      !image?.awaitsOutput ||
+      typeof meta?.seq !== 'number' ||
+      meta.coveredThroughSeq !== undefined
+    ) {
       return undefined
     }
-    this.pushedImage = null
+    image.awaitsOutput = false
     const startSeq = meta.seq - (meta.rawLength ?? data.length)
     if (
       image.ptyId !== ptyId ||
-      this.pushedImageFollowsSeq > startSeq ||
+      image.followsSeq > startSeq ||
       startSeq >= image.seq ||
       image.seq >= meta.seq
     ) {
       return undefined
     }
-    const isEscapeKnown =
-      [0, startSeq].includes(this.pushedImageFollowsSeq) ||
-      this.pushedImageEscape?.isRestored === true
+    const isEscapeKnown = [0, startSeq].includes(image.followsSeq) || image.isEscapeRestored
     return { seq: image.seq, isEscapeKnown }
   }
 
@@ -266,12 +278,10 @@ export class RestoredSnapshotBaseline {
   private noteArrival(ptyId: string | null, meta: PtyDataMeta | undefined): number | null {
     const previous = this.lastArrival?.ptyId === ptyId ? this.lastArrival.seq : null
     if (ptyId !== null && typeof meta?.seq === 'number') {
-      if (meta.seq - (meta.rawLength ?? 0) < this.pushedImageFollowsSeq) {
+      if (this.pushedImage && meta.seq - (meta.rawLength ?? 0) < this.pushedImage.followsSeq) {
         this.pushedImage = null
-        this.pushedImageEscape = null
-        this.pushedImageFollowsSeq = 0
-      } else if (this.pushedImageEscape !== null) {
-        this.pushedImageFollowsSeq = meta.seq
+      } else if (this.pushedImage) {
+        this.pushedImage.followsSeq = meta.seq
       }
       if (previous !== null && meta.seq - (meta.rawLength ?? 0) < previous) {
         this.wentBackSinceAsk = true
