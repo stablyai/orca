@@ -20,7 +20,7 @@ import {
 } from '../../protocol/daemon-protocol-version'
 import type { CrossProtocolHandoverOptions } from '../../launch/daemon-live-handover-gate'
 import { tryCrossProtocolDaemonHandover } from '../../launch/daemon-live-handover'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type DiscoveredLegacyDaemonEndpoint = {
   protocolVersion: number

@@ -5,7 +5,7 @@ import {
   findTextMatchRanges,
   isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge,
   type TextMatchOptions
-} from '../../../../../../shared/text-search/text-match-ranges'
+} from '#shared/text-search/text-match-ranges'
 import {
   createRichMarkdownVisibleTextMap,
   type RichMarkdownVisibleTextSegment

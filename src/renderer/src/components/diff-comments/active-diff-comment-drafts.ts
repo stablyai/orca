@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
-import { createListenerSet } from '../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export const EDITOR_PARK_SCOPE_ATTR = 'data-editor-park-scope'

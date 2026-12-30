@@ -1,8 +1,8 @@
-import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 export type WorktreeSymlinkPathSuggestion = {
   name: string

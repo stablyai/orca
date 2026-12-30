@@ -1,5 +1,6 @@
 // The words a phone row says for one step: what it was for, never a wall of shell.
 import { foldSearchText } from '../../../../../../src/shared/locale-lowercase-index'
+import { MAX_TOOL_PREVIEW_LENGTH } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-preview-prefix'
 import type { NativeChatToolLineLabel } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-label'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
@@ -12,40 +13,99 @@ export function mobileNativeChatLoadedSkill(name: string, input: unknown): strin
 }
 
 const CHINESE_OR_JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]/u
-// An English or Korean sentence whose first Chinese or Japanese words are a quoted label.
-const OPENS_WITH_QUOTED_LABEL = /\p{L}[^\p{L}]*(?![(（])[\p{Ps}\p{Pi}"']$/u
-const BRACKET_OR_SENTENCE_END = /[(（)）]|[\u3002\uFF01\uFF1F](?![.!?\uFF01\uFF1F\p{Pe}\p{Pf}"'])/gu
+const BRACKET_OR_SENTENCE_END =
+  /„[^„“\n]*“|‚[^‚‘\n]*‘|«[^«»\n]*»|»[^»«\n]*«|‘[^‘’\n]*’|(?<!\d)"[^"]*"|"(?!\s)[^"\n]*(?<!\d)"(?![\p{L} ]+")|(?<=[\p{L}\p{Co}])’|(?<![\d\p{Script=Latin}])'(?!s\b)[^'\n]*'|([\p{Ps}\p{Pi}])|([\p{Pe}\p{Pf}])|([。！？])(?![。！？.!?\p{Pe}\p{Pf}])/gu
 
-/** Where the first sentence stops if it is Chinese or Japanese, which put no space after `。`; else -1. */
-function fullWidthSentenceEnd(report: string): number {
+function sentenceEndOutsideLabel(first: string): number {
+  // Ignore marks within a label like 「削除しますか？元に戻せません」.
   let depth = 0
-  let end = -1
-  for (const { 0: mark, index } of report.matchAll(BRACKET_OR_SENTENCE_END)) {
-    if (mark === '(' || mark === '（') {
+  let end = 0
+  let endDepth = 0
+  for (const { 1: open, 2: close, 3: stop, index } of first.matchAll(BRACKET_OR_SENTENCE_END)) {
+    if (open) {
       depth += 1
-    } else if (mark === ')' || mark === '）') {
+    } else if (close) {
       depth = Math.max(0, depth - 1)
-    } else if (depth === 0) {
+      if (depth < endDepth) {
+        end = 0
+      }
+    } else if (!end && stop && index > 0) {
+      // Keep the first stop until its enclosing bracket closes.
       end = index
-      break
+      endDepth = depth
+      if (!depth) {
+        break
+      }
     }
   }
-  const sentence = report.slice(0, Math.max(end, 0))
-  if (OPENS_WITH_QUOTED_LABEL.test(sentence.slice(0, sentence.search(CHINESE_OR_JAPANESE)))) {
-    return -1
-  }
-  const letters = sentence.match(/\p{L}/gu) ?? []
-  const own = letters.filter((letter) => CHINESE_OR_JAPANESE.test(letter))
-  return own.length * 2 > letters.length ? end : -1
+  return end
 }
 
-/** The first sentence of a result, on one line. */
-export function mobileNativeChatFirstSentence(text: string): string {
+/** The first sentence of a result, while inline code is masked. */
+export function mobileNativeChatFirstSentence(
+  text: string,
+  restore?: (value: string) => string
+): string {
   const report = text.trim()
   // The period of a list number ("1. ") opening a line does not end a sentence.
   const spaced = report.search(/[.!?](?=\s|$)(?<!^[ \t]*\d+\.)/m)
-  const ends = [spaced, fullWidthSentenceEnd(report)].filter((end) => end > 0)
-  return (ends.length > 0 ? report.slice(0, Math.min(...ends) + 1) : report).replace(/\s+/g, ' ')
+  const first = spaced > 0 ? report.slice(0, spaced + 1) : report
+  if (!/[。！？]/.test(first)) {
+    return first
+  }
+  let end = sentenceEndOutsideLabel(first)
+  // Count letters hidden by inline code without exposing its punctuation.
+  const cjk = first.search(CHINESE_OR_JAPANESE)
+  if (cjk < 0) {
+    return end && restore && mostlyChineseOrJapanese(restore(first.slice(0, end)))
+      ? first.slice(0, end + 1)
+      : first
+  }
+  const prefix = first.slice(0, cjk)
+  const startsWithCjk = !/[\p{L}\p{Co}]/u.test(prefix)
+  // A long quote can hide a whole paragraph. Keep a single quoted label intact.
+  if (startsWithCjk && (end || first.length) > MAX_TOOL_PREVIEW_LENGTH && !/[(（]/.test(first)) {
+    const [inner, next] = first.matchAll(/[。！？](?![。！？.!?\p{Pe}\p{Pf}])/gu)
+    if (inner?.index && (!end || (next && next.index < end))) {
+      end = inner.index
+    }
+  }
+  if (!end) {
+    return first
+  }
+  const before = first.slice(0, end)
+  const after = first.slice(end + 1)
+  if (
+    /\p{Script=Hangul}/u.test(prefix) &&
+    /^[^\s\p{Script=Hangul}]*[^\S\n]+\p{Script=Hangul}/u.test(after)
+  ) {
+    return first
+  }
+  // A leading identifier can outweigh a short report, especially before a Japanese particle.
+  const latinWords = /\p{Script=Latin}\s+\p{Script=Latin}+\s+$/u.test(prefix)
+  const afterIdentifier =
+    (cjk < end || first[end] === '。' || /。./u.test(after)) &&
+    /^[\p{L}…]/u.test(after) &&
+    (/^\p{Script=Hiragana}/u.test(first.slice(cjk)) ||
+      (!latinWords && (after.includes('。') || !/[.!?]$/.test(first))))
+  const continues = first[end] === '。' || CHINESE_OR_JAPANESE.test(after)
+  if (/^\s*\n/.test(after) || (continues && (startsWithCjk || afterIdentifier))) {
+    return first.slice(0, end + 1)
+  }
+  // Count the letters in code too, as in “`API` 保存！ label was renamed.”
+  return mostlyChineseOrJapanese(restore?.(before) ?? before) ? first.slice(0, end + 1) : first
+}
+
+function mostlyChineseOrJapanese(text: string): boolean {
+  let balance = 0
+  for (const letter of text) {
+    if (CHINESE_OR_JAPANESE.test(letter)) {
+      balance++
+    } else if (/\p{L}/u.test(letter)) {
+      balance--
+    }
+  }
+  return balance > 0
 }
 
 /** A preview with its sender's name dropped from the front, as mail often opens with its own title. */

@@ -10,7 +10,7 @@ import { seedPhoneBotItemView } from './use-phone-bot-item-view'
 /** Where an item link opens: the item's uid on the panel botItemPanel picks (`opensFirst`: another
  *  bot's page), or the line that says why it can't. `seed`, called as it opens, hands the item page
  *  what was just read. */
-export type BotItemNumberTarget<H, B> =
+type BotItemNumberTarget<H, B> =
   | { kind: 'open'; uid: string; panel: H | B; opensFirst: B | null; seed: () => void }
   | { kind: 'failed'; line: string }
 

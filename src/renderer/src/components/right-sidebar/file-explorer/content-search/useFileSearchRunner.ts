@@ -20,7 +20,7 @@ import {
 } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
 import type { FileSearchTarget } from './useFileSearchScope'
-import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
+import type { SearchResult } from '#shared/file-search/code-search-types'
 import {
   isFileSearchRequestSnapshotCurrent,
   takeFileSearchRequestSnapshot

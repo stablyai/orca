@@ -12,7 +12,7 @@ import type { PairingRelayLogger } from '../diagnostics/connection/pairing-relay
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 
-export const pairingTicketExchange = bindDeferredRpcOperation(
+const pairingTicketExchange = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'pairing.exchange-ticket',
     method: EXCHANGE_PAIRING_TICKET_METHOD,

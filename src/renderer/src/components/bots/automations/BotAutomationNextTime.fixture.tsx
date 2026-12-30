@@ -6,9 +6,9 @@ import {
   fixtureCos as cos,
   stubBotPanel
 } from '../../../component-fixtures/fixture-bot-panel'
-import { EVENT_ONLY_SCHEDULE } from '../../../../../shared/automation-event-triggers'
-import type { BotActivity } from '../../../../../shared/bots/work/bot-activity-model'
-import type { BotAutomationRow } from '../../../../../shared/bots/automations/bot-automation-rows'
+import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
+import type { BotActivity } from '#shared/bots/work/bot-activity-model'
+import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-rows'
 
 // Each Automations row says its next run at its end: soon, later today, tomorrow, in the week, later.
 // Event-only rows, paused rows and waits say none; hover or Tab into a row and its actions lay over it.

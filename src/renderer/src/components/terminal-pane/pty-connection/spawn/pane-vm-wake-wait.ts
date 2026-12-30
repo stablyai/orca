@@ -11,8 +11,8 @@ import {
   appliedLayoutFrameEpoch,
   watchLayoutFrames
 } from '@/runtime/workspace-layout/frames/layout-frame-position'
-import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { RECIPE_VM_OPEN_HOLD_MS } from '../../../../../../shared/remote-runtime/recipe-vm-wake'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { RECIPE_VM_OPEN_HOLD_MS } from '#shared/remote-runtime/recipe-vm-wake'
 import type { LayoutApplyHandlers } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 

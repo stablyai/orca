@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import { useIntlLocale } from '@/i18n/use-translate'
-import type { SupportedUiLocale } from '../../../../../../shared/i18n/ui-locale'
+import type { SupportedUiLocale } from '#shared/i18n/ui-locale'
 import { WorktreeCardStatusPill } from './WorktreeCardSlot'
 import { BotRowLineText } from '../../../bots/sidebar/rows/BotRowActivityLine'
 

@@ -140,6 +140,9 @@
       "enterCodeStep": "Digitar este código",
       "waitingForPage": "Aguardando você concluir na página",
       "signedInAs": "Conectado como {{email}}"
+    },
+    "cliLogin": {
+      "name": "Login do {{agent}} CLI"
     }
   },
   "agentHistory": {
@@ -254,7 +257,6 @@
       "missingCode": "Código de pareamento ausente"
     },
     "pairConfirm": {
-      "backToHome": "Voltar ao início",
       "pairThisComputer": "Parear com este computador?",
       "onlyYourOwn": "Pareie somente com um computador em que você confia.",
       "pairNamedServer": "Parear com {{server}}?",
@@ -375,9 +377,6 @@
       "openOn": "Em exibição em outro computador",
       "offlineNamed": "{{device}} está offline",
       "offline": "O computador que exibe esta página está offline"
-    },
-    "addressField": {
-      "urlPlaceholder": "URL"
     },
     "bottomBar": {
       "typeOnPage": "Digitar na página",
@@ -699,6 +698,10 @@
       "contextCleared": "Contexto limpo",
       "plan": "Plano",
       "botCreated": "Bot criado",
+      "modelRequiresCliVersion": "O {{model}} requer o {{cli}} {{minVersion}} ou posterior.",
+      "modelRequiresNewerCli": "O {{model}} requer uma versão mais recente do {{cli}}.",
+      "cliUpdatedSendAgain": "O {{cli}} foi atualizado. Envie novamente.",
+      "cliUpdatedNewChat": "O {{cli}} foi atualizado. Inicie um novo chat para usar a nova versão.",
       "stoppedManually": "Interrompido manualmente",
       "permissionDenied": "{{agent}} negou a permissão. Ver detalhes.",
       "safetyReviewApproved": "{{agent}} aprovou esta ação. Ver detalhes.",
@@ -713,6 +716,7 @@
       "accountSwitchBothUnknown": "Este turno termina com a conta anterior. Sua próxima mensagem usará a conta selecionada.",
       "accountNotMovedToUnknown": "Não foi possível mover este chat para a conta selecionada: {{reason}}",
       "modelFallback": "Claude mudou de modelo: {{from}} → {{to}}.",
+      "hook": "Hook: {{reason}}",
       "signIn": "Entrar",
       "signInHint": "Abre um terminal no computador que executa este chat",
       "forkedFrom": "Ramificado de",
@@ -3621,6 +3625,10 @@
       "updateAnywayCounted": "Há terminais em execução neste host. Eles continuam em execução durante a atualização, e seus painéis se reconectam quando o servidor do Orca reiniciar.",
       "serverUpdatedTo": "{{server}} atualizado para {{version}}",
       "updateComputerFirst": "Atualize {{computer}} primeiro",
+      "requiresVersion": "Requer {{product}} {{version}}+",
+      "switchTo": "Alternar para {{target}}",
+      "channelLag": "Requer {{product}} {{version}}+ (canal v{{latest}})",
+      "runItOn": "Execute em {{host}}",
       "updateInstructions": "Instruções de atualização:",
       "failure": {
         "restartToInstallFailedMac": "Não foi possível reiniciar para instalar a atualização. Encerre e reabra o Orca e tente novamente.",
@@ -3628,7 +3636,9 @@
         "runningInstancesCheckFailed": "Não foi possível verificar se há outras instâncias do Orca em execução. O Orca permanece aberto. Tente novamente. Se a verificação continuar falhando, feche as outras instâncias do Orca e os servidores orca serve em segundo plano e encerre o Orca para permitir que a atualização seja instalada ao sair. Reabra o Orca em seguida.",
         "serveRestartPrepareFailed": "Não foi possível preparar a reinicialização supervisionada do servidor. O Orca continua em execução.",
         "serveNotSupervised": "Este processo orca serve não foi iniciado por um supervisor compatível com atualizações. Mantenha-o em execução e atualize o Orca pelo seu gerenciador de serviços.",
-        "serveUpdateIncomplete": "A atualização do servidor não foi concluída: {{reason}}"
+        "serveUpdateIncomplete": "A atualização do servidor não foi concluída: {{reason}}",
+        "updateServerUnreachable": "Não foi possível acessar o servidor de atualização. Tente novamente em alguns minutos.",
+        "releaseNotReady": "Uma versão mais recente ainda não está disponível para este dispositivo. Verifique novamente mais tarde."
       }
     },
     "updateNotice": {
@@ -3839,7 +3849,18 @@
   "newWorkspace": {
     "sent": {
       "ready": "Pronto",
-      "unconfirmed": "Não foi possível confirmar o espaço de trabalho"
+      "unconfirmed": "Não foi possível confirmar o espaço de trabalho",
+      "title": "Novos espaços de trabalho",
+      "creatingSeveral_one": "Criando {{count}} espaço de trabalho…",
+      "creatingSeveral_other": "Criando {{count}} espaços de trabalho…",
+      "creatingSeveral_many": "Criando {{count}} de espaços de trabalho…",
+      "someReady": "{{ready}} de {{total}} espaços de trabalho prontos",
+      "allReady_one": "{{count}} espaço de trabalho pronto",
+      "allReady_other": "{{count}} espaços de trabalho prontos",
+      "allReady_many": "{{count}} de espaços de trabalho prontos",
+      "needAttention_one": "{{count}} espaço de trabalho precisa de atenção",
+      "needAttention_other": "{{count}} espaços de trabalho precisam de atenção",
+      "needAttention_many": "{{count}} de espaços de trabalho precisam de atenção"
     },
     "loadingDrawer": {
       "downloadProgress": "Baixando… {{progress}}",
@@ -4337,7 +4358,11 @@
       "conflictFiles_many": "{{count}} arquivos"
     },
     "checkStatus": {
-      "cancelled": "Cancelado"
+      "cancelled": "Cancelado",
+      "actionRequired": "Ação necessária",
+      "checksNeedAction_one": "{{count}} verificação requer ação",
+      "checksNeedAction_other": "{{count}} verificações requerem ação",
+      "checksNeedAction_many": "{{count}} verificações requerem ação"
     },
     "gitlabMergeState": {
       "mergedHint": "Este merge request já foi mesclado",
@@ -4689,7 +4714,7 @@
       "startServiceRestarted": "O serviço em segundo plano do Orca reiniciou enquanto este chat iniciava.",
       "startServerLog": "O log do servidor tem mais detalhes: logs/orcad.trace.ndjson na pasta de dados do Orca nesse computador.",
       "mcpServerFailed": "O servidor MCP {{server}} falhou ao conectar. Reconecte-o ou remova-o.",
-      "codexSystemHomeMissing": "A pasta padrão do sistema do Codex estava ausente quando este chat tentou iniciar. No computador que executa este chat, use um terminal com o mesmo HOME deste chat e execute `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` com a mesma instalação compatível do Codex. Quando o Codex tiver criado ~/.codex, pare esse comando e tente o chat novamente.",
+      "codexSystemHomeMissing": "A pasta do login do Codex CLI estava ausente quando este chat tentou iniciar. No computador que executa este chat, use um terminal com o mesmo HOME deste chat e execute `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` com a mesma instalação compatível do Codex. Quando o Codex tiver criado ~/.codex, pare esse comando e tente o chat novamente.",
       "conversationOpenElsewhere": "Outra janela, terminal ou chat do Codex está com esta conversa aberta. Feche-a lá e tente novamente.",
       "permissionCheckUnavailable": "{{agent}} não conseguiu verificar as permissões de ferramentas. Algumas ações não foram executadas. Você pode continuar neste chat.",
       "antigravityAuthUnreachable": "O Antigravity não conseguiu acessar o Google para verificar seu login.",
@@ -4720,7 +4745,6 @@
       "requestFailed": "Falha na solicitação: {{method}}"
     },
     "header": {
-      "backToWorktrees": "Voltar às worktrees",
       "backToChat": "Voltar ao chat",
       "moreActions": "Mais ações da sessão",
       "reconnectToDesktop": "Reconectar ao desktop",
@@ -5206,6 +5230,7 @@
       "waitForWorkerTask": "Tente novamente após a conclusão dessa tarefa."
     },
     "workerAutoClose": {
+      "changeFailed": "Não foi possível alterar o fechamento automático. Tente novamente.",
       "badge": "Worker",
       "badgeTooltip": "Worker de orquestração",
       "keepOpen": "Manter aberto",
@@ -7280,6 +7305,7 @@
       "botPaused": "{{bot}} está pausado, então o Orca pulou esta execução.",
       "earlierRunQueued": "Uma execução agendada anterior ainda aguardava para iniciar, então o Orca pulou esta.",
       "mailSenderNotConfirmed": "Um novo e-mail correspondeu a esta regra, mas o Orca não conseguiu confirmar o remetente pelas verificações do Gmail, então ele foi pulado.",
+      "chatMoveInProgress": "Este chat está sendo movido. Nenhuma mensagem foi enviada.",
       "sessionBusy": "Sessão ocupada",
       "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",
       "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",
@@ -7699,7 +7725,9 @@
       "workspace": "Espaço de trabalho",
       "project": "Projeto",
       "agent": "Agente",
-      "computer": "Computador"
+      "computer": "Computador",
+      "none": "Nenhum",
+      "pullRequest": "Pull request"
     },
     "options": {
       "groupBy": "Agrupar por",
@@ -7724,7 +7752,13 @@
       "results": "Resultados",
       "needYouCount_one": "{{count}} precisa de você",
       "needYouCount_many": "{{count}} precisam de você",
-      "needYouCount_other": "{{count}} precisam de você"
+      "needYouCount_other": "{{count}} precisam de você",
+      "recent": "Recentes",
+      "noPullRequest": "Sem pull request",
+      "limited": "Limitado",
+      "stopped": "Parado",
+      "finished": "Finalizados",
+      "snoozed": "Adiadas"
     },
     "swipe": {
       "read": "Lido",
@@ -7743,7 +7777,48 @@
       "computer": "Computador",
       "allComputers": "Todos os computadores",
       "show": "Mostrar",
-      "workers": "Workers"
+      "workers": "Workers",
+      "projects": "Projetos",
+      "all": "Todos",
+      "backToFilter": "Voltar ao filtro"
+    },
+    "threads": {
+      "woke": "Reativada",
+      "wokeFrom": "Reativada após o adiamento",
+      "snoozedUntil": "Adiada até {{when}}",
+      "caughtUpBody": "As threads adiadas voltam para cá sozinhas.",
+      "done": "Concluído",
+      "sessionMissing": "Esta conversa não está mais no histórico de agentes.",
+      "reopenFailed": "Não foi possível reabrir a thread.",
+      "reopening": "Reabrindo…",
+      "snoozeQuarterHour": "15 minutos",
+      "snoozeTomorrow": "Amanhã",
+      "snoozeNextWeek": "Próxima semana",
+      "snooze": "Adiar",
+      "markNotDone": "Marcar como não concluída",
+      "markDone": "Marcar como concluída",
+      "changed": "A thread mudou. Tente novamente.",
+      "deleteTitle": "Excluir a thread “{{title}}”?",
+      "delete": "Excluir thread",
+      "markedDone": "Marcada como concluída",
+      "snoozeHour": "1 hora",
+      "snoozeThreeHours": "3 horas",
+      "snoozeEarly": "Volta antes se precisar de você ou falhar.",
+      "notDone": "Não concluída",
+      "wake": "Reativar",
+      "wakeNow": "Reativar agora",
+      "running": "Em execução",
+      "stillRunning": "Ainda está em execução. Tente de novo quando parar.",
+      "closeFailed": "Não foi possível fechar a aba da thread.",
+      "failed": "Não foi possível atualizar a thread.",
+      "undo": "Desfazer",
+      "back": "De volta à sua lista",
+      "deleteClosed": "A thread será removida da sua lista. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
+      "deleteOpen": "A aba será fechada, os agentes em execução serão interrompidos e a thread será removida da sua lista. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
+      "pickTime": "Escolher horário",
+      "snoozeTime": "Horário",
+      "pickLater": "Escolha um horário posterior",
+      "snoozeUntil": "Adiar até {{when}}"
     }
   },
   "bots": {
@@ -10793,6 +10868,7 @@
     "antigravityMultipleSignInRequests": "O Antigravity iniciou mais de uma solicitação de login do Google.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tem uma política de organização inválida ({{error}}). Entre em contato com seu administrador de TI.",
     "orcaAccountOrgNotApproved": "Este dispositivo é gerenciado pela sua organização. Entre com uma conta pertencente a uma organização aprovada.",
+    "folderInaccessible": "Não é possível acessar a pasta: {{path}}. Verifique as permissões e tente novamente.",
     "claudeLoginAlreadyUsed": "Você entrou como {{login}}, que outra conta do Claude já usa. Entre novamente como {{account}}.",
     "claudeLoginMismatch": "Você entrou como {{login}}, não como {{account}}. Entre novamente como {{account}} ou adicione-a como uma nova conta.",
     "claudeAccountAlreadyAdded": "Esta conta do Claude já foi adicionada.",
@@ -10801,7 +10877,7 @@
     "codexLoginExited": "O login do Codex saiu com o código {{code}}.",
     "codexLoginExitedWithoutCode": "O login do Codex saiu com um código desconhecido.",
     "codexLoginWithoutEmail": "O login do Codex foi concluído, mas o Orca não conseguiu resolver o email da conta.",
-    "codexCustomProviderPinned": "O Orca não pode adicionar uma conta Codex OAuth enquanto ~/.codex/config.toml fixar o provedor personalizado {{provider}}. Continue usando a conta padrão do sistema para este provedor ou remova model_provider (ou defina-o como \"openai\") antes de adicionar uma conta OAuth. O Orca deixou sua configuração inalterada.",
+    "codexCustomProviderPinned": "O Orca não pode adicionar uma conta Codex OAuth enquanto ~/.codex/config.toml fixar o provedor personalizado {{provider}}. Continue usando o login da CLI do Codex para este provedor ou remova model_provider (ou defina-o como \"openai\") antes de adicionar uma conta OAuth. O Orca deixou sua configuração inalterada.",
     "codexSignInTimedOut": "O login do Codex demorou demais para ser concluído. Tente novamente.",
     "codexSignInClosedEarly": "O login do Codex não foi concluído",
     "claudeCliNotFound": "CLI do Claude Code não encontrada. Instale o Claude Code e verifique se `claude` está no seu PATH (reinicie o Orca se você acabou de instalá-lo) e tente novamente.",
@@ -10929,7 +11005,8 @@
     "emptyBody": "Inicie um agente e a thread dele aparecerá aqui.",
     "segments": {
       "workspaces": "Espaços de trabalho"
-    }
+    },
+    "filteredTitle": "Nenhuma thread corresponde a estes filtros"
   },
   "homeWorkspaces": {
     "groupByComputer": "Computador",
@@ -10982,5 +11059,22 @@
       "spam": "Comentário de {{author}} marcado como spam",
       "hidden": "Comentário oculto de {{author}}"
     }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Conectando",
+      "disconnected": "Desconectado",
+      "error": "Precisa de atenção",
+      "provisioning": "Provisionando",
+      "resumeFailed": "Falha ao retomar",
+      "setupFailed": "Falha na configuração",
+      "suspended": "Suspenso",
+      "update": "Precisa de atualização",
+      "waking": "Despertando"
+    }
+  },
+  "whatsNew": {
+    "title": "Novidades",
+    "page": "Página {{number}} de {{count}}"
   }
 }

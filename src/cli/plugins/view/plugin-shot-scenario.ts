@@ -4,18 +4,18 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { quoteCliCommandArgument } from '../../arguments/shell-command-quote'
 import type { HandlerContext } from '../../dispatch/dispatch'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
+import { isQualifiedPluginKey } from '#shared/plugins/frames/plugin-tab-key'
 import {
   parsePluginManifest,
   qualifiedPluginKey,
   type PluginManifest
-} from '../../../shared/plugins/manifest/plugin-manifest'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+} from '#shared/plugins/manifest/plugin-manifest'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   localPluginPublisher,
   withPluginPublisher
-} from '../../../shared/plugins/installation/plugin-publisher-derivation'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/plugins/installation/plugin-publisher-derivation'
+import { errorMessage } from '#shared/errors/error-message'
 import { callPlugins } from '../plugin-runtime'
 import { enclosingPluginFolder } from './plugin-shot-default-dir'
 import type { PluginShotSaved } from './plugin-view'

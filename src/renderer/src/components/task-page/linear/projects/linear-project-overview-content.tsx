@@ -5,10 +5,7 @@ import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { Progress } from '@/components/ui/progress'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { translateUnassignedLabel } from '@/i18n/unassigned-label'
-import type {
-  LinearProjectDetail,
-  LinearProjectSummary
-} from '../../../../../../shared/linear/project-types'
+import type { LinearProjectDetail, LinearProjectSummary } from '#shared/linear/project-types'
 import {
   linearProjectBacklogLabel,
   linearProjectDateLabel,

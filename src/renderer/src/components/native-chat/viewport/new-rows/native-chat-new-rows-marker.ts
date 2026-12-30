@@ -1,16 +1,16 @@
 // Mark the first row that arrived or kept growing while the reader was away.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { stageBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   KEPT_TRANSCRIPTS_PER_TAB,
   useNativeChatViewMemory
 } from '../../pane/ownership/native-chat-view-memory'
 import { useWindowActive } from '@/lib/window-activity/use-window-active'
-import { compareAgentJournalPositions } from '../../../../../../shared/agent-session/journal/agent-session-journal-position'
-import type { AgentJournalPosition } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { compareAgentJournalPositions } from '#shared/agent-session/journal/agent-session-journal-position'
+import type { AgentJournalPosition } from '#shared/agent-session/journal/agent-session-journal-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { nativeChatMarksNewMessages } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { nativeChatMarksNewMessages } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import {
   nativeChatSlotIndexOf,
   nativeChatSlotKey

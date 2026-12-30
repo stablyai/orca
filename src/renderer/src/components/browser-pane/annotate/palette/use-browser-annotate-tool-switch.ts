@@ -6,7 +6,7 @@ import { translate } from '@/i18n/i18n'
 import type {
   BrowserAnnotateToolKey,
   GrabIntent
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import type { GrabModeHook } from '../grab/useGrabMode'
 import type { MarkupModeController, MarkupResumeSnapshot } from '../capture/useMarkupMode'
 import type { MarkupShape } from '../drawing/markup-drawing-model'

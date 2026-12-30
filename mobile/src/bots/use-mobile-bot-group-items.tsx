@@ -411,7 +411,7 @@ export function useMobileBotGroupItems({
 }
 
 /** Adds a bounded foreground poll to group item reads only while a relayed server's drawer is open and settled. */
-export function useRelayedGroupItemReads(
+function useRelayedGroupItemReads(
   reads: BotGroupItemReads,
   visible: boolean,
   online: boolean,

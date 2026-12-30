@@ -387,6 +387,10 @@
       "serverUpdatedTo": "{{server}} updated to {{version}}",
       "sshTerminal": "SSH terminal",
       "updateComputerFirst": "Update {{computer}} first",
+      "requiresVersion": "Requires {{product}} {{version}}+",
+      "switchTo": "Switch to {{target}}",
+      "channelLag": "Requires {{product}} {{version}}+ (channel v{{latest}})",
+      "runItOn": "Run it on {{host}}",
       "updateInstructions": "Update instructions:",
       "failure": {
         "restartToInstallFailedMac": "Could not restart to install the update. Quit and reopen Orca, then try again.",
@@ -394,7 +398,9 @@
         "runningInstancesCheckFailed": "Could not check for other running Orca instances. Orca remains open. Try again. If the check keeps failing, close the other Orca instances and background orca serve servers, then quit Orca to let the update install on exit. Reopen Orca afterwards.",
         "serveRestartPrepareFailed": "Could not prepare the supervised server restart. Orca remains running.",
         "serveNotSupervised": "This orca serve process was not started by an update-capable supervisor. Keep it running and update Orca through its service manager.",
-        "serveUpdateIncomplete": "The server update did not complete: {{reason}}"
+        "serveUpdateIncomplete": "The server update did not complete: {{reason}}",
+        "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes.",
+        "releaseNotReady": "A newer release isn't available for this device yet. Check again later."
       }
     },
     "updateNotice": {
@@ -424,7 +430,6 @@
       "pairingFailed": "Pairing failed: {{error}}",
       "pairButton": "Pair",
       "connecting": "Connecting…",
-      "backToHome": "Back to home",
       "pairThisComputer": "Pair with this computer?",
       "onlyYourOwn": "Only pair with a computer you trust.",
       "pairNamedServer": "Pair with {{server}}?",
@@ -606,6 +611,9 @@
       "copyCode": "Copy code",
       "waitingForPage": "Waiting for you to finish on the page",
       "signedInAs": "Signed in as {{email}}"
+    },
+    "cliLogin": {
+      "name": "{{agent}} CLI login"
     }
   },
   "agentHistory": {
@@ -2647,7 +2655,10 @@
       "noConflicts": "No conflicts"
     },
     "checkStatus": {
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "actionRequired": "Action required",
+      "checksNeedAction_one": "{{count}} check needs action",
+      "checksNeedAction_other": "{{count}} checks need action"
     },
     "gitlabMergeState": {
       "mergedHint": "This merge request is already merged",
@@ -2703,9 +2714,6 @@
       "openOn": "Showing on another computer",
       "offlineNamed": "{{device}} is offline",
       "offline": "The computer showing this page is offline"
-    },
-    "addressField": {
-      "urlPlaceholder": "URL"
     },
     "bottomBar": {
       "typeOnPage": "Type on page",
@@ -3139,7 +3147,6 @@
     },
     "header": {
       "showSidebar": "Show sidebar",
-      "backToWorktrees": "Back to worktrees",
       "backToChat": "Back to chat",
       "terminalTitle": "Terminal",
       "reconnectToDesktop": "Reconnect to desktop",
@@ -3746,7 +3753,7 @@
       "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account to continue it.",
       "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
       "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
-      "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
+      "codexSystemHomeMissing": "The Codex CLI login’s folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
       "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
       "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
       "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
@@ -3854,6 +3861,7 @@
       "requestLimit": "Orca hit a request limit."
     },
     "workerAutoClose": {
+      "changeFailed": "Couldn't change auto-close. Try again.",
       "badge": "Worker",
       "badgeTooltip": "Orchestration worker",
       "keepOpen": "Keep open",
@@ -4357,6 +4365,10 @@
       "copyAndStartNewChat": "Copy & start new chat"
     },
     "notice": {
+      "modelRequiresCliVersion": "{{model}} requires {{cli}} {{minVersion}} or later.",
+      "modelRequiresNewerCli": "{{model}} requires a newer {{cli}}.",
+      "cliUpdatedSendAgain": "{{cli}} updated. Send again.",
+      "cliUpdatedNewChat": "{{cli}} updated. Start a new chat to use the new version.",
       "stoppedManually": "Stopped manually",
       "compaction": "Context compacted",
       "idleCompaction": "Context compacted while idle",
@@ -4382,6 +4394,7 @@
       "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",
       "permissionOwnNextMessage": "{{agent}} settings apply from your next message. Stop this reply to apply them now.",
       "modelFallback": "Claude switched models: {{from}} → {{to}}.",
+      "hook": "Hook: {{reason}}",
       "codexModelRerouted": "Codex switched models: {{from}} → {{to}}.",
       "forkedFrom": "Forked from",
       "forkedFromSchedules": "Scheduled tasks stayed with the original chat.",
@@ -6117,7 +6130,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "Ready",
-      "unconfirmed": "Couldn’t confirm the workspace"
+      "unconfirmed": "Couldn’t confirm the workspace",
+      "title": "New workspaces",
+      "creatingSeveral_one": "Creating {{count}} workspace…",
+      "creatingSeveral_other": "Creating {{count}} workspaces…",
+      "someReady": "{{ready}} of {{total}} workspaces ready",
+      "allReady_one": "{{count}} workspace ready",
+      "allReady_other": "{{count}} workspaces ready",
+      "needAttention_one": "{{count}} workspace needs attention",
+      "needAttention_other": "{{count}} workspaces need attention"
     },
     "loadingDrawer": {
       "loading": "Loading",
@@ -9809,6 +9830,7 @@
       "botPaused": "{{bot}} is paused, so Orca skipped this run.",
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "mailSenderNotConfirmed": "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
+      "chatMoveInProgress": "This chat is being moved. No message was sent.",
       "sessionBusy": "Session busy",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
@@ -10228,7 +10250,9 @@
       "workspace": "Workspace",
       "project": "Project",
       "agent": "Agent",
-      "computer": "Computer"
+      "computer": "Computer",
+      "none": "None",
+      "pullRequest": "Pull request"
     },
     "options": {
       "groupBy": "Group by",
@@ -10252,7 +10276,13 @@
       "idle": "Idle",
       "results": "Results",
       "needYouCount_one": "{{count}} needs you",
-      "needYouCount_other": "{{count}} need you"
+      "needYouCount_other": "{{count}} need you",
+      "recent": "Recent",
+      "noPullRequest": "No pull request",
+      "limited": "Limited",
+      "stopped": "Stopped",
+      "finished": "Finished",
+      "snoozed": "Snoozed"
     },
     "swipe": {
       "read": "Read",
@@ -10271,7 +10301,48 @@
       "computer": "Computer",
       "allComputers": "All computers",
       "show": "Show",
-      "workers": "Workers"
+      "workers": "Workers",
+      "projects": "Projects",
+      "all": "All",
+      "backToFilter": "Back to Filter"
+    },
+    "threads": {
+      "woke": "Woke",
+      "caughtUpBody": "Snoozed threads come back here by themselves.",
+      "snoozedUntil": "Snoozed until {{when}}",
+      "wokeFrom": "Woke from snooze",
+      "done": "Done",
+      "sessionMissing": "This conversation is no longer in Agent history.",
+      "reopenFailed": "Couldn’t reopen the thread.",
+      "reopening": "Reopening…",
+      "snoozeQuarterHour": "15 minutes",
+      "snoozeHour": "1 hour",
+      "snoozeThreeHours": "3 hours",
+      "snoozeTomorrow": "Tomorrow",
+      "snoozeNextWeek": "Next week",
+      "snooze": "Snooze",
+      "snoozeEarly": "Comes back early if it needs you or fails.",
+      "notDone": "Not done",
+      "wake": "Wake",
+      "markNotDone": "Mark as not done",
+      "wakeNow": "Wake now",
+      "markDone": "Mark as done",
+      "running": "Running",
+      "stillRunning": "It’s still running. Try again when it stops.",
+      "changed": "The thread changed. Try again.",
+      "closeFailed": "Couldn’t close the thread’s tab.",
+      "failed": "Couldn’t update the thread.",
+      "undo": "Undo",
+      "back": "Back in your list",
+      "markedDone": "Marked as done",
+      "deleteTitle": "Delete thread “{{title}}”?",
+      "deleteClosed": "This removes the thread from your list. Saved sessions and workspace files are kept.",
+      "deleteOpen": "This closes its tab, stops any running agent, and removes the thread from your list. Saved sessions and workspace files are kept.",
+      "delete": "Delete thread",
+      "snoozeTime": "Time",
+      "pickTime": "Pick a time",
+      "pickLater": "Pick a later time",
+      "snoozeUntil": "Snooze until {{when}}"
     }
   },
   "sidebar": {
@@ -10506,6 +10577,7 @@
     "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
     "orcaAccountOrgPolicyInvalid": "This device has an invalid organization policy ({{error}}). Contact your IT administrator.",
     "orcaAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",
+    "folderInaccessible": "Cannot access folder: {{path}}. Check its permissions and try again.",
     "claudeLoginAlreadyUsed": "You signed in as {{login}}, which another Claude account already uses. Sign in again as {{account}}.",
     "claudeLoginMismatch": "You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.",
     "claudeAccountAlreadyAdded": "This Claude account is already added.",
@@ -10514,7 +10586,7 @@
     "codexLoginExited": "Codex login exited with code {{code}}.",
     "codexLoginExitedWithoutCode": "Codex login exited with code unknown.",
     "codexLoginWithoutEmail": "Codex login completed, but Orca could not resolve the account email.",
-    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the system-default account for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
+    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the Codex CLI login for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
     "codexSignInTimedOut": "Codex sign-in took too long to finish. Please try again.",
     "codexSignInClosedEarly": "Codex sign-in didn't finish",
     "claudeCliNotFound": "Claude Code CLI not found. Install Claude Code and make sure `claude` is on your PATH (restart Orca if you just installed it), then try again.",
@@ -10642,7 +10714,8 @@
     "emptyBody": "Start an agent and its thread shows up here.",
     "segments": {
       "workspaces": "Workspaces"
-    }
+    },
+    "filteredTitle": "No threads match these filters"
   },
   "homeWorkspaces": {
     "groupByComputer": "Computer",
@@ -10766,5 +10839,22 @@
       "spam": "Comment by {{author}} marked as spam",
       "hidden": "Hidden comment by {{author}}"
     }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Connecting",
+      "disconnected": "Disconnected",
+      "error": "Needs attention",
+      "provisioning": "Provisioning",
+      "resumeFailed": "Resume failed",
+      "setupFailed": "Setup failed",
+      "suspended": "Suspended",
+      "update": "Update needed",
+      "waking": "Waking"
+    }
+  },
+  "whatsNew": {
+    "title": "What’s new",
+    "page": "Page {{number}} of {{count}}"
   }
 }

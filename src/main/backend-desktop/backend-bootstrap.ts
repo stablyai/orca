@@ -1,3 +1,4 @@
+import { backendSshHolds } from './backend-ssh-holds'
 import type { BackendSupervisorOptions } from './backend-supervisor-state'
 import { randomUUID } from 'node:crypto'
 import { app, type MessagePortMain, type UtilityProcess } from 'electron'
@@ -10,9 +11,9 @@ import {
   backendBootstrapRequirements,
   type BackendBootstrap,
   type BackendSupervisorRole
-} from '../../shared/backend/backend-service-contract'
-import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
+} from '#shared/backend/backend-service-contract'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { initializeDesktopCoreOwnerForStartup } from '../startup/desktop-core-owner-store'
 import { orcaRootTraceAtEntry } from '../agent-hooks/installation/orca-root-trace'
@@ -91,7 +92,8 @@ export function sendBackendBootstrap(
                 desktopPid: process.pid,
                 orcaRootTrace: orcaRootTraceAtEntry(),
                 windowRestore: readWindowRestore?.(),
-                windowRestoresTerminals
+                windowRestoresTerminals,
+                sshHolds: backendSshHolds
               }
             : {}),
           ...(role === 'runtime' && hasBootstrappedRuntime ? { backendRestarted: true } : {}),

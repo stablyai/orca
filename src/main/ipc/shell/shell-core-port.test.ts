@@ -229,6 +229,8 @@ function startMain(initialBackend: RunningBackend, settings: Partial<GlobalSetti
   const ref = { current: initialBackend }
   const dispose = registerBackendDesktopActions(
     {
+      readRuntimeControl: (method, params, signal) =>
+        ref.current.client.call(method, params, signal),
       callRuntimeControl: (
         method: string,
         params: unknown,
@@ -390,6 +392,7 @@ describe('shell backend desktop actions', () => {
     }
     const backend = startBackend(JSON.stringify({ sshTargets: [target] }))
     const coreCalls = createBackendDesktopCoreCalls({
+      readRuntimeControl: backend.client.call.bind(backend.client),
       callRuntimeControl: (method, params, signal, options) =>
         backend.client.call(method, params, signal, options)
     })

@@ -140,6 +140,9 @@
       "enterCodeStep": "이 코드 입력",
       "waitingForPage": "페이지에서 완료하기를 기다리는 중",
       "signedInAs": "{{email}}(으)로 로그인됨"
+    },
+    "cliLogin": {
+      "name": "{{agent}} CLI 로그인"
     }
   },
   "agentHistory": {
@@ -250,7 +253,6 @@
       "missingCode": "페어링 코드가 없습니다."
     },
     "pairConfirm": {
-      "backToHome": "홈으로 돌아가기",
       "pairThisComputer": "이 컴퓨터와 페어링할까요?",
       "onlyYourOwn": "신뢰하는 컴퓨터와만 페어링하세요.",
       "pairNamedServer": "{{server}}과(와) 페어링할까요?",
@@ -368,9 +370,6 @@
       "openOn": "다른 컴퓨터에서 표시 중",
       "offlineNamed": "{{device}}이(가) 오프라인입니다",
       "offline": "이 페이지를 표시하는 컴퓨터가 오프라인입니다"
-    },
-    "addressField": {
-      "urlPlaceholder": "URL"
     },
     "bottomBar": {
       "typeOnPage": "페이지에 입력",
@@ -1054,6 +1053,10 @@
       "contextCleared": "컨텍스트 지워짐",
       "plan": "계획",
       "botCreated": "봇 생성됨",
+      "modelRequiresCliVersion": "{{model}}에는 {{cli}} {{minVersion}} 이상이 필요합니다.",
+      "modelRequiresNewerCli": "{{model}}에는 더 최신 버전의 {{cli}}이(가) 필요합니다.",
+      "cliUpdatedSendAgain": "{{cli}}이(가) 업데이트되었습니다. 다시 보내세요.",
+      "cliUpdatedNewChat": "{{cli}}이(가) 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요.",
       "stoppedManually": "수동으로 중지됨",
       "permissionDenied": "{{agent}}이(가) 권한을 거부했습니다. 세부 정보 보기.",
       "safetyReviewApproved": "{{agent}}이(가) 이 작업을 승인했습니다. 세부 정보 보기.",
@@ -1068,6 +1071,7 @@
       "accountSwitchBothUnknown": "이번 턴은 이전 계정으로 마칩니다. 다음 메시지에는 선택한 계정을 사용합니다.",
       "accountNotMovedToUnknown": "이 채팅을 선택한 계정으로 옮기지 못했습니다: {{reason}}",
       "modelFallback": "Claude가 모델을 변경했습니다: {{from}} → {{to}}.",
+      "hook": "훅: {{reason}}",
       "signIn": "로그인",
       "signInHint": "이 채팅을 실행 중인 컴퓨터에서 터미널을 엽니다",
       "forkedFrom": "분기 원본",
@@ -3528,6 +3532,10 @@
       "updateAnywayCounted": "이 호스트에서 터미널이 실행 중입니다. 터미널은 업데이트 중에도 계속 실행되고, Orca 서버가 다시 시작되면 해당 창이 다시 연결됩니다.",
       "serverUpdatedTo": "{{server}}: {{version}}(으)로 업데이트됨",
       "updateComputerFirst": "{{computer}}을(를) 먼저 업데이트하세요",
+      "requiresVersion": "{{product}} {{version}}+ 필요",
+      "switchTo": "{{target}}(으)로 전환",
+      "channelLag": "{{product}} {{version}}+ 필요 (채널 v{{latest}})",
+      "runItOn": "{{host}}에서 실행하세요",
       "updateInstructions": "업데이트 안내:",
       "failure": {
         "restartToInstallFailedMac": "업데이트를 설치하기 위해 다시 시작하지 못했습니다. Orca를 종료한 뒤 다시 열고 다시 시도하세요.",
@@ -3535,7 +3543,9 @@
         "runningInstancesCheckFailed": "실행 중인 다른 Orca 인스턴스를 확인하지 못했습니다. Orca는 열려 있는 상태로 유지됩니다. 다시 시도하세요. 확인이 계속 실패하면 다른 Orca 인스턴스와 백그라운드 orca serve 서버를 모두 닫은 다음 Orca를 종료해 종료 시 업데이트가 설치되도록 하세요. 그 후 Orca를 다시 여세요.",
         "serveRestartPrepareFailed": "관리되는 서버 재시작을 준비하지 못했습니다. Orca는 계속 실행 중입니다.",
         "serveNotSupervised": "이 orca serve 프로세스는 업데이트를 지원하는 슈퍼바이저로 시작되지 않았습니다. 실행 상태를 유지하고 서비스 관리자를 통해 Orca를 업데이트하세요.",
-        "serveUpdateIncomplete": "서버 업데이트가 완료되지 않았습니다: {{reason}}"
+        "serveUpdateIncomplete": "서버 업데이트가 완료되지 않았습니다: {{reason}}",
+        "updateServerUnreachable": "업데이트 서버에 연결할 수 없습니다. 몇 분 후 다시 시도하세요.",
+        "releaseNotReady": "이 기기에서는 아직 새 릴리스를 사용할 수 없습니다. 나중에 다시 확인하세요."
       }
     },
     "updateNotice": {
@@ -3750,7 +3760,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "준비됨",
-      "unconfirmed": "워크스페이스를 확인하지 못했습니다"
+      "unconfirmed": "워크스페이스를 확인하지 못했습니다",
+      "title": "새 워크스페이스",
+      "creatingSeveral_one": "워크스페이스 {{count}}개 만드는 중…",
+      "creatingSeveral_other": "워크스페이스 {{count}}개 만드는 중…",
+      "someReady": "워크스페이스 {{total}}개 중 {{ready}}개 준비됨",
+      "allReady_one": "워크스페이스 {{count}}개 준비됨",
+      "allReady_other": "워크스페이스 {{count}}개 준비됨",
+      "needAttention_one": "워크스페이스 {{count}}개 확인 필요",
+      "needAttention_other": "워크스페이스 {{count}}개 확인 필요"
     },
     "loadingDrawer": {
       "downloadProgress": "다운로드 중… {{progress}}",
@@ -4224,7 +4242,10 @@
       "noConflicts": "충돌 없음"
     },
     "checkStatus": {
-      "cancelled": "취소됨"
+      "cancelled": "취소됨",
+      "actionRequired": "조치 필요",
+      "checksNeedAction_one": "체크 {{count}}개 조치 필요",
+      "checksNeedAction_other": "체크 {{count}}개에 조치 필요"
     },
     "gitlabMergeState": {
       "mergedHint": "이 MR은 이미 병합되었습니다",
@@ -4570,7 +4591,7 @@
       "startServiceRestarted": "이 채팅을 시작하는 동안 Orca의 백그라운드 서비스가 다시 시작되었습니다.",
       "startServerLog": "자세한 내용은 그 컴퓨터의 Orca 데이터 폴더에 있는 서버 로그 logs/orcad.trace.ndjson에서 확인할 수 있습니다.",
       "mcpServerFailed": "{{server}} MCP 서버에 연결하지 못했습니다. 다시 연결하거나 제거하세요.",
-      "codexSystemHomeMissing": "이 채팅을 시작하려 할 때 Codex의 시스템 기본 폴더가 없었습니다. 이 채팅을 실행하는 컴퓨터에서 이 채팅과 같은 HOME을 사용하는 터미널을 열고 지원되는 동일한 Codex 설치로 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`를 실행하세요. Codex가 ~/.codex를 생성하면 해당 명령을 중지하고 채팅을 다시 시도하세요.",
+      "codexSystemHomeMissing": "이 채팅을 시작하려 할 때 Codex CLI 로그인의 폴더가 없었습니다. 이 채팅을 실행하는 컴퓨터에서 이 채팅과 같은 HOME을 사용하는 터미널을 열고 지원되는 동일한 Codex 설치로 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`를 실행하세요. Codex가 ~/.codex를 생성하면 해당 명령을 중지하고 채팅을 다시 시도하세요.",
       "conversationOpenElsewhere": "다른 Codex 창, 터미널 또는 채팅에서 이 대화가 열려 있습니다. 해당 위치에서 닫고 다시 시도하세요.",
       "conversationHeldByOrcaServer": "Orca의 자체 Codex 서버가 아직 이 대화를 점유하고 있습니다. 다른 Codex 채팅을 닫고 약 2분 정도 기다린 후 다시 시도하세요.",
       "permissionCheckUnavailable": "{{agent}}이(가) 도구 권한을 확인하지 못했습니다. 일부 작업이 실행되지 않았습니다. 이 채팅에서 계속할 수 있습니다.",
@@ -4599,7 +4620,6 @@
       "requestFailed": "요청 실패: {{method}}"
     },
     "header": {
-      "backToWorktrees": "워크트리로 돌아가기",
       "backToChat": "채팅으로 돌아가기",
       "moreActions": "세션 작업 더 보기",
       "reconnectToDesktop": "데스크톱에 다시 연결",
@@ -5084,6 +5104,7 @@
       "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요."
     },
     "workerAutoClose": {
+      "changeFailed": "자동 닫기 설정을 변경하지 못했습니다. 다시 시도하세요.",
       "badge": "워커",
       "badgeTooltip": "오케스트레이션 워커",
       "keepOpen": "열어 두기",
@@ -7113,6 +7134,7 @@
       "botPaused": "{{bot}}이(가) 일시 중지되어 Orca가 이 실행을 건너뛰었습니다.",
       "earlierRunQueued": "이전 예약 실행이 아직 시작을 기다리고 있어 Orca가 이 실행을 건너뛰었습니다.",
       "mailSenderNotConfirmed": "새 이메일이 이 규칙과 일치했지만 Orca가 Gmail의 확인 결과로 발신자를 확인할 수 없어 건너뛰었습니다.",
+      "chatMoveInProgress": "이 채팅을 이동하고 있습니다. 메시지를 보내지 않았습니다.",
       "sessionBusy": "세션 사용 중",
       "precheckDidNotExit": "사전 검사가 {{seconds}}초 안에 끝나지 않았습니다.",
       "newWorkspaceDidNotStart": "새 워크스페이스와 에이전트가 {{seconds}}초 안에 시작되지 않았습니다.",
@@ -7526,7 +7548,9 @@
       "workspace": "워크스페이스",
       "project": "프로젝트",
       "agent": "에이전트",
-      "computer": "컴퓨터"
+      "computer": "컴퓨터",
+      "none": "없음",
+      "pullRequest": "PR"
     },
     "options": {
       "groupBy": "그룹화 기준",
@@ -7550,7 +7574,13 @@
       "idle": "유휴",
       "results": "결과",
       "needYouCount_one": "{{count}}개 확인 필요",
-      "needYouCount_other": "{{count}}개 확인 필요"
+      "needYouCount_other": "{{count}}개 확인 필요",
+      "recent": "최근",
+      "noPullRequest": "PR 없음",
+      "limited": "제한됨",
+      "stopped": "중지됨",
+      "finished": "끝남",
+      "snoozed": "다시 알림 예정"
     },
     "swipe": {
       "read": "읽음",
@@ -7569,7 +7599,48 @@
       "computer": "컴퓨터",
       "allComputers": "모든 컴퓨터",
       "show": "표시",
-      "workers": "워커"
+      "workers": "워커",
+      "projects": "프로젝트",
+      "all": "전체",
+      "backToFilter": "필터로 돌아가기"
+    },
+    "threads": {
+      "woke": "다시 표시됨",
+      "wokeFrom": "다시 알림에서 돌아옴",
+      "snoozedUntil": "{{when}}까지 다시 알림",
+      "caughtUpBody": "다시 알림으로 둔 스레드는 자동으로 여기로 돌아옵니다.",
+      "done": "완료",
+      "sessionMissing": "이 대화는 더 이상 에이전트 기록에 없습니다.",
+      "reopenFailed": "스레드를 다시 열 수 없습니다.",
+      "reopening": "다시 여는 중…",
+      "snoozeQuarterHour": "15분",
+      "snoozeTomorrow": "내일",
+      "snoozeNextWeek": "다음 주",
+      "snooze": "다시 알림",
+      "markNotDone": "미완료로 표시",
+      "markDone": "완료로 표시",
+      "changed": "스레드가 변경되었습니다. 다시 시도하세요.",
+      "deleteTitle": "‘{{title}}’ 스레드를 삭제할까요?",
+      "delete": "스레드 삭제",
+      "markedDone": "완료로 표시됨",
+      "snoozeHour": "1시간",
+      "snoozeThreeHours": "3시간",
+      "snoozeEarly": "확인이 필요하거나 실패하면 더 일찍 돌아옵니다.",
+      "notDone": "미완료",
+      "wake": "해제",
+      "wakeNow": "지금 해제",
+      "running": "실행 중",
+      "stillRunning": "아직 실행 중입니다. 멈춘 뒤 다시 시도하세요.",
+      "closeFailed": "스레드의 탭을 닫을 수 없습니다.",
+      "failed": "스레드를 업데이트할 수 없습니다.",
+      "undo": "실행 취소",
+      "back": "목록으로 돌아왔습니다",
+      "deleteClosed": "목록에서 스레드가 제거됩니다. 저장된 세션과 워크스페이스 파일은 유지됩니다.",
+      "deleteOpen": "탭을 닫고 실행 중인 에이전트를 중지한 후 목록에서 스레드를 제거합니다. 저장된 세션과 워크스페이스 파일은 유지됩니다.",
+      "pickTime": "시간 선택",
+      "snoozeTime": "시간",
+      "pickLater": "더 늦은 시간을 선택하세요",
+      "snoozeUntil": "{{when}}에 다시 알림"
     }
   },
   "bots": {
@@ -10572,6 +10643,7 @@
     "antigravityMultipleSignInRequests": "Antigravity가 둘 이상의 Google 로그인 요청을 시작했습니다.",
     "orcaAccountOrgPolicyInvalid": "이 기기의 조직 정책이 잘못되었습니다({{error}}). IT 관리자에게 문의하세요.",
     "orcaAccountOrgNotApproved": "이 기기는 조직에서 관리합니다. 승인된 조직에 속한 계정으로 로그인하세요.",
+    "folderInaccessible": "폴더에 접근할 수 없습니다: {{path}}. 폴더 권한을 확인한 후 다시 시도하세요.",
     "claudeLoginAlreadyUsed": "{{login}}(으)로 로그인했지만 다른 Claude 계정에서 이미 사용 중입니다. {{account}}(으)로 다시 로그인하세요.",
     "claudeLoginMismatch": "{{login}}(으)로 로그인했지만 {{account}}이(가) 아닙니다. {{account}}(으)로 다시 로그인하거나 새 계정으로 추가하세요.",
     "claudeAccountAlreadyAdded": "이 Claude 계정은 이미 추가되어 있습니다.",
@@ -10580,7 +10652,7 @@
     "codexLoginExited": "Codex 로그인이 코드 {{code}}(으)로 종료되었습니다.",
     "codexLoginExitedWithoutCode": "Codex 로그인이 알 수 없는 코드로 종료되었습니다.",
     "codexLoginWithoutEmail": "Codex 로그인이 완료되었지만 Orca가 계정 이메일을 확인하지 못했습니다.",
-    "codexCustomProviderPinned": "~/.codex/config.toml이 사용자 지정 공급자 {{provider}}을(를) 고정하고 있는 동안 Orca는 Codex OAuth 계정을 추가할 수 없습니다. 이 공급자에는 계속 시스템 기본 계정을 사용하거나, OAuth 계정을 추가하기 전에 model_provider를 제거하거나 \"openai\"로 설정하세요. Orca는 구성을 변경하지 않았습니다.",
+    "codexCustomProviderPinned": "~/.codex/config.toml이 사용자 지정 공급자 {{provider}}을(를) 고정하고 있는 동안 Orca는 Codex OAuth 계정을 추가할 수 없습니다. 이 공급자에는 계속 Codex CLI 로그인을 사용하거나, OAuth 계정을 추가하기 전에 model_provider를 제거하거나 \"openai\"로 설정하세요. Orca는 구성을 변경하지 않았습니다.",
     "codexSignInTimedOut": "Codex 로그인을 완료하는 데 너무 오래 걸렸습니다. 다시 시도하세요.",
     "codexSignInClosedEarly": "Codex 로그인이 완료되지 않았습니다",
     "claudeCliNotFound": "Claude Code CLI를 찾을 수 없습니다. Claude Code를 설치하고 `claude`가 PATH에 있는지 확인한 다음(방금 설치했다면 Orca를 다시 시작) 다시 시도하세요.",
@@ -10708,7 +10780,8 @@
     "emptyBody": "에이전트를 시작하면 스레드가 여기에 표시됩니다.",
     "segments": {
       "workspaces": "워크스페이스"
-    }
+    },
+    "filteredTitle": "이 필터와 일치하는 스레드가 없습니다"
   },
   "homeWorkspaces": {
     "groupByComputer": "컴퓨터",
@@ -10760,5 +10833,22 @@
       "spam": "{{author}}의 댓글이 스팸으로 표시됨",
       "hidden": "{{author}}의 숨겨진 댓글"
     }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "연결 중",
+      "disconnected": "연결 끊김",
+      "error": "확인 필요",
+      "provisioning": "프로비저닝 중",
+      "resumeFailed": "재개 실패",
+      "setupFailed": "설정 실패",
+      "suspended": "일시 중지됨",
+      "update": "업데이트 필요",
+      "waking": "깨우는 중"
+    }
+  },
+  "whatsNew": {
+    "title": "새로운 기능",
+    "page": "{{count}}페이지 중 {{number}}페이지"
   }
 }

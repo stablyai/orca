@@ -131,22 +131,22 @@ async function filterRestoreCandidatesByCheckpointAttributes(input: {
   checkpointCoreAttrs: { gitArgs: readonly string[]; exemptPaths: ReadonlySet<string> }
 }): Promise<{ diffEntries: DiffFileEntry[]; manualEntries: DiffFileEntry[] }> {
   const [nonLfsDiffPaths, nonLfsManualPaths] = await Promise.all([
-    filterNonLfsCheckpointPaths(
-      input.topTarget,
-      input.diffEntries.map((entry) => entry.relFromTop),
-      input.lfsFilters,
-      input.scratchEnv,
-      input.checkpointCoreAttrs.gitArgs,
-      input.checkpointCoreAttrs.exemptPaths
-    ),
-    filterNonLfsCheckpointPaths(
-      input.topTarget,
-      input.manualEntries.map((entry) => entry.relFromTop),
-      input.lfsFilters,
-      input.scratchEnv,
-      input.checkpointCoreAttrs.gitArgs,
-      input.checkpointCoreAttrs.exemptPaths
-    )
+    filterNonLfsCheckpointPaths({
+      topTarget: input.topTarget,
+      paths: input.diffEntries.map((entry) => entry.relFromTop),
+      lfsFilters: input.lfsFilters,
+      scratchEnv: input.scratchEnv,
+      extraGitArgs: input.checkpointCoreAttrs.gitArgs,
+      exemptExtraPaths: input.checkpointCoreAttrs.exemptPaths
+    }),
+    filterNonLfsCheckpointPaths({
+      topTarget: input.topTarget,
+      paths: input.manualEntries.map((entry) => entry.relFromTop),
+      lfsFilters: input.lfsFilters,
+      scratchEnv: input.scratchEnv,
+      extraGitArgs: input.checkpointCoreAttrs.gitArgs,
+      exemptExtraPaths: input.checkpointCoreAttrs.exemptPaths
+    })
   ])
   const diffSet = new Set(nonLfsDiffPaths)
   const manualSet = new Set(nonLfsManualPaths)
