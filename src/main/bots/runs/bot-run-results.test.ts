@@ -17,6 +17,7 @@ import {
   type BotRunDeliveryDependencies,
   type BotRunResult
 } from './bot-run-results'
+import { BOT_RUN_RESULT_COPY as COPY } from './bot-run-result-note'
 
 const BOT = makeTestBot({ name: 'Ada', chatSessionId: 'owner-home' })
 
@@ -80,6 +81,57 @@ function makeResult(overrides?: {
     ended: overrides?.ended ?? { outcome: 'success', message: 'All green.' }
   }
 }
+
+describe('a run answered together with another message', () => {
+  it('leaves a Chat note saying why nothing was posted, with no owner alert', async () => {
+    const h = harness()
+    const completion = await deliverBotRunResult(
+      h.deps,
+      makeResult({
+        target: { runsIn: 'new', resultsTo: 'chat', letBotReact: true },
+        ended: { unavailable: 'shared' }
+      })
+    )
+    expect(completion.status).toBe('completed')
+    expect(h.notices).toHaveLength(0)
+    expect(h.notes).toEqual([
+      {
+        automationId: 'auto-1',
+        automationName: 'Morning check',
+        botName: 'Ada',
+        runId: 'run-1',
+        sessionId: 'orca_session_id:run-session-1',
+        outcome: 'couldNotFinish',
+        result: COPY.unavailable.shared,
+        at: expect.any(Number),
+        trigger: 'schedule'
+      }
+    ])
+  })
+
+  it('still stays silent for a run that chose NO_REPLY before its turn was shared', async () => {
+    const h = harness()
+    const completion = await deliverBotRunResult(
+      h.deps,
+      makeResult({
+        target: { runsIn: 'new', resultsTo: 'chat', letBotReact: true },
+        ended: { outcome: 'success', message: 'NO_REPLY' }
+      })
+    )
+    expect(completion.status).toBe('completed')
+    expect(h.notes).toHaveLength(0)
+    expect(h.notices).toHaveLength(0)
+  })
+
+  it('carries the other answer when a shared turn failed', async () => {
+    const h = harness()
+    const completion = await deliverBotRunResult(
+      h.deps,
+      makeResult({ ended: { outcome: 'failure', message: '' } })
+    )
+    expect(completion.status).toBe('dispatch_failed')
+  })
+})
 
 describe('deliverBotRunResult status table', () => {
   const triggers = [{ id: 'hook-1', source: 'webhook', event: 'call', rev: 0 }]
