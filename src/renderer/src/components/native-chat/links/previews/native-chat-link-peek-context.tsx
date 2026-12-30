@@ -1,4 +1,5 @@
 import { createContext, useMemo, type ReactNode } from 'react'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { resolveOwnerOrLocal } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -44,7 +45,15 @@ export function NativeChatLinkPeekProvider({
     'settings',
     (settings) => settings?.nativeChatLinkPreviews !== false
   )
-  const linksBareReferences = useAppStoreKey('settings', nativeChatLinksBareGitHubReferences)
+  const linksBareReferences = useAppStoreKey(
+    'settings',
+    (settings) =>
+      nativeChatLinksBareGitHubReferences(settings) &&
+      !(
+        githubRepo &&
+        settings?.nativeChatBareReferenceExclusions?.includes(getRepoHostIdentity(githubRepo.repo))
+      )
+  )
   const runtimeEnvironmentId = fileLinkContext?.runtimeEnvironmentId ?? null
   const githubRoutingAuthorityKey = useAppStoreFields(workspaceOwnerKeys, (state) => {
     const match = fileLinkContext?.worktreeId

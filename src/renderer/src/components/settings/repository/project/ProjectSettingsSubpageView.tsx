@@ -30,6 +30,7 @@ import { RepositoryAgentTrustSection } from '../RepositoryAgentTrustSection'
 import { RepositoryBrowserProfileSection } from '../RepositoryBrowserProfileSection'
 import { RepositoryMcpSection } from '../mcp/RepositoryMcpSection'
 import { RepositoryForkSyncSection } from '../source-control/RepositoryForkSyncSection'
+import { RepositoryChatReferences } from '../source-control/RepositoryChatReferences'
 import { RepositoryGitHubAccountSection } from '../source-control/RepositoryGitHubAccountSection'
 import { RepositorySourceControlAiSection } from '../source-control/RepositorySourceControlAiSection'
 import type { ProjectRuntimeSessionSummary } from '../runtime/repository-runtime-session-summary'
@@ -244,6 +245,7 @@ export function ProjectSettingsSubpageView(
         <>
           <SettingsGroup title={t('settings.project.hub.sourceControl', 'Source Control & GitHub')}>
             <RepositoryForkSyncSection repo={repo} updateRepo={updateSelectedRepo} forceVisible />
+            <RepositoryChatReferences repo={repo} forceVisible />
             <RepositoryGitHubAccountSection
               repo={repo}
               updateRepo={updateSelectedRepo}

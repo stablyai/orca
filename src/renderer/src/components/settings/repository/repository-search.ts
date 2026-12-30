@@ -13,6 +13,7 @@ import {
   getRepositoryGitWorktreeSearchEntries,
   getRepositoryGitWorktreeSearchMetadata
 } from './worktrees/repository-git-worktree-search-entries'
+import { getRepositoryChatReferencesEntry } from './source-control/RepositoryChatReferences'
 import { getRepositoryFormatterSearchEntry } from './RepositoryFormatterSection'
 import { getRepositoryAgentTrustSearchEntry } from './RepositoryAgentTrustSection'
 import { getRepositoryBrowserProfileSearchEntry } from './RepositoryBrowserProfileSection'
@@ -162,6 +163,7 @@ function getRepositorySearchParts(
     displayName,
     icon,
     github,
+    chatReferences: isFolder ? undefined : getRepositoryChatReferencesEntry(t),
     fork,
     projectRuntime,
     sidebarVisibility,
@@ -192,7 +194,7 @@ export function getRepositoryPaneSearchEntries(
   add('worktrees', getRepositoryFormatterSearchEntry(t))
   add('agents', parts.agentTrust, parts.browserProfile)
   add('general', parts.jira, parts.displayName, parts.icon)
-  add('source-control', parts.github, parts.fork)
+  add('source-control', parts.github, parts.fork, parts.chatReferences)
   add('hosts', parts.projectRuntime)
   if (!isFolderRepo(repo)) {
     add('worktrees', ...getRepositoryGitWorktreeSearchEntries(repo, t))
@@ -222,6 +224,9 @@ export function getRepositoryPaneSearchMetadata(
   ]
   if (parts.github) {
     identity.push(parts.github)
+  }
+  if (parts.chatReferences) {
+    identity.push(parts.chatReferences)
   }
   if (parts.fork) {
     identity.push(parts.fork)

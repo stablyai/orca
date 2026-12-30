@@ -27341,6 +27341,8 @@
         "shellEnvSearchVariables": "переменные окружения",
         "shellEnvSearchPath": "PATH",
         "shellEnvSearchProxy": "прокси",
+        "projectPlainNumbersCopy": "Не создавать ссылки на GitHub для номеров в чате. Ссылки вида owner/repo#123 и полные URL продолжат работать.",
+        "projectPlainNumbersTitle": "Оставлять #123 обычным текстом в этом проекте",
         "linkPreviewsToggleLabel": "Переключить предпросмотр ссылок",
         "linkPreviewsTitle": "Предпросмотр ссылок",
         "linkPreviewsCopy": "Наведите указатель на веб-ссылку в чате или терминале для предпросмотра. Сайт может видеть запрос Orca.",
