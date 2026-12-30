@@ -1,17 +1,20 @@
-/** Local patch (item 188): Matter task page list + detail state. Read-only in stage 1. */
+/** Local patch (item 188): Matter task page list, detail and write-back state. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { TaskPageGroups } from '../task-page-groups'
 import {
   matterGetIssue,
   matterListIssues,
+  matterListMembers,
   matterListProjects
 } from '@/runtime/matter/runtime-matter-client'
 import type {
   MatterIssue,
   MatterIssueActivityPage,
+  MatterMember,
   MatterProject
 } from '#shared/matter/matter-types'
 import { useTaskSearchDebouncedApply } from '../use-task-search-debounced-apply'
+import { useMatterIssueMutations } from './use-matter-issue-mutations'
 
 const MATTER_PAGE_SIZE = 50
 
@@ -60,6 +63,7 @@ export function useTaskPageMatterListState(
   } | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState<string | null>(null)
+  const [members, setMembers] = useState<MatterMember[]>([])
   const mountedRef = useRef(true)
   useEffect(() => {
     mountedRef.current = true
@@ -79,6 +83,13 @@ export function useTaskPageMatterListState(
       .then((result) => {
         if (!stale && result.ok) {
           setProjects(result.projects)
+        }
+      })
+      .catch(() => undefined)
+    void matterListMembers(matterTaskSourceContext)
+      .then((result) => {
+        if (!stale && result.ok) {
+          setMembers(result.members)
         }
       })
       .catch(() => undefined)
@@ -170,6 +181,31 @@ export function useTaskPageMatterListState(
 
   const refresh = useCallback(() => setRefreshNonce((n) => n + 1), [])
 
+  const applyIssue = useCallback((issue: MatterIssue): void => {
+    setIssues((current) => current.map((item) => (item.id === issue.id ? issue : item)))
+    setDetail((current) =>
+      current && current.issue.id === issue.id ? { ...current, issue } : current
+    )
+  }, [])
+
+  const mutations = useMatterIssueMutations({
+    context: matterTaskSourceContext,
+    applyIssue,
+    onCreated: useCallback(
+      (issue: MatterIssue): void => {
+        setIssues((current) =>
+          current.some((item) => item.id === issue.id)
+            ? current.map((item) => (item.id === issue.id ? issue : item))
+            : [issue, ...current]
+        )
+        setSelectedIssueId(issue.id)
+        setDetail({ issue, activity: { items: [] } })
+        refresh()
+      },
+      [refresh]
+    )
+  })
+
   const selectedProject = useMemo(
     () => projects.find((project) => project.id === projectId) ?? null,
     [projectId, projects]
@@ -195,7 +231,9 @@ export function useTaskPageMatterListState(
       setSelectedIssueId,
       detail,
       detailLoading,
-      detailError
+      detailError,
+      members,
+      ...mutations
     }
   }
 }

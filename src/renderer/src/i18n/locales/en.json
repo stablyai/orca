@@ -31291,7 +31291,8 @@
       "matter": {
         "notConfigured": "Set the Matter server URL and personal access token in Settings > Tasks.",
         "notAuthorized": "Matter rejected the personal access token.",
-        "requestFailed": "Matter request failed."
+        "requestFailed": "Matter request failed.",
+        "conflict": "This Matter issue changed elsewhere. Reopen it, then try again."
       }
     },
     "matter": {
@@ -31328,7 +31329,35 @@
       "projectPicker": "Matter project",
       "allProjects": "All Matter projects",
       "searchPlaceholder": "Search Matter issues",
-      "searchLabel": "Search Matter issues"
+      "searchLabel": "Search Matter issues",
+      "doneEditing": "Done editing",
+      "edit": "Edit",
+      "newIssue": "New issue",
+      "createTitle": "New Matter issue",
+      "createDescription": "Create an issue in Matter and open it here.",
+      "titleLabel": "Title",
+      "createTitlePlaceholder": "Fix the thing",
+      "projectLabel": "Project",
+      "noProject": "No project",
+      "typeLabel": "Type",
+      "priorityLabel": "Priority",
+      "labelsLabel": "Labels (comma separated)",
+      "labelsPlaceholder": "bug, backend",
+      "descriptionLabel": "Description (Markdown)",
+      "cancel": "Cancel",
+      "createSubmit": "Create issue",
+      "statusLabel": "Status",
+      "applyStatus": "Save status",
+      "areasLabel": "Areas (comma separated)",
+      "areasPlaceholder": "area/backend",
+      "startDateLabel": "Start date",
+      "dueDateLabel": "Due date",
+      "assigneesLabel": "Assignees",
+      "noMembers": "No Matter members were returned.",
+      "saveFields": "Save fields",
+      "saveAssignees": "Save assignees",
+      "cancelEdit": "Cancel",
+      "saveDescription": "Save description"
     }
   },
   "editorConflicts": {

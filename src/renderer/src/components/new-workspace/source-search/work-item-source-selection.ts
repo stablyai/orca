@@ -1,4 +1,5 @@
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { MatterIssue } from '#shared/matter/matter-types'
 import { getMatchingJiraSites, parseJiraIssueUrl } from '../../../../../shared/jira/jira-issue-url'
 import type { JiraSite } from '../../../../../shared/jira/jira-types'
 import {
@@ -18,6 +19,35 @@ export type WorkItemSourceContexts = Record<
   'github' | 'gitlab' | 'linear' | 'jira' | 'matter',
   TaskSourceContext | null
 >
+function resolveMatterSourceRow(
+  issue: MatterIssue,
+  source: TaskSourceContext | null
+):
+  | (WorkspaceSourceLinkedItem & { identifier?: string; taskSourceContext?: TaskSourceContext })
+  | null {
+  if (!source) {
+    return null
+  }
+  const previousIdentity =
+    source.providerIdentity?.provider === 'matter' ? source.providerIdentity : null
+  const context: TaskSourceContext = {
+    ...source,
+    projectId: issue.projectId ?? source.projectId,
+    providerIdentity: {
+      provider: 'matter',
+      issueId: issue.id || null,
+      workspaceId: previousIdentity?.workspaceId ?? null,
+      projectId: issue.projectId ?? null,
+      baseUrl: previousIdentity?.baseUrl ?? (issue.url.replace(/\/?\?issue=.*$/, '') || null)
+    }
+  }
+  return {
+    ...buildMatterWorkspaceSource(issue),
+    identifier: issue.id,
+    taskSourceContext: context
+  }
+}
+
 export function resolveWorkItemSourceRow(
   row: RowEntry,
   contexts: WorkItemSourceContexts,
@@ -69,32 +99,7 @@ export function resolveWorkItemSourceRow(
     }
   }
   if (row.kind === 'matter') {
-    const source = contexts.matter
-    const issue = row.issue
-    const context = source
-      ? {
-          ...source,
-          providerIdentity: {
-            provider: 'matter' as const,
-            workspaceId:
-              source.providerIdentity?.provider === 'matter'
-                ? source.providerIdentity.workspaceId
-                : null,
-            projectId: issue.projectId ?? null,
-            baseUrl:
-              source.providerIdentity?.provider === 'matter'
-                ? source.providerIdentity.baseUrl
-                : issue.url.replace(/\/?\?issue=.*$/, '') || null
-          }
-        }
-      : null
-    return context
-      ? {
-          ...buildMatterWorkspaceSource(issue),
-          identifier: issue.id,
-          taskSourceContext: context
-        }
-      : null
+    return resolveMatterSourceRow(row.issue, contexts.matter)
   }
   if (row.kind === 'jira') {
     const parsed = parseJiraIssueUrl(row.issue.url)

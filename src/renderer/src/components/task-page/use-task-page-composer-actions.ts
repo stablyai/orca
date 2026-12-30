@@ -8,10 +8,8 @@ import type {
 } from '../../../../shared/linear/workspace-types'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
 import type { MatterIssue } from '#shared/matter/matter-types'
-import {
-  buildLinearWorkspaceSource,
-  buildMatterWorkspaceSource
-} from '#shared/new-workspace/workspace-source'
+import { buildLinearWorkspaceSource } from '#shared/new-workspace/workspace-source'
+import { buildMatterComposerSeed } from '@/lib/work-items/matter/matter-workspace-source'
 import { getLinearIssueWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
 import { useAppStore } from '@/store'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -286,24 +284,7 @@ export function useTaskPageComposerActions(
   const handleUseMatterItem = useCallback(
     (issue: MatterIssue): void => {
       useAppStore.getState().recordFeatureInteraction('tasks')
-      openModal('new-workspace-composer', {
-        linkedWorkItem: buildMatterWorkspaceSource(issue),
-        taskSourceContext: {
-          ...(matterTaskSourceContext ?? {
-            kind: 'task-source' as const,
-            provider: 'matter' as const,
-            projectId: issue.projectId ?? 'matter',
-            hostId: 'local' as const
-          }),
-          providerIdentity: {
-            provider: 'matter',
-            projectId: issue.projectId ?? null,
-            workspaceId: issue.workspaceId || null
-          }
-        },
-        prefilledName: issue.title,
-        telemetrySource: 'sidebar'
-      })
+      openModal('new-workspace-composer', buildMatterComposerSeed(issue, matterTaskSourceContext))
     },
     [matterTaskSourceContext, openModal]
   )

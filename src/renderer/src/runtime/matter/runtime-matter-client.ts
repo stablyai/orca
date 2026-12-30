@@ -1,6 +1,7 @@
 /** Local patch (item 188): renderer -> host calls for the built-in Matter task source. */
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { MatterConnectionStatus } from '#shared/matter/matter-types'
@@ -8,6 +9,8 @@ import type {
   MatterConnectResult,
   MatterIssueDetailResult,
   MatterIssueListResult,
+  MatterIssueMutationResult,
+  MatterMemberListResult,
   MatterProjectListResult
 } from '#shared/rpc-contract/matter/matter-rpc-results'
 
@@ -82,4 +85,104 @@ export async function matterGetIssue(
 
 export async function matterListProjects(source?: MatterSource): Promise<MatterProjectListResult> {
   return callRuntimeRpc(targetOf(source), 'matter.listProjects', undefined, { timeoutMs: 20_000 })
+}
+
+export async function matterListMembers(source?: MatterSource): Promise<MatterMemberListResult> {
+  return callRuntimeRpc(targetOf(source), 'matter.listMembers', undefined, { timeoutMs: 20_000 })
+}
+
+function writeId(): string {
+  return createNonSecureContextUuid()
+}
+
+export async function matterCreateIssue(
+  args: {
+    title: string
+    issueType: string
+    projectId?: string | null
+    md?: string | null
+    priority?: string | null
+    areas?: string[]
+    labels?: string[]
+    assignees?: string[]
+    clientWriteId?: string
+  },
+  source?: MatterSource
+): Promise<MatterIssueMutationResult> {
+  return callRuntimeRpc(
+    targetOf(source),
+    'matter.createIssue',
+    {
+      title: args.title,
+      issueType: args.issueType,
+      ...(args.projectId ? { projectId: args.projectId } : {}),
+      ...(args.md !== undefined && args.md !== null ? { md: args.md } : {}),
+      ...(args.priority !== undefined && args.priority !== null ? { priority: args.priority } : {}),
+      ...(args.areas !== undefined ? { areas: args.areas } : {}),
+      ...(args.labels !== undefined ? { labels: args.labels } : {}),
+      ...(args.assignees !== undefined ? { assignees: args.assignees } : {}),
+      clientWriteId: args.clientWriteId ?? writeId()
+    },
+    { timeoutMs: 30_000 }
+  )
+}
+
+export async function matterUpdateIssue(
+  args: {
+    issueId: string
+    baseRev: number
+    patch: {
+      title?: string
+      issueType?: string
+      priority?: string | null
+      areas?: string[]
+      labels?: string[]
+      startDate?: string | null
+      dueDate?: string | null
+    }
+  },
+  source?: MatterSource
+): Promise<MatterIssueMutationResult> {
+  return callRuntimeRpc(
+    targetOf(source),
+    'matter.updateIssue',
+    { ...args, clientWriteId: writeId() },
+    { timeoutMs: 30_000 }
+  )
+}
+
+export async function matterUpdateContent(
+  args: { issueId: string; baseContentRev: number; md: string },
+  source?: MatterSource
+): Promise<MatterIssueMutationResult> {
+  return callRuntimeRpc(
+    targetOf(source),
+    'matter.updateContent',
+    { ...args, clientWriteId: writeId() },
+    { timeoutMs: 30_000 }
+  )
+}
+
+export async function matterSetStatus(
+  args: { issueId: string; baseRev: number; status: string; noDeliverableReason?: string },
+  source?: MatterSource
+): Promise<MatterIssueMutationResult> {
+  return callRuntimeRpc(
+    targetOf(source),
+    'matter.setStatus',
+    { ...args, clientWriteId: writeId() },
+    { timeoutMs: 30_000 }
+  )
+}
+
+export async function matterSetAssignees(
+  args: { issueId: string; memberIds: string[] },
+  source?: MatterSource
+): Promise<MatterIssueMutationResult> {
+  return callRuntimeRpc(
+    targetOf(source),
+    'matter.setAssignees',
+    { ...args, clientWriteId: writeId() },
+    { timeoutMs: 30_000 }
+  )
 }

@@ -142,6 +142,11 @@ const COPY: Record<TaskProviderErrorCode, () => string> = {
       'taskProviders.errors.matter.notAuthorized',
       'Matter rejected the personal access token.'
     ),
+  'matter.conflict': () =>
+    translate(
+      'taskProviders.errors.matter.conflict',
+      'This Matter issue changed elsewhere. Reopen it, then try again.'
+    ),
   'matter.requestFailed': () =>
     translate('taskProviders.errors.matter.requestFailed', 'Matter request failed.')
 }

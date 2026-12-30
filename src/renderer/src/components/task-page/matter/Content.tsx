@@ -1,6 +1,7 @@
-/** Local patch (item 188): Matter task page content (list + read-only detail). */
+/** Local patch (item 188): Matter task page content (list, detail, S2 inline editor + new issue dialog). */
+import { useState } from 'react'
 import type { TaskPageGroups } from '../task-page-groups'
-import { LoaderCircle, Plus, RefreshCw } from 'lucide-react'
+import { LoaderCircle, Pencil, Plus, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -9,6 +10,8 @@ import { cn } from '@/lib/class-names'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { appStoreActions } from '@/store/actions'
 import type { MatterIssue, MatterIssueActivityPage } from '#shared/matter/matter-types'
+import { MatterIssueEditor, type MatterFieldPatch } from './MatterIssueEditor'
+import { MatterCreateIssueDialog } from './MatterCreateIssueDialog'
 
 export type TaskPageMatterContentGroups = Pick<
   TaskPageGroups,
@@ -18,28 +21,70 @@ export type TaskPageMatterContentGroups = Pick<
 function MatterDetail({
   issue,
   activity,
+  members,
+  saving,
+  mutationError,
+  onClearMutationError,
+  onSaveFields,
+  onSaveContent,
+  onSaveStatus,
+  onSaveAssignees,
   onBack,
   onUse
 }: {
   issue: MatterIssue
   activity: MatterIssueActivityPage
+  members: TaskPageGroups['matterList']['members']
+  saving: boolean
+  mutationError: string | null
+  onClearMutationError: () => void
+  onSaveFields: (patch: MatterFieldPatch) => Promise<MatterIssue | null>
+  onSaveContent: (md: string) => Promise<MatterIssue | null>
+  onSaveStatus: (status: string) => Promise<MatterIssue | null>
+  onSaveAssignees: (memberIds: string[]) => Promise<MatterIssue | null>
   onBack: () => void
   onUse: (issue: MatterIssue) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const dateFormat = uiDateTimeFormat({ dateStyle: 'medium', timeStyle: 'short' }, intlLocale)
+  const [editing, setEditing] = useState(false)
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
       <div className="flex min-h-10 flex-none items-center gap-2 border-b border-border/50 bg-muted/35 px-(--rail-page-gutter) py-1">
         <Button type="button" variant="ghost" size="toolbar" onClick={onBack}>
           {t('taskProviders.matter.backToList', 'Back to Matter issues')}
         </Button>
-        <Button type="button" size="toolbar" className="ml-auto" onClick={() => onUse(issue)}>
-          <Plus className="size-3.5" />
-          {t('taskProviders.matter.startWorkspace', 'Start workspace')}
-        </Button>
+        <div className="ml-auto flex items-center gap-1.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="toolbar"
+            onClick={() => {
+              onClearMutationError()
+              setEditing((current) => !current)
+            }}
+            aria-pressed={editing}
+          >
+            <Pencil className="size-3.5" />
+            {editing
+              ? t('taskProviders.matter.doneEditing', 'Done editing')
+              : t('taskProviders.matter.edit', 'Edit')}
+          </Button>
+          <Button type="button" size="toolbar" onClick={() => onUse(issue)}>
+            <Plus className="size-3.5" />
+            {t('taskProviders.matter.startWorkspace', 'Start workspace')}
+          </Button>
+        </div>
       </div>
+      {mutationError ? (
+        <div
+          role="alert"
+          className="border-b border-border bg-destructive/10 px-4 py-2 text-xs text-destructive"
+        >
+          {mutationError}
+        </div>
+      ) : null}
       <div className="min-h-0 flex-1 overflow-auto scrollbar-sleek">
         <div className="mx-auto max-w-3xl px-6 py-5">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -53,53 +98,71 @@ function MatterDetail({
               </>
             ) : null}
           </div>
-          <h1 className="mt-1 text-lg font-semibold text-foreground">{issue.title}</h1>
-          <dl className="mt-4 grid grid-cols-[9rem_1fr] gap-x-4 gap-y-1.5 text-sm">
-            <dt className="text-muted-foreground">{t('taskProviders.matter.type', 'Type')}</dt>
-            <dd>
-              {issue.issueType}
-              {issue.kind ? ` · ${issue.kind}` : ''}
-            </dd>
-            {issue.assigneeNames?.length || issue.assignees.length > 0 ? (
-              <>
-                <dt className="text-muted-foreground">
-                  {t('taskProviders.matter.assignees', 'Assignees')}
-                </dt>
+          {editing ? (
+            <MatterIssueEditor
+              key={`${issue.id}:${issue.rev}:${issue.contentRev}:${issue.assignees.join(',')}`}
+              issue={issue}
+              members={members}
+              saving={saving}
+              onSaveFields={onSaveFields}
+              onSaveContent={onSaveContent}
+              onSaveStatus={onSaveStatus}
+              onSaveAssignees={onSaveAssignees}
+              onCancel={() => setEditing(false)}
+            />
+          ) : (
+            <>
+              <h1 className="mt-1 text-lg font-semibold text-foreground">{issue.title}</h1>
+              <dl className="mt-4 grid grid-cols-[9rem_1fr] gap-x-4 gap-y-1.5 text-sm">
+                <dt className="text-muted-foreground">{t('taskProviders.matter.type', 'Type')}</dt>
                 <dd>
-                  {(issue.assigneeNames?.length ? issue.assigneeNames : issue.assignees).join(', ')}
+                  {issue.issueType}
+                  {issue.kind ? ` · ${issue.kind}` : ''}
                 </dd>
-              </>
-            ) : null}
-            {issue.areas.length + issue.labels.length > 0 ? (
-              <>
-                <dt className="text-muted-foreground">
-                  {t('taskProviders.matter.labels', 'Labels')}
-                </dt>
-                <dd>{[...issue.areas, ...issue.labels].join(', ')}</dd>
-              </>
-            ) : null}
-            {issue.startDate || issue.dueDate ? (
-              <>
-                <dt className="text-muted-foreground">
-                  {t('taskProviders.matter.dates', 'Dates')}
-                </dt>
-                <dd>{[issue.startDate, issue.dueDate].filter(Boolean).join(' → ')}</dd>
-              </>
-            ) : null}
-            {issue.projectId ? (
-              <>
-                <dt className="text-muted-foreground">
-                  {t('taskProviders.matter.project', 'Project')}
-                </dt>
-                <dd className="font-mono text-xs">{issue.projectId}</dd>
-              </>
-            ) : null}
-          </dl>
-          {issue.md?.trim() ? (
-            <div className="mt-6 border-t border-border/50 pt-4 text-sm">
-              <CommentMarkdown content={issue.md} />
-            </div>
-          ) : null}
+                {issue.assigneeNames?.length || issue.assignees.length > 0 ? (
+                  <>
+                    <dt className="text-muted-foreground">
+                      {t('taskProviders.matter.assignees', 'Assignees')}
+                    </dt>
+                    <dd>
+                      {(issue.assigneeNames?.length ? issue.assigneeNames : issue.assignees).join(
+                        ', '
+                      )}
+                    </dd>
+                  </>
+                ) : null}
+                {issue.areas.length + issue.labels.length > 0 ? (
+                  <>
+                    <dt className="text-muted-foreground">
+                      {t('taskProviders.matter.labels', 'Labels')}
+                    </dt>
+                    <dd>{[...issue.areas, ...issue.labels].join(', ')}</dd>
+                  </>
+                ) : null}
+                {issue.startDate || issue.dueDate ? (
+                  <>
+                    <dt className="text-muted-foreground">
+                      {t('taskProviders.matter.dates', 'Dates')}
+                    </dt>
+                    <dd>{[issue.startDate, issue.dueDate].filter(Boolean).join(' → ')}</dd>
+                  </>
+                ) : null}
+                {issue.projectId ? (
+                  <>
+                    <dt className="text-muted-foreground">
+                      {t('taskProviders.matter.project', 'Project')}
+                    </dt>
+                    <dd className="font-mono text-xs">{issue.projectId}</dd>
+                  </>
+                ) : null}
+              </dl>
+              {issue.md?.trim() ? (
+                <div className="mt-6 border-t border-border/50 pt-4 text-sm">
+                  <CommentMarkdown content={issue.md} />
+                </div>
+              ) : null}
+            </>
+          )}
           <div className="mt-6 border-t border-border/50 pt-4">
             <h2 className="text-sm font-semibold text-foreground">
               {t('taskProviders.matter.activity', 'Activity')}
@@ -138,7 +201,8 @@ function MatterIssueList({
   hasMore,
   onRefresh,
   onLoadMore,
-  onOpen
+  onOpen,
+  onNewIssue
 }: {
   issues: MatterIssue[]
   loading: boolean
@@ -147,6 +211,7 @@ function MatterIssueList({
   onRefresh: () => void
   onLoadMore: () => void
   onOpen: (issueId: string) => void
+  onNewIssue: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -160,6 +225,10 @@ function MatterIssueList({
           <span>
             {t('taskProviders.matter.shownCount', '{{count}} shown', { count: issues.length })}
           </span>
+          <Button type="button" size="toolbar" onClick={onNewIssue}>
+            <Plus className="size-3.5" />
+            {t('taskProviders.matter.newIssue', 'New issue')}
+          </Button>
           <Button
             type="button"
             variant="ghost"
@@ -254,7 +323,20 @@ export function TaskPageMatterContent({
     setSelectedIssueId,
     detail,
     detailLoading,
-    detailError
+    detailError,
+    members,
+    saving,
+    mutationError,
+    clearMutationError,
+    newIssueOpen,
+    setNewIssueOpen,
+    projects,
+    projectId,
+    saveFields,
+    saveContent,
+    saveStatus,
+    saveAssignees,
+    createIssue
   } = groups.matterList
   if (taskSource !== 'matter') {
     return null
@@ -322,20 +404,48 @@ export function TaskPageMatterContent({
       <MatterDetail
         issue={detail.issue}
         activity={detail.activity}
+        members={members}
+        saving={saving}
+        mutationError={mutationError}
+        onClearMutationError={clearMutationError}
+        onSaveFields={(patch) => saveFields(detail.issue, patch)}
+        onSaveContent={(md) => saveContent(detail.issue, md)}
+        onSaveStatus={(status) => saveStatus(detail.issue, status)}
+        onSaveAssignees={(memberIds) => saveAssignees(detail.issue, memberIds)}
         onBack={() => setSelectedIssueId(null)}
         onUse={handleUseMatterItem}
       />
     ) : null
   }
   return (
-    <MatterIssueList
-      issues={issues}
-      loading={loading}
-      error={error}
-      hasMore={hasMore}
-      onRefresh={refresh}
-      onLoadMore={loadMore}
-      onOpen={setSelectedIssueId}
-    />
+    <>
+      <MatterIssueList
+        issues={issues}
+        loading={loading}
+        error={error}
+        hasMore={hasMore}
+        onRefresh={refresh}
+        onLoadMore={loadMore}
+        onOpen={setSelectedIssueId}
+        onNewIssue={() => {
+          clearMutationError()
+          setNewIssueOpen(true)
+        }}
+      />
+      <MatterCreateIssueDialog
+        open={newIssueOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            clearMutationError()
+          }
+          setNewIssueOpen(open)
+        }}
+        projects={projects}
+        defaultProjectId={projectId}
+        saving={saving}
+        error={mutationError}
+        onCreate={createIssue}
+      />
+    </>
   )
 }

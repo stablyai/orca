@@ -1,0 +1,97 @@
+/** Local patch (item 188, S2): editable draft state synced from the server Matter issue. */
+import { useState } from 'react'
+import type { MatterIssue } from '#shared/matter/matter-types'
+
+export type MatterFieldPatch = {
+  title?: string
+  issueType?: string
+  priority?: string | null
+  areas?: string[]
+  labels?: string[]
+  startDate?: string | null
+  dueDate?: string | null
+}
+
+export const splitMatterList = (value: string): string[] =>
+  value
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean)
+
+const joinMatterList = (values: readonly string[] | undefined): string => (values ?? []).join(', ')
+
+// Callers key the editor on the issue revision so each server write remounts this draft.
+export function useMatterIssueDraft(issue: MatterIssue) {
+  const [title, setTitle] = useState(issue.title)
+  const [issueType, setIssueType] = useState(issue.issueType)
+  const [priority, setPriority] = useState(issue.priority ?? 'none')
+  const [labels, setLabels] = useState(joinMatterList(issue.labels))
+  const [areas, setAreas] = useState(joinMatterList(issue.areas))
+  const [startDate, setStartDate] = useState(issue.startDate ?? '')
+  const [dueDate, setDueDate] = useState(issue.dueDate ?? '')
+  const [status, setStatus] = useState(issue.status)
+  const [md, setMd] = useState(issue.md ?? '')
+  const [selectedAssignees, setSelectedAssignees] = useState<string[]>(issue.assignees)
+  const fieldsDirty =
+    title.trim() !== issue.title ||
+    issueType !== issue.issueType ||
+    (priority === 'none' ? null : priority) !== (issue.priority ?? null) ||
+    labels !== joinMatterList(issue.labels) ||
+    areas !== joinMatterList(issue.areas) ||
+    startDate !== (issue.startDate ?? '') ||
+    dueDate !== (issue.dueDate ?? '')
+  const contentDirty = md !== (issue.md ?? '')
+  const statusDirty = status !== issue.status
+  const assigneesDirty = selectedAssignees.join('\u0000') !== issue.assignees.join('\u0000')
+
+  const toggleAssignee = (memberId: string): void => {
+    setSelectedAssignees((current) =>
+      current.includes(memberId) ? current.filter((id) => id !== memberId) : [...current, memberId]
+    )
+  }
+
+  const buildFieldsPatch = (): MatterFieldPatch | null => {
+    if (!title.trim()) {
+      return null
+    }
+    return {
+      title: title.trim(),
+      issueType: issueType.trim() || issue.issueType,
+      priority: priority === 'none' ? null : priority,
+      areas: splitMatterList(areas),
+      labels: splitMatterList(labels),
+      startDate: startDate || null,
+      dueDate: dueDate || null
+    }
+  }
+
+  return {
+    title,
+    setTitle,
+    issueType,
+    setIssueType,
+    priority,
+    setPriority,
+    labels,
+    setLabels,
+    areas,
+    setAreas,
+    startDate,
+    setStartDate,
+    dueDate,
+    setDueDate,
+    status,
+    setStatus,
+    md,
+    setMd,
+    selectedAssignees,
+    fieldsDirty,
+    contentDirty,
+    statusDirty,
+    assigneesDirty,
+    toggleAssignee,
+    buildFieldsPatch
+  }
+}
+
+export type MatterIssueDraft = ReturnType<typeof useMatterIssueDraft>
