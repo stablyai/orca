@@ -196,6 +196,7 @@ export type DetailPayload =
       labels: string[]
       assignees: string[]
       headSha?: string
+      mergeMethodSettings?: GitHubPRMergeMethodSettings
       checks: GitHubDetailCheck[]
     }
   | {

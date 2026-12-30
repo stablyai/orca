@@ -32,12 +32,16 @@ async function extensionChoices(path: string | null) {
 
 export async function previewImportBrowser(
   family: string,
-  directory: string
+  directory: string,
+  rendererId: number
 ): Promise<BrowserImportPreview> {
   if (!isSafeBrowserProfileDirectory(directory)) {
     return {}
   }
-  const browser = await detectInstalledBrowserByFamily(family, { requireCookies: false })
+  const browser = await detectInstalledBrowserByFamily(family, {
+    requireCookies: false,
+    profileDirectory: directory
+  })
   const available = browser?.profiles.find((profile) => profile.directory === directory)?.available
   if (!browser || browser.privacyDenied || !available) {
     return {}
@@ -45,7 +49,9 @@ export async function previewImportBrowser(
   const selected = { ...browser, selectedProfile: directory }
   const path = await findSourceProfileDirectory(selected)
   const [history, extensions, passwordCount, sites] = await Promise.all([
-    available.history ? readBrowserHistory(selected).catch(() => null) : null,
+    available.history
+      ? readBrowserHistory(selected, { rendererId, purpose: 'preview' }).catch(() => null)
+      : null,
     available.extensions ? extensionChoices(path).catch(() => undefined) : undefined,
     available.passwords && path && !isTeamBrowserPasswordImportBlocked()
       ? countProfilePasswordsInWorker(path).catch(() => undefined)

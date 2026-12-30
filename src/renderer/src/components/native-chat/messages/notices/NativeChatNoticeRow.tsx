@@ -49,7 +49,8 @@ import {
 } from '../../../../../../shared/bots/turns/bot-context-note'
 import { NativeChatDividerRow } from '../../NativeChatDividerRow'
 import { NativeChatCompactionNotice } from './NativeChatCompactionNotice'
-import { NativeChatHostStatusLine } from './NativeChatHostStatusLine'
+import { NativeChatHostStatusLine, NativeChatModelCliTooOldCard } from './NativeChatHostStatusLine'
+import { ownCliTooOld } from '#shared/agent-session/failures/agent-session-model-failure-words'
 import * as Details from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import {
@@ -57,7 +58,8 @@ import {
   isNativeChatSetupFailureKind,
   useNativeChatHostSetupView
 } from '../../host-access/native-chat-host-setup'
-import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
+import { agentSessionFailureDetails } from '../../../../../../shared/agent-session/failures/agent-session-start-problem-words'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { NativeChatBotAnswerContext } from '../rows/native-chat-bot-answer-context'
 import { nativeChatFailureNoticeText } from './native-chat-failure-notice-text'
@@ -305,6 +307,10 @@ export function NativeChatNoticeRow({
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
   const failure = readWholeAgentSessionFailureFact(block.failure)
+  const tooOld = ownCliTooOld(failure)
+  if (tooOld) {
+    return <NativeChatModelCliTooOldCard tooOld={tooOld} />
+  }
   const stopWords = orcaStop
     ? nativeChatOrcaStopWords(
         { cause: orcaStop.cause, continued: isContinuedStop(block) },
@@ -326,7 +332,7 @@ export function NativeChatNoticeRow({
         wslDistro,
         t
       }))
-  const failureDetail = agentSessionFailureDetailText(failure)
+  const failureDetail = agentSessionFailureDetails(failure, sayAgentSessionFailureTranslated)
   // The dock's card says the chat's current stop, and a past one leaves only Antigravity's sign-in
   // offer; a current notice the card is not saying (e.g. a /compact's) keeps its full row.
   // Mixed-block system messages and subagent sheets (no dock card) keep their full text and details.

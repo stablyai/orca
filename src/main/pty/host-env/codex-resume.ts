@@ -16,6 +16,7 @@ export const CODEX_WINDOWS_RESTART_UNAVAILABLE = 'codex_windows_shared_history_r
 export const CODEX_WINDOWS_RESTART_KEPT_RUNNING = `${CODEX_WINDOWS_RESTART_UNAVAILABLE}:kept`
 
 export type CodexResumeLaunch = {
+  restoredFromAccountId?: string
   codexResumeHome: Extract<CodexSessionResumePreparation, { outcome: 'resume' }> | null
   command: string | undefined
   notifyResumeUnavailable: boolean

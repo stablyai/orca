@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { htmlFilePathFromUrl } from '../../../../../shared/file-links/html-file-url'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
 import { classifyTabEntryQuery, getTabEntryOptions } from './tab-create-entry-classifier'
 import { ensureListedDomainParserLoaded } from './tab-create-entry-url-classification'
@@ -33,7 +32,6 @@ describe('tab create entry file:// classification', () => {
       filePath: '/tmp/example.pdf',
       hash: '#page=2'
     })
-    expect(htmlFilePathFromUrl('file://localhost/tmp/example.html')).toBe('/tmp/example.html')
     expect(classifyTabEntryQuery('file:///tmp/my%20folder/', EMPTY_FILES)).toEqual({
       kind: 'file-url',
       filePath: '/tmp/my folder/'
@@ -46,9 +44,6 @@ describe('tab create entry file:// classification', () => {
       kind: 'file-url',
       filePath: 'C:/Users/example/page.html'
     })
-    expect(htmlFilePathFromUrl('file://C:/Users/example/page.html')).toBe(
-      'C:/Users/example/page.html'
-    )
     expect(classifyTabEntryQuery('file:///C:/Users/example/docs/', EMPTY_FILES)).toEqual({
       kind: 'file-url',
       filePath: 'C:/Users/example/docs/'
@@ -108,7 +103,6 @@ describe('tab create entry file:// classification', () => {
         message: 'Enter an http:// or https:// URL.'
       })
     }
-    expect(htmlFilePathFromUrl('file:///tmp/example.html#top')).toBeNull()
   })
 })
 

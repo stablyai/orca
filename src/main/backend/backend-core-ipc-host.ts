@@ -53,6 +53,7 @@ export function resolveBackendSenderWindow(sender: SyntheticSender) {
 const noop = (): undefined => undefined
 
 export function createBackendSyntheticSenderRegistry(options?: {
+  push?: (senderId: number, channel: string, args: unknown[]) => boolean
   send?: SenderSendHandler
 }): BackendSyntheticSenderRegistry {
   const entries = new Map<number, SyntheticSenderEntry>()
@@ -123,7 +124,7 @@ export function createBackendSyntheticSenderRegistry(options?: {
           id: senderId,
           isDestroyed: () => entry.destroyed,
           send: (channel: string, ...args: unknown[]) => {
-            if (entry.destroyed || !sendToRenderer) {
+            if (entry.destroyed || options?.push?.(senderId, channel, args) || !sendToRenderer) {
               return
             }
             if (!SERIAL_HOST_SEND_CHANNELS.has(channel)) {
@@ -180,11 +181,15 @@ export type BackendCoreIpcHost = {
 
 /** Captures Row 7a IPC handlers behind an `IpcHandleRegistrar` in the desktop backend. */
 export function createBackendCoreIpcHost(options?: {
+  push?: (senderId: number, channel: string, args: unknown[]) => boolean
   sendToRenderer?: SenderSendHandler
 }): BackendCoreIpcHost {
   const handlers = new Map<string, IpcHandleListener>()
   const onListeners = new Map<string, AgentStatusNotifyListener[]>()
-  const senders = createBackendSyntheticSenderRegistry({ send: options?.sendToRenderer })
+  const senders = createBackendSyntheticSenderRegistry({
+    send: options?.sendToRenderer,
+    push: options?.push
+  })
   const windowSenders = createBackendSyntheticSenderRegistry({ send: options?.sendToRenderer })
   const activeCancellations = new Set<() => void>()
   let disposed = false
