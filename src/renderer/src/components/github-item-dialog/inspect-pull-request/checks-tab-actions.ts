@@ -275,7 +275,7 @@ export async function fixBrokenGitHubChecks({
       repoId: targetRepoId,
       basePrompt,
       // Loading the logs takes a moment: an agent never takes the view from someone who left the page.
-      ...(mountedRef.current ? {} : { keepsViewIfLeft: true }),
+      isStillOnPage: () => mountedRef.current,
       launchSource: 'task_page',
       telemetrySource: 'sidebar',
       openModalFallback: () => {

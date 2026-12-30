@@ -149,7 +149,7 @@ export async function fixBrokenPullRequestChecks(args: {
       repoId: args.targetRepoId,
       basePrompt,
       // Loading the logs takes a moment: an agent never takes the view from someone who left the page.
-      ...(args.mountedRef.current ? {} : { keepsViewIfLeft: true }),
+      isStillOnPage: () => args.mountedRef.current,
       launchSource: 'task_page',
       telemetrySource: 'sidebar',
       onSetupRequired: () => args.setFixChecksComposerPrompt(basePrompt),
