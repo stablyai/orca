@@ -33,6 +33,7 @@ type PreparedProfile = {
 type FolderSelection = {
   destination: string
   candidates: Map<string, FolderCandidate>
+  latestPreview?: string
   prepared: Map<string, PreparedProfile>
   pending: Map<string, Promise<BrowserImportFolderPreview>>
   release: () => void
@@ -40,6 +41,7 @@ type FolderSelection = {
 
 const MAX_FOLDER_EXTENSIONS = 100
 const selections = new WeakMap<Electron.WebContents, FolderSelection>()
+const previewQueues = new WeakMap<Electron.WebContents, Promise<BrowserImportFolderPreview>>()
 const expired: BrowserImportFolderPreview = { historyCount: 0, extensions: [], issue: 'expired' }
 
 export async function selectImportFolder(
@@ -143,6 +145,7 @@ export async function previewImportFolder(
   if (!selection || !candidate) {
     return expired
   }
+  selection.latestPreview = id
   const cached = selection.prepared.get(id)
   if (cached && !cached.preview.issue) {
     selection.prepared.delete(id)
@@ -153,12 +156,22 @@ export async function previewImportFolder(
   if (pending) {
     return pending
   }
-  const task = prepareFolderProfile(owner, selection, candidate, id)
+  // Skip abandoned list requests before they can fill the shared SQLite worker queue.
+  const previous = previewQueues.get(owner)
+  const task = (previous ?? Promise.resolve()).then(() =>
+    selections.get(owner) === selection && selection.latestPreview === id
+      ? prepareFolderProfile(owner, selection, candidate, id)
+      : expired
+  )
+  previewQueues.set(owner, task)
   selection.pending.set(id, task)
   try {
     return await task
   } finally {
     selection.pending.delete(id)
+    if (previewQueues.get(owner) === task) {
+      previewQueues.delete(owner)
+    }
   }
 }
 
@@ -184,9 +197,9 @@ async function prepareFolderProfile(
     if (!(await isCurrentFolderProfile(candidate)) || selections.get(owner) !== selection) {
       return expired
     }
-    // Keep only recent snapshots. Counts for other rows need no retained history.
+    // Older previews can finish after the user has returned to the selected profile.
     if (selection.prepared.size >= 3) {
-      const oldest = selection.prepared.keys().next().value
+      const oldest = [...selection.prepared.keys()].find((key) => key !== selection.latestPreview)
       if (oldest) {
         selection.prepared.delete(oldest)
       }
