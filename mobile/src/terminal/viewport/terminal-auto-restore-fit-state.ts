@@ -13,7 +13,11 @@ export async function readTerminalAutoRestoreFitMs(
   const reply = terminalAutoRestoreFitRead.interpret(
     await terminalAutoRestoreFitRead.request(client)
   )
-  return reply?.ms ?? null
+  // Null is a choice of its own (never), so no usable answer has to throw.
+  if (!reply) {
+    throw new Error('the computer did not say')
+  }
+  return reply.ms
 }
 
 export async function saveTerminalAutoRestoreFitMs(
