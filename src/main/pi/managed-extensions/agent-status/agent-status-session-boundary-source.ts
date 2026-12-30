@@ -99,7 +99,8 @@ export function getAgentStatusSessionBoundaryHandlerSourceLines(kind: PiAgentKin
           '    updateRuntimeOmpSessionMetadata(ctx)',
           '  }',
           "  pi.on('session_switch', onOmpSessionChange)",
-          "  pi.on('session_branch', onOmpSessionChange)"
+          "  pi.on('session_branch', onOmpSessionChange)",
+          "  pi.on('session_clear', onOmpSessionChange)"
         ]
       : []),
     ...(kind === 'pi' ? getPiSessionShutdownHandlerSourceLines() : [])
