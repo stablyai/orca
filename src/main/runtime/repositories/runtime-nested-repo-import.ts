@@ -5,8 +5,6 @@ import {
   InFlightPromiseDedupe,
   stableInFlightKey
 } from '../../../shared/concurrency/in-flight-promise-dedupe'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
 import { getNextProjectGroupOrder } from '../../../shared/project/groups/project-groups'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
@@ -23,6 +21,11 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
+import {
+  NESTED_IMPORT_HOLD_MS,
+  runNestedImportInTurn
+} from '../../project-groups/nested-import-queue'
+import { keepProjectRow } from '../../workspaces/catalog/project-add-claims'
 import { getRepoName } from '../../git/repositories/repository-name'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { refuseWslHostWindowsDrivePath } from '../terminal/launch/wsl-host-windows-drive-guard'
@@ -41,17 +44,15 @@ type NestedImportArgs = {
   mode: ProjectGroupImportMode
 }
 
-// A hung import stops holding up its folder after this long.
-const IMPORT_HOLD_MS = 10 * 60_000
-
 function sanitizeImportError(fallback: string, error: unknown): string {
   console.warn(`[project-groups] ${fallback}`, error)
   return 'Repository could not be imported'
 }
 
 export class RuntimeNestedRepoImport {
-  private readonly sameImports = new InFlightPromiseDedupe<ProjectGroupImportResult>(IMPORT_HOLD_MS)
-  private readonly folderQueues = new Map<string, Promise<void>>()
+  private readonly sameImports = new InFlightPromiseDedupe<ProjectGroupImportResult>(
+    NESTED_IMPORT_HOLD_MS
+  )
 
   constructor(private readonly deps: RuntimeNestedRepoImportDependencies) {}
 
@@ -70,14 +71,9 @@ export class RuntimeNestedRepoImport {
   import(args: NestedImportArgs): Promise<ProjectGroupImportResult> {
     const folder = normalizeRuntimePathForComparison(resolve(args.parentPath))
     const key = stableInFlightKey([folder, args.mode, args.groupName, args.projectPaths])
-    return this.sameImports.run(key, async () => {
-      const { running } = await runKeyedSerializedOperation(this.folderQueues, folder, async () => {
-        const running = this.runImport(args)
-        await withTimeout<unknown>(running, IMPORT_HOLD_MS, undefined)
-        return { running }
-      })
-      return running
-    })
+    return this.sameImports.run(key, () =>
+      runNestedImportInTurn(args.parentPath, () => this.runImport(args))
+    )
   }
 
   private async runImport(requested: NestedImportArgs): Promise<ProjectGroupImportResult> {
@@ -208,6 +204,7 @@ export class RuntimeNestedRepoImport {
         // Re-read after detection: a concurrent add of the same folder can finish meanwhile.
         const existing = findExisting()
         if (existing) {
+          keepProjectRow(store, existing)
           // A rescan can reuse the group, so keep its members' order and append the rest.
           if (group && existing.projectGroupId !== group.id) {
             store.moveProjectToGroup(existing, group.id)
@@ -233,6 +230,7 @@ export class RuntimeNestedRepoImport {
             : {})
         }
         store.addRepo(repo)
+        keepProjectRow(store, repo)
         importedProjectIdsByRepoPath.set(normalizedImportRepoPath, repo.id)
         results.push({ path: repoPath, projectId: repo.id, status: 'imported' })
       } catch (error) {

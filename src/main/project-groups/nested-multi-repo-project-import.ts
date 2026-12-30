@@ -20,6 +20,7 @@ import { getRepoName } from '../git/repositories/repository-name'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import { detectRepoLocalMetadata } from '../repository-icons/repo-icon-autodetect'
 import { runTaskFolderGit } from '../runtime/workspaces/task-folder/task-folder-git'
+import { keepProjectRow } from '../workspaces/catalog/project-add-claims'
 import { createNestedRepoImportTargetResolver } from './nested-repo-import-target'
 
 async function readOriginIdentity(repoPath: string): Promise<GitRemoteIdentity | undefined> {
@@ -120,6 +121,9 @@ export async function importNestedAsMultiRepoProject(args: {
                 (realPathKey !== null &&
                   normalizeRuntimePathForComparison(candidate.path) === realPathKey))
           ) ?? args.savedThroughWsl?.(resolvedPath)
+      if (existingRepo) {
+        keepProjectRow(store, existingRepo)
+      }
       const gitRemoteIdentity =
         existingRepo?.gitRemoteIdentity ?? (await readOriginIdentity(resolvedPath))
       validatedMembers.push({
@@ -185,6 +189,7 @@ export async function importNestedAsMultiRepoProject(args: {
     store.addRepo(anchorRepo)
     addedRepos.push(anchorRepo)
   }
+  keepProjectRow(store, anchorRepo)
 
   const setup = store.getProjectHostSetups?.().find((entry) => entry.repoId === anchorRepo.id)
   const project = setup

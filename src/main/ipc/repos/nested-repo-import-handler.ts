@@ -18,6 +18,8 @@ import {
 } from '../../project-groups/nested-repo-import'
 import { admitNestedImport } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { createNestedRepoImportTargetResolver } from '../../project-groups/nested-repo-import-target'
+import { runNestedImportInTurn } from '../../project-groups/nested-import-queue'
+import { keepProjectRow } from '../../workspaces/catalog/project-add-claims'
 import { importNestedAsMultiRepoProject } from '../../project-groups/nested-multi-repo-project-import'
 import {
   getRepoExecutionHostId,
@@ -42,14 +44,13 @@ export function registerNestedRepoImportHandler(
   enqueueMetadata: RepositoryMetadataOwner['enqueueRepositoryMetadata'],
   ipc: IpcHandleRegistrar
 ): void {
-  ipc.handle(
-    'projectGroups:importNested',
-    async (_event, rawArgs: unknown): Promise<ProjectGroupImportResult> => {
-      const requested = parseProjectGroupIpcArgs(
-        ProjectGroupImportNestedArgs,
-        rawArgs,
-        'invalid_project_group_import_nested_args'
-      )
+  ipc.handle('projectGroups:importNested', async (_event, rawArgs: unknown) => {
+    const requested = parseProjectGroupIpcArgs(
+      ProjectGroupImportNestedArgs,
+      rawArgs,
+      'invalid_project_group_import_nested_args'
+    )
+    return runNestedImportInTurn<ProjectGroupImportResult>(requested.parentPath, async () => {
       const admitted = await admitNestedImport(store, requested)
       const { args } = admitted
       const requestedPaths = args.projectPaths
@@ -159,6 +160,7 @@ export function registerNestedRepoImportHandler(
                     getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
                     normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
             ) ?? admitted.savedThroughWsl(importRepoPath)
+          const group = groupResolver.getGroupForRepo(repoPath)
           const detected = findExisting()
             ? null
             : await detectRepoLocalMetadata({
@@ -168,8 +170,8 @@ export function registerNestedRepoImportHandler(
               })
           // Another add of the same folder can finish during detection.
           const existing = findExisting()
-          const group = groupResolver.getGroupForRepo(repoPath)
           if (existing) {
+            keepProjectRow(store, existing)
             // A rescan can reuse the group, so keep its members' order and append the rest.
             if (group && existing.projectGroupId !== group.id) {
               store.moveProjectToGroup(existing, group.id)
@@ -196,6 +198,7 @@ export function registerNestedRepoImportHandler(
               : {})
           }
           store.addRepo(repo)
+          keepProjectRow(store, repo)
           acceptedRepos.push(repo)
           await prepareLocalWorktreeRootForRepo(store, repo)
           importedProjectIdsByRepoPath.set(normalizedImportRepoPath, repo.id)
@@ -232,6 +235,6 @@ export function registerNestedRepoImportHandler(
         alreadyKnownCount,
         failedCount
       }
-    }
-  )
+    })
+  })
 }

@@ -17,6 +17,7 @@ vi.mock('../../repository-icons/repo-icon-autodetect', () => ({
 
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
+import { RuntimeNestedRepoImport } from '../../runtime/repositories/runtime-nested-repo-import'
 import { addLocalRepoFromPath } from './local-repo-registration'
 import { registerNestedRepoImportHandler } from './nested-repo-import-handler'
 
@@ -66,3 +67,30 @@ it.each([
     })
   }
 )
+
+it('puts a desktop and a client import of one folder into one group', async () => {
+  const api = join(parent, 'api')
+  await mkdir(api)
+  execFileSync('git', ['init', '--quiet', api])
+  const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
+  let importFromDesktop: ((args: unknown) => unknown) | undefined
+  registerNestedRepoImportHandler(null, store, () => {}, {
+    handle: (_channel, listener) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler ignores its event.
+      importFromDesktop = (args) => listener({} as never, args)
+    }
+  })
+  const client = new RuntimeNestedRepoImport({
+    getStore: () => store,
+    invalidateResolvedWorktrees: () => {},
+    invalidateWorktreeScan: () => {},
+    notifyReposChanged: () => {}
+  })
+  const mode = 'group' as const
+  const args = { parentPath: parent, groupName: 'shop', projectPaths: [api], mode }
+
+  await Promise.all([client.import(args), importFromDesktop?.(args), importFromDesktop?.(args)])
+
+  expect(store.getProjectGroups()).toHaveLength(1)
+  expect(store.getRepos()).toMatchObject([{ projectGroupId: store.getProjectGroups()[0].id }])
+})

@@ -51,7 +51,7 @@ export async function runProjectAdd<T>(run: (add: ProjectAdd) => Promise<T>): Pr
 }
 
 /** Another setup may have failed, and removed the row, after this add found it. */
-function restoreRemovedRow(store: RowStore, repo: Repo): boolean {
+function restoreRemovedRow(store: Pick<RowStore, 'addRepo'>, repo: Repo): boolean {
   const removed = removedRows.delete(rowKey(repo))
   if (removed) {
     store.addRepo(repo)
@@ -60,7 +60,7 @@ function restoreRemovedRow(store: RowStore, repo: Repo): boolean {
 }
 
 /** Call before answering "here is your project": no failing setup removes the row afterwards. */
-export function keepProjectRow(store: RowStore, repo: Repo): void {
+export function keepProjectRow(store: Pick<RowStore, 'addRepo'>, repo: Repo): void {
   restoreRemovedRow(store, repo)
   claimsOf(repo).kept = true
 }
