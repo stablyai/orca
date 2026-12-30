@@ -337,6 +337,23 @@ describe('foldDurableHistorySnapshot', () => {
         [1, 1400],
         [1601, 3600]
       ]
+    ],
+    [
+      'the screen of a program opened before it, and few rows since',
+      [output(`${numberedLines(6001, 9900)}\x1b[?1049l`), output(numberedLines(1601, 1640))],
+      [[1, 1640]]
+    ],
+    [
+      'a program left that was never open',
+      [
+        output(numberedLines(1601, 3500)),
+        output('\x1b7\x1b[?1049l'),
+        output(numberedLines(3501, 3600))
+      ],
+      [
+        [1, 1400],
+        [1601, 3600]
+      ]
     ]
   ])('keeps drained output with %s when output before it is missing', async (_, pending, kept) => {
     const liveSnapshot = writeDurableHistoryFoldSession(dir, 'gap', {

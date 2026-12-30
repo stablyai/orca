@@ -9,8 +9,13 @@ import type { DurableHistoryReplayEmulator } from '../../history/restoration/dur
 import { isValidTerminalHistorySize } from '../../history/restoration/terminal-history-dimensions'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
 import { replayTerminalSnapshot } from '../../history/restoration/terminal-checkpoint-serializer'
-import { readDrainedOutputScreen } from './daemon-drained-output-screen'
-import { joinLiveOnReplay, rebaseOnOlderRows, restoreSegments } from './daemon-history-row-join'
+import { asStartedInAlternate, readDrainedOutputScreen } from './daemon-drained-output-screen'
+import {
+  joinLiveOnReplay,
+  readLiveRows,
+  rebaseOnOlderRows,
+  restoreSegments
+} from './daemon-history-row-join'
 import type {
   ColdRestoreInfo,
   IncrementalLogReplay
@@ -18,8 +23,6 @@ import type {
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
-
-const ENTER_ALTERNATE_SCREEN = '\x1b[?1049h'
 
 /** Rebase live on disk history, replaying checkpoint, log and pending records through one emulator when it can. */
 export async function foldDurableHistorySnapshot(opts: {
@@ -184,14 +187,18 @@ export async function joinDrainedOnReplay(
   }
 ): Promise<TerminalSnapshot> {
   const { liveSnapshot, baseCwd } = opts
-  const { startsInAlternate, clearsNormal } = readDrainedOutputScreen(
+  const { startsInAlternate, clearsNormal } = await readDrainedOutputScreen(
     opts.pendingRecords,
-    liveSnapshot.modes.alternateScreen
+    {
+      inAlternate: liveSnapshot.modes.alternateScreen,
+      readRows: () => readLiveRows(liveSnapshot)
+    },
+    (records) => replayNormalRows(records, liveSnapshot, opts.resizeModel)
   )
   const newer = await buildDurableCheckpointSnapshot({
     ...opts,
     pendingRecords: startsInAlternate
-      ? [{ kind: 'output', data: ENTER_ALTERNATE_SCREEN }, ...opts.pendingRecords]
+      ? asStartedInAlternate(opts.pendingRecords)
       : opts.pendingRecords,
     restoreInfo: null,
     isFirstTake: false,
@@ -202,6 +209,30 @@ export async function joinDrainedOnReplay(
   }
   const startsAfterGap = newer.scrollbackLines > liveSnapshot.scrollbackLines
   return await joinLiveOnReplay(emulator, replay, newer, baseCwd, !startsAfterGap)
+}
+
+async function replayNormalRows(
+  records: readonly PendingOutputRecord[],
+  live: TerminalSnapshot,
+  resizeModel: string | null | undefined
+): Promise<string[]> {
+  const { DurableHistoryReplayEmulator } = await loadHeadlessEmulator()
+  const emulator = new DurableHistoryReplayEmulator({
+    cols: live.cols,
+    rows: live.rows,
+    scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
+    windowsPty: historyReplayWindowsPty(resizeModel)
+  })
+  try {
+    const replay = new ColdRestoreReplayWriter(emulator)
+    await replayPendingRecords(replay, records)
+    if (isValidTerminalHistorySize(live.cols, live.rows)) {
+      await replay.resize(live.cols, live.rows)
+    }
+    return emulator.readNormalBufferRows().rows
+  } finally {
+    emulator.dispose()
+  }
 }
 
 /** Finish a replay that holds the durable base; any failure yields live unchanged. */

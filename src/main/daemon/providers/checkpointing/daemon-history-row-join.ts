@@ -99,7 +99,7 @@ export async function joinLiveOnReplay(
   }
 }
 
-async function readLiveRows(live: TerminalSnapshot): Promise<string[]> {
+export async function readLiveRows(live: TerminalSnapshot): Promise<string[]> {
   const { DurableHistoryReplayEmulator } = await loadHeadlessEmulator()
   const emulator = new DurableHistoryReplayEmulator({
     cols: live.cols,

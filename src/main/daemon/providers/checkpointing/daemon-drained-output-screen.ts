@@ -13,14 +13,30 @@ export type DrainedOutputScreen = {
   clearsNormal: boolean
 }
 
-/** Records after missing output do not say which screen they start on; the first switch does, or live. */
-export function readDrainedOutputScreen(
+const ENTER_ALTERNATE_SCREEN: PendingOutputRecord = { kind: 'output', data: '\x1b[?1049h' }
+
+/**
+ * Records after missing output do not say which screen they start on. The first switch tells, or live
+ * without one, unless live's rows show otherwise: a shell can leave a screen it never entered.
+ * `replayRows` gives the normal screen's rows after the records.
+ */
+export async function readDrainedOutputScreen(
   records: readonly PendingOutputRecord[],
-  liveInAlternate: boolean
-): DrainedOutputScreen {
+  live: { inAlternate: boolean; readRows: () => Promise<string[]> },
+  replayRows: (records: readonly PendingOutputRecord[]) => Promise<string[]>
+): Promise<DrainedOutputScreen> {
   const switches = screenSwitches(records)
-  const first = switches.find((entry) => entry.kind !== 'clear')
-  const startsInAlternate = first ? first.kind === 'leave' : liveInAlternate
+  const first = switches.find((entry) => entry.kind !== 'clear')?.kind
+  let startsInAlternate = first === undefined && live.inAlternate
+  if (first === 'enter' || first === 'leave') {
+    const liveRows = await live.readRows()
+    startsInAlternate = !endsAlike(await replayRows(records), liveRows)
+    if (first === 'leave' && !startsInAlternate) {
+      // Rows after the switch fit either way; only rows from before it prove a normal start.
+      const rowsAfter = await replayRows(asStartedInAlternate(records))
+      startsInAlternate = rowsAfter.length >= liveRows.length
+    }
+  }
   let isAlternate = startsInAlternate
   let clearsNormal = false
   for (const { kind } of switches) {
@@ -31,6 +47,19 @@ export function readDrainedOutputScreen(
     }
   }
   return { startsInAlternate, clearsNormal }
+}
+
+export function asStartedInAlternate(
+  records: readonly PendingOutputRecord[]
+): readonly PendingOutputRecord[] {
+  return [ENTER_ALTERNATE_SCREEN, ...records]
+}
+
+function endsAlike(one: readonly string[], other: readonly string[]): boolean {
+  const count = Math.min(one.length, other.length)
+  return Array.from({ length: count }).every(
+    (_, back) => one[one.length - 1 - back] === other[other.length - 1 - back]
+  )
 }
 
 function screenSwitches(
