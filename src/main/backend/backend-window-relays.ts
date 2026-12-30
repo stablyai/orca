@@ -1,3 +1,4 @@
+import { resumeSyntheticTitleSpinnerTimer } from '../startup/main-window/synthetic-title-runtime'
 import { EventEmitter } from 'node:events'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import type { BackendWindowGraphLifecycleEvent } from '#shared/backend/backend-window-graph-ipc-channels'
@@ -119,7 +120,7 @@ function createWindowDirectory(
       },
       isDestroyed: () => state.destroyed,
       isFocused: () => !state.destroyed && state.row.focused,
-      isVisible: () => !state.destroyed && anyVisible,
+      isVisible: () => !state.destroyed && (state.row.visible ?? anyVisible),
       isMinimized: () => false,
       on: (ev, fn) => emitter.on(ev, fn),
       removeListener: (ev, fn) => emitter.removeListener(ev, fn)
@@ -282,6 +283,7 @@ export function installBackendWindowRelays(deps: {
         clearProcessRuntimeNotifier(runtime)
       }
       syncSleepingMail()
+      resumeSyntheticTitleSpinnerTimer()
     }
   }
 
@@ -315,6 +317,11 @@ export function installBackendWindowRelays(deps: {
   }
 
   setWindowSurface({
+    isWindowVisible(key) {
+      const entry = dir.live(dir.byKey.get(key))
+      const win = entry && !entry.row.crashed && entry.window
+      return !!win && win.isVisible() && !win.isMinimized()
+    },
     hasWindow: (id) => dir.live(dir.byId.get(id)) !== null,
     hasLiveRenderer: (id) => liveRow(id) !== null,
     windowIdOfKey: (key) => {

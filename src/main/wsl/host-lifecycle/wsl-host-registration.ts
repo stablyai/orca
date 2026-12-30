@@ -18,7 +18,7 @@ import { askAgainAfterSleep, wslHostFailureReason } from './wsl-host-failure-rea
 import {
   abandonWslHostAdd,
   connectForWslHostAdd,
-  wslHostAddStoppedUnderRefusal
+  wslHostAddCommandRefusal
 } from './wsl-host-first-connect'
 import { noteWslHostSetupError } from './wsl-host-setup-failures'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
@@ -96,7 +96,7 @@ export async function registerWslHost(
       noBoot
         ? context.wsl().readOrcadPublicKey(name, true)
         : askAgainAfterSleep((attempt) => context.wsl().readOrcadPublicKey(name, attempt.noBoot)),
-    noBoot ? undefined : wslHostAddStoppedUnderRefusal
+    noBoot ? undefined : wslHostAddCommandRefusal
   )
   if (sharing) {
     await abandonWslHostAdd(context.wsl(), distro.name)

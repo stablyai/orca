@@ -1,6 +1,6 @@
-import type { PrepaidAccountBalance } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
-import { formatPrepaidBalanceEntry } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
+import type { PrepaidAccountBalance } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { formatCurrencyAmount } from '#shared/agent-usage/display/currency-format'
+import { formatPrepaidBalanceEntry } from '#shared/agent-usage/display/prepaid-balance-format'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 export function PrepaidBalanceDetails({

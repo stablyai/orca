@@ -11,7 +11,7 @@ import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/ru
 import { isRuntimeRequestUnsent } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { readRuntimePtySubmitInput } from '@/runtime/hosted-terminals/input/runtime-terminal-submit-input'
 import type { RemotePtyOwner } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
-import type { AskAnswerKeyGroup } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AskAnswerKeyGroup } from '#shared/native-chat/input/questions/native-chat-ask-answer'
 import {
   clearConfirmDurationMs,
   clearThenWrite,
@@ -21,15 +21,15 @@ import {
 import {
   NATIVE_CHAT_QUESTION_STEP_MS,
   NATIVE_CHAT_SUBMIT_DELAY_MS
-} from '../../../../../../../shared/native-chat/input/questions/native-chat-answer-stepping'
+} from '#shared/native-chat/input/questions/native-chat-answer-stepping'
 import {
   buildNativeChatPasteBytes,
   NATIVE_CHAT_SUBMIT
-} from '../../../../../../../shared/native-chat/input/composer/native-chat-paste-bytes'
+} from '#shared/native-chat/input/composer/native-chat-paste-bytes'
 import {
   AGENT_TUI_COMMAND_KEY_INTERVAL_MS,
   typeAgentTuiCommand
-} from '../../../../../../../shared/agent-launch/startup/agent-tui-command-typing'
+} from '#shared/agent-launch/startup/agent-tui-command-typing'
 // Runtime send for native chat: clear any unsubmitted TUI line, write the framed
 // body, then Enter as a SEPARATE delayed pty write. Kept apart from the pure
 // byte builders in native-chat-send.ts so those stay IO-free and unit-testable.
