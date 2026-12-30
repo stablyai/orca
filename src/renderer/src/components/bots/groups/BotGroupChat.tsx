@@ -282,6 +282,7 @@ export function BotGroupChat({
       roomId,
       threadId,
       group: composerGroup,
+      loaded: Boolean(data),
       bots: localBots,
       chosen,
       onSent,
