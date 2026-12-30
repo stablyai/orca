@@ -144,7 +144,7 @@ export const BACKEND_BROWSER_ROOT_SUFFIXES = [
 ] as const
 
 export const BACKEND_BROWSER_HOST_ROOT_SUFFIXES = [
-  '/src/main/browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime.ts',
+  '/src/main/browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime.ts'
 ] as const
 
 export const BACKEND_BROWSER_COMMAND_ROOT_SUFFIXES = [
@@ -239,7 +239,7 @@ export const BACKEND_AFTER_PAINT_ROOT_SUFFIXES = [
   // Clipboard cleanup runs on its own timer even when no clipboard IPC is called.
   '/src/main/window/clipboard/clipboard-remote-file-copy.ts',
   '/src/main/ipc/cli.ts',
-  '/src/main/ipc/crash-reporting/crash-reporting.ts',
+  '/src/main/ipc/crash-reporting/crash-reporting.ts'
 ] as const
 
 // Post-first-paint startup maintenance, recovery, and push helpers stay isolated from heavy lazy domains.
