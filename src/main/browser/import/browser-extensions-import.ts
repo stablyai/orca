@@ -75,6 +75,7 @@ export async function importBrowserExtensionsFromProfile(
         )
       )
     }
+    options.signal?.throwIfAborted()
     const settings = await readExtensionSettingsMap(profileDir)
     if (!settings) {
       return emptyExtensionError(
@@ -88,9 +89,15 @@ export async function importBrowserExtensionsFromProfile(
     const entries = selected
       ? Object.fromEntries(Object.entries(settings).filter(([id]) => selected.has(id)))
       : settings
-    discovered = await classifyChromiumProfileExtensions(entries, profileDir)
+    discovered = await classifyChromiumProfileExtensions(
+      entries,
+      profileDir,
+      'import',
+      options.signal
+    )
   }
 
+  options.signal?.throwIfAborted()
   if (selected && discovered.length !== selected.size) {
     return emptyExtensionError(
       t(

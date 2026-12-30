@@ -1,6 +1,13 @@
+import type { BigIntStats } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import {
+  browserCookieImportFailure,
+  type BrowserCookieImportFailure
+} from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import type { BrowserDataImportRequest } from '#shared/browser/import/browser-data-import-types'
+import { translateMain as t } from '../../i18n/main-i18n'
+import { isMacPrivacyDenial } from '../cookies/sources/browser-cookie-macos-privacy-denial'
 import type { DetectedBrowser } from '../cookies/sources/browser-cookie-source-profiles'
 import { releaseImportSelection, retainImportSelection } from './browser-import-selection'
 
@@ -60,15 +67,44 @@ export function installedImportRun(
   return run
 }
 
+export function expiredImportSource(): BrowserCookieImportFailure {
+  return {
+    ok: false,
+    reasonCode: 'importSourceExpired',
+    reason: t('browser.import.unavailable', 'There’s no data available to import for this profile.')
+  }
+}
+
 // Another Linux installation can become the most recently used while approval is open.
-export async function checkImportProfile(run: InstalledImportRun, browser: DetectedBrowser) {
+export async function checkImportProfile(
+  run: InstalledImportRun,
+  browser: DetectedBrowser
+): Promise<BrowserCookieImportFailure | undefined> {
   const directory = browser.rootPath
     ? join(browser.rootPath, browser.selectedProfile)
     : browser.profileFolders?.get(browser.selectedProfile)
   if (directory) {
-    const info = await stat(directory, { bigint: true }).catch(() => null)
-    if (!info?.isDirectory()) {
-      return false
+    let info: BigIntStats
+    try {
+      info = await stat(directory, { bigint: true })
+    } catch (error) {
+      if (isMacPrivacyDenial(error)) {
+        return browserCookieImportFailure('macFullDiskAccess', { browser: browser.label })
+      }
+      if (
+        error instanceof Error &&
+        'code' in error &&
+        (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+      ) {
+        return expiredImportSource()
+      }
+      return {
+        ok: false,
+        reason: t('browser.import.failed', 'Couldn’t import this data. Try again.')
+      }
+    }
+    if (!info.isDirectory()) {
+      return expiredImportSource()
     }
     const { dev, ino, birthtimeNs } = info
     const saved = run.identity
@@ -76,12 +112,12 @@ export async function checkImportProfile(run: InstalledImportRun, browser: Detec
       saved &&
       (saved.dev !== dev || saved.ino !== ino || (!ino && saved.birthtimeNs !== birthtimeNs))
     ) {
-      return false
+      return expiredImportSource()
     }
     run.identity ??= { dev, ino, birthtimeNs }
   } else if (browser.family !== 'safari') {
-    return false
+    return expiredImportSource()
   }
   run.browser = browser
-  return true
+  return undefined
 }

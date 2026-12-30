@@ -322,20 +322,14 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
         const { importBrowserDataFromBrowser } =
           await import('../../browser/import/import-browser-data')
         if (sourceStep || fileStep) {
-          const { installedImportRun } = await import('../../browser/import/browser-import-run')
+          const { installedImportRun, expiredImportSource } =
+            await import('../../browser/import/browser-import-run')
           if (controller.signal.aborted) {
             return { ok: false, reason: 'Import was canceled.' }
           }
           run = installedImportRun(event.sender, args)
           if (sourceStep && !run) {
-            return {
-              ok: false,
-              reasonCode: 'importSourceExpired',
-              reason: translateMain(
-                'browser.import.unavailable',
-                'There’s no data available to import for this profile.'
-              )
-            }
+            return expiredImportSource()
           }
         }
         const result = await importBrowserDataFromBrowser(

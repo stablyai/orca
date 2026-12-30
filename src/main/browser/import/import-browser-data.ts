@@ -211,14 +211,10 @@ export async function importBrowserDataFromBrowser(
       browser = reselected
     }
 
-    if (deps.run && !(await checkImportProfile(deps.run, browser))) {
-      return {
-        ok: false,
-        reasonCode: 'importSourceExpired',
-        reason: t(
-          'browser.import.unavailable',
-          'There’s no data available to import for this profile.'
-        )
+    if (deps.run) {
+      const failure = await checkImportProfile(deps.run, browser)
+      if (failure) {
+        return failure
       }
     }
 
