@@ -144,8 +144,21 @@ export function endBranchLineTotalStatusRequest(
       }
     }
   }
-  if (remaining <= 0 && options?.retryIfPending && pendingWorktrees.has(worktreeId)) {
-    flushBranchLineTotalStatus(worktreeId)
+  if (remaining <= 0) {
+    if (options?.retryIfPending) {
+      if (pendingWorktrees.has(worktreeId)) {
+        flushBranchLineTotalStatus(worktreeId)
+      }
+      return
+    }
+    pendingWorktrees.delete(worktreeId)
+    if (
+      !completedMergeBasesByWorktree.get(worktreeId)?.has(mergeBase) &&
+      branchLineTotalMergeBaseByWorktree.get(worktreeId) === mergeBase
+    ) {
+      // Preserve deduplication after a non-abort status error so unrelated store updates do not re-signal.
+      signaledMergeBaseByWorktree.set(worktreeId, mergeBase)
+    }
   }
 }
 

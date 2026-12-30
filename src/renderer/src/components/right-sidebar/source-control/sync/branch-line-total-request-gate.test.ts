@@ -233,6 +233,11 @@ describe('branch-line-total-request-gate', () => {
     ).rejects.toThrow('git failed')
     expect(signal).toHaveBeenCalledTimes(1)
 
+    // Unrelated status updates for another worktree must not re-signal the same merge base.
+    markStatus('wt-other')
+    requestBranchLineTotalStatus(worktreeId)
+    expect(signal).toHaveBeenCalledTimes(1)
+
     stop()
     setBranchLineTotalMergeBase(worktreeId, null)
     expect(getBranchLineTotalMergeBase(worktreeId)).toBeUndefined()
