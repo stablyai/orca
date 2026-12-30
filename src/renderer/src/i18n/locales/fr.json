@@ -25833,7 +25833,6 @@
         "installing": "Installation de {{agent}}",
         "terminal": "S’installe dans un terminal.",
         "pairedTerminal": "S’installe dans un terminal sur l’ordinateur qui exécute cette conversation.",
-        "terminalOrCommand": "S’installe dans un terminal, ou vérifiez sa Commande dans Paramètres › Agents",
         "website": "Ouvre le site web de {{agent}}.",
         "orCheckCommand": "Ou vérifiez sa Commande dans Paramètres › Agents",
         "checkCommand": "Vérifiez sa Commande dans Paramètres › Agents"

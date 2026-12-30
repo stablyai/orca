@@ -25069,7 +25069,6 @@
         "installing": "Instalando {{agent}}",
         "terminal": "Se instala en un terminal.",
         "pairedTerminal": "Se instala en un terminal del equipo que ejecuta este chat.",
-        "terminalOrCommand": "Se instala en un terminal, o revisa su Comando en Ajustes › Agentes",
         "website": "Abre el sitio web de {{agent}}.",
         "orCheckCommand": "O revisa su Comando en Ajustes › Agentes",
         "checkCommand": "Revisa su Comando en Ajustes › Agentes"

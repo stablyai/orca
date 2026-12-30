@@ -24671,7 +24671,6 @@
         "installing": "正在安装 {{agent}}",
         "terminal": "在终端中安装。",
         "pairedTerminal": "在运行此聊天的电脑的终端中安装。",
-        "terminalOrCommand": "在终端中安装，或检查设置 › 智能体中的命令",
         "website": "打开 {{agent}} 的网站。",
         "orCheckCommand": "或检查设置 › 智能体中的命令",
         "checkCommand": "检查设置 › 智能体中的命令"

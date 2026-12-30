@@ -27412,7 +27412,6 @@
         "installing": "Instalando {{agent}}",
         "terminal": "É instalado em um terminal.",
         "pairedTerminal": "É instalado em um terminal no computador que executa este chat.",
-        "terminalOrCommand": "É instalado em um terminal, ou verifique seu Comando em Configurações › Agentes",
         "website": "Abre o site do {{agent}}.",
         "orCheckCommand": "Ou verifique seu Comando em Configurações › Agentes",
         "checkCommand": "Verifique seu Comando em Configurações › Agentes"

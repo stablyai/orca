@@ -24790,7 +24790,6 @@
         "installing": "{{agent}} 설치 중",
         "terminal": "터미널에서 설치됩니다.",
         "pairedTerminal": "이 채팅을 실행하는 컴퓨터의 터미널에서 설치됩니다.",
-        "terminalOrCommand": "터미널에서 설치하거나 설정 › 에이전트에서 명령을 확인하세요",
         "website": "{{agent}} 웹사이트를 엽니다.",
         "orCheckCommand": "또는 설정 › 에이전트에서 명령을 확인하세요",
         "checkCommand": "설정 › 에이전트에서 명령을 확인하세요"

@@ -36,6 +36,8 @@ import {
   type NativeChatInstallCard
 } from './native-chat-terminal-install-card'
 
+const INSTALL_LOOK_INTERVAL_MS = 3_000
+
 export type NativeChatTerminalInstall = {
   card: NativeChatInstallCard
   pending: boolean
@@ -86,9 +88,6 @@ export function useNativeChatTerminalInstall(input: {
   )
   const terminal = useNativeChatHostCommandTerminal(input)
   const [rechecking, setRechecking] = useState(false)
-  const ownCommand = useAppStoreKey('settings', (settings) =>
-    Boolean(isTuiAgent(agent) && !environmentId && settings?.agentCmdOverrides?.[agent]?.trim())
-  )
   const subject = useMemo(
     (): AgentInstallSubject | null => (worktreeId ? { target, agent, worktreeId } : null),
     [target, agent, worktreeId]
@@ -107,6 +106,14 @@ export function useNativeChatTerminalInstall(input: {
       void lookAgainForAgent(subject)
     }
   })
+  // A shell that doesn't report finished commands is asked while its install is on screen.
+  useEffect(() => {
+    if (phase !== 'running' || !isVisible) {
+      return
+    }
+    const timer = setInterval(() => lookAgain(), INSTALL_LOOK_INTERVAL_MS)
+    return () => clearInterval(timer)
+  }, [phase, isVisible])
   // The answer held from before the chat was left may be out of date, and closing the terminal ends an install.
   useEffect(() => {
     if (isVisible) {
@@ -169,8 +176,7 @@ export function useNativeChatTerminalInstall(input: {
       layout: input.layout,
       phase,
       installable: command !== null,
-      paired: environmentId !== null,
-      ownCommand
+      paired: environmentId !== null
     },
     t
   )

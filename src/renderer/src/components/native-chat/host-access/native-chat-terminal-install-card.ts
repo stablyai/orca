@@ -21,12 +21,10 @@ export function nativeChatTerminalInstallCard(
     /** The chat's computer has an install command; without one the maker's website opens. */
     installable: boolean
     paired: boolean
-    /** The agent's Command in Settings is the person's own. */
-    ownCommand: boolean
   },
   t: Translate = translate
 ): NativeChatInstallCard {
-  const { agent, installable, paired, ownCommand, phase } = input
+  const { agent, installable, paired, phase } = input
   const hero = input.layout === 'hero'
   const base = { detail: null, progress: null, steps: null, hint: null, action: null }
   if (phase === 'running') {
@@ -68,12 +66,7 @@ export function nativeChatTerminalInstallCard(
           'components.native-chat.terminalInstall.pairedTerminal',
           'Installs in a terminal on the computer running this chat.'
         )
-      : hero || !ownCommand
-        ? t('components.native-chat.terminalInstall.terminal', 'Installs in a terminal.')
-        : t(
-            'components.native-chat.terminalInstall.terminalOrCommand',
-            'Installs in a terminal, or check its Command in Settings › Agents'
-          )
+      : t('components.native-chat.terminalInstall.terminal', 'Installs in a terminal.')
   return {
     ...base,
     tone: 'offer',
@@ -88,9 +81,7 @@ export function nativeChatTerminalInstallCard(
     hint:
       !hero || paired
         ? null
-        : ownCommand
-          ? orCheckCommand
-          : t('components.managed-runtime.settingsHint', 'Also in Settings › Agents'),
+        : t('components.managed-runtime.settingsHint', 'Also in Settings › Agents'),
     action:
       phase === 'siteOpened' && !installable
         ? {
