@@ -1,4 +1,7 @@
-import { installKeptSharedHosts } from '../../bots/shared-with-me/shared-bot-host-key'
+import { keptSharedHostRegistry } from '../../bots/shared-with-me/shared-bot-host-key'
+import { SharedBotHostStore } from '../../bots/shared-with-me/shared-bot-host-store'
+import { teamSharingOn } from '../../bots/team-share/team-sharing-switch'
+import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
 import { holdLaunchReconnectOptOuts } from '../../ssh/application/ssh-host-user-disconnect'
 import type {
   RetainedRemoteRuntimeSubscription,
@@ -24,13 +27,21 @@ import { setSharedControlSshTunnelPreparation } from './connections/runtime-envi
 import { retireStateOfRemovedEnvironments } from './catalog/removed-runtime-environment-state'
 import { answersTeammateViewHere } from './teammate-view/teammate-view-channel'
 import { readKnownRuntimeHostIds } from './catalog/runtime-known-host-ids'
-import { keptSharedHostEnvironmentIds } from '#shared/remote-runtime/pairing/shared-host-keys'
+import {
+  keptSharedHostEnvironmentIds,
+  setSharedHosts
+} from '#shared/remote-runtime/pairing/shared-host-keys'
 import { clientHostRouteIdentities } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import {
   createRemovedRuntimeEnvironmentReconciler,
   type RemovedRuntimeEnvironmentReconciler
 } from './catalog/runtime-environment-removed-transports'
-import { listRuntimeEnvironmentTransportIds } from './connections/runtime-environment-transport-retirement'
+import { isTeammateViewOwner } from '#shared/workspace/identity/teammate-view-owner-name'
+import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
+import {
+  listRuntimeEnvironmentTransportIds,
+  retireRemoteRuntimeTransports
+} from './connections/runtime-environment-transport-retirement'
 import { advanceRuntimeEnvironmentCapabilityIncarnation } from './connections/runtime-environment-capability-evidence'
 import { watchRuntimeEnvironmentPreference } from './catalog/runtime-environment-preference'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
@@ -169,9 +180,34 @@ export function retireStateOfEndedSharedHosts(): Promise<void> {
 export function startBackendSavedRuntimeEnvironments(
   store: Store,
   publishCatalogChanged: () => void,
-  hostInitialization: Promise<void>
+  hostInitialization: Promise<void>,
+  cloud: Pick<ConnectorCloud, 'knownAccount' | 'onAccountSwitched'> | null
 ): Promise<void> {
-  installKeptSharedHosts(getUserDataPath())
+  const kept = new SharedBotHostStore(
+    getUserDataPath(),
+    () => cloud?.knownAccount() ?? null,
+    'preserve'
+  )
+  const loaded = kept.load()
+  setSharedHosts(
+    keptSharedHostRegistry(
+      kept,
+      (among) => kept.readable(among),
+      () => loaded,
+      teamSharingOn
+    )
+  )
+  cloud?.onAccountSwitched(() => {
+    // A teammate view holds its own socket, separate from the shared agent's.
+    const shared = new Set(kept.list().map((entry) => entry.environmentId))
+    for (const id of listHeldEnvironmentIds()) {
+      if (shared.has(id) || (isTeammateViewOwner(id) && !pairedTeammateViewHost(id))) {
+        retireRemoteRuntimeTransports(id)
+        closeSubscriptionsForEnvironment(id)
+      }
+    }
+    publishCatalogChanged()
+  })
   return startSavedRuntimeEnvironments(store, publishCatalogChanged, hostInitialization)
 }
 
