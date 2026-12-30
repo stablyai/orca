@@ -1,5 +1,6 @@
 // Count only rendered rows: virtualized entries reserve height even when React would render null.
 
+import { onlyRunningTasksShownElsewhere } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
 import type {
   NativeChatMessage,
   NativeChatSubagentEntry
@@ -291,6 +292,7 @@ export function buildNativeChatTranscript(
         message.mergedInto === undefined &&
         (isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks)) &&
         drawsNonSuppressedUsageLimitRow(message, usageLimitNoticeDraws) &&
+        !(input.barTaskIds && onlyRunningTasksShownElsewhere(message.blocks, input.barTaskIds)) &&
         !liveThoughts.has(message.id))
     if (drawsRow || status || turnDiff || openedPullRequests) {
       const saved = input.botChat ? message.automationSaved?.automation : undefined

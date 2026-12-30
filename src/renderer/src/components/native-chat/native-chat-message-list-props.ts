@@ -49,6 +49,8 @@ export type NativeChatMessageListProps = {
   deliveryNotices?: ReadonlyMap<string, NativeChatDeliveryNotice>
   /** Rows that are not part of the conversation but happened during it, such as workers' approvals. */
   timedRows?: readonly NativeChatTimedRow[]
+  /** Running tasks the bar above the message box lists. */
+  barTaskIds?: ReadonlySet<string>
   /** Set while the turn waits on the reader; the live activity line yields to it. */
   awaitingInput?: NativeChatAwaitingInput | null
   turnActivity?: NativeChatTurnActivity | null

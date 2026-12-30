@@ -26,7 +26,9 @@ export function workerDockCountText(
   background: number,
   workflows = 0,
   /** Done of dispatched, across those workflows. */
-  runAgents = { done: 0, total: 0 }
+  runAgents = { done: 0, total: 0 },
+  /** Ended runs' failures: second, so a narrow chip that cuts its end still says them. */
+  failed = ''
 ): { chip: string; spoken: string } {
   const commands = background - workflows
   if (!workers && !subagents && !background) {
@@ -58,6 +60,12 @@ export function workerDockCountText(
     const named = workerDockBackgroundCommandCount(t, commands)
     spokenParts.push(named)
     chipParts.push(workers || subagents || workflows ? workerDockCommandCount(t, commands) : named)
+  }
+  if (failed) {
+    // A leading workflow keeps its own agents beside it.
+    const at = !workers && !subagents && workflows && runAgents.total > 0 ? 2 : 1
+    chipParts.splice(at, 0, failed)
+    spokenParts.splice(at, 0, failed)
   }
   return {
     chip: workerDockJoinCounts(t, chipParts, false),
@@ -151,6 +159,21 @@ export function workerDockSummary(
     ? workerDockCountText(t, workers, subagents, commands, workflows).spoken
     : spoken
   const allFailed = failures + endedFailed
+  // Beside open failures these are already in the one count.
+  const withFailed =
+    endedFailed && !failures
+      ? workerDockCountText(
+          t,
+          workers,
+          subagents,
+          commands,
+          workflows,
+          runAgents,
+          t('components.native-chat.workerDock.failedCount', '{{count}} failed', {
+            count: endedFailed
+          })
+        )
+      : null
   const finished = endedOnly && done ? workerDockDoneCount(t, done) : ''
   const status = [
     needsYou
@@ -181,6 +204,7 @@ export function workerDockSummary(
     workflows,
     label: chip,
     spoken,
+    withFailed,
     count: [spoken, ...status].filter(Boolean).join(' · '),
     announced: [finished || quiet, ...status].filter(Boolean).join(' · ')
   }
@@ -200,8 +224,10 @@ export function workerDockChipLabel(
   }
 ): string {
   const label = openWorkChipLabel(t, input)
-  const { endedFailed, failures } = input.summary
-  // Beside open failures these are already in the one count.
+  const { endedFailed, failures, withFailed } = input.summary
+  if (input.empty === null && withFailed && label === input.summary.label) {
+    return withFailed.chip
+  }
   return input.empty === null && endedFailed && !failures
     ? workerDockJoinCounts(
         t,
@@ -307,9 +333,11 @@ export function workerDockChip(
   // The counts sit at the end of the open work's label, before any ended runs' failures.
   const open = openWorkChipLabel(t, input)
   const spoken =
-    named.spoken && open.endsWith(named.label)
-      ? open.slice(0, open.length - named.label.length) + named.spoken + label.slice(open.length)
-      : label
+    summary.withFailed && label === summary.withFailed.chip
+      ? summary.withFailed.spoken
+      : named.spoken && open.endsWith(named.label)
+        ? open.slice(0, open.length - named.label.length) + named.spoken + label.slice(open.length)
+        : label
   return { label, spoken, named, glyph, announced: summary.announced } as const
 }
 

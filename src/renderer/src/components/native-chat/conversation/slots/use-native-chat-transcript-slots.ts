@@ -174,7 +174,8 @@ export function useNativeChatTranscriptSlots(
     lifecycleWorking,
     subagentHeads,
     forkOffer,
-    timedRows
+    timedRows,
+    barTaskIds
   } = input
   const { tailRow, stopping = false, activityText, retry = null, waitingFor, delivering } = line
   const working = isWorking || lifecycleWorking
@@ -288,6 +289,7 @@ export function useNativeChatTranscriptSlots(
       foldedRequestMail,
       resolvedAskMessageIds,
       timedRows: botChat ? timedRows : undefined,
+      barTaskIds,
       showsMcpApp
     }),
     [
@@ -299,6 +301,7 @@ export function useNativeChatTranscriptSlots(
       foldedRequestMail,
       resolvedAskMessageIds,
       timedRows,
+      barTaskIds,
       leavingTurns,
       turnWatch,
       usageLimitNoticeDraws,

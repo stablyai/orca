@@ -57,6 +57,7 @@ import { useNativeChatStartingActivity } from './session/status/use-native-chat-
 import { NativeChatRewindDialogHost } from '@/components/native-chat/messages/actions/NativeChatRewindDialog'
 import { NativeChatDockTranscript } from './pane/dock/NativeChatDock'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { useBarTaskIds } from '@/components/native-chat/tools/tasks/use-bar-task-ids'
 import { useNativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/use-native-chat-structured-composer-transport'
 import { BotChatSwitchScopeContext, useBotChatHarnessSwitch } from '../bots/chats/bot-chat-switch'
 import { NativeChatStructuredComposerTrayStack } from '@/components/native-chat/pane/actions/NativeChatStructuredComposerTabStrips'
@@ -262,6 +263,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hostNotice,
     kickoffSignIn: bot.signInOwed
   })
+  const barTaskIds = useBarTaskIds(controller.backgroundTasks)
   const usageProviderProps = {
     recovery: controller,
     pane: activeProps,
@@ -353,6 +355,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                     deliveryNotices={deliveryNotices}
                                     {...{ turnBot, botHome: bot.kickoff, timedRows, transport }}
                                     workflowAgents={subagents.workflowAgents}
+                                    barTaskIds={barTaskIds}
                                     workerChip={<NativeChatWorkerChipSlot />}
                                   />
                                 )}
