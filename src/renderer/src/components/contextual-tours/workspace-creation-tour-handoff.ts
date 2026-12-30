@@ -13,6 +13,7 @@ import { useContextualTour } from './use-contextual-tour'
 export function openWorkspaceCreationComposerWithTourHandoff(options?: {
   startsWorkspace?: boolean
   reopenAnyDraft?: boolean
+  restoreBrowserFocus?: boolean
 }): void {
   appStoreActions.openModal('new-workspace-composer', { telemetrySource: 'sidebar', ...options })
 }

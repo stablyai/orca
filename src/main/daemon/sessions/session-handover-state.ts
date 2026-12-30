@@ -55,6 +55,7 @@ export type HandoverSessionRecord = {
   sessionId: string
   incarnationId: string
   terminalHandle?: string
+  openCodeProfileId?: string
   launchAgent?: TuiAgent
   /** Null for none or an unproven one; older daemons omit it. */
   launchNote?: DaemonLaunchNote | null
@@ -199,6 +200,7 @@ export function buildHandoverSessionRecord(params: {
   sessionId: string
   incarnationId: string
   terminalHandle: string | null
+  openCodeProfileId?: string
   launchAgent: TuiAgent | null
   launchNote: DaemonLaunchNote | null
   wslDistro: string | null
@@ -215,6 +217,7 @@ export function buildHandoverSessionRecord(params: {
     sessionId: params.sessionId,
     incarnationId: params.incarnationId,
     ...(params.terminalHandle ? { terminalHandle: params.terminalHandle } : {}),
+    ...(params.openCodeProfileId ? { openCodeProfileId: params.openCodeProfileId } : {}),
     ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
     launchNote: params.launchNote,
     ...(params.wslDistro ? { wslDistro: params.wslDistro } : {}),

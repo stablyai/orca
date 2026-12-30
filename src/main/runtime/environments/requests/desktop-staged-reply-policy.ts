@@ -31,6 +31,7 @@ const MAX_SESSION_LIST_CHARS = 6 * 1024 * 1024
 const METHODS = new Map<string, StagedReplyMethodPolicy>([
   ['bots.items.owner.show', BOT_ITEM_POLICY],
   ['bots.items.owner.list', BOT_ITEM_POLICY],
+  ['bots.chatTree', { maxLength: MAX_SESSION_LIST_CHARS }],
   ['aiVault.listSessions', { maxLength: MAX_SESSION_LIST_CHARS }]
 ])
 
@@ -87,7 +88,8 @@ export async function sendDesktopOneShotRequest(
     responseTimeoutMs,
     (responseDeadline) => {
       deadline = responseDeadline
-    }
+    },
+    call.onDispatched
   )
   return policy
     ? readStagedReplyWithBudget(
