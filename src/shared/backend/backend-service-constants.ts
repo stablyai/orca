@@ -7,6 +7,7 @@ import {
   type BackendChannelLimits
 } from './backend-port-rpc-limits'
 
+export const BACKEND_PROFILE_OWNER = 'runtime-profile-owner'
 export const BACKEND_DOCUMENT_OPEN = 'runtime-cleanup.open'
 export const BACKEND_PORT_REQUEST = 'backend:connect'
 export const BACKEND_PORT_DELIVERY = 'backend:port'
@@ -143,6 +144,8 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
     'runtime-terminal': 256,
     'runtime-ipc': 256,
     'runtime-control': 256,
+    // One grant and one revocation must fit even while ordinary control traffic is saturated.
+    [BACKEND_PROFILE_OWNER]: 2,
     secrets: 64
   },
   maxWaiting: 4_096,
