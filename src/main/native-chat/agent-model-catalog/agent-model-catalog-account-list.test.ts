@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { readClaudeCatalogObservation } from '../../claude/model-catalog/claude-model-catalog-observation'
 import { seedAccountList } from './agent-model-catalog-account-list'
+import { createAgentModelCatalogService } from './agent-model-catalog-service'
 import type { AgentModelCatalogServiceDeps } from './agent-model-catalog-service-contract'
 import { AgentModelCatalogStore, type AgentModelCatalogSuccess } from './agent-model-catalog-store'
 
@@ -129,4 +130,52 @@ it('clears an ordinary failure on a settled incomplete listing', () => {
 
   recordProbe(store, { origin: 'probe', complete: false, models: models(['claude-sonnet']) })
   expect(store.failure('exact')).toBeNull()
+})
+
+it('shares one listing between waiting readers whose stamps are equivalent', async () => {
+  const store = new AgentModelCatalogStore()
+  const started = Promise.withResolvers<void>()
+  const listed = Promise.withResolvers<void>()
+  let runs = 0
+  const run = async () => {
+    runs += 1
+    started.resolve()
+    await listed.promise
+    return signedIn
+  }
+  const service = createAgentModelCatalogService({
+    store,
+    getConversation: () => undefined,
+    getRecord: () => undefined,
+    drivesRecord: () => true,
+    resolveAccountHome: async () => ({ variable: 'XDG_DATA_HOME', path: '/account' }),
+    probes: {
+      kilo: Object.assign(run, {
+        resolve: async (_home: unknown, folder: string) => ({
+          identity: folder,
+          inputStamp: folder ? 'workspace' : 'account',
+          alternateInputStamp: folder ? 'account' : 'workspace',
+          run
+        })
+      })
+    }
+  })
+  try {
+    const request = { agent: 'kilo', waitForListing: true }
+    const first = service.read({ ...request, workspacePath: '/workspace' })
+    await started.promise
+    const second = service.read(request)
+    await service.demandAndRead({ agent: 'kilo' })
+    listed.resolve()
+    for (const answer of await Promise.all([first, second])) {
+      expect(answer).toMatchObject({
+        origin: 'probe',
+        models: [{ id: 'claude-sonnet' }, { id: 'gateway-model' }]
+      })
+    }
+    expect(runs).toBe(1)
+  } finally {
+    listed.resolve()
+    await service.stop()
+  }
 })

@@ -27,7 +27,12 @@ type ScopeParams = Omit<Parameters<AgentModelCatalogService['read']>[0], 'relist
 
 type OrderedScopeParams = ScopeParams & {
   advanceLookup: () => void
-  observe: (fingerprint: string, stamp: string | undefined, alternate?: string) => boolean
+  observe: (
+    fingerprint: string,
+    stamp: string | undefined,
+    alternate?: string,
+    folder?: string
+  ) => boolean
 }
 
 type ProbeLookup = (
@@ -45,7 +50,12 @@ async function probeListingInputs(
 ): Promise<{ resolved: AgentModelCatalogResolvedProbe | null | undefined } | null> {
   const observe = (resolved: AgentModelCatalogResolvedProbe | null | undefined): boolean =>
     (params.savedOnly && resolved?.inputStamp === undefined) ||
-    params.observe(fingerprint, resolved?.inputStamp, resolved?.alternateInputStamp)
+    params.observe(
+      fingerprint,
+      resolved?.inputStamp,
+      resolved?.alternateInputStamp,
+      resolved?.stampFolder
+    )
   let pending = false
   let resolved = await lookUp(params.savedOnly ? 'saved' : 'snapshot')?.catch((error: unknown) => {
     pending = error instanceof PendingCatalogEnvironment
@@ -93,9 +103,9 @@ export async function resolveAgentModelCatalogScope(
   try {
     const ordered: OrderedScopeParams = {
       ...params,
-      observe: (key, stamp, alternate) => {
+      observe: (key, stamp, alternate, folder) => {
         observed = key
-        return inputs.observe(key, stamp, alternate)
+        return inputs.observe(key, stamp, alternate, undefined, folder)
       },
       advanceLookup: inputs.recover
     }

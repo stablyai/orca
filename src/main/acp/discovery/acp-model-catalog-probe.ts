@@ -116,6 +116,7 @@ export function createAcpModelCatalogProbe(
       identity: { command, prefixArgs, cwd, workspace },
       inputStamp: prefix + stamp.inputStamp,
       alternateInputStamp: stamp.alternateInputStamp && prefix + stamp.alternateInputStamp,
+      stampFolder: stamp.stampFolder,
       run: async (
         signal?: AbortSignal,
         runOperation = operation,

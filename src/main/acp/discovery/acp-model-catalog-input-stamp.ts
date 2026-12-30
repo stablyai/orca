@@ -65,7 +65,12 @@ export async function acpModelCatalogInputStamp(
 export async function acpModelCatalogStampWithConfig(
   spec: AcpLaunchSpec,
   input: Parameters<typeof acpModelCatalogInputStamp>[1]
-): Promise<{ inputStamp: string; alternateInputStamp?: string; configInput: AcpModelConfigInput }> {
+): Promise<{
+  inputStamp: string
+  alternateInputStamp?: string
+  stampFolder?: string
+  configInput: AcpModelConfigInput
+}> {
   const readsConfig =
     spec.modelConfigEfforts ||
     (spec.modelDiscovery.kind === 'command' && spec.modelDiscovery.usesConfigFiles)
@@ -82,6 +87,10 @@ export async function acpModelCatalogStampWithConfig(
   return {
     inputStamp,
     alternateInputStamp,
+    // No alternate means the command resolves differently in this folder.
+    ...(spec.modelDiscovery.kind === 'command' && !alternateInputStamp
+      ? { stampFolder: input.workspace }
+      : {}),
     configInput: {
       env: input.env,
       homePath: input.homePath,
