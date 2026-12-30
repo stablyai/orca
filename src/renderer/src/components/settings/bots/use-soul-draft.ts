@@ -60,7 +60,7 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, listedHome: B
     void saving?.then((outcome) => (outcome === 'changed-on-disk' ? refresh() : undefined))
   }, [saving, refresh])
 
-  useSaveOnClose(() => void leaveSoulEdit(place, disk, write), place)
+  useSaveOnClose(() => void leaveSoulEdit(place, write), place)
   // A conflict stops the first close, so its notice can be answered; the next close goes through.
   const conflictStoppedClose = useRef(false)
   useEffect(() => {
@@ -70,7 +70,7 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, listedHome: B
   }, [changedOnDisk])
   useSaveBeforeWindowClose(draft, async (automatic) => {
     if (!changedOnDisk || saving) {
-      const outcome = await (changedOnDisk ? saving : saveSoulEdit(place, write))
+      const outcome = await saveSoulEdit(place, write)
       if (outcome !== 'changed-on-disk') {
         return true
       }

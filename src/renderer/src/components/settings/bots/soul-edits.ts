@@ -137,20 +137,16 @@ export async function saveSoulEdit(
 /** Saves the edit of a closing editor; one that meets someone else's text stays for the next editor. */
 export async function leaveSoulEdit(
   place: SoulEditPlace,
-  disk: string,
   write: BotHomeFile['write']
 ): Promise<void> {
   const entry = heldAt(place)
   if (!entry) {
     return
   }
-  const { edit } = entry
-  const conflict = isSoulConflict(edit, disk)
-  const outcome = await (conflict ? edit.saving : saveHeld(entry, write))
+  const outcome = await saveHeld(entry, write)
   const key = keyOf(entry)
   const shown = [...editors].some(({ own }) => own === key)
-  const refused = outcome === null || outcome === 'changed-on-disk'
-  if (key !== undefined && !shown && refused) {
+  if (outcome === 'changed-on-disk' && key !== undefined && !shown) {
     toast.warning(
       translate('settings.bots.fileChangedOnDisk', '{{file}} changed on disk.', {
         file: 'SOUL.md'
