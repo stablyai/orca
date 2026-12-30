@@ -30,6 +30,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Votre réponse n'a pas été transmise. Réessayez, ou annulez et recommencez."
+    },
     "googleCookieClear": {
       "signInKeyword": "connexion",
       "unavailable": "Indisponible pour ce profil sur l’hôte sélectionné.",

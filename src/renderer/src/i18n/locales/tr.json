@@ -484,6 +484,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Yanıtınız iletilemedi. Yeniden deneyin veya iptal edip baştan başlayın."
+    },
     "googleCookieClear": {
       "signInKeyword": "oturum açma",
       "unavailable": "Seçili ana bilgisayarda bu profil için kullanılamıyor.",

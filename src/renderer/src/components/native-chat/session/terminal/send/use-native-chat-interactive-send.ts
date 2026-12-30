@@ -2,19 +2,19 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '../../../../../store/index'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
-import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   nativeChatAskRequiresTerminal,
   nativeChatStopSendsSecondEscape,
   shouldStepNativeChatAskAnswer
-} from '../../../../../../../shared/native-chat/native-chat-agent-support'
-import { buildAskAnswerKeysForAgent } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer-keys-for-agent'
+} from '#shared/native-chat/native-chat-agent-support'
+import { buildAskAnswerKeysForAgent } from '#shared/native-chat/input/questions/native-chat-ask-answer-keys-for-agent'
 import {
   formatAskAnswer,
   hasAskAnswer,
   type AskAnswerSelection
-} from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
-import type { AskPrompt } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-types'
+} from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import {
   sendNativeChatAskAnswer,
   sendNativeChatMessage,
@@ -41,7 +41,7 @@ export type NativeChatInteractiveSend = {
   cancelPending: () => void
   /** Reject the question without interrupting the session; resolves like sendChoice for its Escape. */
   cancelAsk: () => Promise<boolean>
-  cancel: () => void
+  cancel: (onSettled?: (ok: boolean) => void) => void
 }
 
 /** Reuse composer routing to the live local/remote PTY; selector agents receive keystrokes, other agents pasted messages, and controls raw bytes. */
@@ -162,30 +162,38 @@ export function useNativeChatInteractiveSend(
     return sendChoice(ESC)
   }, [agent, cancelInFlight, sendChoice])
 
-  const cancel = useCallback(() => {
-    cancelInFlight()
-    if (nativeChatStopSendsSecondEscape(agent) && targetPtyId) {
-      // Pace the second Escape like an answer step so the TUI renders its confirm first.
-      inFlightRef.current = sendNativeChatAskAnswer(targetPtyId, [{ raw: ESC }, { raw: ESC }])
-      return
-    }
-    // Why: this Escape bypasses xterm.onData; infer like an acknowledged typed Escape, from the status before it.
-    const statusBeforeEscape = useAppStore.getState().agentStatusByPaneKey.get(paneKey) ?? null
-    void sendRawVerified(ESC).then((accepted) => {
-      if (!accepted) {
+  const cancel = useCallback(
+    (onSettled?: (ok: boolean) => void) => {
+      cancelInFlight()
+      if (nativeChatStopSendsSecondEscape(agent) && targetPtyId) {
+        // Pace the second Escape like an answer step so the TUI renders its confirm first.
+        inFlightRef.current = sendNativeChatAskAnswer(
+          targetPtyId,
+          [{ raw: ESC }, { raw: ESC }],
+          onSettled
+        )
         return
       }
-      void createAgentInterruptInference({
-        paneKey,
-        getStatusEntry: () => useAppStore.getState().agentStatusByPaneKey.get(paneKey),
-        inferInterrupt: (request) =>
-          window.api.agentStatus.inferInterrupt(request).catch((err) => {
-            console.warn('[agent-interrupt] native-chat inference failed:', err)
-            return false
-          })
-      }).observeInputIntent('plain-escape', statusBeforeEscape)
-    })
-  }, [agent, cancelInFlight, paneKey, sendRawVerified, targetPtyId])
+      // Why: this Escape bypasses xterm.onData; infer like an acknowledged typed Escape, from the status before it.
+      const statusBeforeEscape = useAppStore.getState().agentStatusByPaneKey.get(paneKey) ?? null
+      void sendRawVerified(ESC).then((accepted) => {
+        onSettled?.(accepted)
+        if (!accepted) {
+          return
+        }
+        void createAgentInterruptInference({
+          paneKey,
+          getStatusEntry: () => useAppStore.getState().agentStatusByPaneKey.get(paneKey),
+          inferInterrupt: (request) =>
+            window.api.agentStatus.inferInterrupt(request).catch((err) => {
+              console.warn('[agent-interrupt] native-chat inference failed:', err)
+              return false
+            })
+        }).observeInputIntent('plain-escape', statusBeforeEscape)
+      })
+    },
+    [agent, cancelInFlight, paneKey, sendRawVerified, targetPtyId]
+  )
 
   return { sendAnswer, sendRaw, sendChoice, cancelPending: cancelInFlight, cancelAsk, cancel }
 }

@@ -26505,6 +26505,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "您的回答未能送达。请重试，或取消后重新开始。"
+    },
     "passwords": {
       "savePrompt": {
         "open": "保存密码提示",
