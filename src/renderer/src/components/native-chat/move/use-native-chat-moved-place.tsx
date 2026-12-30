@@ -109,21 +109,25 @@ export function useNativeChatMovedPlace({
   )
 
   const state = movedTo?.state
+  const shown = isVisible && state !== undefined
   useEffect(() => {
-    if (state === undefined) {
+    if (!shown) {
       return
     }
-    if (!isVisible) {
-      // Opening it again asks again.
+    // Opening it again asks again.
+    return () => {
       clearChatMoveRun(sessionId)
       setFollowed(undefined)
-    } else if (state === 'locked' && !run && reachable) {
+    }
+  }, [sessionId, shown])
+  useEffect(() => {
+    if (shown && state === 'locked' && !run && reachable) {
       void ask('resolve')
     }
-  }, [ask, isVisible, reachable, run, sessionId, state])
+  }, [ask, reachable, run, shown, state])
 
   const continuesAs = state === 'moved' ? movedTo?.sessionId : undefined
-  const follow = Boolean(continuesAs && isVisible && reachable && !followedHere)
+  const follow = Boolean(continuesAs && shown && reachable && !followedHere)
   useEffect(() => {
     if (!follow || !continuesAs) {
       return
