@@ -239,4 +239,78 @@ describe('DaemonPtyRouter drained legacy daemon retirement contract', () => {
     expect(router.getLegacyAdapters()).toEqual([])
     router.dispose()
   })
+
+  // PR #94591: an initial listing failure on an installed router must not skip retirement checks for empty legacy daemons.
+  it('retires empty legacy generations even when initial discovery hits a transient listing failure', async () => {
+    const current = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
+    const emptyLegacy = createFakeAdapter({
+      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
+      sessions: [],
+      liveRelays: 0
+    })
+    const transientFailLegacy = createFakeAdapter({
+      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
+      sessions: [],
+      liveRelays: 0
+    })
+    transientFailLegacy.listProcessesMock.mockRejectedValueOnce(
+      new Error('transient listProcesses error')
+    )
+
+    const router = new DaemonPtyRouter({
+      current,
+      legacy: [emptyLegacy, transientFailLegacy]
+    })
+
+    await expect(router.discoverLegacySessions()).resolves.toBe(false)
+    await flushMicrotasks()
+
+    expect(emptyLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
+    expect(emptyLegacy.disconnectOnlyMock).toHaveBeenCalledTimes(1)
+    expect(transientFailLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
+    expect(transientFailLegacy.disconnectOnlyMock).toHaveBeenCalledTimes(1)
+    expect(router.getLegacyAdapters()).toEqual([])
+    router.dispose()
+  })
+
+  // PR #94591: a tentative rescan router must not retire legacy daemons until it is installed.
+  it('defers legacy retirement on tentative routers until retirement is enabled', async () => {
+    const current = createFakeAdapter({ protocolVersion: PROTOCOL_VERSION })
+    const emptyLegacy = createFakeAdapter({
+      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
+      sessions: [],
+      liveRelays: 0
+    })
+    const drainingLegacy = createFakeAdapter({
+      protocolVersion: CLEAN_DISCONNECT_PROTOCOL_VERSION,
+      sessions: ['pty-1'],
+      liveRelays: 0
+    })
+
+    const router = new DaemonPtyRouter({
+      current,
+      legacy: [emptyLegacy, drainingLegacy],
+      deferLegacyRetirement: true
+    })
+    router.onExit(() => {})
+
+    await expect(router.discoverLegacySessions()).resolves.toBe(true)
+    drainingLegacy.setSessions([])
+    drainingLegacy.emitExit({ id: 'pty-1', code: 0 })
+    await flushMicrotasks()
+
+    expect(emptyLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(0)
+    expect(drainingLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(0)
+    expect(router.getLegacyAdapters()).toEqual([emptyLegacy, drainingLegacy])
+
+    router.enableLegacyRetirement()
+    await flushMicrotasks()
+
+    expect(emptyLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
+    expect(emptyLegacy.disconnectOnlyMock).toHaveBeenCalledTimes(1)
+    expect(drainingLegacy.requestIdleRetirementMock).toHaveBeenCalledTimes(1)
+    expect(drainingLegacy.disconnectOnlyMock).toHaveBeenCalledTimes(1)
+    expect(router.getLegacyAdapters()).toEqual([])
+    router.dispose()
+  })
 })

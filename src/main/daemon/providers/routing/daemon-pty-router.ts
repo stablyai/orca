@@ -33,14 +33,17 @@ export class DaemonPtyRouter extends RoutedPtyProvider implements IPtyProvider {
   private readonly legacyExitProof = new LegacyDaemonExitProof()
   readonly retirement = new DaemonRouterRetirement(() => this.allAdapters())
   private readonly drainedLegacy: DaemonDrainedLegacyRetirement
+  private legacyRetirementDeferred: boolean
 
   constructor(opts: {
     current: DaemonPtyAdapter
     legacy: DaemonPtyAdapter[]
     onLegacyRetainedForChats?: (adapter: DaemonPtyAdapter) => void
+    deferLegacyRetirement?: boolean
   }) {
     super()
     this.current = opts.current
+    this.legacyRetirementDeferred = opts.deferLegacyRetirement === true
     // Drop generations that finished retiring during an async restart handoff before mounting them.
     this.legacy = opts.legacy.filter((adapter) => adapter.hasRetiredForIdle?.() !== true)
     for (const adapter of this.allAdapters()) {
@@ -64,7 +67,9 @@ export class DaemonPtyRouter extends RoutedPtyProvider implements IPtyProvider {
       // Another generation's exit for a reused ID must not unroute its live owner.
       (id, adapter) => {
         this.ownerResolver.forgetRoute(id, adapter)
-        this.drainedLegacy?.noteLegacySessionExited(adapter)
+        if (!this.legacyRetirementDeferred) {
+          this.drainedLegacy?.noteLegacySessionExited(adapter)
+        }
       },
       (adapter) => this.ownerResolver.invalidateProvider(adapter)
     )
@@ -85,10 +90,15 @@ export class DaemonPtyRouter extends RoutedPtyProvider implements IPtyProvider {
     const complete = await this.ownerResolver.discoverRoutes()
     this.drainedLegacy.dropAlreadyRetired()
     this.legacyExitProof.record(this.legacy)
-    if (complete) {
+    if (!this.legacyRetirementDeferred) {
       this.drainedLegacy.retireAll()
     }
     return complete
+  }
+
+  enableLegacyRetirement(): void {
+    this.legacyRetirementDeferred = false
+    this.drainedLegacy.retireAll()
   }
 
   async spawn(opts: PtySpawnOptions): Promise<PtySpawnResult> {
@@ -269,7 +279,9 @@ export class DaemonPtyRouter extends RoutedPtyProvider implements IPtyProvider {
       this.ownerResolver,
       validWorktreeIds
     )
-    this.drainedLegacy.retireAll()
+    if (!this.legacyRetirementDeferred) {
+      this.drainedLegacy.retireAll()
+    }
     return result
   }
 

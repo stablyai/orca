@@ -487,5 +487,155 @@ describe('a pane whose terminal the host no longer has', () => {
         await Promise.all(servers.map((server) => server.shutdown()))
       }
     })
+
+    it('retires an empty legacy daemon after a transient startup listing failure, while deferring tentative rescan retirement until installed', async () => {
+      const dir = getDaemonRuntimeDir()
+      const emptyOlderVersion = PROTOCOL_VERSION - 1
+      const failingOlderVersion = PROTOCOL_VERSION - 2
+      const emptyOlderPidPath = getDaemonPidPath(dir, emptyOlderVersion)
+      const failingOlderPidPath = getDaemonPidPath(dir, failingOlderVersion)
+      const servers: DaemonServer[] = []
+      using _launch = vi
+        .spyOn(launcher, 'createOutOfProcessLauncher')
+        .mockImplementation(() => async ({ launchNonce }) => {
+          await serveDaemon(servers, PROTOCOL_VERSION, launchNonce!)
+          return { launchNonce, shutdown: () => servers.at(-1)!.shutdown() }
+        })
+      const failingOlderClient = new DaemonClient({
+        protocolVersion: failingOlderVersion,
+        socketPath: getDaemonSocketPath(dir, failingOlderVersion),
+        tokenPath: getDaemonTokenPath(dir, failingOlderVersion)
+      })
+      const failingOlderOwner = { tabId: TAB_ID, leafId: LEAF_ID, ptyId: 'failing-older-pty' }
+      const tryAttach = () =>
+        attemptStablePaneAttach({
+          runtime: undefined,
+          provider: getLocalPtyProvider(),
+          spawnOptions: { cols: 80, rows: 24 },
+          owner: failingOlderOwner,
+          resolveOwner: () => failingOlderOwner
+        })
+      try {
+        const retirementRequests: number[] = []
+        const originalCreateLegacy = legacyAdapters.createLegacyDaemonAdapters
+        using _createLegacy = vi
+          .spyOn(legacyAdapters, 'createLegacyDaemonAdapters')
+          .mockImplementation(async (...args) => {
+            const created = await originalCreateLegacy(...args)
+            for (const adapter of created) {
+              const originalRetire = adapter.requestIdleRetirement
+              vi.spyOn(adapter, 'requestIdleRetirement').mockImplementation(
+                async (...retireArgs) => {
+                  retirementRequests.push(adapter.protocolVersion)
+                  return await originalRetire(...retireArgs)
+                }
+              )
+            }
+            return created
+          })
+
+        // Startup: transient listing failure on one legacy daemon must still retire another empty legacy daemon.
+        await serveDaemon(servers, emptyOlderVersion, 'startup-older-empty')
+        await serveDaemon(servers, failingOlderVersion, 'startup-older-live')
+        await failingOlderClient.ensureConnected()
+        await failingOlderClient.request('createOrAttach', {
+          sessionId: failingOlderOwner.ptyId,
+          cols: 80,
+          rows: 24
+        })
+        let failStartupListingOnce = true
+        const originalRequest = DaemonClient.prototype.request
+        using _startupRequest = vi
+          .spyOn(DaemonClient.prototype, 'request')
+          .mockImplementation(function (this: DaemonClient, type, payload, timeoutMs, signal) {
+            if (
+              failStartupListingOnce &&
+              this.protocolVersion === failingOlderVersion &&
+              type === 'listSessions'
+            ) {
+              failStartupListingOnce = false
+              return Promise.reject(new Error('transient startup listSessions failure'))
+            }
+            return originalRequest.call(this, type, payload, timeoutMs, signal)
+          })
+
+        await initDaemonPtyProvider()
+        const startupRouter = getDaemonProvider()
+        if (!(startupRouter instanceof DaemonPtyRouter)) {
+          throw new Error('expected DaemonPtyRouter')
+        }
+        if (process.platform !== 'win32') {
+          await vi.waitFor(() => {
+            expect(retirementRequests).toContain(emptyOlderVersion)
+            expect(startupRouter.getLegacyAdapters().map((a) => a.protocolVersion)).toEqual([
+              failingOlderVersion
+            ])
+          })
+        }
+
+        // Tentative rescan: incomplete discovery must not trigger retirement checks until installed.
+        await shutdownDaemon()
+        await Promise.all(servers.splice(0).map((server) => server.shutdown()))
+        failingOlderClient.disconnect()
+        await rm(emptyOlderPidPath, { force: true })
+        await rm(failingOlderPidPath, { force: true })
+        retirementRequests.length = 0
+
+        await initDaemonPtyProvider()
+        await serveDaemon(servers, emptyOlderVersion, 'rescan-older-empty')
+        await writeFile(emptyOlderPidPath, JSON.stringify({ pid: process.pid }))
+        await serveDaemon(servers, failingOlderVersion, 'rescan-older-failing')
+        await writeFile(failingOlderPidPath, JSON.stringify({ pid: process.pid }))
+        await failingOlderClient.ensureConnected()
+        await failingOlderClient.request('createOrAttach', {
+          sessionId: failingOlderOwner.ptyId,
+          cols: 80,
+          rows: 24
+        })
+
+        let failRescanListing = true
+        using _rescanRequest = vi
+          .spyOn(DaemonClient.prototype, 'request')
+          .mockImplementation(function (this: DaemonClient, type, payload, timeoutMs, signal) {
+            if (
+              failRescanListing &&
+              this.protocolVersion === failingOlderVersion &&
+              type === 'listSessions'
+            ) {
+              return Promise.reject(new Error('older daemon listSessions failed'))
+            }
+            return originalRequest.call(this, type, payload, timeoutMs, signal)
+          })
+
+        await expect(tryAttach()).rejects.toThrow('terminal_pane_owner_unverified_unasked_daemon')
+        expect(retirementRequests).toEqual([])
+
+        // Re-serve empty older daemon (disconnected during aborted rescan cleanup) and retry with healthy listing.
+        await serveDaemon(servers, emptyOlderVersion, 'rescan-older-empty-2')
+        await writeFile(emptyOlderPidPath, JSON.stringify({ pid: process.pid }))
+        failRescanListing = false
+        await expect(tryAttach()).resolves.toMatchObject({
+          attached: { result: { id: failingOlderOwner.ptyId, isReattach: true } }
+        })
+        const rescannedRouter = getDaemonProvider()
+        if (!(rescannedRouter instanceof DaemonPtyRouter)) {
+          throw new Error('expected DaemonPtyRouter after rescan')
+        }
+        if (process.platform !== 'win32') {
+          await vi.waitFor(() => {
+            expect(retirementRequests).toContain(emptyOlderVersion)
+            expect(rescannedRouter.getLegacyAdapters().map((a) => a.protocolVersion)).toEqual([
+              failingOlderVersion
+            ])
+          })
+        }
+      } finally {
+        failingOlderClient.disconnect()
+        await rm(emptyOlderPidPath, { force: true })
+        await rm(failingOlderPidPath, { force: true })
+        await shutdownDaemon()
+        await Promise.all(servers.map((server) => server.shutdown()))
+      }
+    })
   })
 })

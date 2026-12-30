@@ -79,6 +79,7 @@ async function runOlderDaemonRescan(
     const router = new DaemonPtyRouter({
       current: routing.getCurrentDaemonAdapter(start),
       legacy: [...legacy, ...found],
+      deferLegacyRetirement: true,
       onLegacyRetainedForChats: (a) => {
         if (installed) {
           adoptRetainedRelay(dir, state.getRetainedRelayClients(), a)
@@ -110,6 +111,7 @@ async function runOlderDaemonRescan(
     upgradedProviders.set(start, router)
     rescanGeneration += 1
     listeners.rebindLocalProviderListeners()
+    router.enableLegacyRetirement()
     return router
   } catch (error) {
     console.warn('[daemon] Older daemon rescan failed:', error)
