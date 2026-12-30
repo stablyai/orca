@@ -34,6 +34,7 @@ describe('the binary lane is served only to a route granted it', () => {
           'workspacePeerRoutes',
           'native.alert.show',
           'nativeLauncher',
+          'backOrHome',
           'navigate',
           'storage',
           'native.browser.local',
