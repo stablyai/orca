@@ -124,6 +124,19 @@ export function getDeleteWorktreeDirtyChangeCounts(
   return result
 }
 
+/** Force waives what the dialog showed: listed changes, or that they could not be checked. */
+export function confirmsForcedDelete(
+  item: Pick<Worktree, 'id' | 'hostId'>,
+  dirtyChanges: {
+    checkStates: ReadonlyMap<string, DeleteWorktreeChangeCheckState>
+    counts: ReadonlyMap<string, number>
+  }
+): boolean {
+  const key = item.hostId ? getWorktreeHostIdentity(item) : item.id
+  const checkState = dirtyChanges.checkStates.get(key)
+  return dirtyChanges.counts.has(key) || (checkState !== 'checking' && checkState !== 'complete')
+}
+
 export type DeleteWorktreeDirtyFile = {
   path: string
   status: GitFileStatus

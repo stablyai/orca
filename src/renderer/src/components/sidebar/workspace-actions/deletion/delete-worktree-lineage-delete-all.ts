@@ -15,6 +15,7 @@ export function runLineageDeleteAll(args: {
     expectedCount: number
   ) => Worktree[] | null
   forceOnConfirm: boolean
+  mayForce: (target: Pick<Worktree, 'id' | 'hostId'>) => boolean
   onForceDeleted: (target: WorktreeRemovalTarget) => void
   closeModal: () => void
   onDeleted: ((deleted: WorktreeRemovalTarget[]) => void) | null | undefined
@@ -34,6 +35,7 @@ export function runLineageDeleteAll(args: {
     currentTargets,
     {
       force: args.forceOnConfirm,
+      mayForce: args.mayForce,
       onForceDeleted: args.onForceDeleted,
       confirmedDiscards: args.confirmedDiscards
     },
