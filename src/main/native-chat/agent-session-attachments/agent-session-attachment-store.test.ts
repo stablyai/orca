@@ -1,6 +1,21 @@
 // @orca-isolated-worker -- Suite hooks own the temporary SQL worker bundle.
+import Database from '../../sqlite/sync-database'
+import { confirmMoveFiles } from '../agent-session-journal/forks/chat-move-install'
+import {
+  ensureAgentSessionAttachmentClaimTables,
+  markUnclaimedUploadForSweep
+} from './agent-session-attachment-claims'
 import { createHash } from 'node:crypto'
-import { moveText } from '../agent-session-journal/forks/chat-move-paths'
+import {
+  collectMoveReferences,
+  moveBody,
+  moveText
+} from '../agent-session-journal/forks/chat-move-paths'
+import {
+  boundPayload,
+  PROVIDER_FRAME_PAYLOAD_LIMITS
+} from '../agent-session-journal/item-lifecycle/journal-payload-bounds'
+import { BOT_SENT_FILES_FRAME_KIND } from '#shared/bots/connectors/bot-sent-files'
 import { appendAssets, receiveAssets } from '../agent-session-journal/forks/chat-move-assets'
 import { access, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -291,6 +306,31 @@ it('keeps quoted upload paths intact across Windows, Linux and a Mac with spaces
   expect(moveText(beside, { ...onLinux, names }, onMac)).toBe(there)
 })
 
+it("moves a sent file's card with its path, and keeps the names when longer paths don't fit", () => {
+  const id = '10000000-0000-0000-0000-000000000001'
+  const row = (root: string, count: number) => {
+    const path = (i: number) => (root ? { path: `${root}/${id}/${i}.png` } : {})
+    const files = Array.from({ length: count }, (_, i) => ({ name: `${i}.png`, ...path(i) }))
+    const payload = boundPayload(JSON.stringify(files), PROVIDER_FRAME_PAYLOAD_LIMITS)
+    const frame = { provider: 'orca' as const, kind: BOT_SENT_FILES_FRAME_KIND, payload }
+    return { kind: 'status' as const, text: 'Sent', providerFrame: frame }
+  }
+  const from = '/a/agent-session-attachments'
+  const to = `/${'long folder/'.repeat(8)}agent-session-attachments`
+  for (const [count, there] of [
+    [2, to],
+    [150, '']
+  ] as const) {
+    const names = new Map([[id, Array.from({ length: count }, (_, i) => `${i}.png`)]])
+    const refs = { uploads: new Set<string>(), visuals: new Set<string>() }
+    const body = row(from, count)
+    collectMoveReferences(from, body, refs)
+    expect(refs.uploads).toEqual(new Set([id]))
+    moveBody(body, { root: from, windows: false, names }, { root: to, windows: false })
+    expect(body).toEqual(row(there, count))
+  }
+})
+
 it('puts a changed upload beside the one here and refuses one that escapes its folder', async () => {
   const state = await mkdtemp(join(tmpdir(), 'move-files-'))
   roots.push(state)
@@ -313,6 +353,18 @@ it('puts a changed upload beside the one here and refuses one that escapes its f
   expect(
     moveText(path, paths, { root: store.rootDir, windows: process.platform === 'win32' })
   ).toBe(arrived)
+  const db = new Database(':memory:')
+  try {
+    ensureAgentSessionAttachmentClaimTables(db)
+    confirmMoveFiles(db, { assets: { files } }, 'target')
+    const upload = basename(dirname(arrived))
+    expect(markUnclaimedUploadForSweep(db, upload, 1)).toBe(false)
+    db.exec('DELETE FROM agent_session_attachment_claims')
+    expect(markUnclaimedUploadForSweep(db, upload, 1)).toBe(true)
+    expect(() => confirmMoveFiles(db, { assets: { files } }, 'target')).toThrow('invalid_file')
+  } finally {
+    db.close()
+  }
   await rm(dirname(arrived), { recursive: true })
   const bytes = await readFile(move)
   bytes.write('../escape', bytes.lastIndexOf('image.png'))

@@ -73,7 +73,19 @@ export function captureMoveQueue(db: Database.Database, target: Target): MovedQu
   const all = createQueuePauseContext(everyHold, clearMembers)
   const marks = { ...facts.marks, restartReleasedSequence: Infinity }
   const personal = createQueuePauseContext({ ...everyHold, marks }, clearMembers)
-  const cards = rows.map(({ card }) => {
+  const { provider } =
+    db
+      .prepare(
+        "SELECT json_extract(record_json,'$.provider') AS provider FROM agent_session_records WHERE session_id=?"
+      )
+      .get(target.sessionId) ?? {}
+  const cards = rows.map(({ card: saved }) => {
+    // Send after a failure reads a pick for the chat's own agent as plain options, on the chat's model.
+    const pick = saved.state === 'returned' ? saved.targetSelection : undefined
+    const card =
+      pick?.options && pick.agent === provider
+        ? { ...saved, options: pick.options, optionsAgent: pick.agent, targetSelection: undefined }
+        : saved
     if (!queuedByPersonInOrca(card)) {
       throw new Error('chat_move_busy')
     }
@@ -90,7 +102,8 @@ export function captureMoveQueue(db: Database.Database, target: Target): MovedQu
       optionsAgent: card.optionsAgent,
       targetSelection: card.targetSelection,
       sentAt: card.sentAt,
-      followsChatModel: card.followsChatModel,
+      // Send after a failure takes the chat's model, as it would here.
+      followsChatModel: card.state === 'returned' ? true : card.followsChatModel,
       deliveryMode: card.deliveryMode,
       steerIntoTurnItemId: card.steerIntoTurnItemId,
       steerWithRunningTurnOptions: card.steerWithRunningTurnOptions,

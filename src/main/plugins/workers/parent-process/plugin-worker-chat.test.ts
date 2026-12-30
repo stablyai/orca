@@ -72,6 +72,7 @@ vi.mock('../../../pty/process-retirement/windows-process-tree-kill', () => ({
 type PluginChat = {
   received: (message: unknown) => Promise<void>
   status: (report: unknown) => Promise<void>
+  pressed: (press: unknown) => Promise<unknown>
 }
 type PluginConnect = (input: { chat: PluginChat; signal: AbortSignal }) => unknown
 
@@ -113,6 +114,7 @@ async function start(connect: PluginConnect, token = 'xoxo-secret') {
   const events: string[] = []
   const listener: PluginChatListener = {
     received: async (incoming) => void events.push(incoming.id),
+    pressed: async ({ button }) => ({ note: `pressed ${button}` }),
     refused: ({ chat, why }) => void events.push(`refused ${why} in ${chat}`),
     status: (report) => void events.push(report.state),
     ended: (reason) => void events.push(`ended: ${reason}`)
@@ -212,6 +214,28 @@ describe('orca.chat between Orca and a plugin', () => {
     await vi.advanceTimersByTimeAsync(115_000)
     expect(await sent).toEqual({ kind: 'unknown' })
     expect(events).toEqual([])
+  })
+
+  it('leaves out an earlier message it cannot read, and lets no update wait for the others', async () => {
+    const said = Promise.withResolvers<unknown>()
+    const { connect, handle } = await start(() => ({
+      ...ME,
+      send: () => undefined,
+      close: () => undefined,
+      history: () => said.promise
+    }))
+    const connection = await connect()
+    const from = { chat: 'room', before: 'm9' }
+    const told = connection.history(from, 20, new AbortController().signal)
+    const release = await handle.chat!.holdPosts()
+    release()
+    const chat = { id: 'room', kind: 'group' }
+    const message = { id: 'm1', chat, sender: { id: 'maya' }, addressed: 'nobody' }
+    said.resolve({
+      kind: 'done',
+      messages: [{ ...message, text: 7 }, { ...message, text: 'a'.repeat(3_000) }, null]
+    })
+    expect(await told).toMatchObject({ kind: 'done', messages: [{ text: 'a'.repeat(2_000) }] })
   })
 
   // Getting past a message that was not saved would lose it: the app is told only the last one.
@@ -504,6 +528,32 @@ describe('orca.chat between Orca and a plugin', () => {
   })
 
   // A message or a sign-out that lands on the wrong account speaks for somebody else.
+  it('answers a press only for an open connection, and lets no message hold it up', async () => {
+    let chat!: PluginChat
+    const { connect, listener } = await start((input) => {
+      ;({ chat } = input)
+      return { ...ME, send: () => ({ kind: 'done' }), close: () => undefined }
+    })
+    const connection = await connect()
+    const press = { id: 'k1', at: { chat: 'ops', message: 'p1' }, button: 'a-0', sender: ME.me }
+    const early = vi.fn()
+    void chat.pressed(press).then(early)
+    await settle()
+    expect(early).not.toHaveBeenCalled()
+    listener.received = () => new Promise(() => {})
+    void chat.received(message('q1'))
+    connection.start()
+    await settle()
+    expect(early).toHaveBeenCalledWith({ note: 'pressed a-0' })
+    await expect(chat.pressed({ ...press, sender: {} })).rejects.toThrow()
+    listener.pressed = async () => {
+      throw new Error('no')
+    }
+    await expect(chat.pressed(press)).rejects.toThrow('no')
+    void connection.close()
+    await expect(chat.pressed(press)).rejects.toThrow('closed')
+  })
+
   it('keeps the calls of orca.chat out of reach of orca.host.call', async () => {
     let orcaApi!: WorkerApi
     const { handle, hostCalls } = await startWorker((orca) => {
