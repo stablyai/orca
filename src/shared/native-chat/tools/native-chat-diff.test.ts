@@ -4,6 +4,16 @@ import { diffForToolCallRow, diffFromText, diffFromToolCall } from './native-cha
 const NO_NEWLINE = '\\ No newline at end of file'
 
 describe('diffFromToolCall', () => {
+  it('shows the single added line in an OpenCode patch', () => {
+    // Why: OpenCode's *** Begin Patch format has a bare @@, so a one-line change was dropped as non-diff text.
+    const patchText =
+      '*** Begin Patch\n*** Update File: .gitignore\n@@\n node_modules/\n+dist/\n*** End Patch'
+    expect(diffFromToolCall('apply_patch', { patchText })).toContainEqual({
+      kind: 'add',
+      text: 'dist/'
+    })
+  })
+
   it('keeps whole-file signs literal between patch sections', () => {
     const lines = diffFromToolCall('apply_patch', {
       changes: [
@@ -86,13 +96,13 @@ describe('diffFromText', () => {
       )
     ).toEqual([
       ['meta', '@@ -1,2 +1,2 @@'],
-      ['context', ' a'],
+      ['context', 'a'],
       ['del', 'b'],
       ['meta', NO_NEWLINE],
       ['add', 'c'],
       ['meta', NO_NEWLINE],
       ['meta', '@@ -9 +9 @@'],
-      ['context', ' x'],
+      ['context', 'x'],
       ['meta', NO_NEWLINE]
     ])
   })

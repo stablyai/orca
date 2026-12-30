@@ -3,6 +3,7 @@ import { appStoreActions } from '@/store/actions'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import React, { useCallback, useEffect, useRef } from 'react'
+import { useDiscoveredPullRequest } from './use-discovered-pull-request'
 import { ENTRY_REFRESH_GRACE_MS, shouldEntryRefresh } from './checks-entry-refresh'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { toast } from 'sonner'
@@ -167,6 +168,8 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     pollIntervalRef,
     prevChecksRef
   ])
+
+  useDiscoveredPullRequest({ workspace, panel, review, eligibility })
 
   const refreshHostedReviewAfterMutation = useCallback(async () => {
     if (!repo || !branch) {

@@ -5,6 +5,7 @@ import {
   type BrowserPageAnnotation
 } from '../element-grab/browser-grab-types'
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { isWhitespaceCode } from '../../text/whitespace-code'
 
 function formatPageHeading(payload: BrowserGrabPayload): string {
@@ -232,7 +233,15 @@ export function formatBrowserAnnotationsAsMarkdown(
           }
         })
       }
-      lines.push(`**Feedback:** ${inlineText(annotation.comment)}`)
+      const feedback = sliceAtCodeUnitLimit(
+        annotation.comment,
+        BROWSER_ANNOTATION_INLINE_TEXT_MAX_LENGTH
+      ).trim()
+      if (/[\r\n]/.test(feedback)) {
+        lines.push('**Feedback:**', ...fence('text', feedback))
+      } else {
+        lines.push(`**Feedback:** ${inlineText(feedback)}`)
+      }
       if (annotation.imagePaths?.length) {
         lines.push('**Images (open these files):**')
         for (const imagePath of annotation.imagePaths) {

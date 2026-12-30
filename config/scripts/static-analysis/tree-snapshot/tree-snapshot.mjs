@@ -77,7 +77,8 @@ async function* readBatches(root, files) {
 }
 
 async function writeContents(directory, root, files) {
-  const entries = []
+  const paths = []
+  const offsets = [0]
   let offset = 0
   const contents = await fs.promises.open(path.join(directory, 'contents'), 'w', 0o600)
   try {
@@ -85,15 +86,16 @@ async function writeContents(directory, root, files) {
       await contents.writeFile(bytes)
       sizes.forEach((size, index) => {
         if (size >= 0) {
-          entries.push([files[first + index], offset, size])
+          paths.push(files[first + index])
           offset += size
+          offsets.push(offset)
         }
       })
     }
   } finally {
     await contents.close()
   }
-  return entries
+  return { paths, offsets }
 }
 
 /**
@@ -119,14 +121,14 @@ export async function createTreeSnapshot(root, files) {
     process.once(signal, onSignal)
   }
   try {
-    const entries = await writeContents(
+    const index = await writeContents(
       directory,
       root,
       files.filter((file) => SNAPSHOT_FILE.test(file))
     )
     await fs.promises.writeFile(
       path.join(directory, 'index.json'),
-      JSON.stringify({ root: fs.realpathSync(root), entries }),
+      JSON.stringify({ root: fs.realpathSync(root), ...index }),
       { mode: 0o600 }
     )
     return { [SNAPSHOT_VARIABLE]: directory }
@@ -151,19 +153,24 @@ export function openTreeSnapshot(root, { readMissing = readSourceFile } = {}) {
   if (index.root !== fs.realpathSync(root)) {
     return null
   }
+  // Adjacent offsets bound each file without allocating a tuple per path in every reader.
+  const { paths, offsets } = index
+  if (
+    !Array.isArray(paths) ||
+    !Array.isArray(offsets) ||
+    offsets.length !== paths.length + 1 ||
+    offsets[0] !== 0
+  ) {
+    throw new Error('Invalid source snapshot index')
+  }
   const locations = new Map()
-  for (const entry of index.entries) {
-    const [file, start, size] = entry
-    if (
-      !Number.isSafeInteger(start) ||
-      !Number.isSafeInteger(size) ||
-      start < 0 ||
-      size < 0 ||
-      size > MAX_FILE_BYTES
-    ) {
+  for (let i = 0; i < paths.length; i++) {
+    const end = offsets[i + 1]
+    const size = end - offsets[i]
+    if (!Number.isSafeInteger(end) || size < 0 || size > MAX_FILE_BYTES) {
       throw new Error('Invalid source snapshot entry')
     }
-    locations.set(file, entry)
+    locations.set(paths[i], i)
   }
   const snapshot = {
     has: (file) => locations.has(file),
@@ -179,11 +186,13 @@ export function openTreeSnapshot(root, { readMissing = readSourceFile } = {}) {
       const fd = fs.openSync(path.join(directory, 'contents'), 'r')
       let windowStart = 0
       let windowEnd = 0
-      const load = ([, start, size]) => {
-        if (start < windowStart || start + size > windowEnd) {
+      const load = (i) => {
+        const start = offsets[i]
+        const end = offsets[i + 1]
+        if (start < windowStart || end > windowEnd) {
           windowStart = start
           windowEnd = start
-          while (windowEnd < start + size) {
+          while (windowEnd < end) {
             const used = windowEnd - start
             const count = fs.readSync(fd, buffer, used, buffer.length - used, windowEnd)
             if (count === 0) {
@@ -192,12 +201,12 @@ export function openTreeSnapshot(root, { readMissing = readSourceFile } = {}) {
             windowEnd += count
           }
         }
-        return buffer.subarray(start - windowStart, start - windowStart + size)
+        return buffer.subarray(start - windowStart, end - windowStart)
       }
       try {
         for (const file of files) {
           const location = locations.get(file)
-          const bytes = location ? load(location) : readMissing(path.join(root, file))
+          const bytes = location === undefined ? readMissing(path.join(root, file)) : load(location)
           if (bytes && matches(bytes)) {
             yield [file, bytes.toString('utf8')]
           }

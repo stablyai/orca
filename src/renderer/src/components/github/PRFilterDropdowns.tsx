@@ -189,8 +189,9 @@ export default function PRFilterDropdowns({
     [hasPrimarySlug, labelsState.data, labelsState.labelColors]
   )
 
-  const reviewerActive = parsed.reviewRequested ?? parsed.reviewedBy ?? null
-  const reviewerKind: 'requested' | 'reviewed-by' = parsed.reviewedBy ? 'reviewed-by' : 'requested'
+  const reviewer = getReviewer(parsed)
+  const reviewerActive = reviewer?.login ?? null
+  const reviewerKind = reviewer?.kind ?? 'requested'
   const [reviewerModeOverride, setReviewerModeOverride] = useState<
     'requested' | 'reviewed-by' | null
   >(null)

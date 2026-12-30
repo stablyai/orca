@@ -15,7 +15,7 @@ import {
 import { hostParamMatches, isSameScreen } from '../host-stack-route-match'
 import { stringifyRouteHref } from '../route-href'
 
-const RESTORE_WITHIN_MS = 4 * 60 * 60 * 1000
+export const RESTORE_WITHIN_MS = 4 * 60 * 60 * 1000
 // Two launches in a row that never settled: the restored screen is what closes the app.
 const MAX_UNSETTLED_LAUNCHES = 2
 
@@ -148,6 +148,10 @@ export function screenHref(screen: PlaceRoute): string {
     if (!SPENT_PARAMS.has(key) && value !== '' && (typeof value === 'string' || list)) {
       params[key] = value
     }
+  }
+  // Its first read must not start a server that was stopped meanwhile.
+  if (screen.name === '[hostId]/automations' && params.server) {
+    params.reopened = '1'
   }
   const pathname: `/h/${string}` = `/h/${screen.name.replace(/\/index$/, '')}`
   return stringifyRouteHref({ pathname, params })

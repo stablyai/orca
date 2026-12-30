@@ -14,6 +14,7 @@ import {
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import {
   AgentLaunchSettingsCatalog,
+  type AgentCatalogSlots,
   type AgentPermissionsRenderer
 } from './AgentLaunchSettingsCatalog'
 import { AgentLaunchSettingsLoading } from './AgentLaunchSettingsLoading'
@@ -33,13 +34,15 @@ export function AgentLaunchSettingsSection({
   settings,
   updateSettings,
   hostScope,
-  renderPermissions
+  renderPermissions,
+  catalogSlots
 }: {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   /** Host chosen in the Settings host menu; launch settings are edited in that host's store. */
   hostScope: SettingsHostScope
   renderPermissions: AgentPermissionsRenderer
+  catalogSlots?: AgentCatalogSlots
 }): React.JSX.Element {
   const environmentId = runtimeTargetEnvironmentId(hostScope.target)
   const environment = useAppStateValue((state) =>
@@ -53,6 +56,7 @@ export function AgentLaunchSettingsSection({
           settings={settings}
           updateSettings={updateSettings}
           renderPermissions={renderPermissions}
+          catalogSlots={catalogSlots}
         />
       ) : environment ? (
         <HostAgentLaunchSettings
@@ -61,6 +65,7 @@ export function AgentLaunchSettingsSection({
           pairingRevision={environment.pairingRevision ?? environment.createdAt}
           hostName={hostName ?? environment.name}
           renderPermissions={renderPermissions}
+          catalogSlots={catalogSlots}
         />
       ) : !hostScope.available ? (
         <SettingsHostScopeUnavailableNotice />
@@ -74,11 +79,13 @@ export function AgentLaunchSettingsSection({
 function LocalAgentLaunchSettings({
   settings,
   updateSettings,
-  renderPermissions
+  renderPermissions,
+  catalogSlots
 }: {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   renderPermissions: AgentPermissionsRenderer
+  catalogSlots?: AgentCatalogSlots
 }): React.JSX.Element {
   const t = useTranslate()
   const notify = useAgentPermissionOverrideNotice()
@@ -184,6 +191,7 @@ function LocalAgentLaunchSettings({
       renderPermissions={renderPermissions}
       nativeChatPermissionsSupported
       chatOwnSupported={chatOwnSupported}
+      catalogSlots={catalogSlots}
       local={{ settings, updateSettings, saveEnvironment }}
     />
   )
