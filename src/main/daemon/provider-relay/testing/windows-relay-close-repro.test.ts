@@ -5,6 +5,9 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import type { ChildProcess } from 'node:child_process'
 import * as ProcessHost from '@orca/process-host'
+import * as processTable from '../../../windows/windows-process-table'
+import { prepareCodexSessionDelete } from '../../../codex/structured/session-lifecycle/codex-structured-session-close'
+import type { CodexSession } from '../../../codex/structured/session-lifecycle/codex-structured-session-state'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 type OsBoundary = {
@@ -34,7 +37,7 @@ type OsBoundary = {
   outsideJob: Set<number>
   /** Hook invoked when TerminateJobObject runs. */
   onTerminateJob: (() => void) | null
-  spawned: { kill: () => boolean } | null
+  spawned: { kill: () => boolean; stdin: PassThrough } | null
 }
 
 const osBoundary = vi.hoisted((): OsBoundary => ({
@@ -229,7 +232,9 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
   // Git Bash starts its commands outside the job, so ending the job leaves this running.
   const SLEEP = { pid: 9_002, ppid: BASH.pid, name: 'sleep.exe', creationTimeMs: 1_002 }
 
-  async function spawnRelay(): Promise<{ host: ProviderRelayHost; relayId: string }> {
+  async function spawnRelay(
+    agent = 'claude'
+  ): Promise<{ host: ProviderRelayHost; relayId: string }> {
     const dir = await mkdtemp(join(tmpdir(), 'orca-win-relay-forced-'))
     tempDirs.push(dir)
     const host = new ProviderRelayHost({
@@ -259,7 +264,7 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
       },
       'win32-forced-close',
       undefined,
-      'claude'
+      agent
     )
     if (!('relayId' in spawned)) {
       throw new Error('expected a relay')
@@ -286,6 +291,114 @@ describe('Windows relay forced close when taskkill cannot report the tree termin
       vi.useRealTimers()
     }
   }
+
+  it.each([true, false])(
+    'reaps only the escaped command on Codex close (EOF exit %s)',
+    async (graceful) => {
+      const { host, relayId } = await spawnRelay('codex-app-server')
+      osBoundary.exitOnStdinEnd = graceful
+      osBoundary.outsideJob.add(SLEEP.pid)
+      const other = { ...SLEEP, pid: 9003, ppid: 7000 }
+      osBoundary.processTable.push(other)
+      osBoundary.spawned!.stdin.prependOnceListener('finish', () => {
+        osBoundary.processTable = graceful ? [SELF, SLEEP, other] : [SELF, ROOT, SLEEP, other]
+      })
+      osBoundary.taskkill = () => {
+        osBoundary.processTable = [SELF, SLEEP, other]
+        return true
+      }
+      expect(
+        graceful ? await host.close(relayId, undefined) : await forceClose(host, relayId)
+      ).toBe(true)
+      expect(osBoundary.processTable).toEqual([SELF, other])
+      await host.dispose()
+    }
+  )
+
+  it('keeps a successful forced Codex close when the process table hangs after the kill', async () => {
+    const { host, relayId } = await spawnRelay('codex-app-server')
+    let killedAt = 0
+    let elapsed = 0
+    osBoundary.taskkill = () => {
+      killedAt = performance.now()
+      vi.spyOn(processTable, 'readWindowsProcessIdentityTableFresh').mockReturnValue(
+        new Promise(() => {})
+      )
+      return true
+    }
+    osBoundary.onTerminateJob = () => {
+      elapsed = performance.now() - killedAt
+    }
+    expect(await forceClose(host, relayId)).toBe(true)
+    expect(elapsed).toBeGreaterThanOrEqual(1_000)
+    expect(elapsed).toBeLessThan(1_200)
+    await host.dispose()
+  })
+
+  it.each(['voluntary', 'forced', 'verified fallback'])(
+    'ends the job on %s Codex close even when an escaped command resists termination',
+    async (kind) => {
+      const { host, relayId } = await spawnRelay('codex-app-server')
+      osBoundary.exitOnStdinEnd = kind === 'voluntary'
+      osBoundary.outsideJob.add(SLEEP.pid)
+      osBoundary.unkillable.push(SLEEP.pid)
+      osBoundary.spawned!.stdin.prependOnceListener('finish', () => {
+        osBoundary.processTable = kind === 'voluntary' ? [SELF, SLEEP] : [SELF, ROOT, SLEEP]
+      })
+      osBoundary.taskkill = () => {
+        osBoundary.processTable = [SELF, SLEEP]
+        return kind === 'forced'
+      }
+      expect(
+        kind === 'voluntary'
+          ? await host.close(relayId, undefined)
+          : await forceClose(host, relayId)
+      ).toBe(true)
+      expect(osBoundary.terminated).toContain(SLEEP.pid)
+      expect(osBoundary.terminatedJobs).toBe(1)
+      await host.dispose()
+    }
+  )
+
+  it('reaps commands from both sides of the delete interrupt without touching a reused PID', async () => {
+    const { host, relayId } = await spawnRelay('codex-app-server')
+    osBoundary.exitOnStdinEnd = true
+    osBoundary.outsideJob.add(SLEEP.pid)
+    const shell = { ...BASH, pid: 9004, creationTimeMs: 1100 }
+    const second = { ...SLEEP, pid: 9005, ppid: shell.pid, creationTimeMs: 1101 }
+    osBoundary.outsideJob.add(second.pid)
+    const reused = { ...BASH, ppid: 7000, creationTimeMs: 2001 }
+    const socket = new PassThrough()
+    socket.resume()
+    await host.attach('client', { socket }, relayId, 0)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: delete reads only this thread and connection.
+    const session = {
+      threadId: 'chat',
+      connection: {
+        captureBeforeDelete: () => host.captureBeforeDelete('client', relayId),
+        request: async (method: string) => {
+          if (method === 'thread/loaded/list') {
+            return { data: ['chat'] }
+          }
+          if (method === 'thread/turns/list') {
+            return { data: [{ id: 'turn', status: 'inProgress' }] }
+          }
+          if (method === 'turn/interrupt') {
+            osBoundary.processTable = [SELF, ROOT, reused, SLEEP, shell, second]
+          }
+          return {}
+        }
+      }
+    } as unknown as CodexSession
+    await prepareCodexSessionDelete(session, undefined, undefined)
+    expect(osBoundary.processTable).toContain(reused)
+    osBoundary.spawned!.stdin.prependOnceListener('finish', () => {
+      osBoundary.processTable = [SELF, reused, SLEEP, second]
+    })
+    expect(await host.close(relayId, undefined)).toBe(true)
+    expect(osBoundary.processTable).toEqual([SELF, reused])
+    await host.dispose()
+  })
 
   async function forceClosedRelay(): Promise<{
     host: ProviderRelayHost

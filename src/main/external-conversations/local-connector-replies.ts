@@ -14,9 +14,19 @@ import { connectorFailureSentence } from '../../shared/connectors/connector-fail
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
 import { connectorPostAttempts } from './connector-post-attempts'
-import { parseTelegramConversationExternalId } from '../telegram/telegram-addressing'
+import { botLarkApps, botTelegramBots, type Bot } from '#shared/bot-types'
+import { parseTelegramRef } from '../telegram/telegram-action-refs'
+import {
+  parseTelegramConversationExternalId,
+  telegramConversationExternalId
+} from '../telegram/telegram-addressing'
 import { telegramReplyAccount } from '../telegram/telegram-bridge-delivery'
-import { larkReplyAccount, parseLarkConversationExternalId } from '../lark/lark-message-text'
+import { parseLarkRef } from '../lark/lark-action-refs'
+import {
+  larkConversationExternalId,
+  larkReplyAccount,
+  parseLarkConversationExternalId
+} from '../lark/lark-message-text'
 import { enqueueLocalFilledReply } from '../local-connectors/disconnect-replies'
 
 type Filled = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
@@ -81,6 +91,26 @@ export async function enqueueLocalPostRow(
   })
 }
 
+// Whoever waits on a post, by its delivery id.
+const awaited = new Map<string, (refusal: string | null) => void>()
+// Without an answer by then, the outbox goes on trying alone.
+const OUTCOME_WAIT_MS = 15_000
+
+/** Why its app refused a post for good, or null once it is posted or still waits for its app. */
+export const localPostRefusal = (deliveryId: string): Promise<string | null> =>
+  new Promise((resolve) => {
+    const settle = (refusal: string | null) => {
+      clearTimeout(timer)
+      awaited.delete(deliveryId)
+      resolve(refusal)
+    }
+    const timer = setTimeout(settle, OUTCOME_WAIT_MS, null)
+    awaited.set(deliveryId, settle)
+  })
+
+export const localPostsSettled = (deliveryIds: readonly string[], refusal: string | null): void =>
+  deliveryIds.forEach((id) => awaited.get(id)?.(refusal))
+
 // Led by a time, so report rows (not inbound answers) drain in delivery id order oldest first.
 function reportDeliveryId(at: number, ...parts: unknown[]): string {
   const hash = createHash('sha256').update(parts.join('\0')).digest('hex').slice(0, 24)
@@ -119,6 +149,24 @@ const queueing = new Map<string, Promise<void>>()
 export function localReplyAccount(key: ConversationKey): string | null {
   return Object.hasOwn(LOCAL_REPLY_ACCOUNTS, key.source)
     ? LOCAL_REPLY_ACCOUNTS[key.source](key.externalId)
+    : null
+}
+
+/** Where the outbox posts a new message in a saved group, while the bot still has that connection. */
+export function localGroupConversation(bot: Bot, ref: string) {
+  const telegram = parseTelegramRef(ref)
+  if (telegram?.kind === 'chat') {
+    const { telegramBotId, chatId } = telegram
+    return botTelegramBots(bot).some((link) => link.telegramBotId === telegramBotId)
+      ? {
+          source: 'telegram',
+          externalId: telegramConversationExternalId({ telegramBotId, chatId, kind: 'dm' })
+        }
+      : null
+  }
+  const lark = parseLarkRef(ref)
+  return lark?.kind === 'chat' && botLarkApps(bot).some(({ appId }) => appId === lark.appId)
+    ? { source: 'lark', externalId: larkConversationExternalId(lark.appId, lark.chatId) }
     : null
 }
 
@@ -262,6 +310,7 @@ export async function drainLocalReplies(
       if (await deliver(group[0], ids)) {
         await journal.sent(ids.map((deliveryId) => ({ account, deliveryId })))
         afterSent?.(group[0], ids)
+        localPostsSettled(ids, null)
       }
     } catch (error) {
       if (!onFailure) {

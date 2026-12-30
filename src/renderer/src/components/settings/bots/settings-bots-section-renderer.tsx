@@ -62,7 +62,7 @@ export function renderBotsSettingsSections(context: SettingsRenderContext): Reac
             <BotsSettingsPane
               settings={model.settings}
               updateSettings={model.updateSettings}
-              updateCleanupSettings={model.updateSettingsOrThrow}
+              updateSettingsOrThrow={model.updateSettingsOrThrow}
               cleanupHostScope={model.settingsHostScope}
               cleanupHostPicker={
                 shouldShowSettingsHostScopePicker(
