@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { EMPTY_FORM, type EditingTarget } from '../../../ssh-host-form/ssh-target-draft'
+import { EMPTY_FORM, type EditingTarget } from '@/components/ssh-host-form/ssh-target-draft'
 import { buildSshTargetSavePayload } from './ssh-target-save-payload'
 
 const QUOTED_KEY = '"C:\\Users\\me\\.ssh\\id_ed25519"'
