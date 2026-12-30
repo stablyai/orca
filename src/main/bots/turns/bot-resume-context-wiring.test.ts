@@ -6,7 +6,7 @@ import {
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem
@@ -28,6 +28,7 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-session-wire/structured-agent-session-orca-note'
+import { keptRunningProviderRelayPid } from '../../provider-relay/provider-relay-launch-inventory'
 import { subscribeTurnContextFeeds } from '../../runtime/agent-session/installation/structured-agent-session-turn-context-feeds'
 import { deliver, type BotChatSender } from '../chats/bot-chat-delivery'
 import { botFirstRun } from './bot-first-run'
@@ -50,7 +51,13 @@ const RECENT_DIGEST = {
 
 let rig: QueuedMessageTestRig | undefined
 
+vi.mock(import('../../provider-relay/provider-relay-launch-inventory'), async (original) => ({
+  ...(await original()),
+  keptRunningProviderRelayPid: vi.fn(() => null)
+}))
+
 afterEach(async () => {
+  vi.mocked(keptRunningProviderRelayPid).mockReturnValue(null)
   await rig?.dispose()
   rig = undefined
 })
@@ -422,6 +429,7 @@ it('does not let an in-flight turn taken receipt overwrite a compaction clear', 
   const next = await chat.sendAndComplete(textMsg('After racing compaction'))
   expect(next).toContain('Your name is Juno.')
   expect(next).toContain(SOUL_V2.trim())
+  expect(next).toContain('Your MEMORY.md changed')
 })
 
 // The start text a compaction brings back is older than the chat: without these lines the bot
@@ -449,6 +457,19 @@ it('tells a compacted chat what changed since its start text, and since it was l
   expect(relaunched).toContain(third)
   expect(relaunched).toContain(`Removed:\n<<<\n${CANARY}\n>>>`)
   expect(relaunched).not.toContain('Its current text follows')
+})
+
+it('sends the memory whole after a compaction by an agent kept from before the launch', async () => {
+  const chat = await setupWiredBotChat()
+  await chat.sendAndComplete(textMsg('Hello'))
+  await chat.forget(CANARY)
+  await chat.sendAndComplete(textMsg('Told once'))
+  // Its start text still has the canary line, which this launch's files don't.
+  vi.mocked(keptRunningProviderRelayPid).mockReturnValue(4711)
+  await chat.restartOrca()
+  await chat.sendAndComplete(textMsg('After restart'))
+  await chat.emitCompaction()
+  expect(await chat.sendAndComplete(textMsg('After compaction'))).toContain(MEMORY_REST.trim())
 })
 
 it('sends the memory whole when a compaction overtook a change the chat was being told', async () => {

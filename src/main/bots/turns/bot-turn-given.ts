@@ -25,6 +25,8 @@ import {
   type BotLaunchedRules,
   type BotTurnRules
 } from './bot-turn-rules-update'
+import { keptRunningProviderRelayPid } from '../../provider-relay/provider-relay-launch-inventory'
+import { pooledRelayRunOf } from '../../provider-relay/provider-relay-pooled-runs'
 
 /** Null: the agent's copy is unknown, so the next turn sends the file. */
 export type BotTurnGiven = BotTurnSkills & {
@@ -81,17 +83,18 @@ export type BotTurnGiven = BotTurnSkills & {
 }
 
 // Checked live: Claude renders its launch's text again for the first request after a compaction, Codex
-// while it compacts. Any other agent is sent its files whole.
+// while it compacts. Any other agent is sent its files whole, as is one kept running from before this
+// launch: it holds an older start text.
 const START_TEXT_RETURNS: ReadonlySet<string | undefined> = new Set(['claude', 'codex'])
 
+export function startTextReturns(sessionId: string, agent: string | undefined): boolean {
+  const kept = keptRunningProviderRelayPid(sessionId) !== null || pooledRelayRunOf(sessionId)
+  return START_TEXT_RETURNS.has(agent) && !kept
+}
+
 /** After a compaction by the agent running here. */
-export function startTextBack({
-  compacted,
-  startFiles,
-  updating,
-  soul,
-  memoryText
-}: BotTurnGiven): Pick<BotTurnGiven, 'compacted'> {
+export function startTextBack(entry: BotTurnGiven): Pick<BotTurnGiven, 'compacted'> {
+  const { compacted, startFiles, updating, soul, memoryText } = entry
   const known = !updating && soul !== null && memoryText !== null
   const told = compacted ?? (known ? { soul, memoryText, starts: [] } : null)
   return {
@@ -118,6 +121,7 @@ export function launchedBotTurnGiven(launch: {
   botId: string
   folder: string
   files: BotHomeFiles
+  startReturns: boolean
   delivered: boolean
   memoryRecord: number
   skillProjects: string | null
@@ -144,7 +148,6 @@ export function launchedBotTurnGiven(launch: {
   const soul = delivered ? launchedHomeKeys.soul : resumedKey('soul')
   const memory = delivered ? launchedHomeKeys.memory : resumedKey('memory')
   const { compacted, updating } = (!delivered && kept) || { compacted: null, updating: false }
-  const startFiles = START_TEXT_RETURNS.has(launch.orcaRules.agent) ? files : null
   return {
     botId: launch.botId,
     folder: launch.folder,
@@ -157,7 +160,7 @@ export function launchedBotTurnGiven(launch: {
       soul: prior?.soul ?? prior?.lastHad.soul ?? lastKeys?.soul ?? null,
       memory: prior?.memory ?? prior?.lastHad.memory ?? lastKeys?.memory ?? null
     },
-    startFiles,
+    startFiles: launch.startReturns ? files : null,
     compacted,
     updating,
     launchedHomeKeys,

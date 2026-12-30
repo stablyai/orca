@@ -121,14 +121,10 @@ export function botMemoryUpdateText(
   const told =
     facts &&
     copies
-      .map((copy) =>
-        loaded === current
-          ? botMemoryChange(copy, loaded)
-          : {
-              added: botMemoryChange(copy, loaded).added,
-              removed: botMemoryChange(copy, current).removed
-            }
-      )
+      .map((copy) => ({
+        added: botMemoryChange(copy, loaded).added,
+        removed: botMemoryChange(copy, current).removed
+      }))
       .reduce(mergeBotMemoryChanges)
   if (told && isEmptyBotMemoryChange(told)) {
     return null
@@ -136,10 +132,7 @@ export function botMemoryUpdateText(
   if (!told || changedLines(told) > countBotMemoryLines(loaded)) {
     return `${COPY.memory}\n\n${quotedBotMemory(current)}`
   }
-  const unknown =
-    omitted > 0
-      ? unknownBotMemoryLineCount(current, botMemoryKnown(starts.length > 0 ? null : had, current))
-      : 0
+  const unknown = omitted > 0 ? unknownBotMemoryLineCount(current, botMemoryKnown(had, current)) : 0
   return [
     `${COPY.memoryChange}\n${changeBlock(told)}`,
     ...(unknown > 0 ? [botMemoryOmittedNote(unknown)] : [])

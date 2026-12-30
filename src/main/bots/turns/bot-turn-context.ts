@@ -36,6 +36,7 @@ import {
   mergeBotTurnContextKeys,
   rewoundBotTurnFiles,
   startTextBack,
+  startTextReturns,
   runningBotTurn
 } from './bot-turn-given'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
@@ -240,6 +241,7 @@ export function createBotTurnContext(
           botId,
           folder,
           files,
+          startReturns: startTextReturns(sessionId, orcaRules.agent),
           delivered,
           memoryRecord: record.version(botId),
           skillProjects: linkedProjectsKey(
