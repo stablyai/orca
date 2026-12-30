@@ -1,5 +1,6 @@
 import { handleDragMove, stopEdgeScroll } from '../selection/selection-overlay'
 import { cancelSelect, enterSelect } from '../selection/selection-mode'
+import { isStartFirst } from '../selection/selection-range'
 import { notify } from '../host-bridge/host-notify'
 import { viewportToCell } from '../viewport/viewport-cell'
 import type { TerminalDocumentScope } from '../document-scope'
@@ -124,8 +125,10 @@ function onDocumentTouchStart(scope: TerminalDocumentScope, e: TouchEvent) {
   }
 
   if (onHandle && scope.selMode === 'select') {
-    const handleName = target === scope.handleStart ? 'start' : 'end'
-    scope.sel!.activeHandle = handleName
+    const selection = scope.sel!
+    const isStartHandle = target === scope.handleStart
+    const anchorIsFirst = isStartFirst(selection.anchor, selection.focus)
+    selection.activeHandle = isStartHandle === anchorIsFirst ? 'start' : 'end'
     scope.touchDispatch.mode = 'select-drag'
     scope.touchDispatch.touchId = t.identifier
     e.preventDefault()

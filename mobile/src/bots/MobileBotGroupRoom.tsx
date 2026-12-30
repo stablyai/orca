@@ -129,7 +129,8 @@ export function MobileBotGroupRoom({
     place,
     threads.threadId,
     visible && connected,
-    setError
+    setError,
+    roomError.setTranscriptReadError
   )
   const { data, group: anyRoomGroup, apply, bots, readers, loadEarlier, timeline } = transcript
   // Until every member has loaded, the request shown can give way to an earlier member's.

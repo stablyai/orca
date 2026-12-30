@@ -6,22 +6,22 @@ import {
 import type {
   RuntimeMobileSessionFileTab,
   RuntimeMobileSessionMarkdownTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { EDITOR_TAB_UNSAVED_DRAFT_ERROR } from '../../../../shared/workspace-layout/client-views/session-tab-close'
-import { holdsUnsavedText } from '../../../../shared/workspace-session/repeated-editor-files'
-import { editorRowHost } from '../../../../shared/workspace-session/session-tab-file-host'
-import { editorTabFileName } from '../../../../shared/workspace-layout/editor-tabs/editor-tab-file-name'
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { EDITOR_TAB_UNSAVED_DRAFT_ERROR } from '#shared/workspace-layout/client-views/session-tab-close'
+import { holdsUnsavedText } from '#shared/workspace-session/repeated-editor-files'
+import { editorRowHost } from '#shared/workspace-session/session-tab-file-host'
+import { editorTabFileName } from '#shared/workspace-layout/editor-tabs/editor-tab-file-name'
 import {
   editorTabFile,
   editorTabNamesFile,
   hasOtherEditorView,
   sameEditorFile
-} from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+} from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
-} from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import type { SavedSessions } from '../../workspaces/session-hosts/saved-sessions-contract'
 import type { SessionTabLists } from '../publication/session-tab-lists-contract'
 

@@ -4,6 +4,7 @@ import {
   type BroadcastableWindow
 } from '../../../host/full-window-broadcast-port'
 import type { WorktreeHeadIdentity } from '#shared/worktree/types'
+import { patchWorktreeCatalogHeads } from '../../catalog/repo-worktree-catalog-owner'
 import { notifyWorktreeHeadIdentitiesChanged } from '../../catalog/worktree-change-notifications'
 import {
   createWorktreeHeadIdentityCache,
@@ -241,6 +242,8 @@ export async function refreshWorktreeHeadIdentities(
           )
         : []
     for (const repoId of changed.length > 0 ? host.repos.keys() : []) {
+      // A commit moves no HEAD file, so nothing else tells the cached rows that the CLI and phones read.
+      patchWorktreeCatalogHeads(repoId, changed)
       notifyWorktreeHeadIdentitiesChanged(host.mainWindow, repoId, changed)
     }
     if (baseline === null) {

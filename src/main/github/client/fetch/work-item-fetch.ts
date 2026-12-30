@@ -1,4 +1,4 @@
-import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { revalidateGitHubRestJson } from '../../api/github-rest-revalidation'
@@ -9,7 +9,7 @@ import {
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import {
   githubPRStackExecutionScope,
   ownerRepoFromPullRequestUrl,
@@ -26,8 +26,8 @@ import {
 } from './../map/work-item-field-coercion'
 import { mapIssueWorkItem, mapPullRequestWorkItem } from './../map/work-item'
 import { readCompletePRCheckObservation } from '../check/complete-pr-check-observation'
-import { summarizePRCheckRollup } from '../../../../shared/source-control/checks/pr-check-status'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { summarizePRCheckRollup } from '#shared/source-control/checks/pr-check-status'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type PRWorkItemReadOptions = {
   includeChecksSummary?: boolean

@@ -9,11 +9,11 @@ import {
   botItemHasLiveWake,
   botItemStaleAgeDays,
   isBotItemSnoozed
-} from '../../../shared/bots/items/bot-items'
-import type { BotAgent } from '../../../shared/bot-types'
-import type { BotWorkerSummary } from '../../../shared/bots/work/bot-work-list'
-import { fenceQuotedText, quotedFor } from '../../../shared/quoted-text-fence'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/bots/items/bot-items'
+import type { BotAgent } from '#shared/bot-types'
+import type { BotWorkerSummary } from '#shared/bots/work/bot-work-list'
+import { fenceQuotedText, quotedFor } from '#shared/quoted-text-fence'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { BOT_ORCA_CLI } from '../turns/bot-orca-cli-command'
 import { cleanBotWorkText } from '../work/bot-work-turn-note'
 
