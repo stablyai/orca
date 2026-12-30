@@ -107,7 +107,7 @@ async function runStep(command, args, { cwd, env, signal }) {
 }
 
 /** Everyday client work, so its code is laid out beside the boot code instead of all over the file. */
-async function runServeWork({ program, cwd, env, signal }) {
+async function runServeWork({ program, cwd, env, orderOutDir, signal }) {
   const project = join(cwd, 'project')
   mkdirSync(project)
   const identity = ['-c', 'user.name=orca', '-c', 'user.email=orca@example.invalid']
@@ -117,6 +117,7 @@ async function runServeWork({ program, cwd, env, signal }) {
     env,
     signal
   })
+  const profiles = []
   for (const args of [
     ['status'],
     ['repo', 'add', '--path', project],
@@ -125,12 +126,15 @@ async function runServeWork({ program, cwd, env, signal }) {
     ['terminal', 'create', '--worktree', `path:${project}`, '--command', 'seq 1 20000'],
     ['terminal', 'list']
   ]) {
+    const profile = join(orderOutDir, `client-${profiles.length}.order`)
+    profiles.push(profile)
     await runStep(program, ['--orca-internal-child', 'cli', ...args, '--json'], {
       cwd,
-      env,
+      env: { ...env, BUN_AOT_ORDER_OUT: profile },
       signal
     })
   }
+  return profiles
 }
 
 function exePath(pid) {
@@ -230,7 +234,7 @@ async function recordServeOrder({
   if (!ready()) {
     throw new Error(`[build-orcad-bun] --record-order server did not start: ${stdout} ${stderr}`)
   }
-  await runServeWork({ program, cwd: workDir, env, signal })
+  const clientOrders = await runServeWork({ program, cwd: workDir, env, orderOutDir, signal })
   await delay(SERVE_SETTLE_MS, undefined, { signal })
   child.kill('SIGTERM')
   await waitUntil(() => exited, SERVE_EXIT_TIMEOUT_MS, signal)
@@ -251,7 +255,8 @@ async function recordServeOrder({
   if (others.length === 0) {
     throw new Error('[build-orcad-bun] --record-order got no profile from the terminal daemon.')
   }
-  return [...others, serverOrder]
+  // A command's functions are few and start anew each time, so they must not be spread through the server's.
+  return [...clientOrders, ...others, serverOrder]
 }
 
 /** Builds an instrumented `orcad` AOT binary in a temp dir, runs startup probes, and writes a portable `.order` profile. */
