@@ -1,6 +1,6 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { RefreshCw, X, GitBranch } from 'lucide-react-native'
-import { taskStatusActionLabel, isGitHubPrMergeBlocked } from './mobile-tasks-item-comments'
+import { hostedStateActionLabel, isGitHubPrMergeBlocked } from './mobile-tasks-item-comments'
 import { itemMergeHead } from '../hosted-review/merge-head'
 import { getMergeWaitsHint } from '../hosted-review/mobile-tasks-hosted-review'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
@@ -26,7 +26,7 @@ export function mobileTasksItemMenuActions(
   if (actionItem.provider === 'github' && actionItem.source.state !== 'merged') {
     const closing = actionItem.source.state !== 'closed'
     actions.push({
-      label: taskStatusActionLabel(actionItem, t),
+      label: hostedStateActionLabel(actionItem.source.type, closing, t),
       icon: closing ? X : RefreshCw,
       disabled: mutatingStatus,
       onPress: () =>
@@ -63,7 +63,7 @@ export function mobileTasksItemMenuActions(
   ) {
     const closing = actionItem.source.state !== 'closed'
     actions.push({
-      label: taskStatusActionLabel(actionItem, t),
+      label: hostedStateActionLabel(actionItem.source.type, closing, t),
       icon: closing ? X : RefreshCw,
       disabled: mutatingStatus,
       onPress: () =>
@@ -93,7 +93,7 @@ export function mobileTasksItemMenuActions(
       label: t('tasks.itemActions.changeStatus', 'Change status'),
       icon: GitBranch,
       // A sub-issue's team, and so its states, are known once it is read.
-      disabled: mutatingStatus || !actionItem.status,
+      disabled: !actionItem.status,
       onPress: () => setLinearStatusPickerItem(actionItem)
     })
   }

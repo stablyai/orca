@@ -30,9 +30,13 @@ import {
   launchesThroughHost,
   launchNewTabAgentThroughHost
 } from '../../../session/agent-launch/new-tab-agent-host-launch'
-import { launchedSelection, withLaunchReply } from '../../../session/tabs/pending-session-selection'
+import {
+  launchedSelection,
+  withLaunchReply,
+  withoutUnansweredLaunch
+} from '../../../session/tabs/pending-session-selection'
 import { armCreatedSelection } from '../../../session/tabs/unlisted-created-tab'
-import { settlePendingTerminal, showPendingTerminal } from './pending-terminal-tab'
+import { showPendingTerminal } from './pending-terminal-tab'
 import { clearPendingTerminalSelection } from '../streaming/mobile-terminal-stream-subscribe'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
@@ -108,9 +112,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
 
     setCreating(true)
     setCreateError('')
-    if (!sourceFork) {
-      showPendingTerminal(scope, clientMutationId, agent)
-    }
+    const endPendingTab = sourceFork ? null : showPendingTerminal(scope, clientMutationId, agent)
     triggerSelection()
 
     try {
@@ -303,10 +305,14 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       reportCreateFailure(error instanceof Error ? error.message : '')
       return sourceOutcome('reported-failure')
     } finally {
-      settlePendingTerminal(scope, clientMutationId, isRouteCurrent())
       if (isRouteCurrent()) {
+        pendingSelectionRef.current = withoutUnansweredLaunch(
+          pendingSelectionRef.current,
+          clientMutationId
+        )
         releaseTerminalCreateLock({ creatingTerminalRef, setCreating }, clientMutationId)
       }
+      endPendingTab?.()
     }
   }
 

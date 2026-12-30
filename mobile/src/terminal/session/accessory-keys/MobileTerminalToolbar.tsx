@@ -378,7 +378,9 @@ export function MobileTerminalToolbar({
             anchorCenter={padAnchor}
             width={width}
             maxBottom={maxPadBottom}
-            pressProps={pressProps}
+            pressProps={(key) =>
+              padShown ? pressProps(key) : { ...pressProps(key), disabled: true }
+            }
             onPlacementChange={persistPlacement}
           />
         </MotionView>

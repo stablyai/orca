@@ -51,6 +51,7 @@ function Slide({
 }) {
   const styles = useThemedStyles(terminalDockStylesSheet)
   const transition = useDockKeysTransition(open)
+  const windowRef = useRef<HostInstance>(null)
   const slideRef = useRef<HostInstance>(null)
   const [placed, setPlaced] = useState(false)
   useLayoutEffect(() => {
@@ -58,8 +59,14 @@ function Slide({
     slideRef.current?.getBoundingClientRect()
     setPlaced(true)
   }, [])
+  useLayoutEffect(() => {
+    const node: unknown = windowRef.current
+    if (typeof HTMLElement !== 'undefined' && node instanceof HTMLElement) {
+      node.inert = !open
+    }
+  }, [open])
   return (
-    <View style={styles.panelWindow} pointerEvents={open ? 'box-none' : 'none'}>
+    <View ref={windowRef} style={styles.panelWindow} pointerEvents={open ? 'box-none' : 'none'}>
       <MotionView
         ref={slideRef}
         style={[

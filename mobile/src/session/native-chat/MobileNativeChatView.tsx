@@ -7,6 +7,7 @@ import { MobileBotCardContexts } from './transcript/bot-cards/MobileBotCardConte
 import type { MobileNativeChatViewProps } from './mobile-native-chat-view-props'
 import { useMobileNativeChatItemNavigation } from './transcript/viewport/use-mobile-native-chat-item-navigation'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { ArrivalFade } from '../../components/motion/ArrivalFade'
 import { useCallback, useContext, useMemo } from 'react'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
 import { nativeChatTaskListPredecessors } from '../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
@@ -14,7 +15,7 @@ import {
   MobileNativeChatDisclosureContext,
   useMobileNativeChatDisclosures
 } from './transcript/viewport/mobile-native-chat-disclosure-store'
-import { type NativeScrollEvent, type NativeSyntheticEvent, View } from 'react-native'
+import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native'
 import { MobileNativeChatReadMark } from './status/MobileNativeChatReadMark'
 import { MobileNativeChatSendErrorBanner } from './status/MobileNativeChatSendErrorBanner'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -22,7 +23,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileNativeChatInputLockStatus } from './composer/field/MobileNativeChatInputLockStatus'
 import { stylesSheet } from './mobile-native-chat-view-styles'
-import { MobileNativeChatComposerMenuHost } from './composer/menus/MobileNativeChatComposerMenuHost'
+import { MobileNativeChatRidingColumn } from './composer/menus/MobileNativeChatRidingColumn'
 import { MobileNativeChatEmptyStateView } from './transcript/viewport/MobileNativeChatEmptyStateView'
 import { mobileNativeChatListFooter } from './transcript/viewport/mobile-native-chat-list-footer'
 import { mobileNativeChatListHeader } from './transcript/viewport/mobile-native-chat-list-header'
@@ -37,7 +38,6 @@ import { mobileNativeChatComposerPlaceholder } from './composer/field/use-mobile
 import { MobileNativeChatFloatingControls } from './lower-region/MobileNativeChatFloatingControls'
 import { MobileNativeChatDraftComposer } from './composer/MobileNativeChatDraftComposer'
 import { MobileNativeChatComposerSlot } from './composer/MobileNativeChatComposerSlot'
-import { liveKeyboardBottomPadStyle } from './composer/use-chat-dismiss-zone'
 import { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
 import {
   MobileWorkerApprovalReceiptsContext,
@@ -161,8 +161,6 @@ export function MobileNativeChatView({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
-  const bottomPad = keyboardInset > 0 ? keyboardInset + insets.bottom : insets.bottom
-  const rootStyle = [styles.root, liveKeyboardBottomPadStyle(bottomPad, insets.bottom)]
   const { fontScale, pinchGesture } = useMobileNativeChatPinchGesture()
   const { font, lineSpacing } = useNativeChatTextSettings()
 
@@ -278,6 +276,7 @@ export function MobileNativeChatView({
     lineYields: chatHasPrompt,
     receipts,
     scopeKey: sendSurfaceId,
+    readerAway: tail.readerAway,
     showsTurnDiffs: drawsChangedFilesCard
   })
 
@@ -404,10 +403,6 @@ export function MobileNativeChatView({
     </>
   )
 
-  if (readFailedFinally && emptyStateView) {
-    return <View style={rootStyle}>{emptyStateView}</View>
-  }
-
   const body =
     status === 'loading' && messages.length === 0 ? (
       <MobileStateView
@@ -417,7 +412,7 @@ export function MobileNativeChatView({
     ) : firstScreen ? (
       <MobileBotFirstScreen firstScreen={firstScreen} />
     ) : (
-      <View style={styles.listWrap}>
+      <ArrivalFade animate="after-wait" style={styles.listWrap}>
         <MobileNativeChatDisclosureContext.Provider value={disclosures}>
           <MobileBotCardContexts
             typed={handleSend}
@@ -436,6 +431,8 @@ export function MobileNativeChatView({
                       {...{ tail, rowKeys, footer, emptyStateView, onScroll, layoutKey }}
                       {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
                       onUnderfilled={underfill.fill}
+                      turnEnds={turns.turnEnds}
+                      onStepsLeft={turns.onStepsLeft}
                       {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
                       {...{ itemJump, pinchGesture, promptCardState }}
                     />
@@ -449,18 +446,33 @@ export function MobileNativeChatView({
           canvasFades
           {...{ showJumpToTail: tail.showJumpToTail, onJumpToTail: jumpToTail }}
         />
-      </View>
+      </ArrivalFade>
     )
 
   return (
     <MobileNativeChatOpenFileContext value={onOpenFile}>
       <GestureHandlerRootView style={styles.gestureRoot}>
-        <MobileNativeChatComposerMenuHost testID="native-chat-view" style={rootStyle}>
-          {body}
-          <MobileNativeChatLowerRegion scopeKey={sendSurfaceId} composerPresent={!promptOwnsInput}>
-            {lowerContent}
-          </MobileNativeChatLowerRegion>
-        </MobileNativeChatComposerMenuHost>
+        <MobileNativeChatRidingColumn
+          testID="native-chat-view"
+          style={styles.root}
+          keyboardLift={keyboardInset}
+          floor={insets.bottom}
+          isFollowing={tail.pageListProps.isFollowing}
+        >
+          {readFailedFinally && emptyStateView ? (
+            emptyStateView
+          ) : (
+            <>
+              {body}
+              <MobileNativeChatLowerRegion
+                scopeKey={sendSurfaceId}
+                composerPresent={!promptOwnsInput}
+              >
+                {lowerContent}
+              </MobileNativeChatLowerRegion>
+            </>
+          )}
+        </MobileNativeChatRidingColumn>
       </GestureHandlerRootView>
     </MobileNativeChatOpenFileContext>
   )

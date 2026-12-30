@@ -1,5 +1,6 @@
 import { StyleSheet } from 'react-native'
 import { COMPOSER_CONTROL_SIZE } from '../../../components/composer-input/composer-input-styles'
+import { DIM_FADE } from '../../../components/motion/dim-fade'
 import { feedback, radii, spacing, type, typography } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
@@ -115,7 +116,8 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
     opacity: feedback.pressedOpacity
   },
   disabled: {
-    opacity: feedback.disabledOpacity
+    opacity: feedback.disabledOpacity,
+    ...DIM_FADE
   },
   // Dictation or an upload covers the items in place, so the pill never changes size.
   status: {

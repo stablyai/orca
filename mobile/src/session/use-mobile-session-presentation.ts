@@ -7,7 +7,6 @@ import { useInitialSessionTerminalAutoCreate } from '../terminal/session/creatio
 import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
 import { sessionCommandDockShown } from './mobile-session-command-dock-shown'
 import { useDirectionPadAvailable, useShellSideRail } from '../layout/use-shell-side-rail'
-import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
 import {
   isSessionErrorVerdict,
   sessionConnectionVerdict,
@@ -44,7 +43,7 @@ export function useMobileSessionPresentation(
   const { created, hostId, worktreeId, router } = scope.route
   const { hostName, hostEndpoint } = scope.hostDetails
   const { insets } = scope.screenLayout
-  const { connState, client, lastConnectedAt, pairedHostState } = scope.connection
+  const { connState, presentedConnState, client, pairedHostState } = scope.connection
   const { terminalsLoaded } = scope.terminalState
   const { activeHandle, activeSessionTabId } = scope.tabState
   const { creating, creatingBrowser, creatingMarkdown, pendingTab, setPendingTab } = scope.creation
@@ -97,8 +96,6 @@ export function useMobileSessionPresentation(
   // Errors, refused pairings included, keep the title block visible beside side-rail tabs.
   const connectionEscalated = isSessionErrorVerdict(connectionVerdict)
 
-  // Delay reconnect header changes so brief self-healing drops cannot flicker the label.
-  const presentedConnState = useCalmConnectionState(connState, lastConnectedAt, hostId)
   const showConnectionRetry = sessionRetryAvailable(
     connectionVerdict,
     pairedHostState === 'connected' ? 'connected' : presentedConnState
@@ -121,10 +118,8 @@ export function useMobileSessionPresentation(
   )
   const terminalSummary =
     statusLine === null
-      ? showLoadingState && visibleTabs.length === 0
-        ? t('session.presentation.loadingTabs', 'Loading tabs')
-        : // The tab count lives in the tab bar, so the header names the branch, or the project when the branch repeats the title.
-          (place ?? mobileSessionStatusLabel('connected', t))
+      ? // The tab count lives in the tab bar, so the header names the branch, or the project when the branch repeats the title.
+        (place ?? (showLoadingState ? '' : mobileSessionStatusLabel('connected', t)))
       : statusLine.withRetrySuffix
         ? t('session.presentation.tapToRetry', '{{status}} — tap to retry', {
             status: statusLine.label
