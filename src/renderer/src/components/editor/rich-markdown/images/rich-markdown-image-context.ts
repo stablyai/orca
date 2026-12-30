@@ -43,7 +43,7 @@ type RichMarkdownImageStorage = {
   }
 }
 
-export type RichMarkdownImageNodeStorage = { runtimeContext?: unknown }
+type RichMarkdownImageNodeStorage = { runtimeContext?: unknown }
 
 function getRichMarkdownImageStorage(editor: Editor): RichMarkdownImageStorage {
   // SAFETY: the rich Markdown image extension owns and initializes this storage.

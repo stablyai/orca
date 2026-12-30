@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 
-export type TaskCreationDraftSnapshot<Draft, Signature> = {
+type TaskCreationDraftSnapshot<Draft, Signature> = {
   signature: Signature | undefined
   draft: Draft
 }
@@ -76,7 +76,7 @@ export function useTaskCreationDraftRetention<Draft, Signature = Draft>({
   return Object.assign(discard, { capture, complete })
 }
 
-export type LinearIssueFormSignature = {
+type LinearIssueFormSignature = {
   occurrence: object
   titleContributor: object
   bodyContributor: object

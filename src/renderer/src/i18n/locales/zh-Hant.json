@@ -483,6 +483,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "您的回答未能送達。請再試一次，或取消後重新開始。"
+    },
     "googleCookieClear": {
       "signInKeyword": "登入",
       "unavailable": "無法用於所選主機上的此設定檔。",
@@ -948,11 +951,8 @@
       "retry": "再試一次",
       "done": "完成",
       "title": "匯入瀏覽資料",
-      "subtitle": "選擇要匯入內建瀏覽器的資料",
-      "fromLabel": "來源",
       "noBrowsers": "這部裝置上找不到支援的瀏覽器。",
       "detectingBrowsers": "正在尋找已安裝的瀏覽器…",
-      "fromFile": "Cookie 檔案…",
       "cancel": "取消",
       "importing": "正在匯入…",
       "submit": "匯入",
@@ -990,8 +990,6 @@
         "writeRejected_other": "無法將 {{count}} 個 Cookie 寫入工作階段。"
       },
       "actionShort": "匯入",
-      "completeSubtitle": "{{browser}} 匯入摘要",
-      "completeSubtitleGeneric": "請查看下方的匯入結果",
       "status": {
         "success": "已匯入",
         "warning": "已匯入，但有警告",
@@ -2969,6 +2967,8 @@
     "automaticUpdates": {
       "title": "更新方式",
       "description": "在背景檢查更新、自動安裝符合條件的更新，或關閉更新。",
+      "serverTitle": "自動更新 {{host}}",
+      "serverDescription": "Orca 會在該裝置上安裝新版本，並僅在沒有工作執行時重新啟動。",
       "saveFailed": "無法儲存自動更新設定。",
       "modeOff": "關閉",
       "modeNotify": "檢查",
@@ -3301,7 +3301,8 @@
         "title": "確認提示",
         "running": "關閉執行中的聊天或終端機",
         "chat": "刪除聊天",
-        "phone": "移除手機"
+        "phone": "移除手機",
+        "thread": "刪除討論串"
       },
       "pages": {
         "folder": "工作區資料夾",
@@ -3349,7 +3350,8 @@
           "orcaUpdates": "Orca 更新",
           "aboutTitle": "關於",
           "nest": "巢狀",
-          "nonOrca": "非 Orca"
+          "nonOrca": "非 Orca",
+          "thread": "討論串"
         }
       },
       "cli": {
@@ -27407,6 +27409,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "無法變更自動關閉設定。請再試一次。",
         "badgeTooltip": "編排工作者",
         "keepOpen": "保持開啟",
         "badge": "工作者",
@@ -36283,8 +36286,8 @@
       "itsMe": {
         "title": "連結你的 Microsoft 帳號",
         "why": "讓你的 bot 在 Teams 中認得你",
-        "which": "請使用你在按下「It’s me」的那家公司的 Teams 中所用的帳號登入。它會連結到你的 Orca 帳號。",
-        "again": "每個「It’s me」只能使用一次，十分鐘內有效。請在 Teams 中再按一次。",
+        "which": "請使用你在按下「Link Orca account」的那家公司的 Teams 中所用的帳號登入。它會連結到你的 Orca 帳號。",
+        "again": "每個「Link Orca account」按鈕只能使用一次，十分鐘內有效。請在 Teams 中再按一次。",
         "goBack": "回到 Teams，再問一次。",
         "done": "你的 Microsoft 帳號已連結"
       },
@@ -37462,8 +37465,8 @@
     "finishedUnread": "代理程式已完成 · 未讀",
     "delete": "刪除討論串",
     "deleteTitle": "要刪除討論串「{{title}}」嗎？",
-    "deleteClosed": "這會從側邊欄移除討論串。已儲存的工作階段和工作區檔案會保留。",
-    "deleteOpen": "這會關閉窗格、停止執行中的代理程式，並從側邊欄移除討論串。已儲存的工作階段和工作區檔案會保留。",
+    "deleteClosed": "從側邊欄移除。已儲存的工作階段和檔案會保留。",
+    "deleteOpen": "關閉窗格並停止執行中的代理程式。已儲存的工作階段和檔案會保留。",
     "changed": "討論串已變更，請再試一次。",
     "stopUnconfirmed": "無法確認代理程式是否已停止。請再次選擇「刪除討論串」。",
     "closeError": "無法關閉討論串。",
@@ -37472,8 +37475,9 @@
     "deleteCountMenu": "刪除 {{count}} 個討論串",
     "deleteCount": "刪除 {{count}} 個討論串",
     "deleteCountTitle": "要刪除 {{count}} 個討論串嗎？",
-    "deleteWorkspace": "這會關閉所有分頁、停止執行中的工作，並捨棄未傳送的訊息。已儲存的工作階段會保留。",
-    "filesKept": "在此建立的檔案會保留。",
+    "deleteWorkspace": "關閉分頁並停止執行中的工作。已儲存的工作階段會保留。",
+    "deleteWorkspaceUnknownDrafts": "關閉分頁、停止執行中的工作並捨棄未傳送的訊息。已儲存的工作階段會保留。",
+    "filesKept": "檔案會保留。",
     "showFiles": "顯示檔案",
     "filesStayOnHost": "{{hosts}} 上的檔案會保留。",
     "doneError": "無法儲存討論串狀態。",

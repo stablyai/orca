@@ -22,6 +22,8 @@ export type PickerOption<T extends string = string> = {
   subtitle?: string
   disabled?: boolean
   renderIcon?: (selected: boolean) => ReactNode
+  /** Draws the label in the face it stands for. */
+  fontFamily?: string
   /** Options sharing a section are grouped under its header, in the order they appear. */
   section?: string
 }
@@ -38,6 +40,8 @@ type Props<T extends string = string> = {
   onAfterClose?: () => void
   zIndex?: number
   searchable?: boolean
+  /** What the search is for, e.g. "Search branches". */
+  searchPlaceholder?: string
   /** Rewrites the typed text before it is matched, for names that cannot hold every character. */
   toSearchQuery?: (typed: string) => string
   /** True while options load; an empty list would otherwise look like a blank sheet. */
@@ -55,6 +59,7 @@ type PickerModalContentProps<T extends string = string> = Pick<
   | 'onLongSelect'
   | 'onClose'
   | 'searchable'
+  | 'searchPlaceholder'
   | 'toSearchQuery'
   | 'loading'
   | 'error'
@@ -73,6 +78,7 @@ export function PickerModal<T extends string = string>({
   onAfterClose,
   zIndex,
   searchable,
+  searchPlaceholder,
   toSearchQuery,
   loading,
   error,
@@ -89,6 +95,7 @@ export function PickerModal<T extends string = string>({
         onLongSelect={onLongSelect}
         onClose={onClose}
         searchable={searchable}
+        searchPlaceholder={searchPlaceholder}
         toSearchQuery={toSearchQuery}
         loading={loading}
         error={error}
@@ -105,6 +112,7 @@ function PickerModalContent<T extends string = string>({
   onLongSelect,
   onClose,
   searchable,
+  searchPlaceholder,
   toSearchQuery,
   loading,
   error,
@@ -134,7 +142,7 @@ function PickerModalContent<T extends string = string>({
         <MobileSearchField
           value={query}
           onChangeText={setQuery}
-          placeholder={t('automations.mobile.searchOptions', 'Search options')}
+          placeholder={searchPlaceholder ?? t('automations.mobile.searchOptions', 'Search options')}
         />
       ) : null}
       {loading ? (
@@ -167,6 +175,11 @@ function PickerModalContent<T extends string = string>({
                 <ListRow
                   key={opt.value}
                   title={opt.label}
+                  titleContent={
+                    opt.fontFamily === undefined ? undefined : (
+                      <Text style={{ fontFamily: opt.fontFamily }}>{opt.label}</Text>
+                    )
+                  }
                   subtitle={opt.subtitle}
                   leading={opt.renderIcon?.(isSelected)}
                   selected={isSelected}

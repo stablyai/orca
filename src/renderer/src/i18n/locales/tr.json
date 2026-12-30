@@ -484,6 +484,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Yanıtınız iletilemedi. Yeniden deneyin veya iptal edip baştan başlayın."
+    },
     "googleCookieClear": {
       "signInKeyword": "oturum açma",
       "unavailable": "Seçili ana bilgisayarda bu profil için kullanılamıyor.",
@@ -949,11 +952,8 @@
       "retry": "Yeniden dene",
       "done": "Bitti",
       "title": "Tarama verilerini içe aktar",
-      "subtitle": "Yerleşik tarayıcıya aktarılacak verileri seçin",
-      "fromLabel": "Kaynak",
       "noBrowsers": "Bu cihazda desteklenen tarayıcı bulunamadı.",
       "detectingBrowsers": "Yüklü tarayıcılar aranıyor…",
-      "fromFile": "Çerez dosyası…",
       "cancel": "İptal",
       "importing": "İçe aktarılıyor…",
       "submit": "İçe aktar",
@@ -991,8 +991,6 @@
         "writeRejected_other": "{{count}} çerez oturuma yazılamadı."
       },
       "actionShort": "İçe aktar",
-      "completeSubtitle": "{{browser}} için özet",
-      "completeSubtitleGeneric": "İçe aktarma sonuçlarını aşağıda inceleyin",
       "status": {
         "success": "İçe aktarıldı",
         "warning": "Uyarılarla içe aktarıldı",
@@ -2654,7 +2652,8 @@
           "long_lines": "uzun satırlar",
           "auto_save": "otomatik kaydetme",
           "nest": "iç içe yerleştir",
-          "nonOrca": "Orca dışı"
+          "nonOrca": "Orca dışı",
+          "thread": "ileti dizisi"
         }
       },
       "folder": {
@@ -2700,7 +2699,8 @@
         "artifact": "Bir artifact'i silme",
         "artifactHelp": "Herkese açık bağlantıya sahip olan herkes erişimini kaybeder.",
         "chat": "Sohbet silme",
-        "phone": "Bir telefonu kaldırma"
+        "phone": "Bir telefonu kaldırma",
+        "thread": "İleti dizisi silme"
       },
       "pages": {
         "folder": "Çalışma alanı klasörü",
@@ -3125,6 +3125,8 @@
     "automaticUpdates": {
       "title": "Güncelleme davranışı",
       "description": "Güncellemeleri arka planda kontrol edin, uygun güncellemeleri otomatik yükleyin veya güncellemeleri kapatın.",
+      "serverTitle": "{{host}} otomatik güncellensin",
+      "serverDescription": "Orca yeni sürümleri oraya yükler ve yalnızca hiçbir şey çalışmıyorken yeniden başlar.",
       "saveFailed": "Otomatik güncelleme ayarı kaydedilemedi.",
       "modeOff": "Kapalı",
       "modeNotify": "Kontrol et",
@@ -27389,6 +27391,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "Otomatik kapatma değiştirilemedi. Yeniden deneyin.",
         "badgeTooltip": "Orkestrasyon çalışanı",
         "keepOpen": "Açık tut",
         "badge": "Çalışan",
@@ -36178,8 +36181,8 @@
       "itsMe": {
         "title": "Microsoft hesabınızı bağlayın",
         "why": "botlarınız sizi Teams’te tanısın diye",
-        "which": "“It’s me” düğmesine bastığınız şirkette Teams’te kullandığınız hesapla oturum açın. Hesap, Orca hesabınıza bağlanır.",
-        "again": "Her “It’s me” bir kez ve on dakika geçerlidir. Teams’te yeniden basın.",
+        "which": "“Link Orca account” düğmesine bastığınız şirkette Teams’te kullandığınız hesapla oturum açın. Hesap, Orca hesabınıza bağlanacak.",
+        "again": "Her “Link Orca account” düğmesi bir kez ve on dakika geçerlidir. Teams’te yeniden basın.",
         "goBack": "Teams’e dönüp yeniden sorun.",
         "done": "Microsoft hesabınız bağlandı"
       },
@@ -37466,8 +37469,8 @@
     "finishedUnread": "Ajan bitirdi · Okunmadı",
     "delete": "İleti dizisini sil",
     "deleteTitle": "“{{title}}” ileti dizisi silinsin mi?",
-    "deleteClosed": "İleti dizisi kenar çubuğundan kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
-    "deleteOpen": "Bölme kapatılır, çalışan ajanlar durdurulur ve ileti dizisi kenar çubuğundan kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
+    "deleteClosed": "Kenar çubuğundan kaldırır. Kayıtlı oturumlar ve dosyalar korunur.",
+    "deleteOpen": "Bölmeyi kapatır ve çalışan ajanı durdurur. Kayıtlı oturumlar ve dosyalar korunur.",
     "changed": "İleti dizisi değişti. Tekrar deneyin.",
     "stopUnconfirmed": "Ajanın durduğu doğrulanamadı. “İleti dizisini sil” işlemini yeniden deneyin.",
     "closeError": "İleti dizisi kapatılamadı.",
@@ -37476,8 +37479,9 @@
     "deleteCountMenu": "{{count}} İleti Dizisini Sil",
     "deleteCount": "{{count}} ileti dizisini sil",
     "deleteCountTitle": "{{count}} ileti dizisi silinsin mi?",
-    "deleteWorkspace": "Tüm sekmeler kapatılır, çalışan görevler durdurulur ve gönderilmemiş mesajlar silinir. Kayıtlı oturumlar korunur.",
-    "filesKept": "Burada oluşturulan dosyalar korunur.",
+    "deleteWorkspace": "Sekmeleri kapatır ve çalışan görevleri durdurur. Kayıtlı oturumlar korunur.",
+    "deleteWorkspaceUnknownDrafts": "Sekmeleri kapatır, çalışan görevleri durdurur ve gönderilmemiş mesajları siler. Kayıtlı oturumlar korunur.",
+    "filesKept": "Dosyalar korunur.",
     "showFiles": "Dosyaları göster",
     "filesStayOnHost": "{{hosts}} üzerindeki dosyalar korunur.",
     "doneError": "İleti dizisinin durumu kaydedilemedi.",

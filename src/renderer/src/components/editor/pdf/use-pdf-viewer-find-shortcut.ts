@@ -8,7 +8,7 @@ import type { KeybindingOverrides } from '#shared/keybindings/types'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 /** Claim Find inside this PDF or through its focused group, excluding other text fields and split/window surfaces. */
-export function pdfViewerOwnsFind(
+function pdfViewerOwnsFind(
   root: HTMLElement | null,
   target: EventTarget | null,
   ownsCommands: boolean
