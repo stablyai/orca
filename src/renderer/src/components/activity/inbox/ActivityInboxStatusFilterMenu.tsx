@@ -5,10 +5,15 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  ActivityScopeFilterMenuItems,
+  useActivityScopeFilterCount
+} from '../thread-list/activity-scope-filter-controls'
 import type { ActivityInboxStatusFilter } from './activity-inbox-filters'
 
 export function ActivityInboxStatusFilterMenu({
@@ -21,9 +26,11 @@ export function ActivityInboxStatusFilterMenu({
   onChange: (filter: ActivityInboxStatusFilter) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const scopeFilterCount = useActivityScopeFilterCount()
+  const filtered = statusFilter !== 'all' || scopeFilterCount > 0
   const triggerLabel =
     statusFilter === 'all'
-      ? t('activityInbox.filterByStatus', 'Filter by status')
+      ? t('activityInbox.filters', 'Filters')
       : t('activityInbox.filterByStatusActive', 'Filter: {{status}}', {
           status: statusLabels[statusFilter]
         })
@@ -34,7 +41,7 @@ export function ActivityInboxStatusFilterMenu({
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
-              variant={statusFilter === 'all' ? 'outline' : 'default'}
+              variant={filtered ? 'default' : 'outline'}
               size="xs"
               // Only a long translated label may truncate; Unreads going icon-only leaves room for the English ones.
               className={statusFilter === 'all' ? undefined : 'min-w-0 shrink'}
@@ -76,6 +83,8 @@ export function ActivityInboxStatusFilterMenu({
           active={statusFilter === 'failed'}
           onSelect={() => onChange('failed')}
         />
+        <DropdownMenuSeparator />
+        <ActivityScopeFilterMenuItems />
       </DropdownMenuContent>
     </DropdownMenu>
   )

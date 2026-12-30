@@ -20,7 +20,7 @@ export type ActivityScopeFilter = {
   hideCliCreatedWorkspaces: boolean
 }
 
-function isActivityScopeActive(scope: ActivityScopeFilter): boolean {
+export function isActivityScopeActive(scope: ActivityScopeFilter): boolean {
   return (
     scope.visibleHostIds !== null ||
     scope.filterRepoIds.length > 0 ||
