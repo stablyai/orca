@@ -1,6 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import { layoutLetterFromKeyEvent } from '../../../../../shared/keybindings/layout-letter'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { layoutLetterFromKeyEvent } from '#shared/keybindings/layout-letter'
 import { formatAutomationDateTime } from '../automation-page-parts'
 
 /** "Run #N"; records from before run numbers fall back to when they were scheduled. */

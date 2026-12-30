@@ -7,12 +7,12 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   PairedServerServersResult,
   type PairedServerListItem
-} from '../../../../../shared/rpc-contract/paired-server-asks-params'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/rpc-contract/paired-server-asks-params'
+import { errorMessage } from '#shared/errors/error-message'
 
 const NO_SERVERS: ReadonlyMap<string, PairedServerListItem> = new Map()
 
