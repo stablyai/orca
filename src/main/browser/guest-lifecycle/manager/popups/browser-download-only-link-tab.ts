@@ -17,6 +17,10 @@ export function closeDownloadOnlyLinkTab(
   browserPageId: string,
   download: Pick<ActiveDownload, 'guestWebContentsId' | 'item'>
 ): string | null {
+  // A popup's download is bound to the tab that opened it; that tab stays.
+  if (guests.guestIdByPageId.get(browserPageId) !== download.guestWebContentsId) {
+    return null
+  }
   const openerPageId = linkTabs.openerOf(browserPageId)
   const guest = webContents.fromId(download.guestWebContentsId)
   const renderer = guests.rendererForPage(browserPageId)
