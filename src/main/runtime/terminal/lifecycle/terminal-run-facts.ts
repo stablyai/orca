@@ -303,6 +303,10 @@ export class TerminalRunFactsRegister {
     return true
   }
 
+  releaseClose(ptyId: string): void {
+    this.closingUntilByPtyId.delete(ptyId)
+  }
+
   refusesInput(ptyId: string, inputKind: TerminalInputKind, now = Date.now()): boolean {
     return inputKind === 'driving' && now < (this.closingUntilByPtyId.get(ptyId) ?? 0)
   }

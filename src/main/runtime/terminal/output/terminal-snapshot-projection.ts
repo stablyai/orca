@@ -17,8 +17,6 @@ import { VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget
 import type { TerminalOutput } from './terminal-output-contract'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 
-/** The rows around the cursor, also of a screen only the provider holds, as after an app restart;
- *  null while it can't be read up to the latest output. */
 export async function readCurrentCursor(
   { screens, output }: { screens: HeadlessScreens; output: TerminalOutput },
   ptyId: string
@@ -42,7 +40,6 @@ export async function readCurrentCursor(
   }
 }
 
-/** All the user typed on the agent's input line, '' for none, null when it can't be read whole. */
 export function readWholeAgentInputLine(
   context: TerminalCursorContext | null,
   agent: TerminalAgent | null
@@ -52,12 +49,10 @@ export function readWholeAgentInputLine(
   }
   const painted = detectTerminalComposerDraft(context)?.text
   const typed = readTerminalComposerTypedText(context)
-  // A box scrolled out of view reads as painted text, but not as typed text.
   if (painted !== undefined && typed === null) {
     return null
   }
   const line = readRecognizedAgentComposerDraftFromContext(context, agent, agent === 'antigravity')
-  // The painted text drops the indentation of its lines.
   return line === painted ? typed : line
 }
 

@@ -21,6 +21,11 @@ it('tells pictures and pastes from words, also where a narrow terminal wraps the
   })
   // Claude puts no number behind its label, so this one was typed.
   expect(parseUnsentTerminalInput('[Pasted text #1] #2')).toMatchObject({ words: '#2' })
+  expect(parseUnsentTerminalInput('    if ready:\n        dock()')).toMatchObject({
+    words: '    if ready:\n        dock()',
+    loss: null
+  })
+  expect(parseUnsentTerminalInput('   \n  ')).toMatchObject({ words: '', loss: null })
 })
 
 // Words told apart by a shared spelling were cut or taken for already saved.
@@ -28,6 +33,9 @@ it('takes two texts for the same only when just their line breaks differ', () =>
   expect(isSameTerminalText('sort by\nport', 'sort by port')).toBe(true)
   expect(isSameTerminalText('match a  b', 'match a b')).toBe(false)
   expect(isSameTerminalText('if ready:\n    dock()', 'if ready:\n  dock()')).toBe(false)
+  expect(isSameTerminalText('    if ready:\n        dock()', '  if ready:\n        dock()')).toBe(
+    false
+  )
   expect(isSameTerminalText('report', 're')).toBe(false)
   expect(isSameTerminalText('ab', 'a b')).toBe(false)
 })

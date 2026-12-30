@@ -177,11 +177,18 @@ export const TERMINAL_QUERY_METHODS = [
         limit: params.limit,
         screen: params.screen
       })
-      const ptyId = params.composer ? runtime.parts.input.handlePtyId(params.terminal) : null
+      const ptyId =
+        params.composer || params.closingAt === null
+          ? runtime.parts.input.handlePtyId(params.terminal)
+          : null
       if (!ptyId) {
         return { terminal }
       }
       const facts = runtime.parts.records.terminalRunFacts
+      if (params.closingAt === null) {
+        facts.releaseClose(ptyId)
+        return { terminal }
+      }
       // Counted first, so a key typed during the read shows as a change next time.
       const typed = facts.readTypedInputRevision(ptyId)
       if (params.closingAt !== undefined) {

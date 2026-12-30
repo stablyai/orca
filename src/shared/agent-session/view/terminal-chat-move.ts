@@ -15,67 +15,48 @@ type MoveStatus = Pick<
   'state' | 'mainAgent' | 'providerSession' | 'turnStartedAt' | 'stateStartedAt'
 >
 
-/** What moving a terminal's conversation to a chat needs from the device that asks for it. */
 export type TerminalChatMove = {
   agent: string
   conversationId: string
-  /** The screen's last `TERMINAL_MOVE_READ_ROWS` rows and its input, with `composer`. */
-  read: (closingAt?: number) => Promise<TerminalInputRead | null | undefined>
+  read: (closingAt?: number | null) => Promise<TerminalInputRead | null | undefined>
   status: () => MoveStatus | null | undefined
   press: (key: string) => Promise<unknown>
   ask: (stake: { stops: boolean; loss: UnsentTerminalLoss | null }) => Promise<boolean>
-  /** Saves the words where they outlive the terminal; false if it can't. Never drops earlier ones. */
   keep: (words: string) => Promise<boolean>
   isCancelled: () => boolean
 }
 
 export type TerminalChatMoveResult =
-  /** `holds` reads again whether input and turn are the ones settled here; with `closes` the host
-   *  then refuses typing. `typed` is its count of it. `mayClose` answers for the turn alone. */
   | {
       kind: 'ready'
       typed: number
       holds: (closes?: boolean) => Promise<boolean>
       mayClose: () => boolean
+      claimHolds: () => boolean
+      release: () => void
     }
-  /** The person said no, or no fact proves what closing would lose. The terminal stays; `words` are
-   *  the last seen on its line. */
   | { kind: 'declined' | 'unknown' | 'unsaved'; words: string }
 
-/** Reaches past a tall unsent message to the notice above it. */
 export const TERMINAL_MOVE_READ_ROWS = 60
+export const TERMINAL_CLOSE_CLAIM_BUDGET_MS = 2_000
 
-const ESC = '\x1b'
-const UP = '\x1b[A'
-const STOP_PRESSES = 3
-const RECALL_PRESSES = 12
-const STOP_WAIT_MS = 5_000
-// An agent may start its next queued message right after a stop.
-const STOP_SETTLE_MS = 1_000
-const POLL_MS = 100
-const RECALL_WAIT_MS = 300
+const [ESC, UP, STOP_PRESSES, RECALL_PRESSES] = ['\x1b', '\x1b[A', 3, 12] as const
+const [STOP_WAIT_MS, STOP_SETTLE_MS, POLL_MS, RECALL_WAIT_MS] = [5_000, 1_000, 100, 300] as const
 
-const replies = (status: MoveStatus): boolean =>
-  status.state === 'working' && status.mainAgent?.state !== 'done'
+const replies = (s: MoveStatus) => s.state === 'working' && s.mainAgent?.state !== 'done'
+const turnOf = (s: MoveStatus) => s.turnStartedAt ?? s.stateStartedAt
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-const turnOf = (status: MoveStatus): number => status.turnStartedAt ?? status.stateStartedAt
-
-/** Claude sends its queued messages as soon as it is stopped; Up puts them back on its line first.
- *  Its notice of them stands right above the input box; null when that is out of view. */
 function holdsClaudeQueue(agent: string, read: TerminalInputRead): boolean | null {
   if (resolveNativeChatTranscriptAgent(agent) !== 'claude') {
     return false
   }
   const rows = read.tail ?? []
-  const frames = rows.flatMap((row, index) => (COMPOSER_FRAME_LINE.test(row) ? [index] : []))
+  const frames = rows.flatMap((row, i) => (COMPOSER_FRAME_LINE.test(row) ? [i] : []))
   const above = rows[(frames.at(-2) ?? 0) - 1]
   return above === undefined ? null : /^\s*⎿\s+Queued\b/.test(above)
 }
 
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-
-/** Gets a terminal ready to close for its chat: asks about exactly what that loses, saves the
- *  words, and only then stops the reply. Reads and asks again whenever any of it changed. */
 export async function readyTerminalForChat(
   move: TerminalChatMove
 ): Promise<TerminalChatMoveResult> {
@@ -83,10 +64,10 @@ export async function readyTerminalForChat(
   let ownKeys = 0
   let words = ''
   const current = (): MoveStatus | null => {
-    const status = move.status()
-    return status?.providerSession?.id === conversationId ? status : null
+    const s = move.status()
+    return s?.providerSession?.id === conversationId ? s : null
   }
-  const look = async (closingAt?: number) => {
+  const look = async (closingAt?: number | null) => {
     const read = await move.read(closingAt)
     const input = readUnsentTerminalInput(read)
     const status = current()
@@ -94,7 +75,6 @@ export async function readyTerminalForChat(
       return null
     }
     words = input.words
-    // The host counts every typed key, whoever pressed it.
     return { read, input, status, typed: (read.composer?.typed ?? 0) - ownKeys }
   }
   let agreed: { turn: number | null; draft: string | null; typed: number } = {
@@ -102,7 +82,6 @@ export async function readyTerminalForChat(
     draft: null,
     typed: 0
   }
-  /** Presses a key only while the reply the person agreed to stop still runs. */
   const press = async (key: string): Promise<boolean> => {
     const now = current()
     if (!now || !replies(now) || turnOf(now) !== agreed.turn) {
@@ -112,8 +91,7 @@ export async function readyTerminalForChat(
     await move.press(key)
     return true
   }
-  let stops = 0
-  let recalls = 0
+  let [stops, recalls] = [0, 0]
   while (!isCancelled()) {
     const seen = await look()
     if (!seen) {
@@ -121,11 +99,9 @@ export async function readyTerminalForChat(
     }
     const { read, input, status, typed } = seen
     const turn = status.state === 'done' ? null : turnOf(status)
-    // A box hidden while the agent works is read again once it is stopped.
     const loss = replies(status) && !input.draft ? null : input.loss
     if (
       (turn !== null && turn !== agreed.turn) ||
-      // The same label can stand for another picture, so typing since the yes asks again.
       (loss && (input.draft !== agreed.draft || typed !== agreed.typed))
     ) {
       if (!(await move.ask({ stops: turn !== null, loss }))) {
@@ -139,17 +115,46 @@ export async function readyTerminalForChat(
       return { kind: 'unsaved', words }
     }
     if (!replies(status)) {
-      const isSettled = (now: MoveStatus | null): boolean =>
+      const isSettled = (now: MoveStatus | null) =>
         now?.state === status.state && turnOf(now) === turnOf(status) && !replies(now)
       const total = typed + ownKeys
+      let claimedUntil: number | null = null
+      const releaseHost = () => void move.read(null).catch(() => {})
       const holds = async (closes = false): Promise<boolean> => {
-        const again = await look(closes ? total : undefined)
-        return (
-          again?.input.draft === input.draft && again.typed === typed && isSettled(again.status)
-        )
+        const startedAt = Date.now()
+        const again = await look(closes ? total : undefined).catch((err) => {
+          if (closes) {
+            releaseHost()
+          }
+          throw err
+        })
+        const ok =
+          !isCancelled() &&
+          again?.input.draft === input.draft &&
+          again.typed === typed &&
+          isSettled(again.status)
+        if (closes) {
+          claimedUntil = ok ? startedAt + TERMINAL_CLOSE_CLAIM_BUDGET_MS : null
+          if (!ok && (!again || again.typed === typed)) {
+            releaseHost()
+          }
+        }
+        return ok
       }
       if (await holds()) {
-        return { kind: 'ready', typed: total, holds, mayClose: () => isSettled(current()) }
+        return {
+          kind: 'ready',
+          typed: total,
+          holds,
+          mayClose: () => isSettled(current()),
+          claimHolds: () => claimedUntil === null || Date.now() < claimedUntil,
+          release: () => {
+            if (claimedUntil !== null) {
+              claimedUntil = null
+              releaseHost()
+            }
+          }
+        }
       }
       continue
     }

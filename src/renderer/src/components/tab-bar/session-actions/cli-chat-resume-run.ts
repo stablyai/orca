@@ -35,7 +35,7 @@ import {
   cliChatResumeWords,
   moveCliChatResumeDraft,
   readyCliChatResumeTerminal
-} from './cli-chat-resume-unsent'
+} from '../../terminal/tab-lifecycle/cli-chat-resume-unsent'
 import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { adoptingAgentOnHost } from '@/lib/agent-session/resume/history/ai-vault-session-resume-in-chat-launch'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
@@ -68,6 +68,27 @@ function isSuperseded(controller: AbortController, source: CliChatResumeSource):
         other.source.executionHostId === source.executionHostId
     )
   )
+}
+
+type ReadyTerminal = Awaited<ReturnType<typeof readyCliChatResumeTerminal>>
+
+function createTerminalCloseGate(ready: () => Promise<ReadyTerminal>) {
+  let current: ReadyTerminal | undefined
+  return {
+    prepare: async (shouldReady: boolean): Promise<boolean> => {
+      current = shouldReady ? await ready() : undefined
+      return current !== null
+    },
+    mayClose: () => current?.mayClose() !== false,
+    claimHolds: () => current?.claimHolds() !== false,
+    recheck: async () => {
+      while (current && !(await current.holds(true))) {
+        current = await ready()
+      }
+      return current !== null
+    },
+    release: () => current?.release()
+  }
 }
 
 export async function runCliChatResume(
@@ -148,6 +169,7 @@ export async function runCliChatResume(
     return agreed
   }
   const words = cliChatResumeWords(source)
+  let releaseReady: (() => void) | undefined
   // The chat's create waits for the terminal's proven exit; false abandons it, a refusal fails it.
   let releaseCreate: ((go: StructuredAgentSessionCreateGate) => void) | undefined
   let dispatched = false
@@ -190,10 +212,11 @@ export async function runCliChatResume(
       return
     }
     const closes = close === 'close' || close === 'ask'
-    const ready = () =>
+    const gate = createTerminalCloseGate(() =>
       readyCliChatResumeTerminal(source, target, askWithoutDeadline, words, controller.signal)
-    let settled = close === 'close' ? await ready() : undefined
-    if (settled === null || !isCurrent()) {
+    )
+    releaseReady = gate.release
+    if (!(await gate.prepare(close === 'close')) || !isCurrent()) {
       return
     }
     const verdict = adoptAgentSessionLaunchVerdict({
@@ -272,17 +295,10 @@ export async function runCliChatResume(
       }
       closed = await closeCliChatResumeTerminal(
         source,
-        () => isCurrent() && settled?.mayClose() !== false,
+        () => isCurrent() && gate.mayClose(),
         {
-          // Opening the chat and the close's questions take time: anything typed or begun since is
-          // asked about anew.
-          recheck: async () => {
-            while (settled && !(await settled.holds(true))) {
-              settled = await ready()
-            }
-            return settled !== null
-          },
-          // The close's own confirmations and exit waits have their own bounds.
+          recheck: gate.recheck,
+          claimHolds: gate.claimHolds,
           prepared: () => clearTimeout(timer),
           closing: () => {
             closing = true
@@ -348,6 +364,7 @@ export async function runCliChatResume(
     clearTimeout(timer)
     stopSource()
     if (!closing) {
+      releaseReady?.()
       words.stay()
     }
     if (releaseCreate && !closed) {
