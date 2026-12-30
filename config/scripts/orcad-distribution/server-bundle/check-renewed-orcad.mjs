@@ -133,13 +133,11 @@ try {
   for (const [name, archive] of Object.entries(archives)) {
     installs[name] = join(workRoot, name)
     mkdirSync(installs[name])
-    const unpacked = spawnSync('tar', [
-      '-xzf',
-      archive,
-      '-C',
-      installs[name],
-      '--strip-components=1'
-    ])
+    const unpacked = spawnSync(
+      'tar',
+      ['-xzf', archive, '-C', installs[name], '--strip-components=1'],
+      { encoding: 'utf8' }
+    )
     if (unpacked.status !== 0) {
       throw new Error(`could not unpack ${basename(archive)}: ${unpacked.stderr}`)
     }
