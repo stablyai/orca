@@ -282,12 +282,13 @@ it.each(['command', 'owed wake-up', 'no account'] as const)(
     }
     clock += 1000
     await host.usageLimitContinue.tick()
+    const verdict = host.usageLimitContinue.awaitLimitSwitch(id, turnItemId)
     if (scenario !== 'command') {
       if (scenario === 'owed wake-up') {
         await eventually(() => expect(selected).toBe('b'))
         clock += 1000
         await host.usageLimitContinue.tick()
-        expect(await host.usageLimitContinue.awaitLimitSwitch(id, turnItemId)).toBe('stays')
+        expect(await Promise.race([verdict, 'pending'])).toBe('pending')
       }
       expect(await rig.journal().reads.pendingSubmissions()).toEqual([])
       expect(host.collaboratorsForTests().sessions.get(id)?.child).toBe(child)
@@ -305,5 +306,6 @@ it.each(['command', 'owed wake-up', 'no account'] as const)(
       expect(store.requireWritableRecord(id).launchedAccount?.accountId).toBe('b')
       expect(rig.dispatch.mock.calls[1]?.[0].sessionId).toBe(id)
     })
+    expect(await verdict).toBe('moved')
   }
 )
