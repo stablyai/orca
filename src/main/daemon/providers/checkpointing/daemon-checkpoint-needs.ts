@@ -1,4 +1,4 @@
-import type { SleptScreen } from './daemon-slept-screen-fold'
+import type { RefusedScreen, SleptScreen } from './daemon-slept-screen-fold'
 
 const FULL_CHECKPOINT_COOLDOWN_MS = 45_000
 
@@ -14,6 +14,8 @@ export class CheckpointNeeds {
   readonly lastFullAt = new Map<string, number>()
   /** Damaged tabs whose files a save has not replaced yet. */
   readonly sleptScreens = new Map<string, SleptScreen>()
+  /** What a refused save held without the files' rows; the daemon may have dropped some of it since. */
+  readonly refusedScreens = new Map<string, RefusedScreen>()
 
   // A session without a checkpoint must write its first snapshot immediately.
   isCoolingDown(sessionId: string): boolean {
@@ -26,6 +28,11 @@ export class CheckpointNeeds {
     return elapsed >= 0 && elapsed < FULL_CHECKPOINT_COOLDOWN_MS
   }
 
+  dropHeldScreens(sessionId: string): void {
+    this.sleptScreens.delete(sessionId)
+    this.refusedScreens.delete(sessionId)
+  }
+
   forget(sessionId: string): void {
     this.dirty.delete(sessionId)
     this.full.delete(sessionId)
@@ -33,7 +40,7 @@ export class CheckpointNeeds {
     this.continuity.delete(sessionId)
     this.seeded.delete(sessionId)
     this.lastFullAt.delete(sessionId)
-    this.sleptScreens.delete(sessionId)
+    this.dropHeldScreens(sessionId)
   }
 
   clearDirty(): void {
@@ -47,5 +54,6 @@ export class CheckpointNeeds {
     this.continuity.clear()
     this.seeded.clear()
     this.sleptScreens.clear()
+    this.refusedScreens.clear()
   }
 }

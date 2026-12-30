@@ -1,5 +1,8 @@
-import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
-import type { NativeChatHrefRoute } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import {
+  pdfPageFromFragment,
+  routeNativeChatHref,
+  type NativeChatHrefRoute
+} from '#shared/native-chat/file-access/native-chat-href-routing'
 import { toWindowsHostDrivePath } from '../../../../../../shared/file-links/file-uri-path'
 import { normalizeWindowsHostMsysCwd } from '../../../../../../shared/file-links/file-link-path-normalization'
 import {
@@ -14,9 +17,10 @@ export type NativeChatResolvedFileLink = {
   absolutePath: string
   line: number | null
   column: number | null
-  page?: number
   /** The link names a directory by its trailing separator; the popover can say "Open folder". */
   isDirectoryHint?: true
+  htmlHash?: string
+  page?: number
 }
 
 function hasDirectorySeparator(pathText: string): boolean {
@@ -98,6 +102,10 @@ function resolveInChatFolder(
         }
       : null
   }
-  const resolved = resolvePathText(route.pathText, route.line, route.column, base)
-  return resolved && route.page ? { ...resolved, page: route.page } : resolved
+  const target = resolvePathText(route.pathText, route.line, route.column, base)
+  if (!target || !route.anchor) {
+    return target
+  }
+  const page = pdfPageFromFragment(route.pathText, route.anchor)
+  return page ? { ...target, page } : { ...target, htmlHash: `#${route.anchor}` }
 }

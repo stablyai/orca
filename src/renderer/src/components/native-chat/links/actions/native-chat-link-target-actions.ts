@@ -50,6 +50,7 @@ export function nativeChatFileOpenDeps(
     runtimeEnvironmentId: context.runtimeEnvironmentId,
     hostFileOnly: true,
     ...(target.page ? { pdfPage: target.page } : {}),
+    ...(target.htmlHash ? { htmlHash: target.htmlHash } : {}),
     sourceTabId: context.sourceTabId,
     onOpenFailure: (failure) => showFileLinkOpenFailureToast(target.absolutePath, failure),
     ...(context.wslMove && context.runtimeEnvironmentId

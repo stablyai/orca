@@ -115,24 +115,28 @@ async function attemptTest(args: {
   const outdated = connected.filter(lacksPush).map(({ hostId }) => hostId)
   let unavailable: string | null = null
   let clockSkewMessage: string | null = null
+  let transportFailed = false
   for (const { client, hostId } of connected.filter((entry) => !lacksPush(entry))) {
-    const reply = await pushDeliveryTest.request(client, null, {
-      timeoutMs: 20000,
-      failWhenDisconnected: true
-    })
+    const reply = await pushDeliveryTest
+      .request(client, null, {
+        timeoutMs: 20000,
+        failWhenDisconnected: true,
+        signal: args.signal
+      })
+      .catch(() => null)
+    const code = reply?.ok === false ? reply.error?.code : undefined
+    if (reply === null || code === 'timeout' || code === 'disconnected') {
+      // This host might have sent the test already. Try the next host once.
+      transportFailed = true
+      continue
+    }
     const delivered = pushDeliveryTest.interpret(reply)
     if (!delivered.accepted) {
-      const code = reply.ok ? undefined : reply.error?.code
       if (code === 'forbidden' || code === 'method_not_found') {
         outdated.push(hostId)
         continue
       }
-      throw new Error(
-        t(
-          'settings.notificationDisplayTest.desktopUnreachable',
-          'Could not reach the desktop. Try again.'
-        )
-      )
+      throw desktopUnreachable(t)
     }
     const result = delivered.value
     if (result?.accepted) {
@@ -173,7 +177,19 @@ async function attemptTest(args: {
     )
   }
   const reason = clockSkewMessage ?? unavailable
+  if (reason === null && transportFailed) {
+    throw desktopUnreachable(t)
+  }
   return localTest(reason ?? '', reason === null ? outdated : [], false)
+}
+
+function desktopUnreachable(t: Translate): Error {
+  return new Error(
+    t(
+      'settings.notificationDisplayTest.desktopUnreachable',
+      'Could not reach the desktop. Try again.'
+    )
+  )
 }
 
 async function phoneRefusal(

@@ -1,14 +1,15 @@
 import { useMemo } from 'react'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '@/components/settings/section-layout/SettingsGroup'
 import { SkillSharedLinkRow } from './SkillSharedLinkRow'
 import type { OwnedSkillShares } from './use-owned-skill-shares'
-
-function matchesQuery(name: string, query: string): boolean {
-  return !query || name.toLocaleLowerCase('en-US').includes(query.toLocaleLowerCase('en-US').trim())
-}
 
 export function SkillSharedLinksView({
   query,
@@ -21,10 +22,15 @@ export function SkillSharedLinksView({
   bounded?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const visible = useMemo(
-    () => shares.filter((share) => matchesQuery(share.name, query)),
-    [query, shares]
-  )
+  const visible = useMemo(() => {
+    const searchQuery = toComposedSearchQuery(foldSearchText(query.trim()))
+    if (searchQuery.lower.length === 0) {
+      return shares
+    }
+    return shares.filter((share) =>
+      includesComposedSearchText(foldSearchText(share.name), searchQuery)
+    )
+  }, [query, shares])
 
   if (error) {
     return (

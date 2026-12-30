@@ -246,6 +246,7 @@ export function openDetectedFilePath(
       if (
         openTerminalHtmlFileInBrowser({
           filePath: mappedFilePath,
+          htmlHash: deps.htmlHash,
           worktreeId,
           placementWorkspaceId: deps.worktreeId,
           clientLocal,

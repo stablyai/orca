@@ -106,7 +106,7 @@ export function chatAppConnectorServices(
           actsAs: 'bot',
           signedIn: true,
           wakes: true,
-          detail: 'posts in channels, replies in waking chats'
+          detail: 'reads and posts in channels, replies in waking chats'
         }
       ]
     : []
