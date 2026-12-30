@@ -1,3 +1,4 @@
+import { PATH_EXISTENCE_BATCH_MAX } from '#shared/file-access/path-existence-batch'
 import type { LanguageFamilyId } from './language-grammar-registry'
 import type { PackageSubpathMode } from './package-subpath-targets'
 import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
@@ -270,6 +271,29 @@ export function toModuleStartTarget(module: {
   }
 }
 
+/** Probes path existence in chunks of at most `PATH_EXISTENCE_BATCH_MAX` paths per host call. */
+export async function probePathsExistChunked(
+  filePaths: readonly string[],
+  pathsExist: (filePaths: string[]) => Promise<boolean[]>,
+  signal?: AbortSignal
+): Promise<boolean[]> {
+  if (filePaths.length === 0 || signal?.aborted) {
+    return []
+  }
+  if (filePaths.length <= PATH_EXISTENCE_BATCH_MAX) {
+    return pathsExist([...filePaths]).catch(() => [])
+  }
+  const chunks: string[][] = []
+  for (let offset = 0; offset < filePaths.length; offset += PATH_EXISTENCE_BATCH_MAX) {
+    chunks.push(filePaths.slice(offset, offset + PATH_EXISTENCE_BATCH_MAX))
+  }
+  const results = await Promise.all(chunks.map((chunk) => pathsExist(chunk).catch(() => [])))
+  if (signal?.aborted) {
+    return []
+  }
+  return chunks.flatMap((chunk, idx) => chunk.map((_, i) => Boolean(results[idx][i])))
+}
+
 export async function resolveFirstExistingCandidatePaths(
   worktreePath: string,
   relCandidates: readonly string[],
@@ -280,7 +304,7 @@ export async function resolveFirstExistingCandidatePaths(
     return null
   }
   const absCandidates = relCandidates.map((rel) => joinWorktreePath(worktreePath, rel))
-  const existsFlags = await pathsExist(absCandidates).catch(() => [])
+  const existsFlags = await probePathsExistChunked(absCandidates, pathsExist)
   for (let i = 0; i < existsFlags.length; i += 1) {
     if (!existsFlags[i]) {
       continue

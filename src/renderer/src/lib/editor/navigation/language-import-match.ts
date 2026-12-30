@@ -42,7 +42,7 @@ export function findPythonNamedBinding(
   const relativeImport = findLocalSymbolImport(importText, name, 'python')
   const absoluteImport = findPythonAbsoluteSymbolImport(importText, name, {
     currentRelativePath: initRelativePath,
-    nestedSrcOnly: true
+    matchedRootsOnly: true
   })
   if (!relativeImport && !absoluteImport) {
     return null

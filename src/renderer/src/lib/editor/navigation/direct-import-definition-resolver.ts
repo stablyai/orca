@@ -3,6 +3,7 @@ import {
   isModuleFileExactlyOnDisk,
   isModuleFilePath,
   joinWorktreePath,
+  probePathsExistChunked,
   resolveFirstExistingCandidatePaths,
   toModuleStartTarget
 } from './import-candidate-paths'
@@ -213,7 +214,7 @@ export async function resolveDirectImportDefinitions(
       !(params.passive && !params.includePythonModules && langImport.isModuleTarget)
     ) {
       const workspaceHits = await resolvePythonWorkspaceFallback(
-        langImport,
+        attempt,
         importText,
         params,
         pythonReexportDepth
@@ -253,6 +254,8 @@ export async function resolveDirectImportDefinitions(
 type LanguageImportAttempt = {
   targets: SymbolDefinitionTarget[]
   foundExisting: boolean
+  probedCandidates: readonly string[]
+  probedSubmoduleCandidates?: readonly string[]
 }
 
 async function resolveLanguageImportAttempt(
@@ -275,7 +278,7 @@ async function resolveLanguageImportAttempt(
 }
 
 async function resolvePythonWorkspaceFallback(
-  primaryMatch: LanguageImportMatch,
+  primaryAttempt: LanguageImportAttempt,
   importText: string,
   params: ResolveDirectImportParams,
   pythonReexportDepth: number
@@ -295,9 +298,9 @@ async function resolvePythonWorkspaceFallback(
   if (!workspaceMatch) {
     return []
   }
-  const seenCandidates = new Set(primaryMatch.candidates)
+  const seenCandidates = new Set(primaryAttempt.probedCandidates)
   const candidates = workspaceMatch.candidates.filter((c) => !seenCandidates.has(c))
-  const seenSubmodules = new Set(primaryMatch.pythonSubmoduleCandidates ?? [])
+  const seenSubmodules = new Set(primaryAttempt.probedSubmoduleCandidates ?? [])
   const pythonSubmoduleCandidates = workspaceMatch.pythonSubmoduleCandidates?.filter(
     (c) => !seenSubmodules.has(c)
   )
@@ -326,14 +329,15 @@ async function resolveLanguageImportCandidates(
     params.passive && !params.includePythonModules
   )
   if (candidates.length === 0) {
-    return { targets: [], foundExisting: false }
+    return { targets: [], foundExisting: false, probedCandidates: [] }
   }
+  const probedCandidates = candidates
 
   if (langImport.searchAllExisting) {
     const absList = candidates.map((rel) => joinWorktreePath(worktreePath, rel))
-    const flags = await host.pathsExist(absList).catch(() => [])
+    const flags = await probePathsExistChunked(absList, host.pathsExist, signal)
     if (signal?.aborted) {
-      return { targets: [], foundExisting: false }
+      return { targets: [], foundExisting: false, probedCandidates }
     }
     const limit = Math.min(flags.length, candidates.length)
     const maxReads = params.passive ? 1 : MAX_MULTI_CANDIDATE_FILES
@@ -341,7 +345,7 @@ async function resolveLanguageImportCandidates(
     let foundExisting = false
     for (let i = 0; i < limit && checked < maxReads; i += 1) {
       if (signal?.aborted) {
-        return { targets: [], foundExisting }
+        return { targets: [], foundExisting, probedCandidates }
       }
       if (!flags[i]) {
         continue
@@ -352,8 +356,12 @@ async function resolveLanguageImportCandidates(
       if (langImport.isModuleTarget && isModuleFilePath(family, relPath, importedName)) {
         if (await isModuleFileExactlyOnDisk(family, worktreePath, relPath, host.listDir)) {
           return signal?.aborted
-            ? { targets: [], foundExisting }
-            : { targets: [toModuleStartTarget({ filePath, relativePath: relPath })], foundExisting }
+            ? { targets: [], foundExisting, probedCandidates }
+            : {
+                targets: [toModuleStartTarget({ filePath, relativePath: relPath })],
+                foundExisting,
+                probedCandidates
+              }
         }
         // A case-insensitive alias of the module file (`Expr.rs` for `expr.rs`), not a file of its own.
         continue
@@ -365,23 +373,24 @@ async function resolveLanguageImportCandidates(
       checked += 1
       const fileData = await host.readFile(filePath).catch(() => null)
       if (signal?.aborted) {
-        return { targets: [], foundExisting }
+        return { targets: [], foundExisting, probedCandidates }
       }
       if (!fileData || fileData.isBinary || fileData.content.length > MAX_PARSE_BYTES) {
         continue
       }
       const sites = await params.findDefs(grammarId, fileData.content, importedName)
       if (signal?.aborted) {
-        return { targets: [], foundExisting }
+        return { targets: [], foundExisting, probedCandidates }
       }
       if (sites.length > 0) {
         return {
           targets: sites.map((site) => ({ filePath, relativePath: relPath, ...site })),
-          foundExisting
+          foundExisting,
+          probedCandidates
         }
       }
     }
-    return { targets: [], foundExisting }
+    return { targets: [], foundExisting, probedCandidates }
   }
 
   const resolved = await resolveFirstExistingCandidatePaths(
@@ -391,14 +400,14 @@ async function resolveLanguageImportCandidates(
     host.readFile
   )
   if (signal?.aborted || !resolved) {
-    return { targets: [], foundExisting: false }
+    return { targets: [], foundExisting: false, probedCandidates }
   }
   if (langImport.isModuleTarget) {
-    return { targets: [toModuleStartTarget(resolved)], foundExisting: true }
+    return { targets: [toModuleStartTarget(resolved)], foundExisting: true, probedCandidates }
   }
   const grammarId = resolveGrammarForFile(resolved.relativePath)?.id ?? fallbackGrammarId
   if (!grammarId) {
-    return { targets: [], foundExisting: true }
+    return { targets: [], foundExisting: true, probedCandidates }
   }
   const fileData = await host.readFile(resolved.filePath).catch(() => null)
   if (
@@ -407,13 +416,17 @@ async function resolveLanguageImportCandidates(
     fileData.content.length > MAX_PARSE_BYTES ||
     signal?.aborted
   ) {
-    return { targets: [], foundExisting: true }
+    return { targets: [], foundExisting: true, probedCandidates }
   }
   const sites = await params.findDefs(grammarId, fileData.content, importedName)
   if (sites.length > 0) {
-    return { targets: sites.map((site) => ({ ...resolved, ...site })), foundExisting: true }
+    return {
+      targets: sites.map((site) => ({ ...resolved, ...site })),
+      foundExisting: true,
+      probedCandidates
+    }
   }
-  return { targets: [], foundExisting: true }
+  return { targets: [], foundExisting: true, probedCandidates }
 }
 
 // null leaves the existing submodule lookup in charge. A confirmed alias binds the name itself.

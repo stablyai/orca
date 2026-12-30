@@ -12,6 +12,7 @@ export type PolyglotImportMatch = {
 }
 
 const MAX_CANDIDATES = 64
+const MAX_WORKSPACE_CANDIDATES = 128
 const MAX_CPP_INCLUDES = 16
 
 const PY_ABS_FROM_IMPORT =
@@ -36,9 +37,14 @@ const CPP_HEADER_EXTS = new Set(['.h', '.hh', '.hpp', '.hxx'])
 const CPP_HEADER_ORDER = ['.hpp', '.h', '.hh', '.hxx'] as const
 const CPP_SOURCE_ORDER = ['.cpp', '.cc', '.cxx', '.c'] as const
 
-function pushUniqueCandidate(out: string[], seen: Set<string>, rawPath: string): void {
+function pushUniqueCandidate(
+  out: string[],
+  seen: Set<string>,
+  rawPath: string,
+  maxCandidates = MAX_CANDIDATES
+): void {
   const norm = normalizePosixUnderRoot(rawPath)
-  if (norm && !seen.has(norm) && out.length < MAX_CANDIDATES) {
+  if (norm && !seen.has(norm) && out.length < maxCandidates) {
     seen.add(norm)
     out.push(norm)
   }
@@ -55,16 +61,16 @@ export function stripPythonTripleQuotedStrings(sourceText: string): string {
 
 export type PythonAbsoluteImportOptions = {
   currentRelativePath?: string
-  /** When set, generate candidates only under these worktree-relative roots. */
+  /** When set, generate candidates only under these worktree-relative roots (up to 128 candidates). */
   onlyRoots?: readonly string[]
-  /** When true, only infer nested `src/` roots (never arbitrary ancestor directories). */
-  nestedSrcOnly?: boolean
+  /** When true, infer only nested `src/` and top-level-package-matched roots (skipping unrelated ancestor guesses). */
+  matchedRootsOnly?: boolean
 }
 
 function inferPythonSourceRoots(
   currentRelativePath: string,
   topPackageName: string,
-  nestedSrcOnly = false
+  matchedRootsOnly = false
 ): string[] {
   const norm = normalizePosixUnderRoot(currentRelativePath)
   if (!norm) {
@@ -94,9 +100,6 @@ function inferPythonSourceRoots(
       }
     }
   }
-  if (nestedSrcOnly) {
-    return roots
-  }
   // 2. Non-`src` package root matching the imported top-level package (e.g. `backend/python/app/myapp/...` -> `backend/python/app`).
   if (topPackageName) {
     for (let i = dirParts.length - 1; i >= 1; i -= 1) {
@@ -104,6 +107,9 @@ function inferPythonSourceRoots(
         addRoot(dirParts.slice(0, i).join('/'))
       }
     }
+  }
+  if (matchedRootsOnly) {
+    return roots
   }
   // 3. Ancestor directories above any nested `src/` (plus `<ancestor>/src` when outside `src/`, e.g. `services/billing/tests/`).
   const ancestorTop = lastSrcIdx !== -1 ? lastSrcIdx : dirParts.length
@@ -128,6 +134,7 @@ export function findPythonAbsoluteSymbolImport(
   if (!symbolName || !importText.includes(symbolName)) {
     return null
   }
+  const maxCandidates = options?.onlyRoots ? MAX_WORKSPACE_CANDIDATES : MAX_CANDIDATES
   const addModulePaths = (out: string[], dotted: string): void => {
     const seen = new Set<string>()
     const slashPath = dotted.replace(/\./g, '/')
@@ -138,13 +145,13 @@ export function findPythonAbsoluteSymbolImport(
       ...inferPythonSourceRoots(
         options?.currentRelativePath ?? '',
         topPackage,
-        options?.nestedSrcOnly
+        options?.matchedRootsOnly
       )
     ]
     for (const root of roots) {
       const prefix = root ? `${root}/${slashPath}` : slashPath
-      pushUniqueCandidate(out, seen, `${prefix}/__init__.py`)
-      pushUniqueCandidate(out, seen, `${prefix}.py`)
+      pushUniqueCandidate(out, seen, `${prefix}/__init__.py`, maxCandidates)
+      pushUniqueCandidate(out, seen, `${prefix}.py`, maxCandidates)
     }
   }
 

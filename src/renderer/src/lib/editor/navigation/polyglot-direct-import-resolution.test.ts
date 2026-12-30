@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearComposerPsr4Cache } from './language-import-resolvers'
 import { findLocalSymbolImport } from './import-path-resolver'
-import { pythonPackageImportsName } from './language-import-match'
+import { findPythonNamedBinding, pythonPackageImportsName } from './language-import-match'
 import { clearJavaSiblingDirCache } from './package-sibling-resolver'
 import {
   findCppLocalSymbolCandidates,
@@ -383,23 +383,7 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
         ''
       ].join('\n')
     }
-    const listDir = async (dirPath: string) => {
-      const prefix = `${dirPath.replace(/\/+$/, '')}/`
-      const entries = new Map<string, boolean>()
-      for (const filePath of Object.keys(files)) {
-        if (!filePath.startsWith(prefix)) {
-          continue
-        }
-        const rest = filePath.slice(prefix.length)
-        const slashIdx = rest.indexOf('/')
-        if (slashIdx === -1) {
-          entries.set(rest, false)
-        } else {
-          entries.set(rest.slice(0, slashIdx), true)
-        }
-      }
-      return Array.from(entries, ([name, isDirectory]) => ({ name, isDirectory }))
-    }
+    const listDir = createVirtualListDir(files)
     const searchFiles = vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false }))
     const host: DefinitionSearchHost = {
       searchFiles,
@@ -564,4 +548,182 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     expect(await resolveWin(14, 'leak')).toEqual([])
     expect(searchFiles).not.toHaveBeenCalled()
   })
+
+  it('resolves deep-file passive hover via uv workspace fallback when primary slice truncates nested src', async () => {
+    const files: Record<string, string> = {
+      '/repo/pyproject.toml': '[tool.uv.workspace]\nmembers = ["services/*"]\n',
+      '/repo/services/billing/src/billing/__init__.py': '',
+      '/repo/services/billing/src/billing/users.py': [
+        'class User:',
+        '    """Billing account holder."""',
+        '    pass',
+        ''
+      ].join('\n'),
+      '/repo/services/billing/tests/unit/deep/test.py': [
+        'from billing.users import User',
+        'from billing import users',
+        'User(); users.User',
+        ''
+      ].join('\n')
+    }
+    const host: DefinitionSearchHost = {
+      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+      readFile: async (p) => (files[p] ? { content: files[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in files),
+      listDir: createVirtualListDir(files)
+    }
+    const testPath = 'services/billing/tests/unit/deep/test.py'
+    const sourceText = files[`/repo/${testPath}`]
+    const lineText = 'User(); users.User'
+    const symbolHover = await resolveSymbolHoverPreview(
+      {
+        worktreePath: '/repo',
+        filePath: `/repo/${testPath}`,
+        relativePath: testPath,
+        languageId: 'python',
+        sourceText,
+        lineText,
+        lineNumber: 3,
+        column: 1,
+        symbolName: 'User'
+      },
+      host,
+      () => 'python'
+    )
+    expect(symbolHover?.locationLabel).toBe('services/billing/src/billing/users.py:1')
+    expect(symbolHover?.docComment).toBe('Billing account holder.')
+
+    const qualifiedHover = await resolveSymbolHoverPreview(
+      {
+        worktreePath: '/repo',
+        filePath: `/repo/${testPath}`,
+        relativePath: testPath,
+        languageId: 'python',
+        sourceText,
+        lineText,
+        lineNumber: 3,
+        column: lineText.lastIndexOf('User') + 1,
+        symbolName: 'User'
+      },
+      host,
+      () => 'python'
+    )
+    expect(qualifiedHover?.locationLabel).toBe('services/billing/src/billing/users.py:1')
+    expect(qualifiedHover?.docComment).toBe('Billing account holder.')
+  })
+
+  it('treats non-src package self-imports as submodules during qualified passive hover', async () => {
+    const initPath = 'backend/python/app/myapp/__init__.py'
+    expect(findPythonNamedBinding('from myapp import users', 'users', initPath)).toBe('submodule')
+    expect(findPythonNamedBinding('from other import users', 'users', initPath)).toBe('reexport')
+
+    const files: Record<string, string> = {
+      '/repo/backend/python/app/myapp/__init__.py': 'from myapp import users\n',
+      '/repo/backend/python/app/myapp/users.py': [
+        'class User:',
+        '    """Non-src app user."""',
+        '    pass',
+        ''
+      ].join('\n'),
+      '/repo/backend/python/app/myapp/handlers/view.py': 'from myapp import users\nusers.User\n'
+    }
+    const host: DefinitionSearchHost = {
+      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+      readFile: async (p) => (files[p] ? { content: files[p] } : null),
+      pathsExist: async (paths) => paths.map((p) => p in files),
+      listDir: createVirtualListDir(files)
+    }
+    const viewPath = 'backend/python/app/myapp/handlers/view.py'
+    const hover = await resolveSymbolHoverPreview(
+      {
+        worktreePath: '/repo',
+        filePath: `/repo/${viewPath}`,
+        relativePath: viewPath,
+        languageId: 'python',
+        sourceText: files[`/repo/${viewPath}`],
+        lineText: 'users.User',
+        lineNumber: 2,
+        column: 7,
+        symbolName: 'User'
+      },
+      host,
+      () => 'python'
+    )
+    expect(hover?.locationLabel).toBe('backend/python/app/myapp/users.py:1')
+    expect(hover?.docComment).toBe('Non-src app user.')
+  })
+
+  it('resolves trailing flat-layout uv workspace members and chunks pathsExist batches to <= 128', async () => {
+    const files: Record<string, string> = {
+      '/repo/pyproject.toml': '[tool.uv.workspace]\nmembers = ["libs/*"]\n',
+      '/repo/app.py': [
+        'import pkg18.mod as m',
+        'from pkg18.mod import Thing',
+        'from pkg18 import mod',
+        'm; Thing; mod',
+        ''
+      ].join('\n')
+    }
+    for (let i = 1; i <= 18; i += 1) {
+      const pkg = `pkg${String(i).padStart(2, '0')}`
+      files[`/repo/libs/${pkg}/${pkg}/__init__.py`] = ''
+    }
+    files['/repo/libs/pkg18/pkg18/mod.py'] = 'class Thing:\n    pass\n'
+
+    const host: DefinitionSearchHost = {
+      searchFiles: vi.fn(async () => ({ files: [], totalMatches: 0, truncated: false })),
+      readFile: async (p) => (files[p] ? { content: files[p] } : null),
+      pathsExist: async (paths) => {
+        if (paths.length > 128) {
+          throw new Error(`pathsExist batch exceeded 128 (${paths.length})`)
+        }
+        return paths.map((p) => p in files)
+      },
+      listDir: createVirtualListDir(files)
+    }
+    const sourceText = files['/repo/app.py']
+    const lineText = 'm; Thing; mod'
+    const resolveApp = (symbolName: string) =>
+      resolveSymbolDefinitions(
+        {
+          worktreePath: '/repo',
+          filePath: '/repo/app.py',
+          relativePath: 'app.py',
+          languageId: 'python',
+          sourceText,
+          lineText,
+          lineNumber: 4,
+          column: lineText.indexOf(symbolName) + 1,
+          symbolName,
+          disableWorkspaceSearch: true
+        },
+        host
+      )
+
+    expect(await resolveApp('m')).toMatchObject([
+      { relativePath: 'libs/pkg18/pkg18/mod.py', line: 1, isModule: true }
+    ])
+    expect(await resolveApp('Thing')).toMatchObject([
+      { relativePath: 'libs/pkg18/pkg18/mod.py', line: 1 }
+    ])
+    expect(await resolveApp('mod')).toMatchObject([
+      { relativePath: 'libs/pkg18/pkg18/mod.py', line: 1, isModule: true }
+    ])
+  })
 })
+
+function createVirtualListDir(files: Record<string, string>) {
+  return async (dirPath: string) => {
+    const prefix = `${dirPath.replace(/\/+$/, '')}/`
+    const entries = new Map<string, boolean>()
+    for (const filePath of Object.keys(files)) {
+      if (!filePath.startsWith(prefix)) {
+        continue
+      }
+      const rest = filePath.slice(prefix.length)
+      const slashIdx = rest.indexOf('/')
+      entries.set(slashIdx === -1 ? rest : rest.slice(0, slashIdx), slashIdx !== -1)
+    }
+    return Array.from(entries, ([name, isDirectory]) => ({ name, isDirectory }))
+  }
+}

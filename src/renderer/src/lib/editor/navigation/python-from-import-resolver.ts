@@ -2,6 +2,7 @@ import type { ResolveDirectImportParams } from './direct-import-definition-resol
 import {
   isModuleFileExactlyOnDisk,
   joinWorktreePath,
+  probePathsExistChunked,
   toModuleStartTarget
 } from './import-candidate-paths'
 import { MAX_PASSIVE_PROBES } from './import-path-resolver'
@@ -24,6 +25,8 @@ type FollowReexport = (params: ResolveDirectImportParams) => Promise<SymbolDefin
 export type PythonFromImportResolution = {
   targets: SymbolDefinitionTarget[]
   foundExisting: boolean
+  probedCandidates: readonly string[]
+  probedSubmoduleCandidates: readonly string[]
 }
 
 export async function resolvePythonFromImport(
@@ -41,12 +44,16 @@ export async function resolvePythonFromImport(
   const activeSubmodules = params.passive
     ? submoduleCandidates.slice(0, halfPassive)
     : submoduleCandidates
+  const probed = {
+    probedCandidates: activeCandidates,
+    probedSubmoduleCandidates: activeSubmodules
+  }
   const paths = [...activeCandidates, ...activeSubmodules].map((rel) =>
     joinWorktreePath(worktreePath, rel)
   )
-  const exists = await host.pathsExist(paths).catch(() => [])
+  const exists = await probePathsExistChunked(paths, host.pathsExist, signal)
   if (signal?.aborted) {
-    return { targets: [], foundExisting: false }
+    return { targets: [], foundExisting: false, ...probed }
   }
 
   const parentIndex = activeCandidates.findIndex((_, index) => exists[index])
@@ -57,7 +64,7 @@ export async function resolvePythonFromImport(
     const filePath = paths[parentIndex]
     const data = await host.readFile(filePath).catch(() => null)
     if (signal?.aborted) {
-      return { targets: [], foundExisting }
+      return { targets: [], foundExisting, ...probed }
     }
     // An unparsable __init__.py hides its defs and re-exports, not the package's submodules.
     const parentSource =
@@ -65,17 +72,18 @@ export async function resolvePythonFromImport(
     if (parentSource !== null) {
       const sites = await params.findDefs('python', parentSource, importedName)
       if (signal?.aborted) {
-        return { targets: [], foundExisting }
+        return { targets: [], foundExisting, ...probed }
       }
       if (sites.length > 0) {
         return {
           targets: sites.map((site) => ({ filePath, relativePath: parentPath, ...site })),
-          foundExisting
+          foundExisting,
+          ...probed
         }
       }
     }
     if (!parentPath.endsWith(`/${PYTHON_PACKAGE_INIT_FILE}`)) {
-      return { targets: [], foundExisting }
+      return { targets: [], foundExisting, ...probed }
     }
     if (parentSource !== null && pythonPackageImportsName(parentSource, importedName, parentPath)) {
       // Hover cannot follow an explicit re-export, which may hide the submodule.
@@ -87,7 +95,7 @@ export async function resolvePythonFromImport(
           parentPath
         ) === 'reexport'
       ) {
-        return { targets: [], foundExisting }
+        return { targets: [], foundExisting, ...probed }
       }
       // A star import that lacks the name, or a capped re-export chain, leaves the submodule binding.
       const reexported = followReexport
@@ -100,10 +108,10 @@ export async function resolvePythonFromImport(
           )
         : []
       if (signal?.aborted) {
-        return { targets: [], foundExisting }
+        return { targets: [], foundExisting, ...probed }
       }
       if (reexported.length > 0) {
-        return { targets: reexported, foundExisting }
+        return { targets: reexported, foundExisting, ...probed }
       }
     }
     packageDir = parentPath.slice(0, -PYTHON_PACKAGE_INIT_FILE.length)
@@ -126,13 +134,17 @@ export async function resolvePythonFromImport(
       host.listDir
     )
     if (signal?.aborted) {
-      return { targets: [], foundExisting }
+      return { targets: [], foundExisting, ...probed }
     }
     if (exact) {
-      return { targets: [toModuleStartTarget({ filePath, relativePath })], foundExisting: true }
+      return {
+        targets: [toModuleStartTarget({ filePath, relativePath })],
+        foundExisting: true,
+        ...probed
+      }
     }
   }
-  return { targets: [], foundExisting }
+  return { targets: [], foundExisting, ...probed }
 }
 
 async function followModuleScopeReexport(
