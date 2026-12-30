@@ -56,6 +56,39 @@ function deleteKey(commentId: number): string {
 }
 const ROOT_KEY = 'root'
 
+// A fork's #N and upstream #N keep separate drafts; null is a new root comment.
+function usePrCommentDraftKey({
+  provider = 'github',
+  hostId,
+  worktreeId,
+  prNumber,
+  prRepo,
+  gitlabProject = null
+}: PrCommentActionsInput) {
+  const executionHost = useWorkspaceExecutionHost()
+  return useCallback(
+    (replyTo: number | null): string | null => {
+      if (prNumber <= 0) {
+        return null
+      }
+      const repo =
+        provider === 'gitlab'
+          ? gitlabProject
+            ? `gitlab:${gitlabProject.host}/${gitlabProject.path}`
+            : 'gitlab'
+          : prRepo
+            ? `${prRepo.host ?? ''}/${prRepo.owner}/${prRepo.repo}`
+            : ''
+      return workspaceDraftRowKey(
+        'prComment',
+        { hostId, executionHost, worktreeId },
+        `${repo}#${prNumber}#${replyTo ?? 'new'}`
+      )
+    },
+    [executionHost, gitlabProject, hostId, prNumber, prRepo, provider, worktreeId]
+  )
+}
+
 export function useMobilePrCommentActions(input: PrCommentActionsInput) {
   const t = useMobileTranslation()
   const {
@@ -79,29 +112,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
   const { mutate, blockedOffline } = useHostMutation(prCommentWrite, { hostId, client })
   const ready = client !== null && connState === 'connected' && !blockedOffline
   const target = useMemo(() => prCommentTarget(queries), [queries])
-  const executionHost = useWorkspaceExecutionHost()
-  // A fork's #N and upstream #N keep separate drafts; null is a new root comment.
-  const draftKey = useCallback(
-    (replyTo: number | null): string | null => {
-      if (prNumber <= 0) {
-        return null
-      }
-      const repo =
-        provider === 'gitlab'
-          ? gitlabProject
-            ? `gitlab:${gitlabProject.host}/${gitlabProject.path}`
-            : 'gitlab'
-          : prRepo
-            ? `${prRepo.host ?? ''}/${prRepo.owner}/${prRepo.repo}`
-            : ''
-      return workspaceDraftRowKey(
-        'prComment',
-        { hostId, executionHost, worktreeId },
-        `${repo}#${prNumber}#${replyTo ?? 'new'}`
-      )
-    },
-    [executionHost, gitlabProject, hostId, prNumber, prRepo, provider, worktreeId]
-  )
+  const draftKey = usePrCommentDraftKey(input)
 
   const setBusy = useCallback((key: string, busy: boolean) => {
     setBusyKeys((prev) => {
