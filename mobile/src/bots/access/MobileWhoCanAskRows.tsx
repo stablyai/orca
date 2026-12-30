@@ -8,6 +8,7 @@ import { botMemberAvatarUrl } from '../../../../src/shared/bots/avatars/bot-memb
 import { connectorAskerInitials } from '../../../../src/shared/connectors/connector-message-asker-view'
 import { accessRequestPerson } from '../../../../src/shared/bots/access/bot-access-request'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
+import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
 import { LIST_FACE_INSET, LIST_FACE_SLOT, ListRow } from '../../components/list/ListGroup'
 import { SwipeRowActions } from '../../components/list/SwipeRowActions'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -89,14 +90,33 @@ export function MobileWhoCanAskMemberFace({ member }: { member: BotMember }) {
   )
 }
 
-/** The owner, first among who can ask: You, or by name to a teammate. */
-export function MobileWhoCanAskOwnerRow({ bot }: { bot: Pick<Bot, 'shareViewer'> }) {
+/** The owner, first among who can ask: their account there, else You, or by name to a teammate. */
+export function MobileWhoCanAskOwnerRow({
+  bot,
+  account
+}: {
+  bot: Pick<Bot, 'shareViewer'>
+  account?: { name: string; avatarUrl?: string | null } | null
+}) {
   const t = useMobileTranslation()
   const owner = t('bots.settings.owner', 'Owner')
-  const name = bot.shareViewer ? bot.shareViewer.ownerName : t('bots.settings.you', 'You')
+  // A teammate sees the owner by their Orca name.
+  const known = bot.shareViewer ? null : account
+  const name =
+    known?.name || (bot.shareViewer ? bot.shareViewer.ownerName : t('bots.settings.you', 'You'))
   return (
     <ListRow
-      leading={<MobilePersonFace id="" name="" mark={UserRound} />}
+      leading={
+        known?.name ? (
+          <MobilePersonFace
+            id={known.name}
+            name={known.name}
+            picture={known.avatarUrl ?? undefined}
+          />
+        ) : (
+          <MobilePersonFace id="" name="" mark={UserRound} />
+        )
+      }
       title={name || owner}
       value={name ? owner : undefined}
     />
@@ -189,7 +209,7 @@ export function MobileWhoCanAskPersonRow(props: {
   const row = {
     leading: <MobileWhoCanAskMemberFace member={member} />,
     title: name,
-    wrapTitle: member.kind === 'group',
+    wrapTitle: member.source === 'lark',
     busy: props.busy
   }
   if (!props.onRemove) {
@@ -282,17 +302,19 @@ export function MobileWhoCanAskReview(props: {
         onGrant={() => props.onDecide('granted')}
         onClose={props.onClose}
       />
-      <SettingsSection>
-        <ListRow
-          title={mobileBotAccessCopy(t, 'decline')}
-          destructive
-          disabled={props.busy}
-          onPress={() => {
-            props.onDecide('declined')
-            props.onClose()
-          }}
-        />
-      </SettingsSection>
+      <RisenSheetRows>
+        <SettingsSection>
+          <ListRow
+            title={mobileBotAccessCopy(t, 'decline')}
+            destructive
+            disabled={props.busy}
+            onPress={() => {
+              props.onDecide('declined')
+              props.onClose()
+            }}
+          />
+        </SettingsSection>
+      </RisenSheetRows>
     </>
   )
 }

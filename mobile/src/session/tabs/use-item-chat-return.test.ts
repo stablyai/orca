@@ -8,7 +8,7 @@ import {
   rpcSuccess,
   type FakeRpcClient
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
-import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
+import { mountFixture } from '../../test-support/mount-fixture'
 import { openBotChatTab, type BotChatTabScope } from '../bot-chat-tab-open'
 import { useMobileStructuredSessionOpening } from '../use-mobile-structured-session-opening'
 import { useMobileSessionContentCreateActions } from '../use-mobile-session-content-create-actions'
@@ -143,6 +143,7 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
         tabState,
         selection,
         documents: { markdownDocs: new Map(), fileDocs: new Map() },
+        creation: { setPendingTab: () => {} },
         panes: {},
         streams: { terminalDiagnosticsRef: { current: { tabSwitch: () => {} } } },
         feedback: {},
@@ -169,7 +170,11 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
         connection: { client },
         tabState,
         selection,
-        creation: { setCreatingBrowser: () => {}, setCreateError: () => {} },
+        creation: {
+          setCreatingBrowser: () => {},
+          setCreateError: () => {},
+          setPendingTab: () => {}
+        },
         hostFeatures: { browserScreencastSupportedRef: { current: true } },
         feedback: { showToast: () => {}, scheduleDelayedAction: () => {} },
         tabReconciliation: {

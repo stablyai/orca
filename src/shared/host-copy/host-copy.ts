@@ -1,6 +1,8 @@
 import { ACCOUNT_SIGN_IN_HOST_COPY } from './account-sign-in-host-copy'
 import { ANTIGRAVITY_HOST_COPY } from './antigravity-host-copy'
+import { BRANCH_SWITCH_HOST_COPY } from './branch-switch-host-copy'
 import { GOOGLE_HOST_COPY } from './google-host-copy'
+import { TOOL_INPUT_HOST_COPY } from './tool-input-host-copy'
 
 /**
  * English a host builds for another device to show (a phone or a paired desktop). Hosts never
@@ -9,9 +11,16 @@ import { GOOGLE_HOST_COPY } from './google-host-copy'
  */
 export const HOST_COPY = {
   transcriptUnavailable: 'Transcript unavailable',
+  gitLabJobTraceHeadOmitted:
+    '[Earlier log output omitted: this job log is too large to load in full.]',
   mcpServerRemoved: 'Orca removed this server. Your next message restarts the chat without it.',
   claudeUnrenderableContent: 'Claude sent content Orca cannot display yet',
   commandNotStarted: 'The command has not started yet.',
+  chatCopyNoConversation: 'This chat has no saved conversation to copy.',
+  chatCopySaveUnconfirmed:
+    'Could not confirm this conversation was saved. Try again after the agent responds.',
+  chatCopyNotOnHost: 'This chat has no saved conversation available on this host.',
+  chatCopyAfterRewind: 'Send a message after rewinding this chat, then open it in a terminal.',
   piDialogTooLarge:
     'Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.',
   skillSourceRepo: 'Repo {{name}}',
@@ -29,6 +38,7 @@ export const HOST_COPY = {
   claudeLoginMismatch:
     'You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.',
   claudeAccountAlreadyAdded: 'This Claude account is already added.',
+  folderInaccessible: 'Cannot access folder: {{path}}. Check its permissions and try again.',
   gitAmInProgress: 'Finish or abort the git am in progress before committing.',
   noMergeInProgress: 'There is no merge in progress.',
   rebaseStateChanged: 'Rebase state changed while checking.',
@@ -45,7 +55,9 @@ export const HOST_COPY = {
   workspacePortNotOnServer: 'This workspace does not run on this server.',
   ...ACCOUNT_SIGN_IN_HOST_COPY,
   ...ANTIGRAVITY_HOST_COPY,
-  ...GOOGLE_HOST_COPY
+  ...BRANCH_SWITCH_HOST_COPY,
+  ...GOOGLE_HOST_COPY,
+  ...TOOL_INPUT_HOST_COPY
 } as const
 
 export type HostCopyCode = keyof typeof HOST_COPY
@@ -70,10 +82,7 @@ export type WorkspacePortHostCopyCode = Extract<HostCopyCode, `workspacePort${st
 export type GitCommitOutcome = { success: boolean; error?: string; errorCode?: string }
 
 /** Orca's fixed status-row sentences, matched only on the rows that carry them. */
-export type HostCopyStatusRowCode = Extract<
-  HostCopyCode,
-  'claudeUnrenderableContent' | 'piDialogTooLarge'
->
+type HostCopyStatusRowCode = Extract<HostCopyCode, 'claudeUnrenderableContent' | 'piDialogTooLarge'>
 
 /** Which fixed sentence a status row shows: Claude's unrenderable-content fallback row (it keeps
  *  the provider frame) or Pi's cancelled-dialog warning. Any other row is shown as the host wrote it. */

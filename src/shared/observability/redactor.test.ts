@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { redactSpan, redactString, redactValue } from './redactor'
+import { redactProviderTokens, redactSpan, redactString, redactValue } from './redactor'
 
 describe('redactor — labeled key-value', () => {
   it.each([
@@ -63,6 +63,40 @@ describe('redactor — labeled key-value', () => {
     'cat: /etc/passwd: Permission denied'
   ])('keeps ordinary words readable: %s', (text) => {
     expect(redactString(text)).toBe(text)
+  })
+
+  it.each([
+    [
+      'GITHUB_TOKEN=\nCLIENT_SECRET="my top secret phrase"',
+      'GITHUB_TOKEN=\nCLIENT_SECRET=[redacted:env-value]'
+    ],
+    [
+      'GITHUB_TOKEN=\r\nCLIENT_SECRET="my top secret phrase"',
+      'GITHUB_TOKEN=\r\nCLIENT_SECRET=[redacted:env-value]'
+    ],
+    [
+      'API_KEY=\nAUTH_TOKEN=Bearer my_opaque_secret_12345',
+      'API_KEY=\nAUTH_TOKEN=[redacted:env-value]'
+    ],
+    [
+      'API_KEY=\nDATABASE_URL="postgres://internal secret words"',
+      'API_KEY=\nDATABASE_URL=[redacted:env-value]'
+    ],
+    [
+      'request client_token=\n  auth_token="my top secret phrase"',
+      'request client_token=\n  auth_token="[redacted:labeled-kv]"'
+    ],
+    ['token:\n  db_passwd: "my secret words"', 'token:\n  db_passwd: "[redacted:labeled-kv]"'],
+    ['token:\npassword: hunter2', 'token:\n[redacted:labeled-kv]'],
+    ['{"refresh_token":\n "my value"}', '{"refresh_token":\n "[redacted:labeled-kv]"}'],
+    ['password:\n  hunter2abc', '[redacted:labeled-kv]'],
+    ['token:\r\n  "my secret words"', '[redacted:labeled-kv]'],
+    ['token:\n  QUJDREVG==', '[redacted:labeled-kv]'],
+    ['password:\n  user:hunter2', '[redacted:labeled-kv]'],
+    ['password:\n  "secret=hunter two three"', '[redacted:labeled-kv]']
+  ])('redacts the line after an empty credential label %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
   })
 })
 
@@ -198,6 +232,7 @@ describe('redactor — server-mode path redaction', () => {
         'worktree.path': 'C:\\Users\\alice\\orca\\private-app',
         targetPath: '\\\\wsl$\\Ubuntu\\home\\alice\\repo',
         socketPath: '/tmp/orca-alice/daemon.sock',
+        'repo.maintenance_key': 'local::/Users/alice smith/secret-repo/.git',
         'git.common_dir_hash': 'a1b2c3d4e5f67890',
         endpoint: 'https://orca.dev/v1/feedback',
         note: "ENOENT '/Users/alice/My Projects/secret-repo/file.ts' via file:///Users/alice/repo and ~/secrets/key and C:/Users/alice/repo and %USERPROFILE%\\orca"
@@ -220,6 +255,7 @@ describe('redactor — server-mode path redaction', () => {
         'worktree.path': '[redacted:path]',
         targetPath: '[redacted:path]',
         socketPath: '[redacted:path]',
+        'repo.maintenance_key': '[redacted:path]',
         'git.common_dir_hash': 'a1b2c3d4e5f67890',
         endpoint: 'https://orca.dev/v1/feedback'
       }
@@ -286,8 +322,44 @@ describe('redactor — server-mode path redaction', () => {
         'keep //wsl.localhost.example.com/share, //wslfoo/x, https://wsl.localhost.example.com/a and https://github.com/stablyai/orca',
       expected:
         'keep //wsl.localhost.example.com/share, //wslfoo/x, https://wsl.localhost.example.com/a and https://github.com/stablyai/orca'
+    },
+    {
+      name: 'spaced stack frames, keeping web frames and prose',
+      input:
+        'Error: x\r\n    at async f (C:\\Users\\Alice Smith\\a.js:1:2)\r\n    at eval (eval at g (/Users/alice/Client Projects/a.js:1:2), <anonymous>:1:1)\r\n    at h (https://example.com/a.js:1:2)\r\nread C:\\a.txt at noon',
+      expected:
+        'Error: x\r\n    at async f ([redacted:path])\r\n    at eval (eval at g ([redacted:path])\r\n    at h (https://example.com/a.js:1:2)\r\nread [redacted:path] at noon'
+    },
+    {
+      name: 'a spaced last stack frame cut off before its line number',
+      input: 'Error: x\n    at f (C:\\Users\\Alice Smith\\Client X\\ind',
+      expected: 'Error: x\n    at f ([redacted:path]'
+    },
+    {
+      name: 'two spaced stack frames on one line',
+      input: 'at f (/Users/alice/Client Projects/a.js:1:2) at g (/Users/bob smith/b.js:3:4)',
+      expected: 'at f ([redacted:path]) at g ([redacted:path])'
+    },
+    {
+      name: 'a quoted path with a space before a separator in a stack frame',
+      input: 'at open "/Users/alice/Client Secret /x/a.js":1:2',
+      expected: 'at open [redacted:path]:1:2'
+    },
+    {
+      name: 'unquoted profile names with spaces',
+      input:
+        'Saved to C:\\Users\\John Smith\\Documents\\secret.txt now, C:/Users/John Smith/a now, /Users/John Smith/Documents/secret.txt now, /Users/Mary Jane Smith/x.txt now, spawn C:\\Users\\John Smith\\x.exe ENOENT',
+      expected:
+        'Saved to [redacted:path] now, [redacted:path] now, [redacted:path] now, [redacted:path] now, spawn [redacted:path] ENOENT'
+    },
+    {
+      name: 'prose, URLs and paths after an unquoted path',
+      input:
+        '/tmp/report.txt https://example.com/help now, /Users/bob read/write access denied, spawn /usr/bin/git origin/main ENOENT, C:\\Users\\bob D:\\c\\d.txt x, HOME=/Users/bob PATH=/usr/bin',
+      expected:
+        '[redacted:path] https://example.com/help now, [redacted:path] read/write access denied, spawn [redacted:path] origin/main ENOENT, [redacted:path] [redacted:path] x, HOME=[redacted:path] PATH=[redacted:path]'
     }
-  ])('redacts forward-slash WSL paths in server mode: $name', ({ input, expected }) => {
+  ])('redacts paths in server mode: $name', ({ input, expected }) => {
     const once = redactString(input, 'server')
     expect(once).toBe(expected)
     expect(redactString(once, 'server')).toBe(once)
@@ -304,6 +376,23 @@ describe('redactor — server-mode path redaction', () => {
 
     const prose = 'bare ~ and ~user, approx ~5/10, a~/b, a~\\b and https://example.com/~/docs'
     expect(redactString(prose, 'server')).toBe(prose)
+  })
+
+  it('redacts quoted and escaped-space file:// URLs whole without touching bare prose', () => {
+    const input =
+      'open "file:///Users/alice/My Projects/secret-repo/a.log", \'FILE:///C:/Users/alice/My Docs/b.log\', `file:///Users/alice/My Notes/c.log`, file:///Users/alice/My\\ Docs/d.log and log_file:///Users/alice/a.log'
+    const once = redactString(input, 'server')
+    expect(once).toBe(
+      'open [redacted:path], [redacted:path], [redacted:path], [redacted:path] and log_[redacted:path]'
+    )
+    expect(redactString(once, 'server')).toBe(once)
+
+    const prose = 'use the file:// scheme for local paths'
+    expect(redactString(prose, 'server')).toBe(prose)
+
+    const multiline = redactString('"file:///Users/alice/a.log\nkeep this line"', 'server')
+    expect(multiline).toContain('keep this line')
+    expect(multiline).not.toContain('alice')
   })
 })
 
@@ -357,4 +446,187 @@ describe('redactor — quoted multiple-line environment values', () => {
     expect(redactString(input)).toBe(expected)
     expect(redactString(expected)).toBe(expected)
   })
+})
+
+describe('redactor — URL userinfo', () => {
+  it.each([
+    [
+      'fatal: unable to access https://alice:p@ssword@github.com/org/repo',
+      'fatal: unable to access https://[redacted]@github.com/org/repo'
+    ],
+    ['https://alice@corp.com:s3cret@gitlab.com/org/repo', 'https://[redacted]@gitlab.com/org/repo'],
+    ['HTTPS://alice:secret@example.com/repo', 'HTTPS://[redacted]@example.com/repo'],
+    ['https://user:pa#ss@host/r', 'https://[redacted]@host/r'],
+    ['https://user:pa?ss@host/r', 'https://[redacted]@host/r'],
+    ['https://user:pa"ss@host/r', 'https://[redacted]@host/r'],
+    [
+      'GET https://api.example.com?email=alice@example.com {"endpoint":"https://orca.dev","email":"alice@corp.com"} https://docs.example.com#section@v2',
+      'GET https://api.example.com?email=alice@example.com {"endpoint":"https://orca.dev","email":"alice@corp.com"} https://docs.example.com#section@v2'
+    ]
+  ])(
+    'redacts full HTTP(S) userinfo without crossing authority delimiters %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
+})
+
+describe('redactor — Slack tokens', () => {
+  it.each([
+    [
+      'socket mode xapp-1-A0123456789-1234567890123-abcdef0123456789 failed',
+      'socket mode [redacted:slack-token] failed'
+    ],
+    ['bot token xoxb-1234567890-abcdef123456 failed', 'bot token [redacted:slack-token] failed'],
+    [
+      'linuxapp-deployment-1 nginxapp-frontend-web xapp-controller-service xapp-dev',
+      'linuxapp-deployment-1 nginxapp-frontend-web xapp-controller-service xapp-dev'
+    ]
+  ])(
+    'redacts Slack app-level and xox tokens without touching ordinary names %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
+})
+
+describe('redactor — AWS access key IDs', () => {
+  it.each([
+    [
+      'sts key ASIAIOSFODNN7EXAMPLE and iam key AKIAIOSFODNN7EXAMPLE',
+      'sts key [redacted:aws-access-key-id] and iam key [redacted:aws-access-key-id]'
+    ],
+    [
+      String.raw`%3DAKIAIOSFODNN7EXAMPLE%2F and \nAKIAIOSFODNN7EXAMPLE`,
+      String.raw`%3D[redacted:aws-access-key-id]%2F and \n[redacted:aws-access-key-id]`
+    ],
+    [
+      'region ASIA, label ASIAN1234567890123456, prefix MYASIA0123456789ABCD and AKIA123',
+      'region ASIA, label ASIAN1234567890123456, prefix MYASIA0123456789ABCD and AKIA123'
+    ]
+  ])('redacts AKIA and ASIA access key IDs without touching lookalikes %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+    expect(redactProviderTokens(input)).toBe(expected)
+  })
+})
+
+describe('redactor — GitLab personal access tokens', () => {
+  const classic = ['glpat', 'a1B2c3D4e5F6g7H8i9J0'].join('-')
+  const trailingHyphen = ['glpat', 'a1B2c3D4e5F6g7H8i9J-'].join('-')
+  const trailingUnderscore = ['glpat', 'a1B2c3D4e5F6g7H8i9J_'].join('-')
+  const digitless = ['glpat', 'AbCdEfGhIjKlMnOpQrSt'].join('-')
+  const lowerWithDigits = ['glpat', 'abcdefghij123456789-'].join('-')
+  const routable = ['glpat', 'c29tZXBheWxvYWR0aGF0aXNyb3V0YWJsZQ.01.120abcdef'].join('-')
+  const placeholder = ['glpat', 'your-token-goes-here-now'].join('-')
+  const upperPlaceholder = ['glpat', 'YOUR_TOKEN_GOES_HERE_NOW'].join('-')
+
+  it.each([
+    [`gitlab token ${classic} failed`, 'gitlab token [redacted:gitlab-token] failed'],
+    [
+      `ending in hyphen ${trailingHyphen} or underscore ${trailingUnderscore}.`,
+      'ending in hyphen [redacted:gitlab-token] or underscore [redacted:gitlab-token].'
+    ],
+    [
+      `digitless ${digitless} and lowercase-digit ${lowerWithDigits}`,
+      'digitless [redacted:gitlab-token] and lowercase-digit [redacted:gitlab-token]'
+    ],
+    [`routable ${routable}. Retry`, 'routable [redacted:gitlab-token]. Retry'],
+    [
+      `prefix _${classic} foo-${classic} --${classic} suffix`,
+      'prefix _[redacted:gitlab-token] foo-[redacted:gitlab-token] --[redacted:gitlab-token] suffix'
+    ],
+    [
+      `glpat-dev glpat-short-123 my${classic} ${placeholder} ${upperPlaceholder} glpat-${'x'.repeat(20)} glpat-${'0'.repeat(20)}`,
+      `glpat-dev glpat-short-123 my${classic} ${placeholder} ${upperPlaceholder} glpat-${'x'.repeat(20)} glpat-${'0'.repeat(20)}`
+    ]
+  ])(
+    'redacts classic and routable GitLab PATs without touching placeholders or lookalikes %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
+})
+
+describe('redactor - Google API keys', () => {
+  const key = ['AIza', 'SyA1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q'].join('')
+  const prose = `short AIzaShort123 prefix my${key} long ${key}X`
+  it.each([
+    [
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${key}`,
+      'https://generativelanguage.googleapis.com/v1beta/models?key=[redacted:google-api-key]'
+    ],
+    [prose, prose]
+  ])('redacts Google/Gemini API keys without touching lookalikes %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+    expect(redactProviderTokens(input)).toBe(expected)
+  })
+})
+
+describe('redactor - xAI API keys', () => {
+  const key40 = ['xai', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'].join('-')
+  const key80 = ['xai', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'.repeat(2)].join('-')
+  const lowerDigit = ['xai', 'abcdefghijklmnopqrst12345678901234567890'].join('-')
+  const repeatedLower = ['xai', 'x'.repeat(40)].join('-')
+  const repeatedDigit = ['xai', '0'.repeat(40)].join('-')
+  const prose = [
+    '@xai-official/grok',
+    'xai-grok-cli',
+    'xai-short123',
+    `my${key40}`,
+    `${key40}-suffix`,
+    repeatedLower,
+    repeatedDigit
+  ].join(' ')
+
+  it.each([
+    [`grok failed with ${key40}`, 'grok failed with [redacted:xai-api-key]'],
+    [`grok failed with ${key80}.`, 'grok failed with [redacted:xai-api-key].'],
+    [`lower+digit ${lowerDigit}`, 'lower+digit [redacted:xai-api-key]'],
+    [prose, prose]
+  ])(
+    'redacts xAI/Grok API keys without touching placeholders or lookalikes %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
+})
+
+describe('redactor - Linear API keys', () => {
+  const key40 = ['lin_api', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'].join('_')
+  const key48 = ['lin_api', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0a1B2c3D4'].join('_')
+  const lowerDigit = ['lin_api', 'abcdefghijklmnopqrst12345678901234567890'].join('_')
+  const repeatedLower = ['lin_api', 'x'.repeat(40)].join('_')
+  const repeatedDigit = ['lin_api', '0'.repeat(40)].join('_')
+  const prose = [
+    'lin_api_key',
+    'lin_api_short123',
+    `my${key40}`,
+    `${key40}-suffix`,
+    repeatedLower,
+    repeatedDigit
+  ].join(' ')
+
+  it.each([
+    [`linear sync failed with ${key40}`, 'linear sync failed with [redacted:linear-api-key]'],
+    [`linear sync failed with ${key48}.`, 'linear sync failed with [redacted:linear-api-key].'],
+    [`lower+digit ${lowerDigit}`, 'lower+digit [redacted:linear-api-key]'],
+    [prose, prose]
+  ])(
+    'redacts Linear API keys without touching placeholders or lookalikes %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
 })

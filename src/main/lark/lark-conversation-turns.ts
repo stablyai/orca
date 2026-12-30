@@ -1,6 +1,6 @@
 // Finds each Feishu/Lark turn's card by the requests the turn answers, one event of a conversation at a time.
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { resolveLarkDeliveryTarget } from './lark-bridge-delivery'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
@@ -225,10 +225,11 @@ export class LarkConversationTurns {
     void (slot && (slot.turnId = turnId))
   }
 
-  unlinked({ externalId }: LarkRun): void {
+  unlinked({ externalId }: LarkRun, keep?: LarkTurnSlot): void {
     this.running.delete(externalId)
     const { turnUi } = this.deps
-    ;[...(turnUi.turns.get(externalId) ?? [])].forEach((slot) => turnUi.shiftTurn(externalId, slot))
+    const retired = turnUi.turns.get(externalId)?.filter((slot) => slot !== keep)
+    retired?.forEach((slot) => turnUi.shiftTurn(externalId, slot))
   }
 
   /** Takes the ended turn's requests off its card: the card itself when it stood for no other. */

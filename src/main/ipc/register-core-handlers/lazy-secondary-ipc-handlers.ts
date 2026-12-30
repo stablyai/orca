@@ -1,6 +1,6 @@
-import type { KeybindingOverrides } from '../../../shared/keybindings/types'
-import { AVATAR_GENERATION_IPC_CHANNELS } from '../../../shared/backend/backend-local-tools-ipc-channels'
-import { WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS } from '../../../shared/backend/backend-worktree-ipc-channels'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
+import { AVATAR_GENERATION_IPC_CHANNELS } from '#shared/backend/backend-local-tools-ipc-channels'
+import { WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS } from '#shared/backend/backend-worktree-ipc-channels'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
 import type { Store } from '../../persistence/loading-store/store'
@@ -163,11 +163,14 @@ export function registerLazySecondaryIpcHandlers(
   })
   registerLazyIpcHandleGroup(SLACK_HAND_OFF_IPC_CHANNELS, async (ipc) => {
     const { registerSlackHandOffHandlers } = await import('../slack-hand-off')
-    registerSlackHandOffHandlers(() => runtime.getConnectorCloud(), ipc)
+    registerSlackHandOffHandlers(() => runtime.parts.bots.getConnectorCloud(), ipc)
   })
   registerLazyIpcHandleGroup(AVATAR_GENERATION_IPC_CHANNELS, async (ipc) => {
     const { registerAvatarGenerationHandlers } =
       await import('../../avatar-generation/avatar-generation-ipc')
-    registerAvatarGenerationHandlers(() => runtime.getCommitMessageAgentEnvironmentResolvers(), ipc)
+    registerAvatarGenerationHandlers(
+      () => runtime.parts.host.accounts.getCommitMessageAgentEnvironment(),
+      ipc
+    )
   })
 }

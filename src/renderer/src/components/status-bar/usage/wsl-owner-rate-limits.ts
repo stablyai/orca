@@ -2,8 +2,8 @@ import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
   RateLimitState
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type { Translate } from '@/i18n/use-translate'
 import { createPendingProviderSnapshot } from '../composition/status-bar-provider-visibility'
 import {
@@ -39,14 +39,22 @@ export function wslOwnerRateLimits(
 ): RateLimitState {
   const resolve = (key: WslReadProvider, state: WslProviderState): ProviderRateLimits | null => {
     if (state.kind === 'value') {
-      return state.reading
+      // Why: a Copilot read that failed before finding a sign-in is no sign of an account.
+      const isUnprovenCopilot =
+        key === 'copilot' &&
+        state.reading?.status === 'error' &&
+        !state.reading.usageMetadata?.account?.id &&
+        !isSetUpHere(local, key)
+      return isUnprovenCopilot ? null : state.reading
     }
     if (state.kind === 'pending') {
       return createPendingProviderSnapshot(key)
     }
     if (
-      // Why: Grok is read without a desktop sign-in, so a failed read is no sign of a Grok account.
-      (key === 'grok' || (key === 'antigravity' && state.reason === 'unsupported-owner')) &&
+      // Why: these are read without a desktop sign-in, so a failed read is no sign of an account.
+      (key === 'copilot' ||
+        key === 'grok' ||
+        (key === 'antigravity' && state.reason === 'unsupported-owner')) &&
       !isSetUpHere(local, key)
     ) {
       return null

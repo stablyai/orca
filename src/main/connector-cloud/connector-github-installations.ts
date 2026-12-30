@@ -15,7 +15,7 @@ type Known = { account: string; ids: string[]; at: number }
 
 export class ConnectorGitHubInstallations {
   private known: Known | null = null
-  private asking: Promise<unknown> | null = null
+  private asking: { account: string; done: Promise<unknown> } | null = null
   // Reads are numbered when sent, so an older answer never replaces a newer one.
   private sent = 0
   private applied = 0
@@ -69,9 +69,10 @@ export class ConnectorGitHubInstallations {
       return
     }
     this.ids()
+    const asking = this.asking?.account === account ? this.asking.done : null
     let timer: ReturnType<typeof setTimeout> | undefined
     await Promise.race([
-      this.asking,
+      asking,
       new Promise<void>((resolve) => {
         timer = setTimeout(resolve, timeoutMs)
       })
@@ -114,9 +115,16 @@ export class ConnectorGitHubInstallations {
   }
 
   private ask(account: string): void {
-    this.asking ??= this.track(account, this.deps.fetchState).finally(() => {
-      this.asking = null
+    // Another account's read never stands in for this one's; `track` orders overlapping reads.
+    if (this.asking?.account === account) {
+      return
+    }
+    const done = this.track(account, this.deps.fetchState).finally(() => {
+      if (this.asking?.done === done) {
+        this.asking = null
+      }
     })
+    this.asking = { account, done }
   }
 
   private now(): number {

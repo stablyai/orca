@@ -9,7 +9,7 @@ import {
   rpcSuccess,
   type FakeRpcClient
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
-import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
+import { mountFixture } from '../../test-support/mount-fixture'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { HostScreenState } from '../use-host-screen-state'
@@ -120,7 +120,7 @@ const row = mountFixture<Worktree>({
 })
 
 let fake: FakeRpcClient
-let rowTaken: boolean[]
+let rowTaken: (boolean | 'deleted')[]
 let deletes: ReturnType<typeof useHostWorktreeDelete>
 let screen: ReactTestRenderer
 
@@ -155,6 +155,7 @@ const drag = (distance: number) =>
   })
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['performance'] })
   phone.ends = []
   phone.scrolledTo = []
   phone.canSpeak = true
@@ -207,11 +208,14 @@ beforeEach(async () => {
   await reply(0, script('A'))
   await reply(1, { ui: { trustedOrcaHooks: {} } })
   await finishAnimations()
+  // Up long enough that a backdrop tap is no longer the second half of the one that opened it.
+  vi.advanceTimersByTime(400)
   phone.scrolledTo = []
 })
 
 afterEach(() => {
   act(() => screen.unmount())
+  vi.useRealTimers()
 })
 
 it.each([

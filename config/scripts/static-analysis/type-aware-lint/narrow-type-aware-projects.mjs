@@ -4,13 +4,16 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import process from 'node:process'
 import { parse } from 'jsonc-parser'
+import {
+  resolveTsrsLauncher,
+  supportsTsrs
+} from '../../typecheck/project-execution/tsrs-typecheck-compiler.mjs'
 
 // The root tsconfig.json's references.
 const PROJECTS = ['config/tsconfig.node.json', 'config/tsconfig.web.json']
 // A project needs one file; this one imports nothing.
 const EMPTY_PROJECT_FILE = 'src/types/build-constants.d.ts'
 const AMBIENT_DECLARATION = /^\s*declare (?:global|module)\b/m
-const TYPESCRIPT = /\.[cm]?tsx?$/
 // These have a nearer tsconfig.json than the root one.
 const OWN_PROJECT = /^(?:src\/packages|mobile|native|docs|cloud)\//
 // Linux caps one environment string at 128 KiB.
@@ -50,6 +53,10 @@ function ambientFiles(root) {
 }
 
 function tsgolintBinary(root) {
+  // Match Oxlint's tsrs backend when injecting local project overrides.
+  if (supportsTsrs()) {
+    return resolveTsrsLauncher(root, 'tsrs-lint').launcher
+  }
   const fromPackage = createRequire(
     createRequire(path.join(root, 'package.json')).resolve('oxlint-tsgolint/package.json')
   )
@@ -59,7 +66,7 @@ function tsgolintBinary(root) {
 
 /**
  * Splits `files` into scans. Those the root projects list by name get a program of just themselves and
- * what they import; the full one costs 3x the CPU and 1.5 GB. CI always runs the full projects.
+ * what they import. CI always runs the full projects.
  */
 export function typeAwareScanGroups(root, files, env = process.env) {
   const full = [{ files, env }]
@@ -70,12 +77,13 @@ export function typeAwareScanGroups(root, files, env = process.env) {
     const binary = tsgolintBinary(root)
     const projects = PROJECTS.map((file) => {
       const config = parse(readFileSync(path.join(root, file), 'utf8'))
+      const extension = config.compilerOptions?.allowJs ? /\.[cm]?[jt]sx?$/ : /\.[cm]?tsx?$/
       const patterns = config.include.map((pattern) => path.posix.join('config', pattern))
       return {
         file,
         config,
         includes: (name) =>
-          TYPESCRIPT.test(name) &&
+          extension.test(name) &&
           patterns.some((pattern) => name === pattern || path.posix.matchesGlob(name, pattern))
       }
     })

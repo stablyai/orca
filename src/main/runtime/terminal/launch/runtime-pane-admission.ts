@@ -1,29 +1,33 @@
-import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { paneSessionPartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import {
   isAgentLaunchHoldingPane,
   trackRunningAgentLaunchPane
 } from '../../../agent-launch/agent-launch-pane-attachment'
-import { PaneOwnerContentionError } from '../../../ipc/pty/pane/pane-spawn-operation'
+import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+} from '#shared/execution-host/execution-host'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import {
+  trackSplitRatios,
+  type SplitRollback
+} from '../../../persistence/terminal-topology/pane-admission/pending-split-ratios'
 import type {
   TerminalPaneAdmission,
   TerminalPaneAdmissionOutcome
 } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
-import type { LayoutRefusalCode } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { LayoutRefusalCode } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PaneResumeOutcome } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   paneStartFailure,
   type PaneResumeOutcomes,
   type PaneStartStatuses
 } from '../surface/pane-start-statuses'
-import { TERMINAL_PANE_CLOSED } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
+import { TERMINAL_PANE_CLOSED } from '#shared/workspace-layout/closed-pane-spawn-refusal'
 import { noteCallerOpenedTerminal } from '../../rpc/server/pairing/paired-terminal-creators'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 
@@ -41,6 +45,7 @@ export type PaneStartArgs = {
   }
 }
 type AdmittedSpawnArgs = Parameters<Spawn>[0] & {
+  splitRollback?: SplitRollback
   worktreeId: string
   tabId: string
   leafId: string
@@ -53,7 +58,7 @@ type AdmittedSpawnArgs = Parameters<Spawn>[0] & {
 type AfterAdmission = () => Promise<Partial<Parameters<Spawn>[0]>>
 
 /** The pane its placement names: a new tab, or a split beside its parent pane. */
-function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
+function admissionFor(args: AdmittedSpawnArgs, equalize?: boolean): TerminalPaneAdmission {
   const { tabId, leafId, placement } = args
   const workspace = tabListOfPty(args)
   if (placement?.kind === 'split') {
@@ -64,6 +69,8 @@ function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
       tabId,
       leafId: parentLeafId,
       direction,
+      ...(equalize ? { equalize } : {}),
+      ...(args.splitRollback ? { splitRollback: args.splitRollback } : {}),
       newLeafId: leafId
     }
   }
@@ -125,6 +132,9 @@ export async function withdrawAdmittedPane(
     type: 'closePane' as const,
     workspace: admission.workspace,
     tabId: admission.tabId,
+    ...(admission.type === 'splitPane' && admission.splitRollback
+      ? { splitRollback: admission.splitRollback }
+      : {}),
     leafId
   }
   return store?.parts.ptyBindings?.withdrawTerminalPane?.(pane, hostId, stillStarting)
@@ -148,6 +158,10 @@ export async function startInAdmittedPane<T>(
   keepOnFailure = false
 ): Promise<{ outcome: TerminalPaneAdmissionOutcome | undefined; result: T }> {
   const outcome = await admitRuntimePane(store, admission, hostId)
+  const finish =
+    outcome === 'admitted' && store && admission.type === 'splitPane' && admission.splitRollback
+      ? trackSplitRatios(store, hostId, admission, admission.splitRollback)
+      : undefined
   try {
     return { outcome, result: await start(outcome) }
   } catch (error) {
@@ -155,6 +169,8 @@ export async function startInAdmittedPane<T>(
       await withdrawAdmittedPane(store, admission, hostId)
     }
     throw error
+  } finally {
+    finish?.()
   }
 }
 
@@ -176,11 +192,21 @@ export async function spawnInAdmittedPane(
   controller: Pick<RuntimePtyController, 'spawn'>,
   {
     startStatus,
+    equalize,
     afterAdmission,
     ...args
-  }: AdmittedSpawnArgs & PaneStartArgs & { afterAdmission?: AfterAdmission }
+  }: AdmittedSpawnArgs & PaneStartArgs & { afterAdmission?: AfterAdmission; equalize?: boolean }
 ): ReturnType<Spawn> {
-  const { groupId: _groupId, afterTabId: _afterTabId, index: _index, ...spawnArgs } = args
+  if (equalize && args.placement?.kind === 'split') {
+    args.splitRollback ??= {}
+  }
+  const {
+    groupId: _groupId,
+    afterTabId: _afterTabId,
+    index: _index,
+    splitRollback: _splitRollback,
+    ...spawnArgs
+  } = args
   const paneKey = `${args.tabId}:${args.leafId}`
   let admittedAs: TerminalPaneAdmissionOutcome | undefined
   startStatus?.sink.set(paneKey, { status: 'starting' })
@@ -245,7 +271,7 @@ export async function spawnInAdmittedPane(
         ? { outcome: undefined, result: await start(undefined) }
         : await startInAdmittedPane(
             store,
-            admissionFor(args),
+            admissionFor(args, equalize),
             hostIdOf(args),
             start,
             startStatus?.keepOnFailure
@@ -269,7 +295,8 @@ export async function spawnInAdmittedPane(
       (disposition === 'retained' ||
         ((startStatus.keepOnFailure || admittedAs === 'exists') && paneStillWritten(store, args)))
     ) {
-      startStatus.sink.set(paneKey, paneStartFailure(shown))
+      const automatic = spawnArgs.spawnIntent === 'automatic-restore'
+      startStatus.sink.set(paneKey, paneStartFailure(shown, automatic))
     } else {
       startStatus?.sink.clear(paneKey)
     }

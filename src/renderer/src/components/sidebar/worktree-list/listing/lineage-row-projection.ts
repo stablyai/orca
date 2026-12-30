@@ -240,7 +240,7 @@ function buildOccurrencesByIdentity(rows: readonly RenderRow[]): Map<string, num
 }
 
 const EMPTY_SUBTREE_RANGES: readonly { start: number; end: number }[] = []
-const EMPTY_ACTIVE_FAMILY_ROOTS: ReadonlySet<number> = new Set()
+export const EMPTY_ACTIVE_FAMILY_ROOTS: ReadonlySet<number> = new Set()
 
 export function useDraggedSubtreeRanges(
   projection: LineageRowProjection,

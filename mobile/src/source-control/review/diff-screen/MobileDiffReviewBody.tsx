@@ -2,11 +2,9 @@ import { useState } from 'react'
 import { View } from 'react-native'
 import { FileText, ListChecks } from 'lucide-react-native'
 import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../../components/host-connection/MobileOfflineState'
+import { mobileStatusReadError } from '../../changes/mobile-status-read-error'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
 import { MobileDiffReviewLines, type LineRange } from './MobileDiffReviewLines'
@@ -95,7 +93,7 @@ export function MobileDiffReviewBody({
   }
   if (screenState.kind === 'error') {
     return offline ? (
-      <MobileOfflineState onReconnect={onRetry} />
+      <MobileOfflineState />
     ) : (
       <MobileLoadErrorState
         title={t('components.diffReviewBody.loadFailed', 'Unable to Load Review')}
@@ -105,15 +103,17 @@ export function MobileDiffReviewBody({
     )
   }
   if (filteredCount === 0) {
+    const readError = filter === 'branch' ? undefined : mobileStatusReadError(screenState.status)
     const branchError =
       filter === 'branch' || filter === 'all' ? screenState.branchError : undefined
-    if (branchError) {
+    const loadError = readError || branchError
+    if (loadError) {
       return offline ? (
-        <MobileOfflineState onReconnect={onRetry} />
+        <MobileOfflineState />
       ) : (
         <MobileLoadErrorState
           title={t('components.diffReviewBody.loadFailed', 'Unable to Load Review')}
-          error={branchError}
+          error={loadError}
           onRetry={onRetry}
         />
       )
@@ -154,7 +154,7 @@ export function MobileDiffReviewBody({
   }
   if (diffState.kind === 'error') {
     return offline ? (
-      <MobileOfflineState onReconnect={onRetry} />
+      <MobileOfflineState />
     ) : (
       <MobileLoadErrorState error={diffState.message} onRetry={onRetry} />
     )

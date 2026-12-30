@@ -1,11 +1,12 @@
-import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import { AGENT_HOOK_NOTICE_CHANNEL } from '#shared/agent-hook-listener/configuration/agent-hook-notice'
+import type { RuntimeNotifierWindowChannel as WinCh } from '#shared/backend/backend-window-relay-channels'
 import { randomUUID } from 'node:crypto'
 
 import type {
   AgentLaunchTabPublished,
   AgentLaunchTabPublishReply,
   AgentLaunchTabPublishRequest
-} from '../../../shared/agent-launch/contracts/agent-launch-tab-publication'
+} from '#shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { RuntimeNotifier } from '../../runtime/client/events/runtime-notifier-contract'
 import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import type {
@@ -66,9 +67,9 @@ export function requestAgentLaunchTabPublishFromRenderer(
  */
 export function agentLaunchWindowNotices(routing: {
   resolveWindowForWorktreeTab: (worktreeId: string, tabId: string) => RendererRelayWindow | null
-  sendTabEvent: (channel: string, payload: { worktreeId: string; tabId: string }) => unknown
-  sendToTabOwner: (tabId: string, channel: string, payload: unknown) => unknown
-  sendToPtyOwner: (ptyId: string, channel: string, payload: unknown) => unknown
+  sendTabEvent: (channel: WinCh, payload: { worktreeId: string; tabId: string }) => unknown
+  sendToTabOwner: (tabId: string, channel: WinCh, payload: unknown) => unknown
+  sendToPtyOwner: (ptyId: string, channel: WinCh, payload: unknown) => unknown
   readonly replySource: RendererReplySource
 }): Pick<
   RuntimeNotifier,

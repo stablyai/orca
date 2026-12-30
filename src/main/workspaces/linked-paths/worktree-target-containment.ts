@@ -1,5 +1,5 @@
 import { lstat, mkdir, stat } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 import { isDescendantOrEqualAsync } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
@@ -38,7 +38,7 @@ export async function resolveContainedTargetParent(
   relativePath: string,
   options: ResolveContainedTargetParentOptions = {}
 ): Promise<string | null> {
-  const segments = relativePath.split(/[/\\]+/).filter(Boolean)
+  const segments = relativePath.split(sep === '\\' ? /[/\\]+/ : /\/+/).filter(Boolean)
   const parentSegments = segments.slice(0, -1)
   if (parentSegments.length === 0) {
     return canonicalRoot

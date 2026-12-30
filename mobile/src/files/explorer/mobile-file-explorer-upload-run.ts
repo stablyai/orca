@@ -15,7 +15,7 @@ import {
 } from './mobile-file-explorer-upload'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 
-export type UploadAttempt = {
+type UploadAttempt = {
   client: RpcClient
   target: ExplorerTarget
   file: StagedMobileFile
@@ -25,7 +25,7 @@ export type UploadAttempt = {
 }
 
 /** How one try ended; the queue decides what the row does next. */
-export type UploadVerdict =
+type UploadVerdict =
   | { kind: 'uploaded'; relativePath: string }
   | { kind: 'lost' }
   | { kind: 'clash'; copyName: string | undefined }

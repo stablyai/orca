@@ -1,4 +1,4 @@
-import type { SleepingAgentWakeRequest } from '../../../shared/workspace/lifecycle/workspace-sleep'
+import type { SleepingAgentWakeRequest } from '#shared/workspace/lifecycle/workspace-sleep'
 import type { AgentResume } from '../../runtime/agent-session/lifecycle/agent-resume-contract'
 import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import { requestRendererReply } from './renderer-reply-request'
@@ -7,7 +7,7 @@ import type {
   RendererReplyEvent,
   RendererReplySource
 } from './renderer-reply-source'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 
 export function requestSleepingPaneWake(
   window: RendererRelayWindow,
@@ -27,7 +27,7 @@ export function requestSleepingPaneWake(
 /** A pane's wake answers once the window has resumed it; a whole workspace's resume is only sent. */
 export function resumeSleepingAgentsInWindow(
   window: RendererRelayWindow,
-  send: (channel: string, payload: unknown) => void,
+  send: (channel: 'ui:resumeSleepingAgents', payload: unknown) => void,
   replySource: RendererReplySource,
   worktreeId: string,
   paneKey?: string,

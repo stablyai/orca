@@ -32,13 +32,15 @@ describe('pty-held-input-drain', () => {
     let inputPaused = false
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test runtime stub implements only the terminal input methods invoked by writePtyInput.
     const runtime = {
-      terminalRunFacts: {
-        recordInput: (id: string, inputKind: string, data: string) => {
-          recordedInputs.push({ id, inputKind, data })
-        }
-      },
-      claimStartupDialogChoice: () => true,
       parts: {
+        records: {
+          terminalRunFacts: {
+            recordInput: (id: string, inputKind: string, data: string) => {
+              recordedInputs.push({ id, inputKind, data })
+            }
+          }
+        },
+        agents: { claimStartupDialogChoice: () => true },
         output: { observeClaudeTerminalEvidence: () => {} },
         views: {
           getDriver: () => ({ kind: inputPaused ? 'mobile' : 'desktop' }),

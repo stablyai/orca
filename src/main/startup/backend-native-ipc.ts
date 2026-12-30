@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { installServeSimControlOriginPolicy } from '../emulator/serve-sim-control-origin'
+import { app, BrowserWindow, ipcMain, session } from 'electron'
 import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
 import { FILESYSTEM_DOWNLOAD_CHANNELS } from '../../shared/backend/backend-filesystem-ipc-channels'
 import { hiddenKeybindingActionIds } from '../../shared/keybindings/hidden-actions'
@@ -9,6 +10,7 @@ import {
 } from '../../shared/orca-profiles/orca-profiles'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { areFloatingWorkspaceShortcutsActive } from '../../shared/settings/floating-workspace-cohort'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { whenBrowserHubLoaded } from '../browser/hub/browser-hub-loader'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { CrashReportStore } from '../crash-reporting/reports/crash-report-store'
@@ -64,7 +66,8 @@ export type RegisterBackendNativeIpcOptions = {
   profileUserDataPath?: string
   homePath?: string
   onQuit?: () => void
-  onBeforeRelaunch?: () => void | Promise<void>
+  onBeforeRelaunch?: (reason?: 'windows-administrator') => void | Promise<void>
+  registerFirstSettingsSnapshot?: (listener: (settings: Readonly<GlobalSettings>) => void) => void
 }
 
 const NATIVE_MEMORY_IPC_CHANNELS = [
@@ -76,6 +79,7 @@ const DIRECT_NATIVE_CHANNELS = [
   'agentAwake:needsScreenOn',
   'app:relaunch',
   'app:restart',
+  ...(process.platform === 'win32' ? ['app:restartAsAdministrator'] : []),
   'orcaProfiles:list',
   'settings:listFonts',
   ...NATIVE_MEMORY_IPC_CHANNELS
@@ -126,6 +130,10 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   const { nativeSettings, canonicalUserDataPath } = options
   let disposed = false
 
+  installServeSimControlOriginPolicy(
+    session.defaultSession,
+    app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
+  )
   registerLazyBrowserHubHandlers((hub, registrar) =>
     hub.registerBrowserHandlers(nativeSettings, registrar)
   )
@@ -161,7 +169,6 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       getHiddenActionIds: () => hiddenKeybindingActionIds(nativeSettings.getSettings())
     })
   let keybindings = createKeybindings()
-  let hydratedKeybindings = false
   state.core.keybindings = keybindings
   registerLazyKeybindingHandlers(keybindings)
   const syncFloating = () =>
@@ -192,31 +199,34 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   const crashReports = (state.crashReports ??= CrashReportStore.fromUserData(canonicalUserDataPath))
   registerLazyCrashReportingHandlers(crashReports)
   registerUpdaterHandlers()
-  const unsubscribeNativeSettings = nativeSettings.onSettingsChanged((updates, settings) => {
-    if (!hydratedKeybindings) {
-      hydratedKeybindings = true
-      const prevFloating = keybindings.committedFloatingWorkspaceShortcutsActive()
-      const prevOverrides = JSON.stringify(keybindings.getOverrides())
-      keybindings = createKeybindings(settings)
-      state.core.keybindings = keybindings
-      removeHandlers(KEYBINDINGS_IPC_CHANNELS)
-      registerLazyKeybindingHandlers(keybindings)
-      unsubscribeFloatingKeybindingSync()
-      unsubscribeFloatingKeybindingSync = syncFloating()
-      const next = keybindings.getSnapshot()
-      if (
-        prevFloating !== next.floatingWorkspaceShortcutsActive ||
-        JSON.stringify(keybindings.getOverrides()) !== prevOverrides
-      ) {
-        void import('../keybindings/keybindings-broadcast')
-          .then(({ broadcastKeybindingsChanged }) => {
-            if (!disposed && state.core.keybindings === keybindings) {
-              broadcastKeybindingsChanged(next)
-            }
-          })
-          .catch(() => {})
-      }
+  const hydrateKeybindings = (settings: Readonly<GlobalSettings>): void => {
+    if (unsubscribeFloatingKeybindingSync || disposed) {
+      return
     }
+    const prevOverrides = JSON.stringify(keybindings.getOverrides())
+    const prevFloating = keybindings.committedFloatingWorkspaceShortcutsActive()
+    keybindings = createKeybindings(settings)
+    state.core.keybindings = keybindings
+    removeHandlers(KEYBINDINGS_IPC_CHANNELS)
+    registerLazyKeybindingHandlers(keybindings)
+    unsubscribeFloatingKeybindingSync = syncFloating()
+    const next = keybindings.getSnapshot()
+    if (
+      prevFloating !== next.floatingWorkspaceShortcutsActive ||
+      JSON.stringify(keybindings.getOverrides()) !== prevOverrides
+    ) {
+      void import('../keybindings/keybindings-broadcast')
+        .then(({ broadcastKeybindingsChanged }) => {
+          if (!disposed && state.core.keybindings === keybindings) {
+            broadcastKeybindingsChanged(next)
+          }
+        })
+        .catch(() => {})
+    }
+  }
+  let unsubscribeFloatingKeybindingSync: (() => void) | undefined
+  options.registerFirstSettingsSnapshot?.(hydrateKeybindings)
+  const unsubscribeNativeSettings = nativeSettings.onSettingsChanged((updates, settings) => {
     if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
       applyAutomaticUpdatesSetting()
     }
@@ -229,7 +239,6 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       })
     }
   })
-  let unsubscribeFloatingKeybindingSync = syncFloating()
 
   registerLazyCliHandlers()
   registerLazyDeveloperPermissionHandlers()
@@ -267,6 +276,16 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }
     await restartApp('renderer-request')
   })
+  if (process.platform === 'win32') {
+    ipcMain.handle('app:restartAsAdministrator', async (event) => {
+      if (!isFullTrustRendererSender(event.sender)) {
+        throw new Error('Unauthorized app:restartAsAdministrator sender')
+      }
+      const { prepareBackendAdministratorRestart } =
+        await import('./quit/windows-administrator-restart')
+      await restartApp('windows-administrator', await prepareBackendAdministratorRestart())
+    })
+  }
   ipcMain.handle('app:relaunch', async (event) => {
     if (!isFullTrustRendererSender(event.sender)) {
       throw new Error('Unauthorized app:relaunch sender')
@@ -285,7 +304,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }
     disposed = true
     unsubscribeNativeSettings()
-    unsubscribeFloatingKeybindingSync()
+    unsubscribeFloatingKeybindingSync?.()
     unsubscribeKeepAwakePolicy()
     unsubscribeAgentAwakeChanged()
     unsubscribeBrowserKeybindings()

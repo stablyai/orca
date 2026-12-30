@@ -1,13 +1,15 @@
 import type {
   SshTargetCreateInput,
   SshTargetUpdateInput
-} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import {
   parseSshHostInput,
   getDefaultSshTargetLabel,
   getSshTargetDraftConnectionFields,
+  isSshTargetConnectionDirty,
   type EditingTarget
 } from '../../../ssh-host-form/ssh-target-draft'
+import { readPastedSshCommand } from '../../../ssh-host-form/pasted-ssh-command'
 import { translate } from '../../../../i18n/i18n'
 
 export type SshTargetSavePayload = {
@@ -20,9 +22,10 @@ type SshTargetSavePayloadResult =
   | { ok: false; field: 'host' | 'port'; error: string }
 
 export function buildSshTargetSavePayload(
-  form: EditingTarget,
+  draft: EditingTarget,
   openedForm?: EditingTarget
 ): SshTargetSavePayloadResult {
+  const form = readPastedSshCommand(draft)
   const { host, configHost, username, port } = getSshTargetDraftConnectionFields(form)
   if (!host) {
     return {
@@ -68,6 +71,21 @@ export function buildSshTargetSavePayload(
     ...(reconnectOnLaunch === false ? { reconnectOnLaunch } : {}),
     // Send explicit true/false because older servers interpret absence as disabled.
     allowRemoteCliControl: form.allowRemoteCliControl
+  }
+
+  // A config refresh can replace the entire connection while a label edit is open.
+  if (openedForm && !isSshTargetConnectionDirty(form, openedForm)) {
+    const updates: SshTargetUpdateInput = { source: 'manual' }
+    if (form.label !== openedForm.label) {
+      updates.label = target.label
+    }
+    if (form.reconnectOnLaunch !== openedForm.reconnectOnLaunch) {
+      updates.reconnectOnLaunch = reconnectOnLaunch
+    }
+    if (form.allowRemoteCliControl !== openedForm.allowRemoteCliControl) {
+      updates.allowRemoteCliControl = form.allowRemoteCliControl
+    }
+    return { ok: true, payload: { target, updates } }
   }
 
   const { port: _port, ...updatesWithoutPort } = target

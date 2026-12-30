@@ -100,6 +100,7 @@ export class PtyEndingPart implements PtyEnding {
   private claimIntentionalStops(exit: PtyExit): ClaimedPtyExit {
     const { intentionalPtyStops } = this.deps.records
     const endedIncarnationId = exit.incarnationId ?? exit.pty?.incarnationId
+    intentionalPtyStops.noteExit(exit.ptyId, endedIncarnationId, exit.reportedCause)
     const intentionalStops = intentionalPtyStops.claimExit(exit.ptyId, endedIncarnationId)
     return {
       ...exit,
@@ -147,13 +148,14 @@ export class PtyEndingPart implements PtyEnding {
     }
   }
 
-  /** Saves a sleeping pane's grid while its binding still stands; a replacement discards the pending one. */
+  /** Saves the pending grid while the binding stands, since an exited pane can restart; a replacement discards it. */
   private dropLayouts(exit: ClaimedPtyExit): Promise<void> | undefined {
-    const { ptyId, retainsPane, intentionalStops } = exit
+    const { ptyId, intentionalStops } = exit
     const { terminalSizes } = this.deps.views
     terminalSizes.records.layouts.delete(ptyId)
-    const keepsGrid = retainsPane && !isReplacedIntentionalStop(intentionalStops)
-    const saved = keepsGrid ? terminalSizes.phoneFits.flushPane(ptyId) : undefined
+    const saved = isReplacedIntentionalStop(intentionalStops)
+      ? undefined
+      : terminalSizes.phoneFits.flushPane(ptyId)
     terminalSizes.dropLayouts(ptyId)
     terminalSizes.records.freshLayouts.clear(ptyId)
     terminalSizes.phones.cancelPendingChanges(ptyId)

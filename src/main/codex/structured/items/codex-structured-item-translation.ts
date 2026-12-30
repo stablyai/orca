@@ -10,10 +10,10 @@ import {
 import {
   toolExecutionMetadata,
   toolWebSearchResults
-} from '../../../../shared/native-chat/tools/native-chat-tool-identity'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
-import { CODEX_ASYNC_QUESTION_TOOL } from '../../../../shared/native-chat/input/questions/codex-async-question-input'
+} from '#shared/native-chat/tools/native-chat-tool-identity'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
+import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
 import { journalPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { unhandledProviderFrameJournalItem } from '../../../native-chat/agent-session-wire/providers/unhandled-provider-frame'
 import { codexDelegatedPromptBody } from './codex-delegated-prompt'
@@ -24,7 +24,7 @@ import {
   type CodexHelperName
 } from './codex-collab-agent-item-translation'
 import { codexItemRunState } from './codex-item-run-state'
-import { codexFileChangePatch } from './codex-file-change-patch'
+import { codexFileChangePatch, codexFileChangesInPatchOrder } from './codex-file-change-patch'
 import { readRecord, readString, readTextContent } from '../../app-server/codex-item-field-readers'
 import type { CodexThreadItem } from './codex-thread-item-identity'
 import { journalReasoningBody } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
@@ -117,7 +117,7 @@ function fileChangeToolCall(item: CodexThreadItem, output?: string): CodexJourna
 }
 
 function fileChangeItem(item: CodexThreadItem): CodexJournalItem {
-  const changes = Array.isArray(item.changes)
+  const recorded = Array.isArray(item.changes)
     ? item.changes.flatMap((change) => {
         const record = typeof change === 'object' && change !== null ? readRecord(change) : {}
         const path = readString(record, 'path')
@@ -125,6 +125,7 @@ function fileChangeItem(item: CodexThreadItem): CodexJournalItem {
         return path && diff ? [{ path, diff, kind: record.kind }] : []
       })
     : []
+  const changes = codexFileChangesInPatchOrder(recorded)
   if (changes.length === 0 || codexItemRunState(item) !== 'completed') {
     return fileChangeToolCall(item)
   }

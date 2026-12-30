@@ -1,14 +1,22 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { readFile, realpath } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type {
   ManagedDataAccountProvider,
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
 import { captureDataAccountCredentials } from './credential-capture'
-import { ManagedDataAccountProfileRemoval } from './profile-removal'
+import { runProcess } from '@orca/process-host'
+import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
+import { isProcessAlive } from '../daemon/endpoint/identity/daemon-process-inspection'
+import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../lib/background-probe-no-install-env'
+import { installedManagedAgentCommand } from '../managed-agent-cli/managed-agent-cli-registry'
+import { ManagedDataAccountProfileRemoval, OPEN_CODE_FILES_IN_USE } from './profile-removal'
 import { managedDataAccountStateSchema } from './managed-data-account-state'
 import {
   captureManagedDataAccountOriginalEnvironment,
@@ -21,8 +29,11 @@ const MAX_INLINE_AUTH_BYTES = 64 * 1024
 type InlineAuthBaseline = { value: string; selections: Set<string> }
 
 export class ManagedDataAccountService {
+  private removingOpenCodeId?: string
   private pending: Promise<unknown> = Promise.resolve()
-  private readonly listeners = new Set<() => void>()
+  private readonly listeners = new Set<
+    (provider: ManagedDataAccountProvider, state: ManagedDataAccountsState) => void
+  >()
   private readonly inlineAuthBaselines = new Map<string, InlineAuthBaseline>()
   private readonly profileRemoval: ManagedDataAccountProfileRemoval
 
@@ -61,6 +72,27 @@ export class ManagedDataAccountService {
       return { accounts: [], activeAccountId: null }
     }
     return this.readState(path)
+  }
+
+  openCodeProfileStatus(id: string): 'present' | 'removed' | 'unknown' {
+    const key = id.toLowerCase()
+    if (this.removingOpenCodeId === key) {
+      return 'unknown'
+    }
+    const path = join(this.root, 'opencode', 'accounts.json')
+    try {
+      if (this.readState(path).accounts.some((account) => account.id.toLowerCase() === key)) {
+        return 'present'
+      }
+    } catch {
+      return 'unknown'
+    }
+    try {
+      this.assertOwned(`${path}.${key}.rollback`)
+      return 'unknown'
+    } catch (error) {
+      return isFileMissing(error) ? 'removed' : 'unknown'
+    }
   }
 
   add(
@@ -150,17 +182,29 @@ export class ManagedDataAccountService {
 
   remove(
     provider: ManagedDataAccountProvider,
-    accountId: string
+    accountId: string,
+    beforeRemoval?: (id: string, integrations: string[]) => Promise<void>
   ): Promise<ManagedDataAccountsState> {
-    return this.mutate(() =>
-      this.profileRemoval.remove(
-        provider,
-        accountId,
-        this.list(provider),
-        (next) => this.writeState(provider, next),
-        () => this.notifyChanged()
-      )
-    )
+    return this.mutate(async () => {
+      const state = this.list(provider)
+      const account = state.accounts.find((entry) => entry.id === accountId)
+      try {
+        if (provider === 'opencode' && account) {
+          this.removingOpenCodeId = account.id.toLowerCase()
+          await beforeRemoval?.(this.removingOpenCodeId, account.integrations)
+          await this.stopOpenCodeService(this.removingOpenCodeId)
+        }
+        return await this.profileRemoval.remove(
+          provider,
+          accountId,
+          state,
+          (next) => this.writeState(provider, next),
+          (next) => this.notifyChanged(provider, next)
+        )
+      } finally {
+        this.removingOpenCodeId = undefined
+      }
+    })
   }
 
   launchEnvironment(provider: ManagedDataAccountProvider): Record<string, string> {
@@ -172,9 +216,24 @@ export class ManagedDataAccountService {
     const state = this.list(provider)
     const selected = state.accounts.filter((account) => account.id === state.activeAccountId)
     const others = state.accounts.filter((account) => account.id !== state.activeAccountId)
-    return [...selected, ...others].map((account) =>
-      this.environmentForAccount(provider, account.id, state)
-    )
+    const environments: Record<string, string>[] = []
+    for (const account of [...selected, ...others]) {
+      if (provider === 'opencode' && account.id.toLowerCase() === this.removingOpenCodeId) {
+        continue
+      }
+      try {
+        environments.push(this.environmentForAccount(provider, account.id, state))
+      } catch (error) {
+        // One missing or invalid profile directory must not hide healthy accounts' transcripts.
+        console.warn(
+          '[managed-data-accounts] Skipping unavailable profile directory:',
+          provider,
+          account.id,
+          error
+        )
+      }
+    }
+    return environments
   }
 
   captureOriginalEnvironment(
@@ -256,14 +315,28 @@ export class ManagedDataAccountService {
     accountId: string,
     state = this.list(provider)
   ): Record<string, string> {
+    if (provider === 'opencode' && this.removingOpenCodeId === accountId.toLowerCase()) {
+      throw new Error('OpenCode account removal in progress. Try again.')
+    }
     const { directory } = this.requireAccount(provider, accountId, state)
+    return this.profileEnvironment(provider, directory)
+  }
+
+  private profileEnvironment(provider: ManagedDataAccountProvider, directory: string) {
+    const museConfigHome = provider === 'muse' ? join(directory, 'config') : undefined
+    if (museConfigHome) {
+      // Guard config subdirectories and settings.json so managed hook writes cannot follow symlinks outside storage.
+      this.assertOwnedIfPresent(museConfigHome)
+      this.assertOwnedIfPresent(join(museConfigHome, 'muse'))
+      this.assertOwnedIfPresent(join(museConfigHome, 'muse', 'settings.json'))
+    }
     return {
       XDG_DATA_HOME: join(directory, 'data'),
       XDG_STATE_HOME: join(directory, 'state'),
       ...(provider === 'opencode' ? { OPENCODE_DB: 'opencode.db', OPENCODE_AUTH_CONTENT: '' } : {}),
-      ...(provider === 'muse'
+      ...(museConfigHome
         ? {
-            XDG_CONFIG_HOME: join(directory, 'config'),
+            XDG_CONFIG_HOME: museConfigHome,
             TBH_CREDENTIAL_BACKEND: 'file',
             META_API_KEY: ''
           }
@@ -271,7 +344,46 @@ export class ManagedDataAccountService {
     }
   }
 
-  onChanged(listener: () => void): () => void {
+  private async stopOpenCodeService(id: string): Promise<void> {
+    const directory = join(await realpath(this.root), 'opencode', id)
+    const profile = this.profileEnvironment('opencode', directory)
+    const file = join(profile.XDG_STATE_HOME, 'opencode', 'service.json')
+    let confirmedPid: number | undefined
+    try {
+      const path = await realpath(file)
+      const program =
+        (await resolveCommandOnLocalPath('opencode2')) ??
+        installedManagedAgentCommand('opencode2') ??
+        (await resolveCommandOnLocalPath('opencode'))
+      if (path !== file || !program) {
+        return
+      }
+      const registration = await readFile(file, 'utf8')
+      const { pid, url } = JSON.parse(registration)
+      if (!Number.isSafeInteger(pid) || pid <= 0 || !isProcessAlive(pid)) {
+        return
+      }
+      const env = { ...process.env, ...BACKGROUND_PROBE_NO_INSTALL_ENV, ...profile }
+      const service = (action: string, timeoutMs: number) =>
+        runProcess({ program, args: ['service', action], env, timeoutMs, maxOutputBytes: 1024 })
+      // Status authenticates the registered service and checks its PID before stop can signal it.
+      const status = await service('status', 5000)
+      const verified = status.code === 0 && url !== 'stopped' && status.stdout.trim() === url
+      if (verified && registration === (await readFile(file, 'utf8'))) {
+        confirmedPid = pid
+        await service('stop', 25000)
+      }
+    } catch {
+      // A stale registration or missing CLI is not evidence that the folder is in use.
+    }
+    if (confirmedPid && isProcessAlive(confirmedPid)) {
+      throw new Error(OPEN_CODE_FILES_IN_USE)
+    }
+  }
+
+  onChanged(
+    listener: (provider: ManagedDataAccountProvider, state: ManagedDataAccountsState) => void
+  ): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
   }
@@ -295,7 +407,7 @@ export class ManagedDataAccountService {
     state: ManagedDataAccountsState
   ): ManagedDataAccountsState {
     const checked = this.writeState(provider, state)
-    this.notifyChanged()
+    this.notifyChanged(provider, checked)
     return checked
   }
 
@@ -319,12 +431,25 @@ export class ManagedDataAccountService {
     return checked
   }
 
-  private notifyChanged(): void {
+  private notifyChanged(
+    provider: ManagedDataAccountProvider,
+    state: ManagedDataAccountsState
+  ): void {
     for (const listener of this.listeners) {
       try {
-        listener()
+        listener(provider, state)
       } catch {
         console.warn('[managed-data-accounts] Account change listener failed.')
+      }
+    }
+  }
+
+  private assertOwnedIfPresent(path: string): void {
+    try {
+      this.assertOwned(path)
+    } catch (error) {
+      if (!isDefinitiveAbsence(error)) {
+        throw error
       }
     }
   }

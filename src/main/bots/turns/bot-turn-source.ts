@@ -123,11 +123,22 @@ const filePaths = (files: readonly { path: string; oldPath: string | null }[] | 
 /** Files a landed edit changed; reads, commands and failed edits change none. */
 function editedPaths(body: AgentJournalItemBody): string[] {
   if (body.kind === 'diff') {
-    const listed = body.paths ?? [body.path]
+    const listed = new Set(body.paths ?? [body.path])
     const parsed = body.patch.truncated
       ? null
       : editFilesFromPatchText(body.patch.head, body.path, true, body.paths)
-    return [...listed, ...filePaths(parsed)]
+    // A rename alone says nothing about which revision the bot saw.
+    const changed = parsed?.filter((file) => {
+      if (file.changeKind !== 'renamed' || file.added || file.removed) {
+        return true
+      }
+      listed.delete(file.path)
+      if (file.oldPath) {
+        listed.delete(file.oldPath)
+      }
+      return false
+    })
+    return [...listed, ...filePaths(changed ?? null)]
   }
   return body.kind === 'tool-call' ? filePaths(landedEditFiles(body)) : []
 }

@@ -13,9 +13,9 @@ import {
 import type {
   TerminalViewAttributes,
   TerminalViewRgb
-} from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
+} from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
-import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 
 const QUERY_BATCH = '\x1b[c\x1b]11;?\x07\x1b[?996n'
 
@@ -57,7 +57,7 @@ function createResponderRuntime(opts: { rendererBuffer?: RendererBufferStub } = 
   const runtime = new OrcaRuntimeService(store)
   const replies: { ptyId: string; data: string }[] = []
   const inputKinds: TerminalInputKind[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (ptyId, data, inputKind) => {
       replies.push({ ptyId, data })
       inputKinds.push(inputKind)

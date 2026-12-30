@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest'
+import { decodeHtmlEntities } from '../text/html-entities'
 import { markdownPlainText } from './markdown-plain-text'
+
+it('preserves quoted file patterns with wildcard extensions', () => {
+  // Why: `"*.test.*"` was not held as a glob, so its two stars read as emphasis and the command lost them.
+  expect(markdownPlainText('**Found** tests with rg -g "*.test.*"')).toBe(
+    'Found tests with rg -g "*.test.*"'
+  )
+  expect(markdownPlainText('**Found** "*.my test.*"')).toBe('Found "*.my test.*"')
+})
+
+it('preserves wildcards in quoted file patterns with spaces alongside bold text', () => {
+  // Why: a space inside the quotes stopped the glob from being held, so its stars read as bold.
+  expect(markdownPlainText('**Passed** and "**/Generated Files/**"')).toBe(
+    'Passed and "**/Generated Files/**"'
+  )
+})
 
 describe('markdownPlainText HTML comments', () => {
   it.each([
@@ -31,5 +47,29 @@ describe('markdownPlainText HTML comments', () => {
     ['<!-- unclosed\nAll checks passed.', '<!-- unclosed All checks passed.']
   ])('preserves literal comments in %j', (markdown, expected) => {
     expect(markdownPlainText(markdown)).toBe(expected)
+  })
+})
+
+describe('markdownPlainText HTML entities', () => {
+  it('decodes prose and labels once without turning the result into markup', () => {
+    expect(
+      markdownPlainText(
+        '**A &amp; B** &mdash; &#42;literal&#x2a; <https://a.test|*R&amp;D* `&amp;` &amp;lt;>'
+      )
+    ).toBe('A & B — *literal* *R&D* `&amp;` &lt;')
+  })
+
+  it('keeps literal references in escapes, code and link addresses', () => {
+    expect(
+      markdownPlainText(
+        'A &amp; \\&amp; `&amp;` **https://[::1]/(a)?items[0]=one&amp;b=2**(R&amp;D notes)\n```html\n&amp;\n```'
+      )
+    ).toBe('A & &amp; &amp; https://[::1]/(a)?items[0]=one&amp;b=2(R&D notes) &amp;')
+  })
+
+  it('keeps Markdown digit limits and invalid characters separate from HTML decoding', () => {
+    const text = '&#00000065; &#x0000042; &#128; &#xE000;0&#57345;'
+    expect(markdownPlainText(text)).toBe('&#00000065; &#x0000042; \ufffd &#xE000;0&#57345;')
+    expect(decodeHtmlEntities(text)).toBe('A B € \ue0000\ue001')
   })
 })

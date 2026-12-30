@@ -1,5 +1,5 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Platform, StyleSheet, View } from 'react-native'
 import Animated, {
   Easing,
   ReduceMotion,
@@ -17,9 +17,12 @@ import {
 } from '../../navigation/push-motion'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { RouteShownContext, useRouteShown } from '../../navigation/route-shown'
+import { layout } from '../../theme/mobile-theme'
 import { REDUCED_MOTION_FADE_MS } from '../motion/sheet-motion-values'
+import { CoveredSheetPage, PagerScrollContext } from '../nav-bar/sheet-page-scroll'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { KeyedBottomDrawer } from './keyed-bottom-drawer'
+import type { MountedBottomDrawerProps } from './mounted-bottom-drawer'
 
 type Props = {
   visible: boolean
@@ -29,6 +32,8 @@ type Props = {
   children: ReactNode
   /** False while a commit is in flight: no swipe, backdrop tap or Back closes it. */
   dismissible?: boolean
+  /** Asked for a close `dismissible` holds back, e.g. to offer dropping unsaved edits. */
+  onDismissBlocked?: () => void
   dragContentToDismiss?: boolean
   contentScrollable?: boolean
   // Stable outer frame keeps docked input above keyboard while results reflow; content-sized sheets move it on every list change.
@@ -37,14 +42,23 @@ type Props = {
   interactive?: boolean
   zIndex?: number
   scrollResetKey?: string | null
-  /** Docked edge to edge under the content, at the sheet's bottom; it pads the safe area itself. */
+  edgeToEdge?: boolean
+  /** Docked full-width below the sheet (within horizontal safe areas); it pads the bottom safe area itself. */
   footer?: ReactNode
+  position?: MountedBottomDrawerProps['position']
 }
 
 const SHOWN = 'shown'
 const sheetKey = () => SHOWN
 
 export function BottomDrawer({ visible, onClose, onAfterClose, children, ...drawerProps }: Props) {
+  // A closing sheet leaves as it was: its parent has often cleared what the children draw.
+  const shown = useRef(children)
+  useLayoutEffect(() => {
+    if (visible) {
+      shown.current = children
+    }
+  })
   // Closed drawers render nothing to avoid Reanimated/Gesture setup in hot paths even when parent mounts them.
   return (
     <KeyedBottomDrawer
@@ -54,7 +68,8 @@ export function BottomDrawer({ visible, onClose, onAfterClose, children, ...draw
       onClose={onClose}
       onAfterClose={onAfterClose}
     >
-      {() => children}
+      {/* react-doctor-disable-next-line react-doctor/no-ref-current-in-render */}
+      {() => (visible ? children : shown.current)}
     </KeyedBottomDrawer>
   )
 }
@@ -122,6 +137,23 @@ export function useOptionPager<Key extends string>() {
 
 export type OptionPagerControls<Key extends string> = ReturnType<typeof useOptionPager<Key>>
 
+/** Opens a page at the top of the scroll view it shares with the main list, and holds the list where it
+ *  was seen; the list is `offset - place` out of the way while `place` is set. */
+function usePagePlace(pageOpen: boolean) {
+  const scroll = useContext(PagerScrollContext)
+  const place = useSharedValue<number | null>(null)
+  const ownOffset = useSharedValue(0)
+  useLayoutEffect(() => {
+    if (!scroll || pageOpen === (place.value !== null)) {
+      return
+    }
+    const left = place.value ?? 0
+    place.value = pageOpen ? scroll.offset.value : null
+    scroll.scrollTo(left)
+  }, [pageOpen, place, scroll])
+  return { place, offset: scroll?.offset ?? ownOffset }
+}
+
 // Keep the main sheet laid out under its page so opening or closing it cannot change drawer height.
 export function OptionPager(props: {
   pager: { slide: SharedValue<number>; reducedMotion: boolean }
@@ -129,11 +161,16 @@ export function OptionPager(props: {
   page: ReactNode | null
   /** Fills a screen instead of sizing a sheet: the page covers the main view on the screen background. */
   fill?: boolean
+  /** With `fill`, inside a sheet's side margin: the pages slide over it and keep it themselves. */
+  inset?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const [width, setWidth] = useState(0)
   const [mainHeight, setMainHeight] = useState<number | null>(null)
   const { slide, reducedMotion } = props.pager
+  const pageOpen = props.page !== null
+  // A page that fills a screen scrolls itself.
+  const { place, offset } = usePagePlace(pageOpen && !props.fill)
   // Web has no worklet plugin; mapper hooks need this explicit dependency list.
   const pageStyle = useAnimatedStyle(
     () =>
@@ -146,20 +183,25 @@ export function OptionPager(props: {
   const under = reducedMotion ? 0 : 1
   const mainStyle = useAnimatedStyle(
     () => ({
-      transform: [{ translateX: -(1 - slide.value) * PUSH_UNDER_SHIFT * width * under }]
+      transform: [
+        { translateX: -(1 - slide.value) * PUSH_UNDER_SHIFT * width * under },
+        { translateY: place.value === null ? 0 : offset.value - place.value }
+      ]
     }),
-    [slide, width, under]
+    [slide, width, under, place, offset]
   )
   const dimStyle = useAnimatedStyle(
     () => ({ opacity: (1 - slide.value) * PUSH_UNDER_DIM * under }),
     [slide, under]
   )
-  const pageOpen = props.page !== null
   if (props.fill) {
     return (
-      <View style={styles.fill} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      <View
+        style={[styles.fill, props.inset && styles.overGutter]}
+        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      >
         <Animated.View
-          style={[styles.fill, mainStyle]}
+          style={[styles.fill, props.inset && styles.gutter, mainStyle]}
           pointerEvents={pageOpen ? 'none' : 'auto'}
           aria-hidden={pageOpen}
         >
@@ -167,18 +209,26 @@ export function OptionPager(props: {
           {pageOpen && <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />}
         </Animated.View>
         {pageOpen && (
-          <Animated.View style={[styles.fillPage, pageStyle]}>{props.page}</Animated.View>
+          <Animated.View
+            style={[styles.fillPage, props.inset && [styles.gutter, styles.moving], pageStyle]}
+          >
+            {props.page}
+          </Animated.View>
         )}
       </View>
     )
   }
   return (
     <View
-      style={[styles.pager, pageOpen && mainHeight !== null && { minHeight: mainHeight }]}
+      style={[
+        styles.pager,
+        styles.overGutter,
+        pageOpen && mainHeight !== null && { minHeight: mainHeight }
+      ]}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     >
       <Animated.View
-        style={[pageOpen && styles.underlay, mainStyle]}
+        style={[styles.gutter, pageOpen && styles.underlay, mainStyle]}
         // Measured while under a page too, so a change behind the page does not jump on the way out.
         onLayout={(event) => setMainHeight(event.nativeEvent.layout.height)}
         pointerEvents={pageOpen ? 'none' : 'auto'}
@@ -187,24 +237,35 @@ export function OptionPager(props: {
         {props.main}
         {pageOpen && <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />}
       </Animated.View>
-      {pageOpen && <Animated.View style={[styles.page, pageStyle]}>{props.page}</Animated.View>}
+      {pageOpen && (
+        <Animated.View style={[styles.gutter, styles.page, pageStyle]}>{props.page}</Animated.View>
+      )}
     </View>
   )
 }
 
-type LeavingLevel = {
-  /** Its layer's key: a level reopened while it leaves gets a fresh one, so it starts anew. */
+/** A level as it last showed: what it drew, how tall, and how far down its scroll view was. */
+type DrawnLevel = {
+  level: string
+  depth: number
+  /** Its layer's key: a level opened again after it closed gets a fresh one, so it starts anew. */
   key: string
   node: ReactNode
-  push: boolean
   height: number
+  scroll: number
+}
+
+type LeavingLevel = DrawnLevel & {
+  push: boolean
+  /** Where the shared scroll view goes for the level taking its place. */
+  scrollTo: number
   /** Turns back the slide still running between the same two levels, from where it is. */
   reverse: boolean
 }
 
 /** Swaps the level it shows with the pager's push: a deeper `level` slides in over the one it leaves, a
  *  shallower one comes back from under the one sliding away, and one at the same depth replaces it going
- *  forward. Both stay mounted while they move, so neither loses its state or reads again. */
+ *  forward. The levels under the shown one stay mounted, so Back finds them as they were left. */
 export function PushLevels(props: {
   level: string
   depth: number
@@ -215,6 +276,7 @@ export function PushLevels(props: {
   const styles = useThemedStyles(stylesSheet)
   const reducedMotion = useReduceMotion()
   const shown = useRouteShown()
+  const pageScroll = useContext(PagerScrollContext)
   const [width, setWidth] = useState(0)
   const [current, setCurrent] = useState({
     level: props.level,
@@ -222,31 +284,43 @@ export function PushLevels(props: {
     key: `${props.level}#0`,
     opens: 0
   })
+  // Shallowest first.
+  const [covered, setCovered] = useState<DrawnLevel[]>([])
   const [leaving, setLeaving] = useState<LeavingLevel | null>(null)
-  // What the shown level last drew, and how tall, for drawing it on its way out.
-  const drawn = useRef({ node: props.children, height: 0 })
+  // What the shown level last drew, for drawing it on its way out.
+  const drawn = useRef(props.children)
+  // By layer: a level that comes back at its old size is not measured again.
+  const heights = useRef<Record<string, number>>({})
   useLayoutEffect(() => {
-    drawn.current.node = props.children
+    drawn.current = props.children
   })
   if (props.level !== current.level) {
-    const reverse = leaving !== null && leaving.key.startsWith(`${props.level}#`)
-    // Only the level it covers comes back as it was; one that was closed opens afresh.
-    const back = reverse && leaving?.push === true
+    const reverse = leaving?.level === props.level
+    // Only a level it covers comes back as it was; one that was closed opens afresh.
+    const back =
+      covered.find((entry) => entry.level === props.level) ??
+      (reverse && leaving?.push ? leaving : undefined)
     const opens = current.opens + 1
+    const drew = {
+      ...current,
+      // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
+      node: drawn.current,
+      // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
+      height: heights.current[current.key] ?? 0,
+      scroll: pageScroll?.offset.value ?? 0
+    }
     setCurrent({
       level: props.level,
       depth: props.depth,
-      key: back && leaving ? leaving.key : `${props.level}#${opens}`,
+      key: back?.key ?? `${props.level}#${opens}`,
       opens
     })
+    setCovered([...covered, drew].filter((entry) => entry.depth < props.depth))
     setLeaving({
-      key: current.key,
-      // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
-      node: drawn.current.node,
+      ...drew,
       // Back always returns to a shallower level, so a move at the same depth goes forward.
       push: props.depth >= current.depth,
-      // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
-      height: drawn.current.height,
+      scrollTo: back?.scroll ?? 0,
       reverse
     })
   }
@@ -260,6 +334,7 @@ export function PushLevels(props: {
     if (!leaving) {
       return
     }
+    pageScroll?.scrollTo(leaving.scrollTo)
     if (!leaving.reverse) {
       slide.value = leaving.push ? 1 : 0
     }
@@ -269,7 +344,7 @@ export function PushLevels(props: {
         runOnJS(finish)(key)
       }
     })
-  }, [leaving, reducedMotion, slide, finish])
+  }, [leaving, pageScroll, reducedMotion, slide, finish])
   const topStyle = useAnimatedStyle(
     () =>
       reducedMotion
@@ -286,49 +361,74 @@ export function PushLevels(props: {
     () => ({ opacity: (1 - slide.value) * PUSH_UNDER_DIM * under }),
     [slide, under]
   )
-  const layer = (key: string, node: ReactNode, top: boolean, moving: boolean) => (
-    <Animated.View
-      key={key}
-      style={[
-        !moving && props.shrink && styles.shrink,
-        // Each covers the whole column while they move: the shorter one would show the other below it.
-        moving ? styles.leaving : leaving && { minHeight: leaving.height },
-        leaving && styles.moving,
-        leaving ? (top ? topStyle : underStyle) : null
-      ]}
-      pointerEvents={moving ? 'none' : 'auto'}
-      aria-hidden={moving}
-      onLayout={
-        moving ? undefined : (event) => (drawn.current.height = event.nativeEvent.layout.height)
-      }
-    >
-      {/* A level on its way out is covered: its Back claims fall through and its clocks rest. */}
-      <RouteShownContext.Provider value={shown && !moving}>{node}</RouteShownContext.Provider>
-      {leaving && !top && <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />}
-    </Animated.View>
-  )
-  const arriving = layer(current.key, props.children, leaving?.push ?? false, false)
+  const layer = (key: string, node: ReactNode, top: boolean, away?: DrawnLevel) => {
+    const moving = leaving !== null && (away === undefined || away === leaving)
+    return (
+      <Animated.View
+        key={key}
+        style={[
+          away ? !moving && styles.covered : props.shrink && styles.shrink,
+          // Each covers the whole column while they move: the shorter one would show the other below it.
+          moving &&
+            // The scroll view goes to the arriving level's place; the leaving one stays where it was seen.
+            (away
+              ? [styles.leaving, { top: leaving.scrollTo - away.scroll }]
+              : { minHeight: leaving.height }),
+          moving && styles.moving,
+          moving && (top ? topStyle : underStyle)
+        ]}
+        // Never 'auto': on the page that takes taps again inside a level that is leaving.
+        pointerEvents={away ? 'none' : undefined}
+        aria-hidden={away !== undefined}
+      >
+        {/* Its own box, so a state view fills the level it is in and not the taller one leaving. */}
+        <View
+          style={[styles.gutter, props.shrink && styles.shrink, away && { height: away.height }]}
+          onLayout={
+            away
+              ? undefined
+              : (event) => {
+                  heights.current[key] = event.nativeEvent.layout.height
+                }
+          }
+        >
+          {/* A level under another is covered: its Back claims fall through and its clocks rest. */}
+          <RouteShownContext.Provider value={shown && !away}>
+            <CoveredSheetPage covered={away !== undefined}>{node}</CoveredSheetPage>
+          </RouteShownContext.Provider>
+        </View>
+        {moving && !top && <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />}
+      </Animated.View>
+    )
+  }
   return (
     <View
       style={[
         styles.levels,
+        styles.overGutter,
         props.shrink && styles.shrink,
         leaving && { minHeight: leaving.height }
       ]}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     >
       {/* Always a keyed list, so a level keeps its instance as it starts or stops moving. */}
-      {!leaving
-        ? [arriving]
-        : leaving.push
-          ? [layer(leaving.key, leaving.node, false, true), arriving]
-          : [arriving, layer(leaving.key, leaving.node, true, true)]}
+      {[
+        ...covered
+          .filter((entry) => entry.key !== leaving?.key)
+          .map((entry) => layer(entry.key, entry.node, false, entry)),
+        leaving?.push ? layer(leaving.key, leaving.node, false, leaving) : null,
+        layer(current.key, props.children, leaving?.push ?? false),
+        leaving && !leaving.push ? layer(leaving.key, leaving.node, true, leaving) : null
+      ]}
     </View>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
   pager: { overflow: 'hidden' },
+  // Pages slide over the side margin of the sheet around them, and keep it themselves.
+  overGutter: { marginHorizontal: -layout.groupInset },
+  gutter: { paddingHorizontal: layout.groupInset },
   underlay: { position: 'absolute', top: 0, left: 0, right: 0 },
   page: { flexGrow: 1, backgroundColor: colors.sheetSurface },
   dim: { ...StyleSheet.absoluteFill, backgroundColor: '#000' },
@@ -336,6 +436,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
   levels: { overflow: 'hidden' },
   shrink: { flexShrink: 1, minHeight: 0 },
   leaving: { ...StyleSheet.absoluteFill },
+  // Laid out at its own size, so a list inside keeps its place; the page also takes the focus out of it.
+  covered: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    opacity: 0,
+    ...Platform.select({ web: { visibility: 'hidden' } })
+  },
   // Opaque while two levels overlap, as the pager's page is.
   moving: { backgroundColor: colors.sheetSurface },
   fillPage: { ...StyleSheet.absoluteFill, backgroundColor: colors.bgBase }

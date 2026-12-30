@@ -11,12 +11,12 @@ import {
   type BotRowLine,
   type BotRowLineInput as SharedBotRowLineInput,
   type BotRowLineReader
-} from '../../../../../../shared/bots/sidebar/bot-row-line'
-import type { BotGroup } from '../../../../../../shared/bots/groups/bot-group'
-import { botGroupRowLine } from '../../../../../../shared/bots/sidebar/bot-sidebar-entries'
-import { markdownPlainText } from '../../../../../../shared/markdown/markdown-plain-text'
+} from '#shared/bots/sidebar/bot-row-line'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { botGroupRowLine } from '#shared/bots/sidebar/bot-sidebar-entries'
+import { botRowMessagePreview } from '#shared/bots/chats/bot-chat-preview-text'
 
-export type { BotRowLine, BotRowPlace } from '../../../../../../shared/bots/sidebar/bot-row-line'
+export type { BotRowLine, BotRowPlace } from '#shared/bots/sidebar/bot-row-line'
 export type BotRowLineInput = SharedBotRowLineInput<DashboardAgentRow>
 
 // Built per call on the render's t: React Compiler memoizes the pick on its inputs, so a status read
@@ -30,7 +30,15 @@ function desktopRows(t: Translate): BotRowLineReader<DashboardAgentRow> {
     live: (row) => row.state === 'working' || row.state === 'blocked' || row.state === 'waiting',
     needsYou: (row) => row.state === 'blocked' || row.state === 'waiting',
     updatedAt: (row) => row.entry.updatedAt,
-    status: (row, now) => getCompactAgentStatus(row, now, undefined, undefined, t),
+    status: (row, now) =>
+      getCompactAgentStatus(
+        row,
+        now,
+        row.entry.lastAssistantMessageIsToolOutput ? undefined : '',
+        undefined,
+        t
+      ),
+    message: (row) => row.entry.lastAssistantMessage,
     at: (row) => getCompactAgentTimestamp(row)
   }
 }
@@ -38,7 +46,9 @@ function desktopRows(t: Translate): BotRowLineReader<DashboardAgentRow> {
 /** The shared pick, read from the window's agent rows, its status labels said with `t`. */
 export function selectBotRowLine(input: BotRowLineInput, t: Translate): BotRowLine | null {
   const line = selectSharedBotRowLine(input, desktopRows(t))
-  return line?.kind === 'activity' ? { ...line, text: messagePreview(line.text) } : line
+  return line?.kind === 'activity' && line.isMessage
+    ? { ...line, text: botRowMessagePreview(line.text) }
+    : line
 }
 
 // Format the post before joining it to literal author or member names.
@@ -49,12 +59,8 @@ export function selectBotGroupRowLine(
 ): { text: string; at: number | null } {
   const { latest } = group
   return botGroupRowLine(
-    latest ? { latest: { ...latest, text: messagePreview(latest.text) } } : group,
+    latest ? { latest: { ...latest, text: botRowMessagePreview(latest.text) } } : group,
     members,
     ownerName
   )
-}
-
-function messagePreview(text: string): string {
-  return markdownPlainText(text) || text
 }

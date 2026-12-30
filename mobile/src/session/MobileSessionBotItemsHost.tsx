@@ -36,15 +36,10 @@ import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-se
 import { hostBotsKey } from '../bots/core/host-bots-read'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { useOpenMobileSession } from './use-open-mobile-session'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import type { BotChatTreeActions } from '../bots/chat-tree/MobileBotChatTree'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import type { MobileGroupRoomTarget } from './native-chat/agent-session/mobile-group-member-room'
-import { openBotItemWorker } from '../bots/items/bot-item-worker-open'
-import type { BotChatTreeWorker } from '../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { PhoneConnectTripContext } from '../bots/connectors/use-phone-connect-trip'
 import { MobileConnectSignInSheet } from '../bots/connectors/MobileConnectSignInSheet'
@@ -61,7 +56,7 @@ export function MobileSessionBotItemsHost({
   const { routeBot, itemsOnPhone, openBotPanel } = controller.bot
   const { itemReturn, botDraftBack, closeActivityItem } = controller.fileActions
   const { canDockItems } = controller.screenLayout
-  const { client, connState } = controller.connection
+  const { client, connState, presentedConnState } = controller.connection
   const { showToast } = controller.feedback
   const { hostName: controllerHostName } = controller.hostDetails
   const { nativeChatController } = controller.nativeChat
@@ -130,7 +125,6 @@ export function MobileSessionBotItemsHost({
     router,
     hostRouter,
     t,
-    openMobileSession,
     openMobileAutomations,
     nativeChatController,
     openBotPanel,
@@ -195,52 +189,27 @@ export function MobileSessionBotItemsHost({
     }
   }, [homeDraft, homeTabId, hostId, worktreeId])
   const { connectTrips, signInTrip, signInTab } = useMobileConnectSignIn(controller, closePanel)
-  const openRoom = useCallback(({ groupId, threadId }: MobileGroupRoomTarget) => {
-    const cur = actionsRef.current
-    if (cur.hostId) {
-      cur.hostRouter.push(botGroupRouteHref(cur.hostId, groupId, cur.executionHost, threadId))
-    }
-  }, [])
-  const treeActions = useMemo<BotChatTreeActions>(
-    () => ({
-      openChat: (chat) => {
-        const cur = actionsRef.current
-        leaveBotItemsPage(cur.pageKey)
-        openBotChatTab({ chatId: chat.chatId ?? null, home: chat.origin === 'home' }, cur)
-      },
-      // Another workspace opens over the page, so Back returns to it.
-      openWorker: (worker) => {
-        const cur = actionsRef.current
-        openBotItemWorker(worker, {
-          client: cur.client,
-          loaded: [],
-          open: (target: BotChatTreeWorker) => {
-            const now = actionsRef.current
-            if (!target.worktreeId || !now.hostId) {
-              return
-            }
-            // A worker on another paired server is reachable only when the bot runs on the paired desktop.
-            const workerHost = parseExecutionHostId(target.hostId)
-            const host =
-              workerHost?.kind === 'runtime' &&
-              (now.executionHost ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID
-                ? workerHost.id
-                : now.executionHost
-            now.openMobileSession({
-              hostId: now.hostId,
-              worktreeId: target.worktreeId,
-              ...(target.paneKey ? { paneKey: target.paneKey } : {}),
-              ...(host && host !== LOCAL_EXECUTION_HOST_ID ? { executionHost: host } : {})
-            })
-          },
-          room: openRoom,
-          current: () => true,
-          showToast: cur.showToast
-        })
+  const openRoom = useCallback(
+    ({ groupId, threadId }: MobileGroupRoomTarget, directHostId?: string) => {
+      const cur = actionsRef.current
+      if (cur.hostId) {
+        cur.hostRouter.push(
+          botGroupRouteHref(
+            directHostId ?? cur.hostId,
+            groupId,
+            directHostId ? undefined : cur.executionHost,
+            threadId
+          )
+        )
       }
-    }),
-    [openRoom]
+    },
+    []
   )
+  const openChat = useCallback<BotChatTreeActions['openChat']>((chat) => {
+    const cur = actionsRef.current
+    leaveBotItemsPage(cur.pageKey)
+    openBotChatTab({ chatId: chat.chatId ?? null, home: chat.origin === 'home' }, cur)
+  }, [])
   // Its home workspace went with it, so the host's list is next, as after any removed workspace.
   const leaveDeletedBot = useCallback(() => {
     const cur = actionsRef.current
@@ -367,7 +336,8 @@ export function MobileSessionBotItemsHost({
             worktreeId={worktreeId}
             hostKey={hostKey}
             listNeedsYou={routeBot.needsYou}
-            treeActions={treeActions}
+            onOpenChat={openChat}
+            onOpenSession={openMobileSession}
             onOpenRoom={openRoom}
             onOpenItemChat={onOpenItemChat}
             onOpenFile={onOpenFile}
@@ -405,7 +375,8 @@ export function MobileSessionBotItemsHost({
     hostName,
     worktreeId,
     hostKey,
-    treeActions,
+    openChat,
+    openMobileSession,
     openRoom,
     onOpenItemChat,
     onOpenFile,
@@ -423,6 +394,9 @@ export function MobileSessionBotItemsHost({
       tab={signInTab}
       source={signInTrip?.source ?? 'linear'}
       client={client}
+      connState={connState}
+      presentedConnState={presentedConnState}
+      hostName={controllerHostName}
       worktreeId={worktreeId}
       screencastSupported={controller.hostFeatures.browserScreencastSupported}
       hostSupport={controller.hostFeatures.browserHostSupport}

@@ -21,6 +21,7 @@ import {
   type BotHomeSource,
   type HostBot
 } from '../core/host-bots-read'
+import type { PhoneBot } from '../core/host-bots-operations'
 import { Alert } from 'react-native'
 import { botItemPaneKey } from '../../../../src/shared/bots/chats/bot-notification-pane-keys'
 import { translate } from '../../i18n/mobile-i18n'
@@ -38,10 +39,16 @@ export function botPlaceClient(paired: RpcClient, place: BotHomePlace): RpcClien
     : scopeRpcClientToExecutionHost(paired, place.executionHost)
 }
 
+type OpenableBot = HostBot & Partial<Pick<PhoneBot, 'chatSessionId'>>
+
 type OpenBotHomeOptions = {
   source?: BotHomeSource
   homeDraft?: string
   current?: () => boolean
+  /** Opens on the listed Home Chat at once. Whether that screen still covers its opener, so its computer
+   *  naming a newer Home Chat may move it. */
+  corrects?: () => boolean
+  onWaiting?: (waiting: boolean) => void
   item?: number
   accessRequestId?: string
   /** Opens on the bot's Items list, as Feed's line for a bot with several asks does. */
@@ -57,24 +64,26 @@ type OpenBotHomeOptions = {
 }
 
 /** Opens a bot's Home on its paired computer's screen, on its Home Chat whatever tab was last
- *  shown; the host starts that chat first, which never fails the open. `paneKey` opens an existing
+ *  shown: with `corrects`, at once on the chat the list names, moving only if the host has a newer
+ *  one, else once the host started it, which never fails the open. `paneKey` opens an existing
  *  pane in that Home directly (such as a previewed side chat or thread) without ensuring Home Chat.
  *  `homeDraft` lands in Home Chat's composer. `item`: the bot's item with that number opens on its
  *  page instead. `current` false by the time the host answers drops the open. `standalone` opens
  *  it in place of that computer's list, for Home, whose bot lists span computers. */
 export function useOpenBotHome({ standalone = false } = {}): (
   place: BotHomePlace,
-  bot: HostBot,
+  bot: OpenableBot,
   options?: OpenBotHomeOptions
 ) => void {
   const openMobileSession = useOpenMobileSession()
   const clients = useRpcClientContext()
   return useCallback(
-    (place: BotHomePlace, bot: HostBot, options: OpenBotHomeOptions = {}) => {
+    (place: BotHomePlace, bot: OpenableBot, options: OpenBotHomeOptions = {}) => {
       const {
         homeDraft,
         source,
         current,
+        corrects,
         item,
         accessRequestId,
         itemsList,
@@ -147,20 +156,36 @@ export function useOpenBotHome({ standalone = false } = {}): (
         )
         return
       }
+      // A link's bot and a peer's are checked before they open, and a draft lands only once.
+      const listed = corrects && !source && !place.peer && !homeDraft ? bot.chatSessionId : null
+      if (listed) {
+        if (current?.() === false) {
+          return
+        }
+        openHome(chatPaneKey(listed))
+        void ensureBotHomeChat(scoped, bot.id, { timeoutMs: 30_000 }).then(({ sessionId }) => {
+          if (sessionId && sessionId !== listed && corrects?.()) {
+            openHome(chatPaneKey(sessionId))
+          }
+        })
+        return
+      }
       const connected = () =>
         clients.getExistingClient(place.pairedHostId) === client &&
         client.getState() === 'connected'
-      const guarded = source && {
-        source,
-        failWhenDisconnected: true,
+      const { onWaiting } = options
+      const request = (source || onWaiting) && {
+        ...(source ? { source, failWhenDisconnected: true } : { timeoutMs: 30_000 }),
         beforeSend: () => {
-          if (!connected() || current?.() === false) {
+          if ((source && !connected()) || current?.() === false) {
             throw new LogicalClientCutoverError()
           }
         }
       }
-      void ensureBotHomeChat(scoped, bot.id, guarded).then(({ sessionId, unverified }) => {
+      onWaiting?.(true)
+      void ensureBotHomeChat(scoped, bot.id, request).then(({ sessionId, unverified }) => {
         if (current?.() !== false) {
+          onWaiting?.(false)
           if ((unverified && (source || place.peer)) || (source && !connected())) {
             Alert.alert(botLinkUnreachableLine(translate, [], getUiIntlLocale()))
             return

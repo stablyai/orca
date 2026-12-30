@@ -6,12 +6,12 @@ import type { SessionRelevantField } from './workspace-session'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   attachHostSessionShadow,
   type HostSessionWriteMode,
@@ -26,7 +26,7 @@ import {
 import {
   buildWorktreeIdByTabId,
   extendWorktreeIdByTabId
-} from '../../../../../shared/workspace-session/workspace-session-host-records'
+} from '#shared/workspace-session/workspace-session-host-records'
 import {
   windowAcknowledgedSessionEntries,
   type AcknowledgedWorkspaceSessionEntries
@@ -49,7 +49,7 @@ import {
   withTeammateViewGlobalsRouted,
   withoutTeammateViewSlices
 } from './workspace-session-view-routing'
-import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
 import { settleWindowLayoutCopies, withMainOwnedView } from './main-owned-session-saves'
 import {
   completeSecondarySelectionFields,

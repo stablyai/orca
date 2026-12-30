@@ -143,20 +143,20 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       onFocus={() => setOpen(true)}
       hasSearch={open}
       onClear={done}
-      primary={
-        // With bots to chat with, + opens Start; without, it's New workspace as before.
-        hasBots || props.onNewWorkspace
+      primary={{
+        icon: Plus,
+        accessibilityLabel: t('home.bottomBar.new', 'New'),
+        onPress: props.onNewWorkspace ?? (() => setStartOpen(true)),
+        ...(hasBots
           ? {
-              icon: Plus,
-              accessibilityLabel: hasBots
-                ? t('home.start.title', 'Start')
-                : t('home.bottomBar.newWorkspace', 'New workspace'),
-              onPress: hasBots ? () => setStartOpen(true) : () => props.onNewWorkspace?.(),
-              // White with the field's rim, not the filled accent, so the bar reads as one set.
-              plain: true
+              onLongPress: () => setStartOpen(true),
+              accessibilityHint: t('home.start.hold', 'Hold for bots')
             }
-          : undefined
-      }
+          : {}),
+        disabled: !hasBots && !props.onNewWorkspace,
+        // Keep the plus button visually paired with the search field.
+        plain: true
+      }}
       onCoveredHeightChange={onBarHeightChange}
     />
   ) : null

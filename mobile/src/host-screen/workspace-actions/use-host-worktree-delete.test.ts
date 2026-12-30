@@ -8,7 +8,7 @@ import {
   rpcSuccess,
   type FakeRpcClient
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
-import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
+import { mountFixture } from '../../test-support/mount-fixture'
 import { markRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
@@ -17,7 +17,7 @@ import { useHostWorktreeDelete } from './use-host-worktree-delete'
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
-const UNREACHABLE = "Couldn't reach the desktop. Try again."
+const UNREACHABLE = "Couldn't reach your computer. Try again."
 const SCRIPT = { archiveTrust: { contentHash: 'hash-1', scriptContent: 'make clean' } }
 const row = mountFixture<Worktree>({
   worktreeId: 'repo-1::/w/feature',
@@ -31,7 +31,7 @@ let connected: boolean
 let connectedAt: number
 let fake: FakeRpcClient
 let rows: Worktree[]
-let taken: boolean[]
+let taken: (boolean | 'deleted')[]
 let deletes: ReturnType<typeof useHostWorktreeDelete>
 let renderer: ReactTestRenderer | undefined
 let replaceClient: () => void
@@ -64,7 +64,10 @@ beforeEach(() => {
     setLastKnownWorktrees: () => {},
     setWorktrees: setRows
   })
-  type Props = { client: RpcClient; onRowTaken?: (row: Worktree, isTaken: boolean) => void }
+  type Props = {
+    client: RpcClient
+    onRowTaken?: (row: Worktree, isTaken: boolean | 'deleted') => void
+  }
   const Screen = (props: Props) => {
     deletes = useHostWorktreeDelete({
       ...props,
@@ -195,6 +198,14 @@ it('gives a taken row back when the computer refuses the delete', async () => {
   )
   expect(taken.at(-1)).toBe(false)
   expect(deletes.deleteFailure?.message).toBe('Git is busy')
+})
+
+it('hands an accepted delete to the list, which may still show that it failed', async () => {
+  drawElsewhere()
+  await pressDelete()
+  await reply(0, { archiveTrust: null })
+  await reply(1, { removed: false, removing: true })
+  expect(taken.at(-1)).toBe('deleted')
 })
 
 it('gives a taken row back when a replaced connection leaves its script prompt behind', async () => {

@@ -12,12 +12,18 @@ import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-con
 import type { MobileNativeChatUsageLimit } from '../../status/use-mobile-native-chat-usage-limit'
 import { Text, View } from 'react-native'
 import { PickerListDrawer } from '../../../../components/sheets/PickerListDrawer'
+import { cliLoginLabel } from '../../../../../../src/shared/agent-accounts/cli-login-label'
 import { getManagedAccountPrimaryLabel } from '../../../../../../src/shared/agent-accounts/managed-account-display-names'
 import { getProviderDisplayName } from '../../../../../../src/shared/agent-usage/display/usage-provider-windows'
 import { getActiveCodexAccountIdForRateLimitTarget } from '../../../../accounts/usage/codex-reset-credit'
 import { accountSignedOut } from '../../../../accounts/sign-in/use-accounts-screen-sign-in'
 import { getCodexAccountDisplayDetail } from '../../../../../../src/shared/agent-accounts/codex-account-display-label'
 import { useMobileAccountsSnapshot } from '../../../../accounts/use-mobile-accounts-snapshot'
+import {
+  accountPlace,
+  accountPlaceNames,
+  systemDefaultPlace
+} from '../../../../accounts/account-place'
 import { requestProviderAccountSelect } from '../../../../accounts/provider-account-select'
 import {
   getAccountUsageReadings,
@@ -29,7 +35,7 @@ import { usageBarFill } from '../../../../accounts/usage/UsageBar'
 import { useUsagePercentageDisplay } from '../../../../accounts/usage/usage-percentage-display-preference'
 import type { ProviderRateLimits } from '../../../../accounts/accounts-snapshot'
 import { mobileUsageLimitClock } from '../../../../bots/core/mobile-usage-limit-copy'
-import { useHostConnectionInputs } from '../../../../transport/connection/client-context-connection-metrics'
+import { useLastConnectedAt } from '../../../../transport/connection/client-context-connection-metrics'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { hostRpcErrorText } from '../../../../transport/rpc/rpc-refusal-message'
@@ -82,7 +88,7 @@ type ChatAccountHost = {
 
 /** A Claude or Codex chat's "Switch account": its agent's accounts on the paired host in a drawer,
  *  instead of the host's whole Accounts page. Other agents keep `openAccounts`. */
-export function useMobileChatProviderAccountSheet(
+function useMobileChatProviderAccountSheet(
   agent: string,
   host: ChatAccountHost,
   openAccounts: (() => void) | undefined,
@@ -145,7 +151,7 @@ function MobileChatProviderAccountSheet({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const { hostId, client, connState } = host
-  const { lastConnectedAt } = useHostConnectionInputs(hostId)
+  const lastConnectedAt = useLastConnectedAt(hostId)
   const accounts = useMobileAccountsSnapshot({ hostId, client, connState, lastConnectedAt })
   const { snapshot, error } = accounts
   const saved = accounts.orderedAccounts[provider]
@@ -163,11 +169,13 @@ function MobileChatProviderAccountSheet({
         : snapshot[provider].activeAccountId) ?? SYSTEM_DEFAULT_ID)
     : null
   const readingFor = snapshot ? getAccountUsageReadings(snapshot, provider) : null
+  const placeName = accountPlaceNames(saved)
+  const defaultPlace = snapshot && systemDefaultPlace(snapshot, provider)
   const items = [
     {
       id: SYSTEM_DEFAULT_ID,
-      label: t('accounts.screen.default', 'System default'),
-      detail: undefined,
+      label: cliLoginLabel(provider, t),
+      detail: (defaultPlace && placeName(defaultPlace)) ?? undefined,
       usage: readingFor?.(null) ?? null
     },
     ...saved.map((account) => {
@@ -182,6 +190,7 @@ function MobileChatProviderAccountSheet({
       const detail = [
         label === account.email ? null : account.email,
         workspace,
+        placeName(accountPlace(account)),
         signedOut ? t('accounts.screen.signedOut', 'Signed out') : null
       ]
       return {

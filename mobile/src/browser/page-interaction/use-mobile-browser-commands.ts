@@ -16,7 +16,11 @@ import {
   browserInsertText,
   browserPointerClick
 } from './mobile-browser-command-operations'
-import type { BrowserPageCommandSend, BrowserPageParams } from './use-mobile-browser-request'
+import type {
+  BrowserPageCommandSend,
+  BrowserPageParams,
+  RefusesBrowserInput
+} from './use-mobile-browser-request'
 import {
   computeBrowserTouchClickRadiusCss,
   mapScreenToBrowserPoint,
@@ -41,6 +45,7 @@ type MobileBrowserCommandArgs = {
   layoutRef: { current: BrowserTouchLayout | null }
   onToast: (message: string, durationMs?: number) => void
   pageParams: () => BrowserPageParams | null
+  refusesInput: RefusesBrowserInput
   sendBrowserRequest: SendBrowserRequest
   setDialog: Dispatch<SetStateAction<BrowserDialogState | null>>
   setError: Dispatch<SetStateAction<string | null>>
@@ -55,6 +60,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     layoutRef,
     onToast,
     pageParams,
+    refusesInput,
     sendBrowserRequest,
     setDialog,
     setError,
@@ -69,6 +75,7 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
       frameMetadataRef,
       layoutRef,
       pageParams,
+      refusesInput,
       setError,
       zoomRef
     })
@@ -80,11 +87,12 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     }
   }, [])
 
+  // Resolves false only when the page definitely never got the press; a timed-out tap may have landed.
   const clickPage = useCallback(
-    async (point: BrowserPoint, button: 'left' | 'right') => {
+    async (point: BrowserPoint, button: 'left' | 'right'): Promise<boolean> => {
       const base = pageParams()
       if (!commandsMountedRef.current || !client || !base) {
-        return
+        return false
       }
       retireWheels()
       const generation = commandGenerationRef.current
@@ -120,18 +128,22 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
           }
           setError(null)
         }
-        return
+        return true
       } catch (error) {
         // The click landed and opened a file picker the host closed; replaying would open it again.
         if (isFileChooserRefusal(error)) {
           onToast(error.message, 3000)
-          return
+          return true
         }
         // Why: a timed-out click may still run on the host.
-        if (generation !== commandGenerationRef.current || isRpcDeliveryUnknown(error)) {
-          return
+        if (isRpcDeliveryUnknown(error)) {
+          return true
+        }
+        if (generation !== commandGenerationRef.current) {
+          return false
         }
       }
+      let mayHavePressed = false
       try {
         retireWheels()
         const isCurrent = () => generation === commandGenerationRef.current
@@ -142,7 +154,10 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
             point,
             button,
             isCurrent,
-            writeClipboard
+            writeClipboard,
+            () => {
+              mayHavePressed = true
+            }
           )
         ) {
           setError(null)
@@ -150,9 +165,11 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
       } catch (error) {
         if (isFileChooserRefusal(error)) {
           onToast(error.message, 3000)
+          return true
         }
         // Other pointer failures race navigation; keep stream and surface actionable failures through navigation/stream paths.
       }
+      return mayHavePressed
     },
     [client, onToast, pageParams, retireWheels, writeClipboard]
   )
@@ -254,7 +271,12 @@ export function useMobileBrowserCommands(args: MobileBrowserCommandArgs) {
     [onToast, reportTypingFailure, sendBrowserRequest, writeClipboard]
   )
 
-  const pageInput = useMobileBrowserPageInputQueue({ sendText, sendKeypress, mountedRef })
+  const pageInput = useMobileBrowserPageInputQueue({
+    sendText,
+    sendKeypress,
+    refusesInput,
+    mountedRef
+  })
 
   const sendPointerClick = useCallback(
     (point: BrowserPoint, button: 'left' | 'right') => {

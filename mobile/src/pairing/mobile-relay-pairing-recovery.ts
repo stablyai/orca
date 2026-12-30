@@ -25,6 +25,7 @@ import {
 } from './mobile-relay-physical-client'
 import { isExplicitCredentialRejection } from '../transport/relay/relay-credential-eligibility'
 import { createRecoveringPairingRelayCandidate } from './pairing-relay-candidate'
+import { isConfirmed } from '../account/computers/computer-keys'
 import { relayHost } from './pairing-relay-host'
 import {
   relayCredentialProvision,
@@ -67,15 +68,25 @@ const defaultDependencies: RecoveryDependencies = {
 const ABANDON_GRACE_MS = 10 * 60 * 1000
 
 let recoveryPromise: Promise<MobileRelayPairingRecoveryResult> | null = null
+let recoversOneOnly = false
+/** Ends the wait of a pairing that a sign-in began, while it is unknown who is signed in. */
+let stopWaiting: (() => void) | undefined
 
 export function recoverMobileRelayPairing(
-  overrides: Partial<RecoveryDependencies> = {}
+  overrides: Partial<RecoveryDependencies> = {},
+  onlyJournalId?: string
 ): Promise<MobileRelayPairingRecoveryResult> {
   if (recoveryPromise) {
-    return recoveryPromise
+    // That one may have passed over a newer pairing.
+    return recoversOneOnly && onlyJournalId === undefined
+      ? recoveryPromise.then((result) =>
+          result === 'none' ? recoverMobileRelayPairing(overrides) : result
+        )
+      : recoveryPromise
   }
+  recoversOneOnly = onlyJournalId !== undefined
   const dependencies = { ...defaultDependencies, ...overrides }
-  recoveryPromise = runRecovery(dependencies).finally(() => {
+  recoveryPromise = runRecovery(dependencies, onlyJournalId).finally(() => {
     recoveryPromise = null
   })
   return recoveryPromise
@@ -97,7 +108,8 @@ export async function settleMobileRelayPairingRecovery(
 }
 
 async function runRecovery(
-  dependencies: RecoveryDependencies
+  dependencies: RecoveryDependencies,
+  onlyJournalId?: string
 ): Promise<MobileRelayPairingRecoveryResult> {
   if (dependencies.platform === 'web') {
     return 'none'
@@ -111,12 +123,49 @@ async function runRecovery(
   if (!journal) {
     return 'none'
   }
+  const { journalId, host } = journal.metadata
+  // A pairing that began meanwhile has its own journal, which is not to be touched.
+  if (onlyJournalId !== undefined && journalId !== onlyJournalId) {
+    return 'none'
+  }
+  const { openedBy } = host
+  if (openedBy !== undefined) {
+    const { phoneAccount } = await import('../account/phone-account')
+    await phoneAccount.load()
+    const signIn = phoneAccount.signInKey()
+    if (signIn === undefined) {
+      stopWaiting?.()
+      stopWaiting = phoneAccount.subscribe(() => {
+        if (phoneAccount.signInKey() !== undefined) {
+          stopWaiting?.()
+          void recoverMobileRelayPairing(dependencies, journalId).catch(() => {})
+        }
+      })
+      return 'deferred'
+    }
+    if (signIn !== openedBy) {
+      await dependencies.clearJournal(journalId).catch(() => {})
+      return 'abandoned'
+    }
+  }
   const bundle = await dependencies.readCredentialBundle(journal.metadata.host.id).catch(() => null)
   const hosts = await dependencies.loadHosts().catch(() => [])
   const existing = hosts.find(({ id }) => id === journal!.metadata.host.id)
   if (existing?.relay?.relayHostId === journal.metadata.relay.relayHostId && bundle) {
     await dependencies.clearJournal(journal.metadata.journalId)
     return 'recovered'
+  }
+  // As for the opening itself: one the phone does not have yet needs a fresh answer.
+  if (openedBy !== undefined && !hosts.some((one) => one.publicKeyB64 === host.publicKeyB64)) {
+    const { phoneAccount } = await import('../account/phone-account')
+    const known = await phoneAccount.computerKeys().catch(() => null)
+    if (!isConfirmed(known, host.publicKeyB64)) {
+      if (!known) {
+        return 'deferred'
+      }
+      await dependencies.clearJournal(journalId).catch(() => {})
+      return 'abandoned'
+    }
   }
 
   const credentials = recoveryCredentials(journal, bundle, dependencies.now())
@@ -314,8 +363,4 @@ function assertCommitted(
   ) {
     throw new Error('relay pairing recovery install was not authoritatively committed')
   }
-}
-
-export function resetMobileRelayPairingRecoveryForTests(): void {
-  recoveryPromise = null
 }

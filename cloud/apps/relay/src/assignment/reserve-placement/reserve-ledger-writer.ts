@@ -3,14 +3,14 @@ import type { RelayDatabase } from '../../database/database.js'
 // Mirror booked joins to relay_assignments after admission; desktop correctness never reads this record.
 // Only higher epochs replace rows. Cell moves reset counters but leave leases/unbacked units on the old cell until reconcile, conservatively overstating load.
 
-export const RESERVE_LEDGER_FLUSH_MS = 250
-export const RESERVE_LEDGER_QUEUE_MAX = 200_000
+const RESERVE_LEDGER_FLUSH_MS = 250
+const RESERVE_LEDGER_QUEUE_MAX = 200_000
 const RESERVE_LEDGER_BATCH = 500
 const RETRY_BASE_MS = 250
 const RETRY_MAX_MS = 5_000
 const SUMMARY_INTERVAL_MS = 60_000
 
-export type LedgerEntry = {
+type LedgerEntry = {
   userId: string
   relayHostId: string
   cellId: string

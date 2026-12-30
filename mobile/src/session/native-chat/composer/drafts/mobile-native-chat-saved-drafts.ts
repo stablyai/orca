@@ -29,7 +29,7 @@ export type MobileNativeChatInFlightSend = {
   baselineTailMessageId: string | null
   queuedDuringWork?: boolean
   command?: boolean
-  // Set only for a queued send, so either one sends it back to the queue.
+  fromOfflineQueue?: true
   alternate?: true
   goal?: true
   targetSelection?: StructuredAgentSessionTargetSelection
@@ -87,6 +87,8 @@ export function createUnconfirmedPost(
 export type MobileNativeChatSavedDraft = {
   // Finds the chat again when it was reopened under a new tab id.
   sessionId?: string
+  // Its tab is gone; it waits for the chat to be opened again.
+  closedAt?: number
   text: string
   skills: readonly AgentJournalSkillRef[]
   skillOrigin?: string
@@ -156,6 +158,7 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
       typeof send.baselineTailMessageId === 'string' ? send.baselineTailMessageId : null,
     ...(send.queuedDuringWork === true ? { queuedDuringWork: true } : {}),
     ...(send.command === true ? { command: true } : {}),
+    ...(send.fromOfflineQueue === true ? { fromOfflineQueue: true } : {}),
     ...parseSendMode(send),
     ...(targetSelection ? { targetSelection } : {})
   }
@@ -255,6 +258,7 @@ export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSa
     const unconfirmedPost = parseUnconfirmedPost(draft.unconfirmedPost)
     const parsed: MobileNativeChatSavedDraft = {
       ...(typeof draft.sessionId === 'string' ? { sessionId: draft.sessionId } : {}),
+      ...(typeof draft.closedAt === 'number' ? { closedAt: draft.closedAt } : {}),
       text: draft.text,
       skills: parseList(draft.skills, parseSkill),
       skillOrigin: typeof draft.skillOrigin === 'string' ? draft.skillOrigin : undefined,
@@ -285,34 +289,4 @@ export function isSavedDraftKept(draft: MobileNativeChatSavedDraft): boolean {
 
 export function savedDraftsValue(drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>): unknown {
   return drafts.size === 0 ? null : { chatDrafts: Object.fromEntries(drafts) }
-}
-
-// Drafts that would push the value past its cap stay in memory, so a refused write never leaves sent text stored.
-export function fitSavedDrafts<Encoded>(
-  value: unknown,
-  encode: (value: unknown) => Encoded,
-  fits: (encoded: Encoded) => boolean,
-  omittedText: Set<string>
-): Encoded {
-  omittedText.clear()
-  const drafts = parseSavedDrafts(value)
-  const whole = encode(savedDraftsValue(drafts))
-  if (drafts.size === 0 || fits(whole)) {
-    return whole
-  }
-  const kept = new Map<string, MobileNativeChatSavedDraft>()
-  let fitted = encode(null)
-  for (const [tabId, draft] of drafts) {
-    kept.set(tabId, draft)
-    const candidate = encode(savedDraftsValue(kept))
-    if (fits(candidate)) {
-      fitted = candidate
-    } else {
-      kept.delete(tabId)
-      if (draft.text) {
-        omittedText.add(tabId)
-      }
-    }
-  }
-  return fitted
 }

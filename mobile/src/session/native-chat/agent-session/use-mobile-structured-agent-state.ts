@@ -18,6 +18,7 @@ import {
   type StructuredAgentSessionState
 } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { subscribeConnectionRevival } from '../../../diagnostics/connection/connection-revival-signal'
+import type { AgentJournalCursor } from '../../../../../src/shared/agent-session/journal/agent-session-journal-identity'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   createPromptSuggestionGate,
@@ -38,8 +39,10 @@ import {
   type OlderPagePhase,
   type OlderPageReader
 } from '../transcript/ingestion/use-mobile-older-page-loader'
+import { useMobileUsageLimitLookback } from '../transcript/ingestion/use-mobile-usage-limit-lookback'
 import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
 import { mobileLiveTextViewer } from './mobile-live-text-viewer'
+import { takeNamedChatPage } from './named-chat-read'
 import {
   reduceStructuredChatState,
   noteChatTranscript,
@@ -158,7 +161,21 @@ export function useMobileStructuredAgentState(
       () => ended,
       setPromptSuggestionsFor
     )
+    const readAhead = stateRef.current.epoch === null ? takeNamedChatPage(client, sessionId) : null
+    // The ref follows a render later than the page it was read from.
+    let readAheadCursor: AgentJournalCursor | null = null
     const read = startStructuredAgentSessionLiveRead({
+      ...(readAhead
+        ? {
+            hydrate: async (shouldStop: () => boolean) => {
+              const page = await readAhead
+              if (page && !shouldStop()) {
+                readAheadCursor = page.liveCursor ?? page.window.nextCursor
+                apply({ type: 'history-page', page })
+              }
+            }
+          }
+        : {}),
       applyRequests: apply,
       applyEvent: (event, options) => {
         apply({ type: 'event', event, ...options })
@@ -177,7 +194,7 @@ export function useMobileStructuredAgentState(
             : { type: 'error', message }
         )
       },
-      getCursor: () => stateRef.current.cursor,
+      getCursor: () => stateRef.current.cursor ?? readAheadCursor,
       onContactLost: promptSuggestionGate.onContactLost,
       onHistoryReadInvalidated: supersede,
       readCurrentRequests: (request) =>
@@ -244,7 +261,7 @@ export function useMobileStructuredAgentState(
         }
         let result: AgentSessionHistoryResult
         try {
-          result = await callAgentSession<AgentSessionHistoryResult>(
+          result = await callAgentSession(
             client,
             'agentSession.history',
             { sessionId, direction: 'before', cursor, limit: AGENT_SESSION_HISTORY_MAX_LIMIT },
@@ -298,6 +315,8 @@ export function useMobileStructuredAgentState(
     readBackFromRef.current = drawsNothingFrom
     loadEarlier()
   }, [drawsNothingFrom, loadEarlier, loadingEarlier])
+
+  useMobileUsageLimitLookback({ state, sessionKey, loadingEarlier, loadEarlier })
 
   // A published null is an empty queue; only an absent list is no claim.
   const queuedMessages = state.queuedMessages === undefined ? null : (state.queuedMessages ?? [])

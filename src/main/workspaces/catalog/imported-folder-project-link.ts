@@ -1,17 +1,17 @@
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   assertImportedFolderRemoteMatchesProject,
   importedFolderOriginNamesProject,
   resolveExplicitFolderLink,
   resolveImportedFolderProjectLink
-} from '../../../shared/project/host-setup/imported-folder-project-identity'
+} from '#shared/project/host-setup/imported-folder-project-identity'
 import {
   getProjectIdentityKey,
   getProjectIdForProviderIdentity,
   hasProjectRemoteIdentity
-} from '../../../shared/project/host-setup/project-host-setup-projection'
-import type { ProjectHostSetupExistingFolderArgs } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/project/host-setup/project-host-setup-projection'
+import type { ProjectHostSetupExistingFolderArgs } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { assertWslMoveHostSetupWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { readCurrentGitRemoteIdentity } from './repo-git-remote-identity'
@@ -34,7 +34,7 @@ export function rollbackUnclaimedRegistration(store: RuntimeStore | null, repo: 
     !current.linkedFolderProjectId &&
     current.projectHostSetupMethod === repo.projectHostSetupMethod
   ) {
-    store?.removeProjectForHost(current)
+    store?.removeProjectForHost(current, 'automatic')
   }
 }
 

@@ -4,6 +4,8 @@ const { basename, join, relative, sep } = require('node:path')
 const {
   ORCAD_MOBILE_WEB_MANIFEST,
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
+  ORCAD_PROCESS_QUERY_FILENAME,
+  ORCAD_PROCESS_QUERY_SHA256_FILENAME,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR,
@@ -253,6 +255,14 @@ function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion, s
       join(targetDir, ORCAD_NODE_RUNTIME_MARKER_FILENAME),
       pinnedNodeRuntimeAsset(target).executableSha256,
       `${target} runtime reference`
+    )
+  }
+
+  if (Object.hasOwn(files, ORCAD_PROCESS_QUERY_SHA256_FILENAME)) {
+    requireContent(
+      join(targetDir, ...ORCAD_PROCESS_QUERY_SHA256_FILENAME.split('/')),
+      files[ORCAD_PROCESS_QUERY_FILENAME],
+      `${target} ${ORCAD_PROCESS_QUERY_SHA256_FILENAME}`
     )
   }
 

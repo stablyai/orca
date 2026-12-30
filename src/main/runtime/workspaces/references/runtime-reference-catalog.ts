@@ -24,7 +24,10 @@ import {
 } from '../../../../shared/workspace-attachments/workspace-attachments'
 import { legacyWorkspaceAttachments } from '../../../../shared/workspace-attachments/workspace-attachment-legacy'
 import { getWorkspaceReferenceIdentity } from '../../../../shared/workspace-attachments/workspace-reference-identity'
-import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
+import {
+  isPathInsideOrEqual,
+  normalizeRuntimePathForComparison
+} from '../../../../shared/file-access/cross-platform-path'
 import {
   isWslUncPathForCallerLinuxPath,
   isWslUncPathForLinuxMountedPath
@@ -186,6 +189,13 @@ export async function selectWarmedReferenceWorkspace(
   }
 }
 
+function referenceWorkspacePaths(row: ReferenceWorkspace): string[] {
+  const taskFolderRoot = row.taskFolderRoot?.trim()
+  return taskFolderRoot && !runtimePathsEqual(taskFolderRoot, row.path)
+    ? [row.path, taskFolderRoot]
+    : [row.path]
+}
+
 export function selectReferenceWorkspace(
   workspaces: readonly ReferenceWorkspace[],
   selector: string,
@@ -196,11 +206,17 @@ export function selectReferenceWorkspace(
     if (!cwd) {
       throw new Error('Current workspace requires a local working directory')
     }
-    matches = workspaces.filter(
-      (row) => row.hostId === 'local' && isPathInsideOrEqual(row.path, cwd)
-    )
-    const longest = Math.max(...matches.map((row) => row.path.length))
-    matches = matches.filter((row) => row.path.length === longest)
+    const scored = workspaces.flatMap((row) => {
+      if (row.hostId !== 'local') {
+        return []
+      }
+      const depths = referenceWorkspacePaths(row)
+        .filter((candidate) => isPathInsideOrEqual(candidate, cwd))
+        .map((candidate) => normalizeRuntimePathForComparison(candidate).length)
+      return depths.length ? [{ row, depth: Math.max(...depths) }] : []
+    })
+    const longest = Math.max(-1, ...scored.map((entry) => entry.depth))
+    matches = scored.filter((entry) => entry.depth === longest).map((entry) => entry.row)
   } else if (selector.startsWith('identity:')) {
     matches = workspaces.filter((row) => row.identity?.key === selector.slice(9))
   } else if (selector.startsWith('id:')) {
@@ -212,14 +228,18 @@ export function selectReferenceWorkspace(
     const path = selector.slice(5)
     const distro = cwd ? parseWslUncPath(cwd)?.distro : undefined
     const linuxPath = path.startsWith('/') && !path.startsWith('//') && !path.includes('\\')
-    matches = workspaces.filter(
-      (row) =>
-        runtimePathsEqual(row.path, path) ||
-        (cwd &&
-          linuxPath &&
-          row.hostId === 'local' &&
-          (isWslUncPathForLinuxMountedPath(row.path, path) ||
-            (distro && isWslUncPathForCallerLinuxPath(row.path, path, distro))))
+    matches = workspaces.filter((row) =>
+      referenceWorkspacePaths(row).some(
+        (rowPath) =>
+          runtimePathsEqual(rowPath, path) ||
+          Boolean(
+            cwd &&
+            linuxPath &&
+            row.hostId === 'local' &&
+            (isWslUncPathForLinuxMountedPath(rowPath, path) ||
+              (distro && isWslUncPathForCallerLinuxPath(rowPath, path, distro)))
+          )
+      )
     )
   } else if (selector.startsWith('branch:')) {
     matches = workspaces.filter(
@@ -233,17 +253,18 @@ export function selectReferenceWorkspace(
     matches = workspaces.filter(
       (row) =>
         row.id === selector ||
-        runtimePathsEqual(row.path, selector) ||
+        referenceWorkspacePaths(row).some((rowPath) => runtimePathsEqual(rowPath, selector)) ||
         (row.branch && branchSelectorMatches(row.branch, selector))
     )
   }
-  // Deduplicate same-host path registrations; identical paths on different hosts, and folder
-  // workspaces sharing one path, remain distinct.
+  // Deduplicate same-host duplicate registrations of one checkout; distinct checkouts, different
+  // hosts, and folder workspaces sharing one path remain distinct.
   if (
     (selector === 'current' || selector.startsWith('path:')) &&
     matches.length > 1 &&
     !matches.some((row) => row.kind === 'folder' || isFolderWorkspaceInstanceId(row.id)) &&
-    new Set(matches.map((row) => row.hostId)).size === 1
+    new Set(matches.map((row) => row.hostId)).size === 1 &&
+    new Set(matches.map((row) => normalizeRuntimePathForComparison(row.path))).size === 1
   ) {
     return matches[0]
   }

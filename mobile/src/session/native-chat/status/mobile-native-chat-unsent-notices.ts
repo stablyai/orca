@@ -1,3 +1,4 @@
+import { readWholeAgentSessionFailureFact } from '../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '../../../../../src/shared/agent-session/journal/agent-session-journal-item-key'
 import {
   agentSessionWriteNoticeNeedsHostUpdate,
@@ -10,7 +11,7 @@ import { dispatchWasWithdrawn } from '../../../../../src/shared/agent-session/re
 import { structuredAgentSessionRecordedRejectionParts } from '../../../../../src/shared/agent-session/failures/structured-agent-session-rejection-words'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 
-export type MobileNativeChatUnsentNotices = {
+type MobileNativeChatUnsentNotices = {
   texts: ReadonlyMap<string, string>
   /** The notices only a newer Orca on the chat's computer fixes; their rows offer its Update. */
   hostUpdates: ReadonlySet<string>
@@ -37,10 +38,15 @@ export function mobileNativeChatUnsentNotices(
   const texts = new Map<string, string>()
   const hostUpdates = new Set<string>()
   for (const submission of rejected) {
+    const target = submission.targetSelection?.agent
+    const rejectionAgentName =
+      readWholeAgentSessionFailureFact(submission.rejection)?.kind === 'attachmentInvalid' && target
+        ? (tuiAgentDisplayName(target) ?? target)
+        : agentName
     const key = agentJournalSubmissionKey(submission.clientMessageId)
     const parts = structuredAgentSessionRecordedRejectionParts(
       submission,
-      { agentName },
+      { agentName: rejectionAgentName },
       startFailures
     )
     texts.set(key, mobileAgentSessionWriteNoticeText(parts, t, hostUpdate))

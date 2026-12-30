@@ -123,10 +123,10 @@ export function MobileBotWebhookCard({
     let live = true
     let hookLive = false
     let asked = 0
-    const readHook = (): void => {
+    const readHook = () => {
       // Only the newest answer counts.
       const ticket = ++asked
-      void webhookCardRead
+      return webhookCardRead
         .request(client, { hookId: directive.hookId })
         .then((response) => {
           const hook = webhookCardRead.interpret(response)
@@ -145,8 +145,8 @@ export function MobileBotWebhookCard({
             })
           }
         })
-        // What was read before stays.
         .catch(
+          // What was read before stays.
           () =>
             live &&
             ticket === asked &&
@@ -254,7 +254,7 @@ export function MobileBotWebhookCard({
   )
 }
 
-export type MobileWebhookCopy = 'idle' | 'busy' | 'copied' | 'failed'
+type MobileWebhookCopy = 'idle' | 'busy' | 'copied' | 'failed'
 
 /** A webhook to point a service at: a card until the service first calls, then a line. */
 export function MobileWebhookReadyCard({

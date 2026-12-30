@@ -1,10 +1,19 @@
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useState, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  Text,
+  View,
+  type HostInstance,
+  type ViewStyle
+} from 'react-native'
 import { pressedStyle, radii, spacing, typography } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
+import { RevealInDrawerContext } from '../bottom-drawer/bottom-drawer-modal-host-scope'
 import {
   LIST_LEADING_INSET,
   LIST_ROW_PADDING,
@@ -22,6 +31,8 @@ export type PickerOption<T extends string = string> = {
   subtitle?: string
   disabled?: boolean
   renderIcon?: (selected: boolean) => ReactNode
+  /** Draws the label in the face it stands for. */
+  fontFamily?: string
   /** Options sharing a section are grouped under its header, in the order they appear. */
   section?: string
 }
@@ -38,6 +49,10 @@ type Props<T extends string = string> = {
   onAfterClose?: () => void
   zIndex?: number
   searchable?: boolean
+  /** What the search is for, e.g. "Search branches". */
+  searchPlaceholder?: string
+  /** Rewrites the typed text before it is matched, for names that cannot hold every character. */
+  toSearchQuery?: (typed: string) => string
   /** True while options load; an empty list would otherwise look like a blank sheet. */
   loading?: boolean
   /** Set when loading failed; shown with Retry when `onRetry` is given. */
@@ -47,12 +62,16 @@ type Props<T extends string = string> = {
 
 type PickerModalContentProps<T extends string = string> = Pick<
   Props<T>,
+  | 'title'
+  | 'subtitle'
   | 'options'
   | 'selected'
   | 'onSelect'
   | 'onLongSelect'
   | 'onClose'
   | 'searchable'
+  | 'searchPlaceholder'
+  | 'toSearchQuery'
   | 'loading'
   | 'error'
   | 'onRetry'
@@ -70,21 +89,25 @@ export function PickerModal<T extends string = string>({
   onAfterClose,
   zIndex,
   searchable,
+  searchPlaceholder,
+  toSearchQuery,
   loading,
   error,
   onRetry
 }: Props<T>) {
   return (
     <BottomDrawer visible={visible} onClose={onClose} onAfterClose={onAfterClose} zIndex={zIndex}>
-      <SheetHeader title={title} subtitle={subtitle || undefined} />
-
       <PickerModalContent
+        title={title}
+        subtitle={subtitle}
         options={options}
         selected={selected}
         onSelect={onSelect}
         onLongSelect={onLongSelect}
         onClose={onClose}
         searchable={searchable}
+        searchPlaceholder={searchPlaceholder}
+        toSearchQuery={toSearchQuery}
         loading={loading}
         error={error}
         onRetry={onRetry}
@@ -94,12 +117,16 @@ export function PickerModal<T extends string = string>({
 }
 
 function PickerModalContent<T extends string = string>({
+  title,
+  subtitle,
   options,
   selected,
   onSelect,
   onLongSelect,
   onClose,
   searchable,
+  searchPlaceholder,
+  toSearchQuery,
   loading,
   error,
   onRetry
@@ -108,7 +135,20 @@ function PickerModalContent<T extends string = string>({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const [query, setQuery] = useState('')
-  const visibleOptions = searchable ? filterPickerOptions(options, query) : options
+  // Opens with the chosen row in view, unless that would scroll the search away.
+  const reveal = useContext(RevealInDrawerContext)
+  const chosenRow = useRef<HostInstance>(null)
+  const header = useRef<HostInstance>(null)
+  const revealed = useRef(!!searchable && !HEADER_STAYS)
+  useEffect(() => {
+    if (chosenRow.current && !revealed.current) {
+      revealed.current = true
+      reveal(chosenRow.current, HEADER_STAYS ? header.current : null)
+    }
+  })
+  const visibleOptions = searchable
+    ? filterPickerOptions(options, toSearchQuery?.(query) ?? query)
+    : options
   // Put option rows in shown child; closed BottomDrawer returns null, avoiding hidden-content rebuilds on parent renders.
   const hasIcons = visibleOptions.some((opt) => opt.renderIcon !== undefined)
   const sections: { title: string | undefined; options: PickerOption<T>[] }[] = []
@@ -122,13 +162,21 @@ function PickerModalContent<T extends string = string>({
   }
   return (
     <View style={styles.content}>
-      {searchable ? (
-        <MobileSearchField
-          value={query}
-          onChangeText={setQuery}
-          placeholder={t('automations.mobile.searchOptions', 'Search options')}
-        />
-      ) : null}
+      <View ref={header} style={styles.header}>
+        <SheetHeader title={title} subtitle={subtitle || undefined} />
+        {searchable ? (
+          <MobileSearchField
+            value={query}
+            onChangeText={(text) => {
+              setQuery(text)
+              reveal(null)
+            }}
+            placeholder={
+              searchPlaceholder ?? t('automations.mobile.searchOptions', 'Search options')
+            }
+          />
+        ) : null}
+      </View>
       {loading ? (
         <ActivityIndicator style={styles.status} size="small" color={colors.textSecondary} />
       ) : null}
@@ -156,27 +204,33 @@ function PickerModalContent<T extends string = string>({
             {section.options.map((opt) => {
               const isSelected = opt.value === selected
               return (
-                <ListRow
-                  key={opt.value}
-                  title={opt.label}
-                  subtitle={opt.subtitle}
-                  leading={opt.renderIcon?.(isSelected)}
-                  selected={isSelected}
-                  disabled={opt.disabled}
-                  accessibilityRole="button"
-                  onPress={() => {
-                    onSelect(opt.value)
-                    onClose()
-                  }}
-                  onLongPress={
-                    onLongSelect
-                      ? () => {
-                          onLongSelect(opt.value)
-                          onClose()
-                        }
-                      : undefined
-                  }
-                />
+                <View key={opt.value} ref={isSelected ? chosenRow : undefined} collapsable={false}>
+                  <ListRow
+                    title={opt.label}
+                    titleContent={
+                      opt.fontFamily === undefined ? undefined : (
+                        <Text style={{ fontFamily: opt.fontFamily }}>{opt.label}</Text>
+                      )
+                    }
+                    subtitle={opt.subtitle}
+                    leading={opt.renderIcon?.(isSelected)}
+                    selected={isSelected}
+                    disabled={opt.disabled}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      onSelect(opt.value)
+                      onClose()
+                    }}
+                    onLongPress={
+                      onLongSelect
+                        ? () => {
+                            onLongSelect(opt.value)
+                            onClose()
+                          }
+                        : undefined
+                    }
+                  />
+                </View>
               )
             })}
           </ListGroup>
@@ -186,7 +240,20 @@ function PickerModalContent<T extends string = string>({
   )
 }
 
+// React Native itself has no sticky position.
+const HEADER_STAYS = Platform.OS === 'web'
+
 const stylesSheet = themedStyleSheet((colors) => ({
+  // A long list opens part way down, so its title and search stay over it.
+  header: HEADER_STAYS
+    ? {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RN Web renders CSS sticky; this branch never reaches native.
+        position: 'sticky' as ViewStyle['position'],
+        top: 0,
+        zIndex: 1,
+        backgroundColor: colors.sheetSurface
+      }
+    : {},
   content: {
     gap: spacing.sm
   },

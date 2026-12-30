@@ -1,6 +1,7 @@
 import { CodexTurnOrdinals } from './codex-turn-ordinals'
 import { CodexOpenTextItems } from './codex-open-text-items'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { codexJournalItem } from '../items/codex-structured-item-translation'
 import {
   codexItemIdentity,
@@ -136,16 +137,23 @@ export class CodexJournalItems {
       source === 'history'
         ? endedJournalReasoning()
         : event.method === 'item/completed'
-          ? // Without a recorded start, completion cannot establish a duration.
-            endedJournalReasoning(active?.startedAt === undefined ? undefined : receivedAt)
+          ? // Without words seen before the end, completion cannot establish a duration.
+            endedJournalReasoning(
+              item.type === 'reasoning' && this.showedWords(event.threadId, item.id, active)
+                ? receivedAt
+                : undefined
+            )
           : { state: 'running' }
     const translated = withCodexItemLifecycle(
       codexCompletedItem(
         codexJournalItem(item, this.helperName, active?.item),
-        active,
+        item.type === 'agentMessage' || item.type === 'reasoning'
+          ? this.openWords(event, turnId, item, identity)
+          : active,
         this.streams
       ),
-      lifecycle
+      lifecycle,
+      source === 'live' && event.method === 'item/completed' ? receivedAt : undefined
     )
     const command = readCodexJournalString(item, 'command')
     if (command) {
@@ -201,6 +209,26 @@ export class CodexJournalItems {
     return { handled: true, admission: CODEX_JOURNAL_ADMITTED }
   }
 
+  /** The reply or thought this completion ends, also when Codex sent only its pieces and never its start. */
+  private openWords(
+    { method, threadId }: CodexJournalItemNotification,
+    turnId: string | null,
+    item: CodexThreadItem,
+    identity: AgentJournalItemIdentity
+  ): CodexActiveJournalItem | undefined {
+    // Without its stream only the first words are at hand; the saved row can hold more.
+    const written = this.streams.identity(threadId, item.id)
+    if (
+      method !== 'item/completed' ||
+      !written ||
+      agentJournalItemKey(written) !== agentJournalItemKey(identity)
+    ) {
+      return undefined
+    }
+    const active = this.activeItems.get(codexStructuredItemKey(threadId, item.id))
+    return active ?? { threadId, turnId, identity, item }
+  }
+
   dispose(): void {
     this.streams.dispose()
     this.openText.clear()
@@ -237,7 +265,9 @@ export class CodexJournalItems {
       turnId,
       identity,
       item: retainedItem,
-      ...(startedAt === undefined ? {} : { startedAt }),
+      ...(startedAt === undefined || (item.type === 'reasoning' && !persisted)
+        ? {}
+        : { startedAt }),
       ...(this.helperName ? { helperName: this.helperName } : {})
     })
     return identity
@@ -274,6 +304,14 @@ export class CodexJournalItems {
       }
     }
     return identity
+  }
+
+  /** Its row was saved with words. The person writing mid-turn clears that note, not the item's words. */
+  private showedWords(threadId: string, itemId: string, active?: CodexActiveJournalItem): boolean {
+    return (
+      this.openText.isPersisted(threadId, itemId) ||
+      codexCompletedItem({ body: null, handled: true }, active, this.streams).body !== null
+    )
   }
 
   private growsActiveSet(itemKey: string, item: CodexThreadItem): boolean {

@@ -12,9 +12,11 @@ import { openExternalLink } from '../../../../platform/external-links/external-l
 import { useWindowBottomKeyboardHeight } from '../../../../platform/keyboard/use-window-bottom-keyboard-height'
 import { isResolvableComment } from './pr-comment-actions'
 import { MobileStateView } from '../../../../components/feedback/MobileStateView'
+import { ArrivalFade } from '../../../../components/motion/ArrivalFade'
 import { PrMarkdown } from '../PrMarkdown'
 import { PRCommentComposer } from './PRCommentComposer'
 import { useOwnPostsInView } from './use-own-posts-in-view'
+import { postsOnTheirWay } from './use-pending-pr-posts'
 import { PrCommentAvatar } from './PrCommentAvatar'
 import { NavBarButton } from '../../../../components/nav-bar/NavBarButton'
 import { PrThreadCode } from './PrThreadCode'
@@ -58,7 +60,7 @@ export function PrThreadScreen({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const keyboardHeight = useWindowBottomKeyboardHeight(bottomInset)
-  const { scrollRef, rowRef } = useOwnPostsInView(actions?.postedIds)
+  const { scrollRef, pendingRowRef } = useOwnPostsInView()
   if (!thread) {
     return (
       <ScreenFrame
@@ -79,6 +81,7 @@ export function PrThreadScreen({
   const hunk = root.side === 'LEFT' ? root.originalDiffHunk : root.diffHunk
   const replies = thread.kind === 'thread' ? thread.replies : []
   const messages = [root, ...replies]
+  const sending = postsOnTheirWay(actions?.pendingPosts ?? [], root.id, replies)
   const location = prCommentLocation(root)
   const filePath = root.path
   const canResolve = actions !== undefined && isResolvableComment(root)
@@ -161,29 +164,72 @@ export function PrThreadScreen({
           />
         ) : null}
         {hunk && root.line ? (
-          <PrThreadCode lines={threadDiffLines(hunk, root.line, root.startLine, root.side)} />
+          <PrThreadCode
+            lines={threadDiffLines(
+              hunk,
+              root.line,
+              root.startLine,
+              root.side,
+              root.removedLinesBeforeStart
+            )}
+          />
         ) : null}
         {messages.map((comment) => (
-          <View key={comment.id} ref={rowRef(comment.id)} style={styles.message}>
-            <View style={styles.head}>
-              <PrCommentAvatar login={comment.author} size={PR_COMMENT_AVATAR} />
-              <View style={styles.byline}>
-                <Text style={styles.author} numberOfLines={1}>
-                  {prCommentAuthorName(comment.author)}
-                </Text>
-                <Text style={styles.time} numberOfLines={1}>
-                  {commentRelativeTime(comment.createdAt, now, t)}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.body}>
-              <PrMarkdown content={comment.body} url={comment.url} />
-            </View>
+          <ThreadMessage
+            key={comment.id}
+            author={comment.author}
+            time={commentRelativeTime(comment.createdAt, now, t)}
+            body={comment.body}
+            url={comment.url}
+          />
+        ))}
+        {sending.map((post) => (
+          <View key={post.id} ref={pendingRowRef}>
+            <ArrivalFade animate>
+              <ThreadMessage
+                author={t('session.queuedMessageCardRow.you', 'You')}
+                time={t('session.useDiffReviewSendActions.sending', 'Sending…')}
+                body={post.body}
+                url={root.url}
+              />
+            </ArrivalFade>
           </View>
         ))}
         {error ? <Text style={styles.error}>{error}</Text> : null}
       </ScrollView>
     </ScreenFrame>
+  )
+}
+
+function ThreadMessage({
+  author,
+  time,
+  body,
+  url
+}: {
+  author: string
+  time: string
+  body: string
+  url: string | undefined
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <View style={styles.message}>
+      <View style={styles.head}>
+        <PrCommentAvatar login={author} size={PR_COMMENT_AVATAR} />
+        <View style={styles.byline}>
+          <Text style={styles.author} numberOfLines={1}>
+            {prCommentAuthorName(author)}
+          </Text>
+          <Text style={styles.time} numberOfLines={1}>
+            {time}
+          </Text>
+        </View>
+      </View>
+      <View style={styles.body}>
+        <PrMarkdown content={body} url={url} />
+      </View>
+    </View>
   )
 }
 

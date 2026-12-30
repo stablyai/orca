@@ -1,19 +1,44 @@
-import { useContext, useRef, useState, useSyncExternalStore } from 'react'
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import {
+  useContext,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type Dispatch,
+  type RefObject,
+  type SetStateAction
+} from 'react'
+import {
+  Alert,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type TextInstance
+} from 'react-native'
 import {
   Copy,
   GitFork,
   MessageSquarePlus,
   Pencil,
+  Quote,
   TextSelect,
   Trash2,
   X
 } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
+  appendNativeChatQuote,
+  formatNativeChatQuote
+} from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
+import { stripHiddenCharactersFromEdit } from '../../../../../../src/shared/text/prompt-hidden-characters'
+import { KEEP_SELECTION_PROPS } from '../../composer/quotes/MobileNativeChatQuoteTab'
+import { useMobileNativeChatSelectedTextIn } from '../../composer/quotes/use-mobile-native-chat-selection-quote'
+import {
   ActionSheetContent,
   type ActionSheetAction
 } from '../../../../components/sheets/ActionSheetModal'
+import { paddedIconButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { triggerError } from '../../../../platform/haptics/haptics'
@@ -21,6 +46,7 @@ import { useWindowSafeAreaInsets } from '../../../../layout/side-safe-area'
 import { spacing, typography, pressedStyle } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { RouteModal } from '../../../../navigation/route-modal'
 import { useBackClaim } from '../../../../navigation/use-back-claim'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -38,6 +64,7 @@ type Props = {
   message: NativeChatMessage
   rewindable?: true
   rewindUnavailableMessage?: string
+  editDraft?: Dispatch<SetStateAction<string>>
   onClose: () => void
 }
 
@@ -45,6 +72,7 @@ export function MobileNativeChatMessageActionsSheet({
   message,
   rewindable,
   rewindUnavailableMessage,
+  editDraft,
   onClose
 }: Props): React.JSX.Element {
   const t = useMobileTranslation()
@@ -54,7 +82,9 @@ export function MobileNativeChatMessageActionsSheet({
   // Wait for the drawer to unmount before presenting another native modal.
   const afterCloseAction = useRef<'select' | 'rewind' | null>(null)
   // Streaming updates must not reset an active native text selection.
-  const [text] = useState(() => mobileNativeChatDisplayCopyText(message))
+  const [text] = useState(() =>
+    mobileNativeChatDisplayCopyText(message, t('bots.chat.nothingToReport', 'Nothing to report'))
+  )
   const closeSheet = () => setSheetVisible(false)
   const mirror = useMobileSlackMirrorContext()
   const posted = mirror?.link.mirrorPosts?.[message.id]?.state === 'posted'
@@ -91,6 +121,21 @@ export function MobileNativeChatMessageActionsSheet({
       newChatOffer !== 'hidden' &&
       (text.trim().length > 0 || message.blocks.some(isTransferableMobileImageBlock))
   )
+  // Only agent replies are quotable, as on desktop and in the transcript.
+  const quote =
+    editDraft && message.role === 'assistant'
+      ? (passage: string) =>
+          editDraft(
+            (draft) =>
+              // The same strip as the composer's Quote tab, so no hidden instructions ride in.
+              stripHiddenCharactersFromEdit(
+                draft,
+                appendNativeChatQuote(draft, formatNativeChatQuote(passage))
+              ).text
+          )
+      : undefined
+  // Like Fork: listed or not for as long as the sheet is open, while its enabled state stays live.
+  const [quoteListed] = useState(quote !== undefined)
   const editLabel = t('common.edit', 'Edit')
   // Only this sheet names the day ("Today 10:15 AM"); transcript rows keep their short time.
   const time = useMobileMessageTime(message.timestamp != null)
@@ -197,6 +242,17 @@ export function MobileNativeChatMessageActionsSheet({
               ? ownMessageActions
               : [
                   copyAction,
+                  ...(quoteListed
+                    ? [
+                        {
+                          id: 'quote',
+                          label: t('chat.selectionQuote.action', 'Quote'),
+                          icon: Quote,
+                          disabled: !quote || text.length === 0,
+                          onPress: () => quote?.(text)
+                        }
+                      ]
+                    : []),
                   selectTextAction,
                   ...(fork && forkListed
                     ? [
@@ -213,21 +269,24 @@ export function MobileNativeChatMessageActionsSheet({
           }
         />
       </BottomDrawer>
-      {selecting ? <SelectTextScreen text={text} onClose={onClose} /> : null}
+      {selecting ? <SelectTextScreen text={text} onQuote={quote} onClose={onClose} /> : null}
     </>
   )
 }
 
 function SelectTextScreen({
   text,
+  onQuote,
   onClose
 }: {
   text: string
+  onQuote?: (quote: string) => void
   onClose: () => void
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const bodyRef = useRef<TextInstance | null>(null)
   const insets = useWindowSafeAreaInsets()
   // In the web shell, system Back reaches the shell's claim stack, not this Modal: without a claim it closes the chat underneath.
   useBackClaim(() => {
@@ -235,7 +294,7 @@ function SelectTextScreen({
     return true
   })
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    <RouteModal visible animationType="slide" onRequestClose={onClose}>
       <View
         style={[
           styles.screen,
@@ -248,26 +307,70 @@ function SelectTextScreen({
         ]}
       >
         <View style={styles.header}>
-          <Text style={styles.title}>
+          <Text style={styles.title} numberOfLines={1}>
             {t('chat.messageActionsSheet.selectText', 'Select text')}
           </Text>
-          <Pressable
-            onPress={onClose}
-            hitSlop={12}
-            accessibilityLabel={t('common.close', 'Close')}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.close, pressed && pressedStyle]}
-          >
-            <X size={20} color={colors.textSecondary} />
-          </Pressable>
+          <View style={styles.headerActions}>
+            {onQuote ? (
+              <SelectedTextQuoteButton
+                bodyRef={bodyRef}
+                onQuote={(passage) => {
+                  onQuote(passage)
+                  onClose()
+                }}
+              />
+            ) : null}
+            <Pressable
+              onPress={onClose}
+              accessibilityLabel={t('common.close', 'Close')}
+              accessibilityRole="button"
+              style={({ pressed }) => [paddedIconButton, pressed && pressedStyle]}
+            >
+              <X size={20} color={colors.textSecondary} />
+            </Pressable>
+          </View>
         </View>
         <ScrollView contentContainerStyle={styles.body}>
-          <Text selectable style={styles.text}>
+          <Text ref={bodyRef} selectable style={styles.text}>
             {text}
           </Text>
         </ScrollView>
       </View>
-    </Modal>
+    </RouteModal>
+  )
+}
+
+/** Its own component, so a dragged selection handle redraws only this button. */
+function SelectedTextQuoteButton({
+  bodyRef,
+  onQuote
+}: {
+  bodyRef: RefObject<TextInstance | null>
+  onQuote: (passage: string) => void
+}): React.JSX.Element | null {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const passage = useMobileNativeChatSelectedTextIn(bodyRef)
+  if (passage === null) {
+    return null
+  }
+  const label = t('chat.selectionQuote.action', 'Quote')
+  return (
+    <Pressable
+      onPress={() => onQuote(passage)}
+      {...KEEP_SELECTION_PROPS}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={t(
+        'chat.selectionQuote.hint',
+        'Adds the selected text to your message as a quote'
+      )}
+      style={({ pressed }) => [styles.quote, pressed && pressedStyle]}
+    >
+      <Quote size={16} color={colors.textSecondary} strokeWidth={2} />
+      <Text style={styles.quoteLabel}>{label}</Text>
+    </Pressable>
   )
 }
 
@@ -282,8 +385,23 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.borderSubtle
   },
-  title: { color: colors.textPrimary, fontSize: typography.titleSize, fontWeight: '600' },
-  close: { padding: spacing.xs },
+  title: {
+    flexShrink: 1,
+    color: colors.textPrimary,
+    fontSize: typography.titleSize,
+    fontWeight: '600'
+  },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // Laid out as tall as the close button, with its 44 pt target.
+  quote: {
+    height: paddedIconButton.height,
+    marginVertical: paddedIconButton.margin,
+    paddingHorizontal: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs
+  },
+  quoteLabel: { color: colors.textSecondary, fontSize: typography.bodySize, fontWeight: '600' },
   body: { padding: spacing.lg },
   text: { color: colors.textPrimary, fontSize: typography.bodySize, lineHeight: 22 }
 }))

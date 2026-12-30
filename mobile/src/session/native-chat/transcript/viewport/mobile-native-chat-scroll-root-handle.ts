@@ -33,7 +33,7 @@ export const mobileNativeChatScrollRootKey = (node: Element): string | undefined
   owners.get(node)?.id
 
 /** The first viewport crossed from the requesting owner, never a deeper descendant's frame. */
-export function mobileNativeChatScrollFrame(node: Element, within: Element): Element | undefined {
+function mobileNativeChatScrollFrame(node: Element, within: Element): Element | undefined {
   let frame: Element | undefined
   for (let at: Element | null = node; at && at !== within; at = at.parentElement) {
     if (owners.has(at)) {
@@ -80,7 +80,7 @@ function hasOverflowYClip(el: Element): boolean {
   return OVERFLOW_CLIP_RE.test(getComputedStyle(el).overflowY)
 }
 
-export function mobileNativeChatVisible(
+function mobileNativeChatVisible(
   node: Element,
   root: Element,
   rootRect?: { top: number; bottom: number }
@@ -106,11 +106,41 @@ export function mobileNativeChatVisible(
   return box.bottom > top && box.top < bottom
 }
 
+const READING_PARTS = `[data-testid^="chat-member:"], [${ROOT}]`
+const DIAGRAM = 'mermaid-block'
+const WITH_DIAGRAMS = `${READING_PARTS}, [data-testid="${DIAGRAM}"]`
+
+// A fold or inner scroller can absorb the block's growth without moving the outer text.
+export function mobileNativeChatDiagramMovesRow(diagram: Element, row: Element): boolean {
+  for (let at = diagram.parentElement; at && at !== row; at = at.parentElement) {
+    // Open Markdown details clip their rounded corners but grow with their contents.
+    if (
+      owners.has(at) ||
+      (hasOverflowYClip(at) && at.getAttribute('data-testid') !== 'markdown-details')
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+export const mobileNativeChatDiagram = (node: Element): boolean =>
+  node.getAttribute('data-testid') === DIAGRAM
+
 export function mobileNativeChatReadingParts(
   root: Element,
-  rootRect?: { top: number; bottom: number }
+  rootRect?: { top: number; bottom: number },
+  diagrams?: Element[]
 ): Element[] {
-  const parts = Array.from(root.querySelectorAll(`[data-testid^="chat-member:"], [${ROOT}]`))
+  const selector = diagrams ? WITH_DIAGRAMS : READING_PARTS
+  const parts: Element[] = []
+  root.querySelectorAll(selector).forEach((part) => {
+    if (diagrams && mobileNativeChatDiagram(part)) {
+      diagrams.push(part)
+    } else {
+      parts.push(part)
+    }
+  })
   if (parts.length === 0) {
     return parts
   }

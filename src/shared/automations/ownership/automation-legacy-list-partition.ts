@@ -10,12 +10,12 @@ export type LegacyAutomationSelector =
   | { kind: 'ssh'; targetId: string }
   | { kind: 'orphan'; issue: string }
 
-export type LegacyAutomationRow = {
+type LegacyAutomationRow = {
   automation: Automation
   selector: LegacyAutomationSelector
 }
 
-export type LegacyAutomationPartition = {
+type LegacyAutomationPartition = {
   rows: LegacyAutomationRow[]
   orphanCount: number
 }

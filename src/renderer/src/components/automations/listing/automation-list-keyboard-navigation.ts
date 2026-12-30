@@ -78,7 +78,7 @@ export function getAutomationListArrowNavigationTarget(args: {
   return items[nextIndex] ?? null
 }
 
-export function getAutomationListEnterNavigationTarget(args: {
+function getAutomationListEnterNavigationTarget(args: {
   items: readonly Pick<AutomationListViewItem, 'id' | 'kind'>[]
   selectedId: string | null
   selectedExternalKey: string | null
@@ -94,7 +94,7 @@ export function getAutomationListEnterNavigationTarget(args: {
   return items[0] ?? null
 }
 
-export function activateAutomationListEnterTarget(args: {
+function activateAutomationListEnterTarget(args: {
   items: readonly Pick<AutomationListViewItem, 'id' | 'kind'>[]
   selectedId: string | null
   selectedExternalKey: string | null

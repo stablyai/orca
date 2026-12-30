@@ -37,7 +37,7 @@ import {
   type MobileBranchEntryView
 } from './changes/mobile-source-control-screen-state'
 
-export type MobileSourceControlStateParams = {
+type MobileSourceControlStateParams = {
   hostId: string
   worktreeId: string
   name: string
@@ -156,7 +156,8 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     client,
     connState,
     worktreeId,
-    onSyncStopped: keepStoppedSync
+    onSyncStopped: keepStoppedSync,
+    onRemoteRefsMoved: loaders.markCompareStale
   })
 
   const runners = useMobileSourceControlRunners({
@@ -237,7 +238,9 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     insets,
     router,
     setRootRef,
-    worktreeLabel: status ? branchLabel : worktreeLabel,
+    // A failed read names no branch or commit, so the workspace's own name stays.
+    worktreeLabel:
+      status && !(status.readError && !status.branch && !status.head) ? branchLabel : worktreeLabel,
     screenState,
     branchCompareState,
     busyAction,
@@ -262,8 +265,11 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     commitFailureRecoveryAction,
     keyboardLift,
     status,
+    folderProject: loaders.folderProject,
     sections,
     branchCompareResult,
+    commitCount: loaders.commitCount,
+    markCompareStale: loaders.markCompareStale,
     branchEntries,
     shouldShowBranchCompareSection,
     hasVisibleChanges,

@@ -1,20 +1,20 @@
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
-import type { OrcaRuntimeService } from '../../orca-runtime'
-
-type UnstoppedPtyRuntime = Pick<OrcaRuntimeService, 'getPtyLivenessVerdict'>
+import type { PtyHostPart } from '../../terminal/lifecycle/pty-host-part'
 import {
   isUnstoppedPtyRemovalError,
   UNSTOPPED_PTY_DETAIL_SEPARATOR,
   STILL_LIVE_DETAIL_PREFIX,
   UNSTOPPED_PTY_REMOVAL_PREFIX,
   WORKTREE_TEARDOWN_FORCE_HINT
-} from '../../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import {
   NO_OBSERVING_PROVIDER_REASON,
   type PtyLivenessVerdict as UnstoppedPtyVerdict
-} from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { errorMessage } from '#shared/errors/error-message'
 import { settleBeforeDeadline } from './settle-before-deadline'
+
+type PtyVerdicts = Pick<PtyHostPart, 'getPtyLivenessVerdict'>
 
 // Floor for the verification window when the sweep ran on a very short budget.
 export const WORKTREE_TEARDOWN_VERIFY_GRACE_MS = 2_000
@@ -54,10 +54,10 @@ export async function verifyUnstoppedPtys(
 /** Unreachable owning hosts remain unverifiable; another provider's silence cannot certify their exits. Force Delete remains available. */
 export function unverifiableStopVerdict(
   failedPtyIds: readonly string[],
-  runtime: UnstoppedPtyRuntime | undefined
+  ptyHost: PtyVerdicts | undefined
 ): UnstoppedPtyVerdict | null {
   for (const ptyId of failedPtyIds) {
-    const verdict = runtime?.getPtyLivenessVerdict?.(ptyId)
+    const verdict = ptyHost?.getPtyLivenessVerdict(ptyId)
     if (verdict?.status === 'unverifiable') {
       return verdict
     }
@@ -70,14 +70,14 @@ export async function resolveUnstoppedPtyVerdict(
   provider: IPtyProvider,
   sweepBudgetMs: number,
   providerObservesOwningHost: boolean,
-  runtime?: UnstoppedPtyRuntime
+  ptyHost?: PtyVerdicts
 ): Promise<UnstoppedPtyVerdict> {
   if (failedPtyIds.length === 0) {
     return { status: 'exited' }
   }
   if (!providerObservesOwningHost) {
     return (
-      unverifiableStopVerdict(failedPtyIds, runtime) ?? {
+      unverifiableStopVerdict(failedPtyIds, ptyHost) ?? {
         status: 'unverifiable',
         reason: NO_OBSERVING_PROVIDER_REASON
       }

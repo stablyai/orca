@@ -36,7 +36,7 @@ type OwedItem = Pick<
 /** One page to the server; true when more may be waiting. A page the server took nothing of would
  *  only be sent again, so it waits for the next wake or pull. */
 async function returnPage(runtime: OrcaRuntimeService, asks: PairedServerAsks): Promise<boolean> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches OwedItem.
   const items = db.db.prepare(OWED_PAGE_SQL).all(asks.environmentId) as OwedItem[]
   if (items.length === 0) {
@@ -48,7 +48,7 @@ async function returnPage(runtime: OrcaRuntimeService, asks: PairedServerAsks): 
     sent.set(dispatch_id, { first: sent.get(dispatch_id)?.first ?? sequence, last: sequence })
   }
   const returned = Returned.parse(
-    await runtime.callOrchestrationWorkerServer(
+    await runtime.parts.orchestration.callOrchestrationWorkerServer(
       asks.environmentId,
       'orchestration.peerMailReturn',
       {

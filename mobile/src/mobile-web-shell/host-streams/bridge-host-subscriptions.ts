@@ -21,11 +21,11 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcEnvelopeFields } from '../../transport/rpc/rpc-envelope-fields'
 import { openBridgeHostSubscription } from './bridge-shared-client-events'
 
-export type BridgeEndReason = Extract<BridgeHostMessage, { type: 'end' }>['reason']
+type BridgeEndReason = Extract<BridgeHostMessage, { type: 'end' }>['reason']
 
 // Native enqueue proves no delivery; bound unacknowledged frames so a stalled reader cannot grow the native queue until process death.
-export const BRIDGE_MAX_UNACKED_FRAMES = 256
-export const BRIDGE_MAX_UNACKED_BYTES = 4 * 1024 * 1024
+const BRIDGE_MAX_UNACKED_FRAMES = 256
+const BRIDGE_MAX_UNACKED_BYTES = 4 * 1024 * 1024
 
 type UnackedFrame = { seq: number; bytes: number }
 
@@ -38,7 +38,7 @@ type OpenSubscription = {
   backlog: BridgeTerminalOutputBacklog | null
 }
 
-export type BridgeTerminalBacklogReport = {
+type BridgeTerminalBacklogReport = {
   id: string
   coalescedFrames: number
   deliveredFrames: number
@@ -46,7 +46,7 @@ export type BridgeTerminalBacklogReport = {
   ended: TerminalBacklogEnd | null
 }
 
-export type BridgeDroppedBinaryFrame = {
+type BridgeDroppedBinaryFrame = {
   id: string
   bytes: number
   droppedOnStream: number
@@ -59,6 +59,7 @@ export class BridgeHostSubscriptions {
 
   constructor(
     private readonly options: {
+      hostId: string
       client: RpcClient
       post: (json: string) => void
       onBinaryFrameDropped: (dropped: BridgeDroppedBinaryFrame) => void
@@ -112,6 +113,7 @@ export class BridgeHostSubscriptions {
     try {
       unsubscribe = openBridgeHostSubscription({
         id,
+        hostId: this.options.hostId,
         method,
         params,
         client: this.options.client,

@@ -2,6 +2,7 @@
 
 import { AGENT_LAUNCH_PANE_ALREADY_LIVE_CODE } from './agent-launch-pane-already-live'
 import { AGENT_LAUNCH_SESSION_ALREADY_EXISTS_CODE } from './agent-launch-session-already-exists'
+import { HOSTS_BEFORE, isMethodMissing } from '../../older-versions/hosts-before'
 
 export type AgentLaunchReplayRefusal = 'unsupported' | 'unknown' | 'failed'
 
@@ -16,7 +17,7 @@ export function isAgentLaunchReservationTakenRefusal(error: { code?: string }): 
 /** An older host rejects the method rather than a field. */
 export function isAgentLaunchReplayUnsupportedRefusal(error: { code?: string }): boolean {
   return (
-    error.code === 'method_not_found' ||
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_206) ||
     error.code === 'forbidden' ||
     error.code === 'agent_launch_replay_unsupported'
   )

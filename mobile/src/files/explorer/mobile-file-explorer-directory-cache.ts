@@ -7,11 +7,12 @@ import {
 } from '@tanstack/react-query'
 import { hostScreenState } from '../../query/host-query-screen-state'
 import type { ConnectionState } from '../../transport/connection/connection-state'
+import { loadErrorLine } from '../../components/feedback/load-error-description'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { DirectoryState } from './file-tree'
 import type { DirectoryRead } from './mobile-file-explorer-operations'
 
-export type FolderRead = Pick<UseQueryResult<DirectoryRead>, 'data' | 'error' | 'isFetching'>
+type FolderRead = Pick<UseQueryResult<DirectoryRead>, 'data' | 'error' | 'isFetching'>
 
 // Stable, so useQueries memoizes the folder reads; a loaded folder's background refetch changes nothing here.
 export function pickFolderReads(results: UseQueryResult<DirectoryRead>[]): FolderRead[] {
@@ -42,9 +43,7 @@ export function folderPathOf(key: QueryKey): string | undefined {
     : undefined
 }
 
-export function directoryState(
-  read: Extract<DirectoryRead, { kind: 'directory' }>
-): DirectoryState {
+export function directoryState(read: DirectoryRead): DirectoryState {
   return { entries: read.entries, total: read.total, hasMore: read.hasMore }
 }
 
@@ -77,14 +76,13 @@ export function folderState(
 ): DirectoryState {
   switch (hostScreenState(read, connState)) {
     case 'data':
-      return read.data?.kind === 'directory' ? directoryState(read.data) : { entries: [] }
+      return read.data ? directoryState(read.data) : { entries: [] }
     case 'empty-loading':
       return { entries: [], loading: true }
     case 'empty-error':
       return {
         entries: [],
-        error:
-          read.error?.message || t('files.fileExplorerPanel.loadFailed', 'Unable to load files')
+        error: loadErrorLine(read.error, t)
       }
     case 'empty-connecting':
     case 'empty-offline':

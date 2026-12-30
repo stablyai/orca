@@ -19,9 +19,9 @@ import { stylesSheet } from './agent-history-styles'
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
-  MobileOfflineState,
   MobileStateView
 } from '../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import {
   AgentHistoryInterruptedNotice,
   AgentHistoryResumeNotice,
@@ -75,14 +75,10 @@ function MobileAgentSessionHistoryPanelContent({
     client,
     connState
   )
-  const { worktrees, worktreesLoaded, projectSetups } = useAgentHistoryWorkspaceContext(
-    client,
-    connState,
-    hostId,
-    worktreeId
-  )
+  const { worktrees, worktreesLoaded, projectSetups, reloadWorkspaceContext } =
+    useAgentHistoryWorkspaceContext(client, connState, hostId, worktreeId)
   const [query, setQuery] = useState('')
-  const [agents, setAgents] = useState<readonly AiVault.AiVaultAgent[]>(AiVault.AI_VAULT_AGENTS)
+  const [selectedAgents, setSelectedAgents] = useState<readonly AiVault.AiVaultAgent[] | null>(null)
   const [sessionKind, setSessionKind] = useState<AiVault.AiVaultSessionKind>('all')
   const [sort, setSort] = useState<AiVault.AiVaultSort>(AGENT_HISTORY_DEFAULT_SORT)
   const [searchBarHeight, setSearchBarHeight] = useState(0)
@@ -101,7 +97,14 @@ function MobileAgentSessionHistoryPanelContent({
     onSelectScope,
     onRefresh,
     retry
-  } = useMobileAgentHistoryState({ hostId, worktreeId, worktrees, worktreesLoaded, projectSetups })
+  } = useMobileAgentHistoryState({
+    hostId,
+    worktreeId,
+    worktrees,
+    worktreesLoaded,
+    projectSetups,
+    reloadWorkspaceContext
+  })
 
   const sessions = screenState.kind === 'ready' ? screenState.sessions : EMPTY_SESSIONS
   // The filter sheet keeps the last loaded sessions' agents while a newly picked scope loads.
@@ -109,6 +112,20 @@ function MobileAgentSessionHistoryPanelContent({
   if (screenState.kind === 'ready' && sheetSessions !== sessions) {
     setSheetSessions(sessions)
   }
+  const allAgents = useMemo(() => {
+    const seen = new Set<AiVault.AiVaultAgent>(AiVault.AI_VAULT_AGENTS)
+    const merged: AiVault.AiVaultAgent[] = [...AiVault.AI_VAULT_AGENTS]
+    for (const session of [...sheetSessions, ...sessions]) {
+      if (!seen.has(session.agent)) {
+        seen.add(session.agent)
+        merged.push(session.agent)
+      }
+    }
+    return merged
+  }, [sheetSessions, sessions])
+  const agents = selectedAgents ?? allAgents
+  const setAgents = (next: readonly AiVault.AiVaultAgent[]): void =>
+    setSelectedAgents(agentHistoryShowsEveryAgent(next, allAgents) ? null : next)
   const issues = screenState.kind === 'ready' ? screenState.issues : EMPTY_ISSUES
   const sections = useMemo(
     () =>
@@ -167,7 +184,7 @@ function MobileAgentSessionHistoryPanelContent({
                 void onRefresh()
               }}
               disabled={refreshing || connState !== 'connected'}
-              accessibilityLabel={t('agentHistory.panel.refreshSessions', 'Refresh agent sessions')}
+              accessibilityLabel={t('agentHistory.panel.refreshSessions', 'Refresh agent threads')}
             />
           }
         />
@@ -176,7 +193,7 @@ function MobileAgentSessionHistoryPanelContent({
       {screenState.kind === 'loading' ? (
         <MobileStateView
           loading
-          title={t('agentHistory.panel.loading', 'Loading agent sessions…')}
+          title={t('agentHistory.panel.loading', 'Loading agent threads…')}
           bottomInset={searchBarHeight}
         />
       ) : screenState.kind === 'unsupported' ? (
@@ -185,7 +202,7 @@ function MobileAgentSessionHistoryPanelContent({
           feature={t('agentHistory.panel.needsNewerOrca', 'Agent history needs a newer version.')}
         />
       ) : screenState.kind === 'error' && connState !== 'connected' ? (
-        <MobileOfflineState onReconnect={retry} bottomInset={searchBarHeight} />
+        <MobileOfflineState bottomInset={searchBarHeight} />
       ) : screenState.kind === 'error' ? (
         <MobileLoadErrorState
           error={screenState.message}
@@ -216,26 +233,26 @@ function MobileAgentSessionHistoryPanelContent({
           {sections.length === 0 ? (
             query ? (
               <MobileNoMatchState
-                message={t('agentHistory.panel.noSearchResults', 'No sessions match your search.')}
+                message={t('agentHistory.panel.noSearchResults', 'No threads match your search.')}
                 onClear={() => setQuery('')}
                 bottomInset={searchBarHeight}
               />
             ) : sessionKind !== 'all' ? (
               <MobileNoMatchState
                 onClear={() => setSessionKind('all')}
-                clearLabel={t('agentHistory.panel.showAllSessions', 'Show all session types')}
+                clearLabel={t('agentHistory.panel.showAllSessions', 'Show all thread types')}
                 bottomInset={searchBarHeight}
               />
-            ) : !agentHistoryShowsEveryAgent(agents) ? (
+            ) : !agentHistoryShowsEveryAgent(agents, allAgents) ? (
               <MobileNoMatchState
-                onClear={() => setAgents(AiVault.AI_VAULT_AGENTS)}
+                onClear={() => setSelectedAgents(null)}
                 clearLabel={t('agentHistory.panel.showAllAgents', 'Show all agents')}
                 bottomInset={searchBarHeight}
               />
             ) : (
               <MobileStateView
                 icon={History}
-                title={t('agentHistory.panel.noSessions', 'No agent sessions')}
+                title={t('agentHistory.panel.noSessions', 'No agent threads')}
                 bottomInset={searchBarHeight}
               />
             )

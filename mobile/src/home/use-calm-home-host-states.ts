@@ -16,14 +16,14 @@ import {
 import type { HomeHostConnections } from './home-host-connection-projection'
 import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
-export type CalmHomeHostStateSnapshot = {
+type CalmHomeHostStateSnapshot = {
   reveals: Readonly<Record<string, CalmStatusReveal>>
   presented: Record<string, ConnectionState>
   /** Wall-clock deadline when a calmed drop next reveals; null when idle or already revealed. */
   recheckAt: number | null
 }
 
-export const EMPTY_CALM_HOME_HOST_STATES: CalmHomeHostStateSnapshot = {
+const EMPTY_CALM_HOME_HOST_STATES: CalmHomeHostStateSnapshot = {
   reveals: {},
   presented: {},
   recheckAt: null
@@ -43,6 +43,7 @@ function isImmediateDrop(hostId: string, hostConnections: HomeHostConnections): 
   const reachability = connection.relayHostReachability
   return (
     reachability === 'host-offline' ||
+    reachability === 'host-unresponsive' ||
     reachability === 'signed-out' ||
     reachability === 'credential-refused'
   )
@@ -61,7 +62,7 @@ function sameReveal(a: CalmStatusReveal | undefined, b: CalmStatusReveal): boole
  * Calms Home's per-desktop connection states across background suspension and short drops so rows,
  * active agents, and Tasks stay steady while redialing, while still revealing real outages promptly.
  */
-export function stepCalmHomeHostStates(
+function stepCalmHomeHostStates(
   previous: CalmHomeHostStateSnapshot,
   input: {
     hostStates: Readonly<Record<string, ConnectionState>>

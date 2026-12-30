@@ -1,4 +1,5 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
+import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../../src/shared/git/commands/git-write-rpc-timeout'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -8,11 +9,7 @@ import {
   reviewGitBulkUnstage
 } from './mobile-diff-review-git-operations'
 import { getUnstageablePaths } from '../../changes/mobile-git-status'
-import {
-  triggerError,
-  triggerSelection,
-  triggerMediumImpact
-} from '../../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import type { GitMutationMethod } from '../diff-state/mobile-diff-review-screen-model'
 
@@ -38,12 +35,7 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
       }
       setBusyAction(`${method}:${item.filePath}`)
       setActionError(null)
-      // Discard follows a destructive confirm, which is the medium kind; stage and unstage tick.
-      if (method === 'git.discard') {
-        triggerMediumImpact()
-      } else {
-        triggerSelection()
-      }
+      triggerSelection()
       try {
         const failureMessage = translate(
           'session.useDiffReviewGitActions.actionFailed',
@@ -56,20 +48,22 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
               ])
             : []
         if (filePaths.length > 1) {
-          const response = await reviewGitBulkUnstage.request(client, {
-            worktree: `id:${worktreeId}`,
-            filePaths
-          })
+          const response = await reviewGitBulkUnstage.request(
+            client,
+            { worktree: `id:${worktreeId}`, filePaths },
+            { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+          )
           interpretOrThrowRefusalMessage(
             () => reviewGitBulkUnstage.interpret(response),
             failureMessage
           )
         } else {
           const mutation = MOBILE_DIFF_REVIEW_GIT_MUTATIONS[method]
-          const response = await mutation.request(client, {
-            worktree: `id:${worktreeId}`,
-            filePath: item.filePath
-          })
+          const response = await mutation.request(
+            client,
+            { worktree: `id:${worktreeId}`, filePath: item.filePath },
+            { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+          )
           interpretOrThrowRefusalMessage(() => mutation.interpret(response), failureMessage)
         }
         await loadReviewData()

@@ -1,17 +1,20 @@
 // The answer card's picks and typed words per question, seeded from a saved draft when its owner keeps
 // one (an item's card, so closing the item doesn't lose them), and reported back as they change.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { AgentJournalFreeTextInput } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 
 /** One question's unsent picks (Other… is -1) and typed words. */
 export type MobileNativeChatAskDraft = { picks: readonly number[]; other: string }
 
-/** Unsent answers kept by question key outside the card: `saved` seeds it, and `onChange` gets every
- *  shown question's answer after each edit, so the kept copy is always the whole card. */
+export type AskAnswerEditor = (key: string, value: (current: string) => string) => boolean
+
+/** Each edit reports all shown answers and the key of the question that changed. */
 export type MobileNativeChatAskDrafts = {
+  /** A card reopened during dictation can receive a late answer even on a different step. */
+  editors?: Set<AskAnswerEditor>
   saved?: Readonly<Record<string, MobileNativeChatAskDraft>>
-  onChange: (questions: Record<string, MobileNativeChatAskDraft>) => void
+  onChange: (questions: Record<string, MobileNativeChatAskDraft>, editedKey?: string) => void
   /** The question a several-question card was left on, and each move to another. */
   step?: number
   onStep?: (index: number) => void
@@ -69,7 +72,8 @@ export function useMobileNativeChatAskAnswers(
     })
     latest.current[key] = { ...shown(qi), ...latest.current[key], ...change }
     currentDrafts.onChange(
-      Object.fromEntries(keys.map((k, at) => [k, latest.current[k] ?? shown(at)]))
+      Object.fromEntries(keys.map((k, at) => [k, latest.current[k] ?? shown(at)])),
+      key
     )
     return true
   }
@@ -104,6 +108,15 @@ export function useMobileNativeChatAskAnswers(
     }
     return setOther(qi, value, !mountedRef.current)
   }
+  const editors = drafts?.editors
+  const edit = useEffectEvent(setOtherByKey)
+  useLayoutEffect(() => {
+    if (editors) {
+      const editor: AskAnswerEditor = (key, value) => edit(key, value)
+      editors.add(editor)
+      return () => void editors.delete(editor)
+    }
+  }, [editors])
   // What each of this render's questions opens with, for a line carried in when the prompt changes.
   const seeds = prompt.questions.map((_, qi) => seed(qi))
   // As useState gives them: React's own setters, which the card calls while carrying lines over.

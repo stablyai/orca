@@ -126,8 +126,14 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         onClose={() => setShowTerminalLayout(false)}
       />
       <QuickCommandsSheet
-        visible={showQuickCommands && quickCommandsSupported === true}
-        onClose={() => setShowQuickCommands(false)}
+        visible={showQuickCommands}
+        worktreeId={worktreeId}
+        clientId={controller.connection.clientId}
+        setVisible={setShowQuickCommands}
+        available={
+          controller.connection.presentedConnState === 'connected' &&
+          quickCommandsSupported === true
+        }
         client={client}
         repoId={
           isFolderWorkspaceRoute || isFloatingWorkspaceRoute
@@ -177,7 +183,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
         visible={pendingDiffNotesDelivery !== null}
         centeredTitle
         title={t('session.sheets.sendReviewNotes', 'Send review notes')}
-        message={t('session.sheets.notesHint', 'Choose an agent session for the current notes.')}
+        message={t('session.sheets.notesHint', 'Choose an agent thread for the current notes.')}
         actions={[
           ...sendDiffNotesAgentActions,
           {

@@ -71,21 +71,24 @@ async function launch(): Promise<void> {
     {
       parts: {
         layout: { remoteServerLayouts: { partitions, isRuntimePartitionFrozen: () => false } },
-        resume: { shutdownReconnectFactsFor: (session: unknown) => session }
-      },
-      windowOwnership: {
-        ownerOf: () => 'main',
-        hasSecondaryClaims: () => false,
-        getWindowView: () => null,
-        shareOf: () => null,
-        updateWindowView: () => {},
-        runtimeRehydration: new RuntimeRehydrationBarrier()
+        resume: { shutdownReconnectFactsFor: (session: unknown) => session },
+        window: {
+          windowOwnership: {
+            ownerOf: () => 'main',
+            hasSecondaryClaims: () => false,
+            getWindowView: () => null,
+            shareOf: () => null,
+            updateWindowView: () => {},
+            runtimeRehydration: new RuntimeRehydrationBarrier()
+          }
+        }
       }
     } as unknown as OrcaRuntimeService,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tests pass each channel its own arguments.
     { handle: (channel, handler) => void handlers.set(channel, handler as never) }
   )
   call = async (channel, ...args) => handlers.get(channel)!(null, ...args)
+  await partitions.ready()
 }
 
 const readHost = async (hostId: string): Promise<WorkspaceSessionState> =>

@@ -5,14 +5,14 @@ import { NativeChatSessionOptionRows } from '../native-chat/session/options/cont
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
-} from '../../../../shared/native-chat/input/native-chat-session-options'
-import type { AgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+} from '#shared/native-chat/input/native-chat-session-options'
+import type { AgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import { AgentLaunchSetupPermission } from './AgentLaunchSetupPermission'
 import { AgentLaunchEffortColumn } from './AgentLaunchEffortColumn'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 /** The draft edit a session option's new value makes; none for a text action's Arguments. */
 export function optionEdit(
@@ -59,7 +59,7 @@ export function AgentLaunchSetupSelectFooter({
   children?: ReactNode
 }): React.JSX.Element | null {
   if (density === 'switcher') {
-    return (
+    const options = (
       <div className="flex h-[38px] shrink-0 flex-col justify-center border-t border-border px-2.5">
         <AgentLaunchSetupOptionBar
           {...{ entry, currentModel, optionWriteInFlight, onEdit }}
@@ -67,6 +67,14 @@ export function AgentLaunchSetupSelectFooter({
           alwaysShow
         />
       </div>
+    )
+    return children && installed && !searching ? (
+      <>
+        {options}
+        <div className="shrink-0 border-t border-border px-1.5 py-2">{children}</div>
+      </>
+    ) : (
+      options
     )
   }
   const showOptions = installed && !searching

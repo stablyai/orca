@@ -9,10 +9,12 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { SHEET_CURVE } from '../../components/motion/sheet-motion-values'
 import { CircleCheck } from 'lucide-react-native'
-import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
 import { MobileSourceControlChangesHeader } from './MobileSourceControlChangesHeader'
 import { MobileCommitFailurePanel } from '../commits/MobileCommitFailurePanel'
 import { MobileSourceControlFileList } from './MobileSourceControlFileList'
+import { mobileStatusReadError } from './mobile-status-read-error'
+import { SourceControlErrorText } from './SourceControlErrorText'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
 import { stylesSheet } from '../mobile-source-control-styles'
 import { hubStylesSheet } from '../panel/mobile-source-control-hub-styles'
@@ -82,6 +84,7 @@ export function MobileSourceControlContent({
     status,
     branchLabel,
     branchCompareResult,
+    commitCount,
     actionError,
     commitFailureRecovery,
     commitFailureRecoveryAction,
@@ -97,22 +100,25 @@ export function MobileSourceControlContent({
     openDiffForFile,
     resolveConflict,
     runGitAction,
-    setDiscardTarget
+    setDiscardTarget,
+    loadStatus
   } = state
+  const readError = mobileStatusReadError(status)
+  const feedbackError = actionError || (hasVisibleChanges ? readError : undefined)
   const header = useMemo(
     () => (
       <MobileSourceControlChangesHeader
         state={{
           status,
           branchLabel,
-          branchCompareResult,
+          commitCount,
           busyAction,
           openBranchPicker
         }}
         onOpenCommits={onOpenCommits}
       />
     ),
-    [branchCompareResult, branchLabel, busyAction, onOpenCommits, openBranchPicker, status]
+    [branchLabel, busyAction, commitCount, onOpenCommits, openBranchPicker, status]
   )
   const list = useMemo(
     () => (
@@ -164,7 +170,7 @@ export function MobileSourceControlContent({
   )
   // Outside the list, so a failure stays in view however far the rows are scrolled.
   const feedback =
-    connState !== 'connected' || commitFailureRecovery || actionError ? (
+    connState !== 'connected' || commitFailureRecovery || feedbackError ? (
       <View style={hubStyles.changesControls}>
         {connState !== 'connected' ? (
           // Retained rows look actionable offline; say so in one quiet line above them.
@@ -190,21 +196,38 @@ export function MobileSourceControlContent({
               )}
             />
           </ListGroup>
-        ) : actionError ? (
+        ) : feedbackError ? (
           // Whole but bounded: a git error's useful part ("hint: …") is usually its last lines.
           <ScrollView style={styles.feedbackScroll} nestedScrollEnabled>
-            <Text style={[styles.feedbackText, styles.feedbackError]} selectable>
-              {actionError}
-            </Text>
+            <SourceControlErrorText
+              error={feedbackError}
+              style={[styles.feedbackText, styles.feedbackError]}
+            />
           </ScrollView>
         ) : null}
       </View>
     ) : null
+  // A failed read lists nothing without proving the tree clean.
+  if (!hasVisibleChanges && readError !== undefined) {
+    return (
+      <View style={hubStyles.tabBody}>
+        {feedback}
+        {status?.branch || status?.head ? (
+          <View style={hubStyles.changesControls}>{header}</View>
+        ) : null}
+        <MobileLoadErrorState
+          error={readError}
+          onRetry={() => void loadStatus({ force: true })}
+          bottomInset={bottomInset}
+        />
+      </View>
+    )
+  }
   if (!hasVisibleChanges) {
     return (
       <View style={hubStyles.tabBody}>
         {feedback}
-        <View style={hubStyles.changesControls}>{header}</View>
+        {state.folderProject ? null : <View style={hubStyles.changesControls}>{header}</View>}
         <CleanStateFade animate={cleanedByCommit}>
           <MobileStateView
             icon={CircleCheck}

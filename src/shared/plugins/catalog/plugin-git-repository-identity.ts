@@ -1,6 +1,6 @@
 import { parsePluginGitUrl, type ParsedPluginGitUrl } from '../installation/plugin-git-url'
 
-export type GitRepositoryIdentity = {
+type GitRepositoryIdentity = {
   host: string
   owner: string
   repository: string

@@ -53,6 +53,8 @@ export function TaskPageLinearProjectFields({
         onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
             event.preventDefault()
+            // The dialog submits on Ctrl/Cmd+Enter, which this Enter can be.
+            event.stopPropagation()
             void handleCreateNewLinearProject()
           }
         }}
@@ -84,6 +86,7 @@ export function TaskPageLinearProjectFields({
                 key={priority}
                 selected={newLinearProjectPriority === priority}
                 onSelect={() => setNewLinearProjectPriority(priority)}
+                closeOnSelect
                 labelClassName="flex items-center gap-2"
                 checkClassName="size-3 text-foreground"
               >
@@ -109,6 +112,7 @@ export function TaskPageLinearProjectFields({
             <LinearProjectFieldOption
               selected={newLinearProjectLeadId === null}
               onSelect={() => setNewLinearProjectLeadId(null)}
+              closeOnSelect
               labelClassName="flex items-center gap-2"
               checkClassName="size-3"
             >
@@ -120,6 +124,7 @@ export function TaskPageLinearProjectFields({
                 key={member.id}
                 selected={newLinearProjectLeadId === member.id}
                 onSelect={() => setNewLinearProjectLeadId(member.id)}
+                closeOnSelect
               >
                 <LinearProjectMemberLabel member={member} />
               </LinearProjectFieldOption>
@@ -174,7 +179,9 @@ export function TaskPageLinearProjectFields({
           >
             {newLinearProjectLabels.data.length === 0 ? (
               <div className="px-2 py-2 text-xs text-muted-foreground">
-                {t('auto.components.TaskPage.af9e877f30', 'No labels')}
+                {newLinearProjectLabels.error
+                  ? t('components.native-chat.mcp.readFailed', 'Couldn’t load')
+                  : t('auto.components.TaskPage.af9e877f30', 'No labels')}
               </div>
             ) : (
               newLinearProjectLabels.data.map((label) => {

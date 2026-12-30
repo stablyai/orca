@@ -8,6 +8,7 @@ import {
 } from './mobile-web-bundle-operations'
 import { decodeMobileWebBundleRange } from './mobile-web-bundle-range-decode'
 import {
+  mobileWebBundleAssets,
   shellDownloadedAssets,
   type MobileWebBundleAssetRead,
   type MobileWebBundleManifestReply
@@ -26,7 +27,7 @@ export type MobileWebBundleWindowHeader = {
   readonly eof: boolean
 }
 
-export type MobileWebBundleWindowReply = {
+type MobileWebBundleWindowReply = {
   readonly header: MobileWebBundleWindowHeader
   // Decode only after header/stop checks; inflate at most one byte past the expected slot length.
   readonly bytes: (expected: number) => Uint8Array
@@ -109,7 +110,7 @@ function brotliStreamLengths(
     return new Map()
   }
   return new Map(
-    opened.manifest.assets.flatMap((asset) =>
+    mobileWebBundleAssets(opened.manifest).flatMap((asset) =>
       asset.brotliByteLength !== undefined && asset.brotliByteLength < asset.byteLength
         ? [[asset.path, asset.brotliByteLength] as const]
         : []

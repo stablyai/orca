@@ -19,7 +19,7 @@ import {
   HookTrustUnansweredError,
   persistOrcaHookTrustApproval
 } from '../../new-workspace/creation/setup-hook-trust'
-import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
+import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { requestWorktreeRemove } from './worktree-remove-request'
@@ -44,7 +44,7 @@ function sameConnectionCheck(client: RpcClient): () => boolean {
 
 function unreachableError(): Error {
   return new Error(
-    translate('common.loadError.unreachable', "Couldn't reach the desktop. Try again.")
+    translate('common.loadError.unreachable', "Couldn't reach your computer. Try again.")
   )
 }
 
@@ -113,7 +113,7 @@ export function useHostWorktreeDelete(args: {
   client: RpcClient | null
   clientForRow: (item: Worktree) => RpcClient | null
   fetchWorktrees: () => Promise<void>
-  onRowTaken?: (row: Worktree, taken: boolean) => void
+  onRowTaken?: (row: Worktree, taken: boolean | 'deleted') => void
   state: HostScreenState
 }) {
   const { client, clientForRow, fetchWorktrees, onRowTaken, state } = args
@@ -192,6 +192,7 @@ export function useHostWorktreeDelete(args: {
         const beforeSend = refuseUnless(sameConnection)
         const result = await requestWorktreeRemove(clients.rowClient, item, hooks, beforeSend)
         if (result.accepted) {
+          onRowTaken?.(item, 'deleted')
           return
         }
         triggerError()
@@ -217,7 +218,7 @@ export function useHostWorktreeDelete(args: {
         void fetchWorktrees()
       }
     },
-    [fetchWorktrees, hideRow, reportDeleteFailure, reportWorktreeKept, restoreRow]
+    [fetchWorktrees, hideRow, onRowTaken, reportDeleteFailure, reportWorktreeKept, restoreRow]
   )
 
   // Every attempt, Delete Anyway included, re-reads the script: it may have changed since approval.
@@ -303,10 +304,6 @@ export function useHostWorktreeDelete(args: {
       } else if (!rowClient) {
         reportUnreachable(item, { desktopClient: client }, rowUnreachableError(client))
       } else {
-        // The confirm press; the row hides at once, so a later success would buzz on nothing.
-        if (sameConnectionCheck(client)()) {
-          triggerMediumImpact()
-        }
         await deleteWithArchiveTrust(item, { rowClient, desktopClient: client }, {})
       }
     },

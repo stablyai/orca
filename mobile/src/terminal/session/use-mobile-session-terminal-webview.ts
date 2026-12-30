@@ -1,4 +1,5 @@
 import type { MobileSessionGroups } from '../../session/mobile-session-groups'
+import { useAppActive } from '../../hooks/use-now'
 import { pendingSelectionWantsHandle } from '../../session/tabs/pending-session-selection'
 import { useEffect, useCallback, useRef } from 'react'
 import type { TerminalWebViewHandle } from '../webview/terminal-webview-contract'
@@ -69,8 +70,31 @@ export function useMobileSessionTerminalWebview(
   const { nativeChatStream } = scope.streamDisplay
   const { readMarkdownTab, readFileTab } = scope.documentReaders
   const { notifyTerminalFrameHeight, notifyTerminalFrameWidth } = scope.keyboardState
-  const { sendTerminalOrderedInput, sendTerminalUserInput, sendTerminalUserInputChunks } =
-    useMobileSessionTerminalInputSenders(scope)
+  const appActive = useAppActive()
+  const visibleHandle =
+    appActive && !showNativeChat && activeHandle && visibleTerminalHandles.includes(activeHandle)
+      ? activeHandle
+      : null
+  const {
+    sendTerminalOrderedInput,
+    sendTerminalUserInput,
+    sendTerminalUserInputChunks,
+    cancelPendingScroll
+  } = useMobileSessionTerminalInputSenders(scope, visibleHandle)
+  const stopTerminalScroll = useCallback(
+    (handle = activeHandleRef.current) => {
+      if (handle) {
+        terminalRefs.current.get(handle)?.stopScroll()
+        cancelPendingScroll(handle)
+      }
+    },
+    [activeHandleRef, terminalRefs, cancelPendingScroll]
+  )
+  useEffect(() => {
+    if (visibleHandle) {
+      return () => stopTerminalScroll(visibleHandle)
+    }
+  }, [visibleHandle, stopTerminalScroll])
   // Store the ref but subscribe only after web-ready so init cannot precede xterm loading.
   const setTerminalWebViewRef = useCallback((handle: string, ref: TerminalWebViewHandle | null) => {
     terminalDiagnosticsRef.current.webViewRef(handle, ref != null)
@@ -115,7 +139,7 @@ export function useMobileSessionTerminalWebview(
         // Reload loses the xterm buffer; request fresh scrollback.
         const preserveExplicit = scope.streams.explicitOpenHandlesRef.current.has(handle)
         unsubscribeTerminal(handle)
-        terminalResume.forget(handle)
+        terminalResume.documentEmptied(handle)
         if (visibleTerminalHandlesRef.current.includes(handle)) {
           subscribeToTerminal(handle, preserveExplicit ? { intent: 'user' } : undefined)
         }
@@ -123,7 +147,7 @@ export function useMobileSessionTerminalWebview(
       }
       if (wasAlreadyReady) {
         // A hidden document that reloaded lost its buffer too.
-        terminalResume.forget(handle)
+        terminalResume.documentReloaded(handle)
       }
       // Lagging snapshots can clear a new tab’s active handle; its pending marker still authorizes ready subscribe.
       const isIntendedActive =
@@ -205,6 +229,7 @@ export function useMobileSessionTerminalWebview(
       if (!visibleTerminalHandlesRef.current.includes(handle)) {
         return
       }
+      cancelPendingScroll(handle)
       terminalInteractionSeqRef.current += 1
       if (focusFrameRef.current !== null) {
         cancelAnimationFrame(focusFrameRef.current)
@@ -214,7 +239,7 @@ export function useMobileSessionTerminalWebview(
         switchTab(handle)
       }
     },
-    [switchTab]
+    [cancelPendingScroll, switchTab]
   )
   const handleTerminalTap = useCallback(
     (handle: string) => {
@@ -285,6 +310,7 @@ export function useMobileSessionTerminalWebview(
     sendTerminalUserInput,
     sendTerminalUserInputChunks,
     sendTerminalOrderedInput,
+    stopTerminalScroll,
     setTerminalWebViewRef,
     handleTerminalWebReady,
     notifyTerminalFrame,
