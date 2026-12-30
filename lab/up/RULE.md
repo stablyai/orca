@@ -383,3 +383,19 @@ aren't compared with those. A smoke test on Linux comes first, so that a fault o
 Smoke test 52676750147 (Linux, five sessions): all marks were recorded, nothing judged. The trial itself: 2 Macs and 2 Windows machines, and one Linux machine beside them; on each three
 triples with 1 and with 20 terminals, all without the look, and one "same" of each size. Over two machines main comes before the fix three times and after it three times.
 Not counted: it can't pass or fail the PR, whatever the judge prints for it.
+
+Trial 52679458516: complete, 100 sessions. Two identical builds differed in reopen time by up to 3.7 s on the Mac and 1.1 s on Windows, by more than the limit in 3 of 6 pairs with
+1 terminal on both.
+
+Changed in the rule by the lead, after trial data had been seen and before any counted session: what is judged in reopening (4). Reason: with identical builds that far apart no realistic
+number of pairs can decide the full time. Judged is now the sum of the parts that handle history, plus drawing: writing the handover file, reading it and rebuilding the terminals, the
+visible terminal's data from asked to delivered, and from there to the first drawing. Limits (300 and 1,000 ms) and the interval rule are unchanged.
+What it leaves out: the start of the app and its window, the start of the new service, and the waits between the parts. So two guards:
+
+- The full reopen time is still measured in every session. If its whole 95% interval lies above the limit, the fix fails, whatever the parts say.
+- The rest (full time minus the judged parts) is compared too. If its whole 95% interval lies above 0, the fix has made something outside the parts slower; its median is then added to
+  both ends of the judged interval before that is compared with the limit. Work can't move out of the measured parts unseen.
+
+Memory on the Mac before the update has two states with 20 terminals, in all builds: 123 to 127 MiB or 199 to 211 MiB. Trials so far: main and copy 5 of 12 in the higher state, the fix
+2 of 6. Why isn't known. Because two states can hide a difference, it is compared within each state there: the medians of fix and main differ by at most 40 MiB in both, and the fix isn't in
+the higher state more often than main by more than chance (one-sided exact test, 5%). Everywhere else memory is judged as before.
