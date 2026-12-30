@@ -17,7 +17,7 @@ import {
 import { gitStatusQuery, type GitStatusRead } from './mobile-git-status-query'
 import { withStagingMoves, type StagingMove, type StagingSide } from './staging-moves'
 
-export type StagingFailure = {
+type StagingFailure = {
   to: StagingSide
   paths: ReadonlySet<string>
   /** Git's own words. */
