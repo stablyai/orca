@@ -74,9 +74,11 @@ export function installTerminalInputActivity(session: TerminalInputActivitySessi
       if (!wasUserInput || isTerminalHoverOrWheelReportOnly(data)) {
         return
       }
+      // A dropped connection refuses the key, so the draft stays as it was.
+      const accepted = session.transport.isConnected()
       // Enter alone sends the prompt; after a backslash it only starts a new line.
-      const sendsPrompt = data === '\r' && !escapesEnter
-      if (!isTerminalPointerReportOnly(data)) {
+      const sendsPrompt = accepted && data === '\r' && !escapesEnter
+      if (accepted && !isTerminalPointerReportOnly(data)) {
         escapesEnter = data.replace('\x1b[201~', '').endsWith('\\')
       }
       // Why: publishing synchronously made the key wait on every store subscriber before reaching the PTY.
@@ -89,8 +91,7 @@ export function installTerminalInputActivity(session: TerminalInputActivitySessi
           return
         }
         session.recordRealUserTerminalInput()
-        // A dropped connection refuses the key, so the draft is still there.
-        if (sendsPrompt && session.transport.isConnected()) {
+        if (sendsPrompt) {
           markLastTerminalInputUntyped(
             session.deps.tabId,
             session.pane.leafId,
