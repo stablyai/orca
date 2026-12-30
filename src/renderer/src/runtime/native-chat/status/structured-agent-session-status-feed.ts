@@ -93,6 +93,9 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   let held: (() => void) | null = null
 
   const applyEvent = (event: AgentSessionStatusEvent, runtimeId?: string): void => {
+    if (places.refuses(event)) {
+      return
+    }
     const touched = dispatch.hasReaders() ? new Set<string>() : null
     let wholeHost = false
     if (event.type === 'snapshot') {

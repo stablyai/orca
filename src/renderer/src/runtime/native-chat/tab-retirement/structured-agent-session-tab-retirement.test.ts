@@ -89,6 +89,40 @@ const statusFrame = (sessionId: string, workspaceId: string, updatedAt: number) 
   session: { sessionId, workspaceId, agent: 'codex', status: 'idle', latestPrompt: '', updatedAt }
 })
 
+/** The local host's status stream, with what its feed keeps of saved chats' places. */
+function stubStatusStream() {
+  let send = (_result: unknown, _runtimeId?: string): void => {}
+  let opened = 0
+  vi.stubGlobal('window', {
+    api: {
+      runtime: {
+        subscribe: (_request: unknown, onResponse: (response: unknown) => void) => {
+          opened += 1
+          send = (result, runtimeId = 'runtime-1') =>
+            onResponse({ ok: true, result, _meta: { runtimeId } })
+          return { unsubscribe: () => {} }
+        }
+      }
+    }
+  })
+  const feed = getStructuredAgentSessionStatusFeed({ kind: 'local' })
+  const read = () => {
+    const places = feed.getChatPlaces()
+    return (
+      places &&
+      Object.fromEntries(
+        [...places.byId].map(([id, { workspace, updatedAt }]) => [id, [workspace.id, updatedAt]])
+      )
+    )
+  }
+  return {
+    feed,
+    read,
+    emit: (result: unknown, runtimeId?: string) => send(result, runtimeId),
+    opened: () => opened
+  }
+}
+
 function reset(): void {
   vi.unstubAllGlobals()
   resetStructuredAgentSessionStatusFeedsForTests()
@@ -149,40 +183,19 @@ describe('beginStructuredAgentSessionTabClose', () => {
   })
 
   it('keeps saved chat places true to the host across replays, deletes and late statuses', async () => {
-    let emit = (_result: unknown, _runtimeId?: string): void => {}
-    let opened = 0
-    vi.stubGlobal('window', {
-      api: {
-        runtime: {
-          subscribe: (_request: unknown, onResponse: (response: unknown) => void) => {
-            opened += 1
-            emit = (result, runtimeId = 'runtime-1') =>
-              onResponse({ ok: true, result, _meta: { runtimeId } })
-            return { unsubscribe: () => {} }
-          }
-        }
-      }
-    })
-    const feed = getStructuredAgentSessionStatusFeed({ kind: 'local' })
-    const read = () => {
-      const places = feed.getChatPlaces()
-      return (
-        places &&
-        Object.fromEntries(
-          [...places.byId].map(([id, { workspace, updatedAt }]) => [id, [workspace.id, updatedAt]])
-        )
-      )
-    }
+    const stream = stubStatusStream()
+    const { feed, read, emit } = stream
     const wakes: (string[] | null)[] = []
     feed.subscribeChatPlaces((change) => wakes.push(change && [...change]))
     feed.activate()
     await Promise.resolve()
 
     emit(namingFrame({ a: ['ws-1', 1], b: ['ws-2', 2], draft: null }, 'only'))
+    // A status's time is another clock, so it never becomes a chat's age.
     emit(statusFrame('a', 'ws-1', 5))
     emit(statusFrame('draft', 'ws-1', 5))
     emit({ type: 'removed', sessionIds: ['a'] })
-    expect(read()).toEqual({ a: ['ws-1', 5], b: ['ws-2', 2] })
+    expect(read()).toEqual({ a: ['ws-1', 1], b: ['ws-2', 2] })
     expect(wakes).toEqual([null])
 
     // The host admits a started chat by its name note; one it deleted never comes back.
@@ -190,7 +203,7 @@ describe('beginStructuredAgentSessionTabClose', () => {
     emit({ type: 'removed', sessionIds: ['a'], deletedSessionIds: ['a'] })
     emit(statusFrame('a', 'ws-1', 7))
     emit(statusFrame('b', 'ws-1', 8))
-    expect(read()).toEqual({ b: ['ws-1', 8], draft: ['ws-3', 6] })
+    expect(read()).toEqual({ b: ['ws-1', 2], draft: ['ws-3', 6] })
     expect(wakes).toEqual([null, ['draft'], ['a'], ['b']])
 
     expect([...feed.getChatPlaces()!.workspaces.keys()]).toEqual(['ws-3', 'ws-1'])
@@ -206,7 +219,7 @@ describe('beginStructuredAgentSessionTabClose', () => {
     const bad = namingFrame({ b: ['ws-9', 9] }, 'only')
     bad.chatPlaces!.positions = [4, 9]
     emit({ ...bad, chatPlaces: { ...bad.chatPlaces, part: undefined } })
-    expect(read()).toEqual({ b: ['ws-1', 8], draft: ['ws-3', 6] })
+    expect(read()).toEqual({ b: ['ws-1', 2], draft: ['ws-3', 6] })
     emit(bad)
     expect(read()).toBeNull()
     emit(namingFrame({ a: ['ws-1', 1] }, 'first'))
@@ -223,20 +236,34 @@ describe('beginStructuredAgentSessionTabClose', () => {
     emit(statusFrame('b', 'ws-1', 20))
     emit(namingFrame({ c: ['ws-4', 3] }))
     emit({ type: 'removed', sessionIds: ['a'], deletedSessionIds: ['a'] })
-    expect(read()).toEqual({ b: ['ws-1', 20], c: ['ws-4', 3] })
+    expect(read()).toEqual({ b: ['ws-1', 9], c: ['ws-4', 3] })
     emit({ type: 'end' })
-    expect(read()).toEqual({ b: ['ws-1', 20], c: ['ws-4', 3] })
+    expect(read()).toEqual({ b: ['ws-1', 9], c: ['ws-4', 3] })
     feed.activate()
-    await vi.waitFor(() => expect(opened).toBe(2))
+    await vi.waitFor(() => expect(stream.opened()).toBe(2))
     emit(namingFrame({ c: ['ws-4', 3] }, 'first'))
     emit(statusFrame('d', 'ws-0', 30))
     emit(statusFrame('gone', 'ws-0', 30))
     emit(namingFrame({ d: ['ws-5', 4] }, 'middle'))
-    expect(read()).toEqual({ b: ['ws-1', 20], c: ['ws-4', 3] })
+    expect(read()).toEqual({ b: ['ws-1', 9], c: ['ws-4', 3] })
     emit(namingFrame({ e: ['ws-6', 5] }, 'last'))
     expect(read()).toEqual({ c: ['ws-4', 3], d: ['ws-5', 4], e: ['ws-6', 5] })
 
     emit({ type: 'snapshot', sessions: [] }, 'runtime-2')
     expect(read()).toBeNull()
+  })
+
+  it('takes nothing from a snapshot whose places break off halfway', async () => {
+    const { feed, read, emit } = stubStatusStream()
+    feed.activate()
+    await Promise.resolve()
+    emit(namingFrame({ a: ['ws-1', 1], b: ['ws-1', 2] }, 'only'))
+
+    const half = namingFrame({ a: ['ws-2', 3], b: ['ws-2', 4] })
+    half.chatPlaces!.positions[2] = 4
+    half.conversationNames![0]!.conversationName = 'Half'
+    emit({ ...half, namingActiveSessionIds: undefined })
+    expect(read()).toEqual({ a: ['ws-1', 1], b: ['ws-1', 2] })
+    expect(feed.getNamingSnapshot().get('a')?.conversationName).toBe('Chat a')
   })
 })

@@ -164,6 +164,19 @@ export class StructuredAgentSessionStatusFeed {
   private notePlaced = ({ sessionId, neverStarted }: AgentSessionConversationView): void =>
     void this.placed[neverStarted ? 'delete' : 'add'](sessionId)
 
+  /** Tells place readers alone where a chat is and when it was last used, as its record now says. */
+  publishPlace(sessionId: string): void {
+    const record = this.deps.getConversation(sessionId)
+    const readers = record ? this.subscriptions.placeReaders(record.provider) : []
+    if (record) {
+      this.notePlaced(record)
+    }
+    if (record && readers.length > 0) {
+      const event = structuredAgentSessionNamingSnapshot(this.deps, [record])
+      readers.forEach((reader) => this.subscriptions.emit(reader, event))
+    }
+  }
+
   /** Naming activity is published even when the chat has no retained status row. */
   publishConversationName(sessionId: string): void {
     const record = this.deps.getConversation(sessionId)
@@ -252,12 +265,7 @@ export class StructuredAgentSessionStatusFeed {
     notifyStructuredStatusPublication(this.deps, held)
     const publication = this.published.get(sessionId)
     if (record && record.neverStarted === this.placed.has(sessionId)) {
-      this.notePlaced(record)
-      const readers = this.subscriptions.placeReaders(record.provider)
-      if (readers.length > 0) {
-        const event = structuredAgentSessionNamingSnapshot(this.deps, [record])
-        readers.forEach((reader) => this.subscriptions.emit(reader, event))
-      }
+      this.publishPlace(sessionId)
     }
     const previous = publication?.summary
     const summaryChanged = !previous || !structuredStatusSummariesEqual(previous, summary)

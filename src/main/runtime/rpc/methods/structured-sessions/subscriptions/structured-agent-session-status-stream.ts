@@ -15,6 +15,7 @@ import type {
 } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { agentSessionRecordLastUsedAt } from '../../../../agent-session/records/agent-session-record-forget'
 import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { runsForBot } from '../../../../../bots/chats/bot-session-tabs'
@@ -90,7 +91,8 @@ function chatPlacesPacker(part: AgentSessionChatPlaces['part']) {
   const indexes = new Map<string, number>()
   return {
     chatPlaces,
-    add: ({ location, neverStarted, updatedAt }: AgentSessionConversationView): void => {
+    add: (record: AgentSessionConversationView): void => {
+      const { location, neverStarted } = record
       if (location.executionHostId !== LOCAL_EXECUTION_HOST_ID || neverStarted) {
         chatPlaces.positions.push(-1, 0)
         return
@@ -100,7 +102,7 @@ function chatPlacesPacker(part: AgentSessionChatPlaces['part']) {
         index = chatPlaces.workspaces.push(location.workspaceId) - 1
         indexes.set(location.workspaceId, index)
       }
-      chatPlaces.positions.push(index, updatedAt)
+      chatPlaces.positions.push(index, agentSessionRecordLastUsedAt(record))
     }
   }
 }
