@@ -10322,7 +10322,7 @@
                 "unverified": "Die ältere Host-Laufzeitumgebung konnte das Beenden der Terminals nicht bestätigen. Der Arbeitsbereich blieb geöffnet; den Host aktualisieren und erneut versuchen."
               },
               "output": {
-                "unsaved": "Ein Teil der Terminalausgabe konnte nicht auf dem Datenträger gespeichert werden, daher blieb der Arbeitsbereich geöffnet. Den freien Speicherplatz prüfen und erneut versuchen."
+                "unsaved": "Ein Teil der Terminalausgabe konnte nicht auf dem Datenträger gespeichert werden, daher blieb der Arbeitsbereich geöffnet. Prüfen, ob freier Speicherplatz vorhanden ist und Orca auf seinen Datenordner zugreifen kann, dann erneut versuchen."
               },
               "twin": {
                 "unattributed": "Orca konnte nicht ermitteln, auf welchem Host die Terminals dieses Arbeitsbereichs laufen, daher blieb der Arbeitsbereich geöffnet. Die Hosts erneut verbinden und erneut versuchen."
@@ -31151,7 +31151,8 @@
     "compat": {
       "clientTooOld": "Dieser Orca-Client ist für den ausgewählten Server zu alt. Orca auf diesem Computer aktualisieren. Client-Protokoll: {{clientProtocol}}; der Server benötigt Client-Protokoll {{requiredProtocol}}.",
       "compatible": "Client und Server der Laufzeitumgebung sind kompatibel.",
-      "serverTooOld": "Diese App benötigt eine neuere Orca-Version auf {{host}}. Öffne dort orca.dev/download und installiere Orca über die alte Version. Bis dahin läuft dort alles weiter."
+      "serverTooOld": "Diese App benötigt Orca {{version}} oder neuer auf {{host}}. Öffne dort orca.dev/download, installiere Orca über die alte Version und starte es neu. Bis dahin läuft dort alles weiter.",
+      "serverTooOldOpenUpdates": "Diese App benötigt Orca {{version}} oder neuer auf {{host}}. Öffne „Updates“ in der Statusleiste, um es zu aktualisieren oder zu sehen, wie es geht. Bis dahin läuft dort alles weiter."
     },
     "health": {
       "available": "Verbunden",

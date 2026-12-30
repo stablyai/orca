@@ -7,6 +7,7 @@ import { ListGroup, LIST_LEADING_INSET } from '../../../../components/list/ListG
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { useMobileModelCliUpdate } from './use-mobile-model-cli-update'
 import { useMoreModelsShown } from './use-more-models-shown'
 import { mobileUltracodeOptions } from './mobile-ultracode-options'
 import {
@@ -138,6 +139,19 @@ function PickersBody(
     activeDescriptor,
     applyOption: writeOption
   } = mobileUltracodeOptions(v, open, props.scopeKey, say, setOption)
+  const modelView = activeDescriptor !== undefined && activeDescriptor === model
+  const modelUpdate = useMobileModelCliUpdate({
+    lists: v,
+    listShown: modelView,
+    context: props.harnessSwitchContext,
+    relist: v.switchingTarget
+      ? pickerData?.demandTargetCatalog
+      : controller.optionSurface?.demandModelCatalog,
+    onDismissed: () => {
+      onNavigate(null)
+      onDrawerAfterClose?.()
+    }
+  })
   const canOpen = !sendInFlight && pendingId === null && v.hasControls
   useEffect(() => {
     if (open && !v.hasControls) {
@@ -160,8 +174,7 @@ function PickersBody(
   ) {
     setSearchLayout({
       page,
-      search:
-        activeDescriptor !== undefined && activeDescriptor === model && modelListNeedsSearch(model)
+      search: modelView && modelListNeedsSearch(model)
     })
   }
   const searchSheet = searchLayout.search
@@ -257,7 +270,7 @@ function PickersBody(
         }}
       />
       <BottomDrawer
-        visible={sheetVisible}
+        visible={sheetVisible && !modelUpdate.coversPicker}
         scrollResetKey={presentation?.page ?? null}
         fillAvailable={searchSheet}
         contentScrollable={!searchSheet}
@@ -265,7 +278,9 @@ function PickersBody(
         onAfterClose={() => {
           moreModels.reset()
           setSearchLayout({ page: null, search: false })
-          onDrawerAfterClose?.()
+          if (!modelUpdate.followsPicker()) {
+            onDrawerAfterClose?.()
+          }
         }}
       >
         {sheetVisible ? (
@@ -328,6 +343,7 @@ function PickersBody(
                     model={activeDescriptor}
                     disabled={busy}
                     moreChoices={moreModels}
+                    updateRow={modelUpdate.row}
                     onSetOption={(v) => applyOption(activeDescriptor, v)}
                   />
                 ) : (
@@ -347,6 +363,7 @@ function PickersBody(
                     )}
                   </ListGroup>
                 )}
+                {modelView && !modelSearchView ? modelUpdate.row('') : null}
                 {pageTurnPick ? (
                   <SessionOptionCaption>
                     {t(
@@ -412,6 +429,7 @@ function PickersBody(
           </View>
         ) : null}
       </BottomDrawer>
+      {modelUpdate.sheet}
     </View>
   )
 }
