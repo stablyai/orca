@@ -88,7 +88,13 @@ const ofSol = ['Sol -- Sol', ...all('Sol* -- nobody').slice(1)]
 
 const WAYS = ['plain', 'owner answers', 'Dana answers', 'since', 'and a comment'] as const
 
-describe('whose work a turn is', () => {
+describe.each(['slack', 'plugin'])('whose work a turn is, asked in %s', (app) => {
+  const account = app === 'slack' ? 'T1' : 'acme.chat/harbor//b1'
+  /** The same, asked in this app. */
+  const here = <T>(one: T): T =>
+    JSON.parse(
+      JSON.stringify(one).replaceAll('"slack', `"${app}`).replaceAll('"T1"', `"${account}"`)
+    )
   const harness = createOrchestrationRpcHarness()
   let mail: ReturnType<typeof setupBotMail>
   let items: BotItemsStore
@@ -96,6 +102,14 @@ describe('whose work a turn is', () => {
 
   beforeEach(() => {
     mail = setupBotMail(harness)
+    mail.bots[1]!.members = here(mail.bots[1]!.members)
+    Object.assign(mail.runtime.parts.bots.getExternalConversationSeam()!, {
+      replyTarget: () => ({
+        key: { source: app, externalId: `${account}:C1:1712.1:UBOT` },
+        turnId: 1,
+        worktreeId: 'w'
+      })
+    })
     mail.bots[0]!.shares = [
       {
         kind: 'account',
@@ -126,7 +140,7 @@ describe('whose work a turn is', () => {
   })
   /** One turn per list, oldest first, its later messages joining the first; the last is running. */
   const turns = (...all: readonly (readonly Body[])[]) => {
-    journals[RANGER_THREAD] = all.flatMap(([opens, ...joins], at) => [
+    journals[RANGER_THREAD] = here(all).flatMap(([opens, ...joins], at) => [
       message(`m${at}`, opens),
       message(`t${at}`, {
         kind: 'turn',
@@ -149,7 +163,9 @@ describe('whose work a turn is', () => {
   })
   const chatIs = (asker: BotRequestAsker) => {
     mail.db.db.prepare('DELETE FROM bot_conversation_acts_for').run()
-    mail.db.botConversationActsFor.recordBotConversationActsFor(RANGER_THREAD, { actsFor: [asker] })
+    mail.db.botConversationActsFor.recordBotConversationActsFor(RANGER_THREAD, {
+      actsFor: [here(asker)]
+    })
   }
   const card = (workIsFor?: BotRequestAsker[]) =>
     items.add(
@@ -230,7 +246,7 @@ describe('whose work a turn is', () => {
         () => '-'
       )
     const { isFor } = await withWhomItIsFor({ runtime: mail.runtime }, from, own)
-    const saved = `${nameOf(isFor)} ${await may(own)}${await may({ ...own, isFor: DANA })}`
+    const saved = `${nameOf(isFor)} ${await may(own)}${await may({ ...own, isFor: here(DANA) })}`
     if (from === WORKER) {
       return saved
     }
@@ -245,7 +261,7 @@ describe('whose work a turn is', () => {
       if (way !== 'plain') {
         const uid = card()
         await asks(uid)
-        const person = way === 'Dana answers' && { accountId: 'slack:U_DANA', name: 'Dana' }
+        const person = way === 'Dana answers' && here({ accountId: 'slack:U_DANA', name: 'Dana' })
         items.ownerComment(uid, 'That', { kind: 'owner', ...(person ? { person } : {}) })
         if (way === 'and a comment') {
           items.ownerComment(uid, 'By the way', { kind: 'owner' })
@@ -626,16 +642,17 @@ describe('whose work a turn is', () => {
   it('marks Dana’s own once others had a part in a change of it, until Dana alone words it anew', async () => {
     const edit = (from: string, bot: AutomationBotTarget, updates: AutomationUpdateInput) =>
       editedFor({ runtime: mail.runtime }, from, { bot, prompt: 'Old' }, updates)
-    const marked = { ...danas, isFor: { ...DANA, relayed: true as const } }
+    const theirs = here(danas)
+    const marked = { ...theirs, isFor: { ...here(DANA), relayed: true as const } }
     chatIs(OWNER)
     turns([dana, eli])
     for (const updates of [{ prompt: 'New' }, { on: [] }]) {
-      expect((await edit(RANGER_THREAD, danas, updates)).bot?.isFor).toMatchObject(marked.isFor)
+      expect((await edit(RANGER_THREAD, theirs, updates)).bot?.isFor).toMatchObject(marked.isFor)
     }
-    expect(await edit(RANGER_THREAD, danas, { enabled: false })).toEqual({})
+    expect(await edit(RANGER_THREAD, theirs, { enabled: false })).toEqual({})
     turns([dana])
     await helper(eli)
-    expect((await edit(WORKER, danas, { prompt: 'New' })).bot?.isFor).toMatchObject(marked.isFor)
+    expect((await edit(WORKER, theirs, { prompt: 'New' })).bot?.isFor).toMatchObject(marked.isFor)
     turns([dana])
     const { isFor } = (await edit(RANGER_THREAD, marked, { prompt: 'New' })).bot!
     expect(isFor).toMatchObject({ userId: 'U_DANA' })
