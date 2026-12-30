@@ -1,4 +1,4 @@
-import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { isAntigravityReferenceSession } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 
 import type React from 'react'
 import {
@@ -17,21 +17,21 @@ import {
   isAiVaultSessionResumableContent,
   type AiVaultScope,
   type AiVaultSession
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import { conversationRoleLabel } from './ai-vault-session-row-display'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { nativeChatPreferenceFor } from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   adoptsCliConversations,
   CLI_CONVERSATION_ADOPTING_AGENTS
-} from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
+} from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { useTranslate } from '@/i18n/use-translate'
 import { FirstPromptCard } from './ai-vault-first-prompt-card'
 import { ResumeInNewCliTooltipText } from '../session-actions/ai-vault-session-cli-fork-copy'
 import {
   sessionDetailConversationTurns,
   sessionPromptPreview
-} from '../../../../../../shared/ai-vault/session-display/ai-vault-session-display'
+} from '#shared/ai-vault/session-display/ai-vault-session-display'
 import {
   type AiVaultSubagentResumeActions,
   SessionSubagentsSection
@@ -52,7 +52,7 @@ import {
 import {
   aiVaultWorktreeCompactPath,
   type AiVaultSessionWorktreeInfo
-} from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+} from '#shared/ai-vault/session-display/ai-vault-session-worktree'
 
 export function SessionInlineDetails({
   id,
