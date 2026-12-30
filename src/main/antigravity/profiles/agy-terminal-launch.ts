@@ -10,7 +10,6 @@ import {
   tokenizeStartupCommand
 } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequenced } from '#shared/agent-launch/startup/setup-agent-sequencing'
-import { envSelectsAgyAdcAuth } from '../chat/antigravity-chat-credential'
 import { extractLeadingEnvAssignments } from '#shared/shell/launch/command-environment'
 import { terminalProfile } from './agy-terminal-profile'
 import { agyMaintenanceCommand, checkAgyTerminalVersion } from '../antigravity-cli-version'
@@ -59,11 +58,7 @@ export async function routeTerminalAgy(options: Options, env: NodeJS.ProcessEnv,
   const index = first + found
   const args = tokens.slice(index + 1)
   Object.assign(env, assignments.env)
-  if (
-    agyMaintenanceCommand(args) ||
-    envSelectsAgyAdcAuth(env) ||
-    (env.HOME && env.HOME !== homedir())
-  ) {
+  if (agyMaintenanceCommand(args)) {
     return
   }
   const invocation = tokens.slice(first, index + 1).map((token, offset) => {

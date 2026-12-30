@@ -8,7 +8,7 @@ import {
 } from '../accounts/agy-account-selection'
 import { getAntigravityAccountService } from '../accounts/native-account-host'
 import { agyHomeCanAuthWithoutGoogleLogin } from '../login/agy-non-google-auth'
-import { envHasGeminiApiKey } from '../chat/antigravity-chat-credential'
+import { envHasGeminiApiKey, envSelectsAgyAdcAuth } from '../chat/antigravity-chat-credential'
 import { antigravityProfileAppDataDir } from './antigravity-profile-paths'
 
 export async function linkTerminalFiles(profile: string, home = homedir()) {
@@ -76,7 +76,12 @@ export async function linkTerminalFiles(profile: string, home = homedir()) {
 }
 
 export async function terminalProfile(env: NodeJS.ProcessEnv) {
-  if (!privateAntigravityAccountsEnabled() || envHasGeminiApiKey(env)) {
+  if (
+    !privateAntigravityAccountsEnabled() ||
+    envHasGeminiApiKey(env) ||
+    envSelectsAgyAdcAuth(env) ||
+    (env.HOME && env.HOME !== homedir())
+  ) {
     return null
   }
   const key = await AGY_HOST_SELECTION.atLaunch()

@@ -1,6 +1,8 @@
 // Chats on any method but a Google account run agy in a home Orca owns (`--gemini-dir`), whose
 // settings.json picks the method, so the person's own ~/.gemini login and settings stay untouched.
 
+import type { AcpPreparedAccount } from '../../acp/launch/acp-launch-contract'
+import { privateAntigravityAccountsEnabled } from '../accounts/agy-account-selection'
 import { basename, join } from 'node:path'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
@@ -28,8 +30,13 @@ import {
 import { errorMessage } from '#shared/errors/error-message'
 import { hasAntigravityChatApiKey } from '../chat/antigravity-chat-api-key-store'
 import { envHasGeminiApiKey } from '../chat/antigravity-chat-credential'
-import { privateChatAccount } from '../profiles/antigravity-profile-session'
-import { copyAgyLoginIntoOrcaHome } from '../login/agy-login-copy'
+import { checkAgyTerminalVersion } from '../antigravity-cli-version'
+import {
+  privateChatAccount,
+  privateTaskEnv,
+  prepareChatProfile
+} from '../profiles/antigravity-profile-session'
+import { copyAgyLoginIntoOrcaHome, copyAgyLoginIntoAppDataDir } from '../login/agy-login-copy'
 import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import {
   agyUserConfigPath,
@@ -142,7 +149,11 @@ function failListingBoundary(purpose: 'chat' | 'listing', error: unknown): never
 /** An Orca home's binding: before every start or listing, settings.json for the saved method and
  *  that method's credential. A key chat without a key is refused: agy would fall back to its own
  *  saved login. A Google method uses agy's login; gcloud's ADC is agy's to find. */
-function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): AcpAccountBinding {
+function orcaHomeAccount(
+  folderName: string,
+  naming?: () => AcpPreparedAccount | undefined
+): AcpAccountBinding {
+  const role = naming ? 'naming' : 'chat'
   const folder = hostFolderAccountBinding(VARIABLE, folderName, [ANTIGRAVITY_ACP_HOME])
   return {
     ...folder,
@@ -215,13 +226,20 @@ function orcaHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
         failListingBoundary(purpose, error)
       }
       const googleChat = role === 'chat' && isGoogle(auth.method)
+      if (googleChat && purpose === 'listing' && privateAntigravityAccountsEnabled()) {
+        return
+      }
       let account
-      if (googleChat && purpose !== 'listing') {
-        account = await privateChatAccount(env, envToDelete, !personalChat)
+      if (isGoogle(auth.method) && purpose !== 'listing') {
+        account = naming
+          ? naming()
+          : await privateChatAccount(env, envToDelete, auth.method === 'oauth-business')
         if (account && 'key' in account && account.key) {
           return account
         }
-        await clearContainedStaleOverrideAuthState(home, ANTIGRAVITY_ACP_HOME)
+        if (googleChat) {
+          await clearContainedStaleOverrideAuthState(home, ANTIGRAVITY_ACP_HOME)
+        }
       }
       // Google chats here use agy's login too, so they (and their listings) follow the selected
       // account like terminals; naming runs have their own home and leave agy's login alone.
@@ -261,21 +279,46 @@ export const antigravityLegacyOrcaAccount = orcaHomeAccount(ANTIGRAVITY_CHAT_HOM
 export function antigravityAgyNamingAccount(
   home: string,
   chatAppDataDir: (env: Readonly<Record<string, string>>) => string,
-  chatOrcaHome: string | null
+  chatOrcaHome: string | null,
+  selected: () => AcpPreparedAccount | undefined
 ): AcpAccountBinding {
-  const account = orcaHomeAccount(basename(home), 'naming')
+  const account = orcaHomeAccount(basename(home), selected)
   return {
     ...account,
     resolve: async () => ({ variable: VARIABLE, path: home }),
     prepare: async (env, ...args) => {
+      const source = chatAppDataDir(env)
       const prepared = await account.prepare?.(env, ...args)
+      if (prepared && 'key' in prepared && prepared.key) {
+        const [, , , envToDelete, invocation] = args
+        if (!invocation?.command) {
+          throw new Error('Cannot determine the agy executable.')
+        }
+        const child = resolveProviderChildEnv({ env, envToDelete }, process.env)
+        const version = await checkAgyTerminalVersion(
+          invocation.command,
+          [...(invocation.prefixArgs ?? [])],
+          [],
+          child,
+          home
+        )
+        const profile = await prepareChatProfile(prepared, version || undefined)
+        await copyAgyLoginIntoAppDataDir(
+          join(home, ANTIGRAVITY_ACP_HOME),
+          antigravityUserHome(env),
+          true,
+          child,
+          profile
+        )
+        Object.assign(env, privateTaskEnv(home))
+      }
       // A home no chat has run in yet would hold no id to share, so every run would mint its own.
       if (chatOrcaHome) {
         await hostFolderAccountBinding(VARIABLE, basename(chatOrcaHome), [
           ANTIGRAVITY_ACP_HOME
         ]).prepare?.({ [VARIABLE]: chatOrcaHome })
       }
-      await shareAntigravityInstallationId(chatAppDataDir(env), join(home, ANTIGRAVITY_ACP_HOME))
+      await shareAntigravityInstallationId(source, join(home, ANTIGRAVITY_ACP_HOME))
       return prepared
     }
   }

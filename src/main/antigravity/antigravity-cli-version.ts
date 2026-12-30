@@ -72,5 +72,5 @@ export async function checkAgyTerminalVersion(
     return false
   }
   requireSavedAgyVersion(version)
-  return true
+  return version
 }

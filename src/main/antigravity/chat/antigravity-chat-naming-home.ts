@@ -3,13 +3,18 @@
 
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { AcpLaunchSpec, AcpTextTaskHome } from '../../acp/launch/acp-launch-contract'
+import type {
+  AcpLaunchSpec,
+  AcpTextTaskHome,
+  AcpPreparedAccount
+} from '../../acp/launch/acp-launch-contract'
 import {
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { resolveAntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
+import { privateChatAccount } from '../profiles/antigravity-profile-session'
 import { agyCredentialPresence } from '../login/agy-credential-presence'
 import { antigravityKeyringFallbackMarker } from '../credentials/native-credential-backend'
 import {
@@ -47,6 +52,7 @@ export function antigravityChatNamingHome(
       onAgyHome ? join(antigravityUserHome(env), '.gemini') : chatHomePath,
       !onAgyHome
     )
+  let selected: AcpPreparedAccount | undefined
   return {
     home,
     spec: {
@@ -54,10 +60,18 @@ export function antigravityChatNamingHome(
       scrubEnvironment: (env, inherited, auth) => scrubAgyOrcaHomeEnvironment(env, inherited, auth),
       prepareSessionStore: undefined,
       prepareCopyStore: undefined,
-      account: antigravityAgyNamingAccount(folder, chatAppDataDir, onAgyHome ? null : chatHomePath),
+      account: antigravityAgyNamingAccount(
+        folder,
+        chatAppDataDir,
+        onAgyHome ? null : chatHomePath,
+        () => selected
+      ),
       args: (options) => [...orcaHomeSpec.args(options), ...agyOrcaHomeArgs(home)]
     },
-    admits: (launch) => admitsAntigravityNaming(onAgyHome, launch)
+    admits: (launch) =>
+      admitsAntigravityNaming(onAgyHome, launch, (account) => {
+        selected = account
+      })
   }
 }
 
@@ -70,7 +84,8 @@ const exists = (path: string): Promise<boolean> =>
 /** Naming never asks for a keyring unlock, and runs only where its home signs in as the chat. */
 export async function admitsAntigravityNaming(
   chatOnAgyHome: boolean,
-  launch: Parameters<AcpTextTaskHome['admits']>[0]
+  launch: Parameters<AcpTextTaskHome['admits']>[0],
+  select?: (account: AcpPreparedAccount) => void
 ): Promise<boolean> {
   const user = antigravityUserHome(launch.env)
   const { method } = resolveAntigravityChatAuthConfig(launch.antigravityChatAuth)
@@ -87,6 +102,18 @@ export async function admitsAntigravityNaming(
   ) {
     return false
   }
+  const google = method === 'oauth-personal' || method === 'oauth-business'
+  if (google) {
+    const account = await privateChatAccount(
+      launch.env,
+      launch.envToDelete,
+      method === 'oauth-business'
+    )
+    if (account && 'key' in account && account.key) {
+      select?.(account)
+      return true
+    }
+  }
   // After a keyring timeout agy may read either store, and a naming home lacks the note saying so.
   if (await exists(antigravityKeyringFallbackMarker(user))) {
     return false
@@ -94,6 +121,5 @@ export async function admitsAntigravityNaming(
   const presence = await agyCredentialPresence(user, {
     env: resolveProviderChildEnv(launch, process.env)
   })
-  const google = method === 'oauth-personal' || method === 'oauth-business'
   return presence === 'present' || (presence === 'absent' && !google)
 }

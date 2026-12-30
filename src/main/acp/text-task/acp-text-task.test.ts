@@ -16,11 +16,18 @@ afterEach(async () => {
 })
 
 /** Names a chat on a scripted agent that sends `chunks`, then ends the prompt normally. */
-async function generateName(chunks: readonly string[]): Promise<string | null> {
+async function generateName(
+  chunks: readonly string[],
+  duringPrompt?: () => void
+): Promise<string | null> {
   const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-acp-text-task-'))
   folders.push(dataDirectory)
   const tasks = new AcpTextTasks({
-    spec: { ...KILO_LAUNCH_SPEC, dialect: ANTIGRAVITY_ACP_DIALECT },
+    spec: {
+      ...KILO_LAUNCH_SPEC,
+      ...(duringPrompt && { agent: 'antigravity' as const }),
+      dialect: ANTIGRAVITY_ACP_DIALECT
+    },
     dataDirectory,
     textTaskLaunch: {
       dataDirectory,
@@ -35,6 +42,7 @@ async function generateName(chunks: readonly string[]): Promise<string | null> {
       )
       agent.on('session/new', (frame) => agent.reply(frame, { sessionId: 'agent-1' }))
       agent.on('session/prompt', (frame) => {
+        duringPrompt?.()
         for (const text of chunks) {
           agent.notify('session/update', {
             sessionId: 'agent-1',
@@ -46,14 +54,33 @@ async function generateName(chunks: readonly string[]): Promise<string | null> {
       return child
     }
   })
-  return tasks.generate({
-    agent: 'antigravity',
-    accountHome: { variable: 'XDG_DATA_HOME', path: dataDirectory },
-    prompt: 'Name this chat'
-  })
+  return tasks
+    .generate({
+      agent: 'antigravity',
+      accountHome: { variable: 'XDG_DATA_HOME', path: dataDirectory },
+      prompt: 'Name this chat'
+    })
+    .finally(() => tasks.closeAll())
 }
 
 describe('AcpTextTasks.generate', () => {
+  it('delivers a completed name when the selected account changes during the prompt', async () => {
+    const selection = await import('../../antigravity/accounts/agy-account-selection')
+    const enabled = vi.spyOn(selection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
+    const choose = (id: string | null) =>
+      selection.AGY_HOST_SELECTION.note({
+        selectedAccountId: id,
+        accounts: id ? [{ id, email: null }] : []
+      })
+    try {
+      choose('a')
+      expect(await generateName(['Keep this title'], () => choose('b'))).toBe('Keep this title')
+    } finally {
+      choose(null)
+      enabled.mockRestore()
+    }
+  })
+
   it.each([
     '\n⚠ failed to construct executor: plan model not specified; you must specify a valid model\n',
     '\n⚠ There was a network issue connecting to the server, please try again.\n',
