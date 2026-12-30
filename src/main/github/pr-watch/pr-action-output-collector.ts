@@ -98,7 +98,7 @@ function createRequestUrlCollector(limit: number) {
   const keep = (url: string): void => {
     if (
       !url.includes('http') ||
-      url === lastUrl ||
+      (url === lastUrl && !duplicate) ||
       !PROVIDERS.some((provider) => remaining[provider] >= 0 && REQUEST_PATH[provider].test(url))
     ) {
       return
@@ -110,10 +110,12 @@ function createRequestUrlCollector(limit: number) {
     }
     const { provider } = found.value
     const key = nativeChatOpenedPullRequestKey(found.value)
-    if (remaining[provider] < 0 || keptRequests.has(key)) {
+    const diagnostic = provider === 'github' ? duplicate : undefined
+    if (remaining[provider] < 0 || (!diagnostic && keptRequests.has(key))) {
       return
     }
-    const evidence = duplicate && provider === 'github' ? `${duplicate}\n${url}` : url
+    // Each diagnostic accounts for an attempt, including repeated attempts on the same branch.
+    const evidence = diagnostic ? `${diagnostic}\n${url}` : url
     remaining[provider] -= Buffer.byteLength(evidence) + 1
     if (remaining[provider] >= 0) {
       keptRequests.add(key)
