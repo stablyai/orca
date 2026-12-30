@@ -17,6 +17,8 @@ type TerminalDocumentViewportRect = {
   top: number
   width: number
   height: number
+  // How much an ancestor's transform shrinks the box on screen; absent means not at all.
+  scale?: number
   // Hidden hosts retain their last measured box; fitting waits until shown.
   hidden?: boolean
 }

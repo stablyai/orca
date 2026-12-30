@@ -2,8 +2,8 @@
 // on a host that serves items to phones. Tabs Items · Chats · Files, Items first; the gear pushes the bot's
 // settings, and an item, an access request or an automation opens as a page pushed over it, with Back
 // returning one page at a time. Its toast sits just above the bottom, or above an item page's comment box.
-import { useState, type ReactNode } from 'react'
-import { Animated as ScrollAnimated, View } from 'react-native'
+import { useRef, useState, type ReactNode } from 'react'
+import { Animated as ScrollAnimated, View, type HostInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import {
@@ -53,6 +53,7 @@ import { MobileBotItemSelectionBar } from '../items/MobileBotItemRow'
 import { MobileBotItemsTab } from '../items/MobileBotItemsTab'
 import { MobileBotPanelHeader, type PanelTab } from './MobileBotPanelHeader'
 import { useBotItemMoves } from '../items/use-bot-item-moves'
+import { useNeedsYouAnswersOwner } from '../items/needs-you-held-answers'
 import { usePhoneBotItems } from '../items/use-phone-bot-items'
 import { usePhoneBotItemWalk } from '../items/use-phone-bot-item-walk'
 import { openBotItemWorker } from '../items/bot-item-worker-open'
@@ -63,6 +64,7 @@ import { useBotAccessDecisionPage } from '../access/MobileBotAccessDecision'
 import { useBotPanelAutomations } from '../automations/use-bot-panel-automations'
 import { useMobileBotChatDelete } from '../chat-tree/MobileBotChatDelete'
 
+// Files keeps its own place, and reads its folders again as it opens.
 const PANEL_TABS: readonly PanelTab[] = ['items', 'chats', 'files']
 
 export type { BotPanelOpen } from '../items/use-bot-items-page-landing'
@@ -107,7 +109,8 @@ export function MobileBotPanel(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
-  const keyboardLift = useMobileSessionKeyboardLift(insets.bottom)
+  const panelRef = useRef<HostInstance>(null)
+  const keyboardLift = useMobileSessionKeyboardLift(insets.bottom, panelRef)
   const { bot } = props.routeBot
   const [tab, setTab] = useState<PanelTab>('items')
   const [visited, setVisited] = useState<ReadonlySet<PanelTab>>(new Set(['items']))
@@ -122,6 +125,8 @@ export function MobileBotPanel(props: {
   const listShown = props.shown && !direct
   const pager = useBotPanelPager(direct, props.onClose)
   const { message, action, showToast } = useTransientToast()
+  // Behind an item opened alone there is no list to own them.
+  useNeedsYouAnswersOwner(props.shown && direct, showToast)
   const automations = useBotPanelAutomations(props, pager, showToast)
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -204,12 +209,7 @@ export function MobileBotPanel(props: {
     refresh: props.routeBot.refresh,
     online: props.online
   })
-  const moves = useBotItemMoves({
-    client: props.client,
-    hostKey: props.hostKey,
-    hostName: props.hostName,
-    showToast
-  })
+  const moves = useBotItemMoves({ ...props, showToast })
   // The rows move at once, so the tap ends the selection it came from; a write that fails gives it back.
   const endSelection = async (write: Promise<boolean>): Promise<boolean> => {
     const picked = selected
@@ -302,7 +302,7 @@ export function MobileBotPanel(props: {
             connector: showSettings
           }}
           client={props.client}
-          showing={tab === 'items'}
+          panelShown={props.shown && tab === 'items'}
           listVisible={props.shown && pager.page === null && tab === 'items'}
           showToast={showToast}
         />
@@ -352,7 +352,7 @@ export function MobileBotPanel(props: {
       />
       <View style={styles.inset}>
         {PANEL_TABS.map((id) =>
-          visited.has(id) ? (
+          id === tab || (id !== 'files' && visited.has(id)) ? (
             <KeptTab key={id} active={id === tab}>
               {tabs[id]()}
             </KeptTab>
@@ -423,6 +423,7 @@ export function MobileBotPanel(props: {
         onCommentBoxHeight={setBoxHeight}
         rowOf={(uid) => (direct ? null : (listed.find((item) => item.uid === uid) ?? null))}
         isNew={(row) => isBotItemUnseen(row, seenEventId)}
+        roomBelow={insets.bottom}
       />
     ) : null
 
@@ -435,6 +436,7 @@ export function MobileBotPanel(props: {
   return (
     <>
       <View
+        ref={panelRef}
         style={[
           styles.root,
           styles.screen,

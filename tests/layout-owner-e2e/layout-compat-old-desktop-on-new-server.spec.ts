@@ -26,7 +26,7 @@ import {
   readUntil,
   sessionTabsBaseline
 } from './layout-checks/layout-compat-baseline'
-import type { RuntimeTerminalCreate } from '../../src/shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 
 const scenario = (name: string, kind: HeadlessHostKind): string =>
   `${name}${kind === 'orcad' ? '.orcad' : ''}.layout-owner`

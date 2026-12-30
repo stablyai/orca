@@ -1,6 +1,6 @@
-// An owner's move or snooze as its item will read, drawn from the tap until the host's own copy lands. It
-// stands over one version of the item, which any change the host makes moves past. Only for drawing: what
-// decides on the host's word (retiring a kept answer) reads the item itself.
+// An owner's move to an open status, or a snooze, as its item will read, drawn from the tap until the host's
+// own copy lands. It stands over one version of the item, which any change the host makes moves past. Only
+// for drawing: what decides on the host's word (retiring a kept answer) reads the item itself.
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import type { BotItem, BotItemStatus } from '../../../../src/shared/bots/items/bot-items'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
@@ -56,17 +56,25 @@ export function holdBotItemMove(
 export const botItemMoves = (item: BotItem, to: BotItemStatus, note?: string): boolean =>
   item.status !== to || (to === 'waiting' && note !== undefined && note !== item.wait?.text)
 
-/** What a status move leaves on an item, as its host writes it: a move also ends a snooze. */
+/** What a move to an open status leaves on an item, as its host writes it: a move also ends a snooze. */
 export function botItemStatusChange(to: BotItemStatus, note?: string): Change {
   const now = Date.now()
-  const closed = to === 'done' || to === 'canceled'
   return {
     status: to,
     snoozedUntil: null,
     lastActivityAt: now,
-    closedAt: closed ? now : null,
-    closeNote: closed ? (note ?? null) : null,
+    closedAt: null,
+    closeNote: null,
     wait: to === 'waiting' && note ? { text: note, at: now } : null
+  }
+}
+
+/** A close (./needs-you-held-answers) takes the place of any move still drawn on its items. */
+export function dropBotItemMoves(hostKey: string, items: readonly BotItem[]): void {
+  const left = new Map(held)
+  items.forEach((item) => left.delete(keyOf(hostKey, item)))
+  if (left.size !== held.size) {
+    publish(left)
   }
 }
 

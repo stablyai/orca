@@ -9,10 +9,13 @@ import type { PhoneBotItemView } from './use-phone-bot-item-view'
 export function MobileBotItemActivitySlot({
   view,
   hostName,
+  pending,
   children
 }: {
   view: Pick<PhoneBotItemView, 'fromRow' | 'failed' | 'retry'>
   hostName: string
+  /** Comments on their way, which show whether or not the Activity is read. */
+  pending: ReactNode
   children: ReactNode
 }) {
   const t = useMobileTranslation()
@@ -20,13 +23,18 @@ export function MobileBotItemActivitySlot({
   if (!view.fromRow) {
     return <ArrivalFade animate={arrives}>{children}</ArrivalFade>
   }
-  return view.failed ? (
-    <MobileStateView
-      icon={CircleAlert}
-      title={t('bots.items.open.noAnswer', '{{host}} didn’t answer.', { host: hostName })}
-      action={{ label: t('bots.items.retry', 'Retry'), onPress: view.retry }}
-    />
-  ) : (
-    <MobileStateView loading title={t('bots.activity.loading', 'Loading activity…')} />
+  return (
+    <>
+      {view.failed ? (
+        <MobileStateView
+          icon={CircleAlert}
+          title={t('bots.items.open.noAnswer', '{{host}} didn’t answer.', { host: hostName })}
+          action={{ label: t('bots.items.retry', 'Retry'), onPress: view.retry }}
+        />
+      ) : (
+        <MobileStateView loading title={t('bots.activity.loading', 'Loading activity…')} />
+      )}
+      {pending}
+    </>
   )
 }

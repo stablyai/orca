@@ -32,6 +32,8 @@ import {
   MobileSessionTabSummariesContext,
   useMobileSessionTabSummaryChannel
 } from './tabs/use-mobile-session-tab-summaries'
+import { SessionStepStage } from './motion/SessionStepStage'
+import { useSessionPageMotion } from './motion/use-session-page-motion'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 
@@ -89,6 +91,7 @@ export function MobileSessionSurface({
   // From the wide layout up the sidebar docks as a column; a phone, sideways too, slides the session aside.
   const sidebar = useMobileSessionSidebar(layout.isWideLayout)
   const summaries = useMobileSessionTabSummaryChannel()
+  const motion = useSessionPageMotion()
   // A notification naming a tab here lands on that tab, not behind the sidebar.
   const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const { open: sidebarOpen, docked: sidebarDocked, close: closeSidebar } = sidebar
@@ -145,11 +148,15 @@ export function MobileSessionSurface({
           />
         }
       >
-        <View style={styles.kavInner}>
+        <SessionStepStage
+          tabId={controller.tabState.activeSessionTabId}
+          step={controller.fileActions.chatReturn.stepRef}
+        >
           <MobileSessionHeader
             controller={controller}
             summaries={summaries}
             sidebar={sidebar}
+            motion={motion}
             connectionIssue={connectionIssue}
           />
           <MobileWorkerAutoCloseStrip controller={controller} />
@@ -163,6 +170,7 @@ export function MobileSessionSurface({
                     <MobileSessionTabSummariesContext.Provider value={summaries}>
                       <MobileSessionContentRow
                         controller={controller}
+                        motion={motion}
                         connectionIssue={connectionIssue}
                       />
                     </MobileSessionTabSummariesContext.Provider>
@@ -171,7 +179,7 @@ export function MobileSessionSurface({
               </BotChatOpenContext.Provider>
             </BotItemNumberOpenContext.Provider>
           </BotItemOpenContext.Provider>
-        </View>
+        </SessionStepStage>
       </MobileSessionSidebarStage>
       <MobileSessionSheets controller={controller} />
     </View>

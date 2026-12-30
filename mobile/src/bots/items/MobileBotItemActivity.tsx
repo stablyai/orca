@@ -15,7 +15,6 @@ import type { Bot } from '../../../../src/shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
 import type { BotItemPendingComments } from '../../../../src/shared/bots/items/bot-item-pending-comments'
 import { botItemRepliedAsks } from '../../../../src/shared/bots/items/bot-item-replying'
-import { botItemPendingCommentRow } from '../../../../src/shared/bots/items/bot-item-pending-comment-row'
 import type { BotItemSentAnswers } from '../../../../src/shared/bots/items/use-bot-item-question-steps'
 import type { MobileBotItemAttachmentSource } from './MobileBotItemCommentAttachments'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -35,6 +34,7 @@ import { MobileBotItemEventLine, MobileBotItemWorkerLine } from './MobileBotItem
 import { botItemUnansweredComment } from '../../../../src/shared/bots/items/bot-item-comment-wait'
 import { MobileBotItemCommentWaitCard } from './MobileBotItemCommentWaitCard'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
+import { MobileBotItemPendingComments } from './MobileBotItemPendingComments'
 import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
 import { useBotItemEarlierPlace, type BotItemMovedRow } from './use-bot-item-earlier-place'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
@@ -303,22 +303,7 @@ export function MobileBotItemActivity({
         />
       ) : null}
       {shownEntries.map(renderEntry)}
-      {pending.shown.map((comment) => {
-        const row = botItemPendingCommentRow(comment, { sent })
-        return (
-          <MobileBotItemCommentCard
-            key={comment.event.id}
-            viewer={viewer}
-            item={item}
-            entry={row.entry}
-            attachments={attachments}
-            botAvatar={botAvatar}
-            notice={row.notice}
-            onRetry={() => pending.retry(comment.event.id)}
-            onDiscard={() => pending.discard(comment.event.id)}
-          />
-        )
-      })}
+      <MobileBotItemPendingComments {...{ viewer, item, attachments, botAvatar, pending, sent }} />
       {unanswered ? (
         <MobileBotItemCommentWaitCard
           key={unanswered.id}

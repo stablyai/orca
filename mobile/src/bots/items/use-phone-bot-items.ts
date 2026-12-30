@@ -22,6 +22,7 @@ import {
 } from './bot-item-ask-card-drafts'
 import { useHeldBotItemMoves } from './bot-item-held-moves'
 import { readBotItems } from './bot-item-operations'
+import { useHeldItemCloses, withHeldClose, type HeldItemCloses } from './needs-you-held-answers'
 
 export type PhoneBotItems = {
   /** The last good read, with any Closed pages read past it; null until one lands. It may be an earlier
@@ -234,23 +235,23 @@ export function usePhoneBotItems({
     return { items: next.items, more: next.cursor !== null }
   }, [client, read, cursor, hostKey, botId, chatIds, key])
 
+  const closes = useHeldItemCloses(hostKey)
   const { all: drawMoves } = useHeldBotItemMoves(hostKey)
-  const drawn = useMemo(() => {
-    if (!read) {
-      return null
-    }
-    const drawnItems = drawMoves(read.items)
-    return drawnItems === read.items ? read : { ...read, items: drawnItems }
-  }, [read, drawMoves])
-  const pageItems = ownPages?.items
-  const drawnPages = useMemo(() => drawMoves(pageItems ?? []), [pageItems, drawMoves])
-
+  const shownRead = useMemo(() => {
+    const closed = read && readWithHeldCloses(read, closes)
+    const items = closed && drawMoves(closed.items)
+    return !closed || !items || items === closed.items ? closed : { ...closed, items }
+  }, [read, closes, drawMoves])
+  const closedPages = useMemo(
+    () => drawMoves((ownPages?.items ?? []).map((item) => withHeldClose(item, closes))),
+    [ownPages?.items, closes, drawMoves]
+  )
   return {
-    read: drawn,
+    read: shownRead,
     landed: landedKey === key,
     noteSeen,
     // While the depth is read again, the old rows stay up.
-    items: drawnPages,
+    items: closedPages,
     error: status?.key === key ? status.error : failedFirst?.key === key ? failedFirst.error : null,
     retry: () => setAttempt((value) => value + 1),
     currentReads:
@@ -263,6 +264,23 @@ export function usePhoneBotItems({
     loadMoreClosed: cursor ? loadMoreClosed : null,
     closedEnded: read !== null && cursor === null && (depth === 0 || upToDate)
   }
+}
+
+/** The read as the closes held here leave it. */
+function readWithHeldCloses(read: BotItemsListRead, closes: HeldItemCloses): BotItemsListRead {
+  if (closes.size === 0) {
+    return read
+  }
+  const counts = { ...read.counts }
+  const items = read.items.map((item) => {
+    const shown = withHeldClose(item, closes)
+    if (shown.status !== item.status) {
+      counts[item.status] = Math.max(0, (counts[item.status] ?? 0) - 1)
+      counts[shown.status] = (counts[shown.status] ?? 0) + 1
+    }
+    return shown
+  })
+  return { ...read, items, counts }
 }
 
 /** Up to `depth` Closed pages from `cursor`, each dropping its items' kept answer cards; null if a

@@ -248,7 +248,8 @@ export function NavBarTitleButton({
             {subtitleLead}
           </Text>
           <Text style={[styles.subtitle, styles.subtitleKept]} numberOfLines={1}>
-            {` · ${subtitle}`}
+            {/* The page drops a plain space at the start of a line. */}
+            {`\u00a0· ${subtitle}`}
           </Text>
         </View>
       ) : subtitle !== undefined ? (

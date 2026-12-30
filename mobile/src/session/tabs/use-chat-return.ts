@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MobileSessionGroups } from '../mobile-session-groups'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import { pendingSelectionTabId } from './pending-session-selection'
+import type { SessionStep } from '../motion/SessionStepStage'
 
 const MAX_STEPS = 5
 
@@ -39,6 +40,8 @@ export function useChatReturn(
   const [steps, setSteps] = useState<readonly Step[]>([])
   // The tab switches counted when the newest step's chat last showed, and whether it has gone.
   const seen = useRef({ switches: 0, away: false })
+  // Slides the tab in as a page over the last one, or back off it.
+  const stepRef = useRef<SessionStep>(null)
   const step = steps.at(-1)
   const shown = fileChat ?? activeSessionTab
   const onChat = shown
@@ -79,6 +82,7 @@ export function useChatReturn(
     tabSwitchSeqRef.current += 1
     const from = sessionTabs.find((tab) => tab.id === target.fromTabId)
     if (from && from.id !== activeSessionTabId) {
+      stepRef.current = { kind: 'pop', tabId: from.id, at: Date.now() }
       // Refused, the chat being left stays.
       scope.tabSwitching.switchSessionTab(from, { fallbackTabId: step.chat.id })
       if (target.chat.fileChatId) {
@@ -92,6 +96,7 @@ export function useChatReturn(
       if (chat.id === fromTabId) {
         return
       }
+      stepRef.current = { kind: 'push', tabId: chat.id, at: Date.now() }
       seen.current = { switches: tabSwitchSeqRef.current, away: false }
       setSteps((held) => [...held, { fromTabId, chat }].slice(-MAX_STEPS))
     },
@@ -117,6 +122,7 @@ export function useChatReturn(
     /** Only a chat on screen may hold native Back: a blank one that froze would have no way out. */
     holdsBack: canReturn && shown !== null,
     returnToOpener,
-    rememberChat
+    rememberChat,
+    stepRef
   }
 }
