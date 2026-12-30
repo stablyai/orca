@@ -2,7 +2,10 @@
 import { randomUUID } from 'node:crypto'
 import { defineMethod } from '../../../core'
 import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
-import { rememberClientWrite } from '../../client-writes/client-write-answers'
+import {
+  forgetClientWriteAnswer,
+  rememberClientWrite
+} from '../../client-writes/client-write-answers'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeHost } from '../../../../construction/runtime-host-contract'
 import { MatterClient, MatterRemoteError } from '../../../../../matter/matter-client'
@@ -51,6 +54,25 @@ function settingsOf(runtime: RuntimeLike): { matterBaseUrl: string; matterToken:
   }
 }
 
+/** Runs one Matter write and stops caching a failure, so a retry reaches Matter instead of replaying it. */
+async function rememberMatterWrite<T extends { ok: boolean }>(
+  method: string,
+  clientWriteId: string | undefined,
+  context: { runtime: object; pairedDeviceId?: string },
+  write: () => Promise<T>
+): Promise<T> {
+  try {
+    const result = await rememberClientWrite(method, clientWriteId, context, write)
+    if (!result.ok) {
+      forgetClientWriteAnswer(method, clientWriteId, context)
+    }
+    return result
+  } catch (error) {
+    forgetClientWriteAnswer(method, clientWriteId, context)
+    throw error
+  }
+}
+
 export const MATTER_METHODS = [
   defineMethod({
     name: 'matter.status',
@@ -79,13 +101,13 @@ export const MATTER_METHODS = [
         const [viewer, workspace] = await Promise.all([
           client.whoami(),
           client
-            .call<{ id?: string; name?: string }>('matterIdentity', 'getWorkspace', {})
+            .call<{ workspaceId?: string; name?: string }>('matterIdentity', 'getWorkspace', {})
             .catch(() => null)
         ])
         return {
           connected: true,
           baseUrl: state.matterBaseUrl,
-          workspaceId: workspace?.id ?? viewer.workspaceId ?? null,
+          workspaceId: workspace?.workspaceId ?? viewer.workspaceId ?? null,
           workspaceName: workspace?.name ?? null,
           viewer: {
             id: viewer.userId ?? '',
@@ -130,7 +152,7 @@ export const MATTER_METHODS = [
         const client = new MatterClient({ baseUrl, token, timeoutMs: 10_000 })
         const viewer = await client.whoami()
         const workspace = await client
-          .call<{ id?: string; name?: string }>('matterIdentity', 'getWorkspace', {})
+          .call<{ workspaceId?: string; name?: string }>('matterIdentity', 'getWorkspace', {})
           .catch(() => null)
         writeMatterSettings(context.runtime.parts.host.store, {
           matterBaseUrl: baseUrl,
@@ -142,7 +164,7 @@ export const MATTER_METHODS = [
           status: {
             connected: true,
             baseUrl,
-            workspaceId: workspace?.id ?? viewer.workspaceId ?? null,
+            workspaceId: workspace?.workspaceId ?? viewer.workspaceId ?? null,
             workspaceName: workspace?.name ?? null,
             viewer: { id: viewer.userId ?? '', name, email: viewer.email ?? null }
           },
@@ -249,7 +271,7 @@ export const MATTER_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: MatterCreateIssueParams,
     handler: (params, context): Promise<RpcResultByMethod['matter.createIssue']> =>
-      rememberClientWrite('matter.createIssue', params.clientWriteId, context, () =>
+      rememberMatterWrite('matter.createIssue', params.clientWriteId, context, () =>
         createMatterIssue(settingsOf(context.runtime), {
           // Why: Matter's own idempotency key; reusing the client write id makes a lost-reply retry land on the same issue.
           requestId: params.clientWriteId ?? randomUUID(),
@@ -271,7 +293,7 @@ export const MATTER_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: MatterUpdateIssueParams,
     handler: (params, context): Promise<RpcResultByMethod['matter.updateIssue']> =>
-      rememberClientWrite('matter.updateIssue', params.clientWriteId, context, () =>
+      rememberMatterWrite('matter.updateIssue', params.clientWriteId, context, () =>
         updateMatterIssue(settingsOf(context.runtime), {
           issueId: params.issueId.trim(),
           baseRev: params.baseRev,
@@ -286,7 +308,7 @@ export const MATTER_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: MatterUpdateContentParams,
     handler: (params, context): Promise<RpcResultByMethod['matter.updateContent']> =>
-      rememberClientWrite('matter.updateContent', params.clientWriteId, context, () =>
+      rememberMatterWrite('matter.updateContent', params.clientWriteId, context, () =>
         updateMatterIssueContent(settingsOf(context.runtime), {
           issueId: params.issueId.trim(),
           baseContentRev: params.baseContentRev,
@@ -301,7 +323,7 @@ export const MATTER_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: MatterSetStatusParams,
     handler: (params, context): Promise<RpcResultByMethod['matter.setStatus']> =>
-      rememberClientWrite('matter.setStatus', params.clientWriteId, context, () =>
+      rememberMatterWrite('matter.setStatus', params.clientWriteId, context, () =>
         setMatterIssueStatus(settingsOf(context.runtime), {
           issueId: params.issueId.trim(),
           baseRev: params.baseRev,
@@ -317,7 +339,7 @@ export const MATTER_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: MatterSetAssigneesParams,
     handler: (params, context): Promise<RpcResultByMethod['matter.setAssignees']> =>
-      rememberClientWrite('matter.setAssignees', params.clientWriteId, context, () =>
+      rememberMatterWrite('matter.setAssignees', params.clientWriteId, context, () =>
         setMatterIssueAssignees(settingsOf(context.runtime), {
           issueId: params.issueId.trim(),
           memberIds: params.memberIds

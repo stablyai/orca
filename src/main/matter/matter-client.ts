@@ -235,14 +235,15 @@ export class MatterClient {
     issueId: string,
     options: { limit?: number; beforeSeq?: number } = {}
   ): Promise<MatterActivityPageResult> {
-    const args: Record<string, unknown> = { issueId }
+    const request: Record<string, unknown> = { issueId }
     if (options.limit !== undefined) {
-      args.limit = options.limit
+      request.limit = options.limit
     }
     if (options.beforeSeq !== undefined) {
-      args.beforeSeq = options.beforeSeq
+      request.beforeSeq = options.beforeSeq
     }
-    const value = await this.call<unknown>('matterIssues', 'getActivity', args)
+    // Matter wraps these args with requestArgs(getIssueActivitySchema): { request: { issueId, ... } }.
+    const value = await this.call<unknown>('matterIssues', 'getActivity', { request })
     if (!isPlainRecord(value)) {
       return { items: [] }
     }

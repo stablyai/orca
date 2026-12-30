@@ -87,6 +87,21 @@ export function rememberClientWrite<T>(
   return result
 }
 
+/** Drops a kept answer so a client retrying a failed write reaches the target again instead of replaying. */
+export function forgetClientWriteAnswer(
+  method: string,
+  id: string | undefined,
+  caller: Caller
+): void {
+  if (id === undefined) {
+    return
+  }
+  const pool = dedicated.get(method)
+  const key = answerKey(method, id, caller)
+  answersOf(caller, pool?.writes).delete(key)
+  pool?.refusals.get(caller.runtime)?.delete(key)
+}
+
 /** The result of an earlier write, waiting for one that still runs; undefined when this host has none. */
 export function readClientWriteAnswer(
   method: string,

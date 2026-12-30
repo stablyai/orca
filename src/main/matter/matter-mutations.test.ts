@@ -3,11 +3,13 @@ import { isPlainRecord } from '#shared/validation/plain-record'
 import { MatterClient } from './matter-client'
 import {
   createMatterIssue,
+  getMatterIssue,
   setMatterIssueAssignees,
   setMatterIssueStatus,
   updateMatterIssue,
   updateMatterIssueContent
 } from './matter-provider'
+import { mapMatterActivity } from './matter-dto-mapper'
 import { MATTER_METHODS } from '../runtime/rpc/methods/integrations/matter/matter'
 
 type FakeIssue = {
@@ -33,6 +35,8 @@ type FakeMatter = {
   requests: unknown[]
   createRequests: string[]
   createdByRequestId: Map<string, string>
+  activity: unknown[]
+  activityRequests: unknown[]
   failNext?: { code: string; message: string }
 }
 
@@ -42,7 +46,9 @@ function newState(issues: FakeIssue[] = []): FakeMatter {
     assignees: new Map(),
     requests: [],
     createRequests: [],
-    createdByRequestId: new Map()
+    createdByRequestId: new Map(),
+    activity: [],
+    activityRequests: []
   }
 }
 
@@ -101,6 +107,16 @@ function fakeFetch(state: FakeMatter): typeof fetch {
     }
     if (method === 'matterIdentity/listMembers') {
       return ok([{ userId: 'u1', name: 'Ada', email: 'ada@example.com' }])
+    }
+    if (method === 'matterIssues/getActivity') {
+      state.activityRequests.push(args)
+      if (!isPlainRecord(args['request'])) {
+        return jsonResponse({
+          ok: false,
+          error: { code: 'http/invalid-request', message: 'args.request is required' }
+        })
+      }
+      return ok({ items: state.activity })
     }
     if (method === 'matterIssues/get') {
       const issue = state.issues.get(String(args.issueId))
@@ -406,6 +422,66 @@ describe('Matter write-back RPC', () => {
     expect(state.issues.size).toBe(1)
   })
 
+  it('does not replay a failed write from cache so a retry reaches Matter', async () => {
+    const state: FakeMatter = newState()
+    state.failNext = { code: 'http/unreachable', message: 'offline' }
+    withFake(state)
+    const params = {
+      title: 'Retry after failure',
+      issueType: 'task',
+      projectId: 'PRJ-1',
+      clientWriteId: 'write-fail'
+    }
+    const failed = await call('matter.createIssue', params)
+    expect(failed).toMatchObject({ ok: false, errorCode: 'matter.requestFailed' })
+    const retried = await call('matter.createIssue', params)
+    expect(retried).toMatchObject({ ok: true, issue: { title: 'Retry after failure' } })
+    expect(state.createRequests).toEqual(['write-fail'])
+    expect(state.issues.size).toBe(1)
+  })
+
+  it('reads workspaceId from the Matter getWorkspace workspaceId field', async () => {
+    const state: FakeMatter = newState()
+    withFake(state)
+    const store = {
+      getSettings: () => ({
+        ...settings,
+        matterBaseUrl: 'http://matter.local:3211',
+        matterToken: 'pat-test'
+      })
+    }
+    const baseFetch = fakeFetch(state)
+    vi.stubGlobal('fetch', async (url: string | URL | Request, init?: RequestInit) => {
+      const method = String(url).split('/api/')[1]
+      if (method === 'matterIdentity/whoami') {
+        return jsonResponse({
+          ok: true,
+          value: { userId: 'u1', name: 'Ada', email: 'ada@example.com', workspaceId: '' }
+        })
+      }
+      if (method === 'matterIdentity/getWorkspace') {
+        return jsonResponse({
+          ok: true,
+          value: { workspaceId: 'WS-42', name: 'Matter Workspace', slug: 'matter' }
+        })
+      }
+      return baseFetch(url, init)
+    })
+    const statusRuntime = { parts: { host: { store } } }
+    const statusContext = { runtime: statusRuntime, caller: { kind: 'desktop' } }
+    const handler = method('matter.status').handler
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test invokes the handler directly with a minimal runtime stub, as other method tests do.
+    const status = await (handler as (p: unknown, ctx: unknown) => Promise<unknown>)(
+      undefined,
+      statusContext
+    )
+    expect(status).toMatchObject({
+      connected: true,
+      workspaceId: 'WS-42',
+      workspaceName: 'Matter Workspace'
+    })
+  })
+
   it('forwards a conflict result through the RPC handler', async () => {
     const state: FakeMatter = newState([makeIssue()])
     withFake(state)
@@ -436,5 +512,85 @@ describe('Matter write-back RPC', () => {
     withFake(state)
     const client = new MatterClient({ baseUrl: 'http://matter.local:3211', token: '' })
     await expect(client.whoami()).rejects.toMatchObject({ code: 'identity/unauthorized' })
+  })
+})
+
+describe('Matter activity', () => {
+  it('wraps getActivity args in request and surfaces activity items', async () => {
+    const state = newState([makeIssue()])
+    state.activity = [
+      {
+        id: 'matter:activity:1',
+        source: 'matter',
+        kind: 'comment',
+        eventType: 'comment/created',
+        seq: 1,
+        actorId: 'u1',
+        actorName: 'Ada',
+        at: 100,
+        payloadJson: JSON.stringify({ commentId: 'CMT-1', md: 'First comment' })
+      }
+    ]
+    withFake(state)
+    const result = await getMatterIssue(settings, 'ISS-1')
+    expect(result.ok).toBe(true)
+    if (!result.ok) {
+      return
+    }
+    expect(state.activityRequests).toHaveLength(1)
+    expect(recordOf(recordOf(state.activityRequests[0])['request'])['issueId']).toBe('ISS-1')
+    expect(recordOf(recordOf(state.activityRequests[0])['request'])['limit']).toBe(50)
+    expect(result.activity.items).toHaveLength(1)
+    expect(result.activity.items[0]).toMatchObject({
+      eventType: 'comment/created',
+      actorName: 'Ada',
+      body: 'First comment'
+    })
+  })
+
+  it('maps comment, bot step, bot report and ask payloads to item bodies', () => {
+    const items = mapMatterActivity([
+      {
+        id: 'a',
+        eventType: 'comment/created',
+        payloadJson: JSON.stringify({ commentId: 'CMT-1', md: '评论正文' })
+      },
+      {
+        id: 'b',
+        eventType: 'bots/step',
+        payloadJson: JSON.stringify({ content: 'Read the code', status: 'active' })
+      },
+      {
+        id: 'c',
+        eventType: 'bots/report',
+        payloadJson: JSON.stringify({ summary: 'All tests pass', status: 'succeeded' })
+      },
+      {
+        id: 'd',
+        eventType: 'bots/ask',
+        payloadJson: JSON.stringify({
+          question: 'Which branch?',
+          steps: [{ question: 'Which branch?' }]
+        })
+      },
+      {
+        id: 'e',
+        eventType: 'bots/ask',
+        payloadJson: JSON.stringify({ steps: [{ question: 'Pick one' }] })
+      },
+      {
+        id: 'f',
+        eventType: 'issue/created',
+        payloadJson: JSON.stringify({ title: 'T', status: 'todo' })
+      }
+    ])
+    expect(items.map((item) => item.body ?? null)).toEqual([
+      '评论正文',
+      'Read the code',
+      'All tests pass',
+      'Which branch?',
+      'Pick one',
+      null
+    ])
   })
 })

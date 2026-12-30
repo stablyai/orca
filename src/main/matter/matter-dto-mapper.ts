@@ -96,14 +96,44 @@ export function mapMatterProject(input: unknown): MatterProject {
   }
 }
 
+/** Matter activity payloads: comment `{ commentId, md }`, bots/step `{ content }`, bots/report `{ summary }`, ask `{ question, steps }`. */
+function payloadBodyOf(parsed: unknown): string | null {
+  if (!isPlainRecord(parsed)) {
+    return null
+  }
+  for (const key of ['md', 'body', 'text', 'content', 'summary', 'question']) {
+    const value = optionalString(parsed[key])
+    if (value) {
+      return value
+    }
+  }
+  return firstAskStepQuestion(parsed.steps)
+}
+
+function firstAskStepQuestion(steps: unknown): string | null {
+  if (!Array.isArray(steps)) {
+    return null
+  }
+  for (const step of steps) {
+    if (typeof step === 'string' && step.trim()) {
+      return step
+    }
+    if (isPlainRecord(step)) {
+      const question = optionalString(step.question)
+      if (question) {
+        return question
+      }
+    }
+  }
+  return null
+}
+
 function parsePayload(raw: unknown): { body?: string | null } {
   if (!isPlainRecord(raw) || typeof raw.payloadJson !== 'string') {
     return {}
   }
   try {
-    const parsed: unknown = JSON.parse(raw.payloadJson)
-    const body = isPlainRecord(parsed) ? (parsed.body ?? parsed.text) : undefined
-    return { body: typeof body === 'string' ? body : null }
+    return { body: payloadBodyOf(JSON.parse(raw.payloadJson)) }
   } catch {
     return {}
   }
