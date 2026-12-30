@@ -13,20 +13,7 @@ function hostForLocalAction(host: string): string {
   if (!host) {
     return 'localhost'
   }
-  if (host.startsWith('[') && host.endsWith(']')) {
-    return host
-  }
   return host.includes(':') ? `[${host}]` : host
-}
-
-function defaultPortForProtocol(protocol: string): string | null {
-  if (protocol === 'http:' || protocol === 'ws:') {
-    return '80'
-  }
-  if (protocol === 'https:' || protocol === 'wss:') {
-    return '443'
-  }
-  return null
 }
 
 export function addressForPort(port: WorkspacePort): string {
@@ -42,20 +29,10 @@ export function addressForPort(port: WorkspacePort): string {
   return `${hostForLocalAction(port.connectHost)}:${port.port}`
 }
 
-// Keep explicit port (including default 80/443) for Copy Address without changing displayed addresses.
+/** The displayed address plus the default port 80 or 443 that URL.host leaves out. */
 export function copyAddressForPort(port: WorkspacePort): string {
-  if (port.kind === 'workspace' && port.advertisedUrl) {
-    try {
-      const url = new URL(port.advertisedUrl)
-      if (url.hostname) {
-        const resolvedPort = url.port || defaultPortForProtocol(url.protocol) || String(port.port)
-        return `${hostForLocalAction(url.hostname)}:${resolvedPort}`
-      }
-    } catch {
-      // Fall through to OS-derived address.
-    }
-  }
-  return `${hostForLocalAction(port.connectHost)}:${port.port}`
+  const address = addressForPort(port)
+  return /:\d+$/.test(address) ? address : `${address}:${port.port}`
 }
 
 export function browserUrlForPort(port: WorkspacePort): string {
