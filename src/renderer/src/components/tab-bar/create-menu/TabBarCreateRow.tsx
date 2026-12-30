@@ -213,7 +213,10 @@ export function TabBarCreateRow({
                 onPointerMove={(event) => {
                   if (!isPressedPointer(event)) {
                     handOffToPointer(false)
-                    setActiveIndex('customize')
+                    // Radix focuses the row on this same move, but only for a mouse.
+                    if (rowFocused || event.pointerType === 'mouse') {
+                      setActiveIndex('customize')
+                    }
                   }
                 }}
               >
