@@ -54,7 +54,9 @@ export function ownerWindowProbe(
   }
   runtime.parts.window.setNotifier(notifier)
   setRuntimeDesktopSurface(desktop)
-  const stopPhone = runtime.onNotificationDispatched((event) => record('phone', event.type))
+  const stopPhone = runtime.parts.events.mobileNotifications.onDispatched((event) =>
+    record('phone', event.type)
+  )
   const scope = parseWorkspaceKey(home)
   return {
     relays,

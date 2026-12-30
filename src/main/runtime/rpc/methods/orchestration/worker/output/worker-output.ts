@@ -1,3 +1,4 @@
+import { liveCodexRolloutPath } from '../../../../../../codex/history/resume/codex-rollout-layout'
 import type {
   ExactWorkerProviderSession,
   OrchestrationWorkerReadFallbackReason,
@@ -128,7 +129,8 @@ export function liveWorkerTranscriptIdentity(
     session.providerSession.key,
     session.providerSession.id,
     session.connectionId ?? 'local',
-    transcript.filePath,
+    // Archiving moves the rollout without changing it, so cursors must outlive the move.
+    liveCodexRolloutPath(transcript.filePath),
     transcript.sourceFingerprint
   ])
 }
@@ -174,8 +176,10 @@ async function readTerminalOutput(
   args: Parameters<typeof readExactWorkerOutput>[0],
   cursor: ReturnType<typeof decodeWorkerOutputCursor>
 ): Promise<OrchestrationWorkerReadResult> {
-  const processIncarnation = args.runtime.getTerminalProcessIncarnation(args.terminalHandle)
-  const paneKey = args.runtime.getTerminalPaneKey(args.terminalHandle)
+  const processIncarnation = args.runtime.parts.records.getTerminalProcessIncarnation(
+    args.terminalHandle
+  )
+  const paneKey = args.runtime.parts.records.getTerminalPaneKey(args.terminalHandle)
   if (!processIncarnation || !paneKey) {
     throw new OrchestrationError(
       'worker_identity_changed',

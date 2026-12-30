@@ -21,7 +21,7 @@ const KITTY_IMPORTER: TerminalConfigImporter<KittyConfig> = {
 }
 
 export function previewKittyImport(
-  store: Pick<Store, 'getSettings'>,
+  store: Store,
   source?: unknown,
   webContents?: WebContents
 ): Promise<TerminalConfigImportPreview> {

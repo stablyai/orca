@@ -22,6 +22,7 @@ export default withWorkspaceRoute(function MobileFilePreviewRoute() {
     confined?: string | string[]
     line?: string | string[]
     column?: string | string[]
+    anchor?: string | string[]
     name?: string | string[]
     worktreeName?: string | string[]
   }>()

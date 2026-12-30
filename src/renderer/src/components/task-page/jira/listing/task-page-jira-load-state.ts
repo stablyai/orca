@@ -1,5 +1,5 @@
-import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
-import { parseJiraStatusError } from '../../../../../../shared/jira/jira-status-error'
+import type { JiraIssue } from '#shared/jira/jira-types'
+import { parseJiraStatusError } from '#shared/jira/jira-status-error'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 

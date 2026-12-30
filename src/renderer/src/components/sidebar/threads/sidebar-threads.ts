@@ -1,11 +1,12 @@
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
-import type { SidebarThread } from './thread-record'
+import { launchPaneKey, type SidebarThread } from './thread-record'
 import { getTerminalTabOwners } from '@/store/terminals/ownership/terminal-tab-owner-index'
-import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
+import { runtimeWorkerTabIds } from './thread-inventory-changes'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { structuredTabPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import type { StructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
+import { isProgramStatusRow } from '#shared/program-status/program-status-row'
 import { paneTitleForEntry } from '../../activity/threads/activity-thread-presentation'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 import { terminalTabFromAgentSessionTab } from '../../activity/events/activity-event-builder-context'
@@ -76,7 +77,8 @@ export function sidebarThreads(
     paneKey: string,
     agentType: string,
     host?: ExecutionHostId,
-    paneEntry?: AgentPaneThread['paneEntry']
+    paneEntry?: AgentPaneThread['paneEntry'],
+    tabPaneKey?: string
   ) {
     if (keys.has(paneKey)) {
       return
@@ -99,6 +101,7 @@ export function sidebarThreads(
     threads.push({
       tab,
       paneKey,
+      tabPaneKey,
       worktree,
       repo,
       agentType,
@@ -135,10 +138,18 @@ export function sidebarThreads(
       ? entry
       : undefined
   }
-  const orchestration = storeData.runtimeAgentOrchestrationByPaneKey
-  const workerTabs = new Set(
-    Object.keys(orchestration).map((key) => parseAgentStatusPaneIdentity(key)?.tabId)
-  )
+  // An agent that opened its session but has no turn yet; its report clears the tab's launch agent.
+  function idleAgent(paneKey: string, workspace: string) {
+    const entry = storeData.agentStatusByPaneKey.get(paneKey)
+    return entry?.state === 'done' &&
+      entry.sessionBoundary &&
+      !isProgramStatusRow(entry) &&
+      !entry.orchestration &&
+      (!entry.worktreeId || entry.worktreeId === workspace)
+      ? entry.agentType
+      : undefined
+  }
+  const workerTabs = runtimeWorkerTabIds(storeData.runtimeAgentOrchestrationByPaneKey)
   for (const chat of storeData.structuredTabs) {
     const paneKey = structuredTabPaneKey(chat)
     if (keys.has(paneKey)) {
@@ -163,6 +174,7 @@ export function sidebarThreads(
       }
     }
     for (const tab of tabs) {
+      const idle: { paneKey: string; agent: AgentPaneThread['agentType'] }[] = []
       for (const paneKey of storeData.agentStatusByPaneKey.keysForTab(tab.id)) {
         if (keys.has(paneKey) || chatPaneKeySessionId(paneKey)) {
           continue
@@ -177,12 +189,24 @@ export function sidebarThreads(
             hosts.get(tab.id),
             entry
           )
+        } else {
+          const agent = idleAgent(paneKey, worktreeId)
+          if (agent) {
+            idle.push({ paneKey, agent })
+          }
         }
       }
-      if (!tab.launchAgent || represented.has(tab.id) || workerTabs.has(tab.id)) {
+      const agent = tab.launchAgent ?? idle[0]?.agent
+      if (!agent || represented.has(tab.id) || workerTabs.has(tab.id)) {
         continue
       }
-      add(tab, `launch-${tab.id}`, tab.launchAgent, hosts.get(tab.id))
+      const launch = launchPaneKey(tab.id)
+      if (idle.length === 1 && idle[0].agent === agent) {
+        add(tab, idle[0].paneKey, agent, hosts.get(tab.id), undefined, launch)
+      } else {
+        // Never make one agent's button act on a sibling in a split tab.
+        add(tab, launch, agent, hosts.get(tab.id))
+      }
     }
   }
   // Filter after merging so a hidden agent cannot reappear as its tab's startup row.

@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process'
+import type * as FsPromises from 'node:fs/promises'
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GitExecOptions } from '../../git/command-runner/git-exec-options'
 import type * as GitExecFileModule from '../../git/command-runner/git-exec-file'
 import Database from '../../sqlite/sync-database'
@@ -11,7 +12,13 @@ import { migrateJournalDomainSchema } from '../agent-session-journal/database/jo
 import { readJournalSqlDatabase } from '../agent-session-journal/chat-reads/journal-sql-database-read'
 import { applyJournalWriterEffect } from '../agent-session-journal/journal-writer-effects'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { hasGitCheckpointRef } from './git-checkpoint-restore'
+import { runAdmittedWslGit } from '../../git/command-runner/host-routing/local-git-runtime-route'
+import type * as DistroGateModule from '../../wsl/discovery/wsl-background-distro-gate'
+import { noteWslDistroMayHaveStopped } from '../../wsl/discovery/wsl-background-distro-gate'
+import { resetWslStoppedDistroHoldsForTests } from '../../wsl/filesystem/wsl-stopped-distro-hold'
+import { lastKnownWslMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import type * as DistroRegistryModule from '../../wsl/discovery/wsl-distro-registry-id'
+import { hasGitCheckpointRef } from './git/git-checkpoint-restore'
 import { RewindCheckpointService, turnCheckpointRef } from './rewind-checkpoint-service'
 import type { RewindCheckpointStorage } from './rewind-checkpoint-schema'
 
@@ -20,6 +27,7 @@ installRealWorkerThreadChildProcesses()
 type RecordedGitCall = {
   args: readonly string[]
   cwd: string
+  distro: string | undefined
   admissionTier: GitExecOptions['admissionTier']
 }
 
@@ -28,6 +36,38 @@ type GitExecOverride = (
   options: GitExecOptions,
   original: typeof GitExecFileModule.gitExecFileAsync
 ) => Promise<{ stdout: string; stderr: string }>
+
+const wsl = vi.hoisted(() => ({ running: new Set<string>(), registered: ['Ubuntu', 'Debian'] }))
+
+vi.mock('../../wsl/discovery/wsl-background-distro-gate', async (importOriginal) => ({
+  ...(await importOriginal<typeof DistroGateModule>()),
+  readWslDistroRunningState: async (distro: string) =>
+    wsl.running.has(distro) ? 'running' : 'stopped'
+}))
+vi.mock('../../wsl/discovery/wsl-distro-registry-id', async (importOriginal) => ({
+  ...(await importOriginal<typeof DistroRegistryModule>()),
+  readWslDistroRegistrations: async () =>
+    wsl.registered.map((distro) => ({ id: distro, distro, version: 2 as const }))
+}))
+
+const openedOnDriveZ = vi.hoisted((): string[] => [])
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  const recorded =
+    <Args extends [unknown, ...unknown[]], Result>(read: (...args: Args) => Result) =>
+    (...args: Args): Result => {
+      if (String(args[0]).includes('Z:')) {
+        openedOnDriveZ.push(String(args[0]))
+      }
+      return read(...args)
+    }
+  return {
+    ...actual,
+    stat: recorded(actual.stat),
+    lstat: recorded(actual.lstat),
+    realpath: recorded(actual.realpath)
+  }
+})
 
 const recordedGitCalls: RecordedGitCall[] = []
 let gitExecOverride: GitExecOverride | null = null
@@ -40,6 +80,7 @@ vi.mock('../../git/command-runner/git-exec-file', async (importOriginal) => {
       recordedGitCalls.push({
         args: [...args],
         cwd: options.cwd,
+        distro: options.wslDistro,
         admissionTier: options.admissionTier
       })
       if (gitExecOverride) {
@@ -216,4 +257,203 @@ describe('RewindCheckpoint cleanup admission tier, absence classification, and n
       expect(await storage.read({ kind: 'list-session', sessionId: 'sess-eacces' })).toHaveLength(1)
     }
   )
+
+  describe('WSL folders', () => {
+    const { platform } = process
+    const usePlatform = (value: string) => Object.defineProperty(process, 'platform', { value })
+    beforeEach(() => {
+      usePlatform('win32')
+      resetWslStoppedDistroHoldsForTests()
+      wsl.running.clear()
+    })
+    afterEach(() => usePlatform(platform))
+
+    /** One row of a deleted chat, whose refs still have to be removed. */
+    async function leaveRow(
+      storage: RewindCheckpointStorage,
+      distro: string,
+      cwd?: string,
+      wslDistro: string | null = cwd ? distro : null
+    ) {
+      const sessionId = `sess-${distro}`
+      const itemId = 'orca:send:1'
+      await storage.write({
+        kind: 'upsert',
+        row: {
+          sessionId,
+          itemId,
+          checkpointRef: turnCheckpointRef(sessionId, itemId),
+          cwd: cwd ?? `\\\\wsl.localhost\\${distro}\\home\\dev\\repo`,
+          wslDistro,
+          gitCommonDir: cwd ? null : '/home/dev/repo/.git',
+          status: 'deleting',
+          capturedAt: 1
+        }
+      })
+    }
+    const distrosOfGitCalls = () => [...new Set(recordedGitCalls.map((call) => call.distro))]
+    const chatsLeft = async (storage: RewindCheckpointStorage) =>
+      (await storage.read({ kind: 'list-deleting', limit: 64 })).map((row) => row.sessionId).sort()
+
+    it('never starts a stopped distro, and keeps its rows until it runs', async () => {
+      const { storage } = createSqliteStorage()
+      const service = new RewindCheckpointService(storage, silentLogger, () => 10_000)
+      await leaveRow(storage, 'Ubuntu')
+      await leaveRow(storage, 'Debian')
+      await leaveRow(storage, 'Removed')
+      await leaveRow(storage, 'RemovedToo', 'C:\\dev\\repo')
+      await leaveRow(storage, 'RemovedRuntime', '\\\\wsl.localhost\\Debian\\home\\dev\\other')
+      wsl.running.add('Debian')
+      gitExecOverride = async () => ({ stdout: '', stderr: '' })
+
+      await service.drainDeletingCheckpoints()
+      expect(distrosOfGitCalls()).toEqual(['Debian'])
+      // A removed distro took its refs along; those on C: or in a running distro still exist.
+      expect(await chatsLeft(storage)).toEqual([
+        'sess-RemovedRuntime',
+        'sess-RemovedToo',
+        'sess-Ubuntu'
+      ])
+
+      resetWslStoppedDistroHoldsForTests()
+      wsl.running.add('Ubuntu')
+      await service.drainDeletingCheckpoints()
+      expect(distrosOfGitCalls()).toEqual(['Debian', 'Ubuntu'])
+      expect(await chatsLeft(storage)).toEqual(['sess-RemovedRuntime', 'sess-RemovedToo'])
+    })
+
+    it('opens nothing on a drive mapped into a stopped distro', async () => {
+      const { storage } = createSqliteStorage()
+      const service = new RewindCheckpointService(storage, silentLogger, () => 10_000)
+      lastKnownWslMappedDrives.set('Z', {
+        share: '\\\\wsl.localhost\\Ubuntu',
+        at: 1,
+        lookup: 'read'
+      })
+      try {
+        await leaveRow(storage, 'Ubuntu', 'Z:\\home\\dev\\repo', null)
+        await service.drainDeletingCheckpoints()
+        expect(openedOnDriveZ).toEqual([])
+        expect(recordedGitCalls).toEqual([])
+        expect(await chatsLeft(storage)).toEqual(['sess-Ubuntu'])
+
+        resetWslStoppedDistroHoldsForTests()
+        wsl.running.add('Ubuntu')
+        await service.drainDeletingCheckpoints()
+        expect(openedOnDriveZ).not.toEqual([])
+      } finally {
+        lastKnownWslMappedDrives.delete('Z')
+      }
+    })
+
+    it('keeps the rows when wsl.exe fails, which does not mean the repository is gone', async () => {
+      const { storage } = createSqliteStorage()
+      let now = 10_000
+      const service = new RewindCheckpointService(storage, silentLogger, () => now)
+      await leaveRow(storage, 'Ubuntu')
+      wsl.running.add('Ubuntu')
+      gitExecOverride = async () => {
+        throw Object.assign(new Error('wsl.exe failed'), {
+          code: 4294967295,
+          stdout: '',
+          stderr: ''
+        })
+      }
+
+      await service.drainDeletingCheckpoints()
+      expect(await chatsLeft(storage)).toEqual(['sess-Ubuntu'])
+
+      // Retried only after the delay, and then cleaned.
+      const callsBefore = recordedGitCalls.length
+      gitExecOverride = async () => ({ stdout: '', stderr: '' })
+      await service.drainDeletingCheckpoints()
+      expect(recordedGitCalls).toHaveLength(callsBefore)
+      now += 60_000
+      await service.drainDeletingCheckpoints()
+      expect(await chatsLeft(storage)).toEqual([])
+    })
+
+    // An interactive bash without a terminal, as in the login-shell route, always prints this.
+    const bashNoise =
+      'bash: cannot set terminal process group (-1): Inappropriate ioctl for device\nbash: no job control in this shell\n'
+    it.each([
+      ['rev-parse', bashNoise],
+      ['for-each-ref', '']
+    ])(
+      'starts nothing and keeps the rows when a stop cuts off %s unnoticed',
+      async (cutOff, stderr) => {
+        const { storage } = createSqliteStorage()
+        const service = new RewindCheckpointService(storage, silentLogger, () => 10_000)
+        await leaveRow(storage, 'Ubuntu')
+        wsl.running.add('Ubuntu')
+        gitExecOverride = async (args) => {
+          if (args.includes(cutOff)) {
+            throw Object.assign(new Error('cut off'), { code: 1, stdout: '', stderr })
+          }
+          return { stdout: '', stderr: '' }
+        }
+
+        await service.deleteSessionCheckpoints('sess-Ubuntu')
+        expect(recordedGitCalls.at(-1)?.args).toContain(cutOff)
+        expect(recordedGitCalls).toHaveLength(cutOff === 'rev-parse' ? 1 : 2)
+        expect(await chatsLeft(storage)).toEqual(['sess-Ubuntu'])
+      }
+    )
+
+    it('still removes a checkpoint whose chat was deleted while it was being taken', async () => {
+      const { storage } = createSqliteStorage()
+      const service = new RewindCheckpointService(storage, silentLogger, () => 10_000)
+      const cwd = '\\\\wsl.localhost\\Ubuntu\\home\\dev\\repo'
+      const publishing = Promise.withResolvers<void>()
+      const publish = Promise.withResolvers<void>()
+      gitExecOverride = async (args) => {
+        if (args.includes('update-ref')) {
+          publishing.resolve()
+          await publish.promise
+        }
+        if (args.includes('--is-inside-work-tree')) {
+          return { stdout: 'true\n', stderr: '' }
+        }
+        return args.includes('--show-prefix')
+          ? {
+              stdout: '/home/dev/repo/.git\n/home/dev/repo/.git/index\n/home/dev/repo\n\n',
+              stderr: ''
+            }
+          : { stdout: `${'a'.repeat(40)}\n`, stderr: '' }
+      }
+      wsl.running.add('Ubuntu')
+      const capture = service.captureTurnBaseline({
+        sessionId: 'deleted',
+        itemId: 'turn',
+        cwd,
+        wslDistro: null
+      })
+      await publishing.promise
+      wsl.running.clear()
+      resetWslStoppedDistroHoldsForTests()
+      await service.deleteSessionCheckpoints('deleted')
+      publish.resolve()
+      await capture
+      const rows = await storage.read({ kind: 'list-session', sessionId: 'deleted' })
+      expect(rows.map((row) => row.status)).toEqual(['deleting'])
+    })
+
+    it('runs no second Git call once the distro stopped', async () => {
+      const { storage } = createSqliteStorage()
+      const service = new RewindCheckpointService(storage, silentLogger, () => 10_000)
+      await leaveRow(storage, 'Ubuntu')
+      wsl.running.add('Ubuntu')
+      const started: string[][] = []
+      gitExecOverride = async (args, options) =>
+        runAdmittedWslGit(options, async () => {
+          started.push(args)
+          noteWslDistroMayHaveStopped('Ubuntu')
+          throw Object.assign(new Error('folder is gone'), { code: 128, stdout: '', stderr: '' })
+        })
+
+      await service.drainDeletingCheckpoints()
+      expect(started).toEqual([['rev-parse', '--git-common-dir']])
+      expect(await chatsLeft(storage)).toEqual(['sess-Ubuntu'])
+    })
+  })
 })

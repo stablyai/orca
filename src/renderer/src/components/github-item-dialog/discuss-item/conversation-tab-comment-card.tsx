@@ -1,6 +1,7 @@
 import React from 'react'
 import { ExternalLink, MessageSquarePlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
@@ -21,6 +22,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { loadPRFileContents } from '../load-item-details/pr-file-content-cache'
 import { CommentReplyForm } from './comment-reply-form'
+import { useGitHubReplyBox } from '@/components/github/use-unsent-github-text'
 import { githubCommentImageUploadAddress } from '@/components/github/github-comment-image-upload-address'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
@@ -36,7 +38,8 @@ export type ConversationCommentCardContext = {
   baseSha: string | undefined
   markdownGitHubRepo: GitHubOwnerRepo | null
   isReplying: boolean
-  setReplyingTo: React.Dispatch<React.SetStateAction<number | null>>
+  replyBox: ReturnType<typeof useGitHubReplyBox>
+  onCancelReply: (commentId: number) => void
   handleReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 }
 
@@ -98,9 +101,7 @@ export function renderCommentCard(
                 variant="ghost"
                 size="icon-xs"
                 className="size-7"
-                onClick={() =>
-                  ctx.setReplyingTo((current) => (current === comment.id ? null : comment.id))
-                }
+                onClick={ctx.replyBox.pressReply}
                 aria-label={t('auto.components.GitHubItemDialog.bca8eb39ac', 'Reply to comment')}
               >
                 <MessageSquarePlus className="size-3.5" />
@@ -156,9 +157,11 @@ export function renderCommentCard(
           className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
         />
         <CommentReactions reactions={comment.reactions} />
-        {ctx.isReplying && (
+        <Collapse open={ctx.replyBox.open}>
           <CommentReplyForm
             commentId={comment.id}
+            autoFocus={ctx.isReplying}
+            focusRef={ctx.replyBox.focusRef}
             imageUploadAddress={githubCommentImageUploadAddress({
               repoPath: ctx.repoPath ?? '',
               repoId: ctx.repoId,
@@ -174,10 +177,10 @@ export function renderCommentCard(
                     value0: comment.author
                   })
             }
-            onCancel={() => ctx.setReplyingTo(null)}
+            onCancel={() => ctx.onCancelReply(comment.id)}
             onSubmit={(replyBody) => ctx.handleReply(comment, replyBody)}
           />
-        )}
+        </Collapse>
       </div>
     </div>
   )
@@ -199,7 +202,7 @@ export type ConversationTabCommentCardProps = {
   isReplying: boolean
   onToggleReply: (commentId: number) => void
   onReply: (comment: PRComment, replyBody: string) => Promise<boolean>
-  onCancelReply: () => void
+  onCancelReply: (commentId: number) => void
 }
 
 export const ConversationTabCommentCard = React.memo(function ConversationTabCommentCard({
@@ -207,25 +210,17 @@ export const ConversationTabCommentCard = React.memo(function ConversationTabCom
   isReply = false,
   onToggleReply,
   onReply,
-  onCancelReply,
   ...rest
 }: ConversationTabCommentCardProps): React.JSX.Element {
   const t = useTranslate()
+  const replyBox = useGitHubReplyBox(comment.id, rest.isReplying, onToggleReply)
   return renderCommentCard(
     comment,
     isReply,
     {
       ...rest,
-      handleReply: onReply,
-      setReplyingTo: (next) => {
-        if (typeof next === 'function') {
-          onToggleReply(comment.id)
-          return
-        }
-        if (next === null) {
-          onCancelReply()
-        }
-      }
+      replyBox,
+      handleReply: onReply
     },
     t
   )

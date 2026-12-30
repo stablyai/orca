@@ -12,12 +12,14 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import { presentGitHubPRMergeState } from '@/components/github/github-pr-merge-state'
+import { getCheckCounts } from '@/components/github/pr-check-counts'
 import {
   getGitHubPRMergeChip,
   resolveGitHubPRMergeState,
   type HostedReviewMergeTone
 } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-state'
 import { getBrokenChecks } from '../../../../../shared/source-control/checks/pr-checks-fix-prompt'
+import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
 import { useTranslate } from '@/i18n/use-translate'
 import { getPullRequestMergeMethodLabel } from '@/components/github/pull-request-confirmation-copy'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -61,7 +63,14 @@ export function PRStatusStrip({
   onFixChecks: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const actionItem = { ...item, state: localState }
+  const brokenCount = getBrokenChecks(checks).length
+  const actionItem = {
+    ...item,
+    state: localState,
+    // Why: fallback check reads have no summary, and cancelled checks would then read as able to merge.
+    checksSummary:
+      item.checksSummary ?? (brokenCount > 0 ? summarizeProviderChecks(checks) : undefined)
+  }
   const { canMutateState, canMergeWithRepoContext, mergeMethods } = actions
 
   // Why: merged, closed and draft reuse the header chip's fill so both read as the same state.
@@ -69,7 +78,6 @@ export function PRStatusStrip({
   let label: string
   let tooltip: string | null = null
   let trailing: React.ReactNode = null
-  const brokenCount = getBrokenChecks(checks).length
   const fixChecksButton = (variant: 'default' | 'outline'): React.JSX.Element => (
     <Button
       type="button"
@@ -125,17 +133,18 @@ export function PRStatusStrip({
       </>
     )
   } else {
+    const failingCount = getCheckCounts(checks).failing
     const presentation = presentGitHubPRMergeState(actionItem, t)
     const chip = getGitHubPRMergeChip(resolveGitHubPRMergeState(actionItem).kind, actionItem)
-    dotClass = DOT_TONE[brokenCount > 0 ? 'danger' : chip.tone]
+    dotClass = DOT_TONE[failingCount > 0 ? 'danger' : chip.tone]
     label =
-      brokenCount > 0
+      failingCount > 0
         ? t('auto.components.PullRequestPage.statusChecksFailing', '{{count}} checks failing', {
-            count: brokenCount,
+            count: failingCount,
             defaultValue_one: '{{count}} check failing'
           })
         : presentation.label
-    tooltip = presentation.tooltip
+    tooltip = presentation.tooltip === label ? null : presentation.tooltip
     const mergeDisabled =
       !canMergeWithRepoContext || actions.mergePending || !presentation.directMergeAvailable
     const autoMerge = presentation.autoMergeAction
@@ -146,7 +155,7 @@ export function PRStatusStrip({
     // Why: with failing checks, Fix checks is the primary and a green merge would read as safe.
     const mergeVariant = brokenCount > 0 ? 'outline' : 'merge'
     trailing =
-      chip.kind === 'conflicts' && brokenCount === 0 ? (
+      chip.kind === 'conflicts' && failingCount === 0 ? (
         <Button
           type="button"
           variant="outline"
@@ -268,6 +277,7 @@ export function PRStatusStrip({
         {/* Why: narrow strips keep their room for the merge action; the header's Review still approves. */}
         {localState === 'open' && canMergeWithRepoContext ? (
           <PRApprovePopover
+            headSha={actions.reviewHeadSha}
             className="@max-2xl:hidden"
             viewerReview={viewerReview}
             ready={approveReady}

@@ -312,7 +312,8 @@ export function HostSectionHeaderMenuBody({
                 </DropdownMenuItem>
               </TooltipTrigger>
               <TooltipContent side="right" sideOffset={6} className="max-w-72">
-                {row.compatibility ? describeRuntimeCompatBlock(row.compatibility, t) : null}
+                {row.compatibility &&
+                  describeRuntimeCompatBlock(row.compatibility, t, translateHostDisplayLabel(row))}
               </TooltipContent>
             </Tooltip>
             <DropdownMenuSeparator />

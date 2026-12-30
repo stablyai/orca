@@ -1,0 +1,1727 @@
+aot-order v1
+E src/main/windows/windows-native-registry.ts
+M 0 node:path
+F 0 0 b0 - 1:1
+M 1 node:fs
+F 1 0 b0 - 1:1
+M 2 internal:validators
+F 2 0 b0 - 1:1
+M 3 internal:shared
+F 3 0 b0 - 1:1
+F 3 2 e0 - 30:1
+F 3 2 b0 - 30:1
+M 4 internal:fs/binding
+F 4 0 b0 - 1:1
+M 5 internal:process/next_tick_queue
+F 5 0 b0 - 1:1
+F 5 12 b0 - 170:1
+M 6 src/shared/runtime/orcad-internal-child.ts
+F 6 0 b0 - 1:1
+M 7 config/scripts/desktop-build/orca-runtime-core-dump.ts
+F 7 0 b0 - 1:1
+M 8 config/scripts/desktop-build/orca-daemon-runtime-bun-entry.ts
+F 8 0 b0 - 1:1
+F 7 1 b0 - 20:1
+M 9 bun:ffi
+F 9 0 b0 - 1:1
+F 9 5 b0 - 197:1
+F 9 3 b0 - 177:1
+F 8 1 b0 - 13:1
+F 8 1 o0 - 13:1
+F 6 1 b0 - 61:1
+M 10 node:crypto
+F 10 0 b0 - 1:1
+M 11 internal:streams/lazy_transform
+F 11 0 b0 - 1:1
+M 12 internal:streams/transform
+F 12 0 b0 - 1:1
+M 13 internal:streams/duplex
+F 13 0 b0 - 1:1
+M 14 internal:streams/legacy
+F 14 0 b0 - 1:1
+M 15 node:events
+F 15 0 b0 - 1:1
+M 16 internal:abort_listener
+F 16 0 b0 - 1:1
+M 17 internal:streams/readable
+F 17 0 b0 - 1:1
+M 18 internal:streams/add-abort-signal
+F 18 0 b0 - 1:1
+M 19 internal:streams/utils
+F 19 0 b0 - 1:1
+M 20 internal:streams/state
+F 20 0 b0 - 1:1
+M 21 internal:streams/end-of-stream
+F 21 0 b0 - 1:1
+M 22 internal:streams/destroy
+F 22 0 b0 - 1:1
+M 23 internal:errors
+F 23 0 b0 - 1:1
+M 24 internal:primordials
+F 24 0 b0 - 1:1
+F 24 3 b0 - 41:28
+F 24 2 b0 - 34:19
+F 24 4 b0 - 58:31
+M 25 internal:streams/from
+F 25 0 b0 - 1:1
+M 26 internal:streams/load_all
+F 26 0 b0 - 1:1
+M 27 internal:streams/writable
+F 27 0 b0 - 1:1
+F 13 3 b0 - 179:1
+M 28 internal:promisify
+F 28 0 b0 - 1:1
+M 29 internal:util/deprecate
+F 29 0 b0 - 1:1
+F 28 2 b0 - 14:1
+F 29 1 b0 - 5:1
+F 29 2 b0 - 33:1
+M 30 node:fs/promises
+F 30 0 b0 - 1:1
+F 30 12 b0 - 471:1
+M 31 internal:fs/file_handles
+F 31 0 b0 - 1:1
+M 32 node:os
+F 32 0 b0 - 1:1
+F 32 2 b0 - 133:1
+M 33 node:async_hooks
+F 33 0 b0 - 1:1
+M 34 node:child_process
+F 34 0 b0 - 1:1
+F 3 17 b0 - 466:1
+F 34 95 b0 - 1736:3
+M 35 node:timers/promises
+F 35 0 b0 - 1:1
+M 36 node:net
+F 36 0 b0 - 1:1
+M 37 internal:timers
+F 37 0 b0 - 1:1
+M 38 internal:net/isIP
+F 38 0 b0 - 1:1
+M 39 internal:net/symbols
+F 39 0 b0 - 1:1
+M 40 internal:net/server_abort_signal
+F 40 0 b0 - 1:1
+M 41 internal:async_context_frame
+F 41 0 b0 - 1:1
+M 42 internal:async_hooks
+F 42 0 b0 - 1:1
+M 43 internal:cluster/isPrimary
+F 43 0 b0 - 1:1
+M 44 node:perf_hooks
+F 44 0 b0 - 1:1
+F 44 2 b0 - 97:1
+M 45 node:util
+F 45 0 b0 - 1:1
+M 46 internal:util/mime
+F 46 0 b0 - 1:1
+M 47 internal:util/comparisons
+F 47 0 b0 - 1:1
+M 48 node:url
+F 48 0 b0 - 1:1
+M 49 internal:url
+F 49 0 b0 - 1:1
+M 50 node:worker_threads
+F 50 0 b0 - 1:1
+F 50 8 b0 - 135:1
+M 51 internal:worker/stdio
+F 51 0 b0 - 1:1
+F 50 5 b0 - 425:1
+M 52 internal:worker/messaging
+F 52 0 b0 - 1:1
+F 24 6 e0 - 121:14
+F 24 6 b0 - 121:14
+F 52 6 b0 - 73:1
+M 53 node:stream
+F 53 0 b0 - 1:1
+M 54 internal:stream
+F 54 0 b0 - 1:1
+M 55 internal:streams/operators
+F 55 0 b0 - 1:1
+M 56 internal:streams/compose
+F 56 0 b0 - 1:1
+M 57 internal:streams/pipeline
+F 57 0 b0 - 1:1
+M 58 internal:streams/passthrough
+F 58 0 b0 - 1:1
+M 59 internal:streams/duplexpair
+F 59 0 b0 - 1:1
+M 60 node:v8
+F 60 0 b0 - 1:1
+F 32 16 b0 - 171:5
+M 61 src/main/memory/host-malloc-tunables.ts
+F 61 0 b0 - 1:1
+M 62 src/main/pty/host-env/host-process-token.ts
+F 62 0 b0 - 1:1
+M 63 src/shared/agent-launch/environment/structured-session-marker.ts
+F 63 0 b0 - 1:1
+M 64 src/shared/remote-runtime/host-catalog/runtime-source-env.ts
+F 64 0 b0 - 1:1
+M 65 src/shared/agent-session/lifecycle/launch/agent-session-caller-env.ts
+F 65 0 b0 - 1:1
+M 66 src/shared/agent-hook-listener/transport/agent-hook-scrub-safe-env.ts
+F 66 0 b0 - 1:1
+M 67 src/shared/orchestration/orchestration-compatibility-evidence.ts
+F 67 0 b0 - 1:1
+M 68 src/shared/agent-hook-listener/providers/claude/claude-hook-plugin.ts
+F 68 0 b0 - 1:1
+M 69 src/main/pty/host-env/spawn-env-keys.ts
+F 69 0 b0 - 1:1
+M 70 src/main/pty/host-env/inherited-orca-identity-env.ts
+F 70 0 b0 - 1:1
+M 71 src/shared/shell/launch/win32-openssh-posix-fd-state-env.ts
+F 71 0 b0 - 1:1
+M 72 src/main/daemon/emulation/quiet-output-memory-release.ts
+F 72 0 b0 - 1:1
+M 73 src/shared/errors/errno-code.ts
+F 73 0 b0 - 1:1
+M 74 src/main/daemon/server/daemon-abandoned-profile-watch.ts
+F 74 0 b0 - 1:1
+M 75 src/main/daemon/protocol/daemon-history-replay-pty.ts
+F 75 0 b0 - 1:1
+M 76 src/shared/runtime/bun-compiled-executable.ts
+F 76 0 b0 - 1:1
+M 77 src/shared/app-lifecycle/app-environment.ts
+F 77 0 b0 - 1:1
+M 78 src/shared/runtime/desktop-bun-aot-runtime.ts
+F 78 0 b0 - 1:1
+M 79 src/shared/runtime/install-sibling-require.ts
+F 79 0 b0 - 1:1
+M 80 src/shared/observability/server-path-redaction.ts
+F 80 0 b0 - 1:1
+M 81 src/shared/text/surrogate-safe-text-slice.ts
+F 81 0 b0 - 1:1
+M 82 src/shared/crash-reporting/crash-report-redaction.ts
+F 82 0 b0 - 1:1
+M 83 src/shared/observability/credential-assignment-redaction.ts
+F 83 0 b0 - 1:1
+M 84 src/shared/observability/redactor.ts
+F 84 0 b0 - 1:1
+M 85 src/main/observability/tracer.ts
+F 85 0 b0 - 1:1
+F 33 25 e0 - 236:14
+F 33 25 b0 - 236:14
+F 33 5 b0 - 113:1
+M 86 src/main/crash-reporting/breadcrumbs/crash-breadcrumb-store.ts
+F 86 0 b0 - 1:1
+M 87 src/main/crash-reporting/process-exits/main-process-lifecycle-identity.ts
+F 87 0 b0 - 1:1
+M 88 src/main/crash-reporting/process-exits/self-initiated-tree-kill-log.ts
+F 88 0 b0 - 1:1
+M 89 src/packages/process-host/src/windows-system-binary.ts
+F 89 0 b0 - 1:1
+M 90 src/shared/text/own-retained-string.ts
+F 90 0 b0 - 1:1
+M 91 src/main/windows/bundled-conpty-fallback.ts
+F 91 0 b0 - 1:1
+M 92 src/main/wsl/execution/wsl-interop-spawn-directory.ts
+F 92 0 b0 - 1:1
+M 93 src/main/wsl/discovery/wsl-console-running-distros.ts
+F 93 0 b0 - 1:1
+M 94 src/shared/terminal/pty/lifecycle/terminal-spawn-error-copy.ts
+F 94 0 b0 - 1:1
+M 95 src/packages/process-host/src/windows-command-line.ts
+F 95 0 b0 - 1:1
+M 96 src/packages/process-host/src/windows-cmd-shim-parser.ts
+F 96 0 b0 - 1:1
+M 97 src/packages/process-host/src/windows-cmd-shim-resolution.ts
+F 97 0 b0 - 1:1
+M 98 src/packages/process-host/src/native-executable-resolution.ts
+F 98 0 b0 - 1:1
+F 98 5 b0 - 69:14
+M 99 src/packages/process-host/src/windows-path-executable.ts
+F 99 0 b0 - 1:1
+M 100 src/packages/process-host/src/wsl-distro-allowlist.ts
+F 100 0 b0 - 1:1
+M 101 src/packages/process-host/src/wsl-not-installed-latch.ts
+F 101 0 b0 - 1:1
+M 102 src/packages/process-host/src/spawn-observer.ts
+F 102 0 b0 - 1:1
+M 103 src/packages/process-host/src/native-process-spawn.ts
+F 103 0 b0 - 1:1
+M 104 src/packages/process-host/src/process-spec.ts
+F 104 0 b0 - 1:1
+M 105 src/packages/process-host/src/spawn-process.ts
+F 105 0 b0 - 1:1
+M 106 src/packages/process-host/src/process-tree-kill-gate.ts
+F 106 0 b0 - 1:1
+M 107 src/packages/process-host/src/windows-tree-kill.ts
+F 107 0 b0 - 1:1
+M 108 src/packages/process-host/src/process-tree-termination.ts
+F 108 0 b0 - 1:1
+M 109 src/packages/process-host/src/posix-group-termination.ts
+F 109 0 b0 - 1:1
+M 110 src/packages/process-host/src/growing-byte-buffer.ts
+F 110 0 b0 - 1:1
+M 111 src/packages/process-host/src/run-process.ts
+F 111 0 b0 - 1:1
+M 112 src/main/providers/shell-launch/macos/tcc-login-shell.ts
+F 112 0 b0 - 1:1
+M 113 src/shared/agent-launch/startup/claude-chat-entrypoint.ts
+F 113 0 b0 - 1:1
+M 114 src/shared/agent-launch/startup/parent-agent-session-env.ts
+F 114 0 b0 - 1:1
+M 115 src/shared/shell/launch/powershell-native-argument.ts
+F 115 0 b0 - 1:1
+M 116 src/shared/terminal/images/terminal-image-protocol.ts
+F 116 0 b0 - 1:1
+M 117 src/shared/clipboard/remote-viewer-clipboard-env.ts
+F 117 0 b0 - 1:1
+M 118 src/shared/shell/launch/agents/codex-shell-function.ts
+F 118 0 b0 - 1:1
+M 119 src/shared/shell/launch/agents/powershell-agent-wrappers.ts
+F 119 0 b0 - 1:1
+M 120 src/shared/agent-status/process/minimax-code-non-interactive-command.ts
+F 120 0 b0 - 1:1
+M 121 src/shared/agent-launch/catalog/tui-agent-config.ts
+F 121 0 b0 - 1:1
+F 121 6 e0 - 356:47
+F 121 6 b0 - 356:47
+F 121 4 b0 - 9:1
+M 122 src/shared/agent-launch/startup/omp-draft-launch.ts
+F 122 0 b0 - 1:1
+M 123 src/shared/agent-launch/startup/omp-fresh-launch.ts
+F 123 0 b0 - 1:1
+M 124 src/shared/shell/launch/startup-command-submission.ts
+F 124 0 b0 - 1:1
+M 125 src/shared/shell/launch/startup-command-staging.ts
+F 125 0 b0 - 1:1
+M 126 src/main/pty/shell-startup/git-bash-paths.ts
+F 126 0 b0 - 1:1
+M 127 src/main/pty/shell-startup/git-bash-launcher.ts
+F 127 0 b0 - 1:1
+M 128 src/main/pty/shell-startup/git-bash.ts
+F 128 0 b0 - 1:1
+M 129 src/shared/file-access/wsl-paths.ts
+F 129 0 b0 - 1:1
+M 130 src/shared/shell/fish-cwd-report.ts
+F 130 0 b0 - 1:1
+M 131 src/shared/shell/wsl/wsl-shell-exit-marker.ts
+F 131 0 b0 - 1:1
+M 132 src/shared/shell/wsl/wsl-login-shell-command.ts
+F 132 0 b0 - 1:1
+M 133 src/main/wsl/execution/wsl-exe-process.ts
+F 133 0 b0 - 1:1
+M 134 src/main/pty/shell-startup/omp-shell-wrapper.ts
+F 134 0 b0 - 1:1
+M 135 src/shared/shell/launch/agents/managed-data-account-shell.ts
+F 135 0 b0 - 1:1
+M 136 src/main/pty/shell-startup/powershell-osc133-bootstrap.ts
+F 136 0 b0 - 1:1
+F 134 2 b0 - 119:1
+F 119 1 b0 - 9:1
+F 115 1 b0 - 44:1
+F 118 3 b0 - 118:1
+M 137 src/shared/shell/launch/agents/claude-shell-function.ts
+F 137 2 b0 - 152:1
+M 138 src/shared/shell/launch/orca-cli-shell-path.ts
+F 138 0 b0 - 1:1
+M 139 src/main/pty/shell-startup/fish-xdg-data-dirs-handoff.ts
+F 139 0 b0 - 1:1
+M 140 src/main/pty/shell-startup/posix-shell-startup-command.ts
+F 140 0 b0 - 1:1
+M 141 src/main/pty/shell-startup/shell-startup-features.ts
+F 141 0 b0 - 1:1
+M 142 src/main/pty/shell-startup/shell-templates.ts
+F 142 0 b0 - 1:1
+M 143 src/main/wsl/execution/wsl-managed-cli-path-restore.ts
+F 143 0 b0 - 1:1
+M 144 src/main/pty/shell-startup/zsh-deferred-startup-line-init.ts
+F 144 0 b0 - 1:1
+M 145 src/main/pty/shell-startup/shell-cwd-report.ts
+F 145 0 b0 - 1:1
+M 146 src/main/pty/shell-startup/zsh-wsl-shell-exit-marker.ts
+F 146 0 b0 - 1:1
+M 147 src/main/pty/shell-startup/zsh-startup-wrapper-builder.ts
+F 147 0 b0 - 1:1
+M 148 src/main/pty/shell-startup/bash-prompt-command-composition.ts
+F 148 0 b0 - 1:1
+M 149 src/main/pty/shell-startup/bash-startup-exec-guard.ts
+F 149 0 b0 - 1:1
+M 150 src/main/wsl/filesystem/wsl-shell-cwd-report.ts
+F 150 0 b0 - 1:1
+M 151 src/main/pty/shell-startup/shell-wrapper-content-address.ts
+F 151 0 b0 - 1:1
+M 152 src/main/providers/local-pty/local-pty-shell-ready-wrapper-root.ts
+F 152 0 b0 - 1:1
+M 153 src/shared/shell/wsl/wsl-guest-root-marker.ts
+F 153 0 b0 - 1:1
+F 153 2 b0 - 18:1
+M 154 src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts
+F 154 0 b0 - 1:1
+F 154 7 e0 - 88:7
+F 154 7 b0 - 88:7
+F 154 8 e0 - 211:7
+F 154 8 o1 - 211:7
+F 154 8 b0 - 211:7
+F 154 9 e0 - 336:47
+F 154 9 b0 - 336:47
+F 154 10 e0 - 344:38
+F 154 10 b0 - 344:38
+F 154 11 e0 - 345:42
+F 154 11 b0 - 345:42
+F 154 12 e0 - 346:46
+F 154 12 b0 - 346:46
+F 154 13 e0 - 347:43
+F 154 13 b0 - 347:43
+M 155 src/main/windows/windows-native-registry.ts
+F 155 0 b0 - 1:1
+M 156 src/main/providers/shell-launch/windows/shell-fallback-chain.ts
+F 156 0 b0 - 1:1
+M 157 src/shared/concurrency/priority-semaphore.ts
+F 157 0 b0 - 1:1
+M 158 src/main/providers/working-directory/validation.ts
+F 158 0 b0 - 1:1
+M 159 src/main/providers/local-pty/local-pty-executable-spawn.ts
+F 159 0 b0 - 1:1
+M 160 src/shared/text/utf8-byte-limits.ts
+F 160 0 b0 - 1:1
+M 161 src/main/pty/rust-pty-host/utf8-carry-decoder.ts
+F 161 0 b0 - 1:1
+M 162 src/main/pty/rust-pty-host/rust-pty-wire.ts
+F 162 0 b0 - 1:1
+M 163 src/main/pty/rust-pty-host/rust-pty-handle.ts
+F 163 0 b0 - 1:1
+M 164 src/shared/network/unix-socket-path-limit.ts
+F 164 0 b0 - 1:1
+M 165 src/main/daemon/endpoint/publication/daemon-private-file-modes.ts
+F 165 0 b0 - 1:1
+M 166 src/main/daemon/endpoint/publication/daemon-socket-endpoint-path.ts
+F 166 0 b0 - 1:1
+M 167 src/main/pty/rust-pty-host/rust-pty-host-connect-errors.ts
+F 167 0 b0 - 1:1
+M 168 src/main/pty/rust-pty-host/rust-pty-host-endpoint.ts
+F 168 0 b0 - 1:1
+M 169 src/main/pty/rust-pty-host/rust-pty-host-transport.ts
+F 169 0 b0 - 1:1
+M 170 src/main/pty/rust-pty-host/rust-pty-rpc-channel.ts
+F 170 0 b0 - 1:1
+M 171 src/main/pty/resize-native-pty.ts
+F 171 0 b0 - 1:1
+M 172 src/main/windows/windows-pty-process-limit.ts
+F 172 0 b0 - 1:1
+M 173 src/main/pty/rust-pty-host/rust-pty-spawn-retirement.ts
+F 173 0 b0 - 1:1
+M 174 src/main/pty/rust-pty-host/rust-pty-spawn-rpc.ts
+F 174 0 b0 - 1:1
+M 175 src/main/pty/rust-pty-host/rust-pty-host-client.ts
+F 175 0 b0 - 1:1
+M 176 src/main/pty/rust-pty-host/node-pty-fallback.ts
+F 176 0 b0 - 1:1
+M 177 src/main/cli/appimage/appimage-running-generation.ts
+F 177 0 b0 - 1:1
+M 178 src/main/worker-threads/worker-thread-entry-path.ts
+F 178 0 b0 - 1:1
+M 179 src/main/pty/rust-pty-host/rust-pty-launch-status.ts
+F 179 0 b0 - 1:1
+M 180 src/main/pty/rust-pty-host/pty-backend.ts
+F 180 0 b0 - 1:1
+M 181 src/shared/concurrency/promise-settlement-waiters.ts
+F 181 0 b0 - 1:1
+M 182 src/shared/concurrency/abort-signal-reason.ts
+F 182 0 b0 - 1:1
+M 183 src/shared/process-observation/tables/process-table-snapshot.ts
+F 183 0 b0 - 1:1
+M 184 src/shared/process-observation/tables/process-snapshot-cache.ts
+F 184 0 b0 - 1:1
+M 185 src/main/windows/windows-command-line-recovery-health.ts
+F 185 0 b0 - 1:1
+M 186 src/main/windows/windows-process-table-cim-scan.ts
+F 186 0 b0 - 1:1
+M 187 src/main/windows/windows-process-table-timeout-error.ts
+F 187 0 b0 - 1:1
+M 188 src/main/windows/windows-process-identity-rows.ts
+F 188 0 b0 - 1:1
+M 189 src/main/windows/windows-process-table.ts
+F 189 0 b0 - 1:1
+F 184 1 b0 - 25:1
+M 190 src/main/windows/windows-host-job.ts
+F 190 0 b0 - 1:1
+M 191 src/main/windows/windows-pty-job.ts
+F 191 0 b0 - 1:1
+M 192 src/shared/json-stream/terminal-escape-prefix.ts
+F 192 0 b0 - 1:1
+M 193 src/shared/json-stream/main-process-ndjson-framer.ts
+F 193 0 b0 - 1:1
+M 194 src/main/daemon/transport/framing/daemon-stream-binary-framing.ts
+F 194 0 b0 - 1:1
+M 195 src/main/daemon/protocol/daemon-hello-protocol.ts
+F 195 0 b0 - 1:1
+M 196 src/main/daemon/protocol/daemon-errors.ts
+F 196 0 b0 - 1:1
+M 197 src/main/daemon/protocol/daemon-connection-error.ts
+F 197 0 b0 - 1:1
+M 198 src/main/daemon/server/daemon-client-connections.ts
+F 198 0 b0 - 1:1
+M 199 src/shared/terminal/protocol/queries/terminal-osc-color-reply.ts
+F 199 0 b0 - 1:1
+M 200 src/shared/terminal/protocol/queries/terminal-reply-query-extraction.ts
+F 200 0 b0 - 1:1
+M 201 src/shared/agent-status/title/agent-title-glyphs.ts
+F 201 0 b0 - 1:1
+M 202 src/shared/agent-status/title/providers/dsb-terminal-title.ts
+F 202 0 b0 - 1:1
+M 203 src/shared/agent-status/title/providers/qoder-terminal-title.ts
+F 203 0 b0 - 1:1
+M 204 src/shared/agent-status/title/agent-name-token-match.ts
+F 204 0 b0 - 1:1
+F 204 4 e0 - 34:55
+F 204 4 b0 - 34:55
+F 204 3 b0 - 27:1
+F 204 5 e0 - 38:5
+F 204 5 b0 - 38:5
+M 205 src/shared/agent-status/title/agent-title-decoration.ts
+F 205 0 b0 - 1:1
+M 206 src/shared/agent-status/title/providers/pi-state-title-marker.ts
+F 206 0 b0 - 1:1
+F 206 5 e0 - 18:1
+F 206 5 b0 - 18:1
+M 207 src/shared/agent-status/title/providers/pi-compatible-synthetic-title.ts
+F 207 0 b0 - 1:1
+M 208 src/shared/agent-status/title/terminal-title-classification-memo.ts
+F 208 0 b0 - 1:1
+M 209 src/shared/agent-status/title/agent-title-core.ts
+F 209 0 b0 - 1:1
+M 210 src/shared/agent-status/title/providers/mcode-terminal-title.ts
+F 210 0 b0 - 1:1
+M 211 src/shared/agent-status/title/providers/jcode-terminal-title.ts
+F 211 0 b0 - 1:1
+M 212 src/shared/agent-status/title/providers/cursor-terminal-title.ts
+F 212 0 b0 - 1:1
+M 213 src/shared/agent-status/title/providers/opencode-terminal-title.ts
+F 213 0 b0 - 1:1
+M 214 src/shared/agent-status/title/synthetic-agent-title.ts
+F 214 0 b0 - 1:1
+M 215 src/shared/agent-launch/catalog/tui-agent-display-names.ts
+F 215 0 b0 - 1:1
+M 216 src/shared/agent-status/title/agent-title-name-anchoring.ts
+F 216 0 b0 - 1:1
+F 216 12 e0 - 51:5
+F 216 12 b0 - 51:5
+M 217 src/shared/agent-status/title/agent-title-evidence.ts
+F 217 0 b0 - 1:1
+M 218 src/shared/agent-status/identity/pane-agent-evidence-sources.ts
+F 218 0 b0 - 1:1
+M 219 src/shared/agent-status/identity/pane-agent-identity-adapter.ts
+F 219 0 b0 - 1:1
+M 220 src/shared/agent-status/title/terminal-title-agent-type.ts
+F 220 0 b0 - 1:1
+M 221 src/shared/agent-status/title/agent-title-status.ts
+F 221 0 b0 - 1:1
+F 221 10 e0 - 171:5
+F 221 10 b0 - 171:5
+F 221 11 e0 - 173:48
+F 221 11 b0 - 173:48
+F 221 21 e0 - 174:55
+F 221 21 b0 - 174:55
+M 222 src/shared/agent-status/title/osc-title-extraction.ts
+F 222 0 b0 - 1:1
+M 223 src/shared/terminal/protocol/queries/terminal-color-scheme-protocol.ts
+F 223 0 b0 - 1:1
+M 224 src/shared/text/prose-url-boundary.ts
+F 224 0 b0 - 1:1
+M 225 src/shared/github/repositories/links.ts
+F 225 0 b0 - 1:1
+M 226 src/shared/terminal/links/terminal-http-url-extraction.ts
+F 226 0 b0 - 1:1
+F 226 19 e0 - 15:75
+F 226 19 b0 - 15:75
+M 227 src/shared/terminal/links/terminal-github-pr-link-detector.ts
+F 227 0 b0 - 1:1
+M 228 src/shared/terminal/output/terminal-osc133-command-finished.ts
+F 228 0 b0 - 1:1
+M 229 src/shared/terminal/output/trailing-marker-prefix.ts
+F 229 0 b0 - 3:1
+M 230 src/shared/terminal/output/terminal-output-side-effects.ts
+F 230 0 b0 - 1:1
+M 231 src/main/daemon/transport/stream/daemon-background-transient-facts.ts
+F 231 0 b0 - 1:1
+M 232 src/main/daemon/transport/stream/daemon-stream-backlog-probe.ts
+F 232 0 b0 - 1:1
+M 233 src/main/daemon/transport/stream/daemon-stream-entry-accounting.ts
+F 233 0 b0 - 1:1
+M 234 src/main/daemon/transport/stream/daemon-stream-paused-deliveries.ts
+F 234 0 b0 - 1:1
+M 235 src/shared/terminal/pty/flow-control/long-pause-log-limiter.ts
+F 235 0 b0 - 1:1
+M 236 src/main/daemon/transport/stream/daemon-stream-backpressure-accounting.ts
+F 236 0 b0 - 1:1
+M 237 src/main/daemon/transport/stream/daemon-stream-backpressure.ts
+F 237 0 b0 - 1:1
+M 238 src/main/daemon/transport/stream/daemon-stream-held-refill.ts
+F 238 0 b0 - 1:1
+M 239 src/shared/terminal/protocol/escape/terminal-cursor-restore.ts
+F 239 0 b0 - 1:1
+M 240 src/shared/terminal/protocol/escape/terminal-synchronized-output-scan.ts
+F 240 0 b0 - 1:1
+M 241 src/main/daemon/transport/framing/daemon-stream-data-split.ts
+F 241 0 b0 - 1:1
+M 242 src/main/daemon/transport/stream/daemon-stream-data-batch.ts
+F 242 0 b0 - 1:1
+M 243 src/main/daemon/transport/stream/daemon-stream-keep-tail-drop.ts
+F 243 0 b0 - 1:1
+M 244 src/main/daemon/transport/stream/daemon-stream-data-batcher.ts
+F 244 0 b0 - 1:1
+M 245 src/main/daemon/server/daemon-session-attachments.ts
+F 245 0 b0 - 1:1
+M 246 src/main/daemon/endpoint/publication/daemon-endpoint-probe.ts
+F 246 0 b0 - 1:1
+M 247 src/main/daemon/endpoint/publication/daemon-endpoint-ownership.ts
+F 247 0 b0 - 1:1
+M 248 src/main/daemon/protocol/daemon-protocol-version.ts
+F 248 0 b0 - 1:1
+M 249 src/main/daemon/launch/daemon-respawn-throttle.ts
+F 249 0 b0 - 1:1
+M 250 src/main/daemon/endpoint/publication/daemon-endpoint-lifecycle.ts
+F 250 0 b0 - 1:1
+M 251 src/main/observability/bounded-log-file-writer.ts
+F 251 0 b0 - 1:1
+M 252 src/main/daemon/observability/daemon-file-log.ts
+F 252 0 b0 - 1:1
+M 253 src/main/daemon/server/daemon-pty-spawn-preparations.ts
+F 253 0 b0 - 1:1
+M 254 src/main/daemon/permissions/directory-enumeration-probe.ts
+F 254 0 b0 - 1:1
+M 255 src/main/daemon/server/hosted-provider-owners.ts
+F 255 0 b0 - 1:1
+M 256 src/main/daemon/protocol/daemon-provider-process-protocol.ts
+F 256 0 b0 - 1:1
+M 257 src/main/daemon/server/daemon-provider-spawn.ts
+F 257 0 b0 - 1:1
+M 258 src/main/daemon/protocol/daemon-rpc-contract.ts
+F 258 0 b0 - 1:1
+M 259 src/main/daemon/protocol/daemon-provider-relay-protocol.ts
+F 259 0 b0 - 1:1
+M 260 src/main/daemon/protocol/provider-relay-error.ts
+F 260 0 b0 - 1:1
+M 261 src/main/daemon/provider-relay/provider-relay-input.ts
+F 261 0 b0 - 1:1
+M 262 src/main/daemon/provider-relay/provider-relay-attachment.ts
+F 262 0 b0 - 1:1
+M 263 src/main/daemon/protocol/daemon-tool-relay-front-protocol.ts
+F 263 0 b0 - 1:1
+M 264 src/main/daemon/tool-relay-front/daemon-tool-relay-front-requests.ts
+F 264 0 b0 - 1:1
+M 265 src/main/daemon/provider-relay/provider-relay-chat-index.ts
+F 265 0 b0 - 1:1
+M 266 src/main/windows/windows-process-tree-end.ts
+F 266 0 b0 - 1:1
+M 267 src/main/pty/process-retirement/orca-chromium-process-pids.ts
+F 267 0 b0 - 1:1
+M 268 src/main/pty/process-retirement/windows-process-tree-kill.ts
+F 268 0 b0 - 1:1
+M 269 src/shared/process-observation/tables/process-table-index.ts
+F 269 0 b0 - 1:1
+M 270 src/main/pty/process-retirement/windows-pty-root-identity.ts
+F 270 0 b0 - 1:1
+M 271 src/shared/file-listing/directory-listing-budget.ts
+F 271 0 b0 - 1:1
+M 272 src/shared/concurrency/deadline-settle-notifier.ts
+F 272 0 b0 - 1:1
+M 273 src/shared/process-observation/darwin/darwin-terminal-names.ts
+F 273 0 b0 - 1:1
+M 274 src/shared/process-observation/darwin/darwin-terminal-naming-single-flight.ts
+F 274 0 b0 - 1:1
+M 275 src/shared/process-observation/darwin/process-query-protocol.ts
+F 275 0 b0 - 1:1
+M 276 src/shared/process-observation/darwin/libproc-addon.ts
+F 276 0 b0 - 1:1
+M 277 src/shared/process-observation/darwin/libproc-native-reads.ts
+F 277 0 b0 - 1:1
+M 278 src/shared/process-observation/darwin/libproc-ps-format.ts
+F 278 0 b0 - 1:1
+M 279 src/shared/process-observation/darwin/libproc-ps-fallback.ts
+F 279 0 b0 - 1:1
+F 279 5 b0 - 68:1
+M 280 src/shared/process-observation/darwin/libproc-argv-completion.ts
+F 280 0 b0 - 1:1
+M 281 src/shared/process-observation/darwin/libproc-process-table.ts
+F 281 0 b0 - 1:1
+M 282 src/main/pty/process-retirement/pty-descendant-fresh-table.ts
+F 282 0 b0 - 1:1
+M 283 src/main/pty/process-retirement/pty-descendant-termination.ts
+F 283 0 b0 - 1:1
+F 283 10 b0 - 34:1
+M 284 src/main/provider-process/provider-process-row-read.ts
+F 284 0 b0 - 1:1
+M 285 src/main/daemon/provider-relay/provider-relay-close-state.ts
+F 285 0 b0 - 1:1
+M 286 src/main/daemon/provider-relay/provider-relay-answered-requests.ts
+F 286 0 b0 - 1:1
+M 287 src/main/daemon/provider-relay/provider-relay-keep-spec.ts
+F 287 0 b0 - 1:1
+M 288 src/main/daemon/provider-relay/provider-relay-kept-state.ts
+F 288 0 b0 - 1:1
+M 289 src/main/daemon/provider-relay/provider-relay-pending-line-gate.ts
+F 289 0 b0 - 1:1
+M 290 src/main/daemon/provider-relay/provider-relay-start-approvals.ts
+F 290 0 b0 - 1:1
+M 291 src/main/daemon/provider-relay/provider-relay-pending-requests.ts
+F 291 0 b0 - 1:1
+M 292 src/main/daemon/provider-relay/provider-relay-cut.ts
+F 292 0 b0 - 1:1
+M 293 src/main/daemon/provider-relay/provider-relay-detached-cap.ts
+F 293 0 b0 - 1:1
+M 294 src/main/daemon/provider-relay/provider-relay-spool-file-index.ts
+F 294 0 b0 - 1:1
+M 295 src/main/daemon/provider-relay/provider-relay-spool-memory.ts
+F 295 0 b0 - 1:1
+M 296 src/main/daemon/provider-relay/provider-relay-spool-row.ts
+F 296 0 b0 - 1:1
+M 297 src/main/daemon/provider-relay/provider-relay-spool-compaction.ts
+F 297 0 b0 - 1:1
+M 298 src/main/daemon/provider-relay/provider-relay-spool-file.ts
+F 298 0 b0 - 1:1
+M 299 src/main/daemon/provider-relay/provider-relay-spool-reader-slot.ts
+F 299 0 b0 - 1:1
+M 300 src/main/daemon/provider-relay/provider-relay-spool-kept-tail.ts
+F 300 0 b0 - 1:1
+M 301 src/main/daemon/provider-relay/provider-relay-spool-limits.ts
+F 301 0 b0 - 1:1
+M 302 src/main/daemon/provider-relay/provider-relay-spool-pressure.ts
+F 302 0 b0 - 1:1
+M 303 src/main/daemon/provider-relay/provider-relay-spool-state.ts
+F 303 0 b0 - 1:1
+M 304 src/main/daemon/provider-relay/provider-relay-spool-flow.ts
+F 304 0 b0 - 1:1
+M 305 src/main/daemon/provider-relay/provider-relay-spool-replay.ts
+F 305 0 b0 - 1:1
+M 306 src/main/daemon/provider-relay/provider-relay-spool.ts
+F 306 0 b0 - 1:1
+M 307 src/main/daemon/provider-relay/provider-relay-work-markers.ts
+F 307 0 b0 - 1:1
+M 308 src/main/daemon/provider-relay/provider-relay-detach-policy.ts
+F 308 0 b0 - 1:1
+M 309 src/main/daemon/provider-relay/provider-relay-idle-stop.ts
+F 309 0 b0 - 1:1
+F 157 1 b0 - 22:14
+M 310 src/main/daemon/provider-relay/provider-relay-line-head.ts
+F 310 0 b0 - 1:1
+M 311 src/main/daemon/provider-relay/provider-relay-read-spill.ts
+F 311 0 b0 - 1:1
+M 312 src/main/daemon/provider-relay/provider-relay-line-reader.ts
+F 312 0 b0 - 1:1
+M 313 src/main/daemon/provider-relay/provider-relay-stdout-pipe.ts
+F 313 0 b0 - 1:1
+M 314 src/main/daemon/provider-relay/provider-relay.ts
+F 314 0 b0 - 1:1
+M 315 src/main/daemon/provider-relay/provider-relay-ended-retention.ts
+F 315 0 b0 - 1:1
+M 316 src/main/daemon/tool-relay-front/daemon-tool-relay-kept-grants.ts
+F 316 0 b0 - 1:1
+M 317 src/main/daemon/tool-relay-front/daemon-tool-relay-front.ts
+F 317 0 b0 - 1:1
+M 318 src/main/daemon/provider-relay/provider-relay-spawn-spec.ts
+F 318 0 b0 - 1:1
+M 319 src/main/daemon/provider-relay/provider-relay-spawn-outcome.ts
+F 319 0 b0 - 1:1
+M 320 src/main/daemon/provider-relay/provider-relay-directory.ts
+F 320 0 b0 - 1:1
+M 321 src/main/windows/windows-job-suspended-child.ts
+F 321 0 b0 - 1:1
+M 322 src/main/windows/windows-kill-on-close-job.ts
+F 322 0 b0 - 1:1
+M 323 src/main/windows/windows-process-tree-late-snapshot.ts
+F 323 0 b0 - 1:1
+M 324 src/main/windows/windows-process-tree-identity.ts
+F 324 0 b0 - 1:1
+M 325 src/main/daemon/provider-relay/provider-relay-windows-jobs.ts
+F 325 0 b0 - 1:1
+M 326 src/main/pty/shell-startup/appimage-terminal-env.ts
+F 326 0 b0 - 1:1
+M 327 src/shared/shell/launch/windows-path-budget.ts
+F 327 0 b0 - 1:1
+M 328 src/main/provider-process/provider-spawn-failure-report.ts
+F 328 0 b0 - 1:1
+M 329 src/main/provider-process/provider-process-supervisor.ts
+F 329 0 b0 - 1:1
+M 330 src/main/claude/child-process/claude-child-exit-proof-ladder.ts
+F 330 0 b0 - 1:1
+M 331 src/main/daemon/provider-relay/provider-relay-host.ts
+F 331 0 b0 - 1:1
+M 332 src/main/daemon/endpoint/identity/daemon-process-start-time.ts
+F 332 0 b0 - 1:1
+M 333 src/main/daemon/endpoint/identity/daemon-process-inspection.ts
+F 333 0 b0 - 1:1
+F 28 3 b0 - 27:17
+M 334 src/main/daemon/server/daemon-server-lifecycle.ts
+F 334 0 b0 - 1:1
+M 335 src/main/daemon/emulation/xterm-fast-path-switch.ts
+F 335 0 b0 - 1:1
+M 336 src/shared/terminal/pty/admission/spawn-admission-contract.ts
+F 336 0 b0 - 1:1
+M 337 src/shared/terminal/protocol/queries/terminal-view-attributes.ts
+F 337 0 b0 - 1:1
+M 338 src/shared/terminal-themes/terminal-color-overrides.ts
+F 338 0 b0 - 1:1
+M 339 src/shared/color/color-validation.ts
+F 339 0 b0 - 1:1
+M 340 src/shared/terminal-themes/terminal-custom-themes.ts
+F 340 0 b0 - 1:1
+M 341 src/shared/terminal-themes/classic.ts
+F 341 0 b0 - 1:1
+M 342 src/shared/terminal-themes/defaults.ts
+F 342 0 b0 - 1:1
+M 343 src/shared/terminal-themes/popular-dark-core.ts
+F 343 0 b0 - 1:1
+M 344 src/shared/terminal-themes/popular-dark-extended.ts
+F 344 0 b0 - 1:1
+M 345 src/shared/terminal-themes/popular-dark.ts
+F 345 0 b0 - 1:1
+M 346 src/shared/terminal-themes/terminal-theme-catalog-merge.ts
+F 346 0 b0 - 3:1
+M 347 src/shared/terminal-themes/popular-light.ts
+F 347 0 b0 - 1:1
+M 348 src/shared/terminal-themes/terminal-theme-catalog.ts
+F 348 0 b0 - 1:1
+M 349 src/shared/terminal-themes/terminal-theme-defaults.ts
+F 349 0 b0 - 1:1
+M 350 src/shared/terminal-themes/terminal-theme-selection.ts
+F 350 0 b0 - 1:1
+M 351 src/shared/terminal/pty/ingress/pty-owner-color-query-colors.ts
+F 351 0 b0 - 1:1
+F 350 1 b0 - 231:1
+F 350 6 b0 - 149:1
+F 350 2 b0 - 41:1
+F 350 5 b0 - 114:1
+F 350 3 b0 - 61:1
+F 340 4 b0 - 95:1
+F 338 2 b0 - 77:1
+M 352 src/shared/agent-session/lifecycle/agent-session-resume.ts
+F 352 0 b0 - 1:1
+M 353 src/shared/workspace-layout/stable-pane-id.ts
+F 353 0 b0 - 1:1
+M 354 src/shared/native-chat/input/drafts/draft-namespace.ts
+F 354 0 b0 - 1:1
+F 354 3 e0 - 23:9
+F 354 3 b0 - 23:9
+M 355 src/shared/agent-session/lifecycle/operations/agent-session-host-authority.ts
+F 355 0 b0 - 1:1
+M 356 src/main/daemon/server/daemon-terminal-admission.ts
+F 356 0 b0 - 1:1
+M 357 src/main/daemon/history/storage/terminal-history-file-limits.ts
+F 357 0 b0 - 1:1
+M 358 src/main/daemon/history/seed-transfer/terminal-history-seed-chunks.ts
+F 358 0 b0 - 1:1
+M 359 src/main/daemon/history/seed-transfer/terminal-history-seed-transfer-registry.ts
+F 359 0 b0 - 1:1
+M 360 src/shared/process-observation/physical-exit-tracker.ts
+F 360 0 b0 - 1:1
+M 361 src/main/pty/process-retirement/idle-pty-teardown-refusal.ts
+F 361 0 b0 - 1:1
+M 362 src/main/daemon/sessions/immediate-kill-reply-budget.ts
+F 362 0 b0 - 1:1
+M 363 src/main/daemon/sessions/session-termination-controller.ts
+F 363 0 b0 - 1:1
+M 364 src/main/pty/process-retirement/pty-descendant-exit-verification.ts
+F 364 0 b0 - 1:1
+M 365 src/main/pty/process-retirement/terminal-process-rows.ts
+F 365 0 b0 - 1:1
+M 366 src/main/pty/process-retirement/pty-shell-job-preservation.ts
+F 366 0 b0 - 1:1
+M 367 src/shared/shell/command-resolution/command-token-scanner.ts
+F 367 0 b0 - 1:1
+M 368 src/shared/agent-status/process/agent-node-entrypoint-identities.ts
+F 368 0 b0 - 1:1
+M 369 src/shared/agent-status/process/agent-node-package-entrypoints.ts
+F 369 0 b0 - 1:1
+M 370 src/shared/agent-launch/permissions/omp-launch-option-names.ts
+F 370 0 b0 - 1:1
+M 371 src/shared/agent-session/options/launch/agent-session-option-agent-args.ts
+F 371 0 b0 - 1:1
+F 371 6 e0 - 173:5
+F 371 6 b0 - 173:5
+M 372 src/shared/agent-status/process/print-mode-headless-command.ts
+F 372 0 b0 - 1:1
+M 373 src/shared/agent-status/process/codebuddy-headless-command.ts
+F 373 0 b0 - 1:1
+M 374 src/shared/agent-status/process/ante-headless-command.ts
+F 374 0 b0 - 1:1
+M 375 src/shared/agent-status/process/dsh-launch-command.ts
+F 375 0 b0 - 1:1
+M 376 src/shared/agent-status/process/node-interpreter-options.ts
+F 376 0 b0 - 1:1
+M 377 src/shared/agent-status/process/agent-command-line-entrypoint.ts
+F 377 0 b0 - 1:1
+M 378 src/shared/agent-status/process/dsb-headless-command.ts
+F 378 0 b0 - 1:1
+M 379 src/shared/agent-status/process/zcode-headless-command.ts
+F 379 0 b0 - 1:1
+M 380 src/shared/agent-status/process/prime-agent-headless-command.ts
+F 380 0 b0 - 1:1
+M 381 src/shared/agent-status/process/openclaude-headless-command.ts
+F 381 0 b0 - 1:1
+M 382 src/shared/agent-status/process/agent-headless-command.ts
+F 382 0 b0 - 1:1
+M 383 src/shared/agent-launch/startup/codex-startup-image-command.ts
+F 383 0 b0 - 1:1
+M 384 src/shared/agent-launch/startup/tui-agent-startup-shell.ts
+F 384 0 b0 - 90:1
+F 384 3 b0 - 45:1
+F 384 12 b0 - 51:24
+M 385 src/shared/agent-status/process/agent-process-recognition.ts
+F 385 0 b0 - 1:1
+F 367 2 o1 - 6:1
+F 367 2 b0 - 6:1
+M 386 src/shared/agent-status/process/shell-process-detection.ts
+F 386 0 b0 - 1:1
+M 387 src/main/providers/foreground/remote-evidence.ts
+F 387 0 b0 - 1:1
+M 388 src/main/providers/foreground/agent-process-batch.ts
+F 388 0 b0 - 1:1
+M 389 src/main/daemon/sessions/terminal-descendant-shutdown.ts
+F 389 0 b0 - 1:1
+M 390 src/main/daemon/terminal-host/terminal-creation-work.ts
+F 390 0 b0 - 1:1
+M 391 src/main/daemon/terminal-host/terminal-host-session-exit.ts
+F 391 0 b0 - 1:1
+M 392 src/main/daemon/sessions/session-input-path.ts
+F 392 0 b0 - 1:1
+M 393 src/main/pty/process-retirement/posix-pty-process-table.ts
+F 393 0 b0 - 1:1
+M 394 src/main/daemon/terminal-host/terminal-session-teardown.ts
+F 394 0 b0 - 1:1
+M 395 src/shared/agent-session/lifecycle/leases/claimed-agent-pty-owner.ts
+F 395 0 b0 - 1:1
+M 396 src/main/daemon/terminal-host/terminal-host-agent-session-generations.ts
+F 396 0 b0 - 1:1
+M 397 src/shared/process-observation/lsof-nonblocking-args.ts
+F 397 0 b0 - 1:1
+M 398 src/main/providers/working-directory/process-cwd.ts
+F 398 0 b0 - 1:1
+M 399 src/main/daemon/terminal-host/terminal-host-tombstones.ts
+F 399 0 b0 - 1:1
+M 400 src/main/daemon/terminal-host/terminal-host-session-listing.ts
+F 400 0 b0 - 1:1
+M 401 src/shared/file-access/unc-host.ts
+F 401 0 b0 - 1:1
+M 402 src/shared/terminal/pty/lifecycle/terminal-exit-cause.ts
+F 402 0 b0 - 1:1
+M 403 src/shared/terminal/protocol/queries/terminal-query-reply.ts
+F 403 0 b0 - 1:1
+M 404 src/main/daemon/emulation/startup-device-attributes-responder.ts
+F 404 0 b0 - 1:1
+M 405 src/main/daemon/shell-readiness/post-ready-flush-gate.ts
+F 405 0 b0 - 1:1
+M 406 src/main/pty/shell-startup/shell-startup-identity-scanner.ts
+F 406 0 b0 - 1:1
+M 407 src/main/pty/shell-startup/launch-prompt-command-marks.ts
+F 407 0 b0 - 1:1
+M 408 src/shared/terminal/pty/native-process/pty-slave-line-discipline-echo.ts
+F 408 0 b0 - 1:1
+M 409 src/shared/terminal/pty/native-process/shell-process-readiness.ts
+F 409 0 b0 - 1:1
+M 410 src/main/pty/shell-startup/line-editor-ready-output-scanner.ts
+F 410 0 b0 - 1:1
+M 411 src/main/pty/shell-startup/shell-prompt-readiness-probe.ts
+F 411 0 b0 - 1:1
+M 412 src/main/daemon/sessions/session-shell-ready-barrier.ts
+F 412 0 b0 - 1:1
+M 413 src/main/daemon/sessions/idle-emulator-suspend-pacer.ts
+F 413 0 b0 - 1:1
+M 414 src/shared/terminal/protocol/escape/terminal-partial-escape-tail.ts
+F 414 0 b0 - 1:1
+M 415 src/packages/xterm/addons/addon-unicode11/lib/addon-unicode11.mjs
+F 415 0 b0 - 1:1
+F 415 17 b0 - 17:1390
+M 416 src/main/daemon/emulation/headless-xterm-lazy.ts
+F 416 0 b0 - 1:1
+M 417 src/shared/terminal/appearance/terminal-unicode-provider.ts
+F 417 0 b0 - 1:1
+F 417 9 e0 - 41:82
+F 417 9 b0 - 41:82
+M 418 src/shared/terminal/protocol/queries/conpty-device-attributes.ts
+F 418 0 b0 - 1:1
+M 419 src/main/daemon/emulation/conpty-reflow-viewport.ts
+F 419 0 b0 - 1:1
+M 420 src/shared/terminal/replay/terminal-scrollback-policy.ts
+F 420 0 b0 - 1:1
+M 421 src/main/daemon/emulation/headless-emulator-modes.ts
+F 421 0 b0 - 1:1
+M 422 src/shared/terminal/replay/terminal-serialize-absolute-cursor.ts
+F 422 0 b0 - 1:1
+M 423 src/shared/terminal/protocol/input-modes/terminal-focus-reports.ts
+F 423 0 b0 - 1:1
+M 424 src/shared/terminal/protocol/input-modes/terminal-mode-reset-profiles.ts
+F 424 0 b0 - 1:1
+F 424 1 b0 - 65:1
+M 425 src/shared/agent-status/title/osc-title-scan-tail.ts
+F 425 0 b0 - 1:1
+M 426 src/shared/file-links/file-link-location.ts
+F 426 0 b0 - 1:1
+M 427 src/main/daemon/emulation/osc7-file-uri.ts
+F 427 0 b0 - 1:1
+M 428 src/main/daemon/emulation/osc7-uri-extraction.ts
+F 428 0 b0 - 1:1
+M 429 src/main/daemon/emulation/terminal-osc-cwd-title-scanner.ts
+F 429 0 b0 - 1:1
+M 430 src/shared/terminal/protocol/queries/terminal-osc-appearance-query.ts
+F 430 0 b0 - 1:1
+F 430 4 e0 - 26:59
+F 430 4 b0 - 26:59
+M 431 src/shared/program-status/protocol.ts
+F 431 0 b0 - 1:1
+M 432 src/main/daemon/emulation/terminal-view-attribute-responder.ts
+F 432 0 b0 - 1:1
+M 433 src/main/daemon/emulation/headless-emulator.ts
+F 433 0 b0 - 1:1
+M 434 src/shared/terminal/input/dsh-composer-draft.ts
+F 434 0 b0 - 1:1
+M 435 src/shared/terminal/input/terminal-composer-stock-placeholder.ts
+F 435 0 b0 - 1:1
+M 436 src/shared/terminal/input/terminal-composer-draft.ts
+F 436 0 b0 - 1:1
+M 437 src/shared/terminal/display-width/terminal-display-width.ts
+F 437 0 b0 - 1:1
+M 438 src/shared/terminal/input/minimax-code-composer.ts
+F 438 0 b0 - 1:1
+M 439 src/main/daemon/emulation/terminal-screen-projection.ts
+F 439 0 b0 - 1:1
+M 440 src/main/daemon/sessions/suspended-emulator-checkpoint.ts
+F 440 0 b0 - 1:1
+M 441 src/main/daemon/sessions/session-emulator-slot.ts
+F 441 0 b0 - 1:1
+M 442 src/main/daemon/sessions/session-pending-output.ts
+F 442 0 b0 - 1:1
+M 443 src/main/daemon/sessions/session-output-plane.ts
+F 443 0 b0 - 1:1
+M 444 src/main/daemon/shell-readiness/terminal-shell-clean-exit-confirmation.ts
+F 444 0 b0 - 1:1
+M 445 src/main/daemon/shell-readiness/terminal-armed-input-modes.ts
+F 445 0 b0 - 1:1
+M 446 src/main/daemon/shell-readiness/terminal-shell-prompt-phase.ts
+F 446 0 b0 - 1:1
+M 447 src/main/daemon/shell-readiness/terminal-shell-lifecycle-scanner.ts
+F 447 0 b0 - 1:1
+F 447 3 b0 - 28:1
+F 447 19 e0 - 31:12
+F 447 19 b0 - 31:12
+M 448 src/main/daemon/shell-readiness/terminal-shell-recovery-barrier.ts
+F 448 0 b0 - 1:1
+M 449 src/shared/terminal/pty/ingress/pty-startup-query.ts
+F 449 0 b0 - 1:1
+M 450 src/shared/terminal/protocol/queries/terminal-osc-color-override-tracker.ts
+F 450 0 b0 - 1:1
+M 451 src/shared/terminal/pty/ingress/pty-owner-color-query-replies.ts
+F 451 0 b0 - 1:1
+M 452 src/shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker.ts
+F 452 0 b0 - 1:1
+M 453 src/shared/terminal/pty/ingress/pty-startup-reply-echo-shapes.ts
+F 453 0 b0 - 1:1
+M 454 src/shared/terminal/pty/ingress/pty-startup-reply-delivery.ts
+F 454 0 b0 - 1:1
+M 455 src/shared/terminal/pty/ingress/pty-ingress-held-span.ts
+F 455 0 b0 - 1:1
+M 456 src/shared/terminal/pty/ingress/pty-query-asker-presence.ts
+F 456 0 b0 - 1:1
+M 457 src/shared/terminal/pty/ingress/pty-query-asker-wait.ts
+F 457 0 b0 - 1:1
+M 458 src/shared/terminal/pty/ingress/pty-ingress-torn-holds.ts
+F 458 0 b0 - 1:1
+M 459 src/shared/terminal/pty/ingress/pty-startup-ingress.ts
+F 459 0 b0 - 1:1
+M 460 src/shared/terminal/input/terminal-untyped-input.ts
+F 460 0 b0 - 1:1
+M 461 src/main/daemon/sessions/session-producer-pause.ts
+F 461 0 b0 - 1:1
+M 462 src/main/daemon/sessions/session-focus-report.ts
+F 462 0 b0 - 1:1
+M 463 src/main/daemon/sessions/session-launch-note.ts
+F 463 0 b0 - 1:1
+M 464 src/shared/terminal/viewport/terminal-viewport.ts
+F 464 0 b0 - 1:1
+M 465 src/main/daemon/sessions/session-repaint-nudge.ts
+F 465 0 b0 - 1:1
+M 466 src/main/daemon/sessions/session-process-inspection.ts
+F 466 0 b0 - 1:1
+M 467 src/main/daemon/sessions/session-wsl-shell-exit-marker.ts
+F 467 0 b0 - 1:1
+M 468 src/main/daemon/sessions/session.ts
+F 468 0 b0 - 1:1
+M 469 src/main/daemon/shell-readiness/daemon-shell-ready-marker.ts
+F 469 0 b0 - 1:1
+M 470 src/shared/execution-host/project-runtime-terminal-refusal.ts
+F 470 0 b0 - 1:1
+M 471 src/shared/shell/wsl/wsl-env.ts
+F 471 0 b0 - 1:1
+M 472 src/main/daemon/shell-readiness/shell-ready.ts
+F 472 0 b0 - 1:1
+M 473 src/main/daemon/sessions/daemon-session-scrollback-window.ts
+F 473 0 b0 - 1:1
+M 474 src/shared/execution-host/execution-host.ts
+F 474 0 b0 - 1:1
+M 475 src/shared/workspace/identity/person-workspace-key.ts
+F 475 0 b0 - 1:1
+M 476 src/shared/remote-runtime/ssh/ssh-pty-id.ts
+F 476 0 b0 - 1:1
+M 477 src/shared/terminal/pty/lifecycle/pty-session-id-format.ts
+F 477 0 b0 - 1:1
+M 478 src/shared/worktree/id.ts
+F 478 0 b0 - 1:1
+M 479 src/main/wsl/discovery/wsl-discovery-change.ts
+F 479 0 b0 - 1:1
+M 480 src/main/wsl/discovery/wsl-installation.ts
+F 480 0 b0 - 1:1
+M 481 src/main/wsl/discovery/wsl-availability.ts
+F 481 0 b0 - 1:1
+M 482 src/main/windows/windows-shell-output-decoding.ts
+F 482 0 b0 - 1:1
+M 483 src/main/windows/reg-exe-output-decoding.ts
+F 483 0 b0 - 1:1
+M 484 src/main/wsl/discovery/wsl-registered-distro-fallback.ts
+F 484 0 b0 - 1:1
+M 485 src/main/wsl/discovery/wsl-running-distro-cache.ts
+F 485 0 b0 - 1:1
+M 486 src/shared/network/network-proxy.ts
+F 486 0 b0 - 1:1
+M 487 src/main/wsl/execution/wsl-guest-environment.ts
+F 487 0 b0 - 1:1
+F 487 9 b0 - 15:62
+F 487 10 e0 - 16:60
+F 487 10 b0 - 16:60
+M 488 src/main/wsl/discovery/wsl-forgotten-distros.ts
+F 488 0 b0 - 1:1
+M 489 src/main/wsl/discovery/distro-catalog.ts
+F 489 0 b0 - 1:1
+M 490 src/shared/process-observation/tables/process-table-ps-capture.ts
+F 490 0 b0 - 1:1
+M 491 src/shared/process-observation/darwin/darwin-process-table-capture.ts
+F 491 0 b0 - 1:1
+M 492 src/shared/process-observation/tables/process-table-snapshot-reader.ts
+F 492 0 b0 - 1:1
+M 493 src/main/pty/process-retirement/pty-master-foreground-observation.ts
+F 493 0 b0 - 1:1
+M 494 src/shared/process-observation/tables/cheap-process-table-snapshot-reader.ts
+F 494 0 b0 - 1:1
+M 495 src/main/daemon/terminal-host/terminal-host-foreground-group-identity.ts
+F 495 0 b0 - 1:1
+M 496 src/main/daemon/terminal-host/terminal-host-steady-state-anchor.ts
+F 496 0 b0 - 1:1
+M 497 src/main/daemon/terminal-host/terminal-host-idle-shell-proof.ts
+F 497 0 b0 - 1:1
+M 498 src/main/pty/process-retirement/native-process-exit-watch.ts
+F 498 0 b0 - 1:1
+M 499 src/main/pty/process-retirement/foreground-exit-watches.ts
+F 499 0 b0 - 1:1
+M 500 src/main/daemon/terminal-host/terminal-host.ts
+F 500 0 b0 - 1:1
+M 501 src/main/filesystem/concurrent-file-edit-guard.ts
+F 501 0 b0 - 1:1
+M 502 src/main/filesystem/file-content-observation.ts
+F 502 0 b0 - 1:1
+M 503 src/shared/secure-storage/windows-security-addon.ts
+F 503 0 b0 - 1:1
+F 76 2 b0 - 16:1
+F 76 5 b0 - 10:1
+F 79 4 b0 - 12:1
+M 504 src/shared/file-content/node-file-content-equality.ts
+F 504 0 b0 - 1:1
+M 505 src/shared/file-write/windows-retry-file-operations.ts
+F 505 0 b0 - 1:1
+M 506 src/main/diagnostics/main-blocking-call-slot.ts
+F 506 0 b0 - 1:1
+M 507 src/main/diagnostics/main-sync-calls.ts
+F 507 0 b0 - 1:1
+F 507 11 b0 - 13:74
+F 507 12 b0 - 14:73
+F 507 13 b0 - 15:73
+F 507 14 b0 - 16:76
+M 508 src/main/system/system-boot.ts
+F 508 0 b0 - 1:1
+M 509 src/shared/terminal/pty/admission/automatic-work-run-marker.ts
+F 509 0 b0 - 1:1
+M 510 src/main/daemon/admission/automatic-work-run-marker-store.ts
+F 510 0 b0 - 1:1
+M 511 src/main/daemon/admission/process-growth-breaker.ts
+F 511 0 b0 - 1:1
+M 512 src/main/daemon/admission/daemon-process-growth-monitor.ts
+F 512 0 b0 - 1:1
+M 513 src/shared/terminal/pty/admission/host-automatic-work-budget.ts
+F 513 0 b0 - 1:1
+M 514 src/main/daemon/admission/host-terminal-ledger.ts
+F 514 0 b0 - 1:1
+M 515 src/main/daemon/admission/legacy-restore-records.ts
+F 515 0 b0 - 1:1
+M 516 src/main/daemon/admission/terminal-spawn-deferred-error.ts
+F 516 0 b0 - 1:1
+M 517 src/shared/terminal/pty/lifecycle/terminal-host-cap-refusal.ts
+F 517 0 b0 - 1:1
+M 518 src/main/daemon/admission/terminal-spawn-waiters.ts
+F 518 0 b0 - 1:1
+M 519 src/main/daemon/admission/terminal-spawn-host-share.ts
+F 519 0 b0 - 1:1
+M 520 src/main/daemon/admission/terminal-spawn-gate.ts
+F 520 0 b0 - 1:1
+M 521 src/main/daemon/admission/daemon-automatic-work-guard.ts
+F 521 0 b0 - 1:1
+M 522 src/shared/file-content/node-bounded-file-reader.ts
+F 522 0 b0 - 1:1
+M 523 src/shared/terminal/runtime-policy/terminal-limit-policy.ts
+F 523 0 b0 - 1:1
+M 524 src/main/persistence/profile-state/access/profile-state-access-identity.ts
+F 524 0 b0 - 1:1
+M 525 src/main/daemon/admission/host-terminal-policy-watch.ts
+F 525 0 b0 - 1:1
+M 526 src/shared/concurrency/in-flight-promise-dedupe.ts
+F 526 0 b0 - 1:1
+M 527 src/main/daemon/admission/system-pty-limit.ts
+F 527 0 b0 - 1:1
+M 528 src/main/daemon/admission/host-terminal-policy.ts
+F 528 0 b0 - 1:1
+M 529 src/main/opencode/status-hooks/legacy-shared-config-dir.ts
+F 529 0 b0 - 1:1
+M 530 src/shared/agent-launch/environment/managed-data-account-environment.ts
+F 530 0 b0 - 1:1
+M 531 src/main/pty/history/fish-history-session.ts
+F 531 0 b0 - 1:1
+M 532 src/main/network/local-socket-probe.ts
+F 532 0 b0 - 1:1
+M 533 src/main/pty/shell-startup/vscode-git-askpass-env.ts
+F 533 0 b0 - 1:1
+M 534 src/main/pty/shell-startup/pi-process-owner-env.ts
+F 534 0 b0 - 1:1
+M 535 src/main/pty/shell-startup/conda-activation-env.ts
+F 535 0 b0 - 1:1
+M 536 src/main/pty/shell-startup/legacy-terminal-posix-tombstone.ts
+F 536 0 b0 - 1:1
+M 537 src/main/pty/shell-startup/legacy-terminal-windows-tombstone.ts
+F 537 0 b0 - 1:1
+M 538 src/main/pty/shell-startup/legacy-terminal-shim-dir.ts
+F 538 0 b0 - 1:1
+M 539 src/main/pty/history/worktree-history-file-path.ts
+F 539 0 b0 - 1:1
+M 540 src/shared/git/commands/git-credential-prompt-env.ts
+F 540 0 b0 - 1:1
+M 541 src/shared/git/commands/terminal-git-credential-guard.ts
+F 541 0 b0 - 1:1
+M 542 src/main/pty/shell-startup/figterm-session-env.ts
+F 542 0 b0 - 1:1
+M 543 src/shared/remote-runtime/orcad-lifecycle/orcad-idle-exit-env.ts
+F 543 0 b0 - 1:1
+M 544 src/shared/remote-runtime/serve-supervisor/orcad-managed-launch-env.ts
+F 544 0 b0 - 1:1
+M 545 src/shared/remote-runtime/serve-supervisor/orcad-server-launch-env.ts
+F 545 0 b0 - 1:1
+M 546 src/main/daemon/pty-subprocess/spawn-environment.ts
+F 546 0 b0 - 1:1
+M 547 src/main/workspace-hooks/setup-hook-env-vars.ts
+F 547 0 b0 - 1:1
+M 548 src/main/pty/shell-startup/shell-startup-prompt-suppression-env.ts
+F 548 0 b0 - 1:1
+M 549 src/main/providers/working-directory/path-safety.ts
+F 549 0 b0 - 1:1
+M 550 src/main/pty/process-retirement/pending-pty-group-sweep.ts
+F 550 0 b0 - 1:1
+M 551 src/shared/terminal/pty/lifecycle/git-bash-console-capacity.ts
+F 551 0 b0 - 1:1
+M 552 src/main/daemon/process-scopes/daemon-cgroup-scope.ts
+F 552 0 b0 - 1:1
+M 553 src/main/daemon/process-scopes/daemon-scope-death-watch.ts
+F 553 0 b0 - 1:1
+M 554 src/main/daemon/process-scopes/terminal-host-scope.ts
+F 554 0 b0 - 1:1
+M 555 src/main/system/linux-rttime-limit.ts
+F 555 0 b0 - 1:1
+M 556 src/main/daemon/process-scopes/terminal-slice-binding.ts
+F 556 0 b0 - 1:1
+M 557 src/main/daemon/process-scopes/terminal-memory-limits.ts
+F 557 0 b0 - 1:1
+F 557 5 e0 - 21:55
+F 557 5 b0 - 21:55
+M 558 src/main/daemon/process-scopes/terminal-scopes.ts
+F 558 0 b0 - 1:1
+M 559 src/main/daemon/process-scopes/app-provider-owner-scope.ts
+F 559 0 b0 - 1:1
+M 560 src/main/daemon/process-scopes/terminal-scopes-runtime.ts
+F 560 0 b0 - 1:1
+M 561 src/main/daemon/pty-subprocess/conpty-startup-input-reader.ts
+F 561 0 b0 - 1:1
+M 562 src/shared/shell/launch/windows-batch-spawn.ts
+F 562 0 b0 - 1:1
+F 562 7 e0 - 25:43
+F 562 7 b0 - 25:43
+M 563 src/main/daemon/health/daemon-async-io-probe.ts
+F 563 0 b0 - 1:1
+F 563 2 b0 - 13:14
+M 564 src/main/daemon/pty-subprocess/spawn-preflight.ts
+F 564 0 b0 - 1:1
+M 565 src/main/pty/process-retirement/posix-pty-foreground-group.ts
+F 565 0 b0 - 1:1
+M 566 src/main/providers/foreground/windows/cached-agent-revalidation.ts
+F 566 0 b0 - 1:1
+M 567 src/main/daemon/pty-subprocess/foreground-process-tracker.ts
+F 567 0 b0 - 1:1
+M 568 src/main/daemon/pty-subprocess/pre-listener-events.ts
+F 568 0 b0 - 1:1
+M 569 src/main/daemon/pty-subprocess/subprocess-handle.ts
+F 569 0 b0 - 1:1
+M 570 src/main/node-runtime/managed-runtime-release-users.ts
+F 570 0 b0 - 1:1
+M 571 src/main/daemon/pty-subprocess/pty-subprocess.ts
+F 571 0 b0 - 1:1
+M 572 src/main/daemon/terminal-host/terminal-host-handover-bundle.ts
+F 572 0 b0 - 1:1
+M 573 src/main/daemon/protocol/daemon-launch-note-protocol.ts
+F 573 0 b0 - 1:1
+M 574 src/main/daemon/health/daemon-health-requests.ts
+F 574 0 b0 - 1:1
+M 575 src/main/daemon/server/daemon-process-inspections.ts
+F 575 0 b0 - 1:1
+M 576 src/main/daemon/server/daemon-request-router.ts
+F 576 0 b0 - 1:1
+M 577 src/main/daemon/server/daemon-session-background-routing.ts
+F 577 0 b0 - 1:1
+M 578 src/main/daemon/server/daemon-server-disposal.ts
+F 578 0 b0 - 1:1
+M 579 src/main/daemon/launch/daemon-process-exit.ts
+F 579 0 b0 - 1:1
+M 580 src/main/daemon/server/daemon-handover-receipt-cache.ts
+F 580 0 b0 - 1:1
+M 581 src/main/daemon/server/daemon-handover-requests.ts
+F 581 0 b0 - 1:1
+M 582 src/main/daemon/server/daemon-server.ts
+F 582 0 b0 - 1:1
+M 583 src/main/daemon/pty-subprocess/windows-conpty-warmup.ts
+F 583 0 b0 - 1:1
+M 584 src/main/agent-hooks/installation/locking/managed-hook-owner-identity.ts
+F 584 0 b0 - 1:1
+M 585 src/main/daemon/launch/bun-daemon-run-record.ts
+F 585 0 b0 - 1:1
+M 586 src/main/claude-accounts/runtime-auth/claude-refresh-lock.ts
+F 586 0 b0 - 1:1
+M 587 src/main/host/host-shutdown-state.ts
+F 587 0 b0 - 1:1
+M 588 src/shared/automations/history/automation-run-failure-copy.ts
+F 588 0 b0 - 1:1
+M 589 src/shared/agent-session/failures/agent-session-wsl-offline.ts
+F 589 0 b0 - 1:1
+M 590 src/shared/agent-session/agent-session-attachments.ts
+F 590 0 b0 - 1:1
+M 591 src/shared/native-chat/attachments/native-chat-image-label.ts
+F 591 0 b0 - 1:1
+M 592 src/shared/agent-session/failures/agent-session-wire-refusals.ts
+F 592 0 b0 - 1:1
+M 593 src/shared/agent-session/failures/agent-session-failure.ts
+F 593 0 b0 - 1:1
+M 594 src/main/provider-process/provider-ownership-launch-proof.ts
+F 594 0 b0 - 1:1
+M 595 src/main/provider-process/provider-fault-ownership.ts
+F 595 0 b0 - 1:1
+M 596 src/main/provider-process/provider-ownership-journal.ts
+F 596 0 b0 - 1:1
+M 597 src/main/provider-process/provider-bootstrap-status.ts
+F 597 0 b0 - 1:1
+M 598 src/main/provider-process/direct-provider-stop.ts
+F 598 0 b0 - 1:1
+M 599 src/main/provider-process/direct-provider-child.ts
+F 599 0 b0 - 1:1
+M 600 src/main/provider-process/legacy-provider-child.ts
+F 600 0 b0 - 1:1
+M 601 src/main/provider-process/deferred-provider-owner.ts
+F 601 0 b0 - 1:1
+M 602 src/main/provider-process/provider-owner-channels.ts
+F 602 0 b0 - 1:1
+M 603 src/main/daemon/transport/client/daemon-client-hello-handshake.ts
+F 603 0 b0 - 1:1
+M 604 src/main/utility-worker-host/utility-worker-host-protocol.ts
+F 604 0 b0 - 1:1
+M 605 src/main/worker-threads/lazy-worker-thread-host.ts
+F 605 0 b0 - 1:1
+M 606 src/shared/git/commands/git-output-locale.ts
+F 606 0 b0 - 1:1
+M 607 src/main/git/command-runner/git-environment/git-process-env.ts
+F 607 0 b0 - 1:1
+M 608 src/main/worker-thread-child-process/child-process-helper-transport.ts
+F 608 0 b0 - 1:1
+M 609 src/main/worker-threads/worker-message-shape.ts
+F 609 0 b0 - 1:1
+M 610 src/main/worker-threads/worker-send-ledger.ts
+F 610 0 b0 - 1:1
+M 611 src/main/worker-threads/worker-thread-spawn.ts
+F 611 0 b0 - 1:1
+M 612 src/main/worker-thread-child-process/child-process-worker-factory.ts
+F 612 0 b0 - 1:1
+M 613 src/main/worker-thread-child-process/child-process-helper.ts
+F 613 0 b0 - 1:1
+M 614 src/main/worker-thread-child-process/worker-thread-child-stdin.ts
+F 614 0 b0 - 1:1
+M 615 src/main/worker-thread-child-process/worker-thread-child-process.ts
+F 615 0 b0 - 1:1
+F 613 3 b0 - 64:1
+M 616 src/main/provider-process/worker-provider-owner-launch.ts
+F 616 0 b0 - 1:1
+M 617 src/main/provider-process/hosted-provider-launch.ts
+F 617 0 b0 - 1:1
+M 618 src/main/provider-process/provider-process-spawn.ts
+F 618 0 b0 - 1:1
+M 619 src/main/daemon/pty-subprocess/daemon-native-pty-exception.ts
+F 619 0 b0 - 1:1
+M 620 src/shared/desktop-distribution/appimage/appimage-node-runtime.ts
+F 620 0 b0 - 1:1
+M 621 src/shared/desktop-distribution/appimage/appimage-cache-identity.ts
+F 621 0 b0 - 1:1
+M 622 src/main/cli/appimage/appimage-generation-lease.ts
+F 622 0 b0 - 1:1
+M 623 src/main/daemon/launch/daemon-shutdown-deadline.ts
+F 623 0 b0 - 1:1
+M 624 src/main/daemon/daemon-entry.ts
+F 624 0 b0 - 1:1
+F 624 1 b0 - 57:1
+F 624 1 o0 - 57:1
+M 625 src/main/pty/host-env/host-process-bootstrap.ts
+F 625 0 b0 - 57:1
+F 62 2 b0 - 20:1
+F 625 4 b0 - 43:1
+F 62 1 b0 - 14:1
+F 625 2 b0 - 24:1
+F 70 1 b0 - 90:1
+F 70 2 b0 - 60:1
+F 625 3 b0 - 34:1
+F 71 1 b0 - 6:1
+F 1 93 b0 - 1454:3
+M 626 internal:fs/streams
+F 626 0 b0 - 1:1
+F 626 22 b0 - 126:1
+F 626 9 b0 - 531:1
+F 27 23 b0 - 214:10
+F 626 4 b0 - 211:1
+F 626 3 b0 - 204:1
+F 27 3 b0 - 172:1
+F 27 22 b0 - 205:20
+F 27 1 b0 - 152:1
+F 20 8 b0 - 1167:1
+F 20 24 b0 - 105:34
+F 15 20 b0 - 194:1
+F 15 33 b0 - 615:21
+F 15 8 b0 - 562:1
+F 190 2 b0 - 16:1
+M 627 src/main/windows/windows-job-object.ts
+F 627 0 b0 - 42:1
+F 189 11 b0 - 121:1
+M 628 src/main/daemon/daemon-process-name.ts
+F 628 0 b0 - 3:1
+M 629 src/main/daemon/launch/daemon-command-arguments.ts
+F 629 0 o1 - 15:1
+F 629 0 b0 - 15:1
+F 622 1 b0 - 90:1
+F 622 1 o0 - 90:1
+F 622 5 b0 - 79:1
+F 76 3 b0 - 37:1
+F 621 1 b0 - 59:1
+F 621 6 b0 - 50:1
+M 630 src/main/daemon/endpoint/identity/daemon-ready-identity.ts
+F 630 0 b0 - 18:1
+F 630 0 o0 - 18:1
+F 584 1 b0 - 28:1
+F 584 2 o0 - 28:1
+F 30 18 e0 - 394:13
+F 30 18 b0 - 394:13
+F 30 18 o0 - 394:13
+F 508 2 b0 - 9:1
+F 508 3 b0 - 25:1
+F 508 3 o0 - 25:1
+F 508 5 b0 - 13:33
+F 252 7 b0 - 28:5
+F 552 3 b0 - 306:1
+F 560 1 b0 - 46:1
+F 558 1 b0 - 184:1
+F 558 4 b0 - 76:1
+F 557 2 b0 - 38:1
+M 631 src/main/daemon/process-scopes/daemon-rttime-limit.ts
+F 631 0 b0 - 4:1
+F 555 1 b0 - 19:1
+F 555 2 b0 - 7:1
+F 555 3 b0 - 27:1
+F 554 13 b0 - 21:42
+F 553 1 b0 - 53:1
+F 554 2 b0 - 190:1
+F 180 2 b0 - 66:1
+F 624 8 b0 - 114:34
+F 624 8 o0 - 114:34
+F 623 1 b0 - 13:1
+M 632 src/main/daemon/server/daemon-hello-fence.ts
+F 632 4 o0 - 23:19
+M 633 src/main/daemon/admission/terminal-spawn-admission-mode.ts
+F 633 0 b0 - 18:1
+F 582 1 b0 - 71:14
+F 359 1 b0 - 25:14
+F 528 4 b0 - 111:14
+F 32 10 b0 - 152:14
+F 524 2 b0 - 28:1
+F 528 1 b0 - 23:1
+F 10 27 b0 - 428:29
+F 29 4 b0 - 12:10
+F 10 16 b0 - 239:3
+F 10 25 b0 - 418:11
+F 10 26 b0 - 422:11
+F 527 4 b0 - 65:14
+F 526 3 b0 - 21:14
+F 521 1 b0 - 39:14
+F 510 4 b0 - 47:14
+F 515 6 b0 - 74:14
+F 512 2 b0 - 61:14
+F 514 2 b0 - 33:1
+F 514 5 b0 - 103:14
+F 520 1 b0 - 90:14
+F 519 2 b0 - 19:14
+F 500 1 b0 - 98:14
+F 499 1 b0 - 41:14
+M 634 src/main/daemon/server/daemon-session-streams.ts
+F 634 0 b0 - 20:1
+F 245 3 b0 - 44:14
+F 231 1 b0 - 21:14
+F 244 1 b0 - 56:14
+F 237 1 b0 - 49:14
+F 253 1 b0 - 21:14
+F 581 1 b0 - 52:14
+M 635 src/main/daemon/provider-relay/daemon-provider-relays.ts
+F 635 0 b0 - 36:1
+F 259 2 b0 - 59:1
+F 331 1 b0 - 61:14
+F 293 4 b0 - 87:14
+F 325 1 b0 - 61:14
+F 325 3 b0 - 74:3
+F 317 3 b0 - 73:14
+F 198 1 b0 - 72:14
+F 250 1 b0 - 36:14
+F 74 2 b0 - 25:14
+F 334 1 b0 - 41:14
+F 578 2 b0 - 30:1
+F 576 1 b0 - 51:14
+F 575 1 b0 - 14:14
+F 578 1 b0 - 55:1
+F 232 3 b0 - 36:1
+F 582 2 o0 - 71:14
+F 528 6 b0 - 134:3
+F 527 5 b0 - 67:3
+F 527 5 o0 - 67:3
+F 526 4 b0 - 30:3
+F 526 1 b0 - 7:1
+F 579 19 o0 - 17:26
+M 636 src/main/daemon/launch/daemon-request-deadline.ts
+F 636 2 b0 - 31:41
+F 527 7 b0 - 69:34
+F 527 3 b0 - 40:1
+F 527 3 o0 - 40:1
+F 522 1 b0 - 47:1
+F 522 1 o0 - 47:1
+F 30 17 b0 - 384:9
+F 30 17 o0 - 384:9
+F 30 24 e0 - 503:16
+F 30 24 b0 - 503:16
+F 522 3 o0 - 38:1
+F 30 37 b0 - 676:5
+F 30 37 o0 - 676:5
+F 30 5 b0 - 1648:1
+F 30 55 b0 - 1626:5
+F 30 64 e0 - 472:19
+F 30 64 b0 - 472:19
+F 30 64 o0 - 472:19
+F 30 56 b0 - 1630:5
+F 522 2 b0 - 38:1
+F 30 33 b0 - 601:5
+F 30 33 o0 - 601:5
+F 30 43 b0 - 795:5
+F 30 43 o0 - 795:5
+F 15 29 e0 - 372:14
+F 15 29 b0 - 372:14
+F 30 67 b0 - 809:72
+F 527 2 o1 - 12:1
+F 527 2 b0 - 12:1
+F 527 1 b0 - 6:1
+F 527 6 o1 - 28:50
+F 527 6 b0 - 28:50
+F 526 6 b0 - 44:16
+F 636 1 b0 - 30:17
+F 528 18 b0 - 136:61
+F 528 18 o0 - 136:61
+F 528 5 b0 - 127:3
+F 528 8 b0 - 155:3
+F 528 8 o0 - 155:3
+F 528 2 o0 - 23:1
+F 528 9 b0 - 194:3
+F 525 1 b0 - 27:1
+F 525 8 b0 - 136:18
+M 637 src/shared/file-watch/windows-deleted-directory-watch.ts
+F 637 0 b0 - 7:1
+F 1 71 b0 - 678:11
+M 638 internal:fs/watch
+F 638 0 b0 - 1:1
+F 638 28 b0 - 242:3
+F 638 7 b0 - 272:1
+F 638 13 b0 - 142:14
+F 638 4 b0 - 32:1
+F 525 3 b0 - 41:24
+F 525 6 b0 - 81:33
+F 334 3 b0 - 47:3
+F 334 3 o0 - 47:3
+F 334 5 b0 - 81:3
+F 334 27 b0 - 82:24
+F 36 117 b0 - 4595:1
+F 36 97 b0 - 3841:1
+F 247 2 b0 - 15:1
+F 36 188 e0 - 4030:27
+F 36 188 b0 - 4030:27
+F 36 98 b0 - 4070:1
+F 40 1 b0 - 6:1
+F 36 104 b0 - 4358:1
+F 36 189 b0 - 4247:33
+F 36 186 b0 - 4004:28
+F 36 101 b0 - 4241:1
+F 5 2 b0 - 34:1
+M 639 internal:process/tick_ring
+F 639 0 b0 - 1:1
+M 640 internal:async_hooks_tick
+F 640 0 b0 - 1:1
+F 639 9 b0 - 212:1
+F 639 11 o1 - 35:14
+F 639 11 b0 - 35:14
+F 5 3 b0 - 43:1
+F 639 4 b0 - 61:1
+F 36 103 b0 - 4350:1
+F 41 1 b0 - 18:3
+F 15 55 e0 - 672:19
+F 15 55 b0 - 672:19
+F 15 38 b0 - 742:24
+F 334 37 b0 - 115:31
+F 250 6 b0 - 102:3
+F 250 8 b0 - 121:3
+F 250 8 o0 - 121:3
+F 247 3 o0 - 15:1
+F 247 12 b0 - 215:1
+F 247 9 b0 - 177:1
+F 582 31 b0 - 189:70
+F 334 40 b0 - 123:11
+F 334 34 b0 - 87:22
+F 334 20 o3 - 249:3
+F 334 20 o1 - 249:3
+F 334 20 b0 - 249:3
+F 582 39 b0 - 212:12
+F 334 11 o1 - 161:3
+F 334 11 b0 - 161:3
+F 582 4 b0 - 295:3
+F 400 1 b0 - 73:1
+F 582 3 b0 - 291:3
+F 331 2 b0 - 77:3
+F 317 4 b0 - 81:3
+F 582 37 b0 - 210:19
+F 250 14 b0 - 199:3
+F 521 2 b0 - 72:3
+F 510 5 b0 - 54:3
+F 510 2 b0 - 22:1
+F 32 18 b0 - 186:13
+F 508 1 b0 - 18:1
+F 512 8 b0 - 160:3
+F 521 13 b0 - 49:30
+F 520 14 b0 - 207:28
+F 514 11 b0 - 148:3
+F 623 5 b0 - 43:20
+F 630 1 b0 - 35:1
+M 641 src/main/memory/idle-malloc-trim.ts
+F 641 0 b0 - 46:1
+F 624 14 b0 - 176:25
+F 624 13 b0 - 157:20
+F 624 13 o0 - 157:20
+F 624 11 b0 - 143:25
+F 623 4 b0 - 25:12
+F 579 4 b0 - 12:1
+F 510 11 b0 - 113:3
+F 582 8 b0 - 289:14
+F 334 6 o1 - 130:3
+F 334 6 b0 - 130:3
+F 334 12 b0 - 194:3
+F 334 21 o1 - 255:3
+F 334 21 b0 - 255:3
+F 582 38 b0 - 211:21
+F 334 24 b0 - 291:3
+F 334 32 b0 - 297:30
+F 36 183 b0 - 3947:26
+F 36 185 b0 - 3995:40
+F 334 23 b0 - 280:3
+F 334 23 o0 - 280:3
+F 250 9 o1 - 150:3
+F 250 9 b0 - 150:3
+M 642 src/main/daemon/launch/daemon-spawner.ts
+F 642 2 b0 - 268:1
+F 642 7 b0 - 211:1
+F 582 41 b0 - 222:25
+F 582 9 b0 - 305:30
+F 74 4 b0 - 33:3
+F 578 3 b0 - 118:1
+F 578 3 o0 - 118:1
+F 528 7 b0 - 148:3
+F 525 11 b0 - 179:5
+F 525 4 b0 - 53:23
+F 250 10 b0 - 164:3
+F 232 5 b0 - 39:12
+F 231 9 o1 - 108:3
+F 231 9 b0 - 108:3
+F 253 11 o1 - 184:3
+F 253 11 b0 - 184:3
+F 500 32 o1 - 340:3
+F 500 32 b0 - 340:3
+F 499 10 b0 - 215:3
+M 643 src/main/daemon/terminal-host/terminal-host-disposal.ts
+F 643 4 b0 - 27:10
+F 500 33 b0 - 74:74
+F 643 1 b0 - 42:1
+F 643 1 o0 - 42:1
+F 394 6 b0 - 92:3
+M 644 src/main/daemon/terminal-host/terminal-host-session-shutdown.ts
+F 644 1 b0 - 91:1
+F 644 1 o0 - 91:1
+F 644 3 b0 - 38:1
+F 644 4 o0 - 38:1
+F 331 13 o1 - 289:3
+F 331 13 b0 - 289:3
+F 331 14 b0 - 293:3
+F 331 14 o0 - 293:3
+F 317 17 o0 - 252:3
+F 317 17 b0 - 252:3
+F 293 9 o1 - 126:3
+F 293 9 b0 - 126:3
+F 293 14 b0 - 171:3
+F 315 4 b0 - 38:3
+F 265 6 b0 - 59:3
+F 325 16 b0 - 345:3
+F 325 16 o0 - 345:3
+F 262 31 o0 - 273:20
+M 645 src/main/daemon/provider-relay/provider-relay-bounded-wait.ts
+F 645 1 b0 - 6:23
+F 36 213 b0 - 3999:20
+F 334 38 b0 - 297:56
+F 399 6 b0 - 30:3
+F 578 15 b0 - 138:33
+F 244 12 b0 - 341:3
+F 237 13 b0 - 306:3
+F 234 6 b0 - 49:3
+F 237 5 b0 - 147:3
+F 236 1 b0 - 34:1
+F 359 8 o1 - 120:3
+F 359 8 b0 - 120:3
+F 521 3 b0 - 79:3
+F 512 5 b0 - 75:3
+F 514 12 b0 - 163:3
+F 35 3 b0 - 94:1
+F 35 9 b0 - 115:35
+F 36 7 b0 - 728:1
+F 35 23 b0 - 116:60
+F 198 9 b0 - 118:3
+F 180 5 o0 - 269:1
+F 179 7 b0 - 40:1
+F 180 11 o0 - 84:1
+F 180 8 b0 - 45:1
+F 554 19 b0 - 254:25
+F 554 29 b0 - 259:42
+F 554 18 b0 - 205:33
+F 554 18 o0 - 205:33
+F 560 3 o0 - 130:1
+F 623 6 b0 - 49:13
+F 623 3 b0 - 20:18
+F 579 1 b0 - 43:1
+F 579 2 b0 - 35:1
+F 622 9 b0 - 69:24
+F 624 4 b0 - 87:24
+F 252 8 b0 - 29:5
+F 626 19 b0 - 887:1
+F 626 29 b0 - 380:20

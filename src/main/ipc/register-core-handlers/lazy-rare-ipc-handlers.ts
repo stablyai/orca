@@ -36,27 +36,15 @@ export function registerLazyRareIpcHandlers(store: Store): void {
     const { registerBitbucketHandlers } = await import('../source-control/bitbucket')
     registerBitbucketHandlers(ipc)
   })
-  registerLazyFeedbackHandlers()
-  registerLazyExportHandlers()
-  registerNotebookHandlersOn(store, ipcMain, registerLazyIpcHandleGroup)
-  registerLazyPetHandlers()
-}
-
-export function registerLazyFeedbackHandlers(): void {
   registerLazyIpcHandleGroup(FEEDBACK_IPC_CHANNELS, async (ipc) => {
     const { registerFeedbackHandlers } = await import('../feedback/feedback')
     registerFeedbackHandlers(ipc)
   })
-}
-
-export function registerLazyExportHandlers(): void {
   registerLazyIpcHandleGroup(EXPORT_IPC_CHANNELS, async (ipc) => {
     const { registerExportHandlers } = await import('../export')
     registerExportHandlers(ipc)
   })
-}
-
-export function registerLazyPetHandlers(): void {
+  registerNotebookHandlersOn(store, ipcMain, registerLazyIpcHandleGroup)
   registerLazyIpcHandleGroup(PET_IPC_CHANNELS, async (ipc) => {
     const { registerPetHandlers } = await import('../pets/pet')
     registerPetHandlers(ipc)

@@ -41,10 +41,10 @@ export function publishRecognizedForegroundAgent(args: {
   })
   // Why: nothing else re-derives this read in a pane without command marks.
   if (!args.remote) {
-    args.deps.onAgentProcessRead?.(args.recognized)
+    args.deps.onAgentProcessRead(args.recognized)
   }
   if (args.reason === 'visible-pty') {
-    args.deps.onVisibleForegroundSettled?.('agent')
+    args.deps.onVisibleForegroundSettled('agent')
   }
 }
 
@@ -84,9 +84,9 @@ export async function confirmDiscoveredAgentForRouting(args: {
       shellForeground: false,
       routingTrusted: true
     })
-    args.deps.onAgentProcessRead?.(confirmed)
+    args.deps.onAgentProcessRead(confirmed)
     if (args.reason === 'visible-pty') {
-      args.deps.onVisibleForegroundSettled?.('agent')
+      args.deps.onVisibleForegroundSettled('agent')
     }
     return
   }
@@ -105,7 +105,7 @@ export async function confirmDiscoveredAgentForRouting(args: {
     // Fresh non-agent proof must veto stale explicit agent titles without latching shellForeground on unseeded panes.
     args.deps.publish({ agent: null, routingRevoked: true, shellForeground: false })
     if (args.reason === 'visible-pty') {
-      args.deps.onVisibleForegroundSettled?.('inconclusive')
+      args.deps.onVisibleForegroundSettled('inconclusive')
     }
     return
   }
@@ -119,9 +119,9 @@ export async function confirmDiscoveredAgentForRouting(args: {
     agentEvidence: 'process-read',
     shellForeground: false
   })
-  args.deps.onAgentProcessRead?.(args.recognized)
+  args.deps.onAgentProcessRead(args.recognized)
   if (args.reason === 'visible-pty') {
-    args.deps.onVisibleForegroundSettled?.('inconclusive')
+    args.deps.onVisibleForegroundSettled('inconclusive')
   }
 }
 
@@ -189,8 +189,8 @@ export function settleUnrecognizedForegroundRead(args: {
     if (hasPriorAgentEvidence && processName !== null && isShellProcess(processName)) {
       args.clearAgentEvidence()
       deps.publish({ agent: null, shellForeground: true })
-      deps.onConfirmedShellForeground?.(reason)
-      deps.onVisibleForegroundSettled?.('shell')
+      deps.onConfirmedShellForeground(reason)
+      deps.onVisibleForegroundSettled('shell')
     } else if (
       hadRoutingConfirmationExpectation &&
       processName !== null &&
@@ -199,7 +199,7 @@ export function settleUnrecognizedForegroundRead(args: {
       args.clearAgentExpectation()
       // Fresh shell proof on a discovery retry vetoes stale agent titles without latching shellForeground.
       deps.publish({ agent: null, routingRevoked: true, shellForeground: false })
-      deps.onVisibleForegroundSettled?.('inconclusive')
+      deps.onVisibleForegroundSettled('inconclusive')
     } else if (
       (hasPriorAgentEvidence || hadRoutingConfirmationExpectation) &&
       processName !== null &&
@@ -209,10 +209,10 @@ export function settleUnrecognizedForegroundRead(args: {
       args.clearAgentExpectation()
       // Concrete non-agent, non-wrapper processes (e.g. vim.exe) must veto stale explicit agent titles.
       deps.publish({ agent: null, routingRevoked: true, shellForeground: false })
-      deps.onVisibleForegroundSettled?.('inconclusive')
+      deps.onVisibleForegroundSettled('inconclusive')
     } else {
       args.clearAgentExpectation()
-      deps.onVisibleForegroundSettled?.('inconclusive')
+      deps.onVisibleForegroundSettled('inconclusive')
     }
     return
   }
@@ -220,20 +220,20 @@ export function settleUnrecognizedForegroundRead(args: {
     if (processName === null) {
       if (remoteEvidenceVerdict !== null && remoteEvidenceVerdict !== 'live') {
         args.clearAgentExpectation()
-        deps.onVisibleForegroundSettled?.('inconclusive')
-        deps.onCommandFinishedUnavailable?.()
+        deps.onVisibleForegroundSettled('inconclusive')
+        deps.onCommandFinishedUnavailable()
         return
       }
       // Unverifiable inspection is not shell proof; retire stale routing after the bounded D ladder without asserting shell truth.
-      const preserveRoutingRevoked = deps.getPublishedEntry?.()?.routingRevoked === true
+      const preserveRoutingRevoked = deps.getPublishedEntry()?.routingRevoked === true
       args.clearAgentEvidence()
       deps.publish({
         agent: null,
         ...(preserveRoutingRevoked ? { routingRevoked: true } : {}),
         shellForeground: false
       })
-      deps.onVisibleForegroundSettled?.('inconclusive')
-      deps.onCommandFinishedUnavailable?.()
+      deps.onVisibleForegroundSettled('inconclusive')
+      deps.onCommandFinishedUnavailable()
       return
     }
     if (
@@ -249,13 +249,13 @@ export function settleUnrecognizedForegroundRead(args: {
         deps.publish({ agent: null, routingRevoked: true, shellForeground: false })
       }
       // Settle any visible confirmation this read replaced, or its retained capability has no remaining owner to release it.
-      deps.onVisibleForegroundSettled?.('inconclusive')
+      deps.onVisibleForegroundSettled('inconclusive')
       return
     }
     // 133;D plus no foreground agent proves exit; reset evidence to restore ordinary commands’ no-RPC finish path.
     args.clearAgentEvidence()
     deps.publish({ agent: null, shellForeground: true })
     // Clear stale agent titles that the shell does not repaint.
-    deps.onConfirmedShellForeground?.(reason)
+    deps.onConfirmedShellForeground(reason)
   }
 }

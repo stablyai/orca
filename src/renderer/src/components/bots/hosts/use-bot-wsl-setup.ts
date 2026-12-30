@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   WslHostAddResult,
   WslHostDistro
-} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
 import {
   wslHostAddRefusalMessage,

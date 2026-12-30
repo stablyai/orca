@@ -1,20 +1,6 @@
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
-import { app, BrowserWindow, powerMonitor, session, shell, webContents } from 'electron'
-import { CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL } from '#shared/agent-accounts/codex/codex-auth-errors'
-import {
-  RATE_LIMIT_UPDATE_CHANNEL,
-  RATE_LIMIT_USAGE_UPDATE_CHANNEL
-} from '#shared/backend/backend-limits-ipc-channels'
-import {
-  publishPairingNotification,
-  publishUnpairedDeviceAuthFailure
-} from '../register-lazy-mobile-handlers'
-import { publishDesktopRelayStatus } from '../../startup/cloud-startup/main-process-relay-status'
-import {
-  requestBackgroundWindowOpen,
-  requestMobilePairingUiOpen
-} from '../../window/activation/background-window-open'
+import { app, BrowserWindow, powerMonitor, shell, webContents } from 'electron'
 import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
@@ -25,7 +11,7 @@ import {
 } from '../../../shared/backend/backend-control-lane'
 import { BACKEND_FILESYSTEM_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-notebook-ipc-channels'
-import { BACKEND_SKILLS_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-skills-ipc-channels'
+import { BACKEND_SKILLS_HOST_SEND_CHANNELS } from '#shared/backend/backend-skills-ipc-channels'
 import {
   isCatalogBroadcast,
   type BackendRuntimeCoreIpcHostParams,
@@ -43,7 +29,6 @@ import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-des
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
-import { isProxySessionPinnedOverride } from '../../network/proxy-settings'
 import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
 import { applyBackendTeamRules } from '../../startup/backend-team-capabilities'
 import { relaunchApp } from '../../startup/quit/app-relaunch'
@@ -57,13 +42,9 @@ import {
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
 import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
-import {
-  sendToAllFullWindows,
-  sendToMainWindow,
-  sendToSenderWindow
-} from '../../window/app-window-routing'
+import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
+import { noteWslDistroMayHaveStopped } from '../../wsl/discovery/wsl-background-distro-gate'
 import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
-import { openAccountSignInLink } from '../accounts/account-sign-in-link-opener'
 import {
   broadcastGitHubWorkItemMutation,
   parseGitHubWorkItemMutation
@@ -75,10 +56,7 @@ export type DesktopWindowHostActionHandler = (
   action: BackendWindowHostAction,
   signal?: AbortSignal
 ) => Promise<unknown>
-export type DesktopSettingsSnapshotHandler = (
-  settings: Readonly<GlobalSettings>,
-  updateUi: Extract<BackendRuntimeCoreIpcHostParams, { op: 'settingsSnapshot' }>['updateUi']
-) => void
+export type DesktopSettingsSnapshotHandler = (settings: Readonly<GlobalSettings>) => void
 export type DesktopUiStateChangedHandler = (ui: unknown) => void
 
 let windowHostActionHandler: DesktopWindowHostActionHandler | null = null
@@ -255,21 +233,6 @@ export async function handleDesktopHostAction(
     }
     return uninstallDesktop[action.kind]()
   }
-  if (parsed.op === 'mobile') {
-    const { action } = parsed
-    switch (action.kind) {
-      case 'status':
-        return publishDesktopRelayStatus(action.status, action.cellUrl, action.clockOffsetMs)
-      case 'pairing':
-        return publishPairingNotification(action.notification)
-      case 'refused':
-        return publishUnpairedDeviceAuthFailure()
-      case 'open':
-        return action.target === 'background'
-          ? requestBackgroundWindowOpen()
-          : requestMobilePairingUiOpen(action.environmentId)
-    }
-  }
   if (parsed.op === 'window') {
     return windowHostActionHandler ? windowHostActionHandler(parsed.action, signal) : null
   }
@@ -288,26 +251,6 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
   }
-  if (parsed.op === 'sshHolds') {
-    retainBackendSshHolds(parsed.value)
-    return null
-  }
-  if (parsed.op === 'clearServerStorage') {
-    const { retireServerStorage } =
-      await import('../runtime-environments/catalog/runtime-environment-catalog-broadcast')
-    retireServerStorage(parsed.environmentId, Promise.resolve())
-    return null
-  }
-  if (parsed.op === 'clearSshBrowserStorage') {
-    const { clearTargetBrowserStorage } = await import('../ssh/ssh-electron-desktop-host')
-    await clearTargetBrowserStorage(parsed.targetId)
-    return null
-  }
-  if (parsed.op === 'resetMacFolderAccess') {
-    const { resetAndPromptMacFolderAccess } =
-      await import('../../daemon/permissions/daemon-folder-access-reset')
-    return resetAndPromptMacFolderAccess(parsed.cwdClass, parsed.canonicalPath, signal)
-  }
   if (parsed.op === 'profileRelaunch') {
     return relaunchBackendProfile(parsed.reason, parsed.senderId, parsed.notice)
   }
@@ -323,6 +266,45 @@ export async function handleDesktopHostAction(
       // Shell failures can include the entire sign-in or console link.
     }
     throw new Error('orca_cloud_auth_browser_open_failed')
+  }
+  if (parsed.op === 'sshHolds') {
+    retainBackendSshHolds(parsed.value)
+    return null
+  }
+  if (parsed.op === 'isOwnAppProcess') {
+    const { isOwnAppProcess } =
+      await import('../../browser/network/tunnels/remote-browser-socks-client-owner')
+    return isOwnAppProcess(parsed.pid)
+  }
+  if (parsed.op === 'clearServerStorage') {
+    const { retireServerStorage } =
+      await import('../runtime-environments/catalog/runtime-environment-catalog-broadcast')
+    retireServerStorage(parsed.environmentId, Promise.resolve())
+    return null
+  }
+  if (parsed.op === 'clearSshBrowserStorage') {
+    const { clearTargetBrowserStorage } = await import('../ssh/ssh-electron-desktop-host')
+    await clearTargetBrowserStorage(parsed.targetId)
+    return null
+  }
+  if (parsed.op === 'wslDistroMayHaveStopped') {
+    let observedAt: number | undefined
+    if (parsed.observedMonotonicMs !== undefined) {
+      const monotonicNowMs = Number(process.hrtime.bigint()) / 1_000_000
+      observedAt = performance.now() - Math.max(0, monotonicNowMs - parsed.observedMonotonicMs)
+    }
+    noteWslDistroMayHaveStopped(parsed.distro, {
+      ...(parsed.shellExit ? { shellExit: true } : {}),
+      ...(parsed.seen ? { seen: true } : {}),
+      ...(parsed.disappeared ? { disappeared: true } : {}),
+      ...(observedAt !== undefined ? { observedAt } : {})
+    })
+    return null
+  }
+  if (parsed.op === 'resetMacFolderAccess') {
+    const { resetAndPromptMacFolderAccess } =
+      await import('../../daemon/permissions/daemon-folder-access-reset')
+    return resetAndPromptMacFolderAccess(parsed.cwdClass, parsed.canonicalPath, signal)
   }
   if (parsed.op === 'trash') {
     try {
@@ -363,24 +345,12 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'settingsSnapshot') {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend pushes its GlobalSettings snapshot over the private control channel.
-    const settings = parsed.settings as unknown as Readonly<GlobalSettings>
-    settingsSnapshotHandler?.(settings, parsed.updateUi)
+    settingsSnapshotHandler?.(parsed.settings as unknown as Readonly<GlobalSettings>)
     return null
   }
   if (parsed.op === 'profileSaveDelay') {
     reportProfileStateSaveDelay(parsed.delayed)
     return null
-  }
-  if (parsed.op === 'openAccountSignInLink') {
-    openAccountSignInLink(parsed.provider, parsed.signInLink)
-    return null
-  }
-  if (parsed.op === 'resolveProxy') {
-    // A fixed rule omits credentials. Let the core use its original proxy URL.
-    const proxySession = session.defaultSession
-    return isProxySessionPinnedOverride(proxySession)
-      ? 'DIRECT'
-      : proxySession.resolveProxy(parsed.url)
   }
   return applySavedProxySettings(parsed)
 }
@@ -433,17 +403,7 @@ export function routeBackendHostSend(
     return
   }
   if (
-    parsed.channel === CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL ||
-    parsed.channel === RATE_LIMIT_UPDATE_CHANNEL
-  ) {
-    sendToAllFullWindows(parsed.channel, ...parsed.args)
-    return
-  }
-  if (parsed.channel === RATE_LIMIT_USAGE_UPDATE_CHANNEL) {
-    sendToMainWindow(parsed.channel, ...parsed.args)
-    return
-  }
-  if (
+    parsed.channel === 'app:structuredAgentSessionsHeldChanged' ||
     isCatalogBroadcast(parsed.channel) ||
     BACKEND_SSH_HOST_SEND_CHANNELS.some((channel) => channel === parsed.channel)
   ) {

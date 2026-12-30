@@ -1,5 +1,5 @@
-import type { RuntimeMobileSessionSnapshotTab } from '../../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { ChatReadMarkMatches } from '../../../../../../shared/agent-session/view/chat-read-mark-move'
+import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { ChatReadMarkMatches } from '#shared/agent-session/view/chat-read-mark-move'
 import { readManualUnreadProtectionTurn } from '@/attention/agent-attention-acknowledgement'
 import {
   type WebChatReadMarks,

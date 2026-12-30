@@ -169,6 +169,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
         assertLiveInputTurn(liveTurnId, session.lane.openTurnId)
         const fresh = !session.turns.running
+        const answering = session.options.answering
+        if (
+          fresh &&
+          answering &&
+          (answering.model !== session.options.settledSelection?.model ||
+            (prepared.confirmedModel && answering.input !== prepared.confirmedModel))
+        ) {
+          reportAcpModelOptionSwitch(session, this.deps.onEvent)
+        }
         session.turns.dispatch(
           {
             clientMessageId: input.clientMessageId,
@@ -176,7 +185,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
             steerCommand: acpSteerCommand(session, input.body),
-            ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel)
+            ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel, input)
           },
           mail ? 'mail' : acpSteerMode(session, input.body)
         )
@@ -281,6 +290,13 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   capturePendingOutput: SessionAdapter['capturePendingOutput'] = (input) =>
     this.children.capturePendingOutput?.(input)
 
+  usageLimitWork = (id: string) => {
+    const session = this.session(id)
+    return session?.spec.agent === 'antigravity' && !session.ended
+      ? session.lane?.translator.usageLimitWork(this.now())
+      : undefined
+  }
+
   usageLimitResetRead = (id: string, turnItemId: string) =>
     this.children.sessions.get(id)?.resetReads?.get(turnItemId)?.ready
 
@@ -341,9 +357,17 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     childStop.acpChildStopCapabilities(this.children.sessions.get(sessionId))
 
   // A released or closed session's start has no reader left for its ending.
-  closeSession = (sessionId: string): Promise<boolean> => {
+  closeSession: NonNullable<SessionAdapter['closeSession']> = (sessionId, observe, options) => {
     this.children.endings.retire(sessionId)
-    return this.children.close(sessionId)
+    const connection =
+      this.children.sessions.get(sessionId)?.connection ??
+      this.children.starts.failedConnection(sessionId)
+    return this.children.close(sessionId).finally(() => {
+      const result = options?.forMove && connection?.lastCloseResult
+      if (result) {
+        observe?.({ root: result.root, workload: result.tree ?? 'unverifiable' })
+      }
+    })
   }
   disposeSession = this.closeSession
   releaseAcquisition = (input: { sessionId: string }) => this.closeSession(input.sessionId)

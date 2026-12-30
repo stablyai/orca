@@ -1,13 +1,18 @@
+import { createRequire } from 'node:module'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript-api'
+import { countPerFileCached } from '../../clone-result-cache/cached-file-counts.mjs'
 import { createGatedCallCollector } from '../../process-boundaries/gated-call-use-collector.mjs'
 import {
-  countPerFile,
   readTrackedSourcesMatching,
   runCountRatchet
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
 import { isTestOnlySourcePath } from '../../process-boundaries/test-only-source-path.mjs'
+
+let compiler
+function getTypeScript() {
+  return (compiler ??= createRequire(import.meta.url)('typescript-api'))
+}
 
 // Fixed-cadence polls that never back off, settle or pause while hidden were the most common perf fix class (#39734, #38902, #33829, #39650).
 
@@ -29,7 +34,7 @@ function isScannedPath(rel) {
   return /\.[cm]?[jt]sx?$/.test(rel) && !rel.endsWith('.d.ts') && !isTestOnlySourcePath(rel)
 }
 
-function isHostInterval(node) {
+function isHostInterval(node, ts) {
   if (!ts.isIdentifier(node.expression) || !TIMER_HOSTS.has(node.expression.text)) {
     return false
   }
@@ -44,7 +49,7 @@ function isHostInterval(node) {
 }
 
 // Skips transparent wrappers so `typeof (setInterval)` and `(setInterval) = x` read like the bare forms.
-function outerExpression(node) {
+function outerExpression(node, ts) {
   let current = node
   while (ts.isParenthesizedExpression(current.parent)) {
     current = current.parent
@@ -53,8 +58,8 @@ function outerExpression(node) {
 }
 
 // Reads the timer value: not a plain `=` target (compound assignments read it), a `typeof` probe or a JSX tag name.
-function isRuntimeRead(node) {
-  const outer = outerExpression(node)
+function isRuntimeRead(node, ts) {
+  const outer = outerExpression(node, ts)
   const parent = outer.parent
   return !(
     ts.isTypeOfExpression(parent) ||
@@ -69,10 +74,10 @@ function isRuntimeRead(node) {
 }
 
 // A value reference to the identifier, not a declaration, member name or key.
-function isBareValueReference(node) {
+function isBareValueReference(node, ts) {
   const parent = node.parent
   return (
-    isRuntimeRead(node) &&
+    isRuntimeRead(node, ts) &&
     !(
       (ts.isPropertyAccessExpression(parent) && parent.name === node) ||
       (ts.isPropertyAssignment(parent) && parent.name === node) ||
@@ -91,34 +96,57 @@ const SCOPE_OPTIONS = { noLib: true, noResolve: true, allowJs: true, types: [] }
 // Counts references, not calls, to the global timer, so `const every = setInterval; every(f)` and
 // `window['setInterval']` are charged once. A bare name is the global when it binds to nothing
 // declared in this file (resolved per scope); module bindings and their aliases are the collector's.
-function countGlobalTimerReferences(source) {
-  const host = ts.createCompilerHost(SCOPE_OPTIONS)
-  host.getSourceFile = (name) => (name === source.fileName ? source : undefined)
-  const checker = ts.createProgram([source.fileName], SCOPE_OPTIONS, host).getTypeChecker()
+function countGlobalTimerReferences(source, ts) {
   let count = 0
+  const bareReferences = []
+  let hasPossibleLocalDeclaration = false
   const visit = (node) => {
     if (ts.isTypeNode(node) && !ts.isExpressionWithTypeArguments(node)) {
       return
     }
     if (
       (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
-      isHostInterval(node) &&
-      isRuntimeRead(node)
+      isHostInterval(node, ts) &&
+      isRuntimeRead(node, ts)
     ) {
       count += 1
-    } else if (ts.isIdentifier(node) && node.text === 'setInterval' && isBareValueReference(node)) {
-      // A shorthand `{ setInterval }` names the property; its value is the binding being read.
-      const symbol = ts.isShorthandPropertyAssignment(node.parent)
-        ? checker.getShorthandAssignmentValueSymbol(node.parent)
-        : checker.getSymbolAtLocation(node)
-      const declarations = symbol?.declarations ?? []
-      if (!declarations.some((declaration) => declaration.getSourceFile() === source)) {
-        count += 1
+    } else if (ts.isIdentifier(node) && node.text === 'setInterval') {
+      const parent = node.parent
+      if (isBareValueReference(node, ts)) {
+        bareReferences.push(node)
+        // Named expressions and declarations (`function setInterval() {}`, `import setInterval`) still declare a local binding.
+        if (!ts.isShorthandPropertyAssignment(parent) && parent.name === node) {
+          hasPossibleLocalDeclaration = true
+        }
+      } else if (
+        !(ts.isPropertyAccessExpression(parent) && parent.name === node) &&
+        !(ts.isPropertyAssignment(parent) && parent.name === node)
+      ) {
+        hasPossibleLocalDeclaration = true
       }
     }
     ts.forEachChild(node, visit)
   }
   visit(source)
+  if (bareReferences.length === 0) {
+    return count
+  }
+  if (!hasPossibleLocalDeclaration) {
+    return count + bareReferences.length
+  }
+  const host = ts.createCompilerHost(SCOPE_OPTIONS)
+  host.getSourceFile = (name) => (name === source.fileName ? source : undefined)
+  const checker = ts.createProgram([source.fileName], SCOPE_OPTIONS, host).getTypeChecker()
+  for (const node of bareReferences) {
+    // A shorthand `{ setInterval }` names the property; its value is the binding being read.
+    const symbol = ts.isShorthandPropertyAssignment(node.parent)
+      ? checker.getShorthandAssignmentValueSymbol(node.parent)
+      : checker.getSymbolAtLocation(node)
+    const declarations = symbol?.declarations ?? []
+    if (!declarations.some((declaration) => declaration.getSourceFile() === source)) {
+      count += 1
+    }
+  }
   return count
 }
 
@@ -126,12 +154,26 @@ export function countRecurringTimers(rel, source) {
   if (!source.includes('setInterval')) {
     return 0
   }
+  const ts = getTypeScript()
   const file = ts.createSourceFile(rel, source, ts.ScriptTarget.Latest, true)
-  return countGlobalTimerReferences(file) + timerImports.collectUses(rel, source).count
+  if (file.parseDiagnostics.length > 0) {
+    throw new Error(`Cannot parse ${rel}; the recurring-timer ratchet must not skip it.`)
+  }
+  const imported =
+    source.includes('timers') || source.includes('\\')
+      ? timerImports.collectUses(rel, source, file).count
+      : 0
+  return countGlobalTimerReferences(file, ts) + imported
 }
 
 export function collectRecurringTimerCounts(root = process.cwd()) {
-  return countPerFile(
+  return countPerFileCached(
+    root,
+    {
+      name: 'recurring-timer-counts',
+      entry: import.meta.filename,
+      packages: ['typescript-api']
+    },
     readTrackedSourcesMatching(root, SCAN_ROOTS, ['setInterval'], isScannedPath),
     (source, rel) => countRecurringTimers(rel, source)
   )

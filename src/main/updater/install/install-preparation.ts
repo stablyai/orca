@@ -1,4 +1,3 @@
-import type { UpdateBlockers } from '#shared/backend/backend-desktop-core-contract'
 import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import { hasAutomaticInstallBlockingWork } from '../lifecycle/automatic-install-blocking-work'
 import type { TeamUpdateRules } from '../lifecycle/team-update-rules'
@@ -10,21 +9,15 @@ import {
   type PreQuitCleanupFailureMode,
   type UpdateInstallTrigger
 } from '../lifecycle/updater-state'
+import { chatMoveInstallHeld } from '../lifecycle/chat-move-install-hold'
 import { wslMoveInstallHold } from '../lifecycle/updater-wsl-move-install-hold'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
 import type { InstallHandoff } from './install-handoff'
 import type { RequiredTeamRestart } from './required-team-restart'
 
-export type InstallBlockers = Pick<UpdateBlockers, 'runningWork' | 'wslMove'>
-export type BackendInstallCheck = {
-  read(): Promise<InstallBlockers>
-  assertConnected(): void
-}
-
 /** What must hold, and be saved, before a restart may reach the native installer. */
 export class InstallPreparation {
-  createBackendCheck?: () => BackendInstallCheck
   private beforeQuit: (() => void | Promise<void>) | null = null
   private beforeQuitFailure: PreQuitCleanupFailureMode = 'continue'
   private lastDeferredVersion = {
@@ -43,11 +36,9 @@ export class InstallPreparation {
   ) {}
 
   connect(options: {
-    createBackendCheck?: () => BackendInstallCheck
     onBeforeQuit?: () => void | Promise<void>
     onBeforeQuitFailure?: PreQuitCleanupFailureMode
   }): void {
-    this.createBackendCheck = options.createBackendCheck
     this.beforeQuit = options.onBeforeQuit ?? null
     this.beforeQuitFailure = options.onBeforeQuitFailure ?? 'continue'
     this.lastDeferredVersion = { download: null, install: null }
@@ -74,7 +65,7 @@ export class InstallPreparation {
     return true
   }
 
-  canProceed(version: string, trigger: UpdateInstallTrigger, backend?: InstallBlockers): boolean {
+  canProceed(version: string, trigger: UpdateInstallTrigger): boolean {
     const { settings, status, teamRules, handoff, requiredRestart } = this.updater
     if (teamRules.hold(version) || (trigger === 'team-policy' && !teamRules.requires(version))) {
       handoff.reset()
@@ -87,8 +78,8 @@ export class InstallPreparation {
       return false
     }
 
-    const wslHold = wslMoveInstallHold(backend?.wslMove)
-    if (!wslHold && !(automatic && (backend?.runningWork || hasAutomaticInstallBlockingWork()))) {
+    const wslHold = wslMoveInstallHold()
+    if (!wslHold && !chatMoveInstallHeld() && !(automatic && hasAutomaticInstallBlockingWork())) {
       return true
     }
 

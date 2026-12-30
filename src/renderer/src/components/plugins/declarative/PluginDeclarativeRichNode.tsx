@@ -1,7 +1,7 @@
 import type {
   PluginDeclarativeChild,
   PluginDeclarativeNode
-} from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+} from '#shared/plugins/declarative/plugin-declarative-catalog'
 import type { PluginDeclarativeEmit } from './PluginDeclarativeControls'
 import {
   PluginDeclarativeCheckbox,

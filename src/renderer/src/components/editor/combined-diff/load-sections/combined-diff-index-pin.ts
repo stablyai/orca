@@ -1,4 +1,4 @@
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import {
   isGitStatusEntry,
@@ -7,21 +7,29 @@ import {
 
 // A status-triggered reload targets one index oid. A staged section whose row lost it (commit,
 // unstage) would refetch HEAD-vs-index as an empty diff over the review; an unstaged section is
-// retired only when its own row no longer carries the pin. Unknown status cannot prove either.
-export function isRetiredIndexPin(
-  section: Pick<DiffSection, 'diffResult' | 'error'> | undefined,
+// retired only when its own row no longer carries the pin. A section taken over from a closed tab
+// is retired once its row is gone. Unknown status cannot prove any of these.
+export function isRetiredReload(
+  section: Pick<DiffSection, 'diffResult' | 'error' | 'unreadSinceReopen'> | undefined,
   readLiveStatus: () => readonly GitStatusEntry[] | undefined,
   entry: CombinedDiffFileTreeEntry,
-  indexPin: string | undefined
+  indexPin: string | undefined,
+  encodingChanged: boolean
 ): boolean {
-  if (indexPin === undefined || !isGitStatusEntry(entry) || !section?.diffResult || section.error) {
+  if (!isGitStatusEntry(entry) || !section?.diffResult || section.error) {
+    return false
+  }
+  if (indexPin === undefined && (encodingChanged || !section.unreadSinceReopen)) {
     return false
   }
   const liveStatus = readLiveStatus()
   return (
     liveStatus !== undefined &&
     !liveStatus.some(
-      (row) => row.area === entry.area && row.path === entry.path && row.indexOid === indexPin
+      (row) =>
+        row.area === entry.area &&
+        row.path === entry.path &&
+        (indexPin === undefined || row.indexOid === indexPin)
     )
   )
 }

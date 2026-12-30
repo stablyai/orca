@@ -1,5 +1,5 @@
 import { session } from 'electron'
-import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 import type { BrowserSessionPermissionOptions } from '../../site-settings/permissions/browser-session-permission-handlers'
 import { isBrowserRoutePartition } from '../partitions/browser-route-identity'
 import {
@@ -7,7 +7,7 @@ import {
   installBrowserSessionPartitionPolicies
 } from '../../sessions/partition-policies/browser-session-partition-policies'
 import { restoreBrowserRoutePartitionSessionCookies } from '../../cookies/session-restore/browser-session-cookie-route-restore'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 // Same bound as launch: a slow restore must not hold the page.
 const SESSION_COOKIE_RESTORE_TIMEOUT_MS = 3_000

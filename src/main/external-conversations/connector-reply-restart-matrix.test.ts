@@ -4,6 +4,14 @@ import type {
   AgentJournalItemBody,
   AgentJournalMessageItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { JournalSqlScope } from '../native-chat/agent-session-journal/chat-reads/journal-sql-scope'
+import { recordJournalConnectorReplies } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
+import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch'
+import {
+  readJournalDomainOperationWindow,
+  type JournalOperationWindowAnchors
+} from '../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
 import { conversationReplyFill } from './external-conversation-reply-fill'
 
 import {
@@ -11,8 +19,10 @@ import {
   installReplyMatrix,
   admit,
   asked,
+  stampOf,
   start,
-  submissionOf
+  submissionOf,
+  target
 } from './connector-reply-matrix.test-fixture'
 
 // Restart matrix, desktop side: a real journal file reopened on every "restart", the real
@@ -109,6 +119,58 @@ describe('a restart cut, continued at launch', () => {
     p.show([...p.items(), p.message('c2'), ...p.turn('item:t2', 'c2', 'completed', 'Picked up.')])
     await p.recovery.boot()
     expect(p.outcomes()).toEqual({ d1: { outcome: 'answered', prose: 'Picked up.', head: 'd1' } })
+  })
+})
+
+describe('a claimed reply whose own request is not in this journal', () => {
+  const claimed = () => {
+    const p = start({ continuationsSettled: Promise.resolve() })
+    const earlier = { sessionId: target.sessionId, epoch: 'earlier' }
+    recordJournalConnectorReplies(p.db, earlier, 'm1', false, asked('d1'))
+    admit(p.db, 'c1', {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Continue.' }],
+      connectorClaim: { cutTurnId: 't1', cutKind: 'restart', origin: [stampOf('d1')] }
+    })
+    return p
+  }
+
+  it('takes the words of the continuation that claimed it', async () => {
+    const p = claimed()
+    p.show([p.message('c1'), ...p.turn('item:t2', 'c1', 'completed', 'All fixed.')])
+    await p.recovery.boot()
+    expect(p.outcomes()).toMatchObject({ d1: { outcome: 'answered', prose: 'All fixed.' } })
+  })
+
+  it('fails when that continuation was refused', async () => {
+    const p = claimed()
+    p.db.exec('BEGIN IMMEDIATE')
+    applyJournalDomainDispatch(
+      p.db,
+      target,
+      {
+        kind: 'dispatch',
+        input: {
+          clientMessageId: 'c1',
+          fence: 1,
+          state: 'rejected',
+          ...agentSessionFailureWords({ kind: 'writeFailed' }, { surface: 'rejection' })
+        }
+      },
+      NOW
+    )
+    p.db.exec('COMMIT')
+    // The real window, so the ids it is asked for decide what recovery sees.
+    const operationWindow = async (anchors: JournalOperationWindowAnchors) =>
+      readJournalDomainOperationWindow(
+        new JournalSqlScope(p.db, target.sessionId, target.epoch),
+        anchors
+      )
+    const reads = await p.chat.journalReads()
+    p.chat.journalReads = async () => ({ ...reads, operationWindow })
+    await p.recovery.boot()
+    expect(p.outcomes()).toMatchObject({ d1: { outcome: 'failed' } })
   })
 })
 

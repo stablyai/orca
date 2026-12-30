@@ -260,17 +260,8 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   // Watch before async service setup so readiness queries never see a registered-but-unwatched window.
   watchBrowserMainWindowReadiness(window)
   const hostInitialization = Promise.withResolvers<void>()
-  try {
-    if (backendOwned) {
-      const [{ registerTccPromptNoticeHandlers }, { initTccPromptNotice }] = await Promise.all([
-        import('../../window/tcc-prompt-notice-handlers'),
-        import('../../macos-permissions/macos-tcc-prompt-notice')
-      ])
-      if (!window.isDestroyed() && mainWindow() === window && !state.isQuitting) {
-        registerTccPromptNoticeHandlers(window)
-        initTccPromptNotice(window, { deferWatchUntilReadyToShow: true })
-      }
-    } else {
+  if (!backendOwned) {
+    try {
       const { attachMainWindowCoreServices } = await import('./main-window-core-services')
       await attachMainWindowCoreServices(window, {
         hostInitialization: hostInitialization.promise,
@@ -278,16 +269,16 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
         recordRendererReload: (ignoreCache) =>
           recordCrashBreadcrumb('renderer_reload_requested', { ignoreCache })
       })
+      if (window.isDestroyed() || mainWindow() !== window || state.isQuitting) {
+        throw new Error('Main window closed while preparing services')
+      }
+    } catch (error) {
+      hostInitialization.resolve()
+      if (!window.isDestroyed()) {
+        window.destroy()
+      }
+      throw error
     }
-    if (window.isDestroyed() || mainWindow() !== window || state.isQuitting) {
-      throw new Error('Main window closed while preparing services')
-    }
-  } catch (error) {
-    hostInitialization.resolve()
-    if (!window.isDestroyed()) {
-      window.destroy()
-    }
-    throw error
   }
   const publishResourceVisibility = (): void => {
     if (!window.isDestroyed()) {

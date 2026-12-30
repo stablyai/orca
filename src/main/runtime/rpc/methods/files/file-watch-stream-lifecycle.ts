@@ -74,7 +74,7 @@ export async function runFileWatchStream(args: {
           await unwatch?.()
         } catch (error) {
           if (isWatcherProcessFailure(error) && error.physicalExit) {
-            args.runtime.retrySubscriptionCleanupAfter(
+            args.runtime.parts.events.subscriptions.retryAfter(
               args.subscriptionId,
               cleanup,
               error.physicalExit
@@ -102,15 +102,19 @@ export async function runFileWatchStream(args: {
         return
       }
       terminalError = error
-      args.runtime.cleanupSubscription(args.subscriptionId)
+      args.runtime.parts.events.subscriptions.cleanup(args.subscriptionId)
     }
     function handleAbort(): void {
-      args.runtime.cleanupSubscription(args.subscriptionId)
+      args.runtime.parts.events.subscriptions.cleanup(args.subscriptionId)
     }
 
     args.signal?.addEventListener('abort', handleAbort, { once: true })
     // Register cancellation before ready: native setup may wait indefinitely for global child capacity.
-    args.runtime.registerSubscriptionCleanup(args.subscriptionId, cleanup, args.connectionId)
+    args.runtime.parts.events.subscriptions.register(
+      args.subscriptionId,
+      cleanup,
+      args.connectionId
+    )
     args.emit({ type: 'starting', subscriptionId: args.subscriptionId })
     setupPromise = args.runtime.watchFileExplorer(
       args.worktree,
@@ -136,9 +140,11 @@ export async function runFileWatchStream(args: {
           return
         }
         setupFailed = true
-        await args.runtime.cleanupSubscriptionAndWait(args.subscriptionId).catch((cleanupError) => {
-          console.error('[runtime-files.watch] failed-setup cleanup failed', cleanupError)
-        })
+        await args.runtime.parts.events.subscriptions
+          .cleanupAndWait(args.subscriptionId)
+          .catch((cleanupError) => {
+            console.error('[runtime-files.watch] failed-setup cleanup failed', cleanupError)
+          })
         settle(() => reject(error))
       })
     if (args.signal?.aborted) {

@@ -9,6 +9,7 @@ import { BaseRefPicker } from '../../../source-control/BaseRefPicker'
 import { RepoSettingsDraftInput } from '../RepositorySettingsDraftInput'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { getRepositoryGitWorktreeSearchMetadata } from './repository-git-worktree-search-entries'
+import { useHostWorkspaceDirectory } from './use-host-workspace-directory'
 import { useTranslate } from '@/i18n/use-translate'
 import { typedPathForHostOrRefuse } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -41,6 +42,7 @@ export function RepositoryWorktreeDefaultsSection({
 }: RepositoryWorktreeDefaultsSectionProps): React.JSX.Element {
   const t = useTranslate()
   const selectId = useId()
+  const hostWorkspaceDirectory = useHostWorkspaceDirectory(repo, settings)
   const editedLocationRepoRef = useRef<string | null>(null)
   const {
     identity: [externalWorktreesSearch, baseSearch, locationSearch]
@@ -66,6 +68,22 @@ export function RepositoryWorktreeDefaultsSection({
       return
     }
     await refreshRepo(repo.id)
+  }
+  const saveLocation = async (text: string): Promise<void> => {
+    // Saving makes the host create the folder, so a visit without an edit saves nothing.
+    if (editedLocationRepoRef.current !== repo.id) {
+      return
+    }
+    const typed = typedPathForHostOrRefuse(text.trim(), getRepoExecutionHostId(repo))
+    if (typed === null) {
+      return
+    }
+    const worktreeBasePath = typed || undefined
+    // Skip unchanged paths because main still prepares the root and may touch the filesystem.
+    if (worktreeBasePath === (repo.worktreeBasePath?.trim() || undefined)) {
+      return
+    }
+    await updateRepo(repo.id, { worktreeBasePath })
   }
   return (
     <>
@@ -184,29 +202,12 @@ export function RepositoryWorktreeDefaultsSection({
         <RepoSettingsDraftInput
           repoId={repo.id}
           storeValue={repo.worktreeBasePath ?? ''}
-          placeholder={settings?.workspaceDir ?? ''}
+          placeholder={hostWorkspaceDirectory}
           onTextChange={() => {
             editedLocationRepoRef.current = repo.id
           }}
-          onBlur={(e) => {
-            // Saving makes the host create the folder, so a visit without an edit saves nothing.
-            if (editedLocationRepoRef.current !== repo.id) {
-              return
-            }
-            const typed = typedPathForHostOrRefuse(
-              e.currentTarget.value.trim(),
-              getRepoExecutionHostId(repo)
-            )
-            if (typed === null) {
-              return
-            }
-            const worktreeBasePath = typed || undefined
-            // Skip unchanged paths because main still prepares the root and may touch the filesystem.
-            if (worktreeBasePath === (repo.worktreeBasePath?.trim() || undefined)) {
-              return
-            }
-            updateRepo(repo.id, { worktreeBasePath })
-          }}
+          onBlur={(e) => void saveLocation(e.currentTarget.value)}
+          onWindowClose={saveLocation}
           className="h-9 text-sm"
         />
         <p className="text-xs text-muted-foreground">

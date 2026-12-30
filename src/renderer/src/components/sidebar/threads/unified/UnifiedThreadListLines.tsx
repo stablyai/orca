@@ -1,15 +1,26 @@
-import { ChevronDown, Folder, GitBranch } from 'lucide-react'
+import { memo, useMemo, type ReactNode } from 'react'
+import { ChevronDown, Folder, GitBranch, Terminal } from 'lucide-react'
 import { branchDisplayName } from '../../workspace-card/identity/worktree-branch-display'
+import { sidebarWorkspaceName } from '../../workspace-card/identity/worktree-card-title-display'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { getWorktreeExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import { CardHostBadge } from '../../workspace-card/host/CardHostBadge'
+import { isSharedThreadHome } from '../../worktree-list/listing/no-project-rows'
+import { TabFace, type TabFaceParts } from './TabFace'
 import { ThreadRowFrame } from './ThreadRowFrame'
 import { WorkspaceRowHoverCard } from './WorkspaceRowHoverCard'
+import { ThreadRowWslMark, type ThreadWslMark } from './ThreadWslMarks'
 import type { ThreadListRow } from './unified-thread-rows'
+import { useCardTabActions } from './use-card-tab-actions'
+import { useArchivedPanes } from './unarchived-agent-rows'
+import { useUnifiedThreads } from './unified-threads-store'
+import { useIsUnnamedThread, useThreadHomeTabs, withoutSetAside } from './use-thread-home-tabs'
 import { useThreadHostName } from './use-thread-host-name'
 
 export function ThreadListMoreLine({
@@ -46,13 +57,14 @@ export function ThreadListMoreLine({
   )
 }
 
-/** A workspace that has no thread; its name starts under the project's name. */
-export function ThreadListWorkspaceRow({
+/** A workspace that has no thread, or its tabs while it has no name to go by. */
+export const ThreadListWorkspaceRow = memo(function ThreadListWorkspaceRow({
   worktree,
   repo,
   namesHomeHosts,
   selected,
   revealed,
+  wslMark,
   ungrouped
 }: {
   worktree: Worktree
@@ -60,41 +72,104 @@ export function ThreadListWorkspaceRow({
   namesHomeHosts: boolean
   selected: boolean
   revealed: boolean
+  wslMark: ThreadWslMark | null
   ungrouped: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
   const project = repo?.displayName
   const host = useThreadHostName(worktree, repo, namesHomeHosts)
-  const name = worktree.displayName.trim() || branchDisplayName(worktree.branch)
+  const name = sidebarWorkspaceName(worktree, t).trim() || branchDisplayName(worktree.branch)
   const place = [project, name, host].filter(Boolean).join(' · ')
   const Icon = worktree.branch ? GitBranch : Folder
-  return (
-    <WorkspaceRowHoverCard worktree={worktree} repo={repo}>
+  const shared = isSharedThreadHome(worktree, t('startPage.noProject', 'No project'))
+  const allTabs = useThreadHomeTabs(worktree, true, shared)
+  const unnamed = useIsUnnamedThread(worktree) || shared
+  const actions = useCardTabActions(worktree.hostId)
+  const activeTabId = useAppStoreFields(
+    ['activeGroupIdByWorktree', 'groupsByWorktree', 'unifiedTabsByWorktree'],
+    (state) => selectActiveTabForWorktree(state, worktree.id)?.id
+  )
+  const archived = useArchivedPanes(worktree.id)
+  const snoozed = useUnifiedThreads((state) => (shared ? state.snoozedPanes : null))
+  // Snoozed and Done already list these.
+  const tabs = useMemo(
+    () => (snoozed ? withoutSetAside(allTabs, activeTabId, [...archived, ...snoozed]) : allTabs),
+    [allTabs, activeTabId, archived, snoozed]
+  )
+  const frontId = activeTabId ?? tabs[0]?.id
+  const line = (
+    { icon, title, mark }: TabFaceParts,
+    label: string,
+    details: string,
+    front: boolean,
+    onOpen: () => void
+  ): React.JSX.Element => (
+    <WorkspaceRowHoverCard
+      worktree={worktree}
+      repo={repo}
+      title={details}
+      titleFixed={shared && tabs.length > 0}
+    >
       <div className="pb-0.5">
         <ThreadRowFrame
           layout="compact"
-          label={place}
-          selected={selected}
-          revealed={revealed}
-          onOpen={() =>
-            activateAndRevealWorkspace(worktree.id, {
-              executionHostId: getWorktreeExecutionHostId(worktree, repo ?? undefined),
-              revealInSidebar: false
-            })
-          }
-          lead={<Icon className="size-3.5" />}
+          label={label}
+          selected={selected && front}
+          revealed={revealed && front}
+          onOpen={onOpen}
+          lead={<span className="flex size-3.5 items-center justify-center">{icon}</span>}
         >
           <div className="flex h-6.5 items-center gap-1.5">
             <span
               aria-hidden
               className="min-w-0 flex-1 truncate text-[13px] leading-tight text-foreground"
             >
-              {/* Without its heading, every project's own checkout would read "main". */}
-              {ungrouped && worktree.isMainWorktree && project ? project : name}
+              {title}
             </span>
+            {mark}
+            {wslMark ? <ThreadRowWslMark mark={wslMark} worktree={worktree} repo={repo} /> : null}
             {host ? <CardHostBadge card={{ worktree, repo: undefined }} label={host} /> : null}
           </div>
         </ThreadRowFrame>
       </div>
     </WorkspaceRowHoverCard>
   )
-}
+  if (unnamed && tabs.length > 0) {
+    return (
+      <>
+        {tabs.map((tab) => (
+          <TabFace key={tab.id} tab={tab}>
+            {(face) =>
+              line(
+                face,
+                [face.title, host].filter(Boolean).join(' · '),
+                face.title,
+                tab.id === frontId,
+                () => void actions.open(tab)
+              )
+            }
+          </TabFace>
+        ))}
+      </>
+    )
+  }
+  // Without its heading, every project's own checkout would read "main".
+  const title = ungrouped && worktree.isMainWorktree && project ? project : name
+  const named = (icon: ReactNode) =>
+    line({ icon, title }, place, worktree.displayName, true, () =>
+      activateAndRevealWorkspace(worktree.id, {
+        executionHostId: getWorktreeExecutionHostId(worktree, repo ?? undefined),
+        revealInSidebar: false
+      })
+    )
+  const front = tabs.find(({ id }) => id === frontId) ?? tabs[0]
+  // Its live title would redraw a row that shows only the icon.
+  if (front?.contentType === 'terminal') {
+    return named(<Terminal className="size-full" />)
+  }
+  return front ? (
+    <TabFace tab={front}>{({ icon }) => named(icon)}</TabFace>
+  ) : (
+    named(<Icon className="size-full" />)
+  )
+})

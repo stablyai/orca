@@ -4,7 +4,7 @@ import type { SavedIds } from './saved-ids'
 import type { ShardChange, ShardState } from './shard-state'
 
 // Commits overwrite a fixed ring of rows, so nothing is ever deleted. Nearly every commit is one row.
-export const LOG_SLOTS = 2048
+const LOG_SLOTS = 2048
 // Characters, about. Far under the 8 MB row limit.
 const SNAPSHOT_PART_WEIGHT = 500_000
 

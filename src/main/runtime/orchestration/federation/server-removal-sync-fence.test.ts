@@ -100,7 +100,9 @@ it('drops only the removed server’s in-flight sync, not another server’s ack
           await federation.syncDispatch(id)
         },
         resolveOrchestrationWorkerServer: (selector) => federation.resolveWorkerServer(selector),
-        callOrchestrationWorkerServer: (...args) => federation.callWorkerServer(...args)
+        callOrchestrationWorkerServer: (
+          ...args: Parameters<RuntimeOrchestrationFederation['callWorkerServer']>
+        ) => federation.callWorkerServer(...args)
       },
       mail: { notifyMessageArrived: () => {} }
     }
