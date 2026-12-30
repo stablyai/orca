@@ -24,6 +24,7 @@ import { registerJuliaLanguage } from '@/lib/monaco-languages/register-julia'
 import { registerPythonLanguage } from '../../monaco-languages/register-python'
 import { registerPhpLanguage } from '@/lib/monaco-languages/register-php'
 import { registerQuartoLanguage } from '../../monaco-languages/register-quarto'
+import { registerRubyLanguage } from '@/lib/monaco-languages/register-ruby'
 import { registerRustLanguage } from '@/lib/monaco-languages/register-rust'
 import { registerShellLanguage } from '@/lib/monaco-languages/register-shell'
 import { registerSqlLanguage } from '@/lib/monaco-languages/register-sql'
@@ -126,6 +127,7 @@ runMonacoSetupSteps([
   ['Make language registration', () => registerMakeLanguage(monaco)],
   ['Julia language registration', () => registerJuliaLanguage(monaco)],
   ['Python language registration', () => registerPythonLanguage(monaco)],
+  ['Ruby language registration', () => registerRubyLanguage(monaco)],
   ['PHP language registration', () => registerPhpLanguage(monaco)],
   ['Rust language registration', () => registerRustLanguage(monaco)],
   ['Shell language registration', () => registerShellLanguage(monaco)],
