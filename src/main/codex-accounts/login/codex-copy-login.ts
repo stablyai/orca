@@ -1,6 +1,7 @@
+import { redactProviderTokens } from '#shared/observability/redactor'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
-import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../shared/agent-accounts/codex/codex-auth-errors'
-import type { WslUncPathInfo } from '../../../shared/file-access/wsl-paths'
+import { CODEX_LOGIN_CANCELLED_MESSAGE } from '#shared/agent-accounts/codex/codex-auth-errors'
+import type { WslUncPathInfo } from '#shared/file-access/wsl-paths'
 import { runCodexAppServerSession } from '../../codex/app-server/codex-app-server-session'
 import { readRecord, readString } from '../../codex/app-server/codex-item-field-readers'
 import {
@@ -25,14 +26,15 @@ import { HostCopyError } from '#shared/host-copy/host-copy-error'
 // The app server returns the browser URL to its client. The login CLI can open it even with BROWSER set.
 export async function copyCodexLoginLink(options: {
   command: string
-  home: string
+  hostEnv: Record<string, string>
+  envToDelete?: string[]
   wsl: WslUncPathInfo | null
   timeoutMs: number
   cancellation: LoginCancellation
   authenticated: () => boolean
   onAuthUrl: (url: string) => void
 }): Promise<void> {
-  const { command, home, wsl, cancellation } = options
+  const { command, hostEnv, wsl, cancellation } = options
   const serverArgs = [...CODEX_FILE_AUTH_STORE_ARGS, ...CODEX_DISABLE_PLUGINS_ARGS, 'app-server']
   const args = wsl ? buildWslCodexAppServerArgs(wsl.distro, wsl.linuxPath, serverArgs) : serverArgs
   assertWslDistroAllowed(command, args)
@@ -53,7 +55,8 @@ export async function copyCodexLoginLink(options: {
         command,
         args,
         cliPath: wsl ? null : command,
-        env: wsl ? undefined : { CODEX_HOME: home },
+        env: wsl ? undefined : hostEnv,
+        envToDelete: wsl ? undefined : options.envToDelete,
         timeoutMs: options.timeoutMs,
         signal: controller.signal,
         onNotification(method, params) {
@@ -95,6 +98,11 @@ export async function copyCodexLoginLink(options: {
       throw codexLoginSpawnError(command)
     }
     if (error instanceof Error && !(error instanceof HostCopyError)) {
+      const { message } = error
+      const redacted = wsl ? message : redactProviderTokens(message)
+      if (redacted !== message) {
+        error.message = redacted
+      }
       if (
         providerLaunchFailed(error) ||
         ('syscall' in error && String(error.syscall).startsWith('spawn'))
@@ -109,10 +117,10 @@ export async function copyCodexLoginLink(options: {
         throw withSignInReason(error, 'process_exit')
       }
       if (error.message.startsWith('codex app-server exited before completing the session')) {
-        throw withSignInReason(error, loginFailureReason(error.message))
+        throw withSignInReason(error, loginFailureReason(message))
       }
       if (!loginId && !('syscall' in error)) {
-        throw withSignInReason(error, loginFailureReason(error.message, 'link_failed'))
+        throw withSignInReason(error, loginFailureReason(message, 'link_failed'))
       }
     }
     throw error

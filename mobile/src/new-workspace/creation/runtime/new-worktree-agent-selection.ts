@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import type { TuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent'
+import type { JiraIssueKeyCasing } from '../../../../../src/shared/ui-chrome/ui-chrome-types'
 import { MOBILE_AGENT_CATALOG } from '../../../agents/mobile-agent-catalog'
 import {
   normalizeWorkspaceAgent,
@@ -13,6 +14,8 @@ export type NewWorktreeRuntimeSettings = {
   disabledTuiAgents?: TuiAgent[]
   /** Where the desktop's + starts a chat; absent on older hosts, which start a new workspace. */
   newChatsStartIn?: 'last' | 'new'
+  /** Absent on older hosts, which name Jira workspaces in lowercase. */
+  jiraIssueKeyCasing?: JiraIssueKeyCasing
 }
 
 export type NewWorktreeAgentOption = {

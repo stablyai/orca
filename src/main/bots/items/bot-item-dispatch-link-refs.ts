@@ -27,6 +27,7 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   slackIntentsOpen: 'neutral',
   slackIntentsForItem: 'neutral',
   ackSlackIntent: 'neutral',
+  setSlackIntentCard: 'neutral',
   retireSlackIntents: 'neutral',
   reconcileSlackIntents: 'neutral',
   linkedDispatchRefs: 'neutral',

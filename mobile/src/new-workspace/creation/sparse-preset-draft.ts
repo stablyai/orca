@@ -1,7 +1,7 @@
 import { readSparsePresetDirectories } from '../../../../src/shared/worktree/creation/sparse-preset-draft-rules'
 import type { Translate } from '../../i18n/mobile-i18n'
 
-export type SparsePresetDirectoryParseResult = {
+type SparsePresetDirectoryParseResult = {
   directories: string[]
   error: string | null
 }

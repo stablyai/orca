@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { Shuffle } from 'lucide-react-native'
-import { isBotMascotId, mascotAvatar, randomMascotAvatar } from '../../../../src/shared/bot-avatar'
+import { isBotMascotId, mascotAvatar, randomMascotAvatar } from '#shared/bot-avatar'
 import type { BotAgent } from '../../../../src/shared/bot-types'
 import { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
 import { HostKindIcon } from '../../components/icons/HostKindIcon'
@@ -28,6 +28,7 @@ import {
   readSignedInEmail,
   type NewBotAgentChoices
 } from './new-bot-host-reads'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 /** New bot's picture, with Another picture's shuffle on its corner. */
 export function NewBotPicture(props: {
@@ -59,7 +60,10 @@ export function NewBotPicture(props: {
  *  callers (`readOfferAgentChoices`). */
 export function useNewBotAgentChoices(
   client: RpcClient | null,
-  read: (client: RpcClient) => Promise<NewBotAgentChoices> = readNewBotAgentChoices
+  read: (
+    client: RpcClient,
+    signal: AbortSignal
+  ) => Promise<NewBotAgentChoices> = readNewBotAgentChoices
 ): NewBotAgentChoices | null {
   const [answer, setAnswer] = useState<{ client: RpcClient; choices: NewBotAgentChoices } | null>(
     null
@@ -68,15 +72,16 @@ export function useNewBotAgentChoices(
     if (!client) {
       return
     }
-    let live = true
-    void read(client).then((choices) => {
-      if (live) {
-        setAnswer({ client, choices })
-      }
-    })
-    return () => {
-      live = false
-    }
+    const reading = new AbortController()
+    void read(client, reading.signal).then(
+      (choices) => {
+        if (!reading.signal.aborted) {
+          setAnswer({ client, choices })
+        }
+      },
+      () => undefined
+    )
+    return () => reading.abort()
   }, [client, read])
   return answer && answer.client === client ? answer.choices : null
 }
@@ -91,17 +96,19 @@ export function useOtherOrcaAccount(
     if (!server || !paired) {
       return
     }
-    let live = true
-    void Promise.all([readSignedInEmail(server), readSignedInEmail(paired)]).then(
+    const reading = new AbortController()
+    void Promise.all([
+      readSignedInEmail(server, reading.signal),
+      readSignedInEmail(paired, reading.signal)
+    ]).then(
       ([theirs, ours]) => {
-        if (live) {
+        if (!reading.signal.aborted) {
           setAnswer({ server, email: theirs && ours && theirs !== ours ? theirs : null })
         }
-      }
+      },
+      () => undefined
     )
-    return () => {
-      live = false
-    }
+    return () => reading.abort()
   }, [server, paired])
   return answer && answer.server === server ? answer.email : null
 }
@@ -149,9 +156,7 @@ export function NewBotAgentRow(props: {
           : choose || (agent ? botAgentLabel(agent) : t('bots.new.noAgent', 'None'))
       }
       {...(agent && !choose ? { valueIcon: <MobileAgentIcon agentId={agent} size={14} /> } : {})}
-      accessory={
-        props.loading ? <ActivityIndicator size="small" color={colors.textMuted} /> : undefined
-      }
+      accessory={props.loading ? <WaitSpinner color={colors.textMuted} /> : undefined}
       picker={agent !== null}
       busy={props.loading || props.busy}
       {...(agent ? { onPress: props.onPick } : {})}
@@ -314,7 +319,7 @@ export function isOlderHostPurposeRefusal(error: unknown, purpose: string): bool
 }
 
 /** The agent a card asked for, which the computer only offers to install first: not picked at first. */
-export function askedNotRunnable(
+function askedNotRunnable(
   seed: NewBotSeed | undefined,
   agent: BotAgent,
   answer: NewBotAgentChoices | null

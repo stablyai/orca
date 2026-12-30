@@ -17,7 +17,7 @@ export type BotGroupRoomPlace = {
   executionHost: ExecutionHostId | undefined
 }
 
-export type ParsedGroupRouteExecutionHost =
+type ParsedGroupRouteExecutionHost =
   | { kind: 'local'; executionHost: undefined }
   | { kind: 'runtime'; executionHost: ExecutionHostId }
   | { kind: 'invalid' }

@@ -25,7 +25,7 @@ export const AgentSkillShareRequestSchema = lazyZodSchema(() =>
 
 export type AgentSkillShareRequest = z.infer<typeof AgentSkillShareRequestSchema>
 
-export type AgentSkillShareSelectedSkill = {
+type AgentSkillShareSelectedSkill = {
   id: string
   name: string
   description: string | null

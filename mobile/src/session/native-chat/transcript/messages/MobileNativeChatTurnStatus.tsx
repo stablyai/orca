@@ -1,9 +1,11 @@
 import { MobileBotAvatar } from '../../../../bots/avatars/MobileBotAvatar'
 import { MobileNativeChatWaitingOnYouContext } from '../turn-state/mobile-native-chat-waiting-on-you'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
+import { MobileNativeChatLeaveTailContext } from '../viewport/mobile-native-chat-leave-tail-context'
 import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Activity, ChevronRight } from 'lucide-react-native'
+import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
 import {
   formatNativeChatDuration,
   nativeChatElapsedSeconds
@@ -80,6 +82,7 @@ export function MobileNativeChatTurnStatus({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const bot = useContext(MobileNativeChatBotIdentityContext)
+  const leaveTail = useContext(MobileNativeChatLeaveTailContext)
   const waitingOnYou = useContext(MobileNativeChatWaitingOnYouContext) && workedSeconds == null
   const waitingLabel = waitingOnYou ? t('chat.turnStatus.waitingForYou', 'Waiting for you') : null
   const settled = workedSeconds != null || Boolean(pendingLabel ?? waitingLabel)
@@ -146,7 +149,10 @@ export function MobileNativeChatTurnStatus({
     return (
       <Pressable
         style={({ pressed }) => [styles.row, styles.hit, pressed && styles.pressed]}
-        onPress={onToggleExpanded}
+        onPress={() => {
+          leaveTail?.(!expanded)
+          onToggleExpanded()
+        }}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         accessibilityLabel={[
@@ -175,12 +181,14 @@ export function MobileNativeChatTurnStatus({
         ) : null}
         {failure}
         {duration}
-        <View style={[!inline && !duration && styles.rowEnd, expanded && styles.caretOpen]}>
-          <ChevronRight
-            size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
-            color={colors.textMuted}
-            strokeWidth={2}
-          />
+        <View style={!inline && !duration && styles.rowEnd}>
+          <DisclosureChevron expanded={expanded} collapsedDeg={0} expandedDeg={90}>
+            <ChevronRight
+              size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+              color={colors.textMuted}
+              strokeWidth={2}
+            />
+          </DisclosureChevron>
         </View>
       </Pressable>
     )
@@ -265,8 +273,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 0
   },
   // With no time beside it, the chevron still holds the row's end.
-  rowEnd: { marginLeft: 'auto' },
-  caretOpen: {
-    transform: [{ rotate: '90deg' }]
-  }
+  rowEnd: { marginLeft: 'auto' }
 }))

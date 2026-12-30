@@ -1,6 +1,6 @@
 import type { AppState } from '../types'
-import type { WorktreePurgeTarget } from '../slices/worktrees/teardown/worktree-purge-target'
-import { collectHostTwinPurgeScopes } from '../slices/worktrees/teardown/host-twin-purge-scopes'
+import type { WorktreePurgeTarget } from '../slices/worktrees/teardown/purge/worktree-purge-target'
+import { collectHostTwinPurgeScopes } from '../slices/worktrees/teardown/purge/host-twin-purge-scopes'
 import { collectRemovedHostTwinState } from './repo-removal-host-twin-attribution'
 
 /** Workspace id -> the terminal tabs and conversations a removal closes there; an id not listed loses all of them. */

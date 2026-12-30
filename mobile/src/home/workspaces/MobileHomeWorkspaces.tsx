@@ -19,8 +19,9 @@ import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
 import { useWhileActive } from '../tabs/use-while-active'
 import { homeComputerTitle, useHomeWorkspaceSections } from './use-home-workspace-sections'
 import type { useHomeWorkspaceView } from './use-home-workspace-view'
-import { withoutTakenRows, type useHomeWorkspaceSheets } from './use-home-workspace-sheets'
+import { withRowEdits, type useHomeWorkspaceSheets } from './use-home-workspace-sheets'
 import { MobileHomeWorkspaceList } from './MobileHomeWorkspaceList'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 const COMPUTER_GROUP = 'computer'
 
@@ -29,7 +30,7 @@ const homeGroupByChoices = (t: Translate) => [
   { id: COMPUTER_GROUP, label: t('homeWorkspaces.groupByComputer', 'Computer') }
 ]
 
-/** The Sessions tab's Workspaces: every computer's workspaces in the desktop list's shape, with its options. */
+/** The Workspaces tab's list: every computer's workspaces in the desktop list's shape, with its options. */
 export function MobileHomeWorkspaces(props: {
   data: MobileHomeData
   active: boolean
@@ -43,23 +44,24 @@ export function MobileHomeWorkspaces(props: {
   contentContainerStyle: StyleProp<ViewStyle>
   onCoveredHeightChange: (height: number) => void
   onNewWorkspace?: () => void
-  rowPresses: Pick<ReturnType<typeof useHomeWorkspaceSheets>, 'taken' | 'pressRow'>
+  rowPresses: Pick<ReturnType<typeof useHomeWorkspaceSheets>, 'edits' | 'onRowPatched' | 'pressRow'>
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const { data, search } = props
-  const { taken, pressRow } = props.rowPresses
+  const { edits, onRowPatched, pressRow } = props.rowPresses
   const hosts = data.sortedHosts
-  const liveInfo = useMemo(
+  const editedInfo = useMemo(
     () =>
       Object.fromEntries(
-        Object.entries(data.worktreeInfo)
-          .filter(([id]) => data.hostStates[id] === 'connected')
-          .map(([id, info]) => [id, taken[id] ? withoutTakenRows(info, taken[id]) : info])
+        Object.entries(data.keptWorkspaces).map(([id, info]) => [
+          id,
+          edits[id] ? withRowEdits(info, edits[id]) : info
+        ])
       ),
-    [data.worktreeInfo, data.hostStates, taken]
+    [data.keptWorkspaces, edits]
   )
-  const worktreeInfo = useWhileActive(liveInfo, props.active)
+  const worktreeInfo = useWhileActive(editedInfo, props.active)
   const { value, settings } = props.workspaceView
   const [optionsOpen, setOptionsOpen] = useState(false)
   const listed = useHomeWorkspaceSections({
@@ -67,6 +69,7 @@ export function MobileHomeWorkspaces(props: {
     clients: data.allClients,
     active: props.active && data.homeFocused,
     worktreeInfo,
+    answering: data.answers.answering,
     value,
     search
   })
@@ -82,6 +85,11 @@ export function MobileHomeWorkspaces(props: {
     () => new Set(listed.rows.map((row) => computerOf.get(row))).size > 1,
     [listed.rows, computerOf]
   )
+  const { answering } = data.answers
+  const isAway = useCallback(
+    (row: Worktree) => !answering.has(computerOf.get(row) ?? ''),
+    [answering, computerOf]
+  )
   const computerTitle = useCallback(
     (row: Worktree) => {
       const hostId = mixesComputers ? computerOf.get(row) : undefined
@@ -95,7 +103,7 @@ export function MobileHomeWorkspaces(props: {
         return
       }
       if (row.unread) {
-        readOnArrival(data.allClients, hostId, row)
+        readOnArrival(data.allClients, hostId, row, onRowPatched)
       }
       openMobileSession({
         hostId,
@@ -107,7 +115,7 @@ export function MobileHomeWorkspaces(props: {
         ...(paneKey ? { paneKey } : {})
       })
     },
-    [openMobileSession, data.allClients]
+    [openMobileSession, data.allClients, onRowPatched]
   )
   const press = useCallback(
     (row: Worktree, hostId: string | undefined, swiped: boolean) => {
@@ -168,9 +176,6 @@ export function MobileHomeWorkspaces(props: {
   }
 
   const emptyState = (): ReactElement => {
-    if (listed.loadingRepos) {
-      return <MobileStateView loading title={t('homeWorkspaces.loading', 'Loading workspaces…')} />
-    }
     const trimmed = search.trim()
     if (trimmed) {
       return (
@@ -192,7 +197,11 @@ export function MobileHomeWorkspaces(props: {
     const shown = hosts.filter(
       (host) => !visibleComputerIds || visibleComputerIds.includes(host.id)
     )
-    if (!shown.some((host) => worktreeInfo[host.id]?.rows)) {
+    const known = shown.some(({ id }) => {
+      const rows = worktreeInfo[id]?.rows
+      return rows && (rows.length > 0 || answering.has(id))
+    })
+    if (!known) {
       const waiting = shown.some((host) =>
         data.hostStates[host.id] === 'connected'
           ? !worktreeInfo[host.id]?.catalogUnavailable
@@ -249,7 +258,9 @@ export function MobileHomeWorkspaces(props: {
         allRows={listed.rows}
         lineageScopeOf={listed.lineageScopeOf}
         computerTitle={computerTitle}
+        isAway={isAway}
       />
+      <SearchScroll query={search} list={props.tabTitle.list} />
       {props.active ? (
         <BottomSearchBar
           value={props.query}
@@ -270,11 +281,12 @@ export function MobileHomeWorkspaces(props: {
             badge: filterCount
           }}
           primary={
-            props.onNewWorkspace
+            hosts.length > 0
               ? {
                   icon: Plus,
                   accessibilityLabel: t('home.bottomBar.new', 'New'),
-                  onPress: props.onNewWorkspace
+                  onPress: () => props.onNewWorkspace?.(),
+                  disabled: !props.onNewWorkspace
                 }
               : undefined
           }
@@ -302,14 +314,25 @@ const stylesSheet = themedStyleSheet(() => ({
   content: { paddingHorizontal: spacing.lg }
 }))
 
-// Opening a workspace reads its flag, as arriving at it on the desktop does; the next list read shows it.
+// Opening a workspace reads its flag, as arriving at it on the desktop does.
 // A row relayed from another server needs that server's route, which Home doesn't hold, so it keeps its flag.
-function readOnArrival(clients: MobileHomeData['allClients'], hostId: string, row: Worktree): void {
+function readOnArrival(
+  clients: MobileHomeData['allClients'],
+  hostId: string,
+  row: Worktree,
+  onRowPatched: ReturnType<typeof useHomeWorkspaceSheets>['onRowPatched']
+): void {
   const entry = clients.find((candidate) => candidate.hostId === hostId)
   if (!entry || entry.state !== 'connected' || row.hostId?.startsWith('runtime:')) {
     return
   }
+  const settle = onRowPatched(hostId, row, { unread: false })
   void worktreeReadStateWrite
     .request(entry.client, { worktree: `id:${row.worktreeId}`, isUnread: false })
-    .catch((error: unknown) => console.warn('[home] could not read the workspace on open', error))
+    .then((reply) => worktreeReadStateWrite.interpret(reply).accepted)
+    .catch((error: unknown) => {
+      console.warn('[home] could not read the workspace on open', error)
+      return false
+    })
+    .then((accepted) => settle({ unread: !accepted }))
 }

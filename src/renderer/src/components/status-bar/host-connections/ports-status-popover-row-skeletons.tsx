@@ -1,5 +1,5 @@
 import type { WorkspacePortGroup } from '@/lib/workspace-ports/workspace-port-groups'
-import type { WorkspacePort } from '../../../../../shared/workspace/ports/workspace-ports'
+import type { WorkspacePort } from '#shared/workspace/ports/workspace-ports'
 
 /** Holds a port row's exact height while its actions chunk loads (a touch or cold click skips hover preload). */
 export function PortRowSkeleton({ port }: { port: WorkspacePort }): React.JSX.Element {

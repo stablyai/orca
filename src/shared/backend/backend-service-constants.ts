@@ -1,17 +1,23 @@
 import type { OrcaRootTrace } from '../agent-hook-listener/configuration/orca-root-trace-read'
 import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
+export const BACKEND_MAIN_WINDOW_LOADED = 'runtime-window-loaded'
 import {
   DEFAULT_CHANNEL_BUCKET,
   defaultBackendRpcChannel,
   type BackendChannelLimits
 } from './backend-port-rpc-limits'
 
+export const BACKEND_BROWSER_ROWS = 'runtime-browser-rows'
+export const BACKEND_PROFILE_OWNER = 'runtime-profile-owner'
 export const BACKEND_DOCUMENT_OPEN = 'runtime-cleanup.open'
 export const BACKEND_PORT_REQUEST = 'backend:connect'
 export const BACKEND_PORT_DELIVERY = 'backend:port'
 export const BACKEND_CONNECTION_CHANGED = 'backend:connectionChanged'
 export const BACKEND_STALL_REPORT = 'backend:stallReport'
+export const BACKEND_AWAY_CHANGED = 'backend:awayChanged'
+export const BACKEND_AWAY_READ = 'backend:awayRead'
+export const BACKEND_AWAY_RETRY = 'backend:awayRetry'
 export const BACKEND_UTILITY_PROCESS_NAME = 'Orca backend'
 export const BACKEND_PUBLIC_USAGE_METHOD = 'usage.public'
 
@@ -98,10 +104,13 @@ export type BackendBootstrap = {
   appPath: string
   isPackaged: boolean
   desktopPid?: number
+  windowRestoresTerminals?: boolean
   agentHookEndpointNamespace?: string
   orcaRootTrace?: OrcaRootTrace
   windowRestore?: BackendWindowRestore
   desktopLaunchId?: string
+  restartElevatedTerminals?: boolean
+  sshHolds?: unknown
   backendRestarted?: boolean
   preferredSystemLanguages?: string[]
   wslHostsGate?: {
@@ -135,14 +144,18 @@ export function backendBootstrapRequirements(role: BackendSupervisorRole): {
 export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
   channels: {
     'runtime-browser': 128,
+    [BACKEND_BROWSER_ROWS]: 1,
     'runtime-browser-answer': 16,
     'runtime-call': 256,
     'runtime-subscribe': 256,
     'runtime-stream': 256,
     'runtime-cleanup': 64,
+    [BACKEND_MAIN_WINDOW_LOADED]: 1,
     'runtime-terminal': 256,
     'runtime-ipc': 256,
     'runtime-control': 256,
+    // One grant and one revocation must fit even while ordinary control traffic is saturated.
+    [BACKEND_PROFILE_OWNER]: 2,
     secrets: 64
   },
   maxWaiting: 4_096,
@@ -151,12 +164,17 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
 
 export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
   ...BACKEND_RUNTIME_RPC_LIMITS,
-  neverWait: [...(BACKEND_RUNTIME_RPC_LIMITS.neverWait ?? []), DEFAULT_CHANNEL_BUCKET],
+  neverWait: [
+    ...(BACKEND_RUNTIME_RPC_LIMITS.neverWait ?? []),
+    DEFAULT_CHANNEL_BUCKET,
+    'runtimeEnvironments'
+  ],
   // A burst of input must leave room to open a replacement preview.
   resolveChannel: (method) =>
     method === 'terminalPreview:input' ? method : defaultBackendRpcChannel(method),
   channels: {
     ...BACKEND_RUNTIME_RPC_LIMITS.channels,
+    runtimeEnvironments: 256,
     pty: 64,
     terminalPreview: 32,
     'terminalPreview:input': 32

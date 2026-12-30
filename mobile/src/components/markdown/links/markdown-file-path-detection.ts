@@ -20,7 +20,7 @@ import {
   isValidFileUriLeadingBoundary
 } from './markdown-file-path-boundaries'
 
-export type FilePathSegment =
+type FilePathSegment =
   | { type: 'text'; value: string }
   | { type: 'file'; value: string; path: string }
 

@@ -10,15 +10,17 @@ import {
   isAgentCliUpdateAgent,
   type AgentCliChannelLag,
   type AgentCliUpdate
-} from '../../../../shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-launch/installation/agent-cli-update'
 import { openAgentCliUpdateFailure } from './agent-cli-update-failure-modal'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 export type AgentCliUpdateView = {
   /** Set while the user's own CLI on this host is behind its latest release. */
   update: AgentCliUpdate | null
   /** Set while Orca's model list requires a newer CLI than this install channel publishes. */
   channelLag?: AgentCliChannelLag | null
+  /** The version last read there; absent until a check has. */
+  installedVersion?: string | null
   run: AgentCliUpdateRun | null
   /** True after an update for this CLI succeeded on this host during this app session. */
   updated?: boolean
@@ -53,10 +55,12 @@ export function useAgentCliUpdate(
     },
     [key, supported, start]
   )
+  const update = (supported && host?.updates.find((entry) => entry.agent === supported)) || null
   return {
-    update: (supported && host?.updates.find((entry) => entry.agent === supported)) || null,
+    update,
     channelLag:
       (supported && host?.channelLags?.find((entry) => entry.agent === supported)) || null,
+    installedVersion: update?.installedVersion ?? (supported ? host?.installed?.[supported] : null),
     run: (supported && host?.runs[supported]) || null,
     updated: Boolean(supported && host?.updated?.[supported]),
     start,

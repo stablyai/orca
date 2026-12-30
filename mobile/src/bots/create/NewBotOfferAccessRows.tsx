@@ -2,12 +2,9 @@
 import { useState } from 'react'
 import { Pressable } from 'react-native'
 import { Folder, X } from 'lucide-react-native'
-import type { AgentChatPermissionMode } from '../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode'
-import {
-  offerAgentUnpicked,
-  shownOfferPermission
-} from '../../../../src/shared/bots/create/bot-offer-access'
-import type { BotProposal } from '../../../../src/shared/bots/create/bot-proposal'
+import type { AgentChatPermissionMode } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import { offerAgentUnpicked, shownOfferPermission } from '#shared/bots/create/bot-offer-access'
+import type { BotProposal } from '#shared/bots/create/bot-proposal'
 import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {

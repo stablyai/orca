@@ -1,7 +1,7 @@
 // `orca bot create --offer`: shows the owner a card proposing a new bot, which creates nothing until
 // they press Create bot. Creating a bot is the owner's, in Orca.
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { BOT_AGENTS, isBotAgent, type BotAgent } from '../../shared/bot-types'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { BOT_AGENTS, isBotAgent, type BotAgent } from '#shared/bot-types'
 import {
   AGENT_CHAT_PERMISSION_MODES,
   isAgentChatPermissionMode,
@@ -12,9 +12,9 @@ import {
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY
-} from '../../shared/bot-runtime-capabilities'
+} from '#shared/bot-runtime-capabilities'
 import { applyBotAgentSetupEdit } from './bot-agent-setup-edit'
-import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/create/bot-templates'
+import { BOT_TEMPLATES, botTemplate } from '#shared/bots/create/bot-templates'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,

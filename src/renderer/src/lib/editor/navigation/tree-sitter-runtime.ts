@@ -24,7 +24,7 @@ type TreeSitterModule = {
   Query: typeof Query
 }
 
-export type LoadedGrammar = {
+type LoadedGrammar = {
   language: Language
   query: Query
 }
@@ -133,7 +133,7 @@ async function loadGrammar(grammarId: TreeSitterGrammarId): Promise<LoadedGramma
   return pending
 }
 
-export async function loadParserAndGrammar(
+async function loadParserAndGrammar(
   grammarId: TreeSitterGrammarId
 ): Promise<{ parser: Parser; grammar: LoadedGrammar } | null> {
   try {
@@ -338,7 +338,7 @@ export async function findPythonReexportAlias(sourceText: string, symbolName: st
 }
 
 /** `import a.b` binds `a`, `import X as Y` binds `Y`, and `import *` may bind any name. */
-function bindsPythonName(statement: Node, symbolName: string): boolean {
+export function bindsPythonName(statement: Node, symbolName: string): boolean {
   return (
     statement.namedChildren.some((child) => child?.type === 'wildcard_import') ||
     pythonNamesBoundTo(statement, symbolName).length > 0

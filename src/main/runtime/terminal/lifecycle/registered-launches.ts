@@ -22,6 +22,7 @@ export type PtyRegistrationBinding = {
   }
   /** The agent a fresh spawn's launch command starts, whose submits wait for its composer. */
   launchedAgent?: TuiAgent
+  launchHasMoreSteps?: true
   providerReattachLaunchIdentity?: {
     incarnationId: PtyIncarnationId
     launchAgent: TuiAgent
@@ -73,6 +74,9 @@ export class RegisteredLaunches {
       pty.launchAgent = null
       pty.launchCommandAgent = binding.launchedAgent ?? null
       pty.foregroundAgent = null
+    }
+    if (binding?.freshSpawn) {
+      pty.launchHasMoreSteps = binding.launchHasMoreSteps
     }
     this.host.watchLaunchComposer(pty.ptyId, binding?.launchedAgent ?? null)
     const providerReattachLaunchIdentity = binding?.providerReattachLaunchIdentity

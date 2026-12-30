@@ -117,6 +117,9 @@ export const newWorktreeFormStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: LIST_ROW_PADDING,
     marginTop: spacing.lg
   },
+  startError: { marginTop: spacing.lg, gap: spacing.xs },
+  startErrorText: { color: colors.statusRed, fontSize: 13 },
+  startErrorDetails: { maxWidth: undefined, textAlign: 'left' },
   footer: {
     marginTop: spacing.xl
   },

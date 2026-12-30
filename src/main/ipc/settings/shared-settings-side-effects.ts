@@ -5,7 +5,7 @@ import {
   type SettingsChangedKey
 } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import type { Store } from '../../persistence/loading-store/store'
-import { trackAutomaticAccountSwitchingSettingUpdate } from '../../telemetry/automatic-account-switch-limit-telemetry'
+import { trackAutomaticAccountSwitchingSettingUpdate } from '../../telemetry/automatic-account-switch-setting-telemetry'
 import { track } from '../../telemetry/client'
 import { unifiedSidebarMode } from '../../telemetry/unified-sidebar-mode'
 import { prepareLocalWorktreeRootsForRepos } from '../../workspaces/creation/worktree-root-preparation'

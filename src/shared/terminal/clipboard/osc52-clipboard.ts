@@ -33,13 +33,13 @@ import { SupersededClipboardWriteError } from '../../clipboard/clipboard-text'
 // matches kitty and Ghostty, which both allow OSC 52 writes unprompted by
 // default while still gating reads.
 
-export type Osc52ParseResult =
+type Osc52ParseResult =
   /** `selections` is normalized: an empty Pc is reported as 'c'. */
   | { kind: 'write'; selections: string; text: string }
   | { kind: 'query' }
   | { kind: 'invalid'; reason: string }
 
-export type Osc52ClipboardRequestOptions = {
+type Osc52ClipboardRequestOptions = {
   allowClipboardWrite: boolean
   writeClipboardText: (text: string) => Promise<void>
   onBlockedWrite?: () => void
@@ -56,7 +56,7 @@ function reportOsc52ClipboardWriteFailure(notify?: () => void): void {
   }
 }
 
-export function resolveOsc52ClipboardGate(input: {
+function resolveOsc52ClipboardGate(input: {
   /** Null/undefined until settings hydrate. */
   settingEnabled: boolean | null | undefined
   /** True while recorded PTY bytes are being written back into this pane. */
@@ -128,10 +128,7 @@ export function createOsc52OscHandler(deps: {
   }
 }
 
-export function handleOsc52ClipboardRequest(
-  data: string,
-  options: Osc52ClipboardRequestOptions
-): boolean {
+function handleOsc52ClipboardRequest(data: string, options: Osc52ClipboardRequestOptions): boolean {
   const parsed = parseOsc52(data)
   if (parsed.kind !== 'write') {
     return true
@@ -148,7 +145,7 @@ export function handleOsc52ClipboardRequest(
   return true
 }
 
-export function parseOsc52(data: string): Osc52ParseResult {
+function parseOsc52(data: string): Osc52ParseResult {
   const semi = data.indexOf(';')
   if (semi === -1) {
     return { kind: 'invalid', reason: 'missing selection/data separator' }

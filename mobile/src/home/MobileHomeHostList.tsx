@@ -1,6 +1,7 @@
 import { ChevronRight, Plus, Trash2 } from 'lucide-react-native'
 import { memo, useCallback, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { RowBoundary } from '../components/feedback/RowBoundary'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { Presence } from '../components/motion/AutoHeight'
@@ -12,8 +13,11 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { phoneAccount } from '../account/phone-account'
-import { OrcaUnreachableLine, QuietLine, SignedOutLine } from '../account/screens/SignedOutLine'
-import { updateNeededText } from '../account/screens/account-text-styles'
+import {
+  OrcaUnreachableLine,
+  SignedOutLine,
+  UpdateNeededLine
+} from '../account/screens/SignedOutLine'
 import {
   canRemove,
   isOneHeldBack,
@@ -93,21 +97,22 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
       (props.hosts.some((host) => host.openedBy && props.hostStates[host.id] !== 'connected') &&
         (phoneAccount.heldSession()?.phonePass?.expiresAt ?? 0) <= props.now))
   const row = (host: HomeComputer, folded = false) => (
-    <MobileHomeHostRow
-      key={host.id}
-      item={host}
-      autoConnectHostIds={props.autoConnectHostIds}
-      hostAttempts={props.hostAttempts}
-      hostLastConnected={props.hostLastConnected}
-      hostConnections={props.hostConnections}
-      hostStates={props.hostStates}
-      needsYou={props.needsYouByHost[host.id] ?? 0}
-      worktreeInfo={props.worktreeInfo}
-      seenAgo={folded ? formatTimeAgo(lastSeen(host), props.now, t) : undefined}
-      onOpen={props.onOpen}
-      onOpenActions={props.onOpenActions}
-      onRemove={canRemove(host, account) ? props.onRemove : undefined}
-    />
+    <RowBoundary key={host.id} of={[host]}>
+      <MobileHomeHostRow
+        item={host}
+        autoConnectHostIds={props.autoConnectHostIds}
+        hostAttempts={props.hostAttempts}
+        hostLastConnected={props.hostLastConnected}
+        hostConnections={props.hostConnections}
+        hostStates={props.hostStates}
+        needsYou={props.needsYouByHost[host.id] ?? 0}
+        worktreeInfo={props.worktreeInfo}
+        seenAgo={folded ? formatTimeAgo(lastSeen(host), props.now, t) : undefined}
+        onOpen={props.onOpen}
+        onOpenActions={props.onOpenActions}
+        onRemove={canRemove(host, account) ? props.onRemove : undefined}
+      />
+    </RowBoundary>
   )
   return (
     <>
@@ -151,9 +156,7 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
         <Text style={styles.pairText}>{t('home.computers.pairComputer', 'Pair a computer')}</Text>
       </Pressable>
       {waitsForOrca ? <OrcaUnreachableLine /> : null}
-      {!waitsForOrca && needsUpdate(props.hosts, account) ? (
-        <QuietLine text={updateNeededText(t)} />
-      ) : null}
+      {!waitsForOrca && needsUpdate(props.hosts, account) ? <UpdateNeededLine /> : null}
       <SignedOutLine />
     </>
   )

@@ -25,7 +25,7 @@ import {
 } from './file-tree'
 import { MAX_IGNORED_QUERY_PATHS, requestIgnoredPaths } from './mobile-ignored-paths-request'
 
-export type MobileFileDecoration = { status: GitFileStatus | null; ignored: boolean }
+type MobileFileDecoration = { status: GitFileStatus | null; ignored: boolean }
 export type DecorateFileRow = (relativePath: string, isDirectory: boolean) => MobileFileDecoration
 
 const NO_DECORATION: MobileFileDecoration = { status: null, ignored: false }

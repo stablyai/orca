@@ -2,6 +2,8 @@ import { optionCatalogAgent } from '../option-catalog-agent'
 import { parseDshModelTuple } from './dsh-model-id'
 import { claudeVersionedFamily } from './legacy-agent-models'
 
+const OPENAI_O_NAME_PART = /^(?:4o|o[134])$/
+
 // Keep renderer session-option labels independent of the commit-message agent registry.
 export function labelFromModelId(id: string): string {
   const dshModel = parseDshModelTuple(id)?.[1]
@@ -29,7 +31,7 @@ export function labelFromModelId(id: string): string {
           return 'DeepSeek'
         }
         // OpenAI's "o" is part of the name, not a size unit like 8b or 32k.
-        if (part === '4o') {
+        if (OPENAI_O_NAME_PART.test(part)) {
           return part
         }
         return part.length <= 3 && /^\d/.test(part)

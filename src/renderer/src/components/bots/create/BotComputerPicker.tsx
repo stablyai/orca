@@ -17,8 +17,8 @@ import { selectWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { wslHostEnvironmentLabel } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/execution-host/execution-host'
+import { wslHostEnvironmentLabel } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { appStoreActions } from '@/store/actions'
 
 const PENGUIN = <LinuxPenguinIcon className="size-3.5 shrink-0 text-muted-foreground" />
