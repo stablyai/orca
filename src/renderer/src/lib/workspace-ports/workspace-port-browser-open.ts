@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { resolveModifierRouting } from '@/lib/browser/navigation/http-link-modifier-routing'
 
 export function shouldOpenWorkspacePortInOrcaBrowser(
   settings: { openLinksInApp?: boolean } | null | undefined
@@ -32,13 +33,15 @@ export function resolvePortOpenInOrcaBrowser({
   event,
   isMac
 }: {
-  settings: { openLinksInApp?: boolean } | null | undefined
+  settings: { openLinksInApp?: boolean; openLinksInAppModifierInverts?: boolean } | null | undefined
   event?: PortOpenClickEvent | null
   isMac: boolean
 }): boolean {
-  // Shift+Cmd/Ctrl forces external browser; keyboard/context-menu opens without pointer events retain saved settings.
-  if (event?.shiftKey && (isMac ? event.metaKey : event.ctrlKey)) {
-    return false
+  const openInOrca = shouldOpenWorkspacePortInOrcaBrowser(settings)
+  // Keyboard/context-menu opens without pointer events retain saved settings; Shift+Cmd/Ctrl follows the Hold Shift setting.
+  if (!event?.shiftKey || !(isMac ? event.metaKey : event.ctrlKey)) {
+    return openInOrca
   }
-  return shouldOpenWorkspacePortInOrcaBrowser(settings)
+  return resolveModifierRouting(true, openInOrca, settings?.openLinksInAppModifierInverts === true)
+    .wantsOrca
 }
