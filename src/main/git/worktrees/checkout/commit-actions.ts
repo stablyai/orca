@@ -1,5 +1,6 @@
+import type { Stats } from 'node:fs'
 import { lstat, readFile } from 'node:fs/promises'
-import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { join } from 'node:path'
 import {
@@ -26,6 +27,7 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { bulkPathspecCommands } from '../../source-control/git-pathspec'
+import { compareHiddenFiles, type HiddenFile } from '../removal/hidden-file-conversions'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 import {
   ignoreAbsence,
@@ -175,12 +177,17 @@ async function finishEmptyCommitAction(
   }
 }
 
+// About 1.5 million paths; a larger listing rejects, so the guard is never skipped.
+const COMMIT_PATHS_MAX_BUFFER = 256 * 1024 * 1024
+// hash-object --stdin-paths cannot take a raw newline or leading quote.
+const UNHASHABLE_PATH = /^"|[\r\n]/
+
 /** Unlike checkout, Git's sequencer has no --no-overwrite-ignore option. */
-async function findIgnoredCommitCollision(
+async function mayOverwriteIgnoredFile(
   commitId: string,
   operation: GitCommitAction,
   execution: ReturnType<typeof gitOptionsForWorktree>
-): Promise<string | undefined> {
+): Promise<boolean> {
   const { stdout } = await gitExecFileAsync(
     [
       'diff-tree',
@@ -196,53 +203,67 @@ async function findIgnoredCommitCollision(
       commitId,
       '--'
     ],
-    execution
+    { ...execution, maxBuffer: COMMIT_PATHS_MAX_BUFFER }
   )
   const fields = stdout.split('\0')
-  const files: string[] = []
-  const exactPaths = new Set<string>()
+  const incoming = new Map<string, { mode: string; oid: string }>()
+  // A parent folder or gitlink can reuse an existing directory; only a file there is in the way.
+  const directories = new Set<string>()
   for (let i = 0; i + 1 < fields.length; i += 2) {
-    const mode = /^:[0-7]{6} ([0-7]{6}) /.exec(fields[i])?.[1]
+    const [, mode, oid] = /^:[0-7]{6} ([0-7]{6}) [0-9a-f]+ ([0-9a-f]+) /.exec(fields[i]) ?? []
     const path = fields[i + 1]
-    if (!mode || !path) {
-      throw new Error('Could not inspect the paths this commit would change.')
+    if (!mode || !oid || !path) {
+      return true
     }
-    // A gitlink can reuse an existing directory; only a file at its path is in the way.
     if (mode === '160000') {
-      exactPaths.add(path)
+      directories.add(path)
     } else {
-      files.push(path)
+      incoming.set(path, { mode, oid })
     }
     for (const parent of parentGitPaths(path)) {
-      exactPaths.add(parent)
+      directories.add(parent)
     }
   }
-  if (exactPaths.size) {
-    const { stdout: root } = await gitExecFileAsync(['rev-parse', '--show-toplevel'], execution)
-    const { toHostPath } = worktreeHostPaths(root.replace(/\r?\n$/, ''), {
-      ...execution,
-      wslDistro: wslDistroForCommand(execution.cwd, execution.wslDistro) ?? undefined
-    })
-    const blocked = await mapWithConcurrency([...exactPaths], 16, async (path) => {
-      const stat = await lstat(toHostPath(path)).catch(ignoreAbsence)
-      return stat && !stat.isDirectory() ? path : null
-    })
-    files.push(...blocked.filter((path): path is string => path !== null))
+  const { stdout: root } = await gitExecFileAsync(['rev-parse', '--show-toplevel'], execution)
+  const { hostWorktree, toHostPath } = worktreeHostPaths(root.replace(/\r?\n$/, ''), {
+    ...execution,
+    wslDistro: wslDistroForCommand(execution.cwd, execution.wslDistro) ?? undefined
+  })
+  const occupied = new Map<string, Stats>()
+  await forEachWithConcurrency([...incoming.keys(), ...directories], 16, async (path) => {
+    const stats = await lstat(toHostPath(path)).catch(ignoreAbsence)
+    if (stats && !(directories.has(path) && stats.isDirectory())) {
+      occupied.set(path, stats)
+    }
+  })
+  if (!occupied.size) {
+    return false
   }
+  const { stdout: ignoreCase } = await gitExecFileAsync(
+    ['config', '--type=bool', '--default=false', '--get', 'core.ignorecase'],
+    execution
+  )
+  const magic = ignoreCase.trim() === 'true' ? 'top,literal,icase' : 'top,literal'
+  const sameNameFiles: HiddenFile[] = []
   for (const args of bulkPathspecCommands(
     ['ls-files', '--others', '--ignored', '--exclude-standard', '--full-name', '-z', '--'],
-    [...new Set(files)],
+    [...occupied.keys()],
     execution.cwd,
     execution,
-    (path) => `:(top,literal)${path}`
+    (path) => `:(${magic})${path}`
   )) {
     const { stdout: ignored } = await gitExecFileAsync(args, execution)
-    const collision = ignored.split('\0').find(Boolean)
-    if (collision) {
-      return collision
+    for (const path of ignored.split('\0').filter(Boolean)) {
+      const file = incoming.get(path)
+      const stats = occupied.get(path)
+      if (!file?.mode.startsWith('100') || !stats?.isFile() || UNHASHABLE_PATH.test(path)) {
+        return true
+      }
+      sameNameFiles.push({ path, ...file, size: stats.size })
     }
   }
-  return undefined
+  const changed = await compareHiddenFiles(sameNameFiles, { ...execution, cwd: hostWorktree })
+  return changed.length > 0
 }
 
 export async function applyCommit(
@@ -280,12 +301,8 @@ export async function applyCommit(
             : NO_COMMIT_CREATED
       }
     }
-    const collision = await findIgnoredCommitCollision(commitId, operation, execution)
-    if (collision) {
-      return {
-        outcome: 'refused',
-        message: `Cannot ${operation}: ignored local file "${collision}" would be overwritten. Move it somewhere safe and try again.`
-      }
+    if (await mayOverwriteIgnoredFile(commitId, operation, execution)) {
+      return { outcome: 'refused', message: NO_COMMIT_CREATED }
     }
     const readHead = async () =>
       gitExecFileAsync(['rev-parse', '--verify', '--quiet', 'HEAD'], execution)

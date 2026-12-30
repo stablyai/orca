@@ -154,7 +154,7 @@ describe('shallow-clone boundary revert guard against the real Git binary', () =
 
 describe('applyCommit protects ignored local files', () => {
   it.each(['cherry-pick', 'revert'] as const)(
-    'refuses %s before overwriting ignored local content and allows retry after moving it',
+    'refuses %s before overwriting ignored local content and lands over an identical file',
     async (operation) => {
       await commitFile('README.md', 'project\n', 'initial')
       let target: string
@@ -176,15 +176,16 @@ describe('applyCommit protects ignored local files', () => {
 
       const result = await applyCommit(repoPath, operation, target)
 
-      expect(result).toMatchObject({
+      expect(result).toEqual({
         outcome: 'refused',
-        message: expect.stringContaining('config.env')
+        message: 'Git did not create a commit. Check the checkout and try again.'
       })
       expect(await git(['rev-parse', 'HEAD'])).toBe(before)
       expect(await readFile(join(repoPath, 'config.env'), 'utf8')).toBe('local only\n')
       expect(await readOperationInProgress(repoPath)).toBeNull()
 
       await rename(join(repoPath, 'config.env'), join(repoPath, 'backup.env'))
+      await writeFile(join(repoPath, 'config.env'), 'incoming\n')
       expect((await applyCommit(repoPath, operation, target)).outcome).toBe('landed')
       expect(await readFile(join(repoPath, 'config.env'), 'utf8')).toBe('incoming\n')
       expect(await readFile(join(repoPath, 'backup.env'), 'utf8')).toBe('local only\n')
