@@ -209,6 +209,11 @@ it.each([
     const sessionId = 'gap-locked'
     await harness.adapter.spawn({ ...size, sessionId })
     await print(sessionId, 0, 4100)
+    const isMarked = end > 4400 && !clear
+    if (isMarked) {
+      // The note must not land on the text around the cursor.
+      harness.subprocess.emitData('\x1b[10A')
+    }
     await harness.adapter.spawn({ ...size, sessionId })
     const { checkpoints, client, historyReader, needs } = harness.adapter['parts']
     const save = async (): Promise<string> => {
@@ -239,7 +244,7 @@ it.each([
       // The burst pushed the lost rows out of the terminal host, but not the kept ones.
       const older = clear ? [] : upTo(4100)
       expect(rows.slice(0, older.length + 100)).toEqual([...older, ...upTo(4300).slice(4200)])
-      if (!clear) {
+      if (isMarked) {
         expect(saved?.split('row 4200;')[0].split('row 4099;')[1]).toContain('missing here]')
       }
       expect(rows.at(-1)).toBe(end - 1)

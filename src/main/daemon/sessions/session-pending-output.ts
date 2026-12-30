@@ -75,7 +75,7 @@ export class SessionPendingOutputBuffer {
     if (switchesScreen(this.newest.records)) {
       this.newest.startsInAlternate = undefined
     }
-    if (this.newest.records.length === 0) {
+    if (!this.newest.records.some(({ kind }) => kind === 'output')) {
       // A clear can be split over the handover.
       this.newest.lead = unfinishedSequence(state.checkpoint.partialEscapeTailAnsi)
     }

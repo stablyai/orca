@@ -42,8 +42,11 @@ export class DurableHistoryReplayEmulator extends HeadlessEmulator {
     }
   }
 
-  get isCursorAtRowStart(): boolean {
-    return this.terminal.buffer.active.cursorX === 0
+  /** Moves the cursor to a new row below everything shown, wherever it was. */
+  belowShownNormalBufferRows(): string {
+    const shownOnScreen = this.countShownNormalBufferRows() - this.terminal.buffer.normal.baseY
+    const wholeScreen = '\x1b[?6l\x1b[r'
+    return shownOnScreen > 0 ? `${wholeScreen}\x1b[${shownOnScreen};1H\r\n` : `${wholeScreen}\x1b[H`
   }
 
   /** Rows on screen stay; returns how many went. */
