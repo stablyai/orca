@@ -17,7 +17,7 @@ import { useThemedStyles } from '../../theme/themed-styles'
 
 type HeaderState = Pick<
   MobileSourceControlState,
-  'status' | 'branchLabel' | 'branchCompareResult' | 'busyAction' | 'openBranchPicker'
+  'status' | 'branchLabel' | 'commitCount' | 'busyAction' | 'openBranchPicker'
 >
 
 function operationLabel(operation: GitConflictOperation, t: Translate): string | null {
@@ -97,7 +97,7 @@ export function MobileSourceControlChangesHeader({
   const { status, busyAction } = state
   const rawOperation = status?.conflictOperation ?? null
   const operation = rawOperation === 'unknown' ? null : rawOperation
-  const commits = state.branchCompareResult?.summary.commitsAhead ?? 0
+  const commits = state.commitCount ?? 0
   const unresolved =
     status?.entries.filter((entry) => entry.conflictStatus === 'unresolved').length ?? 0
   const meta = syncMeta(status, operation, unresolved, t)
@@ -159,23 +159,24 @@ export function MobileSourceControlChangesHeader({
         ) : null}
       </View>
       {note ? <Text style={styles.conflictNote}>{note}</Text> : null}
-      {commits > 0 ? (
-        <Pressable
-          style={({ pressed }) => [styles.commitsRow, pressed && styles.commitsRowPressed]}
-          onPress={onOpenCommits}
-          accessibilityRole="button"
-        >
-          <GitCommitHorizontal size={16} color={colors.textSecondary} strokeWidth={2.1} />
-          <Text style={styles.commitsRowText}>
-            {commits === 1
+      {/* Always there, so a count that lands later moves nothing under it. */}
+      <Pressable
+        style={({ pressed }) => [styles.commitsRow, pressed && styles.commitsRowPressed]}
+        onPress={onOpenCommits}
+        accessibilityRole="button"
+      >
+        <GitCommitHorizontal size={16} color={colors.textSecondary} strokeWidth={2.1} />
+        <Text style={styles.commitsRowText}>
+          {commits === 0
+            ? t('sourceControl.commits.title', 'Commits')
+            : commits === 1
               ? t('sourceControl.changesHeader.commits_one', '{{count}} commit', { count: commits })
               : t('sourceControl.changesHeader.commits_other', '{{count}} commits', {
                   count: commits
                 })}
-          </Text>
-          <ChevronRight size={16} color={colors.textMuted} strokeWidth={2.2} />
-        </Pressable>
-      ) : null}
+        </Text>
+        <ChevronRight size={16} color={colors.textMuted} strokeWidth={2.2} />
+      </Pressable>
     </View>
   )
 }

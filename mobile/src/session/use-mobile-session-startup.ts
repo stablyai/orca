@@ -2,6 +2,7 @@ import type { MobileSessionGroups } from './mobile-session-groups'
 import { useEffect } from 'react'
 import { translate } from '../i18n/mobile-i18n'
 import { worktreeActivate } from '../host-screen/host-screen-operations'
+import { activateOpenedWorktree, activateWorktree } from '../host-screen/worktree-activation'
 import { headlessActivationNeedsHostRenderer } from '../worktree/navigation/worktree-activation-result'
 import { createInitialSessionAutoCreateState } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
 import { withoutSessionTabHostOwnership } from './tabs/mobile-session-tab-status-clock'
@@ -172,12 +173,7 @@ export function useMobileSessionStartup(
       }
       if (client && created !== '1' && !isFloatingWorkspaceRoute) {
         // Hydrate tabs without navigating other paired clients into this workspace.
-        void worktreeActivate
-          .request(client, {
-            worktree: `id:${worktreeId}`,
-            notifyClients: false,
-            navigation: 'caller'
-          })
+        void activateOpenedWorktree(client, worktreeId, () => !disposed)
           .then(reportActivationOutcome)
           .catch(() => null)
       }
@@ -193,13 +189,7 @@ export function useMobileSessionStartup(
             return
           }
           void (async () => {
-            const activationResponse = await worktreeActivate
-              .request(client, {
-                worktree: `id:${worktreeId}`,
-                notifyClients: false,
-                navigation: 'caller'
-              })
-              .catch(() => null)
+            const activationResponse = await activateWorktree(client, worktreeId).catch(() => null)
             reportActivationOutcome(activationResponse)
             if (disposed) {
               return

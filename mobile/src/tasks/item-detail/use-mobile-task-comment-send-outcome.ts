@@ -179,9 +179,14 @@ export function useMobileTaskCommentSend(model: CommentSendModel) {
         (kept) => kept && { ...kept, comments: [...kept.comments, { ...own, sending: true }] }
       )
       try {
-        const saved = { ...own, ...(await write(body)), savedAt: Date.now() }
+        const reply = await write(body)
+        const saved = { ...own, ...reply, savedAt: Date.now() }
         clearDraft()
         setItemDetail(item, (kept) => settleOwnComment(kept, String(own.id), saved))
+        // Without its id, only a fresh read can tell it from a copy already listed.
+        if (reply?.id === undefined && openItemRef.current === send.item) {
+          requestDetailRefresh()
+        }
       } catch (err) {
         setItemDetail(item, (kept) => settleOwnComment(kept, String(own.id)))
         if (isCommentSendUnconfirmed(err)) {
@@ -213,6 +218,7 @@ export function useMobileTaskCommentSend(model: CommentSendModel) {
       clearErrors,
       holdUnconfirmed,
       itemCommentDraft,
+      requestDetailRefresh,
       setError,
       setItemCommentDraft,
       setItemDetail,
