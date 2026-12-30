@@ -4,13 +4,13 @@ import {
   decodeTerminalStreamFrame,
   decodeTerminalStreamText,
   encodeTerminalStreamFrame
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { createRemoteRuntimeTransportMocks } from '../remote/remote-runtime-pty-transport-test-harness'
 import type { MultiplexSubscriptionCallbacks } from '../remote/remote-runtime-pty-transport-stream-fixtures'
 import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START
-} from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
+} from '#shared/terminal/input/terminal-bracketed-paste-text'
 import { runTerminalPasteOperationWithTimeout } from '../../input/paste/terminal-paste-operation-timeout'
 import { writeTerminalPastePtyInput } from '../../input/paste/terminal-pty-paste-writer'
 import { executeTerminalPastePlan } from '../../input/paste/terminal-paste-executor'

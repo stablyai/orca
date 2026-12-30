@@ -2,7 +2,7 @@ import type {
   RemovedWorkEntry,
   ResetRemovedWork,
   RunRemovedWork
-} from '../../../shared/orchestration/orchestration-removed-work'
+} from '#shared/orchestration/orchestration-removed-work'
 import { orchestrationCliName } from '../agent-view'
 
 const count = (n: number, noun: string, plural = `${noun}s`): string =>

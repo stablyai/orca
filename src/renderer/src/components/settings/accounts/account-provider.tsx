@@ -34,6 +34,7 @@ export function AccountProvider({
   matches,
   description,
   action,
+  refreshAction,
   headerAction,
   signIn,
   finishingSignIn,
@@ -51,6 +52,7 @@ export function AccountProvider({
   matches?: boolean
   description?: ReactNode
   action?: ReactNode
+  refreshAction?: ReactNode
   headerAction?: ReactNode
   signIn?: ReactNode
   finishingSignIn?: ReactNode
@@ -149,6 +151,7 @@ export function AccountProvider({
                 data-provider-actions
                 className="absolute right-8 top-3 flex items-center gap-1 @max-[250px]/providers:right-5 @max-[250px]/providers:gap-0 empty:hidden @min-[596px]/providers:top-1/2 @min-[596px]/providers:-translate-y-1/2"
               >
+                {open && refreshAction}
                 {headerAction}
                 {directory.controls(id)}
               </div>

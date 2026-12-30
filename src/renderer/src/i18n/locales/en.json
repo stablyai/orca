@@ -28961,7 +28961,6 @@
       "search": "Search all providers and accounts",
       "refresh": "Refresh Claude and Codex usage",
       "more": "More providers",
-      "order": "Drag to set priority when Claude, Codex or Antigravity has two or more saved accounts. You can still switch to paused accounts manually.",
       "auto": "Try the next eligible account when a usage limit is reached.",
       "switch": "Switch",
       "details": "Details",
@@ -28971,7 +28970,6 @@
       "searchShort": "Search accounts",
       "settings": "{{provider}} settings",
       "codexSessions": "Only new Codex sessions use the selected account.",
-      "include": "Include in automatic switching",
       "done": "Done",
       "addProvider": "Add {{provider}} account",
       "signInClaude": "Sign in with Claude",
@@ -30151,6 +30149,7 @@
     "preview": {
       "counts": "Projects: {{projects}} · Workspaces: {{workspaces}} · Terminals: {{terminals}} · Chats: {{chats}}",
       "whyHost": "Work then runs inside Linux, next to your files, so terminals, Git and file changes are faster and more reliable. Your projects don’t change.",
+      "staysUsable": "You can keep using these projects from Windows in the meantime.",
       "whatHappens": "Your files stay where they are. Terminals restart in the same folder; their output, shell history and agent conversations are kept.",
       "projects": "Projects in {{distro}}",
       "folderBadge": "Folder",

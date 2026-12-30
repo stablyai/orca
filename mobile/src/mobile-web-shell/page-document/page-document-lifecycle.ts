@@ -10,7 +10,7 @@ import { step } from '../session/mobile-web-shell-session-step'
 
 export const AWAIT_DOCUMENT_LOAD: MobileWebShellSessionEffect = { kind: 'await-document-load' }
 
-export type PageDocumentLifecycleEvent = Extract<
+type PageDocumentLifecycleEvent = Extract<
   MobileWebShellSessionEvent,
   | { type: 'remounted' }
   | { type: 'document-started' }

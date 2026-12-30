@@ -1,12 +1,6 @@
 import { MIN_TEXT_CONTRAST } from './plugin-theme-contrast-rules'
 import { paintedThemeColors, type ColorProbe } from './plugin-theme-tokens'
-import {
-  contrastRatio,
-  hexToRgb,
-  mix,
-  rgbaToHex,
-  type Rgba
-} from '../../../../shared/color/rgba-contrast'
+import { contrastRatio, hexToRgb, mix, rgbaToHex, type Rgba } from '#shared/color/rgba-contrast'
 
 export const NOTICE_SURFACE_TOKEN = '--notice-surface'
 export const NOTICE_SECONDARY_TOKEN = '--notice-secondary'
