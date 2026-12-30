@@ -61,7 +61,9 @@ import { HOME_BOT_PINS_KEY, seedHomeBotPins } from '../src/home/bots/home-bot-pi
 import { HOME_TAB_ORDER_KEY, seedHomeTabOrder } from '../src/home/tabs/home-tab-order'
 import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
 import { startDeviceStore } from '../src/device-store/device-store'
+import { publishContainedFaultReporter } from '../src/diagnostics/contained-fault'
 import { startJsStallWatch } from '../src/diagnostics/js-stall-watch'
+import { recordNativeRenderError } from '../src/diagnostics/native-render-log'
 import { MobileCrashReportPrompt } from '../src/diagnostics/crash/MobileCrashReportPrompt'
 import {
   NativeScreenErrorBoundary,
@@ -117,6 +119,8 @@ void registerPushDismissalTask().catch(() => {})
 Notifications.setNotificationHandler({
   handleNotification: foregroundNotificationBehavior
 })
+
+publishContainedFaultReporter((error) => recordNativeRenderError(error, 'row'))
 
 // Survive root recovery, including shells without clearLastNotificationResponse.
 const handledNotificationIds = new Set<string>()
