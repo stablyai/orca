@@ -217,10 +217,11 @@ export async function initializeAndOpenMuseSession(input: {
     timeoutMs: OPEN_TIMEOUT_MS
   })
 
-  const catalogRaw = await connection
+  // Muse changes this list server-side, so an unreadable one must not stop the chat (#90405).
+  const catalog = await connection
     .request('model/list', {}, { timeoutMs: OPEN_TIMEOUT_MS, signal })
+    .then((raw) => (raw ? parseMuseModelCatalog(raw) : null))
     .catch(() => null)
-  const catalog = catalogRaw ? parseMuseModelCatalog(catalogRaw) : null
 
   const sessionConfig = buildMuseSessionConfig(launch, connection.grantedCapabilities)
   const startingMcp = sessionConfig?.mcpServers ? Object.keys(sessionConfig.mcpServers) : []
