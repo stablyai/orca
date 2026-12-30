@@ -2,6 +2,7 @@
 import type { Bot, BotAgent } from '../../../shared/bot-types'
 import {
   createBotProviderSwitchWiring,
+  type BotSwitchPermissionSettings,
   type BotProviderSwitchSyncOptions
 } from './bot-provider-switch-sync'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
@@ -10,7 +11,6 @@ import type { StructuredAgentSessionRuntimeDeps } from '../../runtime/agent-sess
 import { botHomeFolder, localBotHomeFilesystem } from '../workspaces/bot-home'
 import { createBotContextClearedHook } from '../workspaces/bot-home-clear'
 import type { botEffectiveLaunchOptions } from './bot-start-options'
-import type { NewChatPermissionSettings } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { BotChatRow } from '../../../shared/bots/chats/bot-chat-row'
 import { createBotLookupIndex } from '../../../shared/bots/core/bot-lookup-index'
 import type { BotLookAroundStore } from '../look-around/bot-look-around-store'
@@ -76,7 +76,7 @@ export function botStructuredSessionWiring(
       getBots: () => readonly Bot[]
       getRepos: () => readonly Repo[]
       getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0] &
-        NewChatPermissionSettings &
+        BotSwitchPermissionSettings &
         BotWorkChoiceDefaults
     } & BotProjectRuntimeEnvStore
     /** First-run setup's end, each bot's MEMORY.md, and what a Home Chat's switch or clear saves. */
