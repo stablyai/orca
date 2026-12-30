@@ -189,7 +189,9 @@ export function MobileFilePreviewSourceText({
   )
 
   // Rows are drawn from here at once, so a file opened part way down never shows its top first.
-  const [firstOffset] = useState(() => resolveOffset(0, MOBILE_FILE_PREVIEW_LINE_HEIGHT))
+  const [firstOffset, setFirstOffset] = useState(() =>
+    resolveOffset(0, MOBILE_FILE_PREVIEW_LINE_HEIGHT)
+  )
   useLayoutEffect(() => {
     if (firstOffset > 0) {
       listRef.current?.scrollToOffset({ offset: firstOffset, animated: false })
@@ -260,6 +262,8 @@ export function MobileFilePreviewSourceText({
     scrollOffsetRef.current = offset
     syncVisibleRange(offset, viewport.height, measuredLineHeight)
     listRef.current?.scrollToOffset({ offset, animated: false })
+    // A list that keeps its first index draws nothing when it jumps back to its top.
+    setFirstOffset(0)
   }, [measuredLineHeight, resolveOffset, revealKey, syncVisibleRange, viewport.height])
 
   const getItemLayout = useCallback(
