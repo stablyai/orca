@@ -182,19 +182,23 @@ export function withWslMoveOwnFailuresOver(
   now: number
 ): WslMoveOrchestratorRecord {
   const { state } = record
-  const counted = withoutWslMoveFailedTries(record, now, all ? 'move' : 'part')
+  if (!all) {
+    return withoutWslMoveFailedTries(record, now, 'part')
+  }
+  const cleared = {
+    ...withoutWslMoveFailedTries(record, now, 'move'),
+    attempts: 0,
+    oneMoreTryUsed: undefined
+  }
   const stopped =
     state.kind === 'backoff' ||
     state.kind === 'deferred' ||
     (state.kind === 'parked' &&
       state.reason !== 'removal-pending' &&
       state.reason !== 'finish-pending')
-  return all && stopped
-    ? withWslMoveOrchestratorState(counted, { kind: 'done', migrationId }, now, {
-        attempts: 0,
-        oneMoreTryUsed: undefined
-      })
-    : counted
+  return stopped
+    ? withWslMoveOrchestratorState(cleared, { kind: 'done', migrationId }, now)
+    : cleared
 }
 
 /** The user's Move could not use the new host: the offer stands, saying why when it is stopped. */

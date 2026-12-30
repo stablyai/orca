@@ -37,6 +37,7 @@ import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/ex
 import { listUnfinishedWslMoves } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-host-automations-rewrite'
 import { runTrackedWslMove } from '../../telemetry/wsl-move-telemetry'
 import { notingLeftBehind } from './wsl-move-left-behind-hold'
+import { wslMoveDistroMappedDrivesLastKnown } from './wsl-move-mapped-drive-ports'
 import { holdingForOpenWork, notingUserMove } from './wsl-move-user-failed-hold'
 import { runTrackedWslMovePreview } from '../../telemetry/wsl-move-preview-telemetry'
 import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
@@ -138,9 +139,21 @@ function coversEveryProject(
         wslMoveRowKey({ kind: kind === 'repo' ? 'repo' : 'folder', id })
       )
     ])
-    return readWslMoveUntakenProjects(userDataPath, driverDeps().readCatalog(), request.distro, {
-      mappedDrives: result.outcome === 'moved' ? request.mappedDrives : result.mappedDrives
-    }).untaken.every((ref) => known.has(wslMoveRowKey(ref)))
+    const catalog = driverDeps().readCatalog()
+    // Not the check's or the move's own: those name only the drives of the picked projects.
+    const mappedDrives = wslMoveDistroMappedDrivesLastKnown(
+      {
+        getRepos: () => [...catalog.repos],
+        getFolderWorkspaces: () => [...catalog.folderWorkspaces]
+      },
+      request.distro
+    )
+    return (
+      mappedDrives !== 'unverifiable' &&
+      readWslMoveUntakenProjects(userDataPath, catalog, request.distro, {
+        mappedDrives
+      }).untaken.every((ref) => known.has(wslMoveRowKey(ref)))
+    )
   } catch (error) {
     console.warn('[wsl-move] Could not tell whether any project is left:', error)
     return false
