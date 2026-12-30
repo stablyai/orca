@@ -211,10 +211,11 @@ export function MobileBotPanel(props: {
   // The rows move at once, so the tap ends the selection it came from; a write that fails gives it back.
   const endSelection = async (write: Promise<boolean>): Promise<boolean> => {
     const picked = selected
-    setSelected(new Set())
+    const none: ReadonlySet<string> = new Set()
+    setSelected(none)
     const ok = await write
     if (!ok) {
-      setSelected((now) => (now.size === 0 ? picked : now))
+      setSelected((now) => (now === none ? picked : now))
     }
     return ok
   }
@@ -299,6 +300,7 @@ export function MobileBotPanel(props: {
             connector: showSettings
           }}
           client={props.client}
+          showing={tab === 'items'}
           listVisible={props.shown && pager.page === null && tab === 'items'}
           showToast={showToast}
         />

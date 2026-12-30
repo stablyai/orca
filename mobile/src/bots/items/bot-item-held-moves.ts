@@ -9,13 +9,13 @@ import { botItemAskCardKey } from './bot-item-ask-card-drafts'
 type Change = Partial<BotItem>
 type Held = { version: number; change: Change }
 
-// A held move the host has passed draws nothing, so only their number needs a bound.
+// A held move the host has passed draws nothing, so only the number of items needs a bound.
 const MAX_HELD = 200
 
-let held: ReadonlyMap<string, Held> = new Map()
+let held: ReadonlyMap<string, readonly Held[]> = new Map()
 const listeners = createListenerSet()
 
-function publish(next: ReadonlyMap<string, Held>): void {
+function publish(next: ReadonlyMap<string, readonly Held[]>): void {
   held = next
   listeners.notify()
 }
@@ -23,7 +23,7 @@ function publish(next: ReadonlyMap<string, Held>): void {
 const keyOf = (hostKey: string, item: BotItem): string =>
   botItemAskCardKey(hostKey, item.owner.botId, item.uid)
 
-/** Draws `change` on the items at once; the returned function puts them back. */
+/** Draws `change` on the items at once, over any other still going; the returned function takes it off. */
 export function holdBotItemMove(
   hostKey: string,
   items: readonly BotItem[],
@@ -32,18 +32,29 @@ export function holdBotItemMove(
   const mine = items.map(
     (item) => [keyOf(hostKey, item), { version: item.version, change }] as const
   )
-  const all = new Map([...held, ...mine])
+  const all = new Map(held)
+  for (const [key, move] of mine) {
+    const others = all.get(key)?.filter(({ version }) => version === move.version) ?? []
+    all.set(key, [...others, move])
+  }
   publish(new Map([...all].slice(-MAX_HELD)))
   return () => {
     const left = new Map(held)
     for (const [key, move] of mine) {
-      if (left.get(key) === move) {
+      const others = left.get(key)?.filter((entry) => entry !== move) ?? []
+      if (others.length > 0) {
+        left.set(key, others)
+      } else {
         left.delete(key)
       }
     }
     publish(left)
   }
 }
+
+/** Whether the move changes the item: its host leaves one already there as it is, its snooze too. */
+export const botItemMoves = (item: BotItem, to: BotItemStatus, note?: string): boolean =>
+  item.status !== to || (to === 'waiting' && note !== undefined && note !== item.wait?.text)
 
 /** What a status move leaves on an item, as its host writes it: a move also ends a snooze. */
 export function botItemStatusChange(to: BotItemStatus, note?: string): Change {
@@ -64,8 +75,10 @@ export function useHeldBotItemMoves(hostKey: string) {
   const moves = useSyncExternalStore(listeners.subscribe, () => held)
   const one = useCallback(
     (item: BotItem): BotItem => {
-      const move = moves.get(keyOf(hostKey, item))
-      return move?.version === item.version ? { ...item, ...move.change } : item
+      const mine = moves
+        .get(keyOf(hostKey, item))
+        ?.filter(({ version }) => version === item.version)
+      return mine?.length ? Object.assign({}, item, ...mine.map(({ change }) => change)) : item
     },
     [hostKey, moves]
   )

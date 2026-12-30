@@ -158,7 +158,7 @@ export function MobileBotItemPage({
   useReadBotItemsAhead(
     online && !view.fromRow ? client : null,
     stepper?.near ?? [],
-    (next) => botItemAskCardKey(hostKey, bot.id, next),
+    (next) => botItemAskCardKey(hostKey, next.owner.botId, next.uid),
     rowOf
   )
   const answered = useBotItemAnsweredThisVisit(itemKey)
@@ -177,7 +177,7 @@ export function MobileBotItemPage({
   const boxEmpty = noWords && photos.length === 0
   const { sent, quick, fromBox, waitingLine, replyMark } = useBotItemQuestionSteps(
     itemKey,
-    view.item,
+    view.askKnown ? view.item : null,
     view.events,
     sendComment,
     pending.shown,

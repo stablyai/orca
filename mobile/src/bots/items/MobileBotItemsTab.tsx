@@ -76,6 +76,7 @@ export function MobileBotItemsTab({
   askOpeners,
   client,
   showToast,
+  showing,
   listVisible = true
 }: {
   bot: PhoneBot
@@ -102,13 +103,15 @@ export function MobileBotItemsTab({
   askOpeners: PhoneAskOpeners
   client: RpcClient | null
   showToast: (toast: string | ToastContent) => void
+  /** Items is the chosen tab: hidden, it sends the answers it holds and opens nothing late. */
+  showing: boolean
   /** False while covered by a detail page or hidden route: releases row thumbnails. */
   listVisible?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { read } = items
-  useNeedsYouAnswersOwner(true, showToast)
+  useNeedsYouAnswersOwner(showing, showToast)
   const botName = bot.name
   const failed = items.error !== null
   const all = useMemo(() => mergeBotItemsByUid(read?.items ?? [], items.items), [read, items.items])

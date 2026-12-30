@@ -84,13 +84,13 @@ const keptPage = (itemKey: string, row: BotItem | null): Loaded | null => {
 export function useReadBotItemsAhead(
   client: RpcClient | null,
   near: readonly string[],
-  keyOf: (uid: string) => string,
+  keyOf: (row: BotItem) => string,
   rowOf: (uid: string) => BotItem | null
 ): void {
   const read = useEffectEvent((from: RpcClient, uid: string) => {
     const row = rowOf(uid)
-    const itemKey = keyOf(uid)
-    if (row && !keptPage(itemKey, row)) {
+    const itemKey = row && keyOf(row)
+    if (itemKey && !keptPage(itemKey, row)) {
       void readBotItem(from, uid, { newest: true }).then((page) => {
         if (page.kind === 'read') {
           keepPage(itemKey, loadedFrom(uid, page.value))

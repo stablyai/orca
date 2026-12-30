@@ -14,7 +14,7 @@ import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
 import { triggerError } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botItemAskCardKey } from './bot-item-ask-card-drafts'
-import { botItemStatusChange, holdBotItemMove } from './bot-item-held-moves'
+import { botItemMoves, botItemStatusChange, holdBotItemMove } from './bot-item-held-moves'
 import { setBotItemsStatus, snoozeBotItems, type BotItemWriteOutcome } from './bot-item-operations'
 import { formatPhoneSnoozeTime } from './bot-item-snooze-time'
 
@@ -58,7 +58,11 @@ export function useBotItemMoves({
       rereadBotItemViews(botItemAskCardKey(hostKey, item.owner.botId, item.uid))
     )
   const move = async (items: readonly BotItem[], to: BotItemStatus, reason?: string) => {
-    const putBack = holdBotItemMove(hostKey, items, botItemStatusChange(to, reason))
+    const putBack = holdBotItemMove(
+      hostKey,
+      items.filter((item) => botItemMoves(item, to, reason)),
+      botItemStatusChange(to, reason)
+    )
     const outcome = await send((rpc) =>
       setBotItemsStatus(
         rpc,
