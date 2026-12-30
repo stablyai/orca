@@ -60,7 +60,7 @@ If you go back to an Orca version without the settings file, it starts from your
 
 ## Appearance
 
-- **Sidebar sections** — show or hide Projects, Bots, and Threads. Threads is experimental and off by default; at least one section must remain visible. Drag the Threads section or a long Bots list to give it more room.
+- **Sidebar sections** — show or hide Projects, Bots, and, when the unified sidebar is off, the experimental Threads section. At least one section must remain visible. Drag the Threads section or a long Bots list to give it more room.
 - Theme, accent color, density. Search the theme pickers by name. Installed plugins can add app and terminal themes to the theme pickers; an app theme may offer its terminal colors too.
 - **Interface font** — font family for the UI.
 - **Minimize to tray on close** — on Windows and Linux, keep Orca running in the system tray when you close its window. On Linux, if Orca cannot confirm a tray host, it minimizes the window instead.
@@ -141,7 +141,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - Profiles (see [Browser-use profiles](/docs/browser/profiles)).
 - **Passwords** — enable saved logins, manage or import them; see [Password manager](/docs/browser/overview#password-manager).
 - **Extensions** — enable Chrome Web Store extensions in local browser profiles. See [Per-worktree browser → Chrome extensions](/docs/browser/overview#chrome-extensions).
-- Default Zoom — zoom level applied to newly opened browser tabs (per-tab adjustments via Cmd-wheel are remembered separately).
+- **Default zoom** — zoom level applied to newly opened browser tabs (per-tab adjustments via Cmd-wheel are remembered separately).
 - Design Mode defaults.
 - Devtools opt-in.
 - **Remote server workspaces** — choose **This device** to render new paired-runtime browser pages on this desktop, or **Server (streamed)** to render them on the server. Traffic always goes through the remote server, and the choice applies to new pages only. See [Per-worktree browser → Remote workspaces](/docs/browser/overview#remote-workspaces).
@@ -180,10 +180,10 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - **Enable Voice Dictation / Set up** — requires microphone permission (macOS may open Privacy & Security). When no usable model is selected, Voice suggests an on-device model for your language; **Set up** selects and downloads it, requests microphone access, and enables dictation. Existing local model downloads may need an update; start it from Voice settings or the dictation pill before relying on offline dictation.
 - **Microphone** — pick which input device dictation uses. Defaults to the system mic; choose a specific device (for example a headset) when you do not want the OS default. If the chosen mic is unplugged or missing, Orca falls back to the system default and shows a non-blocking notice.
 - **Test** — record and play back a microphone sample. When the speech model is ready, Orca also shows its transcript.
-- **Stop After Silence** — under Voice → Input, choose 30 seconds, one minute, two minutes, or Off. Orca keeps the text captured when dictation stops.
+- **Stop after silence** — under Voice → Input, choose 30 seconds, one minute, two minutes, or Off. Orca keeps the text captured when dictation stops.
 - **Dictation mode** — **Toggle** (press shortcut to start/stop), **Hold** (hold shortcut to talk), or **Auto** (hold to talk or tap to toggle).
 - **Dictation language** — choose the language used by Whisper, SenseVoice, and OpenAI dictation models.
-- **Speech Model** — download/select an on-device model, or use cloud OpenAI models after pasting an API key:
+- **Speech model** — download/select an on-device model, or use cloud OpenAI models after pasting an API key:
   - **Parakeet TDT v3** (recommended) — multilingual European languages, offline.
   - **Parakeet TDT v2** — English, faster.
   - **Parakeet Unified EN** — English-only streaming; download it in Voice settings.
@@ -251,7 +251,8 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 
 ## Experimental
 
-- **Unified sidebar** — opt in to show threads and workspaces in one list. **New** opens a start page where you can start a chat without first choosing a project. This replaces the separate Threads section and is off by default.
+- **Unified sidebar** — show threads and workspaces in one list, with a choice of Threads or Workspaces view. **New** opens a start page where you can start a chat without first choosing a project. This replaces the separate Threads section and is on by default for new users. See [Threads view](/docs/agents/session-history#threads-view).
+- **New agent loader** — show moving dots while an agent works. Turn it off to use the spinning ring instead.
 - [Activity Center](/docs/activity) — Slack-style worktree feed for agent events.
 - Compact worktree cards — hide redundant second lines in the sidebar while the layout is still experimental.
 - [Agent hibernation](/docs/agents/hibernation) — pause idle background agents and auto-resume them on reopen.

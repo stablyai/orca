@@ -9,14 +9,18 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { resolveHostAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
 import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { nativeChatSignInRunsInWsl } from './native-chat-terminal-sign-in'
 
 /** The shell family a new terminal on the chat's host opens; null when it isn't known. With
  *  `worktreeId`, a local WSL workspace's terminal opens its distro's shell, as Play's does;
- *  `worktreePath` stands in for a workspace with no row (the floating one). */
+ *  `worktreePath` stands in for a workspace with no row (the floating one). With `signIn`, the
+ *  shell the chat agent's sign-in terminal in that workspace opens. */
 export function useNativeChatHostShell(
   target: RuntimeClientTarget,
   worktreeId?: string | null,
-  worktreePath?: string | null
+  worktreePath?: string | null,
+  signIn?: { agent: string; worktreeId: string | null }
 ): AgentStartupShell | null {
   return useAppStoreWithHostStatuses((s, statuses) => {
     const status =
@@ -37,7 +41,7 @@ export function useNativeChatHostShell(
     if (!platform) {
       return null
     }
-    return (
+    const hostShell =
       resolveHostAgentStartupShell({
         platform,
         isRemote: target.kind !== 'local',
@@ -46,6 +50,13 @@ export function useNativeChatHostShell(
         gitBashAvailable:
           target.kind === 'local' ? readLocalGitBashAvailability() : status?.gitBashAvailable
       }) ?? (platform === 'win32' ? null : 'posix')
-    )
+    // The host's shell setting can name a Windows shell while the workspace's terminals run in WSL.
+    return hostShell !== 'posix' &&
+      signIn &&
+      !isTuiAgent(signIn.agent) &&
+      signIn.worktreeId !== null &&
+      nativeChatSignInRunsInWsl(s, statuses, target, signIn.worktreeId)
+      ? 'posix'
+      : hostShell
   })
 }

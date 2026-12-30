@@ -38,8 +38,15 @@ import {
   type ItemWaitFacts
 } from '../../../../../../shared/automations/item-wait-events'
 import { commentAsMaker, requireMakerCommentChat } from './maker-comment'
-import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
+import {
+  currentChat,
+  runtimeChatHost
+} from '../../../../../external-conversations/external-conversation-chat'
+import { pendingAsyncQuestionPrompt } from '../../../../../external-conversations/external-conversation-async-questions'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
+import { localItemCards } from '../../../../../bots/items/bot-item-local-cards'
+import type { BotItemSlackOrigin } from '../../../../../bots/items/bot-item-slack-origin'
 import { closingChatActsFor } from './close-acts-for'
 import { checkBotItemCloseGuard } from './close-guard'
 import { shouldSuppressSlackOriginAsk } from '../../orchestration/messaging/bot-turn-origin'
@@ -115,23 +122,10 @@ const SET = defineMethod({
     const chatQuestion = awaited
       ? { chatQuestion: { sessionId: writer.sessionId, itemId: awaited } }
       : {}
-    let suppressSlackOriginCard: true | undefined
-    if (status === 'needs_you' && (ask !== undefined || Boolean(comment?.trim()))) {
-      const slackOrigin = await store.itemSlackOrigin(item.uid)
-      if (
-        slackOrigin &&
-        writer.actor.chatId === item.chatId &&
-        (await shouldSuppressSlackOriginAsk(
-          context.runtime,
-          context.runtime.parts.orchestration.getOrchestrationDb(),
-          writer.sessionId,
-          writer.actor.chatId,
-          slackOrigin
-        ))
-      ) {
-        suppressSlackOriginCard = true
-      }
-    }
+    const question =
+      status === 'needs_you' && (ask !== undefined || Boolean(comment?.trim()))
+        ? await questionInItsChat(context, writer, item)
+        : null
     const changes = {
       ...(closing ? { closedFor: await closingChatActsFor(context, writer, item.uid) } : {}),
       expectedVersion,
@@ -148,13 +142,16 @@ const SET = defineMethod({
       images,
       ...asked,
       ...chatQuestion,
-      ...(suppressSlackOriginCard ? { suppressSlackOriginCard } : {})
+      suppressSlackOriginCard: question && question.state !== 'ask' ? true : undefined
     }
     const defined = Object.fromEntries(
       Object.entries(changes).filter(([, value]) => value !== undefined)
     )
     const outcome = await store.set(item.uid, defined, writer.actor)
-    const result = await writeResult(context, outcome, writer)
+    const slackQuestion = question && (await questionNotice(context, item.uid, question))
+    const written = await writeResult(context, outcome, writer)
+    const result =
+      slackQuestion && written.eventId !== null ? { ...written, slackQuestion } : written
     if (closing && !outcome.unchanged) {
       void closeFinishedBotChat(context.runtime, item.ownerBotId, item.chatId, 'task').catch(
         (error: unknown) => console.warn('[bots] could not close finished task chat', error)
@@ -323,6 +320,60 @@ function startersOf(
       link.kind === 'dispatch' ? [[link.ref, dispatchStarterBotId(db, link.ref, bots)]] : []
     )
   )
+}
+
+/** What `item set` tells an assistant whose question belongs in the Slack thread it works in. */
+const SLACK_QUESTION_WORDS = {
+  card: "Orca posts this question in the Slack thread as a card, after your reply. Don't repeat it there.",
+  ask: 'Orca posts no card for this question: ask it in your reply there, in plain words, with its options. Slack shows file names without their folders, so tell such options apart in words.',
+  already_there:
+    'Your open question is already in the Slack thread, so Orca posts no card. If this one asks something else, ask it in your reply there, in plain words.'
+} as const
+
+type ChatQuestion = {
+  origin: BotItemSlackOrigin
+  state: 'ask' | 'already_there' | 'elsewhere'
+}
+
+/** Before a card is looked for: a question that isn't this item's chat's (null), was asked in a turn from
+ *  elsewhere, already stands there, or is the assistant's to ask unless its card comes. */
+async function questionInItsChat(
+  { runtime }: RpcContext,
+  { actor, sessionId }: ReturnType<typeof writerOf>,
+  item: Awaited<ReturnType<typeof resolveItem>>
+): Promise<ChatQuestion | null> {
+  const origin = await runtime.parts.bots.botItems.store().itemSlackOrigin(item.uid)
+  if (!origin || actor.chatId !== item.chatId) {
+    return null
+  }
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  if (await shouldSuppressSlackOriginAsk(runtime, db, sessionId, actor.chatId, origin)) {
+    return { origin, state: 'elsewhere' }
+  }
+  const standing = pendingAsyncQuestionPrompt(currentChat(runtimeChatHost(runtime)), sessionId)
+  return { origin, state: standing ? 'already_there' : 'ask' }
+}
+
+/** Once the question is written: whether its card comes, in words for the chat's app. */
+async function questionNotice(
+  { runtime }: RpcContext,
+  uid: string,
+  { origin, state }: ChatQuestion
+): Promise<string | null> {
+  if (state === 'elsewhere') {
+    return null
+  }
+  const { source, accountId } = origin
+  const cards =
+    source === 'slack'
+      ? runtime.parts.bots.botItems.slackDrain
+      : localItemCards()?.drainOf(accountId)
+  const comes = state === 'ask' && (await cards?.cardComes(uid))
+  const words = SLACK_QUESTION_WORDS[comes ? 'card' : state]
+  const name = CONNECTOR_SOURCE_NAMES[source]
+  return source === 'slack'
+    ? words
+    : words.replace('the Slack thread', `the ${name} chat`).replace('Slack', name)
 }
 
 export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK]

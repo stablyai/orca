@@ -17,6 +17,7 @@ import {
 import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import * as Notifications from 'expo-notifications'
+import { liftLaunchCover } from '../modules/orca-mobile-web-shell/src/spare-document'
 import { APPEARANCE_STORAGE_KEY, startMobileAppearance } from '../src/theme/mobile-appearance'
 import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileColorScheme, useMobileColors } from '../src/theme/use-mobile-color-scheme'
@@ -48,7 +49,7 @@ import { appUpdateChecker, isRetiredGithubAndroidApp } from '../src/app-update/a
 import { phoneAccount } from '../src/account/phone-account'
 import { PhoneComputersUpkeep } from '../src/account/computers/PhoneComputersUpkeep'
 import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
-import { SideSafeArea } from '../src/layout/side-safe-area'
+import { NavigatorSideArea, screenSideAreaLayout } from '../src/layout/screen-side-area'
 import { BotLinkRouter } from '../src/bots/links/BotLinkRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
@@ -67,6 +68,11 @@ import {
 } from '../src/components/feedback/NativeScreenRecovery'
 
 export function ErrorBoundary(props: ErrorBoundaryProps) {
+  useEffect(() => {
+    if (Platform.OS === 'android' && Number(Platform.Version) >= 37) {
+      void liftLaunchCover().catch(() => {})
+    }
+  }, [])
   // Root layout is unmounted when this fallback renders, so retrying remounts the Stack at Home.
   return <NativeScreenRecovery {...props} onHome={() => void props.retry()} />
 }
@@ -297,8 +303,9 @@ export default function RootLayout() {
           <NativeScreenErrorBoundary>
             <ThemeProvider value={navigationThemeForScheme(colorScheme)}>
               <SideRailProvider>
-                <SideSafeArea>
+                <NavigatorSideArea>
                   <Stack
+                    screenLayout={screenSideAreaLayout}
                     screenOptions={{
                       headerStyle: { backgroundColor: colors.bgPanel },
                       headerTintColor: colors.textPrimary,
@@ -358,7 +365,7 @@ export default function RootLayout() {
                       }}
                     />
                   </Stack>
-                </SideSafeArea>
+                </NavigatorSideArea>
                 {/* Last, so its waiting drawer sits above whatever screen the link landed on. */}
                 <BotLinkRouter />
               </SideRailProvider>
