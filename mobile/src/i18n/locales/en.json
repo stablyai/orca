@@ -2719,7 +2719,8 @@
       "typeOnPage": "Type on page",
       "more": "More",
       "address": "Address",
-      "addressPlaceholder": "Search or enter address"
+      "addressPlaceholder": "Search or enter address",
+      "done": "Done"
     },
     "pageMenu": {
       "desktopSite": "Desktop site"

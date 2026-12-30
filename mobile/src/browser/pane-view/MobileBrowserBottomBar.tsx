@@ -9,7 +9,7 @@ import {
   type HostInstance,
   type TextInputInstance
 } from 'react-native'
-import { ChevronLeft, Ellipsis, Keyboard, Lock, RotateCw, X } from 'lucide-react-native'
+import { ChevronLeft, Ellipsis, Keyboard, Lock, Minimize2, RotateCw, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { hostOs } from '../../platform/host-os'
 import { feedback, radii, spacing } from '../../theme/mobile-theme'
@@ -51,6 +51,8 @@ type Props = {
   /** Focuses the page's typing field; runs inside the tap so iOS raises the keyboard. */
   onKeyboard: () => void
   menuGroups: readonly (readonly ActionSheetAction[])[]
+  /** Leaves the browser view for the previous screen; the tab stays open. */
+  onDismiss?: () => void
 }
 
 /** Safari's bottom bar in the app's controls: back, the site with the keyboard and reload inside it, and ⋯. */
@@ -122,6 +124,15 @@ export function MobileBrowserBottomBar(props: Props) {
               }}
             />
           )}
+          {props.onDismiss ? (
+            <BarButton
+              button={{
+                icon: Minimize2,
+                accessibilityLabel: t('browser.bottomBar.done', 'Done'),
+                onPress: props.onDismiss
+              }}
+            />
+          ) : null}
         </View>
       )}
       <PullDownMenu

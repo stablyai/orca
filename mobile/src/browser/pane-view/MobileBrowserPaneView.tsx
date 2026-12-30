@@ -59,6 +59,7 @@ type MobileBrowserPaneViewProps = {
   goForward: () => void
   keyboardLift: number
   layoutRef: RefObject<BrowserTouchLayout | null>
+  onDismiss?: () => void
   navigateToAddress: () => Promise<void>
   proceedCertificate: (challengeId: string) => Promise<MobileCertificateProceedFailure | null>
   reconnectStream: () => void
@@ -110,6 +111,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     goForward,
     keyboardLift,
     layoutRef,
+    onDismiss,
     navigateToAddress,
     proceedCertificate,
     reconnectStream,
@@ -273,6 +275,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
         stopPage={stopPage}
         reloadPage={reloadPage}
         goBack={goBack}
+        onDismiss={onDismiss}
         onKeyboard={typing.focus}
         menuGroups={menuGroups}
       />

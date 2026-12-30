@@ -57,6 +57,7 @@ type MobileBrowserPaneProps = {
   hostSupport: MobileBrowserHostSupport
   keyboardLift: number
   bottomInset: number
+  onDismiss?: () => void
   onToast: (message: string, durationMs?: number) => void
   bare?: boolean
   pageOverlay?: ReactNode
@@ -72,6 +73,7 @@ export function MobileBrowserPane({
   hostSupport,
   keyboardLift,
   bottomInset,
+  onDismiss,
   onToast,
   bare,
   pageOverlay
@@ -387,6 +389,7 @@ export function MobileBrowserPane({
       goForward={goForward}
       keyboardLift={keyboardLift}
       layoutRef={layoutRef}
+      onDismiss={onDismiss}
       proceedCertificate={proceedCertificate}
       reconnectStream={reconnectStream}
       reloadPage={reloadPage}

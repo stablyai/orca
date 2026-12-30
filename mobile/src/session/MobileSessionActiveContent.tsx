@@ -153,6 +153,19 @@ export function MobileSessionActiveContent(props: {
   )
   const { presentedConnState, showOfflineState } = controller.presentation
   const { forceReconnectHost } = controller.connection
+  // Done on the browser bar: leave the browser view for the most recent other tab; the tab stays open.
+  const dismissBrowserTab = useCallback(() => {
+    const tabs = controller.tabState.sessionTabs
+    const currentId = controller.selection.activeSessionTab?.id
+    const lastNonBrowser = [...tabs].toReversed().find((tab) => tab.id !== currentId)
+    if (lastNonBrowser) {
+      controller.tabSwitching.switchSessionTab(lastNonBrowser)
+    }
+  }, [
+    controller.selection.activeSessionTab,
+    controller.tabState.sessionTabs,
+    controller.tabSwitching
+  ])
   // Review notes are for working-tree diffs only.
   const fileTabTakesNotes =
     activeFileTab?.diffSource === 'staged' || activeFileTab?.diffSource === 'unstaged'
@@ -229,6 +242,7 @@ export function MobileSessionActiveContent(props: {
           hostSupport={controller.hostFeatures.browserHostSupport}
           keyboardLift={keyboardLift}
           bottomInset={controller.screenLayout.insets.bottom}
+          onDismiss={dismissBrowserTab}
           onToast={showToast}
         />
         {toast}
