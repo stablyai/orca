@@ -22,11 +22,11 @@ type MobileSwitchProps = {
   testID?: string
 }
 
-const TRACK_WIDTH = 51
+export const MOBILE_SWITCH_WIDTH = 51
 const TRACK_HEIGHT = 31
 const THUMB = 27
 const INSET = 2
-const TRAVEL = TRACK_WIDTH - THUMB - INSET * 2
+const TRAVEL = MOBILE_SWITCH_WIDTH - THUMB - INSET * 2
 const TOGGLE_MS = 260
 // Reaches a 44 pt target without making the row taller than its siblings.
 const HIT_SLOP = { top: (44 - TRACK_HEIGHT) / 2, bottom: (44 - TRACK_HEIGHT) / 2 } as const
@@ -102,7 +102,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   disabled: { opacity: feedback.disabledOpacity },
   pressed: { opacity: feedback.pressedOpacity },
   track: {
-    width: TRACK_WIDTH,
+    width: MOBILE_SWITCH_WIDTH,
     height: TRACK_HEIGHT,
     borderRadius: radii.pill,
     padding: INSET

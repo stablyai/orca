@@ -380,9 +380,6 @@
       "offlineNamed": "{{device}} está sin conexión",
       "offline": "El equipo que muestra esta página está sin conexión"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "Escribir en la página",
       "more": "Más",

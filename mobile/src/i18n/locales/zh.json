@@ -301,9 +301,6 @@
       "offlineNamed": "{{device}} 已离线",
       "offline": "显示此页面的电脑已离线"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "在页面中输入",
       "more": "更多",
