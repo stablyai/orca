@@ -54,12 +54,9 @@ export function keepTypedMathLiteral(encode: EncodeText): EncodeText {
     let dollar = encoded === text ? -1 : text.indexOf('$')
     let result = ''
     let proseStart = 0
-    let stop = 0
     while (dollar !== -1) {
-      if (dollar >= stop) {
-        stop = findMathStop(text, dollar + 1)
-      }
-      // No `$` before an unusable stop can open a formula, so none of them scans the text again.
+      const stop = findMathStop(text, dollar + 1)
+      // Every `$` skipped before a stop is escaped and stays prose, so no text is scanned twice.
       if (text[stop] !== '$' || rejectsSingleDollarClose(text[stop - 1], text[stop + 1])) {
         dollar = text.indexOf('$', stop)
         continue
@@ -75,7 +72,7 @@ export function keepTypedMathLiteral(encode: EncodeText): EncodeText {
         result += encode(text.slice(proseStart, dollar + 1), node, parentNode) + latex
         proseStart = stop
       }
-      dollar = text.indexOf('$', latex ? stop + 1 : dollar + 1)
+      dollar = text.indexOf('$', latex ? stop + 1 : stop)
     }
     return proseStart === 0 ? encoded : result + encode(text.slice(proseStart), node, parentNode)
   }
