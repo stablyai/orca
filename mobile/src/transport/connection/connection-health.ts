@@ -194,6 +194,11 @@ export function classifyConnection(
           reason: 'stale'
         }
       }
+    } else if (reconnectAttempts >= WARNING_ATTEMPTS) {
+      return {
+        kind: 'warning',
+        label: t('connection.connectionHealth.relayConnectFailed', "Can't connect via Relay")
+      }
     }
     return {
       kind: 'normal',

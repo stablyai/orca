@@ -5,9 +5,8 @@ import type { ScheduleTimer } from '../../platform/timer-scheduler'
 // Retain a healthy Relay briefly across routine app switches without waking the app.
 export const RELAY_BACKGROUND_GRACE_MS = 30_000
 const MAX_RELAY_BACKGROUND_GRACE_MS = 5 * 60_000
-// A retained Relay silent this long after the foreground probe gets a parallel replacement dial instead
-// of waiting out the 4s liveness timeout; a live splice answers within one round trip.
-export const RELAY_FOREGROUND_HEDGE_MS = 200
+// Wait long enough for high-RTT cellular probe replies before hedging, while staying well under the 4s liveness timeout.
+export const RELAY_FOREGROUND_HEDGE_MS = 800
 // The watchdog defers a probe that follows another within 4 s, and silence without a probe proves nothing: only
 // a network change after this much quiet hedges. It also keeps a flapping network from piling up dead splices.
 export const RELAY_NETWORK_HEDGE_QUIET_MS = 10_000

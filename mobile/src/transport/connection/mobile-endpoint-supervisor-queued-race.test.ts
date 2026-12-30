@@ -138,3 +138,65 @@ describe('direct-grace race queued behind relay recovery', () => {
     expect(openRelay).not.toHaveBeenCalled()
   })
 })
+
+describe('retained Relay probe racing a replacement', () => {
+  afterEach(() => vi.useRealTimers())
+
+  async function startRetainedRelay(openRelay: OpenRelay) {
+    vi.useFakeTimers()
+    let inbound = Date.now()
+    let notifyInbound: (() => void) | undefined
+    const logical = Object.assign(new FakeLogicalClient('connected', 'relay'), {
+      getLastInboundAt: () => inbound,
+      onInbound: (listener: () => void) => {
+        notifyInbound = listener
+        return () => {
+          notifyInbound = undefined
+        }
+      }
+    })
+    const supervisor = new MobileEndpointSupervisor(
+      logical,
+      host.id,
+      relay,
+      dependencies({
+        openRelay,
+        randomBytes: (length) => new Uint8Array(length).fill(255),
+        directUnavailable: true
+      })
+    )
+    await supervisor.start()
+    return {
+      logical,
+      supervisor,
+      answer() {
+        inbound = Date.now()
+        notifyInbound?.()
+      }
+    }
+  }
+
+  it('keeps a Relay answering after 600ms but races immediately after a frozen grace timer', async () => {
+    const openRelay = vi.fn<OpenRelayFn>(() => new FakeRelaySession('connected'))
+    const { supervisor, logical, answer } = await startRetainedRelay(openRelay)
+    try {
+      supervisor.setForeground(false)
+      await vi.advanceTimersByTimeAsync(5_000)
+      supervisor.setForeground(true)
+      await vi.advanceTimersByTimeAsync(600)
+      answer()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(openRelay).not.toHaveBeenCalled()
+      expect(logical.getGeneration()).toBe(1)
+
+      supervisor.setForeground(false)
+      vi.setSystemTime(Date.now() + 35_000)
+      supervisor.setForeground(true)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(logical.getGeneration()).toBe(2)
+      expect(logical.getState()).toBe('connected')
+    } finally {
+      supervisor.stop()
+    }
+  })
+})
