@@ -19,7 +19,7 @@ import { requestNativeChatMessageReveal } from '../../native-chat/composer/reply
 import { tellOnceInView } from '../../native-chat/viewport/navigation/use-native-chat-rail-jump-landing'
 import type { BotGroupSession } from './BotGroupSessionReader'
 
-export type BotGroupMemberChats = ReadonlyMap<
+type BotGroupMemberChats = ReadonlyMap<
   string,
   Pick<BotGroupSession, 'groupTurnItems' | 'readCurrent' | 'hasOlder'>
 >

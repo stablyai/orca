@@ -3,7 +3,7 @@ import { useBotLinkItemTarget, useBotLinkPrompt, type BotLinkTarget } from './bo
 
 /** What became of a jump to an item; `unknown` when it stopped before the chat could tell. A jump
  *  cancelled after its row was found says nothing, so a caller that waits sets its own limit. */
-export type BotLinkItemOutcome = 'shown' | 'not_found' | 'unknown'
+type BotLinkItemOutcome = 'shown' | 'not_found' | 'unknown'
 type Settled = (outcome: BotLinkItemOutcome) => void
 type ToldTarget = BotLinkTarget & { settled?: Settled }
 
