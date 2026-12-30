@@ -2,6 +2,7 @@ import { getStoredRepoExecutionHostId } from '../execution-host/repo-execution-h
 import type { BranchPrefixStrategy } from '#shared/ui-chrome/ui-chrome-types'
 import { isPosixAbsolutePath } from '#shared/file-access/cross-platform-path'
 import type { Repo } from '#shared/repository/repo-types'
+import type { CreateWorktreeArgs } from '#shared/worktree/create-types'
 import type { Worktree } from '#shared/worktree/types'
 import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
@@ -157,6 +158,17 @@ export async function canCheckoutExistingLocalBranch(
     )
   }
   return !busy
+}
+
+/** Nobody asked for a generated name's branch, so one already there is a leftover to skip. */
+export function allowsImplicitBranchReuse(
+  request: Pick<CreateWorktreeArgs, 'branchIntent' | 'branchNameOverride' | 'nameWasGenerated'>
+): boolean {
+  return (
+    request.branchIntent !== 'create-new' &&
+    request.branchIntent !== 'create-exact' &&
+    (request.nameWasGenerated !== true || Boolean(request.branchNameOverride))
+  )
 }
 
 export async function resolveCandidateBranchConflict(args: {

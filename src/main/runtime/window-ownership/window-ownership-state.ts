@@ -74,6 +74,7 @@ export class WindowOwnershipState {
   /** Main's layout of a workspace, for resolving tabs of split workspaces; set by the service. */
   readWorkspace: WorkspaceLayoutReader = () => undefined
 
+  onRestoreRowsApplied?: () => void
   frozenForQuit = false
   quiesceTimeoutLogged = false
 
@@ -267,6 +268,18 @@ export class WindowOwnershipState {
       }
     }
     this.claimByWorkspace = next
+    // A scan can finish before the transfer of its terminal holders commits.
+    if (
+      this.onRestoreRowsApplied &&
+      (!this.hasMembershipClaims() || plan.initialRowsAvailable) &&
+      !diff?.changes.some(
+        ({ workspace }) => this.applied.get(workspace) !== plan.desired.get(workspace)
+      )
+    ) {
+      const applied = this.onRestoreRowsApplied
+      this.onRestoreRowsApplied = undefined
+      applied()
+    }
   }
 
   planMutation(ports: WindowOwnershipPorts, windows: readonly WindowClaims[]) {

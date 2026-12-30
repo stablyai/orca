@@ -1,6 +1,6 @@
 import { basename } from '@/lib/path'
 import type { AppState } from '../../../types'
-import type { WorktreePurgeTarget } from './worktree-purge-target'
+import type { WorktreePurgeTarget } from './purge/worktree-purge-target'
 import {
   collectRemovalUnsavedFiles,
   currentUnsavedText,
@@ -8,7 +8,7 @@ import {
   lastViewUnsavedFiles,
   unsavedTextViewIds
 } from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
-import { worktreePurgeClosedFileIds } from './worktree-purge-closed-files'
+import { worktreePurgeClosedFileIds } from './purge/worktree-purge-closed-files'
 import { resolveEditorModelOwner } from '@/lib/editor/monaco/editor-model-owner'
 import {
   isRemovedRuntimeEnvironmentId,

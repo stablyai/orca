@@ -6,14 +6,14 @@ import {
   requireManagedOrcadEnvironment,
   resolveLinkedOrcadContext
 } from './orcad-managed-runtime-context'
-import { currentManagedOrcadUpdateDeferral } from './orcad-managed-update-deferrals'
+import { currentManagedOrcadUpdateDeferral } from './updates/orcad-managed-update-deferrals'
 import { findIncompleteManagedOrcadMigration } from './orcad-managed-migration-status'
 import { collectManagedTerminalCensus } from './orcad-terminal-census-client'
 import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { bundledManagedOrcadVersion } from './orcad-managed-auto-update'
+import { bundledManagedOrcadVersion } from './updates/orcad-managed-auto-update'
 import { installedFormOfOrcad } from './orcad-bun-deploy'
-import { availableManagedOrcadUpdate } from './orcad-managed-update-decision'
+import { availableManagedOrcadUpdate } from './updates/orcad-managed-update-decision'
 
 /** Read host records without repairing them. */
 export async function getManagedOrcadRuntimeStatus(
