@@ -122,20 +122,13 @@ export function setThreadNotificationSnooze(
     // The same revision can learn prompt IDs, but cannot extend the mute.
     const same = prior?.revision === revision ? prior : undefined
     const until = same?.until ?? now + remainingMs
-    // This host's own names for the questions the sender saw. Naming none, it saw none.
-    const seen = identity.requests?.length ? standing : undefined
-    const known =
-      same && !('cleared' in same)
-        ? same.requests?.filter((id) => !standing || standing.includes(id))
-        : seen
-    const requests =
-      known || identity.requests ? [...(identity.requests ?? []), ...(known ?? [])] : undefined
     next.set(paneKey, {
       ...identity,
-      requests: requests && [...new Set(requests)],
       revision,
       until,
-      setAt: same ? same.setAt : now
+      setAt: same ? same.setAt : now,
+      // Naming no question, the sender saw none.
+      standing: same ? same.standing : identity.requests?.length ? standing : undefined
     })
   } else {
     // Wake can arrive first if the initial write timed out on a different connection.
@@ -272,13 +265,14 @@ export function threadSnoozeState(
 /** What stood when the host took the snooze is not news, even where its sender could not name it. */
 function sinceSnoozed(saved: ActiveSnooze, row: ThreadRow, news: ThreadNotification) {
   const setAt = saved.setAt ?? Infinity
-  const standing = row.stateStartedAt <= setAt ? (news.requests ?? []) : []
+  const byClock =
+    saved.requests?.length && row.stateStartedAt <= setAt
+      ? (news.requests ?? []).filter((id) => id.startsWith('state:'))
+      : []
   return {
     ...saved,
     sentAt: Math.max(saved.sentAt, setAt),
-    requests: saved.requests?.length
-      ? [...saved.requests, ...standing.filter((id) => id.startsWith('state:'))]
-      : [],
+    requests: [...(saved.requests ?? []), ...(saved.standing ?? []), ...byClock],
     faultAt: saved.faultAt ?? ((news.faultAt ?? Infinity) <= setAt ? news.faultAt : undefined)
   }
 }
