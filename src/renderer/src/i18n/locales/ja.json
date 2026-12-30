@@ -26498,6 +26498,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "回答が届きませんでした。もう一度試すか、キャンセルして最初からやり直してください。"
+    },
     "googleCookieClear": {
       "signInKeyword": "ログイン",
       "unavailable": "選択したホストでは、このプロファイルでこの操作を利用できません。",
