@@ -11,7 +11,7 @@ import { analyzeAgentChoiceWords } from './agent-permission-args'
 import { permissionEnvNameMatches } from './agent-permission-env'
 import {
   EXTRA_FULL_ACCESS_FORMS,
-  qoderFullAccessLength,
+  foldQoderWord,
   type FullAccessForm
 } from './agent-full-access-flags'
 import { isAgentFullAccessBlocked } from './agent-full-access-policy'
@@ -57,12 +57,6 @@ function fullAccessLength(
       return 2
     } else if (token === `${flag}=${value}` || (/^-\w$/.test(flag) && token === flag + value)) {
       return 1
-    }
-  }
-  if (agent === 'qoder' || agent === 'qoder-cn') {
-    const qoder = qoderFullAccessLength(tokens, index)
-    if (qoder) {
-      return qoder
     }
   }
   if (agent === 'codex') {
@@ -127,6 +121,7 @@ function fullAccessRanges(
   const forms = fullAccessForms(agent)
   const tokens = all.slice(first)
   const { roles } = analyzeAgentChoiceWords(agent, tokens)
+  const compared = agent === 'qoder' || agent === 'qoder-cn' ? tokens.map(foldQoderWord) : tokens
   const ranges: TokenRange[] = []
   for (let index = 0; index < tokens.length; index += 1) {
     // A `--` that is another option's value ends nothing.
@@ -136,7 +131,7 @@ function fullAccessRanges(
     if (endsAtTerminator && tokens[index] === '--') {
       break
     }
-    const length = fullAccessLength(agent, forms, tokens, index)
+    const length = fullAccessLength(agent, forms, compared, index)
     if (length) {
       ranges.push([first + index, first + index + length])
       index += length - 1
