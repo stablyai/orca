@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
-export const SkillInstallFailureCategorySchema = lazyZodSchema(() =>
+const SkillInstallFailureCategorySchema = lazyZodSchema(() =>
   z.enum([
     'admission',
     'transport',

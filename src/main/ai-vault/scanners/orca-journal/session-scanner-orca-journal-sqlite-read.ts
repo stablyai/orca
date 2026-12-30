@@ -212,7 +212,7 @@ type PreviewMetadataArgs = {
   onSnapshot?: (durationMs: number) => void
 }
 
-function* openingUserPrompts(args: PreviewMetadataArgs, clause: string): Generator<string> {
+function* openingUserPrompts(args: PreviewMetadataArgs, clause: string): Generator<string[]> {
   const { header, floorParams } = args.visible
   const rows = timedSqliteStatement(args.onSnapshot, () =>
     args.db
@@ -226,9 +226,9 @@ function* openingUserPrompts(args: PreviewMetadataArgs, clause: string): Generat
   )
   for (const row of rows) {
     const decoded = args.decodeRow(asRecord(row))
-    const joined = decoded ? decodedTextParts(decoded).join('\n') : ''
-    if (joined.trim()) {
-      yield joined
+    const parts = decoded ? decodedTextParts(decoded) : []
+    if (parts.some((part) => part.trim())) {
+      yield parts
     }
   }
 }
@@ -241,19 +241,21 @@ export function populatePreviewMetadata(args: PreviewMetadataArgs): void {
     if (contextFloor !== null) {
       const [opening] = openingUserPrompts(args, ' AND sequence <= ?')
       if (opening) {
-        recordSessionOpening(accumulator, opening)
+        recordSessionOpening(accumulator, opening.join('\n'))
       }
     }
     let promptCaptured = !args.fullFirstUserPrompt
-    for (const joined of openingUserPrompts(args, floorClause)) {
+    for (const parts of openingUserPrompts(args, floorClause)) {
+      const joined = parts.join('\n')
       if (!promptCaptured) {
-        accumulator.firstUserPrompt = extractFullFirstUserPromptText(joined, accumulator.agent)
-        promptCaptured = true
+        const content = accumulator.agent === 'claude' ? parts : joined
+        accumulator.firstUserPrompt = extractFullFirstUserPromptText(content, accumulator.agent)
+        promptCaptured = accumulator.agent !== 'claude' || accumulator.firstUserPrompt != null
       }
       // A prompt whose text normalizes away (harness markup) must not end the title search.
       const task = recordSessionOpening(accumulator, joined)
       accumulator.title ??= task ?? normalizeTitleText(joined)
-      if (accumulator.title) {
+      if (accumulator.title && promptCaptured) {
         break
       }
     }

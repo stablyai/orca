@@ -9,7 +9,7 @@ import { useAppStore } from '@/store'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotGroup, selectActiveBotGroupRoomId } from '@/lib/bot-group-catalog'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../../shared/bots/groups/bot-group'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { BotAvatar } from '../../avatars/BotAvatar'
@@ -17,7 +17,7 @@ import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
 import { botRowLineAge, BotHoverLatestLine, BotRowLineView } from './BotRowActivityLine'
 import { selectBotGroupRowLine, type BotRowLine } from './bot-row-activity-line'
 import { useMinimalBotRows } from './BotMinimalRowParts'
-import { useBotGroupRowMarks } from './bot-row-marks'
+import { useBotGroupNeedsYou, useBotGroupRowMarks } from './bot-row-marks'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
 import { botErrorMessage, botErrorText } from '../../core/bot-presentation'
@@ -55,10 +55,11 @@ export function BotGroupRow({
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
-  const { hostDown, windowMarkerKey, needsYou, ...marks } = useBotGroupRowMarks(group, home)
+  const { hostDown, windowMarkerKey, ...marks } = useBotGroupRowMarks(group, home)
   const offline = hostDown !== null
   const minimal = useMinimalBotRows()
   const now = useNow(60_000)
+  const needsYou = useBotGroupNeedsYou(group, home, members, now)
   const line: BotRowLine = {
     kind: 'activity',
     place: null,

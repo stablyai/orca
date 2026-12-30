@@ -1,3 +1,4 @@
+import type { BotItemsHost } from '../bots/items/bot-items-runtime'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import {
   installLeaveLines,
@@ -78,7 +79,8 @@ export function installExternalConversations(
           | null
         telegramHost?: { repliesFilled(): void } | null
         larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
-        botItems?: { slackDrain?: { onConversationSettled(externalId?: string): void } | null }
+        chatAppHostLifecycle?: { repliesFilled(): void } | null
+        botItems?: Partial<Pick<BotItemsHost, 'eachCardDrain'>>
       }
       orchestration: Pick<
         RuntimeOrchestrationPart,
@@ -170,7 +172,8 @@ export function installExternalConversations(
       onAgentPaneChange: (listener) => runtime.parts.agents.agentTransitions.subscribe(listener),
       onLinked: () => runtime.parts.bots.onConversationLinked?.(),
       onUnlinked: (dropped) => runtime.parts.bots.onConversationUnlinked?.(dropped),
-      onTurnEndSettled: (id) => runtime.parts.bots.botItems?.slackDrain?.onConversationSettled(id),
+      onTurnEndSettled: (id) =>
+        runtime.parts.bots.botItems?.eachCardDrain?.((drain) => drain.onConversationSettled(id)),
       chatHost: getStructuredAgentSessionHost,
       askerImages: connectorTurnImages({
         cloud: () => runtime.parts.bots.getConnectorCloud?.() ?? null
@@ -225,6 +228,7 @@ function connectorReplyOutbox(
         getConnectorCloud?: () => { repliesFilled(): void } | null
         telegramHost?: { repliesFilled(): void } | null
         larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
+        chatAppHostLifecycle?: { repliesFilled(): void } | null
       }
       chats: { structuredAgentSessionLaunchContinuation: { continued: Promise<unknown> } }
     }

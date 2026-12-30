@@ -6,7 +6,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '../../../store/index'
 import { selectCodexRestartStatusSummary } from '../accounts/codex-restart-status-summary'
 import { useTranslate } from '@/i18n/use-translate'
-import { appStoreActions } from '@/store/actions'
+import { restartCodexPanes } from '@/components/terminal-pane/account-restart/codex-restart-foreground-check'
 
 export function CodexRestartStatusPrompt({
   open = true
@@ -15,7 +15,6 @@ export function CodexRestartStatusPrompt({
 } = {}): React.JSX.Element {
   const t = useTranslate()
   const staleCodexStatus = useAppStore(selectCodexRestartStatusSummary)
-  const queuePaneAccountRestarts = appStoreActions.queuePaneAccountRestarts
   return (
     <CollapsePresence value={open && staleCodexStatus.staleTabCount > 0 ? staleCodexStatus : null}>
       {(status) => (
@@ -44,7 +43,7 @@ export function CodexRestartStatusPrompt({
             asChild
             onSelect={(event) => {
               event.preventDefault()
-              queuePaneAccountRestarts(status.stalePtyIds, 'codex')
+              void restartCodexPanes(status.stalePtyIds)
             }}
           >
             <Button type="button" variant="outline" size="xs" className="shrink-0">

@@ -8,7 +8,7 @@ import { runRpcOperation } from '../../transport/rpc/rpc-operation'
 import { fetchMobileWebBundle } from '../../transport/web-bundle/mobile-web-bundle-fetch'
 import { mobileWebBundleManifestRead } from '../../transport/web-bundle/mobile-web-bundle-operations'
 import type { MobileWebBundleManifestReply } from '../../transport/web-bundle/mobile-web-bundle-reply-schemas'
-import { slotToWrite, type AppPageRecord } from './app-page-record'
+import { mustDrawFirst, slotToWrite, type AppPageRecord } from './app-page-record'
 import { isPageKeyTrusted, isPageSigned, validSignatures } from './page-signature'
 import { APP_PAGE_SLOT_KEY, type AppPageSlot } from './app-page-slot-keys'
 
@@ -85,7 +85,8 @@ async function ask(source: AppPageSource): Promise<Answer | null> {
 
 /**
  * Fetches the newest page any of `sources` serves into the slot not on screen, to be opened later. Files
- * the phone already holds are copied. Nothing is installed when the record already names the best one.
+ * the phone already holds are copied. Nothing is installed when the record already names the best one, or
+ * while the only slot free holds the last page that drew.
  * The record can move meanwhile, so the caller puts the answer into the one it has by then.
  */
 export async function installNewestAppPage(
@@ -101,6 +102,9 @@ export async function installNewestAppPage(
   /** The computers that need not be asked again. */
   readonly answered: readonly AppPageSource[]
 }> {
+  if (mustDrawFirst(record, shown)) {
+    return { installed: null, answered: [] }
+  }
   const answers = (await Promise.all(sources.map(ask))).filter((answer) => answer !== null)
   const answered = answers.map(({ source }) => source)
   const offers = answers.flatMap(({ offer }) =>
@@ -120,6 +124,11 @@ export async function installNewestAppPage(
       ? inSlot
       : null
   const isHeld = ({ manifest }: Offer): boolean => manifest.buildId === held?.buildId
+  // Its signature was checked when it was put in place, but not for another version a computer may claim.
+  const isVerified = ({ manifest }: Offer): boolean =>
+    held !== null &&
+    manifest.buildId === held.buildId &&
+    compareVersion(manifest, held.manifest) === 0
   // Ties keep the page already held, then the caller's order, so two computers on one version never take turns.
   const newest = [...offers]
     .sort(
@@ -127,7 +136,7 @@ export async function installNewestAppPage(
         compareVersion(right.manifest, left.manifest) ||
         Number(isHeld(right)) - Number(isHeld(left))
     )
-    .find((offer) => isHeld(offer) || isPageSigned(offer.manifest))
+    .find((offer) => isVerified(offer) || isPageSigned(offer.manifest))
   if (
     newest === undefined ||
     isHeld(newest) ||

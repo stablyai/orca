@@ -29,6 +29,7 @@ import { useMovedGroupStatus } from '../../home-chat/bot-feed-home-status'
 import { useLiveWorkspaceStatuses } from '../../work/use-bot-worker-statuses'
 import type { BotSidebarSelectionEntry } from '../ordering/use-bot-sidebar-selection'
 import type { useBotRowLine } from './BotRowActivityLine'
+import { useGroupItemCount } from './use-group-item-count'
 
 /** A bot's workers as its folded row counts them. */
 export function useBotEntryWorkerStatuses(
@@ -78,7 +79,6 @@ const createBotGroupStatusSelector = () =>
     ) => botGroupStatus(group, state.agentStatusByPaneKey, Date.now())
   )
 
-// Only bots have counts of their own; a group's rooms are read live.
 const NO_ASKS: BotAskPanes = new Map()
 
 export function useBotGroupRowMarks(group: BotGroup, home: FolderWorkspace) {
@@ -97,18 +97,28 @@ export function useBotGroupRowMarks(group: BotGroup, home: FolderWorkspace) {
     null
   )
   const movedStatus = useMovedGroupStatus(group, !hostDown && Boolean(windowMarkerKey))
-  const entry = useMemo<BotSidebarSelectionEntry[]>(
-    () => [{ id: botSidebarEntryKey(group), kind: 'group', group, home }],
-    [group, home]
-  )
-  const { count: needsYou } = useFolderAttention(entry, NO_ASKS)
   return {
     status: windowMarkerKey ? movedStatus : storeStatus,
     hostDown,
     down: windowMarkerKey ? null : hostDown,
-    windowMarkerKey,
-    needsYou
+    windowMarkerKey
   }
+}
+
+/** Its rooms waiting on you and the items its members asked there. A folder's total has those items
+ *  from the member bots, so only the row adds them. */
+export function useBotGroupNeedsYou(
+  group: BotGroup,
+  home: FolderWorkspace,
+  members: readonly Bot[],
+  now: number
+): number {
+  const entry = useMemo<BotSidebarSelectionEntry[]>(
+    () => [{ id: botSidebarEntryKey(group), kind: 'group', group, home }],
+    [group, home]
+  )
+  const { count } = useFolderAttention(entry, NO_ASKS)
+  return count + useGroupItemCount(group, members, now)
 }
 
 export type BotRowMarkInput = {

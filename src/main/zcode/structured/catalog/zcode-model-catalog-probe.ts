@@ -49,7 +49,7 @@ export function createZcodeModelCatalogProbe(
         return
       }
       if (method === 'session/readReplyLanguage') {
-        conn.respond(id, { language: 'en' })
+        conn.respond(id, { language: null })
         return
       }
       if (method === 'interaction/requestProviderRuntimeHeaders') {
