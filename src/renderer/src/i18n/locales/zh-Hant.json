@@ -27566,6 +27566,7 @@
       "redoDeleteKeptChanges": "「{{name}}」在復原後已有所變更，因此重做時已保留。"
     },
     "agentNotes": {
+      "customCliUnavailable": "備註仍可編輯。如可用，請選擇內建代理程式。",
       "targetSelected": "所選的",
       "targetActive": "作用中的",
       "empty": "沒有要傳送的備註。",
