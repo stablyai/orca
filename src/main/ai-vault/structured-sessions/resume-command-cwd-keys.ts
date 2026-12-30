@@ -89,8 +89,12 @@ function addCwdScopeVariant(
   }
 }
 
-// Keep legacy trimmed comparisons as well as the literal path; never weaken an existing refusal.
+// POSIX whitespace is literal; realpath and provider bucket keys establish aliases.
 function cwdPathVariants(rawPath: string): readonly string[] {
+  if (process.platform !== 'win32') {
+    return [rawPath]
+  }
+  // Keep the existing conservative Windows path spelling compatibility.
   const trimmed = rawPath.trim()
   return rawPath === trimmed ? [rawPath] : [rawPath, trimmed]
 }
