@@ -27,7 +27,7 @@ import { invalidateAuthorizedRootsCacheForRepo } from '../../../workspaces/autho
 import { extendOrcaWorktreeSettle } from '../../../workspaces/catalog/orca-worktree-mutation-echo'
 import { packMoveBundle } from '../../../workspaces/chat-move/move-bundle'
 import { MoveGitError, requireMove } from '../../../workspaces/chat-move/move-git'
-import { moveWorkspaceRoot, requireMoveSpace } from '../../../workspaces/chat-move/move-space'
+import { moveWorkspaceParent, requireMoveSpace } from '../../../workspaces/chat-move/move-space'
 import { createMoveWorkspace } from '../../../workspaces/chat-move/move-workspace'
 import { resolveWorktreeCreateBase } from '../../../workspaces/creation/worktree-create-base'
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
@@ -44,8 +44,8 @@ import {
 type Step = ChatMoveTransferParams['step']
 type Host = Awaited<ReturnType<typeof requireInstalledStructuredHost>>
 
-/** One caller's move and the files it has here, until its release. */
-type Move = { caller: string; files: Set<string> }
+/** One caller's move and the files it has here, until its release has removed them. */
+type Move = { caller: string; files: Set<string>; released?: true }
 const moves = new Map<string, Move>()
 
 async function pack(
@@ -160,7 +160,7 @@ async function checkSpace(
   if (repoId) {
     const repo = store.getRepo(repoId)
     requireMove(repo, 'changed')
-    needs.push({ path: await moveWorkspaceRoot(repo, store.getSettings()), bytes: workspace })
+    needs.push({ path: await moveWorkspaceParent(repo, store.getSettings()), bytes: workspace })
   }
   await requireMoveSpace(needs)
 }
@@ -187,11 +187,14 @@ export async function transferStep(
       return await release(ctx, id, move?.caller === caller ? move : undefined)
     }
     // A host that restarted knows no move, so no later piece of it lands here.
-    requireMove(move?.caller === caller, 'changed')
+    requireMove(move?.caller === caller && !move.released, 'changed')
     const reply = await holdChatMoveInstall(id, () =>
       runStep(ctx, installationId, step, move, signal)
     )
-    if (step.action === 'pack' && moves.get(id) !== move) {
+    if ('reason' in reply && reply.reason === 'updating') {
+      releaseChatMoveInstall(id)
+    }
+    if (step.action === 'pack' && move.released) {
       await dropFiles(await requireInstalledStructuredHost(ctx), move.files)
       return { reason: 'changed' }
     }
@@ -206,9 +209,10 @@ export async function transferStep(
 
 async function release(ctx: RpcContext, id: string, move?: Move): Promise<ChatMoveTransferReply> {
   if (move) {
-    moves.delete(id)
+    move.released = true
     releaseChatMoveInstall(id)
     await dropFiles(await requireInstalledStructuredHost(ctx), move.files)
+    moves.delete(id)
   }
   return { ok: true }
 }
@@ -222,9 +226,10 @@ async function runStep(
   ctx: RpcContext,
   installationId: string,
   step: Exclude<Step, { action: 'release' }>,
-  { files }: Move,
+  move: Move,
   signal: AbortSignal
 ): Promise<ChatMoveTransferReply> {
+  const { files } = move
   const { status } = await getRemoteServerUpdaterSnapshot(ctx.runtime.parts.host.getRuntimeId())
   if (status.state === 'downloaded' && status.installing) {
     return { reason: 'updating' }
@@ -236,6 +241,7 @@ async function runStep(
   const host = await requireInstalledStructuredHost(ctx, sessionId)
   const root = host.deps.journalDatabase.stateDirectory
   signal.throwIfAborted()
+  requireMove(!move.released, 'changed')
   switch (step.action) {
     case 'hold':
       await checkSpace(ctx, root, step.space!)
@@ -247,6 +253,8 @@ async function runStep(
       return readChatChunk(root, step.file, step.offset)
     case 'stage':
       if (step.offset === 0) {
+        const taken = [...moves.values()].some((it) => it !== move && it.files.has(step.file.id))
+        requireMove(!taken, 'changed')
         files.add(step.file.id)
       }
       requireMove(files.has(step.file.id), 'changed')
@@ -350,7 +358,7 @@ export async function withChatTransfer<T>(
       const { signal } = new AbortController()
       for (let left = 4; left; left--) {
         const reply = await call(source, { action: 'release' }, signal)
-        if (!('reason' in reply) || reply.reason !== 'offline') {
+        if (!('reason' in reply)) {
           return
         }
         await delay(500)
