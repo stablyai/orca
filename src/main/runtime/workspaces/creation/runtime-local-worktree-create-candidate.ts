@@ -35,6 +35,7 @@ import {
 } from '../../../workspaces/creation/selected-review-branch'
 import {
   findSelectedReview,
+  allowsImplicitBranchReuse,
   resolveCandidateBranchConflict,
   resolveCreateBranchName
 } from '../../../workspaces/creation/worktree-create-branch'
@@ -211,7 +212,7 @@ async function findFreeCandidate(
       baseBranch: args.baseBranch,
       exactName,
       preferExistingBranch: Boolean(request.branchNameOverride || adoptedBranch),
-      allowImplicitReuse: request.branchIntent !== 'create-new' && !exactName,
+      allowImplicitReuse: allowsImplicitBranchReuse(request),
       gitOptions
     })
     branchName = resolvedBranch.branchName
@@ -290,7 +291,12 @@ async function resolveReusedBranch(
 
 function getCandidatePath(args: CreateCandidateArgs, sanitizedName: string): string {
   return ensurePathWithinWorkspace(
-    computeWorktreePath(sanitizedName, args.repo.path, args.worktreePathSettings),
+    computeWorktreePath(
+      sanitizedName,
+      args.repo.path,
+      args.worktreePathSettings,
+      args.workspaceRoot
+    ),
     args.workspaceRoot
   )
 }

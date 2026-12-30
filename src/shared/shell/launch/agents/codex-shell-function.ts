@@ -29,6 +29,8 @@ export const CODEX_COMMAND_IDENTITY_ENV_KEYS = [
 const CLEAR_SSH_MARKER_ARG = "shell_environment_policy.set.SSH_CONNECTION=''"
 // Managed homes own auth.json; force file store inside the isolate gate (-c opts out of shared daemon, which reads config.toml).
 const MANAGED_HOME_FILE_AUTH_STORE_ARG = 'cli_auth_credentials_store=file'
+// The marker names an Orca account home at any path; Orca also pins homes that use the user's own login, maybe from the system keychain.
+const ACCOUNT_HOME_MARKER = '.orca-managed-home'
 
 // Skip apostrophes: TOML literals cannot hold them and Codex parse fallback may truncate paths; missing identity is safer than wrong identity.
 const identitySetArg = (key: string, value: string): string =>
@@ -63,7 +65,7 @@ if ! typeset -f codex >/dev/null 2>&1 && [[ -n "\${__orca_codex_binary:-}" && -x
     if [[ "$__orca_codex_identity" != 0 ]]; then
 ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `      [[ -z "\${${key}:-}" || "\${${key}}" == *"'"* ]] || set -- -c "${identitySetArg(key, `\${${key}}`)}" "$@"`).join('\n')}
       [[ "\${SSH_CONNECTION:-}" != '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}' ]] || set -- -c "${CLEAR_SSH_MARKER_ARG}" "$@"
-      [[ -z "\${ORCA_CODEX_HOME:-}" ]] || set -- -c "${MANAGED_HOME_FILE_AUTH_STORE_ARG}" "$@"
+      [[ -z "\${ORCA_CODEX_HOME:-}" || ( ! -f "\${ORCA_CODEX_HOME}/${ACCOUNT_HOME_MARKER}" && ! -f "\${ORCA_CODEX_HOME}/${ACCOUNT_HOME_MARKER}-linked" ) ]] || set -- -c "${MANAGED_HOME_FILE_AUTH_STORE_ARG}" "$@"
     fi
     # Why probe every launch: a cached answer goes stale across an upgrade, and 0.155 and older exit 2 on the flag.
     if [[ "$__orca_codex_isolate" != 0 ]]; then
@@ -96,7 +98,7 @@ ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `      test -n "$${key}"; and not
       if test "$SSH_CONNECTION" = '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}'; or begin; test "$${REMOTE_VIEWER_CLIPBOARD_ENV}" = 1; and not set -q SSH_CONNECTION; and not set -q SSH_TTY; end
         set argv -c "${CLEAR_SSH_MARKER_ARG}" $argv
       end
-      test -n "$ORCA_CODEX_HOME"; and set argv -c "${MANAGED_HOME_FILE_AUTH_STORE_ARG}" $argv
+      test -n "$ORCA_CODEX_HOME"; and begin; test -f "$ORCA_CODEX_HOME/${ACCOUNT_HOME_MARKER}"; or test -f "$ORCA_CODEX_HOME/${ACCOUNT_HOME_MARKER}-linked"; end; and set argv -c "${MANAGED_HOME_FILE_AUTH_STORE_ARG}" $argv
     end
     if test "$ORCA_CODEX_ISOLATE" != 0; and not string match -qr -- '${CODEX_NO_DAEMON_SKIP_ARG_PATTERN}' $argv; and command codex --help 2>/dev/null </dev/null | string match -q -- '*--no-daemon*'
       set argv --no-daemon $argv
@@ -118,19 +120,19 @@ set -e __orca_codex_type`
 export function getPowerShellCodexShellLaunchPreflight(): string {
   return `if (Get-Command codex -ea 0 | Select-Object -First 1 | Where-Object CommandType -in Application, ExternalScript) {
     function Global:codex {
-        $exe = Get-Command codex -CommandType Application,ExternalScript -ea 0 | Select-Object -First 1 -ExpandProperty Source
-        if (-not $exe) {
+        $e = Get-Command codex -Type Application,ExternalScript -ea 0 | Select-Object -First 1 -Expand Source
+        if (!$e) {
             Write-Error "codex executable not found"
-            $global:LASTEXITCODE = 127
+            $global:__ox = $global:LASTEXITCODE = 127
             return
         }
-        $flags = @()
+        $f = @()
         # Why: execution policy can block npm's codex.ps1 shim, so run the Node entry point it wraps.
-        $dir = Split-Path $exe
-        $js = "$dir/node_modules/@openai/codex/bin/codex.js"
-        if ($exe -like '*.ps1' -and (Test-Path -LiteralPath $js)) {
-            $exe = if (Test-Path -LiteralPath "$dir/node.exe") { "$dir/node.exe" } else { 'node.exe' }
-            $flags = @($js)
+        $d = Split-Path $e
+        $j = "$d/node_modules/@openai/codex/bin/codex.js"
+        if ($e -like '*.ps1' -and (Test-Path -LiteralPath $j)) {
+            $e = if (Test-Path -LiteralPath "$d/node.exe") { "$d/node.exe" } else { 'node.exe' }
+            $f = @($j)
         }
         # Why try/catch: under the user's $ErrorActionPreference = 'Stop', a failing prep or probe must not abort the launch.
         if ($env:ORCA_CODEX_LAUNCH_PREFLIGHT) {
@@ -139,38 +141,41 @@ export function getPowerShellCodexShellLaunchPreflight(): string {
             } catch {
             }
         }
-        $isolate = $env:ORCA_CODEX_ISOLATE -ne '0' -and -not (@($args) -cmatch '${CODEX_SHARED_SERVER_ARG_PATTERN}')
-        if ($isolate -and @($args) -cnotcontains '--no-daemon') {
+        $i = $env:ORCA_CODEX_ISOLATE -ne '0' -and !($args -cmatch '${CODEX_SHARED_SERVER_ARG_PATTERN}')
+        if ($i -and $args -cnotcontains '--no-daemon') {
             try {
-                if ((& $exe @flags --help 2>$null) -match '--no-daemon') {
-                    $flags += '--no-daemon'
+                if ((& $e @f --help 2>$null) -match '--no-daemon') {
+                    $f += '--no-daemon'
                 }
             } catch {
             }
         }
-        $remoteClip = $env:${REMOTE_VIEWER_CLIPBOARD_ENV} -eq '1' -and -not (Test-Path Env:SSH_CONNECTION) -and -not (Test-Path Env:SSH_TTY)
-        $identity = @()
-        if ($isolate) {
-            foreach ($k in ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `'${key}'`).join(',')}) { $v = [Environment]::GetEnvironmentVariable($k); if ($v -and -not $v.Contains("'")) { $identity += '-c', "${identitySetArg('$k', '$v')}" } }
-            if ($remoteClip -or $env:SSH_CONNECTION -ceq '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}') { $identity += '-c', "${CLEAR_SSH_MARKER_ARG}" }
-            if ($env:ORCA_CODEX_HOME) { $identity += '-c', '${MANAGED_HOME_FILE_AUTH_STORE_ARG}' }
+        $r = $env:${REMOTE_VIEWER_CLIPBOARD_ENV} -eq '1' -and !(Test-Path Env:SSH_CONNECTION) -and !(Test-Path Env:SSH_TTY)
+        $c = @()
+        if ($i) {
+            foreach ($k in ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `'${key}'`).join(',')}) { $v = [Environment]::GetEnvironmentVariable($k); if ($v -and !$v.Contains("'")) { $c += '-c', "${identitySetArg('$k', '$v')}" } }
+            if ($r -or $env:SSH_CONNECTION -ceq '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}') { $c += '-c', "${CLEAR_SSH_MARKER_ARG}" }
+            $m = "$env:ORCA_CODEX_HOME/${ACCOUNT_HOME_MARKER}"
+            if ($env:ORCA_CODEX_HOME -and (Test-Path -LiteralPath $m, "$m-linked") -eq $true) { $c += '-c', '${MANAGED_HOME_FILE_AUTH_STORE_ARG}' }
         }
-        $argv = @(__OrcaEscapeNativeArgs $exe (@($identity) + @($args)))
-        if ($remoteClip) { $env:SSH_CONNECTION = '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}' }
-        $kitty = $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}' -and -not (Test-Path Env:KITTY_WINDOW_ID)
-        if ($kitty) { $env:KITTY_WINDOW_ID = '${CODEX_KITTY_WINDOW_ID}' }
+        $a = @(__OrcaEscapeNativeArgs $e ($c + $args))
+        if ($r) { $env:SSH_CONNECTION = '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}' }
+        $w = $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}' -and !(Test-Path Env:KITTY_WINDOW_ID)
+        if ($w) { $env:KITTY_WINDOW_ID = '${CODEX_KITTY_WINDOW_ID}' }
         # Why: a native command inside a function never sees the function's pipeline input on its own.
         try {
+            # A program that fails to start leaves the previous native exit code in place.
+            $global:LASTEXITCODE = 1
             if ($MyInvocation.ExpectingInput) {
-                $input | & $exe @flags @argv
+                $input | & $e @f @a
             } else {
-                & $exe @flags @argv
+                & $e @f @a
             }
         } finally {
-            if ($remoteClip) { Remove-Item Env:SSH_CONNECTION }
-            if ($kitty) { Remove-Item Env:KITTY_WINDOW_ID }
+            if ($r) { Remove-Item Env:SSH_CONNECTION }
+            if ($w) { Remove-Item Env:KITTY_WINDOW_ID }
         }
-        $global:LASTEXITCODE = $LASTEXITCODE
+        $global:__ox = $global:LASTEXITCODE = $LASTEXITCODE
     }
 }`
 }

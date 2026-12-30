@@ -82,7 +82,14 @@ export function createResolutionFingerprint(root: string, aliases: readonly Alia
     const dir = dirname(base)
     const stem = basename(base).split('.')[0]
     const parts: string[] = []
-    for (const name of list(dir).filter((entry) => entry.startsWith(stem))) {
+    for (const name of list(dir)) {
+      if (name < stem) {
+        continue
+      }
+      // Listings are sorted, so all matching siblings are contiguous.
+      if (!name.startsWith(stem)) {
+        break
+      }
       parts.push(name)
       if (name.endsWith('/')) {
         const path = join(dir, name)
@@ -100,7 +107,8 @@ export function createResolutionFingerprint(root: string, aliases: readonly Alia
     const importerDir = dirname(id.split('?')[0])
     const seen = new Set<string>()
     for (const [, , literal] of source.matchAll(LITERAL)) {
-      const specifier = literal.split(/[?#]/)[0]
+      const suffix = literal.search(/[?#]/)
+      const specifier = suffix === -1 ? literal : literal.slice(0, suffix)
       let target: string | undefined
       if (specifier === '.' || specifier === '..' || /^\.{1,2}\//.test(specifier)) {
         target = resolve(importerDir, specifier)

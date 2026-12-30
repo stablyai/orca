@@ -14,10 +14,12 @@ const HASHED_CONFIG_FILES = [
   '.oxlintrc.json',
   '.oxfmtrc.json',
   'config/vitest.config.ts',
+  'config/scripts/localization/catalog-validation/verify-localization-catalog-sources.mjs',
   'config/scripts/preflight/changed-checks/check-changed.mjs',
   'config/scripts/preflight/changed-checks/check-changed-direct-tests.mjs',
   'config/scripts/preflight/changed-checks/check-changed-selection.mjs',
-  'config/scripts/preflight/changed-checks/check-changed-pass-cache.mjs'
+  'config/scripts/preflight/changed-checks/check-changed-pass-cache.mjs',
+  'config/scripts/preflight/changed-checks/code-quality-inputs.mjs'
 ]
 
 function git(root, args) {
