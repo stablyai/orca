@@ -34,3 +34,4 @@ A dry run on the shared computer (not CI, not judged) tested the script. There t
 that lead nowhere may take 100 ms together, so 5 each, less what the last step before a look at the clock takes. If the run shows that too few terminals are trimmed, that is the result.
 
 Run 52704967773: the build failed before anything was measured (a package was not built). Only the install step changed.
+Run 52706046972: every timing job failed before the first measurement (the path of Electron was read wrongly). Only that line changed.

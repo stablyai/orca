@@ -82,7 +82,7 @@ jobs:
           set -euo pipefail
           mkdir tool; cd tool; npm init -y > /dev/null
           npm install --no-audit --no-fund --silent electron@$(jq -r .electron ../b/versions.json) bun@$(jq -r .bun ../b/versions.json)
-          E=$(node -p 'require("electron")'); B=$(node -p 'require("fs").realpathSync("node_modules/bun/bin/bun.exe")')
+          E=$(node -p 'require("electron")' | tail -1); B=$(node -p 'require("fs").realpathSync("node_modules/bun/bin/bun.exe")')
           ELECTRON_RUN_AS_NODE=1 "$E" -p process.versions.electron; "$B" --version; nproc
           node ../b/run.mjs "$(node -p 'require("path").resolve("../b")')" "$E" "$B" ../rows.jsonl ${{ matrix.machine }}
       - if: always()
