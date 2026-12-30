@@ -5,12 +5,10 @@ import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { PLUGIN_COMMIT_PATTERN } from '#shared/plugins/installation/plugin-install-lockfile'
-import { isValidatedPluginListing } from '#shared/plugins/catalog/plugin-catalog'
 import {
   parsePluginMarketplaceAsync,
   parsePluginMarketplaceListingAsync,
   pluginMarketplaceGitSourceSchema,
-  type AsyncCatalogParseResult,
   type PluginMarketplace,
   type PluginMarketplaceGitSource,
   type PluginMarketplaceV1
@@ -181,31 +179,18 @@ export class PluginMarketplaceStore {
     fetchedAt?: number
     marketplace: PluginMarketplace
   }): Promise<PluginMarketplaceCachedSnapshot> {
-    const rawMarketplace = input.marketplace
     const envelope = cachedSnapshotEnvelopeSchema.parse({
       schemaVersion: 2,
       sourceId: input.source.id,
       source: input.source.source,
       marketplaceCommit: input.marketplaceCommit,
       fetchedAt: input.fetchedAt ?? Date.now(),
-      marketplace: rawMarketplace
+      marketplace: input.marketplace
     })
-    let marketplace: PluginMarketplace
-    if (isValidatedPluginListing(rawMarketplace)) {
-      marketplace = rawMarketplace
-    } else {
-      const parsed = await parsePluginMarketplaceListingAsync(rawMarketplace)
-      if (!parsed.success) {
-        throw new z.ZodError(
-          parsed.error.issues.map((issue) => ({
-            ...issue,
-            path: ['marketplace', ...issue.path]
-          }))
-        )
-      }
-      marketplace = parsed.data
+    const snapshot: PluginMarketplaceCachedSnapshot = {
+      ...envelope,
+      marketplace: input.marketplace
     }
-    const snapshot: PluginMarketplaceCachedSnapshot = { ...envelope, marketplace }
     await writeAtomicJson(this.snapshotPath(envelope.sourceId), snapshot, { compact: true })
     this.snapshots.set(envelope.sourceId, Promise.resolve(snapshot))
     return snapshot
@@ -255,7 +240,7 @@ export class PluginMarketplaceStore {
     path: string,
     sourceId: string,
     envelopeSchema: z.ZodType<TEnvelope>,
-    parseMarketplace: (raw: unknown) => Promise<AsyncCatalogParseResult<TMarketplace>>
+    parseMarketplace: (raw: unknown) => Promise<z.ZodSafeParseResult<TMarketplace>>
   ): Promise<(Omit<TEnvelope, 'marketplace'> & { marketplace: TMarketplace }) | null> {
     try {
       const envelope = envelopeSchema.parse(

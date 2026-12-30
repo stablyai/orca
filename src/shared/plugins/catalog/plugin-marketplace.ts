@@ -215,190 +215,78 @@ export type PluginMarketplaceEntry = z.infer<typeof pluginMarketplaceListingEntr
 export type PluginMarketplaceGitSource = z.infer<typeof pluginMarketplaceGitSourceSchema>
 export type PluginCatalogGitSource = z.infer<typeof catalogV2GitSourceSchema>
 
-export type AsyncCatalogParseOptions = {
-  sliceBudgetMs?: number
-}
+export type AsyncCatalogParseOptions = { sliceBudgetMs?: number }
 
-export type AsyncCatalogParseResult<T> =
-  | { success: true; data: T }
-  | { success: false; error: z.ZodError }
+const marketplaceHeaderSchema = z.strictObject({
+  ...marketplaceHeaderFields,
+  plugins: z.array(z.unknown()).max(PLUGIN_MARKETPLACE_ENTRY_LIMIT)
+})
 
-const VALIDATION_SLICE_BUDGET_MS = 8
-const VALIDATION_SLICE_CHECK_INTERVAL = 8
-
-// Tracks deeply frozen marketplace objects produced by verified async parsers so persistence
-// skips redundant full-catalog re-validation without exposing an arbitrary trust marker.
-const validatedPluginMarketplaces = new WeakSet<object>()
-
-export function deepFreeze<T>(value: T): T {
-  if (typeof value !== 'object' || value === null || Object.isFrozen(value)) {
-    return value
-  }
-  Object.freeze(value)
-  for (const child of Array.isArray(value) ? value : Object.values(value)) {
-    deepFreeze(child)
-  }
-  return value
-}
-
-export function isValidatedPluginMarketplace(marketplace: unknown): boolean {
+export function shouldYieldCatalogSlice(
+  index: number,
+  total: number,
+  sliceStart: number,
+  sliceBudgetMs = 8
+): boolean {
   return (
-    typeof marketplace === 'object' &&
-    marketplace !== null &&
-    validatedPluginMarketplaces.has(marketplace)
+    index + 1 < total &&
+    (index === 0 || (index + 1) % 8 === 0) &&
+    performance.now() - sliceStart >= sliceBudgetMs
   )
-}
-
-type ContinuationProbeResult<T> = {
-  result: z.ZodSafeParseResult<T>
-  continued: boolean
-  value: T | undefined
-}
-
-// Detects whether Zod's superRefine stage would still run on a parsed value (continuable vs aborting issues).
-function createContinuationProbe<T>(
-  schema: z.ZodType<T>
-): (raw: unknown) => ContinuationProbeResult<T> {
-  let continued = false
-  let value: T | undefined
-  const probed = schema.superRefine((parsed) => {
-    continued = true
-    value = parsed
-  })
-  return (raw) => {
-    continued = false
-    value = undefined
-    try {
-      const result = probed.safeParse(raw)
-      return { result, continued, value }
-    } finally {
-      continued = false
-      value = undefined
-    }
-  }
-}
-
-let probeMarketplaceHeader:
-  | ((raw: unknown) => ContinuationProbeResult<{ name: string; owner: string; plugins: unknown[] }>)
-  | null = null
-const probeMarketplaceV1Entry = createContinuationProbe(pluginMarketplaceEntrySchema)
-const probeMarketplaceListingEntry = createContinuationProbe(pluginMarketplaceListingEntrySchema)
-
-function getRawPluginsArray(raw: unknown): unknown[] | null {
-  return typeof raw === 'object' && raw !== null && 'plugins' in raw && Array.isArray(raw.plugins)
-    ? raw.plugins
-    : null
 }
 
 async function parseMarketplaceWithEntriesAsync<TEntry extends { id: string }>(
   raw: unknown,
-  probeEntry: (raw: unknown) => ContinuationProbeResult<TEntry>,
+  syncSchema: z.ZodType<{ name: string; owner: string; plugins: TEntry[] }>,
+  entrySchema: z.ZodType<TEntry>,
   options?: AsyncCatalogParseOptions
-): Promise<AsyncCatalogParseResult<{ name: string; owner: string; plugins: TEntry[] }>> {
-  probeMarketplaceHeader ??= createContinuationProbe(
-    z.strictObject({
-      ...marketplaceHeaderFields,
-      plugins: z.array(z.unknown()).max(PLUGIN_MARKETPLACE_ENTRY_LIMIT)
-    })
-  )
-  const header = probeMarketplaceHeader(raw)
-  const headerIssues = header.result.success ? [] : header.result.error.issues
-  const rawPlugins = header.result.success ? header.result.data.plugins : getRawPluginsArray(raw)
-  if (
-    rawPlugins === null ||
-    headerIssues.some(
-      (issue) =>
-        (issue.path.length === 0 && issue.code !== 'unrecognized_keys') ||
-        issue.path[0] === 'plugins'
-    )
-  ) {
-    return { success: false, error: new z.ZodError(headerIssues) }
+): Promise<z.ZodSafeParseResult<{ name: string; owner: string; plugins: TEntry[] }>> {
+  const header = marketplaceHeaderSchema.safeParse(raw)
+  if (!header.success) {
+    return syncSchema.safeParse(raw)
   }
-  const fieldHeaderIssues: z.core.$ZodIssue[] = []
-  const rootUnrecognizedIssues: z.core.$ZodIssue[] = []
-  for (const issue of headerIssues) {
-    if (issue.path.length === 0) {
-      rootUnrecognizedIssues.push(issue)
-    } else {
-      fieldHeaderIssues.push(issue)
-    }
-  }
-  const sliceBudgetMs = options?.sliceBudgetMs ?? VALIDATION_SLICE_BUDGET_MS
   const plugins: TEntry[] = []
-  const entryIssues: z.core.$ZodIssue[] = []
-  const duplicateIssues: z.core.$ZodIssue[] = []
   const seenIds = new Set<string>()
-  let aborted = !header.continued
   let sliceStart = performance.now()
-  for (let index = 0; index < rawPlugins.length; index++) {
-    const entry = probeEntry(rawPlugins[index])
-    if (!entry.result.success) {
-      for (const issue of entry.result.error.issues) {
-        entryIssues.push({ ...issue, path: ['plugins', index, ...issue.path] })
-      }
-      if (!entry.continued) {
-        aborted = true
-      }
+  for (let index = 0; index < header.data.plugins.length; index++) {
+    const entry = entrySchema.safeParse(header.data.plugins[index])
+    if (!entry.success || seenIds.has(entry.data.id)) {
+      return syncSchema.safeParse(raw)
     }
-    if (entry.continued && entry.value !== undefined) {
-      if (seenIds.has(entry.value.id)) {
-        duplicateIssues.push({
-          code: 'custom',
-          path: ['plugins', index, 'id'],
-          message: `duplicate plugin id: ${entry.value.id}`
-        })
-      } else {
-        seenIds.add(entry.value.id)
-      }
-    }
+    seenIds.add(entry.data.id)
+    plugins.push(entry.data)
     if (
-      entry.result.success &&
-      headerIssues.length === 0 &&
-      entryIssues.length === 0 &&
-      duplicateIssues.length === 0
-    ) {
-      plugins.push(deepFreeze(entry.result.data))
-    }
-    if (
-      index + 1 < rawPlugins.length &&
-      (index === 0 || (index + 1) % VALIDATION_SLICE_CHECK_INTERVAL === 0) &&
-      performance.now() - sliceStart >= sliceBudgetMs
+      shouldYieldCatalogSlice(index, header.data.plugins.length, sliceStart, options?.sliceBudgetMs)
     ) {
       await yieldToEventLoop()
       sliceStart = performance.now()
     }
   }
-  const issues = [
-    ...fieldHeaderIssues,
-    ...entryIssues,
-    ...rootUnrecognizedIssues,
-    ...(aborted ? [] : duplicateIssues)
-  ]
-  if (issues.length > 0 || !header.result.success) {
-    return { success: false, error: new z.ZodError(issues) }
-  }
-  Object.freeze(plugins)
-  const data = Object.freeze({
-    name: header.result.data.name,
-    owner: header.result.data.owner,
-    plugins
-  })
-  validatedPluginMarketplaces.add(data)
-  return { success: true, data }
+  return { success: true, data: { name: header.data.name, owner: header.data.owner, plugins } }
 }
 
 export function parsePluginMarketplaceAsync(
   raw: unknown,
   options?: AsyncCatalogParseOptions
-): Promise<AsyncCatalogParseResult<PluginMarketplaceV1>> {
-  return parseMarketplaceWithEntriesAsync(raw, probeMarketplaceV1Entry, options)
+): Promise<z.ZodSafeParseResult<PluginMarketplaceV1>> {
+  return parseMarketplaceWithEntriesAsync(
+    raw,
+    pluginMarketplaceSchema,
+    pluginMarketplaceEntrySchema,
+    options
+  )
 }
 
 export function parsePluginMarketplaceListingAsync(
   raw: unknown,
   options?: AsyncCatalogParseOptions
-): Promise<AsyncCatalogParseResult<PluginMarketplace>> {
-  return parseMarketplaceWithEntriesAsync(raw, probeMarketplaceListingEntry, options)
+): Promise<z.ZodSafeParseResult<PluginMarketplace>> {
+  return parseMarketplaceWithEntriesAsync(
+    raw,
+    pluginMarketplaceListingSchema,
+    pluginMarketplaceListingEntrySchema,
+    options
+  )
 }
 
 export const OFFICIAL_MARKETPLACE_GIT_SOURCE: PluginMarketplaceGitSource = {

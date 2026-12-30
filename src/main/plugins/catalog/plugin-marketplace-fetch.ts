@@ -6,7 +6,7 @@ import {
   type PluginMarketplace
 } from '#shared/plugins/catalog/plugin-marketplace'
 import {
-  parsePluginCatalogListingAsync,
+  parsePluginCatalogAsync,
   PLUGIN_CATALOG_FILENAME,
   pluginCatalogSchema,
   pluginCatalogVersionError
@@ -228,11 +228,12 @@ export async function parsePluginMarketplaceIndexAsync(
     if (tooNew) {
       throw new Error(`${filename} ${tooNew}`)
     }
-    const parsed = await parsePluginCatalogListingAsync(raw)
+    const parsed = await parsePluginCatalogAsync(raw)
     if (!parsed.success) {
       throw new Error(`invalid ${filename}: ${formatPluginSchemaIssues(parsed.error.issues, raw)}`)
     }
-    return parsed.data
+    const { name, owner, plugins } = parsed.data
+    return { name, owner, plugins }
   }
   const parsed = await parsePluginMarketplaceAsync(raw)
   if (!parsed.success) {
