@@ -66,6 +66,8 @@ export class StructuredAgentSessionUsageLimitContinue {
   recoverUnopenedRoots = (ids?: readonly string[]) =>
     this.deps.unopenedRoots?.recoverNow(ids) ?? Promise.resolve()
 
+  switchSettled = (id: string) => this.told.forEach((listener) => listener(id))
+
   onDispositionChange(listener: (sessionId?: string) => void): () => void {
     this.told.add(listener)
     return () => this.told.delete(listener)
@@ -308,6 +310,21 @@ export class StructuredAgentSessionUsageLimitContinue {
     return this.deps.accountSwitch?.awaitSwitch(id, turnItemId) ?? null
   }
 
+  /** Only the outward notice waits. The next account needs to claim the cut immediately. */
+  noticeAt = async (id: string, turnItemId: string) => {
+    if ((await this.awaitLimitSwitch(id, turnItemId)) === 'moved') {
+      return 'moved'
+    }
+    const cut = this.activeCut(id, await this.deps.readLoadedCut(id))
+    if (this.disposed || cut?.turnItemId !== turnItemId || cut.signedOut) {
+      return 'moved'
+    }
+    const shown = this.readState(id, cut)
+    return shown?.state === 'scheduled'
+      ? (shown.switchResetAt ?? shown.continueAt ?? shown.resetsAt)
+      : undefined
+  }
+
   disposition = async (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> => {
     await this.deps.host.adapter?.usageLimitResetRead?.(id, turnItemId)
     return readUsageLimitCutDispositionForController(
@@ -317,7 +334,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.cold,
       this.holds,
       this.attempts,
-      this.enabled
+      (sessionId, cut) => Boolean(this.switchHoldsEnd(sessionId, cut))
     )
   }
 

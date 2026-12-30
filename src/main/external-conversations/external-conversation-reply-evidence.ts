@@ -1,3 +1,4 @@
+import { agentJournalSubmissionProvenUnwritten } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalRenderItem,
@@ -69,6 +70,7 @@ export const turnVerdictOf = (turn: AgentJournalRenderItem) => {
 
 /** The journal around the rows, and what it proves about each. */
 export async function readReplyEvidence(
+  journal: ConnectorReplyCutJournal,
   chat: Pick<ReplyRecoveryChat, 'journalReads'>,
   sessionId: string,
   rows: readonly Unfilled[],
@@ -119,6 +121,22 @@ export async function readReplyEvidence(
     )
     const turn = row && readAgentJournalTurn(row.body)
     return row && turn ? { row, turnId: turn.turnId, verdict: turnVerdictOf(row) } : undefined
+  }
+  // Recovery and the next account can race to see the refusal. Both reread rows after this.
+  const claims = rows.flatMap((row) =>
+    row.cut?.kind === 'usage_limit' && row.claimMessageId ? [row.claimMessageId] : []
+  )
+  for (const claim of new Set(claims)) {
+    const send = submissionByKey(agentJournalSubmissionKey(claim))
+    if (
+      send?.origin === 'host' &&
+      send.dispatchState === 'rejected' &&
+      !send.answeredInTurn &&
+      agentJournalSubmissionProvenUnwritten(send) &&
+      !turnOpenedBy(claim)
+    ) {
+      await journal.releaseClaim(claim)
+    }
   }
   // Its turn's opener, a send answered into that turn, or the cut send itself (and
   // the sends still pending beside it when the cut is a send's).
@@ -218,7 +236,7 @@ export async function claimCut(
   const rows = await journal.read(sessionId)
   const unfilled = rows.filter((row) => !row.fill)
   if (unfilled.length > 0) {
-    const view = await readReplyEvidence(chat, sessionId, unfilled, rejectionOf)
+    const view = await readReplyEvidence(journal, chat, sessionId, unfilled, rejectionOf)
     const members = unfilled.filter(
       (row) => !row.cut && row.claimMessageId === undefined && view.inCut(row, cut.turnId)
     )

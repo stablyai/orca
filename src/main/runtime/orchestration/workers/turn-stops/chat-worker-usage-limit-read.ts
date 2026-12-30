@@ -72,7 +72,7 @@ export async function readChatWorkerUsageLimit(
       continues,
       ...(known ? { resetsAt: known.resetsAt } : {}),
       ...(continues && known?.state === 'scheduled'
-        ? { continuesAt: known.continueAt ?? known.resetsAt }
+        ? { continuesAt: known.switchResetAt ?? known.continueAt ?? known.resetsAt }
         : {}),
       ...(known?.state === 'cancelled' ? { cancelled: true as const } : {})
     }

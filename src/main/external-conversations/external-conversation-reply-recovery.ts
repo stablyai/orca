@@ -184,7 +184,7 @@ export class ConnectorReplyRecovery {
       // Opening runs death settlement, so a turn the quit cut short reads interrupted.
       await chat.conversation(sessionId)
     }
-    const view = await readReplyEvidence(chat, sessionId, unfilled, (submission) =>
+    const view = await readReplyEvidence(journal, chat, sessionId, unfilled, (submission) =>
       this.rejectionOf(sessionId, submission)
     )
     const { snapshot } = view
