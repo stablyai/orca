@@ -1,4 +1,5 @@
 import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { providerTitleKeepsScript } from '../../../shared/agent-session/conversation-naming/conversation-title-script'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
@@ -116,6 +117,9 @@ export function createStructuredChatProviderNamer(
       if (isDisallowed(settings, record, normalized)) {
         return false
       }
+      if (!providerTitleKeepsScript(record.conversationName, normalized)) {
+        return false
+      }
       const context = contextId(record)
       const allowsFallback =
         fallbackContexts.has(sessionId) && fallbackContexts.get(sessionId) === context
@@ -170,6 +174,9 @@ export function createStructuredChatProviderNamer(
       if (title === null || title === conversationName) {
         return
       }
+      if (!providerTitleKeepsScript(conversationName, title)) {
+        return
+      }
       if (!cached) {
         const prompt = clampConversationNameFirstPrompt(
           await deps.readJournalFirstPrompt(sessionId)
@@ -206,7 +213,8 @@ export function createStructuredChatProviderNamer(
         candidate === null ||
         current.conversationName !== undefined ||
         contextId(current) !== context ||
-        isDisallowed(deps.getSettings(), current, candidate)
+        isDisallowed(deps.getSettings(), current, candidate) ||
+        !providerTitleKeepsScript(current.conversationName, candidate)
       ) {
         if (deferred && deferredTitles.get(record.sessionId) === deferred) {
           deferredTitles.delete(record.sessionId)
