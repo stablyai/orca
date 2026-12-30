@@ -546,6 +546,26 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     expect(scan(5002)).toBe('http://localhost:3000')
   })
 
+  describe('when scans name no terminal, as on Linux', () => {
+    const reconcile = (pid: number) =>
+      watcher.reconcileWorkspaces(new Map([[worktreeId, [{ port: 3000, pid }]]]))
+    const lookup = (pid: number) => watcher.lookup(worktreeId, 3000, pid, { pid })?.origin
+
+    it('keeps the banner of a restarted server through a partial scan', () => {
+      reconcile(5001)
+      watcher.ingest('pty-a', 'Local: https://localhost:3000\n', t0 + 10_000)
+      expect(lookup(5002)).toBe('https://localhost:3000')
+    })
+
+    it('ends every terminal mention when the server from a partial scan restarts', () => {
+      watcher.ingest('pty-b', 'API_URL=http://localhost:3000\n', t0 + 10_000)
+      watcher.ingest('pty-a', 'Local: https://localhost:3000\n', t0 + 10_000)
+      expect(lookup(5001)).toBe('https://localhost:3000')
+      reconcile(5002)
+      expect(lookup(5002)).toBeUndefined()
+    })
+  })
+
   it('re-pins an SSH reprint to the new listener after a scan without a PID', () => {
     const remoteWorktree = 'wt-remote'
     const banner = 'Local: https://app.local:3000\n'

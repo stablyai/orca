@@ -82,6 +82,14 @@ export class AdvertisedUrlCache {
           ? undefined
           : { pid: livePid, ptyId: listener.terminalPtyId }
     }
+    if (livePid !== undefined) {
+      // A partial scan skips reconciliation, but a later restart must still end these banners.
+      for (const entry of port.candidates.values()) {
+        if (entry.baseline?.kind !== 'present') {
+          entry.baseline = { kind: 'present', pid: livePid }
+        }
+      }
+    }
     const pid = livePid ?? listener?.pid
     const known = port.owner && port.owner.pid === pid ? port.owner.ptyId : undefined
     return this.get(key, listener?.terminalPtyId ?? known)

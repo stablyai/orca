@@ -213,16 +213,21 @@ export class AdvertisedUrlWatcher {
     const entry = this.cache.forListener(key, currentListenerPid, listener)
     if (entry && currentListenerPid !== undefined) {
       // Partial scans skip workspace reconciliation, but still validate the observed listener.
-      if (
-        shouldEvictAdvertisedUrl({
-          entry,
-          current: { kind: 'present', pid: currentListenerPid },
-          source: 'local',
-          listener
-        })
+      if (listener?.terminalPtyId !== undefined) {
+        const current = { kind: 'present', pid: currentListenerPid } as const
+        if (shouldEvictAdvertisedUrl({ entry, current, source: 'local', listener })) {
+          this.cache.delete(key, entry)
+          this.emitChange({ worktreeId, port })
+          return undefined
+        }
+      } else if (
+        // Linux names no terminal, so only the PID that the URL was shown for can end it.
+        entry.pendingReprintAt === undefined
+          ? entry.validatedListenerPid !== undefined &&
+            entry.validatedListenerPid !== currentListenerPid
+          : entry.validatedListenerPid === undefined
       ) {
-        this.cache.delete(key, entry)
-        this.emitChange({ worktreeId, port })
+        this.invalidate(worktreeId, port)
         return undefined
       }
       entry.validatedListenerPid = currentListenerPid
