@@ -23,8 +23,8 @@ export const MOBILE_WEB_SESSION_WAIVERS = new Map([
   ]
 ])
 
-/** Quoting a reply, whole or in part, must never lose what is already typed. */
-async function quoteIntoDraft({ page, post, settle }, reply) {
+/** Quoting a reply or own message, whole or in part, must never lose what is already typed. */
+async function quoteIntoDraft({ page, post, settle }, reply, ownParagraphs) {
   const visible = (locator) => locator.locator('visible=true').first()
   const button = (name) => visible(page.getByRole('button', { name, exact: true }))
   const field = visible(page.locator('.ProseMirror'))
@@ -37,7 +37,7 @@ async function quoteIntoDraft({ page, post, settle }, reply) {
     }
   }
   const openSheet = async (text) => {
-    await visible(page.getByText(text)).click({ delay: 800 })
+    await visible(page.getByText(text, { exact: true })).click({ delay: 800 })
     await button('Select text').waitFor()
     await settle()
   }
@@ -76,12 +76,44 @@ async function quoteIntoDraft({ page, post, settle }, reply) {
   await button('Close').waitFor({ state: 'detached' })
   await draftHolds(bothQuoted)
 
+  const ownWholeQuoted = `${bothQuoted}> why is my deploy failing?\n\n`
   await openSheet('why is my deploy failing?')
-  if (await button('Quote').count()) {
-    throw new Error('Your own message offers Quote')
-  }
-  await post({ type: 'back' })
+  await button('Quote').click()
   await button('Select text').waitFor({ state: 'detached' })
+  await draftHolds(ownWholeQuoted)
+
+  // Long-pressing paragraph 2 of your own message pre-selects that paragraph in Select text.
+  const [, secondParagraph, thirdParagraph] = ownParagraphs
+  const ownParagraphQuoted = `${ownWholeQuoted}> ${secondParagraph}\n\n`
+  await openSheet(secondParagraph)
+  await button('Select text').click()
+  await button('Close').waitFor()
+  await button('Quote').waitFor()
+  await button('Quote').click()
+  await button('Close').waitFor({ state: 'detached' })
+  await draftHolds(ownParagraphQuoted)
+
+  // Widening from the pressed paragraph to the next paragraph quotes both paragraphs.
+  const widenedQuoted = `${ownParagraphQuoted}> ${secondParagraph}\n>\n> ${thirdParagraph}\n\n`
+  await openSheet(secondParagraph)
+  await button('Select text').click()
+  await button('Close').waitFor()
+  await button('Quote').waitFor()
+  await page
+    .getByText(secondParagraph)
+    .last()
+    .evaluate(
+      (node, { from, to }) => {
+        const text = node.firstChild
+        const start = text.data.indexOf(from)
+        const end = text.data.indexOf(to) + to.length
+        getSelection().setBaseAndExtent(text, start, text, end)
+      },
+      { from: secondParagraph, to: thirdParagraph }
+    )
+  await button('Quote').click()
+  await button('Close').waitFor({ state: 'detached' })
+  await draftHolds(widenedQuoted)
 }
 
 async function cycleReconnect(ctx, waitForAfterReconnect) {
@@ -157,13 +189,18 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
     mockOptions: { nativeChat: { enabled: true, chatAgent: 'omp' } },
     async run(ctx) {
       const { page, post, calls, subscriptions } = ctx
-      await page.getByText('why is my deploy failing?').waitFor()
+      await page.getByText('why is my deploy failing?', { exact: true }).waitFor()
       await page
         .getByText('The API pod is crash-looping. Check its logs with kubectl logs.')
         .waitFor()
 
       const chat = subscriptions.get('nativeChat.subscribe')
       const reply = 'Confirmed OOMKilled in pod describe output. 请调高内存上限。'
+      const ownParagraphs = [
+        'First point about staging.',
+        'Second point about memory limits.',
+        'Third point about alerts.'
+      ]
       if (!chat) {
         throw new Error('nativeChat.subscribe did not open')
       }
@@ -180,15 +217,23 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
               blocks: [{ type: 'text', text: reply }],
               timestamp: Date.now(),
               source: 'transcript'
+            },
+            {
+              id: 'omp-6',
+              role: 'user',
+              blocks: [{ type: 'text', text: ownParagraphs.join('\n\n') }],
+              timestamp: Date.now() + 1,
+              source: 'transcript'
             }
           ]
         }
       })
       await page.getByText(reply).waitFor()
-      await quoteIntoDraft(ctx, reply)
+      await page.getByText(ownParagraphs[1]).waitFor()
+      await quoteIntoDraft(ctx, reply, ownParagraphs)
 
       await cycleReconnect(ctx, () => once(calls, 'nativeChat.subscribe'))
-      await page.getByText('why is my deploy failing?').waitFor()
+      await page.getByText('why is my deploy failing?', { exact: true }).waitFor()
     }
   },
   outageReasonScenario(encodedDefaultWorktree),

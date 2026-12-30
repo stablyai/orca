@@ -52,6 +52,7 @@ function sameContext(a: MarkdownBlockContext, b: MarkdownBlockContext): boolean 
     a.renderImage === b.renderImage &&
     a.documentImages === b.documentImages &&
     a.renderVisual === b.renderVisual &&
+    a.markSourceLines === b.markSourceLines &&
     sameStyle(a.listText, b.listText) &&
     sameStyle(a.listMarker, b.listMarker) &&
     a.listLevel === b.listLevel &&

@@ -27,13 +27,19 @@ import {
   X
 } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import {
-  appendNativeChatQuote,
-  formatNativeChatQuote
-} from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
-import { stripHiddenCharactersFromEdit } from '../../../../../../src/shared/text/prompt-hidden-characters'
 import { KEEP_SELECTION_PROPS } from '../../composer/quotes/MobileNativeChatQuoteTab'
-import { useMobileNativeChatSelectedTextIn } from '../../composer/quotes/use-mobile-native-chat-selection-quote'
+import {
+  useMobileNativeChatInitialTextSelection,
+  useMobileNativeChatSelectedTextIn
+} from '../../composer/quotes/use-mobile-native-chat-selection-quote'
+import {
+  applyMobileNativeChatQuoteToDraft,
+  isMobileNativeChatQuotableMessage,
+  isOwnUserMessage as isOwnUserChatMessage,
+  resolveInitialParagraphSelection,
+  type MobileNativeChatQuoteTarget,
+  type TextSelectionRange
+} from './mobile-native-chat-message-quote'
 import {
   ActionSheetContent,
   type ActionSheetAction
@@ -63,6 +69,7 @@ import { subscribeToNothing } from '../../../../../../src/shared/collections/sub
 type Props = {
   message: NativeChatMessage
   rewindable?: true
+  quoteTarget?: MobileNativeChatQuoteTarget
   rewindUnavailableMessage?: string
   editDraft?: Dispatch<SetStateAction<string>>
   onClose: () => void
@@ -71,6 +78,7 @@ type Props = {
 export function MobileNativeChatMessageActionsSheet({
   message,
   rewindable,
+  quoteTarget,
   rewindUnavailableMessage,
   editDraft,
   onClose
@@ -91,7 +99,7 @@ export function MobileNativeChatMessageActionsSheet({
   const fork = useContext(MobileNativeChatForkContext)
   const rewind = useContext(MobileNativeChatRewindContext)
   const { openRewind } = useContext(MobileNativeChatRowOverlaysContext)
-  const isOwnUserMessage = message.role === 'user' && !message.from
+  const isOwnUserMessage = isOwnUserChatMessage(message)
   // Whether Fork is listed is read once, so rows never move under the finger; its enabled state stays live.
   const [forkListed] = useState(() => {
     const offer = fork?.offerFor(message)
@@ -121,21 +129,17 @@ export function MobileNativeChatMessageActionsSheet({
       newChatOffer !== 'hidden' &&
       (text.trim().length > 0 || message.blocks.some(isTransferableMobileImageBlock))
   )
-  // Only agent replies are quotable, as on desktop and in the transcript.
+  // Both agent replies and your own messages are quotable when the composer is shown and editable.
   const quote =
-    editDraft && message.role === 'assistant'
-      ? (passage: string) =>
-          editDraft(
-            (draft) =>
-              // The same strip as the composer's Quote tab, so no hidden instructions ride in.
-              stripHiddenCharactersFromEdit(
-                draft,
-                appendNativeChatQuote(draft, formatNativeChatQuote(passage))
-              ).text
-          )
+    editDraft && isMobileNativeChatQuotableMessage(message)
+      ? (passage: string) => editDraft((draft) => applyMobileNativeChatQuoteToDraft(draft, passage))
       : undefined
   // Like Fork: listed or not for as long as the sheet is open, while its enabled state stays live.
   const [quoteListed] = useState(quote !== undefined)
+  // Frozen at open so Select text starts on the pressed paragraph of your own message and never resets while widening.
+  const [initialSelection] = useState<TextSelectionRange | null>(() =>
+    isOwnUserMessage ? resolveInitialParagraphSelection(text, quoteTarget) : null
+  )
   const editLabel = t('common.edit', 'Edit')
   // Only this sheet names the day ("Today 10:15 AM"); transcript rows keep their short time.
   const time = useMobileMessageTime(message.timestamp != null)
@@ -202,12 +206,22 @@ export function MobileNativeChatMessageActionsSheet({
           onPress: () => void mirror.post(message.id, 'delete')
         }
       : null
+  const quoteAction: ActionSheetAction | null = quoteListed
+    ? {
+        id: 'quote',
+        label: t('chat.selectionQuote.action', 'Quote'),
+        icon: Quote,
+        disabled: !quote || text.trim().length === 0,
+        onPress: () => quote?.(text)
+      }
+    : null
   // Your own message: Copy, Edit (rewind to it and resend) where the chat can rewind to it, else Copy & start
-  // new chat where offered, and Select text; Delete from Slack once mirrored.
+  // new chat where offered, Quote where the composer is editable, and Select text; Delete from Slack once mirrored.
   const ownMessageActions: ActionSheetAction[] = [
     { ...copyAction, label: t('common.copy', 'Copy') },
     ...(showEditAndResend ? [editAction] : []),
     ...(fallbackAction ? [fallbackAction] : []),
+    ...(quoteAction ? [quoteAction] : []),
     selectTextAction,
     ...(deleteFromSlackAction ? [deleteFromSlackAction] : [])
   ]
@@ -242,17 +256,7 @@ export function MobileNativeChatMessageActionsSheet({
               ? ownMessageActions
               : [
                   copyAction,
-                  ...(quoteListed
-                    ? [
-                        {
-                          id: 'quote',
-                          label: t('chat.selectionQuote.action', 'Quote'),
-                          icon: Quote,
-                          disabled: !quote || text.length === 0,
-                          onPress: () => quote?.(text)
-                        }
-                      ]
-                    : []),
+                  ...(quoteAction ? [quoteAction] : []),
                   selectTextAction,
                   ...(fork && forkListed
                     ? [
@@ -269,17 +273,26 @@ export function MobileNativeChatMessageActionsSheet({
           }
         />
       </BottomDrawer>
-      {selecting ? <SelectTextScreen text={text} onQuote={quote} onClose={onClose} /> : null}
+      {selecting ? (
+        <SelectTextScreen
+          text={text}
+          initialSelection={initialSelection}
+          onQuote={quote}
+          onClose={onClose}
+        />
+      ) : null}
     </>
   )
 }
 
 function SelectTextScreen({
   text,
+  initialSelection,
   onQuote,
   onClose
 }: {
   text: string
+  initialSelection: TextSelectionRange | null
   onQuote?: (quote: string) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -288,6 +301,7 @@ function SelectTextScreen({
   const t = useMobileTranslation()
   const bodyRef = useRef<TextInstance | null>(null)
   const insets = useWindowSafeAreaInsets()
+  useMobileNativeChatInitialTextSelection(bodyRef, initialSelection)
   // In the web shell, system Back reaches the shell's claim stack, not this Modal: without a claim it closes the chat underneath.
   useBackClaim(() => {
     onClose()

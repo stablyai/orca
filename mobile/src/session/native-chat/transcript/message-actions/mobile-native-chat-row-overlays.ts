@@ -1,6 +1,7 @@
 import { createContext } from 'react'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { MobileNativeChatImageSource } from '../../visual/mobile-native-chat-image-preview'
+import type { MobileNativeChatQuoteTarget } from './mobile-native-chat-message-quote'
 
 export type MobileNativeChatViewedImage = {
   /** Null while its host is still reading it, and when that read failed. */
@@ -14,7 +15,10 @@ export type MobileNativeChatViewedImage = {
 /** The transcript row being drawn, which tells one occurrence of an image from another of the same file. */
 export const MobileNativeChatImageRowContext = createContext<string | undefined>(undefined)
 
-export type MobileNativeChatRowActionsOptions = { rewindable?: true }
+export type MobileNativeChatRowActionsOptions = {
+  rewindable?: true
+  quoteTarget?: MobileNativeChatQuoteTarget
+}
 
 // Keep overlays above replaceable rows so echo/transcript swaps cannot close a selected image or actions sheet.
 export type MobileNativeChatRowOverlays = {
