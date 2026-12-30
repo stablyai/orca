@@ -1,5 +1,4 @@
-import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
-import { sleptScreenAfter, type RefusedScreen, type SleptScreen } from './daemon-slept-screen-fold'
+import type { RefusedScreen, SleptScreen } from './daemon-slept-screen-fold'
 
 const FULL_CHECKPOINT_COOLDOWN_MS = 45_000
 
@@ -19,6 +18,10 @@ export class CheckpointNeeds {
   readonly sleptScreens = new Map<string, SleptScreen>()
   /** What a refused save held without the files' rows; the daemon may have dropped some of it since. */
   readonly refusedScreens = new Map<string, RefusedScreen>()
+  /** Periodic saves in a row that could not read the files they would replace. */
+  readonly unreadableFiles = new Map<string, { isFolderMissing: boolean; saves: number }>()
+  /** Periodic saves in a row whose output the log refused. */
+  readonly refusedAppends = new Map<string, number>()
 
   // A session without a checkpoint must write its first snapshot immediately.
   isCoolingDown(sessionId: string): boolean {
@@ -29,15 +32,6 @@ export class CheckpointNeeds {
     const elapsed = Date.now() - last
     // A backward clock jump must not extend cooldown.
     return elapsed >= 0 && elapsed < FULL_CHECKPOINT_COOLDOWN_MS
-  }
-
-  /** A save the disk refused; `durable` also holds the files' rows unless it is `live` itself. */
-  holdRefusedSave(sessionId: string, durable: TerminalSnapshot, live: RefusedScreen): void {
-    if (durable === live.snapshot) {
-      this.refusedScreens.set(sessionId, live)
-    } else {
-      this.sleptScreens.set(sessionId, sleptScreenAfter(durable, live.seq))
-    }
   }
 
   /** Output may be missing between the files and the daemon, so the next save must check and join. */
@@ -64,6 +58,8 @@ export class CheckpointNeeds {
     this.savedRows.delete(sessionId)
     this.lastFullAt.delete(sessionId)
     this.dropHeldScreens(sessionId)
+    this.unreadableFiles.delete(sessionId)
+    this.refusedAppends.delete(sessionId)
   }
 
   clearDirty(): void {
@@ -79,5 +75,7 @@ export class CheckpointNeeds {
     this.savedRows.clear()
     this.sleptScreens.clear()
     this.refusedScreens.clear()
+    this.unreadableFiles.clear()
+    this.refusedAppends.clear()
   }
 }

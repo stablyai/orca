@@ -36,7 +36,13 @@ export type SleptScreen = {
   lastReadSeq?: number
 }
 
-export type RefusedScreen = { snapshot: TerminalSnapshot; seq: number; lastClearSeq?: number }
+export type RefusedScreen = {
+  snapshot: TerminalSnapshot
+  seq: number
+  /** A batch already in it that the log may hold in part. */
+  withoutBatchSeq?: number
+  lastClearSeq?: number
+}
 
 export function sleptScreenOf(payload: ColdRestorePayload): SleptScreen {
   return {

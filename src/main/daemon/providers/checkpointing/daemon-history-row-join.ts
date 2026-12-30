@@ -88,29 +88,25 @@ export async function joinLiveOnReplay(
   if (isDeepHistory(depth) && live.scrollbackLines >= depth) {
     return { ...live, cwd: live.cwd ?? baseCwd ?? null }
   }
-  let head: NormalBufferHead | null = null
+  let repeated: [start: number, end: number] | null = null
   if (isValidTerminalHistorySize(live.cols, live.rows)) {
     // Rows can only be compared when both wrap at the same width.
     await replay.resize(live.cols, live.rows)
     await emulator.limitDeepHistory(replay.replayedBytes)
-    let olderRows = emulator.normalRowCount
-    let repeated: [start: number, end: number] | null = null
     if (repeatsOldRows) {
       const { rows, screenStart } = emulator.readNormalBufferRows()
       repeated = findRepeatedRows(rows, await readLiveRows(live), screenStart)
-      olderRows = repeated ? rows.length - (repeated[1] - repeated[0]) : olderRows
-    }
-    const excess = isDeepHistory(depth) ? olderRows + live.scrollbackLines - depth : 0
-    const dropped = excess > 0 ? emulator.dropOldestRows(excess) : 0
-    if (repeated) {
-      const [start, end] = repeated.map((row) => Math.max(0, row - dropped))
-      head = emulator.serializeNormalBufferWithout(start, end)
     }
   }
-  return {
-    ...rebaseOnOlderRows(live, head ?? emulator.serializeNormalBufferHead(0)),
-    cwd: live.cwd ?? baseCwd ?? null
-  }
+  const shownRows = emulator.countShownNormalBufferRows()
+  const [start, end] = repeated ?? [shownRows, shownRows]
+  const excess = isDeepHistory(depth) ? shownRows - (end - start) + live.scrollbackLines - depth : 0
+  const dropped = excess > 0 ? emulator.dropOldestRows(excess) : 0
+  const head = emulator.serializeNormalBufferWithout(
+    Math.max(0, start - dropped),
+    Math.max(0, end - dropped)
+  )
+  return { ...rebaseOnOlderRows(live, head), cwd: live.cwd ?? baseCwd ?? null }
 }
 
 export async function readLiveRows(live: TerminalSnapshot): Promise<string[]> {

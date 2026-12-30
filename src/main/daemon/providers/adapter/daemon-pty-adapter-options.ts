@@ -23,6 +23,8 @@ export type HistoryRecoveryContext = {
 
 export type FullSaveOptions = {
   teardown: boolean
+  /** From the save every few seconds, not from a screen read, Sleep or quit. */
+  periodic?: boolean
   tryOnce?: boolean
   forceLiveSnapshot?: boolean
   requireContinuityProof?: boolean
