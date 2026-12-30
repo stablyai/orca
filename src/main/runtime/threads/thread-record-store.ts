@@ -8,6 +8,7 @@ import {
 import { activityMarkRegistryForStore } from '../client/activity-marks/activity-mark-registry'
 import type { RuntimeHost } from '../construction/runtime-host-contract'
 import {
+  isSnoozeOf,
   threadSnoozes,
   threadSnoozeState,
   type ThreadRow,
@@ -33,7 +34,23 @@ export class ThreadRecordStore {
   }
 
   put(record: ThreadRecord): void {
-    this.host.store?.updateUI?.({ threadRecords: putThreadRecord(this.records(), record) })
+    const now = Date.now()
+    const isSnoozed = (old: ThreadRecord) =>
+      'until' in (this.snoozeState(old, undefined, now) ?? {})
+    this.host.store?.updateUI?.({
+      threadRecords: putThreadRecord(this.records(), record, isSnoozed)
+    })
+  }
+
+  /** The person marked or snoozed it, so it may not go missing with its agent. */
+  isChosen(record: ThreadRecord): boolean {
+    const { store } = this.host
+    const { choice, pane } = record
+    return (
+      choice?.state === 'done' ||
+      choice?.returnedAt !== undefined ||
+      (!!store && isSnoozeOf(threadSnoozes(store)?.[pane], record))
+    )
   }
 
   hasSnooze(pane: string): boolean {

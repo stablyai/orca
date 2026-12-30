@@ -2794,6 +2794,8 @@
         "providerRetrying": "{{agent}} hit a temporary problem and is retrying.",
         "providerRetryingQuoted": "{{agent}} is retrying: {{detail}}.",
         "providerSafetyStopped": "{{agent}} stopped this response after a safety check. Review your request and send again.",
+        "providerSafetyStoppedInChat": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear to start fresh.",
+        "providerSafetyStoppedInGroup": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, start a new thread.",
         "providerStartFailed": "{{agent}} stopped before it finished starting.",
         "providerUnavailable": "{{agent}} couldn't respond because the service is busy. Pick another model, or wait a little and send again.",
         "queueFull": "Too many messages were waiting for the agent, so this one was not sent.",
@@ -3494,6 +3496,7 @@
     }
   },
   "gitGraph": {
+    "invalidBranchName": "This branch name is invalid. Choose a different name.",
     "moreRefs_one": "{{count}} more branch or tag",
     "moreRefs_other": "{{count}} more branches and tags"
   },
@@ -3503,6 +3506,14 @@
     "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",
     "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
     "antigravitySigningInSelectLater": "Antigravity is signing in. Select an account after it finishes.",
+    "branchAlreadyExists": "A local branch named {{branch}} already exists. Switch to that branch instead.",
+    "branchCheckedOutElsewhere": "Checked out in {{path}}. Open that workspace or switch its branch in a terminal, then try again.",
+    "branchNoLongerAvailable": "This branch is no longer available. Refresh the branch list and choose another branch.",
+    "branchRemoteNotConfigured": "This remote is no longer configured. Fetch from a configured remote, then try again.",
+    "branchRemotesUnreadable": "Orca couldn't read this repository's remotes. Check its remote settings in a terminal, then try again.",
+    "branchSwitchFailed": "Orca couldn't switch branches. Check this repository in a terminal, then try again.",
+    "branchTrackingBusy": "Orca couldn't set up tracking because another Git action is updating this repository. Wait for it to finish, then try again.",
+    "branchTrackingNotFetched": "Orca couldn't set up tracking for {{branch}} because this remote branch isn't included in the remote's fetch settings. Update that remote's fetch settings, fetch the branch, then try again.",
     "chatCopyAfterRewind": "Send a message after rewinding this chat, then open it in a terminal.",
     "chatCopyNotOnHost": "This chat has no saved conversation available on this host.",
     "chatCopySaveUnconfirmed": "Could not confirm this conversation was saved. Try again after the agent responds.",
