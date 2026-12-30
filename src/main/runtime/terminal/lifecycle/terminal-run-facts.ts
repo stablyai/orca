@@ -50,6 +50,8 @@ function startedNewProcess(commit: TerminalSpawnCommit): boolean {
   return commit.isReattach !== true && commit.agentSessionEnsure?.disposition !== 'adopted'
 }
 
+const CLOSE_CLAIM_MS = 3_000
+
 /** Main's per-process facts about one PTY run, keyed by the incarnation they describe. */
 export class TerminalRunFactsRegister {
   private readonly runsByPtyId = new Map<string, TerminalRunRecord>()
@@ -62,6 +64,7 @@ export class TerminalRunFactsRegister {
   private readonly lastAttentionInputAtByPtyId = new Map<string, number>()
   private readonly lastTypedInputAtByPtyId = new Map<string, number>()
   private readonly typedInputRevisionByPtyId = new Map<string, number>()
+  private readonly closingUntilByPtyId = new Map<string, number>()
   private readonly personTypingByPtyId = new Set<string>()
   private readonly userOpenedByPtyId = new Set<string>()
   private readonly unattributedDraftSeenAtByPtyId = new Map<string, number>()
@@ -290,6 +293,20 @@ export class TerminalRunFactsRegister {
     return this.typedInputRevisionByPtyId.get(ptyId) ?? 0
   }
 
+  /** Settles a close on what was typed so far: false when more was, else typing is refused from here
+   *  on, rather than lost with the terminal. A close that never comes gives the terminal back. */
+  claimClose(ptyId: string, typed: number, now = Date.now()): boolean {
+    if (this.readTypedInputRevision(ptyId) !== typed) {
+      return false
+    }
+    this.closingUntilByPtyId.set(ptyId, now + CLOSE_CLAIM_MS)
+    return true
+  }
+
+  refusesInput(ptyId: string, inputKind: TerminalInputKind, now = Date.now()): boolean {
+    return inputKind === 'driving' && now < (this.closingUntilByPtyId.get(ptyId) ?? 0)
+  }
+
   /** When a composer draft no recorded input explains was first seen, e.g. one typed before an Orca
    *  restart into a process main later attached to; null, and forgotten, while there is none. */
   noteUnattributedDraft(ptyId: string, present: boolean, now = Date.now()): number | null {
@@ -336,6 +353,7 @@ export class TerminalRunFactsRegister {
     this.lastTypedInputAtByPtyId.delete(ptyId)
     this.lastAttentionInputAtByPtyId.delete(ptyId)
     this.typedInputRevisionByPtyId.delete(ptyId)
+    this.closingUntilByPtyId.delete(ptyId)
     this.personTypingByPtyId.delete(ptyId)
     this.userOpenedByPtyId.delete(ptyId)
     this.unattributedDraftSeenAtByPtyId.delete(ptyId)

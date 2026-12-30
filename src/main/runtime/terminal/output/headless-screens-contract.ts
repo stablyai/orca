@@ -49,8 +49,6 @@ export type HeadlessScreens = {
   maybeHydrateHeadlessFromRenderer(ptyId: string): Promise<boolean> | null
   /** The rows around the cursor of a screen model that has caught up on every PTY chunk; null when unknown. */
   readCaughtUpCursor(ptyId: string, rows?: number): TerminalCursorContext | null
-  /** The same, also for a screen only the provider holds, as after an app restart. */
-  readCurrentCursor(ptyId: string): Promise<TerminalCursorContext | null>
   /** The user's text in a composer the screen model has fully caught up on; null when unknown. */
   readCaughtUpComposerTypedText(ptyId: string): string | null
 }

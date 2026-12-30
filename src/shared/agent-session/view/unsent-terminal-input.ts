@@ -45,9 +45,8 @@ export function readUnsentTerminalInput(
     : parseUnsentTerminalInput(line)
 }
 
-const wrappedAnywhere = (text: string): string => text.trim().replace(/\s+/g, ' ')
-
-/** Whether both are the same text; agents break long lines at their spaces. */
+/** Whether both are the same text; an agent breaks a long line in place of one of its spaces. */
 export function isSameTerminalText(one: string, other: string): boolean {
-  return wrappedAnywhere(one) === wrappedAnywhere(other)
+  const unwrapped = (text: string): string => text.trim().replaceAll('\n', ' ')
+  return unwrapped(one) === unwrapped(other)
 }

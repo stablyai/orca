@@ -25,12 +25,10 @@ import {
   TerminalResolvePane,
   TerminalSetPaneTitle
 } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
-import { readRecognizedAgentComposerDraftFromContext } from '../../../terminal/input/agent-composer-draft-reader'
 import {
-  detectTerminalComposerDraft,
-  isFramedTerminalComposerEmpty,
-  readTerminalComposerTypedText
-} from '#shared/terminal/input/terminal-composer-draft'
+  readCurrentCursor,
+  readWholeAgentInputLine
+} from '../../../terminal/output/terminal-snapshot-projection'
 import { isClientOnlyUnverifiableInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
@@ -183,19 +181,14 @@ export const TERMINAL_QUERY_METHODS = [
       if (!ptyId) {
         return { terminal }
       }
+      const facts = runtime.parts.records.terminalRunFacts
       // Counted first, so a key typed during the read shows as a change next time.
-      const typed = runtime.parts.records.terminalRunFacts.readTypedInputRevision(ptyId)
-      const cursor = await runtime.parts.screens.readCurrentCursor(ptyId)
-      const agent = runtime.parts.agents.getPaneTerminalAgent(ptyId)
-      // A box scrolled out of view reads as text, but not as typed text.
-      const cut =
-        readTerminalComposerTypedText(cursor) === null &&
-        detectTerminalComposerDraft(cursor) !== null
-      const line = isFramedTerminalComposerEmpty(cursor)
-        ? ''
-        : cut
-          ? null
-          : readRecognizedAgentComposerDraftFromContext(cursor, agent, agent === 'antigravity')
+      const typed = facts.readTypedInputRevision(ptyId)
+      if (params.closingAt !== undefined) {
+        facts.claimClose(ptyId, params.closingAt)
+      }
+      const cursor = await readCurrentCursor(runtime.parts, ptyId)
+      const line = readWholeAgentInputLine(cursor, runtime.parts.agents.getPaneTerminalAgent(ptyId))
       return { terminal: { ...terminal, composer: { line, typed } } }
     }
   }),

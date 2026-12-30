@@ -148,7 +148,9 @@ export const TerminalRead = lazyZodSchema(() =>
     limit: OptionalFiniteNumber,
     // Old hosts strip screen and return streams; callers must read response.source.
     screen: z.literal(true).optional(),
-    composer: z.literal(true).optional()
+    composer: z.literal(true).optional(),
+    // The caller closes the terminal next: unless the typed count moved on, typing is refused.
+    closingAt: z.number().optional()
   }).refine((params) => !(params.screen === true && params.cursor !== undefined), {
     // Cursor pages accumulated output; screen is one current frame. Mixing them would attach misleading stream pagination metadata.
     message: 'Cursor cannot be combined with a screen read'

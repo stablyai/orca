@@ -23,10 +23,7 @@ import type {
 } from './headless-terminal-snapshots'
 import type { PaintedTerminalReads } from './painted-terminal-reads'
 import type { AttachProviderSequence } from './provider-sequence-reconciliation'
-import {
-  AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS,
-  VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS
-} from './provider-snapshot-budget'
+import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget'
 import type { ProviderTerminalBuffers } from './provider-terminal-buffers'
 import {
   applyRestoredTerminalTailSeedToTargets,
@@ -35,7 +32,6 @@ import {
 } from './tail/terminal-tail-restore-seed'
 import type { TerminalBufferSelection } from './terminal-buffer-selection'
 import type { TerminalScreens } from './terminal-screens'
-import { readAnsiSnapshotCursor } from './terminal-snapshot-projection'
 import type { TrustDialogStatusObserver } from './trust-dialog-status-observer'
 import type { TrustedTerminalScreens } from './trusted-terminal-screens'
 
@@ -273,17 +269,6 @@ export class HeadlessScreensPart implements HeadlessScreens {
     const state = this.terminalScreens.wholeModel(ptyId)
     return state && state.outputSequence === this.deps.output.getPtyOutputSequence(ptyId)
       ? state.emulator.getCursorLineContext(rows)
-      : null
-  }
-
-  async readCurrentCursor(ptyId: string): Promise<TerminalCursorContext | null> {
-    if (!this.prefersProviderSnapshot(ptyId)) {
-      return this.readCaughtUpCursor(ptyId)
-    }
-    const wait = { timeoutMs: VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS }
-    const snapshot = await this.providerBuffers.serialize(ptyId, {}, wait)
-    return snapshot && snapshot.seq >= this.deps.output.getPtyOutputSequence(ptyId)
-      ? readAnsiSnapshotCursor(snapshot).catch(() => null)
       : null
   }
 

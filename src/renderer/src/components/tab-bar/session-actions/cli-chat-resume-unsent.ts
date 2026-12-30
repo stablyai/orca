@@ -12,7 +12,8 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import {
   readyTerminalForChat,
   TERMINAL_MOVE_READ_ROWS,
-  type TerminalChatMove
+  type TerminalChatMove,
+  type TerminalChatMoveResult
 } from '#shared/agent-session/view/terminal-chat-move'
 import { isSameTerminalText } from '#shared/agent-session/view/unsent-terminal-input'
 import { appendReturnedDraftText } from '#shared/native-chat/input/drafts/returned-draft-text'
@@ -31,7 +32,7 @@ export async function readyCliChatResumeTerminal(
   confirm: ConfirmationDialogContextValue,
   words: CliChatResumeWords,
   signal: AbortSignal
-): Promise<{ holds: () => Promise<boolean>; mayClose: () => boolean } | null> {
+): Promise<Extract<TerminalChatMoveResult, { kind: 'ready' }> | null> {
   const { terminal } = await callRuntimeRpc(
     target,
     'terminal.resolvePane',
@@ -43,7 +44,7 @@ export async function readyCliChatResumeTerminal(
     agent: source.agent,
     conversationId: source.providerSessionId,
     // From the pane's host: the pane need not be mounted here.
-    read: async () =>
+    read: async (closingAt) =>
       (
         await callRuntimeRpc(
           target,
@@ -52,7 +53,8 @@ export async function readyCliChatResumeTerminal(
             terminal: terminal.handle,
             screen: true,
             limit: TERMINAL_MOVE_READ_ROWS,
-            composer: true
+            composer: true,
+            ...(closingAt === undefined ? {} : { closingAt })
           },
           { signal }
         )
