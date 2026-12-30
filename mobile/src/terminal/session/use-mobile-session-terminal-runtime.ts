@@ -100,7 +100,7 @@ export function useMobileSessionTerminalRuntime(
   const pendingSelectionRef = useRef<PendingSessionSelection | null>(null)
   const pendingBrowserFocusPageIdRef = useRef<string | null>(null)
   const switchSessionTabRef = useRef<((tab: MobileSessionTab) => void) | null>(null)
-  const pendingTerminalActivationAttemptRef = useRef<string | null>(null)
+  const pendingTerminalActivationAttemptRef = useRef<{ readonly key: string } | null>(null)
   const handleCreateBrowserRef = useRef<
     | ((
         rawUrl?: string,
