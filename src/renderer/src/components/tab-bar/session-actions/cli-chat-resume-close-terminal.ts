@@ -15,7 +15,8 @@ import {
   captureTerminalSurfaceIdentity,
   isRetainedTerminalSurfaceIdentity
 } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
-import type { TerminalCloseClaim } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { CliChatResumeSource } from './cli-chat-resume-source'
 
@@ -60,6 +61,26 @@ function closingLeaves(state: AppState, source: CliChatResumeSource): string[] {
   return isCliChatResumeSplit(state, source)
     ? [leafId]
     : [...new Set([leafId, ...Object.keys(bindings).filter((leaf) => bindings[leaf])])]
+}
+
+/** False when the host refused: the attempt lapsed, or someone typed since. */
+async function stopOnHost(
+  target: RuntimeClientTarget,
+  params: RpcSendParams<'terminal.close'>,
+  ptyIds: readonly string[]
+): Promise<boolean> {
+  const { suppressPtyExit, consumeSuppressedPtyExit } = useAppStore.getState()
+  let stopped = false
+  // The exit is this close's own, so the pane must not close itself on it.
+  ptyIds.forEach(suppressPtyExit)
+  try {
+    stopped = !(await callRuntimeRpc(target, 'terminal.close', params)).close.refused
+    return stopped
+  } finally {
+    if (!stopped) {
+      ptyIds.forEach(consumeSuppressedPtyExit)
+    }
+  }
 }
 
 export async function closeCliChatResumeTerminal(
@@ -183,23 +204,6 @@ export async function closeCliChatResumeTerminal(
       )
       void exited.then(() => resolve(!signal.aborted))
     }
-    /** False when the host refused: the attempt lapsed, or someone typed since. */
-    const stopOnHost = async (closing: TerminalCloseClaim): Promise<boolean> => {
-      const { suppressPtyExit, consumeSuppressedPtyExit } = useAppStore.getState()
-      const expectedIncarnationId = incarnationId ?? undefined
-      let stopped = false
-      // The exit is this close's own, so the pane must not close itself on it.
-      ptyIds.forEach(suppressPtyExit)
-      try {
-        const params = { terminal: handle, expectedIncarnationId, closing }
-        stopped = !(await callRuntimeRpc(target, 'terminal.close', params)).close.refused
-        return stopped
-      } finally {
-        if (!stopped) {
-          ptyIds.forEach(consumeSuppressedPtyExit)
-        }
-      }
-    }
     /** The host stops the terminal before its pane goes, so whatever it refuses is still on screen. */
     const closeClaimed = async (): Promise<void> => {
       const claim = await (hooks.claim ?? claimOnHost)(claimId)
@@ -216,7 +220,11 @@ export async function closeCliChatResumeTerminal(
       started = true
       signal.removeEventListener('abort', cancel)
       hooks.closing()
-      if (typed === undefined || (await stopOnHost({ id: claimId, typed }))) {
+      const stop = { terminal: handle, expectedIncarnationId: incarnationId ?? undefined }
+      if (
+        typed === undefined ||
+        (await stopOnHost(target, { ...stop, closing: { id: claimId, typed } }, ptyIds))
+      ) {
         finishAfterExit()
         closeSurface()
         return
