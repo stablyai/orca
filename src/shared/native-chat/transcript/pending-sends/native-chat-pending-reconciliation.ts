@@ -213,7 +213,7 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
       }
       state.exactSeen += 1
       const needed = Math.max(1, state.baseOccurrence - state.gluedReduced)
-      if (entry.delivery === 'rejected') {
+      if (entry.delivery === 'rejected' || (skillKeys && entry.superseded)) {
         if (state.exactSeen >= needed) {
           rejectedMatch ??= state
         }
@@ -253,7 +253,6 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
         continue
       }
       const entry = pending[state.index]!
-      // A merged row cannot tell a failed send from its newer copy, so only the copy can claim it.
       if (entry.superseded || !rowIsAfterBoundary(row, entry, state.boundaryIndex, true)) {
         continue
       }

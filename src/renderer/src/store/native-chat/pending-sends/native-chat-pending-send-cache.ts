@@ -40,6 +40,12 @@ function isUnsent(entry: NativeChatPendingSend): boolean {
   )
 }
 
+function hasSameContent(a: NativeChatPendingSend, b: NativeChatPendingSend): boolean {
+  return (
+    a.text === b.text && JSON.stringify(a.imagePaths ?? []) === JSON.stringify(b.imagePaths ?? [])
+  )
+}
+
 export function writePendingSendCache(
   scope: NativeChatPendingSendScope,
   pending: NativeChatPendingSend[]
@@ -66,10 +72,13 @@ export function appendPendingSendCache(
   entry: NativeChatPendingSend
 ): void {
   const contentKey = nativeChatPendingContentKey(entry)
-  const existing = readPendingSendCache(scope).map((candidate) =>
-    candidate.delivery && nativeChatPendingContentKey(candidate) === contentKey
-      ? { ...candidate, superseded: true as const }
-      : candidate
+  // The same text and pictures sent again replace their failed copy; anything else is its only copy.
+  const existing = readPendingSendCache(scope).flatMap((candidate) =>
+    !candidate.delivery || nativeChatPendingContentKey(candidate) !== contentKey
+      ? [candidate]
+      : hasSameContent(candidate, entry)
+        ? []
+        : [{ ...candidate, superseded: true as const }]
   )
   const next = assignNativeChatPendingOccurrence(
     existing.filter((candidate) => !candidate.superseded),

@@ -19,7 +19,7 @@ const row = (id: string, role: 'user' | 'assistant', text: string): NativeChatMe
 })
 
 it.each(['rejected', 'unconfirmed'] as const)(
-  'keeps a %s message when others are sent, and lets them arrive',
+  'keeps a %s message when others are sent, and lets the others arrive',
   (delivery) => {
     const scope = { paneKey: delivery, agent: 'codex' }
     const ids = () => readPendingSendCache(scope).map(({ id }) => id)
@@ -34,6 +34,8 @@ it.each(['rejected', 'unconfirmed'] as const)(
       })
 
     send('blue', 'look', { delivery })
+    send('blue', 'look', { delivery })
+    expect(ids()).toEqual(['blue'])
     send('red', 'look')
     send('next', 'and this')
     expect(ids()).toEqual(['blue', 'red', 'next'])
@@ -63,5 +65,14 @@ it.each(['rejected', 'unconfirmed'] as const)(
     transcript.push(row('landed', 'user', 'look'), row('reply 2', 'assistant', 'ok'))
     prune()
     expect(ids()).not.toContain('red again')
+
+    send('skill', '/plugin:skill go', { delivery })
+    send('skill again', '/plugin:skill go')
+    const skill =
+      '<command-message>plugin:skill</command-message>\n<command-name>/plugin:skill</command-name>\n<command-args>go</command-args>'
+    transcript.push(row('skill row', 'user', skill), row('reply 3', 'assistant', 'ok'))
+    prune()
+    expect(ids()).toContain('skill')
+    expect(ids()).not.toContain('skill again')
   }
 )
