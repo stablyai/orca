@@ -395,3 +395,33 @@ it('does not strand launchPending when a background check overlaps a metered pro
   await flush()
   eq([n(chkFn), u!.check.launchPending], [1, false])
 })
+it('transfers an in-flight metered probe to a same-version background reoffer', async () => {
+  // Metered: reveals the reoffered update and records one deferral without re-probing.
+  let resolveProbe!: (v: boolean) => void
+  make(never)
+  metered.mockImplementationOnce(() => new Promise<boolean>((r) => (resolveProbe = r)))
+  offer('1.6.0')
+  eq([n(metered), st()], [1, autoAvail('1.6.0')])
+  u!.available.clear()
+  pub({ state: 'checking' })
+  offer('1.6.0')
+  eq([n(metered), st()], [1, autoAvail('1.6.0')])
+  resolveProbe(true)
+  await flush()
+  eq(
+    [n(metered), n(dl), st(), outcomes],
+    [1, 0, avail('1.6.0'), [bgOut('deferred', 'metered_network')]]
+  )
+  // Unmetered: starts the automatic download for the reoffered version without re-probing.
+  make(never)
+  metered.mockImplementationOnce(() => new Promise<boolean>((r) => (resolveProbe = r)))
+  offer('1.6.0')
+  u!.available.clear()
+  pub({ state: 'checking' })
+  offer('1.6.0')
+  eq([n(metered), st()], [1, autoAvail('1.6.0')])
+  resolveProbe(false)
+  await flush()
+  eq([n(metered), n(dl), outcomes.length], [1, 1, 0])
+  match(st(), { state: 'downloading', version: '1.6.0', automaticDownload: true })
+})

@@ -119,7 +119,7 @@ type MeteredDeferral = {
 /** Bounds metered probes per deferral cooldown and fences stale probe completions. */
 export class MeteredDownloadGate {
   private probeId = 0
-  private probe: { id: number; version: string } | null = null
+  private probe: { id: number; version: string; callbacks: MeteredDownloadCallbacks } | null = null
   private deferred: MeteredDeferral | null = null
 
   constructor(
@@ -180,35 +180,38 @@ export class MeteredDownloadGate {
       return
     }
     if (this.probe?.version === version) {
+      this.probe.callbacks = callbacks
       return
     }
     if (this.deferred?.version === version) {
       this.deferred = { ...this.deferred, deferredAt: null }
     }
     const id = (this.probeId += 1)
-    this.probe = { id, version }
+    this.probe = { id, version, callbacks }
     void this.probeNetwork()
       .catch(() => false)
       .then((metered) => {
-        if (this.probe?.id !== id || this.probeId !== id) {
+        const active = this.probe
+        if (active?.id !== id || this.probeId !== id) {
           return
         }
         this.probe = null
-        if (callbacks.isBlocked()) {
+        const latest = active.callbacks
+        if (latest.isBlocked()) {
           return
         }
-        if (!callbacks.canDownloadAutomatically()) {
-          callbacks.revealOffer()
-        } else if (metered && !callbacks.isRequired()) {
+        if (!latest.canDownloadAutomatically()) {
+          latest.revealOffer()
+        } else if (metered && !latest.isRequired()) {
           const alreadyReported = this.deferred?.version === version && this.deferred.reported
           this.deferred = { version, deferredAt: this.now(), reported: true }
           if (!alreadyReported) {
-            callbacks.onDeferred()
+            latest.onDeferred()
           }
-          callbacks.revealOffer()
+          latest.revealOffer()
         } else {
           this.deferred = null
-          callbacks.proceed()
+          latest.proceed()
         }
       })
   }
