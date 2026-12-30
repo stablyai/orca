@@ -29,6 +29,7 @@ export type RankableMember = {
 type Folded = { text: string; starts: readonly number[] | null; ends: readonly number[] | null }
 type Fold = (text: string) => Folded
 type Word = Folded & { start: number }
+type FoldedDetail = { text: string; words: readonly string[] }
 type FoldedName = { folded: Folded; words: Word[]; parts: string[]; compact: string }
 /** A name or query, folded with its accents and without them. */
 type PreparedName = {
@@ -87,7 +88,8 @@ function originalHit(
 }
 
 function foldName(text: string, fold: Fold): FoldedName {
-  const words = wordsOf(text, fold)
+  // A word of marks alone (an emoji's U+FE0F) folds to nothing without accents.
+  const words = wordsOf(text, fold).filter((word) => word.text.length > 0)
   const parts = words.map((word) => word.text)
   return { folded: fold(text), words, parts, compact: parts.join('') }
 }
@@ -112,6 +114,28 @@ function prepareMember(member: RankableMember): PreparedName {
   const prepared = prepareName(member.name)
   preparedMembers.set(member, prepared)
   return prepared
+}
+
+function foldDetail(detail: string, fold: Fold): FoldedDetail {
+  const { text } = fold(detail)
+  return { text, words: text.match(WORD) ?? [] }
+}
+
+const unaccentedDetails = new WeakMap<RankableMember, { detail: string; folded: FoldedDetail }>()
+
+function unaccentedDetail(member: RankableMember, detail: string): FoldedDetail {
+  const cached = unaccentedDetails.get(member)
+  if (cached?.detail === detail) {
+    return cached.folded
+  }
+  const folded = foldDetail(detail, foldAccents)
+  unaccentedDetails.set(member, { detail, folded })
+  return folded
+}
+
+/** Dropping a query word would match more than was typed, so such a query keeps its accents. */
+function losesWordWithoutAccents({ accented, unaccented }: PreparedName): boolean {
+  return unaccented.parts.length < accented.parts.length
 }
 
 function matchUnspaced(text: Folded, raw: string): NativeChatMentionHit | null {
@@ -226,20 +250,21 @@ function matchName(
   if (typed) {
     return { ...typed, accentsAsTyped: true }
   }
-  // A query of accents alone has nothing left to match.
-  const loose =
-    query.unaccented.compact.length > 0
-      ? matchFoldedName(prepared.unaccented, query.unaccented, length)
-      : null
+  const loose = losesWordWithoutAccents(query)
+    ? null
+    : matchFoldedName(prepared.unaccented, query.unaccented, length)
   return loose && { ...loose, accentsAsTyped: false }
 }
 
 /** Every query word starts a distinct detail word, in any order; a 1–2 letter query must be a whole
  *  word, so `@pr` finds "(PR)" but not "product". */
-function matchDetail(detail: string, { parts, folded }: FoldedName, whole: boolean): boolean {
-  const words = wordsOf(detail, foldAccents)
-  const fits = (part: string, word: Word): boolean =>
-    whole ? word.text === part : word.text.startsWith(part)
+function matchDetail(
+  { text, words }: FoldedDetail,
+  { parts, folded }: FoldedName,
+  whole: boolean
+): boolean {
+  const fits = (part: string, word: string): boolean =>
+    whole ? word === part : word.startsWith(part)
   // Bipartite matching (augmenting paths), so `rev reviewing` finds "reviewing review" whatever the order.
   const partOfWord = new Map<number, number>()
   const assign = (part: number, seen: Set<number>): boolean => {
@@ -258,7 +283,7 @@ function matchDetail(detail: string, { parts, folded }: FoldedName, whole: boole
   }
   return (
     (parts.length > 0 && parts.every((_, part) => assign(part, new Set()))) ||
-    matchUnspaced(foldAccents(detail), folded.text) !== null
+    (UNSPACED_SCRIPT.test(folded.text) && text.includes(folded.text))
   )
 }
 
@@ -372,10 +397,13 @@ export function rankNativeChatRoomMembers(
   if (named.some((match) => !match.unavailable)) {
     return { matches: named.sort(order), recentCount: 0 }
   }
+  const keepsAccents = losesWordWithoutAccents(typed)
+  const describes = (member: RankableMember, detail: string): boolean =>
+    keepsAccents
+      ? matchDetail(foldDetail(detail, foldCase), typed.accented, wholeDetailWords)
+      : matchDetail(unaccentedDetail(member, detail), typed.unaccented, wholeDetailWords)
   const described = members.flatMap((member) =>
-    member.detail &&
-    !namedValues.has(member.key ?? member.name) &&
-    matchDetail(member.detail, typed.unaccented, wholeDetailWords)
+    member.detail && !namedValues.has(member.key ?? member.name) && describes(member, member.detail)
       ? [entry(member, 4)]
       : []
   )
