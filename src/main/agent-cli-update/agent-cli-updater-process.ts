@@ -2,6 +2,7 @@
 
 import { runProcess, spawnProcess } from '@orca/process-host'
 import { createUpdaterLineOrder } from './agent-cli-updater-line-order'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
 
 // Going quiet is how a download looks, so only this limit stops an updater; it leaves a slow link room.
 const UPDATER_MAX_MS = 30 * 60_000
@@ -18,6 +19,7 @@ export type UpdaterRun = Awaited<ReturnType<typeof runProcess>> & {
   output: string
   /** Why Orca stopped it, in the words the failure dialog shows; null when it ended on its own. */
   stoppedBecause: string | null
+  stoppedBecauseCode?: string
 }
 
 export async function runAgentCliUpdater(spec: {
@@ -31,9 +33,13 @@ export async function runAgentCliUpdater(spec: {
   const { valid, onStart, ...run } = spec
   const stop = new AbortController()
   let stoppedBecause: string | null = null
+  let stoppedBecauseCode: string | undefined
   let afterExit: ReturnType<typeof setTimeout> | undefined
-  const stopFor = (reason: string): void => {
-    stoppedBecause ??= reason
+  const stopFor = (reason: string, code?: string): void => {
+    if (stoppedBecause === null) {
+      stoppedBecause = reason
+      stoppedBecauseCode = code
+    }
     stop.abort()
   }
   const lineOrder = createUpdaterLineOrder(OUTPUT_BYTES)
@@ -44,9 +50,7 @@ export async function runAgentCliUpdater(spec: {
       const text = tail + chunk.toString()
       tail = text.slice(-PROMPT_CARRY_CHARS)
       if (UNANSWERABLE_PROMPT.test(text)) {
-        stopFor(
-          "Stopped because the updater asked a question Orca can't answer. Update it the way you installed it, or run the command in a terminal."
-        )
+        stopFor(HOST_COPY.agentCliUpdaterUnanswerablePrompt, 'agentCliUpdaterUnanswerablePrompt')
       }
     }
   }
@@ -86,7 +90,8 @@ export async function runAgentCliUpdater(spec: {
       output: lineOrder.merge(result.stdout, result.stderr),
       stoppedBecause: result.timedOut
         ? `Stopped after ${UPDATER_MAX_MS / 60_000} minutes without finishing.`
-        : stoppedBecause
+        : stoppedBecause,
+      ...(!result.timedOut && stoppedBecauseCode ? { stoppedBecauseCode } : {})
     }
   } finally {
     clearTimeout(afterExit)

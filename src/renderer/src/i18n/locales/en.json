@@ -37321,6 +37321,7 @@
     }
   },
   "hostCopy": {
+    "agentCliUpdaterUnanswerablePrompt": "Stopped because the updater asked a question Orca can't answer. Update it the way you installed it, or run the command in a terminal.",
     "transcriptUnavailable": "Transcript unavailable",
     "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it.",
     "skillSourceRepo": "Repo {{name}}",

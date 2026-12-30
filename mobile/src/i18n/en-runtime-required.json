@@ -1030,6 +1030,7 @@
     }
   },
   "hostCopy": {
+    "agentCliUpdaterUnanswerablePrompt": "Stopped because the updater asked a question Orca can't answer. Update it the way you installed it, or run the command in a terminal.",
     "antigravityIdentifyUnreachable": "Could not reach Google to identify the Antigravity account; nothing was saved.",
     "antigravityKeychainDenied": "Orca was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
     "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",

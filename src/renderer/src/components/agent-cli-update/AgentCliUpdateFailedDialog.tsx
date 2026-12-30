@@ -14,6 +14,8 @@ import {
 } from './agent-cli-update-failure-modal'
 import { useAgentCliUpdate } from './use-agent-cli-update'
 import { appStoreActions } from '@/store/actions'
+import { localizeAgentCliUpdateOutput } from '#shared/agent-launch/installation/agent-cli-update-localized-output'
+import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
 
 /** A failed update of the user's own CLI: the command Orca ran, where, and its output. */
 export default function AgentCliUpdateFailedDialog(): React.JSX.Element | null {
@@ -73,7 +75,13 @@ function FailedDialog({ request }: { request: AgentCliUpdateFailureRequest }): R
           />
         )
       }
-      error={failed?.output || t('agentCliUpdate.noOutput', 'The command printed nothing.')}
+      error={
+        (failed &&
+          localizeAgentCliUpdateOutput(failed.output, failed.stopReason, (code, english) =>
+            hostCopyCodedText(code, english, t)
+          )) ||
+        t('agentCliUpdate.noOutput', 'The command printed nothing.')
+      }
       // A target that gained an explanation since its run shows the current reason, not stale output.
       reason={update?.message ?? null}
       detailsFinishedAt={failed?.finishedAt ?? null}

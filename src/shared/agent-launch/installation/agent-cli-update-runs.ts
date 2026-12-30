@@ -6,7 +6,8 @@ import {
   type AgentCliUpdate,
   type AgentCliUpdateAgent,
   type AgentCliUpdateCheckResult,
-  type AgentCliUpdateRunResult
+  type AgentCliUpdateRunResult,
+  type AgentCliUpdateStopReason
 } from './agent-cli-update'
 import { errorMessage } from '../../errors/error-message'
 
@@ -26,6 +27,7 @@ export type AgentCliUpdateRun =
       phase: 'failed'
       /** Capped by the host, so the failure view can show all of it. */
       output: string
+      stopReason?: AgentCliUpdateStopReason
       /** What Orca ran; absent when nothing ran. */
       command?: string
       /** The release it aimed for; absent when unread or the host predates it. */
@@ -102,6 +104,7 @@ export function agentCliUpdateRunAfter(
   return {
     phase: 'failed',
     output: result.output,
+    ...(result.stopReason ? { stopReason: result.stopReason } : {}),
     ...(result.command ? { command: result.command } : {}),
     ...(result.latestVersion ? { latestVersion: result.latestVersion } : {}),
     finishedAt

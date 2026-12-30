@@ -85,6 +85,11 @@ export function hostCopyCodedText(
   t: Translate = translate
 ): string {
   switch (code) {
+    case 'agentCliUpdaterUnanswerablePrompt':
+      return t(
+        'hostCopy.agentCliUpdaterUnanswerablePrompt',
+        HOST_COPY.agentCliUpdaterUnanswerablePrompt
+      )
     case 'gitAmInProgress':
       return t('hostCopy.gitAmInProgress', HOST_COPY.gitAmInProgress)
     case 'noMergeInProgress':

@@ -37308,6 +37308,7 @@
     }
   },
   "hostCopy": {
+    "agentCliUpdaterUnanswerablePrompt": "更新程式提出 Orca 無法回答的問題，因此已停止。請使用原先安裝它的方式更新，或在終端機中執行該命令。",
     "transcriptUnavailable": "無法取得對話紀錄",
     "mcpServerRemoved": "Orca 已移除此伺服器。你的下一則訊息將在不含此伺服器的情況下重新啟動聊天。",
     "skillSourceRepo": "存放庫 {{name}}",

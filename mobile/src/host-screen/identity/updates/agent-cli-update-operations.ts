@@ -95,14 +95,16 @@ const RunResultSchema = z
     ok: z.boolean(),
     output: z.string().catch(''),
     command: z.string().optional(),
-    latestVersion: z.string().optional().catch(undefined)
+    latestVersion: z.string().optional().catch(undefined),
+    stopReason: z.object({ code: z.string(), offset: z.number() }).optional().catch(undefined)
   })
-  .transform(({ ok, output, command, latestVersion }): AgentCliUpdateRunResult =>
+  .transform(({ ok, output, command, latestVersion, stopReason }): AgentCliUpdateRunResult =>
     ok
       ? { ok: true }
       : {
           ok: false,
           output,
+          ...(stopReason ? { stopReason } : {}),
           ...(command ? { command } : {}),
           ...(latestVersion ? { latestVersion } : {})
         }

@@ -23,6 +23,8 @@ import { OrcaLogo } from '../../../components/icons/OrcaLogo'
 import { MobileBotTextButton } from '../../../bots/core/MobileBotTextButton'
 import { hostManualUpdateSteps } from '../../../host-descriptors/host-manual-update-steps'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { hostCopyCodedText } from '../../../session/native-chat/host-copy-text'
+import { localizeAgentCliUpdateOutput } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-localized-output'
 import { useMobileCopyFeedback } from '../../../platform/clipboard/use-mobile-copy-feedback'
 import { SettingsNote, SettingsSection } from '../../../settings/settings-screen-frame'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
@@ -191,7 +193,11 @@ export function HostUpdatesSection(props: {
     failureRow?.run?.phase === 'failed'
       ? {
           agent: failureRow.agent,
-          output: failureRow.run.output,
+          output: localizeAgentCliUpdateOutput(
+            failureRow.run.output,
+            failureRow.run.stopReason,
+            (code, english) => hostCopyCodedText(code, english, t)
+          ),
           ...(failureRow.run.command ? { command: failureRow.run.command } : {}),
           retryable: failureRow.update?.runnable === true
         }

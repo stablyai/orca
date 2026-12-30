@@ -76,6 +76,9 @@ export function agentCliManualUpdate(update: AgentCliUpdate): AgentCliManualUpda
     : { command: update.command }
 }
 
+/** Which exact span of diagnostic output is Orca's own stop reason, not the updater's text. */
+export type AgentCliUpdateStopReason = { code: string; offset: number }
+
 export type AgentCliUpdateRunResult =
   /** `version` is the one installed after it; absent when unread or the host predates it. */
   | { ok: true; version?: string }
@@ -83,6 +86,7 @@ export type AgentCliUpdateRunResult =
   | {
       ok: false
       output: string
+      stopReason?: AgentCliUpdateStopReason
       command?: string
       /** The release the update aimed for; absent when unread or the host predates it. */
       latestVersion?: string
