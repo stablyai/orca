@@ -72,10 +72,10 @@ export class PluginMarketplaceInstaller {
     pluginKey: string
   ): Promise<PluginMarketplaceInstallPreview> {
     let listing = await this.requireListing(marketplaceSourceId, pluginKey)
-    const listIsFresh = listing.uncheckedVersion !== undefined
-    if (listIsFresh) {
+    let listIsFresh = false
+    if (listing.uncheckedVersion) {
       // It may have been checked since Orca last loaded the list.
-      await refreshApprovedChatApps()
+      listIsFresh = await refreshApprovedChatApps()
       listing = await this.requireListing(marketplaceSourceId, pluginKey)
     }
     const incompatible = this.releaseCompatibilityError(listing)

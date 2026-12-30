@@ -2,6 +2,7 @@ import {
   approvedChatAppsSchema,
   findApprovedChatApp,
   mergeApprovedChatApps,
+  withWithdrawalsOf,
   type ApprovedChatAppEntry,
   type ApprovedChatApps
 } from '#shared/plugins/catalog/plugin-approved-chat-apps'
@@ -21,7 +22,8 @@ const APPROVED_CHAT_APPS: PluginPublishedListKind<ApprovedChatApps> = {
   url: 'https://orca.dev/plugins/approved-chat-apps.json',
   fileName: 'plugin-approved-chat-apps.json',
   schema: approvedChatAppsSchema,
-  merge: mergeApprovedChatApps
+  merge: mergeApprovedChatApps,
+  mergeRefused: withWithdrawalsOf
 }
 
 export class ApprovedChatAppsService extends PluginPublishedList<ApprovedChatApps> {
@@ -91,22 +93,37 @@ export async function readChatAppApprovalNotice(
     chatAppApprovalNotice(plugin, (...of) => (list ? findApprovedChatApp(list, ...of) : null))
 }
 
+/** Whether Orca took back the files that are installed; not when it only cannot say. */
+export function isChatAppTakenBack(plugin: ChatAppFiles | null): boolean {
+  const notice = plugin && chatAppApprovalNotice(plugin)
+  return Boolean(notice && !notice.unchecked)
+}
+
 /** The same for files that are about to be installed: since Orca loaded the list, they may have been
- *  checked, or taken back. */
+ *  checked, or taken back. Without the list of now nothing is installed. */
 export async function latestChatAppApprovalNotice(
   plugin: ChatAppFiles
 ): Promise<PluginBlockNotice | null> {
-  if (needsApproval(plugin) && plugin.contentHash !== null) {
-    await refreshApprovedChatApps()
-  }
-  return chatAppApprovalNotice(plugin)
+  const isUnreachable =
+    needsApproval(plugin) && plugin.contentHash !== null && !(await refreshApprovedChatApps())
+  const notice = chatAppApprovalNotice(plugin)
+  return isUnreachable && (!notice || notice.unchecked)
+    ? {
+        unchecked: true,
+        unreachable: true,
+        reason: 'Couldn’t check this plugin. Try again later.'
+      }
+    : notice
 }
 
-/** Loads the list now. Orca keeps the one it has when that fails. */
-export async function refreshApprovedChatApps(): Promise<void> {
-  await approved?.refresh().catch((error: unknown) => {
+/** Loads the list now, and says whether that worked. Orca keeps the one it has when it did not. */
+export async function refreshApprovedChatApps(): Promise<boolean> {
+  try {
+    return (await approved?.refresh()) !== undefined
+  } catch (error) {
     console.warn('[plugins] could not load the list of approved chat plugins:', error)
-  })
+    return false
+  }
 }
 
 /** The same for a release that only a catalog describes so far. */

@@ -50,6 +50,8 @@ export type PluginBlockNotice = Pick<PluginKillListEntry, 'reason' | 'advisoryUr
   team?: true
   /** Nothing is wrong with it: Orca has not checked this version of a chat app plugin yet. */
   unchecked?: true
+  /** With `unchecked`: the list could not be loaded, so Orca cannot say. */
+  unreachable?: true
 }
 
 export function findKilledPlugin(

@@ -30,6 +30,8 @@ export type PluginPublishedListKind<List extends PublishedList> = {
   schema: z.ZodType<List>
   /** What to keep of the list Orca has when a newer one comes; the newer one alone by default. */
   merge?: (current: List, fetched: List) => List
+  /** What to take over from a list whose date is wrong; nothing by default. */
+  mergeRefused?: (current: List, refused: List) => List
 }
 
 /** The last accepted list on disk, or null when there never was one. */
@@ -156,30 +158,43 @@ export class PluginPublishedList<List extends PublishedList> {
 
   private async performRefresh(): Promise<List> {
     await this.initialize()
-    const { label, fileName, merge, schema } = this.kind
+    const { label, merge, mergeRefused } = this.kind
     const fetched = await this.fetchList()
-    if (Date.parse(fetched.generatedAt) > Date.now() + FUTURE_SKEW_MS) {
-      // It would permanently suppress every later list.
-      throw new Error(`refusing a ${label} generated too far in the future`)
-    }
     const current = this.currentList
-    if (current && Date.parse(fetched.generatedAt) < Date.parse(current.generatedAt)) {
-      throw new Error(`refusing to replace the ${label} with an older snapshot`)
+    const refusal =
+      Date.parse(fetched.generatedAt) > Date.now() + FUTURE_SKEW_MS
+        ? // It would permanently suppress every later list.
+          `refusing a ${label} generated too far in the future`
+        : current && Date.parse(fetched.generatedAt) < Date.parse(current.generatedAt)
+          ? `refusing to replace the ${label} with an older snapshot`
+          : null
+    if (refusal) {
+      const kept = current && mergeRefused ? mergeRefused(current, fetched) : current
+      if (kept && kept !== current) {
+        await this.accept(kept)
+      }
+      throw new Error(refusal)
     }
     const next = current && merge ? merge(current, fetched) : fetched
+    await this.accept(next)
+    return next
+  }
+
+  private async accept(next: List): Promise<void> {
+    const { label, fileName, schema } = this.kind
     const text = `${JSON.stringify(next)}\n`
     if (Buffer.byteLength(text) > DOWNLOAD_LIMIT || !schema.safeParse(next).success) {
       // Put together it can outgrow what the next start reads back.
       throw new Error(`refusing a ${label} that Orca could not load again`)
     }
-    const filePath = join(this.pluginsDataDir, fileName)
-    await mkdir(dirname(filePath), { recursive: true })
-    await writePluginFileAtomically(filePath, text)
+    // Before it is saved: a full disk must not keep something running that was taken back.
     this.currentList = next
     for (const listener of this.listeners) {
       listener()
     }
-    return next
+    const filePath = join(this.pluginsDataDir, fileName)
+    await mkdir(dirname(filePath), { recursive: true })
+    await writePluginFileAtomically(filePath, text)
   }
 
   private async fetchList(): Promise<List> {

@@ -7,8 +7,8 @@ import { pluginAdvisoryUrlSchema } from './plugin-kill-list'
 const entrySchema = lazyZodSchema(() =>
   z.object({
     pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
-    /** For people who read the list; the hash decides. */
-    version: z.string().min(1).max(128),
+    /** For people who read the list; the hash decides, so nothing here may cost an entry. */
+    version: z.string().catch('unknown'),
     contentHash: z.string().regex(/^[0-9a-f]{64}$/, 'must be a lowercase SHA-256 hex digest'),
     withdrawn: z
       .object({
@@ -63,4 +63,17 @@ export function mergeApprovedChatApps(
     byFiles.set(key, withdrawn ? { ...entry, withdrawn } : entry)
   }
   return { ...fetched, plugins: [...byFiles.values()] }
+}
+
+/** `current` with the withdrawals of a list that Orca refuses for its date: a wrong clock or a wrong
+ *  date must not keep a version running that was taken back. */
+export function withWithdrawalsOf(
+  current: ApprovedChatApps,
+  refused: ApprovedChatApps
+): ApprovedChatApps {
+  const plugins = refused.plugins.filter(({ withdrawn }) => withdrawn)
+  const { generatedAt } = current
+  return plugins.length === 0
+    ? current
+    : mergeApprovedChatApps(current, { ...refused, generatedAt, plugins })
 }

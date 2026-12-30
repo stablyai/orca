@@ -1,3 +1,6 @@
+import { isChatAppTakenBack } from '../../chat-apps/chat-app-approval'
+import type { ValidDiscoveredPlugin } from '../../discovery/plugin-discovery'
+
 /**
  * Terminals each plugin opened itself (`terminal.create`, `agent.launch`), which it may close
  * wherever they are. Bounded per plugin, oldest forgotten first; cleared when the plugin is
@@ -33,25 +36,29 @@ export function clearPluginOpenedTerminals(pluginId: string): void {
   openedByPlugin.delete(pluginId)
 }
 
-/** Drops every plugin `keep` rejects. */
-export function prunePluginOpenedTerminals(keep: (pluginId: string) => boolean): void {
-  for (const pluginId of openedByPlugin.keys()) {
-    if (!keep(pluginId)) {
-      openedByPlugin.delete(pluginId)
-    }
-  }
-}
-
 type PluginApprovalSource = {
   onChanged(listener: () => void): () => void
   findApprovedPlugin(pluginKey: string, allowRefreshPause?: boolean): unknown
+  findValidPlugin(pluginKey: string): ValidDiscoveredPlugin | null
 }
 
 /** Forgets a plugin's terminals once it is disabled, loses consent or is removed: each notifies a
  *  change. Why not on worker stop: an event-driven worker is reaped and restarted between events,
- *  and must still close what it opened. */
-export function installPluginOpenedTerminalPruning(service: PluginApprovalSource): () => void {
-  return service.onChanged(() =>
-    prunePluginOpenedTerminals((pluginKey) => service.findApprovedPlugin(pluginKey, true) !== null)
-  )
+ *  and must still close what it opened. Closes them if Orca took back the version that opened them. */
+export function installPluginOpenedTerminalPruning(
+  service: PluginApprovalSource,
+  close: (terminalId: string) => Promise<unknown>
+): () => void {
+  return service.onChanged(() => {
+    for (const [pluginKey, terminals] of openedByPlugin) {
+      if (service.findApprovedPlugin(pluginKey, true) !== null) {
+        continue
+      }
+      openedByPlugin.delete(pluginKey)
+      if (isChatAppTakenBack(service.findValidPlugin(pluginKey))) {
+        // One that is closed already is what we want.
+        terminals.forEach((terminalId) => void close(terminalId).catch(() => undefined))
+      }
+    }
+  })
 }
