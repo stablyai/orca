@@ -66,6 +66,7 @@ export function useMobileAccountsSnapshot({
   // Dated by when its read was sent, so a failure from an earlier connection doesn't outlive it.
   const [failure, setFailure] = useState<{ message: string; at: number } | null>(null)
   const latestRefresh = useRef(0)
+  const reading = useRef(false)
   // Data this screen didn't read itself, such as a previous visit's in the same document, can't vouch for usage.
   const [mountedAt] = useState(Date.now)
 
@@ -93,6 +94,7 @@ export function useMobileAccountsSnapshot({
       return
     }
     const refreshId = ++latestRefresh.current
+    reading.current = true
     const sentAt = Date.now()
     const snapshotKey = accountsSnapshotKey(hostId)
     const updatesAtSend = queryClient.getQueryState(snapshotKey)?.dataUpdateCount
@@ -127,6 +129,10 @@ export function useMobileAccountsSnapshot({
         rejectInvalidSnapshot(sentAt)
       } else {
         setFailure({ message: errorMessage(e), at: sentAt })
+      }
+    } finally {
+      if (refreshId === latestRefresh.current) {
+        reading.current = false
       }
     }
   }, [acceptSnapshot, client, hostId, queryClient, rejectInvalidSnapshot])
@@ -182,6 +188,8 @@ export function useMobileAccountsSnapshot({
     readAt: data != null ? dataUpdatedAt : null,
     error,
     refresh: refreshAll,
+    /** A one-shot read is out: a slow wait's Retry asks for that one again rather than replace it. */
+    isReading: useCallback(() => reading.current, []),
     acceptSnapshot
   }
 }
