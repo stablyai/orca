@@ -19,7 +19,6 @@ import {
   sameProviderChild,
   structuredAgentSessionConversationFence
 } from './structured-agent-session-provider-child'
-import { providerRelayRunLiveness } from '../../../provider-relay/app-provider-relays'
 import { moving } from './structured-agent-session-account-move-transition'
 import {
   stopWorkspaceSleepChat,
@@ -282,12 +281,7 @@ async function cutOf(
 
 /** Stops the chat's agent as Orca does when it closes. Asked again for the same move it answers the
  *  same, or that the person pressed Stop since. The caller always ends with continueAfterMove. */
-export async function stopForMove(
-  h: Context,
-  id: string,
-  moveId: string,
-  reattach: (id: string) => Promise<unknown>
-): Promise<MoveStop> {
+export async function stopForMove(h: Context, id: string, moveId: string): Promise<MoveStop> {
   const { deps, sessions, runtimeState, lifetime } = h
   const unproven = { agent: 'unproven' } as const
   if (!deps.store.getRecord(id) || lifetime.signal.aborted) {
@@ -297,11 +291,6 @@ export async function stopForMove(
   try {
     // A chat at rest leaves memory; only its saved rows still tell what happened.
     opened = sessions.get(id)?.journal ?? (await lifetime.conversation(id)).journal
-    // An agent that outlived the last run of Orca is attached first, or its cut reply is lost.
-    const record = deps.store.getRecord(id)
-    if (record && !sessions.get(id)?.child && (await providerRelayRunLiveness(record)) !== 'gone') {
-      await reattach(id)
-    }
   } catch (error) {
     deps.logger.warn('opening a chat for a move failed', {
       scope: 'chat-move',

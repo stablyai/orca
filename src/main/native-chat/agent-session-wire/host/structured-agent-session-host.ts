@@ -37,7 +37,7 @@ import { firstStartFellBackToAsk } from '../startup/structured-agent-session-ref
 /** Callers use `reads`, `tabs`, `queued` and `mutations` directly; only private collaborators are forwarded. */
 export class StructuredAgentSessionHost {
   stopForMove(sessionId: string, moveId: string) {
-    return stopForMove(this.collaborators(), sessionId, moveId, this.mutations.rebindKeptAgent)
+    return stopForMove(this.collaborators(), sessionId, moveId)
   }
 
   continueAfterMove(sessionId: string, cut: ChatMoveCut | null, destination: 'here' | 'there') {
