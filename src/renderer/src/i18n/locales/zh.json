@@ -6984,20 +6984,9 @@
             "remaining": "剩余 {{value0}}%",
             "bare": "{{value0}}%"
           },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "用量显示现已精简",
-            "compactBody": "每个服务提供商显示一个主要指标，在用量菜单中选择“<detailed>详细</detailed>”即可查看更多限额"
-          },
           "usageUnitLabel": {
             "used": "已用",
             "remaining": "剩余"
-          },
-          "UsagePercentageDisplayChangeNotice": {
-            "title": "用量现在显示已用百分比",
-            "body": "更喜欢剩余额度？请在设置中更改",
-            "dismiss": "关闭",
-            "openSettings": "打开设置",
-            "gotIt": "知道了"
           },
           "UsageRosterPanel": {
             "wslUsageNotShown": "WSL 使用量暂不显示",
@@ -8467,7 +8456,6 @@
         "SidebarNav": {
           "80611a8b10": "搜索",
           "0c3395fd32": "搜索工作树和浏览器标签页",
-          "c86d83b5c3": "新功能",
           "1b5c41caee": "Orca Mobile",
           "f323383e9a": "自动化",
           "e7ad3c540d": "打开 Jira 任务",
@@ -8510,7 +8498,6 @@
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
-          "87d0064026": "工作区板已移到底部栏",
           "a30e34eb5c": "关闭工作区板",
           "49f62c5665": "工作区板"
         },
@@ -27289,13 +27276,6 @@
       }
     }
   },
-  "agentsSidebarIntro": {
-    "migrated": {
-      "title": "智能体更容易找到了",
-      "description": "智能体视图现在是侧边栏的专用标签页，你的活动和筛选条件都会保留",
-      "dismiss": "知道了"
-    }
-  },
   "notifications": {
     "agentStatus": {
       "needsInput": "需要输入",
@@ -29263,10 +29243,7 @@
       "failedDescription": "请在设置中开启"
     },
     "attentionDeprecated": {
-      "badge": "实验性",
-      "title": "终端提醒功能已弃用",
-      "body": "标签页和通知提醒仍然有效。",
-      "gotIt": "知道了"
+      "badge": "实验性"
     },
     "inputAriaLabel": "终端输入",
     "close": {
@@ -36104,23 +36081,6 @@
       "titleWithModel": "将 {{name}} 切换到 {{agent}} · {{model}}？",
       "action": "切换到 {{agent}}",
       "body": "主聊天、新聊天和自动化将使用 {{agent}}。群组也会切换。其他聊天和 Slack 话题不会改变。"
-    },
-    "followUpsChangeNotice": {
-      "title": "新变化：机器人会更早读取消息",
-      "details": "详情"
-    },
-    "followUpsChangeDialog": {
-      "title": "给正在工作的机器人发消息",
-      "description": "机器人正在工作时，你发的新消息会如何处理？",
-      "steerTitle": "在下一步处理",
-      "steerTag": "新的默认方式",
-      "steerDescription": "机器人能更快收到更正，也可能在任务中途改变方向。",
-      "queueTitle": "等待任务完成",
-      "queueTag": "原来的方式",
-      "queueDescription": "当前任务不会中断，新消息会排队等待。",
-      "footnote": "Slack 消息不受影响。你可以随时在“设置 › 机器人”中更改此选项。",
-      "usePrevious": "恢复原来的方式",
-      "keepNew": "保留新默认方式"
     },
     "folders": {
       "none": "无文件夹",
