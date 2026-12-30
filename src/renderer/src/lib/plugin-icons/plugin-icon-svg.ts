@@ -137,6 +137,9 @@ const DRAWABLE_ELEMENTS = new Set([
 const TEXT_NODE = 3
 const CDATA_SECTION_NODE = 4
 
+const NON_RENDERED_CONTAINERS =
+  'defs, clipPath, mask, symbol, title, desc, linearGradient, radialGradient'
+
 function hasDirectText(element: Element): boolean {
   return Array.from(element.childNodes).some(
     (node) =>
@@ -150,15 +153,24 @@ function declaredFill(element: Element): string | null {
   return style ?? element.getAttribute('fill')
 }
 
+function hasTextDecoration(element: Element): boolean {
+  const style = element
+    .getAttribute('style')
+    ?.match(/(?:^|;)\s*text-decoration\s*:\s*([^;]+)/i)?.[1]
+  const value = (style ?? element.getAttribute('text-decoration'))?.trim().toLowerCase()
+  return Boolean(value && value !== 'none')
+}
+
 /** Whether any painted shape falls back to SVG's default black fill. */
 function hasDefaultFill(root: Element): boolean {
   return Array.from(root.getElementsByTagName('*')).some((element) => {
-    if (!SHAPES.has(element.localName) || element.closest('defs, clipPath, mask, symbol')) {
+    if (!SHAPES.has(element.localName) || element.closest(NON_RENDERED_CONTAINERS)) {
       return false
     }
     if (
       (element.localName === 'text' || element.localName === 'tspan') &&
-      !hasDirectText(element)
+      !hasDirectText(element) &&
+      !hasTextDecoration(element)
     ) {
       return false
     }
@@ -174,7 +186,7 @@ function hasDefaultFill(root: Element): boolean {
 /** Whether the sanitized SVG still contains any element that paints outside definitions. */
 function hasDrawableContent(root: Element): boolean {
   return Array.from(root.getElementsByTagName('*')).some((element) => {
-    if (!DRAWABLE_ELEMENTS.has(element.localName) || element.closest('defs, clipPath, mask')) {
+    if (!DRAWABLE_ELEMENTS.has(element.localName) || element.closest(NON_RENDERED_CONTAINERS)) {
       return false
     }
     if (element.localName === 'text' || element.localName === 'tspan') {

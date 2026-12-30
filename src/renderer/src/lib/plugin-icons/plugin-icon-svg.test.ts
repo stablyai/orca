@@ -71,6 +71,11 @@ describe('sanitizePluginIconSvg', () => {
     expect(monochromeTspan?.monochrome).toBe(true)
     expect(monochromeTspan?.svg).toContain('<tspan ')
     expect(monochromeTspan?.svg).toContain('{ }</tspan>')
+
+    const decoratedParent = sanitizePluginIconSvg(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><text y="12" text-decoration="underline"><tspan fill="currentColor">A</tspan></text></svg>`
+    )
+    expect(decoratedParent?.monochrome).toBe(false)
   })
 
   it('strips unsafe elements and attributes inside text', () => {
@@ -98,6 +103,16 @@ describe('sanitizePluginIconSvg', () => {
     expect(
       sanitizePluginIconSvg(
         '<svg xmlns="http://www.w3.org/2000/svg"><text><title>only metadata</title></text></svg>'
+      )
+    ).toBeNull()
+    expect(
+      sanitizePluginIconSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg"><title><text y="12">A</text></title></svg>'
+      )
+    ).toBeNull()
+    expect(
+      sanitizePluginIconSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg"><desc><rect width="1" height="1"/></desc></svg>'
       )
     ).toBeNull()
   })
