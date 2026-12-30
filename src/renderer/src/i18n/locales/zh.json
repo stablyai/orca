@@ -26415,6 +26415,10 @@
         "close": "关闭",
         "closeAgent": "关闭 Agent"
       }
+    },
+    "paneHeader": {
+      "split": "拆分",
+      "buttons": "窗格标题栏按钮"
     }
   },
   "dashboardPopout": {
@@ -36990,7 +36994,7 @@
     "usage": {
       "blockedUntilReset": "已阻止，{{window}} 限额将在 {{duration}} 后重置",
       "blockedUntilResetUnknown": "已阻止，直到 {{window}} 限额重置",
-      "limitReached": "已达到 {{limit}} 上限 · {{usage}}",
+      "limitReached": "{{limit}}：已达限额 · {{usage}}",
       "modelWeekly": "{{model}} 每周",
       "cursorModelsPool": "Cursor 模型"
     }
