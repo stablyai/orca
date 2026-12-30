@@ -189,9 +189,8 @@ export function MobileFilePreviewSourceText({
   )
 
   // Rows are drawn from here at once, so a file opened part way down never shows its top first.
-  const [firstOffset, setFirstOffset] = useState(() =>
-    resolveOffset(0, MOBILE_FILE_PREVIEW_LINE_HEIGHT)
-  )
+  const [firstOffset] = useState(() => resolveOffset(0, MOBILE_FILE_PREVIEW_LINE_HEIGHT))
+  const measured = viewport.height > 0 && measuredLineHeight > 0
   useLayoutEffect(() => {
     if (firstOffset > 0) {
       listRef.current?.scrollToOffset({ offset: firstOffset, animated: false })
@@ -249,12 +248,7 @@ export function MobileFilePreviewSourceText({
   }, [document, relativePath, resolveOffset, syncVisibleRange])
 
   useEffect(() => {
-    if (
-      !revealKey ||
-      viewport.height === 0 ||
-      measuredLineHeight === 0 ||
-      revealedRef.current === revealKey
-    ) {
+    if (!revealKey || !measured || revealedRef.current === revealKey) {
       return
     }
     const offset = resolveOffset(viewport.height, measuredLineHeight)
@@ -262,9 +256,7 @@ export function MobileFilePreviewSourceText({
     scrollOffsetRef.current = offset
     syncVisibleRange(offset, viewport.height, measuredLineHeight)
     listRef.current?.scrollToOffset({ offset, animated: false })
-    // A list that keeps its first index draws nothing when it jumps back to its top.
-    setFirstOffset(0)
-  }, [measuredLineHeight, resolveOffset, revealKey, syncVisibleRange, viewport.height])
+  }, [measured, measuredLineHeight, resolveOffset, revealKey, syncVisibleRange, viewport.height])
 
   const getItemLayout = useCallback(
     (_data: unknown, index: number) => ({
@@ -330,8 +322,9 @@ export function MobileFilePreviewSourceText({
         contentContainerStyle={[styles.codeListContent, { paddingBottom: bottomPadding }]}
         keyExtractor={keyExtractor}
         getItemLayout={getItemLayout}
+        // Only until measured: a list that keeps its first index draws nothing when it jumps to its top.
         initialScrollIndex={
-          firstOffset > LIST_TOP
+          firstOffset > LIST_TOP && !measured
             ? (firstOffset - LIST_TOP) / MOBILE_FILE_PREVIEW_LINE_HEIGHT
             : undefined
         }

@@ -403,12 +403,14 @@ export function renderBlocks(
       depth === 0
         ? drawnBlock(node, ctx, text, () => renderBlock(node, index, ctx, text, 0))
         : renderBlock(node, index, ctx, text, depth)
-    return ctx.blockRef && node.position ? (
-      <View key={index} ref={ctx.blockRef(node)}>
-        {block}
-      </View>
-    ) : (
-      block
-    )
+    return ctx.blockRef && node.position ? blockInView(block, index, ctx.blockRef(node)) : block
   })
+}
+
+function blockInView(block: ReactNode, key: number, ref: RefCallback<HostInstance>): ReactNode {
+  return (
+    <View key={key} ref={ref}>
+      {block}
+    </View>
+  )
 }
