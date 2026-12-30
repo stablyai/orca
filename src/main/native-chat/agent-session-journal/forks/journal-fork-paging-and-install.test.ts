@@ -462,20 +462,22 @@ it('moves the whole visible history without losing failed sends or publishing a 
   const gone = join('agent-session-attachments', '10000000-0000-0000-0000-000000000002', 'lost.png')
   await mkdir(join(root, folder), { recursive: true })
   await writeFile(join(root, folder, 'image.png'), 'pixels')
-  const pick = { agent: 'codex', options: { model: 'gpt' }, permissionMode: 'ask' }
+  const everyField = {
+    options: { model: 'sonnet' },
+    optionsAgent: 'claude',
+    targetSelection: { agent: 'codex', options: { model: 'gpt' }, permissionMode: 'ask' },
+    sentAt: BASE_TIME,
+    followsChatModel: true,
+    deliveryMode: 'steer',
+    steerIntoTurnItemId: 'orca:tip',
+    steerWithRunningTurnOptions: true,
+    recovers: 'failed',
+    holdReason: 'provider_switch'
+  }
+  const blocks = [{ type: 'image-ref' as const, path: join(root, folder, 'image.png') }]
   for (const messageId of ['first', 'next', 'last']) {
-    await source.queuedMessages.insert({
-      messageId,
-      body:
-        messageId === 'next'
-          ? {
-              ...textMessage('picture'),
-              blocks: [{ type: 'image-ref', path: join(root, folder, 'image.png') }]
-            }
-          : textMessage(messageId),
-      targetSelection: pick,
-      options: { model: 'sonnet' }
-    })
+    const body = { ...textMessage(messageId), ...(messageId === 'next' ? { blocks } : {}) }
+    await source.queuedMessages.insert({ messageId, body })
     if (messageId === 'first') {
       await source.appendStopEvent({ reason: 'user-stop', turnId: 'tip' }, 1)
     }
@@ -580,6 +582,8 @@ it('moves the whole visible history without losing failed sends or publishing a 
     db.prepare(
       'INSERT INTO journal_item_aliases(session_id,epoch,provider_item_id,item_id) VALUES(?,?,?,?)'
     ).run(sessionId, epoch, echo, 'orca:asked')
+    const patch = 'UPDATE journal_queue_cards SET payload_json=json_patch(payload_json,?)'
+    db.prepare(`${patch} WHERE message_id='next'`).run(JSON.stringify(everyField))
     db.prepare('UPDATE journal_chat_state SET last_sequence=? WHERE session_id=?').run(
       rows.length,
       sessionId
@@ -619,16 +623,13 @@ it('moves the whole visible history without losing failed sends or publishing a 
   await writeFile(path, sent)
   const target = await install('chat-move-target')
   const picture = join(dest, folder, 'image.png')
+  const body = { blocks: [{ type: 'image-ref', path: picture }] }
   const cards = await target.queuedMessages.list()
   expect(cards.map((c) => c.messageId)).toEqual(['first', 'next', 'last'])
-  expect(cards[1]).toMatchObject({
-    body: { blocks: [{ type: 'image-ref', path: picture }] },
-    options: { model: 'sonnet' },
-    targetSelection: pick
-  })
+  expect(cards[1]).toMatchObject({ ...everyField, body })
   expect(await readFile(picture, 'utf8')).toBe('pixels')
   expect(await target.queuedMessages.pauses()).toMatchObject([
-    { reason: 'restarted', messageIds: ['first', 'next', 'last'] }
+    { reason: 'restarted', messageIds: ['first', 'last'] }
   ])
   await target.write({ kind: 'queue-resume', onlyRestarted: true, fence: 1 })
   expect(await target.queuedMessages.pauses()).toMatchObject([

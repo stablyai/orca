@@ -25,9 +25,8 @@ export function collectMoveReferences(root: string, body: Body, refs: MoveRefere
   }
 }
 
-export type MovePaths = {
-  root: string
-  windows: boolean
+export type MoveStore = { root: string; windows: boolean }
+export type MovePaths = MoveStore & {
   names: Map<string, string[]>
   /** Uploads that got another id here. */
   ids?: Map<string, string>
@@ -35,8 +34,9 @@ export type MovePaths = {
 
 const CLOSING: Record<string, string> = { '"': '"', "'": "'", '`': '`', '<': '>' }
 
-export function moveText(text: string, source: MovePaths, target: string, raw = false) {
-  const sep = target.includes('\\') ? '\\' : '/'
+export function moveText(text: string, source: MovePaths, target: MoveStore, raw = false) {
+  // A folder name may hold a backslash on Mac and Linux, so the path can't tell.
+  const sep = target.windows ? '\\' : '/'
   let from = 0
   let out = ''
   for (const { rootStart, idEnd, uploadId } of textReferences(
@@ -48,14 +48,17 @@ export function moveText(text: string, source: MovePaths, target: string, raw = 
     if (rootStart < from || !names) {
       continue
     }
-    const named = /[\\/]/.test(text.charAt(idEnd))
+    const after = text.charAt(idEnd)
+    const named = after === '/' || (source.windows && after === '\\')
     const isHere = (n: string) => {
       const here = text.slice(idEnd + 1, idEnd + 1 + n.length)
       return here === n || (source.windows && here.toLowerCase() === n.toLowerCase())
     }
     const name = named && names.find(isHere)
     const end = name ? idEnd + 1 + name.length : idEnd
-    const path = [target, source.ids?.get(uploadId) ?? uploadId, ...(name ? [name] : [])].join(sep)
+    const path = [target.root, source.ids?.get(uploadId) ?? uploadId, ...(name ? [name] : [])].join(
+      sep
+    )
     const before = text.charAt(rootStart - 1)
     const plain = raw || !name || CLOSING[before] === text.charAt(end) || !/[\s@]/.test(path)
     const link = text.startsWith('](', rootStart - 2)
@@ -66,7 +69,7 @@ export function moveText(text: string, source: MovePaths, target: string, raw = 
 }
 
 /** Only decoded bodies on the incoming side are mutated. */
-export function moveBody(body: Body, source: MovePaths, target: string) {
+export function moveBody(body: Body, source: MovePaths, target: MoveStore) {
   const path = (value: string) => moveText(value, source, target, true)
   if (body.kind === 'message') {
     for (const block of body.blocks) {
