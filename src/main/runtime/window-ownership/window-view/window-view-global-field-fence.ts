@@ -113,16 +113,27 @@ function mergeActiveWorktreeIdsOnShutdown(
   return [...merged]
 }
 
-function mergeRuntimeLayoutField<K extends keyof WorkspaceSessionPatch>(
-  next: WorkspaceSessionPatch,
-  field: K,
-  storedMap: Readonly<Record<string, unknown>> | undefined,
-  incomingMap: Readonly<Record<string, unknown>> | undefined,
-  isOwned: (key: string) => boolean,
-  isPatch: boolean,
-  onForeignRejected?: () => void,
+type RuntimeLayoutFieldMerge = {
+  next: WorkspaceSessionPatch
+  field: keyof WorkspaceSessionPatch
+  storedMap: Readonly<Record<string, unknown>> | undefined
+  incomingMap: Readonly<Record<string, unknown>> | undefined
+  isOwned: (key: string) => boolean
+  isPatch: boolean
+  onForeignRejected?: () => void
   canDropStored?: (key: string) => boolean
-): void {
+}
+
+function mergeRuntimeLayoutField({
+  next,
+  field,
+  storedMap,
+  incomingMap,
+  isOwned,
+  isPatch,
+  onForeignRejected,
+  canDropStored
+}: RuntimeLayoutFieldMerge): void {
   if (isPatch) {
     if (incomingMap === undefined) {
       return
@@ -130,18 +141,18 @@ function mergeRuntimeLayoutField<K extends keyof WorkspaceSessionPatch>(
   } else if (incomingMap === undefined && storedMap === undefined) {
     return
   }
-  const merged = mergeOwnedRecord(
-    storedMap,
-    incomingMap ?? {},
+  const merged = mergeOwnedRecord({
+    stored: storedMap,
+    incoming: incomingMap ?? {},
     isOwned,
     onForeignRejected,
-    isPatch,
+    omitIfUnchangedPatch: isPatch,
     canDropStored,
-    canDropStored
+    mergeProtectedValue: canDropStored
       ? (storedValue, incomingValue) =>
           mergeProtectedEntriesSetValue(field, storedValue, incomingValue)
       : undefined
-  )
+  })
   if (merged === undefined) {
     Reflect.deleteProperty(next, field)
   } else {
@@ -246,27 +257,27 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
     has('clientHostedBrowserCloseIntentsByEnvironment') &&
     incoming.clientHostedBrowserCloseIntentsByEnvironment !== undefined
   ) {
-    next.clientHostedBrowserCloseIntentsByEnvironment = mergeCloseIntentsByEnvironment(
-      stored.clientHostedBrowserCloseIntentsByEnvironment,
-      incoming.clientHostedBrowserCloseIntentsByEnvironment,
+    next.clientHostedBrowserCloseIntentsByEnvironment = mergeCloseIntentsByEnvironment({
+      stored: stored.clientHostedBrowserCloseIntentsByEnvironment,
+      incoming: incoming.clientHostedBrowserCloseIntentsByEnvironment,
       ownerOf,
       senderWindowKey,
-      'clientHostedBrowserCloseIntentsByEnvironment',
-      closeIntentProvenance
-    )
+      field: 'clientHostedBrowserCloseIntentsByEnvironment',
+      provenance: closeIntentProvenance
+    })
   }
   if (
     has('pairedTerminalTabCloseIntentsByEnvironment') &&
     incoming.pairedTerminalTabCloseIntentsByEnvironment !== undefined
   ) {
-    next.pairedTerminalTabCloseIntentsByEnvironment = mergeCloseIntentsByEnvironment(
-      stored.pairedTerminalTabCloseIntentsByEnvironment,
-      incoming.pairedTerminalTabCloseIntentsByEnvironment,
+    next.pairedTerminalTabCloseIntentsByEnvironment = mergeCloseIntentsByEnvironment({
+      stored: stored.pairedTerminalTabCloseIntentsByEnvironment,
+      incoming: incoming.pairedTerminalTabCloseIntentsByEnvironment,
       ownerOf,
       senderWindowKey,
-      'pairedTerminalTabCloseIntentsByEnvironment',
-      closeIntentProvenance
-    )
+      field: 'pairedTerminalTabCloseIntentsByEnvironment',
+      provenance: closeIntentProvenance
+    })
   }
 
   // Fence workspace-keyed layout maps on every partition so non-owning windows cannot write foreign tabs/groups.
@@ -274,28 +285,28 @@ export function fenceSharedGlobalAndRuntimeFields(params: {
     if (!has(field)) {
       continue
     }
-    mergeRuntimeLayoutField(
+    mergeRuntimeLayoutField({
       next,
       field,
-      stored[field],
-      incoming[field],
-      ownsWorkspace,
+      storedMap: stored[field],
+      incomingMap: incoming[field],
+      isOwned: ownsWorkspace,
       isPatch,
       onForeignRejected,
-      canDropWorkspace
-    )
+      canDropStored: canDropWorkspace
+    })
   }
   if (has('terminalLayoutsByTabId')) {
-    mergeRuntimeLayoutField(
+    mergeRuntimeLayoutField({
       next,
-      'terminalLayoutsByTabId',
-      stored.terminalLayoutsByTabId,
-      incoming.terminalLayoutsByTabId,
-      ownsTab,
+      field: 'terminalLayoutsByTabId',
+      storedMap: stored.terminalLayoutsByTabId,
+      incomingMap: incoming.terminalLayoutsByTabId,
+      isOwned: ownsTab,
       isPatch,
       onForeignRejected,
-      canDropTab
-    )
+      canDropStored: canDropTab
+    })
   }
 }
 
