@@ -48,7 +48,7 @@ export type RecoverySurface = RecoverySurfaceCoordinates & { handle: string }
 export type UnresolvedRecoverySurface = RecoverySurfaceCoordinates & { handle: null }
 export type AnyRecoverySurface = RecoverySurface | UnresolvedRecoverySurface
 
-export type PreparedRecovery = {
+type PreparedRecovery = {
   candidates: RecoverySurface[]
   unresolved: UnresolvedRecoverySurface[]
   observed: RecoverySurface[]
@@ -169,7 +169,7 @@ export function prepareTerminalOrphanRecovery(
   return { candidates, unresolved, observed, retained }
 }
 
-export function buildRetainedTerminalSurface(
+function buildRetainedTerminalSurface(
   surface: AnyRecoverySurface
 ): RuntimeMobileSessionTerminalClientTab {
   const incoming = surface.incoming
