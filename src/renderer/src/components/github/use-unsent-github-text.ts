@@ -7,7 +7,7 @@ import {
   useHasUnsentReviewText,
   useUnsentReviewText
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
-import { githubWorkItemTargetKey } from '../../../../shared/github/work-items/work-item-target'
+import { githubWorkItemTargetKey } from '#shared/github/work-items/work-item-target'
 
 function useGitHubItemKey(): string | null {
   const item = useGitHubWorkItemTarget()

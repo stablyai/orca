@@ -31,7 +31,7 @@ export type BotItemsPageView = {
 
 export type BotItemsPageHost = (view: BotItemsPageView) => ReactNode
 
-export type BotItemsPageLaunch = {
+type BotItemsPageLaunch = {
   open: BotPanelOpen
   slot: string | null
 }

@@ -99,7 +99,7 @@ export function filterUnknownServerTabKinds(
 }
 
 /** Whether a bound pane without a handle still waits for one; false once that wait ran out. */
-export type AwaitsServerPaneHandle = (hostTabId: string, leafId: string) => boolean
+type AwaitsServerPaneHandle = (hostTabId: string, leafId: string) => boolean
 
 /** Pre-index a server layout's editor files once so translating all tabs stays O(tabs + files). */
 export function createDesktopEditorEntityIdResolver(
