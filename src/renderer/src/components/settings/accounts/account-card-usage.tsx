@@ -243,9 +243,11 @@ function missingUsageReason(
     return { reason, unnamed: true }
   }
   const state = limits && getUsageRosterRowState(limits, false, t)
+  if (state?.kind === 'sign-in') {
+    return { reason: t('accounts.antigravity.notSignedIn', 'Not signed in'), unnamed: false }
+  }
   const named =
     state?.kind === 'error' ||
-    state?.kind === 'sign-in' ||
     limits?.usageMetadata?.ownerNotSetUp ||
     limits?.usageMetadata?.chatBilledMethod ||
     limits?.apiSpend
@@ -351,7 +353,6 @@ export function AccountCardUsage({
   provider,
   reading,
   isRefreshing,
-  paused = false,
   onRefresh,
   refreshDisabled = false,
   unreadAccountId,
@@ -361,7 +362,6 @@ export function AccountCardUsage({
   provider: 'claude' | 'codex' | 'antigravity'
   reading: ProviderRateLimits | null
   isRefreshing: boolean
-  paused?: boolean
   onRefresh?: () => void
   refreshDisabled?: boolean
   /** Local Claude account whose missing reading shows as reading or unavailable. */
@@ -445,13 +445,7 @@ export function AccountCardUsage({
           }}
         />
       ) : null}
-      {paused ? (
-        <span className="flex min-w-0 max-w-full items-center opacity-60 @max-[340px]/providers:w-full">
-          {summary}
-        </span>
-      ) : (
-        summary
-      )}
+      {summary}
     </>
   )
 }

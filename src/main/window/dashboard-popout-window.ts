@@ -49,7 +49,18 @@ export function createOrFocusDashboardPopout(
     nativeSettings,
     getKeybindings: options.getKeybindings,
     routeMacAppPaste: true,
-    onOpened: () => broadcastPopoutOpenChanged(true),
+    onOpened: (window) => {
+      window.webContents.ipc.on('dashboard:lostPreviewInput', (event, id: unknown) => {
+        if (
+          event.senderFrame === window.webContents.mainFrame &&
+          typeof id === 'string' &&
+          id.length <= 4096
+        ) {
+          sendToMainWindow('dashboard:lostPreviewInput', id)
+        }
+      })
+      broadcastPopoutOpenChanged(true)
+    },
     onClosed: () => broadcastPopoutOpenChanged(false)
   })
 }
