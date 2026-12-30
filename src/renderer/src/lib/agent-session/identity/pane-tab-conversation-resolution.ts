@@ -39,7 +39,7 @@ export type ResolveTabConversationOptions = {
 type ConversationCandidate<Agent extends AgentType> = Pick<
   AgentPaneConversation<Agent>,
   'agent' | 'paneKey' | 'providerSession' | 'refresh'
-> & { tabId?: string; worktreeId?: string }
+> & { tabId?: string; worktreeId?: string; reportedBy?: AgentPaneConversationIdentity }
 
 type IsAgent<Agent extends AgentType> = (agent: AgentType | null | undefined) => agent is Agent
 
@@ -170,7 +170,6 @@ function sleepingCandidate<Agent extends AgentType>(
   return { agent, paneKey, providerSession, refresh: false, tabId, worktreeId }
 }
 
-/** Counts only while the workspace is on the host and connection that reported it. */
 function lastReportedCandidate<Agent extends AgentType>(
   state: AppState,
   key: string,
@@ -182,25 +181,17 @@ function lastReportedCandidate<Agent extends AgentType>(
     !identity ||
     !isAgent(identity.agent) ||
     !identity.providerSession?.id ||
-    identity.worktreeId !== worktreeId ||
-    identity.executionHostId !== getExecutionHostIdForWorktree(state, worktreeId) ||
-    !matchesRepoConnection(state, worktreeId, identity.connectionId)
+    identity.worktreeId !== worktreeId
   ) {
     return null
   }
   const { agent, paneKey, providerSession } = identity
-  return { agent, paneKey, providerSession, refresh: false, worktreeId }
+  return { agent, paneKey, providerSession, refresh: false, worktreeId, reportedBy: identity }
 }
 
-/** True without a repo, as for a folder workspace. */
-function matchesRepoConnection(
-  state: AppState,
-  worktreeId: string,
-  connectionId: string | null
-): boolean {
-  const worktree = getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(worktreeId)
-  const repo = worktree ? getIndexedRepoMap(state.repos).get(worktree.repoId) : undefined
-  return !repo || (repo.connectionId ?? null) === connectionId
+function once<T>(read: () => T): () => T {
+  let result: { value: T } | undefined
+  return () => (result ??= { value: read() }).value
 }
 
 /** Resolves one tab's conversation: the active pane first, then live, sleeping and last-reported panes. */
@@ -219,12 +210,23 @@ export function resolveTabAgentPaneConversation<Agent extends AgentType>(
   const activeKey = activePaneKey(state, tab.id)
   const onlyPane = options.paneKey ? [options.paneKey] : null
 
+  const hostId = once(() => getExecutionHostIdForWorktree(state, worktreeId))
+  const repo = once(() => {
+    const worktree = getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(worktreeId)
+    return worktree && getIndexedRepoMap(state.repos).get(worktree.repoId)
+  })
+  // Without a repo, as in a folder workspace, any connection counts.
+  const isOnReportedHost = (identity: AgentPaneConversationIdentity): boolean =>
+    identity.executionHostId === hostId() &&
+    (!repo() || (repo()?.connectionId ?? null) === identity.connectionId)
+
   const fitsTabAndWorkspace = (candidate: ConversationCandidate<Agent>): boolean => {
     const pane = parsePaneKey(candidate.paneKey)
     return (
-      tabIdFromPaneKey(candidate.paneKey, candidate.tabId) === tab.id &&
+      (candidate.tabId?.trim() || pane?.tabId) === tab.id &&
       (!pane || (pane.tabId === tab.id && (!leafIds || leafIds.has(pane.leafId)))) &&
-      (candidate.worktreeId === undefined || candidate.worktreeId === worktreeId)
+      (candidate.worktreeId === undefined || candidate.worktreeId === worktreeId) &&
+      (!candidate.reportedBy || isOnReportedHost(candidate.reportedBy))
     )
   }
 
@@ -274,7 +276,7 @@ export function resolveTabAgentPaneConversation<Agent extends AgentType>(
   const { agent, paneKey, providerSession, refresh } = winner
   return {
     agent,
-    executionHostId: getExecutionHostIdForWorktree(state, worktreeId),
+    executionHostId: hostId(),
     providerSession,
     refresh,
     tabId: tab.id,
