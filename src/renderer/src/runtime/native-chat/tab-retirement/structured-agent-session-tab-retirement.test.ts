@@ -230,6 +230,14 @@ describe('beginStructuredAgentSessionTabClose', () => {
     emit(namingFrame({ b: ['ws-1', 9] }, 'only'))
     expect(read()).toEqual({ b: ['ws-1', 9] })
 
+    // A chat's own place moves its age alone, admits a started chat, and leaves naming as it was.
+    emit({ ...namingFrame({}), namingActiveSessionIds: ['b'] })
+    emit({ type: 'place', sessionId: 'b', workspaceId: 'ws-1', lastUsedAt: 12 })
+    emit({ type: 'place', sessionId: 'new', workspaceId: 'ws-2', lastUsedAt: 13 })
+    emit({ type: 'place', sessionId: 'b', workspaceId: 7, lastUsedAt: 14 })
+    expect(read()).toEqual({ b: ['ws-1', 12], new: ['ws-2', 13] })
+    expect(feed.getNamingActive('b')).toBe(true)
+
     // A list sent in parts takes over with its last one, and nothing sent in between is undone.
     emit(namingFrame({ a: ['ws-1', 1], b: ['ws-1', 9], c: ['ws-3', 3] }, 'only'))
     emit(namingFrame({ a: ['ws-1', 1] }, 'first'))
@@ -244,10 +252,11 @@ describe('beginStructuredAgentSessionTabClose', () => {
     emit(namingFrame({ c: ['ws-4', 3] }, 'first'))
     emit(statusFrame('d', 'ws-0', 30))
     emit(statusFrame('gone', 'ws-0', 30))
+    emit({ type: 'place', sessionId: 'c', workspaceId: 'ws-4', lastUsedAt: 6 })
     emit(namingFrame({ d: ['ws-5', 4] }, 'middle'))
-    expect(read()).toEqual({ b: ['ws-1', 9], c: ['ws-4', 3] })
+    expect(read()).toEqual({ b: ['ws-1', 9], c: ['ws-4', 6] })
     emit(namingFrame({ e: ['ws-6', 5] }, 'last'))
-    expect(read()).toEqual({ c: ['ws-4', 3], d: ['ws-5', 4], e: ['ws-6', 5] })
+    expect(read()).toEqual({ c: ['ws-4', 6], d: ['ws-5', 4], e: ['ws-6', 5] })
 
     emit({ type: 'snapshot', sessions: [] }, 'runtime-2')
     expect(read()).toBeNull()
