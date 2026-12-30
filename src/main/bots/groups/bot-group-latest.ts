@@ -185,17 +185,45 @@ async function settleReply(...end: Parameters<typeof saveEnd>): Promise<void> {
   await handOff?.()
 }
 
+function replyDestination(
+  groups: BotGroupRuntime,
+  intent: BotGroupReplyIntent,
+  restoring: boolean
+) {
+  const { sessionId, groupId, endedAt } = intent
+  const owner = restoring || !intent.threadId ? groups.store.memberOf(sessionId) : null
+  // The intent may have moved while its live copy waited for the group queue.
+  const moved = !intent.threadId && owner?.group.id === groupId && owner.threadId !== undefined
+  if (moved) {
+    intent = { ...intent, threadId: owner.threadId }
+  }
+  const { threadId } = intent
+  if (restoring && (owner?.group.id !== groupId || owner.threadId !== threadId)) {
+    return
+  }
+  // After restart the intent already resolves to its archive. Only replies to later
+  // conversations in that tab should replace the new main room's sidebar preview.
+  const archived =
+    moved ||
+    owner?.group.threads?.some(
+      (thread) => thread.archivedMain && thread.id === threadId && endedAt <= thread.createdAt
+    )
+  return { owner, archived, intent }
+}
+
 async function saveEnd(
   groups: BotGroupRuntime,
   intent: BotGroupReplyIntent,
   restoring: boolean,
   isCurrent: () => boolean
 ): Promise<(() => Promise<void>) | undefined> {
-  const { sessionId, turnId, groupId, threadId, after, reply, endedAt } = intent
-  const owner = restoring ? groups.store.memberOf(sessionId) : null
-  if (restoring && (owner?.group.id !== groupId || owner.threadId !== threadId)) {
+  const { sessionId, turnId, groupId, after, reply, endedAt } = intent
+  const destination = replyDestination(groups, intent, restoring)
+  if (!destination) {
     return
   }
+  const { owner, archived } = destination
+  const { threadId } = destination.intent
   // The turn this end names, and the rows that place it: a later turn may have ended since.
   const read = async () => {
     const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
@@ -230,7 +258,7 @@ async function saveEnd(
   const takesOver = botGroupRoomTakesOver(groups, { groupId, threadId })
   const operationId = ended ? botGroupAnsweredOperation(snapshot, ended.itemId, takesOver) : null
   if (ended && !operationId) {
-    return postWokenGroupReply(groups, intent, snapshot, ended, isCurrent)
+    return postWokenGroupReply(groups, destination.intent, snapshot, ended, isCurrent, !archived)
   }
   // Found by its operation, however far back in the room its post is.
   const message = operationId ? groups.store.operationMessage(operationId) : null
@@ -286,9 +314,10 @@ async function saveEnd(
       saved = saveGroupTurnEnd(groups, source, nextTurn, at)
       changed = true
     }
-    if (finished) {
+    if (finished && !archived) {
       const latest = { authorName: turn.botName, text: finished.text, at }
-      const order = saved.sequence > source.sequence ? { post: saved.sequence } : { after, reply }
+      const order =
+        saved.sequence > source.sequence ? { post: saved.sequence } : { after, reply, threadId }
       changed = groups.store.setLatest(groupId, latest, order) || changed
     }
   })

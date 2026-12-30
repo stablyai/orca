@@ -130,10 +130,18 @@ export class BotGroupMessageStore {
     return stored
   }
 
-  updateBotGroupMessage({ sequence: _sequence, ...message }: BotGroupMessage): void {
+  updateBotGroupMessage({
+    sequence: _sequence,
+    threadId: _thread,
+    ...message
+  }: BotGroupMessage): void {
     const turns = message.turns.map(({ workerDispatchIds: _workers, ...turn }) => turn)
+    // A delayed turn update can still carry the old public room ID. The storage key never moves.
     this.db
-      .prepare('UPDATE bot_group_messages SET record = ? WHERE id = ? AND group_id = ?')
+      .prepare(`UPDATE bot_group_messages SET record = CASE
+        WHEN json_extract(record, '$.threadId') IS NULL THEN ?1
+        ELSE json_set(?1, '$.threadId', json_extract(record, '$.threadId')) END
+        WHERE id = ?2 AND group_id = ?3`)
       .run(JSON.stringify({ ...message, turns }), message.id, message.groupId)
   }
 

@@ -73,6 +73,41 @@ export async function openBotGroup(group: BotGroup, threadId?: string): Promise<
   return opened ? roomId : null
 }
 
+/** The thread returned by this operation holds the previous chat. Open the main tab itself. */
+export async function startBotGroupMain(
+  group: BotGroup,
+  title: string
+): Promise<'created' | 'open-failed'> {
+  cancelPendingBotThreadOpen()
+  const intent = watchChatOpenIntent()
+  const picks = watchTabPicks()
+  const front = selectFrontTab(useAppStore.getState())
+  try {
+    const { group: saved } = await callBotGroupRpc(group, 'bots.groups.newThread', {
+      groupId: group.id,
+      archiveMain: { revision: group.revision, title },
+      openTab: false
+    })
+    // The host has committed the switch. A view failure must not ask for another rotation.
+    try {
+      await refreshBotHostGroups(group.hostId)
+      // Closing the front tab is not a tab pick. Do not bring it back after the host responds.
+      const current = () =>
+        !intent.moved() && (!front || useAppStore.getState().getTab(front.id) !== null)
+      if (current() && !picks.pickedOtherThan()) {
+        const label = botGroupRoomLabel(saved, undefined)
+        await openRoom(saved, saved.id, label, { current, picked: true, picks })
+      }
+      return 'created'
+    } catch {
+      return 'open-failed'
+    }
+  } finally {
+    picks.stop()
+    intent.stop()
+  }
+}
+
 /** A new thread in the group, opened in its own room tab beside the others. `beforeOpen` runs once
  *  the thread is there; its own navigation goes through `navigate`, so it does not cancel the open.
  *  `opens` is asked before the host and after that: false leaves the user where they are. */
@@ -215,6 +250,9 @@ async function openRoomWhileCurrent(
   if (await handOff()) {
     return true
   }
+  if (superseded()) {
+    return false
+  }
   const workspace = folderWorkspaceKey(group.folderWorkspaceId)
   let homeUp = false
   const bringHomeUp = (): void => {
@@ -279,7 +317,7 @@ async function openRoomWhileCurrent(
     },
     facts: { label },
     shown: () => {},
-    drawHere: () => (signal?.aborted ? null : drawHere(tabId))
+    drawHere: () => (superseded() ? null : drawHere(tabId))
   })
   if (!sent) {
     return showHere(drawHere)

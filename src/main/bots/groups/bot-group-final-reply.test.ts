@@ -104,6 +104,50 @@ function room() {
   return { groups, store, groupId, append, restart }
 }
 
+it.each(['live', 'restart'])(
+  'keeps a late reply and its preview out of the new main chat (%s)',
+  async (mode) => {
+    const { groups, store, groupId, append, restart } = room()
+    append('original')
+    const placed = Promise.withResolvers<void>()
+    journal.mockResolvedValueOnce({ snapshot: snapshot('original', 'success', say('Done')) })
+    const pending = noteBotGroupMemberReply(
+      groups.runtime,
+      SESSION,
+      'original',
+      undefined,
+      placed.promise
+    )
+    await vi.waitFor(() =>
+      expect(store.pendingReplyIntents(0)).toMatchObject([{ turnId: 'original' }])
+    )
+    const group = store.get(groupId)
+    store.put({
+      ...group,
+      revision: 2,
+      mainRooms: { initial: 'archive', current: 'new-room' },
+      members: [],
+      threads: [
+        {
+          id: 'archive',
+          archivedMain: true,
+          members: group.members,
+          createdAt: store.pendingReplyIntents(0)[0].endedAt + 1
+        }
+      ]
+    })
+    const active = mode === 'restart' ? restart() : groups
+    placed.resolve()
+    await pending
+    if (mode === 'restart') {
+      await resumeBotGroupReplies(active, () => true, false)
+    }
+    expect(active.store.roomMessages(groupId, 'archive')[0].turns[0].reply).toBe('Done')
+    expect(active.store.roomMessages(groupId, undefined)).toEqual([])
+    expect(active.store.listing()[0].latest).toBeUndefined()
+  }
+)
+
 it('replays an ordinary reply below what came since and hands it off once on veto', async () => {
   const { groups, store, groupId, append } = room()
   await resumeBotGroupReplies(groups, () => true)

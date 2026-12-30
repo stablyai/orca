@@ -29,7 +29,8 @@ export async function postWokenGroupReply(
   intent: BotGroupReplyIntent,
   snapshot: GroupJournal,
   ended: EndedTurn,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  showPreview = true
 ): Promise<(() => Promise<void>) | undefined> {
   const { sessionId, groupId, threadId } = intent
   const opener = ended.completed ? ownTurnOpener(snapshot, ended.itemId) : null
@@ -98,12 +99,14 @@ export async function postWokenGroupReply(
         createdAt: Date.now(),
         turns: [turn]
       })
-      const at = Math.max(1, finished.completedAt ?? intent.endedAt)
-      groups.store.setLatest(
-        groupId,
-        { authorName: botName, text: finished.text, at },
-        { post: line.sequence }
-      )
+      if (showPreview) {
+        const at = Math.max(1, finished.completedAt ?? intent.endedAt)
+        groups.store.setLatest(
+          groupId,
+          { authorName: botName, text: finished.text, at },
+          { post: line.sequence }
+        )
+      }
     })
     groups.changed(groupId)
   }

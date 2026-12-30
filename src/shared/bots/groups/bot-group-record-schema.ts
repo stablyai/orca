@@ -89,6 +89,8 @@ export const BotGroupThreadSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
     createdAt: z.number(),
+    /** A previous main room keeps its existing seats but accepts no new members. */
+    archivedMain: z.literal(true).optional(),
     members: z.array(BotGroupMemberSchema),
     formerSessionIds: FormerSessionIds,
     /** Its first post cut to a line, or the name its owner gave it; names its tab. */
@@ -122,6 +124,8 @@ export const BotGroupSchema = lazyZodSchema(() =>
     remoteMembers: z.array(BotGroupRemoteMemberSchema).optional().catch(undefined),
     formerSessionIds: FormerSessionIds,
     threads: z.array(BotGroupThreadSchema).optional(),
+    /** The first main room's archive tab and the current main room's stable storage key. */
+    mainRooms: z.object({ initial: z.string().min(1), current: z.string().min(1) }).optional(),
     replyMode: BotGroupReplyMode,
     /** Listed beside the record, never in it: its place in the sidebar, set by a drag. */
     sidebarOrder: z.number().int().nonnegative().optional(),

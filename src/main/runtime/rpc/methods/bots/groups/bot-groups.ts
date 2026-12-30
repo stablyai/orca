@@ -183,6 +183,7 @@ export const BOT_GROUP_METHODS = [
       context.runtime.parts.bots.records.assertEnabled()
       const groups = await botGroups(context.runtime)
       return groups.newThread(params.groupId, {
+        ...(params.archiveMain && { archiveMain: params.archiveMain }),
         openTab: opensRoomTabOnHost(context, params.openTab)
       })
     }
