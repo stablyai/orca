@@ -140,7 +140,7 @@ If Orca reports the GitHub CLI is unavailable:
 
 ## How Orca behaves when GitHub fails
 
-- **Rate limit / outage**: PR and Checks panels prefer **Last known status** plus a short banner instead of wiping the UI.
+- **Rate limit / outage**: PR and Checks panels keep cached data and show a short banner ending “Showing the last known status.” The **Last known status** label is separate, on the workspace-card reference row.
 - **Hard auth / permission failures**: You’ll get clear empty-state or banner copy telling you to fix login or access.
 - **Circuit breaker**: After a primary rate-limit 403, Orca briefly refuses new `gh` spawns for that bucket (`core`, `search`, or `graphql`) so the app stays responsive and doesn’t dig a deeper hole.
 
