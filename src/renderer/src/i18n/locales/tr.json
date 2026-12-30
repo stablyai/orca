@@ -37854,5 +37854,12 @@
     "menuItem": "Çalışma Alanına Taşı…",
     "title": "Sekmeyi Çalışma Alanına Taşı",
     "description": "Aynı ana makinedeki bir çalışma alanını seçin."
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} geçti",
+    "couldNotLoadChecks": "Kontroller yüklenemedi",
+    "loadingChecks": "Kontroller yükleniyor",
+    "noChecksYet": "Henüz kontrol yok",
+    "openOnProvider": "{{provider}} üzerinde aç"
   }
 }

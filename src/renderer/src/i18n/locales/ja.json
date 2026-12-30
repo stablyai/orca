@@ -37816,5 +37816,12 @@
     "menuItem": "ワークスペースへ移動…",
     "title": "タブをワークスペースへ移動",
     "description": "同じホスト上のワークスペースを選択してください。"
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} 件成功",
+    "couldNotLoadChecks": "チェックを読み込めませんでした",
+    "loadingChecks": "チェックを読み込み中",
+    "noChecksYet": "チェックはまだありません",
+    "openOnProvider": "{{provider}} で開く"
   }
 }

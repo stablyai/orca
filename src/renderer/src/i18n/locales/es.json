@@ -38535,5 +38535,12 @@
     "menuItem": "Mover a espacio de trabajo…",
     "title": "Mover pestaña a espacio de trabajo",
     "description": "Elige un espacio de trabajo del mismo host."
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "Aprobados: {{count}}",
+    "couldNotLoadChecks": "No se pudieron cargar los checks",
+    "loadingChecks": "Cargando checks",
+    "noChecksYet": "Aún no hay checks",
+    "openOnProvider": "Abrir en {{provider}}"
   }
 }

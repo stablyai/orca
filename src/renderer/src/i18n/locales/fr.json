@@ -38535,5 +38535,12 @@
     "menuItem": "Déplacer vers un espace de travail…",
     "title": "Déplacer l’onglet vers un espace de travail",
     "description": "Choisissez un espace de travail du même hôte."
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "Réussies : {{count}}",
+    "couldNotLoadChecks": "Impossible de charger les vérifications",
+    "loadingChecks": "Chargement des vérifications",
+    "noChecksYet": "Aucune vérification pour le moment",
+    "openOnProvider": "Ouvrir sur {{provider}}"
   }
 }
