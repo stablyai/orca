@@ -1,6 +1,6 @@
 import { readFile, stat } from 'node:fs/promises'
 import { z } from 'zod'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { readKeychainPassword } from '../../../macos-keychain/generic-password'
 import { readCursorLinuxKeyringSecret } from './cursor-linux-keyring'
 import type { CursorKeychainPrompt } from './cursor-keychain-prompt'
@@ -20,8 +20,8 @@ import {
   parseCursorSessionToken,
   type CursorSessionToken
 } from './cursor-session-token'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 // cursor-agent 2026.06+ stores tokens in Keychain instead of auth.json.
 const KEYCHAIN_SERVICE = 'cursor-access-token'

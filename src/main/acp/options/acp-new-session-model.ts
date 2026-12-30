@@ -1,10 +1,10 @@
 import {
   agentSessionFailureFact,
   providerDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ModelInfo } from '../generated/acp-protocol.generated'
 import type { AcpConversationBackend } from '../launch/acp-launch-contract'

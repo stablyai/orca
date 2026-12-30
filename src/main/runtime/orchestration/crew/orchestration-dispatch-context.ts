@@ -1,12 +1,9 @@
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import { creatorFirstParent, crewTaskDisplay } from './crew-rules'
-import {
-  isEquivalentPaneKey,
-  parsePaneKey
-} from '../../../../shared/workspace-layout/stable-pane-id'
+import { isEquivalentPaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { OrchestrationProjectionReads } from './orchestration-projection-view'
 import { buildWorkerAttentionContext } from '../workers/reports/worker-attention-context'
-import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import type { createOrchestrationProjectionScope } from './runtime-agent-orchestration-scope'
 import { currentRunCoordinatorOrcaSessionId } from '../db/runs/run-coordinator-orca-session'
 import type { DispatchContextRow, RunRow } from '../db/orchestration-records'

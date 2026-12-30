@@ -12,7 +12,7 @@ import type {
   CookieSourceSitesWorkerRequest,
   CookieSourceSitesWorkerResponse
 } from './browser-cookie-source-sites-protocol'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 installWorkerSendLedger('orca-cookie-source-sites')
 
