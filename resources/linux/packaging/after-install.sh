@@ -19,6 +19,8 @@ is_owned_link() {
   return 1
 }
 
+install_dir=""
+
 for dir in /opt/Orca /opt/orca-ide /opt/orca; do
   # Never harden through a symlinked install root: chmod would dereference it and
   # strip permissions on whatever the link points at, outside the package tree.
@@ -42,19 +44,215 @@ for dir in /opt/Orca /opt/orca-ide /opt/orca; do
       chmod 4755 "$sandbox" || true
     fi
 
-    shim="$dir/resources/bin/orca-ide"
-    if [ -d "$dir/resources" ] && [ ! -L "$dir/resources" ] &&
-      [ -d "$dir/resources/bin" ] && [ ! -L "$dir/resources/bin" ] &&
-      [ -f "$shim" ] && [ ! -L "$shim" ] && [ -x "$shim" ]; then
-      # Only manage our own symlink; never clobber an unrelated /usr/bin/orca-ide.
-      if { [ ! -e "$link" ] && [ ! -L "$link" ]; } || is_owned_link; then
-        ln -sfn -- "$shim" "$link"
+    if [ -d "$dir/resources" ] && [ ! -L "$dir/resources" ]; then
+      if [ -z "$install_dir" ] && [ -f "$dir/resources/package-type" ] && [ ! -L "$dir/resources/package-type" ]; then
+        install_dir="$dir"
       fi
-      break
+      shim="$dir/resources/bin/orca-ide"
+      if [ -d "$dir/resources/bin" ] && [ ! -L "$dir/resources/bin" ] &&
+        [ -f "$shim" ] && [ ! -L "$shim" ] && [ -x "$shim" ]; then
+        # Only manage our own symlink; never clobber an unrelated /usr/bin/orca-ide.
+        if { [ ! -e "$link" ] && [ ! -L "$link" ]; } || is_owned_link; then
+          ln -sfn -- "$shim" "$link"
+        fi
+        install_dir="$dir"
+        break
+      fi
     fi
   elif [ -L "$dir" ]; then
     echo "orca-ide: $dir is a symlink; skipping sandbox and CLI setup" >&2
   fi
 done
+
+ensure_safe_dir() {
+  local target="$1"
+  local parent grandparent
+  parent="$(dirname "$target")"
+  grandparent="$(dirname "$parent")"
+  [ ! -L "$grandparent" ] && [ ! -L "$parent" ] && [ ! -L "$target" ] || return 1
+  if [ ! -d "$target" ]; then
+    mkdir -p "$target" || return 1
+  fi
+  [ ! -L "$parent" ] && [ -d "$target" ] && [ ! -L "$target" ]
+}
+
+safe_install_file() {
+  local src="$1"
+  local dest="$2"
+  local dest_dir tmp
+  dest_dir="$(dirname "$dest")"
+  ensure_safe_dir "$dest_dir" || return 1
+  [ ! -L "$dest" ] && [ ! -d "$dest" ] || return 1
+  tmp="$(mktemp "$dest_dir/.orca-ide.XXXXXX" 2>/dev/null)" || return 1
+  if [ "$src" = "-" ]; then
+    if ! cat > "$tmp"; then
+      rm -f "$tmp"
+      return 1
+    fi
+  else
+    if [ ! -f "$src" ] || [ -L "$src" ] || ! cp "$src" "$tmp"; then
+      rm -f "$tmp"
+      return 1
+    fi
+  fi
+  if ! chmod 0644 "$tmp" || ! mv -f "$tmp" "$dest"; then
+    rm -f "$tmp"
+    return 1
+  fi
+}
+
+has_existing_apt_source() {
+  local source_parts="$1"
+  local sources_list="$2"
+  local src_file
+  for src_file in "${source_parts}"*.list "${source_parts}"*.sources "$sources_list"; do
+    [ -f "$src_file" ] || continue
+    if grep -Eiq '^[[:space:]]*[^#]*https?://downloads\.orca\.dev/apt(/|[[:space:]]|$)' "$src_file" 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+register_deb_repo() {
+  local pkg_dir="$1"
+  local action="$2"
+  case "$action" in
+    "" | configure) ;;
+    *) return 0 ;;
+  esac
+
+  local key_src="$pkg_dir/orca-archive-keyring.gpg"
+  [ -f "$key_src" ] && [ ! -L "$key_src" ] || return 0
+  # Always refresh the keyring on upgrades so key rotations land before signing switches.
+  safe_install_file "$key_src" "/usr/share/keyrings/orca-ide.gpg" || return 0
+
+  local apt_source_parts="/etc/apt/sources.list.d/"
+  local apt_sources_list="/etc/apt/sources.list"
+  if command -v apt-config >/dev/null 2>&1; then
+    local apt_cfg
+    apt_cfg="$(apt-config shell apt_source_parts Dir::Etc::sourceparts/d apt_sources_list Dir::Etc::sourcelist/f 2>/dev/null || true)"
+    if [ -n "$apt_cfg" ]; then
+      eval "$apt_cfg"
+    fi
+  fi
+  apt_source_parts="${apt_source_parts%/}/"
+
+  [ -d "${apt_source_parts%/}" ] && [ ! -L "${apt_source_parts%/}" ] || return 0
+  if [ -e "${apt_source_parts}orca-ide.sources" ] || [ -L "${apt_source_parts}orca-ide.sources" ] ||
+    [ -e "${apt_source_parts}orca-ide.list" ] || [ -L "${apt_source_parts}orca-ide.list" ]; then
+    return 0
+  fi
+  if has_existing_apt_source "$apt_source_parts" "$apt_sources_list"; then
+    return 0
+  fi
+
+  local deb_arch=""
+  if command -v dpkg >/dev/null 2>&1; then
+    deb_arch="$(dpkg --print-architecture 2>/dev/null || true)"
+  fi
+  if [ -z "$deb_arch" ]; then
+    case "$(uname -m 2>/dev/null || true)" in
+      x86_64 | amd64) deb_arch="amd64" ;;
+      aarch64 | arm64) deb_arch="arm64" ;;
+    esac
+  fi
+
+  {
+    printf '%s\n' "### THIS FILE IS AUTOMATICALLY CONFIGURED ###"
+    printf '%s\n' "# You may comment out or disable this entry; upgrades will preserve your changes."
+    printf '%s\n' "Types: deb"
+    printf '%s\n' "URIs: https://downloads.orca.dev/apt"
+    printf '%s\n' "Suites: stable"
+    printf '%s\n' "Components: main"
+    if [ -n "$deb_arch" ]; then
+      printf '%s\n' "Architectures: $deb_arch"
+    fi
+    printf '%s\n' "Signed-By: /usr/share/keyrings/orca-ide.gpg"
+  } | safe_install_file - "${apt_source_parts}orca-ide.sources"
+}
+
+register_rpm_repo() {
+  local pkg_dir="$1"
+  local action="$2"
+  case "$action" in
+    "" | [1-9]*) ;;
+    *) return 0 ;;
+  esac
+
+  local key_src="$pkg_dir/orca-archive-keyring.asc"
+  [ -f "$key_src" ] && [ ! -L "$key_src" ] || return 0
+  safe_install_file "$key_src" "/etc/pki/rpm-gpg/RPM-GPG-KEY-orca-ide" || return 0
+
+  local rpm_mgr=""
+  local repo_dir=""
+  if [ -d "/etc/zypp/repos.d" ] && [ ! -L "/etc/zypp/repos.d" ] &&
+    { command -v zypper >/dev/null 2>&1 || [ ! -d "/etc/yum.repos.d" ]; }; then
+    rpm_mgr="zypp"
+    repo_dir="/etc/zypp/repos.d"
+  elif [ -d "/etc/yum.repos.d" ] && [ ! -L "/etc/yum.repos.d" ]; then
+    rpm_mgr="yum"
+    repo_dir="/etc/yum.repos.d"
+  else
+    return 0
+  fi
+
+  if [ -e "$repo_dir/orca-ide.repo" ] || [ -L "$repo_dir/orca-ide.repo" ]; then
+    return 0
+  fi
+
+  local repo_file
+  for repo_file in "$repo_dir"/*.repo; do
+    [ -f "$repo_file" ] || continue
+    if grep -Eiq '^[[:space:]]*[^#;]*https?://downloads\.orca\.dev/rpm(/|[[:space:]]|$)' "$repo_file" 2>/dev/null; then
+      return 0
+    fi
+  done
+
+  if [ "$rpm_mgr" = "zypp" ]; then
+    safe_install_file - "$repo_dir/orca-ide.repo" <<'EOF'
+[orca-ide]
+name=Orca
+type=rpm-md
+baseurl=https://downloads.orca.dev/rpm/stable
+enabled=1
+autorefresh=1
+gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-orca-ide
+keeppackages=0
+EOF
+  else
+    safe_install_file - "$repo_dir/orca-ide.repo" <<'EOF'
+[orca-ide]
+name=Orca
+baseurl=https://downloads.orca.dev/rpm/stable
+enabled=1
+gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-orca-ide
+EOF
+  fi
+}
+
+register_linux_repo() {
+  local root_dir="$1"
+  local action="$2"
+  local pkg_type_file="$root_dir/resources/package-type"
+  local pkg_dir="$root_dir/resources/linux/packaging"
+  [ -f "$pkg_type_file" ] && [ ! -L "$pkg_type_file" ] || return 0
+  [ -d "$root_dir/resources/linux" ] && [ ! -L "$root_dir/resources/linux" ] || return 0
+  [ -d "$pkg_dir" ] && [ ! -L "$pkg_dir" ] || return 0
+
+  local pkg_type=""
+  IFS= read -r pkg_type < "$pkg_type_file" || true
+  pkg_type="$(printf '%s' "$pkg_type" | tr -d '[:space:]')"
+  case "$pkg_type" in
+    deb) register_deb_repo "$pkg_dir" "$action" ;;
+    rpm) register_rpm_repo "$pkg_dir" "$action" ;;
+  esac
+}
+
+if [ "${ORCA_ADD_REPOSITORY:-1}" != "0" ] && [ -n "$install_dir" ]; then
+  ( register_linux_repo "$install_dir" "${1-}" ) || true
+fi
 
 exit 0

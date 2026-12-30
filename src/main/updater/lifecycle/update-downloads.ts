@@ -26,6 +26,8 @@ import { AUTO_UPDATE_RETRY_INTERVAL_MS } from './updater-state'
 
 /** Offers a found update, downloads it, and passes a finished download on to be installed. */
 export class UpdateDownloads {
+  private checkingLinuxInstallability = false
+
   constructor(
     private readonly updater: {
       settings: Pick<UpdaterSettings, 'isAutomaticDownloadAndInstallEnabled'>
@@ -141,22 +143,13 @@ export class UpdateDownloads {
   }
 
   download(automatic = false): void {
-    const {
-      feed,
-      available,
-      status,
-      schedule,
-      teamRules,
-      quitTimeInstall,
-      macStaging,
-      handoff,
-      preparation
-    } = this.updater
+    const { feed, available, status, teamRules, macStaging, handoff } = this.updater
     if (
       feed.isSelectingBuild ||
       handoff.isAdmitted ||
       macStaging.version !== null ||
-      available.isDownloadInFlight
+      available.isDownloadInFlight ||
+      this.checkingLinuxInstallability
     ) {
       return
     }
@@ -172,22 +165,64 @@ export class UpdateDownloads {
     if (!version || teamRules.hold(version)) {
       return
     }
-    // Enforce host installability in main for older renderers and direct IPC callers.
-    if (isExternallyManagedLinuxInstall()) {
-      recordUpdaterLifecycle('linux_package_externally_managed_download_blocked', {
-        version
-      })
-      // A refused Linux pin still owns the release feed; unwind it or background checks remain disabled.
-      available.clear()
-      feed.restoreRelease()
-      status.send({
-        state: 'error',
-        ...updaterCodedMessage('linuxPackageExternallyManaged'),
-        version,
-        retryable: false
-      })
+    if (process.platform !== 'linux') {
+      this.continueDownload(version, automatic)
       return
     }
+    // Enforce host installability in main for older renderers and direct IPC callers.
+    const isRoutineRelease = feed.isRoutine
+    this.checkingLinuxInstallability = true
+    void isExternallyManagedLinuxInstall({ version, isRoutineRelease })
+      .catch(() => false)
+      .then((externallyManaged) => {
+        this.checkingLinuxInstallability = false
+        if (
+          feed.isSelectingBuild ||
+          handoff.isAdmitted ||
+          macStaging.version !== null ||
+          available.isDownloadInFlight ||
+          teamRules.hold(version)
+        ) {
+          return
+        }
+        const stillSameOffer =
+          (status.current.state === 'available' && status.current.version === version) ||
+          (status.current.state === 'error' &&
+            available.isInstallable() &&
+            available.version === version)
+        if (!stillSameOffer) {
+          return
+        }
+        if (externallyManaged) {
+          recordUpdaterLifecycle('linux_package_externally_managed_download_blocked', {
+            version
+          })
+          // A refused Linux pin still owns the release feed; unwind it or background checks remain disabled.
+          available.clear()
+          feed.restoreRelease()
+          status.send({
+            state: 'error',
+            ...updaterCodedMessage('linuxPackageExternallyManaged'),
+            version,
+            retryable: false
+          })
+          return
+        }
+        this.continueDownload(version, automatic)
+      })
+  }
+
+  private continueDownload(version: string, automatic: boolean): void {
+    const {
+      feed,
+      available,
+      status,
+      schedule,
+      teamRules,
+      quitTimeInstall,
+      macStaging,
+      preparation
+    } = this.updater
     if (preparation.deferUnsupervisedServe('download', version)) {
       return
     }

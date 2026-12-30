@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { app, autoUpdater, powerMonitor } from 'electron'
 import type * as PrereleaseFeed from '../releases/updater-prerelease-feed'
+import type * as LinuxUpdatePackageType from '../linux-package/linux-update-package-type'
 import { UpdaterSetup } from './updater-setup'
 import { beginMacUpdateDownload } from '../mac-install/updater-mac-install'
 
@@ -14,6 +15,9 @@ const feedUrls: string[] = []
 const downloadUrls: string[] = []
 let currentFeedUrl = ''
 let nextDownloadFailure: Error | null = null
+let linuxExternallyManagedHandler:
+  | ((options?: { version?: string; isRoutineRelease?: boolean }) => Promise<boolean>)
+  | null = null
 
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
@@ -44,6 +48,16 @@ vi.mock('../releases/updater-prerelease-feed', async (importOriginal) => ({
   ) => ({ state: 'ready', tags: options.releaseFilter ? feedState.perfTags : feedState.tags })
 }))
 vi.mock('../releases/updater-changelog', () => ({ fetchChangelog: async () => null }))
+vi.mock('../linux-package/linux-update-package-type', async (importOriginal) => {
+  const actual = await importOriginal<typeof LinuxUpdatePackageType>()
+  return {
+    ...actual,
+    isExternallyManagedLinuxInstall: (options?: { version?: string; isRoutineRelease?: boolean }) =>
+      linuxExternallyManagedHandler
+        ? linuxExternallyManagedHandler(options)
+        : actual.isExternallyManagedLinuxInstall(options)
+  }
+})
 
 const jsUpdater = Object.assign(new EventEmitter(), {
   setFeedURL: (options: { url: string }) => {
@@ -100,6 +114,7 @@ beforeEach(async () => {
   downloadUrls.length = 0
   currentFeedUrl = ''
   nextDownloadFailure = null
+  linuxExternallyManagedHandler = null
 
   updater = new UpdaterSetup()
   updater.setupAutoUpdater(null, { getLastUpdateCheckAt: () => Date.now() })
@@ -168,4 +183,48 @@ it('keeps retrying the offered download directly after a network error', async (
 
   expect(downloadUrls).toEqual([releaseUrl('1.4.325'), releaseUrl('1.4.325')])
   expect(updater.getUpdateStatus()).toMatchObject({ state: 'downloading', version: '1.4.325' })
+})
+
+it('marks repo-managed Linux stable offers externallyManaged and blocks download while allowing pinned offers', async () => {
+  Object.defineProperty(process, 'platform', { value: 'linux' })
+  let repoEnabled = true
+  linuxExternallyManagedHandler = async (options) =>
+    Boolean(
+      repoEnabled && options?.isRoutineRelease && options.version && !options.version.includes('-')
+    )
+
+  updater.checkForUpdatesFromMenu()
+  await flushAsync()
+  expect(updater.getUpdateStatus()).toMatchObject({
+    state: 'available',
+    version: '1.4.325',
+    externallyManaged: true
+  })
+
+  updater.downloadUpdate()
+  await flushAsync()
+  expect(downloadUrls).toEqual([])
+  expect(updater.getUpdateStatus()).toMatchObject({
+    state: 'error',
+    messageCode: 'linuxPackageExternallyManaged',
+    retryable: false
+  })
+
+  // Disabling the repo and rechecking flips externallyManaged off and allows download.
+  repoEnabled = false
+  updater.checkForUpdatesFromMenu()
+  await flushAsync()
+  expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.325' })
+  expect(updater.getUpdateStatus()).not.toHaveProperty('externallyManaged', true)
+
+  // Re-enabling the repo still lets pinned/RC checks download manually.
+  repoEnabled = true
+  updater.checkForUpdatesFromMenu({ channel: 'stable', targetTag: 'v1.4.400' })
+  await flushAsync()
+  expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.400' })
+  expect(updater.getUpdateStatus()).not.toHaveProperty('externallyManaged', true)
+
+  updater.downloadUpdate()
+  await flushAsync()
+  expect(downloadUrls).toEqual([releaseUrl('1.4.400')])
 })
