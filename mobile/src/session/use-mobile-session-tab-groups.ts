@@ -182,7 +182,7 @@ export function useMobileSessionTabGroups(
     terminalList,
     tabReconciliation
   })
-  useMobileSessionStoredChatTab({ route, tabState, selection, nativeChat })
+  useMobileSessionStoredChatTab({ route, connection, tabState, selection, nativeChat })
   const preferenceFocus = useMobileSessionPreferenceFocus({ terminalPreferences })
   const { tabSwitching, nativeSessions } = useMobileSessionTabNavigation({
     route,
