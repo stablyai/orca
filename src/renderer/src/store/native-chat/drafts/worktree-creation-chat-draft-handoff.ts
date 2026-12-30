@@ -11,7 +11,7 @@ import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/nat
 import { draftHost } from './native-chat-draft-owner'
 import * as scopes from '@/store/native-chat/drafts/native-chat-draft-scope'
 import * as recovery from '@/store/native-chat/drafts/native-chat-launch-draft-recovery'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { nativeChatComposerDraftWriteSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 
 const HANDOFF_READY_TIMEOUT_MS = 5000

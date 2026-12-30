@@ -9,9 +9,9 @@ import {
   type ConnectorConnectView
 } from './connector-connect-state'
 import { takeConnectorResume } from './connector-connect-store'
-import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
-import type { ConnectorSignInSource } from '../../../shared/connectors/connector-cloud-contract'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { BotSlackResult } from '#shared/connector-bot-slack-contract'
+import type { ConnectorSignInSource } from '#shared/connectors/connector-cloud-contract'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { ConnectorLinkedAccount } from '#shared/connectors/connector-connect-result'
 
 /**
