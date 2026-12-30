@@ -1,5 +1,5 @@
-// Making an item and changing its fields or status. A status move can carry a comment (Needs you
-// must: it is the question); any other status clears that question. A closed item reopens here.
+// Making an item and changing its fields or status. A Needs you comment is the question.
+// Any other status clears that question. A closed item reopens here.
 import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../../shared/bots/items/bot-items'
@@ -127,12 +127,11 @@ export class BotItemsEdits {
     assertBotItemVersion(item, changes.expectedVersion)
     const waitNote =
       changes.status === 'waiting' ? botItemWaitText(changes.note, WAIT_WORDS) : undefined
-    // The owner's open question never hides behind a quieter status.
     if (waitNote !== undefined && item.status === 'needs_you') {
-      throw new BotItemError(
-        'invalid_argument',
-        botItemStillAsks(this.tables, item, this.transactions.openQuestions(item))
-      )
+      const open = this.transactions.openQuestions(item)
+      if (open.length > 0 || !this.canCorrectEmptyNeedsYou(item, actor)) {
+        throw new BotItemError('invalid_argument', botItemStillAsks(this.tables, item, open))
+      }
     }
     const baseMail = mailsItemChat(item, actor)
     const fields: Partial<Record<TextField, { from: string | null; to: string | null }>> = {}
@@ -231,6 +230,23 @@ export class BotItemsEdits {
       tip: botItemStillAsks(this.tables, this.tables.requireItem(uid), open)
     }
     return { uid, eventId, ...(asked ? { asked: true as const } : {}), ...(advice && { advice }) }
+  }
+
+  // A bot can correct its own bare status change. A plain comment can itself ask a question,
+  // and the owner can mark an item Needs you without writing anything.
+  private canCorrectEmptyNeedsYou(item: BotItemRecord, actor: BotItemBotActor): boolean {
+    if (item.questionEvent !== null) {
+      return false
+    }
+    const [last] = this.tables.events(item.uid, item.lastEventId - 1, 1)
+    return (
+      last?.kind === 'status' &&
+      last.data.to === 'needs_you' &&
+      last.data.note === undefined &&
+      last.actor.kind === 'bot' &&
+      last.actor.botId === actor.botId &&
+      last.actor.chatId === actor.chatId
+    )
   }
 
   private writeFields(
