@@ -80,12 +80,15 @@ export function getBotAgentSetupEdit(
     }
     return { kind: 'clear' }
   }
-  if (agent !== undefined && !isBotAgent(agent)) {
-    const heldBack = BOT_HELD_BACK_AGENTS.some((entry) => entry === agent)
-    throw new RuntimeClientError(
-      'invalid_argument',
-      `Bots can't run on ${agent}${heldBack ? ' yet' : ''}; use one of: ${BOT_AGENTS.join(', ')}.`
-    )
+  if (agent !== undefined) {
+    const rawAgent: string = agent
+    if (!isBotAgent(agent)) {
+      const heldBack = BOT_HELD_BACK_AGENTS.some((entry) => entry === rawAgent)
+      throw new RuntimeClientError(
+        'invalid_argument',
+        `Bots can't run on ${rawAgent}${heldBack ? ' yet' : ''}; use one of: ${BOT_AGENTS.join(', ')}.`
+      )
+    }
   }
   return { kind: 'set', ...(agent ? { agent } : {}), model, effort }
 }
@@ -220,7 +223,7 @@ export async function getBotTargetFlags(
   const asked = parseResultsTo(getOptionalStringFlagAllowingEmpty(flags, 'results-to'))
   // Listing first also refuses a host without bots, which would drop the bot and target cwd.
   const bot = await findBot(client, selector)
-  if (asked === 'thread' && !bot.threadReplies && !hostAnswersThreads(on)) {
+  if (asked === 'thread' && !runsInChoice.chat && !bot.threadReplies && !hostAnswersThreads(on)) {
     throw new RuntimeClientError('invalid_argument', THREAD_REPLIES_UNSUPPORTED)
   }
   const resultsTo =

@@ -288,8 +288,44 @@ describe('redactor — server-mode path redaction', () => {
         'keep //wsl.localhost.example.com/share, //wslfoo/x, https://wsl.localhost.example.com/a and https://github.com/stablyai/orca',
       expected:
         'keep //wsl.localhost.example.com/share, //wslfoo/x, https://wsl.localhost.example.com/a and https://github.com/stablyai/orca'
+    },
+    {
+      name: 'spaced stack frames, keeping web frames and prose',
+      input:
+        'Error: x\r\n    at async f (C:\\Users\\Alice Smith\\a.js:1:2)\r\n    at eval (eval at g (/Users/alice/Client Projects/a.js:1:2), <anonymous>:1:1)\r\n    at h (https://example.com/a.js:1:2)\r\nread C:\\a.txt at noon',
+      expected:
+        'Error: x\r\n    at async f ([redacted:path])\r\n    at eval (eval at g ([redacted:path])\r\n    at h (https://example.com/a.js:1:2)\r\nread [redacted:path] at noon'
+    },
+    {
+      name: 'a spaced last stack frame cut off before its line number',
+      input: 'Error: x\n    at f (C:\\Users\\Alice Smith\\Client X\\ind',
+      expected: 'Error: x\n    at f ([redacted:path]'
+    },
+    {
+      name: 'two spaced stack frames on one line',
+      input: 'at f (/Users/alice/Client Projects/a.js:1:2) at g (/Users/bob smith/b.js:3:4)',
+      expected: 'at f ([redacted:path]) at g ([redacted:path])'
+    },
+    {
+      name: 'a quoted path with a space before a separator in a stack frame',
+      input: 'at open "/Users/alice/Client Secret /x/a.js":1:2',
+      expected: 'at open [redacted:path]:1:2'
+    },
+    {
+      name: 'unquoted profile names with spaces',
+      input:
+        'Saved to C:\\Users\\John Smith\\Documents\\secret.txt now, C:/Users/John Smith/a now, /Users/John Smith/Documents/secret.txt now, /Users/Mary Jane Smith/x.txt now, spawn C:\\Users\\John Smith\\x.exe ENOENT',
+      expected:
+        'Saved to [redacted:path] now, [redacted:path] now, [redacted:path] now, [redacted:path] now, spawn [redacted:path] ENOENT'
+    },
+    {
+      name: 'prose, URLs and paths after an unquoted path',
+      input:
+        '/tmp/report.txt https://example.com/help now, /Users/bob read/write access denied, spawn /usr/bin/git origin/main ENOENT, C:\\Users\\bob D:\\c\\d.txt x, HOME=/Users/bob PATH=/usr/bin',
+      expected:
+        '[redacted:path] https://example.com/help now, [redacted:path] read/write access denied, spawn [redacted:path] origin/main ENOENT, [redacted:path] [redacted:path] x, HOME=[redacted:path] PATH=[redacted:path]'
     }
-  ])('redacts forward-slash WSL paths in server mode: $name', ({ input, expected }) => {
+  ])('redacts paths in server mode: $name', ({ input, expected }) => {
     const once = redactString(input, 'server')
     expect(once).toBe(expected)
     expect(redactString(once, 'server')).toBe(once)

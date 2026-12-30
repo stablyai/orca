@@ -23,16 +23,23 @@ import {
 } from '../sharing/bot-team-shares'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../../connector-bot-discord-contract'
-import { BOT_AGENTS } from './bot-agents'
+import { BOT_AGENTS, BotAgentSchema, type BuiltInBotAgent } from './bot-agents'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../../connector-bot-lark-contract'
 import { BOT_TEAMS_STATES, TeamsCompanyDomain, TeamsId } from '../../connector-bot-teams-contract'
 import { salvagingArray } from '../../validation/zod-salvage'
 
-export { BOT_AGENTS, BOT_HELD_BACK_AGENTS } from './bot-agents'
+export {
+  BOT_AGENTS,
+  BOT_HELD_BACK_AGENTS,
+  BotAgentSchema,
+  isValidBotAgent,
+  type BotAgent,
+  type BuiltInBotAgent
+} from './bot-agents'
 
 /** A new bot's automatic agent, by priority: Antigravity is listed right after Codex for display only. */
-export const BOT_NEW_AGENT_PRIORITY: readonly BotAgent[] = BOT_AGENTS.flatMap((agent) =>
+export const BOT_NEW_AGENT_PRIORITY: readonly BuiltInBotAgent[] = BOT_AGENTS.flatMap((agent) =>
   agent === 'antigravity' ? [] : agent === 'pi' ? [agent, 'antigravity' as const] : [agent]
 )
 
@@ -134,6 +141,19 @@ export const BotLarkAppSchema = lazyZodSchema(() =>
   })
 )
 
+/** An account of a chat app that a plugin connects on this computer (contains zero secrets). */
+const BotPluginAccountSchema = lazyZodSchema(() =>
+  z.object({
+    /** `pluginAccountId`. */
+    id: z.string().min(1),
+    pluginKey: z.string().min(1),
+    /** The app's own name, also for when the plugin is gone. */
+    appName: z.string().min(1),
+    /** What the account is called there. */
+    name: z.string().optional()
+  })
+)
+
 /** A Microsoft company the bot's own Teams app is in or being set up in, as the cloud last said. */
 const BotTeamsCompanySchema = lazyZodSchema(() =>
   z.object({
@@ -181,7 +201,7 @@ export const BotSchema = lazyZodSchema(() =>
     folder: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
     /** The bot's home folder workspace, in the hidden Bots project group. */
     folderWorkspaceId: z.string().min(1),
-    agent: z.enum(BOT_AGENTS),
+    agent: BotAgentSchema,
     avatar: z.string().nullable(),
     /** The mascot's tile color; absent or null, its own sky blue. Older hosts drop it. */
     avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
@@ -246,6 +266,8 @@ export const BotSchema = lazyZodSchema(() =>
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),
+    /** Accounts connected through plugins; absent on older records. Only the host writes them. */
+    pluginAccounts: salvagingArray(BotPluginAccountSchema).optional().catch(undefined),
     /** Whether a new Slack thread's chat posts the owner's Orca messages back to it; absent is on.
      *  Teammates' DMs and group DMs start off whatever this says. */
     slackMirror: z.boolean().optional().catch(undefined),
@@ -271,7 +293,7 @@ export const BotSchema = lazyZodSchema(() =>
     /** When chatSessionId became its Chat; its row line leaves out what finished before. Older hosts drop it. */
     chatStartedAt: z.number().optional().catch(undefined),
     /** The agent its Chat belongs to; an in-chat harness switch never changes it. Older hosts drop it. */
-    chatAgent: z.enum(BOT_AGENTS).optional().catch(undefined),
+    chatAgent: BotAgentSchema.optional().catch(undefined),
     /** Look around, once changed; absent is on with the defaults. Older hosts drop it. */
     // A malformed value reads as unset rather than losing the whole bot.
     lookAround: BotLookAroundSchema.optional().catch(undefined),
@@ -334,7 +356,6 @@ export const BotSchema = lazyZodSchema(() =>
   })
 )
 
-export type BotAgent = (typeof BOT_AGENTS)[number]
 export type BotMember = z.infer<typeof BotMemberSchema>
 export type BotNotifications = z.infer<typeof BotNotificationsSchema>
 export type BotSlackApp = z.infer<typeof BotSlackAppSchema>
@@ -348,3 +369,4 @@ export type BotDiscordLink = z.infer<typeof BotDiscordLinkSchema>
 export type BotTeamsLink = z.infer<typeof BotTeamsLinkSchema>
 export type BotTelegramLink = z.infer<typeof BotTelegramLinkSchema>
 export type BotLarkLink = z.infer<typeof BotLarkLinkSchema>
+export type BotPluginAccount = z.infer<typeof BotPluginAccountSchema>
