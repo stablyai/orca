@@ -1,4 +1,7 @@
-import { expect, it } from 'vitest'
+import { tmpdir } from 'node:os'
+import { expect, it, vi } from 'vitest'
+import { createClaudeCliFlagSupport } from '../../cli-capabilities/claude-cli-flag-support'
+import { createNewerClaudeCheck } from '../../cli-capabilities/claude-newer-cli'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -254,4 +257,34 @@ it("never tells people to update Orca's own Claude, or for a refusal that is not
   }
   // The model's own reply can start with the same words.
   expect(refusal('own', { text: tooOld.text }, 'claude-opus-5-5')).toEqual([])
+})
+
+it('replaces a Claude that refused a model only for a newer one, and once when that is unreadable', async () => {
+  let installed: string | null = '2.1.270'
+  let now = 0
+  const probe = vi.fn(async () => installed)
+  const newer = createNewerClaudeCheck({
+    resolveCommand: () => ({ command: '/nowhere/claude', prefixArgs: [] }),
+    cliFlags: createClaudeCliFlagSupport({
+      probe,
+      keyOf: async (command) => command,
+      budgetMs: 1_000,
+      now: () => now
+    })
+  })
+  const chat = { sessionId: 'chat', cwd: tmpdir() }
+  const asks = (generation: string, version: string | null) =>
+    newer({ ...chat, generation, version })
+
+  expect(await asks('first', '2.1.270')).toBe(false)
+  expect(await asks('first', '2.1.271')).toBe(false)
+  expect(probe).toHaveBeenCalledTimes(1)
+  installed = '2.1.300'
+  now += 60_000
+  expect(await asks('first', '2.1.270')).toBe(true)
+  expect(await asks('second', '2.1.300')).toBe(false)
+
+  expect(await asks('second', null)).toBe(true)
+  expect(await asks('second', null)).toBe(true)
+  expect(await asks('third', null)).toBe(false)
 })
