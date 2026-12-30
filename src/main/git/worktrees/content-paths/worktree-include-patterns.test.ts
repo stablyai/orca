@@ -274,7 +274,7 @@ it('keeps files in an excluded subfolder out of a literal folder', async () => {
 })
 
 it('keeps excluded files inside an ignored subfolder of a literal folder', async () => {
-  write('.gitignore', '.env*\ncache/\n')
+  write('.gitignore', '.env*\ncache/\nnode_modules/\n')
   write('apps/keep.txt')
   git('add', '.gitignore', 'apps/keep.txt')
   git('commit', '-qm', 'tracked app')
@@ -286,6 +286,7 @@ it('keeps excluded files inside an ignored subfolder of a literal folder', async
   expect(await resolveLines('apps/', '!.env.production')).toEqual(['apps/.env', 'apps/cache/.env'])
   // Only an exclusion that names node_modules is worth searching it for.
   write('apps/node_modules/pkg/index.js')
+  expect(await resolveLines('apps/')).toEqual(['apps/.env', 'apps/cache', 'apps/node_modules'])
   expect(await resolveLines('apps/', '!**/node_modules/**')).toEqual(['apps/.env', 'apps/cache'])
 })
 
