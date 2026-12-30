@@ -353,7 +353,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           openExternalUrl={openExternalUrl}
           submit={submit}
           startsNew={startsNew}
-          projectPickerItems={orderedProjectPickerItems}
+          projectPickerItems={projectPickerItems}
           recentProjectIds={recentProjectIds}
           selectedProject={selectedProject}
           selectedRepoIsGit={selectedRepoIsGit}

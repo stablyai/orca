@@ -77,7 +77,8 @@ export function useNewWorkspaceProjectSections(
   const sections = useMemo(
     () =>
       buildNewWorkspaceProjectSections({
-        projectItems: projectPickerItems,
+        // Only the sections follow recency: search keeps the catalog order its first match comes from.
+        projectItems: orderNewWorkspaceProjectsByIds(projectPickerItems, recentProjectIds),
         groupItems: groupPickerItems,
         recentProjectIds,
         labels: {
