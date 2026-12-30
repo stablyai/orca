@@ -104,7 +104,8 @@ export function SparseDirectoryPicker({
           state.status === 'ready'
             ? state.directories.map((name) => ({ name, isDirectory: true }))
             : [],
-        existingPaths: selected
+        existingPaths: selected,
+        stripLeadingSlashes: false
       }),
     [query, state, selected]
   )
