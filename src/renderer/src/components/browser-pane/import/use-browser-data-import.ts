@@ -189,12 +189,17 @@ export function useBrowserDataImport(
         })
       : undefined
     async function runSteps() {
+      let sourceFailure: Error | undefined
       for (const { source, categories, sourceStep } of plan) {
         if (op.cancel || !mounted.current) {
           break
         }
         paint(categories)
         try {
+          // A whole-source failure ends the installed run. Independent files can still import.
+          if (sourceStep && sourceFailure) {
+            throw sourceFailure
+          }
           const next = await runBrowserDataImport({
             profileId,
             option: source,
@@ -237,6 +242,9 @@ export function useBrowserDataImport(
             setProgress(null)
             sourceChanged(message)
             return
+          }
+          if (sourceStep) {
+            sourceFailure = error instanceof Error ? error : new Error(message)
           }
           for (const category of BROWSER_IMPORT_CATEGORY_ORDER) {
             if (categories[category]) {
