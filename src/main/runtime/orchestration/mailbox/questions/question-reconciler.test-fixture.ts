@@ -20,6 +20,7 @@ export function startRestingQuestionReconciler(
       botDeleted: () => false,
       ...reads
     },
+    notifyReminder: () => {},
     notices,
     holds,
     sessionParty: (sessionId) => `session:${sessionId}`,

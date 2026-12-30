@@ -38,6 +38,7 @@ export class AgentQuestionChecks {
     const installed = installQuestionReconciler(db, {
       reads: this.partyReads(),
       notices,
+      notifyReminder: (mailbox) => mail().notifyMessageArrived(mailbox, 'status'),
       holds: this.holds,
       sessionParty: (sessionId) => mailTakerKey(sessionMailTaker(sessionId)),
       terminalOfPty: (ptyId) => mail().mailboxTerminals.forPty(ptyId)?.handle ?? null,

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
 import { retireCoordinatorChatRuns } from '../../../../orchestration/db/runs/retired-coordinator-runs'
@@ -21,6 +24,7 @@ import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-s
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
 })
 
 function setupCoordinator() {
@@ -39,7 +43,7 @@ function setupCoordinator() {
   const { reconciler, stop } = startRestingQuestionReconciler(
     db,
     async (taker) => workerAskNotices(runtime, taker),
-    { chatRunning: async () => turn }
+    { chatRunning: async () => turn, chatReceiving: () => coordinator.orcaSessionId }
   )
   onTestFinished(() => {
     stop()
@@ -130,6 +134,100 @@ it('releases a held wait when the coordinator is retired', async () => {
 })
 
 const NEXT_CHAT = caller(RANGER_CHAT).orcaSessionId
+
+function askWorkerQuestion(db: OrchestrationDb, runId: string): string {
+  const task = db.tasks.createTask({ runId, spec: 'Ship' })
+  const { message } = db.questions.createQuestion({
+    runId,
+    dispatchId: createRootDispatch(db, task.id, 'term_worker').id,
+    askerHandle: 'term_worker',
+    question: 'Ship?'
+  })
+  return message.id
+}
+
+it('recovers an overdue ask once across restart and withdraws its unread reminder on answer', async () => {
+  vi.stubEnv('ORCA_QUESTION_REMINDER_MINUTES', '10')
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const dir = mkdtempSync(join(tmpdir(), 'orca-worker-ask-'))
+  const harness = createOrchestrationRpcHarness()
+  onTestFinished(() => {
+    harness.cleanup()
+    rmSync(dir, { recursive: true, force: true })
+  })
+  const { db, activeRunId: runId = '' } = harness.setup(true, null, join(dir, 'run.db'))
+  const id = askWorkerQuestion(db, runId)
+  const taker = { kind: 'terminal', handle: 'term_coord' } as const
+  db.inbox.markAsRead([id], taker)
+  vi.setSystemTime(Date.now() + 600_000)
+  const reopened = harness.reopenDatabase()
+  const { reconciler, stop } = startRestingQuestionReconciler(reopened, async () => () => 'held', {
+    terminal: () => ({
+      ptyId: 'pty_coord',
+      paneKeys: [harness.coordinatorPaneKey],
+      working: true,
+      takesInput: true,
+      asking: false,
+      awaitsPerson: false
+    })
+  })
+  onTestFinished(stop)
+  await reconciler.settled()
+  const unread = () => reopened.runDeliveries.getUnreadRunMailbox(runId)
+  expect(unread()).toMatchObject([{ thread_id: id }])
+  const consumerGeneration = reopened.runs.getRun(runId)!.consumer_generation
+  reopened.runDeliveries.takeRunDelivery({ runId, consumerGeneration, taker })
+  reconciler.decideAll()
+  await reconciler.settled()
+  expect(unread()).toEqual([])
+
+  vi.setSystemTime(Date.now() + 600_000)
+  reconciler.decideAll()
+  await reconciler.settled()
+  expect(unread()).toMatchObject([{ thread_id: id }])
+  reopened.questions.answerQuestion({ runId, messageId: id, body: 'Yes', consumerGeneration })
+  expect(unread()).toEqual([])
+  expect(reopened.questions.getQuestion(id)?.answer_body).toBe('Yes')
+})
+
+it('does not send a second reminder on the same mailbox read when the first is overdue', async () => {
+  vi.stubEnv('ORCA_QUESTION_REMINDER_MINUTES', '10')
+  const { db, run, take, reconciler } = setupCoordinator()
+  const id = askWorkerQuestion(db, run.id)
+  const unread = () => db.runDeliveries.getUnreadRunMailbox(run.id)
+  await take(id)
+  await vi.advanceTimersByTimeAsync(600_000)
+  await reconciler.settled()
+  expect(unread()).toMatchObject([{ thread_id: id }])
+  const first = unread()[0]!.id
+
+  await vi.advanceTimersByTimeAsync(900_000)
+  await reconciler.settled()
+  expect(unread()).toMatchObject([{ id: first }])
+  await take(first)
+  expect(unread()).toEqual([])
+
+  await vi.advanceTimersByTimeAsync(599_999)
+  await reconciler.settled()
+  expect(unread()).toEqual([])
+  await vi.advanceTimersByTimeAsync(1)
+  await reconciler.settled()
+  expect(unread()).toMatchObject([{ thread_id: id }])
+  expect(unread()[0]!.id).not.toBe(first)
+})
+
+it('withdraws a pending reminder when a different chat takes over the Run', async () => {
+  vi.stubEnv('ORCA_QUESTION_REMINDER_MINUTES', '10')
+  const { db, run, take, reconciler } = setupCoordinator()
+  const id = askWorkerQuestion(db, run.id)
+  await take(id)
+  vi.setSystemTime(Date.now() + 600_000)
+  reconciler.decideAll()
+  await reconciler.settled()
+  expect(db.runDeliveries.getUnreadRunMailbox(run.id)).toMatchObject([{ thread_id: id }])
+  handOverCoordinatorChatRuns(db, caller(DOCS_CHAT).orcaSessionId, NEXT_CHAT)
+  expect(db.runDeliveries.getUnreadRunMailbox(run.id)).toEqual([])
+})
 
 const REBINDS: [string, (db: OrchestrationDb, runId: string) => void][] = [
   [
@@ -262,21 +360,15 @@ it.each([
       stop()
       harness.cleanup()
     })
-    const task = db.tasks.createTask({ spec: 'Ship', runId })
-    const { message } = db.questions.createQuestion({
-      runId,
-      dispatchId: createRootDispatch(db, task.id, 'term_worker').id,
-      askerHandle: 'term_worker',
-      question: 'Ship?'
-    })
-    db.inbox.markAsRead([message.id], { kind: 'terminal', handle: 'term_coord' })
+    const id = askWorkerQuestion(db, runId)
+    db.inbox.markAsRead([id], { kind: 'terminal', handle: 'term_coord' })
     await Promise.resolve()
     await reconciler.settled()
 
     terminal = prompt
     reconciler.terminalChanged('terminal:term_coord', false)
     await reconciler.settled()
-    expect(db.questions.getQuestion(message.id)?.told).toBeNull()
+    expect(db.questions.getQuestion(id)?.told).toBeNull()
 
     if (end === 'exits') {
       // Its exit names only the pty: the handle no longer resolves.
@@ -292,7 +384,7 @@ it.each([
       await Promise.resolve()
     }
     await reconciler.settled()
-    expect(db.questions.getQuestion(message.id)?.told).toBe('unanswered')
+    expect(db.questions.getQuestion(id)?.told).toBe('unanswered')
   }
 )
 
