@@ -26,6 +26,7 @@ import { miniMaxApiKeyEnvelopeFile } from '../../minimax/minimax-api-key-store'
 import { deepSeekApiKeyEnvelopeFile } from '../../deepseek/deepseek-api-key-store'
 import { openCodeGoApiKeyEnvelopeFile } from '../../opencode/accounts/opencode-go-api-key-store'
 import { composioKeyEnvelopeFile } from '../../composio/composio-key-store'
+import { modalTokenEnvelopeFile } from '../../modal/modal-token-store'
 import { openAiCompatibleSpeechProviderEnvelopeFile } from '../../speech/openai-compatible-speech-provider-store'
 import { orcaUserDir } from '../../credentials/orca-user-directory'
 
@@ -66,6 +67,7 @@ function listPlaintextCredentialTargets(): PlaintextCredentialTarget[] {
     deepSeekApiKeyEnvelopeFile(),
     openCodeGoApiKeyEnvelopeFile(),
     composioKeyEnvelopeFile(),
+    modalTokenEnvelopeFile(),
     openAiCompatibleSpeechProviderEnvelopeFile()
   ]
 }
