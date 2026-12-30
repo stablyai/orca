@@ -109,6 +109,7 @@ export function createMobileNativeChatDockSlide(markRows: () => unknown) {
       return
     }
     const clip = document.createElement('div')
+    clip.inert = true
     // The layer stands on the dock's edge, so what leaves rides the keyboard with it.
     const at = layer.getBoundingClientRect()
     Object.assign(clip.style, {
