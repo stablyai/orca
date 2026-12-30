@@ -1,12 +1,6 @@
 import type { ComponentProps } from 'react'
 import { Button } from '@/components/ui/button'
 
-const PRIMARY_BUTTON_SIZE = {
-  default: 'icon-round',
-  compact: 'icon-round-compact',
-  wide: 'round-label'
-} as const
-
 /** The composer's round primary action (Send, Stop, Steer). `compact` fits a one-line box, beside its + button. */
 export function NativeChatComposerPrimaryButton({
   variant = 'composer-primary',
@@ -14,14 +8,14 @@ export function NativeChatComposerPrimaryButton({
   focusComposer,
   ...props
 }: Omit<ComponentProps<typeof Button>, 'size' | 'className' | 'onMouseDown'> & {
-  size?: 'default' | 'compact' | 'wide'
+  size?: 'default' | 'compact'
   focusComposer?: () => void
 }): React.JSX.Element {
   return (
     <Button
       type="button"
       variant={variant}
-      size={PRIMARY_BUTTON_SIZE[size]}
+      size={size === 'compact' ? 'icon-round-compact' : 'icon-round'}
       {...props}
       onMouseDown={(event) => {
         // A press keeps focus where it was; a focused button drops it to <body> when it disables.

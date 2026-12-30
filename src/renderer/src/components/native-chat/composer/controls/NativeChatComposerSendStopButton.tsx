@@ -1,7 +1,8 @@
 import type { MouseEventHandler } from 'react'
-import { ArrowUp, Loader2, Square } from 'lucide-react'
+import { ArrowUp, Loader2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
+import { NativeChatEscapeStopIcon } from './NativeChatEscapeStopIcon'
 
 /** One button for Send and Stop, so a double-click on Send still reads as one when it becomes Stop. */
 export function NativeChatComposerSendStopButton({
@@ -45,15 +46,13 @@ export function NativeChatComposerSendStopButton({
           stops ? stopLabel : (sendReason ?? t('components.native-chat.composer.send', 'Send'))
         }
         disabled={!escapeStopArmed && (sendDisabled || (stops && isStopping))}
-        size={escapeStopArmed ? 'wide' : 'default'}
         onClick={onClick}
         variant={stops ? 'composer-secondary' : 'composer-primary'}
       >
         {stops ? (
-          <>
-            <Square className="size-3.5 fill-current" />
-            {escapeStopArmed ? t('components.native-chat.approval.escKey', 'Esc') : null}
-          </>
+          <span className="relative size-full">
+            <NativeChatEscapeStopIcon armed={escapeStopArmed} />
+          </span>
         ) : sendPending ? (
           <Loader2 className="size-4 animate-spin" />
         ) : (
