@@ -1,8 +1,8 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { formatCompactThousandsAndUp } from '@/lib/compact-count-format'
+import { formatUsd } from '@/lib/usd-format'
 import { unpricedCostLabel, type CostSummary } from '@/components/stats/unpriced-cost-label'
-import { formatUsd } from '@/components/stats/usage-formatters'
 import type { AutomationUsageSummary } from '../../../../../shared/automations/history/automation-usage-summary'
 import type { AutomationRunUsage } from '../../../../../shared/automations/history/automation-run'
 

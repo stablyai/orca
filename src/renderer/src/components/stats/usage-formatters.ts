@@ -1,5 +1,6 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { formatUsd } from '@/lib/usd-format'
 
 const TOKEN_UNITS_BELOW_BILLION = [
   { divisor: 1_000, suffix: 'k' },
@@ -19,15 +20,6 @@ export function formatTokens(value: number, intlLocale: string = getIntlLocale()
   }
   const billionTenths = Math.round(value / 100_000_000)
   return `${(billionTenths / 10).toFixed(1)}B`
-}
-
-export function formatUsd(value: number, fractionDigits: number, intlLocale: string): string {
-  return value.toLocaleString(intlLocale, {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: fractionDigits,
-    maximumFractionDigits: fractionDigits
-  })
 }
 
 export function formatCost(value: number | null, intlLocale: string): string {
