@@ -12,6 +12,14 @@ Changes: the speed rows of Node as shipped (parts 1 to 3), and the memory of the
 
 A collection's cost falls on whichever row is running, and allocating less moves it. Main with half as many terminals opened per pass, and no code of the PR, "loses" about as much in `restore wide` as 028ed5d5352. A row's time with collections in it therefore can't say whether that row got slower. Collections still cost users time, so parts 1 and 3 count all of them.
 
+## The version to judge (added for the smaller PR)
+
+- `fix` = parser + options only (now local commit `9bcd3ecaa45`). Line layout is out, and with it the memory saving on long history; Lifecycle is out unless the parts run shows a clear gain and no loss anywhere.
+- It is rebuilt on the main it will merge into. The head is frozen only after CI and the review threads are clean, and nothing is counted before that. The parts run used an older main and never counts.
+- **Gain** (proposal): on Node, the upper end of the interval of `open` must be at most -5% on Linux, macOS and Windows. Without that the PR is dropped, even if nothing got slower.
+- **macOS**: every row against main, `snapshot linkrow` included, which failed in 028ed5d5352. That row can't end as NO ANSWER on macOS.
+- **Window**: its own check in the Electron window, all desktop rows of `RULE.md`, reading rows included, at the limits of `RULE.md` and `MERGE-DESKTOP.md`. It needs an answer on every platform.
+
 ## Builds
 
 - `base`, and `same`: a second copy of it.
@@ -76,7 +84,7 @@ Live memory after a forced collection is published and doesn't decide. The windo
 `same` must lie within the limit on both sides by its one-sided 95% bound, otherwise that number has NO ANSWER. NO ANSWER is never a pass and no limit is widened to avoid one.
 
 - **Whole pass, collections and memory** (parts 1, 3 and 4) need an answer on every platform they run on, at every deciding setting. If one has none after the second stage, the PR isn't merged.
-- **Single rows** (part 2) may end without one, most likely on macOS. They are listed in the PR as unanswered. If the whole of part 2 has none on a platform, the coordinator decides explicitly.
+- **Single rows** (part 2) may end without one, most likely on macOS. They are listed in the PR as unanswered, except `snapshot linkrow` on macOS (see above). If the whole of part 2 has none on a platform, the coordinator decides explicitly.
 
 ## Second stage
 
