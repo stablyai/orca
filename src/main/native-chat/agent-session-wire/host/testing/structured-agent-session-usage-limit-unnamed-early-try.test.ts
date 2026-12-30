@@ -492,16 +492,17 @@ it('retries a Codex refusal that lost its window once, and keeps the other tries
   }
 })
 
-it('takes the window only from an earlier refusal with the same reset', () => {
+it('takes the window only from an earlier refusal of the same account with the same reset', () => {
   const resetsAt = NOW + 2 * HOUR_MS
-  const verdict = (named: AgentSessionUsageLimit, weekly = 0) =>
+  const verdict = (named: AgentSessionUsageLimit, weekly = 0, accountId = 'a') =>
     accountHoldVerdict({
       cut: {
         turnItemId: 't2',
         chain: 1,
         turnEndedAt: NOW,
         resetsAt,
-        refused: [{ ...named, id: null, turnEndedAt: NOW - 60_000 }]
+        launchAccount: { fence: 1, accountHome: { variable: 'CODEX_HOME', path: '/a' }, accountId },
+        refused: [{ ...named, id: 'a', turnEndedAt: NOW - 60_000 }]
       },
       movedCut: false,
       awaitingRoom: false,
@@ -527,6 +528,7 @@ it('takes the window only from an earlier refusal with the same reset', () => {
   expect(verdict({ window: 'session', resetsAt: resetsAt - 60_001 })).toBe(resetsAt)
   expect(verdict({ window: 'weekly', resetsAt }, 99)).toBe(resetsAt)
   expect(verdict({ resetsAt })).toBe(resetsAt)
+  expect(verdict({ window: 'session', resetsAt }, 0, 'b')).toBe(resetsAt)
 })
 
 it('treats an empty blockers list as a date-only stop rather than recovered', () => {

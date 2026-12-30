@@ -65,10 +65,13 @@ export const stoppingWindowRecovered = (
 }
 
 /** Codex names no window once its own numbers read low, so an earlier refusal in the chain names it. */
-const chainStoppingWindow = ({ window, blockers, chain, refused, resetsAt }: UsageLimitHoldCut) => {
+const chainStoppingWindow = (cut: UsageLimitHoldCut) => {
+  const { window, blockers, chain, refused, resetsAt, launchAccount } = cut
   // Once per chain: every early try spends one of the few continues that later resets need.
   const earlier = !window && !blockers?.length && chain === 1 ? refused?.[0] : undefined
+  const accountId = launchAccount?.route === 'system' ? null : launchAccount?.accountId
   return earlier?.resetsAt !== undefined &&
+    earlier.id === accountId &&
     Math.abs(resetsAt - earlier.resetsAt) <= TEXT_RESET_ROUNDING_MS
     ? earlier.window
     : window
