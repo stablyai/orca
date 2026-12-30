@@ -1,4 +1,5 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isUnattributedAntigravityReading } from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import { withoutResetWindows } from '../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
@@ -37,8 +38,12 @@ export function hasKnownProvenanceChange(
     (previousProvenance !== undefined &&
       freshProvenance !== undefined &&
       previousProvenance !== freshProvenance &&
-      // A stopped distro can't name its account, so only the distro has to match.
-      !(refusedDistro !== null && previousProvenance.startsWith(`${freshProvenance}:`))) ||
+      // A stopped distro can omit a saved login, but must still flag an unreadable vault.
+      !(
+        refusedDistro !== null &&
+        !isUnattributedAntigravityReading(previous) &&
+        previousProvenance.startsWith(`${freshProvenance}:`)
+      )) ||
     // Windows' default distro can change under a kept reading; a WSL slot without a name can't tell.
     (previousSlot !== undefined &&
       refusedDistro !== null &&
@@ -118,7 +123,8 @@ function mergeWithPrevious(
   // Only these lapsed tokens renew themselves when their CLI next runs; others may be a real expiry.
   const staleThresholdMs =
     failureKind === 'rate-limited' ||
-    (fresh.provider === 'kimi' && failureKind === 'delegated-refresh-required') ||
+    ((fresh.provider === 'kimi' || fresh.provider === 'mistral-vibe') &&
+      failureKind === 'delegated-refresh-required') ||
     isClaudeUsageWaitingForClaude(fresh) ||
     isCodexUsageWaitingForCodex(fresh)
       ? LONG_STALE_THRESHOLD_MS

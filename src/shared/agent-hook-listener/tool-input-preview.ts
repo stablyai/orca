@@ -25,10 +25,10 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     // Kimi Code; lookups are case-sensitive, so FetchURL needs its own entry beside Droid's FetchUrl.
     FetchURL: ['url'],
     ReadMediaFile: ['path'],
-    read_file: ['file_path', 'path', 'filePath', 'target_file'],
-    write_file: ['file_path', 'path'],
+    read_file: ['file_path', 'path', 'filePath', 'target_file', 'Path'],
+    write_file: ['file_path', 'path', 'Path'],
     read_many_files: ['file_path', 'paths', 'path'],
-    edit_file: ['file_path', 'path'],
+    edit_file: ['file_path', 'path', 'Path'],
     replace: ['file_path', 'path'],
     run_shell_command: ['command'],
     run_command: ['CommandLine', 'command', 'cmd'],
@@ -87,6 +87,8 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     read_url_content: ['Url', 'url'],
     manage_task: ['TaskId', 'Action'],
     schedule: ['Prompt', 'DurationSeconds', 'CronExpression'],
+    invoke_subagent: ['Role', 'TypeName', 'Prompt'],
+    run_workflow: ['Description', 'ScriptPath'],
     ask_question: ['question', 'questions'],
     ask_permission: ['Action', 'Target', 'Reason'],
     spawn_subagent: ['prompt', 'description', 'subagent_type'],
@@ -119,7 +121,8 @@ const FALLBACK_TOOL_INPUT_KEYS = [
   'Url',
   'Prompt',
   'target_file',
-  'target_directory'
+  'target_directory',
+  'Path'
 ] as const
 
 /** Claude AskUserQuestion, Grok ask_user_question and Codex request_user_input send `questions: [{ question }]`, not a string. */
