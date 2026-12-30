@@ -24759,8 +24759,7 @@
         "orcaOrchestration": "Confier du travail à des agents workers Orca distincts et récupérer leurs résultats : supervision, DAG de tâches, questions-réponses, points de décision et modifications parallèles entre agents, worktrees ou branches. Pour un simple transfert, utiliser `orca-cli`."
       },
       "transcript": {
-        "imageFallback": "Image",
-        "viewedFile": "Consulté {{name}}"
+        "imageFallback": "Image"
       },
       "commandMarker": {
         "ran": "Commande exécutée : {{command}}"
@@ -25695,7 +25694,6 @@
         "pause": "Pause",
         "noLength": "Les notes nécessitent une vidéo de durée connue.",
         "videoControls": "Commandes vidéo",
-        "videoNotLocal": "Les notes sur les images d’une vidéo fonctionnent pour les vidéos des espaces de travail de cet ordinateur, pas sur les hôtes SSH ni les serveurs appairés.",
         "zoomWhileAnnotating": "Les notes portent sur l’image entière",
         "seekValue": "{{time}} sur {{duration}}",
         "movedToFrame": "Image affichée à {{time}}.",
@@ -25708,8 +25706,6 @@
         "captureCovered": "Quelque chose recouvre l’image. Déplacez-le, puis marquez de nouveau.",
         "capturing": "Capture de cette image…",
         "notSeekable": "Les notes nécessitent une vidéo dans laquelle on peut se déplacer.",
-        "videoNeedsDesktop": "Les notes sur les images d’une vidéo fonctionnent dans l’application de bureau.",
-        "videoAttached": "Les notes sur les images ne sont pas disponibles pour les vidéos jointes.",
         "openInEditorAddsNotes": "Ouvrir dans l’éditeur et ajouter les notes au message",
         "copyNotes": "Copier les notes",
         "notesCopied": "Notes copiées. Supprimer ferme sans les ajouter au message.",
@@ -25772,6 +25768,7 @@
         "remoteImageCopied": "URL copiée",
         "copyRemoteImageUrl": "Copier l’URL de l’image",
         "loadRemoteImage": "Charger l’image",
+        "loadingImage": "Chargement de l’image : {{name}}",
         "openRemoteImageInBrowser": "Ouvrir dans le navigateur"
       },
       "steer": {

@@ -425,6 +425,7 @@ export default function AiVaultPanel({
       />
       <AiVaultPanelSearch
         search={search}
+        hostOptions={hostScopeOptions}
         noAgents={effectiveAgents.length === 0}
         listed={counts.all > 0}
         listIncomplete={refreshing && !searching}
