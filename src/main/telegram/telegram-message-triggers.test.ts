@@ -266,8 +266,18 @@ describe('Telegram messages that start automations', () => {
         places: ownerThere ? [place] : [],
         failed: [],
         more: [],
-        saved: ownerThere ? { name: 'Help Desk (Telegram group)' } : { gone: true }
+        // A post there would still go out, so it is not gone.
+        ...(ownerThere ? { saved: { name: 'Help Desk' } } : {})
       })
+      // Another connection that isn't ready may have more, and may have the saved one.
+      bot.telegramBots!.push({ telegramBotId: '800102', botUsername: 'pip_bot' })
+      const part = await botResultPlaces(runtime, null, bot, { saved: 'telegram:800102:-5' })
+      expect(part).toMatchObject({ places: ownerThere ? [{ ref }] : [], failed: ['telegram'] })
+      expect(part).not.toHaveProperty('saved')
+      bot.telegramBots!.pop()
+      expect(
+        (await botResultPlaces(runtime, null, bot, { saved: 'telegram:800102:-5' })).saved
+      ).toEqual({ gone: true })
       // No answer is no "no".
       vi.spyOn(host.getClient('800101')!, 'getChat').mockRejectedValue(new Error('no answer'))
       expect(await list()).toEqual({ places: [], failed: ['telegram'], more: [] })

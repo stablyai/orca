@@ -1049,7 +1049,8 @@
         "installCanceled": "Installation was canceled",
         "manifestV2Unsupported": "Manifest V2 extensions are no longer supported",
         "onlyChromeWebStore": "Only Chrome Web Store extensions can be imported",
-        "turnedOff": "Browser extensions are turned off in Settings."
+        "turnedOff": "Browser extensions are turned off in Settings.",
+        "alreadyDisabled": "Already installed. Enable it in Extensions."
       },
       "historyNotFound": "No browsing history found in {{browser}}.",
       "historyPermissionDenied": "macOS denied access to {{browser}} history. Grant Full Disk Access to Orca in System Settings.",
@@ -3736,17 +3737,6 @@
         "killSwitched": "Temporarily paused by a remote safety policy. Orca will use the standard Electron runtime.",
         "disabledAfterFailure": "Automatically paused for this version after a helper startup failure. Toggle on to retry.",
         "stayOnStandard": "Stay on standard runtime"
-      },
-      "slackQuestionCards": {
-        "title": "Slack question cards for Bots",
-        "description": "Bots ask in Slack with a card when an item needs your answer.",
-        "kw": {
-          "slack": "slack",
-          "question": "question",
-          "cards": "cards",
-          "bots": "bots",
-          "items": "items"
-        }
       },
       "shallowCloneRepack": {
         "title": "Tidy Git storage in shallow clones",
@@ -25533,6 +25523,10 @@
           },
           "telegram": {
             "message": "Message"
+          },
+          "teams": {
+            "mentioned": "Mention",
+            "message": "Message"
           }
         },
         "afterThirtyDays": "After 30 days",
@@ -25557,7 +25551,8 @@
         "waiting": "Waiting",
         "waitsFor": "Waits for",
         "lark": "Feishu / Lark",
-        "telegram": "Telegram"
+        "telegram": "Telegram",
+        "teams": "Microsoft Teams"
       },
       "slackMirror": {
         "ownDm": "Also posts to your DM with {{bot}}",
@@ -29144,6 +29139,9 @@
       "system": "System default",
       "remove": "Remove",
       "removeTitle": "Remove managed account?",
+      "removeFilesInUse": "Another program is still using this account's files. Close it, then try again.",
+      "removeOpenCode": "Running OpenCode chats on this account stop. Your chats stay and continue on another login.",
+      "systemHistory": "OpenCode then saves them in this computer's own history.",
       "removeDescription": "Stop agents using this profile first. Removal deletes its saved credentials and conversation data. Your system login stays unchanged.",
       "cancel": "Cancel"
     },
@@ -29300,7 +29298,12 @@
       "unknown": "Unexpected error.",
       "details": "Details",
       "retry": "Retry"
-    }
+    },
+    "branchRestored": "Git restored the tip of \"{{branch}}\"",
+    "branchReflogWarning": "Earlier reflog entries may be gone.",
+    "branchMissing": "Local branch \"{{branch}}\" is missing",
+    "branchRecoveryUnconfirmed": "Couldn’t confirm recovery of \"{{branch}}\"",
+    "keepLastCommit": "To keep its last known commit, create a new branch at {{head}}."
   },
   "worktree": {
     "setupTrust": {
@@ -31499,7 +31502,10 @@
         "telegramGroup_one": "a Telegram group",
         "telegramBot_one": "a Telegram bot",
         "telegramGroup_other": "{{count}} Telegram groups",
-        "telegramBot_other": "{{count}} Telegram bots"
+        "telegramBot_other": "{{count}} Telegram bots",
+        "teamsChannel_one": "a Microsoft Teams channel",
+        "teamsChannel_other": "{{count}} Microsoft Teams channels",
+        "teamsChannel": "{{count}} Microsoft Teams channels"
       },
       "newDraft": "Set up an automation that runs when ",
       "addDraft": "Change the automation “{{name}}” so it also runs when ",
@@ -32774,7 +32780,9 @@
         "gmailNewEmail": "On a new email",
         "calendarStartingSoon": "Before a meeting starts",
         "larkMessage": "On a Feishu / Lark message",
-        "telegramMessage": "On a Telegram message"
+        "telegramMessage": "On a Telegram message",
+        "teamsMentioned": "When you’re mentioned in Microsoft Teams",
+        "teamsMessage": "On a Microsoft Teams message"
       },
       "google": {
         "minutesBefore": "{{count}} min before",
