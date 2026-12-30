@@ -289,9 +289,9 @@ export const BOT_SLACK_METHODS = [
         return made
       })
       if (answer.ok) {
-        // From now too: this computer's clock may be ahead of the cloud's.
-        const until = Math.max(answer.value.expiresAt, Date.now() + HAND_OFF_LIFE_MS)
-        const isOpen = () => newestHandOff.get(link) === code && Date.now() < until
+        // Counted from its receipt: a wall clock can jump, or differ from the cloud's.
+        const until = performance.now() + HAND_OFF_LIFE_MS
+        const isOpen = () => newestHandOff.get(link) === code && performance.now() < until
         // The cloud takes only the newest code, so one more, given to nobody, ends this one.
         endSignInWithAccess(context, {
           isOpen,
