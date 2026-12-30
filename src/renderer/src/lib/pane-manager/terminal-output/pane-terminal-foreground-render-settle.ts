@@ -5,7 +5,7 @@ import {
   resetParsedDirtyRows,
   type ParsedDirtyRowSpan
 } from '../terminal-rendering/terminal-parsed-dirty-rows'
-import { runGuardedWriteCompletionStep } from './xterm-write-callback-guard'
+import { runGuardedWriteCompletionStep, submitTerminalWrite } from './xterm-write-callback-guard'
 
 export type ForegroundTerminalOutputTarget = {
   buffer?: {
@@ -242,16 +242,7 @@ export function writeForegroundTerminalChunk(
       runGuardedWriteCompletionStep('foreground-on-parsed', options.onParsed)
     }
   }
-  try {
-    terminal.write(data, runParsedSteps)
-    return true
-  } catch {
-    // Synchronous failure requires recovery but proves no parser liveness; keep it distinct from parse completion.
-    if (options.onWriteFailure) {
-      runGuardedWriteCompletionStep('foreground-on-write-failure', options.onWriteFailure)
-    }
-    return false
-  }
+  return submitTerminalWrite(terminal, data, runParsedSteps, options.onWriteFailure)
 }
 
 export function discardForegroundRenderSettle(terminal: ForegroundTerminalOutputTarget): void {

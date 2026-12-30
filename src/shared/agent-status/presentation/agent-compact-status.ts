@@ -1,3 +1,4 @@
+import { agentShownMessage } from './agent-shown-message'
 import type { AgentStatusEntry } from '../contracts/agent-status-types'
 import { agentStopDisplayStatus } from '../lifecycle/agent-stop-display-status'
 import {
@@ -55,5 +56,5 @@ export function compactAgentStatusLine(args: {
   if (presentation.message) {
     return presentation.message
   }
-  return (args.lastAssistantMessage ?? entry.lastAssistantMessage?.trim()) || null
+  return (args.lastAssistantMessage ?? agentShownMessage(entry.lastAssistantMessage).trim()) || null
 }

@@ -20,8 +20,8 @@ import {
 import { recordNotificationDeliveryOutcome } from './notification-permission-probe'
 import {
   resolveNotificationWorkspace,
-  type NotificationWorkspaceRuntime
-} from './notification-owner-routing'
+  type NotificationWorkspaceLookup
+} from '../../notifications/notification-workspace'
 import {
   openNotificationClickRoute,
   resolveNotificationClickRoute
@@ -36,7 +36,7 @@ export function deliverNativeNotification(
   args: NotificationDispatchRequest,
   notificationOptions: ReturnType<typeof buildNotificationOptions>,
   settings: NotificationSettings,
-  runtime?: NotificationWorkspaceRuntime
+  catalog?: NotificationWorkspaceLookup
 ): NotificationDispatchResult | Promise<NotificationDispatchResult> {
   if (getEffectiveNotificationSoundId(settings) !== 'system') {
     notificationOptions.silent = true
@@ -100,7 +100,7 @@ export function deliverNativeNotification(
     args.worktreeId && sharedNotificationShareId
       ? scopeSharedFolderWorkspaceKey(sharedNotificationShareId, args.worktreeId)
       : args.worktreeId
-  const workspaceIdentity = resolveNotificationWorkspace(args, runtime)
+  const workspaceIdentity = resolveNotificationWorkspace(args, catalog)
   const clickRoute = resolveNotificationClickRoute(
     worktreeId,
     args.paneKey,

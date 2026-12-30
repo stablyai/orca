@@ -1,3 +1,4 @@
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import {
   KEPT_PROMPT_VIEWS,
   useNativeChatViewGuard
@@ -73,7 +74,7 @@ export function NativeChatAutomationSendAgain({
     KEPT_PROMPT_VIEWS
   )
   const sending = busy ? 'busy' : sent ? 'sent' : 'idle'
-  if (resend === 'none' || run.wait === undefined || !bot || !owner) {
+  if (resend === 'none' || run.wait === undefined || !bot || !owner || botMemberReason(bot)) {
     return null
   }
   if (sending === 'sent' || resend === 'sent') {
@@ -120,7 +121,8 @@ function RunActions({
   const exists = useBotActivity(bot).automations.some(
     (row) => row.automation.id === run.automation.id
   )
-  const openOn = state === 'not-started' && exists ? bot?.hostId : undefined
+  const openOn =
+    state === 'not-started' && exists && !botMemberReason(bot) ? bot?.hostId : undefined
   if (!openOn && !instructions && !copyEvent) {
     return null
   }

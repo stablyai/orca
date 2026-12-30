@@ -71,6 +71,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
     let paneClosed = false
     let retryable = false
     let refusedOffline: string | null = null
+    const wasOfflineAtStart = useAppStore.getState().wslBridgeOffline
     let claimedReplacedPtyId: string | null = null
     let keptReplacedPtyId: string | null = null
     const activeStartup = coldRestoreOverride ?? effectiveStartup
@@ -310,9 +311,10 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           return
         }
         if (refusedOffline !== null) {
+          session.settlePaneAttachAttempt?.('failed')
           const start = () =>
             session.startFreshSpawn(startupOverride, { ...options, onPassiveWslHold: undefined })
-          startOnceBridgeIsOnline(session, refusedOffline, () =>
+          startOnceBridgeIsOnline(session, refusedOffline, wasOfflineAtStart, () =>
             session.startFreshSpawn(startupOverride, {
               ...options,
               ...unaskedFreshStartOptions(session, start)

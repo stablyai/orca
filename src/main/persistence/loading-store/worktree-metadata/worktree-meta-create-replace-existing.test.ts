@@ -2,9 +2,9 @@ import { expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+} from '#shared/execution-host/execution-host'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { mergeWorktreeMetaForWrite } from './worktree-meta-write-normalization'
 
 const hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID

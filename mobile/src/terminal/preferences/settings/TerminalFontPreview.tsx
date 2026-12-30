@@ -1,21 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Platform, Text, View } from 'react-native'
+import { Platform, StyleSheet } from 'react-native'
 import { WebView, type WebViewMessageEvent } from 'react-native-webview'
 import type { ShouldStartLoadRequest } from 'react-native-webview/lib/WebViewTypes'
-import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { radii, spacing } from '../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { DEFAULT_TERMINAL_THEME } from '../../terminal-webview-html/theme'
-import type { TerminalFontStyle } from '../terminal-font-style'
 import { terminalFontPreviewHtml, terminalFontPreviewLook } from './terminal-font-preview-html'
-
-type Props = {
-  textScale: number
-  fontStyle: TerminalFontStyle
-  /** The terminal width the column count is for. */
-  columnsWidth: number
-  height: number
-}
+import type { TerminalFontPreviewProps } from './terminal-font-preview-props'
+import { TerminalFontPreviewFrame } from './TerminalFontPreviewFrame'
 
 const INLINE_WEBVIEW_ORIGIN_WHITELIST = ['about:blank', 'about:srcdoc']
 
@@ -24,9 +14,12 @@ function allowInlineDocumentNavigation(request: ShouldStartLoadRequest): boolean
 }
 
 // RN Text cannot draw bundled woff2 fonts, so the preview is a small WebView with the real font.
-export function TerminalFontPreview({ textScale, fontStyle, columnsWidth, height }: Props) {
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
+export function TerminalFontPreview({
+  textScale,
+  fontStyle,
+  columnsWidth,
+  height
+}: TerminalFontPreviewProps) {
   const webViewRef = useRef<WebView>(null)
   const loadedRef = useRef(false)
   const look = terminalFontPreviewLook(textScale, fontStyle, Platform.OS === 'ios')
@@ -76,64 +69,33 @@ export function TerminalFontPreview({ textScale, fontStyle, columnsWidth, height
       }
     } catch {}
   }
-  const columns = cellWidth && columnsWidth > 0 ? Math.floor(columnsWidth / cellWidth) : null
-  const columnsLabel =
-    columns === null
-      ? ' '
-      : columns === 1
-        ? t('app.terminalSettings.previewColumns_one', '{{count}} column', { count: columns })
-        : t('app.terminalSettings.previewColumns_other', '{{count}} columns', { count: columns })
-
   return (
-    <View
-      style={styles.frame}
-      accessible
-      accessibilityLabel={t('app.terminalSettings.previewLabel', 'Terminal preview')}
-      accessibilityValue={columns === null ? undefined : { text: columnsLabel }}
-    >
-      {/* Touches pass through, so dragging over the preview scrolls the screen. */}
-      <View pointerEvents="none" style={{ height }}>
-        <WebView
-          ref={webViewRef}
-          source={source}
-          style={styles.webview}
-          originWhitelist={INLINE_WEBVIEW_ORIGIN_WHITELIST}
-          onShouldStartLoadWithRequest={allowInlineDocumentNavigation}
-          cacheEnabled={false}
-          setSupportMultipleWindows={false}
-          allowFileAccess={false}
-          allowsLinkPreview={false}
-          bounces={false}
-          overScrollMode="never"
-          javaScriptEnabled
-          scrollEnabled={false}
-          // Like the terminal: OS font scaling must not change what the preview measures.
-          textZoom={100}
-          onLoadEnd={handleLoadEnd}
-          onMessage={onMessage}
-          importantForAccessibility="no-hide-descendants"
-          accessibilityElementsHidden
-        />
-      </View>
-      <Text style={styles.columns}>{columnsLabel}</Text>
-    </View>
+    <TerminalFontPreviewFrame cellWidth={cellWidth} columnsWidth={columnsWidth} height={height}>
+      <WebView
+        ref={webViewRef}
+        source={source}
+        style={styles.webview}
+        originWhitelist={INLINE_WEBVIEW_ORIGIN_WHITELIST}
+        onShouldStartLoadWithRequest={allowInlineDocumentNavigation}
+        cacheEnabled={false}
+        setSupportMultipleWindows={false}
+        allowFileAccess={false}
+        allowsLinkPreview={false}
+        bounces={false}
+        overScrollMode="never"
+        javaScriptEnabled
+        scrollEnabled={false}
+        // Like the terminal: OS font scaling must not change what the preview measures.
+        textZoom={100}
+        onLoadEnd={handleLoadEnd}
+        onMessage={onMessage}
+        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden
+      />
+    </TerminalFontPreviewFrame>
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
-  frame: {
-    borderRadius: radii.surface,
-    overflow: 'hidden',
-    backgroundColor: DEFAULT_TERMINAL_THEME.background
-  },
-  webview: { flex: 1, backgroundColor: DEFAULT_TERMINAL_THEME.background },
-  // The frame is always the dark terminal, in either app theme.
-  columns: {
-    alignSelf: 'flex-end',
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.sm,
-    fontSize: 11,
-    color: DEFAULT_TERMINAL_THEME.white,
-    opacity: 0.7
-  }
-}))
+const styles = StyleSheet.create({
+  webview: { flex: 1, backgroundColor: DEFAULT_TERMINAL_THEME.background }
+})

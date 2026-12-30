@@ -1,6 +1,7 @@
 import { useContext, type ComponentProps, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, ChevronUp, Send } from 'lucide-react-native'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
@@ -14,6 +15,11 @@ import {
   QUEUE_ICON_SIZE,
   queuedMessageStylesSheet
 } from './mobile-native-chat-queued-message-styles'
+
+export const queuedCountLabel = (count: number, t: Translate) =>
+  count === 1
+    ? t('chat.queuedMessages.queuedCount_one', '{{count}} queued message', { count })
+    : t('chat.queuedMessages.queuedCount_other', '{{count}} queued messages', { count })
 
 export function MobileQueuedCardHeader({
   count,
@@ -63,6 +69,8 @@ export function MobileQueuedCardHeader({
   ) : (
     actions
   )
+  // Alone, Delete all fits beside the title at any text size.
+  const ownLine = largeText && (paused || shownSendAll !== undefined)
   const stateStyle = [
     styles.headerLabel,
     type,
@@ -75,10 +83,7 @@ export function MobileQueuedCardHeader({
     : paused
       ? t('chat.queuedMessages.pausedState', 'Paused')
       : t('chat.queuedMessages.queuedState', 'Queued')
-  const countLabel =
-    count === 1
-      ? t('chat.queuedMessages.queuedCount_one', '{{count}} queued message', { count })
-      : t('chat.queuedMessages.queuedCount_other', '{{count}} queued messages', { count })
+  const countLabel = queuedCountLabel(count, t)
   const summary = `${paused ? `${state}, ` : ''}${
     !open && attention
       ? t('chat.queuedMessages.foldNeedsAttention', '{{more}}, a message needs attention', {
@@ -112,7 +117,7 @@ export function MobileQueuedCardHeader({
             </>
           ) : null}
         </Pressable>
-        {largeText ? null : controls}
+        {ownLine ? null : controls}
         {foldable ? (
           // The label is the fold's one accessible control; this is its larger target.
           <Pressable
@@ -132,7 +137,7 @@ export function MobileQueuedCardHeader({
           </Pressable>
         ) : null}
       </View>
-      {largeText && controls ? (
+      {ownLine && controls ? (
         <View style={[styles.headerActionsLine, paused && styles.headerPaused]}>{controls}</View>
       ) : null}
       {reason && (

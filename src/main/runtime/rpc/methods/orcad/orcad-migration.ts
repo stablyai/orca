@@ -4,10 +4,10 @@ import {
   OrcadMigrationCatalogReferenceParams,
   OrcadMigrationCommitCatalogParams,
   OrcadMigrationStayedTabsParams
-} from '../../../../../shared/rpc-contract/host-management/orcad-migration-params'
-import { parseOrcadMigrationManifest } from '../../../../../shared/orcad-migration/orcad-migration-manifest-validation'
-import { OrcadMigrationSnapshotChunkRequestSchema } from '../../../../../shared/orcad-migration/orcad-migration-scrollback'
-import { OrcadMigrationBlobChunkRequestSchema } from '../../../../../shared/orcad-migration/orcad-migration-blob-transfer'
+} from '#shared/rpc-contract/host-management/orcad-migration-params'
+import { parseOrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest-validation'
+import { OrcadMigrationSnapshotChunkRequestSchema } from '#shared/orcad-migration/orcad-migration-scrollback'
+import { OrcadMigrationBlobChunkRequestSchema } from '#shared/orcad-migration/orcad-migration-blob-transfer'
 import { assertOrcadMigrationManifestDigest } from '../../../../orcad/migration/orcad-migration-manifest-digest'
 import { assertOrcadMigrationSourceServedHere } from '../../../../orcad/migration/orcad-migration-wsl-destination'
 import { defineMethod, type RpcContext } from '../../core'

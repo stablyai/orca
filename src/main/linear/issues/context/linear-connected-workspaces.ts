@@ -1,4 +1,4 @@
-import type { LinearWorkspace } from '../../../../shared/linear/workspace-types'
+import type { LinearWorkspace } from '#shared/linear/workspace-types'
 import { getConnectedWorkspaces } from './issue-context-resolution'
 import { linearNotConnectedError } from './linear-not-connected-error'
 

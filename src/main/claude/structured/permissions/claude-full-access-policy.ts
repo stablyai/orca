@@ -47,6 +47,8 @@ export function createClaudeFullAccessPolicy(
   // Plan keeps the mode it was entered from, as the interactive CLI keeps bypass in Plan.
   let beforePlan: string | null | undefined
   let reattached = live
+  // Until a frame names the launched session, a request may come from another one.
+  let sessionProven = false
   let closed = false
   let partial = ''
 
@@ -63,18 +65,21 @@ export function createClaudeFullAccessPolicy(
     // A redelivered id keeps its first position.
     if (requestId && !modeAtRequest.has(requestId)) {
       const running = mode === 'plan' ? beforePlan : mode
-      const fullAccess = mode === undefined ? !reattached : running === 'full-access'
+      const fullAccess =
+        mode === undefined ? sessionProven && !reattached : running === 'full-access'
       modeAtRequest.set(requestId, picked && fullAccess && (mode === 'plan' ? 'plan' : true))
     }
   }
 
   const observeLine = (line: string): void => {
     // Each relevant key appears literally in its frame; anything else skips the parse. The opened
-    // mode matters only until Claude's first report, so later lines skip that scan.
+    // mode matters only until Claude's first report, and the session only until it is proven, so
+    // later lines skip those scans.
     if (
       !line.includes('"permissionMode"') &&
       !line.includes('"can_use_tool"') &&
-      (mode !== undefined || !line.includes('"current_permission_mode"'))
+      (mode !== undefined || !line.includes('"current_permission_mode"')) &&
+      (sessionProven || !line.includes('"session_id"'))
     ) {
       return
     }
@@ -111,6 +116,7 @@ export function createClaudeFullAccessPolicy(
     ) {
       return
     }
+    sessionProven = true
     // Absent keeps the last report; ask, dontAsk and unknown modes suspend Full access, and so
     // does Plan entered from them.
     const reported = readClaudeReportedPermissionMode(frame)

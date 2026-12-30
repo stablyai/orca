@@ -1,8 +1,16 @@
 import { z } from 'zod'
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import {
+  parseExecutionHostId,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { noteSnoozesRead } from './relayed-snooze-countdowns'
 import type { ServerRowReader } from './server-reads-in-parts'
-import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import {
+  catalogRuntimeId,
+  type MobileRelayServerWorktreeRow
+} from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 
 // Default pages stop at 200; the phone has no pagination.
 const SERVER_WORKTREE_LIMIT = 10_000
@@ -10,24 +18,46 @@ const SERVER_WORKTREE_LIMIT = 10_000
 export const SERVER_FETCH_TIMEOUT_MS = 5_000
 
 const WorktreePsReplySchema = lazyZodSchema(() =>
-  z.object({ worktrees: z.array(z.looseObject({})) })
+  z.object({ worktrees: z.array(z.looseObject({})), truncated: z.boolean().optional() })
 )
+
+export const truncatedServerRows = new WeakSet<readonly MobileRelayServerWorktreeRow[]>()
+const sourceHosts = new WeakMap<object, string>()
+
+export function serverRowKey(row: MobileRelayServerWorktreeRow) {
+  const host = parseExecutionHostId(sourceHosts.get(row) ?? 'local')
+  const id = row.worktreeId
+  return typeof id === 'string' ? composeWorktreeHostIdentity(host?.id, id) : null
+}
 
 /** Collapse server-relative local/SSH hosts to the server id, matching the desktop sidebar. */
 function stampServerWorktreeRows<Row extends { hostId?: string }>(
   environmentId: string,
-  rows: readonly Row[]
+  rows: readonly Row[],
+  truncated = false
 ): (Row & { hostId: `runtime:${string}` })[] {
   const hostId = toRuntimeExecutionHostId(environmentId)
-  return rows.map((row) => ({ ...row, hostId }))
+  const page = rows.map((row) => {
+    const stamped = { ...row, hostId }
+    noteSnoozesRead(stamped)
+    if (row.hostId !== 'local') {
+      sourceHosts.set(stamped, row.hostId ?? '')
+    }
+    return stamped
+  })
+  if (truncated) {
+    truncatedServerRows.add(page)
+  }
+  return page
 }
 
 /** A server's rows as one desktop worktree.ps answered them, and when that call was sent. */
-export type FetchedServerWorktreeRows = {
-  rows: MobileRelayServerWorktreeRow[]
+export type FetchedServerWorktreeRows = Readonly<{
+  rows: readonly MobileRelayServerWorktreeRow[]
+  runtimeId?: string
   sentAt: number
   receivedAt: number
-}
+}>
 
 /** Every row of a server, read as the desktop; null when it did not answer with rows. */
 export async function fetchServerWorktreeRows(
@@ -49,7 +79,8 @@ export async function fetchServerWorktreeRows(
   const reply = response?.ok ? WorktreePsReplySchema.safeParse(response.result) : null
   return reply?.success
     ? {
-        rows: stampServerWorktreeRows(environmentId, reply.data.worktrees),
+        rows: stampServerWorktreeRows(environmentId, reply.data.worktrees, reply.data.truncated),
+        runtimeId: catalogRuntimeId(response?._meta?.runtimeId),
         sentAt,
         receivedAt: performance.now()
       }
@@ -62,10 +93,11 @@ const WorktreePsSnapshotReplySchema = lazyZodSchema(() =>
     z.object({ unchanged: z.literal(true), snapshotId: z.string() }),
     z.object({
       snapshotId: z.string(),
+      truncated: z.boolean().optional(),
       baseSnapshotId: z.string(),
       rowsFromBase: z.array(z.union([z.number(), z.looseObject({})]))
     }),
-    z.object({ worktrees: z.array(z.looseObject({})), snapshotId: z.string().optional() })
+    WorktreePsReplySchema.extend({ snapshotId: z.string().optional() })
   ])
 )
 
@@ -106,16 +138,21 @@ export async function fetchServerWorktreeSnapshot(
       : null
   }
   const data = reply.data
+  const runtimeId = catalogRuntimeId(response?._meta?.runtimeId)
   if ('worktrees' in data) {
-    const rows = stampServerWorktreeRows(environmentId, data.worktrees)
-    return { rows, sentAt, receivedAt: performance.now(), snapshotId: data.snapshotId ?? null }
+    const rows = stampServerWorktreeRows(environmentId, data.worktrees, data.truncated)
+    const snapshotId = data.snapshotId ?? null
+    return { rows, runtimeId, sentAt, receivedAt: performance.now(), snapshotId }
   }
   const rows =
     base && afterSnapshotId !== null
       ? rebuildFromBase(environmentId, data, base.rows, afterSnapshotId)
       : null
   if (rows) {
-    return { rows, sentAt, receivedAt: performance.now(), snapshotId: data.snapshotId }
+    if ('truncated' in data && data.truncated) {
+      truncatedServerRows.add(rows)
+    }
+    return { rows, runtimeId, sentAt, receivedAt: performance.now(), snapshotId: data.snapshotId }
   }
   return afterSnapshotId === null ? null : fetchServerWorktreeSnapshot(environmentId, call, null)
 }
@@ -125,9 +162,9 @@ function rebuildFromBase(
   reply:
     | { unchanged: true; snapshotId: string }
     | { baseSnapshotId: string; rowsFromBase: (number | Record<string, unknown>)[] },
-  baseRows: MobileRelayServerWorktreeRow[],
+  baseRows: readonly MobileRelayServerWorktreeRow[],
   afterSnapshotId: string
-): MobileRelayServerWorktreeRow[] | null {
+): readonly MobileRelayServerWorktreeRow[] | null {
   if ('unchanged' in reply) {
     return reply.snapshotId === afterSnapshotId ? baseRows : null
   }

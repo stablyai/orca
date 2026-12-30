@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { BOT_AGENTS } from '../../bot-types'
+import { BotAgentSchema } from '../../bot-types'
 import { AGENT_TURN_OUTCOMES } from '../../agent-status/lifecycle/agent-turn-outcome'
 import { BotAvatarColorSchema } from '../avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../avatars/bot-avatar-outfit'
@@ -39,7 +39,7 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     avatar: z.string().nullable(),
     avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
     avatarOutfit: BotStoredOutfitSchema.nullable().optional().catch(undefined),
-    agent: z.enum(BOT_AGENTS),
+    agent: BotAgentSchema,
     sessionId: z.string(),
     mailbox: z.literal(true).optional(),
     /** Its end is saved where the room then stands; absent on turns older builds started. */

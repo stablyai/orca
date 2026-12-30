@@ -12,12 +12,10 @@ import type {
   HostQualifiedDetectedWorktreeResult,
   ListDetectedWorktreesArgs
 } from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
-import { REMOTE_WORKTREE_LIST_PARITY_LIMIT } from './worktree-slice-constants'
 import type {
   BackgroundRuntimeRefreshOptions,
   DetectedWorktreeRefreshOptions
 } from './worktree-slice-types'
-import { isRuntimeMethodNotFoundError } from './runtime-worktree-rpc-errors'
 import { isWorktreeScanFailureKind } from '../../../../../../shared/worktree/catalog/worktree-scan-failure'
 
 /** The listing host is the one the caller asked about, never the focused one. */
@@ -34,41 +32,15 @@ export async function listDetectedWorktreesForRepo(
   repoId: string,
   options: BackgroundRuntimeRefreshOptions = {}
 ): Promise<DetectedWorktreeListResult> {
-  try {
-    return await callRuntimeRpc(
-      target,
-      'worktree.detectedList',
-      { repo: repoId, acceptRepoCatalogKind: true },
-      {
-        timeoutMs: 15_000,
-        reuseRecentCompatibilityFailure: options.reuseRecentCompatibilityFailure
-      }
-    )
-  } catch (error) {
-    if (!isRuntimeMethodNotFoundError(error)) {
-      throw error
+  return await callRuntimeRpc(
+    target,
+    'worktree.detectedList',
+    { repo: repoId, acceptRepoCatalogKind: true },
+    {
+      timeoutMs: 15_000,
+      reuseRecentCompatibilityFailure: options.reuseRecentCompatibilityFailure
     }
-    const legacy = await callRuntimeRpc(
-      target,
-      'worktree.list',
-      { repo: repoId, limit: REMOTE_WORKTREE_LIST_PARITY_LIMIT },
-      {
-        timeoutMs: 15_000,
-        reuseRecentCompatibilityFailure: options.reuseRecentCompatibilityFailure
-      }
-    )
-    return {
-      repoId,
-      authoritative: true,
-      source: 'session-fallback',
-      worktrees: legacy.worktrees.map((worktree) => ({
-        ...worktree,
-        ownership: 'orca-managed',
-        selectedCheckout: false,
-        visible: true
-      }))
-    }
-  }
+  )
 }
 
 export function detectedWorktreeRefreshKey(
@@ -102,9 +74,7 @@ export function isDetectedWorktreeListResult(value: unknown): value is DetectedW
     typeof result.repoId === 'string' &&
     typeof result.authoritative === 'boolean' &&
     (result.repoKind === undefined || result.repoKind === 'git' || result.repoKind === 'folder') &&
-    (result.source === 'git' ||
-      result.source === 'metadata-fallback' ||
-      result.source === 'session-fallback') &&
+    (result.source === 'git' || result.source === 'metadata-fallback') &&
     Array.isArray(result.worktrees) &&
     (result.failureKind === undefined || isWorktreeScanFailureKind(result.failureKind))
   )

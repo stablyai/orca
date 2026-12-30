@@ -2,8 +2,6 @@ import { asyncQuestionSourceScope } from '../../../../../shared/native-chat/inpu
 import { structuredAgentSessionHostKey } from '../../../runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import type { useStructuredAgentSession } from '../session/structured/use-structured-agent-session'
-import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
-import { nativeChatAskDismissKey } from '../../../../../shared/native-chat/input/questions/native-chat-ask-dismiss-key'
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import {
   KEPT_PROMPT_VIEWS,
@@ -14,7 +12,7 @@ import type { AgentJournalSubmission } from '../../../../../shared/agent-session
 import {
   type NativeChatAnswerOperation,
   formatAskAnswer,
-  nativeChatAnswerRecorded
+  nativeChatAnswerEditedAway
 } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { createNativeChatAnswerGivenBackHook } from '../../../../../shared/native-chat/input/questions/use-native-chat-answer-given-back'
 import { nativeChatAnswerSendIntent } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
@@ -23,7 +21,11 @@ import { NativeChatQuestionCard } from './NativeChatQuestionCard'
 import { NativeChatPromptStrip } from './NativeChatPromptCollapse'
 import { focusPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
-import { useNativeChatAsyncQuestions } from './use-native-chat-async-questions'
+import {
+  asyncQuestionCardKeys,
+  type SubmittedAsyncAnswer,
+  useNativeChatAsyncQuestions
+} from './use-native-chat-async-questions'
 import {
   useStructuredAgentSessionAsyncQuestionSkip,
   type StructuredAgentSessionAsyncQuestionSkip
@@ -35,7 +37,10 @@ const NO_SUBMISSIONS: readonly AgentJournalSubmission[] = []
 
 const useNativeChatAnswerGivenBack = createNativeChatAnswerGivenBackHook({ useEffect, useMemo })
 
-type PromptAnswerOperation = NativeChatAnswerOperation & { promptKey: string }
+type PromptAnswerOperation = NativeChatAnswerOperation & {
+  promptKey: string
+  submitted?: SubmittedAsyncAnswer
+}
 
 /** Reads a new question out. Mounted before any question, so a screen reader hears the words arrive. */
 export function NativeChatAsyncQuestionAnnouncement({
@@ -84,24 +89,18 @@ export function NativeChatStructuredAsyncQuestion({
     KEPT_PROMPT_VIEWS
   )
   const queuedTexts = useMemo(() => queuedCards?.map((card) => card.text), [queuedCards])
-  const {
-    prompt: visible,
-    promptForQueue,
-    announcement,
-    dismiss,
-    ownerKey,
-    answerPending,
-    heldSteers
-  } = useNativeChatAsyncQuestions({
-    paneKey,
-    sourceKey,
-    sourceScope,
-    viewKey: paneKey,
-    messages: session.messages,
-    settled: session.readPhase === 'ready' && !blocked,
-    queuedTexts,
-    skip
-  })
+  const { prompt, omittedOccurrences, announcement, dismiss, ownerKey, answerPending, heldSteers } =
+    useNativeChatAsyncQuestions({
+      paneKey,
+      sourceKey,
+      sourceScope,
+      viewKey: paneKey,
+      messages: session.messages,
+      settled: session.readPhase === 'ready' && !blocked,
+      queuedTexts,
+      submittedAnswer: operation?.submitted,
+      skip
+    })
   // A held steer is its queue card: withdrawn before its handoff, it gives its answer back.
   const answerCards = useMemo(
     () => (heldSteers.length > 0 ? [...(queuedCards ?? []), ...heldSteers] : queuedCards),
@@ -112,23 +111,6 @@ export function NativeChatStructuredAsyncQuestion({
     queuedCards: answerCards,
     working
   })
-  const prompt = useMemo(() => {
-    if (!queuedCards || !operation?.inFlight || givenBack) {
-      return visible
-    }
-    // A local sending row can vanish before the host publishes its queue. Keep only the same ask.
-    const others = queuedCards.filter(
-      (card) => card.hold !== 'sending' || card.messageId !== operation.clientMessageId
-    )
-    if (others.length === queuedCards.length) {
-      return visible
-    }
-    const pending = promptForQueue(others.map((card) => card.text))
-    return pending &&
-      asyncQuestionCardKeys({ ownerKey, prompt: pending }).promptKey === operation.promptKey
-      ? pending
-      : visible
-  }, [givenBack, operation, ownerKey, promptForQueue, queuedCards, visible])
   const keys = prompt ? asyncQuestionCardKeys({ ownerKey, prompt }) : null
   const [collapsed, setCollapsed] = useNativeChatViewState(
     keys ? `async-question-collapsed:${keys.promptKey}` : undefined,
@@ -155,7 +137,10 @@ export function NativeChatStructuredAsyncQuestion({
     return status
   }
   const { promptKey, memoryKey } = keys
-  if (operation?.promptKey === promptKey && nativeChatAnswerRecorded(operation, submissions)) {
+  const answer = operation?.promptKey === promptKey ? operation : null
+  const editedAway = answer && nativeChatAnswerEditedAway(answer, answerCards, submissions)
+  // Its message row stands for the answer in every delivery state, so the card never closes and reopens.
+  if (answer && !givenBack && !editedAway) {
     return status
   }
   return (
@@ -172,15 +157,29 @@ export function NativeChatStructuredAsyncQuestion({
           key={promptKey}
           prompt={prompt}
           memoryKey={memoryKey}
-          isSubmitting={answerPending || (operation?.promptKey === promptKey && !givenBack)}
+          isSubmitting={answerPending}
           onCollapse={() => setCollapsed(true)}
           onAnswer={(selections) => {
+            // A later ask can be answered before the earlier direct answer reaches the agent.
+            const saved = operation?.submitted
+            const pending =
+              saved &&
+              submissions.some(
+                (row) =>
+                  row.clientMessageId === saved.clientMessageId && row.dispatchState === 'pending'
+              )
+                ? { ...operation, inFlight: false }
+                : null
             const current: PromptAnswerOperation = { promptKey, inFlight: true }
             const sent = send(formatAskAnswer(prompt, selections), [], {
               ...nativeChatAnswerSendIntent(sendFollowUp),
               callerKeepsText: true,
               onCreated: (id) => {
                 current.clientMessageId = id
+                current.submitted = pending?.submitted ?? {
+                  clientMessageId: id,
+                  omitted: omittedOccurrences(prompt.occurrenceIds)
+                }
               },
               onSettled: (outcome) =>
                 setOperation((active) => {
@@ -190,13 +189,13 @@ export function NativeChatStructuredAsyncQuestion({
                   }
                   // With no message to wait on, its question comes back.
                   if (active.clientMessageId === undefined) {
-                    return null
+                    return pending
                   }
                   if (outcome === 'unconfirmed') {
                     return { ...active, inFlight: false, unconfirmed: true }
                   }
                   // A returned or dropped answer never reached the host, so its question comes back.
-                  return outcome === 'recorded' ? { ...active, inFlight: false } : null
+                  return outcome === 'recorded' ? { ...active, inFlight: false } : pending
                 })
             })
             if (sent) {
@@ -262,17 +261,7 @@ export function nativeChatStructuredAsyncQuestion(
   )
 }
 
-/** One async question's card: `promptKey` is its identity, `memoryKey` keeps its typed answer. */
-export function asyncQuestionCardKeys({
-  ownerKey,
-  prompt
-}: {
-  ownerKey: string
-  prompt: AskPrompt
-}): { promptKey: string; memoryKey: string } {
-  const promptKey = JSON.stringify([ownerKey, nativeChatAskDismissKey(prompt)])
-  return { promptKey, memoryKey: `async-question:${promptKey}` }
-}
+export { asyncQuestionCardKeys }
 
 /** Where a structured chat's async questions come from: the host's journal at this epoch. */
 export function structuredAsyncQuestionSource(

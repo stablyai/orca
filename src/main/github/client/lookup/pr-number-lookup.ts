@@ -128,6 +128,7 @@ export async function getPRByNumber(
         {
           ...prData,
           ...(compatibleStack ? { stack: compatibleStack } : {}),
+          ...(sameIdentity && known.headSshUrl ? { headSshUrl: known.headSshUrl } : {}),
           ...(sameIdentity && known.headDefaultBranchName
             ? { headDefaultBranchName: known.headDefaultBranchName }
             : {})

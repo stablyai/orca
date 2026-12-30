@@ -1,21 +1,34 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { parseFirefoxProfilesIni } from './firefox-profiles-ini'
+import { describe, expect, it, vi } from 'vitest'
+import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { discoverFirefoxProfiles } from './browser-cookie-source-profiles'
+import { firefoxInstallLocations, parseFirefoxProfilesIni } from './firefox-profiles-ini'
 
-let sandbox: string
+it('keeps the saved profile ID when Firefox names the folder through an alias', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'orca-firefox-'))
+  try {
+    vi.stubEnv('HOME', home)
+    vi.stubEnv('APPDATA', home)
+    vi.stubEnv('XDG_CONFIG_HOME', join(home, '.config'))
+    const [{ iniDir, profilesRoot }] = firefoxInstallLocations()
+    const folder = join(profilesRoot, 'xyz.default-release')
+    const alias = join(home, 'alias')
+    await mkdir(folder, { recursive: true })
+    await symlink(folder, alias, 'junction')
+    await writeFile(
+      join(iniDir, 'profiles.ini'),
+      `[Profile0]\nName=Engineering\nIsRelative=0\nPath=${alias}\n`
+    )
 
-beforeEach(() => {
-  sandbox = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-firefox-ini-')))
-  vi.stubEnv('HOME', sandbox)
-  vi.stubEnv('APPDATA', join(sandbox, 'AppData'))
-  vi.stubEnv('XDG_CONFIG_HOME', join(sandbox, '.config'))
-})
-
-afterEach(() => {
-  vi.unstubAllEnvs()
-  rmSync(sandbox, { recursive: true, force: true })
+    expect(await discoverFirefoxProfiles()).toEqual([
+      { name: 'Engineering', directory: 'xyz.default-release', folder }
+    ])
+  } finally {
+    vi.unstubAllEnvs()
+    await removeTree(home)
+  }
 })
 
 describe('parseFirefoxProfilesIni', () => {
@@ -65,7 +78,7 @@ describe('parseFirefoxProfilesIni', () => {
         isDefault: true
       },
       {
-        name: 'Shared',
+        name: undefined,
         folder: '\\\\fileserver\\profiles\\Shared',
         isDefault: false
       }
@@ -95,7 +108,7 @@ describe('parseFirefoxProfilesIni', () => {
         isDefault: true
       },
       {
-        name: 'dev',
+        name: undefined,
         folder: '/Users/alice/Library/Application Support/Firefox/Profiles/nested/dev',
         isDefault: false
       }

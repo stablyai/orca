@@ -1,5 +1,13 @@
-import { useCallback, useMemo, useRef, type ReactNode } from 'react'
-import { Platform, Pressable, ScrollView, Text, type ScrollViewInstance } from 'react-native'
+import { useCallback, useMemo, useRef, type ReactNode, type Ref } from 'react'
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+  type HostInstance,
+  type ScrollViewInstance
+} from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import {
@@ -12,12 +20,14 @@ import {
   distanceFromTail,
   useMobileNativeChatTailFollow
 } from '../session/native-chat/transcript/viewport/use-mobile-native-chat-tail-follow'
+import { MobileNativeChatLeaveTailContext } from '../session/native-chat/transcript/viewport/mobile-native-chat-leave-tail-context'
 import { MobileNativeChatFloatingControls } from '../session/native-chat/lower-region/MobileNativeChatFloatingControls'
 import { MobileNativeChatEmptyStateView } from '../session/native-chat/transcript/viewport/MobileNativeChatEmptyStateView'
 import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcript/message-actions/MobileNativeChatRowOverlaysHost'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { BotGroupTranscript } from '../../../src/shared/bots/groups/bot-group-transcript'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { registerStatusBarTapScroller } from '../platform/status-bar/status-bar-tap-scrollers'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
@@ -53,6 +63,7 @@ export function MobileBotGroupTranscript({
   data,
   members,
   onLoadEarlier,
+  endRef,
   children
 }: {
   client: RpcClient
@@ -62,6 +73,8 @@ export function MobileBotGroupTranscript({
   /** Who is in the room, for its empty state. */
   members: readonly { id: string; name: string; avatar: MobileBotAvatarSource }[]
   onLoadEarlier?: LoadEarlier
+  /** Marks the end of the newest row. */
+  endRef: Ref<HostInstance>
   children: (fontScale: number, jump: MobileBotGroupQuestionJump) => ReactNode
 }) {
   const styles = useThemedStyles(groupStylesSheet)
@@ -91,6 +104,15 @@ export function MobileBotGroupTranscript({
   const ref = useCallback(
     (scroll: ScrollViewInstance | null) => {
       scrollRef.current = scroll
+      const node: unknown = Platform.OS === 'web' ? scroll?.getScrollableNode() : null
+      if (node instanceof Object) {
+        registerStatusBarTapScroller(node, {
+          scrolling: () => {
+            cancel()
+            readerAt.current = Date.now()
+          }
+        })
+      }
       attach(
         scroll
           ? {
@@ -100,7 +122,7 @@ export function MobileBotGroupTranscript({
           : null
       )
     },
-    [attach]
+    [attach, cancel]
   )
   const folderId = data?.group.folderWorkspaceId
   const conversation = useMemo(() => ({ surfaceId: `group:${roomId}`, sessionId: null }), [roomId])
@@ -147,14 +169,15 @@ export function MobileBotGroupTranscript({
             contentContainerStyle={styles.transcript}
             onContentSizeChange={tail.pinToTailAfterContentResize}
             onLayout={tail.pinToTail}
-            onScroll={(event) =>
-              Platform.OS === 'web'
-                ? tail.pageListProps.onEndDistance(
-                    distanceFromTail(event.nativeEvent),
-                    Date.now() - readerAt.current < READER_SCROLL_MS
-                  )
-                : tail.recordScrollMetrics(event.nativeEvent)
-            }
+            onScroll={(event) => {
+              tail.recordScrollMetrics(event.nativeEvent)
+              if (Platform.OS === 'web') {
+                tail.pageListProps.onEndDistance(
+                  distanceFromTail(event.nativeEvent),
+                  Date.now() - readerAt.current < READER_SCROLL_MS
+                )
+              }
+            }}
             onTouchMove={noteReader}
             onScrollBeginDrag={byReader(tail.beginUserScroll)}
             onScrollEndDrag={tail.endUserDrag}
@@ -169,7 +192,10 @@ export function MobileBotGroupTranscript({
                 </Text>
               </Pressable>
             ) : null}
-            {renderedPosts}
+            <MobileNativeChatLeaveTailContext value={tail.onRowToggle}>
+              {renderedPosts}
+            </MobileNativeChatLeaveTailContext>
+            <View ref={endRef} />
           </ScrollView>
         </MobileNativeChatPinchZoom>
         <MobileNativeChatFloatingControls

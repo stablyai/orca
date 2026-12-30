@@ -4,7 +4,7 @@ import {
   projectMovePauseResponseSchema,
   type ProjectMovePauseRequest,
   type ProjectMovePauseResponse
-} from '../../../shared/project/move/project-move-pause'
+} from '#shared/project/move/project-move-pause'
 import { addFanoutListener, addFanoutListeners } from '../../runtime/events/event-listener-fanout'
 
 export type ProjectMovePauseWindow = {

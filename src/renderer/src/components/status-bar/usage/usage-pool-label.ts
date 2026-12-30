@@ -1,11 +1,15 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { formatWindowLabel } from './rate-limit-window-localized-label'
+import {
+  formatRateLimitWindowChipLabel,
+  formatWindowLabel
+} from './rate-limit-window-localized-label'
 import type {
   ProviderRateLimits,
   RateLimitBucket,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import {
   formatPoolGroupLabel,
   formatPoolLabel,
@@ -15,6 +19,8 @@ import {
   type PoolGroupLabelContext
 } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { WEEKLY_WINDOW_MINUTES } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { USAGE_WARNING_PERCENT } from './usage-health-tone'
+import { validResetAt } from './usage-reset-caption'
 
 export function formatShortPoolWindowName(
   bucket: RateLimitBucket,
@@ -52,4 +58,17 @@ export function formatPoolCardLabel(
       ? t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
       : formatWindowLabel(minutes)
   )
+}
+
+export function formatPoolWindowLabel(bucket: RateLimitBucket, t: Translate, now?: number): string {
+  const label = formatShortPoolWindowName(bucket, t)
+  // Show the reset once the pool turns yellow, by consumption whatever the % display.
+  if (
+    clampUsedPercent(bucket.usedPercent) >= USAGE_WARNING_PERCENT &&
+    validResetAt(bucket.resetsAt) != null
+  ) {
+    const countdown = formatRateLimitWindowChipLabel(bucket, now, t)
+    return label ? `${label} (${countdown})` : countdown
+  }
+  return label
 }

@@ -3,9 +3,9 @@
  * native chats still run on this computer: closing one there is saved, or its tab would be back
  * after every restart.
  */
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   isWslMoveWorkspaceHostOwned,
   isWslMoveWorkspaceSessionFrozen

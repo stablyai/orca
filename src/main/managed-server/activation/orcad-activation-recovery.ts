@@ -300,6 +300,9 @@ async function reconcileOrcadTransaction(
       transaction.operation === 'activate' ? transaction.candidateProcess : undefined,
     failedStart
   })
+  if (recovery.outcome === 'restored' && transaction.operation === 'activate') {
+    await options.onActivationUndone?.(transaction)
+  }
   if (recovery.outcome === 'restored' && plan.activeVersion && blamedReason !== undefined) {
     await noteOrcadFailedStart(options, {
       transactionId: transaction.transactionId,

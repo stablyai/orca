@@ -1,8 +1,9 @@
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission,
   AgentJournalAcceptanceReceipt
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from '../journal-sql-point-read'
 import type { JournalSqlScope } from './journal-sql-scope'
 import { readJournalDomainItemDetail } from '../items/journal-domain-item-presentation'
@@ -12,7 +13,7 @@ import type { JournalHistoryOrigin } from '../context-epochs/journal-history-ori
 import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
 import { providerTimelineKeyPart } from '../../agent-session-timeline/provider-timeline-identity'
 import { readJournalStoredItem } from '../items/journal-stored-output-rows'
-import { parseAgentSessionLaunchedAccountJson } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { parseAgentSessionLaunchedAccountJson } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { boundedStoredJson, boundedStoredJsonSql } from '../output/journal-stored-json-bounds'
 import { readJournalDomainWaitingCardCount } from '../queued-messages/journal-domain-queue-revision'
 
@@ -26,6 +27,7 @@ export type JournalDomainEntityRead = Extract<
       | 'item'
       | 'item-detail'
       | 'item-launch-account'
+      | 'handoff-carrier'
       | 'submission'
       | 'submission-body'
       | 'acceptance'
@@ -173,6 +175,23 @@ export function readJournalDomainEntity(
       return {
         kind: operation.kind,
         account: parseAgentSessionLaunchedAccountJson(row?.launch_account_json)
+      }
+    }
+    case 'handoff-carrier': {
+      const row = db
+        .prepare(`SELECT attempt.payload_json FROM journal_items item
+          LEFT JOIN journal_submission_attempts attempt ON attempt.session_id=item.session_id
+            AND attempt.epoch=item.epoch AND attempt.message_id=? AND attempt.current=1
+          WHERE item.session_id=? AND item.epoch=? AND item.item_id=? AND item.hidden=0`)
+        .get(
+          operation.clientMessageId,
+          ...prefix,
+          agentJournalSubmissionKey(operation.clientMessageId)
+        )
+      return {
+        kind: operation.kind,
+        retained: !!row,
+        submission: row?.payload_json ? JSON.parse(String(row.payload_json)) : undefined
       }
     }
     case 'submission': {

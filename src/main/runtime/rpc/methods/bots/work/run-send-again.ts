@@ -102,9 +102,9 @@ export const BOT_RUN_SEND_AGAIN_METHOD = defineMethod({
   params: BotRunSendAgainParams,
   handler: async ({ botId, sessionId, runId }, context) => {
     const { runtime } = context
-    runtime.bots.assertEnabled()
+    runtime.parts.bots.records.assertEnabled()
     ownerOnly(context, 'Only your owner sends a run again, in Orca.')
-    const bot = runtime.bots.list().find((entry) => entry.id === botId)
+    const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
     if (!bot) {
       throw new InvalidArgumentError('bot_not_found')
     }
@@ -112,7 +112,10 @@ export const BOT_RUN_SEND_AGAIN_METHOD = defineMethod({
     return sendRunAgain(
       {
         host: await requireStructuredHost(runtime),
-        claim: (id, chat) => runtime.getOrchestrationDb().botRunResends.claimBotRunResend(id, chat),
+        claim: (id, chat) =>
+          runtime.parts.orchestration
+            .getOrchestrationDb()
+            .botRunResends.claimBotRunResend(id, chat),
         send: async (text, run) => {
           try {
             return {

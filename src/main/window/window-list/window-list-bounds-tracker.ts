@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import { cloneWindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
+import { cloneWindowChromeUIState } from '#shared/ui-chrome/window-chrome-ui-state'
 import {
   isFullAppWindowKind,
   type AppWindowEntry,

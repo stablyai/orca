@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ipcMain, type BrowserWindow } from 'electron'
 
 const ipcHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
-vi.mock('electron', async (original) => ({
-  ...(await original<object>()),
+vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
       ipcHandlers.set(channel, handler)
@@ -156,8 +155,8 @@ describe('local project window move-in and move-back parked state preservation',
     resetAppWindowRegistryForTests()
   })
 
-  afterEach(() => {
-    closeTestStores()
+  afterEach(async () => {
+    await closeTestStores()
     resetAppWindowRegistryForTests()
     rmSync(tempDir, { recursive: true, force: true })
   })
@@ -399,9 +398,12 @@ describe('local project window move-in and move-back parked state preservation',
 
     const mainEvent = registerWindow('main', MAIN_WINDOW_KEY, 701)
     const runtime = {
-      windowOwnership: ownership,
-      resolveWorkspaceIdentity: (key: string) => workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
       parts: {
+        window: { windowOwnership: ownership },
+        catalog: {
+          resolveWorkspaceIdentity: (key: string) =>
+            workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key)
+        },
         layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
         tabClose: { closeTerminalSurfaceFromRenderer: async () => {} }
       }

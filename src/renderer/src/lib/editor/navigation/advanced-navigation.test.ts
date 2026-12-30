@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   clearComposerPsr4Cache,
   findPhpLocalSymbolImport,
+  findRustLocalSymbolImport,
   parseComposerPsr4Json
 } from './language-import-resolvers'
 import {
@@ -98,6 +99,48 @@ describe('Rust, PHP (PSR-4), and Go same-package direct resolution', () => {
     clearComposerPsr4Cache()
   })
 
+  it('distinguishes a Go version directory from a major version in the module name', async () => {
+    const paths = ['catalog/open.go', 'catalog/v2/client.go']
+    const files: Record<string, string> = {
+      '/repo/catalog/open.go': 'package catalog\nfunc Open() {}\n',
+      '/repo/catalog/v2/client.go': 'package catalog\nfunc Open() {}\n',
+      '/repo/go.mod': '// Shop\r\nmodule "example.org/shop" // local\r\n'
+    }
+    const request = {
+      worktreePath: '/repo',
+      filePath: '/repo/caller.go',
+      relativePath: 'caller.go',
+      languageId: 'go',
+      sourceText:
+        'package main\nimport "example.org/shop/catalog/v2"\nfunc main() { catalog.Open() }\n',
+      lineText: 'func main() { catalog.Open() }',
+      lineNumber: 3,
+      column: 23,
+      symbolName: 'Open'
+    }
+    const host: DefinitionSearchHost = {
+      searchFiles: async () => ({
+        files: paths.map((relativePath) => ({
+          relativePath,
+          filePath: `/repo/${relativePath}`,
+          matches: []
+        })),
+        totalMatches: 2,
+        truncated: false
+      }),
+      pathsExist: async (ps) => ps.map((p) => p in files),
+      readFile: async (p) => (files[p] ? { content: files[p] } : null)
+    }
+    expect(await resolveSymbolDefinitions(request, host)).toMatchObject([
+      { relativePath: 'catalog/v2/client.go' }
+    ])
+    clearDefinitionResolutionCache()
+    files['/repo/catalog/go.mod'] = 'module example.org/shop/catalog/v2'
+    expect(
+      (await resolveSymbolDefinitions(request, host)).map((t) => t.relativePath).sort()
+    ).toEqual(paths)
+  })
+
   it('resolves PHP composer.json PSR-4 & __DIR__ require_once while rejecting absolute/traversal paths', async () => {
     const composerJson = JSON.stringify({
       autoload: {
@@ -170,5 +213,80 @@ describe('Rust, PHP (PSR-4), and Go same-package direct resolution', () => {
     )
     expect(groupUse?.importedName).toBe('PaymentService')
     expect(groupUse?.candidates).toContain('src/Services/PaymentService.php')
+
+    // PHP keywords (`use`, `function`, `const`, `as`, `require_once`, `__DIR__`) are case-insensitive.
+    const mixedCaseUse = `<?php\nUSE App\\Services\\PaymentService AS Pay;\n`
+    const singleMixedCase = await findPhpLocalSymbolImport(
+      '/repo',
+      'src/app.php',
+      mixedCaseUse,
+      mixedCaseUse,
+      'Pay',
+      host.readFile
+    )
+    expect(singleMixedCase?.importedName).toBe('PaymentService')
+    expect(singleMixedCase?.candidates).toContain('src/Services/PaymentService.php')
+
+    const mixedCaseGroupUse = `<?php\nUse App\\Services\\{PaymentService AS GroupPay};\n`
+    const groupMixedCase = await findPhpLocalSymbolImport(
+      '/repo',
+      'src/app.php',
+      mixedCaseGroupUse,
+      mixedCaseGroupUse,
+      'GroupPay',
+      host.readFile
+    )
+    expect(groupMixedCase?.importedName).toBe('PaymentService')
+    expect(groupMixedCase?.candidates).toContain('src/Services/PaymentService.php')
+
+    const mixedCaseRequire = await findPhpLocalSymbolImport(
+      '/repo',
+      'src/app.php',
+      `<?php REQUIRE_ONCE __dir__ . '/helpers.php';`,
+      '',
+      'fn',
+      host.readFile
+    )
+    expect(mixedCaseRequire?.candidates).toEqual(['src/helpers.php'])
+  })
+
+  it('resolves Rust root-level grouped use trees and use statements with comments', () => {
+    const resolve = (source: string, symbolName: string) =>
+      findRustLocalSymbolImport(source, 'src/api/mod.rs', symbolName)
+    const rootGroup = `mod net;
+use {
+    crate::billing::{charge, refund as issue_refund},
+    net::{self as net_mod, Conn},
+    std::io::{self, Read},
+    super::auth::verify,
+};`
+    expect(resolve(rootGroup, 'issue_refund')).toMatchObject({
+      importedName: 'refund',
+      candidates: expect.arrayContaining(['src/billing.rs'])
+    })
+    expect(resolve(rootGroup, 'verify')?.candidates).toContain('src/auth.rs')
+    expect(resolve(rootGroup, 'Conn')?.candidates).toContain('src/api/net.rs')
+    expect(resolve(rootGroup, 'net_mod')).toMatchObject({
+      isModuleTarget: true,
+      candidates: expect.arrayContaining(['src/api/net.rs'])
+    })
+    // An external crate must not match a local `src/io.rs`.
+    expect(resolve(rootGroup, 'Read')).toBeNull()
+
+    const semicolonInComment = 'use crate::billing::{\n  charge, // legacy; remove\n  refund,\n};'
+    expect(resolve(semicolonInComment, 'refund')?.candidates).toContain('src/billing.rs')
+    expect(resolve('use crate::billing::refund /* primary */;', 'refund')?.candidates).toContain(
+      'src/billing.rs'
+    )
+    const commentMarkerInRawString = 'note!(r#"quote " /* refund"#);\nuse crate::billing::refund;'
+    expect(resolve(commentMarkerInRawString, 'refund')?.candidates).toContain('src/billing.rs')
+    const emojiCharLiteral = `m!(['😀','"'], "/*", refund);\nuse crate::billing::refund;`
+    expect(resolve(emojiCharLiteral, 'refund')?.candidates).toContain('src/billing.rs')
+
+    const moduleAndItemAlias = 'mod net;\nuse {net as entry, crate::billing::refund as entry};'
+    expect(resolve(moduleAndItemAlias, 'entry')).toMatchObject({
+      importedName: 'refund',
+      candidates: expect.arrayContaining(['src/billing.rs'])
+    })
   })
 })

@@ -1,7 +1,6 @@
 import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
 import type { DiffCommentBaseMutation } from '../../../../../shared/file-review/diff-comment-mutation'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import type { DiffCommentOwner } from './diff-comment-owner'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
@@ -26,7 +25,7 @@ export async function writeDiffCommentsToHost(
     const runtimeEnvironmentId = owner.runtimeEnvironmentId
     const updated = runtimeEnvironmentId
       ? (
-          await callHostRoute<{ folderWorkspace: FolderWorkspace | null }>(
+          await callHostRoute<RpcResultByMethod['folderWorkspace.update']>(
             // Why local: the folder's catalog row lives on the server even when it names an SSH target.
             hostRouteForAuthority({
               endpoint: { kind: 'environment', environmentId: runtimeEnvironmentId },

@@ -3,6 +3,7 @@ import {
   getClaudeProfileRouter,
   getClaudeWslProfileRouter
 } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { requireRunningForReads } from '../../../claude-accounts/profiles/wsl/claude-profile-wsl-address'
 import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import type { ClaudeManagedAccountUsageOptions } from './claude-usage-fetch-options'
 import type { ClaudeUsageAdmissionOutcome } from './claude-usage-holds'
@@ -73,6 +74,7 @@ async function readInactiveClaudeAccountUsage(
   if (options.signal?.aborted) {
     return claudeUsageUnavailable()
   }
+  const requireRunning = requireRunningForReads(distro)
   const ac = new AbortController()
   const onAbort = () => ac.abort()
   options.signal?.addEventListener('abort', onAbort, { once: true })
@@ -80,7 +82,10 @@ async function readInactiveClaudeAccountUsage(
   timer.unref?.()
   try {
     const read = router
-      .accountUsagePreparation(distro, account.id)
+      .accountUsagePreparation(distro, account.id, async () => {
+        await requireRunning()
+        ac.signal.throwIfAborted()
+      })
       .then((a) =>
         ac.signal.aborted
           ? claudeUsageUnavailable()
@@ -125,7 +130,6 @@ function readLogin(
   const read = fetchActiveClaudeRateLimits({
     signal: options.signal,
     authPreparation,
-    includeResetGrants: false,
     explicit: options.explicit === true,
     requestedAt: options.requestedAt,
     paceBeforeDispatch: options.paceBeforeDispatch,

@@ -13,19 +13,31 @@ export function normalizeBranchName(branch: string): string {
   return branch.replace(/^refs\/heads\//, '')
 }
 
-export function syncPRChecksStatus(
-  state: AppState,
-  repoPath: string,
-  repoId: string | undefined,
-  branch: string | undefined,
-  checks: PRCheckDetail[],
-  headSha?: string,
-  prRepo?: GitHubOwnerRepo | null,
-  settings?: RuntimeFocusSettings,
-  connectionId?: string | null,
-  executionHostId?: string | null,
+export function syncPRChecksStatus({
+  state,
+  repoPath,
+  repoId,
+  branch,
+  checks,
+  headSha,
+  prRepo,
+  settings,
+  connectionId,
+  executionHostId,
   hasRepoOwner = false
-): Partial<AppState> | null {
+}: {
+  state: AppState
+  repoPath: string
+  repoId: string | undefined
+  branch: string | undefined
+  checks: PRCheckDetail[]
+  headSha?: string
+  prRepo?: GitHubOwnerRepo | null
+  settings?: RuntimeFocusSettings
+  connectionId?: string | null
+  executionHostId?: string | null
+  hasRepoOwner?: boolean
+}): Partial<AppState> | null {
   const normalized = branch ? normalizeBranchName(branch) : ''
   if (!normalized) {
     return null

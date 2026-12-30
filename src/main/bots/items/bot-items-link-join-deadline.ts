@@ -4,7 +4,7 @@ import type { BotWorkWorker } from '../work/bot-work-types'
 import { workspaceReader, type BotWorkRuntime } from '../work/bot-work-runtime'
 import type { LinkedWorkerStates, LinkedWorkerState } from './bot-items-linked-worker-states'
 
-const OWNER_DETAIL_DEADLINE_MS = 4_000
+export const OWNER_DETAIL_DEADLINE_MS = 4_000
 const OWNER_DETAIL_PR_CONCURRENCY = 8
 const MAX_STALE_RETRIES = 2
 const STALE_RETRY_BUDGET_MS = 2_000
@@ -84,7 +84,7 @@ export class OwnerDetailWork {
     budget: Budget
   ): Promise<Snapshot | undefined> {
     const key = JSON.stringify([reports, refs])
-    const source = deps.workRuntime.getOrchestrationDb()
+    const source = deps.workRuntime.parts.orchestration.getOrchestrationDb()
     let flight = this.pending.get(key)
     if (!flight || flight.source !== source) {
       flight = { subscribers: new Map(), generation: this.generation, source }
@@ -286,10 +286,13 @@ async function runAttempt(
   }
   const withinBudget = () =>
     attempt < 1 && performance.now() - startedAt < STALE_RETRY_BUDGET_MS && !isExpired()
-  const retry = budget
-    ? withinBudget() && (await stale()) && withinBudget()
-    : (await stale()) && attempt < MAX_STALE_RETRIES
-  if (retry) {
+  const canRetry = () => (budget ? withinBudget() : attempt < MAX_STALE_RETRIES)
+  const retry = (!budget || withinBudget()) && (await stale()) && canRetry()
+  if (isExpired()) {
+    scheduleKeep(snapshot)
+    return new Map()
+  }
+  if (retry || (snapshot.publish(reads) && canRetry())) {
     return runAttempt(deps, unique, options, attempt + 1, startedAt, budget)
   }
   scheduleKeep(snapshot)

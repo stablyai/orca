@@ -12,12 +12,17 @@ export class InstalledRoutes extends Map<string, number> {
   generation = 1
   complete = false
 
+  constructor(private readonly scope: 'tab' | 'all-tabs') {
+    super()
+  }
+
   confirmed(pattern: string): boolean {
     const stamp = this.get(pattern)
     if (stamp !== undefined && stamp !== this.generation) {
+      const target = this.scope === 'tab' ? 'on this tab' : 'across tabs'
       throw new BrowserError(
         'browser_error',
-        'Uncertain route. orca intercept disable clears all rules across tabs.'
+        `Uncertain route. orca intercept disable clears all rules ${target}.`
       )
     }
     return stamp !== undefined

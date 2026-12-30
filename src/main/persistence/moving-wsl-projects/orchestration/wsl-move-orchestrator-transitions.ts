@@ -6,7 +6,7 @@ import type { WslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { parkedMayStart, withNewBuildRetrySpent } from './wsl-move-orchestrator-park'
 import {
   failedAttempt,
@@ -15,9 +15,10 @@ import {
   WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
   WSL_MOVE_ORCHESTRATOR_NOT_NOW_MS
 } from './wsl-move-orchestrator-failures'
+import { withoutWslMoveFailedTries, withWslMoveFailedTry } from './wsl-move-orchestrator-failing'
 import { withWslMoveOwnMoveNotice } from './wsl-move-orchestrator-notice'
 import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
-import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
 
 export { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
 export {
@@ -78,7 +79,8 @@ export function mayStartWslMove(
       return parkedMayStart(
         state,
         record.appVersion !== appVersion,
-        record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS
+        record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
+        record.oneMoreTryUsed !== undefined
       )
     case 'distro-gone':
     case 'distro-replaced':
@@ -126,10 +128,37 @@ function settledDone(record: WslMoveOrchestratorRecord, now: number): WslMoveOrc
 export const applyWslMoveOutcome: typeof outcomeRecord = (record, outcome, context) =>
   withWslMoveOwnMoveNotice(
     record,
-    withNewBuildRetrySpent(record, outcomeRecord(record, outcome, context), context.appVersion),
+    withNewBuildRetrySpent(
+      record,
+      withTriesCounted(outcomeRecord(record, outcome, context), outcome, context),
+      context.appVersion
+    ),
     outcome,
     context
   )
+
+/** Not on `start`: a start that fails before it pauses anything never parks. */
+export function wslMoveHostAnswered(outcome: WslMoveOutcome): boolean {
+  const answered = outcome.next === 'done' || outcome.next === 'deferred'
+  return answered || (outcome.next === 'idle' && Boolean(outcome.settled))
+}
+
+function withTriesCounted(
+  next: WslMoveOrchestratorRecord,
+  outcome: Parameters<typeof outcomeRecord>[1],
+  { now, paused }: Parameters<typeof outcomeRecord>[2]
+): WslMoveOrchestratorRecord {
+  if (wslMoveHostAnswered(outcome)) {
+    return withoutWslMoveFailedTries(next, now)
+  }
+  // Failures after a pause and uncounted waits have their own limits, which park.
+  const counts =
+    outcome.next === 'transient' &&
+    !paused &&
+    next.state.kind === 'backoff' &&
+    next.state.waits === undefined
+  return counts ? withWslMoveFailedTry(next, outcome.excused === true, now) : next
+}
 
 function outcomeRecord(
   record: WslMoveOrchestratorRecord,
@@ -157,6 +186,15 @@ function outcomeRecord(
         ? settledDone(record, now)
         : withWslMoveOrchestratorState(record, { kind: 'idle' }, now)
     case 'deferred': {
+      if (context.paused && record.attempts >= WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS) {
+        return failedAttempt(
+          record,
+          { reason: 'wsl_move_terminals_blocked' },
+          now,
+          appVersion,
+          true
+        )
+      }
       // Only timer re-checks lengthen the wait; a wake or the user starts it short again. A move
       // that paused terminals before it was refused waits longest: each try pauses them again.
       const rechecks = context.paused
@@ -190,22 +228,30 @@ function outcomeRecord(
             },
             now,
             // Refused after the move slept the user's terminals: an attempt, counted in total.
-            context.paused && outcome.reason === 'export-incomplete'
+            // Too large is this build's one answer, even when its record is an older build's.
+            context.paused &&
+              (outcome.reason === 'export-incomplete' || outcome.reason === 'manifest-too-large')
               ? { attempts: record.attempts + 1, appVersion }
-              : {}
+              : outcome.reason === 'manifest-too-large'
+                ? { appVersion }
+                : {}
           )
     case 'waiting':
       return withWslMoveOrchestratorState(
         record,
         { kind: 'waiting-for-host', migrationId: outcome.migrationId },
-        now
+        now,
+        {
+          ...(record.oneMoreTryUsed ? { oneMoreTryUsed: 'cut-off' } : {}),
+          ...(record.userAsked ? {} : { lostMove: outcome.migrationId })
+        }
       )
     case 'done':
       return withWslMoveOrchestratorState(
         record,
         { kind: 'done', migrationId: outcome.migrationId },
         now,
-        { attempts: 0, appVersion }
+        { attempts: 0, oneMoreTryUsed: undefined, lostMove: undefined, appVersion }
       )
   }
 }

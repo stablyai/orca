@@ -11,6 +11,8 @@ export type CompactDiscoveredSkill = {
   skillFilePath: string
   /** Basename only, included only when plugin namespacing or an unsafe skill name needs it. */
   directoryPath?: string
+  /** What the requested agent invokes the skill by, when that is not `name`. */
+  invocationName?: string
 }
 
 export type CompactSkillDiscoveryResult = {
@@ -39,6 +41,7 @@ export function expandCompactSkillDiscovery(
       sourceKind: row.sourceKind,
       sourceLabel: '',
       ...(row.pluginName ? { pluginName: row.pluginName } : {}),
+      ...(row.invocationName ? { invocationName: row.invocationName } : {}),
       rootPath,
       directoryPath: row.directoryPath ?? '',
       skillFilePath,

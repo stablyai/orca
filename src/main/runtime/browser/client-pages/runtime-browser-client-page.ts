@@ -1,5 +1,5 @@
 // A page a paired computer hosts for this runtime, as its registry records it.
-import type { RuntimeBrowserClientPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+import type { RuntimeBrowserClientPlacement } from '#shared/browser/client-hosting/runtime-browser-placement'
 
 export type RuntimeBrowserClientPage = Readonly<{
   browserPageId: string

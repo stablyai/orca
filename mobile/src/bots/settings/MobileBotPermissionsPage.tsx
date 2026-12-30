@@ -48,7 +48,7 @@ export function MobileBotPermissionsPage(props: {
       <SettingsNote>
         {t(
           'bots.settings.permissionsDetail',
-          'The starting permission for new sessions. Anything beyond it asks in the session.'
+          'The starting permission for new threads. Anything beyond it asks in the thread.'
         )}
       </SettingsNote>
     </>

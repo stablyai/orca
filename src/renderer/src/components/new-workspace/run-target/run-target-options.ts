@@ -1,5 +1,6 @@
 import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery,
@@ -19,6 +20,7 @@ export type RunTargetHostOption = {
   id: string
   hostId: ExecutionHostId
   label: string
+  fieldLabel?: string
   detail: string
   description?: string
   searchText?: string
@@ -66,7 +68,7 @@ export function getRecipeDetail(recipe: EphemeralVmRecipeOption, t?: Translate):
 }
 
 function matches(haystack: string, query: ComposedSearchQuery): boolean {
-  return includesComposedSearchText(haystack.toLowerCase(), query)
+  return includesComposedSearchText(foldSearchText(haystack), query)
 }
 
 /** Show ready hosts first; bound and rank unready hosts, which may include every configured SSH host. */
@@ -157,7 +159,7 @@ export function buildRunTargetRows(
   /** Hosts the row limit left out; typing narrows them in. */
   hiddenHostCount: number
 } {
-  const trimmed = query.trim().toLowerCase()
+  const trimmed = foldSearchText(query.trim())
   const matchedRecipes = matchRecipes(recipes, trimmed, t)
   const hostRows = buildHostRows(hostOptions, trimmed)
   const rows: RunTargetRowModel[] = [

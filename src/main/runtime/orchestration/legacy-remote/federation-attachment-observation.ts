@@ -1,4 +1,7 @@
-import type { RuntimeTerminalInteractiveWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type {
+  RuntimeTerminalInteractiveWait,
+  RuntimeTerminalShow
+} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { WorkerObservationRuntime } from '../terminal-authority/release/worker-terminal-release-runtime'
 import { OrchestrationError } from '../orchestration-error'
 import { parseWorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
@@ -10,7 +13,7 @@ export function requireHomeAttachment(
   dispatchId: string,
   callerFingerprint: string | undefined
 ): RemoteDispatchAttachmentRow {
-  const attachment = runtime
+  const attachment = runtime.parts.orchestration
     .getOrchestrationDb()
     .remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   if (!attachment || attachment.home_peer_fingerprint !== callerFingerprint) {
@@ -26,7 +29,7 @@ export async function inspectRemoteAttachment(
   runtime: WorkerObservationRuntime,
   dispatchId: string
 ): Promise<{
-  terminal: Awaited<ReturnType<WorkerObservationRuntime['showTerminal']>> | null
+  terminal: RuntimeTerminalShow | null
   exact: boolean
   status: 'unattached' | 'missing' | 'identity_changed' | 'live' | 'exited' | 'unverifiable'
   /** Set with `unverifiable`; names what we lost contact with. */
@@ -34,19 +37,23 @@ export async function inspectRemoteAttachment(
   /** Set only on a proven-exact attachment parked on a prompt that needs a human. */
   agentWait?: RuntimeTerminalInteractiveWait | null
 }> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const attachment = db.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   if (!attachment?.terminal_handle) {
     return { terminal: null, exact: false, status: 'unattached' }
   }
-  const terminal = await runtime.showTerminal(attachment.terminal_handle).catch(() => null)
+  const terminal = await runtime.parts.queries
+    .showTerminal(attachment.terminal_handle)
+    .catch(() => null)
   if (!terminal) {
     return { terminal: null, exact: false, status: 'missing' }
   }
   const exact = db.remoteAuthority.isObservedRemoteAttachmentProcessCurrent({
     dispatchId,
-    paneKey: runtime.getTerminalPaneKey(attachment.terminal_handle),
-    processIncarnation: runtime.getTerminalProcessIncarnation(attachment.terminal_handle)
+    paneKey: runtime.parts.records.getTerminalPaneKey(attachment.terminal_handle),
+    processIncarnation: runtime.parts.records.getTerminalProcessIncarnation(
+      attachment.terminal_handle
+    )
   })
   if (!exact) {
     return { terminal, exact, status: 'identity_changed' }
@@ -61,7 +68,7 @@ export async function inspectRemoteAttachment(
   if (!verdict) {
     // New local PTYs lack register verdicts until inventory arrives; host-owned connected state can prove life.
     // Disconnected or SSH-scoped contact still proves neither life nor exit.
-    const currentHostScope = runtime.getOrchestrationDispatchAuthority?.(
+    const currentHostScope = runtime.parts.orchestration.getOrchestrationDispatchAuthority(
       attachment.terminal_handle
     )?.hostScope
     const persistedHostScope = parseWorkerTerminalHostScope(
@@ -94,7 +101,7 @@ export async function observeRemoteAttachmentLiveness(
   dispatchId: string
 ): Promise<Awaited<ReturnType<typeof inspectRemoteAttachment>>> {
   const observation = await inspectRemoteAttachment(runtime, dispatchId)
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const attachment = db.remoteAttachments.getRemoteDispatchAttachment(dispatchId)
   const incarnation = attachment?.process_incarnation
   if (!attachment?.terminal_handle || !incarnation) {
@@ -106,7 +113,7 @@ export async function observeRemoteAttachmentLiveness(
     !incarnation.startsWith(`${attachment.runtime_epoch}:`)
   ) {
     // After reboot, process-table absence proves the PTY and handle are gone.
-    const liveness = await runtime
+    const liveness = await runtime.parts.ptyHost
       .inspectTerminalProcessIncarnationLiveness(
         incarnation,
         db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.host_scope ?? null
@@ -118,12 +125,12 @@ export async function observeRemoteAttachmentLiveness(
     return observation
   }
   // PTY shells outlive killed agents; accept only hook-proven exits after this dispatch attached.
-  const agent = await (
-    runtime.checkTerminalAgentPresence?.(
+  const agent = await runtime.parts.agents
+    .checkTerminalAgentPresence(
       attachment.terminal_handle,
       // Why not rounded up: attach forgets earlier exits, so one in the creation second is the worker's.
       orchestrationTimestampToMs(attachment.created_at)
-    ) ?? Promise.resolve(null)
-  ).catch(() => 'unverifiable' as const)
+    )
+    .catch(() => 'unverifiable' as const)
   return agent === 'exited' ? { ...observation, status: 'exited', agentWait: null } : observation
 }

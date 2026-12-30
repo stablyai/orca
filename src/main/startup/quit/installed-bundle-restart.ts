@@ -22,7 +22,7 @@ export function isQuittingOrUpdating(): boolean {
 export const installedBundleRestart = createInstalledBundleRestartGate({
   isInstalledBundleReplaced: () => isInstalledBundleReplaced(),
   isQuitting: isQuittingOrUpdating,
-  registerRelaunch: () => relaunchApp('installed-bundle-replaced'),
+  registerRelaunch: (reason) => relaunchApp(reason),
   // Late-bound so modules that only import the quit path do not read app-relaunch at load.
   quitForRelaunch: () => quitForRegisteredRelaunch(),
   recordRendererExitBreadcrumb: () =>

@@ -66,7 +66,7 @@ export async function viewBotSharePart(
   candidateId: string,
   part: string
 ): Promise<BotSharePartFile[]> {
-  const result = await callBotRpc<{ files: BotSharePartFile[] }>(bot, 'bots.share.view', {
+  const result = await callBotRpc(bot, 'bots.share.view', {
     botId: bot.id,
     candidateId,
     part
@@ -80,7 +80,7 @@ export function publishBotShare(
   setupNote: string
 ): Promise<BotSharePublished> {
   return value(
-    callBotRpc<SkillCloudOperation<BotSharePublished>>(bot, 'bots.share.publish', {
+    callBotRpc(bot, 'bots.share.publish', {
       botId: bot.id,
       candidateId,
       setupNote
@@ -95,7 +95,7 @@ export function updateBotShare(
   link: { shareId: string; expectedVersionId: string }
 ): Promise<BotSharePublished> {
   return value(
-    callBotRpc<SkillCloudOperation<BotSharePublished>>(bot, 'bots.share.publish', {
+    callBotRpc(bot, 'bots.share.publish', {
       botId: bot.id,
       candidateId,
       setupNote,
@@ -108,7 +108,7 @@ export function updateBotShare(
 export function stopBotShare(shareId: string, bot?: BotRef): Promise<boolean> {
   return value(
     bot
-      ? callBotRpc<SkillCloudOperation<boolean>>(bot, 'bots.share.stop', {
+      ? callBotRpc(bot, 'bots.share.stop', {
           shareId,
           botId: bot.id
         })
@@ -123,7 +123,7 @@ export function stopBotShare(shareId: string, bot?: BotRef): Promise<boolean> {
 export function listBotShares(bot?: BotRef): Promise<BotOwnedShare[]> {
   return value(
     bot
-      ? callBotRpc<SkillCloudOperation<BotOwnedShare[]>>(bot, 'bots.share.status', {
+      ? callBotRpc(bot, 'bots.share.status', {
           botId: bot.id
         })
       : callRuntimeRpc(ownBotHost().target, 'bots.share.status', {})

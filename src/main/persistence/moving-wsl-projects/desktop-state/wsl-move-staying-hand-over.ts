@@ -8,23 +8,23 @@ import type {
 } from '../../../host-repo-catalog-snapshot/wsl-host-worktree-listing-observer'
 import type { RemoteServerDesktopOverlayStore } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
 import type { Store } from '../../loading-store/store'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
-import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import { errorMessage } from '#shared/errors/error-message'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForLocalPlatform } from '#shared/file-access/cross-platform-path'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import {
   isWslMoveCutoverFinished,
   wslMoveCutoverScope,
   type WslMoveCutover
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-cutover'
 import type {
   OrcadStayedTabsImport,
   OrcadStayedTabsImportResult
-} from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
-import type { WslMoveStayedWorkspace } from '../../../../shared/wsl-move/wsl-move-stayed-workspace'
-import type { WslMoveKeptEditsSetting } from '../../../../shared/wsl-move/wsl-move-kept-edit'
-import { composeWorktreeId, splitWorktreeId } from '../../../../shared/worktree/id'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/orcad-migration/orcad-stayed-tabs-import'
+import type { WslMoveStayedWorkspace } from '#shared/wsl-move/wsl-move-stayed-workspace'
+import type { WslMoveKeptEditsSetting } from '#shared/wsl-move/wsl-move-kept-edit'
+import { composeWorktreeId, splitWorktreeId } from '#shared/worktree/id'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 import {
   scanWslMoveCutoverChain,
   scanWslMoveCutovers

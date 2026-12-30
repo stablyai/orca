@@ -1,4 +1,4 @@
-import type { RelayHostCloseReason } from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
+import type { RelayHostCloseReason } from '#shared/remote-runtime/relay/relay-host-close-reason'
 import type { RelayUnavailable, RelayUnavailableReason } from './relay-readiness'
 
 export type RelayControlRecovery = {

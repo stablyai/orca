@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionSubscribeEvent } from '../../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
 import { boundedFrames } from './agent-session-bounded-frames'
 import { BOUNDED_FRAME_CONTENT_BUDGET_BYTES } from './agent-session-history-page-bounds'
 import { jsonBytes } from './json-string-shortening'

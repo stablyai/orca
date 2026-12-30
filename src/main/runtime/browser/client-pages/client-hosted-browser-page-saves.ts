@@ -5,14 +5,14 @@ import {
   rehydrateClientHostedBrowserPages
 } from './client-hosted-browser-page-persistence'
 import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
-import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 export type ClientHostedBrowserPageSavesHost = {
   getStore(): RuntimeStore | null

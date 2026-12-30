@@ -1,7 +1,7 @@
 import type { BotAgent } from '#shared/bot-types'
 import { optionsModelOffers, type BotLaunch } from '#shared/bots/chats/bot-launch'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
-import { structuredModelEfforts } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
+import { acceptedModelEfforts } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import { confirmsListedEffortAtSend } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
   findCatalogModel,
@@ -112,7 +112,7 @@ function optionRefusal(
             (o) => o.id === 'effort'
           )
       const offered = row
-        ? structuredModelEfforts(row).map((c) => c.value)
+        ? acceptedModelEfforts(row).map((c) => c.value)
         : fb?.kind.type === 'select'
           ? fb.kind.choices.map((c) => c.value)
           : []
@@ -149,6 +149,10 @@ function optionRefusal(
     return undefined
   }
   if (target.kind === 'static') {
+    // Only a live listing advertises ultracode; Claude ignores it on models without it.
+    if (agent === 'claude' && key === 'ultracode' && (value === 'true' || value === 'false')) {
+      return undefined
+    }
     const opt = target.offered.find((entry) => entry.id === key)
     if (!opt) {
       return `Model "${target.label}" on ${agent} does not support option "${key}".`

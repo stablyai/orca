@@ -19,6 +19,7 @@ internal class OrcaMobileWebShellView(
   private var generationDirectory = ""
   private var sessionId = ""
   private var bridgeEnabled = false
+  private var appPage = false
   /** Taken on the first prop commit, not in init: the session id says whether a spare was booted for it. */
   private var document: MobileWebShellDocument? = null
 
@@ -34,8 +35,13 @@ internal class OrcaMobileWebShellView(
     bridgeEnabled = value
   }
 
+  fun setAppPage(value: Boolean) {
+    appPage = value
+  }
+
   fun propsDidUpdate() {
     val current = document ?: hostDocument().also { document = it }
+    current.isAppPage = appPage
     current.apply(generationDirectory, sessionId, bridgeEnabled)
   }
 

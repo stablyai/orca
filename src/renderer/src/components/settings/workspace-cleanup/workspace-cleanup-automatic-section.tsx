@@ -13,10 +13,10 @@ import { matchesSettingsSearch } from '../search/settings-search'
 import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-settings-search'
 
 // Intl says "this minute" for both directions under a minute, which reads oddly in a sentence.
-function formatRunTime(diffMs: number, t: Translate): string {
+function formatRunTime(diffMs: number, now: number, t: Translate): string {
   // Callers pass a past time as negative and a future one as zero or more.
   if (Math.abs(diffMs) >= 60_000) {
-    return formatUiRelativeTime(diffMs)
+    return formatUiRelativeTime(diffMs, undefined, now)
   }
   return diffMs < 0
     ? t('components.settings.workspaceCleanup.status.justNow', 'just now')
@@ -28,7 +28,7 @@ function formatLastRun(
   now: number,
   t: Translate
 ): string {
-  const when = formatRunTime(Math.min(-1, run.finishedAt - now), t)
+  const when = formatRunTime(Math.min(-1, run.finishedAt - now), now, t)
   if (run.error) {
     return t(
       'components.settings.workspaceCleanup.status.lastRunFailed',
@@ -164,7 +164,7 @@ export function WorkspaceCleanupAutomaticSection({
     if (report?.nextRunAt) {
       details.push(
         t('components.settings.workspaceCleanup.status.nextRun', 'Next run {{when}}.', {
-          when: formatRunTime(Math.max(0, report.nextRunAt - readAt), t)
+          when: formatRunTime(Math.max(0, report.nextRunAt - readAt), readAt, t)
         })
       )
     }

@@ -149,7 +149,7 @@ describe('worker-read for a settled worker whose terminal is gone (#19219)', () 
     await f.runtime.parts.exits.onPtyExit('pty-worker', 0, incarnationId, {
       hostExitConfirmed: true
     })
-    await expect(f.runtime.showTerminal('term_worker')).resolves.toMatchObject({
+    await expect(f.runtime.parts.queries.showTerminal('term_worker')).resolves.toMatchObject({
       connected: false,
       orphaned: true
     })

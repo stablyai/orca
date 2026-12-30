@@ -8,7 +8,6 @@ import { printResult } from '../../output/command-result-output'
 import { renderCommand } from '../recovery/orchestration-mutation-recovery'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { ORCHESTRATION_ASK_RETURNS_AT_ONCE_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { resolveOrchestrationCliExecutable } from '../recovery/orchestration-recovery-command'
 import {
@@ -16,10 +15,10 @@ import {
   ORCHESTRATION_ASK_MAX_TIMEOUT_MS,
   resolveOrchestrationAskClientTimeoutMs
 } from '../../../shared/orchestration/mailbox/orchestration-ask-timeout'
-import type { LegacyCompatibilityResult } from '../../../shared/orchestration/mailbox/orchestration-check-output'
+import type { OrchestrationAskResult } from '#shared/orchestration/mailbox/orchestration-ask-result'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { withReceiptNext } from '../receipt-next-text'
-import { askView, type AskResult } from './ask-agent-view'
+import { askView } from './ask-agent-view'
 import { printOrchestrationResult } from '../agent-view'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import {
@@ -31,7 +30,7 @@ import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identit
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 
 async function runtimeLacksAskAtOnce(client: RuntimeClient): Promise<boolean> {
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   return !status.result.capabilities?.includes(ORCHESTRATION_ASK_RETURNS_AT_ONCE_RUNTIME_CAPABILITY)
 }
 
@@ -69,19 +68,7 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       flags.has('wait') ||
       (await runtimeLacksAskAtOnce(client).catch(() => true))
     const to = toFlag ? await resolveRecipientReference(client, toFlag) : toFlag
-    const result = await callOrchestrationMutation<{
-      answer: string | null
-      messageId: string | null
-      threadId: string
-      timedOut: boolean
-      timeoutMs?: number
-      cancelled?: boolean
-      connectionLost?: boolean
-      answerMessageId?: string | null
-      pending?: boolean
-      next?: string
-      legacyCompatibility?: LegacyCompatibilityResult
-    }>(
+    const result = await callOrchestrationMutation(
       client,
       flags,
       'orchestration.ask',
@@ -125,6 +112,8 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
       console.log(`Resume with: ${result.result.legacyCompatibility.resumeCommand}`)
     } else if (result.result.answer !== null) {
       console.log(result.result.answer)
+    } else if (result.result.notice) {
+      console.log(result.result.notice)
     }
     if (result.result.legacyCompatibility?.resumeRequired) {
       await flushOrchestrationStdout()
@@ -185,7 +174,7 @@ export const ORCHESTRATION_QUESTION_HANDLER: Record<string, CommandHandler> = {
 async function finishLegacyAsk(
   client: RuntimeClient,
   from: string | undefined,
-  value: AskResult
+  value: OrchestrationAskResult
 ): Promise<void> {
   const legacy = value.legacyCompatibility
   const answerAck =

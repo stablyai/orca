@@ -7,7 +7,10 @@ import {
   clearProcessRuntimeNotifier,
   ensureProcessRuntimeNotifier
 } from './runtime-notifier/process-runtime-notifier'
-import { getRuntimeTrackedWindowSet } from './runtime-tracked-windows'
+import {
+  createElectronRuntimeNotifierWindows,
+  getRuntimeTrackedWindowSet
+} from './runtime-tracked-windows'
 import { registerRendererDocumentNavigation } from './security/renderer-document-navigation'
 
 let runtimeNotifierTokenCounter = 0
@@ -32,7 +35,7 @@ export function resumeRuntimeWindowTracking(runtime: OrcaRuntimeService): void {
   }
   const trackedWindows = getRuntimeTrackedWindowSet(runtime)
   trackedWindows.bindWithoutMainWindow(claimRuntimeNotifier(runtime))
-  ensureProcessRuntimeNotifier(runtime, trackedWindows)
+  ensureProcessRuntimeNotifier(runtime, createElectronRuntimeNotifierWindows(trackedWindows))
 }
 
 export function registerRuntimeWindowLifecycle(
@@ -41,7 +44,7 @@ export function registerRuntimeWindowLifecycle(
 ): void {
   const trackedWindows = getRuntimeTrackedWindowSet(runtime)
   const main = trackedWindows.bindMainWindow(mainWindow, claimRuntimeNotifier(runtime))
-  ensureProcessRuntimeNotifier(runtime, trackedWindows)
+  ensureProcessRuntimeNotifier(runtime, createElectronRuntimeNotifierWindows(trackedWindows))
 
   const { graphLifecycle } = runtime.parts.graph
   const mainWebContents = mainWindow.webContents
@@ -58,7 +61,8 @@ export function registerRuntimeWindowLifecycle(
   )
   const releaseSleepingMailAvailability = registerSleepingMailAvailability(
     mainWindow,
-    runtime.parts.resume
+    runtime.parts.resume,
+    ipcMain
   )
   registerRendererDocumentNavigation(mainWebContents, () => {
     rendererNotifications.onMainFrameReloadStarted()

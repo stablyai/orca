@@ -283,7 +283,7 @@ it.each([
   await act(async () => click())
   await act(() => vi.advanceTimersByTimeAsync(0))
   expect(reads).toHaveLength(before + 1)
-  expect(reads[before]!.wakeWslDistro).toBeFalsy()
+  expect(reads[before]!.wakeWslDistro).toBe(true)
   await answer(before, 'on disk')
   expect(content()?.content).toBe('on disk')
 })
