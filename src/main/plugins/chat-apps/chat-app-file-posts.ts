@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
-import { parsePluginConversation } from '#shared/connectors/plugin-chat-accounts'
 import type {
   ChatMessageAt,
   ChatOutgoing,
-  ChatSendResult
+  ChatDone
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import type {
   OutboundFileItem,
@@ -33,13 +32,11 @@ export const threadAround = ({
 
 /** Where a post of ours is, for a change of it. */
 export function postAt(
-  externalId: string,
   message: string,
-  said: { thread?: string; sentTo?: string }
+  said: { chat: string; thread?: string; sentTo?: string }
 ): ChatMessageAt {
   const thread = threadAround({ id: message, thread: said.thread }) ?? said.sentTo
-  const { chat } = parsePluginConversation(externalId)
-  return { chat, message, ...(thread ? { thread } : {}) }
+  return { chat: said.chat, message, ...(thread ? { thread } : {}) }
 }
 
 /** Where a post with buttons went; without `message` while the app has not named it. */
@@ -65,7 +62,7 @@ export type ChatAppFilePlace = {
   send: (
     post: Pick<ChatOutgoing, 'id' | 'text' | 'files'>,
     options: { thread?: string; alone?: true; before: () => Promise<boolean> }
-  ) => Promise<(ChatSendResult & { alone?: true }) | null>
+  ) => Promise<(ChatDone & { alone?: true }) | null>
 }
 
 /** Each in a post of its own, after the words that wait for this chat. `endOf`: of the words that
