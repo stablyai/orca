@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, useEffect, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
-import { ImagePreviewEscapeContext } from '@/components/editor/document-images/image-preview-escape-context'
+import { ImagePreviewEscapeContext } from '@/components/ui/image-preview-escape-context'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { saveNativeChatAttachment } from '../files/native-chat-attachment-save'
 import { NativeChatAttachmentPreviewHeader } from '../files/NativeChatAttachmentPreviewHeader'
