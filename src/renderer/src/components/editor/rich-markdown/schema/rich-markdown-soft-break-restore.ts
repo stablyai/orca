@@ -3,6 +3,8 @@ import { Fragment, type Node as ProseMirrorNode, type Schema } from '@tiptap/pm/
 export type TextRange = { from: number; to: number }
 /** Replace `from`..`to` of the reparsed text with `text`, the whitespace the document had there. */
 export type SoftBreakRestore = TextRange & { text: string }
+/** The character on each side of the reparsed range in its paragraph, '' at the paragraph's edge. */
+export type RangeNeighbors = { left: string; right: string }
 
 // Stands for an inline leaf so text offsets stay equal to document positions.
 const INLINE_LEAF = '\ufffc'
@@ -13,23 +15,43 @@ function isCollapsibleSpace(text: string, index: number): boolean {
   return code === 0x20 || code === 0x0a || code === 0x09 || code === 0xa0
 }
 
+function isVisible(text: string, index: number, { left, right }: RangeNeighbors): boolean {
+  const char = index < 0 ? left : index < text.length ? text[index] : right
+  return char !== '' && !isCollapsibleSpace(char, 0)
+}
+
+/** A no-break space where a plain one would show as well. */
+function isLoneNoBreakSpace(text: string, index: number, neighbors: RangeNeighbors): boolean {
+  return (
+    text[index] === NBSP &&
+    isVisible(text, index - 1, neighbors) &&
+    isVisible(text, index + 1, neighbors)
+  )
+}
+
 /**
- * Finds the soft line breaks Chromium rewrote as a side effect of an edit.
+ * Finds the soft line breaks and single spaces Chromium rewrote as a side effect of an edit.
  *
  * `before` is the paragraph text the document holds and `selection` the selection the edit started from. `after` is
  * the text read back from the DOM and `caret` where the edit left the selection. Text ahead of the selection and
- * text behind it is untouched by the edit, so a whitespace run there that held a line break gets it back.
+ * text behind it is untouched by the edit, so a whitespace run there that held a line break gets it back, and so
+ * does a no-break space of the file. Chromium also writes one for a plain space at the edge of a text node, such as
+ * the one before inline code; that one becomes plain again.
  */
 export function findRewrittenSoftBreaks(
   before: string,
   after: string,
   selection: TextRange,
-  caret: TextRange
+  caret: TextRange,
+  neighbors: RangeNeighbors = { left: '', right: '' }
 ): SoftBreakRestore[] {
   const restores: SoftBreakRestore[] = []
   const keep = (beforeFrom: number, beforeTo: number, afterFrom: number, afterTo: number): void => {
     const original = before.slice(beforeFrom, beforeTo)
-    if (original.includes('\n') && original !== after.slice(afterFrom, afterTo)) {
+    const isKept =
+      original.includes('\n') ||
+      (afterTo - afterFrom === 1 && isLoneNoBreakSpace(before, beforeFrom, neighbors))
+    if (isKept && original !== after.slice(afterFrom, afterTo)) {
       restores.push({ from: afterFrom, to: afterTo, text: original })
     }
   }
@@ -84,7 +106,17 @@ export function findRewrittenSoftBreaks(
     }
   }
   if (caret.from === caret.to) {
-    keepCaretSpaceVisible(after, caret.from, restores)
+    keepCaretSpaceVisible(after, caret.from, restores, neighbors)
+  }
+  for (let index = Math.max(0, afterHead - 1); index <= afterTail; index += 1) {
+    const source = index < afterHead ? beforeHead - 1 : index < afterTail ? -1 : beforeTail
+    if (
+      isLoneNoBreakSpace(after, index, neighbors) &&
+      !isLoneNoBreakSpace(before, source, neighbors) &&
+      !restores.some(({ from, to }) => from <= index && index < to)
+    ) {
+      restores.push({ from: index, to: index + 1, text: ' ' })
+    }
   }
   return restores.sort((left, right) => left.from - right.from)
 }
@@ -93,14 +125,21 @@ export function findRewrittenSoftBreaks(
  * Chromium writes a no-break space at the caret where a plain one would collapse, and drops collapsed whitespace on
  * the next key, joining the words around it. A restore over that no-break space moves it across the caret or gives way.
  */
-function keepCaretSpaceVisible(after: string, caret: number, restores: SoftBreakRestore[]): void {
+function keepCaretSpaceVisible(
+  after: string,
+  caret: number,
+  restores: SoftBreakRestore[],
+  neighbors: RangeNeighbors
+): void {
   const head = restores.findIndex((restore) => restore.to === caret)
   const tail = restores.findIndex((restore) => restore.from === caret)
   const isPlainSpace = (index: number): boolean =>
     isCollapsibleSpace(after, index) && after[index] !== NBSP
   if (head !== -1 && after[caret - 1] === NBSP && !restores[head].text.endsWith(NBSP)) {
     if (!isPlainSpace(caret)) {
-      restores.splice(head, 1)
+      if (!isVisible(after, caret, neighbors)) {
+        restores.splice(head, 1)
+      }
       return
     }
     const moved = { from: caret, to: caret + 1, text: NBSP }
@@ -108,7 +147,10 @@ function keepCaretSpaceVisible(after: string, caret: number, restores: SoftBreak
   } else if (tail !== -1 && after[caret] === NBSP && !restores[tail].text.startsWith(NBSP)) {
     if (head === -1 && isPlainSpace(caret - 1)) {
       restores.push({ from: caret - 1, to: caret, text: NBSP })
-    } else {
+    } else if (
+      !(after[caret - 1] === NBSP || isVisible(after, caret - 1, neighbors)) ||
+      !isVisible(after, restores[tail].to, neighbors)
+    ) {
       restores.splice(tail, 1)
     }
   }
@@ -128,6 +170,19 @@ export function readInlineText(content: Fragment): string | null {
     }
   }
   return text
+}
+
+export function readRangeNeighbors(
+  paragraph: ProseMirrorNode,
+  from: number,
+  to: number
+): RangeNeighbors {
+  const read = (start: number, end: number): string =>
+    paragraph.textBetween(start, end, '', INLINE_LEAF)
+  return {
+    left: from > 0 ? read(from - 1, from) : '',
+    right: to < paragraph.content.size ? read(to, to + 1) : ''
+  }
 }
 
 export function applyRestores(
