@@ -321,6 +321,10 @@ function FolderAccessFix({
         return
       }
       if (!mountedRef.current) {
+        // A cleared verdict can close this dialog mid-restart, taking its inline warning with it.
+        if (result.success && result.olderServiceKept) {
+          warnOlderServiceKept()
+        }
         return
       }
       if (!result.success && result.reason === 'stale') {
