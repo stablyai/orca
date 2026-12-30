@@ -82,6 +82,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ...BOT_NOTES,
       "Run from a bot's chat it lists that bot's own chats, this one marked; --bot lists another bot's. Each row starts with the chat's id, the only thing --chat takes; the title only helps match your owner's words.",
+      'When available, --json includes workers on each chat with title, state and dispatchId. States are running, needs-you, asking-bot, waiting-on-background and unreachable (still open, status unknown). Idle and finished workers are omitted. Work from closed chats moves to the current Home Chat.',
       'Closed chats, such as earlier Home Chats and chats Orca closed once finished or quiet, take no mail and are hidden; --all shows them too.',
       "From a group member chat (`bot-group-member-...`), `orca orchestration send --to bot:<name> --type question|handoff` to a bot on this computer goes to the other member's chat in that group. Omit --chat or give that chat's id. Orca refuses --chat new and other chats.",
       'Outside group member chats, the same command defaults to the Home Chat. Use --chat <id> for another chat or --chat new to start one titled from --subject. You can also mail your own other chats. You cannot send to the chat you are in. Answers come back to the chat you send from.',

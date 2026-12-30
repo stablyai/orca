@@ -60,7 +60,7 @@ const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
   'settings.update'
 ])
 
-const BOT_ITEM_READS: ReadonlySet<string> = new Set(BOT_ITEM_READ_METHOD_NAMES)
+const BOT_WORK_READS: ReadonlySet<string> = new Set([...BOT_ITEM_READ_METHOD_NAMES, 'bots.chats'])
 
 function namesChatCaller(method: string): boolean {
   return SESSION_EVIDENCE_METHODS.has(method) || method.startsWith('browser.')
@@ -118,8 +118,8 @@ export class OrchestrationRequestEvidence {
         orchestrationCompatibilityEvidence: this.orchestration.orchestrationCompatibilityEvidence
       }
     }
-    // An item read names its chat, or its worker's terminal, so it reaches only what that caller may.
-    if (BOT_ITEM_READS.has(method) && !request.remote) {
+    // Work on a chat or item is visible only to the caller the host identifies.
+    if (BOT_WORK_READS.has(method) && !request.remote) {
       const evidence = { ...this.remoteRead.orchestrationCompatibilityEvidence, ...this.chatCaller }
       return Object.keys(evidence).length > 0
         ? { orchestrationCompatibilityEvidence: evidence }

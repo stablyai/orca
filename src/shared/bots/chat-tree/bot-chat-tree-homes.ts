@@ -22,16 +22,13 @@ export const HOME_CHAT_TITLE = 'Home Chat'
 /** On the agent's host, before a viewer's projection: whose Home Chat a chat is, by identity. */
 type WhoseHome = { whoseHome?: BotHomeOf }
 export type BotChatHostFacts = BotChatFacts & WhoseHome
+type PlacementChat = Pick<BotChatHostFacts, 'chatId' | 'origin' | 'closed' | 'whoseHome'>
 export type BotChatHostChat = BotChatTreeChat & WhoseHome
 export type BotChatHostTree = Omit<BotChatTreeRead, 'chats'> & { chats: BotChatHostChat[] }
 
 /** The row a person's work shows under: the owner's Home row, a teammate's open Home, else that
  *  teammate's placeholder, never the owner's. */
-function botChatHomeRow(
-  chats: readonly BotChatHostFacts[],
-  ownerHome: string,
-  of: BotHomeOf
-): string {
+function botChatHomeRow(chats: readonly PlacementChat[], ownerHome: string, of: BotHomeOf): string {
   if (of === 'owner') {
     return ownerHome
   }
@@ -68,7 +65,7 @@ export function botChatHomePlaceholders(
 }
 
 /** The owner's open Home row, else the row their Home not made yet goes by. */
-export function ownerHomeRowId(chats: readonly BotChatFacts[]): string {
+export function ownerHomeRowId(chats: readonly PlacementChat[]): string {
   return chats.find((chat) => chat.origin === 'home' && !chat.closed)?.chatId ?? NO_HOME_CHAT_ID
 }
 
@@ -76,7 +73,7 @@ export function ownerHomeRowId(chats: readonly BotChatFacts[]): string {
  *  the owner's without it) when its chat is gone, or while its closed chat's worker runs. A teammate
  *  with no Home yet gets their placeholder row, never the owner's. */
 export function placeBotChatDispatches(
-  chats: readonly BotChatHostFacts[],
+  chats: readonly PlacementChat[],
   dispatches: readonly BotChatTreeDispatch[],
   homeOf: (chatId: string) => BotHomeOf = () => 'owner'
 ): BotChatTreePlaced[] {

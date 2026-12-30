@@ -1,8 +1,31 @@
 import type { BotHomeOf } from './bot-home-of'
+import type { BotChatTreeWorker } from '../chat-tree/bot-chat-tree'
 import type { AgentSessionLastTurn } from '../../agent-session/lifecycle/records/agent-session-last-turn'
 
 /** How a chat is printed and named in `--chat`; `--chat` takes it with or without the prefix. */
 export const BOT_CHAT_ID_PREFIX = 'chat:'
+
+export type BotChatWorker = {
+  dispatchId: string
+  title: string
+  state: 'running' | 'needs-you' | 'asking-bot' | 'waiting-on-background' | 'unreachable'
+}
+
+export function activeBotChatWorkerState(worker: BotChatTreeWorker): BotChatWorker['state'] | null {
+  if (
+    !worker.dispatchId ||
+    worker.note === 'automation-terminal' ||
+    worker.note === 'handed-over' ||
+    worker.settledAt !== undefined ||
+    worker.neverStarted
+  ) {
+    return null
+  }
+  if (worker.state === 'running') {
+    return worker.waitsOnBackground ? 'waiting-on-background' : worker.idle ? null : 'running'
+  }
+  return worker.state === 'done' || worker.state === 'failed' ? null : worker.state
+}
 
 /** One of a bot's chats, as `orca bot chats` lists it; `id` is its Orca session id, for `--chat`. */
 export type BotChatRow = {
@@ -11,6 +34,8 @@ export type BotChatRow = {
   lastActivityAt: number
   lastAsked: string | null
   lastSaid: string | null
+  /** Active dispatches by originating chat. Absent on older hosts or when not requested or available. */
+  workers?: BotChatWorker[]
   /** Last persisted turn edge, not live activity; absent before any saved turn or on older hosts. */
   lastTurn?: Pick<AgentSessionLastTurn, 'state' | 'outcome' | 'at'>
   /** A Home Chat: its owner's, which `--to bot:<name>` without --chat reaches, or a teammate's. */
