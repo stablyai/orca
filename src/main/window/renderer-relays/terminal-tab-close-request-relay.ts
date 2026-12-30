@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type {
   TerminalTabCloseRequest,
   TerminalTabCloseResponse
-} from '../../../shared/workspace-layout/terminal-surfaces/terminal-tab-close'
+} from '#shared/workspace-layout/terminal-surfaces/terminal-tab-close'
 import { addFanoutListener, addFanoutListeners } from '../../runtime/events/event-listener-fanout'
 import {
   isFanoutEventSource,

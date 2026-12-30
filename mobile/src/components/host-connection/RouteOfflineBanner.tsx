@@ -42,7 +42,8 @@ export function RouteOfflineBanner({
         : link
   const verdict = classifyConnection({ state: connState, ...inputs }, t)
   const state = useHostOfflineBanner({
-    client: host ? host.client : route.client,
+    // The phone only ever dials the paired computer, a server's rows included.
+    client: route.pairedHostClient,
     // Relay can refuse a pairing while the link only reads disconnected.
     connState: verdict.kind === 'auth-failed' ? verdict.kind : connState,
     lastConnectedAt: inputs.lastConnectedAt,

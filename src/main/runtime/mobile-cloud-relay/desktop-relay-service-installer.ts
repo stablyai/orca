@@ -1,6 +1,6 @@
 import type { MobileRelayPairingProvider } from '../rpc/server/runtime-rpc-pairing-types'
 import type { DesktopRelayService } from './desktop-relay-service'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type RelayProviderHost = {
   setMobileRelayPairingProvider(provider: MobileRelayPairingProvider | null): void

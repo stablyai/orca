@@ -4,7 +4,7 @@ import type {
   OrchestrationSendResult,
   OrchestrationUnsentResult
 } from '#shared/orchestration/mailbox/orchestration-send-result'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { loadGroupMember } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
 import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
