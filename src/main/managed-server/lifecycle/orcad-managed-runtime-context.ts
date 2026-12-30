@@ -19,7 +19,7 @@ import {
   admitConfirmedIncumbent,
   admitOrcadRecordForIntent,
   type OrcadUpdateIntent
-} from './orcad-managed-update-decision'
+} from './updates/orcad-managed-update-decision'
 import {
   type OrcadTerminalCensus,
   UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
