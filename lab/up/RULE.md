@@ -512,7 +512,7 @@ that part is printed only. The app's own thread stays recorded.
 
 Added on the lead's word before the first counted round, no counted session seen:
 
-- main is 18b38bac74d8bc4e4ffba060f612f9b5714546bb, the fix 1d651c01c1a1a609e8cdbfa335973da9005fc2cf, three commits on top of it. That head is the one that merges; the seven rows run again on it on
+- main is 18b38bac74d8bc4e4ffba060f612f9b5714546bb, the fix 97468c5a57b662ebfc40a2a0a22b54803d80171b, four commits on top of it. That head is the one that merges; the seven rows run again on it on
   Linux and Windows, after the measuring jobs.
 - New in the fix since the trials: writing the handover file has a time limit, 3 s with the kept output and then 8 s without it. The longest write in the trials was 859 ms, so the limit shouldn't act here; if it
   does, the kept output of that session is missing and its rows fail.
