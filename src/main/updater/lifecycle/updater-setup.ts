@@ -89,6 +89,7 @@ export class UpdaterSetup {
       monitors.arm()
     }
     if (!settings.isAutomaticDownloadAndInstallEnabled()) {
+      downloads.revealSuppressedOffer()
       return
     }
     if (status.current.state === 'downloaded' && !status.current.installing) {

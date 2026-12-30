@@ -58,12 +58,8 @@ function recordDownloadOutcome(
   result: DownloadOutcome['result'],
   reason: DownloadOutcome['reason']
 ): void {
-  recordUpdaterOutcome({
-    stage: 'download',
-    trigger: required ? 'team' : automatic ? 'background' : 'manual',
-    result,
-    reason
-  })
+  const trigger = required ? 'team' : automatic ? 'background' : 'manual'
+  recordUpdaterOutcome({ stage: 'download', trigger, result, reason })
 }
 
 /** Offers a found update, downloads it, and passes a finished download on to be installed. */
@@ -227,6 +223,17 @@ export class UpdateDownloads {
     }
   }
 
+  /** Surfaces an offer that stayed suppressed while automatic download retries remained. */
+  revealSuppressedOffer(): void {
+    const { available, status } = this.updater
+    if (status.current.state !== 'available' || !status.current.automaticDownload) {
+      return
+    }
+    const { automaticDownload: _, ...manualOffer } = status.current
+    available.clearAutomaticDownload()
+    status.send(manualOffer)
+  }
+
   private acceptDownloadingUpdate(
     download: Extract<UpdateStatus, { state: 'downloading' }>,
     transferred?: number
@@ -335,20 +342,24 @@ export class UpdateDownloads {
       return
     }
     if (attempt.automatic && !attempt.required) {
-      this.failedAutomaticAttempt = {
-        version: attempt.version,
-        count:
-          (this.failedAutomaticAttempt?.version === attempt.version
-            ? this.failedAutomaticAttempt.count
-            : 0) + 1
-      }
+      const prior =
+        this.failedAutomaticAttempt?.version === attempt.version
+          ? this.failedAutomaticAttempt.count
+          : 0
+      this.failedAutomaticAttempt = { version: attempt.version, count: prior + 1 }
       recordDownloadOutcome(true, false, 'failed', reason)
-      // Clear automaticDownload flag before restoring the manual 'available' offer so it stays usable.
-      available.beginDownload(attempt.version, false)
+      const exhausted = this.hasExhaustedAutomaticDownloads(attempt.version)
+      // Keep the offer suppressed until automatic retries are exhausted, then surface the normal card.
+      available.clearAutomaticDownload()
       available.endDownload()
       const changelog =
         this.offeredChangelog?.version === attempt.version ? this.offeredChangelog.changelog : null
-      status.send({ state: 'available', version: attempt.version, changelog })
+      status.send({
+        state: 'available',
+        version: attempt.version,
+        changelog,
+        ...(exhausted ? {} : { automaticDownload: true })
+      })
       return
     }
     available.endDownload()
@@ -372,20 +383,11 @@ export class UpdateDownloads {
   }
 
   download(automatic = false): void {
-    const {
-      feed,
-      available,
-      status,
-      teamRules,
-      quitTimeInstall,
-      macStaging,
-      handoff,
-      preparation
-    } = this.updater
+    const { feed, available, status, teamRules } = this.updater
     if (
       feed.isSelectingBuild ||
-      handoff.isAdmitted ||
-      macStaging.version !== null ||
+      this.updater.handoff.isAdmitted ||
+      this.updater.macStaging.version !== null ||
       available.isDownloadInFlight ||
       (automatic && this.activeNativeDownload !== null)
     ) {
@@ -421,7 +423,7 @@ export class UpdateDownloads {
       return
     }
     const required = teamRules.requires(version)
-    if (preparation.deferUnsupervisedServe('download', version)) {
+    if (this.updater.preparation.deferUnsupervisedServe('download', version)) {
       recordDownloadOutcome(automatic, required, 'deferred', 'serve_unsupervised')
       return
     }
@@ -433,7 +435,7 @@ export class UpdateDownloads {
       )
       return
     }
-    macStaging.finish()
+    this.updater.macStaging.finish()
     if (this.activeDownload) {
       this.invalidateActiveAttempt()
     }
@@ -464,7 +466,7 @@ export class UpdateDownloads {
     this.armStallTimer(attempt)
     const runAttempt = () => this.startOrQueueAttempt(attempt)
     // Prepare before download because Squirrel stages on completion unless staging is deferred to install.
-    const staging = quitTimeInstall.isMacStagingDeferred()
+    const staging = this.updater.quitTimeInstall.isMacStagingDeferred()
       ? null
       : prepareThisProcessShipItStaging()
     void (staging ? staging.then(runAttempt) : runAttempt())

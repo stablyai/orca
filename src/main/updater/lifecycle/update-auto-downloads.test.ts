@@ -36,6 +36,7 @@ const relUrl = 'https://github.com/stablyai/orca/releases/tag/v1.6.0'
 const release = { title: 'Orca 1.6.0', description: 'Improvements', releaseNotesUrl: relUrl }
 const CHANGELOG: ChangelogData = { release, releasesBehind: 1 }
 const avail = (v = '1.6.0') => ({ state: 'available' as const, version: v, changelog: CHANGELOG })
+const autoAvail = (v = '1.6.0') => ({ ...avail(v), automaticDownload: true })
 const dlOut: DlOut = (trigger, result, reason) => ({ stage: 'download', trigger, result, reason })
 const prog = (d: number, t: number, p: number) =>
   bus.emit('download-progress', { delta: d, transferred: t, percent: p })
@@ -95,21 +96,28 @@ it('keeps background downloads in downloaded state and settles macOS late Squirr
   match(h2.u.status.current, p100)
   h2.u.macStaging.finish()
   bus.emit('error', new Error('Code signature validation failed'))
-  eq([nCalls(h2.errSpy), h2.u.status.current], [0, avail()])
+  eq([nCalls(h2.errSpy), h2.u.status.current], [0, autoAvail()])
   eq(h2.outcomes, [dlOut('background', 'failed', 'download_error')])
 })
-it('caps auto download failures at 2 and resets on version change or success', async () => {
+it('suppresses the normal offer until automatic retries are exhausted and resets on version change or success', async () => {
   let fail = true
   const impl = () => (fail ? Promise.reject(new Error('network reset')) : ok())
   const { u, outcomes, offer, errSpy } = makeHarness(impl)
-  for (let i = 0; i < 3; i += 1) {
-    offer('1.6.0')
-    await flush()
-  }
+  offer('1.6.0')
+  await flush()
+  eq([nCalls(dl), nCalls(errSpy), u.status.current], [1, 0, autoAvail()])
+  offer('1.6.0')
+  await flush()
+  eq([nCalls(dl), nCalls(errSpy), u.status.current], [2, 0, avail()])
+  offer('1.6.0')
+  await flush()
   const errs = outcomes.filter((o) => o.result === 'failed' && o.reason === 'download_error')
   eq([nCalls(dl), nCalls(errSpy), errs.length, u.status.current], [2, 0, 2, avail()])
   offer('1.7.0')
   await flush()
+  eq(u.status.current, autoAvail('1.7.0'))
+  u.downloads.revealSuppressedOffer()
+  eq(u.status.current, avail('1.7.0'))
   const after17 = nCalls(dl)
   fail = false
   offer('1.6.0')
@@ -117,10 +125,22 @@ it('caps auto download failures at 2 and resets on version change or success', a
   u.downloads.publishProgress({ state: 'downloaded', version: '1.6.0' })
   eq([after17, nCalls(dl), u.status.current.state], [3, 4, 'downloaded'])
 })
-it('requires strictly increasing transferred bytes to reset stall timer and isolates late progress', () => {
+it('surfaces manual offers cleanly even after a first failed automatic download', async () => {
+  const { u, offer } = makeHarness(() => Promise.reject(new Error('network reset')))
+  offer('1.6.0')
+  await flush()
+  eq(u.status.current, autoAvail())
+  u.downloads.publishOffer(avail(), { eligible: true, backgroundCheck: false })
+  eq(u.status.current, avail())
+})
+it('requires strictly increasing transferred bytes to reset stall timer and isolates late progress', async () => {
   vi.useFakeTimers()
   let token: Token
-  const { u, outcomes, offer } = makeHarness((t) => ((token = t), never()))
+  const first = defer()
+  let calls = 0
+  const { u, outcomes, offer } = makeHarness(
+    (t) => ((token = t), ++calls === 1 ? first.p : never())
+  )
   offer()
   adv(STALL - 60_000)
   prog(1024, 1024, 25)
@@ -128,10 +148,15 @@ it('requires strictly increasing transferred bytes to reset stall timer and isol
   const mid = u.status.current.state
   prog(0, 1024, 25)
   adv(60_000)
-  eq([mid, token?.cancelled, u.status.current], ['downloading', true, avail()])
+  eq([mid, token?.cancelled, u.status.current], ['downloading', true, autoAvail()])
   expect(outcomes).toContainEqual(dlOut('background', 'failed', 'download_stalled'))
   prog(512, 1536, 40)
-  expect(u.status.current.state).toBe('available')
+  eq(u.status.current, autoAvail())
+  first.rej(new Error('cancelled'))
+  await flush()
+  offer()
+  adv(STALL)
+  eq(u.status.current, avail())
 })
 it.each(['after-retry', 'before-retry'] as const)('manual Retry watchdog (%s)', async (order) => {
   vi.useFakeTimers()

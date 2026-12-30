@@ -66,6 +66,10 @@ export class AvailableUpdate {
     this.downloadInFlight = false
   }
 
+  clearAutomaticDownload(): void {
+    this.automaticDownloadVersion = null
+  }
+
   isAutomaticDownload(version: string | undefined): boolean {
     return this.automaticDownloadVersion !== null && this.automaticDownloadVersion === version
   }
