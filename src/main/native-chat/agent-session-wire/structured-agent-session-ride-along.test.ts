@@ -13,6 +13,7 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { automationResultNoteOf } from '#shared/bots/automations/bot-automation-result-note'
 import { botContextNoteOf } from '#shared/bots/turns/bot-context-note'
 import { createBotTurnContext } from '../../bots/turns/bot-turn-context'
 import { HELD_BOT_RULES } from '../../bots/turns/bot-turn-rules.test-fixture'
@@ -188,6 +189,14 @@ async function chatOnDisk() {
         { sessionId, bot: { kind: 'bot', botId: 'bot-1' } },
         texts.map((said, at) => ({ id: said, botId: 'bot-1', text: said, at, from: 'home' }))
       ),
+    /** The posts whose row may say that the bot read them. */
+    saidRead: async () => {
+      const { items } = await journal.reads.automationResultNotes()
+      const notes = items.flatMap(({ body }) =>
+        body.kind === 'status' ? (automationResultNoteOf(body) ?? []) : []
+      )
+      return notes.filter((note) => note.readWith && !note.untold).map((note) => note.result)
+    },
     /** The posts the agent is told of with the person's `answer`. */
     told: async (answer: string) => {
       const body = words(answer)
@@ -213,14 +222,11 @@ it('tells the bot its own first message once, also when Orca restarts around the
 it('tells the bot the 5 newest of its own messages, and never the older ones later', async () => {
   const bot = await chatOnDisk()
   await bot.note(...Array.from({ length: 40 }, (_, index) => `Post ${index + 1}?`))
-  expect(await bot.told('Yes')).toEqual([
-    'Post 36?',
-    'Post 37?',
-    'Post 38?',
-    'Post 39?',
-    'Post 40?'
-  ])
+  const newest = ['Post 36?', 'Post 37?', 'Post 38?', 'Post 39?', 'Post 40?']
+  expect(await bot.told('Yes')).toEqual(newest)
+  await bot.restart()
   expect(await bot.told('And thanks')).toEqual([])
+  expect(await bot.saidRead()).toEqual(newest)
 })
 
 it('names a quota-stopped workflow run until it is resumed or the chat succeeds', async () => {

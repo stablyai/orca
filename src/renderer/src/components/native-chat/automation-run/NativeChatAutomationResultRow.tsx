@@ -72,19 +72,21 @@ export function NativeChatAutomationResultRow({
           renderCodeBlock={NativeChatCodeBlock}
           className="text-sm text-card-foreground"
         />
-        <p className={`${ROW_NOTE} mt-2`}>
-          {note.readWith !== undefined
-            ? t('components.native-chat.automationResult.read', COPY.read, {
-                name: note.botName
-              })
-            : cleared
-              ? t('components.native-chat.automationResult.cleared', COPY.cleared, {
+        {note.untold ? null : (
+          <p className={`${ROW_NOTE} mt-2`}>
+            {note.readWith !== undefined
+              ? t('components.native-chat.automationResult.read', COPY.read, {
                   name: note.botName
                 })
-              : t('components.native-chat.automationResult.notRead', COPY.notRead, {
-                  name: note.botName
-                })}
-        </p>
+              : cleared
+                ? t('components.native-chat.automationResult.cleared', COPY.cleared, {
+                    name: note.botName
+                  })
+                : t('components.native-chat.automationResult.notRead', COPY.notRead, {
+                    name: note.botName
+                  })}
+          </p>
+        )}
         {sentHere ? null : (
           <div className="mt-2">
             <button

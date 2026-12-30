@@ -64,12 +64,16 @@ export function MobileAutomationResultDetails({
   return (
     <>
       <MobileNativeChatMarkdown content={note.result} rangeSelectable {...prose} />
-      <Text style={[styles.caption, scaledType(typography.metaSize, fontScale, 4)]}>
-        {(note.readWith !== undefined ? COPY.read : cleared ? COPY.cleared : COPY.notRead).replace(
-          '{{name}}',
-          note.botName
-        )}
-      </Text>
+      {note.untold ? null : (
+        <Text style={[styles.caption, scaledType(typography.metaSize, fontScale, 4)]}>
+          {(note.readWith !== undefined
+            ? COPY.read
+            : cleared
+              ? COPY.cleared
+              : COPY.notRead
+          ).replace('{{name}}', note.botName)}
+        </Text>
+      )}
     </>
   )
 }

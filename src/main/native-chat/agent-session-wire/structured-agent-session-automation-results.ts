@@ -29,6 +29,8 @@ type AutomationResultsJournal = Pick<AgentSessionJournal, 'appendItem'> & {
 
 /** The newest posts one message tells the agent of; the older ones are read with them, untold. */
 const MAX_POSTS = 5
+const toldPosts = (notes: readonly AutomationResultNote[]) =>
+  notes.filter((note) => note.outcome === 'sentHere').slice(-MAX_POSTS)
 
 /** Only a person's words-only, turn-opening message carries anything ahead of its words. */
 export function sendCarriesRideAlong(
@@ -82,11 +84,13 @@ export async function markAutomationResultsRead(
   clientMessageId: string,
   fence: number
 ): Promise<void> {
+  const told = toldPosts(notes)
   for (const note of notes) {
-    if (note.readWith === clientMessageId) {
+    const untold = note.outcome === 'sentHere' && !told.includes(note) ? true : undefined
+    if (note.readWith === clientMessageId && note.untold === untold) {
       continue
     }
-    const read = { ...note, readWith: clientMessageId }
+    const read = { ...note, readWith: clientMessageId, untold }
     await journal.appendItem(
       { provider: 'orca', clientMessageId: automationResultNoteClientMessageId(note.runId) },
       automationResultNoteBody(read),
@@ -99,7 +103,7 @@ export async function markAutomationResultsRead(
 export function automationResultsRideAlong(notes: readonly AutomationResultNote[]): string[] {
   const time = (at: number) =>
     new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-  const posts = notes.filter((note) => note.outcome === 'sentHere').slice(-MAX_POSTS)
+  const posts = toldPosts(notes)
   const results = notes.filter((note) => note.outcome !== 'sentHere')
   return [
     ...(results.length > 0 ? [automationResultsPreamble(results, time)] : []),

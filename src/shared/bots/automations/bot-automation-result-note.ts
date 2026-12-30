@@ -29,6 +29,8 @@ export type AutomationResultNote = {
   at: number
   /** The person's message (client message id) the agent read this with; absent until then. */
   readWith?: string
+  /** Read with that message, but too old for the agent to be told of it. */
+  untold?: boolean
 }
 
 /** Only a run's last message is kept; a longer one ends with "…". */
@@ -159,7 +161,8 @@ export function readAutomationResultNote(value: unknown): AutomationResultNote |
     outcome: note.outcome,
     result: String(note.result),
     at: note.at,
-    ...(typeof note.readWith === 'string' ? { readWith: note.readWith } : {})
+    ...(typeof note.readWith === 'string' ? { readWith: note.readWith } : {}),
+    ...(note.untold === true ? { untold: true } : {})
   }
 }
 
