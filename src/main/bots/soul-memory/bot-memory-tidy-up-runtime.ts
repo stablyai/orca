@@ -114,10 +114,10 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
   if (existing) {
     return existing
   }
-  const store = runtime.lookAround
+  const store = runtime.parts.bots.lookAround
   const runner = new BotTidyUpRunner({
-    bots: () => (runtime.bots.enabled() ? runtime.bots.list() : []),
-    unsettled: runtime.unsettledBotSessions,
+    bots: () => (runtime.parts.bots.records.enabled() ? runtime.parts.bots.records.list() : []),
+    unsettled: runtime.parts.bots.unsettledBotSessions,
     store,
     newChats: async (bot, since) => {
       const reads = botChatReads(runtime)
@@ -146,7 +146,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
       )
     },
     busy: (bot) => botSessions(bot).some(({ sessionId }) => botTurns.running(sessionId)),
-    memory: runtime.bots.memory,
+    memory: runtime.parts.bots.records.memory,
     fs: localBotHomeFilesystem,
     salvage: hostSalvageStore(),
     ownerNames: hostOwnerNames,
@@ -163,7 +163,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
       writeInChat(bot.chatSessionId ?? undefined, tidyUpNoteBody(note), 'tidy-up'),
     turnOff: async (bot, lastError, stillNeeded) => {
       let turnedOff = false
-      const off = await runtime.bots.update(bot.id, (current) => {
+      const off = await runtime.parts.bots.records.update(bot.id, (current) => {
         turnedOff = stillNeeded(current)
         return turnedOff ? { tidyUp: { on: false } } : null
       })
@@ -181,7 +181,8 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
       }
     },
     power: systemBackgroundRunPower(),
-    changed: (botId) => runtime.notifyBotsChanged({ botIds: [botId], kinds: ['lookAround'] }),
+    changed: (botId) =>
+      runtime.parts.bots.notifyBotsChanged({ botIds: [botId], kinds: ['lookAround'] }),
     now: Date.now
   })
   runners.set(runtime, runner)

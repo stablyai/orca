@@ -7,10 +7,12 @@ import {
 } from '../external-conversations/external-conversation-leave-lines'
 import {
   drainLocalReplies,
+  localPostsSettled,
   localReplyText
 } from '../external-conversations/local-connector-replies'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
+import { mapLarkActionError } from './lark-action-refs'
 import {
   isLarkCardContentRefusal,
   isLarkTextRefusal,
@@ -143,10 +145,12 @@ export class LarkReplyDrainer {
                 ? (error) => isLarkTextRefusal(error, true) || isLarkCardContentRefusal(error)
                 : undefined,
               onSendOutcome: this.deps.onSendOutcome,
-              cleanup: () =>
-                this.deps
+              cleanup: (refused) => {
+                localPostsSettled(ids, mapLarkActionError(refused, { verb: 'post' }).message)
+                return this.deps
                   .recallStatusCard(client, first.conversation.externalId, ids)
                   .catch(() => {})
+              }
             })),
         (error, first) => {
           if (isLarkQuotaExceededError(error)) {

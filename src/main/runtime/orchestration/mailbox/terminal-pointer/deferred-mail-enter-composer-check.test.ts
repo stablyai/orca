@@ -96,7 +96,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
       expect(enterCount(write)).toBe(0)
 
       // Prompt clears and the user replaces the composer with their own draft, then pauses > 1.5 s.
-      runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'please refactor auth')
+      runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', 'please refactor auth')
       runtime.parts.ingestion.onPtyData(PTY_ID, agyComposer('please refactor auth'), ++seq)
       await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
       await vi.advanceTimersByTimeAsync(10_000)
@@ -270,7 +270,7 @@ describe('Deferred mail Enter composer ownership verification (STA-23136)', () =
           await originalPrepare(targetPtyId, deferred ? { deferred: true } : undefined)
           if (deferred && !injectedKeystroke) {
             injectedKeystroke = true
-            runtime.terminalRunFacts.recordInput(targetPtyId, 'driving', 'x')
+            runtime.parts.records.terminalRunFacts.recordInput(targetPtyId, 'driving', 'x')
           }
         }
       )

@@ -3,6 +3,88 @@ import { sourceImportPath } from '../../workspace/source-imports/source-import-p
 import { isGrowthExempt } from './growth-rule-scope.mjs'
 
 const WAY_OUT = 'upward-import-ok:'
+/** Add a folder once it imports nothing from `upper` below. A coding agent's own folder stays out: its chat may need the runtime. */
+const FINISHED_MAIN_FOLDERS = [
+  'ai-vault-search',
+  'archive',
+  'artifacts',
+  'avatar-generation',
+  'azure-devops',
+  'bitbucket',
+  'browser-passwords',
+  'bun-runtime',
+  'claude-accounts',
+  'claude-usage',
+  'cli',
+  'codex-cli',
+  'codex-usage',
+  'command-path',
+  'composio',
+  'computer',
+  'configuration-import',
+  'credentials',
+  'cursor-accounts',
+  'daemon',
+  'diagnostics',
+  'emulator',
+  'environment-doctor',
+  'environment-providers',
+  'external-editors',
+  'foreign-sqlite-readers',
+  'ghostty',
+  'git',
+  'gitea',
+  'gitlab',
+  'grok-accounts',
+  'hang-watchdog',
+  'host-oauth',
+  'host-repo-catalog-snapshot',
+  'i18n',
+  'imessage',
+  'jira',
+  'jsonl-rpc',
+  'keybindings',
+  'kitty',
+  'lark',
+  'lib',
+  'linear',
+  'link-preview',
+  'linux-secret-service',
+  'local-builds',
+  'macos-keychain',
+  'macos-permissions',
+  'macos-update-requirement',
+  'managed-agent-cli',
+  'managed-data-accounts',
+  'mcp-skills',
+  'minimax',
+  'muse-usage',
+  'network',
+  'notebook',
+  'observability',
+  'opencode-usage',
+  'perf-notices',
+  'power',
+  'remote-layout-snapshot',
+  'remote-policies',
+  'repository-icons',
+  'schema-validation',
+  'settings-file',
+  'shell-environment',
+  'speech',
+  'sqlite',
+  'system',
+  'telegram',
+  'terminal-config-import',
+  'text-generation',
+  'theme',
+  'usage',
+  'warp-themes',
+  'webhooks',
+  'windows-dpapi',
+  'worker-thread-child-process',
+  'worker-threads'
+]
 // A lower layer that imports the layer above it cannot be loaded, tested or reused without it.
 // Type-only imports count too: the type belongs in the lower layer.
 const LAYERS = [
@@ -22,15 +104,13 @@ const LAYERS = [
     lower:
       /^src\/main\/(?!ipc\/|startup\/|backend\/[^/]+-ipc-registration\.ts$|window\/attach-main-window-services\.ts$)/,
     unfinished:
-      /^src\/main\/(?:avatar-generation|backend|backend-desktop|bots|browser|core-desktop|crash-reporting|emulator|ephemeral-vm|github|host|media|native-chat|opencode|orcad|persistence|plugins|runtime|ssh|star-nag|telemetry|updater|window|workspaces\/removal\/execution)(?:\/|$)/,
+      /^src\/main\/(?:avatar-generation|backend|backend-desktop|bots|browser|core-desktop|crash-reporting|emulator|ephemeral-vm|github|host|media|native-chat|opencode|orcad|plugins|runtime|ssh|star-nag|telemetry|updater|window|workspaces\/removal\/execution)(?:\/|$)/,
     upper: /^src\/main\/ipc\//,
     advice:
       'src/main/ipc only registers handlers. Move the logic into the src/main/<domain> folder that owns it and call it from both.'
   },
   {
-    // Folders that no longer import up; add one once it is finished.
-    lower:
-      /^src\/main\/(?:bun-runtime|claude-accounts|command-path|computer|credentials|daemon|diagnostics|git|gitea|i18n|lib|linear|network|observability|repository-icons|shell-environment|sqlite|system|text-generation|usage|worker-thread-child-process|worker-threads)\//,
+    lower: new RegExp(`^src/main/(?:${FINISHED_MAIN_FOLDERS.join('|')})/`),
     upper: /^src\/main\/(?:backend|backend-desktop|core-desktop|runtime|startup|window)\//,
     advice:
       'The runtime, start-up and windows are built on this folder. Move the shared type or helper down into the folder that owns it, or into src/shared if other processes use it.'

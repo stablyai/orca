@@ -59,7 +59,7 @@ export const BOT_FAILURE_COPY = {
   toolNotUpdated: 'The tool was not updated.',
   toolSignInAddressIncomplete: 'Paste the whole address the sign-in page ended on.',
   toolSignInAddressWrong:
-    "That isn't the address this sign-in ends on. Start it again with Connect, sign in, then paste the address your browser shows.",
+    'That address doesn’t match this sign-in. Paste the last address your browser showed after signing in, or start sign-in again.',
   toolSignInEnded: 'The sign-in had already ended or timed out. Start it again with Connect.',
   toolNotFound: 'This bot has no tool named {{name}}.',
   toolNeedsNoSignIn: '{{name}} uses its saved values and needs no sign-in.',
