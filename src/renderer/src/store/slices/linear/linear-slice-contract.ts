@@ -39,7 +39,7 @@ export type LinearFetchOptions = {
   // Issue reads only: reject on an undecryptable credential instead of resolving null.
   rejectCredentialError?: boolean
 }
-export type LinearPatchOptions = {
+type LinearPatchOptions = {
   sourceContext?: TaskSourceContext | null
   scope?: LinearReadScope
 }

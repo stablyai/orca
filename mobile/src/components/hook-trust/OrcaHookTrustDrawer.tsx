@@ -8,6 +8,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useAccessibilityAnnouncer } from '../../platform/accessibility/accessibility-announcer'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
+import { RisenSheetRows } from '../bottom-drawer/second-tap-guard'
 
 export type OrcaHookTrustPrompt = {
   kind: 'setup' | 'archive'
@@ -96,7 +97,11 @@ export function OrcaHookTrustDrawer({
             </Text>
           ) : null}
 
-          <View style={[styles.trustActionGroup, busy && styles.trustActionsBusy]}>
+          {/* Keyed by the script: one that changed under the finger is a new question. */}
+          <RisenSheetRows
+            key={`answers:${prompt.contentHash}`}
+            style={[styles.trustActionGroup, busy && styles.trustActionsBusy]}
+          >
             {repoWideTrust ? (
               <>
                 <Pressable
@@ -155,7 +160,7 @@ export function OrcaHookTrustDrawer({
                 {t('components.setupHookTrustDrawer.dontRun', "Don't run")}
               </Text>
             </Pressable>
-          </View>
+          </RisenSheetRows>
         </View>
       ) : null}
     </BottomDrawer>
