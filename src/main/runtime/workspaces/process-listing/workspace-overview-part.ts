@@ -44,6 +44,7 @@ function isInUse(summary: RuntimeWorktreePsSummary): boolean {
 
 /** A multi-repo workspace's row covers its checkouts, as in the desktop sidebar. */
 function markIdleCompanionCheckouts(
+  store: WorkspaceOverviewDeps['host']['store'],
   getSummary: RuntimeWorktreePsSummaryLookup,
   worktrees: readonly ResolvedWorktree[]
 ): void {
@@ -53,7 +54,15 @@ function markIdleCompanionCheckouts(
   }
   for (const worktree of worktrees) {
     const summary = listed.has(worktree) ? null : getSummary(worktree.id, worktree.hostId)
-    if (summary && !isInUse(summary)) {
+    if (!summary || isInUse(summary)) {
+      continue
+    }
+    const session = store?.getWorkspaceSession(summary.hostId ?? 'local')
+    // Slept shells and chats are reachable only from this row.
+    if (
+      !session?.tabsByWorktree?.[worktree.id]?.length &&
+      !session?.unifiedTabs?.[worktree.id]?.length
+    ) {
       summary.idleCompanion = true
     }
   }
@@ -146,7 +155,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     })
     if (!agentInventory && worktreeId === undefined) {
       dropClosedThreadFolders(summaries)
-      markIdleCompanionCheckouts(draft.getSummary, resolvedWorktrees)
+      markIdleCompanionCheckouts(host.store, draft.getSummary, resolvedWorktrees)
     }
 
     // Apply per-host pagination so hosts sorting last cannot disappear behind a global cap (#18104).
