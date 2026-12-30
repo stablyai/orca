@@ -111,6 +111,7 @@ export class TabCloseRefusals {
     })
   }
 
+  /** Also settles the close on what was typed there, so a later key is refused, not lost. */
   holdsExpectedTerminal({ worktreeId, options, snapshot, tab }: ListedAsk): boolean {
     const { sessionRowTerminals } = this.deps.tabEdits
     const { expectedTerminalHandle } = options
@@ -122,8 +123,15 @@ export class TabCloseRefusals {
             row.type === 'terminal' &&
             row.parentTabId === tab.parentTabId &&
             sessionRowTerminals.handleOf(worktreeId, row) === expectedTerminalHandle
-        ))
+        ) &&
+        this.claimsClose(expectedTerminalHandle, options.expectedTyped))
     )
+  }
+
+  private claimsClose(handle: string, typed: number | undefined): boolean {
+    const { records } = this.deps
+    const ptyId = typed === undefined ? null : records.resolveLiveLeafForHandle(handle)?.ptyId
+    return !ptyId || typed === undefined || records.terminalRunFacts.claimClose(ptyId, typed)
   }
 
   refuseStaleTerminal(worktreeId: string): MobileSessionTabCloseOutcome {

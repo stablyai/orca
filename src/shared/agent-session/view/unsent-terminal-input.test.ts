@@ -25,7 +25,9 @@ it('tells pictures and pastes from words, also where a narrow terminal wraps the
 
 // Words told apart by a shared spelling were cut or taken for already saved.
 it('takes two texts for the same only when just their line breaks differ', () => {
-  expect(isSameTerminalText('sort by\n port', 'sort by port')).toBe(true)
+  expect(isSameTerminalText('sort by\nport', 'sort by port')).toBe(true)
+  expect(isSameTerminalText('match a  b', 'match a b')).toBe(false)
+  expect(isSameTerminalText('if ready:\n    dock()', 'if ready:\n  dock()')).toBe(false)
   expect(isSameTerminalText('report', 're')).toBe(false)
   expect(isSameTerminalText('ab', 'a b')).toBe(false)
 })

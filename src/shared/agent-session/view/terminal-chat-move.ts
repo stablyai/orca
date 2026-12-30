@@ -20,7 +20,7 @@ export type TerminalChatMove = {
   agent: string
   conversationId: string
   /** The screen's last `TERMINAL_MOVE_READ_ROWS` rows and its input, with `composer`. */
-  read: () => Promise<TerminalInputRead | null | undefined>
+  read: (closingAt?: number) => Promise<TerminalInputRead | null | undefined>
   status: () => MoveStatus | null | undefined
   press: (key: string) => Promise<unknown>
   ask: (stake: { stops: boolean; loss: UnsentTerminalLoss | null }) => Promise<boolean>
@@ -30,9 +30,15 @@ export type TerminalChatMove = {
 }
 
 export type TerminalChatMoveResult =
-  /** `holds` reads the terminal again: whether its input and turn are still the ones settled here.
+  /** `holds` reads the terminal again: whether its input and turn are still the ones settled here,
+   *  and with `closes` has the host refuse typing from then on. `typed` is the host's count of it.
    *  `mayClose` answers for the turn alone, at the moment of the close. */
-  | { kind: 'ready'; holds: () => Promise<boolean>; mayClose: () => boolean }
+  | {
+      kind: 'ready'
+      typed: number
+      holds: (closes?: boolean) => Promise<boolean>
+      mayClose: () => boolean
+    }
   /** The person said no, or no fact proves what closing would lose. The terminal stays; `words` are
    *  the last seen on its line. */
   | { kind: 'declined' | 'unknown' | 'unsaved'; words: string }
@@ -81,8 +87,8 @@ export async function readyTerminalForChat(
     const status = move.status()
     return status?.providerSession?.id === conversationId ? status : null
   }
-  const look = async () => {
-    const read = await move.read()
+  const look = async (closingAt?: number) => {
+    const read = await move.read(closingAt)
     const input = readUnsentTerminalInput(read)
     const status = current()
     if (!read || !input || !status) {
@@ -136,14 +142,15 @@ export async function readyTerminalForChat(
     if (!replies(status)) {
       const isSettled = (now: MoveStatus | null): boolean =>
         now?.state === status.state && turnOf(now) === turnOf(status) && !replies(now)
-      const holds = async (): Promise<boolean> => {
-        const again = await look()
+      const total = typed + ownKeys
+      const holds = async (closes = false): Promise<boolean> => {
+        const again = await look(closes ? total : undefined)
         return (
           again?.input.draft === input.draft && again.typed === typed && isSettled(again.status)
         )
       }
       if (await holds()) {
-        return { kind: 'ready', holds, mayClose: () => isSettled(current()) }
+        return { kind: 'ready', typed: total, holds, mayClose: () => isSettled(current()) }
       }
       continue
     }
