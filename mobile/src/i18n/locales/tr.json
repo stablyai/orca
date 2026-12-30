@@ -4696,7 +4696,6 @@
     "quickCommandRow": {
       "copyCommand": "{{label}} komutunu kopyala",
       "copyFailed": "Kopyalanamadı",
-      "deleteCommand": "{{label}} komutunu sil",
       "editCommand": "{{label}} komutunu düzenle",
       "nothingToCopy": "Kopyalanacak bir şey yok",
       "runCommand": "{{label}} komutunu çalıştır"
@@ -4789,8 +4788,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "Terminali Temizle",
       "rename": "Yeniden Adlandır",
-      "switchToDesktop": "Masaüstü Moduna Geç",
-      "switchToPhone": "Telefon Moduna Geç"
+      "useDesktopWidth": "Masaüstü genişliğini kullan",
+      "fitToPhone": "Telefona sığdır"
     },
     "terminalLiveInputStatus": {
       "listening": "Dinliyor",
@@ -5131,8 +5130,8 @@
       "stopWorking": "{{title}} hâlâ çalışıyor. Sekmeyi kapatmak işlemi durdurur.",
       "stopConfirm": "Durdur ve kapat",
       "olderCount": "{{count}} daha eski",
-      "closeFinished_one": "Biten {{count}} sekmeyi kapat",
-      "closeFinished_other": "Biten {{count}} sekmeyi kapat",
+      "closeFinished": "Bitenleri kapat",
+      "tabs": "Sekmeler",
       "closeFinishedTitle_one": "Biten {{count}} sekme kapatılsın mı?",
       "closeFinishedTitle_other": "Biten {{count}} sekme kapatılsın mı?"
     },

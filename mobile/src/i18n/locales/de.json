@@ -4776,7 +4776,6 @@
     "quickCommandRow": {
       "copyCommand": "{{label}} kopieren",
       "copyFailed": "Kopieren fehlgeschlagen",
-      "deleteCommand": "{{label}} löschen",
       "editCommand": "{{label}} bearbeiten",
       "nothingToCopy": "Nichts zu kopieren",
       "runCommand": "{{label}} ausführen"
@@ -4869,8 +4868,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "Terminal leeren",
       "rename": "Umbenennen",
-      "switchToDesktop": "Zum Desktop-Modus wechseln",
-      "switchToPhone": "Zum Smartphone-Modus wechseln"
+      "useDesktopWidth": "Desktopbreite verwenden",
+      "fitToPhone": "An Telefon anpassen"
     },
     "terminalLiveInputStatus": {
       "listening": "Hört zu",
@@ -5245,8 +5244,8 @@
       "stopWorking": "{{title}} arbeitet noch. Beim Schließen des Tabs wird der Agent gestoppt.",
       "stopConfirm": "Stoppen und schließen",
       "olderCount": "Ältere: {{count}}",
-      "closeFinished_one": "{{count}} erledigten Tab schließen",
-      "closeFinished_other": "{{count}} erledigte Tabs schließen",
+      "closeFinished": "Erledigte schließen",
+      "tabs": "Tabs",
       "closeFinishedTitle_one": "{{count}} erledigten Tab schließen?",
       "closeFinishedTitle_other": "{{count}} erledigte Tabs schließen?"
     },

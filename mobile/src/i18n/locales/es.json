@@ -4902,7 +4902,6 @@
     "quickCommandRow": {
       "copyCommand": "Copiar {{label}}",
       "copyFailed": "No se pudo copiar",
-      "deleteCommand": "Eliminar {{label}}",
       "editCommand": "Editar {{label}}",
       "nothingToCopy": "Nada que copiar",
       "runCommand": "Ejecutar {{label}}"
@@ -4995,8 +4994,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "Limpiar terminal",
       "rename": "Renombrar",
-      "switchToDesktop": "Cambiar al modo escritorio",
-      "switchToPhone": "Cambiar al modo teléfono"
+      "useDesktopWidth": "Usar ancho de escritorio",
+      "fitToPhone": "Ajustar al teléfono"
     },
     "terminalLiveInputStatus": {
       "listening": "Escuchando",
@@ -5330,9 +5329,8 @@
       "stopWorking": "{{title}} sigue trabajando. Al cerrar la pestaña, se detiene.",
       "stopConfirm": "Detener y cerrar",
       "olderCount": "Anteriores: {{count}}",
-      "closeFinished_many": "Cerrar {{count}} pestañas terminadas",
-      "closeFinished_one": "Cerrar {{count}} pestaña terminada",
-      "closeFinished_other": "Cerrar {{count}} pestañas terminadas",
+      "closeFinished": "Cerrar terminadas",
+      "tabs": "Pestañas",
       "closeFinishedTitle_many": "¿Cerrar {{count}} pestañas terminadas?",
       "closeFinishedTitle_one": "¿Cerrar {{count}} pestaña terminada?",
       "closeFinishedTitle_other": "¿Cerrar {{count}} pestañas terminadas?"

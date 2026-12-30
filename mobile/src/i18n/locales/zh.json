@@ -4700,7 +4700,6 @@
     "quickCommandRow": {
       "copyCommand": "复制 {{label}}",
       "copyFailed": "无法复制",
-      "deleteCommand": "删除 {{label}}",
       "editCommand": "编辑 {{label}}",
       "nothingToCopy": "无可复制内容",
       "runCommand": "运行 {{label}}"
@@ -4793,8 +4792,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "清空终端",
       "rename": "重命名",
-      "switchToDesktop": "切换到桌面模式",
-      "switchToPhone": "切换到手机模式"
+      "useDesktopWidth": "使用桌面宽度",
+      "fitToPhone": "适配手机宽度"
     },
     "terminalLiveInputStatus": {
       "listening": "正在聆听",
@@ -5169,8 +5168,8 @@
       "stopWorking": "{{title}} 仍在工作，关闭标签页会将其停止",
       "stopConfirm": "停止并关闭",
       "olderCount": "更早的 {{count}} 个",
-      "closeFinished_one": "关闭 {{count}} 个已完成的标签页",
-      "closeFinished_other": "关闭 {{count}} 个已完成的标签页",
+      "closeFinished": "关闭已完成",
+      "tabs": "标签页",
       "closeFinishedTitle_one": "要关闭 {{count}} 个已完成的标签页吗？",
       "closeFinishedTitle_other": "要关闭 {{count}} 个已完成的标签页吗？"
     },
