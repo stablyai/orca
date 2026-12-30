@@ -299,6 +299,13 @@ BOTH    Added before any run, asked for by the coordinator: a silent service tog
           the same outcome (restarted, or the same failure); nothing has ended that v1.4.327 leaves alive; the older service, its shell and its chat run on, same PIDs.
           Rules 1 to 6 above stay as they are for the follow-up PR.
 
+          BOTH, recorded runs 52728479038 (arm64, nothing judged). The reading above was WRONG on both points; it stays here as written.
+          v1.4.327: two questions, 58 s, the frozen service replaced, the older service, its shell and its chat alive, W back with one Retry, "Daemon restarted.".
+          #93937's old head: one question, 18 s, the same outcome, W back without Retry, "Daemon restarted.".
+          Why: Orca takes an older service for unreachable only if the current one answers and proves that the address is its own. While that one is frozen, the older one isn't seen, so no
+          question or message can name it, and the launchd slot check is never reached. So rule 5 (the warning) can't pass with #94528 either. The changed rule was to apply only if the
+          reading was confirmed; it wasn't, so which rule the shared build is judged by is the coordinator's decision and is written here before that run.
+
 KEPT    Added before any run, asked for by the coordinator. No pass or fail: "Restart terminals" said success while an old service went on. Published v1.4.327, whose old service
           is v1.4.326's with one chat and one terminal, or a chat only. Its address files removed, or left in place as the control; on Bun and on Node.
           "call" is what the button runs: pty.management.restart() and, for each further question, restart(nonce). "button" is the real one in Settings, Manage Sessions.
