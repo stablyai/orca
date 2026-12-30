@@ -156,6 +156,11 @@ const COPY: Record<
         { agent }
       )
     ),
+  endpointProfileClosedToAutomations: (_params, t) =>
+    t(
+      'automations.runFailures.endpointProfileClosedToAutomations',
+      EN.endpointProfileClosedToAutomations
+    ),
   agentCouldNotConfirmPromptOpenChatRunningItAgain: (params, t) =>
     withParam(params, 'agent', (agent) =>
       t(
