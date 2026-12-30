@@ -73,7 +73,7 @@ function limitedTo(
   botId: string,
   all: readonly BotRequestAsker[]
 ): BotRequestAsker {
-  const people = whoAsked(all)
+  const people = distinctAskers(whoAsked(all))
   const limited = people
     .map((asker) => whomByAccess(runtime, botId, [asker]))
     .find((whom) => whom.kind === 'person')

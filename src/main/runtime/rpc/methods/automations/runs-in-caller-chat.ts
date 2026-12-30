@@ -187,8 +187,9 @@ export async function editedFor(
     refuseIf(updates.precheck, NO_CHECK)
     // A change others had a part in marks it so; its person's own new instructions take the mark away.
     const marked = bot?.isFor?.kind === 'person' && bot.isFor.relayed
-    const marks = whom?.kind === 'person' && (whom.relayed || (rewritten && marked))
-    return marks && bot ? { bot: { ...(updates.bot ?? bot), isFor: whom } } : {}
+    const person = [there, whom].find((one) => one?.kind === 'person')
+    const marks = person && bot && (person.relayed || (rewritten && marked))
+    return marks ? { bot: { ...(updates.bot ?? bot), isFor: person } } : {}
   }
   if (!bot?.isFor || !rewritten) {
     return {}

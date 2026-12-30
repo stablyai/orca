@@ -258,6 +258,12 @@ describe('whose work a turn is', () => {
       all(PASSED_ON)
     ],
     [
+      'two messages of Dana’s came together',
+      [{ ...dana, carriedAskers: [dana.asker] }],
+      OWNER,
+      ofDana
+    ],
+    [
       'Eli’s message came with Dana’s',
       [{ ...dana, carriedAskers: [eli.asker] }],
       OWNER,

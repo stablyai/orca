@@ -192,6 +192,10 @@ describe('an automation a turn changes', () => {
     expect(await edit({ ...digest, home: 'acct-rowan' }, moved)).toEqual({})
     const checked = edit({ ...digest, home: 'acct-rowan' }, { ...moved, precheck: command })
     await expect(checked).rejects.toThrow('can add a check command.')
+    // There it is marked too, once others had a part in the change.
+    joined(byRowan, fromDana)
+    const mixed = await edit({ ...digest, home: 'acct-rowan' }, { ...moved, prompt: 'New' })
+    expect(mixed.bot).toMatchObject({ botId: 'docs', isFor: { userId: 'U_ROWAN', relayed: true } })
     // In a chat someone else started too.
     chatIs(DANA)
     turn(typed)
