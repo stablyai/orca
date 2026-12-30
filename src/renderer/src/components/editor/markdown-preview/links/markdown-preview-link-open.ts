@@ -120,6 +120,7 @@ export function openResolvedMarkdownPreviewTarget(
     openLinkedHtmlPage({
       filePath: target.targetAbsolutePath,
       worktreeId: target.targetWorktreeId,
+      runtimeEnvironmentId: target.targetRuntimeEnvironmentId,
       anchor
     })
   ) {
