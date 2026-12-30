@@ -205,19 +205,22 @@ export class MainRowStatusMembersCollector {
     snapshotsReplaced: boolean,
     visitsAll: boolean
   ): void {
-    if (!(import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test')) {
-      return
+    // Why a positive `if`: after an early return the bundler keeps the check's imports in shipped builds.
+    if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+      if (
+        !isMainLayoutCacheOracleEnabled() ||
+        snapshots.size > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES
+      ) {
+        this.oracle = null
+        return
+      }
+      const oracle = (this.oracle ??= { emitted: new Map(), tabPtyIds: new Map(), seeded: false })
+      if (snapshotsReplaced) {
+        oracle.emitted.clear()
+        oracle.tabPtyIds.clear()
+      }
+      oracle.seeded ||= visitsAll
     }
-    if (!isMainLayoutCacheOracleEnabled() || snapshots.size > MAX_LAYOUT_CACHE_ORACLE_WORKSPACES) {
-      this.oracle = null
-      return
-    }
-    const oracle = (this.oracle ??= { emitted: new Map(), tabPtyIds: new Map(), seeded: false })
-    if (snapshotsReplaced) {
-      oracle.emitted.clear()
-      oracle.tabPtyIds.clear()
-    }
-    oracle.seeded ||= visitsAll
   }
 
   collect(
