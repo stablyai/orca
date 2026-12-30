@@ -3,6 +3,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   BrowserDataImportRequest,
   BrowserDataImportResult,
+  BrowserImportFileChoice,
   BrowserImportFolderChoice,
   BrowserImportFolderPreview
 } from '#shared/browser/import/browser-data-import-types'
@@ -107,6 +108,63 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
     }
   )
 
+  ipc.handle(
+    'browser:session:chooseImportFile',
+    async ({ sender }, profileId: unknown, kinds: unknown): Promise<BrowserImportFileChoice> => {
+      if (
+        !isTrustedBrowserRenderer(sender) ||
+        typeof profileId !== 'string' ||
+        !browserSessionRegistry.getProfile(profileId) ||
+        !Array.isArray(kinds)
+      ) {
+        return { status: 'unavailable' }
+      }
+      const choice = beginImportChoice(sender)
+      try {
+        const { fileKindAvailable, selectImportFile } =
+          await import('../../browser/import/browser-import-file')
+        if (choice.signal.aborted || sender.isDestroyed()) {
+          return { status: 'canceled' }
+        }
+        const allowed = (['passwords', 'cookies'] as const).filter(
+          (kind) => kinds.includes(kind) && fileKindAvailable(kind, profileId)
+        )
+        if (!allowed.length) {
+          return { status: 'unavailable' }
+        }
+        const extensions = allowed.map((kind) => (kind === 'passwords' ? 'csv' : 'json'))
+        const options: OpenDialogOptions = {
+          properties: ['openFile', 'dontAddToRecent'],
+          filters: [{ name: extensions.join(', ').toUpperCase(), extensions }]
+        }
+        const parent = BrowserWindow.fromWebContents(sender)
+        const result = parent
+          ? await dialog.showOpenDialog(parent, options)
+          : await dialog.showOpenDialog(options)
+        if (
+          choice.signal.aborted ||
+          result.canceled ||
+          !result.filePaths[0] ||
+          sender.isDestroyed() ||
+          !isTrustedBrowserRenderer(sender)
+        ) {
+          return { status: 'canceled' }
+        }
+        return await selectImportFile(
+          sender,
+          profileId,
+          result.filePaths[0],
+          allowed,
+          choice.signal
+        )
+      } catch {
+        return { status: choice.signal.aborted ? 'canceled' : 'unreadable' }
+      } finally {
+        choice.finish()
+      }
+    }
+  )
+
   ipc.handle('browser:session:releaseImportSource', ({ sender }, id: unknown) => {
     if (isTrustedBrowserRenderer(sender) && typeof id === 'string') {
       releaseImportSelection(sender, id)
@@ -119,6 +177,7 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
     ipcMain.removeHandler('browser:session:chooseImportFolder')
     ipcMain.removeHandler('browser:session:previewImportFolder')
     ipcMain.removeHandler('browser:session:previewImportBrowser')
+    ipcMain.removeHandler('browser:session:chooseImportFile')
     ipcMain.removeHandler('browser:session:releaseImportSource')
     ipcMain.removeHandler('browser:session:stopImport')
     ipcMain.removeHandler('browser:session:importDataFromBrowser')

@@ -609,6 +609,9 @@
       "passwordsUnsupportedBrowser": "Les mots de passe ne peuvent pas être importés directement depuis {{browser}}.",
       "folder": {
         "expired": "Sélectionnez à nouveau le dossier du profil pour continuer."
+      },
+      "files": {
+        "expired": "Choisissez à nouveau le fichier exporté pour continuer."
       }
     },
     "passkey": {
