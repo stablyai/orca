@@ -356,6 +356,8 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
         if (!stale) {
           setDetailLoading(false)
         }
+        // The answer that landed stands; an earlier ask answering after it is old.
+        stale = true
       })
 
     return () => {

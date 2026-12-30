@@ -5,6 +5,7 @@ import { errorMessage } from '../../../src/shared/errors/error-message'
 import { AccountsSnapshotError, decodeAccountsSnapshot } from './accounts-snapshot'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { askableRead } from '../query/askable-reads'
 import { holdsRestoredHostQueryData } from '../query/host-query-persistence'
 import { useHostQuery } from '../query/host-query'
 import { useHostEventStreamReady } from '../query/host-event-router'
@@ -103,7 +104,7 @@ export function useMobileAccountsSnapshot({
       queryClient.getQueryState(snapshotKey)?.dataUpdateCount !== updatesAtSend &&
       !holdsRestoredHostQueryData(queryClient, hashKey(snapshotKey))
     try {
-      const res = await client.sendRequest('accounts.list')
+      const res = await askableRead(() => client.sendRequest('accounts.list'))
       if (superseded()) {
         return
       }
