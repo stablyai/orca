@@ -96,7 +96,7 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
   // Their own Activity marks moved; the owner's and other teammates' are not theirs.
   activityMarksChanged: (event, { accountId }) =>
     event.accountId === accountId ? { type: 'activityMarksChanged' } : null,
-  // The host's own: its navigation, settings, SSH, Relay, automations, CLI updates, MCP servers,
+  // The host's own: its navigation, settings, SSH, Relay, automations, CLI updates, MCP servers, threads,
   // browser profiles, Codex history size, cleanup runs, peer mail, sidebar feed, notifications and chat drafts.
   activateWorktree: 'drop',
   sshStateChanged: 'drop',
@@ -107,6 +107,7 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
   automationsChanged: 'drop',
   agentCliUpdateFinished: 'drop',
   mcpServersChanged: 'drop',
+  threadsChanged: 'drop',
   codexHistorySizeChanged: 'drop',
   browserProfilesChanged: 'drop',
   workspaceCleanupRunFinished: 'drop',
