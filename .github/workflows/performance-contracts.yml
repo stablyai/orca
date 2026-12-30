@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Check desktop cache keys and compare Git scans for three build targets
+run-name: Compare the contributor guide commands on the same settings example
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Build inputs on ${{ matrix.os }} with ${{ matrix.order }}
+    name: Contributor typechecks on ${{ matrix.os }} starting with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -17,14 +17,10 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04-arm
-            order: parent-first
+            order: root
           - os: ubuntu-24.04
-            order: head-first
-          - os: macos-15
-            order: parent-first
-          - os: windows-2022
-            order: head-first
-    timeout-minutes: 20
+            order: web
+    timeout-minutes: 25
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -39,178 +35,154 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: d0190d60bb3d7793926d854a98a7b23099cb0a97
+          ref: 3da1025caaa7244f111a75e40c29fb024ced47b9
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Match dirty keys and stored builds, then time real input snapshots
+      - name: Measure each command, then verify a real settings type error
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = d0190d60bb3d7793926d854a98a7b23099cb0a97
-          test "$(git rev-parse HEAD~1)" = abed30eda1712e0af9890e7c6875a23aa3456e0e
+          test "$(git rev-parse HEAD)" = 3da1025caaa7244f111a75e40c29fb024ced47b9
+          test "$(git rev-parse HEAD~1)" = 78c2a3d11bcf0bf18281510d0ae9b3ec3b98c011
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
+          cat > "$RUNDIR/meter.py" <<'PROBE'
+          from pathlib import Path
+          import time,os,resource,ctypes,subprocess as sp,sys,json
+          # Read the unified hierarchy. On a dedicated CI VM the agent's own cgroup is an acceptable fallback.
+          def find_group():
+              for line in Path('/proc/self/cgroup').read_text().splitlines():
+                  if line.startswith('0::'):
+                      parts=Path(line[3:]).parts
+                      if '..' not in parts:
+                          p=Path('/sys/fs/cgroup', *parts[1:])
+                          if (p/'memory.stat').is_file():return p
+              p=Path('/sys/fs/cgroup')
+              assert (p/'memory.stat').is_file()
+              return p
+          group=find_group()
+          swap=group/'memory.swap.current'
+          has_swap=swap.is_file()
+          def anon():
+              data=(group/'memory.stat').read_text()
+              total=sum(int(v.split()[1])for v in data.splitlines()if v.startswith(('anon ','shmem ')))
+              return (total+(int(swap.read_text())if has_swap else 0))/1048576
+          def space(p):
+              a=(p/'stat').read_text().rsplit(')',1)[1].split()
+              # startcode, endcode, startstack and the original argument/environment bounds change on exec.
+              return tuple(a[23:26]+a[45:49])
+          def tree(root):
+              todo={root}
+              seen=set()
+              total=0;roles={};ids=set();stable=True
+              while todo:
+                  pid=todo.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      before=space(p)
+                      v=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines()if l.startswith(('Pss_Anon:','Pss_Shmem:','SwapPss:')))/1024
+                      role=(p/'comm').read_text().strip()
+                      after=space(p)
+                      if before!=after or after in ids:stable=False
+                      ids.add(after)
+                      roles[role]=round(roles.get(role,0)+v,2)
+                      total+=v
+                      for task in (p/'task').iterdir():
+                          try:todo.update(int(n) for n in (task/'children').read_text().split())
+                          except OSError:pass
+                  except (OSError,ValueError,IndexError):stable=False
+              return total,roles,stable
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          base=anon()
+          pss=peak=peakClient=stablePeak=memorySeconds=0;roles={};high={};unstable=0
+          last=lastTime=0
+          t=time.monotonic()
+          p=sp.Popen(sys.argv[3:])
+          samples=0
+          while p.poll() is None:
+              measured=max(0,anon()-base)
+              peak=max(measured,peak)
+              now=time.monotonic()-t
+              memorySeconds+=(measured+last)/2*(now-lastTime)
+              lastTime=now;last=measured
+              v,parts,valid=tree(p.pid)
+              if v>pss:roles=parts;pss=v
+              if valid:
+                  stablePeak=max(stablePeak,v)
+                  for k,value in parts.items():high[k]=max(high.get(k,0),value)
+                  if parts.get('esbuild'):peakClient=max(peakClient,v-parts['esbuild'])
+              else:unstable+=1
+              samples+=1
+              time.sleep(.035)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          wall=time.monotonic()-t
+          if p.returncode:sys.exit(p.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0 and stablePeak>0
+          row=dict(kind=kind,label=label,wall=wall,cpu=r.ru_utime+r.ru_stime,pss=pss,stable=stablePeak,roles=roles,roleHigh=high,buildClient=peakClient,peak=peak,memorySeconds=memorySeconds+last*(wall-lastTime)/2,writes=r.ru_oublock/2048,rss=r.ru_maxrss/1024,baseline=base,samples=samples,unstable=unstable,scope=os.environ.get('METER_SCOPE','runner'))
+          print(row,flush=True)
+          with open(Path(os.environ['RUNDIR'])/'metrics','a')as f:f.write(json.dumps(row)+'\n')
+          PROBE
+          cat > "$RUNDIR/scope.sh" <<'PROBE'
+          set -euo pipefail
+          if command -v systemd-run >/dev/null && [[ -S /run/user/$(id -u)/bus && -O /run/user/$(id -u) ]];then
+            export XDG_RUNTIME_DIR=/run/user/$(id -u)
+            if systemctl --user is-active default.target >/dev/null 2>&1;then
+              export METER_SCOPE=user
+              exec systemd-run --user --quiet --scope --collect --property=MemoryAccounting=yes -- python3 "$@"
+            fi
+          fi
+          exec python3 "$@"
+          PROBE
           cat > "$RUNDIR/measure.py" <<'PROBE'
-          import json,time,pathlib,sys,subprocess as sp,os,tempfile
+          import os,pathlib,json,subprocess as sp,re
           d=pathlib.Path(__file__).resolve().parent
-          def run(target,kind):
-           with tempfile.TemporaryFile(dir=d)as f:
-            t=time.monotonic()
-            p=sp.Popen(['node',str(d/'versions.mjs'),target,kind],stdout=f)
-            metrics={}
-            if os.name=='nt':p.wait(timeout=65)
-            else:
-             _,status,u=os.wait4(p.pid,0)
-             p.returncode=os.waitstatus_to_exitcode(status)
-             metrics=dict(cpu=u.ru_utime+u.ru_stime,peak=u.ru_maxrss/(2**20 if sys.platform=='darwin'else 1024))
-            metrics['wall']=time.monotonic()-t
-            assert p.returncode==0
-            f.seek(0)
-            return dict(json.load(f),**metrics)
-          for target in ['preload','renderer','main']:
-           order=['parent','head'] if os.environ.get('PAIR')!='head-first'else ['head','parent']
-           base=None
-           for step in range(6 if sys.platform=='linux'else 4):
-            for name in order:
-             r=run(target,name)
-             b=[r.pop('key'),r.pop('commit'),r['n']]
-             if base is None:base=b
-             assert base==b,(name,r['n'],base[-1])
-             print('METRIC',json.dumps(dict(target=target,case=name,step=step,**{k:round(v,5)for k,v in r.items()})),flush=True)
-            order.reverse()
-           print('PASS',target,'stable key and count',base[-1],flush=True)
-          PROBE
-          cat > "$RUNDIR/versions.mjs" <<'PROBE'
-          import {registerHooks} from 'node:module'
-          import {pathToFileURL} from 'node:url'
-          import fs from 'node:fs'
-          import path from 'node:path'
-          const target=process.argv[2]
-          const kind=process.argv[3]
-          const file='config/scripts/desktop-build/execution/build-output-cache.mjs'
-          const url=pathToFileURL(path.resolve(file))
-          const parent=fs.readFileSync(path.join(import.meta.dirname,'before.mjs'),'utf8')
-          const source=(kind==='parent'?parent:fs.readFileSync(url,'utf8'))+'\nexport { snapshot }'
-          registerHooks({load(u,c,next){return u===url.href?{shortCircuit:true,format:'module',source}:next(u,c)}})
-          const {snapshot}=await import(url.href)
-          const start=performance.now()
-          const t=process.cpuUsage()
-          const {key,inputs,commit}=snapshot(process.cwd(),target,[],{})
-          const delta=process.cpuUsage(t)
-          console.log(JSON.stringify({key,commit,n:inputs.size,ms:performance.now()-start,ownCpu:(delta.user+delta.system)/1000,ownPeak:process.resourceUsage().maxRSS/1024}))
-          PROBE
-          cat > "$RUNDIR/check.mjs" <<'PROBE'
-          import {registerHooks}from 'node:module'
-          import {pathToFileURL}from 'node:url'
-          import {execFileSync}from 'node:child_process'
-          import {strict as assert}from 'node:assert'
-          import path from 'node:path'
-          import fs from 'node:fs'
-          import {setTimeout as wait} from 'node:timers/promises'
-          const name='config/scripts/desktop-build/execution/build-output-cache.mjs'
-          const url=pathToFileURL(path.resolve(name))
-          const old=fs.readFileSync(path.join(import.meta.dirname,'before.mjs'),'utf8')
-          const head=fs.readFileSync(url,'utf8')
-          registerHooks({load(u,c,next){
-           if(![url.href+'?parent',url.href+'?head'].includes(u))return next(u,c)
-           return {shortCircuit:true,format:'module',source:(u.endsWith('?parent')?old:head)+'\nexport {snapshot,readInputs,isInput}'}
-          }})
-          const a=await import(url.href+'?parent')
-          const b=await import(url.href+'?head')
-          const root=fs.realpathSync(fs.mkdtempSync(path.join(import.meta.dirname,'git-files-')))
-          const write=(file,txt='export const flag = true\n')=>{
-           const f=path.join(root,file)
-           fs.mkdirSync(path.dirname(f),{recursive:true})
-           fs.writeFileSync(f,txt)
-          }
-          const remove=file=>fs.unlinkSync(path.join(root,file))
-          const git=(...args)=>execFileSync('git',args,{cwd:root,windowsHide:true,encoding:'utf8',timeout:16000})
-          const targets=['preload','renderer','main']
-          let pairs=0
-          function same(message){
-           const keys=[]
-           for(const target of targets){
-            const base=a.snapshot(root,target,[],{})
-            const now=b.snapshot(root,target,[],{})
-            assert.equal(now.key,base.key,[target,message].join(' '))
-            assert.deepEqual([...now.inputs],[...base.inputs])
-            keys.push(now.key)
-            pairs++
-           }
-           return keys
-          }
-          try{
-           git('init','-q')
-           git('config','core.autocrlf','false')
-           write('.gitignore','/node_modules/\n/out/\n/src/packages/pkg/dist/\n.env*\n')
-           write('node_modules/.pnpm/lock.yaml','version: 1\n')
-           write('src/packages/pkg/package.json','{}\n');write('src/packages/pkg/dist/index.js')
-           for(const f of ['docs/page.md','mobile/x.ts','.github/scripts/build.mjs','apps/mobile/x.ts','docs.ts','tests.ts','mobile-extras/x.ts','test/main.ts','docs/cli/x.ts','.github-test/release.yml','nested/docs/file.ts','tests/e2e/main.ts','src/share.ts','src/shared/a.ts','src/shared/marker.ts','src/shared/a.test.ts','src/cli/entry.ts','src/main/here.ts','src/main.jsx','src/maintain/a.ts','src/renderer/x.tsx','src/renderer/src/i18n/keys.ts','src/renderer/src/i18n.ts','src/renderer/a.txt','src/MainOther/file.ts','src/main-x/f.ts','src/màin/u.ts','nested/src/main/f.ts','config/build-plugins/test.ts','src/utils/file with spaces.ts','src/cli.spec.mjs','src/packages/pkg/changed.js'])write(f)
-           git('add','.')
-           const tree=git('write-tree').trim()
-           const commit=git('-c','user.name=Local Fixture','-c','user.email=test@example.invalid','commit-tree',tree,'-m','Inputs').trim()
-           git('update-ref','HEAD',commit)
-           const keys=same('clean')
-           write('src/main/here.ts','export const n=1\n')
-           const diff=same('main edit')
-           assert.equal(diff[0],keys[0]);assert.equal(diff[1],keys[1]);assert.notEqual(diff[2],keys[2])
-           write('src/renderer/src/i18n/keys.ts','export const k=2\n')
-           const translation=same('renderer i18n edit')
-           assert.equal(diff[0],translation[0]);assert.notEqual(diff[1],translation[1]);assert.notEqual(diff[2],translation[2])
-           git('mv','src/cli/entry.ts','src/shared/from-cli.ts')
-           git('mv','src/shared/marker.ts','src/main/from-shared.ts')
-           remove('src/shared/a.ts')
-           write('src/cli/new.ts');write('src/main/new.ts');write('src/renderer/new.tsx');write('src/shared/new.ts')
-           write('src/packages/pkg/dist/index.js','export const built=1\n');write('.env.local','VITE_DEMO=1\n')
-           if(process.platform==='linux'){write('src/Main/a.ts');write('Mobile/case.ts');write('Docs/Docs.md');write('src/cli/b\tn.ts');write('src/cli\nentry.ts');write('src/cli-extra/文件名.ts')}
-           write('mobile/x.ts','changed');write('docs/added.ts');remove('.github/scripts/build.mjs');write('tests/new.ts');write('tests.ts','const x = 1');same('dirty and untracked')
-           for(const key of ['GIT_LITERAL_PATHSPECS','GIT_ICASE_PATHSPECS','GIT_GLOB_PATHSPECS','GIT_NOGLOB_PATHSPECS']){
-            const original=process.env[key]
-            try{process.env[key]='1';same(key)}finally{if(original===undefined)delete process.env[key];else process.env[key]=original}
-           }
-           git('config','core.ignorecase','true');same('case insensitive index')
-           git('config','core.ignorecase',process.platform==='linux'?'false':'true')
-           git('mv','mobile','mobile-old');write('mobile');same('regular file at directory path')
-           const tracked=execFileSync('git',['ls-files','-z'],{encoding:'utf8',maxBuffer:2**26}).split('\0').filter(Boolean)
-           for(const file of tracked)for(const t of targets)assert.equal(a.isInput(t,file),b.isInput(t,file),file)
-           console.log('PASS',pairs,'exact maps and keys,',tracked.length*3,'tracked input decisions')
-           const ci=process.env.CI;delete process.env.CI
-           assert.equal(b.openBuildOutput(root,'preload',[],{CI:'true'}),null)
-           await wait(200)
-           for(const target of targets){
-            const f='out/'+target+'/data.js'
-            write(f,'fixture output '+target)
-            const store=b.openBuildOutput(root,target,[],{})
-            assert(store)
-            fs.writeFileSync(store.modulesFile,path.join(root,'src/shared/new.ts'))
-            store.store()
-            remove(f)
-            const reader=a.openBuildOutput(root,target,[],{})
-            assert(reader.restore(),'parent read '+target)
-            assert.equal(fs.readFileSync(path.join(root,f),'utf8'),'fixture output '+target)
-           }
-           write('src/shared/new.ts','change')
-           for(const target of targets)assert(!b.openBuildOutput(root,target,[],{}).restore(),'miss '+target)
-           write('src/shared/new.ts')
-           for(const target of targets)assert(b.openBuildOutput(root,target,[],{}).restore(),'restore '+target)
-           if(ci!==undefined)process.env.CI=ci
-           console.log('PASS stored output restores across versions, changed source misses for all targets')
-          }finally{fs.rmSync(root,{recursive:true,force:true,maxRetries:3})}
+          guide=pathlib.Path('.github/CONTRIBUTING.md').read_text()
+          assert 'use '+chr(96)+'pnpm tc:web'+chr(96) in guide
+          assert 'pnpm tc' in sp.check_output(['git','show','HEAD^:.github/CONTRIBUTING.md'],text=True)
+          src=pathlib.Path(re.search(r'blob/main/(src/[^)]+AppearanceStatusBarSetting\.tsx)\)',guide)[1])
+          before=src.read_bytes()
+          cache=pathlib.Path('.cache/typecheck/bun')
+          if cache.exists():cache.rename(d/'preexisting')
+          assert os.environ['CI']=='true'
+          try:
+           for case in (['root','web'] if os.environ['PAIR']=='root'else ['web','root']):
+            cmd=['pnpm','tc' if case=='root'else'tc:web']
+            for step in ['first','repeat']:
+             src.write_bytes(before+('\n// Local example edit '+step+'\n').encode())
+             sp.run(['bash',d/'scope.sh',d/'meter.py',case,step,*cmd],check=True,timeout=300)
+             row=json.loads((d/'metrics').read_text().splitlines()[-1])
+             print('METRIC',json.dumps({key:row[key] for key in ['kind','label','wall','cpu','stable','peak','memorySeconds','writes','rss','samples','scope']}),flush=True)
+             used=sorted(f.name for f in cache.glob('*/*.bun-check.tsbuildinfo'))
+             assert len(used)==(5 if case=='root'else 1),used
+             assert any('tsconfig.tc.web.json'in f for f in used)
+            src.write_bytes(before+b'\nexport const localFixtureError: number = "bad"\n')
+            p=sp.run(cmd,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=190)
+            assert p.returncode!=0 and any(src.name in l and 'error TS2322:' in l for l in p.stdout.splitlines()),p.stdout[-478:]
+            print('PASS',case,'flagged TS2322 for the example after checking',len(used),'projects',flush=True)
+            cache.rename(d/('cache-'+case))
+          finally:src.write_bytes(before)
+          assert len((d/'metrics').read_text().splitlines())==4
+          assert not sp.check_output(['git','diff','--name-only','HEAD','--',src])
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -eu
-          git show HEAD^:config/scripts/desktop-build/execution/build-output-cache.mjs >"$RUNDIR/before.mjs"
-          node "$RUNDIR/check.mjs"
-          if [[ "$RUNNER_OS" = Windows ]]; then python -u "$RUNDIR/measure.py"; else python3 -u "$RUNDIR/measure.py"; fi
+          node config/scripts/workspace-package-build/build-workspace-packages.mjs
+          python3 -u "$RUNDIR/measure.py"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 980s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 1280s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
