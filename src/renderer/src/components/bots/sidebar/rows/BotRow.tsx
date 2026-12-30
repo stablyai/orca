@@ -28,6 +28,9 @@ import {
 } from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
 import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
+import { BotFolderNeedsYou } from '../../needs-you/BotFolderNeedsYou'
+import type { BotAskPanes } from '../../folders/bot-folder-attention'
+import { useReviewFolder } from '../../sharing/use-review-folder'
 import { BotActivityAge, BotRowLineView } from './BotRowActivityLine'
 import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
@@ -71,6 +74,8 @@ type BotRowProps = {
   selection?: BotSidebarRowSelection
   /** Its live asks as the list counts them; left out, whether its own status asks. */
   asks?: number
+  /** Waiting panes by bot key, so its Needs you badge can open its next pending decision. */
+  permissions?: BotAskPanes
 }
 
 const NO_LIVE_WORKSPACES: BotWorkspaceLiveCounts = { permission: 0, working: 0 }
@@ -87,7 +92,8 @@ export function BotRow({
   beginRename = false,
   onBeginRenameConsumed,
   selection,
-  asks
+  asks,
+  permissions
 }: BotRowProps): React.JSX.Element {
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
@@ -108,6 +114,7 @@ export function BotRow({
   const isUnread = home.isUnread && !offline
   const upNextNew = useBotUpNextUnseen(isMarker ? null : bot)
   const needsYou = offline ? 0 : details.attentionCount
+  const reviewNeedsYou = useReviewFolder(onOpen)
   const age =
     !isMarker && !offline && line?.kind === 'activity' && line.at !== null ? (
       <BotActivityAge at={line.at} />
@@ -174,7 +181,19 @@ export function BotRow({
           }
         }}
         age={needsYou ? null : age}
-        needsYou={needsYou ? <BotNeedsYouBadge count={needsYou} /> : null}
+        needsYou={
+          needsYou ? (
+            permissions ? (
+              <BotFolderNeedsYou
+                name={bot.name}
+                count={needsYou}
+                onPress={() => reviewNeedsYou({ bots: [bot], permissions, rooms: [] }, true)}
+              />
+            ) : (
+              <BotNeedsYouBadge count={needsYou} />
+            )
+          ) : null
+        }
         line={
           isMarker ? null : line || description || fold || upNextNew > 0 || hostPill || offline ? (
             <BotRowLineView

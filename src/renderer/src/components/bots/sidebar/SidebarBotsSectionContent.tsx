@@ -359,6 +359,7 @@ export function SidebarBotsSectionContent({
                           alwaysExpanded: tabScoped,
                           ignoreSleepingWorkers: tabScoped,
                           onShortcutWorkersChange,
+                          permissions: list.permissions,
                           ...rename,
                           selection: selectionForEntry(entry)
                         }
