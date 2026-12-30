@@ -172,7 +172,7 @@ describe('adoptFrameDrawnClientHostedBrowserHandles', () => {
     expect(mocks.reclaimed).toEqual([])
   })
 
-  it('legacy apply-browser-records sets placedHere only for own host, never infers ownership on foreign host, and reclaims on adoption', () => {
+  it('legacy apply-browser-records and frame-drawn adoption set placedHere only for own host and clear it on explicit foreign host', () => {
     const empty = createTestStore().getState()
     const ownPatch = applyWebSessionTabsSnapshotWithContext(
       empty,
@@ -188,15 +188,22 @@ describe('adoptFrameDrawnClientHostedBrowserHandles', () => {
     expect(mocks.reclaimed).toEqual([ENV])
 
     mocks.reclaimed.length = 0
-    // Explicit foreign host ID must clear historical placedHere and never reclaim.
-    const withOwnPlaced: WebSessionTabsSyncState = { ...empty, ...ownPatch }
-    const foreignPatch = applyWebSessionTabsSnapshotWithContext(
-      withOwnPlaced,
-      makeSnapshot('desktop-other', 2, 2),
+    // Explicit foreign host ID must clear historical placedHere and never reclaim on either path.
+    const foreignSnap = makeSnapshot('desktop-other', 2, 2)
+    const legacyForeign = applyWebSessionTabsSnapshotWithContext(
+      { ...empty, ...ownPatch },
+      foreignSnap,
       ENV,
       20
     )
-    expect(foreignPatch.remoteBrowserPageHandlesByPageId?.['page-dev']?.placedHere).toBeUndefined()
+    const frameForeign = adoptFrameDrawnClientHostedBrowserHandles(
+      makeState(ownPatch.remoteBrowserPageHandlesByPageId?.['page-dev']),
+      foreignSnap,
+      ENV,
+      WT
+    )
+    expect(legacyForeign.remoteBrowserPageHandlesByPageId?.['page-dev']?.placedHere).toBeUndefined()
+    expect(frameForeign.remoteBrowserPageHandlesByPageId?.['page-dev']?.placedHere).toBeUndefined()
     expect(mocks.reclaimed).toEqual([])
   })
 })

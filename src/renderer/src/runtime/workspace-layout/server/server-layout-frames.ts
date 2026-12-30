@@ -60,29 +60,23 @@ function needsClientHostedPlacementRefresh(
   environmentId: string,
   worktreeId: string
 ): boolean {
-  for (const tab of state.browserTabsByWorktree[worktreeId] ?? []) {
-    if (tab.clientHost?.desktopOnly === true) {
-      continue
-    }
-    for (const page of state.browserPagesByWorkspace[tab.id] ?? []) {
-      if (page.browserRuntimeEnvironmentId === null) {
-        continue
-      }
-      const handle = state.remoteBrowserPageHandlesByPageId[page.id]
-      if (handle && handle.environmentId !== environmentId) {
-        continue
-      }
-      const isDesktopHosted = Boolean(
-        tab.clientHost ||
-        page.remoteBrowserPageClientHosted ||
-        (handle && isClientHostedBrowserPageHandle(handle))
-      )
-      if (isDesktopHosted && (!handle?.placement || handle.restoredFromSession === true)) {
-        return true
-      }
-    }
-  }
-  return false
+  return (state.browserTabsByWorktree[worktreeId] ?? []).some(
+    (tab) =>
+      tab.clientHost?.desktopOnly !== true &&
+      (state.browserPagesByWorkspace[tab.id] ?? []).some((page) => {
+        const handle = state.remoteBrowserPageHandlesByPageId[page.id]
+        return (
+          page.browserRuntimeEnvironmentId !== null &&
+          (!handle || handle.environmentId === environmentId) &&
+          Boolean(
+            tab.clientHost ||
+            page.remoteBrowserPageClientHosted ||
+            (handle && isClientHostedBrowserPageHandle(handle))
+          ) &&
+          (!handle?.placement || handle.restoredFromSession === true)
+        )
+      })
+  )
 }
 
 /** Every workspace this window mirrors from this server, visited or not: its frames are the only source of its tabs. */
@@ -171,10 +165,12 @@ function openServerFrames(
   // Bound once the sync exists: a stream refused while opening hands back before then.
   let releaseShown = (): void => {}
   const replayedClientPlacementWorktrees = new Set<string>()
+  const checkedClientPlacementHandles = new Map<string, unknown>()
   const handBack = (notifyMainUnfreeze = false): void => {
     live = false
     selectForFrame = undefined
     replayedClientPlacementWorktrees.clear()
+    checkedClientPlacementHandles.clear()
     pureFreeze.unfreeze(notifyMainUnfreeze)
     handover.close()
     handover = startHandover()
@@ -210,6 +206,15 @@ function openServerFrames(
     heldTabs: serverFrameTabHolds(environmentId, store.getState, translator),
     translate: (frame) => {
       const translated = translator.translate(frame)
+      if (translated.type === 'snapshot') {
+        translated.workspaces.forEach((ws) => checkedClientPlacementHandles.set(ws.key, null))
+      } else if (translated.type === 'workspace') {
+        checkedClientPlacementHandles.set(translated.key, null)
+      } else if (translated.type === 'records') {
+        translated.workspaces
+          .filter((c) => c.change !== 'records' || c.tabs || c.browserTabs)
+          .forEach((c) => checkedClientPlacementHandles.set(c.key, null))
+      }
       // A tab this desktop created that the server now lists is the server's from here on.
       const listed = translator.keys()
       forgetPublishedServerTabs(listed, (key) => translator.serverLayout(key)?.tabs)
@@ -235,7 +240,15 @@ function openServerFrames(
       translator.markHydrated(keys)
       awaited.noteDrawn(keys)
       const state = store.getState()
+      const handles = state.remoteBrowserPageHandlesByPageId
       for (const key of keys) {
+        if (
+          !checkedClientPlacementHandles.has(key) ||
+          checkedClientPlacementHandles.get(key) === handles
+        ) {
+          continue
+        }
+        checkedClientPlacementHandles.set(key, handles)
         if (
           !replayedClientPlacementWorktrees.has(key) &&
           latestSessionTabsSnapshotByWorktree.has(sessionTabsFreshnessKey(environmentId, key)) &&
@@ -262,6 +275,7 @@ function openServerFrames(
     const added = live ? regate() : []
     showHeld()
     if (added.length > 0) {
+      added.forEach((key) => checkedClientPlacementHandles.set(key, null))
       // The mirror may have drawn them meanwhile.
       sync.redraw(added)
     }
@@ -320,6 +334,7 @@ function openServerFrames(
       viewReport.close()
       sync.close()
       replayedClientPlacementWorktrees.clear()
+      checkedClientPlacementHandles.clear()
       selectForFrame = undefined
       if (returnWorkspaces) {
         handBack()

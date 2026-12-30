@@ -11,7 +11,11 @@ import {
 } from './state-equality-tabs'
 import { writableWebSessionTabsRecord } from './state-equality-core'
 import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from '../state'
-import { RESTORED_BROWSER_CLIENT_HOST_ID } from '#shared/browser/client-hosting/runtime-browser-placement'
+import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-slice-contract'
+import {
+  RESTORED_BROWSER_CLIENT_HOST_ID,
+  type RuntimeBrowserPlacement
+} from '#shared/browser/client-hosting/runtime-browser-placement'
 import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import { reclaimBrowserClientHostForAdoptedPage } from '../../browser/client-hosting/restored-client-hosted-browser-host-attach'
@@ -128,47 +132,43 @@ function dropRemovedWorkspaces(
   }
 }
 
-function resolveMirroredPageOwnership(
-  currentHandle: WebSessionTabsSyncState['remoteBrowserPageHandlesByPageId'][string] | undefined,
+/** Shared own-host / strict foreign-ID ownership predicate for mirrored and frame-drawn desktop handles. */
+export function resolveClientHostedPageOwnership(
+  handle: RemoteBrowserPageHandle | undefined,
   environmentId: string,
-  entry: BrowserRecordContext['mirroredBrowserTabs'][number]
+  remotePageId: string,
+  placement: RuntimeBrowserPlacement | undefined,
+  workspaceClientHostId: string | undefined,
+  ownHostId?: string | null,
+  relayedWsl = Boolean(parseRelayedWslHostEnvironmentId(environmentId))
 ): { placedHere: boolean; shouldReclaim: boolean } {
-  const { remotePageId, placement } = entry
-  const relayedWsl = Boolean(parseRelayedWslHostEnvironmentId(environmentId))
-  const ownHostId = relayedWsl ? null : readBrowserClientHostId()
-  const placementHostId = placement?.kind === 'client' ? placement.browserHostClientId : null
-  const matchesOwnHost = Boolean(ownHostId && placementHostId === ownHostId)
-  // Never infer ownership from historical placedHere when placement carries an explicit foreign client ID.
-  const explicitForeignHost = Boolean(
-    placementHostId &&
-    placementHostId !== ownHostId &&
-    placementHostId !== RESTORED_BROWSER_CLIENT_HOST_ID
-  )
+  const selfId = relayedWsl ? null : (ownHostId ?? readBrowserClientHostId())
+  const hostId = placement?.kind === 'client' ? placement.browserHostClientId : null
+  const matchesOwn = Boolean(selfId && hostId === selfId)
+  // Never preserve or infer local ownership when placement carries an explicit foreign client ID.
+  const foreign = Boolean(hostId && hostId !== selfId && hostId !== RESTORED_BROWSER_CLIENT_HOST_ID)
+  const sameHandle =
+    handle?.placedHere === true &&
+    handle.environmentId === environmentId &&
+    handle.remotePageId === remotePageId
   const placedHere =
-    matchesOwnHost ||
+    matchesOwn ||
     (!relayedWsl &&
-      !explicitForeignHost &&
+      !foreign &&
       placement?.kind !== 'server' &&
-      currentHandle?.placedHere === true &&
-      currentHandle.environmentId === environmentId &&
-      currentHandle.remotePageId === remotePageId)
-  const firstAdoption =
-    !currentHandle || !currentHandle.placement || currentHandle.restoredFromSession === true
-  const transferredHere =
-    matchesOwnHost &&
-    (currentHandle?.placement?.kind !== 'client' ||
-      currentHandle.placement.browserHostClientId !== ownHostId)
+      (sameHandle || Boolean(selfId && workspaceClientHostId === selfId)))
+  const first = !handle || !handle.placement || handle.restoredFromSession === true
+  const movedHere =
+    matchesOwn &&
+    (handle?.placement?.kind !== 'client' || handle.placement.browserHostClientId !== selfId)
   const restoredHere =
-    firstAdoption &&
-    ownHostId !== null &&
-    placementHostId === RESTORED_BROWSER_CLIENT_HOST_ID &&
-    (placedHere ||
-      !entry.workspace.clientHost?.browserHostClientId ||
-      entry.workspace.clientHost.browserHostClientId === ownHostId)
+    first &&
+    selfId !== null &&
+    hostId === RESTORED_BROWSER_CLIENT_HOST_ID &&
+    (placedHere || !workspaceClientHostId || workspaceClientHostId === selfId)
   return {
     placedHere,
-    shouldReclaim:
-      !relayedWsl && ((firstAdoption && matchesOwnHost) || transferredHere || restoredHere)
+    shouldReclaim: !relayedWsl && ((first && matchesOwn) || movedHere || restoredHere)
   }
 }
 
@@ -189,10 +189,12 @@ function applyMirroredPage(
     writable('browserPagesByWorkspace')[page.workspaceId] = [page]
   }
   const currentHandle = records.remoteBrowserPageHandlesByPageId[page.id]
-  const { placedHere, shouldReclaim } = resolveMirroredPageOwnership(
+  const { placedHere, shouldReclaim } = resolveClientHostedPageOwnership(
     currentHandle,
     environmentId,
-    entry
+    remotePageId,
+    placement,
+    entry.workspace.clientHost?.browserHostClientId
   )
   if (!handleIsCurrent(currentHandle, environmentId, entry, placedHere)) {
     const { initializationPresentation, browserProfileId } = entry

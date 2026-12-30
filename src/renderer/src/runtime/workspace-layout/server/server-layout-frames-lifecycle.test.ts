@@ -520,25 +520,23 @@ describe('paired server layout frames lifecycle', () => {
   it('replays and refreshes session.tabs once on frame flush when a desktop-hosted browser tab still lacks placement', async () => {
     const store = harness.mirroredStore()
     harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
-    const freshnessKey = sessionTabsFreshnessKey(ENV, WT)
-    latestSessionTabsSnapshotByWorktree.set(freshnessKey, {
+    const key = sessionTabsFreshnessKey(ENV, WT)
+    latestSessionTabsSnapshotByWorktree.set(key, {
       publicationEpoch: 'epoch-1',
       snapshotVersion: 4
     })
     harness.install(store)
     const stream = mocks.streams!.openTo(ENV)
     const sender = mainLayoutFrameSender()
-    const browserTab: PublishedTab = {
-      id: 'browser-1',
-      kind: 'browser',
-      entityId: 'browser-1',
-      executionHostId: 'local',
-      createdAt: NOW,
-      customTitle: null,
-      color: null
-    }
     const layout: PublishedWorkspaceLayout = {
-      ...serverLayout([browserTab]),
+      ...serverLayout([
+        {
+          ...serverTerminalTab('browser-1', LEAF_ID, 'p'),
+          kind: 'browser',
+          entityId: 'browser-1',
+          terminal: undefined
+        }
+      ]),
       browserTabs: [
         {
           id: 'browser-1',
@@ -550,13 +548,11 @@ describe('paired server layout frames lifecycle', () => {
     }
     mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: layout }, 1))
     await settle()
-    expect(replayableSessionTabsSnapshotByWorktree.get(freshnessKey)).toEqual({
+    expect(replayableSessionTabsSnapshotByWorktree.get(key)).toEqual({
       publicationEpoch: 'epoch-1',
       snapshotVersion: 4
     })
     expect(mocks.refreshCalls).toEqual([{ environmentId: ENV, worktreeId: WT }])
-
-    // Subsequent frame flushes on the same stream must not refresh again.
     mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: layout }, 2))
     await settle()
     expect(mocks.refreshCalls).toHaveLength(1)

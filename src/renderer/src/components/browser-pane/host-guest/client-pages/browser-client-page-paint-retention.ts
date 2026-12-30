@@ -8,7 +8,6 @@ import {
   setBrowserGuestVisible,
   unregisterBrowserGuestActivity
 } from '@/lib/browser/guest/browser-guest-activity'
-import { registerBrowserClientPagePositionSync } from '../viewport/browser-client-page-position-driver'
 import {
   browserPageNeedsPaintRetention,
   onBrowserGuestPaintRetentionChange
@@ -151,18 +150,23 @@ export function isBrowserClientPageContainerShown(
   )
 }
 
-/** Runs `onShown` once the pane shows, so a freed page is remade only when someone looks. */
+/** Runs `onShown` once the pane shows, using event-driven observers with zero periodic timers. */
 export function whenBrowserClientPageContainerShown(
   container: HTMLElement,
   onShown: () => void
 ): () => void {
+  if (isBrowserClientPageContainerShown(container)) {
+    onShown()
+    return () => {}
+  }
   let stopped = false
-  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => check())
-  const releasePositionSync = registerBrowserClientPagePositionSync(() => check())
+  const observers: { disconnect(): void }[] = []
   const stop = (): void => {
-    stopped = true
-    observer?.disconnect()
-    releasePositionSync()
+    if (!stopped) {
+      stopped = true
+      observers.forEach((observer) => observer.disconnect())
+      document.removeEventListener('visibilitychange', check)
+    }
   }
   const check = (): void => {
     if (!stopped && isBrowserClientPageContainerShown(container)) {
@@ -170,8 +174,29 @@ export function whenBrowserClientPageContainerShown(
       onShown()
     }
   }
-  observer?.observe(container)
-  check()
+  if (typeof Node === 'undefined' || container instanceof Node) {
+    for (const Obs of [
+      typeof ResizeObserver === 'undefined' ? null : ResizeObserver,
+      typeof IntersectionObserver === 'undefined' ? null : IntersectionObserver
+    ]) {
+      if (Obs) {
+        const obs = new Obs(check)
+        obs.observe(container)
+        observers.push(obs)
+      }
+    }
+    if (typeof MutationObserver !== 'undefined') {
+      const mo = new MutationObserver(check)
+      for (let el: Element | null = container; el; el = el.parentElement) {
+        mo.observe(el, {
+          attributes: true,
+          attributeFilter: ['style', 'class', 'hidden', 'data-state']
+        })
+      }
+      observers.push(mo)
+    }
+  }
+  document.addEventListener('visibilitychange', check)
   return stop
 }
 

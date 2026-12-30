@@ -17,12 +17,12 @@ import { markWebSessionBrowserPlacementAdopted } from '../../browser/placement/w
 import { findBrowserWorkspaceForRemotePage } from '../tab-projection/mirrored-browser-tabs'
 import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from '../state'
 import { writableWebSessionTabsRecord } from '../snapshots/state-equality-core'
+import { resolveClientHostedPageOwnership } from '../snapshots/apply-browser-records'
 import { isReadyBrowserTab } from '../tab-projection/terminal-surfaces'
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import { reclaimBrowserClientHostForAdoptedPage } from '../../browser/client-hosting/restored-client-hosted-browser-host-attach'
 import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-slice-contract'
 import {
-  RESTORED_BROWSER_CLIENT_HOST_ID,
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserClientPlacement
 } from '#shared/browser/client-hosting/runtime-browser-placement'
@@ -87,7 +87,8 @@ export function adoptFrameDrawnClientHostedBrowserHandles(
       workspace,
       handle,
       environmentId,
-      ownHostId
+      ownHostId,
+      relayedWsl
     })
     if (!next) {
       continue
@@ -141,7 +142,8 @@ function buildUpdatedFrameClientHandle({
   workspace,
   handle,
   environmentId,
-  ownHostId
+  ownHostId,
+  relayedWsl
 }: {
   snapshot: RuntimeMobileSessionTabsResult
   tab: RuntimeMobileSessionBrowserTab
@@ -151,6 +153,7 @@ function buildUpdatedFrameClientHandle({
   handle: RemoteBrowserPageHandle | undefined
   environmentId: string
   ownHostId: string | null
+  relayedWsl: boolean
 }): { handle: RemoteBrowserPageHandle; shouldReclaim: boolean } | null {
   if (
     handle &&
@@ -161,27 +164,26 @@ function buildUpdatedFrameClientHandle({
   }
   const nextPresentation = browserInitializationPresentation(snapshot, tab, handle)
   const nextProfileId = tab.browserProfileId ?? handle?.browserProfileId
-  const placedHere =
-    handle?.placedHere === true ||
-    Boolean(
-      ownHostId &&
-      (placement.browserHostClientId === ownHostId ||
-        workspace.clientHost?.browserHostClientId === ownHostId)
-    )
   const takesPlacement =
     !handle || takesPublishedPlacement(handle, environmentId, remotePageId, placement)
   const nextPlacement = takesPlacement ? placement : handle?.placement
+  const { placedHere, shouldReclaim } = resolveClientHostedPageOwnership(
+    handle,
+    environmentId,
+    remotePageId,
+    nextPlacement,
+    workspace.clientHost?.browserHostClientId,
+    ownHostId,
+    relayedWsl
+  )
   const handleChanged =
     takesPlacement ||
     handle.initializationPresentation !== nextPresentation ||
     handle.browserProfileId !== nextProfileId ||
-    (placedHere && !handle.placedHere)
+    Boolean(handle.placedHere) !== placedHere
   if (!handleChanged) {
     return null
   }
-  const firstAdoption = !handle || !handle.placement || handle.restoredFromSession === true
-  const shouldReclaim =
-    firstAdoption && ownHostId !== null && shouldReclaimOnAdoption(placement, workspace, ownHostId)
   return {
     shouldReclaim,
     handle: {
@@ -193,21 +195,6 @@ function buildUpdatedFrameClientHandle({
       ...(nextPlacement ? { placement: nextPlacement } : {})
     }
   }
-}
-
-function shouldReclaimOnAdoption(
-  placement: RuntimeBrowserClientPlacement,
-  workspace: BrowserWorkspace,
-  ownHostId: string
-): boolean {
-  if (placement.browserHostClientId === ownHostId) {
-    return true
-  }
-  return (
-    placement.browserHostClientId === RESTORED_BROWSER_CLIENT_HOST_ID &&
-    (!workspace.clientHost?.browserHostClientId ||
-      workspace.clientHost.browserHostClientId === ownHostId)
-  )
 }
 
 /** A returning host's lease is a new generation, so the server places its pages again; a pane holding the old placement can never attach (#70299). */

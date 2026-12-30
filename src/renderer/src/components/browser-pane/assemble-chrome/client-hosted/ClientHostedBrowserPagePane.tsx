@@ -77,10 +77,10 @@ export function ClientHostedBrowserPagePane(props: Props) {
   const loadFailureRef = useRef<BrowserGuestMetadata['loadError']>(browserTab.loadError ?? null)
   const onUpdatePageStateRef = useRef(onUpdatePageState)
   const isActiveRef = useRef(isActive)
+  const ownHostClientId = readBrowserClientHostId()
   const browserHostClientId = placement?.browserHostClientId ?? null
   const browserHostGeneration = placement?.browserHostGeneration ?? null
   const pageHostGeneration = placement?.pageHostGeneration ?? null
-  const ownHostClientId = readBrowserClientHostId()
   const mayHostHere =
     ownHostClientId !== null &&
     (!browserHostClientId ||
@@ -91,7 +91,13 @@ export function ClientHostedBrowserPagePane(props: Props) {
     worktreeId,
     mayHostHere
   })
-  const { attachmentError, setAttachmentError, wakeWhenShown, recoverLostGuest } = attach
+  const {
+    attachmentError,
+    setAttachmentError,
+    noteSettledNavigation,
+    wakeWhenShown,
+    recoverLostGuest
+  } = attach
   const [findOpen, setFindOpen] = useState(false)
   const [paneRoot, setPaneRoot] = useState<HTMLDivElement | null>(null)
   const updatePageStateFromGuest = useEffectEvent(onUpdatePageState)
@@ -239,6 +245,14 @@ export function ClientHostedBrowserPagePane(props: Props) {
       ) {
         loadFailureRef.current = null
       }
+      if (
+        presentDocument &&
+        (!isBlankBrowserUrl(state.url) || isBlankBrowserUrl(pending.url)) &&
+        (state.kind === 'navigation' ||
+          (!state.loading && (state.kind === 'stop' || state.kind === 'snapshot')))
+      ) {
+        noteSettledNavigation()
+      }
       if (state.loadError) {
         loadFailureRef.current = state.loadError
       }
@@ -312,6 +326,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
     pageHostGeneration,
     bindAnnotationGuest,
     attach.remountRevision,
+    noteSettledNavigation,
     setAttachmentError,
     wakeWhenShown,
     recoverLostGuest

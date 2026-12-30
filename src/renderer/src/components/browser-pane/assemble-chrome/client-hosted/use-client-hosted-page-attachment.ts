@@ -15,7 +15,10 @@ import { consumeBrowserPageDeferredNavigation } from '@/lib/browser/navigation/b
 import { ensureBrowserClientHostOnRuntimeContact } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
 import { refreshWebRuntimeSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import { observeRemoteOutcome } from '@/diagnostics/telemetry/remote-outcome-telemetry'
-import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  appRuntimeStatusSubscriptions,
+  readRuntimeHostStatusEntry
+} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store/index'
 import type { BrowserGuestMetadata } from '#shared/browser/guest-lifecycle/browser-guest-metadata'
 import type { ClientHostedBrowserPagePaneProps } from '../../describe-page/browser-page-types'
@@ -26,140 +29,52 @@ export type ClientHostedMissingGuestIntent = 'stop' | 'reload'
 // A Reload retry is pending until the pane's next wake claims it, then owned by that wake until it settles.
 type RetryState = 'idle' | 'pending' | 'waking'
 
-type ClientHostedAttachmentRecoveryOutcome =
-  | 'mounted'
-  | 'aborted'
-  | 'host_unavailable'
-  | 'wake_failed'
+const UNAVAILABLE_CODE = 'browser_client_page_renderer_visible_page_unavailable'
+const viewerListenersByEnv = new Map<string, Set<(viewer: unknown) => void>>()
+let stopViewerBridge: (() => void) | null = null
 
-type ClientHostedAttachmentRecoveryDeps = {
-  hasAttachedPage: (page: { browserPageId: string; pageHostGeneration: number }) => boolean
-  readViewer: (environmentId: string) => Promise<unknown>
-  isInContact: (environmentId: string) => boolean
-  isContainerShown: () => boolean
-  isGenerationCurrent: () => boolean
-  ensureHostOnContact: (environmentId: string) => Promise<void>
-  refreshSessionTabs: (environmentId: string, worktreeId: string) => Promise<void>
-  wakePage: (
-    page: { browserPageId: string; pageHostGeneration: number },
-    onMounted: () => void,
-    onUnavailable: () => void,
-    options?: { freedOnly?: boolean }
-  ) => () => void
-  observeOutcome: (
-    key:
-      | 'client_hosted_page_recover_ok'
-      | 'client_hosted_page_recover_host_unavailable'
-      | 'client_hosted_page_recover_wake_failed'
-  ) => void
-}
+const readHostViewer = (envId: string) =>
+  (
+    window.api?.runtimeEnvironments?.browserClientHostViewer?.(envId) ?? Promise.resolve(null)
+  ).catch(() => null)
 
-/** One bounded event-driven recovery pass before latching an unavailable notice on a desktop-owned page. */
-export async function runClientHostedPageAttachmentRecovery({
-  browserPageId,
-  pageHostGeneration,
-  runtimeEnvironmentId,
-  worktreeId,
-  mayHostHere,
-  freedOnly,
-  signal,
-  deps
-}: {
-  browserPageId: string
-  pageHostGeneration: number
-  runtimeEnvironmentId: string
-  worktreeId: string
-  mayHostHere: boolean
-  freedOnly?: boolean
-  signal: AbortSignal
-  deps: ClientHostedAttachmentRecoveryDeps
-}): Promise<ClientHostedAttachmentRecoveryOutcome> {
-  const page = { browserPageId, pageHostGeneration }
-  const isAborted = (): boolean =>
-    signal.aborted || !deps.isContainerShown() || !deps.isGenerationCurrent()
-  const check = (): ClientHostedAttachmentRecoveryOutcome | null => {
-    if (isAborted()) {
-      return 'aborted'
-    }
-    if (deps.hasAttachedPage(page)) {
-      deps.observeOutcome('client_hosted_page_recover_ok')
-      return 'mounted'
-    }
-    return deps.isInContact(runtimeEnvironmentId) ? null : 'host_unavailable'
-  }
-  if (!mayHostHere || isAborted()) {
-    return 'aborted'
-  }
-  if (!deps.isInContact(runtimeEnvironmentId)) {
-    return 'host_unavailable'
-  }
-  const readViewer = async (): Promise<unknown> => {
-    try {
-      return await deps.readViewer(runtimeEnvironmentId)
-    } catch {
-      return null
+/** One shared preload viewer subscription routed by environmentId across all latched panes. */
+function watchViewerReturn(
+  envId: string,
+  viewerWasLive: boolean,
+  onRevive: () => void
+): () => void {
+  let waiting = !viewerWasLive
+  const revive = () => {
+    if (waiting) {
+      waiting = false
+      stop()
+      onRevive()
     }
   }
-  let viewer = await readViewer()
-  const afterFirstRead = check()
-  if (afterFirstRead) {
-    return afterFirstRead
-  }
-  if (viewer === null) {
-    try {
-      await deps.ensureHostOnContact(runtimeEnvironmentId)
-    } catch {}
-    const afterPrepare = check()
-    if (afterPrepare) {
-      return afterPrepare
+  const listener = (v: unknown) => void (v === null ? (waiting = true) : revive())
+  const listeners = viewerListenersByEnv.get(envId) ?? new Set()
+  viewerListenersByEnv.set(envId, listeners.add(listener))
+  stopViewerBridge ??=
+    window.api?.runtimeEnvironments?.onBrowserClientHostViewerChanged?.((e) => {
+      const targets = viewerListenersByEnv.get(e.environmentId)
+      Array.from(targets ?? []).forEach((cb) => targets?.has(cb) && cb(e.viewer))
+    }) ?? null
+  const stop = () => {
+    waiting = false
+    listeners.delete(listener)
+    if (listeners.size === 0 && viewerListenersByEnv.get(envId) === listeners) {
+      viewerListenersByEnv.delete(envId)
     }
-    viewer = await readViewer()
-    const afterSecondRead = check()
-    if (afterSecondRead) {
-      return afterSecondRead
-    }
-    if (viewer === null) {
-      deps.observeOutcome('client_hosted_page_recover_host_unavailable')
-      return 'host_unavailable'
+    if (viewerListenersByEnv.size === 0) {
+      stopViewerBridge?.()
+      stopViewerBridge = null
     }
   }
-  try {
-    await deps.refreshSessionTabs(runtimeEnvironmentId, worktreeId)
-  } catch {}
-  const afterRefresh = check()
-  if (afterRefresh) {
-    return afterRefresh
+  if (!viewerWasLive) {
+    void readHostViewer(envId).then((v) => v !== null && revive())
   }
-  return await new Promise<ClientHostedAttachmentRecoveryOutcome>((resolve) => {
-    let settled = false
-    let stopWake = (): void => {}
-    const finish = (outcome: ClientHostedAttachmentRecoveryOutcome): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      signal.removeEventListener('abort', onAbort)
-      stopWake()
-      resolve(outcome)
-    }
-    const onAbort = (): void => finish('aborted')
-    signal.addEventListener('abort', onAbort, { once: true })
-    stopWake = deps.wakePage(
-      page,
-      () => {
-        deps.observeOutcome('client_hosted_page_recover_ok')
-        finish('mounted')
-      },
-      () => {
-        deps.observeOutcome('client_hosted_page_recover_wake_failed')
-        finish('wake_failed')
-      },
-      freedOnly ? { freedOnly: true } : undefined
-    )
-    if (signal.aborted) {
-      onAbort()
-    }
-  })
+  return stop
 }
 
 /** A pane's attach failures, and the This-device page Memory Saver freed that comes back on view. */
@@ -167,22 +82,20 @@ export function useClientHostedPageAttachment(
   browserPageId: string,
   onUpdatePageState: ClientHostedBrowserPagePaneProps['onUpdatePageState'],
   loadFailureRef: RefObject<BrowserGuestMetadata['loadError']>,
-  context: {
-    runtimeEnvironmentId: string
-    worktreeId: string
-    mayHostHere: boolean
-  }
+  context: { runtimeEnvironmentId: string; worktreeId: string; mayHostHere: boolean }
 ) {
   const { runtimeEnvironmentId, worktreeId, mayHostHere } = context
   const [attachmentError, setAttachmentError] = useState<string | null>(null)
-  const [recovering, setRecovering] = useState(false)
+  const [guestMissing, setGuestMissing] = useState(false)
   // Bumped when a freed page is mounted again, so the pane attaches once more.
   const [remountRevision, setRemountRevision] = useState(0)
   const retryGuestRecoveryRef = useRef<() => void>(() => {})
   const stopWakeRef = useRef<() => void>(() => {})
+  const stopViewerWatchRef = useRef<() => void>(() => {})
   const retryRef = useRef<RetryState>('idle')
+  // Retained across provisional mounts until a settled navigation, explicit Reload, or new generation.
   const attemptedRecoveryKeyRef = useRef<string | null>(null)
-  const recoveringRef = useRef(false)
+  const pendingOutcomeKeyRef = useRef<string | null>(null)
   const updatePageStateRef = useRef(onUpdatePageState)
   useLayoutEffect(() => {
     updatePageStateRef.current = onUpdatePageState
@@ -192,32 +105,24 @@ export function useClientHostedPageAttachment(
     }
   }, [browserPageId, onUpdatePageState])
   useEffect(() => () => stopWakeRef.current(), [])
-  // Revive once when the client host viewer returns after an unavailable notice latched.
-  useEffect(() => {
-    if (
-      attachmentError !== 'browser_client_page_renderer_visible_page_unavailable' ||
-      !mayHostHere
-    ) {
-      return
-    }
-    let triggered = false
-    return window.api?.runtimeEnvironments?.onBrowserClientHostViewerChanged?.((event) => {
-      if (triggered || event.environmentId !== runtimeEnvironmentId || event.viewer === null) {
-        return
-      }
-      triggered = true
-      attemptedRecoveryKeyRef.current = null
-      setRemountRevision((revision) => revision + 1)
-    })
-  }, [attachmentError, mayHostHere, runtimeEnvironmentId])
+  useEffect(() => () => stopViewerWatchRef.current(), [mayHostHere, runtimeEnvironmentId])
   // The pane's successful attach ends any wait a lost guest left, so it can't report a stale failure.
   const setPaneAttachmentError = useCallback((error: string | null): void => {
     if (error === null) {
       stopWakeRef.current()
+      stopViewerWatchRef.current()
       retryRef.current = 'idle'
-      attemptedRecoveryKeyRef.current = null
+      setGuestMissing(false)
     }
     setAttachmentError(error)
+  }, [])
+  /** Releases the recovery budget and records recovery success once a real document settles. */
+  const noteSettledNavigation = useCallback((): void => {
+    attemptedRecoveryKeyRef.current = null
+    if (pendingOutcomeKeyRef.current !== null) {
+      pendingOutcomeKeyRef.current = null
+      observeRemoteOutcome('client_hosted_page_recover_ok')
+    }
   }, [])
 
   /** A missing page may be one Memory Saver freed: once the pane shows, main remakes it. */
@@ -230,133 +135,180 @@ export function useClientHostedPageAttachment(
       options?: { freedOnly?: boolean }
     ): (() => void) => {
       stopWakeRef.current()
+      stopViewerWatchRef.current()
       const ownsRetry = retryRef.current === 'pending'
       const settleRetry = (): void => {
         if (ownsRetry && retryRef.current === 'waking') {
           retryRef.current = 'idle'
         }
       }
-      if (code !== 'browser_client_page_renderer_visible_page_unavailable') {
+      if (code !== UNAVAILABLE_CODE) {
         if (ownsRetry) {
           retryRef.current = 'idle'
           updatePageStateRef.current(browserPageId, { loading: false })
         }
+        setGuestMissing(false)
         setAttachmentError(code)
         return () => {}
       }
       if (ownsRetry) {
         retryRef.current = 'waking'
       }
-      const failUnavailable = (): void => {
-        if (ownsRetry && retryRef.current === 'waking') {
-          updatePageStateRef.current(browserPageId, { loading: false })
-        }
-        settleRetry()
-        if (onUnavailable) {
-          onUnavailable()
-        } else {
-          setAttachmentError(code)
-        }
+      setGuestMissing(true)
+      const page = { browserPageId, pageHostGeneration }
+      const recoveryKey = `${browserPageId}:${pageHostGeneration}`
+      let active = true
+      let stopWake = (): void => {}
+      let stopShown = (): void => {}
+      let stopContact = (): void => {}
+      const isShown = () => container.isConnected && isBrowserClientPageContainerShown(container)
+      const isInContact = () => Boolean(readRuntimeHostStatusEntry(runtimeEnvironmentId)?.status)
+      const isGenCurrent = () => {
+        const p = useAppStore.getState().remoteBrowserPageHandlesByPageId[browserPageId]?.placement
+        return !p || (p.kind === 'client' && p.pageHostGeneration === pageHostGeneration)
       }
       const completeMounted = (): void => {
         if (ownsRetry && retryRef.current === 'waking') {
-          // Main remade this page and reopens it, so the failure this Reload answered is stale.
           loadFailureRef.current = null
           updatePageStateRef.current(browserPageId, { loading: true, loadError: null })
         }
         settleRetry()
+        setGuestMissing(false)
         setRemountRevision((revision) => revision + 1)
       }
-      let active = true
-      let stopWake = (): void => {}
-      let stopShown = (): void => {}
-      let recoveryController: AbortController | null = null
-      const setRecoveringState = (next: boolean): void => {
-        if (recoveringRef.current !== next) {
-          recoveringRef.current = next
-          setRecovering(next)
+      const failUnavailable = (viewerWasLive: boolean): void => {
+        if (ownsRetry && retryRef.current === 'waking') {
+          updatePageStateRef.current(browserPageId, { loading: false })
         }
+        settleRetry()
+        setGuestMissing(false)
+        if (onUnavailable) {
+          return onUnavailable()
+        }
+        setAttachmentError(code)
+        stopViewerWatchRef.current()
+        if (mayHostHere) {
+          stopViewerWatchRef.current = watchViewerReturn(
+            runtimeEnvironmentId,
+            viewerWasLive,
+            () => {
+              attemptedRecoveryKeyRef.current = null
+              setRemountRevision((revision) => revision + 1)
+            }
+          )
+        }
+      }
+      const fence = (resume: () => void, requireContact = true): boolean => {
+        if (!active || !isGenCurrent()) {
+          return false
+        }
+        if (!isShown()) {
+          stopWake()
+          stopShown()
+          stopShown = whenBrowserClientPageContainerShown(container, resume)
+          return false
+        }
+        if (requireContact && !isInContact()) {
+          stopWake()
+          stopContact()
+          stopContact = appRuntimeStatusSubscriptions().subscribeEntry(runtimeEnvironmentId, () => {
+            if (active && isInContact()) {
+              stopContact()
+              stopContact = () => {}
+              resume()
+            }
+          })
+          return false
+        }
+        return true
+      }
+      const runRecovery = async (): Promise<void> => {
+        const resume = () => void runRecovery()
+        const ready = (): boolean => {
+          if (!fence(resume)) {
+            return false
+          }
+          if (!hasAttachedBrowserClientPage(page)) {
+            return true
+          }
+          pendingOutcomeKeyRef.current = recoveryKey
+          completeMounted()
+          return false
+        }
+        let viewer = ready() ? await readHostViewer(runtimeEnvironmentId) : undefined
+        if (viewer === null && ready()) {
+          await ensureBrowserClientHostOnRuntimeContact(
+            useAppStore.getState(),
+            runtimeEnvironmentId
+          ).catch(() => {})
+          viewer = ready() ? await readHostViewer(runtimeEnvironmentId) : undefined
+        }
+        if (viewer === undefined || !ready()) {
+          return
+        }
+        if (viewer === null) {
+          observeRemoteOutcome('client_hosted_page_recover_host_unavailable')
+          return failUnavailable(false)
+        }
+        await refreshWebRuntimeSessionTabsSnapshot(runtimeEnvironmentId, worktreeId, {
+          acceptCurrentSnapshot: true,
+          background: true
+        }).catch(() => {})
+        if (!ready()) {
+          return
+        }
+        let settled = false
+        stopWake = wakeBrowserClientPage(
+          page,
+          () => {
+            if (settled ? active && isGenCurrent() && isShown() : fence(resume)) {
+              if (!settled) {
+                settled = true
+                pendingOutcomeKeyRef.current = recoveryKey
+              }
+              completeMounted()
+            }
+          },
+          () => {
+            if (!settled && fence(resume)) {
+              settled = true
+              observeRemoteOutcome('client_hosted_page_recover_wake_failed')
+              failUnavailable(true)
+            }
+          }
+        )
       }
       const startWake = (): void => {
         if (!active) {
           return
         }
         stopWake = wakeBrowserClientPage(
-          { browserPageId, pageHostGeneration },
-          completeMounted,
+          page,
+          () => fence(startWake, false) && completeMounted(),
           () => {
-            if (!active) {
+            if (!fence(startWake, false)) {
               return
             }
-            const recoveryKey = `${browserPageId}:${pageHostGeneration}`
-            if (!mayHostHere || attemptedRecoveryKeyRef.current === recoveryKey) {
-              failUnavailable()
-              return
+            const freedOnly = options?.freedOnly === true
+            if (!mayHostHere || freedOnly || attemptedRecoveryKeyRef.current === recoveryKey) {
+              if (freedOnly && !fence(startWake)) {
+                return
+              }
+              if (freedOnly && pendingOutcomeKeyRef.current === recoveryKey) {
+                pendingOutcomeKeyRef.current = null
+                observeRemoteOutcome('client_hosted_page_recover_wake_failed')
+              }
+              return failUnavailable(false)
             }
+            if (!isInContact()) {
+              return readRuntimeHostStatusEntry(runtimeEnvironmentId) !== undefined
+                ? failUnavailable(false)
+                : void fence(startWake)
+            }
+            // Release the first wake's mount listener before recovery takes over ownership.
+            stopWake()
             attemptedRecoveryKeyRef.current = recoveryKey
-            const controller = new AbortController()
-            recoveryController = controller
-            setRecoveringState(true)
-            void runClientHostedPageAttachmentRecovery({
-              browserPageId,
-              pageHostGeneration,
-              runtimeEnvironmentId,
-              worktreeId,
-              mayHostHere,
-              freedOnly: options?.freedOnly,
-              signal: controller.signal,
-              deps: {
-                hasAttachedPage: hasAttachedBrowserClientPage,
-                readViewer: (envId) =>
-                  window.api?.runtimeEnvironments?.browserClientHostViewer?.(envId) ??
-                  Promise.resolve(null),
-                isInContact: (envId) => Boolean(readRuntimeHostStatusEntry(envId)?.status),
-                isContainerShown: () =>
-                  container.isConnected && isBrowserClientPageContainerShown(container),
-                isGenerationCurrent: () => {
-                  const placement =
-                    useAppStore.getState().remoteBrowserPageHandlesByPageId[browserPageId]
-                      ?.placement
-                  return (
-                    !placement ||
-                    (placement.kind === 'client' &&
-                      placement.pageHostGeneration === pageHostGeneration)
-                  )
-                },
-                ensureHostOnContact: (envId) =>
-                  ensureBrowserClientHostOnRuntimeContact(useAppStore.getState(), envId),
-                refreshSessionTabs: (envId, wtId) =>
-                  refreshWebRuntimeSessionTabsSnapshot(envId, wtId, {
-                    acceptCurrentSnapshot: true,
-                    background: true
-                  }),
-                wakePage: wakeBrowserClientPage,
-                observeOutcome: observeRemoteOutcome
-              }
-            }).then((outcome) => {
-              if (recoveryController === controller) {
-                recoveryController = null
-                setRecoveringState(false)
-              }
-              if (!active || controller.signal.aborted) {
-                return
-              }
-              if (outcome === 'mounted') {
-                completeMounted()
-                return
-              }
-              if (outcome === 'aborted') {
-                // Re-arm on view if the tab was hidden mid-recovery so showing it again can recover.
-                if (container.isConnected && !isBrowserClientPageContainerShown(container)) {
-                  if (attemptedRecoveryKeyRef.current === recoveryKey) {
-                    attemptedRecoveryKeyRef.current = null
-                  }
-                  stopShown = whenBrowserClientPageContainerShown(container, startWake)
-                }
-                return
-              }
-              failUnavailable()
-            })
+            void runRecovery()
           },
           options
         )
@@ -366,10 +318,8 @@ export function useClientHostedPageAttachment(
       stopWakeRef.current = () => {
         active = false
         stopShown()
+        stopContact()
         stopWake()
-        recoveryController?.abort()
-        recoveryController = null
-        setRecoveringState(false)
         if (ownsRetry && retryRef.current === 'waking') {
           // A pane or generation change cancelled this Reload; nothing is left loading for it.
           updatePageStateRef.current(browserPageId, { loading: false })
@@ -384,26 +334,27 @@ export function useClientHostedPageAttachment(
   const recoverLostGuest = useCallback(
     (container: HTMLElement, pageHostGeneration: number): void => {
       const freed = isBrowserClientPageFreed(browserPageId)
-      const discardPending = isBrowserClientPageDiscardPending(browserPageId)
-      if (!freed && !discardPending) {
-        if (!mayHostHere) {
+      const unmarked = !freed && !isBrowserClientPageDiscardPending(browserPageId)
+      if (unmarked) {
+        const key = `${browserPageId}:${pageHostGeneration}`
+        if (!mayHostHere || attemptedRecoveryKeyRef.current === key) {
+          if (pendingOutcomeKeyRef.current === key) {
+            pendingOutcomeKeyRef.current = null
+            observeRemoteOutcome('client_hosted_page_recover_wake_failed')
+          }
           retryGuestRecoveryRef.current()
           return
         }
-        wakeWhenShown(
-          container,
-          pageHostGeneration,
-          'browser_client_page_renderer_visible_page_unavailable',
-          () => retryGuestRecoveryRef.current(),
-          { freedOnly: true }
-        )
-        return
+        // Charge the unmarked-loss budget before issuing any freedOnly wake IPC.
+        attemptedRecoveryKeyRef.current = key
+        pendingOutcomeKeyRef.current = key
       }
       wakeWhenShown(
         container,
         pageHostGeneration,
-        'browser_client_page_renderer_visible_page_unavailable',
-        freed ? undefined : () => retryGuestRecoveryRef.current()
+        UNAVAILABLE_CODE,
+        freed ? undefined : () => retryGuestRecoveryRef.current(),
+        unmarked ? { freedOnly: true } : undefined
       )
     },
     [browserPageId, mayHostHere, wakeWhenShown]
@@ -412,24 +363,18 @@ export function useClientHostedPageAttachment(
   const retryAttachment = useCallback(
     (intent: ClientHostedMissingGuestIntent): void => {
       if (intent === 'stop') {
-        // Stop always drops a typed URL waiting for a guest, and cancels any in-flight recovery pass.
         consumeBrowserPageDeferredNavigation(browserPageId)
-        if (recoveringRef.current) {
-          stopWakeRef.current()
-          updatePageStateRef.current(browserPageId, { loading: false })
-          return
-        }
-        if (retryRef.current === 'idle') {
-          updatePageStateRef.current(browserPageId, { loading: false })
-        }
-        return
+        stopWakeRef.current()
+        stopViewerWatchRef.current()
+        setGuestMissing(true)
+        return updatePageStateRef.current(browserPageId, { loading: false })
       }
       if (retryRef.current !== 'idle') {
-        // One retry owns the wake; a repeat Reload joins it.
         return
       }
-      attemptedRecoveryKeyRef.current = null
+      attemptedRecoveryKeyRef.current = pendingOutcomeKeyRef.current = null
       retryRef.current = 'pending'
+      setGuestMissing(true)
       updatePageStateRef.current(browserPageId, { loading: true })
       setRemountRevision((revision) => revision + 1)
     },
@@ -438,11 +383,12 @@ export function useClientHostedPageAttachment(
   return {
     attachmentError,
     setAttachmentError: setPaneAttachmentError,
+    noteSettledNavigation,
     remountRevision,
     /** How Reload recovers this pane's guest; it attaches again only while the pane shows none. */
     reloadRecovery: {
       retryGuestRecoveryRef,
-      onGuestMissing: attachmentError || recovering ? retryAttachment : undefined
+      onGuestMissing: attachmentError || guestMissing ? retryAttachment : undefined
     },
     wakeWhenShown,
     recoverLostGuest

@@ -1,10 +1,67 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { BrowserClientHostedPageInventory } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientPageCommandExecutorDependencies } from '../execution/browser-client-page-command-executor-dependencies'
 import {
   createCommand,
   createHarness
 } from '../execution/browser-client-page-command-executor-test-harness'
+import type { BrowserClientRetainedPage } from './browser-client-page-retained-state'
 import { createFreedPageFromRestore } from './browser-client-page-freed-record'
 import { BrowserClientPageMemorySaver } from './browser-client-page-memory-saver'
+
+const BASE_CMD = createCommand('createPage')
+const makeInv = (
+  browserPageId: string,
+  pageHostGeneration: number,
+  state: BrowserClientHostedPageInventory['state'] = 'active'
+): BrowserClientHostedPageInventory => ({
+  browserPageId,
+  authorityRuntimeId: BASE_CMD.authorityRuntimeId,
+  authorityEpoch: BASE_CMD.authorityEpoch,
+  browserHostClientId: BASE_CMD.browserHostClientId,
+  browserHostGeneration: BASE_CMD.browserHostGeneration,
+  pageHostGeneration,
+  browserProfileId: 'profile-a',
+  executionHostKey: 'execution-host-a',
+  state
+})
+
+const makeFreed = (browserPageId: string, pageHostGeneration: number, url: string) =>
+  createFreedPageFromRestore({
+    ...BASE_CMD,
+    browserPageId,
+    pageHostGeneration,
+    command: {
+      type: 'restorePage',
+      browserProfileId: 'profile-a',
+      executionHostKey: 'execution-host-a',
+      url
+    }
+  })
+
+const makeSaver = (
+  deferredPages = new Map<string, BrowserClientHostedPageInventory>(),
+  dependencies?: BrowserClientPageCommandExecutorDependencies
+) => {
+  const harness = createHarness()
+  const deps = dependencies ?? harness.dependencies
+  const pages = new Map<string, BrowserClientRetainedPage>()
+  const failedPages = new Map<string, BrowserClientHostedPageInventory>()
+  const saver = new BrowserClientPageMemorySaver({
+    pages,
+    creatingPages: new Map(),
+    deferredPages,
+    failedPages,
+    maxPages: () => 8,
+    dependencies: deps,
+    authority: () => deps,
+    isSettled: () => true,
+    assertAvailable: () => {},
+    retireSupersededExecutionHostPages: async () => {},
+    cleanupPage: async () => {}
+  })
+  return { ...harness, saver, pages, deferredPages, failedPages }
+}
 
 describe('freed client page history', () => {
   it('restores a freed page with its history, but never carries it into another profile', async () => {
@@ -75,150 +132,99 @@ describe('freed client page history', () => {
   })
 
   it('awaits an in-flight deferredPages entry until admitDeferred, cancelWakes, or close', async () => {
-    const makeSaver = () => {
-      const { dependencies } = createHarness()
-      const base = createCommand('createPage')
-      const deferredPages = new Map([
-        [
-          'page-def',
-          {
-            browserPageId: 'page-def',
-            authorityRuntimeId: base.authorityRuntimeId,
-            authorityEpoch: base.authorityEpoch,
-            browserHostClientId: base.browserHostClientId,
-            browserHostGeneration: base.browserHostGeneration,
-            pageHostGeneration: 5,
-            browserProfileId: 'profile-a',
-            executionHostKey: 'execution-host-a',
-            state: 'active' as const
-          }
-        ]
-      ])
-      const saver = new BrowserClientPageMemorySaver({
-        pages: new Map(),
-        creatingPages: new Map(),
-        deferredPages,
-        failedPages: new Map(),
-        maxPages: () => 8,
-        dependencies,
-        authority: () => dependencies,
-        isSettled: () => true,
-        assertAvailable: () => {},
-        retireSupersededExecutionHostPages: async () => {},
-        cleanupPage: async () => {}
-      })
-      return { saver, deferredPages }
-    }
+    const mk = () => makeSaver(new Map([['page-def', makeInv('page-def', 5)]]))
+    const a = mk()
+    const w1 = a.saver.wake('page-def', 1, 5)
+    a.saver.admitDeferred('page-def', makeFreed('page-def', 5, 'https://example.com/d'))
+    a.deferredPages.delete('page-def')
+    await expect(w1).resolves.toBe(true)
 
-    const admitted = makeSaver()
-    const wakePromise = admitted.saver.wake('page-def', 1, 5)
-    expect(wakePromise).not.toBeNull()
-    admitted.saver.admitDeferred(
-      'page-def',
-      createFreedPageFromRestore({
-        ...createCommand('createPage'),
-        browserPageId: 'page-def',
-        pageHostGeneration: 5,
-        command: {
-          type: 'restorePage',
-          browserProfileId: 'profile-a',
-          executionHostKey: 'execution-host-a',
-          url: 'https://example.com/deferred'
-        }
-      })
-    )
-    admitted.deferredPages.delete('page-def')
-    await expect(wakePromise).resolves.toBe(true)
+    const b = mk()
+    const w2 = b.saver.wake('page-def', 1, 5)
+    b.saver.cancelWakes()
+    await expect(w2).resolves.toBe(false)
 
-    const cancelled = makeSaver()
-    const cancelledWake = cancelled.saver.wake('page-def', 1, 5)
-    expect(cancelledWake).not.toBeNull()
-    cancelled.saver.cancelWakes()
-    await expect(cancelledWake).resolves.toBe(false)
-
-    const closed = makeSaver()
-    const closedWake = closed.saver.wake('page-def', 1, 5)
-    expect(closedWake).not.toBeNull()
-    await closed.saver.close()
-    await expect(closedWake).resolves.toBe(false)
+    const c = mk()
+    const w3 = c.saver.wake('page-def', 1, 5)
+    await c.saver.close()
+    await expect(w3).resolves.toBe(false)
   })
 
   it('freedOnly rejects live, retiring, foreign-renderer, and failed guests while reviving matching freed ones', async () => {
-    const { dependencies } = createHarness()
-    const pages = new Map()
-    const failedPages = new Map()
-    const saver = new BrowserClientPageMemorySaver({
-      pages,
-      creatingPages: new Map(),
-      deferredPages: new Map(),
-      failedPages,
-      maxPages: () => 8,
-      dependencies,
-      authority: () => dependencies,
-      isSettled: () => true,
-      assertAvailable: () => {},
-      retireSupersededExecutionHostPages: async () => {},
-      cleanupPage: async () => {}
+    const { dependencies, renderer } = createHarness()
+    const renderer1 = { ...renderer, rendererWebContentsId: 1, isCurrent: () => true }
+    const renderer2 = { ...renderer, rendererWebContentsId: 2, isCurrent: () => true }
+    const { saver, pages, failedPages } = makeSaver(undefined, {
+      ...dependencies,
+      selectRenderer: (id?: number) => (id === 2 ? renderer2 : renderer1)
     })
-    // Live guest on renderer 2 must not be relocated to renderer 1 under freedOnly.
-    const liveCmd = createCommand('createPage')
-    pages.set('page-live', {
-      generation: 3,
-      inventory: {
-        browserPageId: 'page-live',
-        authorityRuntimeId: liveCmd.authorityRuntimeId,
-        authorityEpoch: liveCmd.authorityEpoch,
-        browserHostClientId: liveCmd.browserHostClientId,
-        browserHostGeneration: liveCmd.browserHostGeneration,
-        pageHostGeneration: 3,
-        browserProfileId: 'profile-a',
-        executionHostKey: 'execution-host-a',
-        state: 'active'
-      },
-      createEvent: liveCmd,
-      registration: { webContentsId: 99 },
-      renderer: { rendererWebContentsId: 2, isCurrent: () => true },
-      lifecycleClaim: { whenDestroyed: Promise.resolve(), isCurrent: () => true },
-      retiring: null,
-      reconciling: false
-    })
-    expect(saver.wake('page-live', 1, 3, true)).toBeNull()
+    const admit = (id: string, gen: number, rendererWebContentsId: number) =>
+      saver.admitDeferred(id, {
+        ...makeFreed(id, gen, `https://example.com/${id}`),
+        rendererWebContentsId
+      })
+    // Publish real live and retiring pages without type casts.
+    admit('page-live', 3, 2)
+    await expect(saver.wake('page-live', 2, 3)).resolves.toBe(true)
+    admit('page-retiring', 3, 1)
+    await expect(saver.wake('page-retiring', 1, 3)).resolves.toBe(true)
+    pages.get('page-retiring')!.retiring = new Promise(() => {})
 
-    // Freed page owned by another window (renderer 2) must be rejected by renderer 1.
-    const baseFreed = createFreedPageFromRestore({
-      ...createCommand('createPage'),
-      browserPageId: 'page-foreign',
-      pageHostGeneration: 4,
-      command: {
-        type: 'restorePage',
-        browserProfileId: 'profile-a',
-        executionHostKey: 'execution-host-a',
-        url: 'https://example.com/foreign'
-      }
-    })
-    saver.admitDeferred('page-foreign', { ...baseFreed, rendererWebContentsId: 2 })
-    expect(saver.wake('page-foreign', 1, 4, true)).toBeNull()
-
-    // Failed page must be rejected under freedOnly even if a freed entry exists.
-    saver.admitDeferred('page-failed', {
-      ...baseFreed,
-      inventory: { ...baseFreed.inventory, browserPageId: 'page-failed', pageHostGeneration: 7 },
-      rendererWebContentsId: 1
-    })
-    failedPages.set('page-failed', {
-      ...baseFreed.inventory,
-      browserPageId: 'page-failed',
-      pageHostGeneration: 7,
-      state: 'outcomeUnknown'
-    })
-    expect(saver.wake('page-failed', 1, 7, true)).toBeNull()
-
-    // Matching freed page owned by sender (renderer 1) revives cleanly.
-    saver.admitDeferred('page-own', {
-      ...baseFreed,
-      inventory: { ...baseFreed.inventory, browserPageId: 'page-own', pageHostGeneration: 6 },
-      rendererWebContentsId: 1
-    })
+    admit('page-foreign', 4, 2)
+    admit('page-failed', 7, 1)
+    failedPages.set('page-failed', makeInv('page-failed', 7, 'outcomeUnknown'))
+    admit('page-own', 6, 1)
+    for (const [id, gen] of [
+      ['page-live', 3],
+      ['page-retiring', 3],
+      ['page-foreign', 4],
+      ['page-failed', 7]
+    ] as const) {
+      expect(saver.wake(id, 1, gen, true)).toBeNull()
+    }
     await expect(saver.wake('page-own', 1, 6, true)).resolves.toBe(true)
+  })
+
+  it('freedOnly racing a skipReopen command wake never mutates needsReopen or dispatches the old URL', async () => {
+    const { dependencies, renderer } = createHarness()
+    const mountGate = Promise.withResolvers<{ webContentsId: number }>()
+    renderer.mountPage.mockReturnValueOnce(mountGate.promise)
+    const { saver } = makeSaver(undefined, {
+      ...dependencies,
+      guestBinding: { ...dependencies.guestBinding, bindReplacement: vi.fn() }
+    })
+    saver.admitDeferred('page-a', makeFreed('page-a', 7, 'https://example.com/stale-old'))
+    const cmd = saver.executeCommand(
+      {
+        ...createCommand('createPage'),
+        command: { type: 'navigate', url: 'https://example.com/new' }
+      },
+      new AbortController().signal,
+      async () => 'done'
+    )
+    await vi.waitFor(() => expect(renderer.mountPage).toHaveBeenCalledTimes(1))
+    const racedWake = saver.wake('page-a', 1, 7, true)
+    expect(racedWake).not.toBeNull()
+    mountGate.resolve({ webContentsId: 77 })
+    await expect(cmd).resolves.toBe('done')
+    await expect(racedWake).resolves.toBe(true)
+    expect(dependencies.routeWebContents.navigateGuest).not.toHaveBeenCalled()
+  })
+
+  it('deferred wait does not consume window B cross-window relocation retry', async () => {
+    const { dependencies, renderer } = createHarness()
+    const rendererA = { ...renderer, rendererWebContentsId: 10, isCurrent: () => true }
+    const rendererB = { ...renderer, rendererWebContentsId: 20, isCurrent: () => true }
+    const { saver, pages, deferredPages } = makeSaver(
+      new Map([['page-move', makeInv('page-move', 5)]]),
+      { ...dependencies, selectRenderer: (id?: number) => (id === 20 ? rendererB : rendererA) }
+    )
+    const wakeA = saver.wake('page-move', 10, 5)
+    const wakeB = saver.wake('page-move', 20, 5)
+    saver.admitDeferred('page-move', makeFreed('page-move', 5, 'https://example.com/moved'))
+    deferredPages.delete('page-move')
+    await expect(wakeA).resolves.toBe(true)
+    await expect(wakeB).resolves.toBe(true)
+    expect(pages.get('page-move')?.renderer.rendererWebContentsId).toBe(20)
   })
 })
