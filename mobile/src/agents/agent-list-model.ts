@@ -32,14 +32,25 @@ export const AGENT_LIST_GROUP_BY_CHOICES = [
 
 export type AgentListGroupBy = (typeof AGENT_LIST_GROUP_BY_CHOICES)[number]
 
+/** `server`: the host its computer relays it from. */
+export type AgentListProject = Readonly<{
+  key: string
+  name: string
+  hostId?: string
+  server?: string
+}>
+
 export type AgentListView = Readonly<{
   groupBy: AgentListGroupBy
+  /** The projects shown; empty shows all. */
+  projects: readonly AgentListProject[]
   showWorkers: boolean
   unreadOnly: boolean
 }>
 
 export const DEFAULT_AGENT_LIST_VIEW: AgentListView = {
   groupBy: 'none',
+  projects: [],
   showWorkers: true,
   unreadOnly: false
 }
@@ -95,9 +106,10 @@ function groupRows(
   return [...groups.values()]
 }
 
-// Two projects can share a name; a folder workspace's id names no project, so its group's name stands in.
+// Two projects can share a name; a folder workspace's id names no project, so its server and group's name stand in.
 function agentRowProjectKey({ hostId, entry }: AgentListRow): string {
-  return `${hostId}:${splitWorktreeId(entry.worktreeId)?.repoId ?? entry.repo}`
+  const repoId = splitWorktreeId(entry.worktreeId)?.repoId
+  return `${hostId}:${repoId ?? `${entry.executionHost?.id ?? ''}:${entry.repo}`}`
 }
 
 // Groups with something that needs the user lead, then the last one written to; ties by computer, then key.
@@ -154,6 +166,27 @@ function filterWorkers(row: AgentListRow, shown: (worker: AgentListRow) => boole
   return { ...row, workers }
 }
 
+/** Every project the listed computers' agents are in, by name. */
+export function agentListProjects(
+  input: AgentListInput,
+  hostFilter: string | null
+): AgentListProject[] {
+  const projects = new Map<string, AgentListProject>()
+  for (const { id } of input.hosts) {
+    if (hostFilter !== null && id !== hostFilter) {
+      continue
+    }
+    for (const row of everyRow(hostAgents(input, id).roots)) {
+      const key = agentRowProjectKey(row)
+      const server = row.entry.executionHost?.label
+      projects.set(key, { key, name: row.entry.repo, hostId: id, server })
+    }
+  }
+  return [...projects.values()].sort(
+    (a, b) => a.name.localeCompare(b.name) || compareText(a.key, b.key)
+  )
+}
+
 export function buildAgentList(
   input: AgentListInput,
   options: Readonly<{ view: AgentListView; hostFilter: string | null; query: string }>
@@ -164,23 +197,27 @@ export function buildAgentList(
   nameDesktop: boolean
 } {
   const { view } = options
+  const picked = new Set(view.projects.map((project) => project.key))
+  const inProject = (row: AgentListRow) => picked.size === 0 || picked.has(agentRowProjectKey(row))
   const hosts = input.hosts
     .filter((host) => options.hostFilter === null || host.id === options.hostFilter)
     .map((host) => hostAgents(input, host.id))
   // With no desktop read this session, an empty list says nothing about running agents.
   const anyLive = hosts.some((host) => host.live)
   // Paired isn't enough: with one computer's agents listed, its name on every row says nothing.
-  const nameDesktop = hosts.filter((host) => host.roots.length > 0).length > 1
+  const listsAny = (root: AgentListRow) => inProject(root) || root.workers.some(inProject)
+  const nameDesktop = hosts.filter((host) => host.roots.some(listsAny)).length > 1
   const query = toComposedSearchQuery(foldSearchText(options.query.trim()))
 
   // Unread is the desktop's verdict, or a relayed host's own. Rows with neither stay: hiding them
   // would claim they were read. A coordinator stays for its unread worker.
   const isUnread = (row: AgentListRow) => row.unread === true
   const shown = (row: AgentListRow) =>
-    !view.unreadOnly ||
-    isUnread(row) ||
-    (row.unread === undefined && !listedAgentVerdict(row.entry.agent)) ||
-    row.workers.some(isUnread)
+    inProject(row) &&
+    (!view.unreadOnly ||
+      isUnread(row) ||
+      (row.unread === undefined && !listedAgentVerdict(row.entry.agent)) ||
+      row.workers.some(isUnread))
   // `flat`: each agent under its own status, as desktop's Status grouping lists them.
   const topLevel = (host: HostAgents, flat = false): AgentListRow[] => {
     if (query.lower) {
@@ -205,11 +242,20 @@ export function buildAgentList(
     if (flat || (view.groupBy === 'none' && view.unreadOnly)) {
       return everyRow(host.roots).map(asTopLevel).filter(shown)
     }
+    // A worker can run in another project than its coordinator, so each is held to its own.
+    const roots =
+      picked.size === 0
+        ? host.roots
+        : host.roots.flatMap((root) =>
+            inProject(root)
+              ? [filterWorkers(root, inProject)]
+              : root.workers.filter(inProject).map(asTopLevel)
+          )
     // A worker that needs the user, or failed where no heading says so, can't hide inside a folded coordinator.
     const surfaces = (row: AgentListRow) =>
       rowNeedsYou(row) || (view.groupBy === 'none' && agentStatusGroup(row.dotState) === 'failed')
-    const surfaced = host.roots.flatMap((root) => root.workers.filter(surfaces).map(asTopLevel))
-    const rows = [...host.roots, ...surfaced]
+    const surfaced = roots.flatMap((root) => root.workers.filter(surfaces).map(asTopLevel))
+    const rows = [...roots, ...surfaced]
     if (!view.unreadOnly) {
       return rows
     }

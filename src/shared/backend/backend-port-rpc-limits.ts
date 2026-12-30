@@ -14,6 +14,8 @@ export type BackendChannelLimits = {
 
 export type BackendPortRpcCallOptions = {
   idleExempt?: boolean
+  /** Keep one replaceable window table behind the bounded control queue. */
+  windowVisibility?: boolean
   /** Cancels the call only if it aborts while waiting to be sent; ignored once sent. */
   waitSignal?: AbortSignal
 }
