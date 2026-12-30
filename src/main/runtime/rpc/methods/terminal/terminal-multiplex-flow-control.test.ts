@@ -5,6 +5,7 @@ import {
   decodeTerminalStreamText,
   encodeTerminalStreamText
 } from '#shared/terminal/stream/terminal-stream-protocol'
+import { LEAVE_SEQUENCE } from '#shared/terminal/output/terminal-covered-output-signals'
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
   markHiddenRendererPty
@@ -553,7 +554,7 @@ it.each([
 
   // The program waits for the viewer's one answer.
   expect(events).toEqual([
-    [1, '\x1b[c'],
+    [1, `${LEAVE_SEQUENCE}\x1b[c`],
     [1, '$ ']
   ])
 })
@@ -635,7 +636,7 @@ it.each([
 
     expect(duringReads).toEqual([])
     // Output behind the lost block waits for the image that shows it.
-    expect(output).toBe(`${sent}\x1b[5n\x1b[c`)
+    expect(output.replaceAll(LEAVE_SEQUENCE, '')).toBe(`${sent}\x1b[5n\x1b[c`)
   }
 )
 
@@ -689,7 +690,7 @@ it('hands back queries and bells in queued output that the viewer drops after as
     receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
   }
 
-  expect(taken.output).toBe('abcdef\x18\x1b^\x1b\\\x07\x1b[5n\x1b[clater')
+  expect(taken.output.replaceAll(LEAVE_SEQUENCE, '')).toBe('abcdef\x1b[5n\x1b[c\x07later')
 })
 
 it('sends nothing past output dropped while a recovery image was on its way, and hands back its queries', async () => {
@@ -769,7 +770,7 @@ describe.each([
     const { drawn, readText } = await reconnect(true)
 
     // Half a color or character cannot be on the screen yet.
-    expect(drawn.replace('\x18\x1b^\x1b\\', '')).toBe(blocks.join('').slice(drawnBefore.length))
+    expect(drawn.replace(LEAVE_SEQUENCE, '')).toBe(blocks.join('').slice(drawnBefore.length))
     // The prompt of a starting agent can be in here; without it an older Codex never gets its draft.
     expect(readText).toEqual(blocks)
   })
@@ -802,5 +803,5 @@ it('hands back a mode query between the mode changes around it when an image sho
   stream.outputBatcher.flush()
 
   const sent = events.map((event) => (Array.isArray(event) ? event[1] : '')).join('')
-  expect(sent.replaceAll('\x18\x1b^\x1b\\', '')).toBe(output)
+  expect(sent.replaceAll(LEAVE_SEQUENCE, '')).toBe(output)
 })

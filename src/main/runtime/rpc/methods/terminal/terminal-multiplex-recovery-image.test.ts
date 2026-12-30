@@ -105,8 +105,8 @@ it('keeps a title whole when an image is pushed while the app waits for another'
   const requested = state.sendRequestedSnapshot(stream, { requestId: 1 })
   ingestion.onPtyData(stream.ptyId, after, NOW)
   stream.ackPendingOutputOverflowed = true
-  await state.sendAckRecoverySnapshot(stream)
   events.length = 0
+  await state.sendAckRecoverySnapshot(stream)
   answer.resolve()
   await requested
 
@@ -341,7 +341,7 @@ it('sends a clipboard write again when output passes the image that cuts its end
   stream.ackPendingOutputOverflowed = true
   await state.sendAckRecoverySnapshot(stream)
   expect(events.slice(-2)).toEqual([
-    [1, `${CLIPBOARD}\x1b`],
+    [1, `\x18\x1b^\x1b\\${CLIPBOARD}\x1b`],
     [1, '\\two']
   ])
 })
@@ -406,8 +406,8 @@ it.each([
     const requested = state.sendRequestedSnapshot(stream, { requestId: 1 })
     ingestion.onPtyData(stream.ptyId, '\\two', NOW)
     stream.ackPendingOutputOverflowed = true
-    await state.sendAckRecoverySnapshot(stream)
     events.length = 0
+    await state.sendAckRecoverySnapshot(stream)
     answer.resolve()
     await requested
     stream.outputBatcher.flush()

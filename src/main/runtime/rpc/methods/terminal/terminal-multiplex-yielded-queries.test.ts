@@ -53,6 +53,10 @@ async function attachToHiddenPty() {
   let snapshot = ''
   const live: string[] = []
   const decoder = new TextDecoder()
+  const send = (chunk: TerminalOutputFrameChunk) => {
+    const text = decoder.decode(chunk.bytes)
+    live.push(chunk.opcode ? JSON.parse(text).data : text)
+  }
   const connection = testDouble<TerminalMultiplexConnection>({
     runtime,
     connectionId: 'connection-1',
@@ -66,11 +70,13 @@ async function attachToHiddenPty() {
       }
       return true
     },
+    flushAckPendingOutput: (stream: TerminalMultiplexStream) => {
+      stream.ackPendingOutput.splice(0).forEach(send)
+    },
     queueOrSendOutput: (stream: TerminalMultiplexStream, arrived: TerminalOutputFrameChunk) => {
       const chunk = takeOutputAfterRecoveryImage(connection, stream, arrived)
       if (chunk) {
-        const text = decoder.decode(chunk.bytes)
-        live.push(chunk.opcode ? JSON.parse(text).data : text)
+        send(chunk)
       }
     }
   })
