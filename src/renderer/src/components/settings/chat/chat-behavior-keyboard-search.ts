@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 
 export function getChatBehaviorKeyboardEntries() {
   return {
@@ -15,17 +15,14 @@ export function getChatBehaviorKeyboardEntries() {
           shiftShortcut: getNativeChatSendShortcutLabel('shift-enter')
         }
       ),
-      keywords: [
-        ...translateSearchKeyword(
+      keywords: searchKeywords([
+        [
           'components.settings.nativeChat.sendShortcutSearchNewLine',
           'new line',
           { aliases: ['newline', 'enter', 'return', 'cmd+enter', 'ctrl+enter', 'shift+enter'] }
-        ),
-        ...translateSearchKeyword(
-          'components.settings.nativeChat.sendShortcutSearchShortcut',
-          'keyboard shortcut'
-        )
-      ]
+        ],
+        ['components.settings.nativeChat.sendShortcutSearchShortcut', 'keyboard shortcut']
+      ])
     },
     escapeToStop: {
       targetSectionId: 'chat-escape-to-stop',
@@ -34,26 +31,24 @@ export function getChatBehaviorKeyboardEntries() {
         'components.settings.nativeChat.escapeToStopCopy',
         'Choose what pressing Esc in the chat box does while the agent is working. Esc still closes pickers and menus, and the Stop button always stops.'
       ),
-      keywords: [
-        ...translateSearchKeyword(
-          'components.settings.nativeChat.escapeToStopSearchEscape',
-          'escape',
-          { aliases: ['esc'] }
-        ),
-        ...translateSearchKeyword('components.settings.nativeChat.escapeToStopSearchStop', 'stop', {
-          aliases: ['interrupt', 'cancel']
-        }),
-        ...translateSearchKeyword(
+      keywords: searchKeywords([
+        ['components.settings.nativeChat.escapeToStopSearchEscape', 'escape', { aliases: ['esc'] }],
+        [
+          'components.settings.nativeChat.escapeToStopSearchStop',
+          'stop',
+          { aliases: ['interrupt', 'cancel'] }
+        ],
+        [
           'components.settings.nativeChat.escapeToStopSearchTwice',
           'press twice',
           { aliases: ['double', 'confirm'] }
-        ),
-        ...translateSearchKeyword(
+        ],
+        [
           'components.settings.nativeChat.escapeToStopSearchNothing',
           'do nothing',
           { aliases: ['disable', 'ignore'] }
-        )
-      ]
+        ]
+      ])
     }
   }
 }
