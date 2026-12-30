@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { sweepUnclaimedCodexPaneRestarts } from './detached/codex-detached-pane-restart'
 import { useAppStore } from '@/store/index'
@@ -178,6 +179,53 @@ describe('restartCodexPanes', () => {
       editing.p1 = false
       expect(await restart()).toBe(true)
       vi.unstubAllGlobals()
+    }
+  )
+
+  it.each(['history sharing off', 'no known conversation', 'detached'])(
+    'stops and starts nothing for Codex with an open prompt editor (%s)',
+    async (way) => {
+      const pty = { isPromptEditorOpen: async () => true, spawn: vi.fn(), kill: vi.fn() }
+      vi.stubGlobal('api', { pty })
+      const announce = vi.spyOn(typingHold, 'announceHeldTerminal').mockReturnValue()
+      const { settings } = useAppStore.getState()
+      if (way === 'history sharing off') {
+        useAppStore.setState({
+          settings: { ...getDefaultSettings('/tmp'), codexShareHistoryAcrossAccounts: false }
+        })
+      }
+      if (way !== 'no known conversation') {
+        const paneKey = makePaneKey('tab-p1', leaf(0))
+        useAppStore.setState({
+          sleepingAgentSessionsByPaneKey: {
+            [paneKey]: {
+              paneKey,
+              tabId: 'tab-p1',
+              worktreeId: 'wt',
+              agent: 'codex',
+              providerSession: { key: 'session_id', id: '019a0000-0000-7000-8000-000000000001' },
+              prompt: '',
+              state: 'done',
+              capturedAt: 1,
+              updatedAt: 1,
+              origin: 'live'
+            }
+          }
+        })
+      }
+      const uninstall = installCodexDetachedPaneRestartExecutor()
+      void restartCodexPanes(['p1'])
+      answers.p1(read('codex'))
+      await vi.runAllTimersAsync()
+      if (way === 'detached') {
+        await sweepUnclaimedCodexPaneRestarts()
+      }
+      uninstall()
+      vi.unstubAllGlobals()
+      useAppStore.setState({ settings, sleepingAgentSessionsByPaneKey: {} })
+      expect([pty.spawn.mock.calls, pty.kill.mock.calls, pending()]).toEqual([[], [], []])
+      expect(announce.mock.calls).toEqual([[{ agent: 'codex', worktreeId: 'wt' }]])
+      expect(notices().p1).toEqual(notice)
     }
   )
 

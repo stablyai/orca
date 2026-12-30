@@ -18,6 +18,12 @@ import {
 } from '../../../pty/host-env/codex-resume'
 import { createCodexSessionResumeLaunchPreparation } from '../../../codex/history/resume/codex-session-resume-launch-preparation'
 import { makeRuntimePtySpawnTestDeps } from '../../../ipc/pty/runtime/spawn-preflight-test-deps-fixture'
+import {
+  CODEX_WINDOWS_RESTART_KEPT_RUNNING,
+  CODEX_WINDOWS_RESTART_UNAVAILABLE
+} from '../../../pty/host-env/codex-resume'
+export const failedReply = { ok: false, code: CODEX_WINDOWS_RESTART_UNAVAILABLE }
+export const keptReply = { ok: false, code: CODEX_WINDOWS_RESTART_KEPT_RUNNING }
 export const THREAD_ID = '00000000-0000-4000-8000-000000000786'
 export const TAB_ID = 'tab_codex_restart'
 export const LEAF_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'

@@ -104,9 +104,9 @@ export class InPlacePaneRestarts {
       if (!isCurrent) {
         return attempt.refuse(manual ? 'foreground_unverified' : 'busy')
       }
-      const rootPid = await readLocalPtyRootPid(this.deps.ptyHost.ptyController, ptyId).catch(
-        () => undefined
-      )
+      const rootPid = session.promptEditorChecked
+        ? undefined
+        : await readLocalPtyRootPid(this.deps.ptyHost.ptyController, ptyId).catch(() => undefined)
       if (rootPid && (await isPromptEditorOpen(rootPid))) {
         return attempt.refuse('unsent_input')
       }

@@ -24,6 +24,8 @@ export type PaneRestartSession = {
   alreadyAtRest?: boolean
   useSelectedAccount?: true
   pinDestination?: true
+  /** The window asked for an open prompt editor before it sent this restart. */
+  promptEditorChecked?: true
   claudeResumeFolder?: ClaudeResumeFolder
 }
 
