@@ -83,6 +83,7 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       args: z.object({ updates: MainOwnedUiUpdatesSchema })
     }),
     z.object({ call: z.literal('prepareRestart') }),
+    z.object({ call: z.literal('settleCloudSessions') }),
     z.object({
       call: z.literal('permitShellNetworkPaths'),
       args: z.object({ paths: z.array(z.string()).max(PATH_EXISTENCE_BATCH_MAX) })
