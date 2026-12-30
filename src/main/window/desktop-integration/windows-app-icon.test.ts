@@ -144,4 +144,38 @@ describe('persistWindowsAppIcon', () => {
     expect(shortcuts.encodedFrames()).toBe(12)
     expect(shortcuts.icon('own.lnk')).not.toBe(firstIcon)
   })
+
+  it('skips writing shortcuts whose icon is already current', async () => {
+    const shortcuts = await createShortcuts({
+      'empty.lnk': { icon: '' },
+      'exe.lnk': { icon: exePath.toLowerCase() }
+    })
+
+    await writeFile(join(root, 'empty.lnk'), linkBytes('windows-icon-'))
+    await writeFile(join(root, 'exe.lnk'), linkBytes('windows-icon-'))
+    await shortcuts.apply('classic')
+    expect(shortcuts.linkReads()).toBe(2)
+    expect(shortcuts.written).toEqual([])
+
+    await shortcuts.apply('custom')
+    expect(shortcuts.written).toHaveLength(2)
+
+    await writeFile(join(root, 'empty.lnk'), linkBytes(''))
+    await writeFile(join(root, 'exe.lnk'), linkBytes(''))
+    await shortcuts.apply('custom')
+    expect(shortcuts.linkReads()).toBe(6)
+    expect(shortcuts.written).toHaveLength(2)
+  })
+
+  it('restores shortcuts with uppercase managed icon paths on classic', async () => {
+    const shortcuts = await createShortcuts({
+      'upper.lnk': { icon: join(iconDir, 'WINDOWS-ICON-OLD.ICO') }
+    })
+
+    await shortcuts.apply('classic')
+
+    expect(shortcuts.linkReads()).toBe(1)
+    expect(shortcuts.written).toEqual([join(root, 'upper.lnk')])
+    expect(shortcuts.icon('upper.lnk')).toBe(exePath)
+  })
 })

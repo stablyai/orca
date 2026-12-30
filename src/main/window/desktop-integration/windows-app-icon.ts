@@ -196,13 +196,52 @@ function isOrcaManagedShortcutIcon(
   )
 }
 
+function isShortcutIconCurrent(
+  details: Electron.ShortcutDetails,
+  desiredIcon: string,
+  exePath: string
+): boolean {
+  if ((details.iconIndex ?? 0) !== 0) {
+    return false
+  }
+  const icon = details.icon?.trim()
+  return desiredIcon === exePath
+    ? !icon || pathsEqualWindows(icon, exePath)
+    : pathsEqualWindows(icon, desiredIcon)
+}
+
+function lowerAsciiCodeUnit(code: number): number {
+  return code >= 0x41 && code <= 0x5a ? code + 0x20 : code
+}
+
+// Not includes(text, 0, 'utf16le'): that only matches at even offsets and is case-sensitive.
+function includesUtf16LeAsciiIgnoreCase(link: Buffer, text: string): boolean {
+  const byteLength = text.length * 2
+  if (byteLength === 0 || link.byteLength < byteLength) {
+    return false
+  }
+  const maxOffset = link.byteLength - byteLength
+  for (let offset = 0; offset <= maxOffset; offset++) {
+    let matched = true
+    for (let index = 0; index < text.length; index++) {
+      const actual = lowerAsciiCodeUnit(link.readUInt16LE(offset + index * 2))
+      if (actual !== lowerAsciiCodeUnit(text.charCodeAt(index))) {
+        matched = false
+        break
+      }
+    }
+    if (matched) {
+      return true
+    }
+  }
+  return false
+}
+
 // readShortcutLink blocks on COM; the shell stores icon paths as UTF-16LE, so the bytes rule out most links.
 function mayNeedIconUpdate(link: Buffer, desiredIcon: string, exePath: string): boolean {
-  // Not includes(text, 0, 'utf16le'): that only matches at even offsets.
-  const includesText = (text: string): boolean => link.includes(Buffer.from(text, 'utf16le'))
   return desiredIcon === exePath
-    ? includesText(WINDOWS_ICON_FILE_PREFIX)
-    : !includesText(basename(desiredIcon))
+    ? includesUtf16LeAsciiIgnoreCase(link, WINDOWS_ICON_FILE_PREFIX)
+    : !includesUtf16LeAsciiIgnoreCase(link, basename(desiredIcon))
 }
 
 type SyncShortcutsParams = {
@@ -237,7 +276,8 @@ async function syncWindowsShortcuts({
       if (
         !pathsEqualWindows(existing.target, exePath) ||
         !matchesAppUserModelId(existing.appUserModelId, appUserModelId) ||
-        !isOrcaManagedShortcutIcon(existing, exePath, iconDir)
+        !isOrcaManagedShortcutIcon(existing, exePath, iconDir) ||
+        isShortcutIconCurrent(existing, desiredIcon, exePath)
       ) {
         continue
       }
