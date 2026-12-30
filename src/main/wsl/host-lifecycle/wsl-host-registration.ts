@@ -15,6 +15,7 @@ import {
   wslHostNewWorkRefusal
 } from './wsl-host-add-admission'
 import { wslHostFailureReason } from './wsl-host-failure-reason'
+import { askAgainAfterSleep } from './wsl-host-failure-reason'
 import { abandonWslHostAdd, connectForWslHostAdd } from './wsl-host-first-connect'
 import { noteWslHostSetupError } from './wsl-host-setup-failures'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
@@ -86,7 +87,9 @@ export async function registerWslHost(
   }
   const noBoot = args.noBoot === true
   const sharing = await wslHostSshManagedRefusal(distro.name, userDataPath, (name) =>
-    context.wsl().readOrcadPublicKey(name, noBoot)
+    noBoot
+      ? context.wsl().readOrcadPublicKey(name, true)
+      : askAgainAfterSleep((again) => context.wsl().readOrcadPublicKey(name, again))
   )
   if (sharing) {
     await abandonWslHostAdd(context.wsl(), distro.name)
