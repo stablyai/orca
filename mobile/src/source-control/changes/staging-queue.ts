@@ -79,8 +79,11 @@ export class StagingQueue {
   add(client: RpcClient | null, moves: readonly StagingMove[]): void {
     this.client = client
     const paths = new Set(moves.map((move) => move.path))
-    // The last tap on a file wins over one Git has not been asked for yet.
-    const replaced = new Set(this.unsent.filter((move) => paths.has(move.path)))
+    const gitPaths = new Set(moves.flatMap((move) => move.gitPaths))
+    // The last tap on a file wins over one Git has not been asked for yet, unless that one moves more.
+    const replaced = new Set(
+      this.unsent.filter((move) => move.gitPaths.every((path) => gitPaths.has(path)))
+    )
     this.unsent = [...this.unsent.filter((move) => !replaced.has(move)), ...moves]
     this.update({
       moves: [...this.state.moves.filter((move) => !replaced.has(move)), ...moves],
