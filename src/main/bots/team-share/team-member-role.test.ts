@@ -425,6 +425,7 @@ describe('a team Member', () => {
 
   it('saves no login of a plugin’s chat app once made one while signing in or connecting', async () => {
     const r = await rig()
+    await saveTeam(r, team('admin'))
     const mate = await matesComputer(r)
     const { botId } = TEAMMATE
     const login = { botId, pluginKey: 'acme.my-app', app: 'my-app', login: { token: 't' } }
@@ -446,7 +447,6 @@ describe('a team Member', () => {
     })
     cleanups.push(() => void Reflect.set(r.runtime.parts.bots, 'chatAppHostLifecycle', null))
 
-    await saveTeam(r, team('admin'))
     const connecting = mate.call('bots.plugin.connect', login).catch(() => null)
     await vi.waitFor(() => expect(signals).toHaveLength(1))
     started = { status: 'signing-in', signIn: 's-1' }
@@ -735,6 +735,7 @@ describe('where a share’s role is kept', () => {
 
   it('ends a sign-in whose person is made a Member while it is still starting', async () => {
     const r = await rig()
+    await saveTeam(r, team('admin'))
     const ended = vi.fn()
     const signIn = { id: 'flow-1', isOpen: () => true, end: ended }
     rolesOf(r).endWithAccess(TEAMMATE, signIn)
