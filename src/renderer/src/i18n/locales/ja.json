@@ -9692,9 +9692,7 @@
           "973741a871": "既存の Gemini CLI セッションを利用可能な状態に保ちます。Gemini の認証情報では Antigravity にサインインできません。",
           "0c64dc2a64": "Gemini CLI (レガシー)",
           "3d245ef7d9": "Codex はこのサインインが古いと報告しました",
-          "589eba1eee": "再認証が必要です",
           "b4c9450319": "ここでアカウントを追加するまで、{{value0}} はデフォルトの Codex ログインを使います。",
-          "93c47b333a": "サインインが必要です",
           "f2a265f8c7": "システムのデフォルト",
           "94d351af4a": "AI アカウント",
           "ef91cfa06b": "Codex",
@@ -9712,10 +9710,7 @@
           "0b4591ff93": "Claude と Codex のアカウントを表示・追加する場所を選択します。",
           "0c67a2a1aa": "このマシンでは WSL を利用できません。",
           "2cd197025c": "{{value0}} または WSL でアカウントを表示・追加します。",
-          "fd62f37c24": "{{value0}} の Codex ログインが古くなっています。",
           "e4a28e8894": "新しいセッションを開始する前に、{{value0}} で Codex に再度サインインしてください。",
-          "75ca9b718e": "Codex は、アクティブなアカウントには新たにサインインする必要があると報告しました。新規 Codex セッションを開始する前に、再認証してください。",
-          "e05d0ff737": "{{value0}} の Claude ログインを使用します。",
           "8e6f0cb1d8": "MiniMax Cookie は保存されませんでした。",
           "8d61637a77": "MiniMax Cookie を保存しました。",
           "b43e761fe5": "MiniMax Cookie の更新に失敗しました。",
@@ -28655,7 +28650,6 @@
       "add": "セットアップコマンドをコピー",
       "refresh": "アカウントを更新",
       "upgrade": "アカウントが表示されない場合はOrcaホストを更新または再起動してください。",
-      "system": "システムの既定",
       "remove": "削除",
       "removeTitle": "管理アカウントを削除しますか？",
       "removeFilesInUse": "別のプログラムがこのアカウントのファイルを使用しています。そのプログラムを閉じてから、もう一度お試しください。",
@@ -28830,18 +28824,14 @@
       "nextLaunch": "{{value0}} → {{value1}}。次に起動する Claude ターミナルはこのアカウントを使用します。実行中の Claude ターミナルはそれぞれのアカウントを維持します。",
       "systemDefault": "システムのデフォルト",
       "unnamedAccount": "Claude アカウント",
-      "systemDefaultNamed": "システムのデフォルト: {{value0}}",
       "systemDefaultMissingSignIn": "{{value0}} の Claude サインインが見つかりません。",
       "systemDefaultExpiredSignIn": "{{value0}} の Claude ログインは再サインインが必要です。",
-      "systemDefaultSignInHelp": "{{value0}} の新規ターミナルで claude auth login を実行してから、使用状況を更新してください。",
       "systemDefaultIsSaved": "システムのデフォルトは {{value0}} としてサインインしており、これは保存済みのアカウントでもあります。以前のバージョンの Orca が、そのログイン情報をシステムのデフォルトにコピーした可能性があります。自分のログインでない場合は、システムのデフォルトを選択して claude /login を実行してください。",
       "systemDefaultIsSavedDismiss": "閉じる",
       "signInRequired": "このアカウントを使用するにはもう一度サインインしてください",
-      "signInAgain": "もう一度サインイン",
       "usageSignInLabel": "もう一度サインイン",
       "usageSignInMessage": "このアカウントは再度サインインが必要です。",
       "signIn": "サインイン",
-      "moreSignInOptions": "その他のサインインオプション",
       "copySignInLink": "代わりにサインインリンクをコピー",
       "signInLinkCopyFailed": "リンクをコピーできませんでした。",
       "switchSessions": {
@@ -28913,14 +28903,15 @@
       "organizationSuffix": "組織 ···{{suffix}}",
       "personalOrganization": "個人",
       "signedInAsOther": "別のアカウント {{value0}} でサインインしています。このアカウントを使用するにはもう一度サインインしてください",
-      "signedInAsOtherInfo": "対応が必要です · 別のアカウント {{value0}} でサインインしています",
-      "signedInAsOtherShort": "別のアカウント {{value0}} でサインイン中"
+      "signedInAsOtherShort": "別のアカウント {{value0}} でサインイン中",
+      "systemDefaultSignInSteps": "{{value0}} の新しいターミナルでこれを実行してから、使用量を更新してください。"
     },
     "codex": {
       "usageSignInLabel": "サインアウト済み",
       "usageSignInMessage": "使用量を表示するにはサインインしてください。",
       "usageSignInSettingsMessage": "サインインするには、設定 → AI プロバイダーアカウントを開いてください。",
-      "signInAgain": "もう一度サインイン"
+      "signInAgain": "もう一度サインイン",
+      "signInBeforeSessions": "新しい Codex セッションを開始する前に、もう一度サインインしてください。"
     },
     "hostSignIn": {
       "continue": "続行",
@@ -28966,7 +28957,8 @@
       "handle": "{{account}} の順序を変更",
       "moveDown": "下へ移動",
       "moveUp": "上へ移動",
-      "saveFailed": "アカウントの順序を保存できませんでした"
+      "saveFailed": "アカウントの順序を保存できませんでした",
+      "drag": "ドラッグして優先順位を設定"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} の使用量が上限に達しました。保存されている {{agent}} アカウントは 1 つだけのため、切り替え先がありません。",
@@ -28987,10 +28979,11 @@
       "codexSystemDefaultNote": "自動切り替えの対象は Orca に保存されたアカウントのみです。"
     },
     "pause": {
-      "pause": "このアカウントを自動切り替えの対象から一時的に除外",
-      "resume": "このアカウントを自動切り替えの対象に戻す",
       "badge": "一時停止中",
-      "badgeTooltip": "自動切り替えの対象外（一時停止中）"
+      "badgeTooltip": "自動切り替えの対象外（一時停止中）",
+      "pauseSwitching": "自動切り替えから一時停止",
+      "resumeSwitching": "自動切り替えを再開",
+      "inUse": "使用中（自動切り替えは一時停止）"
     },
     "rowMenu": {
       "moreActions": "その他の操作",
@@ -29016,14 +29009,12 @@
       "codexSessions": "選択したアカウントを使うのは、新規 Codex セッションのみです。",
       "details": "詳細",
       "done": "完了",
-      "include": "自動切替の対象に含める",
       "keep": "実行中のセッションは以前のアカウントのままになります。",
       "loadError": "アカウントを読み込めませんでした",
       "loading": "アカウントを読み込んでいます…",
       "more": "その他のプロバイダー",
       "multiple": "{{value0}} 件アクティブ",
       "noWsl": "このホストでは WSL を利用できません。",
-      "order": "Claude、Codex、Antigravity のいずれかに保存済みアカウントが 2 つ以上ある場合、ドラッグで優先順位を設定できます。一時停止中のアカウントにも手動で切り替えられます。",
       "pending": "現在のサインインを完了またはキャンセルしてください。",
       "refresh": "Claude と Codex の使用量を更新",
       "restart": "対象のセッションは新しいアカウントで再起動され、進行中の作業は中断されます。",
