@@ -70,6 +70,7 @@ export type ImportProgress = RunBrowserDataImportResult & {
   preparing: boolean
   errors: Partial<Record<BrowserImportCategory, { message: string; expired: boolean }>>
   stopped: boolean
+  retrying: boolean
 }
 
 type Operation = {
@@ -160,6 +161,7 @@ export function useBrowserDataImport(
         active,
         preparing: Boolean(active?.extensions && !retry),
         errors: { ...errors },
+        retrying: Boolean(retry),
         stopped: op.cancel === 'stop'
       })
     }
@@ -263,3 +265,5 @@ export function useBrowserDataImport(
     reset: () => setProgress(null)
   }
 }
+
+export type DataImporter = ReturnType<typeof useBrowserDataImport>
