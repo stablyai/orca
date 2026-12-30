@@ -318,17 +318,17 @@
       "doneReordering": "並べ替えを完了",
       "title": "ターミナル",
       "predictiveEchoOff": "オフ",
-      "predictiveEchoOffDetail": "すべてのキー入力でホストからのエコーバックを待ちます。",
+      "predictiveEchoOffDetail": "コンピュータが応答してから文字を表示します。",
       "predictiveEchoAuto": "自動",
-      "predictiveEchoAutoDetail": "高レイテンシの接続で入力を自動で予測表示します。",
+      "predictiveEchoAutoDetail": "接続が遅いときだけ。",
       "predictiveEchoAlways": "常時",
-      "predictiveEchoAlwaysDetail": "プロンプトでエコーが確認できたら入力を予測表示します。",
+      "predictiveEchoAlwaysDetail": "すべての接続で、プロンプトに入力が表示されるようになってから。",
       "predictiveEchoStyleUnderline": "下線",
       "predictiveEchoStyleDim": "薄く表示",
       "predictiveEchoStyleNone": "なし",
       "typingHeading": "入力",
-      "predictiveEchoFooter": "ホストの応答前に入力内容を表示します。",
-      "predictiveEcho": "予測ローカルエコー",
+      "predictiveEchoFooter": "コンピュータの応答を待たずに文字を表示します。",
+      "predictiveEcho": "入力をすぐに表示",
       "predictiveEchoStyle": "予測テキストのスタイル"
     },
     "pairing": {
@@ -2868,7 +2868,7 @@
       "connected": "接続済み",
       "hostDataFailed": "ホストデータを読み取れませんでした。",
       "hostTestFailed": "テストできませんでした。",
-      "hosts": "ホスト",
+      "hosts": "コンピュータ",
       "internet": "インターネット",
       "noConnection": "接続なし",
       "noPairedHosts": "なし（QR をスキャンしてペアリング）",
@@ -2981,7 +2981,7 @@
       "openAiCompatibleLabel": "OpenAI 互換",
       "inUseNeedsUpdate": "別のデバイスで、すでに音声入力を使用中です。両方のデバイスで音声入力するには、{{update}}。",
       "deleteFailed": "モデルの削除に失敗しました。",
-      "desktopUpdateRequired": "モバイルの音声設定を使用するには、ペアリング済みのデスクトップの Orca アプリを更新してください。",
+      "desktopUpdateRequired": "このスマートフォンから音声設定を変更するには、コンピュータの Orca を更新してください。",
       "downloadFailed": "ダウンロードの開始に失敗しました。",
       "loadFailed": "音声モデルの読み込みに失敗しました。",
       "modelBusy": "別のデバイスが異なる音声モデルで音声入力中です。終わってから、もう一度お試しください。",
@@ -3523,6 +3523,10 @@
       "chat": "チャット",
       "terminals_other": "{{count}} 件のターミナル",
       "upToDate": "最新",
+      "automatic": "自動的に更新",
+      "automaticOnNote": "何も実行されていないときだけ再起動します。",
+      "automaticOffNote": "新しいバージョンはここに表示され、手動でインストールできます。",
+      "automaticNotSaved": "設定を保存できませんでした",
       "alreadyCurrent": "Orca は最新バージョンです",
       "olderThanClient": "このアプリより古い",
       "olderThanHost": "{{host}} より古い",
@@ -5379,7 +5383,7 @@
     },
     "browserSettingsScreen": {
       "askEachTime": "毎回確認する",
-      "desktopBrowser": "デスクトップの Orca ブラウザ",
+      "desktopBrowser": "コンピュータの Orca ブラウザ",
       "loadFailed": "ブラウザ設定を読み込めませんでした。再試行してください。",
       "openLinks": "リンクを開く",
       "askHint": "ブラウザを選択するか、リンクをコピー",
@@ -5402,8 +5406,8 @@
     },
     "defaultAgentView": {
       "title": "Agent の既定の表示",
-      "chat": "チャット UI",
-      "tui": "TUI",
+      "chat": "チャット",
+      "tui": "ターミナル",
       "chatDescription": "整形されたメッセージやコードを読む。",
       "tuiDescription": "ターミナルで Agent を操作する。"
     },
@@ -5433,16 +5437,16 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "通知の配信設定を読み込めませんでした。再試行するには、この画面を開き直してください。",
       "saveFailed": "通知の配信設定を保存できませんでした。再試行してください。",
-      "updateDesktopHint": "このスマートフォンで通知を受け取るには、更新済みのホストとペアリングしてください。",
+      "updateDesktopHint": "このスマートフォンで通知を受け取るには、最新の Orca が入ったコンピュータとペアリングしてください。",
       "needsNewerOrca": "このスマートフォンで通知を受け取るには新しいバージョンが必要です。"
     },
     "notificationDisplayTest": {
       "accepted": "Orca のプッシュサービスが通知を受け付けました。通知が届いているか確認してください。",
-      "connectDesktop": "デスクトップに接続してから再試行してください。",
+      "connectDesktop": "コンピュータに接続してから再試行してください。",
       "description": "プッシュ通知の配信をテストします。プッシュを利用できない場合はローカル通知をテストします。",
-      "desktopUnreachable": "デスクトップに接続できませんでした。再試行してください。",
-      "loadFailed": "ペアリング済みのデスクトップ一覧を読み込めませんでした。",
-      "pairDesktop": "デスクトップとペアリングしてから再試行してください。",
+      "desktopUnreachable": "コンピュータに接続できませんでした。再試行してください。",
+      "loadFailed": "コンピュータを読み込めませんでした。",
+      "pairDesktop": "コンピュータをペアリングしてから再試行してください。",
       "pushServiceFailed": "Orca のプッシュサービス経由で送信できませんでした。再試行してください。",
       "hostClockSkew": "{{host}} の時計が {{seconds}} 秒ずれているため、Orca のプッシュサービスに拒否されました。時計を正しい時刻に合わせてから、もう一度お試しください。",
       "hostClockSkewDuration": "{{host}} の時計が {{duration}} ずれているため、Orca のプッシュサービスに拒否されました。時計を正しい時刻に合わせてから、もう一度お試しください。",
@@ -5458,7 +5462,7 @@
       "disabled": "Orca の通知がオフになっています。通知を有効にして、もう一度お試しください。",
       "osDisabled": "システム設定で通知がオフになっています。通知を許可して、もう一度お試しください。",
       "noToken": "この端末ではプッシュトークンを利用できません。",
-      "registrationPending": "このデスクトップではプッシュ登録がまだ完了していません。しばらくしてからもう一度お試しください。",
+      "registrationPending": "このコンピュータのプッシュ通知はまだ準備できていません。少し待ってから再試行してください。",
       "liveFallbackScheduled": "{{reason}} ローカルテストを予約しました。通知を確認してください。Orca が実行中で接続されている間は、リアルタイムの通知を受信できます。",
       "needsNewerOrca": "プッシュ通知には新しいバージョンが必要です。"
     },
@@ -5478,7 +5482,7 @@
       "retryCleanup": "ペアリング認証情報の削除を再試行",
       "retryFailed": "削除の完了をまだ確認できません。しばらくしてから再試行してください。",
       "statusCheckFailed": "このデバイスでの認証情報の削除状況を確認できませんでした。念のため再試行してください。",
-      "title": "ペアリング認証情報の削除"
+      "title": "古いペアリングキーがこのスマートフォンに残っている可能性があります"
     },
     "uiLanguageSettingsSection": {
       "pseudoLanguage": "疑似言語 (en-XA)"

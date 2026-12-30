@@ -3145,6 +3145,8 @@
       }
     },
     "automaticUpdates": {
+      "serverTitle": "Update {{host}} automatically",
+      "serverDescription": "Orca installs new versions there and restarts only when nothing is running on it.",
       "saveFailed": "Could not save automatic updates.",
       "title": "Update behavior",
       "description": "Check for updates in the background, install eligible updates automatically or turn updates off.",
