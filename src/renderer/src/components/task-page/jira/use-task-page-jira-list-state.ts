@@ -3,16 +3,12 @@ import { useTaskPageJiraQuickFilters } from './filters/use-task-page-jira-quick-
 import type { JiraStatusCatalogItem } from './filters/task-page-jira-status-catalog'
 import { useTaskPageJiraSavedFilters } from './filters/use-task-page-jira-saved-filters'
 import { useTaskPageJiraFavouriteFilters } from './filters/use-task-page-jira-favourite-filters'
-import type { JiraFavouriteFilter } from '../../../../../shared/jira/jira-favourite-filters'
-import type { JiraSavedFilter } from '../../../../../shared/jira/jira-saved-filters'
+import type { JiraFavouriteFilter } from '#shared/jira/jira-favourite-filters'
+import type { JiraSavedFilter } from '#shared/jira/jira-saved-filters'
 import { useState, useMemo, useEffect, useCallback, type SetStateAction } from 'react'
-import type {
-  JiraIssue,
-  JiraProjectStatusOrder,
-  JiraPriority
-} from '../../../../../shared/jira/jira-types'
+import type { JiraIssue, JiraProjectStatusOrder, JiraPriority } from '#shared/jira/jira-types'
 import type { TaskPageJiraLoadError } from '@/components/task-page/jira/listing/task-page-jira-load-state'
-import type { JiraJqlRejection } from '../../../../../shared/jira/jira-issue-input-search'
+import type { JiraJqlRejection } from '#shared/jira/jira-issue-input-search'
 import type { JiraPresetId } from '@/components/task-page/task-page-localized-options'
 import type {
   JiraIssueSortColumn,
@@ -38,7 +34,7 @@ import {
   runtimeTargetEnvironmentId
 } from '@/runtime/rpc/targets/runtime-client-target'
 import { useEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
-import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
+import { getTaskSourceCacheScope } from '#shared/work-items/task-source-context'
 const EMPTY_JIRA_PRIORITIES: JiraPrioritiesBySite = new Map()
 
 export function useTaskPageJiraListState(

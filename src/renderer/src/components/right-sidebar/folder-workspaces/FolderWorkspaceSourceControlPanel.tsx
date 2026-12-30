@@ -18,8 +18,8 @@ import { OverlayActivityOwner } from '@/components/ui/use-overlay-focus-scope'
 import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { getWorktreeGitIdentityDisplay } from '../../../../../shared/worktree/row-display/git-identity-display'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
+import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { SourceControlPanel } from '../source-control/panel/panel'
 import {
   SourceControlScopeProvider,

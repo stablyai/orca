@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { retryAgentPickerCatalog } from './agent-launch-picker-acquisition'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 
 /** Why the agent's model list is short or missing, with Retry when another read can help. */
 export function AgentPickerCatalogStatus({
