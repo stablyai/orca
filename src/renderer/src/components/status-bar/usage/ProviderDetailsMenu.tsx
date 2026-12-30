@@ -1,4 +1,4 @@
-import React, { useContext } from 'react'
+import React, { createContext, useContext } from 'react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,21 +8,27 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { AccountUsageList, UnlistedAccountUsage } from '../accounts/AccountUsageList'
+import { ProviderPanel } from './provider-usage-panel'
+import { UsageRefreshButton } from './UsageRefreshButton'
+import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderIdentityCard } from '../accounts/ProviderIdentityCard'
-import { ProviderUsageHeader } from '../accounts/ProviderUsageHeader'
-import { UsageProviderRefreshContext } from './UsageRefreshButton'
+import { UsageDisplayToggle } from './usage-meter'
 import { ProviderLetterBadge, ProviderSegment } from './StatusBarProviderSegment'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { useUsageAfterReset } from './useResetCountdownClock'
 import { canRefreshProviderUsage } from './usage-row-actions'
 import { appStoreActions } from '@/store/actions'
 import { isUsageDialogTarget, useStatusBarMenuFocusHandoff } from './status-bar-menu-handoff'
+
+export type UsageProviderRefresh = {
+  onRefreshProvider: (provider: ProviderRateLimits['provider']) => void
+  isProviderRefreshing: (provider: ProviderRateLimits['provider']) => boolean
+}
+
+export const UsageProviderRefreshContext = createContext<UsageProviderRefresh | null>(null)
 
 export function ProviderDetailsMenu({
   provider,
@@ -91,32 +97,37 @@ export function ProviderDetailsMenu({
   const panelBody = (
     <>
       {topContent}
-      {provider && variant === 'account' ? (
+      {provider ? (
         <div className="p-2">
-          <ProviderIdentityCard
-            p={provider}
-            accountLabel={accountLabel}
-            footer={panelFooter}
-            usageSignInHint={usageSignInHint}
-            statusContent={accountStatus}
-            usagePercentageDisplay={usagePercentageDisplay}
-            onRefresh={providerRefresh}
-            isRefreshing={isRefreshing}
-            inMenu
-          />
+          {variant === 'account' ? (
+            <ProviderIdentityCard
+              p={provider}
+              accountLabel={accountLabel}
+              footer={panelFooter}
+              usageSignInHint={usageSignInHint}
+              statusContent={accountStatus}
+              usagePercentageDisplay={usagePercentageDisplay}
+              onRefresh={providerRefresh}
+              isRefreshing={isRefreshing}
+              inMenu
+            />
+          ) : (
+            <ProviderPanel
+              p={provider}
+              usagePercentageDisplay={usagePercentageDisplay}
+              headerAction={<UsageDisplayToggle asMenuItem />}
+              refreshButton={
+                providerRefresh ? (
+                  <UsageRefreshButton
+                    providerName={getProviderDisplayName(provider.provider)}
+                    isRefreshing={isRefreshing}
+                    onRefresh={providerRefresh}
+                  />
+                ) : undefined
+              }
+            />
+          )}
         </div>
-      ) : provider ? (
-        <>
-          <ProviderUsageHeader
-            p={provider}
-            onRefresh={providerRefresh}
-            isRefreshing={isRefreshing}
-            hideToggle={!hasUsageData(provider)}
-          />
-          <AccountUsageList readings={[provider]} display={usagePercentageDisplay}>
-            <UnlistedAccountUsage limits={provider} showResetCredits />
-          </AccountUsageList>
-        </>
       ) : null}
       {children ? (
         <>
@@ -138,10 +149,7 @@ export function ProviderDetailsMenu({
           {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
           collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
           scrollable
-          className={cn(
-            'max-w-(--radix-dropdown-menu-content-available-width)',
-            variant === 'account' ? 'w-[440px]' : 'flex w-[392px] flex-col'
-          )}
+          className="w-[440px] max-w-(--radix-dropdown-menu-content-available-width)"
           onInteractOutside={(event) => {
             if (isUsageDialogTarget(event.target)) {
               event.preventDefault()
