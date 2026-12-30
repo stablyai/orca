@@ -72,7 +72,14 @@ export function resolveAgentTabShortcutAction(
 
 // Why: a focused text field or editor owns its chords; Monaco binds Mod+Shift+K to delete line on Windows/Linux.
 function textFocusOwnsAgentTabShortcut(): boolean {
-  return isEditableTarget(document.activeElement)
+  const active = document.activeElement
+  if (isEditableTarget(active)) {
+    return true
+  }
+  // Monaco's native EditContext focuses a plain div inside the editor instead of a textarea.
+  return (
+    active instanceof Element && active.closest('.monaco-editor, .native-edit-context') !== null
+  )
 }
 
 export function resolveTerminalAgentTabShortcut({

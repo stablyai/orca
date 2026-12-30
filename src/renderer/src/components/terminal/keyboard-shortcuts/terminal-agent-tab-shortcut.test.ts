@@ -29,6 +29,19 @@ describe('agent tab shortcut with text focus', () => {
     expect(resolveBoundAgentTab()).toBeNull()
   })
 
+  it("yields while Monaco's native EditContext div owns focus", () => {
+    const editor = document.createElement('div')
+    editor.className = 'monaco-editor'
+    const editContext = document.createElement('div')
+    editContext.className = 'native-edit-context'
+    editContext.tabIndex = -1
+    editor.append(editContext)
+    document.body.append(editor)
+    editContext.focus()
+
+    expect(resolveBoundAgentTab()).toBeNull()
+  })
+
   it('still fires when the terminal helper textarea owns focus', () => {
     const textarea = document.createElement('textarea')
     textarea.className = 'xterm-helper-textarea'
