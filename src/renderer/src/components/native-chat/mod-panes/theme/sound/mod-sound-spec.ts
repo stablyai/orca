@@ -1,4 +1,5 @@
-import { finite, isRecord, oneOf } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-props'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { finite, oneOf } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-props'
 
 const TONES = ['sine', 'triangle', 'square', 'saw', 'bell'] as const
 const NOISES = ['white', 'pink', 'brown', 'crackle'] as const
@@ -50,7 +51,7 @@ export function modNoteHertz(note: unknown): number | null {
 }
 
 function readLayer(value: unknown): ModSoundLayer | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const tone = oneOf(value.wave, TONES)
@@ -66,10 +67,10 @@ function readLayer(value: unknown): ModSoundLayer | null {
   if (!source) {
     return null
   }
-  const filter = isRecord(value.filter) ? value.filter : {}
+  const filter = isPlainRecord(value.filter) ? value.filter : {}
   const filterType = oneOf(filter.type, ['lowpass', 'highpass', 'bandpass'] as const)
   const filterHz = finite(filter.hz, 20, 10_000)
-  const tremolo = isRecord(value.tremolo) ? value.tremolo : {}
+  const tremolo = isPlainRecord(value.tremolo) ? value.tremolo : {}
   const tremoloHz = finite(tremolo.hz, 0.05, 30)
   return {
     source,
@@ -91,7 +92,7 @@ function readLayer(value: unknown): ModSoundLayer | null {
 }
 
 function readPart(value: unknown): ModSoundPart | null {
-  if (!isRecord(value) || !Array.isArray(value.layers)) {
+  if (!isPlainRecord(value) || !Array.isArray(value.layers)) {
     return null
   }
   const layers = value.layers.slice(0, MAX_LAYERS).flatMap((layer) => readLayer(layer) ?? [])
@@ -100,10 +101,10 @@ function readPart(value: unknown): ModSoundPart | null {
 
 /** A theme's `sound`: numbers only, each held to the range Claude Code allows. */
 export function readModSound(value: unknown): ModSound | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
-  const given = isRecord(value.cues) ? value.cues : {}
+  const given = isPlainRecord(value.cues) ? value.cues : {}
   const cues: ModSound['cues'] = {}
   for (const name of MOD_SOUND_CUES) {
     const part = readPart(given[name])

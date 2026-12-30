@@ -1,3 +1,4 @@
+import { isPlainRecord } from '../../../validation/plain-record'
 // A mod pane's tree is plugin-authored: this is the one place its wire form becomes what the panel
 // draws. Only known elements and props survive, colors become theme tones, links keep http(s), and
 // an SVG becomes an image data URL; nothing reaches the DOM as markup or as a raw style.
@@ -12,7 +13,6 @@ import {
 import {
   PLAIN_STYLE,
   finite,
-  isRecord,
   oneOf,
   readBoxLayout,
   readCells,
@@ -24,7 +24,11 @@ import { modPanePngDataUrl, modPaneSvgDataUrl } from './mod-pane-picture'
 const MAX_NODES = 4000
 
 function readPress(value: unknown): ModPanePress | null {
-  if (!isRecord(value) || typeof value.plugin !== 'string' || !Number.isInteger(value.handle)) {
+  if (
+    !isPlainRecord(value) ||
+    typeof value.plugin !== 'string' ||
+    !Number.isInteger(value.handle)
+  ) {
     return null
   }
   const handle = Number(value.handle)
@@ -84,7 +88,7 @@ function readNode(value: unknown, depth: number, budget: Budget, id: string): Mo
   switch (node.type) {
     case 'Box': {
       const hidden = props.display === 'none'
-      const onHover = hidden && isRecord(props.hover) && props.hover.display === 'flex'
+      const onHover = hidden && isPlainRecord(props.hover) && props.hover.display === 'flex'
       return hidden && !onHover
         ? null
         : {
@@ -162,8 +166,8 @@ function readNode(value: unknown, depth: number, budget: Budget, id: string): Mo
     case 'Select': {
       const options = Array.isArray(props.options)
         ? props.options.flatMap((option) => {
-            const optionValue = isRecord(option) ? text(option.value) : null
-            return optionValue === null || !isRecord(option)
+            const optionValue = isPlainRecord(option) ? text(option.value) : null
+            return optionValue === null || !isPlainRecord(option)
               ? []
               : [{ value: optionValue, label: text(option.label) ?? optionValue }]
           })
@@ -231,7 +235,7 @@ function readNode(value: unknown, depth: number, budget: Budget, id: string): Mo
       return place ? { id, kind: 'engine' } : null
     }
     case 'Client': {
-      const plugin = isRecord(node.client) ? text(node.client.plugin) : null
+      const plugin = isPlainRecord(node.client) ? text(node.client.plugin) : null
       const module = text(props.module)
       const { width, height, grow } = readBoxLayout(props)
       return key === null || plugin === null || module === null || budget.client !== null

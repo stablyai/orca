@@ -1,3 +1,4 @@
+import { isPlainRecord } from '../../../validation/plain-record'
 import type {
   ModPaneBoxLayout,
   ModPaneColor,
@@ -9,10 +10,6 @@ import type {
 } from './mod-pane-tree-model'
 
 // Reads a plugin's Box and Text props into the panel's own layout and style vocabulary.
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 export function text(value: unknown): string | null {
   return typeof value === 'string' ? value : null
@@ -113,7 +110,7 @@ const BORDER_STYLES = [
 
 export function readBoxLayout(props: Record<string, unknown>): ModPaneBoxLayout {
   const borderStyle = oneOf(props.borderStyle, BORDER_STYLES)
-  const hover = isRecord(props.hover) ? props.hover : null
+  const hover = isPlainRecord(props.hover) ? props.hover : null
   return {
     direction:
       oneOf(props.flexDirection, ['row', 'column', 'row-reverse', 'column-reverse'] as const) ??
@@ -180,7 +177,7 @@ export function readTextStyle(props: Record<string, unknown>): ModPaneTextStyle 
     tabular: props.tabular === true,
     truncate: wrap !== null && wrap !== 'wrap',
     maxLines: maxLines === null ? null : Math.floor(maxLines),
-    hover: isRecord(props.hover)
+    hover: isPlainRecord(props.hover)
       ? readTextStyle({
           ...props,
           // A colour of its own shows over a dim rest.

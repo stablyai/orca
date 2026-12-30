@@ -1,5 +1,6 @@
+import { isPlainRecord } from '../../../validation/plain-record'
 import type { ModPaneInline } from './mod-pane-tree-model'
-import { isRecord, readTextStyle, text } from './mod-pane-tree-props'
+import { readTextStyle, text } from './mod-pane-tree-props'
 
 export const MAX_DEPTH = 32
 /** `client` names the plugin whose mini-app drew the tree, whose handles stay in its frame. */
@@ -13,14 +14,14 @@ export type WireNode = {
 }
 
 export function readWireNode(value: unknown, client: string | null = null): WireNode | null {
-  if (!isRecord(value) || typeof value.type !== 'string') {
+  if (!isPlainRecord(value) || typeof value.type !== 'string') {
     return null
   }
   return {
     type: value.type,
     props: {
-      ...(isRecord(value.props) ? value.props : {}),
-      ...(isRecord(value.hover) ? { hover: value.hover } : {})
+      ...(isPlainRecord(value.props) ? value.props : {}),
+      ...(isPlainRecord(value.hover) ? { hover: value.hover } : {})
     },
     children: Array.isArray(value.children) ? value.children : [],
     press: client === null ? value.press : { plugin: client, handle: value.held },

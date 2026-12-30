@@ -1,4 +1,4 @@
-import { isRecord } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-props'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { MOD_CLIENT_FRAME } from './mod-client-frame'
 import type { ModClientHost } from './mod-client-host-context'
 import type { ModClientModule } from './mod-client-modules'
@@ -45,7 +45,7 @@ function startRealm(module: ModClientModule, onEnd: () => void): Realm {
     frame.contentWindow?.postMessage(message, '*')
   }
   const onMessage = ({ data, source }: MessageEvent<unknown>): void => {
-    if (source === null || source !== frame.contentWindow || !isRecord(data)) {
+    if (source === null || source !== frame.contentWindow || !isPlainRecord(data)) {
       return
     }
     if (data.type === 'ready') {

@@ -1,5 +1,6 @@
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { over, type Rgba } from '#shared/color/rgba-contrast'
-import { finite, isRecord, oneOf } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-props'
+import { finite, oneOf } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-props'
 import { leastContrast, modThemeCss, readModThemeColor } from './mod-theme-color'
 import { readModThemeFill } from './mod-theme-fill'
 import type { ModThemePalette } from './mod-theme-palette'
@@ -77,7 +78,7 @@ function shapeDeclarations(rule: Rule, palette: ModThemePalette): Declarations {
   const radius = corners.map((corner) => finite(corner, 0, 64))
   const border = readModThemeColor(rule.borderColor, palette)
   const width = finite(rule.borderWidth, 0, 8) ?? (border ? 1 : null)
-  const shadow = isRecord(rule.shadow) ? rule.shadow : null
+  const shadow = isPlainRecord(rule.shadow) ? rule.shadow : null
   const shade = shadow && readModThemeColor(shadow.color, palette)
   return {
     ...(radius.every((corner) => corner !== null) && {
@@ -194,9 +195,9 @@ export function modThemeStyleSheet(
   messages: ReadonlySet<string>,
   scope: string
 ): string {
-  const rules = isRecord(style) ? style : {}
+  const rules = isPlainRecord(style) ? style : {}
   const { palette } = setting
-  const ruleOf = (value: unknown): Rule => (isRecord(value) ? value : {})
+  const ruleOf = (value: unknown): Rule => (isPlainRecord(value) ? value : {})
   const words = ruleOf(rules.Text)
   const heading = ruleOf(rules.Heading)
   const sheets = Object.entries(PARTS).map(([part, { selector, tilts }]) => {

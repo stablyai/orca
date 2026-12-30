@@ -1,5 +1,5 @@
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { contrastRatio, hexToRgb, type Rgba } from '#shared/color/rgba-contrast'
-import { isRecord } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-props'
 
 export type ModThemeMode = 'light' | 'dark'
 
@@ -164,9 +164,10 @@ export function readModThemeColors(
   theme: Record<string, unknown>,
   appMode: ModThemeMode
 ): ModThemeColors {
-  const colors = isRecord(theme.colors) && isRecord(theme.colors.inputs) ? theme.colors.inputs : {}
-  const light = isRecord(colors.light) ? colors.light : null
-  const dark = isRecord(colors.dark) ? colors.dark : null
+  const colors =
+    isPlainRecord(theme.colors) && isPlainRecord(theme.colors.inputs) ? theme.colors.inputs : {}
+  const light = isPlainRecord(colors.light) ? colors.light : null
+  const dark = isPlainRecord(colors.dark) ? colors.dark : null
   const named = theme.overrideColorScheme
   const mode: ModThemeMode =
     named === 'light' || named === 'dark'

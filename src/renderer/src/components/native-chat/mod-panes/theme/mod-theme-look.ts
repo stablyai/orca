@@ -1,6 +1,7 @@
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { CSSProperties } from 'react'
 import { contrastRatio, over, rgbaToHex, type Rgba } from '#shared/color/rgba-contrast'
-import { finite, isRecord } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-props'
+import { finite } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-props'
 import type { NativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import { chatSchemeMixes, chatSurfaceColors } from '../../appearance/native-chat-surface-colors'
 import { leastContrast, modThemeCss, readModThemeColor } from './mod-theme-color'
@@ -101,7 +102,7 @@ function readGround(
 
 /** A veil dense enough that words read on it over any of `behind`. */
 function readVeil(glass: unknown, palette: ModThemePalette, behind: readonly Rgba[]): ModThemeVeil {
-  const given = isRecord(glass) ? glass : {}
+  const given = isPlainRecord(glass) ? glass : {}
   const surface = palette.colorOf('surface-0') ?? BLACK
   let tint = readModThemeColor(given.tint, palette) ?? surface
   const veil = (opacity: number): Rgba => [tint[0], tint[1], tint[2], opacity]
@@ -147,7 +148,7 @@ export function readModThemeLook(
   if (!canvas || !ink) {
     return null
   }
-  const backdrop = isRecord(theme.backdrop) ? theme.backdrop : {}
+  const backdrop = isPlainRecord(theme.backdrop) ? theme.backdrop : {}
   const hasScene = scene !== null
   const ground = hasScene ? null : readGround(backdrop, palette)
   const colors = paints ? paint(palette, messages) : {}

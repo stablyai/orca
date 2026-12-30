@@ -1,8 +1,8 @@
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type {
   AgentSessionModPaneOperation,
   AgentSessionModPaneResult
 } from '#shared/agent-session/mod-panes/agent-session-mod-panes'
-import { isRecord } from '#shared/agent-session/mod-panes/tree/mod-pane-tree-props'
 
 export type ModClientModule = {
   files: { key: string; source: string }[]
@@ -19,18 +19,18 @@ const MAX_SOURCE_CHARS = 8_000_000
 const loaded = new WeakMap<Act, Map<string, Promise<unknown>>>()
 
 function readModule(answer: unknown, path: string): ModClientModule | null {
-  if (!isRecord(answer) || !Array.isArray(answer.files) || !Array.isArray(answer.modules)) {
+  if (!isPlainRecord(answer) || !Array.isArray(answer.files) || !Array.isArray(answer.modules)) {
     return null
   }
   const files = answer.files.flatMap((file) =>
-    isRecord(file) && typeof file.key === 'string' && typeof file.source === 'string'
+    isPlainRecord(file) && typeof file.key === 'string' && typeof file.source === 'string'
       ? [{ key: file.key, source: file.source }]
       : []
   )
-  const module = answer.modules.find((one) => isRecord(one) && one.module === path)
+  const module = answer.modules.find((one) => isPlainRecord(one) && one.module === path)
   const { runtime, limits } = answer
   const held = (key: unknown): key is string => files.some((file) => file.key === key)
-  return isRecord(module) &&
+  return isPlainRecord(module) &&
     held(runtime) &&
     held(module.entry) &&
     typeof module.component === 'string' &&
@@ -40,7 +40,7 @@ function readModule(answer: unknown, path: string): ModClientModule | null {
         runtime,
         entry: module.entry,
         component: module.component,
-        limits: isRecord(limits) ? limits : {}
+        limits: isPlainRecord(limits) ? limits : {}
       }
     : null
 }
