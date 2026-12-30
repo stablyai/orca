@@ -9277,9 +9277,7 @@
           "confirmHost": "在 {{host}} 上。",
           "confirmPermanent": "此操作無法復原。",
           "failed": "無法刪除技能",
-          "hostUnavailable": "無法連線至所選電腦。請重新整理後再試。",
           "hostUnresolved": "仍在尋找擁有這些技能的機器。",
-          "hostUpdateRequired": "在選定的電腦上更新 Orca 以刪除技能。",
           "nothingOne": "該技能無法從此處刪除。",
           "placementSummaryParts": "刪除 {{roots}} 上的 {{parts}}。",
           "placementJoin": " 和 ",
@@ -18985,6 +18983,13 @@
             "createInProgress": "正在建立 PR...",
             "workspaceHostUnresolved": "無法解析工作區主機。請重新整理工作區後再試。",
             "branchDiscoveryFailed": "分支偵測失敗。"
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "基礎分支，{{value0}}",
+            "pushAndCreateDraft": "推送並建立草稿 {{value0}}",
+            "createDraft": "建立草稿 {{value0}}",
+            "generate": "產生標題和描述",
+            "stop": "停止產生標題和描述"
           }
         }
       },
