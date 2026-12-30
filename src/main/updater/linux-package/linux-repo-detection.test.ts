@@ -115,7 +115,17 @@ describe('linux-repo-detection', () => {
       [rpm(`# baseurl=${RPM}\n; baseurl=${RPM}\nenabled=1`), false],
       [rpm(`  baseurl=${RPM}\n  enabled=0`), false],
       [rpm(`baseurl=https://m.ex/rpm\n  ${RPM}\n  enabled=1`), true],
-      [rpm(`baseurl=https://m.ex/rpm\n  ${RPM}\n  enabled=0`), false]
+      [rpm(`baseurl=https://m.ex/rpm\n  ${RPM}\n  enabled=0`), false],
+      [`[orca]\nbaseurl=${RPM}\nenabled=1\n\n[orca]\nenabled=0\n`, false],
+      [`[orca]\nbaseurl=${RPM}\nenabled=0\n\n[orca]\nenabled=1\n`, true],
+      [
+        `[orca]\nbaseurl=${RPM}\nenabled=1\n\n[other]\nbaseurl=https://e.ex/rpm\nenabled=1\n\n[orca]\nenabled=0\n`,
+        false
+      ],
+      [`[orca]\nbaseurl=${RPM}\nenabled=1\n\n[orca]\nbaseurl=https://e.ex/rpm\n`, false],
+      [rpm(`baseurl=${RPM}\nbaseurl=`), false],
+      [rpm(`baseurl=${RPM}\nbaseurl=https://e.ex/rpm`), false],
+      [rpm(`baseurl=https://e.ex/rpm\nbaseurl=\n  ${RPM}`), true]
     ]
     rpmCases.forEach(([raw, exp]) => expect(hasActiveRpmOrcaRepo(raw)).toBe(exp))
   })

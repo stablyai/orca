@@ -237,22 +237,9 @@ export function hasActiveAptListOrcaRepo(raw: string, arch?: string): boolean {
 
 /** True if any enabled INI section in a yum/dnf/zypper .repo file points to downloads.orca.dev/rpm/stable. */
 export function hasActiveRpmOrcaRepo(raw: string): boolean {
-  let inSection = false
-  let enabled: string | undefined
-  const baseurls: string[] = []
+  const sections = new Map<string, { enabled?: string; baseurls: string[] }>()
+  let current: { enabled?: string; baseurls: string[] } | null = null
   let lastKey: string | null = null
-
-  const flush = (): boolean => {
-    const matched =
-      inSection &&
-      (enabled === undefined || /^(?:1|true|yes|on)$/i.test(enabled.trim())) &&
-      baseurls.some((uri) => matchesOrcaRepoUri(uri, '/rpm/stable'))
-    inSection = false
-    enabled = undefined
-    baseurls.length = 0
-    lastKey = null
-    return matched
-  }
 
   for (const rawLine of raw.split(/\r?\n/)) {
     const trimmed = rawLine.trim()
@@ -260,17 +247,21 @@ export function hasActiveRpmOrcaRepo(raw: string): boolean {
       continue
     }
     if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
-      if (flush()) {
-        return true
+      const sectionId = trimmed.slice(1, -1).trim()
+      if (!sectionId) {
+        current = null
+      } else {
+        current = sections.get(sectionId) ?? { baseurls: [] }
+        sections.set(sectionId, current)
       }
-      inSection = true
+      lastKey = null
       continue
     }
-    if (!inSection) {
+    if (!current) {
       continue
     }
     if (/^[ \t]+/.test(rawLine) && lastKey === 'baseurl' && !trimmed.includes('=')) {
-      baseurls.push(...splitTokens(trimmed, /[\s,]+/))
+      current.baseurls.push(...splitTokens(trimmed, /[\s,]+/))
       continue
     }
     const eq = trimmed.indexOf('=')
@@ -282,12 +273,21 @@ export function hasActiveRpmOrcaRepo(raw: string): boolean {
     const value = trimmed.slice(eq + 1).trim()
     lastKey = key
     if (key === 'enabled') {
-      enabled = value
+      current.enabled = value
     } else if (key === 'baseurl') {
-      baseurls.push(...splitTokens(value, /[\s,]+/))
+      current.baseurls = splitTokens(value, /[\s,]+/)
     }
   }
-  return flush()
+
+  for (const { enabled, baseurls } of sections.values()) {
+    if (
+      (enabled === undefined || /^(?:1|true|yes|on)$/i.test(enabled.trim())) &&
+      baseurls.some((uri) => matchesOrcaRepoUri(uri, '/rpm/stable'))
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 /** Live async detection of an enabled Orca APT or RPM repo without spawning package managers. */
