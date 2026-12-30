@@ -67,10 +67,10 @@ function knowsSchemaVersion(schemaVersion) {
   );
 }
 function evaluateMobileWebBundleCompat(input) {
-  if (!input.hostCapabilities.includes(MOBILE_WEB_BUNDLE_CAPABILITY)) {
+  const { manifest } = input;
+  if (manifest?.heldByApp !== true && !input.hostCapabilities.includes(MOBILE_WEB_BUNDLE_CAPABILITY)) {
     return { kind: "blocked", reason: "bundle-unavailable" };
   }
-  const { manifest } = input;
   if (manifest === null) {
     return { kind: "ok", manifestChecked: false };
   }

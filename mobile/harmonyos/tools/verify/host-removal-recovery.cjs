@@ -1462,7 +1462,8 @@ test('a running supervisor dials the durable relay credential instead of an obso
     {
       upstream: require('../../entry/src/main/ets/vendor/connection-diagnostics.js'),
       url: { URL },
-      utf8Encode: (text) => new TextEncoder().encode(text)
+      utf8Encode: (text) => new TextEncoder().encode(text),
+      utf8Decode: (bytes) => new TextDecoder().decode(bytes)
     }
   )
   const { HostSession } = loadArkts('transport/HostSession.ets', ['HostSession'], {

@@ -1,7 +1,7 @@
 import { url } from '@kit.ArkTS';
 import upstream from '../vendor/agent-list.js';
 import { uiText } from '../settings/NativeUi';
-import { utf8Encode } from '../transport/crypto/Bytes';
+import { utf8Encode, utf8Decode } from '../transport/crypto/Bytes';
 
 export interface HomeAgentEntry {
   worktreeId: string;
@@ -83,7 +83,7 @@ interface AgentListInput {
 interface AgentListOptions { view: AgentListView; hostFilter: string | null; query: string; }
 
 const model: ESObject = upstream;
-model.installRuntime((value: string): url.URL => new url.URL(value), utf8Encode);
+model.installRuntime((value: string): url.URL => new url.URL(value), utf8Encode, utf8Decode);
 
 function toInput(hosts: AgentDesktop[], now: number): AgentListInput {
   let states: Record<string, string> = {};

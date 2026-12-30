@@ -19,51 +19,76 @@
     "tools/vendor/fflate/fflate-umd.js": "462ef8041fc970e3615a20a9dd2b2e3047a073b2da729ef4f02b634bba8b7b83",
     "tools/vendor/tweetnacl/LICENSE": "88d9b4eb60579c191ec391ca04c16130572d7eedc4a86daa58bf28c6e14c9bcd",
     "tools/vendor/tweetnacl/nacl-fast.min.js": "3ec535c004aeeb225785d8e93fb33bf99f52e399bd7dfc01969b5629baea5131",
-    "entry/src/main/ets/vendor/agent-list.js": "ed779e59a6cba5a7ddf536625fa5e6e7cc767af8b734e66fb3b5162d3e04bf69",
-    "entry/src/main/ets/vendor/connection-diagnostics.js": "6f9f29eab5d2a349ba85d7886b4047a72cffad83b10d9c3a40c8a5e8aaf69e04",
+    "entry/src/main/ets/vendor/agent-list.js": "29cb125e9224c19b19fdaba639c7dc03d4548c360455ac540996e458eb607210",
+    "entry/src/main/ets/vendor/connection-diagnostics.js": "0fbee0acb8626986c4013f7d2591777947ef3408de21061f9567714904e99fed",
     "entry/src/main/ets/vendor/terminal-rail.js": "44fe0449a3585aa4fa442eb1b5ee5ec379c510a06d1c83ae0772023c307f5987",
-    "entry/src/main/ets/vendor/bundle-compat.js": "7ad72dd427a2f052a164eccc08e587b02a27413be1a404084a9357a3987d4162",
+    "entry/src/main/ets/vendor/bundle-compat.js": "c2096eaa45316a8bc467d1640b0177eba7c174f905eaf5151ab43867c402a1d1",
     "entry/src/main/ets/vendor/host-machine.js": "369f22b1c54432ab334f9b68ab3496639bebb0dc4130b8e445ff5757ed3c3922",
     "entry/src/main/ets/vendor/dictation-shortcut-mode.js": "0fc8b8da0fe401127f06608e2d77855a612d1213363a239a7884adc9c8205a79",
     "entry/src/main/ets/vendor/terminal-shortcuts.js": "624e308cef7da42b645e374b215f8cad2b41a4dfa5ebaca7925c1f3347dc9ed9"
   },
   "orcaAgentList": {
-    "revision": "70068cbc2faf9fc10e8afaaf7446b57688361bc8",
+    "revision": "7164f1e6d4b170730b83bd80e0a222ecf24bf090",
     "esbuild": "0.28.2",
     "sources": [
       "mobile/src/agents/agent-list-model.ts",
       "mobile/src/agents/agent-list-row-text.ts",
       "mobile/src/agents/agent-list-rows.ts",
+      "mobile/src/components/markdown/parsing/markdown-preview-line.ts",
       "mobile/src/worktree/agent-lineage/agent-row-display.ts",
       "mobile/src/worktree/agent-lineage/agent-row-lineage.ts",
+      "mobile/src/worktree/row-presentation/worktree-display-name.ts",
       "src/shared/agent-launch/catalog/tui-agent-display-names.ts",
       "src/shared/agent-status/contracts/agent-status-freshness.ts",
+      "src/shared/agent-status/lifecycle/agent-lead-status-fold.ts",
       "src/shared/agent-status/lifecycle/agent-main-agent-verdict.ts",
       "src/shared/agent-status/lifecycle/agent-turn-outcome.ts",
       "src/shared/agent-status/presentation/agent-list-status.ts",
       "src/shared/agent-status/presentation/agent-row-decay-state.ts",
       "src/shared/agent-status/presentation/agent-row-primary-text.ts",
+      "src/shared/agent-status/presentation/agent-shown-message.ts",
       "src/shared/agent-status/presentation/agent-tool-preview.ts",
       "src/shared/agent-status/presentation/agent-type-label.ts",
+      "src/shared/agent-status/presentation/custom-agent-label-registry.ts",
+      "src/shared/bot-quiet-result.ts",
       "src/shared/cli/orca-cli-display-command.ts",
       "src/shared/clipboard/clipboard-text.ts",
+      "src/shared/collections/listener-set.ts",
       "src/shared/connector-webhook-id-pattern.ts",
+      "src/shared/execution-host/execution-host.ts",
       "src/shared/file-access/cross-platform-path.ts",
       "src/shared/file-access/wsl-paths.ts",
       "src/shared/file-listing/file-name-sort.ts",
+      "src/shared/git/paths/git-cquoted-path.ts",
+      "src/shared/locale-lowercase-index.ts",
+      "src/shared/markdown/markdown-code-span-scanner.ts",
+      "src/shared/markdown/markdown-fence-scanner.ts",
+      "src/shared/markdown/markdown-glob-stars.ts",
+      "src/shared/markdown/markdown-html-block.ts",
+      "src/shared/markdown/markdown-indented-code-cursor.ts",
+      "src/shared/markdown/markdown-plain-delimiters.ts",
+      "src/shared/markdown/markdown-plain-inline.ts",
+      "src/shared/markdown/markdown-plain-text.ts",
       "src/shared/native-chat/input/questions/codex-async-question-input.ts",
       "src/shared/native-chat/tools/native-chat-begin-patch.ts",
+      "src/shared/native-chat/tools/native-chat-tidy-command.ts",
       "src/shared/native-chat/tools/native-chat-tool-activity.ts",
       "src/shared/native-chat/visuals/native-chat-visual-directive.ts",
+      "src/shared/native-chat/visuals/native-chat-visual-image-extension.ts",
       "src/shared/orchestration/workers/dispatch-brief-pointer.ts",
       "src/shared/orchestration/workers/orca-dispatch-status-prompt.ts",
       "src/shared/quick-open/quick-open-path-search.ts",
+      "src/shared/terminal/pty/lifecycle/pty-session-id-format.ts",
+      "src/shared/text/html-entities.ts",
       "src/shared/text/regex-escaping.ts",
-      "src/shared/text/utf8-byte-limits.ts"
+      "src/shared/text/surrogate-safe-text-slice.ts",
+      "src/shared/text/utf8-byte-limits.ts",
+      "src/shared/text/whitespace-code.ts",
+      "src/shared/worktree/id.ts"
     ]
   },
   "orcaConnectionDiagnostics": {
-    "revision": "0ba4b3d180a98739041ac4ccf3ec93c529960e38",
+    "revision": "7164f1e6d4b170730b83bd80e0a222ecf24bf090",
     "esbuild": "0.28.2",
     "sources": [
       "mobile/src/diagnostics/connection-diagnostics-analysis.ts",
@@ -71,7 +96,9 @@
       "mobile/src/diagnostics/connection-diagnostics-report.ts",
       "mobile/src/diagnostics/connection-diagnostics-submission.ts",
       "mobile/src/diagnostics/connection-log-redaction.ts",
+      "mobile/src/diagnostics/connection-recent-drops.ts",
       "mobile/src/diagnostics/host-reachability.ts",
+      "mobile/src/diagnostics/mobile-feedback-post.ts",
       "mobile/src/diagnostics/troubleshoot-common-issues.tsx",
       "mobile/src/host-descriptors/host-app-version.ts",
       "mobile/src/transport/connection/connection-health.ts",
@@ -81,6 +108,7 @@
       "mobile/src/transport/hosts/host-endpoint.ts",
       "mobile/src/transport/relay/relay-host-reachability-latch.ts",
       "mobile/src/transport/relay/relay-host-reachability.ts",
+      "src/shared/browser/navigation/scheme-less-host-port.ts",
       "src/shared/remote-runtime/relay/mobile-relay-close-codes.ts",
       "src/shared/remote-runtime/relay/relay-host-close-reason.ts",
       "src/shared/remote-runtime/remote-runtime-tailscale-hint.ts",
@@ -88,7 +116,7 @@
     ]
   },
   "orcaTerminalRail": {
-    "revision": "0ba4b3d180a98739041ac4ccf3ec93c529960e38",
+    "revision": "7164f1e6d4b170730b83bd80e0a222ecf24bf090",
     "esbuild": "0.28.2",
     "sources": [
       "mobile/src/layout/side-rail-strip.ts",
@@ -96,7 +124,7 @@
     ]
   },
   "orcaBundleCompat": {
-    "revision": "0ba4b3d180a98739041ac4ccf3ec93c529960e38",
+    "revision": "7164f1e6d4b170730b83bd80e0a222ecf24bf090",
     "esbuild": "0.28.2",
     "sources": [
       "mobile/src/transport/connection/protocol-compat.ts",
@@ -106,7 +134,7 @@
     ]
   },
   "orcaHostMachine": {
-    "revision": "0ba4b3d180a98739041ac4ccf3ec93c529960e38",
+    "revision": "7164f1e6d4b170730b83bd80e0a222ecf24bf090",
     "esbuild": "0.28.2",
     "sources": [
       "mobile/src/transport/connection/mobile-runtime-host-platform.ts",
@@ -116,14 +144,14 @@
     ]
   },
   "orcaDictationShortcutMode": {
-    "revision": "0ba4b3d180a98739041ac4ccf3ec93c529960e38",
+    "revision": "7164f1e6d4b170730b83bd80e0a222ecf24bf090",
     "esbuild": "0.28.2",
     "sources": [
       "src/shared/speech/dictation/dictation-shortcut-mode.ts"
     ]
   },
   "orcaTerminalShortcuts": {
-    "revision": "0ba4b3d180a98739041ac4ccf3ec93c529960e38",
+    "revision": "7164f1e6d4b170730b83bd80e0a222ecf24bf090",
     "esbuild": "0.28.2",
     "sources": [
       "mobile/src/terminal/key-input/terminal-accessory-keys.ts",

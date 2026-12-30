@@ -180,6 +180,9 @@ for (const model of models) {
     target: 'es2020',
     write: false,
     metafile: true,
+    // Expo inlines its public environment at build time. The native build has no override of the feedback
+    // endpoint, so the production one stands, as `CONNECTION_DIAGNOSTICS_ENDPOINT` names it.
+    define: { 'process.env.EXPO_PUBLIC_ORCA_FEEDBACK_URL': '""' },
     inject: model.file === 'connection-diagnostics' || model.file === 'agent-list' ? [runtime] : [],
     plugins: [
       {
@@ -231,9 +234,11 @@ for (const model of models) {
             contents: `
               let parseUrl
               let encodeText
-              export function installRuntime(url, encode) { parseUrl = url; encodeText = encode }
+              let decodeText
+              export function installRuntime(url, encode, decode) { parseUrl = url; encodeText = encode; decodeText = decode }
               export class URL { constructor(value) { return parseUrl(value) } }
               export class TextEncoder { encode(value) { return encodeText(value) } }
+              export class TextDecoder { decode(value) { return decodeText(value) } }
             `
           }))
         }

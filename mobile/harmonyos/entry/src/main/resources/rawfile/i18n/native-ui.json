@@ -5352,6 +5352,19 @@
     "zh-Hant": "{{label}} — {{hint}}",
     "zh": "{{label}} — {{hint}}"
   },
+  "worktree.hostWorkspaceListStates.checkHost": {
+    "de": "Prüfen, ob der Computer wach ist und Orca läuft",
+    "en": "Check that your computer is awake and Orca is running",
+    "es": "Comprueba que tu equipo no esté en reposo y que Orca esté en ejecución.",
+    "fr": "Vérifiez que votre ordinateur n'est pas en veille et qu'Orca est en cours d'exécution",
+    "ja": "コンピュータがスリープしておらず、Orca が起動していることを確認してください。",
+    "ko": "컴퓨터가 절전 모드가 아니며 Orca가 실행 중인지 확인하세요.",
+    "pt": "Verifique se o computador não está suspenso e se o Orca está em execução",
+    "ru": "Убедитесь, что компьютер не спит и Orca запущена",
+    "tr": "Bilgisayarınızın uyanık ve Orca'nın çalışır durumda olduğunu kontrol edin",
+    "zh-Hant": "確認電腦已喚醒，且 Orca 正在執行",
+    "zh": "请确认电脑已唤醒且 Orca 正在运行"
+  },
   "工作区列表不可用": {
     "de": "Worktree-Liste nicht verfügbar",
     "en": "Worktree list unavailable",

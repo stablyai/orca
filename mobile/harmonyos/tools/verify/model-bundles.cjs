@@ -32,8 +32,12 @@ function lockDirectory(directory) {
 test('each native model evaluates where only module and exports are defined, as on ArkTS', () => {
   // ArkTS has no Web TextEncoder or URL. A model may use only what it defines itself, through the runtime
   // shim, or what the page installs; Node, which has both, would not show a model that reaches for either.
-  const manifest = JSON.parse(fs.readFileSync(path.join(project, 'tools/vendor/manifest.json'), 'utf8'))
-  const bundles = Object.keys(manifest.sha256).filter((file) => file.startsWith('entry/src/main/ets/vendor/'))
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(project, 'tools/vendor/manifest.json'), 'utf8')
+  )
+  const bundles = Object.keys(manifest.sha256).filter((file) =>
+    file.startsWith('entry/src/main/ets/vendor/')
+  )
   assert.ok(bundles.length > 0)
   for (const file of bundles) {
     const sandbox = { module: { exports: {} } }

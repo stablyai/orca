@@ -7,6 +7,7 @@ const options = {
   upstream,
   url: { URL },
   utf8Encode: (text) => new TextEncoder().encode(text),
+  utf8Decode: (bytes) => new TextDecoder().decode(bytes),
   uiText: (key) => key
 }
 const {

@@ -12,6 +12,7 @@ const { activeAgents, buildAgentList, agentsNeedingYou, listedAgents } = loadArk
   {
     upstream: require('../../entry/src/main/ets/vendor/agent-list.js'),
     utf8Encode: (value) => new TextEncoder().encode(value),
+    utf8Decode: (bytes) => new TextDecoder().decode(bytes),
     url: { URL }
   }
 )
@@ -26,7 +27,10 @@ test('agent-list model evaluates on a runtime without a global TextEncoder', () 
   vm.runInNewContext(source, sandbox)
   const model = sandbox.module.exports
   assert.equal(typeof model.installRuntime, 'function')
-  model.installRuntime((value) => value, (value) => new TextEncoder().encode(value))
+  model.installRuntime(
+    (value) => value,
+    (value) => new TextEncoder().encode(value)
+  )
 })
 
 test('agent activity stays scoped to its desktop and a settled write cannot roll back a newer queued choice', async () => {

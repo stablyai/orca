@@ -44,9 +44,11 @@ module.exports = __toCommonJS(orca_connection_diagnostics_entry_exports);
 // orca:orca-diagnostic-runtime
 var parseUrl;
 var encodeText;
-function installRuntime(url, encode) {
+var decodeText;
+function installRuntime(url, encode, decode) {
   parseUrl = url;
   encodeText = encode;
+  decodeText = decode;
 }
 var URL = class {
   constructor(value) {
@@ -60,7 +62,6 @@ var TextEncoder = class {
 };
 
 // src/shared/remote-runtime/remote-runtime-tailscale-hint.ts
-var TAILSCALE_DOWNLOAD_URL = "https://tailscale.com/download";
 var TAILSCALE_MAGIC_DNS_SUFFIX_RE = /(?:^|\.)ts\.net$/i;
 var IPV4_LITERAL_RE = /^(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 var TAILSCALE_CGNAT_RE = /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./;
@@ -88,7 +89,6 @@ function tailscaleHostOfEndpoint(endpoint) {
 function isTailscaleEndpoint(endpoint) {
   return tailscaleHostOfEndpoint(endpoint) !== null;
 }
-var OTHER_NETWORK_HINT = `If the server is on another network, connect both devices to Tailscale and pair using its Tailscale address (100.x or a *.ts.net name). See ${TAILSCALE_DOWNLOAD_URL}.`;
 
 // orca:orca-diagnostic-translation
 var translator;
@@ -131,6 +131,15 @@ function relayHostCopy(t) {
       detail: t(
         "connection.connectionHealth.hostOfflineDetail",
         "Check it's awake, Orca is running, and you're signed in"
+      )
+    },
+    // The computer is on, so this is a problem and not a computer that is only off.
+    "host-unresponsive": {
+      kind: "unreachable",
+      label: () => t("connection.connectionHealth.connectFailed", "Can't connect"),
+      detail: t(
+        "worktree.hostWorkspaceListStates.checkHost",
+        "Check that your computer is awake and Orca is running"
       )
     },
     // Relay refuses missing, expired and revoked credentials alike; one direct connection refreshes the first two.
@@ -556,7 +565,7 @@ function diagnosticEvidence(entry) {
   return `${entry.code ?? ""} ${entry.message} ${entry.detail ?? ""}`;
 }
 function isDiagnosticFailure(entry) {
-  if (entry.code === "native-render-failed") {
+  if (entry.code === "native-render-failed" || entry.code === "socket-closed") {
     return false;
   }
   return /suspended-dial|relay director resolve failed \((?:401|503)\)|liveness-timeout|liveness timeout|connection health check failed|relay-dial-failed|relay dial failed|relay-session-failed|active relay session failed|authentication-rejected|unauthorized|pairing may be revoked|connect-timeout|websocket connect timeout|handshake-timeout|handshake timeout/i.test(
@@ -645,6 +654,45 @@ function formatEndpoint(endpoint) {
   }
 }
 
+// mobile/src/diagnostics/connection-recent-drops.ts
+var RECENT_WINDOW_MS = 10 * 6e4;
+var MAX_LISTED_DROPS = 10;
+var UNSTABLE_DROPS = 3;
+function listConnectionDrops(entries) {
+  const drops = [];
+  let livePath = null;
+  for (const entry of entries) {
+    if (entry.verificationProbe) {
+      continue;
+    }
+    const { code, path, relayCloseCode, ts, firstTs } = entry;
+    if (code === "relay-connected" || code === "direct-adopted" || code === "direct-connected" && livePath !== "relay") {
+      livePath = path;
+    } else if (code === "client-session-started") {
+      livePath = null;
+    } else if (path !== void 0 && path === livePath && (code === "relay-session-failed" || code === "liveness-timeout" || code === "socket-closed")) {
+      drops.push({
+        at: firstTs ?? ts,
+        path,
+        cause: [code, relayCloseCode].filter(Boolean).join(" ")
+      });
+      livePath = null;
+    }
+  }
+  return drops;
+}
+function describeRecentDrops(entries, now) {
+  const drops = listConnectionDrops(entries);
+  const recent = drops.filter(({ at }) => at <= now && now - at <= RECENT_WINDOW_MS).length;
+  return {
+    lines: [
+      `Recent drops: ${recent} in the last 10 minutes, ${drops.length} in this log (Relay: only while the app was open)`,
+      ...drops.slice(-MAX_LISTED_DROPS).map((drop) => `- ${new Date(drop.at).toISOString()} ${drop.path} ${drop.cause}`)
+    ],
+    unstableCount: recent >= UNSTABLE_DROPS ? recent : null
+  };
+}
+
 // mobile/src/diagnostics/connection-log-redaction.ts
 var SECRET_JSON_ASSIGNMENT = /(["'])(resumeToken|deviceToken|authorization|credential|token|publicKeyB64)\1(\s*:\s*)(["'])(?:Bearer\s+)?(?:\\.|(?!\4)[^\\\r\n])*\4/gi;
 var SECRET_QUOTED_VALUE_ASSIGNMENT = /\b(resumeToken|deviceToken|authorization|credential|token|publicKeyB64)(\s*[:=]\s*)(["'])(?:Bearer\s+)?(?:\\.|(?!\3)[^\\\r\n])*\3/gi;
@@ -720,9 +768,18 @@ function buildConnectionDiagnosticsReport(args) {
   lines.push(
     args.lastConnectedAt == null ? "Last connected: never this session" : `Last connected: ${new Date(args.lastConnectedAt).toISOString()} (${formatAgo(now - args.lastConnectedAt)} ago)`
   );
+  const drops = describeRecentDrops(entries, now);
+  lines.push(...drops.lines);
   lines.push("");
-  lines.push(`Likely cause: ${diagnosis.likelyCause}`);
-  lines.push(`Next step: ${diagnosis.nextStep}`);
+  if (args.state === "connected" && drops.unstableCount !== null) {
+    lines.push(
+      `Likely cause: Connected now, but the connection dropped ${drops.unstableCount} times in the last 10 minutes.`
+    );
+    lines.push("Next step: Share this report; the drops are listed above.");
+  } else {
+    lines.push(`Likely cause: ${diagnosis.likelyCause}`);
+    lines.push(`Next step: ${diagnosis.nextStep}`);
+  }
   lines.push("");
   lines.push(formatConnectionLogHistory(entries));
   return lines.join("\n");
@@ -783,6 +840,12 @@ function formatAgo(ms) {
   const hours = Math.floor(minutes / 60);
   return `${hours}h ${minutes % 60}m`;
 }
+
+// mobile/src/diagnostics/mobile-feedback-post.ts
+var PRODUCTION_ENDPOINT = "https://orca.dev/v1/feedback";
+var LOCAL_ENDPOINT = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?(?:\/|$)/;
+var override = "";
+var FEEDBACK_ENDPOINT = override === "" ? PRODUCTION_ENDPOINT : LOCAL_ENDPOINT.test(override) ? override : null;
 
 // mobile/src/diagnostics/connection-diagnostics-submission.ts
 var CONNECTION_DIAGNOSTICS_ENDPOINT = "https://orca.dev/v1/feedback";
@@ -861,33 +924,38 @@ var hostEndpointCopy = {
   hostnameRequired: (t) => t("connection.hostEndpoint.hostnameRequired", "Missing hostname.")
 };
 
+// src/shared/browser/navigation/scheme-less-host-port.ts
+var INTERNAL_HOST_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?$/;
+function isValidNavigationHostname(name) {
+  if (name.length === 0 || name.length > 253) {
+    return false;
+  }
+  return name.split(".").every(
+    (label) => label.length > 0 && label.length <= 63 && INTERNAL_HOST_LABEL_PATTERN.test(label)
+  );
+}
+
 // mobile/src/transport/hosts/host-endpoint-hostname.ts
 var NUMERIC_IPV4_CANDIDATE = /^(?:0[xX][0-9a-fA-F]+|\d+)(?:\.(?:0[xX][0-9a-fA-F]+|\d+))*$/;
 function validateHostname(host, t) {
   if (!host) {
     return hostEndpointCopy.hostnameRequired(t);
   }
-  if (/[\s/?#@[\]]/.test(host)) {
+  if (/[^a-zA-Z0-9._:-]/.test(host)) {
     return hostEndpointCopy.invalidHostname(t);
   }
   const numericIpv4Error = validateNumericIpv4Candidate(host, t);
   if (numericIpv4Error) {
     return numericIpv4Error;
   }
-  if (host.includes(":")) {
-    if (!/^[0-9a-fA-F:]+$/.test(host)) {
-      return hostEndpointCopy.invalidHostname(t);
-    }
-    try {
-      new URL(`ws://[${host}]`);
-    } catch {
-      return hostEndpointCopy.invalidHostname(t);
-    }
-    return null;
+  const isIpv6 = host.includes(":");
+  const valid = isIpv6 ? /^[0-9a-fA-F:]+$/.test(host) : isValidNavigationHostname(host.toLowerCase());
+  if (!valid) {
+    return hostEndpointCopy.invalidHostname(t);
   }
-  if (!/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$/.test(
-    host
-  )) {
+  try {
+    new URL(`ws://${isIpv6 ? `[${host}]` : host}`);
+  } catch {
     return hostEndpointCopy.invalidHostname(t);
   }
   return null;
@@ -1179,6 +1247,7 @@ function relayHostCloseReasonFrom(value) {
 
 // mobile/src/transport/relay/relay-host-reachability-latch.ts
 var RELAY_HOST_REACHABILITY_STREAK = 2;
+var isNoHost = (reachability) => reachability === "host-offline" || reachability === "host-unresponsive";
 var RelayHostReachabilityLatch = class {
   constructor() {
     __publicField(this, "candidate", "connecting");
@@ -1201,7 +1270,7 @@ var RelayHostReachabilityLatch = class {
       this.streak = 0;
       return;
     }
-    this.streak = next === this.candidate ? this.streak + 1 : 1;
+    this.streak = next === this.candidate || isNoHost(next) && isNoHost(this.candidate) ? this.streak + 1 : 1;
     this.candidate = next;
     if (explicitRefusal || this.streak >= RELAY_HOST_REACHABILITY_STREAK) {
       this.publish(next);

@@ -229,7 +229,8 @@ test('a failed director lookup allows the next relay dial to use the saved cell'
     {
       upstream: require('../../entry/src/main/ets/vendor/connection-diagnostics.js'),
       url: { URL },
-      utf8Encode: (text) => new TextEncoder().encode(text)
+      utf8Encode: (text) => new TextEncoder().encode(text),
+      utf8Decode: (bytes) => new TextDecoder().decode(bytes)
     }
   )
   class RelayDirectorRefusedError extends Error {}
