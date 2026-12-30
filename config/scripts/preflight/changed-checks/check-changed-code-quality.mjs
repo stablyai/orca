@@ -7,6 +7,8 @@ import {
   createFileCache,
   DESIGN_SYSTEM_CONFIG,
   REACT_DOCTOR_CONFIG,
+  readCachedBuffer,
+  readCachedLines,
   selectDesignSystemFiles,
   selectReactDoctorFiles
 } from './changed-code-quality-scan-files.mjs'
@@ -239,16 +241,6 @@ function parseOxlintOutput(stdout, label) {
 function normalizedDiagnosticPath(root, filename) {
   const absolutePath = path.isAbsolute(filename) ? filename : path.join(root, filename)
   return path.relative(root, absolutePath).split(path.sep).join('/')
-}
-
-function readCachedBuffer(absolutePath, fileCache) {
-  return fileCache ? fileCache.buffer(absolutePath) : readFileSync(absolutePath)
-}
-
-function readCachedLines(absolutePath, fileCache) {
-  return fileCache
-    ? fileCache.lines(absolutePath)
-    : readFileSync(absolutePath, 'utf8').split(/\r?\n/)
 }
 
 function diagnosticLineRange(root, filename, span, fileCache) {

@@ -111,3 +111,13 @@ export function createFileCache() {
     }
   }
 }
+
+export function readCachedBuffer(absolutePath, fileCache) {
+  return fileCache ? fileCache.buffer(absolutePath) : readFileSync(absolutePath)
+}
+
+export function readCachedLines(absolutePath, fileCache) {
+  return fileCache
+    ? fileCache.lines(absolutePath)
+    : readFileSync(absolutePath, 'utf8').split(/\r?\n/)
+}
