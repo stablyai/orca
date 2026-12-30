@@ -429,7 +429,7 @@ export function MobileFileExplorerPanel(props: {
         </SafeAreaView>
       )}
       {body}
-      <SearchScroll key={scope} query={filter} list={props.list ?? ownList} />
+      <SearchScroll query={filter} list={props.list ?? ownList} />
       {treeReady ? (
         <BottomSearchBar
           value={filter}

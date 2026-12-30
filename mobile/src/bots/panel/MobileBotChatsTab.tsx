@@ -124,7 +124,7 @@ export function MobileBotChatsTab({
           actions={treeActions}
         />
       </ScrollAnimated.ScrollView>
-      <SearchScroll query={query} list={list} />
+      <SearchScroll query={searchable ? query : ''} list={list} />
       {searchable ? (
         <BottomSearchBar
           value={query}
