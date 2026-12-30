@@ -248,6 +248,8 @@ export type TakePendingOutputRequest = {
     includeSnapshot?: boolean
     /** Final pre-teardown checkpoints may release held parser bytes without disturbing live or warm snapshots. */
     teardownSnapshot?: boolean
+    /** Ask for `overflowTail` in the reply. */
+    overflowTail?: boolean
   }
 }
 
@@ -259,6 +261,8 @@ export type TakePendingOutputResult = {
   seq: number
   /** Lost pending records require a full snapshot checkpoint. */
   overflowed: boolean
+  /** The newest output of an overflow and the screen it continues from; absent on older daemons and when it does not fit the reply. */
+  overflowTail?: { base: TerminalSnapshot; records: PendingOutputRecord[] }
   snapshot: TerminalSnapshot | null
 }
 

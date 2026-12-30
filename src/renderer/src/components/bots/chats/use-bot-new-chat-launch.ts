@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import type { Bot, BotAgent } from '#shared/bot-types'
+import type { BotRpcResults } from '#shared/rpc-contract/bots-rpc-results'
 import { useConfirmNewHomeChat } from '../home-chat/bot-new-home-chat-confirm'
 import { botErrorMessage } from '../core/bot-presentation'
 import { startAndOpenBotChat } from './bot-session-open'
@@ -19,17 +20,24 @@ export type BotNewChatLaunch = {
   startSideChat: (agent: BotAgent) => void
 }
 
+type StartedChat = string | BotRpcResults['bots.session.start']
+
 /** Opens the tab here as well as on the host, refreshing the tab list if it has not arrived yet. */
 const chatOpener =
   (onError: (error: unknown) => void) =>
-  (start: () => Promise<string>, resolved: ResolvedWorkspaceAction): void => {
+  (start: () => Promise<StartedChat>, resolved: ResolvedWorkspaceAction): void => {
     if (resolved.isOwnWorkspace) {
       startAndOpenBotChat(resolved.agent, start, onError)
       return
     }
-    void openAfterChatRequest(start, (sessionId) =>
+    void openAfterChatRequest(start, (started) =>
       activateAiVaultStructuredSession(
-        { structuredSession: { workspaceId: resolved.workspaceId, sessionId } },
+        {
+          structuredSession: {
+            workspaceId: resolved.workspaceId,
+            sessionId: typeof started === 'string' ? started : started.sessionId
+          }
+        },
         undefined,
         resolved.activationTarget
       )
@@ -37,13 +45,21 @@ const chatOpener =
   }
 
 /** Starts side chats from a workspace's + menu, whether picked from the list or the search. */
-export function botNewChatLaunch(bot: Bot, workspaceId?: string): BotNewChatLaunch {
+export function botNewChatLaunch(
+  bot: Bot,
+  workspaceId?: string,
+  groupId?: string
+): BotNewChatLaunch {
   const opened = chatOpener((error) => void toast.error(botErrorMessage(error)))
   return {
     startSideChat: (agent) => {
       const resolved = resolveWorkspaceAction(bot, workspaceId)
+      const params =
+        resolved.isOwnWorkspace && resolved.workspaceId === workspaceId && groupId
+          ? { agent, tabGroupId: groupId }
+          : { agent }
       opened(
-        () => startWorkspaceAgentSession(resolved.agent, { agent }, resolved.workspaceId),
+        () => startWorkspaceAgentSession(resolved.agent, params, resolved.workspaceId),
         resolved
       )
     }
@@ -53,7 +69,8 @@ export function botNewChatLaunch(bot: Bot, workspaceId?: string): BotNewChatLaun
 /** Starts chats from a workspace's + menu, whether picked from the list or the search. */
 export function useBotNewChatLaunch(
   bot: Bot,
-  workspaceId?: string
+  workspaceId?: string,
+  groupId?: string
 ): BotNewChatLaunch & { newHomeChat: () => Promise<void> } {
   const t = useTranslate()
   const confirmNewHomeChat = useConfirmNewHomeChat()
@@ -107,8 +124,12 @@ export function useBotNewChatLaunch(
   return {
     startSideChat: (agent) => {
       const resolved = resolveWorkspaceAction(bot, workspaceId)
+      const params =
+        resolved.isOwnWorkspace && resolved.workspaceId === workspaceId && groupId
+          ? { agent, tabGroupId: groupId }
+          : { agent }
       opened(
-        () => startWorkspaceAgentSession(resolved.agent, { agent }, resolved.workspaceId),
+        () => startWorkspaceAgentSession(resolved.agent, params, resolved.workspaceId),
         resolved
       )
     },

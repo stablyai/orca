@@ -3,7 +3,7 @@ import type {
   ConnectorAsker,
   ConnectorTurnOrigin
 } from '../../shared/connectors/connector-cloud-contract'
-import type { NativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
+import type { BotAgent } from '#shared/bot-types'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
   ExternalConversationBot,
@@ -34,7 +34,7 @@ export type BotThreadSwitch = {
 export type LinkableChat = {
   worktreeId: string
   sessionId: string
-  agent: NativeChatAgent
+  agent: BotAgent
   bot?: ExternalConversationBot
   botSwitch?: BotThreadSwitch
   slackPlace?: SlackPlace
@@ -107,24 +107,20 @@ export class ChatDeliveries {
 
   /** Unwatched, a delivered turn keeps its thread until it ends; an end or close no watch hears still ends it. */
   followUnwatched(
-    chats: ConversationChatHost | undefined,
-    onTurnEnded?: (
+    chats: ConversationChatHost,
+    onTurnEnded: (
       news: Extract<ChatNews, { kind: 'turn-ended' }>,
       origin: ConnectorTurnOrigin
     ) => void
   ): void {
     this.stopFollowing()
-    if (!chats) {
-      this.clear()
-      return
-    }
     this.releaseUnwatched = watchChatNews(
       chats,
       (news) => {
         if (news.kind !== 'prompt') {
           const origin = this.origin(news.sessionId, null)
           if (news.kind === 'turn-ended') {
-            onTurnEnded?.(news, origin)
+            onTurnEnded(news, origin)
           }
         }
       },

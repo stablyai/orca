@@ -170,7 +170,8 @@ export function collectAddedLineRanges(
   { includePath = (file) => isRootCodeQualityPath(file) && SOURCE_FILE_PATTERN.test(file) } = {}
 ) {
   const comparisonBase = resolveComparisonBase(root, requestedBase)
-  const changes = listChangedFiles(root, comparisonBase)
+  const changedFiles = listChangedFiles(root, comparisonBase)
+  const changes = changedFiles
     .filter(({ file }) => file && includePath(file) && isRegularFile(path.join(root, file)))
     .map(({ file, basePath, untracked }) => {
       const baseIncluded = Boolean(basePath && includePath(basePath))
@@ -219,7 +220,7 @@ export function collectAddedLineRanges(
       rangesByFile.set(file, ranges)
     }
   }
-  return { comparisonBase, rangesByFile }
+  return { comparisonBase, rangesByFile, changedFiles }
 }
 
 function parseOxlintOutput(stdout, label) {
@@ -506,12 +507,13 @@ export function main(
   root = process.cwd(),
   requestedBase = process.argv.slice(2).find((argument) => argument !== '--')
 ) {
-  const { comparisonBase, rangesByFile } = collectAddedLineRanges(root, requestedBase)
+  const { comparisonBase, rangesByFile, changedFiles } = collectAddedLineRanges(root, requestedBase)
   const files = [...rangesByFile.keys()]
   const listOrSource = readChangedSources(
     root,
     comparisonBase,
-    (file) => file === MODEL_LIST || SOURCE_FILE_PATTERN.test(file)
+    (file) => file === MODEL_LIST || SOURCE_FILE_PATTERN.test(file),
+    changedFiles
   )
   const changes = listOrSource.filter(({ file, basePath }) => (file ?? basePath) !== MODEL_LIST)
   let failures = modelListDateFailures(listOrSource.find(({ file }) => file === MODEL_LIST))
@@ -592,19 +594,24 @@ export function main(
     ...scanClassChainGrowth(root, changes)
   ]
   const grown = dropReverts(root, comparisonBase, growth, { mayFetch: enforced })
+  const notInForce = new Set()
   for (const finding of grown) {
-    const fails = enforced && finding.isRevert === false
+    const inForce = isGrowthEnforced(finding.enforcedFrom)
+    const fails = inForce && finding.isRevert === false
+    if (!inForce) {
+      notInForce.add(finding.enforcedFrom ?? ENFORCED_FROM)
+    }
     failures += Number(fails)
     const message =
-      enforced && !fails
+      inForce && !fails
         ? `${finding.message} Only a warning: git could not read the history that would rule out a revert.`
         : finding.message
     printDiagnostic({ ...finding, message }, root, fails ? 'error' : 'warning')
   }
   console.log(`growth: ${grown.length} new finding(s) across ${files.length} changed file(s).`)
-  if (!enforced && grown.length > 0) {
+  if (notInForce.size > 0) {
     console.error(
-      `warning: The ${grown.length} warning(s) above do not fail this run. In CI they fail pull requests opened from ${ENFORCED_FROM} on.`
+      `warning: Growth warnings above do not fail this run. In CI they fail pull requests opened from ${[...notInForce].sort().join(' or ')} on.`
     )
   }
 
