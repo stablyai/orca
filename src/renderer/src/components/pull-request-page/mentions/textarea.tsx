@@ -108,6 +108,8 @@ export function MentionTextarea({
               type="button"
               onMouseDown={(event) => {
                 event.preventDefault()
+                // Ends an open IME word; else the next typed letters replace part of the login.
+                textareaRef.current?.blur()
                 insertMention(option)
               }}
               className={cn(
