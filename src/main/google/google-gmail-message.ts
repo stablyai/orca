@@ -79,7 +79,8 @@ function decode(data: string | undefined): string {
 }
 
 /** For each HTML part chosen over plain text, the parts to show if that HTML has no text: one array
- * per enclosing group, outermost first. HTML parts chosen together share that group's array. */
+ * per enclosing group, outermost first, holding only what that group itself replaced. HTML parts
+ * chosen together share that group's array. */
 export type PlainVersions = Map<Part, Part[][]>
 
 const hasContent = (part: Part): boolean => Boolean(part.body?.data || part.body?.attachmentId)
@@ -146,7 +147,6 @@ function preferHtml(
   group: Part,
   readable: Part[],
   besideHtml: Set<Part>,
-  isSkipped: (part: Part) => boolean,
   plainVersions: PlainVersions
 ): Part[] {
   const isAlternative = group.mimeType === 'multipart/alternative'
@@ -162,11 +162,7 @@ function preferHtml(
   if (html.length === 0 || (!isAlternative && replaced.length === 0)) {
     return readable
   }
-  // Plain text kept beside the HTML shows on its own, so the fallback must not repeat it.
-  const plain = isAlternative
-    ? textParts(group, isSkipped).filter((part) => !besideHtml.has(part))
-    : replaced
-  html.forEach((part) => plainVersions.set(part, [plain, ...(plainVersions.get(part) ?? [])]))
+  html.forEach((part) => plainVersions.set(part, [replaced, ...(plainVersions.get(part) ?? [])]))
   return readable.filter((part) => !replaced.includes(part))
 }
 
@@ -205,7 +201,7 @@ function textParts(
   }
   const readable = found.filter((child) => !isBlankPlain(child))
   if (plainVersions) {
-    return preferHtml(part, readable, besideHtml, isSkipped, plainVersions)
+    return preferHtml(part, readable, besideHtml, plainVersions)
   }
   // Many senders put the plain and HTML versions of one text directly under multipart/mixed.
   const plain = readable.filter((child) => child.mimeType === 'text/plain')

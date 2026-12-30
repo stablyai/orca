@@ -166,15 +166,18 @@ export async function gmailBodyText(
   const shown = new Set<Part[]>()
   const texts: string[] = []
   for (const { text, groups } of chosen) {
-    // Image-only HTML converts to no text (raw `html` keeps its markup), so show the plain version
-    // of the widest group left without text; a narrower one would repeat part of it.
-    const plain = groups.find((group) => !withText.has(group))
-    if (!plain) {
+    // Image-only HTML converts to no text (raw `html` keeps its markup), so show the plain versions
+    // it replaced here, where its section belongs.
+    const textless = groups.filter((group) => group.length > 0 && !withText.has(group))
+    if (textless.length === 0) {
       texts.push(text)
-    } else if (!shown.has(plain)) {
-      shown.add(plain)
-      for (const part of plain) {
-        texts.push(await textOf(part))
+    }
+    for (const group of textless) {
+      if (!shown.has(group)) {
+        shown.add(group)
+        for (const part of group) {
+          texts.push(await textOf(part))
+        }
       }
     }
   }
