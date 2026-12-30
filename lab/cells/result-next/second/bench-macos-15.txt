@@ -1,0 +1,56 @@
+COMPLETE
+macos-15 bun snapshot logs (7.7 ms)          PR  +3.06% [+2.16, +3.97] limit +2  control +0.12  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/320', 'same': '0/320', 'fix': '0/320'}
+macos-15 bun snapshot marks (18.7 ms)        PR  +0.36% [-0.25, +0.97] limit +2  control -0.10  passed
+macos-15 bun restore tui (5.0 ms)            PR -39.12% [-41.09, -37.15] limit +2  control +0.02  better
+macos-15 bun snapshot linkrow (137.8 ms)     PR  +1.02% [+0.70, +1.34] limit +2  control -0.14  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/320', 'same': '0/320', 'fix': '0/320'}
+macos-15 bun restore linkrow (53.7 ms)       PR  +2.56% [+1.88, +3.25] limit +2  control +0.22  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/320', 'same': '0/320', 'fix': '0/320'}
+macos-15 bun resize logs (7.7 ms)            PR  -0.54% [-2.73, +1.66] limit +2  control -0.29  passed
+macos-15 bun open (11.8 ms)                  PR -71.34% [-73.37, -69.30] limit +2  control -0.59  better
+macos-15 node snapshot seq (4.6 ms)          PR  -1.52% [-2.66, -0.38] limit +2  control -0.81  better
+macos-15 node parse marks (49.6 ms)          PR  +9.65% [+7.99, +11.31] limit +2  control -0.31  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '11/320', 'same': '10/320', 'fix': '30/320'}
+macos-15 node snapshot marks (9.3 ms)        PR  +4.06% [+2.91, +5.22] limit +2  control +0.17  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '6/320', 'same': '6/320', 'fix': '5/320'}
+macos-15 node parse wide (57.8 ms)           PR  -4.79% [-5.89, -3.69] limit +2  control -0.13  better
+macos-15 node snapshot wide (8.1 ms)         PR  -5.44% [-6.87, -4.00] limit +2  control +0.23  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '11/320', 'same': '10/320', 'fix': '3/320'}
+macos-15 node restore wide (19.7 ms)         PR  +8.68% [+5.01, +12.35] limit +2  control +0.73  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '18/320', 'same': '14/320', 'fix': '80/320'}
+macos-15 node parse tui (47.5 ms)            PR  -4.74% [-8.75, -0.72] limit +2  control -0.86  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '14/320', 'same': '10/320', 'fix': '37/320'}
+macos-15 node snapshot tui (7.6 ms)          PR  -3.51% [-7.97, +0.94] limit +2  control +0.03  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '17/320', 'same': '10/320', 'fix': '6/320'}
+macos-15 node snapshot linkrow (67.4 ms)     PR +14.92% [+11.94, +17.91] limit +2  control +0.72  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '6/320', 'same': '11/320', 'fix': '12/320'}
+macos-15 node restore linkrow (58.6 ms)      PR  +3.89% [+2.10, +5.67] limit +2  control -1.47  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '1/320', 'same': '0/320', 'fix': '0/320'}
+macos-15 nodeFast parse marks (47.0 ms)      PR  -0.76% [-2.29, +0.77] limit +2  control -0.29  passed
+macos-15 nodeFast snapshot marks (9.4 ms)    PR  +5.66% [+3.92, +7.39] limit +2  control +1.08  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '12/320', 'same': '10/320', 'fix': '9/320'}
+macos-15 nodeFast parse wide (43.0 ms)       PR  +0.38% [-0.80, +1.55] limit +2  control -0.39  passed
+macos-15 nodeFast snapshot wide (11.4 ms)    PR +11.44% [+8.62, +14.27] limit +2  control +0.73  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '3/320', 'same': '6/320', 'fix': '4/320'}
+macos-15 nodeFast restore wide (13.3 ms)     PR  -5.00% [-8.11, -1.89] limit +2  control -1.37  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '23/320', 'same': '17/320', 'fix': '15/320'}
+macos-15 nodeFast parse tui (31.4 ms)        PR  -8.26% [-11.71, -4.80] limit +2  control -1.19  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '8/320', 'same': '12/320', 'fix': '6/320'}
+macos-15 nodeFast snapshot tui (6.1 ms)      PR  +9.48% [+5.98, +12.98] limit +2  control +0.68  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '6/320', 'same': '1/320', 'fix': '14/320'}
+macos-15 nodeFast restore tui (10.4 ms)      PR -42.29% [-44.62, -39.95] limit +2  control -1.99  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '85/320', 'same': '80/320', 'fix': '11/320'}
+macos-15 nodeFast parse linkrow (141.7 ms)   PR  -1.10% [-2.39, +0.19] limit +2  control -0.21  passed
+macos-15 nodeFast snapshot linkrow (70.1 ms) PR  -2.37% [-4.61, -0.14] limit +2  control +0.43  better
+macos-15 nodeFast resize logs (6.7 ms)       PR  +1.25% [-0.11, +2.62] limit +2  control +0.14  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '1/320', 'same': '2/320', 'fix': '3/320'}
+macos-15 page read marks (3.3 ms)            PR  +1.47% [+0.60, +2.34] limit +2  control -0.32  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/640', 'same': '0/640', 'fix': '0/640'}
+macos-15 page parse linkrow (76.8 ms)        PR  -0.28% [-0.69, +0.13] limit +2  control +0.10  passed
+macos-15 page read linkrow (15.0 ms)         PR  +3.67% [+2.67, +4.67] limit +2  control +0.30  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/640', 'same': '0/640', 'fix': '0/640'}
+macos-15 page resize logs (8.4 ms)           PR  +3.27% [+2.74, +3.79] limit +2  control +0.04  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '2/640', 'same': '0/640', 'fix': '2/640'}
+{'NO ANSWER, control too noisy': 13, 'NOT SHOWN': 1, 'WORSE': 7, 'better': 5, 'passed': 6}
+=> macos-15: NOT PASSED

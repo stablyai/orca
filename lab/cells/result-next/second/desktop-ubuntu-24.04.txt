@@ -1,0 +1,26 @@
+  collections per pass, parse seq      main 0.62  copy 0.60  PR 0.65  change [+0.02, +0.06]
+  collections per pass, read seq       main 0.00  copy 0.00  PR 0.00  change [+0.00, +0.00]
+  collections per pass, parse logs     main 0.41  copy 0.43  PR 0.38  change [-0.05, -0.01]
+  collections per pass, read logs      main 0.00  copy 0.00  PR 0.00  change [-0.00, +0.00]
+  collections per pass, parse marks    main 0.30  copy 0.30  PR 0.33  change [+0.00, +0.05]
+  collections per pass, read marks     main 0.00  copy 0.00  PR 0.00  change [+0.00, +0.00]
+  collections per pass, parse wide     main 0.29  copy 0.28  PR 0.29  change [-0.01, +0.02]
+  collections per pass, read wide      main 0.16  copy 0.18  PR 0.09  change [-0.09, -0.04]
+  collections per pass, parse tui      main 0.23  copy 0.22  PR 0.25  change [-0.00, +0.06]
+  collections per pass, read tui       main 0.00  copy 0.00  PR 0.00  change [+0.00, +0.00]
+  collections per pass, parse linkrow  main 0.63  copy 0.61  PR 0.66  change [+0.01, +0.06]
+  collections per pass, read linkrow   main 0.00  copy 0.00  PR 0.00  change [-0.01, +0.00]
+  collections per pass, resize logs    main 0.36  copy 0.38  PR 0.33  change [-0.06, -0.00]
+  collections per pass, open           main 0.06  copy 0.06  PR 0.06  change [-0.04, +0.04]
+  collections per pass, between rows   main 0.16  copy 0.17  PR 0.19  change [+0.01, +0.05]
+ubuntu-24.04 point 1, all desktop rows (428 ms per pass): PR +0.13% [-0.70, +0.96], collections between rows +0.15%, copy of main -0.04%: met
+point 2: rows over the limit rose 1.57 ms together, rows that lost collections gained {'parse logs': 0.74, 'read wide': 0.3, 'resize logs': 0.3} enough
+  read tui (+0.01 ms): BLOCKS
+  parse linkrow (+1.56 ms): does not block
+Information only, whole pass of the other programs:
+  bun      same  -0.04% [-0.24, +0.17]
+  bun      fix   -2.20% [-3.16, -1.23]
+  node     same  +0.04% [-0.18, +0.27]
+  node     fix   -0.53% [-1.34, +0.27]
+  nodeFast same  -0.17% [-0.49, +0.15]
+  nodeFast fix   -19.64% [-21.15, -18.13]

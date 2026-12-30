@@ -1,0 +1,8 @@
+ubuntu-24.04-arm point 1, all desktop rows (433 ms per pass): PR -0.60% [-0.80, -0.39], collections between rows +0.00%, copy of main -0.05%: met
+Information only, whole pass of the other programs:
+  bun      same  -0.09% [-0.29, +0.11]
+  bun      fix   -2.26% [-2.49, -2.03]
+  node     same  +0.20% [-0.10, +0.51]
+  node     fix   -3.09% [-3.35, -2.83]
+  nodeFast same  -0.09% [-0.25, +0.08]
+  nodeFast fix   -12.22% [-13.93, -10.50]

@@ -1,0 +1,11 @@
+[
+  ["node", "snapshot logs", "WORSE"],
+  ["node", "snapshot wide", "WORSE"],
+  ["node", "snapshot linkrow", "WORSE"],
+  ["nodeFast", "snapshot logs", "NOT SHOWN"],
+  ["nodeFast", "snapshot marks", "WORSE"],
+  ["nodeFast", "snapshot wide", "WORSE"],
+  ["nodeFast", "parse linkrow", "WORSE"],
+  ["nodeFast", "snapshot linkrow", "WORSE"],
+  ["page", "parse linkrow", "WORSE"]
+]

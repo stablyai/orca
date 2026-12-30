@@ -1,0 +1,36 @@
+COMPLETE
+ubuntu-24.04-arm bun parse seq (30.9 ms)     PR  +1.32% [+0.23, +2.41] limit +2  control +0.20  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04-arm bun snapshot logs (6.1 ms)  PR  +7.13% [+5.79, +8.47] limit +2  control +0.01  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04-arm bun parse linkrow (43.0 ms) PR  -3.88% [-9.44, +1.67] limit +2  control -0.03  passed
+ubuntu-24.04-arm bun restore linkrow (48.0 ms) PR  +1.88% [+1.39, +2.38] limit +2  control -0.01  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04-arm bun resize logs (5.5 ms)    PR  -0.06% [-0.88, +0.76] limit +2  control -0.57  passed
+ubuntu-24.04-arm node snapshot logs (6.9 ms) PR  +3.58% [+3.08, +4.07] limit +2  control +0.11  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04-arm node snapshot marks (7.3 ms) PR  +6.42% [+3.91, +8.94] limit +2  control +0.18  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04-arm node snapshot wide (5.0 ms) PR +10.79% [+10.48, +11.10] limit +2  control +0.13  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04-arm node restore wide (12.7 ms) PR  -3.22% [-3.43, -3.02] limit +2  control -0.10  better
+ubuntu-24.04-arm node parse tui (25.8 ms)    PR -13.11% [-13.68, -12.53] limit +2  control +0.01  better
+ubuntu-24.04-arm node snapshot tui (3.9 ms)  PR  +3.99% [+2.97, +5.01] limit +2  control +0.49  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04-arm node snapshot linkrow (77.0 ms) PR +12.99% [+8.56, +17.42] limit +2  control +1.26  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '1/480', 'same': '1/480', 'fix': '34/480'}
+ubuntu-24.04-arm nodeFast snapshot seq (3.9 ms) PR  -0.90% [-1.51, -0.30] limit +2  control -0.10  better
+ubuntu-24.04-arm nodeFast snapshot marks (7.2 ms) PR  +4.96% [+2.50, +7.42] limit +2  control +0.54  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04-arm nodeFast parse wide (34.9 ms) PR  +0.30% [+0.04, +0.55] limit +2  control +0.01  passed
+ubuntu-24.04-arm nodeFast snapshot wide (5.7 ms) PR  +5.59% [+3.43, +7.74] limit +2  control +0.14  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '8/480', 'same': '7/480', 'fix': '0/480'}
+ubuntu-24.04-arm nodeFast restore wide (15.4 ms) PR  -4.95% [-7.29, -2.62] limit +2  control -1.48  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '18/480', 'same': '18/480', 'fix': '35/480'}
+ubuntu-24.04-arm nodeFast parse tui (20.9 ms) PR -14.21% [-15.50, -12.91] limit +2  control -0.45  better
+ubuntu-24.04-arm nodeFast snapshot tui (5.5 ms) PR  -6.23% [-8.16, -4.30] limit +2  control -0.47  better
+ubuntu-24.04-arm nodeFast parse linkrow (75.0 ms) PR  -1.50% [-2.69, -0.31] limit +2  control -0.04  better
+ubuntu-24.04-arm nodeFast snapshot linkrow (53.8 ms) PR +18.30% [+12.07, +24.53] limit +2  control +1.83  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '6/480', 'same': '10/480', 'fix': '50/480'}
+{'NO ANSWER, control too noisy': 3, 'NOT SHOWN': 1, 'WORSE': 8, 'better': 6, 'passed': 3}
+=> ubuntu-24.04-arm: NOT PASSED

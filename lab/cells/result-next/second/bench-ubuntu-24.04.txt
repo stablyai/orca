@@ -1,0 +1,49 @@
+COMPLETE
+ubuntu-24.04 bun parse seq (48.3 ms)         PR  -1.18% [-4.79, +2.43] limit +2  control +0.13  passed
+ubuntu-24.04 bun parse logs (18.0 ms)        PR  +1.04% [+0.55, +1.53] limit +2  control +0.14  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04 bun snapshot logs (19.6 ms)     PR  +1.07% [-0.62, +2.75] limit +2  control -0.09  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04 bun parse wide (41.7 ms)        PR  +0.21% [-1.86, +2.27] limit +2  control -0.46  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04 bun parse linkrow (83.9 ms)     PR  +0.60% [-0.07, +1.27] limit +2  control -0.11  passed
+ubuntu-24.04 bun snapshot linkrow (181.4 ms) PR  +1.35% [-1.37, +4.08] limit +2  control +0.05  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04 bun restore linkrow (71.1 ms)   PR  +0.71% [-0.11, +1.53] limit +2  control +0.10  passed
+ubuntu-24.04 bun resize logs (10.3 ms)       PR  +1.55% [+0.25, +2.85] limit +2  control +0.64  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04 node snapshot seq (5.1 ms)      PR  -3.16% [-5.50, -0.82] limit +2  control -0.03  better
+ubuntu-24.04 node parse logs (35.7 ms)       PR  -2.27% [-2.68, -1.85] limit +2  control +0.01  better
+ubuntu-24.04 node snapshot logs (10.3 ms)    PR  +0.44% [-2.13, +3.01] limit +2  control +0.09  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04 node restore logs (24.8 ms)     PR  -3.75% [-4.21, -3.29] limit +2  control +0.08  better
+ubuntu-24.04 node parse marks (41.5 ms)      PR  +4.09% [+2.84, +5.34] limit +2  control +0.09  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04 node parse wide (54.4 ms)       PR  -0.35% [-0.92, +0.22] limit +2  control -0.02  passed
+ubuntu-24.04 node snapshot wide (7.2 ms)     PR  +9.36% [+7.94, +10.77] limit +2  control -0.36  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '4/480', 'same': '3/480', 'fix': '3/480'}
+ubuntu-24.04 node restore wide (66.5 ms)     PR  -0.55% [-0.97, -0.12] limit +2  control -0.38  passed
+ubuntu-24.04 node parse tui (37.5 ms)        PR  -5.51% [-6.37, -4.65] limit +2  control +0.08  better
+ubuntu-24.04 node snapshot tui (5.4 ms)      PR  +1.66% [+0.88, +2.45] limit +2  control +0.07  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04 node snapshot linkrow (65.6 ms) PR +11.34% [+8.62, +14.05] limit +2  control -0.21  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '4/480', 'same': '1/480', 'fix': '8/480'}
+ubuntu-24.04 node restore linkrow (67.9 ms)  PR  -4.47% [-5.19, -3.75] limit +2  control +0.23  better
+ubuntu-24.04 nodeFast snapshot marks (8.8 ms) PR  +7.78% [+6.47, +9.09] limit +2  control +0.10  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '0/480', 'fix': '0/480'}
+ubuntu-24.04 nodeFast parse wide (43.0 ms)   PR  -0.66% [-1.23, -0.10] limit +2  control -0.22  passed
+ubuntu-24.04 nodeFast snapshot wide (7.8 ms) PR  +4.00% [+2.12, +5.88] limit +2  control -1.45  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '3/480', 'same': '9/480', 'fix': '1/480'}
+ubuntu-24.04 nodeFast restore wide (21.9 ms) PR  -3.01% [-7.22, +1.20] limit +2  control -0.15  passed
+ubuntu-24.04 nodeFast parse tui (28.9 ms)    PR  -7.60% [-10.93, -4.28] limit +2  control +0.18  better
+ubuntu-24.04 nodeFast parse linkrow (116.3 ms) PR  -2.79% [-3.59, -1.98] limit +2  control -0.39  better
+ubuntu-24.04 nodeFast snapshot linkrow (66.9 ms) PR  +7.61% [+4.00, +11.22] limit +2  control -0.27  NO ANSWER, control too noisy
+            starts of the program slower than 2.5x the usual: {'base': '0/480', 'same': '2/480', 'fix': '1/480'}
+ubuntu-24.04 page parse marks (35.5 ms)      PR  +0.22% [-0.32, +0.76] limit +2  control +0.08  passed
+ubuntu-24.04 page read marks (3.3 ms)        PR  +0.79% [-0.01, +1.60] limit +2  control -0.11  passed
+ubuntu-24.04 page read tui (1.1 ms)          PR  +1.11% [+0.75, +1.46] limit +2  control +0.11  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/960', 'same': '0/960', 'fix': '0/960'}
+ubuntu-24.04 page parse linkrow (79.6 ms)    PR  +1.42% [+0.80, +2.04] limit +2  control -0.23  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/960', 'same': '0/960', 'fix': '1/960'}
+{'NO ANSWER, control too noisy': 3, 'NOT SHOWN': 4, 'WORSE': 8, 'better': 7, 'passed': 9}
+=> ubuntu-24.04: NOT PASSED

@@ -1,0 +1,25 @@
+  collections per pass, parse seq      main 0.65  copy 0.66  PR 0.67  change [-0.01, +0.05]
+  collections per pass, read seq       main 0.00  copy 0.00  PR 0.00  change [+0.00, +0.00]
+  collections per pass, parse logs     main 0.41  copy 0.40  PR 0.38  change [-0.06, +0.01]
+  collections per pass, read logs      main 0.00  copy 0.00  PR 0.00  change [-0.00, +0.00]
+  collections per pass, parse marks    main 0.32  copy 0.31  PR 0.34  change [-0.00, +0.05]
+  collections per pass, read marks     main 0.00  copy 0.00  PR 0.00  change [+0.00, +0.00]
+  collections per pass, parse wide     main 0.27  copy 0.28  PR 0.27  change [-0.02, +0.02]
+  collections per pass, read wide      main 0.08  copy 0.08  PR 0.08  change [-0.04, +0.04]
+  collections per pass, parse tui      main 0.28  copy 0.27  PR 0.25  change [-0.03, -0.01]
+  collections per pass, read tui       main 0.00  copy 0.00  PR 0.00  change [+0.00, +0.00]
+  collections per pass, parse linkrow  main 0.65  copy 0.66  PR 0.67  change [-0.01, +0.06]
+  collections per pass, read linkrow   main 0.00  copy 0.00  PR 0.01  change [-0.00, +0.01]
+  collections per pass, resize logs    main 0.35  copy 0.34  PR 0.32  change [-0.06, +0.01]
+  collections per pass, open           main 0.06  copy 0.06  PR 0.06  change [-0.03, +0.02]
+  collections per pass, between rows   main 0.20  copy 0.18  PR 0.20  change [-0.02, +0.02]
+windows-2025 point 1, all desktop rows (337 ms per pass): PR -0.63% [-1.59, +0.32], collections between rows +0.01%, copy of main -0.05%: met
+point 2: rows over the limit rose 0.59 ms together, rows that lost collections gained {} NOT ENOUGH
+  parse linkrow (+0.59 ms): BLOCKS
+Information only, whole pass of the other programs:
+  bun      same  +0.11% [-0.17, +0.38]
+  bun      fix   -4.64% [-5.80, -3.47]
+  node     same  -0.14% [-0.32, +0.03]
+  node     fix   -2.52% [-3.11, -1.94]
+  nodeFast same  -0.08% [-0.20, +0.04]
+  nodeFast fix   -3.81% [-7.02, -0.59]

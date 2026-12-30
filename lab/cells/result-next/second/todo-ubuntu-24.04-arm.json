@@ -1,0 +1,14 @@
+[
+  ["bun", "parse seq", "NOT SHOWN"],
+  ["bun", "snapshot logs", "WORSE"],
+  ["bun", "restore linkrow", "WORSE"],
+  ["node", "snapshot logs", "WORSE"],
+  ["node", "snapshot marks", "WORSE"],
+  ["node", "snapshot wide", "WORSE"],
+  ["node", "snapshot tui", "WORSE"],
+  ["node", "snapshot linkrow", "NO ANSWER, control too noisy"],
+  ["nodeFast", "snapshot marks", "WORSE"],
+  ["nodeFast", "snapshot wide", "WORSE"],
+  ["nodeFast", "restore wide", "NO ANSWER, control too noisy"],
+  ["nodeFast", "snapshot linkrow", "NO ANSWER, control too noisy"]
+]

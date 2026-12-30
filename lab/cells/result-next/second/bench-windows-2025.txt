@@ -1,0 +1,33 @@
+COMPLETE
+windows-2025 node snapshot seq (4.3 ms)      PR  -2.67% [-4.55, -0.79] limit +2  control -0.42  better
+windows-2025 node snapshot logs (11.7 ms)    PR  +7.62% [+3.71, +11.53] limit +2  control -0.50  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '9/288', 'same': '6/288', 'fix': '88/288'}
+windows-2025 node parse marks (49.5 ms)      PR  -1.94% [-4.34, +0.46] limit +2  control +0.20  passed
+windows-2025 node parse wide (58.9 ms)       PR  -1.63% [-1.89, -1.37] limit +2  control -0.00  better
+windows-2025 node snapshot wide (5.6 ms)     PR  +8.16% [+5.98, +10.33] limit +2  control -0.05  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '0/288'}
+windows-2025 node restore wide (16.8 ms)     PR  -9.08% [-11.08, -7.08] limit +2  control +0.26  better
+windows-2025 node snapshot tui (4.9 ms)      PR  +0.53% [-1.11, +2.17] limit +2  control +0.04  passed
+windows-2025 node snapshot linkrow (44.2 ms) PR +11.58% [+9.25, +13.91] limit +2  control +0.17  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '2/288', 'same': '4/288', 'fix': '13/288'}
+windows-2025 nodeFast parse seq (36.4 ms)    PR  +0.09% [-0.48, +0.66] limit +2  control +0.01  passed
+windows-2025 nodeFast snapshot logs (8.4 ms) PR  +3.41% [+0.24, +6.57] limit +2  control -0.03  NOT SHOWN
+            starts of the program slower than 2.5x the usual: {'base': '2/288', 'same': '3/288', 'fix': '2/288'}
+windows-2025 nodeFast parse marks (45.3 ms)  PR  -1.71% [-2.54, -0.87] limit +2  control -0.02  better
+windows-2025 nodeFast snapshot marks (7.3 ms) PR  +3.37% [+2.96, +3.78] limit +2  control +0.41  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '0/288'}
+windows-2025 nodeFast parse wide (47.9 ms)   PR  -0.28% [-0.78, +0.22] limit +2  control -0.13  passed
+windows-2025 nodeFast snapshot wide (5.9 ms) PR  +8.52% [+5.92, +11.11] limit +2  control -0.06  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '0/288', 'same': '0/288', 'fix': '1/288'}
+windows-2025 nodeFast parse tui (23.1 ms)    PR -10.75% [-12.10, -9.39] limit +2  control +0.10  better
+windows-2025 nodeFast snapshot tui (4.4 ms)  PR  +0.31% [-0.23, +0.86] limit +2  control +0.22  passed
+windows-2025 nodeFast restore tui (8.5 ms)   PR -36.80% [-38.78, -34.82] limit +2  control +0.19  better
+windows-2025 nodeFast parse linkrow (116.8 ms) PR  +1.07% [+0.71, +1.44] limit +2  control +0.18  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '114/288', 'same': '107/288', 'fix': '115/288'}
+windows-2025 nodeFast snapshot linkrow (42.6 ms) PR +14.64% [+12.87, +16.41] limit +2  control +0.43  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '2/288', 'same': '3/288', 'fix': '57/288'}
+windows-2025 page parse marks (35.5 ms)      PR  -1.20% [-2.61, +0.21] limit +2  control +0.33  passed
+windows-2025 page parse linkrow (75.5 ms)    PR  +1.70% [+0.80, +2.60] limit +2  control +0.07  WORSE
+            starts of the program slower than 2.5x the usual: {'base': '82/576', 'same': '82/576', 'fix': '95/576'}
+{'NOT SHOWN': 1, 'WORSE': 8, 'better': 6, 'passed': 6}
+=> windows-2025: NOT PASSED

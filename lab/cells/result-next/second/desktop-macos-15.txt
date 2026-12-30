@@ -1,0 +1,27 @@
+  collections per pass, parse seq      main 0.60  copy 0.60  PR 0.65  change [+0.03, +0.08]
+  collections per pass, read seq       main 0.00  copy 0.00  PR 0.00  change [+0.00, +0.00]
+  collections per pass, parse logs     main 0.41  copy 0.41  PR 0.41  change [-0.03, +0.01]
+  collections per pass, read logs      main 0.00  copy 0.00  PR 0.00  change [-0.00, +0.00]
+  collections per pass, parse marks    main 0.33  copy 0.33  PR 0.33  change [-0.01, +0.01]
+  collections per pass, read marks     main 0.00  copy 0.00  PR 0.00  change [+0.00, +0.00]
+  collections per pass, parse wide     main 0.26  copy 0.26  PR 0.27  change [-0.01, +0.02]
+  collections per pass, read wide      main 0.18  copy 0.16  PR 0.11  change [-0.10, -0.04]
+  collections per pass, parse tui      main 0.22  copy 0.24  PR 0.24  change [+0.00, +0.03]
+  collections per pass, read tui       main 0.00  copy 0.00  PR 0.00  change [+0.00, +0.00]
+  collections per pass, parse linkrow  main 0.60  copy 0.60  PR 0.65  change [+0.03, +0.08]
+  collections per pass, read linkrow   main 0.05  copy 0.04  PR 0.02  change [-0.03, -0.01]
+  collections per pass, resize logs    main 0.36  copy 0.36  PR 0.33  change [-0.05, -0.01]
+  collections per pass, open           main 0.02  copy 0.02  PR 0.06  change [+0.03, +0.06]
+  collections per pass, between rows   main 0.19  copy 0.19  PR 0.17  change [-0.04, -0.00]
+macos-15 point 1, all desktop rows (392 ms per pass): PR +0.28% [+0.12, +0.44], collections between rows +0.00%, copy of main -0.06%: met
+point 2: rows over the limit rose 0.72 ms together, rows that lost collections gained {'read wide': 0.16} NOT ENOUGH
+  read marks (+0.06 ms): BLOCKS
+  read linkrow (+0.57 ms): BLOCKS
+  resize logs (+0.10 ms): BLOCKS
+Information only, whole pass of the other programs:
+  bun      same  +0.12% [-0.48, +0.71]
+  bun      fix   -1.37% [-1.72, -1.02]
+  node     same  -0.29% [-0.82, +0.24]
+  node     fix   -1.45% [-1.95, -0.94]
+  nodeFast same  -0.26% [-0.86, +0.33]
+  nodeFast fix   -18.76% [-20.76, -16.76]
