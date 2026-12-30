@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -37,10 +38,38 @@ import { visibleWithOverflow } from '../../../../../../shared/list-overflow'
 function filePatches(file: NativeChatTurnDiffFile): { key: string; patch: NativeChatEditFile }[] {
   return file.edits.flatMap((edit) => {
     const patch = nativeChatTurnDiffEditFile(edit)
-    return patch && patch.lines.length > 0
+    return patch && (patch.lines.length > 0 || patch.oldPath)
       ? [{ patch, key: `${edit.target.messageId}:${edit.target.editKey}:${edit.fileIndex}` }]
       : []
   })
+}
+
+/** What the lines below cannot say: the file's old name, and that the diff was cut. */
+function TurnDiffPatchNote({ patch }: { patch: NativeChatEditFile }): React.JSX.Element | null {
+  const t = useTranslate()
+  const { oldPath, path, truncated } = patch
+  if (!oldPath && !truncated) {
+    return null
+  }
+  return (
+    <div className="flex min-w-0 items-baseline gap-2 px-1.5">
+      {oldPath ? (
+        <span className="min-w-0 truncate" title={`${oldPath} → ${path}`}>
+          <span className="sr-only">{oldPath}</span>
+          <span aria-hidden className="line-through">
+            {nativeChatEditFileBaseName(oldPath)}
+          </span>
+          {' → '}
+          {nativeChatEditFileBaseName(path)}
+        </span>
+      ) : null}
+      {truncated ? (
+        <span className="shrink-0">
+          {t('components.native-chat.tool.diffTruncated', 'Diff truncated')}
+        </span>
+      ) : null}
+    </div>
+  )
 }
 
 /** Mounted only while its row is open, so a closed file builds no lines. */
@@ -48,7 +77,10 @@ function TurnDiffFilePatches({ file }: { file: NativeChatTurnDiffFile }): React.
   return (
     <div className="space-y-1 pb-1.5">
       {filePatches(file).map(({ patch, key }) => (
-        <NativeChatDiffPatch key={key} file={patch} flush />
+        <Fragment key={key}>
+          <TurnDiffPatchNote patch={patch} />
+          {patch.lines.length > 0 ? <NativeChatDiffPatch file={patch} flush /> : null}
+        </Fragment>
       ))}
     </div>
   )
@@ -93,6 +125,7 @@ function TurnDiffFileRow({
           text={() =>
             filePatches(file)
               .map(({ patch }) => nativeChatEditFilePatchText(patch.lines))
+              .filter(Boolean)
               .join('\n')
           }
           label={t('components.native-chat.tool.copyDiff', 'Copy diff')}

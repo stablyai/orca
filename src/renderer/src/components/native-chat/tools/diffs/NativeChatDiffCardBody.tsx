@@ -106,6 +106,7 @@ export default function NativeChatDiffCardBody({
     return (
       <div className={cn('mt-1 max-h-72 overflow-auto scrollbar-sleek', !flush && 'ml-6')}>
         <NativeChatDiffView
+          flush={flush}
           lines={file.lines.map((line) =>
             line.kind === 'gap' ? { kind: 'meta', text: '⋯' } : { kind: line.kind, text: line.text }
           )}

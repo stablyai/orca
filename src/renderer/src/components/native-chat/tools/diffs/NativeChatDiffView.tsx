@@ -1,11 +1,21 @@
 import { cn } from '@/lib/class-names'
 import type { NativeChatDiffLine as DiffLine } from '../../../../../../shared/native-chat/tools/native-chat-diff'
 
-export function NativeChatDiffView({ lines }: { lines: DiffLine[] }): React.JSX.Element {
+export function NativeChatDiffView({
+  lines,
+  flush = false
+}: {
+  lines: DiffLine[]
+  /** Without a box of its own. */
+  flush?: boolean
+}): React.JSX.Element {
   return (
     <div
       data-native-chat-code-content
-      className="overflow-hidden rounded-lg border border-chat-code-border bg-chat-code-surface py-1 font-mono text-chat-code leading-relaxed text-chat-foreground"
+      className={cn(
+        'overflow-hidden py-1 font-mono text-chat-code leading-relaxed text-chat-foreground',
+        !flush && 'rounded-lg border border-chat-code-border bg-chat-code-surface'
+      )}
     >
       {lines.map((line, i) => (
         <div
