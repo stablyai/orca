@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { selectClaudeProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
@@ -18,6 +18,7 @@ import { AccountCard } from '../account-card'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { SignInStepsButton } from '../account-problem'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { cliLoginHint } from '../cli-login-hint'
@@ -44,6 +45,35 @@ export function renderClaudeAccountsSection(
   intlLocale?: string
 ): React.JSX.Element {
   return <ClaudeAccounts key="claude-accounts" model={model} t={t} intlLocale={intlLocale} />
+}
+
+/** Reads the logins that aren't in use, as opening the status bar menu does. */
+async function readUnusedClaudeLogins(): Promise<void> {
+  await appStoreActions.fetchInactiveClaudeAccountUsage()
+  // The readings are pushed on their own; take them in before calling the read over.
+  await appStoreActions.fetchRateLimits()
+}
+
+/** Asks once while `needed`, and is true until that read is over, whether or not it answered. */
+export function useRequestedRead(needed: boolean, read: () => Promise<void>): boolean {
+  const [over, setOver] = useState(false)
+  useEffect(() => {
+    if (!needed) {
+      return
+    }
+    let current = true
+    const end = (): void => {
+      if (current) {
+        setOver(true)
+      }
+    }
+    void read().then(end, end)
+    return () => {
+      current = false
+      setOver(false)
+    }
+  }, [needed, read])
+  return needed && !over
 }
 
 function ClaudeAccounts({
@@ -110,10 +140,11 @@ function ClaudeAccounts({
     reading: summary.systemUsage
   }
   const signedOut = claudeCliLoginIsSignedOut(systemLogin)
-  const usageOff = useAppStoreKey(
+  const usageHidden = useAppStoreKey(
     'rateLimits',
     ({ claude }) => claude?.status === 'unavailable' && claude.updatedAt === 0
   )
+  const usageOff = usageHidden || settings.claudeOAuthUsageEnabled === false
   // Local macOS and Linux owners report no platform.
   const ownerPlatform =
     accountVisibilityOptions.ownerPlatform ??
@@ -123,17 +154,11 @@ function ClaudeAccounts({
     email: systemDefaultEmail,
     needsRead: ownerPlatform === 'darwin' && (isRemoteAccountScope || !usageOff)
   })
-  // Nothing else reads a login that isn't in use, so a row that waits for it asks once.
-  const rowWaits = summary.loaded && !summary.systemActive && loginState === 'unread'
-  const readUsage = useEffectEvent(() => model.usageActions?.refreshClaude())
-  useEffect(() => {
-    if (rowWaits) {
-      readUsage()
-    }
-  }, [rowWaits])
+  const rowUnread = summary.loaded && !summary.systemActive && loginState === 'unread'
+  // This page can ask only this computer to read a login that isn't in use.
+  const rowWaits = useRequestedRead(rowUnread && !isRemoteAccountScope, readUnusedClaudeLogins)
   const noLogin = loginState === 'missing'
-  const loginFound = !noLogin && loginState !== 'unread'
-  const systemInUse = summary.systemActive && loginFound
+  const systemInUse = summary.systemActive && !noLogin && loginState !== 'unread'
   const systemDefaultAuthWarning =
     summary.systemActive && (loginState === 'missing' || loginState === 'expired')
       ? loginState
@@ -163,8 +188,9 @@ function ClaudeAccounts({
       <SignInStepsButton identity={systemIdentity} problem={systemProblem} />
     ))
   const accountInUse = visibleClaudeAccounts.find(({ id }) => id === summary.accountId)
-  // Without a login there is nothing to switch back to; until that is known the row waits.
-  const showSystem = (summary.systemActive || loginFound) && match(systemLabel, systemDefaultEmail)
+  // Without a login there is nothing to switch back to.
+  const showSystem =
+    (summary.systemActive || !(noLogin || rowWaits)) && match(systemLabel, systemDefaultEmail)
   return (
     <AccountProvider
       id="accounts-claude"

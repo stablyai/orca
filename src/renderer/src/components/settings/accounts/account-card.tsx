@@ -166,7 +166,7 @@ export function AccountCard({
         className={cn(
           'flex min-h-7.5 min-w-0 items-center gap-x-3 @max-[460px]:grid @max-[460px]:gap-y-1',
           offer
-            ? '@max-[460px]:grid-cols-[minmax(0,max-content)_auto_minmax(0,1fr)_auto] @max-[460px]:gap-x-2'
+            ? '@max-[460px]:grid-cols-[minmax(0,max-content)_auto_minmax(max-content,1fr)_auto] @max-[460px]:gap-x-2'
             : '@max-[460px]:grid-cols-[minmax(0,1fr)_auto_auto]'
         )}
       >

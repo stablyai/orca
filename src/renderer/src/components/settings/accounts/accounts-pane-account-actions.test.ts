@@ -20,6 +20,7 @@ import {
   createCodexAccountActionRunner,
   createRetryTarget
 } from './accounts-pane-account-actions'
+import { useRequestedRead } from './claude/accounts-pane-claude-section'
 import { cliLoginHint } from './cli-login-hint'
 import { readingShowsLogin } from './account-provider'
 import { cancelAccountAddition, trackAccountAddition } from './sign-in/account-add-cancel-target'
@@ -472,3 +473,24 @@ describe('cliLoginHint', () => {
     expect(cliLoginHint('claude', here, false, t)).toBe("This machine's login, not saved in Orca")
   })
 })
+
+// Waiting for an answer that never comes hides an existing login for good.
+it.each(['ends without an answer', 'fails'])(
+  'stops waiting when the requested read %s',
+  async (how) => {
+    const { promise, resolve, reject } = createDeferred<void>()
+    const read = vi.fn(() => promise)
+    let waits: boolean | undefined
+    const Probe = () => {
+      waits = useRequestedRead(true, read)
+      return null
+    }
+    const root = createRoot(document.createElement('div'))
+    await act(async () => root.render(createElement(Probe)))
+    expect(waits).toBe(true)
+    await act(async () => (how === 'fails' ? reject(new Error('offline')) : resolve()))
+    expect(waits).toBe(false)
+    expect(read).toHaveBeenCalledTimes(1)
+    await act(async () => root.unmount())
+  }
+)
