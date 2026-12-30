@@ -6,6 +6,7 @@ import {
 } from '../element-grab/browser-grab-types'
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
 import { isWhitespaceCode } from '../../text/whitespace-code'
+import { quoteMarkdownNoteExcerpt } from '#shared/file-review/diff-comments-format'
 
 function formatPageHeading(payload: BrowserGrabPayload): string {
   // Document previews report a file path; `C:\` would otherwise parse as a URL scheme.
@@ -140,6 +141,14 @@ function inlineCode(content: string): string {
   return `${marker}${padding}${content}${padding}${marker}`
 }
 
+/** What the user wrote: several lines stay lines, quoted so that none of them reads as a heading of the report. */
+function formatFeedback(comment: string): string {
+  const text = comment.trim()
+  return /[\r\n]/.test(text)
+    ? `**Feedback:**\n${quoteMarkdownNoteExcerpt(text)}\n`
+    : `**Feedback:** ${inlineText(text)}`
+}
+
 // Diagnostics (tab id, layout, styles, DOM, HTML) are for layout debugging; agents locate and edit from the rest.
 export function formatBrowserAnnotationsAsMarkdown(
   annotations: BrowserPageAnnotation[],
@@ -232,7 +241,7 @@ export function formatBrowserAnnotationsAsMarkdown(
           }
         })
       }
-      lines.push(`**Feedback:** ${inlineText(annotation.comment)}`)
+      lines.push(formatFeedback(annotation.comment))
       if (annotation.imagePaths?.length) {
         lines.push('**Images (open these files):**')
         for (const imagePath of annotation.imagePaths) {
