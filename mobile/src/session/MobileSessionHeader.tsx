@@ -3,7 +3,13 @@ import { useContext, useRef, useSyncExternalStore } from 'react'
 import { StyleSheet, View, type HostInstance } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { GestureDetector } from 'react-native-gesture-handler'
-import { ChevronLeft, MoreHorizontal, PanelLeftOpen } from 'lucide-react-native'
+import {
+  ChevronLeft,
+  MessageSquare,
+  MoreHorizontal,
+  PanelLeftOpen,
+  SquareTerminal
+} from 'lucide-react-native'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { ItemsIcon, ItemsNeedYouIcon } from '../components/icons/ItemsIcons'
 import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
@@ -18,10 +24,12 @@ import {
 import { mobileSessionHeaderMenuScopeKey } from './mobile-header-menu-target'
 import { mobileAgentViewSwitch } from './native-chat/conversation/mobile-native-chat-toggle-action'
 import { MobileSessionTitleBlock, sessionTitleTabMark } from './MobileSessionTitleBlock'
+import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
 import { isForkedChatTab } from './tabs/mobile-session-tab-rows'
 import { useMobileWorkerLabelPlace } from './tabs/mobile-worker-auto-close'
 import { useMobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
+import { usePrimedNeighbourChats } from './tabs/use-primed-neighbour-chats'
 import {
   useMobileSessionTabSummaries,
   usePublishTabSummaries,
@@ -30,6 +38,8 @@ import {
 } from './tabs/use-mobile-session-tab-summaries'
 import { useNow } from '../hooks/use-now'
 import type { MobileSessionSidebar } from './tabs/use-mobile-session-sidebar'
+import { isPendingTabListed } from './tabs/pending-new-tab'
+import type { SessionPageMotion } from './motion/use-session-page-motion'
 import { mobileForkAccessibleName } from './fork/mobile-fork-marked-name'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -46,6 +56,7 @@ export type MobileSessionHeaderController = Pick<
   | 'workspace'
   | 'screenLayout'
   | 'tabState'
+  | 'terminalState'
   | 'sheets'
   | 'selection'
   | 'nativeChat'
@@ -119,7 +130,8 @@ function AgentViewButton({
   return (
     <NavBarButton
       accessibilityLabel={action.label}
-      icon={action.icon}
+      icon={SquareTerminal}
+      swap={{ icon: MessageSquare, shown: !showNativeChat }}
       onPress={press(switchView)}
     />
   )
@@ -130,11 +142,13 @@ export function MobileSessionHeader({
   controller,
   summaries,
   sidebar,
+  motion,
   connectionIssue
 }: {
   controller: MobileSessionHeaderController
   summaries: MobileSessionTabSummaryChannel
   sidebar: MobileSessionSidebar
+  motion: SessionPageMotion
   /** Something is wrong with the connection, so the subtitle says what instead of the workspace. */
   connectionIssue: boolean
 }) {
@@ -146,6 +160,7 @@ export function MobileSessionHeader({
   const { setHeaderMoreActionsTarget } = controller.sheets
   const { canReturnToChat, handleBack, itemReturn } = controller.fileActions
   const { presentation } = controller
+  const { pendingTab } = presentation
   const { redialing, redial } = useRedial(() => void forceReconnectHost(hostId))
   // The tap shows at once, before the link itself reports a dial.
   const answering = presentation.showConnectionRetry && redialing
@@ -164,7 +179,9 @@ export function MobileSessionHeader({
   // A switched-back terminal shows its last screen at once; only a slow catch-up shows the refresh line.
   const catchingUp = useSyncExternalStore(terminalResume.subscribe, terminalResume.anyCatchingUp)
   // While offline the header already says so; a resume queued for the reconnect isn't a refresh.
-  const showRefreshLine = useRefreshHint(catchingUp && connState === 'connected')
+  const showRefreshLine = useRefreshHint(
+    (catchingUp || pendingTab !== null) && connState === 'connected'
+  )
   const moreRef = useRef<HostInstance>(null)
   const titleRef = useRef<HostInstance>(null)
   // A bot's home trades ⋯ for its Items; the title still opens the menu, centred under it.
@@ -198,10 +215,12 @@ export function MobileSessionHeader({
   const active = tabs.find((row) => row.tab.id === activeSessionTabId)
   const workerLabel = useMobileWorkerLabelPlace(active?.tab)
   const swipe = useMobileSessionTabSwipe(
+    motion,
     tabs,
     activeSessionTabId,
     controller.tabSwitching.switchSessionTab
   )
+  usePrimedNeighbourChats(hostId, worktreeId, [swipe.previous?.tab, swipe.next?.tab])
   // On the web a drag's release also clicks the bar control it ended over; that click is the drag's.
   const press = (action: () => void) => () => {
     if (!swipe.tapIsDragEnd()) {
@@ -238,11 +257,23 @@ export function MobileSessionHeader({
           onPress={press(handleBack)}
         />
       ) : null}
-      {!routeBot ? <AgentViewButton controller={controller} press={press} /> : null}
+      {!routeBot && !pendingTab ? <AgentViewButton controller={controller} press={press} /> : null}
     </>
   )
   // The tab is the title; with none open, the workspace is.
-  const title = active ? (
+  const title = pendingTab ? (
+    <MobileSessionTitleBlock
+      title={pendingTab.title}
+      leading={
+        <MobileSessionTabMark row={{ tab: pendingTab, agentId: pendingTab.agentId }} size={16} />
+      }
+      subtitle={tabStatus}
+      status={connectionIssue ? statusDot : null}
+      accessibilityLabel={pendingTab.title}
+      showConnectionRetry={showConnectionRetry}
+      onRetry={press(redial)}
+    />
+  ) : active ? (
     <MobileSessionTitleBlock
       ref={titleRef}
       title={active.title}
@@ -294,6 +325,7 @@ export function MobileSessionHeader({
           ref={moreRef}
           accessibilityLabel={t('session.header.moreActions', 'More session actions')}
           icon={MoreHorizontal}
+          disabled={pendingTab !== null}
           onPress={press(openMenu)}
         />
       )}
@@ -301,6 +333,7 @@ export function MobileSessionHeader({
         tabs={tabs}
         loaded={tabs.length > 0 || controller.terminalState.terminalsLoaded}
         activeTabId={activeSessionTabId}
+        opening={pendingTab !== null && !isPendingTabListed(pendingTab, tabs)}
         active={sidebar.docked && sidebar.open}
         onPress={press(sidebar.toggle)}
       />
@@ -334,6 +367,7 @@ export function MobileSessionHeader({
       </GestureDetector>
       <MobileSessionHeaderMoreMenu
         controller={controller}
+        tabs={tabs}
         anchorRef={botItems ? titleRef : moreRef}
         align={botItems ? 'center' : 'end'}
       />

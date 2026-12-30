@@ -5,6 +5,7 @@ import {
   hostWorktreeCatalogKey
 } from '../host-screen/catalog/host-list-queries'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
+import { askableRead } from '../query/askable-reads'
 import { findFreshHostQuery } from '../query/host-read-client'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -104,8 +105,10 @@ export function useAgentHistoryWorkspaceContext(
     void (async () => {
       try {
         const [worktreeReply, setupsReply] = await Promise.all([
-          skipWorktreeRead ? null : worktreeCatalogRead.request(client, { limit: 10000 }),
-          agentHistoryProjectSetupsRead.request(client).catch(() => null)
+          skipWorktreeRead
+            ? null
+            : askableRead(() => worktreeCatalogRead.request(client, { limit: 10000 })),
+          askableRead(() => agentHistoryProjectSetupsRead.request(client)).catch(() => null)
         ])
         if (cancelled) {
           return

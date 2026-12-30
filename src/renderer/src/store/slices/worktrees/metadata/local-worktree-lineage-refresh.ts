@@ -10,7 +10,7 @@ import {
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 
-export type LineageFetchResult =
+type LineageFetchResult =
   | { unchanged: true; revision?: string }
   | { unchanged: false; revision?: string; list: HostLineageList }
 
