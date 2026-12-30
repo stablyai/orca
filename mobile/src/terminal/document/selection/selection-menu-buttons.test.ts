@@ -13,11 +13,11 @@ let term: Terminal
 beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', (run: FrameRequestCallback) => frames.push(run))
   vi.stubGlobal('cancelAnimationFrame', () => {})
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => {
-    const context: CanvasRenderingContext2D = Object.create(null)
-    context.measureText = () => Object.assign(Object.create(null), { width: 10 })
-    return context
-  })
+  // xterm measures text as it opens, and happy-dom's canvases have no 2D context.
+  vi.stubGlobal('OffscreenCanvas', undefined)
+  const context: CanvasRenderingContext2D = Object.create(null)
+  context.measureText = () => Object.assign(Object.create(null), { width: 10 })
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context)
 })
 
 afterEach(() => {
