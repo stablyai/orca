@@ -67,11 +67,15 @@ export class SessionPendingOutputBuffer {
     pendingOutputSeq: number
     pendingOutputOverflowed: boolean
     pendingOutputClearSeq?: number
+    checkpoint: { partialEscapeTailAnsi: string }
   }): void {
     this.clear()
     this.newest.records = state.pendingOutputRecords.slice()
     if (this.newest.records.length > 0) {
       this.newest.startsInAlternate = undefined
+    } else {
+      // A clear can be split over the handover.
+      this.newest.lead = unfinishedSequence(state.checkpoint.partialEscapeTailAnsi)
     }
     for (const r of this.newest.records) {
       this.newest.bytes += r.kind === 'output' ? r.data.length : 8
