@@ -1503,7 +1503,23 @@ async function kept() {
     m.forget()
     await m.stopEverything()
     m.install(OLD)
-    const old = await serveOn(runtime, address.includes('no terminal') ? [] : ['old'])
+    await m.profile()
+    m.policy(1000, false, runtime === 'node')
+    await m.open()
+    project()
+    await m.term('first')
+    if (runtime === 'bun') {
+      await until(() => m.ready().some((f) => readFileSync(f, 'utf8').startsWith(OLD)), 240_000, 1000)
+    }
+    m.forget()
+    await m.restart()
+    if (!address.includes('no terminal')) {
+      await m.term('old')
+    }
+    const old = await on(runtime, `${why}: ${OLD}`)
+    if (!old) {
+      continue
+    }
     const c = await chat()
     const oldShell = terms.old?.pid ?? null
     await m.quit()
