@@ -1,7 +1,4 @@
-import {
-  CoveredOutputSignals,
-  LEAVE_SEQUENCE
-} from '../../../../../shared/terminal/output/terminal-covered-output-signals'
+import { LEAVE_SEQUENCE } from '../../../../../shared/terminal/output/terminal-covered-output-signals'
 import {
   TerminalStreamOpcode,
   decodeTerminalStreamJson,
@@ -203,7 +200,6 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
     const { outputSequences } = runtime.parts.output
     const numbering = outputSequences.numberingOf(stream.ptyId)
     const readPosition = () => ({
-      image: stream.recoveryImage,
       seq: outputSequences.of(stream.ptyId),
       escapeTail: receivedEscapeTail(state, stream)
     })
@@ -337,9 +333,6 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
               if (escapeTail) {
                 state.queueOrSendOutput(stream, escapeTailFrame(stream, escapeTail, LEAVE_SEQUENCE))
               }
-            } else if (image && image !== beforeBuffer.image && pendingOutput.length > 0) {
-              // It was pushed meanwhile, and the output it reads next is the output that waited here.
-              image.signals = new CoveredOutputSignals(beforeBuffer.escapeTail)
             }
             replayQueriesDroppedBehindRequestedSnapshot(state, stream, sentSnapshotEscapeTail)
           }

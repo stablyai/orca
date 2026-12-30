@@ -372,3 +372,41 @@ it('keeps a clipboard write when a second image comes in the middle of its end',
   stream.outputBatcher.flush()
   expect(events).toContainEqual([1, `\x18\x1b^\x1b\\${CLIPBOARD}`])
 })
+
+// The app asks for an image, and the output that arrives meanwhile waits until the answer is out.
+it.each([
+  ['sent', 1024],
+  ['queued', 1]
+])(
+  'keeps a clipboard write whose start was %s when its end waits behind a newer image',
+  async (_where, ackWindowBytes) => {
+    const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+    state.ackTotalWindowBytes = 8 * 1024 * 1024
+    const stream = await open(1)
+    const { ingestion, screens } = runtime.parts
+    ingestion.onPtyData(stream.ptyId, 'one', NOW)
+    stream.outputBatcher.flush()
+    stream.ackWindowBytes = ackWindowBytes
+    ingestion.onPtyData(stream.ptyId, CLIPBOARD.slice(0, -1), NOW)
+    stream.outputBatcher.flush()
+    stream.ackWindowBytes = 1024
+    const answer = Promise.withResolvers<void>()
+    const image = { data: 'one', cols: 80, rows: 24, source: 'headless' } as const
+    vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer')
+      .mockImplementationOnce(async () => {
+        await answer.promise
+        return { ...image, seq: 2 + CLIPBOARD.length, pendingEscapeTailAnsi: '\x1b' }
+      })
+      .mockResolvedValueOnce({ ...image, seq: 6 + CLIPBOARD.length })
+    const requested = state.sendRequestedSnapshot(stream, { requestId: 1 })
+    ingestion.onPtyData(stream.ptyId, '\\two', NOW)
+    stream.ackPendingOutputOverflowed = true
+    await state.sendAckRecoverySnapshot(stream)
+    events.length = 0
+    answer.resolve()
+    await requested
+    stream.outputBatcher.flush()
+
+    expect(events).toContainEqual([1, `\x18\x1b^\x1b\\${CLIPBOARD}`])
+  }
+)

@@ -38,6 +38,8 @@ export type SentRecoveryImage = {
   signals: CoveredOutputSignals
   /** Something went out behind the image, so output past it needs the escape that the image ends in again. */
   needsResume?: boolean
+  /** Where the output starts that arrived before the image but has yet to be sent or queued, and what came before it. */
+  unsent?: { seq: number; signals: CoveredOutputSignals }
   /** The viewer itself skips output that a later image shows, but not what its first image shows. */
   isFirst?: boolean
 }
@@ -73,6 +75,7 @@ export function noteSentImage(
   stream.recoveryImage = {
     ...image,
     signals: new CoveredOutputSignals(received),
+    unsent: stream.recoveryImage?.unsent,
     // The image makes the viewer drop the start of a string whose end it cuts in half.
     needsResume: image.seq === receivedSeq && isHalfEndedString(received)
   }
@@ -105,6 +108,10 @@ export function takeOutputAfterRecoveryImage(
     void connection.sendAckRecoverySnapshot(stream)
     return frame
   }
+  if (image.unsent?.seq === startSeq) {
+    image.signals = image.unsent.signals
+  }
+  image.unsent = undefined
   const isShown = startSeq < image.seq && frame.seq <= image.seq
   const queries =
     isShown || frame.opcode === undefined
@@ -303,6 +310,12 @@ export function dropQueuedOutputShownBySnapshot(
     // The output after the queue continues where this scan ends.
     image.signals = scan
     image.needsResume ||= retained.length === 0 && isHalfEndedString(openSequence)
+  }
+  if (lastCovered || retained.length > 0) {
+    image.unsent = retained.length > 0 ? undefined : { seq: lastCovered!.seq!, signals: scan }
+  } else if (!image.unsent && stream.outputBeforeQueue) {
+    const { seq, escapeTail } = stream.outputBeforeQueue
+    image.unsent = { seq, signals: new CoveredOutputSignals(escapeTail) }
   }
   if (signals || (isOutputNext && (isInSequence || before))) {
     kept.push(...signalFrames(`${LEAVE_SEQUENCE}${signals}`))
