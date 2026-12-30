@@ -5,7 +5,7 @@ import { withGitHubTargetOperation } from '../../source-control/review/github-op
 import { requireGitHubTaskTarget, taskItemResultKey } from './github-task-identity'
 import { taskReference } from '../task-list/task-row-lines'
 import type { ListAndDetailEffectsModel } from '../task-list/use-mobile-tasks-list-and-detail-effects'
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { HostedReviewItem } from '../mobile-tasks-project-workspace-types'
 import { withHostedItemState } from './mobile-tasks-item-mapping'
 import {
@@ -17,10 +17,12 @@ import {
 
 type StatusActionsInput = Pick<
   ListAndDetailEffectsModel,
+  | 'actionItem'
   | 'claimItemResult'
   | 'client'
   | 'captureTaskListRefresh'
   | 'hydrateActionItem'
+  | 'mutatingStatus'
   | 'savingItems'
   | 'tryBeginMutation'
   | 'setError'
@@ -77,10 +79,12 @@ export function useMobileTasksGitlabGithubStatusActions<Model extends StatusActi
   model: Model
 ) {
   const {
+    actionItem,
     claimItemResult,
     client,
     captureTaskListRefresh,
     hydrateActionItem,
+    mutatingStatus,
     savingItems,
     tryBeginMutation,
     setError,
@@ -88,8 +92,7 @@ export function useMobileTasksGitlabGithubStatusActions<Model extends StatusActi
   } = model
   const itemToast = useTransientToast()
   const { showActionToast } = itemToast
-  // The toast outlives the render it was shown from, such as one before a reconnect.
-  const latestToggle = useRef<((item: HostedReviewItem) => Promise<void>) | null>(null)
+  const [undoing, setUndoing] = useState<HostedReviewItem | null>(null)
   /** Closes or reopens it: the page says so at once, and is put back if the computer refuses. */
   const toggleHostedState = useCallback(
     async (item: HostedReviewItem): Promise<void> => {
@@ -132,7 +135,7 @@ export function useMobileTasksGitlabGithubStatusActions<Model extends StatusActi
         if (closing) {
           showActionToast(translate('tasks.itemActions.closed', 'Closed {{item}}', name), {
             label: translate('bots.access.undo', 'Undo'),
-            onPress: () => void latestToggle.current?.(changed)
+            onPress: () => setUndoing(changed)
           })
         } else {
           showActionToast(translate('tasks.itemActions.reopened', 'Reopened {{item}}', name))
@@ -166,9 +169,22 @@ export function useMobileTasksGitlabGithubStatusActions<Model extends StatusActi
       tryBeginMutation
     ]
   )
-  useLayoutEffect(() => {
-    latestToggle.current = toggleHostedState
-  }, [toggleHostedState])
+  // Undo waits for a change still on its way, such as a comment.
+  useEffect(() => {
+    if (!undoing || mutatingStatus) {
+      return
+    }
+    setUndoing(null)
+    const isOpen =
+      actionItem !== null &&
+      actionItem.provider === undoing.provider &&
+      taskItemResultKey(actionItem) === taskItemResultKey(undoing)
+    const closed = isOpen ? actionItem : undoing
+    // Someone may have reopened it already.
+    if (closed.source.state === 'closed') {
+      void toggleHostedState(closed)
+    }
+  }, [actionItem, mutatingStatus, toggleHostedState, undoing])
 
   return { ...model, itemToast, toggleHostedState }
 }

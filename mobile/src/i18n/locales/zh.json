@@ -6932,7 +6932,6 @@
       "hostUnavailable": "此主机不支持自动化。请更新该主机上的 Orca 后重新连接",
       "hostUnreachable": "无法连接此主机。请重新连接并刷新以检查其当前状态",
       "actionFailed": "无法在主机上完成此操作。请刷新后重试",
-      "dispatched": "运行中",
       "skippedPrecheck": "已跳过 · 预检查",
       "skippedHostUnavailable": "已跳过 · 主机不可用",
       "skippedSignInNeeded": "已跳过 · 需要登录",

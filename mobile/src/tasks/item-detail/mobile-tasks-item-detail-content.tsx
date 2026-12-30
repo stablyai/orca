@@ -13,7 +13,8 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { stylesSheet as legacyStylesSheet } from '../mobile-tasks-legacy-styles'
 import { discussionSummary, groupDetailComments } from './mobile-tasks-item-comments'
-import { rowDetail } from './mobile-tasks-item-mapping'
+import { hasUnreadComments } from './kept-task-detail'
+import { isReviewItem, rowDetail } from './mobile-tasks-item-mapping'
 import { ArrivalFade } from '../../components/motion/ArrivalFade'
 import { MessageBox } from '../../components/composer-input/MessageBox'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
@@ -237,13 +238,6 @@ export function MobileTasksItemDetailContent({
   )
 }
 
-function isReviewItem(item: ActionableTaskItem): boolean {
-  return (
-    (item.provider === 'github' && item.source.type === 'pr') ||
-    (item.provider === 'gitlab' && item.source.type === 'mr')
-  )
-}
-
 function Discussion({
   model,
   item,
@@ -258,10 +252,6 @@ function Discussion({
   const t = useMobileTranslation()
   const { comments } = detail
   const groups = useMemo(() => groupDetailComments(comments), [comments])
-  // An issue's comments share the description's read, so an empty list beside an unread one is unconfirmed.
-  const isUnread =
-    (!isReviewItem(item) && detail.provider === 'github' && detail.bodyUnavailable === true) ||
-    (detail.provider !== 'gitlab' && detail.commentsLoaded === false)
   return (
     <>
       <SectionHeader
@@ -270,7 +260,7 @@ function Discussion({
       />
       <View style={styles.body}>
         {groups.map(model.renderDetailCommentGroup)}
-        {isUnread ? (
+        {hasUnreadComments(item, detail) ? (
           <View style={styles.unread}>
             <Text style={legacyStyles.detailMuted}>
               {t('pullRequest.commentsSection.commentsLoadFailedRetry', 'Could not load comments.')}
@@ -311,7 +301,7 @@ export function TaskCommentBox({
       ) : null}
       <MessageBox
         value={model.itemCommentText}
-        onChangeText={model.setItemCommentDraft}
+        onChangeText={model.setItemCommentText}
         placeholder={t('tasks.detailCommentRenderers.commentPlaceholder', 'Add a comment')}
         onSend={() =>
           void (item.provider === 'linear'

@@ -7008,7 +7008,6 @@
       "hostUnavailable": "Automatisierungen sind auf diesem Host nicht verfügbar. Aktualisiere Orca auf diesem Host und verbinde dich erneut.",
       "hostUnreachable": "Dieser Host ist nicht erreichbar. Verbinde dich erneut und aktualisiere, um seinen aktuellen Status zu prüfen.",
       "actionFailed": "Diese Aktion konnte auf dem Host nicht abgeschlossen werden. Aktualisiere und versuche es erneut.",
-      "dispatched": "Läuft",
       "skippedPrecheck": "Übersprungen · Vorprüfung",
       "skippedHostUnavailable": "Übersprungen · Host nicht verfügbar",
       "skippedSignInNeeded": "Übersprungen · Anmeldung erforderlich",

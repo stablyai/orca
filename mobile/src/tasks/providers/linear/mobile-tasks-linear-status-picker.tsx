@@ -31,8 +31,8 @@ export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentatio
     >
       {(item) => {
         // The issue as it is now, so the tick moves while the sheet leaves.
-        const shown =
-          [actionItem, ...items].find((candidate) => candidate?.key === item.key) ?? item
+        const live = [actionItem, ...items].find((candidate) => candidate?.key === item.key)
+        const shown = live?.provider === 'linear' ? live : item
         return (
           <>
             <View style={styles.sheetHeader}>
@@ -70,7 +70,7 @@ export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentatio
                     }
                     selected={state.name === shown.status}
                     onPress={() => {
-                      void setLinearStatus(item, state)
+                      void setLinearStatus(shown, state)
                       setLinearStatusPickerItem(null)
                     }}
                   />

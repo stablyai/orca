@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './tasks-github-update-notice'
 import type { ScrollViewInstance } from 'react-native'
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
@@ -62,8 +62,22 @@ import {
 const BAR_BUTTON_HEIGHT = 48
 
 /** What a toast clears at the foot of the page. */
-export function startWorkspaceBarHeight(bottomInset: number): number {
+function startWorkspaceBarHeight(bottomInset: number): number {
   return spacing.sm + BAR_BUTTON_HEIGHT + Math.max(bottomInset, spacing.md)
+}
+
+/** What a change to the open item came to; it outlives the page. */
+export function TaskItemToast({ model }: { model: ConnectionPresentationModel }) {
+  const bottomInset = startWorkspaceBarHeight(model.insets.bottom)
+  const lift = Math.max(0, useKeyboardOcclusion() - bottomInset)
+  return (
+    <TransientToast
+      message={model.itemToast.message}
+      action={model.itemToast.action}
+      bottomInset={bottomInset}
+      lift={lift}
+    />
+  )
 }
 
 function navTitle(item: ActionableTaskItem): string {
@@ -131,8 +145,12 @@ export function MobileTasksItemDetailPage({
   const keyboard = useKeyboardOcclusion()
   const scroll = useRef<ScrollViewInstance | null>(null)
   // The comment box is the page's only field and sits last, so a rising keyboard scrolls to it.
+  const isCovered = useRef(hasSubIssueOpen)
+  useLayoutEffect(() => {
+    isCovered.current = hasSubIssueOpen
+  }, [hasSubIssueOpen])
   useEffect(() => {
-    if (keyboard > 0) {
+    if (keyboard > 0 && !isCovered.current) {
       scroll.current?.scrollToEnd({ animated: true })
     }
   }, [keyboard])

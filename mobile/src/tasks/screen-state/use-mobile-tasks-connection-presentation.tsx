@@ -301,11 +301,13 @@ export function useMobileTasksConnectionPresentation(
     !(connState === 'connected' && error) &&
     listed > 0
   // Repos on another server can still read GitHub without the computer's own `gh`.
-  const githubNeedsSetup =
-    model.githubMissing &&
-    error !== '' &&
-    model.shownSources.includes('github') &&
-    !model.items.some((item) => item.provider === 'github')
+  const githubReadFailed =
+    tasksView === 'board'
+      ? model.provider === 'github' && model.error !== ''
+      : model.listsGitHub
+        ? model.error !== '' && model.githubPages.length === 0
+        : model.githubStreamFailed
+  const githubNeedsSetup = model.githubMissing && githubReadFailed
   const { verdict: headerVerdict, waiting: waitingForHost } = useHostScreenConnection(
     connState,
     connectionInputs,

@@ -7001,7 +7001,6 @@
       "hostUnavailable": "このホストでは自動化を利用できません。ホストの Orca を更新して再接続してください。",
       "hostUnreachable": "このホストに接続できませんでした。再接続し、更新して現在の状態を確認してください。",
       "actionFailed": "ホストでこの操作を完了できませんでした。更新して再試行してください。",
-      "dispatched": "実行中",
       "skippedPrecheck": "スキップ · 事前チェック",
       "skippedHostUnavailable": "スキップ · ホストが利用不可",
       "skippedSignInNeeded": "スキップ · サインインが必要",

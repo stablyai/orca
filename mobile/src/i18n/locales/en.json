@@ -9704,7 +9704,6 @@
       "actionFailed": "Could not complete this action on the host. Refresh and try again.",
       "pending": "Pending",
       "starting": "Starting",
-      "dispatched": "Running",
       "skippedPrecheck": "Skipped · precheck",
       "skippedHostUnavailable": "Skipped · host unavailable",
       "skippedSignInNeeded": "Skipped · sign-in needed",

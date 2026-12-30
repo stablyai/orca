@@ -115,7 +115,11 @@ function SourcesSection({
       <SectionHeader title={t('tasks.filterSheet.sources', 'Sources')} />
       <ListGroup style={styles.group}>
         {model.connectedSources
-          .filter((source) => source !== 'github' || !model.githubNeedsSetup)
+          // Beside others it can still be turned off.
+          .filter(
+            (source) =>
+              source !== 'github' || !model.githubNeedsSetup || model.connectedSources.length > 1
+          )
           .map((source) => (
             <ListRow
               key={source}
