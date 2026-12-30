@@ -94,22 +94,26 @@ const HOME_SCENARIO = {
 
 // Each of these is a page of its own in the app, so each starts from its own document.
 const SETTINGS_SCREENS = [
-  ['/settings', 'Default agent view'],
-  ['/appearance-settings', 'Compact folders'],
-  ['/browser-settings', 'Ask each time'],
-  ['/native-chat-settings', 'Line spacing'],
-  ['/terminal-settings', 'Predictive local echo', ['terminal.getAutoRestoreFit']],
-  ['/host-settings', 'Remove computer', [], { id: 'mock-host' }],
-  ['/terminal-font-settings', 'Font and size'],
-  ['/terminal-keys', 'Shortcuts'],
-  ['/notifications', 'Enable notifications'],
-  ['/voice-settings', 'Transcribe on'],
-  ['/about', 'Check for updates']
+  { pathname: '/settings', shown: 'Default agent view' },
+  { pathname: '/appearance-settings', shown: 'Compact folders' },
+  { pathname: '/browser-settings', shown: 'Ask each time' },
+  { pathname: '/native-chat-settings', shown: 'Line spacing' },
+  {
+    pathname: '/terminal-settings',
+    shown: 'Predictive local echo',
+    allowedUnknownMethods: ['terminal.getAutoRestoreFit']
+  },
+  { pathname: '/host-settings', shown: 'Remove computer', params: { id: 'mock-host' } },
+  { pathname: '/terminal-font-settings', shown: 'Font and size' },
+  { pathname: '/terminal-keys', shown: 'Shortcuts' },
+  { pathname: '/notifications', shown: 'Enable notifications' },
+  { pathname: '/voice-settings', shown: 'Transcribe on' },
+  { pathname: '/about', shown: 'Check for updates' }
 ]
 
 export const APP_PAGE_SCENARIOS = [
   HOME_SCENARIO,
-  ...SETTINGS_SCREENS.map(([pathname, shown, allowedUnknownMethods = [], params]) => ({
+  ...SETTINGS_SCREENS.map(({ pathname, shown, params, allowedUnknownMethods }) => ({
     id: `app-${pathname.slice(1)}`,
     routes: [pathname],
     initialRoute: { pathname, ...(params ? { params } : {}) },

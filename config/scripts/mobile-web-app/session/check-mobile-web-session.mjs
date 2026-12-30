@@ -106,12 +106,10 @@ async function loadAsset(bundleDir, asset) {
 
 async function servePage(bundleDir) {
   const manifest = JSON.parse(await readFile(join(bundleDir, 'manifest.json'), 'utf8'))
-  const assets = new Map(
-    [...manifest.assets, ...(manifest.app?.assets ?? [])].map((asset) => [
-      `/${asset.path}`,
-      { asset, pending: null }
-    ])
-  )
+  const assets = new Map()
+  for (const asset of [...manifest.assets, ...(manifest.app?.assets ?? [])]) {
+    assets.set(`/${asset.path}`, { asset, pending: null })
+  }
   const server = createServer(async (request, response) => {
     const pathname = (request.url ?? '/').split('?')[0]
     const key = pathname === '/' ? `/${MOBILE_WEB_BUNDLE_ENTRYPOINT}` : pathname
