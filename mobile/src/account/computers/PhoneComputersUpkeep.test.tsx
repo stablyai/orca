@@ -45,7 +45,7 @@ vi.mock('../../host-catalog/host-store', () => ({
   }
 }))
 vi.mock('../../storage/preferences', () => ({
-  loadPushNotificationsEnabled: async () => true,
+  readPushNotificationsPreference: async () => ({ loaded: true, value: true }),
   loadRemotePushHostRegistrations: async () => ({ registered: ['host-1'], pending: [] }),
   saveRemotePushHostRegistrations: async () => {}
 }))
