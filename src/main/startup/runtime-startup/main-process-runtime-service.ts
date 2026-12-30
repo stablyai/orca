@@ -30,6 +30,7 @@ import { createOrchestrationEnvironmentTransport } from '../../runtime/environme
 import { lazyHostPoolRecipes } from '../../runtime/environments/pools/lazy-host-pool-recipes'
 import { installHostPoolRecipes } from '../../runtime/orchestration/hosts/pools/host-pool-recipe-port'
 import { wireFleetPieces } from '../../fleet/fleet-integration-wiring'
+import { mayHoldGatewayCredentials } from '../../runtime/orchestration/db/hosts/host-gateway-cert-store'
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../../runtime/environments/status/runtime-environment-verified-transitions'
 import { onRuntimeEnvironmentStatusPublished } from '../../runtime/environments/status/runtime-environment-status-owner'
 import { installWslOrcadAccountShim } from '../wsl-startup/wsl-orcad-account-env-wiring'
@@ -185,6 +186,16 @@ export function initializeMainProcessRuntime(
             frozen
           })
         }
+      }
+    },
+    async (environmentId) => {
+      // An unjoined host's gateway tokens die with it; with none ever issued there is nothing to load.
+      if (
+        mayHoldGatewayCredentials(runtime.parts.orchestration.getOrchestrationDb(), environmentId)
+      ) {
+        const { revokeGatewayLaunchesOfEnvironment } =
+          await import('../../runtime/orchestration/hosts/credential-gateway/credential-gateway-runtime')
+        revokeGatewayLaunchesOfEnvironment(runtime, environmentId)
       }
     }
   )
