@@ -645,6 +645,8 @@ func m(store box, n store.New) {}
     '/repo/api/odd.go':
       'package api\nimport "shop/odd"\ntype lamp struct{}\nfunc (lamp) New() int { return 7 }\nvar _ = misc.Value\nvar _ = spare.New()\n',
     '/repo/go-weird/v9/weird.go': 'package weird\nfunc New() int { return 3 }\n',
+    '/repo/store/new.go':
+      'package store\ntype replica struct{}\nfunc (replica) New() int { return 1 }\nfunc example() { const New = 2 }\n',
     '/repo/store/store.go': 'package store\n// New opens it.\nfunc New() int { return 4 }\n',
     '/repo/store/store_test.go':
       'package store_test\nimport "shop/store"\nfunc New() int { return 5 }\nvar _ = store.New()\n',
@@ -672,16 +674,14 @@ func m(store box, n store.New) {}
   }
   const host: DefinitionSearchHost = {
     searchFiles: async ({ query }) => {
-      const hits = Object.keys(files).filter((filePath) => files[filePath].includes(query))
-      return {
-        files: hits.map((filePath) => ({
+      const hits = Object.keys(files)
+        .filter((filePath) => files[filePath].includes(query))
+        .map((filePath) => ({
           filePath,
           relativePath: filePath.slice('/repo/'.length),
           matches: []
-        })),
-        totalMatches: hits.length,
-        truncated: false
-      }
+        }))
+      return { files: hits, totalMatches: hits.length, truncated: false }
     },
     readFile: async (filePath) => ({ content: files[filePath] }),
     pathsExist: async (paths) => paths.map((path) => path in files),
