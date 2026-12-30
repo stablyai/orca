@@ -42,6 +42,7 @@ export async function foldDurableHistorySnapshot(opts: {
   lastClearSeq?: number
   /** The files still carry the take numbers of an earlier shell. */
   isOtherShell?: boolean
+  isLogCut?: boolean
 }): Promise<TerminalSnapshot> {
   const { liveSnapshot, pendingRecords } = opts
   const requiredSeq = opts.requiredPreviousPendingOutputSeq
@@ -86,6 +87,7 @@ export async function foldDurableHistorySnapshot(opts: {
     ignoreCleanEnd: true,
     throwIfLocked: true,
     wslDistro: opts.wslDistro,
+    isLogCut: opts.isLogCut,
     ...(continueLogReplay ? { continueLogReplay } : {})
   })
   if (folded.snapshot) {
@@ -107,7 +109,13 @@ export async function foldDurableHistorySnapshot(opts: {
     isFirstTake: opts.isFirstTake,
     resizeModel: opts.resizeModel,
     hasGap,
-    clearsOlderRows: (opts.lastClearSeq ?? 0) > savedTake
+    clearsOlderRows: (opts.lastClearSeq ?? 0) > savedTake,
+    // The part that was cut off may have held a clear.
+    mayHaveCleared:
+      opts.lastClearSeq === undefined &&
+      restoreInfo?.pendingOutputSeq === CUT_LOG_SEQ &&
+      !opts.isFirstTake &&
+      !opts.isOtherShell
   })
 }
 
@@ -129,6 +137,7 @@ export async function buildDurableCheckpointSnapshot(opts: {
   hasGap?: boolean
   /** With a gap: the scrollback was cleared after restoreInfo was saved. */
   clearsOlderRows?: boolean
+  mayHaveCleared?: boolean
 }): Promise<TerminalSnapshot> {
   const { liveSnapshot, restoreInfo, pendingRecords } = opts
   if (!restoreInfo && pendingRecords.length === 0) {
@@ -199,6 +208,8 @@ export async function joinDrainedOnReplay(
     pendingRecords: readonly PendingOutputRecord[]
     resizeModel?: string | null
     clearsOlderRows?: boolean
+    /** An older daemon cannot tell; older rows then stay only where the newer ones repeat them. */
+    mayHaveCleared?: boolean
     baseCwd: string | null | undefined
   }
 ): Promise<TerminalSnapshot> {
@@ -224,7 +235,10 @@ export async function joinDrainedOnReplay(
     return { ...newer, cwd: newer.cwd ?? baseCwd ?? null }
   }
   const startsAfterGap = newer.scrollbackLines > liveSnapshot.scrollbackLines
-  return await joinLiveOnReplay(emulator, replay, newer, baseCwd, !startsAfterGap)
+  return await joinLiveOnReplay(emulator, replay, newer, baseCwd, {
+    repeatsOldRows: !startsAfterGap,
+    onlyIfRepeated: opts.mayHaveCleared === true
+  })
 }
 
 async function replayNormalRows(

@@ -40,6 +40,8 @@ export type ColdRestoreDetection =
       sessionId: string
       restoreInfo: ColdRestoreInfo
       hasUnreadableRecovery: boolean
+      /** Only the end of the log is missing; `restoreInfo` holds everything before it. */
+      isOnlyCutShort?: true
       couldNotRead?: true
       /** No snapshot recorded a folder, so `restoreInfo.cwd` is where the session started. */
       cwdFromSpawn?: true
@@ -50,6 +52,7 @@ export type ColdRestoreDetection =
 export type IncrementalLogRestore = {
   restoreInfo: ColdRestoreInfo | null
   readFailed: boolean
+  isOnlyCutShort?: true
   couldNotRead?: true
   cwdFromSpawn?: true
   /** A continuation took over the replay, so no restore info was serialized. */
@@ -192,6 +195,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
         lastReadSeq: lastWholeBatchSeq(log) ?? checkpoint?.pendingOutputSeq
       },
       readFailed: log.truncatedTail,
+      ...(log.endsInRecordStart ? { isOnlyCutShort: true } : {}),
       ...(cwd === null ? { cwdFromSpawn: true } : {})
     }
   } catch (error) {
