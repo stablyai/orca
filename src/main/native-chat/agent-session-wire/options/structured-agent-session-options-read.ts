@@ -1,4 +1,6 @@
 import { structuredAgentSessionRewindView } from './structured-agent-session-rewind-view'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionRewindSupport } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { supportsSessionAccountUsage } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from '../../agent-model-catalog/agent-model-catalog-listing-waiters'
 import {
@@ -121,6 +123,13 @@ export async function readStructuredAgentSessionOptions(
       displayDefault,
       projectCurrent: live?.projectCurrent
     })
+  if (
+    live?.answeringFor &&
+    saved.model === live.answeringFor &&
+    current.model !== live.current.model
+  ) {
+    current.answeringModel = live.current.model
+  }
   if (independent) {
     const { inventory, fallback, listedModelIds } = restingOptions
     if (saved.model === undefined && current.model && inventory.origin !== 'unknown') {
@@ -195,11 +204,25 @@ export async function readStructuredAgentSessionOptions(
         : {}),
       reportedPermissionMode: permissions?.reportedPermissionMode
     },
-    rewind: structuredAgentSessionRewindView(adapter, sessionId, agent, record),
+    rewind: rewindAfterMove(
+      structuredAgentSessionRewindView(adapter, sessionId, agent, record),
+      record?.movedFrom?.through,
+      () => session.journal.physicalCursor().epoch
+    ),
     ...structuredAgentSessionThreadGoalReport(capabilities?.threadGoal === true, goalSource, {
       ...contextFloor,
       afterFence: record?.providerContextBoundary?.afterFence
     }),
     ...(contextUsage ? { contextUsage: { current: contextUsage, ...contextFloor } } : {})
   }
+}
+
+function rewindAfterMove(
+  support: AgentSessionRewindSupport,
+  through: AgentJournalCursor | undefined,
+  currentEpoch: () => string
+): AgentSessionRewindSupport {
+  return through && through.epoch === currentEpoch()
+    ? { ...support, inheritedThrough: through.sequence }
+    : support
 }

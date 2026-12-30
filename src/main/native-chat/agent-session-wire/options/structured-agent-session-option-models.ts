@@ -19,12 +19,15 @@ export type StructuredAgentSessionLiveOptions = AgentSessionOptionsResult & {
     AgentSessionOptionsResult['current'],
     'reportedPermissionMode' | 'autoPermissionOffered'
   >
+  /** The saved input for which this child reported a different live model. */
+  answeringFor?: string
   catalogListing?: AgentModelCatalogLiveListing
   /** The running CLI cannot change effort mid-chat, whatever its catalog lists. */
   effortFixed?: true
 }
 
 export function liveOptionsWireResult({
+  answeringFor: _answeringFor,
   catalogListing: _catalog,
   effortFixed: _fixed,
   projectCurrent: _project,

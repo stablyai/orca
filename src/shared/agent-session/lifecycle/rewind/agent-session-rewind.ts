@@ -55,8 +55,13 @@ export function isVibeRewindTurn(scope: VibeRewindScope, itemId: string, turnId:
 
 export type AgentSessionRewindSupport =
   /** `portable`: the chat continues in a fresh agent session, so any of its own messages is a target. */
-  | { supported: true; portable?: true; vibe?: VibeRewindScope }
-  | { supported: false; reason: AgentSessionRewindReason }
+  (
+    | { supported: true; portable?: true; vibe?: VibeRewindScope }
+    | { supported: false; reason: AgentSessionRewindReason }
+  ) & {
+    /** Rows up to this sequence came along from another computer, so none is a target. */
+    inheritedThrough?: number
+  }
 export type AgentSessionRewindCheckpointUnavailableReason =
   | 'no-checkpoint'
   | 'non-git'

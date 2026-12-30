@@ -167,7 +167,10 @@ export function createAgentSessionRewindHook(
           blockedReason(captured) ||
           !agentSessionRewindTargetIds(
             captured.state,
-            agentSessionRewindContextFloor(captured.state, captured.contextFloor),
+            Math.max(
+              agentSessionRewindContextFloor(captured.state, captured.contextFloor),
+              captured.support?.inheritedThrough ?? 0
+            ),
             captured.support?.supported === true && captured.support.portable,
             captured.support?.supported === true ? captured.support.vibe : undefined
           ).has(itemId)
@@ -304,10 +307,12 @@ export function createAgentSessionRewindHook(
     const items = rowsBesideStreamedText(input.state.items)
     const { submissions, epoch } = input.state
     const { contextFloor } = input
-    const floor = useMemo(
+    const ownFloor = useMemo(
       () => agentSessionRewindContextFloor({ items, epoch }, contextFloor),
       [items, epoch, contextFloor]
     )
+    // Outside the memo: every options answer is a new object, and the walk above reads all rows.
+    const floor = Math.max(ownFloor, input.support?.inheritedThrough ?? 0)
     // Streaming rebuilds items per chunk; keep the set while its ids hold so row actions don't redraw.
     const heldTargets = useRef<ReadonlySet<string>>(new Set())
     const portable = input.support?.supported === true && input.support.portable === true

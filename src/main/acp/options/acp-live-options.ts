@@ -44,8 +44,13 @@ export async function readAcpLiveOptions(
         : {})
     }
   }
+  const answering = session.options.answering
   return {
     ...options,
+    ...(answering &&
+    answering.model === (session.options.settledSelection?.model ?? options.current.model)
+      ? { answeringFor: answering.input }
+      : {}),
     current: { ...options.current, ...readPermissions() },
     ...(vibe ? { readPermissions } : {}),
     acceptsImages,

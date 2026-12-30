@@ -269,7 +269,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     handleRefreshProvider,
     handleUsageDetails,
     handleUsageMenuOpenChange,
-    hasVisibleUsageMeters,
     isEmptyUsageState: usageSurface === 'empty',
     isProviderRefreshing,
     isRefreshing,
