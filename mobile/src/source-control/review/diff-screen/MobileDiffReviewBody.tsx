@@ -72,7 +72,8 @@ export function MobileDiffReviewBody({
   onBack
 }: Props) {
   const t = useMobileTranslation()
-  if (screenState.kind === 'loading') {
+  // A file known before the review's own reads land draws its diff meanwhile.
+  if (screenState.kind === 'loading' && !currentItem) {
     return (
       <MobileStateView
         loading
@@ -92,7 +93,7 @@ export function MobileDiffReviewBody({
       />
     )
   }
-  if (screenState.kind === 'error') {
+  if (screenState.kind === 'error' && !currentItem) {
     return offline ? (
       <MobileOfflineState />
     ) : (
@@ -103,7 +104,7 @@ export function MobileDiffReviewBody({
       />
     )
   }
-  if (filteredCount === 0) {
+  if (screenState.kind === 'ready' && filteredCount === 0) {
     const readError = filter === 'branch' ? undefined : mobileStatusReadError(screenState.status)
     const branchError =
       filter === 'branch' || filter === 'all' ? screenState.branchError : undefined
