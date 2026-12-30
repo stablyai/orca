@@ -16,7 +16,8 @@ import {
 } from '../../../../../bots/chats/bot-chat-session'
 import { chatThatTookIt } from '../../../../../bots/runs/bot-automation-sessions'
 import { forgetPairedReads } from '../../../../../bots/work/bot-paired-handed-agents'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
+import type { RuntimeHostPart } from '../../../../construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import type { RuntimeWorkspacesPart } from '../../../../workspaces/runtime-workspaces-part'
 import { ownerOnly } from '../access/caller-gates'
@@ -30,9 +31,9 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
   params: BotTakeOverParams,
   handler: async ({ botId, chat, takeOver }, context) => {
     const { runtime } = context
-    runtime.bots.assertEnabled()
+    runtime.parts.bots.records.assertEnabled()
     ownerOnly(context, 'Only your owner hands you a workspace, in Orca.')
-    const bot = runtime.bots.list().find((entry) => entry.id === botId)
+    const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
     if (!bot) {
       throw new InvalidArgumentError('bot_not_found')
     }
@@ -95,8 +96,9 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
 
 /** Stamps `how: 'handed-over'` on the workspace's owning host once the bot accepts the hand-over. */
 async function stampHandedOverWorkspace(
-  runtime: Pick<OrcaRuntimeService, 'readStoreInstallationId'> & {
+  runtime: {
     parts: {
+      host: Pick<RuntimeHostPart, 'readStoreInstallationId'>
       orchestration: Pick<
         RuntimeOrchestrationPart,
         'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
@@ -108,7 +110,7 @@ async function stampHandedOverWorkspace(
   workspace: BotTakeOver['workspace'],
   originChatSessionId: string | undefined
 ): Promise<void> {
-  const installationId = await runtime.readStoreInstallationId().catch(() => undefined)
+  const installationId = await runtime.parts.host.readStoreInstallationId().catch(() => undefined)
   if (!installationId) {
     return
   }
@@ -146,8 +148,11 @@ async function stampHandedOverWorkspace(
 /** A paired computer's workspace keeps its link to the bot in that computer's store; the bot keeps
  *  where to ask, so its Activity can show the agents there. */
 async function rememberPairedWorkspace(
-  runtime: Pick<OrcaRuntimeService, 'bots'> & {
-    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'callOrchestrationWorkerServer'> }
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'records'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'callOrchestrationWorkerServer'>
+    }
   },
   bot: Bot,
   workspace: BotTakeOver['workspace']
@@ -158,7 +163,7 @@ async function rememberPairedWorkspace(
   }
   // An answer read before this hand-over still shows the workspace's old parent.
   forgetPairedReads(runtime, environment)
-  await runtime.bots
+  await runtime.parts.bots.records
     .update(bot.id, (saved) => {
       const others = (saved.handedPairedWorkspaces ?? []).filter(
         (entry) => entry.environmentId !== environment || entry.worktreeId !== workspace.id

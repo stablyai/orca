@@ -76,37 +76,3 @@ export type RuntimeHostDeps = {
   usageLimits: Late<AgentUsageLimits, 'onClaudeAccountSelected'>
   projects: Late<RuntimeProjects, 'worktreeLineage'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const RUNTIME_HOST_API = [
-  'botShareDevices',
-  'getAcceptedAgentReply',
-  'getAgentStatusSnapshotFn',
-  'getClientDefaultScopeHost',
-  'getClientSettings',
-  'getLocalProvider',
-  'getMemorySnapshot',
-  'getRuntimeId',
-  'getStartedAt',
-  'getStatsSummary',
-  'getStatus',
-  'hasPairedRemoteClients',
-  'machineNameReady',
-  'noteAgentLaunchClientReady',
-  'noteAgentLaunchStartupSettled',
-  'onPtyStopped',
-  'openAgentSessionRecordStore',
-  'openedAgentSessionRecordStore',
-  'pairedDeviceAccount',
-  'pairedDeviceName',
-  'peekStore',
-  'publishingServerName',
-  'readMachineName',
-  'readObservedAgentStatusPaneIdentityFn',
-  'readStoreInstallationId',
-  'requireStore',
-  'servesWithoutWindow',
-  'setHasPairedRemoteClients',
-  'shouldRelayTerminalBrowserOpens',
-  'subscribeAgentStatusRowChanges'
-] as const

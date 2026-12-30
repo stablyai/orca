@@ -59,6 +59,13 @@ function findNamedFailure(lines: string[]): string | null {
   return huskyFailure?.includes('commit-msg ') ? huskyFailure : null
 }
 
+function findSigningFailure(lines: string[]): string | undefined {
+  return (
+    lines.findLast((line) => line.startsWith('gpg: signing failed:')) ??
+    lines.findLast((line) => line.startsWith('fatal: cannot exec '))
+  )
+}
+
 export function summarizeCommitFailure(raw: string): string {
   const lines = getMeaningfulLines(raw)
 
@@ -69,11 +76,12 @@ export function summarizeCommitFailure(raw: string): string {
   const lastLines = getMeaningfulLines(raw.slice(-COMMIT_FAILURE_SUMMARY_SCAN_CODE_UNITS))
   if (lastLines.at(-1) === WRITE_COMMIT_FAILURE_LINE) {
     // The last run of errors is Git's; a hook that passed can print earlier ones.
-    return (
+    const gitError =
       lastLines.findLast(
         (line, index) => line.startsWith('error:') && !lastLines[index - 1]?.startsWith('error:')
       ) ?? WRITE_COMMIT_FAILURE_LINE
-    )
+    // A line ending in ":" only announces the signing program's output.
+    return gitError.endsWith(':') ? (findSigningFailure(lastLines) ?? gitError) : gitError
   }
 
   // Why: a failed linter stops the hook, so its verdict is near the end of the output.

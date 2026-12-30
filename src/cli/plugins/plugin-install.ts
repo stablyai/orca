@@ -49,7 +49,7 @@ function looksLikePath(value: string): boolean {
 }
 
 /** Sorts what the caller typed into a catalog id, a Git source or a folder on the Orca host. */
-export function classifyPluginInstallSource(ctx: HandlerContext, value: string): InstallSpec {
+function classifyPluginInstallSource(ctx: HandlerContext, value: string): InstallSpec {
   const ref = getPresentNonBlankStringFlag(ctx.flags, 'ref')
   const catalog = getPresentNonBlankStringFlag(ctx.flags, 'catalog')
   const localFolder =
@@ -120,8 +120,12 @@ function formatInstall(
     result.previousVersion && result.previousVersion !== result.version
       ? ` (was ${result.previousVersion})`
       : ''
+  const approval =
+    result.approvedDevCopy && result.approval === 'not-approved'
+      ? ''
+      : `: ${approvalText(result.approval)}`
   return [
-    `${verb} ${result.pluginKey} ${result.version}${from}: ${approvalText(result.approval)}.`,
+    `${verb} ${result.pluginKey} ${result.version}${from}${approval}.`,
     ...pluginInstallSourceLines(result.source),
     result.plugin ? formatPluginRow(result.plugin) : ''
   ]

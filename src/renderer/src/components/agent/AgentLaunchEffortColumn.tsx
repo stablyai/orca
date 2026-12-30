@@ -10,21 +10,21 @@ import {
   effortLevelUnderUltracode,
   effortSliderLevels,
   ULTRACODE_EFFORT
-} from '../native-chat/session/options/controls/native-chat-effort-levels'
+} from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import {
   isReadOnlySessionOptionValue,
   type SessionOptionDescriptor,
   type SessionOptionValue
-} from '../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionChoiceLabel,
   nativeChatSessionOptionDisabledReason
-} from '../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+} from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import {
   loneFastTier,
   speedButtonTiers
-} from '../../../../shared/native-chat/input/session-options/native-chat-session-speed-tiers'
-import { TEXT_ACTION_DEFAULT_MODEL } from '../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
+} from '#shared/native-chat/input/session-options/native-chat-session-speed-tiers'
+import { TEXT_ACTION_DEFAULT_MODEL } from '#shared/agent-launch/picker/agent-launch-picker-text-action'
 
 const isEffortLevels = (descriptor: SessionOptionDescriptor): boolean =>
   descriptor.category === 'thought_level' && descriptor.kind.type === 'select' && !descriptor.action
@@ -47,7 +47,10 @@ export function AgentLaunchEffortColumn({
 }): React.JSX.Element {
   const effort = options.find(isEffortLevels)
   const speed = options.filter(isSpeed)
-  const rest = options.filter((option) => !isEffortLevels(option) && !isSpeed(option))
+  const ultracode = options.find((option) => option.id === ULTRACODE_EFFORT)
+  const rest = options.filter(
+    (option) => !isEffortLevels(option) && !isSpeed(option) && option !== ultracode
+  )
   const scrollReveal = useScrollRevealScrollbar()
   return (
     <div
@@ -62,6 +65,16 @@ export function AgentLaunchEffortColumn({
       ) : (
         <p className="px-2 py-1 text-xs leading-5 text-muted-foreground">{say('noEffortLevels')}</p>
       )}
+      {ultracode?.kind.type === 'boolean' ? (
+        <SwitchRow
+          icon={<Workflow className="size-3.5" />}
+          label={say('ultracode')}
+          checked={ultracode.kind.currentValue}
+          disabled={!ultracode.settable}
+          className="mt-1 border-t border-border pt-1"
+          onChange={(on) => onSet(ultracode, on)}
+        />
+      ) : null}
       {speed.length ? (
         <div className="mt-1 flex flex-col gap-px border-t border-border pt-1">
           {speed.map((descriptor) => (

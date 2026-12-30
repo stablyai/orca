@@ -8,6 +8,11 @@ export const ORCAD_STALE_LOCK_DATA_ROOT_FLAG = '--data-root'
 /** Pin confirmation to dry-run evidence. Clients probe this flag in bundles; reclaim alone cannot confirm safely. */
 export const ORCAD_STALE_LOCK_EXPECT_NONCE_FLAG = '--expect-nonce'
 
+/** The launch guard found a lock whose socket has no listener; only the slot's own check may judge it. */
+export function hasOrcadStaleLockLaunchCheck(detail: string): boolean {
+  return detail.includes('(launch check F:REFUSED:11)')
+}
+
 /** `--json` prints one of these; the exit code names the status too. */
 export type OrcadStaleLockReclaimStatus = 'none' | 'eligible' | 'refused' | 'reclaimed'
 

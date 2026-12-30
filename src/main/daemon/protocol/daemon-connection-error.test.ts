@@ -12,7 +12,11 @@ import { answerDaemonControlRequest } from '../server/daemon-control-request'
 import { retryableHelloRefusal } from '../server/daemon-hello-fence'
 import { sendDaemonHello } from '../transport/client/daemon-client-hello-handshake'
 import { DaemonPendingRequests } from '../transport/client/daemon-client-pending-requests'
-import { DaemonConnectionError, readDaemonConnectionErrorCode } from './daemon-connection-error'
+import {
+  DaemonConnectionError,
+  DaemonConnectTimeoutError,
+  readDaemonConnectionErrorCode
+} from './daemon-connection-error'
 import { PROTOCOL_VERSION } from './daemon-protocol-version'
 
 const UNAVAILABLE = 'Daemon temporarily unavailable; reconnect'
@@ -81,6 +85,13 @@ it('keeps the running daemon after any other error reply', async () => {
   for (const message of ['Session not found: s', 'Unknown request type: x', `${UNAVAILABLE}.`]) {
     expect(isDaemonGoneError(await appError(await daemonReply(new Error(message))))).toBe(false)
   }
+})
+
+// On Windows a hung daemon's busy pipe times out; without a respawn the app never recovers from it.
+it('replaces a daemon that accepts no connection, not one that replies with a timeout', async () => {
+  expect(isDaemonGoneError(new DaemonConnectTimeoutError())).toBe(true)
+  const reply = await daemonReply(new DaemonConnectionError('connect_timeout'))
+  expect(isDaemonGoneError(await appError(reply))).toBe(false)
 })
 
 // Only a daemon that never answered may be stopped by pid; this one did answer.

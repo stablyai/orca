@@ -1,4 +1,8 @@
-import { isUnresolvedSshHostAlias, normalizeBitbucketRemoteHost } from './git-remote-host-alias'
+import {
+  isUnresolvedSshHostAlias,
+  normalizeBitbucketRemoteHost,
+  normalizeForgeWebHost
+} from './git-remote-host-alias'
 import { decodeURIComponentOrOriginal } from '../../text/lenient-uri-decoding'
 
 export type GitRemoteIdentity = {
@@ -165,12 +169,41 @@ function httpScheme(url: string): string | null {
   return /^(https?):\/\//i.exec(url.trim())?.[1]?.toLowerCase() ?? null
 }
 
-/** Only URLs with the same HTTP scheme can disagree on the port: one server uses different ports for SSH, HTTP and HTTPS. */
+const sshOver443Hosts = new Set(['ssh.github.com', 'altssh.gitlab.com', 'altssh.bitbucket.org'])
+
+// Public SSH aliases identify the forge's default web endpoint only.
+function cloneAliasKey(url: string, key: string): string | null {
+  if (httpScheme(url)) {
+    return normalizeGitRemoteUrl(url, { keepPort: true })
+  }
+  const ssh = /^(?:ssh|git\+ssh|ssh\+git):\/\//i.test(url.trim())
+    ? new URL(url.trim())
+    : parseScpRemoteUrl(url, { allowSpacesInPath: true })
+  if (!ssh) {
+    return null
+  }
+  const host = 'hostname' in ssh ? ssh.hostname : ssh.host
+  if (ssh.port && Number(ssh.port) !== 443 && sshOver443Hosts.has(host.toLowerCase())) {
+    return null
+  }
+  return key.replace(/^[^/]+/, normalizeForgeWebHost)
+}
+
 export function isSameCloneRemote(left: string, right: string): boolean {
+  // One server can use different ports for SSH, HTTP and HTTPS.
   const scheme = httpScheme(left)
   const keepPort = scheme !== null && scheme === httpScheme(right)
-  const key = normalizeGitRemoteUrl(left, { keepPort })
-  return key !== null && key === normalizeGitRemoteUrl(right, { keepPort })
+  const leftKey = normalizeGitRemoteUrl(left, { keepPort })
+  const rightKey = normalizeGitRemoteUrl(right, { keepPort })
+  if (!leftKey || !rightKey) {
+    return false
+  }
+  if (leftKey === rightKey) {
+    return true
+  }
+
+  const aliasKey = cloneAliasKey(left, leftKey)
+  return aliasKey !== null && aliasKey === cloneAliasKey(right, rightKey)
 }
 
 export function normalizeGitRemoteUrl(

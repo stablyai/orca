@@ -22,15 +22,25 @@ function dropPageStyles(parent: Element, parentInLink = false, parentInTitle = f
 }
 
 class PastedHtmlParser extends DOMParser {
+  constructor(
+    schema: Schema,
+    private readonly softBreakParser: DOMParser
+  ) {
+    super(schema, DOMParser.fromSchema(schema).rules)
+  }
+
   // ProseMirror has inlined the pasted <style> rules by now, so Office pages are covered too.
   override parseSlice(dom: Node, options?: ParseOptions): Slice {
     if (dom instanceof HTMLElement) {
       dropPageStyles(dom)
     }
-    return super.parseSlice(dom, options)
+    // Whitespace is kept for the editor's own copies, where a "\n" is a soft break.
+    return options?.preserveWhitespace
+      ? this.softBreakParser.parseSlice(dom, options)
+      : super.parseSlice(dom, options)
   }
 }
 
-export function createPastedHtmlParser(schema: Schema): DOMParser {
-  return new PastedHtmlParser(schema, DOMParser.fromSchema(schema).rules)
+export function createPastedHtmlParser(schema: Schema, softBreakParser: DOMParser): DOMParser {
+  return new PastedHtmlParser(schema, softBreakParser)
 }

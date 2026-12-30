@@ -1,13 +1,13 @@
 import { type RefObject, useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Collapse } from '@/components/ui/collapse'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
 import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cookie-import-toast'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { BrowserSignInImportOffer } from '../../../../../../shared/browser/cookies/browser-sign-in-import-offer'
-import type { BrowserCookieImportSummary } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSignInImportOffer } from '#shared/browser/cookies/browser-sign-in-import-offer'
+import type { BrowserCookieImportSummary } from '#shared/browser/workspaces/browser-workspace-types'
 import { useBrowserAgentDrivesAnyPage } from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { useBrowserPageCookieImport } from '../profile-routing/use-browser-page-cookie-import'
 import {
@@ -50,24 +50,18 @@ export function BrowserPageSignInImportBanner(props: BannerProps): React.JSX.Ele
     (settings) => settings?.browserSuggestSignInImport !== false
   )
   const hostMountedRef = useMountedRef()
-  const visible = Boolean(offer && enabled)
-  const [lastOffer, setLastOffer] = useState<BrowserSignInImportOffer | null>(offer)
-  if (visible && offer && offer !== lastOffer) {
-    setLastOffer(offer)
-  }
-  const displayedOffer = visible ? offer : lastOffer
   // Keyed so a new offer starts from its own phase.
   return (
-    <Collapse open={visible}>
-      {displayedOffer ? (
+    <CollapsePresence value={enabled ? offer : null}>
+      {(shown) => (
         <SignInImportOfferBanner
-          key={displayedOffer.offerId}
-          offer={displayedOffer}
+          key={shown.offerId}
+          offer={shown}
           hostMountedRef={hostMountedRef}
           {...props}
         />
-      ) : null}
-    </Collapse>
+      )}
+    </CollapsePresence>
   )
 }
 

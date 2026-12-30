@@ -25,6 +25,15 @@ rename to "next\tname"`
   ])
 })
 
+it('keeps the exact destination of a rename-only Codex patch', () => {
+  const patch = '\n\nMoved to: /w/docs/install.md '
+  const expected = { path: '/w/docs/install.md ', oldPath: '/w/setup.md', changeKind: 'renamed' }
+  expect(editFilesFromPatchText(patch, '/w/setup.md', true)).toEqual([
+    { ...expected, added: 0, removed: 0, truncated: false }
+  ])
+  expect(editFilesFromPatchText(patch, '/w/setup.md')).toMatchObject([{ ...expected, lines: [] }])
+})
+
 it('keeps complete names containing a second b/ separator when there are no text hunks', () => {
   const patch = `diff --git a/source b/new b/file
 similarity index 100%

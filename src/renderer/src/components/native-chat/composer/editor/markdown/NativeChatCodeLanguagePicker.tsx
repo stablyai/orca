@@ -16,10 +16,12 @@ import type { ComposerCodeLanguageRequest } from './native-chat-composer-markdow
 export function NativeChatCodeLanguagePicker({
   request,
   onPick,
+  onEscape,
   onClose
 }: {
   request: ComposerCodeLanguageRequest | null
   onPick: (language: string) => void
+  onEscape: () => void
   onClose: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -33,7 +35,7 @@ export function NativeChatCodeLanguagePicker({
   return (
     <Popover open onOpenChange={(open) => !open && onClose()}>
       <PopoverAnchor virtualRef={anchor} />
-      <PopoverContent align="end" sideOffset={4} className="w-52">
+      <PopoverContent align="end" sideOffset={4} className="w-52" onEscapeKeyDown={onEscape}>
         <Command>
           <CommandInput
             placeholder={t('components.native-chat.composer.codeLanguageSearch', 'Language')}

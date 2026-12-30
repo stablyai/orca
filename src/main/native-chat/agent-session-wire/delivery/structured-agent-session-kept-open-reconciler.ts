@@ -8,6 +8,7 @@ import {
 } from '../../../provider-relay/app-provider-relays'
 import { keptProviderRelay } from '../../../provider-relay/provider-relay-launch-inventory'
 import { watchProviderRelayInstance } from '../../../provider-relay/provider-relay-instance-signals'
+import { onWslDistroGateNote } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { RetryKeptAgent } from '../startup/structured-agent-session-kept-agent'
@@ -35,6 +36,8 @@ export type StructuredAgentSessionKeptOpensInput = {
 const RETRY_FIRST_MS = 2_000
 /** The backoff ceiling. Attempts have no cap, so a chat left open and waiting is never given up on. */
 const RETRY_MAX_MS = 5 * 60_000
+/** The ceiling while its start answers but a busy stream times a reattach out. */
+const RETRY_TIMED_OUT_MAX_MS = 15_000
 
 /** One daemon start's open waiting chats and its retry: due, or running. */
 type InstanceRetry = {
@@ -68,6 +71,7 @@ export class StructuredAgentSessionKeptOpens {
   private timerDueAt = Number.POSITIVE_INFINITY
   private readonly cadenceFrom = Date.now()
   private disposed = false
+  private readonly stopDistroNotes: () => void
 
   constructor(private readonly input: StructuredAgentSessionKeptOpensInput) {
     this.reattaches = new StructuredAgentSessionKeptReattaches({
@@ -81,6 +85,13 @@ export class StructuredAgentSessionKeptOpens {
       waitAgain: (id, open) => this.adopted(id, open, true),
       release: (id) => this.release(id),
       warn: (id, error) => this.warn('reattaching a kept chat agent failed', id, error)
+    })
+    // A chat may wait only for its stopped distro: try soon after one starts, not at the next backoff.
+    this.stopDistroNotes = onWslDistroGateNote(({ kind }) => {
+      for (const [instance, retry] of kind === 'woken' ? this.retries : []) {
+        retry.attempt = 0
+        this.wake(instance, retry)
+      }
     })
     // A start asks fresh; a gone run the host held settles inside that start, before it spawns.
     installProviderRelayRunGate(async (chatKey, options) => {
@@ -135,6 +146,15 @@ export class StructuredAgentSessionKeptOpens {
     return true
   }
 
+  /** A person looks at the chat: one still waiting asks now, not at its next backoff. */
+  shown(sessionId: string): void {
+    const instance = this.waitingOn.get(sessionId)
+    const retry = instance ? this.retries.get(instance) : undefined
+    if (instance && retry) {
+      this.wake(instance, retry)
+    }
+  }
+
   /** The chat closed or was decided: it waits on nothing, and a start nobody waits on stops asking. */
   closed(sessionId: string): void {
     const instance = this.waitingOn.get(sessionId)
@@ -161,6 +181,7 @@ export class StructuredAgentSessionKeptOpens {
 
   dispose(): void {
     this.disposed = true
+    this.stopDistroNotes()
     for (const retry of this.retries.values()) {
       retry.unwatch()
     }
@@ -249,9 +270,39 @@ export class StructuredAgentSessionKeptOpens {
     } else {
       retry.attempt += 1
       const backoffMs = RETRY_FIRST_MS * 2 ** (retry.attempt - 1)
-      retry.dueAt = backoffMs < RETRY_MAX_MS ? Date.now() + backoffMs : this.nextCeilingTick()
+      retry.dueAt = this.anyTimedOut(retry)
+        ? Date.now() + Math.min(backoffMs, RETRY_TIMED_OUT_MAX_MS)
+        : backoffMs < RETRY_MAX_MS
+          ? Date.now() + backoffMs
+          : this.nextCeilingTick()
     }
     this.arm(retry.dueAt)
+  }
+
+  private anyTimedOut(retry: InstanceRetry): boolean {
+    return [...retry.chats].some((id) => {
+      const session = this.input.sessions.get(id)
+      return session !== undefined && this.reattaches.timedOut(session)
+    })
+  }
+
+  /** The next ask was set before this timeout was known; one still running sets its own when it ends. */
+  private hastenTimedOut(
+    id: string,
+    open: StructuredAgentSessionHostSession,
+    instance: string,
+    retry: InstanceRetry
+  ): void {
+    if (
+      this.retries.get(instance) === retry &&
+      retry.dueAt !== null &&
+      retry.chats.has(id) &&
+      this.input.sessions.get(id) === open &&
+      this.reattaches.timedOut(open)
+    ) {
+      retry.dueAt = Math.min(retry.dueAt, Date.now() + RETRY_TIMED_OUT_MAX_MS)
+      this.arm(retry.dueAt)
+    }
   }
 
   /**
@@ -295,6 +346,7 @@ export class StructuredAgentSessionKeptOpens {
           void this.reattach(id, session, instance, retry)
           return
         }
+        this.reattaches.notKept(session)
         if (verdict !== 'unknown') {
           retry.chats.delete(id)
           this.waitingOn.delete(id)
@@ -317,6 +369,7 @@ export class StructuredAgentSessionKeptOpens {
     } finally {
       retry.reattaching.delete(open)
       this.endIfIdle(instance, retry)
+      this.hastenTimedOut(id, open, instance, retry)
     }
   }
 

@@ -225,7 +225,7 @@ function serverSelector(
   )
   return shared ||
     !isSafeDisplayText(name) ||
-    !/^[^`'\\\u2018-\u201B\p{Cc}\p{Zl}\p{Zp}]+$/u.test(name) ||
+    !/^[^`'\\<>\u2018-\u201B\p{Cc}\p{Zl}\p{Zp}]+$/u.test(name) ||
     name.trim() !== name
     ? environmentId
     : name
