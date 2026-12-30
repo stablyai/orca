@@ -1,8 +1,12 @@
 // @vitest-environment happy-dom
 import { act, renderHook } from '@testing-library/react'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { HookSettingsChange } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { useRepositoryHookSettingsDraft } from './use-repository-hook-settings-draft'
+
+vi.mock('@/app-shell/shutdown/use-save-before-window-close', () => ({
+  useSaveBeforeWindowClose: () => {}
+}))
 
 it('sends a script again when an older save of the same text is confirmed after a newer one left', async () => {
   const sent: HookSettingsChange[] = []
