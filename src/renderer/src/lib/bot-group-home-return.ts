@@ -13,6 +13,7 @@ export function bringHomeUpWithReturn(bringHomeUp: () => void): () => void {
   const canReturn =
     before.activeView === 'terminal' &&
     workspaceHistoryEntryMatches(
+      before,
       replaced,
       before.activeWorktreeId,
       before.activeWorkspaceExecutionHostId

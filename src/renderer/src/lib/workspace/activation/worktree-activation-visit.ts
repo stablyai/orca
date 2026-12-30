@@ -85,7 +85,6 @@ export function buildActivationStateTransition(
     repoId: string
     stampsVisit: boolean
     nextHostId: ExecutionHostId | null
-    historyHostId?: ExecutionHostId
     preferredActiveUnifiedTabId?: string
   }
 ): { stateTransition: ActiveWorktreeStateTransition } | undefined {
@@ -113,7 +112,7 @@ export function buildActivationStateTransition(
               )
             }
           : {}),
-        ...(recordsHistory ? appendWorkspaceVisit(current, worktreeId, args.historyHostId) : {})
+        ...(recordsHistory ? appendWorkspaceVisit(current, worktreeId, nextHostId) : {})
       }
     })
   }

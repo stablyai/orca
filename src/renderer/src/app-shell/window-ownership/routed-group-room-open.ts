@@ -43,7 +43,7 @@ export async function openRoutedGroupRoom(
       const front = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
       movedOn ||=
         previous.startupSessionHydrated &&
-        !workspaceHistoryEntryMatches(front, request.homeWorkspaceKey, request.hostId) &&
+        !workspaceHistoryEntryMatches(state, front, request.homeWorkspaceKey, request.hostId) &&
         front !== previous.worktreeNavHistory[previous.worktreeNavHistoryIndex]
       previous = state
     }

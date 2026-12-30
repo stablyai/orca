@@ -1,18 +1,36 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   composeWorktreeHostIdentity,
+  hostWorktreeTarget,
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
 } from '#shared/worktree/host-qualified-identity'
+import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
+import { selectWorkspaceByHostTarget } from '@/store/workspaces/selection/workspace-host-target'
+import { findKnownWorktreeById } from '../worktrees/listing/detected-worktree-meta'
 
+type KnownWorktreeState = Parameters<typeof findKnownWorktreeById>[0]
+
+/** `requestedHostId` only picks the copy: callers name one host in several ways, so its row spells the entry. */
 export function workspaceHistoryEntry(
+  state: KnownWorktreeState,
   worktreeId: string,
-  executionHostId?: ExecutionHostId | null
+  requestedHostId?: ExecutionHostId | null
 ): string {
-  return executionHostId ? composeWorktreeHostIdentity(executionHostId, worktreeId) : worktreeId
+  const row = findKnownWorktreeById(state, worktreeId, requestedHostId ?? undefined)
+  // A row without a host stays a bare ID, which the sidebar still highlights after replay.
+  const hostId = row
+    ? row.hostId &&
+      worktreeOwnerHostIds(row).find(
+        (id) =>
+          selectWorkspaceByHostTarget(state, hostWorktreeTarget({ id: worktreeId, hostId: id })) ===
+          row
+      )
+    : requestedHostId
+  return hostId ? composeWorktreeHostIdentity(hostId, worktreeId) : worktreeId
 }
 
-/** Old history seeds may still be a bare workspace ID. */
+/** An entry whose row names no host is a bare workspace ID. */
 export function readWorkspaceHistoryEntry(entry: string): {
   worktreeId: string
   executionHostId: ExecutionHostId | undefined
@@ -25,6 +43,7 @@ export function readWorkspaceHistoryEntry(entry: string): {
 }
 
 export function workspaceHistoryEntryMatches(
+  state: KnownWorktreeState,
   entry: unknown,
   worktreeId: string | null,
   executionHostId?: ExecutionHostId | null
@@ -35,6 +54,7 @@ export function workspaceHistoryEntryMatches(
   const target = readWorkspaceHistoryEntry(entry)
   return (
     target.worktreeId === worktreeId &&
-    (!target.executionHostId || !executionHostId || target.executionHostId === executionHostId)
+    workspaceHistoryEntry(state, worktreeId, target.executionHostId) ===
+      workspaceHistoryEntry(state, worktreeId, executionHostId)
   )
 }

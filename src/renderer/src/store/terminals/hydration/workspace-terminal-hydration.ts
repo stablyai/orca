@@ -1,3 +1,4 @@
+import { projectSnapshot } from '@/store/chunked-snapshot'
 import { workspaceHistoryEntry } from '@/store/slices/ui/workspace-navigation-workspace-entry'
 import { markFullResync } from '@/store/record-transitions/keyed-record-transitions'
 import {
@@ -262,7 +263,17 @@ export function createWorkspaceTerminalHydrationActions(
           ),
           // Why: seed hydrated active worktrees so the first activation has a Back target.
           worktreeNavHistory: activeWorktreeId
-            ? [workspaceHistoryEntry(activeWorktreeId, activeWorkspaceExecutionHostId)]
+            ? [
+                workspaceHistoryEntry(
+                  projectSnapshot(s, {
+                    repos: runtimeSessionPlaceholders.repos,
+                    projectGroups: hydratedProjectGroups,
+                    worktreesByRepo
+                  }),
+                  activeWorktreeId,
+                  activeWorkspaceExecutionHostId
+                )
+              ]
             : [],
           worktreeNavHistoryIndex: activeWorktreeId ? 0 : -1,
           ptyIdsByTabId: markFullResync(

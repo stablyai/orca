@@ -199,7 +199,12 @@ export function appendWorkspaceVisit(
   id: string,
   executionHostId?: ExecutionHostId | null
 ): Partial<AppState> | null {
-  const entry = workspaceHistoryEntry(id, executionHostId)
+  const current = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
+  // A restored entry can predate the row that spells its host.
+  const entry =
+    typeof current === 'string' && workspaceHistoryEntryMatches(state, current, id, executionHostId)
+      ? current
+      : workspaceHistoryEntry(state, id, executionHostId)
   const next = appendHistoryEntry(state, entry)
   const preview = state.appRailPreview && previewWorkspaceHistory(state, entry, appendHistoryEntry)
   const patch = next === state ? null : next
@@ -327,6 +332,7 @@ export function historyIndexAfterLeavingStartPage(
   const matches = (entry: WorktreeNavHistoryEntry): boolean => {
     if (view === 'terminal') {
       return workspaceHistoryEntryMatches(
+        state,
         entry,
         state.activeWorktreeId,
         state.activeWorkspaceExecutionHostId
