@@ -1,7 +1,9 @@
+import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -26,7 +28,7 @@ afterEach(async () => {
   }
 })
 
-async function createBotHarness(initial: Bot) {
+async function createBotHarness(initial: Bot, agentCopies: AgentCopy[] = []) {
   const botsRoot = await mkdtemp(join(tmpdir(), 'orca-bot-switch-'))
   tempDirs.push(botsRoot)
   let savedBot: Bot = { ...initial, folder: initial.id }
@@ -43,7 +45,7 @@ async function createBotHarness(initial: Bot) {
     getFolderWorkspaces: () => [],
     updateFolderWorkspace: () => {},
     getRepos: () => [],
-    getSettings: () => ({}),
+    getSettings: () => ({ agentCopies }),
     flushPendingOrThrowAsync: async () => undefined
   }
   const bots = new BotController({
@@ -274,3 +276,32 @@ describe('bot composer harness switch default sync', () => {
     expect(env.agentChangedCalls).toHaveLength(0)
   })
 })
+
+it.each([true, false])(
+  'restores the owner Home copy only if it still exists (deleted: %s)',
+  async (deleted) => {
+    const initial = makeTestBot({
+      agent: 'claude',
+      agentCopy: 'claude.work',
+      chatAgent: 'claude',
+      chatSessionId: 'owner-home',
+      folderWorkspaceId: 'home-bot'
+    })
+    const copies: AgentCopy[] = [{ id: 'claude.work', name: 'Work', agent: 'claude' }]
+    const env = await createBotHarness(initial, copies)
+    const record = agentSessionRecordFixture({
+      sessionId: 'owner-home',
+      agentCopy: 'claude.work',
+      location: { workspaceId: folderWorkspaceKey(initial.folderWorkspaceId) }
+    })
+    await env.wiring.onProviderSwitched({ ...record, provider: 'codex' }, 'claude')
+    expect(env.bot().agent).toBe('codex')
+    expect(env.bot().agentCopy).toBeUndefined()
+    if (deleted) {
+      copies.pop()
+    }
+    await env.wiring.onProviderSwitched(record, 'codex')
+    expect(env.bot().agent).toBe('claude')
+    expect(env.bot().agentCopy).toBe(deleted ? undefined : 'claude.work')
+  }
+)

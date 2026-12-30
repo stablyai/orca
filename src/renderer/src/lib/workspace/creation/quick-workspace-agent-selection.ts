@@ -79,7 +79,8 @@ export function quickWorkspacePickerInputs(
   draft: AgentPickerDraft | undefined,
   entry: AgentPickerEntry | undefined,
   executionHostId: ExecutionHostId | undefined,
-  copyId?: string | null
+  copyId?: string | null,
+  savedOptions?: Readonly<Record<string, string>>
 ) {
   if (!draft) {
     return {}
@@ -98,7 +99,12 @@ export function quickWorkspacePickerInputs(
     launchInputs:
       copyId && draft.surface === 'chat'
         ? agentPickerLaunchInputs(draft, entry)
-        : agentPickerFreshLaunchInputs(draft, { surface: draft.surface, executionHostId }, entry),
+        : agentPickerFreshLaunchInputs(
+            draft,
+            { surface: draft.surface, executionHostId },
+            entry,
+            savedOptions
+          ),
     legacyLaunchInputs: agentPickerLaunchInputs(legacyDraft, entry)
   }
 }

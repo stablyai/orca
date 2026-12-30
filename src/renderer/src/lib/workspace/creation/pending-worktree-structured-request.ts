@@ -1,5 +1,6 @@
 import { tuiAgentToAgentKind } from '../../../../../shared/agent-status/identity/agent-kind'
 import {
+  pendingCreationChatOptions,
   withPendingChatInput,
   type PendingWorktreeCreation,
   type WorktreeCreationRequest
@@ -31,7 +32,7 @@ export function projectPendingStructuredWorktreeRequest(
       ...(mergedLaunchInputs ? { launchInputs: mergedLaunchInputs } : {})
     })
   }
-  const targetOptions = pick.options ? { ...pick.options } : {}
+  const targetOptions = { ...pendingCreationChatOptions(pending) }
   const hasTargetOptions = Object.keys(targetOptions).length > 0
   const targetLegacyInputs = hasTargetOptions ? { sessionOptions: targetOptions } : undefined
   const originalLegacy = request.creationStartup?.legacy

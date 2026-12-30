@@ -1,3 +1,8 @@
+import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
+import {
+  agentCopyIdFromLaunchOptions,
+  withAgentCopyOption
+} from '#shared/agent-launch/catalog/agent-copies'
 import type { StartPageDraftLink } from '@/store/slices/ui/start-page-state'
 import type { LaunchAgentStartupPromptPlan } from '@/lib/agent-session/launch/prompt/launch-agent-startup-prompt-plan'
 import type { agentPickerLaunchInputs } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -275,10 +280,14 @@ export function pendingCreationChatAgent(
 export function pendingCreationChatOptions(
   entry: Pick<PendingWorktreeCreation, 'chatLaunchPick' | 'request'> | undefined
 ): Readonly<Record<string, string>> | undefined {
-  return entry?.chatLaunchPick
-    ? entry.chatLaunchPick.options
-    : (entry?.request.launchInputs?.chatSessionOptions ??
-        entry?.request.launchInputs?.sessionOptions)
+  const inputs = entry?.request.launchInputs
+  const pick = entry?.chatLaunchPick
+  if (!pick) {
+    return inputs?.chatSessionOptions ?? inputs?.sessionOptions
+  }
+  // The pending pick replaces model options, but the original agent still owns its copy.
+  const copy = agentCopyIdFromLaunchOptions(inputs?.chatSessionOptions, inputs?.sessionOptions)
+  return withAgentCopyOption(pick.options, agentCopyForAgent(copy, pick.agent))
 }
 
 export function canSwitchCreationToChat(entry: PendingWorktreeCreation): boolean {

@@ -18,8 +18,12 @@ import type { StartPageContactPick } from '@/lib/workspace/creation/start-page-c
 import type { SavedMemberBranches } from '@/lib/workspace/creation/composer-member-base-branches-draft'
 import type { quickWorkspacePickerInputs } from '@/lib/workspace/creation/quick-workspace-agent-selection'
 
+// Reopen can precede host settings. A symbol survives object spreads but never enters saved JSON.
+export const baseChatOptions = Symbol('baseChatOptions')
+
 /** A picked agent as a draft keeps it: what its launch needs, without the menu it was picked from. */
 export type ComposerAgentPick = {
+  [baseChatOptions]?: Readonly<Record<string, string>>
   agentCopy?: string | null
   agent: TuiAgent | null
   surface?: AgentLaunchSurface

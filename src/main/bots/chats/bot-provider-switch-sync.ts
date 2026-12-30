@@ -46,6 +46,7 @@ export function createBotProviderSwitchSync(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
     bots: Pick<BotController, 'setHome'>
+    getSettings?: () => Pick<AgentCopySettings, 'agentCopies'>
     onSessionObserved?: (record: AgentSessionRecord) => void
   }
 ) {
@@ -85,11 +86,16 @@ export function createBotProviderSwitchSync(
     const parsedLaunch = botLaunchFromChoices({ options: record.options })
     const launch =
       parsedLaunch && BotLaunchSchema.safeParse(parsedLaunch).success ? parsedLaunch : null
+    const copyId = agentCopyForAgent(record.agentCopy, record.provider)
     const updated = await deps.bots.setHome(
       bot.id,
       'owner',
       { sessionId: record.sessionId, agent: record.provider },
-      { agent: record.provider, launch }
+      {
+        agent: record.provider,
+        launch,
+        agentCopy: copyId ? findAgentCopy(deps.getSettings?.(), copyId)?.id : undefined
+      }
     )
     await linkBotOwnSkills(botHomeFolder(updated), {
       agent: record.provider,

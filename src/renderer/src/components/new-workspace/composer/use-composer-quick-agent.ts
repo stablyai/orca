@@ -18,9 +18,11 @@ import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-h
 import { useShallow } from '@/store/shallow'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { ComposerCardProps } from '@/hooks/useComposerState'
-import type {
-  AgentPickerDraft,
-  AgentPickerEntry
+import { agentPickerChoiceSeeds } from '#shared/agent-launch/picker/agent-launch-picker-defaults'
+import {
+  agentPickerEntriesFromRows,
+  type AgentPickerDraft,
+  type AgentPickerEntry
 } from '#shared/agent-launch/picker/agent-launch-picker'
 import {
   pickQuickWorkspaceAgent,
@@ -32,7 +34,11 @@ import {
   selectComposerAgent,
   type ComposerAgentSelection
 } from './composer-agent-selection'
-import type { ComposerAgentPick, ComposerModalData } from './composer-modal-data'
+import {
+  baseChatOptions,
+  type ComposerAgentPick,
+  type ComposerModalData
+} from './composer-modal-data'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
 
 /** Older drafts only identify the owner through their original placement. */
@@ -63,6 +69,26 @@ function savedTarget({
 function listedAgents(model: NewTabAgentMenuModel): Set<TuiAgent> | null {
   const detected = model.state === 'settled' ? model.detection.detectedIds : null
   return detected && new Set(detected)
+}
+
+// A serialized start page has no transient defaults. Rebuild from this host's menu.
+function restoredChatEntry(pick: ComposerAgentPick | undefined, model: NewTabAgentMenuModel) {
+  if (
+    pick?.draft?.surface !== 'chat' ||
+    pick[baseChatOptions] ||
+    model.state !== 'settled' ||
+    !model.pickerContext?.settings
+  ) {
+    return undefined
+  }
+  const settings = model.pickerContext.settings
+  return agentPickerEntriesFromRows(
+    model.rows,
+    model.detection.detectedIds ?? [],
+    (agent) => agentPickerChoiceSeeds(agent, settings),
+    (agent) => agent,
+    model.defaultTuiAgent
+  ).find((row) => row.agent === pick.agent)
 }
 
 /** Which agent the create form would start, from the user's pick or the settled default. */
@@ -181,6 +207,7 @@ export function useComposerQuickAgent(
       agentCopy,
       surface,
       target,
+      [baseChatOptions]: quickAgentPick[baseChatOptions],
       draft: pickIsForTarget ? draft : pickerDraftForOtherProject(draft),
       launch: pickIsForTarget ? inputs : pickerInputsForOtherProject(inputs)
     }
@@ -235,7 +262,15 @@ export function useComposerQuickAgent(
           (original.hostId === hostId && pairing.pending))
       ) {
         const { agent, agentCopy, surface, draft, launch } = quickAgentPick
-        return { agent, agentCopy, surface, target: original, draft, launch }
+        return {
+          agent,
+          agentCopy,
+          surface,
+          target: original,
+          draft,
+          launch,
+          [baseChatOptions]: quickAgentPick[baseChatOptions]
+        }
       }
       return scopedPick
     },
@@ -249,13 +284,20 @@ export function useComposerQuickAgent(
       if (!quickAgent) {
         return
       }
+      const draft = activePick?.draft
+      const entry =
+        (pickIsForTarget ? selection.entry : undefined) ??
+        restoredChatEntry(activePick, observation.model)
       setSelection(
-        pickForCopy(pickIsForTarget ? selection : undefined, {
-          agent: quickAgent,
-          agentCopy: copy,
-          target: target ?? { projectId },
-          draft: activePick?.draft
-        })
+        pickForCopy(
+          { ...selection, pick: activePick, entry },
+          {
+            agent: quickAgent,
+            agentCopy: copy,
+            target: target ?? { projectId },
+            draft
+          }
+        )
       )
     },
     agentSurfaceRows: agentRows

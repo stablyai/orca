@@ -48,7 +48,9 @@ export function requireBotStore(store: RuntimeStore | null): BotStore {
   return store
 }
 
-export type BotHomeAgentUpdate = BotAgent | { agent: BotAgent; launch?: BotLaunch | null }
+export type BotHomeAgentUpdate =
+  | BotAgent
+  | { agent: BotAgent; launch?: BotLaunch | null; agentCopy?: string }
 
 export async function saveBotHomeChange(
   deps: { filesystem: BotHomeFilesystem; botsRoot: () => string },
@@ -80,6 +82,9 @@ export async function saveBotHomeChange(
         ...(launch ? { launch } : {})
       })
     : base
+  if (agentChanged && typeof agentUpdate === 'object' && agentUpdate.agentCopy) {
+    updatedBot.agentCopy = agentUpdate.agentCopy
+  }
   if (!agentChanged && launchChanged) {
     const { launch: _old, ...rest } = updatedBot
     updatedBot = launch ? { ...rest, launch } : rest

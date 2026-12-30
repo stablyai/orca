@@ -149,10 +149,13 @@ export function agentPickerLaunchInputs(draft: AgentPickerDraft, entry?: AgentPi
 }
 
 /** A chat that names its model replaces the whole saved selection, so the saved options still shown for that model go with it. */
-function savedChatPickOptions(
+export function savedChatPickOptions(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft
 ): Record<string, string> {
+  if (draft.agent === 'codex') {
+    return codexChatPickDefaults(entry, draft)
+  }
   const saved = Object.entries(agentPickerEffectiveChoices(entry, draft).options ?? {})
   if (!saved.length) {
     return {}
@@ -172,7 +175,8 @@ function savedChatPickOptions(
 export function agentPickerFreshLaunchInputs(
   draft: AgentPickerDraft,
   destination: { surface: AgentPickerSurface; executionHostId: ExecutionHostId | undefined },
-  entry?: AgentPickerEntry
+  entry?: AgentPickerEntry,
+  savedOptions?: Readonly<Record<string, string>>
 ) {
   if (
     destination.surface === 'terminal' &&
@@ -182,12 +186,10 @@ export function agentPickerFreshLaunchInputs(
     // Why: choosing a control can materialize settings text without authoring Arguments.
     return agentPickerLaunchInputs({ ...draft, arguments: undefined })
   }
-  if (destination.surface === 'chat' && entry && draft.choices.model) {
+  if (destination.surface === 'chat' && draft.choices.model) {
     const defaults =
-      draft.agent === 'codex'
-        ? codexChatPickDefaults(entry, { ...draft, surface: 'chat' })
-        : savedChatPickOptions(entry, { ...draft, surface: 'chat' })
-    if (Object.keys(defaults).length) {
+      savedOptions ?? (entry && savedChatPickOptions(entry, { ...draft, surface: 'chat' }))
+    if (defaults && Object.keys(defaults).length) {
       return agentPickerLaunchInputs(
         {
           ...draft,
