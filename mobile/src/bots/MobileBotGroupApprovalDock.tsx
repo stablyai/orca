@@ -19,6 +19,7 @@ import type { MobileBotGroupSession } from './MobileBotGroupReader'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { useKeyboardOcclusion } from '../platform/keyboard/keyboard-occlusion'
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
+import { pressedStyle } from '../theme/mobile-theme'
 import { useThemedStyles } from '../theme/themed-styles'
 
 // Above the keyboard, less than this leaves a card no room over the message box.
@@ -106,7 +107,7 @@ export function MobileBotGroupApprovalDock({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('bots.groups.pendingRequests', 'Pending requests')}
-        style={styles.waitingLine}
+        style={({ pressed }) => [styles.waitingLine, pressed && pressedStyle]}
         onPress={() => setListing(true)}
       >
         <Text numberOfLines={1} style={[styles.label, styles.waitingName]}>
