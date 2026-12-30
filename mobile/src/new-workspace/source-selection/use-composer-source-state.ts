@@ -138,6 +138,7 @@ export function useComposerSourceState(initial: ComposerSourceState | null | und
     isNameAutoManaged,
     clearBaseAndBranch,
     movable,
+    isEmpty,
     snapshot,
     restore
   }

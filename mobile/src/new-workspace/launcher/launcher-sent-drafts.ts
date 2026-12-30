@@ -9,7 +9,7 @@ import { recordTerminalInputHistory } from '../../terminal/history/terminal-inpu
 import { uncertainCreateMessage } from '../creation/runtime/new-workspace-create-copy'
 import { WORKTREE_CREATE_TIMEOUT_MS } from '../creation/workspace-create-timeout'
 import type { ComposerSourceState } from '../source-selection/use-composer-source-state'
-import { restoreLauncherSource } from './launcher-restored-source'
+import { isLauncherSourceInUse, restoreLauncherSource } from './launcher-restored-source'
 
 type DraftRow = { key: string; hostId: string | undefined }
 export type LauncherDraftText = { prompt: string; note: string; attachments: string }
@@ -81,7 +81,7 @@ function putBack(
 ): void {
   const current = readDurableDraftFields(key)
   const hasText = sent.prompt.trim() || sent.attachments || (what === 'all' && sent.note.trim())
-  const unused = !current.project && !hasDraftContent(current)
+  const unused = !current.project && !hasDraftContent(current) && !isLauncherSourceInUse(key)
   if (source && unused) {
     restoreLauncherSource(key, source)
   }
