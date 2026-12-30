@@ -30376,6 +30376,8 @@
       "autoMovedPartNoticeDetail": "Together they hold too much for one move.",
       "autoMovedPartNoticeNext_one": "Orca tries the other one the next time you’re away.",
       "autoMovedPartNoticeNext_other": "Orca tries the other {{count}} the next time you’re away.",
+      "movedPartNotice": "Some of your {{distro}} projects moved to its WSL host.",
+      "movedPartNoticeNext": "To move the others, use Move projects on the {{distro}} host in Settings.",
       "autoMovedNoticeSkipped_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeSkipped_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeSkippedNamed_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
