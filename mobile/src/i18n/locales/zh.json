@@ -2,7 +2,6 @@
   "accounts": {
     "screen": {
       "agentLogin": "使用智能体自身的登录信息",
-      "connecting": "正在连接到主机…",
       "connectingTo": "正在连接到 {{name}}…",
       "default": "系统默认",
       "fableWindow": "Fable",
@@ -92,7 +91,6 @@
       "skipped_other": "跳过了 {{count}} 个记录",
       "title": "智能体历史记录",
       "unknownHostPlatform": "无法确定主机平台",
-      "waitingForHost": "正在等待主机…",
       "workspace": "工作区",
       "showAllSessions": "显示所有对话类型"
     },
@@ -115,8 +113,7 @@
     },
     "useAgentHistoryState": {
       "hostUnreachable": "无法连接到主机",
-      "loadFailed": "无法加载智能体对话",
-      "waitingForHost": "正在等待主机…"
+      "loadFailed": "无法加载智能体对话"
     },
     "worktreeNavigationActions": {
       "agentSessionHistory": "智能体历史记录",
@@ -183,9 +180,7 @@
       "pairThisComputer": "要与这台电脑配对吗？",
       "onlyYourOwn": "只与你信任的电脑配对",
       "pairNamedServer": "要与 {{server}} 配对吗？",
-      "connecting": "正在连接…",
       "pairButton": "配对",
-      "pairingFailed": "配对失败：{{error}}",
       "addressLabel": "地址",
       "keyFingerprintLabel": "密钥指纹"
     },
@@ -207,7 +202,8 @@
       "allowCamera": "允许使用相机",
       "pointAtCode": "将相机对准电脑上 Orca 中的二维码",
       "scanCode": "扫描二维码",
-      "downloadCodeScanned": "这是下载码。请扫描电脑上“设置” → “移动端”中的配对码"
+      "downloadCodeScanned": "这是下载码。请扫描电脑上“设置” → “移动端”中的配对码",
+      "nothingToPaste": "没有可粘贴的内容，请先复制配对码"
     },
     "terminalSettings": {
       "leaveAppHeading": "离开应用时",
@@ -263,7 +259,10 @@
     },
     "pairing": {
       "connectTimedOut": "你的电脑在 {{seconds}} 秒内没有响应",
-      "codeExpired": "此配对码已过期或已被使用，请在电脑上显示新的配对码"
+      "codeExpired": "此配对码已过期或已被使用，请在电脑上显示新的配对码",
+      "noAnswer": "你的电脑没有响应。请确认电脑未休眠且已打开 Orca，然后重试",
+      "looking": "正在查找你的电脑…",
+      "stillTrying": "仍在尝试连接，请让电脑上的 Orca 保持打开"
     }
   },
   "appMove": {
@@ -1884,7 +1883,8 @@
     "offline": {
       "waitingFor": "正在等待 {{host}}",
       "waiting": "正在等待你的电脑",
-      "reconnect": "重新连接"
+      "reconnect": "重新连接",
+      "nothingChanged": "无法连接到你的电脑。未做任何更改"
     },
     "noMatch": {
       "title": "无匹配结果",
@@ -1909,8 +1909,8 @@
     "save": "保存",
     "settings": "设置",
     "unknown": "未知",
-    "waitingForHost": "正在等待主机…",
-    "connectingToHost": "正在连接主机…",
+    "waitingForHost": "正在等待你的电脑…",
+    "connectingToHost": "正在连接到你的电脑…",
     "loading": "正在加载…",
     "listSeparator": "、",
     "listAnd": "{{head}}和{{last}}",
@@ -2745,9 +2745,11 @@
       "connectionLog": "连接日志",
       "pickComputer": "{{name}} 的连接日志，选择电脑",
       "more": "更多操作",
-      "retrySending": "重试发送",
+      "sendFailed": "无法发送报告",
+      "copied": "已复制报告",
+      "copyFailed": "无法复制报告",
       "sending": "正在发送…",
-      "sent": "诊断信息已发送",
+      "sent": "报告已发送给 Orca",
       "stateWithAttempt": "{{state}} · 第 {{attempts}} 次尝试"
     },
     "mobileWebBundleProbeRow": {
@@ -2784,13 +2786,14 @@
       "openDesktop": "电脑上的 Orca 必须保持运行才能接受连接",
       "pairAfterUpdate": "更新后可能需要重新扫描二维码配对",
       "reconnectWifi": "尝试在两台设备上重新连接 WiFi",
+      "getRelay": "如需使用 Relay，请在电脑上登录 Orca 并重新配对",
       "restartBothApps": "如果持续超时，请重启手机端和桌面端应用",
       "restartDesktop": "尝试重启 Orca，移动端连接服务会随应用启动",
       "restartTailscale": "iOS/Android 可能在无提示的情况下导致隧道卡住：请在 Tailscale 应用中关闭 Tailscale 后再重新开启",
-      "restrictedNetwork": "公司或学校网络可能阻止 P2P 连接，请尝试使用个人热点",
+      "restrictedNetwork": "公司或学校网络可能阻止直接连接，请尝试使用个人热点",
       "retryHost": "返回电脑列表，点按其中一台以重试",
-      "sameNetwork": "两台设备必须处于同一 LAN（通过 Tailscale 连接时除外）",
-      "sameSubnet": "以太网和 WiFi 必须位于同一子网",
+      "relayAnywhere": "使用 Orca Relay 时不需要同一 Wi-Fi，它可从任何地方连接",
+      "sameNetwork": "没有 Relay 时，手机和电脑必须在同一网络，或都连接 Tailscale",
       "updateTailscale": "请更新 Tailscale 应用，近期版本修复了重新连接时的问题",
       "vpnRouting": "Tailscale 以外的 VPN 可能会将本地流量经由远程服务器转发",
       "wifiSignal": "检查手机的 WiFi 信号强度",
@@ -2817,7 +2820,6 @@
       "pairedCount": "已配对 {{count}} 台",
       "pairedHosts": "已配对的电脑",
       "platform": "平台",
-      "reachable": "可通过 {{endpoint}} 访问",
       "unexpectedResponse": "响应异常"
     },
     "webShellUpdateFailureCopy": {
@@ -3415,7 +3417,8 @@
       "couldNotLoad": "加载主机失败",
       "couldNotSave": "保存主机失败",
       "save": "保存",
-      "updateStepsServerOld": "此服务器运行的是较旧版本，不支持跨设备更新。请在服务器本机更新一次，之后即可从此处更新。"
+      "updateStepsServerOld": "此服务器运行的是较旧版本，不支持跨设备更新。请在服务器本机更新一次，之后即可从此处更新。",
+      "discardMessage": "你对这台电脑的名称或地址所做的更改尚未保存"
     },
     "updates": {
       "cliFailedTitle": "{{product}} 更新失败",
@@ -3737,7 +3740,9 @@
       "projectUnavailableOnHost": "此条目的项目在该主机上不可用。",
       "searchFailed": "搜索失败",
       "selectedAgentDisabled": "所选智能体已停用。请先选择一个已启用的智能体再创建。",
-      "jiraLinkFailed": "无法加载此 Jira 链接。请清空输入框，然后重新粘贴。"
+      "jiraLinkFailed": "无法加载此 Jira 链接。请清空输入框，然后重新粘贴。",
+      "noBase": "找不到起始分支。请选择其他分支后重试。",
+      "noGitAccess": "电脑无法登录此项目的 Git 服务器。"
     },
     "projectTargets": {
       "hostsConfigured": "已配置 {{count}} 台主机"
@@ -3747,7 +3752,7 @@
       "taskUnconfirmed": "Orca 无法确认任务是否已发送。请先检查工作区，再决定是否重新发送。",
       "draftSaveFailed": "无法保存草稿更改。再次发送前请先检查工作区。",
       "draftKept": "重新打开“新建工作区”即可查看草稿。",
-      "promptNeedsUpdate": "请更新那台电脑上的 Orca，以便在启动时发送任务。",
+      "promptNeedsNewerOrca": "带任务直接开始需要更新的版本。",
       "taskNotSent": "任务未发送。重新打开“新建工作区”即可查看草稿。",
       "newWorkspace": "新建工作区",
       "messageBot": "给 {{name}} 发消息",
@@ -3794,8 +3799,7 @@
       "noProject": "没有项目",
       "noProjectNeedsNewerOrca": "不选项目直接开始需要更新的版本。",
       "noProjectNeedsUpdate": "请更新 Orca",
-      "startWithoutProject": "不选项目直接开始",
-      "updateForNoProject": "请更新那台电脑上的 Orca，才能不选项目直接开始。"
+      "startWithoutProject": "不选项目直接开始"
     }
   },
   "notifications": {
@@ -4921,9 +4925,6 @@
     "usePrCommentActions": {
       "actionFailed": "评论操作失败"
     },
-    "usePrTitleAction": {
-      "disconnected": "未连接到桌面"
-    },
     "useQuickCommands": {
       "loadFailed": "加载快捷命令失败",
       "saveFailed": "保存快捷命令失败"
@@ -5633,7 +5634,6 @@
       "commitMessageDisabled": "提交信息输入已禁用。没有已暂存的文件",
       "commitMessagePlaceholder": "提交信息",
       "generateMessage": "使用 AI 生成提交信息",
-      "reconnectingToComputer": "正在重新连接…",
       "noChanges": "没有更改",
       "regenerateHint": "清除消息以重新生成",
       "stageAllNeedsNewerOrca": "暂存全部更改需要更新的版本。未暂存任何内容。"
@@ -6087,7 +6087,12 @@
       "commits_other": "{{count}} 个提交",
       "conflictsMayRemain": "并非所有文件都已列出，可能仍有冲突，请在电脑上检查",
       "pausedToResolve": "{{operation}} · 有 {{count}} 个待解决",
-      "continueOnComputerShort": "请在电脑上继续完成"
+      "continueOnComputerShort": "请在电脑上继续完成",
+      "fetching": "正在获取…",
+      "pulling": "正在拉取…",
+      "pushing": "正在推送…",
+      "syncing": "正在同步…",
+      "switchingTo": "正在切换到 {{branch}}"
     },
     "staging": {
       "branchChanged": "电脑上的分支已更改。",
@@ -6095,6 +6100,12 @@
       "stageSomeFailed": "部分文件无法暂存。",
       "unstageFailed": "无法取消暂存 {{name}}。",
       "unstageSomeFailed": "部分文件无法取消暂存。"
+    },
+    "gitErrors": {
+      "busy": "电脑上的 Git 正忙，请稍后重试。",
+      "changesInTheWay": "部分更改阻碍了此操作，请先提交或放弃这些更改。",
+      "pullFirst": "远程有更新的提交，请先拉取。",
+      "remoteUnreachable": "电脑无法连接到 Git 远程仓库，请重试。"
     },
     "fileList": {
       "stageAll": "全部暂存",
@@ -7002,7 +7013,6 @@
       "notSet": "未设置",
       "catchUpHours": "{{count}} 小时内",
       "catchUpMinutes": "{{count}} 分钟内",
-      "offlineSaved": "离线。正在显示已保存的自动化",
       "noAutomations": "还没有自动化",
       "noAutomationsHint": "安排智能体在这台电脑上按计划工作",
       "runNoLongerRetained": "此运行记录已不在主机的历史记录中",
@@ -7019,7 +7029,8 @@
       "needsNewerOrca": "在这里运行自动化需要此更新",
       "agentVerificationNeedsNewerOrca": "检查此项目的智能体需要更新的版本。",
       "outputTruncated": "输出已被主机截断",
-      "once": "一次"
+      "once": "一次",
+      "runsWhenBack": "{{host}} 恢复连接后将显示运行记录"
     },
     "orphanIssues": {
       "hostReselection": "运行此自动化之前，请先编辑它并重新选择主机",
