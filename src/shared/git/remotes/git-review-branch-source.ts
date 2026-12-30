@@ -70,6 +70,8 @@ type BranchPushConfig = {
   /** The full ref it tracks; `trackedBranch` is its name when it is a branch. */
   trackedRef: string | undefined
   trackedBranch: string | undefined
+  hasUpstream: boolean
+  pushesToTrackedRemote: boolean
   /** Git refuses to push to an upstream that names several branches. */
   hasSeveralUpstreams: boolean
   /** Named for this branch or for the whole repository. */
@@ -112,6 +114,8 @@ function readBranchPushConfig(
     trackedBranch: trackedRef?.startsWith('refs/heads/')
       ? trackedRef.slice('refs/heads/'.length)
       : undefined,
+    hasUpstream: Boolean(trackedRemote && trackedRef),
+    pushesToTrackedRemote: !tracksLocalBranch && remote === trackedRemote,
     hasSeveralUpstreams:
       Boolean(trackedRemote) && (config.get(`branch.${branch}.merge`)?.length ?? 0) > 1,
     hasPushRemote: pushRemoteValue !== undefined,
@@ -137,29 +141,32 @@ function mappedDestination({ specs, branch }: BranchPushConfig): string | undefi
 
 /** The branch a plain `git push` updates when the remote has no push rules; null when it updates none. */
 function defaultPushDestination(push: BranchPushConfig, defaultRemote: string): string | null {
-  const { branch, remote, trackedRemote, trackedRef, trackedBranch } = push
+  const { branch, trackedBranch } = push
   switch (push.pushDefault) {
     case 'nothing':
       return null
     case 'upstream':
-      if (remote !== trackedRemote) {
-        if (push.hasPushRemote) {
-          throw new Error('Review upstream belongs to another remote')
+      if (push.pushesToTrackedRemote) {
+        if (!push.trackedRef) {
+          throw new Error('Review upstream is unavailable')
         }
-        return push.autoSetupRemote ? branch : null
+        return push.hasSeveralUpstreams ? null : (trackedBranch ?? null)
       }
-      if (!trackedRef) {
-        throw new Error('Review upstream is unavailable')
+      if (push.hasPushRemote) {
+        throw new Error('Review upstream belongs to another remote')
       }
-      return push.hasSeveralUpstreams ? null : (trackedBranch ?? null)
+      if (!push.hasUpstream && !push.autoSetupRemote) {
+        return null
+      }
+      return push.hasSeveralUpstreams ? null : branch
     // Git's old name for `upstream`. Only the number of upstreams is checked for it.
     case 'tracking':
       return push.hasSeveralUpstreams ? null : branch
     case 'simple': {
       const lacksUpstream =
-        (!trackedRemote || !trackedRef) && remote === (trackedRemote ?? defaultRemote)
+        !push.hasUpstream && push.remote === (push.trackedRemote ?? defaultRemote)
       const upstreamHasOtherName =
-        remote === trackedRemote && Boolean(trackedBranch) && trackedBranch !== branch
+        push.pushesToTrackedRemote && Boolean(trackedBranch) && trackedBranch !== branch
       const refuses =
         (lacksUpstream && !push.autoSetupRemote) ||
         upstreamHasOtherName ||
@@ -185,9 +192,9 @@ function pushDestination(
 /** The tracked branch on the push remote, when it has another name and is not just the base. */
 function otherTrackedBranch(
   config: GitConfigSnapshot,
-  { branch, remote, trackedRemote, trackedBranch }: BranchPushConfig
+  { branch, remote, pushesToTrackedRemote, trackedBranch }: BranchPushConfig
 ): string | undefined {
-  if (remote !== trackedRemote || !trackedBranch || trackedBranch === branch) {
+  if (!pushesToTrackedRemote || !trackedBranch || trackedBranch === branch) {
     return undefined
   }
   const base = lastConfigValue(config, `branch.${branch}.base`)
