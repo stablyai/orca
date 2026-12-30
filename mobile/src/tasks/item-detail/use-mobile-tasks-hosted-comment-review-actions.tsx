@@ -1,49 +1,44 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError } from '../../platform/haptics/haptics'
-import { refreshMobileTaskPRChecks } from '../hosted-review/mobile-task-pr-check-refresh'
 import {
   githubTaskKey,
-  sameGitHubTask,
   requireGitHubTaskTarget,
-  taskItemIdentity
+  taskItemIdentity,
+  taskItemResultKey
 } from './github-task-identity'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
-import type { HostedMetadataActionsModel } from './use-mobile-tasks-hosted-metadata-actions'
+import type { GitlabGithubStatusActionsModel } from './use-mobile-tasks-gitlab-github-status-actions'
 import { scheduleMobileTaskCopyFeedbackReset } from '../screen/mobile-task-copy-feedback-timer'
 import { useCallback, useMemo, useRef } from 'react'
-import type { DetailComment, GitHubAssignableUser } from '../mobile-tasks-provider-detail-types'
+import type { DetailComment } from '../mobile-tasks-provider-detail-types'
 import type { ActionableTaskItem, TaskItem } from '../mobile-tasks-project-workspace-types'
-import { splitReviewerList } from './mobile-tasks-reviewer-linear'
 import {
   githubIssueCommentWrite,
   gitlabIssueCommentWrite,
   gitlabMergeRequestCommentWrite
 } from './mobile-task-item-comment-operations'
-import { githubReviewerRequest } from './mobile-task-item-state-operations'
 import {
   isCommentSendUnconfirmed,
   useMobileTaskCommentSendOutcome
 } from './use-mobile-task-comment-send-outcome'
 
-export type HostedCommentReviewActionsInput = Pick<
-  HostedMetadataActionsModel,
+type HostedCommentReviewActionsInput = Pick<
+  GitlabGithubStatusActionsModel,
   | 'actionItem'
   | 'claimPublication'
   | 'client'
   | 'copiedLinkResetTimerRef'
   | 'detailPayload'
   | 'itemCommentDraft'
-  | 'itemReviewersDraft'
   | 'requestDetailRefresh'
   | 'tryBeginMutation'
-  | 'setActionItem'
   | 'setCopiedLinkKey'
   | 'setDetailPayload'
   | 'setError'
+  | 'clearItemFailure'
+  | 'clearErrors'
   | 'setItemCommentDraft'
-  | 'setItemReviewersDraft'
-  | 'setItems'
 >
 
 export function useMobileTasksHostedCommentReviewActions<
@@ -56,17 +51,14 @@ export function useMobileTasksHostedCommentReviewActions<
     claimPublication,
     client,
     copiedLinkResetTimerRef,
-    detailPayload,
     itemCommentDraft,
-    itemReviewersDraft,
     tryBeginMutation,
-    setActionItem,
     setCopiedLinkKey,
     setDetailPayload,
     setError,
-    setItemCommentDraft,
-    setItemReviewersDraft,
-    setItems
+    clearItemFailure,
+    clearErrors,
+    setItemCommentDraft
   } = model
   const {
     commentSendNotice,
@@ -90,7 +82,7 @@ export function useMobileTasksHostedCommentReviewActions<
       if (!finish) {
         return
       }
-      setError('')
+      clearErrors(item)
       const send = beginCommentSend(item)
       const isCurrent = claimPublication(item)
       const clearDraft = () =>
@@ -164,9 +156,9 @@ export function useMobileTasksHostedCommentReviewActions<
         )
       } catch (err) {
         if (isCommentSendUnconfirmed(err)) {
-          holdUnconfirmedCommentSend(send, 'comment', body, clearDraft)
+          holdUnconfirmedCommentSend(send, body, clearDraft)
         } else if (!isCurrent()) {
-          noteCommentNotSent(send, 'comment')
+          noteCommentNotSent(send)
         }
         if (!isCurrent()) {
           return
@@ -210,7 +202,7 @@ export function useMobileTasksHostedCommentReviewActions<
           return
         }
         if (item) {
-          setError('', item, 'copy')
+          clearItemFailure(taskItemResultKey(item), 'copy')
         }
         setCopiedLinkKey(key)
         scheduleMobileTaskCopyFeedbackReset(copiedLinkResetTimerRef, key, setCopiedLinkKey)
@@ -219,120 +211,15 @@ export function useMobileTasksHostedCommentReviewActions<
       copyTaskLink: copy(() => t('tasks.itemActions.copyLinkFailed', 'Failed to copy link')),
       copyTextToClipboard: copy(() => t('tasks.itemActions.copyTextFailed', 'Failed to copy text'))
     }
-  }, [clipboard, copiedLinkResetTimerRef, setCopiedLinkKey, setError, t])
-
-  const requestGitHubReviewers = useCallback(
-    async (item: Extract<TaskItem, { provider: 'github' }>, logins?: string[]): Promise<void> => {
-      if (!client || item.source.type !== 'pr') {
-        return
-      }
-      const reviewers = logins ?? splitReviewerList(itemReviewersDraft)
-      if (reviewers.length === 0) {
-        return
-      }
-      const finish = tryBeginMutation()
-      if (!finish) {
-        return
-      }
-      setError('')
-      const isCurrent = claimPublication(item)
-      try {
-        const reply = await githubReviewerRequest.request(
-          client,
-          {
-            repo: `id:${item.source.repoId}`,
-            prNumber: item.source.number,
-            prRepo: requireGitHubTaskTarget(item.source).repository,
-            reviewers
-          },
-          { timeoutMs: 30_000 }
-        )
-        const result = githubReviewerRequest.interpret(reply)
-        if (result.ok === false) {
-          throw new Error(
-            result.error ??
-              translate('tasks.itemActions.requestReviewersFailed', 'Failed to request reviewers')
-          )
-        }
-        if (!isCurrent()) {
-          return
-        }
-        const nextReviewRequests = (() => {
-          const byLogin = new Map<string, GitHubAssignableUser>()
-          for (const reviewer of detailPayload?.provider === 'github'
-            ? detailPayload.reviewRequests
-            : (item.source.reviewRequests ?? [])) {
-            const login = reviewer.login.trim()
-            if (login) {
-              byLogin.set(login.toLowerCase(), reviewer)
-            }
-          }
-          for (const login of reviewers) {
-            const normalized = login.trim().replace(/^@/, '')
-            if (normalized && !byLogin.has(normalized.toLowerCase())) {
-              byLogin.set(normalized.toLowerCase(), {
-                login: normalized,
-                name: null,
-                avatarUrl: null
-              })
-            }
-          }
-          return Array.from(byLogin.values())
-        })()
-        setActionItem((current) =>
-          sameGitHubTask(current, item)
-            ? {
-                ...current,
-                source: { ...current.source, reviewRequests: nextReviewRequests }
-              }
-            : current
-        )
-        setItems((current) =>
-          current.map((candidate) =>
-            sameGitHubTask(candidate, item)
-              ? {
-                  ...candidate,
-                  source: { ...candidate.source, reviewRequests: nextReviewRequests }
-                }
-              : candidate
-          )
-        )
-        setDetailPayload((current) =>
-          current?.provider === 'github' && current.targetKey === githubTaskKey(item.source)
-            ? { ...current, reviewRequests: nextReviewRequests }
-            : current
-        )
-        if (!logins) {
-          setItemReviewersDraft('')
-        }
-      } catch (err) {
-        if (!isCurrent()) {
-          return
-        }
-        triggerError()
-        setError(
-          err instanceof Error
-            ? err.message
-            : translate('tasks.itemActions.requestReviewersFailed', 'Failed to request reviewers'),
-          item
-        )
-      } finally {
-        finish()
-      }
-    },
-    [claimPublication, client, detailPayload, itemReviewersDraft, tryBeginMutation]
-  )
+  }, [clipboard, copiedLinkResetTimerRef, setCopiedLinkKey, setError, clearItemFailure, t])
 
   return {
     ...model,
     commentSendNotice,
     addHostedItemComment,
-    ...copyActions,
-    requestGitHubReviewers,
-    refreshGitHubChecks: (item: Extract<TaskItem, { provider: 'github' }>) =>
-      refreshMobileTaskPRChecks(model, item)
+    ...copyActions
   }
 }
 
-export type HostedCommentReviewActionsModel = HostedMetadataActionsModel &
+export type HostedCommentReviewActionsModel = GitlabGithubStatusActionsModel &
   ReturnType<typeof useMobileTasksHostedCommentReviewActions>

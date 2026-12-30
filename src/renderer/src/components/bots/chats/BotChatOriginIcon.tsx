@@ -51,6 +51,8 @@ function useChatKindLabel({ origin, homeOf }: ChatKind): string {
       return t('bots.chats.kindConnector', '{{source}} chat', {
         source: CONNECTOR_SOURCE_NAMES[kind]
       })
+    case 'plugin':
+      return t('bots.chats.kindPlugin', 'Chat app')
     case 'automation':
       return t('bots.chats.kindAutomation', 'Automation run')
     case 'side':

@@ -61,8 +61,8 @@ export function bindGoogleTriggersToAutomations(
                 ),
               defaultAccount: readGoogleDefaultAccount,
               api: (account) => googleApi(account),
-              runForEvent: (automationId, event) =>
-                runtime.parts.commands.automations.runForEvent(automationId, event),
+              runForEvent: (automationId, event, skip) =>
+                runtime.parts.commands.automations.runForEvent(automationId, event, skip),
               readState: () => readGoogleTriggerState(),
               writeState: (state) => writeGoogleTriggerState(state),
               now: () => Date.now(),

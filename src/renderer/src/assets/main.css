@@ -963,6 +963,11 @@ body[data-modal-overlay-open] [data-toasts-raised] [data-sonner-toaster] {
   --toaster-z-index: 60;
 }
 
+/* Close, quit and other confirmations that open over menus sit at z-80. */
+body[data-modal-overlay-open] [data-toasts-raised='above-menus'] [data-sonner-toaster] {
+  --toaster-z-index: 81;
+}
+
 [data-sonner-toaster] [data-sonner-toast][data-styled='true'] {
   align-items: flex-start;
   flex-wrap: wrap;
@@ -1361,6 +1366,11 @@ body[data-modal-overlay-open]
     letter-spacing: 0.01em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* A selection drag that leaves its pane must not tint the whole page. */
+  webview {
+    user-select: none;
   }
 
   /* Chromium breaks Korean lines at any syllable; keep words whole unless one cannot fit. */
@@ -2859,6 +2869,12 @@ html.native-shell body > .status-bar-change-notice-card {
 [data-slot='dialog-overlay'],
 [data-slot='dialog-content'] {
   -webkit-app-region: no-drag;
+}
+
+/* An outgoing preview can be invisible while Radix still holds it for the exit animation. */
+[data-radix-popper-content-wrapper]:has(> [data-row-hover-card][data-state='closed']),
+[data-row-hover-card][data-state='closed'] {
+  pointer-events: none !important;
 }
 
 /* Modal inline pointer styles must not turn noninteractive labels into hit targets. */

@@ -330,6 +330,13 @@ export function teamsSetupStart(
   }
 }
 
+export function botPluginCalls(hostId: ExecutionHostId) {
+  return {
+    disconnect: (args: { botId: string; accountId: string }) =>
+      call(hostId, 'bots.plugin.disconnect', args)
+  }
+}
+
 export function connectorLinksCalls(hostId: ExecutionHostId) {
   return {
     list: () => call(hostId, 'bots.links.list'),
