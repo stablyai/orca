@@ -1,5 +1,13 @@
 import { ORCA_UNINSTALL_IPC_CHANNELS } from '../uninstall/orca-uninstall-types'
 import {
+  BACKEND_ACCOUNTS_HOST_SEND_CHANNELS,
+  BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS
+} from './backend-accounts-ipc-channels'
+import {
+  BACKEND_LIMITS_HOST_SEND_CHANNELS,
+  BACKEND_LIMITS_IPC_INVOKE_CHANNELS
+} from './backend-limits-ipc-channels'
+import {
   BACKEND_SSH_IPC_INVOKE_CHANNELS,
   BACKEND_SSH_HOST_SEND_CHANNELS
 } from './backend-ssh-ipc-channels'
@@ -45,8 +53,11 @@ import {
   CATALOG_BROADCASTS
 } from './backend-worktree-ipc-channels'
 
+import { STAR_NAG_IPC_CHANNELS } from '../feature-education/star-nag/star-nag-channels'
+
 export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   ...ORCA_UNINSTALL_IPC_CHANNELS,
+  ...STAR_NAG_IPC_CHANNELS,
   ...BACKEND_CATALOG_IPC_INVOKE_CHANNELS,
   'automations:listExternalManagerForOwner',
   'automations:runExternalActionForOwner',
@@ -75,6 +86,8 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   'agentStatus:hasVerifiableAgentProcess',
   'agentStatus:getMigrationUnsupportedSnapshot',
   'agentStatus:hasRestartOffers',
+  ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
+  ...BACKEND_LIMITS_IPC_INVOKE_CHANNELS,
   ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS,
   ...BACKEND_LOCAL_TOOLS_IPC_INVOKE_CHANNELS,
   ...BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
@@ -113,6 +126,8 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   'agentStatus:restartOffersChanged',
   'agentStatus:awakeLease',
   'preflight:wslDistroRunning',
+  ...BACKEND_ACCOUNTS_HOST_SEND_CHANNELS,
+  ...BACKEND_LIMITS_HOST_SEND_CHANNELS,
   ...BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
   ...BACKEND_LOCAL_TOOLS_HOST_SEND_CHANNELS,
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,

@@ -4,7 +4,7 @@
 // sees the items acting for someone in it; any other chat the owner's. It only picks the default
 // view: teammates are trusted, so any caller still reads and changes any item it names, and lists
 // everyone's when it asks (`--everyone`).
-import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { stampedActsFor } from '../access/bot-stamped-askers'

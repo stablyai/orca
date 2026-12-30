@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { errorMessage } from '#shared/errors/error-message'
 import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import {
   getFileExplorerOperationRoute,

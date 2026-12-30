@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
-import { BotSchema, type Bot } from '../../../../../../shared/bot-types'
+import { BotSchema, type Bot } from '#shared/bot-types'
 import type {
   ConnectorTelegramPairingPollResult,
   ConnectorTelegramPairingStartResult
-} from '../../../../../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
 import { FakeTelegramServer } from '../../../../../telegram/__tests__/fake-telegram-server'
 import { TelegramCredentialStore } from '../../../../../telegram/telegram-credential-store'
 import { TelegramHostService } from '../../../../../telegram/telegram-host-service'

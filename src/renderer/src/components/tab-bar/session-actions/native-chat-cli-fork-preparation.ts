@@ -1,14 +1,14 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 import {
   AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS,
   isAiVaultSessionResumableContent
-} from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   AI_VAULT_CHAT_FORK_SOURCE_CAPABILITY,
   type AiVaultPrepareSessionResumeRequest
-} from '../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { prepareAiVaultSessionForFork } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { conversationHostUnavailableError } from '@/lib/agent-session/resume/history/ai-vault-session-fork-startup'
@@ -17,8 +17,8 @@ import {
   findTabSessionHistoryRow,
   type TabSessionHistorySubject
 } from '@/components/tab-bar/session-actions/tab-session-history-switch'
-import type { AiVaultResumeCommandSession } from '../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
-import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
+import type { AiVaultResumeCommandSession } from '#shared/ai-vault/resume/ai-vault-resume-startup'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { translate } from '@/i18n/i18n'
 
 export type NativeChatCliForkSubject = Extract<TabSessionHistorySubject, { kind: 'chat' }>

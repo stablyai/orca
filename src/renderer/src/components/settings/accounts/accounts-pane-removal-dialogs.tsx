@@ -14,7 +14,7 @@ import {
   DialogTitle
 } from '../../ui/dialog'
 import type { AccountsPaneSectionModel, RemoveAccountTarget } from './accounts-pane-types'
-import { getManagedAccountInlineLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
+import { getManagedAccountInlineLabel } from '#shared/agent-accounts/managed-account-display-names'
 
 function removalAccountLabel(
   accounts: readonly { id: string; email: string; displayName?: string }[],

@@ -7,7 +7,7 @@ import type {
   OAuthProtectedResourceMetadata
 } from '@modelcontextprotocol/sdk/shared/auth.js'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../../network/http-client'
 import {
   OAuthFetchRefused,

@@ -15,7 +15,7 @@ import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { isWindowsAbsolutePathLike } from '../../../../../shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import {
   dismissClearNotesFailedToast,
   showClearNotesFailedToast

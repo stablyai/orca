@@ -15,7 +15,7 @@ import {
 import { useMobileNativeChatVisualFrameGrant } from './use-mobile-native-chat-visual-frame-grant'
 import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
 
-export type MobileNativeChatVisualFrameProps = {
+type MobileNativeChatVisualFrameProps = {
   html: string
   hasLocalImages: boolean
   title: string

@@ -7,15 +7,15 @@ import {
   BACKEND_CAPABILITIES,
   BACKEND_PUBLIC_USAGE_METHOD,
   UsageCallParams
-} from '../../shared/backend/backend-service-contract'
+} from '#shared/backend/backend-service-contract'
 import {
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
   BACKEND_RUNTIME_RPC_LIMITS
-} from '../../shared/backend/backend-runtime-contract'
-import { setDesktopCoreOwnerForProcess } from '../../shared/backend/desktop-core-owner-switch'
-import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
-import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { agentTokenUsageDailySchema } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
+} from '#shared/backend/backend-runtime-contract'
+import { setDesktopCoreOwnerForProcess } from '#shared/backend/desktop-core-owner-switch'
+import { BackendPortRpc } from '#shared/backend/backend-port-rpc'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { agentTokenUsageDailySchema } from '#shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import { backendMessagePort, type BackendNativePort } from './backend-message-port'
 import { createBackendChildIpcParent, type BackendParentChannel } from './backend-ipc-port'
 import { createDesktopBackendEnvironment } from './node-service-environment'
@@ -28,14 +28,14 @@ import { clearWindowsStdHandleInheritance } from '../startup/windows-startup/win
 import { installWindowsIsolatedSpawner } from '../startup/windows-startup/windows-isolated-spawner'
 import { scheduleCompileCacheRelease } from '../startup/compile-cache-release'
 import { dropE2eSpawnLogOutsideE2e } from '../startup/testing/e2e-spawn-log-env'
-import { ignoreInheritedWslHostsGateState } from '../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
-import { errorMessage } from '../../shared/errors/error-message'
+import { ignoreInheritedWslHostsGateState } from '#shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
+import { errorMessage } from '#shared/errors/error-message'
 import type { createUsageService } from './usage-service'
 import type { DesktopBackendRuntimeHost } from './backend-runtime-host'
 import type { UsageWorktreeCatalog } from '../usage/usage-store-host'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
-import { stripInternalCompileCacheEnv } from '../../shared/runtime/internal-compile-cache-env'
+import { stripInternalCompileCacheEnv } from '#shared/runtime/internal-compile-cache-env'
 import { classifyBackendStartupError } from '../bun-runtime/bun-aot-circuit-breaker'
 import { markHostShuttingDown } from '../host/host-shutdown-state'
 import { DESKTOP_OWNER_POLL_MS, watchDesktopOwner } from './backend-desktop-owner-watch'

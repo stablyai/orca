@@ -18,6 +18,7 @@ import { copyFileWithWindowsRetry } from '#shared/file-write/windows-retry-file-
 
 const HISTORY_SNAPSHOT_PREFIX = 'orca-history-import-'
 const STALE_SNAPSHOT_MS = 10 * 60_000
+const SWEEP_INTERVAL_MS = 60_000
 const SNAPSHOT_ATTEMPTS = 3
 // SQLite rolls a journal back only while its header holds this magic; commit zeroes it (pager.c).
 const ROLLBACK_JOURNAL_MAGIC = Buffer.from('d9d505f920a163d7', 'hex')
@@ -46,8 +47,15 @@ function snapshotChanged(): Error {
   return error
 }
 
+let lastSweep: number | undefined
+
 function sweepStaleHistorySnapshots(): void {
-  const cutoff = Date.now() - STALE_SNAPSHOT_MS
+  const now = Date.now()
+  if (lastSweep !== undefined && now >= lastSweep && now - lastSweep < SWEEP_INTERVAL_MS) {
+    return
+  }
+  lastSweep = now
+  const cutoff = now - STALE_SNAPSHOT_MS
   try {
     for (const name of readdirSync(tmpdir())) {
       if (!name.startsWith(HISTORY_SNAPSHOT_PREFIX)) {

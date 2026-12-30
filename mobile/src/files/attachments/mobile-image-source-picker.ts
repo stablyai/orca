@@ -15,7 +15,7 @@ import type {
 } from '../../platform/media-picking/media-picker-contract'
 
 const MOBILE_IMAGE_READ_CHUNK_BYTES = 256 * 1024
-export const MOBILE_IMAGE_LIBRARY_SELECTION_LIMIT = 10
+const MOBILE_IMAGE_LIBRARY_SELECTION_LIMIT = 10
 
 /** Library picks that agents and the page's canvas can read: HEIC arrives as JPEG on both platforms. */
 export function agentReadableLibraryImageOptions(): ImagePicker.ImagePickerOptions {
