@@ -36,6 +36,10 @@ function suppress(
   if (quiet && !snoozedPanes.has(pane)) {
     return false
   }
+  if (record.snoozeFromHost) {
+    // This window may only now hear of what already stood there. Its host says whether that ends the snooze.
+    return quiet
+  }
   return actions?.suppressNotification?.(pane, record, quiet, now, learned) ?? quiet
 }
 

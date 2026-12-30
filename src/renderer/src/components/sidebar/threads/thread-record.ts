@@ -46,6 +46,8 @@ export type SavedThread = {
   done?: boolean
   completionAt?: number
   turn?: number
+  /** This window dated that turn, from what the terminal printed: its host has its own time for it. */
+  turnSeenHere?: boolean
   /** When a person last sent it a message; its host may not say. */
   sentAt?: number
   /** Links prompts observed locally to later host status updates. */
@@ -65,6 +67,8 @@ export type SavedThread = {
   snoozedPromptIds?: readonly string[]
   snoozedWorkers?: readonly WorkerRequests[]
   snoozedFault?: number | string
+  /** Set on another computer: what already stood there, only its host knows, so news ends it from there. */
+  snoozeFromHost?: boolean
   /** When a snooze ended by itself; kept until the user sees the thread. */
   wokeAt?: number
   key: string
@@ -121,15 +125,16 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
 }
 
 function threadActivity(thread: SidebarThread, entry?: AgentStatusEntry) {
+  const seenHere =
+    isClientAuthoritativeAgentStatusPane(thread.paneKey) &&
+    entry?.mirroredEvidenceReceivedAt === undefined
   return {
     turn: threadTurn(entry),
+    turnSeenHere: seenHere || undefined,
     ...(entry?.mirroredSubmission ??
       threadMessageIdentity(
         entry,
-        isClientAuthoritativeAgentStatusPane(thread.paneKey) &&
-          entry?.mirroredEvidenceReceivedAt === undefined
-          ? undefined
-          : (entry?.updatedAt ?? thread.latestTimestamp)
+        seenHere ? undefined : (entry?.updatedAt ?? thread.latestTimestamp)
       ))
   }
 }
@@ -269,7 +274,7 @@ export function routelessKey({ key, host }: SavedThread): string {
   return key.replace(JSON.stringify(host), '')
 }
 
-const WEEK = 7 * 24 * 60 * 60 * 1000
+export const WEEK = 7 * 24 * 60 * 60 * 1000
 
 function deadline(row: SavedThread, protectedFromCompletion: boolean | undefined) {
   return row.done || row.archived || protectedFromCompletion || row.at <= 0
@@ -290,7 +295,7 @@ export function settleInactive(row: SavedThread, now: number): SavedThread {
   if (now < completionDeadline(row)) {
     return row
   }
-  return { ...row, ...snoozeOf(), done: true, completionAt: now }
+  return { ...row, ...snoozeOf(), done: true, completionAt: completionDeadline(row) }
 }
 
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
@@ -424,6 +429,7 @@ const MERGED_FIELDS = [
   'done',
   'completionAt',
   'turn',
+  'turnSeenHere',
   'sentAt',
   'promptId',
   'promptAt',
@@ -436,6 +442,7 @@ const MERGED_FIELDS = [
   'snoozedPromptIds',
   'snoozedWorkers',
   'snoozedFault',
+  'snoozeFromHost',
   'wokeAt',
   'protectedFromCompletion'
 ] as const satisfies readonly (keyof SavedThread)[]
@@ -481,6 +488,9 @@ export function mergeThread(
     done,
     completionAt,
     turn,
+    turnSeenHere:
+      (turn === row.turn && row.turnSeenHere) ||
+      (turn === prior?.turn ? prior.turnSeenHere : undefined),
     ...messageFields(row, prior),
     reopenedAt
   }
