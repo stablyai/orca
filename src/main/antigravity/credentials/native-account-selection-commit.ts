@@ -287,7 +287,7 @@ export async function commitAntigravityAccountSelection(
       if (latestPrevious === id) {
         deps.launchRestore?.onLoginObserved?.(id, sw.observedAt(), { sync: false })
       }
-      await deps.store.write(next, guard ? 'automatic' : 'manual')
+      await deps.store.write(next)
       applied.finish()
       return next
     })

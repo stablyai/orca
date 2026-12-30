@@ -106,7 +106,6 @@ export type AcpLaunchAccount = {
   atLaunch(): Promise<string>
   /** The selected account; null until known. */
   current(): string | null
-  selectedAutomatically?(): boolean
   /** What a running child should match: the selection, or null while moving to it is known to fail. */
   target(): string | null
   /** False for a launch that signs in some other way (a key, gcloud), which no saved account names. */

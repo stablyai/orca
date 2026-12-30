@@ -44,11 +44,16 @@ export function retainedStructuredAgentSessionWork(
       }),
     childWork: () => source.readChildWork(id),
     childWorkOpen: () => source.childWorkOpen(id),
-    holdsAccountSwitch: () =>
-      deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() === true &&
-      deps.adapter.usageLimitWork?.(id, 'idle-switch') !== undefined,
+    holdsAccountSwitch: () => {
+      const work = deps.adapter.usageLimitWork?.(id)
+      return (
+        work?.command === true ||
+        (work?.schedule === true &&
+          deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.() === true)
+      )
+    },
     nonAgentChildWorkOpen: (atLimit) => {
-      if (atLimit && deps.adapter.usageLimitWork?.(id) === 'schedule-or-workflow') {
+      if (atLimit && deps.adapter.usageLimitWork?.(id)?.schedule) {
         return true
       }
       if (atLimit && deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.()) {

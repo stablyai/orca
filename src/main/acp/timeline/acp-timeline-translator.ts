@@ -136,15 +136,9 @@ export class AcpTimelineTranslator {
     return turn ? this.endTurn(turn, { stopReason, at, ...(cancel ? { cancel } : {}) }) : []
   }
 
-  usageLimitWork(now: number, idleSwitch?: 'automatic' | 'manual') {
+  usageLimitWork(now: number) {
     const hold = now < (this.scheduleHoldUntil ?? 0) ? this.dialect.canOutliveFailedTurn : undefined
-    // Only a peer's automatic move waits for a command. The limited chat can move immediately.
-    const peer = idleSwitch === 'automatic' && this.scheduleHoldUntil === undefined
-    return this.ownership.tools.backgrounded.usageLimitWork(
-      now,
-      hold,
-      idleSwitch ? peer : undefined
-    )
+    return this.ownership.tools.backgrounded.usageLimitWork(now, hold)
   }
 
   isSyntheticBackgroundTask = (taskId: string): boolean => this.ownership.tools.backgrounds(taskId)
@@ -318,6 +312,24 @@ export class AcpTimelineTranslator {
     if (!events) {
       events = this.failures.settlePending(turn, ending.stopReason, this.emitStandardUpdate)
       const resolved = this.failures.ending(turn, ending)
+      // A quota notice ends the reply, but leaves commands running just like a normal turn end.
+      if (
+        this.dialect.inTurnBackgroundExecute &&
+        this.failures.usageLimited(turn) &&
+        !ending.cancel &&
+        ending.stopReason !== 'cancelled'
+      ) {
+        this.agentTurns.demote(turn, ending.at)
+        const join = { thread: this.options.sessionId, turn }
+        const commands = this.ownership.tools.background(turn, join, {
+          executeOnly: true,
+          at: ending.at
+        })
+        events.push(
+          ...commands.events,
+          ...this.backgroundTasks.translate(commands.tasks, join, ending.at)
+        )
+      }
       events.push(
         ...this.agentTurns.background(turn, resolved, this.options.sessionId),
         ...this.failures.ended(turn, ending),

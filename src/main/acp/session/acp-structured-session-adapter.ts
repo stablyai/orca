@@ -281,18 +281,11 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   capturePendingOutput: SessionAdapter['capturePendingOutput'] = (input) =>
     this.children.capturePendingOutput?.(input)
 
-  usageLimitWork = (id: string, purpose?: 'idle-switch') => {
+  usageLimitWork = (id: string) => {
     const session = this.session(id)
-    if (session?.spec.agent !== 'antigravity' || session.ended) {
-      return undefined
-    }
-    const idleSwitch =
-      purpose === 'idle-switch'
-        ? session.spec.launchAccount?.selectedAutomatically?.()
-          ? 'automatic'
-          : 'manual'
-        : undefined
-    return session.lane?.translator.usageLimitWork(this.now(), idleSwitch)
+    return session?.spec.agent === 'antigravity' && !session.ended
+      ? session.lane?.translator.usageLimitWork(this.now())
+      : undefined
   }
 
   usageLimitResetRead = (id: string, turnItemId: string) =>

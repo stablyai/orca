@@ -1,5 +1,5 @@
 // A new selected saved account reaches every chat of an agent whose saved accounts share one home
-// (agy's): idle ones stop now and start on it at their next send; one still running a turn
+// (agy's): idle ones with no work stop now. One still running a turn
 // finishes that turn on its account and says so in the chat, in one note it revises as the
 // selection moves and removes once the selection is back on its account.
 
@@ -80,7 +80,7 @@ export async function moveChatsToSelectedAccount(
       }
       const fence = host.deps.store.getRecord(sessionId)?.lease.runtimeFence ?? 0
       const id = `account-switch:${fence}`
-      if (from === to) {
+      if (from === to || !host.deps.adapter.holdsDispatch?.(sessionId)) {
         if (notes.get(sessionId) === id) {
           notes.delete(sessionId)
           await removeStructuredAgentSessionOrcaNote(host, sessionId, id).catch(warn)

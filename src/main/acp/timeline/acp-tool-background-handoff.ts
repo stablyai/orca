@@ -145,25 +145,28 @@ export class AcpToolBackgroundHandoff {
     return this.pruneExpiredUnverified(now)
   }
 
-  usageLimitWork(now: number, hold: AcpDialect['canOutliveFailedTurn'], peer?: boolean) {
+  usageLimitWork(now: number, hold: AcpDialect['canOutliveFailedTurn']) {
     let command = false
+    let schedule = false
     for (const entry of this.active.values()) {
-      if (entry.holdUntil !== undefined && now >= entry.holdUntil) {
+      const runningCommand = entry.state === 'running' && entry.command
+      if (!runningCommand && entry.holdUntil !== undefined && now >= entry.holdUntil) {
         continue
       }
       if (
         entry.liveInTurn ||
-        (entry.state === 'running' ? entry.command : entry.update.fallbackKind === 'command')
+        runningCommand ||
+        (entry.state === 'unverifiable' && entry.update.fallbackKind === 'command')
       ) {
-        command ||= peer === undefined || (peer && entry.state === 'running')
+        command = true
         continue
       }
       const name = entry.state === 'running' ? entry.name : entry.update.fallbackLabel
       if (name && hold?.({ name })) {
-        return 'schedule-or-workflow'
+        schedule = true
       }
     }
-    return command ? 'command' : undefined
+    return command || schedule ? { command, schedule } : undefined
   }
 
   private settleTask(taskId: string, update: AcpBackgroundTaskUpdate, liveInTurn: boolean): void {

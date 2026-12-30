@@ -235,7 +235,6 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
       return selected
     },
     current: AGY_HOST_SELECTION.current,
-    selectedAutomatically: AGY_HOST_SELECTION.selectedAutomatically,
     target: AGY_HOST_SELECTION.target,
     spawned: AGY_HOST_SELECTION.spawned,
     directLoginRevision: agyDirectSharedServerRevision,

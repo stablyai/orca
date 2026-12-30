@@ -101,7 +101,7 @@ export function createAccountSwitchController(
       return (
         record !== undefined &&
         (record.provider !== 'antigravity' ||
-          context.deps.adapter?.usageLimitWork?.(id) !== 'schedule-or-workflow') &&
+          !context.deps.adapter?.usageLimitWork?.(id)?.schedule) &&
         active() &&
         !modelFallbackBlocked(cut, auto, context.now) &&
         !verdicts.cancelling(id, cut) &&
@@ -154,7 +154,7 @@ export function createAccountSwitchController(
           // The old agent may be gone by the time the continuation starts.
           if (entry.record.provider === 'antigravity') {
             entry.commandsRunning =
-              context.deps.adapter?.usageLimitWork?.(id) === 'command' ||
+              context.deps.adapter?.usageLimitWork?.(id)?.command === true ||
               context.childWorkOpen(id, 'commands')
           }
           list.push(entry)

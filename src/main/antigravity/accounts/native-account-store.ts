@@ -64,7 +64,7 @@ export type AntigravityAccountVault = {
 }
 export type AntigravityAccountStore = {
   read(): Promise<AntigravityAccountVault>
-  write(vault: AntigravityAccountVault, selection?: 'automatic' | 'manual'): Promise<void>
+  write(vault: AntigravityAccountVault): Promise<void>
 }
 
 const MAX_VAULT_BYTES = 4 * 1024 * 1024

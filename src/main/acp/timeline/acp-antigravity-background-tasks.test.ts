@@ -322,9 +322,8 @@ describe('Antigravity in-turn background command handoff', () => {
     expect(daemon.childWork.restated(1_100)).toEqual([])
     expect(daemon.translator.backgroundTasks.runningIds).toEqual(['call_daemon'])
     expect(daemon.translator.isSyntheticBackgroundTask('call_daemon')).toBe(true)
-    expect(daemon.translator.usageLimitWork(1_100, 'automatic')).toBe('command')
-    expect(daemon.translator.usageLimitWork(1_100, 'manual')).toBeUndefined()
-    expect(daemon.translator.usageLimitWork(3_601_000, 'automatic')).toBeUndefined()
+    const later = 48 * 60 * 60_000
+    expect(daemon.translator.usageLimitWork(later)?.command).toBe(true)
 
     const daemonExited = daemon.update(
       {
@@ -335,14 +334,14 @@ describe('Antigravity in-turn background command handoff', () => {
         rawOutput: { exit_code: 0 },
         content: [{ type: 'content', content: { type: 'text', text: 'daemon done' } }]
       },
-      30_100
+      later + 100
     )
     expect(daemon.blocks(daemonExited)).toEqual([
       expect.objectContaining({ taskId: 'call_daemon', state: 'done', summary: 'daemon done' })
     ])
     expect(daemon.translator.backgroundTasks.runningIds).toEqual([])
-    expect(daemon.childWork.restated(30_200)).toEqual([])
-    expect(daemon.translator.usageLimitWork(30_200, 'automatic')).toBeUndefined()
+    expect(daemon.childWork.restated(later + 200)).toEqual([])
+    expect(daemon.translator.usageLimitWork(later + 200)).toBeUndefined()
   })
 })
 
@@ -403,11 +402,17 @@ it.each(['same', 'earlier'])(
         expect.objectContaining({ taskId: 'timer', state: 'unverifiable' })
       )
     }
-    expect(h.translator.usageLimitWork(500)).toBe('schedule-or-workflow')
+    expect(h.translator.usageLimitWork(500)).toEqual({ command: true, schedule: true })
     h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'timer', status: 'completed' }, 600)
-    expect(h.translator.usageLimitWork(700)).toBe('command')
-    expect(h.translator.usageLimitWork(700, 'automatic')).toBeUndefined()
-    expect(h.translator.usageLimitWork(4_000_000)).toBeUndefined()
+    expect(h.translator.usageLimitWork(700)?.command).toBe(true)
+    h.translator.openPrompt('reset', 20_000)
+    h.apply(h.translator.promptResult('reset', { stopReason: 'end_turn' }, 21_000), 21_000)
+    expect(h.translator.usageLimitWork(4_000_000)?.command).toBe(true)
+    h.update(
+      { sessionUpdate: 'tool_call_update', toolCallId: 'cmd', status: 'completed' },
+      4_000_100
+    )
+    expect(h.translator.usageLimitWork(4_000_200)).toBeUndefined()
   }
 )
 
@@ -448,7 +453,7 @@ it.each(['20s cron', '5m timer', '40m timer'] as const)(
     const update = (status: string, at: number) =>
       h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'timer', status }, at)
     if (kind === '5m timer') {
-      expect(work(300_000 - 1)).toBe('schedule-or-workflow')
+      expect(work(300_000 - 1)).toEqual({ command: false, schedule: true })
       update('completed', 300_000)
       expect(work(300_000)).toBeUndefined()
       return
@@ -465,7 +470,7 @@ it.each(['20s cron', '5m timer', '40m timer'] as const)(
         h.apply(h.translator.endAgentTurn(at), at)
       }
     }
-    expect(work(start + 899_999)).toBe('schedule-or-workflow')
+    expect(work(start + 899_999)).toEqual({ command: false, schedule: true })
     expect(work(start + 900_000)).toBeUndefined()
     expect(h.translator.backgroundTasks.runningIds).toEqual(['timer'])
     if (kind === '40m timer') {
@@ -480,7 +485,7 @@ it.each(['20s cron', '5m timer', '40m timer'] as const)(
         h.translator.promptResult('limited-again', { stopReason: 'end_turn' }, start + 922_000),
         start + 922_000
       )
-      expect(work(start + 923_000)).toBe('schedule-or-workflow')
+      expect(work(start + 923_000)).toEqual({ command: false, schedule: true })
     }
   }
 )

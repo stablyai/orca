@@ -11,6 +11,7 @@ import {
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { releaseIdleChatsOnOtherAccount } from '../structured-agent-session-account-switch'
+import { moveChatsToSelectedAccount } from '../structured-agent-session-saved-account-switch'
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => rig?.dispose())
@@ -86,4 +87,24 @@ it('does not lose a turn-completion edge that lands while the initial switch che
   chat.select('account-b')
   await chat.moveChats()
   await eventually(() => expect(chat.child()).toBeNull())
+})
+
+it('keeps the idle command without writing a turn notice when an account is picked', async () => {
+  const chat = await idleSavedAccountChat()
+  const { host } = chat.rig
+  host.deps.adapter.usageLimitWork = () => ({ command: true, schedule: true })
+  const child = chat.child()!
+  chat.select('account-b')
+  const selection = { target: () => 'account-b', email: (key: string) => key }
+  await moveChatsToSelectedAccount(host, 'claude', selection, () => true)
+  expect(chat.child()).toBe(child)
+  const history = await host.history({ sessionId: SESSION, direction: 'tail' })
+  expect(
+    history.ok &&
+      history.page.items.filter(
+        ({ body }) => body.kind === 'status' && body.providerFrame?.kind === 'notice:account-switch'
+      )
+  ).toEqual([])
+  await chat.sendAfterStop()
+  expect(chat.child()?.accountKey).toBe('account-b')
 })

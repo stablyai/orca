@@ -68,14 +68,14 @@ function notingSelection(store: AntigravityAccountStore): AntigravityAccountStor
       AGY_HOST_SELECTION.note(vault)
       return vault
     },
-    write: async (vault, selection) => {
+    write: async (vault) => {
       const next = withDriftingAccounts(vault)
       await store.write(next).catch((error: unknown) => {
         driftSyncDirty = true
         throw error
       })
       driftSyncDirty = false
-      AGY_HOST_SELECTION.note(next, selection)
+      AGY_HOST_SELECTION.note(next)
     }
   }
 }
