@@ -29,7 +29,9 @@ import {
 } from './common.mjs'
 import { connect } from './client.mjs'
 
-const [kind, armList, roundsText, OUT, jobNumber, dry] = process.argv.slice(2)
+const [kind, armList, roundsText, OUT, jobNumber, extra] = process.argv.slice(2)
+const dry = extra === 'dry'
+const probing = extra === 'probe'
 const ARMS = armList.split(',')
 const MB = 100
 const EDGE_BLOCKS = 40
@@ -288,14 +290,30 @@ for (let r = -1; r < +roundsText; r++) {
   // Last, so that nothing above changes. All builds get the same pause; the first build alone moves it, to where it drops half the time.
   for (let block = 0; block < EDGE_BLOCKS; block++) {
     let moved = 0
+    // The probe pauses long in every second pair of blocks, so that every build drops and the time until then can be compared.
+    const long = probing && block % 4 > 1
     for (const arm of orderOf(block)) {
-      const row = await paused(S[arm], edgeMs)
-      put({ r, op: 'edge', arm, block, pause: edgeMs, ...row })
-      if (arm === ARMS[0]) {
+      const pause = long ? 400 : edgeMs
+      const row = await paused(S[arm], pause)
+      put({ r, op: long ? 'long' : 'edge', arm, block, pause, ...row })
+      if (arm === ARMS[0] && !long) {
         moved = row.dropped ? -EDGE_STEP_MS : EDGE_STEP_MS
       }
     }
     edgeMs = Math.min(1500, Math.max(20, edgeMs + moved))
+  }
+  for (const arm of probing ? order : []) {
+    const file = `/tmp/serveprobe-${S[arm].pid}.json`
+    process.kill(S[arm].pid, 'SIGUSR2')
+    for (let i = 0; i < 100 && !existsSync(file); i++) {
+      await sleep(100)
+    }
+    const { rows, gc } = JSON.parse(readFileSync(file, 'utf8'))
+    if (!rows.length || !gc.length) {
+      throw new Error(`${arm} noted ${rows.length} numbers and ${gc.length} collections`)
+    }
+    put({ r, op: 'probe', arm, rows, gc })
+    rmSync(file)
   }
   for (const arm of order) {
     S[arm].link.close()

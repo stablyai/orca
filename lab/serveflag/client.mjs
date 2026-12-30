@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { LAB, WINDOWS } from './common.mjs'
 
 const C = createRequire(import.meta.url)('./client.cjs')
+const hr = () => Number(process.hrtime.bigint()) / 1e6
 export async function connect(ready, data) {
   const meta = JSON.parse(readFileSync(join(data, 'orca-runtime.json'), 'utf8'))
   const local = meta.transports.find((t) => t.kind !== 'websocket')
@@ -88,11 +89,13 @@ export async function connect(ready, data) {
         if (seen) {
           seen.bytes += f.payload.length
           if (s.pause && seen.bytes > s.pause.at) {
+            seen.held = { from: hr(), at: seen.bytes, unacked: s.unacked }
             const until = performance.now() + s.pause.ms
             s.pause = null
             while (performance.now() < until) {
               // Holds this client still, as a busy machine would.
             }
+            seen.held.to = hr()
           }
         }
         s.unacked += f.payload.length

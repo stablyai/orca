@@ -1,94 +1,17 @@
 {
   "arms": "off,same,on",
-  "note": "counted, first run, repaired script",
-  "parallel": 8,
+  "note": "probe, not counted: bytes held and collections during a pause",
+  "parallel": 1,
+  "probe": true,
   "first": [
     {
-      "name": "win",
-      "os": "windows-2025",
-      "kind": "serve",
-      "n": 1,
-      "rounds": 12
-    },
-    {
-      "name": "linux",
+      "name": "probe",
       "os": "ubuntu-24.04",
       "kind": "serve",
       "n": 1,
-      "rounds": 12
+      "rounds": 6
     }
   ],
-  "rows": [
-    {
-      "name": "win-ssh",
-      "os": "windows-2025",
-      "kind": "ssh",
-      "n": 1,
-      "rounds": 12
-    },
-    {
-      "name": "win",
-      "os": "windows-2025",
-      "kind": "serve",
-      "n": 2,
-      "rounds": 12
-    },
-    {
-      "name": "linux",
-      "os": "ubuntu-24.04",
-      "kind": "serve",
-      "n": 2,
-      "rounds": 12
-    },
-    {
-      "name": "win-ssh",
-      "os": "windows-2025",
-      "kind": "ssh",
-      "n": 2,
-      "rounds": 12
-    },
-    {
-      "name": "win",
-      "os": "windows-2025",
-      "kind": "serve",
-      "n": 3,
-      "rounds": 12
-    },
-    {
-      "name": "linux",
-      "os": "ubuntu-24.04",
-      "kind": "serve",
-      "n": 3,
-      "rounds": 12
-    },
-    {
-      "name": "win-ssh",
-      "os": "windows-2025",
-      "kind": "ssh",
-      "n": 3,
-      "rounds": 12
-    },
-    {
-      "name": "win",
-      "os": "windows-2025",
-      "kind": "serve",
-      "n": 4,
-      "rounds": 12
-    },
-    {
-      "name": "linux",
-      "os": "ubuntu-24.04",
-      "kind": "serve",
-      "n": 4,
-      "rounds": 12
-    },
-    {
-      "name": "win-ssh",
-      "os": "windows-2025",
-      "kind": "ssh",
-      "n": 4,
-      "rounds": 12
-    }
-  ],
+  "rows": [],
   "bun": false
 }

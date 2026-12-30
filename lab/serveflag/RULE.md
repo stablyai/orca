@@ -74,3 +74,9 @@ A dry run of main alone (52691129285, not counted) saw every forced drop and wro
 The section on dropped text, the order and the rule for broken jobs were added before the repeat. Nothing else changed.
 
 macOS, before any macOS result: run 52699239764 stopped before the first start, because main now needs `bin/orca-process-query` and its checksum, which v1.4.327 doesn't ship. The Mac jobs build that helper from main's own source and put it beside the released files, the same one for all builds. The JavaScript is the very build of run 52698010255.
+
+## Run 52698010255: LOSS on dropped text in all three row sets; one probe for the cause (not counted, no verdict)
+
+One Linux job, 6 rounds, the same three builds, each with the same notes added to the server: per output block the time, bytes in flight and bytes waiting, and every garbage collection. The client notes when its pause begins and ends. Every second pair of blocks pauses 400 ms, so that all builds drop and the time until then can be compared.
+
+Written before the probe: the server drops when more than 2 MiB in flight plus 256 KiB waiting are not confirmed. If speed alone is the cause, the drop comes at the same number of bytes in all builds, the PR reaches it sooner, and bytes at the start of the pause don't differ. If not, one of these differs: bytes at the start, block size, or a long gap in the output.

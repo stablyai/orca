@@ -30,9 +30,10 @@ jobs:
           mv "$L/client-entry.cjs" "$L/client.cjs"
           echo orcad-pending-activation.json > "$L/pending-filename"
           js() { node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --input-type=module -e "import { buildOrcadNodeJavaScript as b } from '$PWD/config/scripts/orcad-distribution/server-bundle/orcad-node-javascript.mjs'; await b('$1')"; }
-          js "$L/js-on"
+          F=src/main/runtime/rpc/methods/terminal/terminal-multiplex-frame-delivery.ts; cp $F ~/plain.ts; probe() { ! jq -e .probe lab/serveflag/plan.json || node lab/serveflag/probe-patch.mjs "$PWD"; }
+          probe; js "$L/js-on"; cp ~/plain.ts $F
           git fetch -q --depth=1 origin "$BASE"; git diff --name-only "$BASE" HEAD -- src config | tee ~/changed; xargs git checkout -q "$BASE" -- < ~/changed
-          js "$L/js-off"
+          git diff --quiet "$BASE" -- $F; probe; js "$L/js-off"
           cmp "$L/js-on/daemon-entry.js" "$L/js-off/daemon-entry.js" && echo 'same terminal service' || echo 'terminal service differs'
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p orca-server-linux-x64.tar.gz -D ~/rel; tar -C ~/rel -xzf ~/rel/orca-server-linux-x64.tar.gz
           cp -r ~/rel/orca-server-*/out/main/orcad "$L/selection"; cp ~/rel/orca-server-*/VERSION "$L/VERSION"; tar -C "$RUNNER_TEMP" -czf ~/lab.tar.gz lab
@@ -98,7 +99,7 @@ jobs:
             fi
             node starts.mjs node "bench-$JOB_N.jsonl"
           else
-            node bench.mjs "$(get .kind)" "$(jq -r .arms <<<"$PLAN")" "$(get .rounds)" "bench-$JOB_N.jsonl" "$(get .n)" $(jq -r 'if .dry then "dry" else "" end' <<<"$PLAN")
+            node bench.mjs "$(get .kind)" "$(jq -r .arms <<<"$PLAN")" "$(get .rounds)" "bench-$JOB_N.jsonl" "$(get .n)" $(jq -r 'if .dry then "dry" elif .probe then "probe" else "" end' <<<"$PLAN")
           fi
       - if: always()
         uses: actions/upload-artifact@v7
@@ -110,7 +111,7 @@ jobs:
           }
   run:
     needs: [build, first]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && fromJSON(needs.build.outputs.plan).rows[0] }}
     strategy:
       fail-fast: false
       max-parallel: ${{ fromJSON(needs.build.outputs.plan).parallel }}
@@ -167,7 +168,7 @@ jobs:
             fi
             node starts.mjs node "bench-$JOB_N.jsonl"
           else
-            node bench.mjs "$(get .kind)" "$(jq -r .arms <<<"$PLAN")" "$(get .rounds)" "bench-$JOB_N.jsonl" "$(get .n)" $(jq -r 'if .dry then "dry" else "" end' <<<"$PLAN")
+            node bench.mjs "$(get .kind)" "$(jq -r .arms <<<"$PLAN")" "$(get .rounds)" "bench-$JOB_N.jsonl" "$(get .n)" $(jq -r 'if .dry then "dry" elif .probe then "probe" else "" end' <<<"$PLAN")
           fi
       - if: always()
         uses: actions/upload-artifact@v7
