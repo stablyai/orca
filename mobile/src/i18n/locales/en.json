@@ -6124,7 +6124,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "Ready",
-      "unconfirmed": "Couldn’t confirm the workspace"
+      "unconfirmed": "Couldn’t confirm the workspace",
+      "title": "New workspaces",
+      "creatingSeveral_one": "Creating {{count}} workspace…",
+      "creatingSeveral_other": "Creating {{count}} workspaces…",
+      "someReady": "{{ready}} of {{total}} workspaces ready",
+      "allReady_one": "{{count}} workspace ready",
+      "allReady_other": "{{count}} workspaces ready",
+      "needAttention_one": "{{count}} workspace needs attention",
+      "needAttention_other": "{{count}} workspaces need attention"
     },
     "loadingDrawer": {
       "loading": "Loading",
