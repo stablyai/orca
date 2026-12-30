@@ -1,4 +1,4 @@
-import React, { useRef } from 'react'
+import React, { useEffect, useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
@@ -49,6 +49,13 @@ function SidebarColumnPair({ bots, main, botsOnRight }: SidebarColumns): React.J
   const botsRef = useRef<HTMLDivElement>(null)
   // Set from press to release; the live share stays out of React so list renders cannot reset it.
   const draftRef = useRef<number | null>(null)
+  const hasBots = bots !== null
+  // The divider leaves with the Bots column, so a drag in progress can no longer end on it.
+  useEffect(() => {
+    if (!hasBots) {
+      draftRef.current = null
+    }
+  }, [hasBots])
 
   const shareAt = (clientX: number): number | null => {
     const rect = containerRef.current?.getBoundingClientRect()
