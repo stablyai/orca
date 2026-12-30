@@ -28,7 +28,7 @@ function HostNoticeToast({
   controller: HostScreenController
   bottomBarHeight: number
 }) {
-  const { noticeParam, routeNotice, setDismissedNotice, state } = controller
+  const { noticeParam, routeNotice, dismissRouteNotice, state } = controller
   // The update notice takes this spot while it shows.
   const hidden = controller.hidden || controller.actions.deleteFailure?.hostUpdate === true
   const { actionError, serverNotice, setActionError, setServerNotice } = state
@@ -46,8 +46,8 @@ function HostNoticeToast({
         setActionError('')
       } else if (serverNotice) {
         setServerNotice(null)
-      } else {
-        setDismissedNotice(noticeParam ?? null)
+      } else if (noticeParam) {
+        dismissRouteNotice(noticeParam)
       }
     }, NOTICE_TOAST_MS)
     return () => clearTimeout(timer)
@@ -58,7 +58,7 @@ function HostNoticeToast({
     setActionError,
     setServerNotice,
     noticeParam,
-    setDismissedNotice
+    dismissRouteNotice
   ])
   return <TransientToast message={notice} bottomInset={bottomBarHeight} />
 }

@@ -27,7 +27,12 @@ export type Host = {
   stuckTimer?: ReturnType<typeof setTimeout>
   remote: Map<
     number,
-    { id: number; name: UtilityWorkerSpawn['name']; fail: (error: Error) => void }
+    {
+      id: number
+      name: UtilityWorkerSpawn['name']
+      terminating?: boolean
+      fail: (error: Error) => void
+    }
   >
   lostRemote?: { id: number; name: UtilityWorkerSpawn['name'] }[]
   idleTimer?: ReturnType<typeof setTimeout>
@@ -44,6 +49,24 @@ export type Host = {
   idleExitShortened: boolean
   /** Replaced for new work; it stops once its last live worker ends. */
   detached?: boolean
+}
+
+export function dispatchHostSpawn(
+  host: Host,
+  request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>,
+  port1: MessagePortMain
+): void {
+  if (host.ready) {
+    try {
+      host.child.postMessage(request, [port1])
+    } catch (error) {
+      // Uncloneable workerData throws here, as a node Worker's constructor would.
+      port1.close()
+      throw error
+    }
+  } else {
+    host.queued.push({ request, port: port1 })
+  }
 }
 
 const HOST_IDLE_EXIT_MS = 30_000
@@ -71,7 +94,12 @@ export function scheduleHostIdleExit(host: Host, onIdle: () => void): void {
 
 /** A detached host may never confirm a terminate, so workers already told to stop don't hold it. */
 export function scheduleDetachedHostExit(host: Host, onExit: () => void): void {
-  if (host.retired || host.idleTimer || ![...host.workers.values()].every((w) => w.terminating)) {
+  if (
+    host.retired ||
+    host.idleTimer ||
+    host.workers.values().some((w) => !w.terminating) ||
+    host.remote.values().some((w) => !w.terminating)
+  ) {
     return
   }
   host.idleTimer = setTimeout(onExit, DETACHED_HOST_EXIT_MS)
