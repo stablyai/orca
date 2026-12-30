@@ -315,6 +315,16 @@ export async function prepareAntigravityAccountForSpawnOptions(args: {
       return
     }
     const profile = await routeTerminalAgy(args.spawnOptions, env, args.launchAgent)
+    if (profile === 'unrouted') {
+      const target = await AGY_HOST_SELECTION.atLaunch()
+      return target && !envSelectsAgyAdcAuth(env)
+        ? antigravityTerminalAccountNotice({
+            key: UNNAMED_LOGIN,
+            target,
+            failure: 'This agy command uses the computer’s login.'
+          })
+        : undefined
+    }
     if (profile) {
       args.onAccountPrepared?.(profile.key, profile.revision)
     }
