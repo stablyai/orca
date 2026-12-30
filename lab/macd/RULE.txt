@@ -148,6 +148,11 @@ NOTICE  Added before any run. Does Restart say so when it keeps an older service
           PR: question and message name the older service exactly when it was kept, none claims that a kept service ends, "Daemon restarted." only when none was
           kept, the log has the line, the session list doesn't hold the old shell. Today: nothing mentions it. Control, both: the usual question and message.
           Unjudged: whether the older service goes by itself once its shell and chat ended (7 min).
+          Changed while the second question is on screen (PR; Bun), answered once, exactly two questions:
+          "ends before the answer": Restart simply works, "Daemon restarted.", nothing said to be kept. Also run on v1.4.327, only recorded.
+          "loses its host before the answer": the question said kept, so service and chat run on and the message says kept.
+          "gains its host before the answer" (its host file is moved away before the question and back after): the question said it ends, the guard keeps it, the message
+          says kept.
 
 LEFTOVER  Added after run 52586736135 (arm64 takeover) had FAILED "no process is left" twice, 421 and 423 s, and before any run of this part.
           Cause found in its log: its last step was "Restart terminals", which gives an open tab a new shell; the quit then left that shell and

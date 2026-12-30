@@ -1,6 +1,6 @@
 // SCRATCH, CI only: bun-app.mjs <fresh|update|crash|frozen|reboot|downloads|freeze>. NEW is the signed adhoc build, OLD published 1.4.324.
 import { spawn as spawnLoad } from 'node:child_process'
-import { chmodSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, renameSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { connect } from 'node:net'
 import { loadavg } from 'node:os'
@@ -1600,9 +1600,21 @@ async function notice() {
   m.serveHelper('')
   const fix = process.env.FIX === '1'
   const OLDER = /An older terminal service keeps running/
-  for (const what of ['older service from Bun', 'older service from Node', 'no older service']) {
+  const between = {
+    ' ends before the answer': (old) => process.kill(exact(old), 'SIGKILL'),
+    ' loses its host before the answer': (old) => {
+      const hosts = sh('/bin/ps axww -o pid=,ppid=,args=').split('\n').map((l) => l.trim().split(/\s+/)).filter((x) => x[1] === String(old) && /orca-terminal-host/.test(x[2]))
+      say(`NOTICE hosts ended: ${JSON.stringify(hosts)}`)
+      hosts.forEach((h) => process.kill(exact(Number(h[0])), 'SIGKILL'))
+    },
+    ' gains its host before the answer': () => renameSync(`${HOST_FILE}.lab`, HOST_FILE)
+  }
+  const HOST_FILE = join(UD, 'daemon', 'pty-host-v2.pid')
+  const whats = ['older service from Bun', 'older service from Node', 'no older service']
+  for (const what of [...whats, ...(fix ? Object.keys(between).map((b) => `older service from Bun${b}`) : ['older service from Bun ends before the answer'])]) {
     const why = `${NEW}${fix ? ' (fix)' : ''}, ${what}`
-    const bun = what.endsWith('Bun'), older = !what.startsWith('no')
+    const bun = what.includes('from Bun'), older = !what.startsWith('no')
+    const change = Object.keys(between).find((b) => what.endsWith(b))
     m.forget()
     await m.stopEverything()
     m.install(OLD)
@@ -1666,7 +1678,7 @@ async function notice() {
       return click(restartButton())
     }
     /** Everything the window says from the press of the button to the last message. */
-    const pressRestart = async () => {
+    const pressRestart = async (act) => {
       const toasts = new Set(), questions = []
       if (!(await openRestart())) {
         await shot()
@@ -1679,6 +1691,12 @@ async function notice() {
         const text = (await box.innerText({ timeout: 2000 }).catch(() => '')).replace(/\s+/g, ' ')
         if (!text) break
         questions.push(text)
+        // The question about the older service is on screen; its answer comes after the change.
+        if (act && (OLDER.test(text) || /existing terminal service/.test(text))) {
+          act()
+          act = null
+          await delay(3000)
+        }
         await shot()
         if (!(await click(button(/^restart$/i, box)))) break
         await until(async () => {
@@ -1690,6 +1708,32 @@ async function notice() {
       }
       await shot()
       return { questions, toasts: [...toasts] }
+    }
+    if (change) {
+      const tag = `${why}`
+      if (change.includes('gains')) renameSync(HOST_FILE, `${HOST_FILE}.lab`)
+      const was = m.daemons().map((d) => d.pid)
+      const said = await pressRestart(() => between[change](old.pid))
+      await delay(8000)
+      const now = m.daemons().map((d) => d.pid)
+      const asked = said?.questions ?? [], told = said?.toasts.join(' | ') ?? ''
+      say(`NOTICE ${tag}: ${JSON.stringify({ ...said, was, now, old: old.pid, alive: alive(old.pid), shell: alive(oldShell), chat: alive(c.pid) })}`)
+      verdict(asked.length === 2, `${tag}: the real button was found and the second question was answered once`, JSON.stringify(asked))
+      const replaced = was.filter((x) => x !== old.pid).every((x) => !now.includes(x)) && now.some((x) => !was.includes(x))
+      if (!fix) {
+        say(`NOTICE ${tag}: today, connected service replaced: ${replaced}`)
+      } else if (change.includes('ends')) {
+        verdict(OLDER.test(asked[1] ?? '') && replaced && !alive(old.pid), `${tag}: Restart simply works`, `${was} -> ${now}`)
+        verdict(/Daemon restarted\./.test(told) && !OLDER.test(told), `${tag}: the usual message, since nothing was kept`, told)
+      } else {
+        verdict(OLDER.test(asked[1] ?? '') === change.includes('loses'), `${tag}: the question fits what was there when it was asked`, asked[1])
+        verdict(replaced && alive(old.pid) && alive(c.pid), `${tag}: the older service and its chat run on`, `${old.pid} ${c.pid}`)
+        verdict(OLDER.test(told) && !/Daemon restarted\./.test(told), `${tag}: the message says it was kept`, told)
+      }
+      await browser.close()
+      m.forget()
+      await m.quit()
+      continue
     }
     for (const round of ['first Restart', 'Restart again']) {
       const tag = `${why}, ${round}`
