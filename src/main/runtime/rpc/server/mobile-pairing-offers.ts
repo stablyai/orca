@@ -81,6 +81,7 @@ export class MobilePairingOffers {
       inFlight.address === address &&
       inFlight.reach === reach &&
       inFlight.createdByDeviceId === args.createdByDeviceId &&
+      inFlight.offerTtlMs === args.offerTtlMs &&
       (inFlight.rotate || (!rotate && args.rotateFromDeviceId == null))
     ) {
       return inFlight.request
@@ -102,6 +103,7 @@ export class MobilePairingOffers {
       reach,
       rotate,
       createdByDeviceId: args.createdByDeviceId,
+      offerTtlMs: args.offerTtlMs,
       request
     }
     void request.then(

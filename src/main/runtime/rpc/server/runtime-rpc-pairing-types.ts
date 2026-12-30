@@ -119,6 +119,7 @@ export type MobileRelayPairingOfferInFlight = {
   address: string | null
   reach: RuntimePairingReach
   rotate: boolean
+  offerTtlMs: number | undefined
   request: Promise<MobilePairingOffer>
 }
 
