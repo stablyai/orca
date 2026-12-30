@@ -7,8 +7,11 @@ import { homeBotsQuery, type HomeComputerBots } from './home-bots-query'
 
 export type BotRow = Extract<HomeBotRow, { kind: 'bot' }>
 
-/** Changes still waiting for their computer, by row, with the last state it confirmed. */
-const changing = new Map<string, { waiting: number; confirmed: boolean }>()
+/** Changes still waiting for their computer, by row, with the state the newest one it took left. */
+const changing = new Map<
+  string,
+  { waiting: number; sent: number; confirmed: { turn: number; paused: boolean } }
+>()
 
 /** Pauses or resumes a bot from its row, which changes at once and goes back if its computer refuses. */
 export async function setHomeBotPaused(
@@ -22,8 +25,13 @@ export async function setHomeBotPaused(
     queryClient.setQueriesData<HomeComputerBots>(filter, (read) =>
       read ? withBot(read, row, next) : read
     )
-  const change = changing.get(row.key) ?? { waiting: 0, confirmed: row.bot.paused }
+  const change = changing.get(row.key) ?? {
+    waiting: 0,
+    sent: 0,
+    confirmed: { turn: 0, paused: row.bot.paused }
+  }
   change.waiting += 1
+  const turn = ++change.sent
   changing.set(row.key, change)
   try {
     // A read already on its way would put the old state back.
@@ -34,13 +42,17 @@ export async function setHomeBotPaused(
       { botId: row.bot.id, updates: { paused } },
       { failWhenDisconnected: true }
     )
-    change.confirmed = botUpdate.interpret(reply).bot.paused
+    const { bot } = botUpdate.interpret(reply)
+    // Replies can arrive out of order.
+    if (turn > change.confirmed.turn) {
+      change.confirmed = { turn, paused: bot.paused }
+    }
   } finally {
     change.waiting -= 1
     // A newer change still waiting keeps what it shows.
     if (change.waiting === 0) {
       changing.delete(row.key)
-      show(change.confirmed)
+      show(change.confirmed.paused)
       void queryClient.invalidateQueries(filter)
     }
   }
