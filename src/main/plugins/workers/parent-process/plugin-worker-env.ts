@@ -39,12 +39,15 @@ const pluginWorkerStdio = ['ignore', 'pipe', 'pipe', 'ipc'] satisfies SpawnOptio
 
 export function pluginWorkerLaunchOptions(
   env: NodeJS.ProcessEnv,
-  electronFork = process.versions.electron !== undefined,
-  backend = process.type !== 'browser' && isDesktopCoreOwnerBackend()
+  {
+    holdsConnection = false,
+    electronFork = process.versions.electron !== undefined,
+    backend = process.type !== 'browser' && isDesktopCoreOwnerBackend()
+  }: { holdsConnection?: boolean; electronFork?: boolean; backend?: boolean } = {}
 ): Pick<SpawnOptions, 'env' | 'stdio' | 'detached'> {
   const windows = process.platform === 'win32'
   // Electron workers can leave libuv's job without detaching a hidden Windows console.
-  if (windows ? !electronFork : !backend) {
+  if (windows ? !electronFork : !backend && !holdsConnection) {
     return { env, stdio: pluginWorkerStdio }
   }
   return {

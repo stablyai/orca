@@ -75,6 +75,7 @@ export function createPluginWorkerRuntime(
   const runningCommands = new Map<number, AbortController>()
   const activeHookSignal = new AsyncLocalStorage<AbortSignal>()
   let initialized = false
+  let cannotLoad = false
   let shuttingDown = false
   let deactivate: (() => unknown) | null = null
   let chat: PluginWorkerChat | null = null
@@ -112,7 +113,10 @@ export function createPluginWorkerRuntime(
     // File URLs support Windows ESM imports; split either separator for cross-platform manifests.
     const entryUrl = pathToFileURL(join(input.pluginRoot, ...input.mainEntry.split(/[\\/]/))).href
     await options.prepareModuleLoading?.(input.pluginRoot)
-    const module: unknown = await importModule(entryUrl)
+    const module: unknown = await importModule(entryUrl).catch((error: unknown) => {
+      cannotLoad = true
+      throw error
+    })
     const activate = readExport(module, 'default')
     if (typeof activate !== 'function') {
       // Why name it: `export function activate` is the usual slip, and Orca never calls it.
@@ -309,7 +313,7 @@ export function createPluginWorkerRuntime(
         }
       } catch (error) {
         // Failed activation cannot become ready; report and exit without waiting for the parent timeout.
-        send(pluginWorkerFatal(toWorkerErrorMessage(error)))
+        send(pluginWorkerFatal(toWorkerErrorMessage(error), cannotLoad))
         exit(1)
       }
     }

@@ -6,17 +6,19 @@ import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pluginEvent } from '../../../shared/plugins/frames/plugin-protocol'
 import {
+  PLUGIN_CONNECTION_SHUTDOWN_GRACE_MS,
   PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
   WORKER_EVENTS
 } from '../../../shared/plugins/workers/plugin-host-protocol'
 import { pluginWorkerLaunchOptions } from './parent-process/plugin-worker-env'
 
-function parentSource(backend: boolean): string {
+function parentSource(backend: boolean, holdsConnection: boolean): string {
   return `
 import { fork } from 'node:child_process'
-const options = ${JSON.stringify(pluginWorkerLaunchOptions({}, true, backend))}
+const options = ${JSON.stringify(pluginWorkerLaunchOptions({}, { electronFork: true, backend, holdsConnection }))}
 const child = fork(process.argv[2], [], {
   ...options,
+  detached: options.detached || ${holdsConnection && process.platform !== 'win32'},
   execArgv: ['--import', 'tsx'],
   serialization: 'advanced',
   env: { ...process.env, ...options.env }
@@ -72,6 +74,17 @@ export default function activate() {
 }
 `
 
+// What a chat app plugin may start; it keeps the chat connected as long as it lives.
+const childOf = (then: string) => `
+import { spawn } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+export default function activate() {
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { stdio: 'ignore' })
+  writeFileSync(process.env.BLOCKED_MARKER, String(child.pid))
+  ${then}
+}
+`
+
 function isProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0)
@@ -99,10 +112,13 @@ describe('plugin host entry after its parent dies', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  async function startReadyWorker(pluginSource: string, backend = false) {
+  async function startReadyWorker(
+    pluginSource: string,
+    { backend = false, holdsConnection = false } = {}
+  ) {
     dir = await mkdtemp(join(tmpdir(), 'orca-plugin-host-entry-'))
     await writeFile(join(dir, 'index.mjs'), pluginSource)
-    await writeFile(join(dir, 'parent.mjs'), parentSource(backend))
+    await writeFile(join(dir, 'parent.mjs'), parentSource(backend, holdsConnection))
     const markers = {
       blocked: join(dir, 'blocked-marker'),
       cleanup: join(dir, 'cleanup-marker'),
@@ -137,7 +153,10 @@ describe('plugin host entry after its parent dies', () => {
         pluginId: 'test.plugin',
         pluginRoot: dir,
         mainEntry: 'index.mjs',
-        grantedCapabilities: []
+        grantedCapabilities: [],
+        ...(holdsConnection
+          ? { holdsConnection, shutdownGraceMs: PLUGIN_CONNECTION_SHUTDOWN_GRACE_MS }
+          : {})
       })
     )
     await ready
@@ -173,10 +192,9 @@ describe('plugin host entry after its parent dies', () => {
   it.each(process.platform === 'win32' ? ['main', 'backend'] : ['backend'])(
     'reaps a blocked worker after its %s parent dies',
     async (owner) => {
-      const { intermediate, markers } = await startReadyWorker(
-        BLOCKED_EVENT_LOOP_PLUGIN,
-        owner === 'backend'
-      )
+      const { intermediate, markers } = await startReadyWorker(BLOCKED_EVENT_LOOP_PLUGIN, {
+        backend: owner === 'backend'
+      })
       await vi.waitFor(
         async () => {
           const marker = await readFile(markers.blocked, 'utf8')
@@ -201,4 +219,26 @@ describe('plugin host entry after its parent dies', () => {
       expect(await readFile(markers.exit, 'utf8').catch(() => null)).toBeNull()
     }
   )
+
+  // Else the old connection stays beside the next one, and each message comes twice.
+  it.runIf(process.platform !== 'win32').each([
+    ['a stuck', 'setTimeout(() => { for (;;) {} })'],
+    ['a healthy', '']
+  ])('ends %s chat app plugin and its children after Orca died', async (_name, then) => {
+    const { intermediate, markers } = await startReadyWorker(childOf(then), {
+      holdsConnection: true
+    })
+    const child = Number(await readFile(markers.blocked, 'utf8'))
+    try {
+      expect(isProcessAlive(child)).toBe(true)
+      intermediate.kill('SIGKILL')
+      await vi.waitFor(() => expect([workerPid!, child].filter(isProcessAlive)).toEqual([]), {
+        timeout: PLUGIN_WORKER_SHUTDOWN_GRACE_MS + 6_000
+      })
+    } finally {
+      if (isProcessAlive(child)) {
+        process.kill(child, 'SIGKILL')
+      }
+    }
+  })
 })
