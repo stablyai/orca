@@ -159,6 +159,7 @@ export function privateLoginRow(
     row.subject = subject ?? row.subject
     row.updatedAt = Math.max(now, row.updatedAt + 1)
     delete row.signedOutAt
+    delete row.profileOwnerMismatch
   }
   return row
 }
