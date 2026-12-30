@@ -5,8 +5,8 @@ import {
   codexRunningTurnOptions,
   compileCodexMessageOptions,
   structuredMessageSteeringOptionsDiffer
-} from '../../../../shared/agent-session/options/codex-message-compiler'
-import { savedEffectiveCyberAccessProgram } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-cyber-access-program'
+} from '#shared/agent-session/options/codex-message-compiler'
+import { savedEffectiveCyberAccessProgram } from '#shared/agent-session/options/reconciliation/structured-agent-session-effective-cyber-access-program'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
 import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'

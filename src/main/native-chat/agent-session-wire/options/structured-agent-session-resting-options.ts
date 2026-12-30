@@ -5,7 +5,7 @@ import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agen
 import { finishedListingIds } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
 import { savedEffectiveEffort } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import { savedEffectiveServiceTier } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
-import { savedEffectiveCyberAccessProgram } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-cyber-access-program'
+import { savedEffectiveCyberAccessProgram } from '#shared/agent-session/options/reconciliation/structured-agent-session-effective-cyber-access-program'
 import {
   independentAgentModelCatalog,
   unpickedFastModeIsOff
