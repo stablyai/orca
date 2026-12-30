@@ -1,6 +1,6 @@
 // Return best-effort gateway outcomes instead of throwing through notification fan-out.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { cancelUnreadResponseBody } from '../../lib/unread-response-body'
 import { cloudSessionFetch } from '../../network/main-session-fetch'
 import type { E2EEKeypair } from '../rpc/server/pairing/e2ee-keypair'
@@ -9,7 +9,7 @@ import type {
   MobilePushApnsEnvironment,
   MobilePushPlatform,
   MobilePushSource
-} from '../../../shared/notifications/mobile-push-contract'
+} from '#shared/notifications/mobile-push-contract'
 import {
   PUSH_REQUEST_DEADLINE_MS,
   readPushGatewayJson,

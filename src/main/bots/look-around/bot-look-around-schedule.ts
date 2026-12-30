@@ -2,16 +2,16 @@
 import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
-} from '../../../shared/automations/scheduling/automation-schedule-occurrences'
-import { idFraction } from '../../../shared/automations/scheduling/automation-schedule-spread'
-import { startOfLocalDay } from '../../../shared/automations/scheduling/automation-cron-occurrence'
-import type { Bot } from '../../../shared/bot-types'
+} from '#shared/automations/scheduling/automation-schedule-occurrences'
+import { idFraction } from '#shared/automations/scheduling/automation-schedule-spread'
+import { startOfLocalDay } from '#shared/automations/scheduling/automation-cron-occurrence'
+import type { Bot } from '#shared/bot-types'
 import {
   botLookAround,
   lookAroundIntervalMs,
   lookAroundSchedule,
   type BotLookAround
-} from '../../../shared/bots/look-around/bot-look-around'
+} from '#shared/bots/look-around/bot-look-around'
 import { lastRunStartedAt, slotTaken, type BotLookState } from './bot-look-around-state'
 import { usageLimitedUntil } from './bot-look-around-failures'
 import { ASLEEP_RETRY_AFTER_MS } from '../automations/bot-background-run-history'
