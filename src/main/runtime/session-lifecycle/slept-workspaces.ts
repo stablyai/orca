@@ -48,7 +48,7 @@ export class SleptWorkspaces {
         !restoredPanes.mainHoldsSleptPane(worktreeId, record.paneKey)
     )
     if (windowHoldsSome) {
-      window.notifier?.resumeSleepingAgents?.(worktreeId)
+      window.notifier?.resumeSleepingAgents(worktreeId)
     }
   }
 

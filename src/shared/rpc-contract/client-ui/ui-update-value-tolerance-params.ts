@@ -20,10 +20,26 @@ export function omitUndefinedValues<TValue extends Record<string, unknown>>(valu
   ) as TValue
 }
 
-/** A client from a reverted build may still send groupByHost; drop it so strict ui.set keeps the rest. */
+const RETIRED_UI_UPDATE_KEYS: ReadonlySet<string> = new Set([
+  'groupByHost',
+  'projectOrderManualDefaultNoticeDismissed',
+  'usagePercentageDisplayChangeNoticeDismissed',
+  'statusBarCompactChangeNoticeDismissed',
+  'pluginsAlphaNoticeDismissed',
+  'botFollowUpsChangeNoticeSeen',
+  'worktreeCardsUpdateNoticeSeen',
+  'speechModelUpdateNoticeSeen',
+  'claudeAccountSignInNoticeSeen'
+])
+
+/** Clients from older builds may still send retired keys; drop them so strict ui.set keeps the rest. */
 export function dropRetiredUiUpdateKeys(value: unknown): unknown {
-  if (typeof value !== 'object' || value === null || !('groupByHost' in value)) {
+  if (typeof value !== 'object' || value === null) {
     return value
   }
-  return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'groupByHost'))
+  const entries = Object.entries(value)
+  if (!entries.some(([key]) => RETIRED_UI_UPDATE_KEYS.has(key))) {
+    return value
+  }
+  return Object.fromEntries(entries.filter(([key]) => !RETIRED_UI_UPDATE_KEYS.has(key)))
 }

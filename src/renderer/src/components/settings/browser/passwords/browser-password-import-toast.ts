@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { describeSkippedBrowserPasswords } from '@/lib/browser/browser-password-import-summary'
 import { translate } from '@/i18n/i18n'
 import type { BrowserPasswordImportResult } from '../../../../../../shared/browser/passwords/browser-passwords-types'
 
@@ -13,40 +14,14 @@ export function toastBrowserPasswordImportResult(result: BrowserPasswordImportRe
     }
     return
   }
-  const { imported, duplicates, conflicts, invalid, undecryptable } = result.summary
-  const skipped = [
-    duplicates > 0
-      ? translate('settings.browser.passwords.importDuplicates', '{{count}} already saved', {
-          count: duplicates
-        })
-      : null,
-    conflicts > 0
-      ? translate(
-          'settings.browser.passwords.importConflicts',
-          '{{count}} kept because a different password is saved',
-          { count: conflicts }
-        )
-      : null,
-    invalid > 0
-      ? translate('settings.browser.passwords.importInvalid', '{{count}} unreadable rows', {
-          count: invalid,
-          defaultValue_one: '{{count}} unreadable row'
-        })
-      : null,
-    undecryptable > 0
-      ? translate(
-          'settings.browser.passwords.importUndecryptable',
-          '{{count}} protected by the browser; export a CSV from it instead',
-          { count: undecryptable }
-        )
-      : null
-  ].filter((part): part is string => part !== null)
+  const { imported } = result.summary
+  const description = describeSkippedBrowserPasswords(result.summary)
   toast.success(
     translate('settings.browser.passwords.imported', 'Imported {{count}} passwords', {
       count: imported,
       defaultValue_one: 'Imported {{count}} password'
     }),
-    skipped.length > 0 ? { description: skipped.join(' · ') } : undefined
+    description ? { description } : undefined
   )
 }
 

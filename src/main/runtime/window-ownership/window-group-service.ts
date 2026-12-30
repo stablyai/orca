@@ -1,5 +1,8 @@
 // The stage 2 entry points of the ownership service: tab windows and the commands that touch split workspaces.
 
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { getWorktreeIdFromHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { remoteLayoutView } from './window-group-remote-projection'
 import {
   isTabWindowClaims,
   MAIN_WINDOW_KEY,
@@ -85,6 +88,24 @@ export class WindowGroupOwnership {
   /** What `windowKey` draws of a workspace: all, none, or some of its groups. */
   shareOf(windowKey: string, ws: WorkspaceIdentity): WorkspaceShare {
     return shareOf(this.state, (key) => this.read(key), windowKey, ws)
+  }
+
+  /** Skip host lookups for unrelated workspaces. Matching keys still need the exact host. */
+  remoteView(
+    workspaceKey: string,
+    resolve: (key: string) => WorkspaceIdentity,
+    layout?: WorkspaceLayout
+  ) {
+    if (!this.hasTabWindows()) {
+      return undefined
+    }
+    const key = normalizeWorkspaceSessionKeyToWorkspaceId(workspaceKey)
+    for (const ws of this.state.appliedGroups.keys()) {
+      if (getWorktreeIdFromHostIdentity(ws) === key) {
+        return remoteLayoutView(this.state, resolve(workspaceKey), layout)
+      }
+    }
+    return undefined
   }
 
   /** A claimed group's window, else the workspace's owner. */

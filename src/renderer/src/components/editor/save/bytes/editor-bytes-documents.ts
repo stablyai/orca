@@ -239,7 +239,7 @@ export async function saveEditorBytesDraft(
   trigger: EditorSaveTrigger,
   /** A Don't Save since the request; checked at the last moment before the write. */
   discarded: () => boolean,
-  assertWriterCurrent?: () => void
+  assertWriterCurrent?: (provenRuntimeId?: string) => void
 ): Promise<EditorSaveResult> {
   const box = recordBytesBox(file.id)
   const document = box?.current
@@ -266,8 +266,8 @@ export async function saveEditorBytesDraft(
       trigger === 'overwrite'
         ? {}
         : { expectedSha256: document.savedSha256, allowMissing: mayRecreateDeletedFile(trigger) },
-      () => {
-        assertWriterCurrent?.()
+      (provenRuntimeId) => {
+        assertWriterCurrent?.(provenRuntimeId)
         if (discarded()) {
           throw new EditorSaveDiscardedError()
         }
