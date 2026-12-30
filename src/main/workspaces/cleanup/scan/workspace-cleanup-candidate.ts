@@ -52,6 +52,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
   /** Its folder is in a WSL distro not known to run: nothing in it was read. */
   wslStopped?: boolean
   activityUnreadable?: boolean
+  companionActivityUnreadable?: boolean
   scannedAt: number
   route: WorkspaceCleanupGitRoute
   prCache: PRCacheView<PRInfo>
@@ -140,6 +141,11 @@ export async function buildWorkspaceCleanupCandidate(args: {
     )
   )
 
+  // A folder Git confirms is gone has no files left to date it; its companions still do.
+  const activityUnreadable = gitEvidence.missingCheckout
+    ? args.companionActivityUnreadable
+    : args.activityUnreadable
+
   const candidateWithoutFingerprint: WorkspaceCleanupCandidate = {
     worktreeId: worktree.id,
     repoId: repo.id,
@@ -153,7 +159,7 @@ export async function buildWorkspaceCleanupCandidate(args: {
     blockers: uniqueWorkspaceCleanupBlockers(blockers),
     lastActivityAt: worktree.lastActivityAt,
     ...(worktree.createdAt !== undefined ? { createdAt: worktree.createdAt } : {}),
-    ...(args.activityUnreadable && !worktree.isMainWorktree && !repoIsFolder
+    ...(activityUnreadable && !worktree.isMainWorktree && !repoIsFolder
       ? { activityUnreadable: true }
       : {}),
     localContext,

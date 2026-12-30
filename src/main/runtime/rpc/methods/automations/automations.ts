@@ -23,12 +23,13 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import { recordAutomationSavedCard } from '../../../automation-saved-card'
 import { deleteAutomationRecordingCancelledWait } from '../../../../bots/automations/bot-wait-cancel'
 import { LOOK_AROUND_REFUSAL } from '../../../../bots/bot-look-around-policy'
-import { automationForClient } from '../../automation-rules-for-client'
+import { automationForClient, rulesFromClient } from '../../automation-rules-for-client'
 import {
   assertBotGroupRoomAutomationCaller,
   targetInCallerChat,
   withCallerHome
 } from './runs-in-caller-chat'
+import { editedTarget, resultPlaceAskers } from './result-place-askers'
 import { isAgentCommand } from '../../callers/agent-command'
 import { refuseStartInStoppedDistro } from '../workspaces/agent-start-stopped-distro'
 import { rememberClientWrite } from '../client-writes/client-write-answers'
@@ -65,6 +66,9 @@ function chatOfCaller(
 ): string | undefined {
   return context.pairedDeviceId === undefined ? callerSessionId : undefined
 }
+
+const isPause = (updates: { enabled?: boolean }): boolean =>
+  updates.enabled === false && Object.keys(updates).length === 1
 
 /** A look-around run only reads, so it can't make or change automations. */
 function refuseFromLookAround(callerSessionId: string | undefined, context: RpcContext): void {
@@ -153,7 +157,7 @@ export const AUTOMATION_METHODS = [
       const bot = inChat && (await withCallerHome(context.runtime, caller, inChat))
       assertBotGroupRoomAutomationCaller(bot, caller, context)
       const { plugin } = context
-      const input = { ...params, bot }
+      const input = { ...params, bot, ...(await resultPlaceAskers(context, caller, bot)) }
       const automation = plugin
         ? await context.runtime.parts.commands.automations.create(
             // Provenance comes from the in-process caller only; params cannot claim it.
@@ -186,7 +190,16 @@ export const AUTOMATION_METHODS = [
       assertBotGroupRoomAutomationCaller(current.bot, caller, context)
       const automation = await context.runtime.parts.commands.automations.update(
         params.id,
-        params.updates,
+        {
+          ...params.updates,
+          on: rulesFromClient(current, params.updates, context),
+          ...(await resultPlaceAskers(
+            context,
+            caller,
+            // Anyone may pause it: that posts nothing.
+            isPause(params.updates) ? undefined : editedTarget(params.updates.bot, current.bot)
+          ))
+        },
         {
           expectedOwner,
           destination: params.destination,

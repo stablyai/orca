@@ -16,7 +16,11 @@ import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orche
 import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { wslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
-import { skippedText, type WslAutoMoveNoticeProjectName } from './wsl-move-auto-move-notice-skipped'
+import {
+  skippedText,
+  unlistedWorkspacesText,
+  type WslAutoMoveNoticeProjectName
+} from './wsl-move-auto-move-notice-skipped'
 import { showWslMoveKeptChats, wslMoveKeptChatCount } from './wsl-move-kept-chats'
 
 const NOTICE_ID = 'wsl-move-auto-notice:'
@@ -129,10 +133,11 @@ export function showWslAutoMoveNotices(
   chatsTold.clear()
   for (const record of records) {
     const notice = wslMoveVisibleNotice(record)
-    if (!notice) {
+    const unlisted = unlistedWorkspacesText(record)
+    if (!notice && !unlisted) {
       continue
     }
-    if (notice.kind !== 'needs-attention') {
+    if (notice && notice.kind !== 'needs-attention') {
       for (const { id, kind } of notice.skipped ?? []) {
         if (nameOf(id, kind) === undefined) {
           unnamed.set(id, kind)
@@ -142,11 +147,13 @@ export function showWslAutoMoveNotices(
     const { distro } = record
     const id = `${NOTICE_ID}${distro.toLowerCase()}`
     current.add(id)
-    const chats = notice.kind === 'moved' ? wslMoveKeptChatCount(distro) : 0
-    if (notice.kind === 'moved') {
+    const chats = notice?.kind === 'moved' ? wslMoveKeptChatCount(distro) : 0
+    if (notice?.kind === 'moved') {
       chatsTold.set(distro, chats)
     }
-    const { title, description } = noticeText(record, notice, nameOf, chats)
+    const text = notice ? noticeText(record, notice, nameOf, chats) : null
+    const title = text?.title ?? unlisted
+    const description = text ? [text.description, unlisted].filter(Boolean).join(' ') : undefined
     // Only the main window's sidebar has the section.
     const canShowChats = chats > 0 && isMainWindow()
     const ok = {

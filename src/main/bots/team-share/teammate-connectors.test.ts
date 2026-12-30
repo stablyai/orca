@@ -78,7 +78,8 @@ vi.mock('../../lark/lark-register-client', async (importOriginal) => ({
     verificationUriComplete: 'https://accounts.example/qr',
     intervalSec: 5,
     expiresAt: 4_000_000_000_000,
-    region: 'lark'
+    region: 'lark',
+    pollRegion: 'feishu'
   }))
 }))
 vi.mock('../tools/bot-tools-host', async (importOriginal) => ({
