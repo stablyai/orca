@@ -33,7 +33,7 @@ export function AutomationExtraAgentArgsField({
   const inputId = useId()
   const messageId = useId()
   return (
-    <div>
+    <div className="mt-4">
       <div className={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}>
         {t('auto.components.automations.extraAgentArgs.advanced', 'Advanced')}
       </div>
