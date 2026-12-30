@@ -13,7 +13,8 @@ import { isChromeExtensionId } from '#shared/browser/extensions/browser-extensio
 import { parseCookieImportSites } from '#shared/browser/cookies/cookie-import-sites'
 import {
   beginImportChoice,
-  releaseImportSelection
+  releaseImportSelection,
+  retainImportSelection
 } from '../../browser/import/browser-import-selection'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { isPlainRecord } from '#shared/validation/plain-record'
@@ -141,21 +142,47 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
   )
   ipc.handle(
     'browser:session:previewImportBrowser',
-    async ({ sender }, family: unknown, directory: unknown, mode?: unknown) => {
+    async (
+      { sender },
+      family: unknown,
+      directory: unknown,
+      mode?: unknown,
+      requestId?: unknown
+    ) => {
       if (
         !isTrustedBrowserRenderer(sender) ||
         typeof family !== 'string' ||
-        typeof directory !== 'string'
+        typeof directory !== 'string' ||
+        (requestId !== undefined &&
+          (typeof requestId !== 'string' ||
+            !requestId.startsWith('preview:') ||
+            requestId.length > 128))
       ) {
         return {}
       }
-      const { previewImportBrowser } = await import('../../browser/import/browser-import-preview')
-      return previewImportBrowser(
-        family,
-        directory,
-        sender,
-        mode === 'extensionNames' ? mode : 'preview'
+      const controller = new AbortController()
+      const release = retainImportSelection(sender, requestId ? [requestId] : [], () =>
+        controller.abort()
       )
+      try {
+        const { previewImportBrowser } = await import('../../browser/import/browser-import-preview')
+        return await previewImportBrowser(
+          family,
+          directory,
+          sender,
+          mode === 'extensionNames' ? mode : 'preview',
+          controller.signal
+        )
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return {}
+        }
+        throw error
+      } finally {
+        if (!controller.signal.aborted) {
+          release()
+        }
+      }
     }
   )
 

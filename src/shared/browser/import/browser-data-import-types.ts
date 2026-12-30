@@ -96,7 +96,8 @@ export type BrowserImportSourcesApi = {
   previewBrowser: (
     family: string,
     directory: string,
-    mode?: 'extensionNames'
+    mode?: 'extensionNames',
+    requestId?: string
   ) => Promise<BrowserImportPreview>
   chooseFile: (
     profileId: string,

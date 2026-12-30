@@ -1,8 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type {
   BrowserImportFolderPreview,
-  BrowserImportPreview
+  BrowserImportPreview,
+  BrowserImportSourcesApi
 } from '#shared/browser/import/browser-data-import-types'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
@@ -149,15 +151,22 @@ const PREVIEW_SLOT_TIMEOUT_MS = 60_000
 
 async function previewInstalledBrowser(
   signal: AbortSignal,
-  read: () => Promise<BrowserImportPreview>
+  api: BrowserImportSourcesApi,
+  family: string,
+  directory: string,
+  mode?: 'extensionNames'
 ) {
+  const requestId = `preview:${createNonSecureContextUuid()}`
+  const cancel = () => void api.release(requestId).catch(() => {})
   const release = await installedPreviews.acquire(0, signal)
   // Bound the wait for the next selection without discarding a late result for the current one.
   const deadline = setTimeout(release, PREVIEW_SLOT_TIMEOUT_MS)
   try {
     signal.throwIfAborted()
-    return await read()
+    signal.addEventListener('abort', cancel, { once: true })
+    return await api.previewBrowser(family, directory, mode, requestId)
   } finally {
+    signal.removeEventListener('abort', cancel)
     clearTimeout(deadline)
     release()
   }
@@ -193,7 +202,7 @@ export function useBrowserImportPreview(
           setPreview(result)
           return api.previewFolder(profileDirectory)
         })
-      : previewInstalledBrowser(signal, () => api.previewBrowser(browserFamily, profileDirectory))
+      : previewInstalledBrowser(signal, api, browserFamily, profileDirectory)
     void request
       .then((result) => {
         if (!signal.aborted) {
@@ -215,9 +224,7 @@ export function useBrowserImportPreview(
     }
     namesRequested.current = true
     // A profile may have changed. Only update labels for IDs originally offered.
-    void previewInstalledBrowser(signal, () =>
-      api.previewBrowser(browserFamily, profileDirectory, 'extensionNames')
-    )
+    void previewInstalledBrowser(signal, api, browserFamily, profileDirectory, 'extensionNames')
       .catch((): BrowserImportPreview => ({}))
       .then(({ extensions }) => {
         if (signal.aborted) {
