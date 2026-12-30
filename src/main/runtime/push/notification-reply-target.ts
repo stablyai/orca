@@ -2,7 +2,7 @@ import { structuredSessionIdFromNotificationPane } from '#shared/agent-session/v
 import { resolveNativeChatTranscriptAgent } from '#shared/native-chat/native-chat-agent-support'
 import type { NotificationReplyTarget } from '#shared/notifications/notification-reply'
 import type { OrcaRuntimeService } from '../orca-runtime'
-import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
+import type { MobileNotificationEvent } from '#shared/notifications/mobile-notification-events'
 import {
   botItemUidOfPaneKey,
   botGroupIdOfRoomPaneKey
