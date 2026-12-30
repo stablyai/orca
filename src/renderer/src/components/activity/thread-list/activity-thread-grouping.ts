@@ -1,16 +1,16 @@
-import type { AgentListStatus as AgentDotState } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import type { AgentListStatus as AgentDotState } from '#shared/agent-status/presentation/agent-list-status'
 import { translate } from '@/i18n/i18n'
 import { getTranslationResourceVersion } from '@/i18n/translation-resource-version'
 import type { Translate } from '@/i18n/use-translate'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
-import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import { getActivityThreadWorkspaceTitle } from '@/lib/workspace/activity/activity-thread-display'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import {
   activityThreadPlainMessagePreview,
@@ -20,8 +20,8 @@ import {
   agentTitle,
   threadAgentStateLabel
 } from '../threads/activity-thread-presentation'
-import { AGENT_LIST_STATUS_RANK } from '../../../../../shared/agent-status/presentation/agent-list-status'
-import type { ActivityGroupBy } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+import { AGENT_LIST_STATUS_RANK } from '#shared/agent-status/presentation/agent-list-status'
+import type { ActivityGroupBy } from '#shared/agent-status/presentation/agents-view-thread-filters'
 import type { ActivityThreadGroup, AgentPaneThread } from '../threads/activity-thread-types'
 
 function activityStatusRank(thread: AgentPaneThread): number {

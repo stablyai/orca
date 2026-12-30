@@ -58,12 +58,25 @@ function applyMarkdownAction(value: string, start: number, end: number, action: 
         selectionStart: start + 1,
         selectionEnd: start + 1 + (selected || 'emphasis').length
       }
-    case 'code':
-      return {
-        value: `${value.slice(0, start)}\`${selected || 'code'}\`${value.slice(end)}`,
-        selectionStart: start + 1,
-        selectionEnd: start + 1 + (selected || 'code').length
+    case 'code': {
+      const code = selected || 'code'
+      // Why: a backtick inside one line would close a single-backtick span early; multiline keeps
+      // one backtick so a longer run at a line start can't become a fence that swallows later text.
+      let run = 0
+      if (!code.includes('\n')) {
+        for (const [ticks] of code.matchAll(/`+/g)) {
+          run = Math.max(run, ticks.length)
+        }
       }
+      const fence = '`'.repeat(run + 1)
+      const pad = run > 0 && (code.startsWith('`') || code.endsWith('`')) ? ' ' : ''
+      const open = fence + pad
+      return {
+        value: `${value.slice(0, start)}${open}${code}${pad}${fence}${value.slice(end)}`,
+        selectionStart: start + open.length,
+        selectionEnd: start + open.length + code.length
+      }
+    }
     case 'quote':
     case 'list': {
       const isQuote = action === 'quote'

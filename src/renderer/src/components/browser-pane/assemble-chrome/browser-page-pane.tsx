@@ -4,10 +4,10 @@ import { useBrowserPageAnnotateTools } from '../annotate/palette/use-browser-pag
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/class-names'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
-import { normalizeExternalBrowserUrl } from '../../../../../shared/browser/navigation/browser-url'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
+import { normalizeExternalBrowserUrl } from '#shared/browser/navigation/browser-url'
 import { useLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
-import { getBrowserViewportPreset } from '../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
+import { getBrowserViewportPreset } from '#shared/browser/guest-lifecycle/browser-viewport-presets'
 import {
   ensureBrowserPageViewport,
   scrollBrowserPageViewport,

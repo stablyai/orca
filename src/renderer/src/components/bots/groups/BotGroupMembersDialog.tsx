@@ -26,10 +26,10 @@ import { useBots } from '@/lib/bot-catalog'
 import { publishCreatedBotGroup } from '@/lib/bot-group-catalog-snapshot'
 import { refreshBotHostGroups } from '@/lib/bot-group-list'
 import { openCreatedBotGroup } from '../create/bot-create-open'
-import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
-import type { Bot } from '../../../../../shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { Bot } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { BotGroupMemberHostGroup, BotGroupMemberRow } from './BotGroupMemberRow'
 import { useBotPurposes } from '../create/use-bot-purposes'
 import { BotNameSuggestion, takeSuggestionOnTab } from '../create/BotNameSuggestion'
@@ -54,7 +54,7 @@ import {
   botGroupNameSuggestion,
   botGroupPickOrder,
   botGroupUnchanged
-} from '../../../../../shared/bots/groups/bot-group-pick'
+} from '#shared/bots/groups/bot-group-pick'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 

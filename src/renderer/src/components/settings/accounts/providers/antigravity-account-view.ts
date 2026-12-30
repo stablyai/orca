@@ -1,15 +1,15 @@
 import type { Translate } from '@/i18n/use-translate'
-import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
+import { getOptionalEmailAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
 import type {
   AntigravityAccountUsage,
   InactiveAntigravityRead,
   ProviderRateLimits
-} from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { antigravityUnreadStatusResolver } from '../../../status-bar/accounts/AntigravityUnreadUsage'
 import type {
   AntigravityAccountState,
   AntigravityAccountSummary
-} from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 
 export function agyAccountSearchText(account: AntigravityAccountSummary, fallback: string): string {
   return [account.displayName, account.email, account.subject, fallback, 'agy']
@@ -83,13 +83,22 @@ export function agyCurrentLabel(
   if (state.agyAdcAuth) {
     return t('accounts.antigravity.adcTitle', 'gcloud credentials')
   }
-  if (!view.launchesUse && view.currentExpiredAt !== undefined) {
-    return t('accounts.antigravity.expired', 'Expired')
-  }
   return view.launchAccount
     ? getOptionalEmailAccountPrimaryLabel(
         view.launchAccount,
         t('accounts.antigravity.saved', 'Saved Google account')
       )
     : (state.currentAccount?.email ?? undefined)
+}
+
+export function agyExpiredOn(
+  at: number | undefined,
+  locale: string,
+  t: Translate,
+  unused = false
+): string {
+  const date = new Date(at ?? 0).toLocaleDateString(locale)
+  return unused
+    ? t('accounts.antigravity.expiredUnused', 'Expired {{date}} · not saved', { date })
+    : t('accounts.antigravity.expiredOn', 'Expired {{date}}', { date })
 }
