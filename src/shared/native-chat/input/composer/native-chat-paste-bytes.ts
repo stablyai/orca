@@ -5,6 +5,7 @@ import {
   UNFRAMED_AGENT_INPUT_MAX_BYTES,
   wrapTerminalBracketedPasteText
 } from '../../../terminal/input/terminal-bracketed-paste-text'
+import { showsCodexComposer } from '../../../terminal/input/codex-input-screen'
 import { getTerminalInputByteLength } from '../../../terminal/input/terminal-input'
 
 // PTY Enter is carriage return, not newline.
@@ -39,12 +40,16 @@ export function buildNativeChatPasteBytes(
   return sanitized
 }
 
-/** Codex can absorb a following Enter into an unframed text burst. Empty text (image-only send) stays empty. */
+/** Codex can absorb a following Enter into an unframed text burst, so its composer gets a paste.
+ *  A Codex menu ignores a paste but not that Enter, which would accept a choice the text meant to refuse. */
 export function buildNativeChatPasteBytesForAgent(
   text: string,
-  agent: string | null | undefined
+  agent: string | null | undefined,
+  screenRows: readonly string[]
 ): string {
-  return buildNativeChatPasteBytes(text, { forceFrame: agent === 'codex' && text !== '' })
+  return buildNativeChatPasteBytes(text, {
+    forceFrame: agent === 'codex' && text !== '' && showsCodexComposer(screenRows)
+  })
 }
 
 /** Image attachments must look like a real terminal image paste to Claude/Codex

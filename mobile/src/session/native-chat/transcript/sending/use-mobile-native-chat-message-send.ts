@@ -3,7 +3,7 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   clearMobileNativeChatInput,
   openMobileNativeChatSendBudget,
-  readMobileNativeChatInputClear,
+  readMobileNativeChatInput,
   sendMobileNativeChatMessageWithOutcome,
   typeMobileNativeChatCommandWithOutcome,
   type MobileNativeChatSendIntent,
@@ -143,17 +143,19 @@ export function useMobileNativeChatMessageSend(args: {
         classification !== 'chat' &&
         isSlashCommandDraft(text) &&
         !images?.length
+      let screenRows: readonly string[] = []
       if (!images?.length) {
-        const clearInput = await readMobileNativeChatInputClear({
+        const input = await readMobileNativeChatInput({
           client,
           terminal: handle,
           deadline,
           ...(seededLaunchDraft ? { seededText: seededLaunchDraft.text } : {})
         })
+        screenRows = input.screenRows
         const cleared = await clearMobileNativeChatInput({
           client,
           terminal: handle,
-          clearInput,
+          clearInput: input.clearInput,
           deadline,
           ...(deviceTokenRef.current
             ? { mobileClient: { id: deviceTokenRef.current, type: 'mobile' } }
@@ -187,7 +189,7 @@ export function useMobileNativeChatMessageSend(args: {
         : await sendMobileNativeChatMessageWithOutcome({
             client,
             terminal: handle,
-            text: buildNativeChatPasteBytesForAgent(text, agent),
+            text: buildNativeChatPasteBytesForAgent(text, agent, screenRows),
             ...(images?.length && !text ? { submitsPrompt: true as const } : {}),
             ...(resolvedLaunchDraft ? { resolvedLaunchDraft } : {}),
             deadline,

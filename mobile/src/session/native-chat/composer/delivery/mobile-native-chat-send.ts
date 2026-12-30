@@ -91,24 +91,37 @@ export function openMobileNativeChatSendBudget(): number {
   return Date.now() + MOBILE_NATIVE_CHAT_SEND_TIMEOUT_MS
 }
 
-export async function readMobileNativeChatInputClear(args: {
+// Enough rows for a composer's prompt and the wrapped status and hints under it.
+const COMPOSER_SCREEN_ROWS = 8
+
+export type MobileNativeChatInputRead = {
+  /** Null when the unsent text is too long to clear. */
+  clearInput: string | null
+  /** The screen's last nonblank rows; empty when the host has no rendered screen to show. */
+  screenRows: readonly string[]
+}
+
+export async function readMobileNativeChatInput(args: {
   client: MobileNativeChatRpcSender
   terminal: string
   deadline: number
   seededText?: string
-}): Promise<string | null> {
+}): Promise<MobileNativeChatInputRead> {
   let draft: string | undefined
+  let screenRows: readonly string[] = []
   const timeoutMs = Math.min(MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS, args.deadline - Date.now())
   if (timeoutMs > 0) {
     try {
       const response = await nativeChatTerminalDraftRead.request(
         args.client,
-        { terminal: args.terminal, screen: true, limit: 1 },
+        { terminal: args.terminal, screen: true, limit: COMPOSER_SCREEN_ROWS },
         { timeoutMs, budgetSpansConnect: true }
       )
       const result = nativeChatTerminalDraftRead.interpret(response)
       if (result.accepted) {
-        draft = result.value.terminal?.draft
+        const terminal = result.value.terminal
+        draft = terminal?.draft
+        screenRows = terminal?.source === 'screen' ? (terminal.tail ?? []) : []
       }
     } catch {
       // Older or unreadable hosts still send using the bounded maximum clear.
@@ -119,12 +132,15 @@ export async function readMobileNativeChatInputClear(args: {
       (text) => text !== undefined && countAgentTuiInputLines(text) > AGENT_TUI_CLEAR_MAX_LINES
     )
   ) {
-    return null
+    return { clearInput: null, screenRows }
   }
-  const clearInput = buildAgentTuiClearInputForText(draft)
+  const draftClear = buildAgentTuiClearInputForText(draft)
   const seededClear =
     args.seededText === undefined ? undefined : buildAgentTuiClearInputForText(args.seededText)
-  return seededClear && seededClear.length > clearInput.length ? seededClear : clearInput
+  return {
+    clearInput: seededClear && seededClear.length > draftClear.length ? seededClear : draftClear,
+    screenRows
+  }
 }
 
 export async function sendMobileNativeChatMessageWithOutcome(

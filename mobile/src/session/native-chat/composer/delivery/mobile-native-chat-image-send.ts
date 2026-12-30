@@ -4,7 +4,7 @@ import { buildNativeChatImagePasteBytes } from '../../../../../../src/shared/nat
 import {
   MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS,
   openMobileNativeChatSendBudget,
-  readMobileNativeChatInputClear
+  readMobileNativeChatInput
 } from './mobile-native-chat-send'
 import { nativeChatTerminalWrite } from '../../../../terminal/session/mobile-session-terminal-operations'
 import type { MobileNativeChatRpcSender } from './mobile-native-chat-send'
@@ -46,17 +46,17 @@ export async function pasteMobileNativeChatImagePaths({
   const clientField = mobileClient ? { client: mobileClient } : {}
   // Budget the whole sequence once; independent per-image timeouts would multiply the composer lock.
   const deadline = sharedDeadline ?? openMobileNativeChatSendBudget()
-  const inputClear = await readMobileNativeChatInputClear({
+  const { clearInput } = await readMobileNativeChatInput({
     client,
     terminal,
     deadline,
     seededText
   })
-  if (inputClear === null) {
+  if (clearInput === null) {
     return false
   }
   for (const text of [
-    inputClear,
+    clearInput,
     ...agentImagePasteWrites(
       agent,
       imagePaths.map((path) => buildNativeChatImagePasteBytes(agentImagePastePath(agent, path))),

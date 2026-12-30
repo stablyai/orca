@@ -1,8 +1,5 @@
+import { CODEX_MENU_KEY_ROW_RE } from '#shared/terminal/input/codex-input-screen'
 import type { RuledScreen } from './screen-input-veto'
-
-// The key row of a Codex menu, question, text entry or pager. `? / esc close` is shortcut help, under a live composer.
-const CODEX_MENU_KEY_ROW_RE =
-  /(?<!\/ )\besc (?:(?:to )?(?:go back|back|cancel|close|skip)|browse prompts)\b|\benter to submit answer\b/i
 
 // Transcript browsing, activity focus and mention popups: typed text still reaches the composer above these rows.
 const CODEX_LIVE_COMPOSER_KEY_ROW_RE =
