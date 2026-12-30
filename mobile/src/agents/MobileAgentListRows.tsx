@@ -2,7 +2,7 @@ import { Bell, ChevronDown, ChevronRight } from 'lucide-react-native'
 import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-name'
 import { Fragment, memo, useCallback, useState, type ReactNode } from 'react'
-import { Alert, Pressable, Text, View } from 'react-native'
+import { Alert, Platform, Pressable, Text, View } from 'react-native'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
 import type { ActivityProject } from '../activity/use-activity-projects'
 import { AgentAgedPressable, AgentRelativeTime } from './presentation/AgentRelativeTime'
@@ -249,7 +249,11 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 project={props.project}
               />
             ) : (
-              <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
+              <View
+                // Reconnecting can flatten the parent before Android finishes preallocating it (RN #60018).
+                collapsable={Platform.OS !== 'android'}
+                style={[styles.text, row.stale && homeListStyles.rowDisabled]}
+              >
                 <View style={styles.titleLine}>
                   <Text style={[styles.title, unread && styles.titleUnread]} numberOfLines={1}>
                     {row.forked ? <MobileForkMarkedName name={title} /> : title}

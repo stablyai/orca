@@ -1,10 +1,6 @@
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
-<<<<<<< 9687c6f7cfc5d93a5ad1a2f8f89929319ef949f6
-import { Pressable, Text, View } from 'react-native'
-=======
 import { Platform, Pressable, Text, View } from 'react-native'
 import type { ActivityProject } from '../activity/use-activity-projects'
->>>>>>> e7d3d5ac8d64a4138837981c0ce86872f019798c
 import { isRestartContinuationMessage } from '../../../src/shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import { getAgentRowPrimaryText } from '../../../src/shared/agent-status/presentation/agent-row-primary-text'
@@ -122,10 +118,14 @@ export function MobileAgentSimpleRowContent(props: {
   ) : (
     name
   )
+  // Keep the text parent mounted on Android when a reconnect clears stale opacity (RN #60018).
   // Nothing to say under the name: it sits in the middle, the mark and age stacked beside it.
   if (!where && !workers && !project) {
     return (
-      <View style={[styles.text, styles.lone, row.stale && styles.stale]}>
+      <View
+        collapsable={Platform.OS !== 'android'}
+        style={[styles.text, styles.lone, row.stale && styles.stale]}
+      >
         {title}
         <View style={styles.side}>
           {mark}
@@ -135,7 +135,7 @@ export function MobileAgentSimpleRowContent(props: {
     )
   }
   return (
-    <View style={[styles.text, row.stale && styles.stale]}>
+    <View collapsable={Platform.OS !== 'android'} style={[styles.text, row.stale && styles.stale]}>
       <View style={styles.titleLine}>
         {title}
         {mark}

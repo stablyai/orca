@@ -51,7 +51,7 @@ function waitingTargetAgent(
 }
 
 /** The transcript's last line and the agent it names until the turn's first output; `delivering` until that agent takes the message. */
-export function transcriptTailRow(
+function transcriptTailRow(
   isWorking: boolean,
   awaitingInput: NativeChatAwaitingInput | null,
   input: {
@@ -104,7 +104,7 @@ export function transcriptTailRow(
 }
 
 /** Read from the saved rows, whose turn keys hold while a reply streams, so a streamed frame reads no rows. */
-export function useNativeChatLiveTurnAnswered(
+function useNativeChatLiveTurnAnswered(
   savedRows: readonly Pick<NativeChatMessage, 'role'>[],
   turnKeys: readonly (string | undefined)[],
   liveTurnKey: string | undefined
