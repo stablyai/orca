@@ -7,13 +7,14 @@ import {
 } from '#shared/workspace-session/pure-client-desktop-overlay'
 import { setPureClientPartitionFrozen } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { sameValues } from './server-layout-frame-routing-inputs'
-import { syncPureClientPartitionFreeze } from './server-layout-stream-policy'
+import { recoveringTexts, syncPureClientPartitionFreeze } from './server-layout-stream-policy'
 import { redrawRelistedWorkspaces } from './relisted-server-workspaces'
 import { createReturnedWorkspaceTexts } from './returned-workspace-texts'
 import { createTabsForHiddenUnsavedFiles } from './unsaved-files-without-tab'
 import { heldDraftEntries } from './held-draft-entries'
 import {
   createPureClientDesktopOverlaySync,
+  DEFAULT_OVERLAY_SYNC_DEBOUNCE_MS,
   type UnsentLeftTexts
 } from './pure-client-desktop-overlay-sync'
 import {
@@ -38,19 +39,28 @@ function goneWithTexts({
 }
 
 const active = new Map<string, UnsentLeftTexts>()
-const recovering = new Map<string, UnsentLeftTexts>()
-let flushRecovering = () => Promise.resolve(true)
+let pause: ReturnType<typeof setTimeout> | undefined
+let flushRecovering: (() => Promise<boolean>) | undefined = () => Promise.resolve(true)
+
+export function scheduleRecoveringTexts(): void {
+  if (recoveringTexts.size && flushRecovering) {
+    clearTimeout(pause)
+    pause = setTimeout(() => void flushRecovering?.(), DEFAULT_OVERLAY_SYNC_DEBOUNCE_MS)
+  }
+}
 
 export function onOverlayBackendConnection(connected: boolean, getState: () => AppState): void {
   if (!connected) {
-    active.forEach((left, id) => recovering.set(id, left))
-    flushRecovering = () => Promise.resolve(false)
+    active.forEach((left, id) => recoveringTexts.set(id, left))
+    clearTimeout(pause)
+    flushRecovering = undefined
     return
   }
   // The local store is back. The server may never reconnect to send another frame.
   let pending: { fields: readonly unknown[]; result: Promise<boolean> } | undefined
   flushRecovering = () => {
-    if (!recovering.size) {
+    clearTimeout(pause)
+    if (!recoveringTexts.size) {
       return pending?.result ?? Promise.resolve(true)
     }
     const state = getState()
@@ -58,27 +68,21 @@ export function onOverlayBackendConnection(connected: boolean, getState: () => A
     if (pending && sameValues(pending.fields, fields)) {
       return pending.result
     }
-    const writes = [...recovering].map(async ([id, left]) => {
+    const writes = [...recoveringTexts].map(async ([id, left]) => {
       const texts = new Map([...left].map(([key, { file }]) => [key, file]))
       heldDraftEntries(state, id).drafts.forEach((file, key) => texts.set(key, file))
-      if (!texts.size) {
-        return true
-      }
       const draftsSet = Object.fromEntries(
         [...texts].map(([key, file]) => [key, { ...file, startedHere: true as const }])
       )
-      const save = window.api.session.savePureClientDesktopOverlay
-      if (!save) {
-        return false
+      if (texts.size) {
+        await window.api.session.savePureClientDesktopOverlay!(id, { draftsSet })
       }
-      await save(id, { draftsSet })
-      return true
     })
     const result = Promise.allSettled(writes).then((results) => {
       if (pending?.fields === fields) {
         pending = undefined
       }
-      return results.every((result) => result.status === 'fulfilled' && result.value)
+      return results.every((result) => result.status === 'fulfilled')
     })
     pending = { fields, result }
     return result
@@ -86,7 +90,7 @@ export function onOverlayBackendConnection(connected: boolean, getState: () => A
   void flushRecovering()
 }
 
-registerPureClientOverlayFlush(() => flushRecovering())
+registerPureClientOverlayFlush(() => flushRecovering?.() ?? Promise.resolve(false))
 
 export function createPureClientFreezeController(
   environmentId: string,
@@ -106,17 +110,16 @@ export function createPureClientFreezeController(
   let filesAtLastFrame: readonly unknown[] = []
   const returnedTexts = createReturnedWorkspaceTexts(environmentId)
   const showHiddenUnsavedFiles = createTabsForHiddenUnsavedFiles(environmentId, getState)
-  const leftTexts =
-    typeof window !== 'undefined' && window.api?.ssh?.onBackendConnectionChanged
-      ? (recovering.get(environmentId) ?? new Map())
-      : undefined
-  if (recovering.has(environmentId)) {
+  const recovery = recoveringTexts.get(environmentId)
+  const backend = typeof window !== 'undefined' && window.api?.ssh?.onBackendConnectionChanged
+  const leftTexts = backend ? (recovery ?? new Map()) : undefined
+  if (recovery) {
     // Include typing between the local restart and this server's first frame.
-    void flushRecovering()
+    void flushRecovering?.()
   }
   const overlaySync = createPureClientDesktopOverlaySync(environmentId, {
     leftTexts,
-    afterBackendLoss: recovering.has(environmentId),
+    afterBackendLoss: Boolean(recovery),
     readStateForUnload: () => (frozen ? getState() : null),
     sendPatch: (envId, patch) => {
       returnedTexts.noteGone(goneWithTexts(patch))
@@ -134,7 +137,7 @@ export function createPureClientFreezeController(
     frozen = true
     if (leftTexts) {
       active.set(environmentId, leftTexts)
-      recovering.delete(environmentId)
+      recoveringTexts.delete(environmentId)
     }
     setPureClientPartitionFrozen(environmentId, true)
     overlaySync.sync(getState(), true)

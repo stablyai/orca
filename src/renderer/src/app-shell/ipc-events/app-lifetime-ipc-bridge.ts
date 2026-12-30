@@ -1,4 +1,8 @@
-import { onOverlayBackendConnection } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import {
+  onOverlayBackendConnection,
+  scheduleRecoveringTexts
+} from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { BACKEND_SAVED_SERVERS_ENABLED } from '#shared/backend/backend-ssh-ipc-channels'
 import { installBrowserInitializationPresentationLifetime } from '@/runtime/web-session-tabs-sync/tab-projection/browser-initialization-presentation'
 import { installAppBrowserClientHostReclaim } from '@/runtime/browser/client-hosting/app-browser-client-host-reclaim'
@@ -205,6 +209,10 @@ export function installAppLifetimeIpcEvents(): () => void {
     if (BACKEND_SAVED_SERVERS_ENABLED && window.api.ssh.onBackendConnectionChanged) {
       let lost = false
       unsubs.push(
+        subscribeAppStoreKeys(
+          ['openFiles', 'editorDrafts', 'strandedEditorDrafts'],
+          scheduleRecoveringTexts
+        ),
         window.api.ssh.onBackendConnectionChanged((connected) => {
           onOverlayBackendConnection(connected, useAppStore.getState)
           if (!connected) {
