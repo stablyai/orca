@@ -177,17 +177,17 @@ export function LinearIssueProjectSelector({
           <div className="space-y-2">
             <input
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setQuery(event.target.value)
+                setSettledRequest(null)
+              }}
               placeholder={t('auto.components.LinearIssueWorkspace.db3f269d98', 'Search projects')}
               className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm outline-none focus-visible:ring-1 focus-visible:ring-ring"
             />
             {searchFailed ? null : (
               <div className="max-h-64 overflow-y-auto scrollbar-sleek">
                 {displayedLoading ? (
-                  <div
-                    role="status"
-                    className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground"
-                  >
+                  <div className="flex items-center gap-2 px-2 py-3 text-sm text-muted-foreground">
                     <LoaderCircle className="size-3.5 animate-spin" />
                     {t('auto.components.LinearIssueWorkspace.937ba6ad9a', 'Loading projects')}
                   </div>
