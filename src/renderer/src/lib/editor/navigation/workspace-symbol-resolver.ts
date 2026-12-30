@@ -290,6 +290,10 @@ async function findSymbolsInFiles(
   const name = `[\\w$]*${escapedQuery}[\\w$]*`
   const canMatchPythonAssignment = /^\p{XID_Continue}+$/u.test(query)
   const memberPattern = new RegExp(buildMemberRankingPattern(name), 'i')
+  const commonJsFunction = new RegExp(
+    `^\\s*(?:module\\.)?exports\\.(${name})\\s*(?:${FUNCTION_VALUE}|=\\s*$)`,
+    'i'
+  )
   const patterns = new Map<LanguageFamilyId, RegExp>()
   const getPattern = (family: LanguageFamilyId): RegExp => {
     let pattern = patterns.get(family)
@@ -336,7 +340,9 @@ async function findSymbolsInFiles(
           const divisor = declaredName ? 10 : 20
           ambiguousScore = Math.max(ambiguousScore, matchScore / (isLikelyMock ? 45 : divisor))
         }
-        const declaration = getPattern(grammar.family).exec(m.lineContent)
+        const declaration =
+          getPattern(grammar.family).exec(m.lineContent) ??
+          (grammar.id === 'javascript' && commonJsFunction.exec(m.lineContent))
         if (declaration) {
           const declaredName = declaration.slice(1).find(Boolean) ?? ''
           const matchScore = scoreWorkspaceSymbolMatch(declaredName, query)
