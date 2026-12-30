@@ -230,7 +230,8 @@ export async function runForEvent(
   if (gate && 'skip' in gate) {
     return await ctx.inLane(automationId, async () => {
       const automation = takingAutomation(ctx.store, automationId, event)
-      const claimed = automation?.once && onceClaimed(ctx.store.listAutomationRuns(automationId))
+      const claimed =
+        automation?.once && onceClaimed(automation, ctx.store.listAutomationRuns(automationId))
       return automation && !claimed && !eventRun(ctx.store, automationId, event)
         ? await recordMissedRun({
             runs: ctx.runs,
@@ -261,12 +262,15 @@ async function admitEvent(
   const existingRuns = automation?.once ? ctx.store.listAutomationRuns(automationId) : null
   if (
     !automation ||
-    (existingRuns && (onceClaimed(existingRuns) || onceHasRetryableStartFailure(existingRuns)))
+    (existingRuns &&
+      (onceClaimed(automation, existingRuns) ||
+        onceHasRetryableStartFailure(automation, existingRuns)))
   ) {
     return null
   }
   const seen = eventRun(ctx.store, automationId, event)
-  const folded = seen ?? (await ctx.runs.foldEvent(automationId, event))
+  // A wait here has no live run of its own; one from its old schedule must not take its event.
+  const folded = seen ?? (automation.once ? null : await ctx.runs.foldEvent(automationId, event))
   if (folded) {
     return { run: folded }
   }

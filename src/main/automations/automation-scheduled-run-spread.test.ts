@@ -177,12 +177,12 @@ describe('runOnceDue expiry without a deadline', () => {
     const { ctx, runs, expire, dispatched } = waitContext(automation)
     const expiryAt = DTSTART + 7 * DAY
 
-    await runOnceDue(ctx, automation.id, expiryAt - 1)
+    await runOnceDue(ctx, automation, expiryAt - 1)
     expect(runs).toHaveLength(0)
     expect(expire).not.toHaveBeenCalled()
 
-    await runOnceDue(ctx, automation.id, expiryAt)
-    await runOnceDue(ctx, automation.id, expiryAt + 60_000)
+    await runOnceDue(ctx, automation, expiryAt)
+    await runOnceDue(ctx, automation, expiryAt + 60_000)
 
     expect(expire).not.toHaveBeenCalled()
     expect(dispatched).toHaveLength(1)
