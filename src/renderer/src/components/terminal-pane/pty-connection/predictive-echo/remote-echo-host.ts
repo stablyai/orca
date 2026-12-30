@@ -38,11 +38,11 @@ export function isRemotePredictiveEchoHost(params: {
 export function wrapRemoteDrivingWrites(
   transport: PtyTransport,
   isForwarded: () => boolean,
-  onDirectDrivingWrite: () => void
+  onDirectDrivingWrite: (data: string) => void
 ): PtyTransport {
   const sendInput: PtyTransport['sendInput'] = (data, inputKind) => {
     if (inputKind !== 'query-reply' && !isForwarded()) {
-      onDirectDrivingWrite()
+      onDirectDrivingWrite(data)
     }
     return transport.sendInput(data, inputKind)
   }
@@ -54,7 +54,7 @@ export function wrapRemoteDrivingWrites(
       ? {
           sendInputAccepted: (data, inputKind, options) => {
             if (inputKind !== 'query-reply' && !isForwarded()) {
-              onDirectDrivingWrite()
+              onDirectDrivingWrite(data)
             }
             return sendInputAccepted.call(transport, data, inputKind, options)
           }
