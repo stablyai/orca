@@ -18,7 +18,6 @@ import {
   larkAdminApprovalUrl,
   larkAppDisplayName,
   larkEndpointSettingReason,
-  larkRegionSupportsQr,
   type LarkSetupError,
   type LarkSetupStep
 } from './lark-setup-step'
@@ -193,13 +192,14 @@ export function LarkRegionAndQrSteps(
   p: LarkStepCommon & {
     step: Extract<LarkSetupStep, { kind: 'region' | 'qr' }>
     remainingMs: number
+    canScan: boolean
     onPickRegion: (region: LarkRegion) => void
     onShowQr: () => void
     onManual: () => void
   }
 ): React.JSX.Element {
   const t = useTranslate()
-  const canQr = larkRegionSupportsQr(p.step.region)
+  const canQr = p.canScan
   const manualLabel = t('bots.lark.setup.manualShort', 'Set up manually')
   const showQrLabel = t('bots.lark.setup.showQr', 'Show QR code')
   if (p.step.kind === 'qr') {
@@ -208,7 +208,7 @@ export function LarkRegionAndQrSteps(
     const expired = p.step.expired || (p.step.session !== null && p.remainingMs <= 0)
     const dead = expired || p.step.error !== null
     const countdown = dead || !p.step.session ? null : formatQrCountdown(p.remainingMs)
-    const retry = (
+    const retry = canQr && (
       <Button type="button" variant="link" size="inlineText" disabled={p.busy} onClick={p.onShowQr}>
         {t('bots.lark.setup.getNewCode', 'Get a new code')}
       </Button>
