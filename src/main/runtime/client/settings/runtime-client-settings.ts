@@ -69,9 +69,6 @@ export class RuntimeClientSettingsController {
     const settings = this.store.getSettings()
     // Older clients read permission from composed argument text, before a stored choice existed.
     const launchProfile = composeAgentLaunchProfile(settings, process.platform)
-    // Pulled out only to keep its old place in the reply; a new setting needs nothing here.
-    const { nativeChatLinkBareGitHubReferences, ...clientReadableSettings } =
-      projectClientReadableSettings(settings)
     return {
       // Withheld without a service: clients treat absence as "ask the host", which names the real cause.
       ...projectHostOwnedSettings(settings, [
@@ -87,7 +84,7 @@ export class RuntimeClientSettingsController {
       agentCmdOverrides: settings.agentCmdOverrides ?? {},
       agentDefaultArgs: launchProfile.agentDefaultArgs,
       agentDefaultEnv: launchProfile.agentDefaultEnv,
-      ...clientReadableSettings,
+      ...projectClientReadableSettings(settings),
       ...(this.sharingServices?.artifacts() === false
         ? {}
         : {
@@ -105,7 +102,6 @@ export class RuntimeClientSettingsController {
       },
       nativeChatPermissionMode: publishedLegacyChatPermissionMode(settings),
       ...projectChatPreferences(settings),
-      nativeChatLinkBareGitHubReferences,
       hostNotifications: projectHostNotificationSettings(settings.notifications),
       trackerAccountHost: getSettingsFocusedExecutionHostId(settings),
       newChatsStartIn: unifiedSidebarView(settings)?.newChatsStartIn ?? 'new',

@@ -29,5 +29,5 @@ export async function admitLaunchListedEfforts(
   if ('refusal' in checked) {
     throw new OrchestrationError(checked.refusal.code, checked.refusal.message)
   }
-  return listedEfforts
+  return listedEfforts ?? undefined
 }

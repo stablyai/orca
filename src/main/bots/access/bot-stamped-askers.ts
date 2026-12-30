@@ -35,7 +35,8 @@ export function stampedPerson(
     role: asker.app ? null : asker.role,
     placeKind: asker.place.kind,
     // Nor is it anyone's linked login.
-    ...(asker.viaAccount && !asker.app ? { viaAccount: asker.viaAccount } : {})
+    ...(asker.viaAccount && !asker.app ? { viaAccount: asker.viaAccount } : {}),
+    ...(asker.via ? { relayed: true as const } : {})
   }
 }
 
