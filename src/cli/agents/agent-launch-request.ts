@@ -17,6 +17,7 @@ import {
   AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_DEFAULT_WORKTREE_CHAT_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY,
@@ -30,6 +31,7 @@ import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   getOptionalPromptFlag,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
@@ -54,6 +56,16 @@ export type CliAgentLaunch = {
   surface?: AgentLaunchSurface
 }
 
+export type CliWorktreeLaunch =
+  | CliAgentLaunch
+  | {
+      agent: 'default'
+      surface: 'chat'
+      operationId?: string
+      prompt?: never
+      sessionOptions?: never
+    }
+
 function readSurfaceFlag(flags: Flags): AgentLaunchSurface | undefined {
   if (!flags.has('surface')) {
     return undefined
@@ -71,6 +83,37 @@ export function parseCliAgent(value: string): TuiAgent {
     throw new RuntimeClientError('invalid_argument', `Unknown TUI agent "${value}"`)
   }
   return value
+}
+
+function readLaunchOperationId(flags: Flags): string | undefined {
+  const operationId = flags.has('retry-launch')
+    ? getRequiredStringFlagAllowingEmpty(flags, 'retry-launch')
+    : undefined
+  if (operationId !== undefined && parseAgentSessionOperationTimestamp(operationId) === null) {
+    throw new RuntimeClientError('invalid_argument', 'Malformed --retry-launch operation ID')
+  }
+  return operationId
+}
+
+export function readWorktreeAgentLaunch(flags: Flags): CliWorktreeLaunch | undefined {
+  const agent = getPresentStringFlag(flags, 'agent')
+  if (agent !== undefined) {
+    return readCliAgentLaunch(flags, parseCliAgent(agent), { createsWorktree: true })
+  }
+  const needsAgent = ['prompt', 'model', 'effort'].find((name) => flags.has(name))
+  if (needsAgent) {
+    throw new RuntimeClientError('invalid_argument', `--${needsAgent} requires --agent`)
+  }
+  if (readSurfaceFlag(flags) === 'chat') {
+    return { agent: 'default', surface: 'chat', operationId: readLaunchOperationId(flags) }
+  }
+  if (flags.has('retry-launch')) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--retry-launch requires --agent or --surface chat'
+    )
+  }
+  return undefined
 }
 
 function checkModelPreferences(args: Parameters<typeof checkAgentLaunchModelPreferences>[0]) {
@@ -99,12 +142,7 @@ export function readCliAgentLaunch(
     listedEfforts: agent === 'antigravity' ? ANTIGRAVITY_EFFORT_LEVELS : undefined
   })
   const prompt = getOptionalPromptFlag(flags)
-  const operationId = flags.has('retry-launch')
-    ? getRequiredStringFlagAllowingEmpty(flags, 'retry-launch')
-    : undefined
-  if (operationId !== undefined && parseAgentSessionOperationTimestamp(operationId) === null) {
-    throw new RuntimeClientError('invalid_argument', 'Malformed --retry-launch operation ID')
-  }
+  const operationId = readLaunchOperationId(flags)
   return {
     agent,
     ...(surface ? { surface } : {}),
@@ -132,16 +170,26 @@ export async function getAgentLaunchCapabilities(
 
 export async function callAgentLaunch(
   client: RuntimeClient,
-  launch: CliAgentLaunch,
+  launch: CliWorktreeLaunch,
   request: { target: CliAgentLaunchTarget; presentation?: 'focused' | 'background' },
   capabilities: readonly string[],
   rawArgs?: readonly string[]
 ): Promise<RuntimeRpcSuccess<AgentLaunchResult & { operationId?: string }>> {
   const replaySupported = capabilities.includes(AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY)
-  if (launch.operationId && !replaySupported) {
+  const defaultChatUnsupported =
+    launch.agent === 'default' &&
+    (!replaySupported ||
+      !capabilities.includes(AGENT_LAUNCH_DEFAULT_WORKTREE_CHAT_RUNTIME_CAPABILITY))
+  if (launch.operationId && (!replaySupported || defaultChatUnsupported)) {
     throw new RuntimeClientError(
       'agent_session_operation_unknown',
       'This host cannot replay the earlier launch. Return to the original execution host; do not retry without --retry-launch.'
+    )
+  }
+  if (defaultChatUnsupported) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'Update Orca on the execution host to use --surface chat without --agent, or pass --agent <id>.'
     )
   }
   if (launch.prompt && !capabilities.includes(AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY)) {

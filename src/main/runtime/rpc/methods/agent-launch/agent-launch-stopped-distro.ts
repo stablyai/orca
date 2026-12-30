@@ -1,4 +1,7 @@
-import type { AgentLaunchParams } from '#shared/rpc-contract/agent-launch/agent-launch-params'
+import type {
+  AgentLaunchParams,
+  AgentLaunchReplayParams
+} from '#shared/rpc-contract/agent-launch/agent-launch-params'
 import type { RpcContext } from '../../core'
 import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
 import { unnamedWslShellHoldDistro } from '../../../../daemon/providers/wsl/daemon-wsl-passive-restore-hold'
@@ -18,9 +21,9 @@ import { isRecordedOperation } from './agent-launch-tab-publication'
 
 /** An agent's launch must not boot a stopped distro; one already recorded only replays its answer. */
 export async function refuseAgentLaunchInStoppedDistro(
-  params: AgentLaunchParams,
+  params: AgentLaunchParams | AgentLaunchReplayParams,
   context: RpcContext,
-  opensTerminal: () => Promise<boolean>
+  opensTerminal: (params: AgentLaunchParams) => Promise<boolean>
 ): Promise<void> {
   const { target } = params
   if (
@@ -31,11 +34,16 @@ export async function refuseAgentLaunchInStoppedDistro(
   ) {
     return
   }
-  await refuseStartInStoppedDistro('This agent would run in', () =>
-    target.kind === 'existing'
-      ? existingWorkspacePlaces(context.runtime, target.worktree, params, opensTerminal)
-      : creationPlaces(context.runtime, worktreeCreateRepoSelector(target.create))
-  )
+  if (target.kind === 'create-worktree') {
+    return refuseStartInStoppedDistro('This agent would run in', () =>
+      creationPlaces(context.runtime, worktreeCreateRepoSelector(target.create))
+    )
+  }
+  if (params.agent !== 'default') {
+    await refuseStartInStoppedDistro('This agent would run in', () =>
+      existingWorkspacePlaces(context.runtime, target.worktree, params, () => opensTerminal(params))
+    )
+  }
 }
 
 /** A workspace without a project runtime starts its agent in the default shell, which can be WSL's. */

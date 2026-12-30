@@ -304,6 +304,7 @@ const ORCA_CLI_MARKDOWN = [
   "```",
   "",
   "- Leave out `--repo` and `--project` to stay in your own project. Your folder decides the project, not what the app shows. For another project pass `--repo id:<repoId>` from `repo list`.",
+  "- Without `--agent`, `worktree create` opens a plain terminal by default or with `--surface terminal`. To request an empty chat with the execution host's enabled, installed default agent, pass `--surface chat`. Check `result.launch` and use `--retry-launch` for a lost chat reply. A prompt, model or effort still needs `--agent`.",
   "- `--parent-worktree active` is for related work, `--no-parent` for independent work. Neither chooses the Git base: leave out `--base-branch` to start from the project's default, and never start from the current feature branch unless the user asks.",
   "- Name a workspace with `id:<repoId>::<path>`, `name:<name>`, `path:<path>`, `branch:<branch>`, `issue:<number>`, `identity:<key>`, `folder:<folderId>`, or `active` for the one you are in. Quote it.",
   "- Removing a workspace can also stop the agents working in it. `worktree rm` needs an exact selector, not `active`. If it refuses, for example over uncommitted work, stop and tell the user; `--force` throws that work away, so add it only when the user agrees to lose it.",

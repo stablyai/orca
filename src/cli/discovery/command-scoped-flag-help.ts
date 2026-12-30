@@ -103,6 +103,10 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     limit: '--limit <n>            Maximum matching workspaces (default 50)'
   },
   'worktree create': {
+    agent:
+      '--agent <id>           Start this agent in a chat or terminal according to your setting or --surface',
+    surface:
+      '--surface chat|terminal Choose the launch surface. Without --agent, use the default agent for chat or open a plain terminal',
     'parent-worktree':
       '--parent-worktree <selector> Parent selector such as identity:<identity>, active/current, id:<repo-id>::<path>, branch:<branch>, issue:<number>, path:<path>, folder:<id>, or worktree:<worktreeId>',
     branch: '--branch <name>        Git branch name to use instead of the prefixed default',
