@@ -9,13 +9,12 @@ import {
   type GetSshTargetResult,
   type ListLocalSshTargetIdsResult,
   type PermitShellNetworkPathsResult,
-  type UpdateBlockers,
   type StoreLocalChatAttachmentResult
 } from '#shared/backend/backend-desktop-core-contract'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
-import { collectBackendBrowserStartupState } from './backend-browser-startup'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { collectBackendBrowserStartupState } from './backend-browser-startup'
 import type { BackendExposedCoreServices } from './core-runtime'
 
 export type BackendDesktopCoreCallsDeps = {
@@ -30,11 +29,10 @@ type BackendDesktopCoreResult =
   | StoreLocalChatAttachmentResult
   | PermitShellNetworkPathsResult
   | GetSshTargetResult
-  | ListLocalSshTargetIdsResult
   | ApproveUncHostResult
+  | ListLocalSshTargetIdsResult
   | BrowserStartupStateResult
   | boolean
-  | UpdateBlockers
 
 /** Handles main-only `desktop:core` questions against the backend's Store and attachment store. */
 export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDeps): () => void {
@@ -74,23 +72,6 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
           await import('../startup/pty-startup/legacy-worker-renderer-recovery')
         await restoreTerminalsForWindow(runtime, req.args.step)
         return true
-      }
-      if (req.call === 'getUpdateBlockers') {
-        const [{ hasAutomaticInstallBlockingWork }, { hasWorkingUpdateAgents }, moves] =
-          await Promise.all([
-            import('../updater/lifecycle/automatic-install-blocking-work'),
-            import('../updater/lifecycle/update-agent-activity'),
-            import('../persistence/moving-wsl-projects/orchestration/wsl-move-running-moves')
-          ])
-        return {
-          runningWork: hasAutomaticInstallBlockingWork(),
-          workingAgents: hasWorkingUpdateAgents(runtime.getAgentStatusSnapshotFn?.() ?? []),
-          wslMove: moves.isAnyWslMoveRunning()
-            ? 'move'
-            : moves.isWslMoveUndoRunning()
-              ? 'undo'
-              : null
-        }
       }
       if (req.call === 'settleCloudSessions') {
         const { settleCloudSessions } =

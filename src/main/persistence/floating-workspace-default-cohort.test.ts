@@ -11,7 +11,7 @@ import {
   testState,
   writePersistedStateJson
 } from './persistence-test-harness'
-import { profileStateDatabaseFile } from '../../shared/orca-profiles/profile-state-storage-paths'
+import { profileStateDatabaseFile } from '#shared/orca-profiles/profile-state-storage-paths'
 import { updateAgentHookSettingsFromProfileState } from './profile-state/offline-access/profile-state-offline-settings'
 import { openProfileStateDatabase } from './profile-state/database/profile-state-database'
 import { ProfileStateRevisionConflictError } from './profile-state/documents/profile-state-document-validation'

@@ -5,16 +5,16 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { jumpToWorktreeFromSidebar } from '@/lib/workspace/activation/worktree-jump-navigation'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
   getWorktreeExecutionHostId,
   parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
+} from '#shared/execution-host/execution-host'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import CommentMarkdown from '../../comment-markdown/CommentMarkdown'
 import { getTranslatedExecutionHostLabel } from '../../../runtime/hosts/display/execution-host-label'
 import { MetadataActionIcon } from '../../sidebar/workspace-card/metadata/WorktreeCardMetadataControls'
@@ -144,6 +144,14 @@ export function ActivityThreadHoverCardSummary({
     </div>
   )
 
+  const statusMark = facts ? (
+    facts.statusMark
+  ) : status === 'done' ? (
+    <StatusIndicator status="done" showTooltip={false} />
+  ) : status === 'working' ? null : (
+    <AgentStateDot state={status} size="md" title={null} />
+  )
+
   return (
     <div className={facts ? 'space-y-3' : 'space-y-2'}>
       <div className={facts ? 'space-y-1' : 'space-y-0.5'}>
@@ -172,15 +180,14 @@ export function ActivityThreadHoverCardSummary({
             facts ? 'gap-2' : 'gap-1'
           )}
         >
-          <span className={cn('inline-flex shrink-0', facts && 'w-3.5 justify-center')} aria-hidden>
-            {facts ? (
-              facts.statusMark
-            ) : status === 'done' ? (
-              <StatusIndicator status="done" showTooltip={false} />
-            ) : (
-              <AgentStateDot state={status} size="md" title={null} />
-            )}
-          </span>
+          {facts || statusMark ? (
+            <span
+              className={cn('inline-flex shrink-0', facts && 'w-3.5 justify-center')}
+              aria-hidden
+            >
+              {statusMark}
+            </span>
+          ) : null}
           <span className="flex items-center gap-1">
             <span
               className={cn(

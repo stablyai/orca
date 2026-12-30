@@ -134,7 +134,7 @@ export const createPreflightSlice: StateCreator<AppState, [], [], PreflightSlice
     const localPreflightCheck = window.api?.preflight?.check
     const request = (
       runtimeTarget.kind === 'environment'
-        ? callRuntimeRpc<PreflightStatus>(runtimeTarget, 'preflight.check', force ? { force } : {})
+        ? callRuntimeRpc(runtimeTarget, 'preflight.check', force ? { force } : {})
         : localPreflightCheck
           ? localPreflightCheck(preflightArgs)
           : Promise.reject(new Error('Desktop preflight API is unavailable.'))

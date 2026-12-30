@@ -37,7 +37,7 @@ export function registerBackendSpeech({
       ensureSpeechServiceFactories(),
       import('../ipc/speech')
     ])
-    registerSpeechHandlers(store, runtime.getCommitMessageAgentEnvironmentResolvers(), ipc, () =>
+    registerSpeechHandlers(store, runtime.parts.host.accounts.getCommitMessageAgentEnvironment(), ipc, () =>
       callHost({ op: 'speechMicrophone' })
     )
   })
@@ -55,7 +55,7 @@ export function registerBackendDesktopGroups({
   registerFloatingWorkspaceReads(store, registrar)
   registerLazyIpcGroup(registrar, ['slackHandOff:redeem'], async (ipc) => {
     const { registerSlackHandOffHandlers } = await import('../ipc/slack-hand-off')
-    registerSlackHandOffHandlers(() => runtime.getConnectorCloud(), ipc)
+    registerSlackHandOffHandlers(() => runtime.parts.bots.getConnectorCloud(), ipc)
   })
   registerLazyIpcGroup(registrar, ['localhostWorktreeLabels:register'], async (ipc) => {
     const { registerLocalhostWorktreeLabelHandlers } =

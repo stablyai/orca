@@ -1,16 +1,19 @@
 import {
   detectAgentStatusFromTitle,
   isQuarterCircleSpinnerOnlyAgentTitle
-} from '../../../../shared/agent-status/title/agent-title-status'
-import { isOpenCodeNativeTitle } from '../../../../shared/agent-status/title/providers/opencode-terminal-title'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
-import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
-import { recognizeAgentProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
+} from '#shared/agent-status/title/agent-title-status'
+import { isOpenCodeNativeTitle } from '#shared/agent-status/title/providers/opencode-terminal-title'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
+import {
+  recognizeAgentProcess,
+  recognizeCustomCliAgentProcess
+} from '#shared/agent-status/process/agent-process-recognition'
 import type { RuntimeTerminalAgentPresenceOptions } from './runtime-terminal-agent-presence'
 import type {
   RuntimeTerminalAgentStatus,
   RuntimeTerminalWaitBlockedReason
-} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type {
@@ -340,6 +343,9 @@ export class RuntimeTerminalAgentStatusQuery {
     this.assertTerminalAgentStatusPtyBinding(handle, ptyId)
     // Why: hook identity is generic; strong provider evidence only needs to
     // prove that some recognized agent still owns this exact PTY.
-    return recognizeAgentProcess(confirmedProcess) === null
+    return (
+      recognizeAgentProcess(confirmedProcess) === null &&
+      recognizeCustomCliAgentProcess(confirmedProcess) === null
+    )
   }
 }

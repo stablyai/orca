@@ -127,7 +127,7 @@ export function registerWorktreeMetadataHandlers(
     ) {
       return { unchanged: true, revision: initialRevision }
     }
-    const installationId = await runtime.readStoreInstallationId()
+    const installationId = await runtime.parts.host.readStoreInstallationId()
     // Read revision synchronously beside the lineage maps so mid-await mutations never carry a stale token.
     const revision = worktreeLineageRevision(store)
     return {

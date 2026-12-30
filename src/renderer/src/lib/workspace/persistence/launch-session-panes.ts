@@ -1,5 +1,5 @@
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { ownWorkspaceValues } from '../ownership/own-workspace-entries'
 
 // Leaf ids are UUIDs, so a pane created after launch never collides with a key kept here.

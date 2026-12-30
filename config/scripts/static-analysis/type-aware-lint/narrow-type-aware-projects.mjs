@@ -4,6 +4,10 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import process from 'node:process'
 import { parse } from 'jsonc-parser'
+import {
+  resolveTsrsLauncher,
+  supportsTsrs
+} from '../../typecheck/project-execution/tsrs-typecheck-compiler.mjs'
 
 // The root tsconfig.json's references.
 const PROJECTS = ['config/tsconfig.node.json', 'config/tsconfig.web.json']
@@ -49,6 +53,10 @@ function ambientFiles(root) {
 }
 
 function tsgolintBinary(root) {
+  // Match Oxlint's tsrs backend when injecting local project overrides.
+  if (supportsTsrs()) {
+    return resolveTsrsLauncher(root, 'tsrs-lint').launcher
+  }
   const fromPackage = createRequire(
     createRequire(path.join(root, 'package.json')).resolve('oxlint-tsgolint/package.json')
   )
@@ -58,7 +66,7 @@ function tsgolintBinary(root) {
 
 /**
  * Splits `files` into scans. Those the root projects list by name get a program of just themselves and
- * what they import; the full one costs 3x the CPU and 1.5 GB. CI always runs the full projects.
+ * what they import. CI always runs the full projects.
  */
 export function typeAwareScanGroups(root, files, env = process.env) {
   const full = [{ files, env }]

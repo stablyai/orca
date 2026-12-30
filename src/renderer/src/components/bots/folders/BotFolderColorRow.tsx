@@ -3,7 +3,7 @@ import {
   DEFAULT_REPO_BADGE_COLOR,
   REPO_COLORS,
   normalizeRepoBadgeColor
-} from '../../../../../shared/repository/appearance/repo-badge-color'
+} from '#shared/repository/appearance/repo-badge-color'
 import { ColorPicker } from '@/components/ui/color-picker'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'

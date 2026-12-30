@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { selectWslMovedChatWorkspaces } from './wsl-moved-projects'
 
 const listed = 'app::\\\\wsl.localhost\\Ubuntu\\home\\u\\app'

@@ -26,6 +26,8 @@ import { buildOrchestrationTaskDisplayMetadata } from '../../../../../../shared/
 import { assertWorkerStartTaskSpecWithinPromptBudget } from './start/admission/worker-start-prompt-budget'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as SESSION_CODES } from '../../../../../../shared/orchestration/orchestration-session-caller-codes'
+import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
 import { resolveDispatchCreator } from '../runs/dispatch-creator'
 import { checkedWorkerOrigin, withCheckedWorkerOrigin } from '../../bots/items/worker-origin'
 import { decideStartMode, noteTerminalFallbackOnItem } from './start/worker-chat-lineage'
@@ -35,6 +37,7 @@ import type { WorkerStartInput } from './start/worker-start-input'
 import { withTerminalUsage } from './start/worker-start-terminal-usage'
 import { snapshotCoordinatorChatPermission } from './start/worker-chat-permission'
 import { prepareCodeWorkTip } from './start/worker-code-work-tip'
+import { handoffOfWorkerStart } from './start/worker-handoff-link'
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
 
 type WorkerStartContext = Pick<RpcContext, 'runtime' | 'orchestrationMutation' | 'callerScope'> &
@@ -84,6 +87,12 @@ export async function startWorker(
     startParams.on || startParams.terminal
       ? undefined
       : snapshotCoordinatorChatPermission(orchestrationCaller)
+  // Waiting mail goes on with the worker for whom it worked, not for whom the coordinator's chat is now.
+  const startedFor = startFollowUp?.takesMailOf
+    ? runtime.parts.orchestration
+        .getOrchestrationDb()
+        .dispatchBriefs.workersActedFor(startFollowUp.takesMailOf, startFollowUp.of)
+    : await startedWorkIsFor(runtime, sessionCallerOf(orchestrationCaller)?.sessionId)
   const checked =
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
@@ -102,6 +111,13 @@ export async function startWorker(
     coordinator,
     followUp?.of
   )
+  const handoffMessageId =
+    followUp || params.retryOf
+      ? undefined
+      : await handoffOfWorkerStart(runtime, db, sessionCallerOf(orchestrationCaller)?.sessionId, {
+          item: checked?.itemHandoff,
+          named: startParams.origin !== undefined || startParams.forQuestion !== undefined
+        })
   const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
   if (params.on) {
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
@@ -114,7 +130,9 @@ export async function startWorker(
       taskDeps,
       orchestrationMutation,
       callerSession: orchestrationCaller,
-      callerScope: ctx.callerScope
+      callerScope: ctx.callerScope,
+      startedFor,
+      handoffMessageId
     })
     await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
     const placed = receipt && typeof receipt === 'object' ? { ...receipt, mode } : receipt
@@ -132,6 +150,7 @@ export async function startWorker(
     coordinator,
     callerSession: orchestrationCaller,
     callerScope: ctx.callerScope,
+    startedFor,
     existingTask,
     orchestrationMutation,
     mode,
@@ -139,13 +158,14 @@ export async function startWorker(
     chatLineage,
     helperCreator,
     itemWaitEvent: checked?.itemWaitEvent,
+    handoffMessageId,
     followUp
   })
   await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
   const note = { itemUid: checked?.itemUid, chatLineage, terminal: params.terminal }
   void noteTerminalFallbackOnItem(runtime, note, receipt).catch(warnItemNote)
   const next = withKeepOpenDefault(runtime, params.worktree, withWorkerStartNext(receipt))
-  const started = withTerminalUsage(runtime, withLink(withRun(next)))
+  const started = withTerminalUsage(runtime.parts.records, withLink(withRun(next)))
   return checked && started && typeof started === 'object'
     ? { ...started, linkedItem: checked.linkedItem }
     : started

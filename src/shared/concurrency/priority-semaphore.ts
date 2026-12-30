@@ -36,11 +36,19 @@ export class PrioritySemaphore {
       return Promise.resolve(this.permit())
     }
     return new Promise<() => void>((resolve, reject) => {
-      const waiter: Waiter = { priority, sequence: this.sequence++, resolve, signal }
+      const waiter: Waiter = {
+        priority,
+        sequence: this.sequence++,
+        resolve,
+        signal,
+        onAbort: undefined,
+        previous: undefined,
+        next: undefined
+      }
       if (typeof priority === 'number') {
         let bucket = this.buckets.get(priority)
         if (!bucket) {
-          bucket = {}
+          bucket = { first: undefined, last: undefined }
           this.buckets.set(priority, bucket)
         }
         waiter.previous = bucket.last

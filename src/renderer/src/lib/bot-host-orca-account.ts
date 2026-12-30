@@ -8,13 +8,13 @@ import type {
   OrcaAccountApprovalPrompt,
   OrcaAccountServerStatus,
   OrcaAccountSignInStatus
-} from '../../../shared/orca-account-server-sign-in'
+} from '#shared/orca-account-server-sign-in'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { createListenerSet } from '../../../shared/collections/listener-set'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/execution-host/execution-host'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { errorMessage } from '#shared/errors/error-message'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { botHostTarget, type BotRef } from './bot-hosts'
@@ -73,12 +73,9 @@ export function refreshBotHostOrcaAccount(
   // A read sent before the host came back answers for a host that may have changed: dropped.
   const generation = botHostGeneration(hostId)
   const current = (): boolean => botHostGeneration(hostId) === generation
-  const reading = callRuntimeRpc<OrcaAccountServerStatus>(
-    botHostTarget(hostId),
-    'orcaAccount.status',
-    undefined,
-    { admissionSignal: signal }
-  )
+  const reading = callRuntimeRpc(botHostTarget(hostId), 'orcaAccount.status', undefined, {
+    admissionSignal: signal
+  })
     .then(
       (status) => {
         if (current()) {
@@ -241,11 +238,10 @@ export async function startBotHostSignIn(hostId: ExecutionHostId, _bot?: BotRef)
   setSignIn(hostId, { phase: 'starting' })
   let flow: OrcaAccountSignInStatus
   try {
-    flow = await callRuntimeRpc<OrcaAccountSignInStatus>(
-      botHostTarget(hostId),
-      'orcaAccount.signIn.start',
-      { approveInBrowser: true, switchAccount }
-    )
+    flow = await callRuntimeRpc(botHostTarget(hostId), 'orcaAccount.signIn.start', {
+      approveInBrowser: true,
+      switchAccount
+    })
   } catch (error) {
     if (entry.startAttempt === attempt) {
       setSignIn(hostId, { phase: 'failed', error: errorMessage(error) })

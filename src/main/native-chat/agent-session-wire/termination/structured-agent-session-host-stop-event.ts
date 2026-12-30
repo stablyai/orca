@@ -24,7 +24,7 @@ export type StructuredAgentSessionStopEnding =
       onEvicted?: () => void
       reason?: string
       failure?: SubmissionRejectionFact
-      quit?: AgentSessionResumeTrigger
+      quit?: AgentSessionResumeTrigger | 'move'
       /** Idle retirement of unanswered sends records no active-work Stop. */
       resting?: true
       /** Decided at the instant the child would be marked closing: false, or provider work still

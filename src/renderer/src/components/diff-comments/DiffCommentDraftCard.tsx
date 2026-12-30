@@ -109,7 +109,8 @@ export function DiffCommentDraftCard({
       return
     }
     const textarea = textareaRef.current
-    if (textarea) {
+    // Measured in a hidden zone, the field would open too low and jump on the first key.
+    if (textarea?.getClientRects().length) {
       resizeDraftTextarea(textarea)
     }
     onContentResizeRef.current()

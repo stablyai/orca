@@ -20,12 +20,14 @@ import type {
   NativeChatTranscriptScrollOptions
 } from './native-chat-transcript-scroll-types'
 import type { NativeChatAlignEdge } from '../virtualization/use-native-chat-viewport-align'
+import { holdNativeChatFreeSpace } from './native-chat-held-free-space'
 import { nextKeyedTranscriptState } from '../keyed-transcript-state'
 
 export function useNativeChatTranscriptScroll({
   scrollRef,
   contentRef,
   itemCount,
+  landing,
   isWorking,
   showsTailRow,
   isVisible,
@@ -65,6 +67,7 @@ export function useNativeChatTranscriptScroll({
 
   const syncScrollState = useCallback(
     (knownGeometry?: ScrollGeometry): ScrollGeometry | null => {
+      holdNativeChatFreeSpace(scrollRef.current, contentRef.current, followingRef.current)
       if (followingRef.current) {
         detachedScrollTopRef.current = null
         setShowJump(false)
@@ -79,12 +82,11 @@ export function useNativeChatTranscriptScroll({
       setShowJump(shouldShowJumpToLatest(false, geometry))
       return geometry
     },
-    [scrollRef, setShowJump]
+    [contentRef, scrollRef, setShowJump]
   )
 
-  const leaveEnd = useCallback(() => {
+  const holdPlace = useCallback(() => {
     followingRef.current = false
-    onLeaveEnd?.()
     const element = scrollRef.current
     if (element) {
       previousDistanceFromEndRef.current = distanceFromBottom(geometryOf(element))
@@ -92,7 +94,11 @@ export function useNativeChatTranscriptScroll({
     // Replace a pending virtualizer target before the browser applies the gesture.
     reconcileReaderScroll(true)
     syncScrollState()
-  }, [onLeaveEnd, reconcileReaderScroll, scrollRef, syncScrollState])
+  }, [reconcileReaderScroll, scrollRef, syncScrollState])
+  const leaveEnd = useCallback(() => {
+    onLeaveEnd?.()
+    holdPlace()
+  }, [onLeaveEnd, holdPlace])
 
   const { clearForwardedScroll, observeForwardedMovement, forwardedGesture, deferPinIfForwarding } =
     useNativeChatForwardedScroll({
@@ -114,6 +120,7 @@ export function useNativeChatTranscriptScroll({
 
   const followTo = useCallback(
     (offset?: number) => {
+      holdNativeChatFreeSpace(scrollRef.current, contentRef.current, true)
       if (
         !isVisibleRef.current ||
         !hasMeasurableViewport(scrollRef.current) ||
@@ -128,6 +135,7 @@ export function useNativeChatTranscriptScroll({
       return true
     },
     [
+      contentRef,
       clearForwardedScroll,
       deferPinIfForwarding,
       performApplicationScroll,
@@ -273,6 +281,7 @@ export function useNativeChatTranscriptScroll({
     clearForwardedScroll,
     isVisible,
     itemCount,
+    landing,
     isWorking,
     performApplicationScroll,
     readerAtEnd,
@@ -286,7 +295,11 @@ export function useNativeChatTranscriptScroll({
   ])
 
   // Toggling a turn can leave the reader at the end without a scroll event to resume following.
-  const notifyToggleResumesFollowing = useEffectEvent(() => onToggleResumesFollowing?.())
+  const resumeFollowing = (): void => {
+    followingRef.current = true
+    onToggleResumesFollowing?.()
+  }
+  const onToggleReachesEnd = useEffectEvent(resumeFollowing)
   useLayoutEffect(() => {
     const element = scrollRef.current
     if (
@@ -294,8 +307,7 @@ export function useNativeChatTranscriptScroll({
       hasMeasurableViewport(element) &&
       isNearBottom(geometryOf(element), NATIVE_CHAT_FOLLOW_REARM_PX)
     ) {
-      followingRef.current = true
-      notifyToggleResumesFollowing()
+      onToggleReachesEnd()
     }
   }, [turnToggleRevision, scrollRef])
 
@@ -304,10 +316,16 @@ export function useNativeChatTranscriptScroll({
     contentRef,
     isVisibleRef,
     observeResize: readerReturn.observeResize,
+    landing,
     animateGrowth: isWorking && itemCount === undefined,
     followingRef,
     followTo,
-    syncScrollState
+    syncScrollState,
+    onShrinkToEnd: () => {
+      if (!isAlignPending()) {
+        resumeFollowing()
+      }
+    }
   })
 
   return {
@@ -319,6 +337,13 @@ export function useNativeChatTranscriptScroll({
     repinIfFollowing,
     scrollMessageToTop,
     readerLeavesEnd,
+    holdPlace: () => {
+      holdPlace()
+      return () => {
+        followingRef.current = readerAtEnd(NATIVE_CHAT_FOLLOW_REARM_PX)
+        syncScrollState()
+      }
+    },
     isFollowingEnd: readerReturn.isFollowingEnd,
     forwardedGesture
   }

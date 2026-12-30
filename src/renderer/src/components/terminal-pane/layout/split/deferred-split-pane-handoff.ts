@@ -4,10 +4,7 @@ import {
 } from '../../pty-connection/startup/terminal-launch-input-attempt'
 import type { PtyConnectionDeps } from '../../pty-connection/pty-connection-deps'
 
-import {
-  type PaneKey,
-  parsePaneKey
-} from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { type PaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   PTY_PRECONNECT_INPUT_MAX_CODE_UNITS,
   PTY_PRECONNECT_INPUT_MAX_ENTRIES,
@@ -160,6 +157,14 @@ export function appendDeferredSplitPaneInput(
   owned.record.inputCodeUnits += input.data.length
 }
 
+function discardDeferredSplitPaneInput(handle: DeferredSplitPaneHandoffHandle): void {
+  const owned = getOwnedRecord(handle)
+  if (owned) {
+    owned.record.preconnectInput.length = 0
+    owned.record.inputCodeUnits = 0
+  }
+}
+
 export function releaseDeferredSplitPaneHandoff(handle: DeferredSplitPaneHandoffHandle): void {
   keyByHandle.get(handle)?.inputAttempt.release()
   const owned = getOwnedRecord(handle)
@@ -192,10 +197,14 @@ export function discardDeferredSplitPaneHandoffsForTab(tabId: string): void {
 export function deferredSplitPaneConnectionInput(
   handle: DeferredSplitPaneHandoffHandle,
   preconnectInput: readonly PtyPreconnectInputEntry[] = []
-): Pick<PtyConnectionDeps, 'launchInputAttempt' | 'preconnectInput' | 'onPreconnectInput'> {
+): Pick<
+  PtyConnectionDeps,
+  'launchInputAttempt' | 'preconnectInput' | 'onPreconnectInput' | 'onDiscardPreconnectInput'
+> {
   return {
     launchInputAttempt: keyByHandle.get(handle)?.inputAttempt,
     ...(preconnectInput.length ? { preconnectInput } : {}),
-    onPreconnectInput: (input) => appendDeferredSplitPaneInput(handle, input)
+    onPreconnectInput: (input) => appendDeferredSplitPaneInput(handle, input),
+    onDiscardPreconnectInput: () => discardDeferredSplitPaneInput(handle)
   }
 }

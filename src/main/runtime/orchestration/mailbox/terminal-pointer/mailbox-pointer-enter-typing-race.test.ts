@@ -110,7 +110,7 @@ describe('Mailbox pointer initial-Enter typing race', () => {
 
         // User starts typing at t = 150 ms before Enter fires.
         const userText = 'hold on checking logs'
-        runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', userText)
+        runtime.parts.records.terminalRunFacts.recordInput(PTY_ID, 'driving', userText)
         runtime.parts.ingestion.onPtyData(
           PTY_ID,
           paintAgentComposer(agent, `${staged} ${userText}`),

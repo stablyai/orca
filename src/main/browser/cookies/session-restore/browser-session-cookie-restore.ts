@@ -165,22 +165,17 @@ export async function saveSessionCookies(
   if (tracker.savedFile === 'unread' || tracker.reading) {
     return
   }
-  // A failed clear's rewrite gets this one retry; after it, only a real change is written.
+  // A stale file's rewrite gets this one try; after it, only a real change is written.
   const rewrite = tracker.savedFile === 'stale' && !tracker.rewriteRetried
   tracker.rewriteRetried ||= rewrite
-  // A failed clear that kept nothing removes the file first: neither sealing nor a read of the
-  // jar (which may fail) can hold that up. Capturing newer cookies is a separate step.
-  const current = isCurrentTracker(tracker)
-  let forced = rewrite
-  if (rewrite && tracker.saved.size === 0 && current) {
-    // This is its one removal attempt. If it fails, a newer cookie read below may still replace
-    // the file (a sealed write replaces it whole); an empty read leaves it to quit.
-    forced = false
-    await writeTrackedSnapshot(tracker, []).catch((error: unknown) =>
-      console.warn('[browser-session-cookies] Save failed:', error)
+  // The rewrite goes first: a read of the jar (which may fail) can't hold it up. If it fails, a
+  // newer cookie read below may still replace the file; an unchanged read leaves it to quit.
+  if (rewrite && isCurrentTracker(tracker)) {
+    await writeTrackedSnapshot(tracker, [...tracker.saved.values()].flat()).catch(
+      (error: unknown) => console.warn('[browser-session-cookies] Save failed:', error)
     )
   }
-  // Quit or a retirement may have started during that removal: neither may wait on the lock below.
+  // Quit or a retirement may have started during that write: neither may wait on the lock below.
   if (!isCurrentTracker(tracker)) {
     return
   }
@@ -207,7 +202,7 @@ export async function saveSessionCookies(
       const cookies = withUnrestoredCookies(read.cookies, nextUnrestored)
       const saved = groupByScope(cookies, cdpCookieScopeKey)
       // Sites often re-set a session cookie to the value it already had; skip the sealed write.
-      if ((forced && tracker.savedFile === 'stale') || !sameSavedCookies(tracker.saved, saved)) {
+      if (!sameSavedCookies(tracker.saved, saved)) {
         if (cookies.length > 0 && !canSealSessionCookies()) {
           tracker.captureFailures += 1
           return 'seal-unavailable'

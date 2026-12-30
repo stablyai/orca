@@ -14,6 +14,7 @@ import {
 import type { PluginMarketplaceInstaller } from '../../plugins/catalog/plugin-marketplace-installer'
 import type { PluginMarketplaceService } from '../../plugins/catalog/plugin-marketplace-service'
 import { PLUGIN_MARKETPLACE_SOURCE_ID_PATTERN } from '../../plugins/catalog/plugin-marketplace-store'
+import { pluginHoldsConnection } from '../../plugins/workers/worker-admission/plugin-chat-app-connection'
 import type { PluginService } from '../../plugins/plugin-service'
 import { PLUGIN_AUTO_UPDATE_INTERVAL_MS } from '../../plugins/catalog/plugin-auto-updater'
 import { createStaleMarketplaceRefresh } from '../../plugins/catalog/plugin-marketplace-stale-refresh'
@@ -174,11 +175,17 @@ export function registerPluginMarketplaceHandlers(
   })
   ipc.handle('plugins:rollbackMarketplacePlugin', async (_event, args: unknown) => {
     const { pluginKey } = installedPluginSchema.parse(args)
-    await pluginService.deactivatePlugin(pluginKey)
-    const result = await services.installer.rollback(pluginKey)
-    if (result.ok) {
-      await pluginService.refresh()
-    }
-    return result
+    const installed = pluginService.findValidPlugin(pluginKey)
+    return pluginService.replaceVersion(pluginKey, async () => {
+      await pluginService.deactivatePlugin(pluginKey)
+      const result = await services.installer.rollback(pluginKey)
+      if (result.ok) {
+        await pluginService.refresh()
+      } else if (installed && pluginHoldsConnection(installed.manifest)) {
+        // It stays the version it was, and its accounts wait for it.
+        await pluginService.restartPlugin(pluginKey)
+      }
+      return result
+    })
   })
 }

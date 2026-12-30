@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
-import type { GitStreamOptions } from '../../command-runner/git-stream-stdout'
+import type { GitStreamOptions, GitStreamResult } from '../../command-runner/git-stream-stdout'
 import { DEFAULT_GIT_MAX_BUFFER } from '../../command-runner/git-exec-options'
 import type * as GitStreamStdoutModule from '../../command-runner/git-stream-stdout'
 import { getStatus } from './status-read'
@@ -46,7 +46,7 @@ afterEach(() => {
 })
 
 /** Deliver stdout in pipe-sized chunks behind the same byte backstop gitStreamStdout applies. */
-function streamChunks(text: string, options: GitStreamOptions): { stoppedEarly: boolean } {
+function streamChunks(text: string, options: GitStreamOptions): GitStreamResult {
   const chunkLength = 64 * 1024
   let bytes = 0
   for (let start = 0; start < text.length; start += chunkLength) {
@@ -56,10 +56,10 @@ function streamChunks(text: string, options: GitStreamOptions): { stoppedEarly: 
       throw new Error('git stdout exceeded maxBuffer.')
     }
     if (options.onStdout(chunk) === true) {
-      return { stoppedEarly: true }
+      return { stoppedEarly: true, stderr: '' }
     }
   }
-  return { stoppedEarly: false }
+  return { stoppedEarly: false, stderr: '' }
 }
 
 /** Git for Windows walks a junction as a directory, so its files arrive as `docs-local/<file>` rows. */
