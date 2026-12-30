@@ -44,6 +44,7 @@ import {
   type FeedRowLead
 } from './MobileAgentSimpleRowContent'
 import { agentListPreview } from './agent-list-row-text'
+import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 
 export const WORKER_INDENT = 22
 const TOGGLE_HIT_SLOP = { top: 10, bottom: 10, left: 12, right: 12 } as const
@@ -173,21 +174,22 @@ function AgentListRowContent(props: AgentListRowProps) {
         : (slotWord?.text ?? stateWord)
   // Where a Threads row runs: its project, then its host, and that host's computer when several are listed.
   const { executionHost, repo } = row.entry
-  const origin =
+  const origins =
     slot && row.depth === 0 && !row.entry.bot
       ? [
           props.under === 'project' ? null : repo || row.entry.workspaceName,
           executionHost?.label,
           props.under !== 'desktop' && (props.nameDesktop || !executionHost) ? desktop : null
-        ]
-          .filter(Boolean)
-          .join(' · ')
+        ].filter(Boolean)
       : undefined
+  const origin = origins?.join(' · ')
+  const spokenTitle = (origins && markdownPreviewLine(title)) || title
   const place = [
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
-    ...(origin ? [origin] : [executionHost?.label, props.nameDesktop ? desktop : null])
+    ...(origins ?? [executionHost?.label, props.nameDesktop ? desktop : null])
   ]
-    .filter(Boolean)
+    // A workspace can go by its project's name.
+    .filter((name, at, names) => name && names.indexOf(name) === at)
     .join(' · ')
   const workerCount = row.workers.length
   const workersLabel =
@@ -218,7 +220,7 @@ function AgentListRowContent(props: AgentListRowProps) {
     }
     props.handlers.onOpen(row)
   }
-  const actionsLabel = t('agents.list.actions', 'Actions for {{title}}', { title })
+  const actionsLabel = t('agents.list.actions', 'Actions for {{title}}', { title: spokenTitle })
   const unread = row.unread === true
   const computer = props.nameDesktop ? desktop : null
   // A Simple row with nothing under its name centres it; the state dot follows.
@@ -356,7 +358,7 @@ function AgentListRowContent(props: AgentListRowProps) {
             snoozedUntil={mark === 'snoozed' ? row.thread?.until : undefined}
             spokenLabel={(age, until) =>
               [
-                row.forked ? mobileForkAccessibleName(title, t) : title,
+                row.forked ? mobileForkAccessibleName(spokenTitle, t) : spokenTitle,
                 unread ? t('agents.list.unread', 'Unread') : null,
                 slot && row.depth === 0 && row.entry.pullRequest
                   ? spokenPullRequest(row.entry.pullRequest, t)
