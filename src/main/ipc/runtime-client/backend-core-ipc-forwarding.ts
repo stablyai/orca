@@ -91,7 +91,6 @@ export function createBackendCoreIpcForwarder(
 ): BackendCoreIpcForwarder {
   // Undefined until the first request. Null means the window asked during an outage.
   let runtimeStatusOwner: string | null | undefined
-  let runtimeActions = 0
   const threadViews = new WeakMap<WebContents, Promise<unknown>>()
   const activeControllers = new Set<AbortController>()
 
@@ -210,8 +209,6 @@ export function createBackendCoreIpcForwarder(
     }
     if (channel === 'app:bunAotRuntime:getStatus') {
       runtimeStatusOwner = options.getBackendIncarnation()
-    } else if (channel.startsWith(BUN_RUNTIME_PREFIX)) {
-      runtimeActions++
     }
     options.trackSender(event.sender)
     const controller = new AbortController()
@@ -305,7 +302,6 @@ export function createBackendCoreIpcForwarder(
         return
       }
       runtimeStatusOwner = incarnation
-      const actions = runtimeActions
       void backend
         .callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
           channel: 'app:bunAotRuntime:getStatus',
@@ -313,8 +309,7 @@ export function createBackendCoreIpcForwarder(
           args: []
         })
         .then((status) => {
-          // An install, cancel or remove since then brings its own, newer answer.
-          if (options.getBackendIncarnation() === incarnation && actions === runtimeActions) {
+          if (options.getBackendIncarnation() === incarnation) {
             sendToAllFullWindows(BUN_AOT_RUNTIME_PROGRESS_CHANNEL, status)
           }
         })
