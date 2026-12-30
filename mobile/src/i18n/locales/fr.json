@@ -2504,6 +2504,10 @@
       "tryAgain": "Réessayer",
       "home": "Accueil"
     },
+    "rowBoundary": {
+      "item": "Impossible d’afficher cet élément",
+      "message": "Impossible d’afficher ce message"
+    },
     "pullDownMenu": {
       "close": "Fermer le menu"
     },

@@ -7,6 +7,7 @@ import {
 import {
   BRIDGE_CHAT_DISMISS_ZONE_GRANT,
   BRIDGE_CONNECTOR_RETURN_GRANT,
+  BRIDGE_CONTAINED_FAULT_GRANT,
   BRIDGE_EXTERNAL_LINK_GRANT,
   BRIDGE_FAULT_GRANT,
   BRIDGE_NAVIGATE_BACK_NOTIFY,
@@ -59,7 +60,7 @@ export type BridgeClientNotifications = {
   notifyStorageWrite: (key: string, value: string | null, writeId?: number) => boolean
   notifyHaptics: (kind: BridgeHapticsKind) => boolean
   notifyLivenessProbe: () => void
-  notifyPageFault: (error: unknown, componentStack?: string | null) => boolean
+  notifyPageFault: (error: unknown, componentStack?: string | null, contained?: true) => boolean
   notifyPagePainted: () => void
   notifyBackClaim: (claimed: boolean) => void
   notifyPageLocation: (href: string, trail?: string[]) => void
@@ -143,8 +144,11 @@ export function createBridgeClientNotifications(
     notifyLivenessProbe: () => {
       post({ v: BRIDGE_PROTOCOL_VERSION, type: 'notify', name: BRIDGE_LIVENESS_PROBE_NOTIFY })
     },
-    notifyPageFault: (error, componentStack) => {
-      if (deps.isClosed() || !deps.hasGrant(BRIDGE_FAULT_GRANT)) {
+    notifyPageFault: (error, componentStack, contained) => {
+      if (
+        deps.isClosed() ||
+        !deps.hasGrant(contained ? BRIDGE_CONTAINED_FAULT_GRANT : BRIDGE_FAULT_GRANT)
+      ) {
         return false
       }
       return deps.send({
@@ -152,7 +156,8 @@ export function createBridgeClientNotifications(
         type: 'notify',
         name: BRIDGE_FAULT_GRANT,
         error: captureBridgeError(error),
-        ...pageFaultStacks(error, componentStack)
+        ...pageFaultStacks(error, componentStack),
+        ...(contained ? { contained } : {})
       })
     },
     notifyPagePainted: () => {
