@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AGENT_CLI_UPDATE_RUN_TIMEOUT_MS } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import {
   checkHostAgentCliUpdates,
   forgetHostAgentCliUpdates,
@@ -23,6 +24,32 @@ describe('host-agent-cli-updates RPC and subscription contracts', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  // #72803: a late reply must not release the retry's subscription or keep it alive forever.
+  it('follows only the retry until its recovery deadline', async () => {
+    const id = 'retry-recovery'
+    const host = createFakeAgentCliHost()
+    try {
+      const first = runHostAgentCliUpdate(id, host.client, 'codex')
+      await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS)
+      await first
+      host.emit({ type: 'agentCliUpdateFinished', agent: 'codex' })
+      await flushMicrotasks()
+      expect(host.wireSubscriberCount()).toBe(0)
+
+      const retry = runHostAgentCliUpdate(id, host.client, 'codex')
+      await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS)
+      await retry
+      host.resolveRun('codex', { ok: true })
+      await flushMicrotasks()
+      expect(host.wireSubscriberCount()).toBe(1)
+
+      await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS)
+      expect(host.wireSubscriberCount()).toBe(0)
+    } finally {
+      forgetHostAgentCliUpdates(id)
+    }
   })
 
   it('coalesces Update all and retries without swallowing newer or external finishes (STA-30018)', async () => {

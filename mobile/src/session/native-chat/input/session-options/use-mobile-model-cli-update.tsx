@@ -295,7 +295,12 @@ export function useMobileModelCliUpdate(args: {
         {copyAnnouncement}
         <HostAgentCliUpdateFailureSheet
           failure={
-            failed && failureShown ? { ...failed.view, retryable: retryable && sameFailure } : null
+            failed && failureShown
+              ? {
+                  ...failed.view,
+                  recovery: !sameFailure || !offered ? null : retryable ? 'retry' : 'manual'
+                }
+              : null
           }
           hostName={failed?.hostName ?? hostName}
           online={confirmed}

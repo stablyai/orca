@@ -2,7 +2,10 @@ import {
   isAgentCliUpdateAgent,
   type AgentCliUpdateAgent
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
-import type { AgentCliUpdateRun } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
+import {
+  AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
+  type AgentCliUpdateRun
+} from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import {
   subscribeSharedClientEvents,
   type SharedClientEvent
@@ -30,14 +33,14 @@ function shareCheck(check: CheckAttempt, forceCheck: () => CheckAttempt): void {
   }
 }
 
-export type UnansweredRun = {
+type UnansweredRun = {
   row: AgentCliUpdateRun
-  markedAt: number
+  deadline: ReturnType<typeof setTimeout>
   /** Set once the host emitted `agentCliUpdateFinished` for this agent. */
   finished: boolean
 }
 
-export type ActiveOwnRun = {
+type ActiveOwnRun = {
   finishSeen: boolean
   waitingForAnswer: boolean
   /** A timed-out update still needs its finish read while waiting for a late answer. */
@@ -72,7 +75,7 @@ export function createHostUpdateEventState(): HostUpdateEventState {
 const followed = new WeakMap<HostUpdateEventState, { client: RpcClient; stop: () => void }>()
 
 /** Stops watching a computer once none of its runs is unanswered, or when it is forgotten. */
-export function stopFollowingLostRuns(state: HostUpdateEventState): void {
+function stopFollowingLostRuns(state: HostUpdateEventState): void {
   const active = followed.get(state)
   if (!active) {
     return
@@ -82,7 +85,14 @@ export function stopFollowingLostRuns(state: HostUpdateEventState): void {
 }
 
 export function forgetUnansweredRun(state: HostUpdateEventState, agent: AgentCliUpdateAgent): void {
-  if (state.unanswered.delete(agent) && state.unanswered.size === 0) {
+  const lost = state.unanswered.get(agent)
+  if (!lost) {
+    return
+  }
+  clearTimeout(lost.deadline)
+  state.unanswered.delete(agent)
+  state.activeOwnRuns.delete(agent)
+  if (state.unanswered.size === 0) {
     stopFollowingLostRuns(state)
   }
 }
@@ -137,10 +147,15 @@ export function checkUnansweredRun(
   agent: AgentCliUpdateAgent,
   row: AgentCliUpdateRun,
   active: ActiveOwnRun,
-  recheck: () => CheckAttempt
+  recheck: () => CheckAttempt,
+  expire: () => void
 ): CheckAttempt {
   active.waitingForAnswer = false
-  state.unanswered.set(agent, { row, markedAt: Date.now(), finished: active.finishSeen })
+  const deadline = setTimeout(() => {
+    forgetUnansweredRun(state, agent)
+    expire()
+  }, AGENT_CLI_UPDATE_RUN_TIMEOUT_MS)
+  state.unanswered.set(agent, { row, deadline, finished: active.finishSeen })
   const initial = recheck()
   if (active.finishSeen) {
     active.finishEventCheck = initial
@@ -293,6 +308,9 @@ export function recheckAfterOwnRunAnswer(
 }
 
 export function clearHostUpdateEventState(state: HostUpdateEventState): void {
+  for (const run of state.unanswered.values()) {
+    clearTimeout(run.deadline)
+  }
   state.unanswered.clear()
   state.activeOwnRuns.clear()
   state.pendingOwnFinish.clear()

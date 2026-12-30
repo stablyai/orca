@@ -16,8 +16,7 @@ export type HostAgentCliUpdateFailure = {
   agent: AgentCliUpdateAgent
   output: string
   command?: string
-  /** False when the computer can't run this update itself. */
-  retryable: boolean
+  recovery: 'manual' | 'retry' | null
 }
 
 export function hostAgentCliUpdateFailure(
@@ -28,7 +27,7 @@ export function hostAgentCliUpdateFailure(
         agent: row.agent,
         output: row.run.output,
         ...(row.run.command ? { command: row.run.command } : {}),
-        retryable: row.update?.runnable === true
+        recovery: !row.update ? null : row.update.runnable ? 'retry' : 'manual'
       }
     : null
 }
@@ -91,12 +90,19 @@ export function HostAgentCliUpdateFailureSheet(props: {
             </Text>
           </ScrollView>
           <Text style={styles.help}>
-            {t(
-              'host.updates.cliFailedHelp',
-              'Run it yourself on the computer, or fix what it printed and try again.'
-            )}
+            {failure.recovery === 'manual'
+              ? t(
+                  'host.updates.cliManualHelp',
+                  'These details are from the failed update. For the current installation, follow the instructions in Updates.'
+                )
+              : failure.recovery === 'retry'
+                ? t(
+                    'host.updates.cliFailedHelp',
+                    'These details are from the failed update. Select “Try again” to update the current installation.'
+                  )
+                : t('host.updates.failedGone', 'The computer no longer offers this update.')}
           </Text>
-          {failure.retryable ? (
+          {failure.recovery === 'retry' ? (
             <View style={styles.footer}>
               <SheetPrimaryButton
                 label={t('host.updates.tryAgain', 'Try again')}
