@@ -111,3 +111,5 @@ export function useBrowserImportSources(props: BrowserDataImportDialogProps) {
     remoteHostLabel
   }
 }
+
+export type BrowserImportSources = ReturnType<typeof useBrowserImportSources>
