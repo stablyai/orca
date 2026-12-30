@@ -286,7 +286,7 @@ it('wakes a sleeping queue after a cancelled move without starting when paused',
   expect(rig.starts).toHaveBeenCalledTimes(1)
   let move!: ReturnType<typeof rig.host.moveAccount>
   await h.serialize(id, async () => {
-    await rig.journal().appendQueueResume(1)
+    await rig.journal().write({ kind: 'queue-resume', fence: 1 })
     move = rig.host.moveAccount({ ...cold, signal: AbortSignal.abort() })
   })
   expect(await move).toEqual({ outcome: 'superseded' })

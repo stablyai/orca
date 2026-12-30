@@ -3,8 +3,23 @@ import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent
 import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalLatestStop } from '../context-epochs/journal-stop-turn-end'
 import { compareQueuedRows } from '../input-order/journal-queued-row-index'
-import { deriveQueuePauses, type DerivedQueuePause } from './queued-message-pause'
-import { journalUserStopInForce, type JournalReopenFloor } from './queued-message-pause-marks'
+import {
+  deriveQueuePauses,
+  failedQueueTurnSequence,
+  type DerivedQueuePause
+} from './queued-message-pause'
+import {
+  journalQueueLostConversationBoundary,
+  journalUserStopInForce,
+  type JournalReopenFloor
+} from './queued-message-pause-marks'
+import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
+import { hasJournalLookupIndex } from '../database/journal-sql-index-presence'
+import {
+  earliestUsageLimitItem,
+  smallUsageLimitItem
+} from '../status/journal-sql-usage-limit-lookup'
+import { readJournalDomainQueueFailure } from './journal-domain-queue-failures'
 import type { QueuedMessageRow } from './queued-message-table'
 import {
   readJournalDomainQueueRow,
@@ -12,10 +27,55 @@ import {
 } from '../journal-domain-queue-rows'
 import {
   readJournalDomainQueuePauseContext,
-  readJournalDomainQueueStopState
+  readJournalDomainQueueStopState,
+  readJournalQueuePauseHead
 } from './journal-domain-queue-pauses'
 
 type Target = { sessionId: string; epoch: string }
+
+function failedAtUsageLimit(scope: JournalSqlScope, id: string): boolean | null {
+  if (hasJournalLookupIndex(scope.db, 'journal_items_usage_limit_status')) {
+    return earliestUsageLimitItem(scope, id, '', []) !== null
+  }
+  // During index creation, never fall back to scanning the entire turn on the writer lane.
+  const probe = smallUsageLimitItem(scope, id, '', [])
+  return probe ? typeof probe.item_id === 'string' : null
+}
+
+export function readQueueResumeCauses(scope: JournalSqlScope, floor: JournalReopenFloor | null) {
+  const { db, epoch } = scope
+  const { head, marks } = readJournalQueuePauseHead(db, scope)
+  const failure = readJournalDomainQueueFailure(db, scope)
+  const failedAt = failedQueueTurnSequence(failure.failedAt, marks.resumedSequence)
+  const accepted = Number(head.latest_person_accepted ?? 0)
+  const lifted = Math.max(accepted, marks.resumedSequence)
+  const active = (sequence: number) => (sequence > lifted ? sequence : 0)
+  const current = floor?.epoch === epoch ? floor : null
+  const restart = Math.max(marks.reopenedSequence, current?.sequence ?? 0)
+  const held = Math.min(marks.heldSequence ?? 0, marks.reopenedSequence)
+  const lost = head.queue_lost_held_json ? JSON.parse(String(head.queue_lost_held_json)) : null
+  const clear = marks.cleared
+  return {
+    epoch,
+    stop: journalUserStopInForce(marks, accepted)?.sequence ?? 0,
+    failure:
+      failedAt && failure.turnItemId !== null
+        ? {
+            turnItemId: failure.turnItemId,
+            failedAt,
+            failedAtUsageLimit: failedAtUsageLimit(scope, failure.turnItemId)
+          }
+        : null,
+    clear: clear && !clear.lifted && active(clear.sequence) ? clear.operationId : null,
+    clearAt: clear && !clear.lifted ? active(clear.sequence) : 0,
+    restart: restart > (marks.restartReleasedSequence ?? 0) ? active(restart) : 0,
+    held: active(Math.max(held, current?.held ?? 0)),
+    mail: active(Math.min(Number(head.queue_mail_held_sequence ?? 0), held)),
+    lost: active(journalQueueLostConversationBoundary(epoch, lost, current))
+  }
+}
+
+export type QueueResumeCauses = ReturnType<typeof readQueueResumeCauses>
 
 export function readJournalDomainLiveQueueRows(db: Database.Database, target: Target) {
   return db

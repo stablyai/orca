@@ -20,6 +20,8 @@ import {
   readJournalDomainQueueHead,
   readJournalDomainQueueList,
   readJournalDomainQueuePauses,
+  readQueueResumeCauses,
+  type QueueResumeCauses,
   readJournalDomainReturnedCards,
   type JournalQueueReadCard,
   type JournalReturnedCard,
@@ -56,6 +58,7 @@ export type JournalSqlQueueRead = { facts: JournalSqlQueueFacts } & (
   | { kind: 'edit-held'; messageId: string; now: number }
   | { kind: 'returned'; now: number }
   | { kind: 'pauses' }
+  | { kind: 'resume-causes' }
   | { kind: 'user-stop-in-force' }
   | { kind: 'reopen-mark' }
 )
@@ -71,6 +74,7 @@ export type JournalSqlQueueReadResult =
   | { kind: 'edit-held'; held: boolean }
   | { kind: 'returned'; cards: JournalReturnedCard[] }
   | { kind: 'pauses'; pauses: DerivedQueuePause[] }
+  | { kind: 'resume-causes'; causes: QueueResumeCauses }
   | { kind: 'user-stop-in-force'; stop: JournalLatestStop | null }
   /** Whether this handle owes a reopen mark, and where one written now would begin. */
   | { kind: 'reopen-mark'; awaits: boolean; since: number }
@@ -176,6 +180,8 @@ export function readJournalSqlQueue(
       }
     case 'returned':
       return { kind: 'returned', cards: readJournalDomainReturnedCards(db, target, operation.now) }
+    case 'resume-causes':
+      return { kind: operation.kind, causes: readQueueResumeCauses(read, facts.reopenFloor) }
     case 'pauses':
       return {
         kind: 'pauses',

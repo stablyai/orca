@@ -61,18 +61,14 @@ export function readJournalDomainQueueStopState(
   }
 }
 
-/** Clear membership is selected only for the caller's bounded current-card page. */
-export function readJournalDomainQueuePauseContext(
+export function readJournalQueuePauseHead(
   db: Database.Database,
   target: Target,
-  reopenFloor: JournalReopenFloor | null,
-  messageIds: readonly string[],
-  releasedMailTurn?: string,
-  snapshot?: { head: SqliteRow; clearMembers: ReadonlySet<string> }
-): QueuePauseContext {
+  saved?: SqliteRow
+) {
   const prefix = [target.sessionId, target.epoch] as const
   const head =
-    snapshot?.head ??
+    saved ??
     db
       .prepare(`SELECT queue_latest_stop_json, queue_manual_stop_json,
     queue_resumed_sequence, queue_reopened_sequence, queue_held_sequence,queue_mail_held_sequence,
@@ -106,6 +102,20 @@ export function readJournalDomainQueuePauseContext(
           }
         })
   }
+  return { head, marks }
+}
+
+/** Clear membership is selected only for the caller's bounded current-card page. */
+export function readJournalDomainQueuePauseContext(
+  db: Database.Database,
+  target: Target,
+  reopenFloor: JournalReopenFloor | null,
+  messageIds: readonly string[],
+  releasedMailTurn?: string,
+  snapshot?: { head: SqliteRow; clearMembers: ReadonlySet<string> }
+): QueuePauseContext {
+  const prefix = [target.sessionId, target.epoch] as const
+  const { head, marks } = readJournalQueuePauseHead(db, target, snapshot?.head)
   const clearMembers =
     snapshot?.clearMembers ??
     new Set(
