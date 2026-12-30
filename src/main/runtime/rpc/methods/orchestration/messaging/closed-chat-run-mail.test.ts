@@ -16,6 +16,7 @@ import { botChat } from '../federation/sending-bot-turn.test-fixture'
 import { tellSender } from './bot-request-sender-notice'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 
+const BEFORE_CLEAR = createOrcaSessionId(() => '66666666-6666-4666-8666-666666666666')
 const MOVED = createOrcaSessionId(() => '55555555-5555-4555-8555-555555555555')
 const CLOSED = createOrcaSessionId(() => '11111111-1111-4111-8111-111111111111')
 const OPEN = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
@@ -29,6 +30,17 @@ beforeEach(() => {
   const records = new Map<string, AgentSessionConversationView>(
     [CLOSED, OPEN, ALSO_CLOSED, BACKGROUND].map((id) => [id, botChat('Docs', id).record])
   )
+  records.set(BEFORE_CLEAR, {
+    ...botChat('Docs', BEFORE_CLEAR).record,
+    conversationCommand: {
+      command: 'clear',
+      phase: 'committed',
+      state: 'completed',
+      replacementSessionId: MOVED,
+      operationId: 'clear',
+      callerKey: 'person'
+    }
+  })
   records.set(MOVED, {
     ...botChat('Docs', MOVED).record,
     chatMove: { state: 'moved', label: 'studio-server' }
@@ -36,8 +48,8 @@ beforeEach(() => {
   const store = {
     getConversation: (id: string) => records.get(id) ?? null,
     listConversations: () => [...records.values()],
-    getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [OPEN, MOVED] }),
-    isSessionTabRetired: (id: string) => id !== OPEN && id !== MOVED,
+    getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [OPEN] }),
+    isSessionTabRetired: (id: string) => id !== OPEN,
     isSessionInBackground: (id: string) => id === BACKGROUND
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recipient routing reads only the host's record store.
@@ -89,7 +101,9 @@ function route(chat: OrcaSessionId, senderRunId?: string): string {
 
 it('refuses a moved mailbox before a sender can strand mail there', () => {
   expect(route(MOVED)).toBe('session_caller_host_boundary')
-  const handle = `orca_session_id:${MOVED}`
+  const run = runOf(BEFORE_CLEAR)
+  expect(route(BEFORE_CLEAR, run)).toBe('session_caller_host_boundary')
+  const handle = `orca_session_id:${BEFORE_CLEAR}`
   expect(
     resolveBareOrchestrationRecipient({ runtime: new OrcaRuntimeService(null), db, handle })
   ).toMatchObject({

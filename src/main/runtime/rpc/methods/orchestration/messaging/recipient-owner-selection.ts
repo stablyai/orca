@@ -50,6 +50,9 @@ export function selectBareRecipientOwner(params: {
     boundRuns.length > 0 && params.readsOwnMail && !params.noSenderToRefuse
       ? params.fallback()
       : undefined
+  if (boundReach?.ok === false && boundReach.chatMove) {
+    return boundReach
+  }
   const addressedRunId = params.explicitRunId ?? params.senderRunId
   const boundRun = boundRuns.find((run) => run.id === addressedRunId) ?? boundRuns[0]
   if (boundRun && !isNotLive(boundReach)) {
