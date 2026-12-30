@@ -196,9 +196,9 @@ export function DetectedProfiles({
   const list = useRef<HTMLUListElement>(null)
   const { profiles } = group
   const twin = profiles.find((profile) => profile.duplicateName)
-  const ids = profiles
+  const folders = profiles
     .filter((profile) => profile.profileName === twin?.profileName)
-    .map((profile) => profile.profileDirectory)
+    .map((profile) => profile.directoryLabel)
   const firefox = group.family === 'firefox'
   useLayoutEffect(() => {
     const scroller = list.current?.parentElement
@@ -230,14 +230,14 @@ export function DetectedProfiles({
                 icon={<CircleUserRound />}
                 compact
                 name={profile.profileName}
-                aside={profile.profileDirectory}
+                aside={profile.directoryLabel ?? profile.profileDirectory}
                 initial={initial ? profile.key === initial : i === 0}
                 onChoose={() => choose(profile, list.current?.parentElement?.scrollTop ?? 0)}
               />
             ))}
           </ul>
         </div>
-        {twin && (
+        {twin && folders.every((folder) => folder !== undefined) && (
           <ImportNote icon={CircleUserRound}>
             {t('browser.import.whichProfile', 'Which {{name}}? Open', { name: twin.profileName })}{' '}
             <ImportAddress firefox={firefox} compact />{' '}
@@ -248,7 +248,7 @@ export function DetectedProfiles({
                 field: firefox
                   ? t('browser.import.folder.profileFolder', 'Profile Folder')
                   : t('browser.import.folder.profilePath', 'Profile Path'),
-                folders: new Intl.ListFormat(locale, { type: 'disjunction' }).format(ids)
+                folders: new Intl.ListFormat(locale, { type: 'disjunction' }).format(folders)
               }
             )}
           </ImportNote>

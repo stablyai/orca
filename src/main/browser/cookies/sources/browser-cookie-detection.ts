@@ -1,5 +1,9 @@
 import { access, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import {
+  firefoxRegisteredName,
+  isFirefoxCustomProfileId
+} from '#shared/browser/import/firefox-profile-labels'
 import {
   CHROMIUM_BROWSERS,
   browserRootPath,
@@ -83,15 +87,24 @@ export async function scanFirefox(): Promise<FirefoxScan> {
     return null
   }
 
+  const labels = new Map<string, string | undefined>()
+  for (const { profile } of eligible) {
+    const leaf = basename(profile.folder)
+    labels.set(leaf, labels.has(leaf) ? undefined : firefoxRegisteredName(leaf))
+  }
+
   return {
     hasCookies: withCookies !== undefined,
     browser: {
       family: 'firefox',
       label: 'Firefox',
       cookiesPath: selected.cookiesPath ?? join(selected.profile.folder, 'cookies.sqlite'),
-      profiles: eligible.map(({ profile: { name, directory }, cookiesPath, hasHistory }) => ({
-        name,
-        directory,
+      profiles: eligible.map(({ profile, cookiesPath, hasHistory }) => ({
+        name: profile.name,
+        directory: profile.directory,
+        ...(isFirefoxCustomProfileId(profile.directory)
+          ? { directoryLabel: labels.get(basename(profile.folder)) }
+          : {}),
         available: {
           passwords: false,
           cookies: Boolean(cookiesPath),

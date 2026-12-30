@@ -8,6 +8,10 @@ const labelKey = (value: string) =>
     .replace(/\s+/gu, ' ')
     .trim()
 
+export function isFirefoxCustomProfileId(id: string): boolean {
+  return /^custom-[0-9a-f]{16}$/.test(id)
+}
+
 export function firefoxRegisteredName(value: string): string | undefined {
   // Names are shown in both the picker and a terminal.
   return value.length <= 1024 && value.replace(INVALID_LABEL_CHAR, '') === value && labelKey(value)

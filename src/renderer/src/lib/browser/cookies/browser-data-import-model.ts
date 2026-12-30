@@ -1,3 +1,4 @@
+import { isFirefoxCustomProfileId } from '#shared/browser/import/firefox-profile-labels'
 import type {
   BrowserDataImportCategoryResults,
   BrowserImportFile,
@@ -24,6 +25,7 @@ export type BrowserImportSourceOption = {
   browserFamily: string
   browserLabel: string
   profileDirectory: string
+  directoryLabel?: string
   profileName: string
   dropdownName?: string
   available: BrowserDataImportSelection
@@ -102,12 +104,14 @@ export function buildBrowserImportGroups(
       if (duplicate) {
         duplicate.duplicateName = true
       }
+      const opaque = browser.family === 'firefox' && isFirefoxCustomProfileId(profile.directory)
       const option: BrowserImportSourceOption = {
         available: cookiesOnly ? COOKIES_ONLY : (profile.available ?? COOKIES_ONLY),
         key: `${machine ?? ''}\0${browser.family}\0${profile.directory}`,
         browserFamily: browser.family,
         browserLabel: browser.label,
         profileDirectory: profile.directory,
+        directoryLabel: opaque ? profile.directoryLabel : profile.directory,
         profileName: name,
         dropdownName: profile.name,
         duplicateName: Boolean(duplicate),
