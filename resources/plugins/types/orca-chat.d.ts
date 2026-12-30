@@ -20,11 +20,18 @@ declare module 'orca/chat' {
     connect(input: {
       account: string // a random key for this login; start your storage keys with it
       login: Login // what the person typed, by the key of the field
+      seen?: Seen // left out until Orca took a first message: it cannot tell what was missed
       chat: Chat
       signal: AbortSignal
     }): Promise<Connection>
   }
   export type Login = Record<string, string>
+  /** What Orca has from before. Fetch each chat again from the time named here, with the messages of
+   *  that very time, and pass them on, oldest first. Orca drops the ones it knows. */
+  export interface Seen {
+    since?: number // for a chat that is not in the list; from the first message Orca ever took
+    chats: Record<string, { message: string; sentAt?: number } | undefined> // the newest of each
+  }
 
   export interface Connection {
     me: Person // who the bot is, with the same id as when it writes
@@ -43,7 +50,9 @@ declare module 'orca/chat' {
 
   export interface Chat {
     // the calls to Orca
-    received(message: Incoming): Promise<void>
+    // In the order of the calls. A promise, for example while a name is looked up, holds back the
+    // ones after it; if it fails, Orca connects again.
+    received(message: Incoming | Promise<Incoming>): Promise<void>
     status(report: {
       state: 'ok' | 'disconnected' | 'signed-out' | 'blocked'
       text?: string // only the owner sees it
@@ -58,14 +67,15 @@ declare module 'orca/chat' {
     sentAt?: number // milliseconds since 1970; left out if the app does not say
     text: string // only the sender's own words, without the mention of the bot
     addressed: 'me' | 'others' | 'nobody'
-    replyTo?: Quote & { id: string } // the message it answers
+    replyTo?: Quote & { id: string } // the message it answers, only if the person picked it
+    threadStart?: Quote & { id: string } // the first message of its thread; the bot reads it once
   }
   export interface Outgoing {
     id: string // a UUID, the same if Orca tries again
     chat: string
     thread?: string
     replyTo?: string // the question, only in groups; open a thread there if the app has them
-    text: string // Markdown; empty only if the post has files
+    text: string // Markdown, names in it ring nobody; empty only if the post has files
   }
   export interface Place {
     id: string
@@ -101,16 +111,17 @@ declare module 'orca/chat' {
     secret?: boolean
   }
 
+  // gone: the thread, or the message it answers, was deleted. Orca then posts without them.
   export type Result<Got = unknown> =
     | ({ kind: 'done' } & Got)
     | { kind: 'later'; afterMs?: number }
-    | { kind: 'never'; why: 'expired' | 'too-long' | 'refused'; text?: string }
+    | { kind: 'never'; why: 'expired' | 'too-long' | 'gone' | 'refused'; text?: string }
     | { kind: 'unknown' } // also when the function throws or takes too long
 
   export interface Sent {
     id?: string // without it the post cannot be edited
-    thread?: string // the thread it is in, or that replies to it will be in
-    sentAt?: number // when the app says it was posted
+    thread?: string // the thread it is in now; not one that only a reply would open
+    sentAt?: number // milliseconds since 1970, by the clock that Incoming.sentAt has
   }
 
   // Optional parts. Orca does not call these yet. Each adds to the types above; leave out what
