@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { isAgentSessionId } from '../../agent-session/lifecycle/agent-session-record'
+import { isAgentSessionId } from '../../agent-session/identity/agent-session-id'
 import { AGENT_SESSION_ID_MAX_LENGTH as MAX_ID_LENGTH } from '../../agent-session/agent-session-wire'
 import { isWorkspaceIdSpacingValid, isWorktreeSelectorSpacingValid } from '../../worktree/id'
 

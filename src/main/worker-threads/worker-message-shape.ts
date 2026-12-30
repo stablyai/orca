@@ -22,23 +22,43 @@ const TRUNCATED_LARGE_BYTES = 4 * 2 ** 20
 const TRUNCATED_LARGE_ITEMS = 10_000
 const KIND_MAX_LENGTH = 64
 
+type BuiltinAccessors = {
+  mapSize: ((this: Map<unknown, unknown>) => number) | undefined
+  setSize: ((this: Set<unknown>) => number) | undefined
+  arrayBufferBytes: ((this: ArrayBuffer) => number) | undefined
+  typedArrayBytes: ((this: ArrayBufferView) => number) | undefined
+  dataViewBytes: ((this: DataView) => number) | undefined
+  mapEntries: typeof Map.prototype.entries
+  setValues: typeof Set.prototype.values
+}
+
+let cachedBuiltins: BuiltinAccessors | undefined
+
 /** Built-in accessors: a payload's own `size` or `byteLength` getter could change what is sent. */
-const MAP_SIZE = Object.getOwnPropertyDescriptor(Map.prototype, 'size')?.get
-const SET_SIZE = Object.getOwnPropertyDescriptor(Set.prototype, 'size')?.get
-const ARRAY_BUFFER_BYTES = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')?.get
-const TYPED_ARRAY_BYTES = Object.getOwnPropertyDescriptor(
-  Object.getPrototypeOf(Uint8Array.prototype),
-  'byteLength'
-)?.get
-const DATA_VIEW_BYTES = Object.getOwnPropertyDescriptor(DataView.prototype, 'byteLength')?.get
-const mapEntries = Map.prototype.entries
-const setValues = Set.prototype.values
+function getBuiltins(): BuiltinAccessors {
+  if (cachedBuiltins === undefined) {
+    cachedBuiltins = {
+      mapSize: Object.getOwnPropertyDescriptor(Map.prototype, 'size')?.get,
+      setSize: Object.getOwnPropertyDescriptor(Set.prototype, 'size')?.get,
+      arrayBufferBytes: Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'byteLength')?.get,
+      typedArrayBytes: Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(Uint8Array.prototype),
+        'byteLength'
+      )?.get,
+      dataViewBytes: Object.getOwnPropertyDescriptor(DataView.prototype, 'byteLength')?.get,
+      mapEntries: Map.prototype.entries,
+      setValues: Set.prototype.values
+    }
+  }
+  return cachedBuiltins
+}
 
 /**
  * Bounded and iterative, visiting each object once, so a huge, wide, deep or cyclic payload costs
  * the sender at most the budget.
  */
 export function describeWorkerMessage(message: unknown): WorkerMessageShape {
+  const builtins = getBuiltins()
   let items = 0
   let bytes = 0
   let depth = 0
@@ -76,18 +96,20 @@ export function describeWorkerMessage(message: unknown): WorkerMessageShape {
     }
     seen.add(value)
     if (value instanceof ArrayBuffer) {
-      bytes += Number(ARRAY_BUFFER_BYTES?.call(value) ?? 0)
+      bytes += Number(builtins.arrayBufferBytes?.call(value) ?? 0)
       continue
     }
     if (ArrayBuffer.isView(value)) {
       bytes += Number(
-        (value instanceof DataView ? DATA_VIEW_BYTES : TYPED_ARRAY_BYTES)?.call(value) ?? 0
+        (value instanceof DataView
+          ? builtins.dataViewBytes?.call(value)
+          : builtins.typedArrayBytes?.call(value)) ?? 0
       )
       continue
     }
     if (value instanceof Map) {
-      items += Number(MAP_SIZE?.call(value) ?? 0)
-      for (const [key, child] of mapEntries.call(value)) {
+      items += Number(builtins.mapSize?.call(value) ?? 0)
+      for (const [key, child] of builtins.mapEntries.call(value)) {
         if (!push(key, level + 1) || !push(child, level + 1)) {
           break
         }
@@ -95,8 +117,8 @@ export function describeWorkerMessage(message: unknown): WorkerMessageShape {
       continue
     }
     if (value instanceof Set) {
-      items += Number(SET_SIZE?.call(value) ?? 0)
-      for (const child of setValues.call(value)) {
+      items += Number(builtins.setSize?.call(value) ?? 0)
+      for (const child of builtins.setValues.call(value)) {
         if (!push(child, level + 1)) {
           break
         }

@@ -13,6 +13,8 @@ import {
 import { ensureWorkerSendLedger, releaseWorkerSendLedgerSlot } from './worker-send-ledger'
 import { workerThreadName, type WorkerThreadRole } from './worker-thread-roles'
 
+declare const __ORCA_WORKER_THREADS_STUBBED__: boolean | undefined
+
 const BUN_AOT_HOST_ENV_DATA_KEY = 'orca:bun-aot-host'
 const BUN_COMPILED_HOST_ENV_DATA_KEY = 'orca:bun-compiled-host'
 
@@ -93,6 +95,9 @@ export function observeWorkerThreads(next: WorkerThreadObserver): void {
 
 /** Node sets threadId to -1 once the thread is gone, whatever listeners remain. */
 function releaseExitedWorkers(): void {
+  if (typeof __ORCA_WORKER_THREADS_STUBBED__ === 'boolean' && __ORCA_WORKER_THREADS_STUBBED__) {
+    return
+  }
   for (const [worker, threadId] of spawned) {
     if (worker.threadId === -1) {
       spawned.delete(worker)
@@ -113,6 +118,9 @@ export function spawnWorkerThread(
   filename: string | URL,
   options: WorkerOptions & { name: WorkerThreadRole }
 ): Worker {
+  if (typeof __ORCA_WORKER_THREADS_STUBBED__ === 'boolean' && __ORCA_WORKER_THREADS_STUBBED__) {
+    return new Worker(filename, options)
+  }
   releaseExitedWorkers()
   ensureWorkerSendLedger()
   try {

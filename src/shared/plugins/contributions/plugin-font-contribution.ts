@@ -70,10 +70,16 @@ const pluginFontFaceSchema = z
       ),
     weight: z
       .string()
-      .regex(FONT_WEIGHT_RE, 'must be a weight from 1 to 1000, or a range such as "100 900"')
+      .regex(FONT_WEIGHT_RE, {
+        error: 'must be a weight from 1 to 1000, or a range such as "100 900"',
+        abort: true
+      })
       .refine((value) => {
-        const [low, high = low] = value.split(' ').map(Number)
-        return low <= high
+        const space = value.indexOf(' ')
+        if (space === -1) {
+          return true
+        }
+        return Number(value.slice(0, space)) <= Number(value.slice(space + 1))
       }, 'must list the lower weight first')
       .optional()
       .meta(

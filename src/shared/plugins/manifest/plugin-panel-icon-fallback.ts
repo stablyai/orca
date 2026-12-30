@@ -54,7 +54,9 @@ function thinStrokeWarning(title: unknown, icon: unknown): string | null {
   if (!resolved || resolved.mode !== 'stroke') {
     return null
   }
-  const [, , width, height] = resolved.viewBox.split(' ').map(Number)
+  const parts = resolved.viewBox.split(' ')
+  const width = parts[2] === undefined ? undefined : Number(parts[2])
+  const height = parts[3] === undefined ? undefined : Number(parts[3])
   if (Math.max(width ?? 0, height ?? 0) <= PLUGIN_PANEL_PATH_ICON_STROKE_VIEW_BOX_MAX) {
     return null
   }

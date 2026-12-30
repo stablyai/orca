@@ -219,6 +219,10 @@ if (typeof Bun !== 'undefined' && import.meta.main) {
     await Bun.stdin.text()
   )
   const plugins = [...(config.plugins ?? [])]
+  config.define = {
+    ...config.define,
+    __ORCA_WORKER_THREADS_STUBBED__: stubWorkerThreads ? 'true' : 'false'
+  }
   if (
     (Array.isArray(stubUnshippedExternals) && stubUnshippedExternals.length > 0) ||
     stubWorkerThreads

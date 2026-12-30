@@ -20,6 +20,8 @@ export type ChatAppVerbSpec = {
 export type ChatAppSpecRegistration = {
   readonly source: ChatAppSource
   readonly command: string
+  /** Hides generated core verb specs from top-level help; mark any `extraSpecs` hidden individually. */
+  readonly hidden?: true
   readonly verbs: Partial<Record<CoreChatVerb, ChatAppVerbSpec>>
   /** App-specific surfaces (e.g. Slack pin, canvas, list, scheduled) kept local to that app. */
   readonly extraSpecs?: readonly CommandSpec[]
@@ -61,8 +63,9 @@ export function buildChatAppCommandSpecs(reg: ChatAppSpecRegistration): CommandS
     const shape = CORE_VERB_SHAPES[verb]
     specs.push({
       path: [reg.command, verb],
-      ...(shape.destructive ? { destructive: true } : {}),
-      ...(shape.aliasVerb ? { aliases: [[reg.command, shape.aliasVerb]] } : {}),
+      destructive: shape.destructive,
+      aliases: shape.aliasVerb ? [[reg.command, shape.aliasVerb]] : undefined,
+      hidden: reg.hidden,
       summary: config.summary,
       usage: config.usage,
       allowedFlags: [...GLOBAL_FLAGS, ...shape.flags, ...(config.extraFlags ?? [])],

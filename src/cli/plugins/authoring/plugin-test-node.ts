@@ -40,7 +40,9 @@ const defaults = (): Dependencies => {
 }
 
 function supports(version: string): boolean {
-  const [major = 0, minor = 0] = version.replace(/^v/, '').split('.').map(Number)
+  const parts = version.replace(/^v/, '').split('.')
+  const major = Number(parts[0])
+  const minor = parts[1] === undefined ? 0 : Number(parts[1])
   return major > MIN_NODE[0] || (major === MIN_NODE[0] && minor >= MIN_NODE[1])
 }
 

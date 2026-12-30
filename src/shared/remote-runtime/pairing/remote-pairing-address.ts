@@ -50,16 +50,19 @@ const LOOPBACK_HOSTS = new Set([
 const NUMERIC_LAST_LABEL_RE = /(?:^|\.)(?:\d+|0x[\da-f]*)$/
 
 function isPrivateIPv4Address(hostname: string): boolean {
-  const octets = hostname.split('.').map(Number)
   // Why: Number also reads 1e0, 0b1 and an empty label as integers, so the DNS name 10.0.0.1e0 looked like 10/8.
   if (!/^(?:\d+|0x[\da-f]+)(?:\.(?:\d+|0x[\da-f]+)){3}$/.test(hostname)) {
     return false
   }
+  const dot1 = hostname.indexOf('.')
+  const dot2 = hostname.indexOf('.', dot1 + 1)
+  const first = Number(hostname.slice(0, dot1))
+  const second = Number(hostname.slice(dot1 + 1, dot2))
   return (
-    octets[0] === 10 ||
-    (octets[0] === 172 && octets[1]! >= 16 && octets[1]! <= 31) ||
-    (octets[0] === 192 && octets[1] === 168) ||
-    (octets[0] === 169 && octets[1] === 254)
+    first === 10 ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168) ||
+    (first === 169 && second === 254)
   )
 }
 

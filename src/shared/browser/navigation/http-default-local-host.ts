@@ -8,7 +8,10 @@ export function isPrivateIpv4(host: string): boolean {
   if (!IPV4_PATTERN.test(host)) {
     return false
   }
-  const [first = 0, second = 0] = host.split('.').map(Number)
+  const dot1 = host.indexOf('.')
+  const dot2 = host.indexOf('.', dot1 + 1)
+  const first = Number(host.slice(0, dot1))
+  const second = Number(host.slice(dot1 + 1, dot2))
   return (
     first === 0 ||
     first === 10 ||

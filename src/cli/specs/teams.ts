@@ -14,6 +14,7 @@ const CHANNEL =
 export const TEAMS_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
   source: 'teams',
   command: 'teams',
+  hidden: true,
   verbs: {
     find: {
       summary: 'List Microsoft Teams channels by name or link',
@@ -60,4 +61,4 @@ export const TEAMS_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
       ]
     }
   }
-}).map((spec) => ({ ...spec, hidden: true }))
+})

@@ -40,7 +40,9 @@ const LAST_KIND = ROLE + TEXT_BYTES
 const MAX_KIND = LAST_KIND + TEXT_BYTES
 const PRODUCED_BYTES = MAX_KIND + TEXT_BYTES
 // Bun's getHeapStatistics walks the heap (~7 ms a call); only the Bun unit-test shards run there.
-const UNDER_BUN = process.versions.bun !== undefined
+function isUnderBun(): boolean {
+  return process.versions.bun !== undefined
+}
 
 export type WorkerSendLedgerEntry = {
   role: string
@@ -185,7 +187,7 @@ function recordSend(view: DataView, shape: WorkerMessageShape): void {
     view.setFloat64(MAX_BYTES, shape.bytes, true)
     writeText(view, MAX_KIND, shape.kind)
   }
-  if (!UNDER_BUN) {
+  if (!isUnderBun()) {
     view.setFloat64(HEAP_USED, getHeapStatistics().used_heap_size, true)
   }
 }
@@ -197,7 +199,7 @@ function logLargeSend(path: string, role: string, shape: WorkerMessageShape): vo
     role,
     threadId,
     ...shape,
-    heapUsedMB: UNDER_BUN ? 0 : Math.round(getHeapStatistics().used_heap_size / 2 ** 20)
+    heapUsedMB: isUnderBun() ? 0 : Math.round(getHeapStatistics().used_heap_size / 2 ** 20)
   })
 }
 

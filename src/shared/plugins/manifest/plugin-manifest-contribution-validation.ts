@@ -40,9 +40,9 @@ type ContributionValidationManifest = {
   capabilities: { kind: string }[]
 }
 
-function rejectDuplicateValues(
-  entries: readonly unknown[],
-  valueOf: (entry: unknown) => string,
+function rejectDuplicateValues<T>(
+  entries: readonly T[],
+  valueOf: (entry: T) => string,
   path: string,
   label: string,
   ctx: RefinementCtx
@@ -75,17 +75,11 @@ export function validatePluginManifestContributions(
     'customEditors',
     'newFiles'
   ] as const) {
-    rejectDuplicateValues(
-      manifest.contributes[path],
-      (entry) => (entry as IdentifiedContribution).id,
-      path,
-      `${path} id`,
-      ctx
-    )
+    rejectDuplicateValues(manifest.contributes[path], (entry) => entry.id, path, `${path} id`, ctx)
   }
   rejectDuplicateValues(
-    manifest.contributes.syntaxes.map((syntax) => syntax.scopeName),
-    String,
+    manifest.contributes.syntaxes,
+    (syntax) => syntax.scopeName,
     'syntaxes',
     'syntax scope name',
     ctx
@@ -115,21 +109,21 @@ export function validatePluginManifestContributions(
   }
   rejectDuplicateValues(
     manifest.contributes.languagePacks,
-    (entry) => (entry as { locale: string }).locale.toLowerCase(),
+    (entry) => entry.locale.toLowerCase(),
     'languagePacks',
     'language pack locale',
     ctx
   )
   rejectDuplicateValues(
-    manifest.contributes.fonts.map((font) => font.family.toLowerCase()),
-    String,
+    manifest.contributes.fonts,
+    (font) => font.family.toLowerCase(),
     'fonts',
     'font family',
     ctx
   )
   rejectDuplicateValues(
-    manifest.contributes.settings.map((setting) => setting.key),
-    String,
+    manifest.contributes.settings,
+    (setting) => setting.key,
     'settings',
     'setting key',
     ctx
@@ -145,15 +139,15 @@ export function validatePluginManifestContributions(
     })
   }
   rejectDuplicateValues(
-    manifest.contributes.mcpServers.map((server) => server.name),
-    String,
+    manifest.contributes.mcpServers,
+    (server) => server.name,
     'mcpServers',
     'MCP server name',
     ctx
   )
   rejectDuplicateValues(
     manifest.contributes.vmRecipes,
-    (entry) => (entry as PathContribution).path,
+    (entry) => entry.path,
     'vmRecipes',
     'vmRecipes path',
     ctx
@@ -215,13 +209,7 @@ export function validatePluginManifestContributions(
       message: 'required when contributes.commands contains a worker command'
     })
   }
-  rejectDuplicateValues(
-    manifest.contributes.hooks.map((hook) => hook.event),
-    String,
-    'hooks',
-    'hook',
-    ctx
-  )
+  rejectDuplicateValues(manifest.contributes.hooks, (hook) => hook.event, 'hooks', 'hook', ctx)
   if (!manifest.main && manifest.contributes.hooks.length > 0) {
     ctx.addIssue({
       code: 'custom',
@@ -230,13 +218,7 @@ export function validatePluginManifestContributions(
     })
   }
   const chatApps = manifest.contributes.chatApps ?? []
-  rejectDuplicateValues(
-    chatApps.map((chatApp) => chatApp.id),
-    String,
-    'chatApps',
-    'chat app id',
-    ctx
-  )
+  rejectDuplicateValues(chatApps, (chatApp) => chatApp.id, 'chatApps', 'chat app id', ctx)
   if (!manifest.main && chatApps.length > 0) {
     ctx.addIssue({
       code: 'custom',

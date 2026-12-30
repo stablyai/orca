@@ -17,7 +17,11 @@ type VersionedModelId = { prefix: string; version: number[]; family: string }
 function versionedModelId(id: string): VersionedModelId | null {
   const match = VERSIONED_MODEL_ID.exec(id)
   return match
-    ? { prefix: match[1], version: match[2].split('.').map(Number), family: match[3] ?? '' }
+    ? {
+        prefix: match[1],
+        version: match[2].split('.').map((part) => Number(part)),
+        family: match[3] ?? ''
+      }
     : null
 }
 

@@ -6,7 +6,7 @@ export function isCanonicalIpv4Loopback(host: string): boolean {
   if (octets.length !== 4 || octets.some((octet) => !/^\d{1,3}$/.test(octet))) {
     return false
   }
-  const values = octets.map(Number)
+  const values = octets.map((octet) => Number(octet))
   return (
     values[0] === 127 &&
     values.every((value, index) => value >= 0 && value <= 255 && octets[index] === String(value))

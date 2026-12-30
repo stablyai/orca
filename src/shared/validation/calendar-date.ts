@@ -8,7 +8,9 @@ export function hasImpossibleLeadingDate(text: string): boolean {
   if (!match) {
     return false
   }
-  const [year, month, day] = match.slice(1).map(Number)
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
   const read = new Date(Date.UTC(year, month - 1, day))
   return (
     read.getUTCFullYear() !== year || read.getUTCMonth() !== month - 1 || read.getUTCDate() !== day
