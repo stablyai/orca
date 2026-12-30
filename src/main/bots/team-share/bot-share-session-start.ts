@@ -1,4 +1,6 @@
 // The owner opens a host tab. A teammate gets a chat in their own list, on their own computer.
+import { randomUUID } from 'node:crypto'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { Bot } from '../../../shared/bot-types'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -75,6 +77,9 @@ async function startNewBotSession(
       emptyChatReusableBy(runtime, scope, newChatId),
       tabGroupId
     ).catch((error: unknown) => {
+      if (newChatId) {
+        throw error
+      }
       console.error('[bots] failed to look for an empty chat to reuse:', error)
       return null
     })
@@ -88,8 +93,18 @@ async function startNewBotSession(
     }
   }
   const actsFor = scope ? [botShareAsker(bot, scope)] : [...OWNER_ACTS_FOR]
-  return await startBotSession(runtime, bot, {
-    actsFor: { actsFor, newChatId },
-    tabGroupId
-  })
+  const sessionId = newChatId ? randomUUID() : undefined
+  try {
+    return await startBotSession(runtime, bot, {
+      sessionId,
+      actsFor: { actsFor, newChatId },
+      tabGroupId
+    })
+  } catch (error) {
+    // The final cursor or hydration read can fail after this chat was committed.
+    if (sessionId && getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)) {
+      return sessionId
+    }
+    throw error
+  }
 }

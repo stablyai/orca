@@ -47,10 +47,13 @@ export async function openBotShareNewChat(
     try {
       sessionId = await start(begun.disposition !== 'started')
     } catch (error) {
-      db.mutationReceipts.discardPendingMutationReceipt(
-        identity.callerFingerprint,
-        identity.requestId
-      )
+      // A failed lookup after a crash must leave the earlier reservation recoverable.
+      if (begun.disposition === 'started') {
+        db.mutationReceipts.discardPendingMutationReceipt(
+          identity.callerFingerprint,
+          identity.requestId
+        )
+      }
       throw error
     }
     db.mutationReceipts.completeMutationReceipt({
