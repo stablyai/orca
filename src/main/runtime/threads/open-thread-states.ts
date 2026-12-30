@@ -144,3 +144,19 @@ export function openThreadState(
     ...(running ? { running: true } : {})
   }
 }
+
+/** Desktop's place for a row in its thread list: the person's last message, else its last turn. */
+export function placedAt(
+  store: ThreadRecordStore,
+  { paneKey, worktreeId, agentType, providerSessionId, status }: RuntimeWorktreeAgentSource,
+  closedLook: (record: ThreadRecord | undefined) => ThreadRecord['last']
+): number {
+  const at = withChatFacts(status).personSentAt || threadTurn(status)
+  if (at) {
+    return at
+  }
+  // Reopening a thread is not a message, so it keeps the place it had.
+  const thread = openThreadIdentity(paneKey, worktreeId, agentType, providerSessionId)
+  const last = thread && closedLook(findThreadRecord(store.records(), thread))
+  return last?.turn ?? last?.at ?? status.stateStartedAt
+}

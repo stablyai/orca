@@ -1,5 +1,10 @@
 import type { AgentListGroupBy, AgentListSection } from './agent-list-model'
-import { rowNeedsYou, type AgentListRow } from './agent-list-rows'
+import {
+  agentStatusGroup,
+  byStatusThenRecent,
+  rowNeedsYou,
+  type AgentListRow
+} from './agent-list-rows'
 
 // The Agents tab's load order: how much of each section reaches the list before the user asks for more.
 export const NEEDS_YOU_FIRST = 25
@@ -86,6 +91,25 @@ function firstSlice(
   return { defaultOpen: section.kind !== 'idle', first }
 }
 
+const isNews = ({ dotState }: AgentListRow): boolean => {
+  const group = agentStatusGroup(dotState)
+  return group !== 'done' && group !== 'idle'
+}
+
+/** The first `count` rows. In a group, as many past them that wait, failed or work also show, as on desktop. */
+function cutRows(
+  rows: readonly AgentListRow[],
+  count: number,
+  grouped: boolean
+): readonly AgentListRow[] {
+  if (!grouped || count === 0 || count >= rows.length) {
+    return rows.slice(0, count)
+  }
+  const news = rows.slice(count).filter(isNews)
+  const kept = new Set(news.length > count ? news.sort(byStatusThenRecent).slice(0, count) : news)
+  return rows.filter((row, index) => index < count || kept.has(row))
+}
+
 function windowSection(
   section: AgentListSection,
   state: AgentListWindowState,
@@ -98,8 +122,9 @@ function windowSection(
   const open = !foldable || (state.disclosure(disclosureKey) ?? defaultOpen)
   const total = section.rows.length
   const count = open ? Math.min(total, ownCount(state.shown, section.key, first)) : 0
+  const rows = cutRows(section.rows, count, grouped)
   const data: AgentListWindowItem[] = []
-  for (const row of section.rows.slice(0, count)) {
+  for (const row of rows) {
     const workersOpen =
       row.workers.length > 0
         ? (state.disclosure(agentWorkersDisclosureKey(row.key)) ?? false)
@@ -124,7 +149,7 @@ function windowSection(
     total,
     needsYou: grouped ? section.rows.filter(rowNeedsYou).length : 0,
     data,
-    remaining: open ? total - count : 0,
+    remaining: open ? total - rows.length : 0,
     disclosureKey: foldable ? disclosureKey : undefined
   }
 }
