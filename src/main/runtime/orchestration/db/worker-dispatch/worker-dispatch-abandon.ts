@@ -5,7 +5,7 @@ import {
   releaseContextOnlyDispatch,
   type ContextOnlyDispatchReleaseResult
 } from '../../workers/lifecycle/context-only-dispatch-release'
-import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task-dispatch-reconciliation'
+import { cancelTaskOfEndedWorker } from '../dispatch-context/task-dispatch-reconciliation'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { WORKER_SETTLED_STATES } from '../../terminal-authority/release/worker-terminal-ownership'
 import { isStopStrandedByAnotherRuntime } from './worker-awaiting-agent-stage'
@@ -84,7 +84,7 @@ export class WorkerAbandonmentStore extends OrchestrationStore {
               }
             })
           }
-          reconcileTaskAfterDispatchInterruption(this.orchestration, dispatch.task_id, dispatchId)
+          cancelTaskOfEndedWorker(this.orchestration, dispatch.task_id, dispatchId)
           this.orchestration.questions.closeQuestionsForDispatch(dispatchId)
           const terminal =
             this.orchestration.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)

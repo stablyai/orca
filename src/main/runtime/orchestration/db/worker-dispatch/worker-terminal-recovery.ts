@@ -76,7 +76,12 @@ export class WorkerTerminalRecoveryStore extends OrchestrationStore {
               capability_revoked_at: dispatch.capability_revoked_at ?? new Date().toISOString()
             }
           })
-          reconcileTaskAfterDispatchInterruption(this.orchestration, dispatch.task_id, dispatchId)
+          reconcileTaskAfterDispatchInterruption(
+            this.orchestration,
+            dispatch.task_id,
+            dispatchId,
+            stopWasPending
+          )
           if (!stopWasPending) {
             settleTaskAfterLostWorker(
               this.orchestration,

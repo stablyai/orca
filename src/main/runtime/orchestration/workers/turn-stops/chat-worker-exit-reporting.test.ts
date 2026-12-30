@@ -396,7 +396,7 @@ it('allows a Task retry when a usage-limited chat closes and its exit report rol
     termination_reason: 'operator_close'
   })
   expect(database.workerDispatches.getWorkerDispatch(dispatch.id)?.state).toBe('failed')
-  expect(database.tasks.getTask(task.id)?.status).toBe('ready')
+  expect(database.tasks.getTask(task.id)).toMatchObject({ status: 'failed', result: 'cancelled' })
   expect(readWorkerPresence(database, dispatch.id)).toMatchObject({
     presence: 'gone',
     report: expect.any(String)

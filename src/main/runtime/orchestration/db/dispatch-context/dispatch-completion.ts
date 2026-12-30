@@ -3,7 +3,11 @@ import type { DispatchContextRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
 import { DISPATCH_CIRCUIT_BREAK_FAILURES } from './dispatch-circuit-breaker'
 import type { OrchestrationDb } from '../orchestration-db'
-import { getActiveDispatchForTask, settleTaskAfterLostWorker } from './task-dispatch-reconciliation'
+import {
+  cancelTaskOfEndedWorker,
+  getActiveDispatchForTask,
+  settleTaskAfterLostWorker
+} from './task-dispatch-reconciliation'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
 import { settleWorkerForCompletedDispatch } from '../worker-dispatch/worker-dispatch-settlement'
 import {
@@ -196,8 +200,13 @@ export class DispatchCompletionStore extends OrchestrationStore {
           })
         }
 
-        // A blocked Task stays blocked, unless its own unknown start is what blocked it.
+        // A blocked Task stays blocked, unless its own unknown start or stop is what blocked it.
         if (
+          options.terminationReason === 'operator_close' ||
+          ['stopping', 'stop_unknown'].includes(workerBefore?.state ?? '')
+        ) {
+          cancelTaskOfEndedWorker(this.orchestration, ctx.task_id, ctxId)
+        } else if (
           workerBefore?.state === 'start_unknown' ||
           this.orchestration.tasks.getTask(ctx.task_id)?.status === 'dispatched'
         ) {

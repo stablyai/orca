@@ -9,6 +9,7 @@ import type { MessageType, RunRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { presentImportedPeerItem } from '../../mailbox/formatting/imported-peer-item-presentation'
 import {
+  cancelTaskOfEndedWorker,
   reconcileTaskAfterDispatchInterruption,
   settleTaskAfterLostWorker
 } from '../dispatch-context/task-dispatch-reconciliation'
@@ -299,6 +300,14 @@ function importWorkerState(
   ) {
     settleTaskAfterLostWorker(db, dispatch.taskId, 'ready')
     return undefined
+  }
+  // Also the proof an unanswered stop waited for; an older server says blocked, not cancelled.
+  if (
+    !state.removed &&
+    ['stopped', 'abandoned'].includes(record.worker_state ?? '') &&
+    currentRemoteAttempt(db, dispatch.taskId)?.dispatch_id === dispatch.id
+  ) {
+    cancelTaskOfEndedWorker(db, dispatch.taskId, dispatch.id)
   }
   const correcting = !state.removed && state.correctedUnobservedPrompt
   if (record.task_settled_here && !(record.task_settled_here === ANSWERED_HERE && correcting)) {

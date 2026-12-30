@@ -20,8 +20,8 @@ the user named earlier. A retry or a fresh start here carries
 changes; the same start against an unchanged failure (an unreachable host)
 fails the same way, so report it instead.
 
-Never retry, replace or restart work the user cancelled, such as a Task with
-result `cancelled`, unless the user asks for it again; Orca does not refuse it.
+Never retry, replace or restart work the user cancelled, unless the user asks
+for it again; Orca does not refuse it.
 
 `worker-stop` exits 1 with `stop_unknown` when it cannot prove the agent
 stopped; check `worker-show` before acting again.
@@ -55,12 +55,7 @@ owned live agent or one with exact identity but unverifiable liveness. Respect
 identity, custody, and Keep open refusals; never close or reuse an unknown or
 user-owned process. Claim cancellation only on a confirmed stopped result. On
 `stop_unknown`, inspect `worker-show` and the receipt, then report the unresolved
-blocker; do not blindly repeat stop, retry, or start fresh. After a confirmed
-stop, record the cancellation:
-
-```text
-ORCA orchestration task-update --id <task_id> --status failed --result cancelled --run <owning_run_id>
-```
+blocker; do not blindly repeat stop, retry, or start fresh.
 
 For explicit intentional abandonment, use
 `ORCA orchestration worker-abandon --dispatch <dispatch_id>` to fence and

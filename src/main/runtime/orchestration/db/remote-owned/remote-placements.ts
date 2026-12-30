@@ -350,10 +350,10 @@ export function remoteHoldOnTask(
 }
 
 /**
- * Runs an attempt's Task half here at once, as a local stop's does: blocked, so it can be retried.
+ * Runs an attempt's Task half here at once, as a local stop's does, so it can be retried.
  * For a stop or abandon the server did not answer, the first result stands, so a later state from
  * the server changes only this attempt's record. When it answered that the attempt ended
- * (`endedThere`), only a Task still waiting on it is blocked, and a result that comes home later
+ * (`endedThere`), only a Task still waiting on it is settled, and a result that comes home later
  * still settles it. False when there was nothing to settle, as when the attempt's link is closed.
  */
 export function settleRemoteAttemptHere(
@@ -387,7 +387,9 @@ export function settleRemoteAttemptHere(
         .run(how === 'abandoned' ? ABANDONED_HERE : 1, dispatchId)
     }
     if (current && (answered || !record.task_settled_here)) {
-      reconcileTaskAfterDispatchInterruption(db, record.task_id, dispatchId)
+      // The server may still prove an unanswered stop, or bring home how a worker failed.
+      const ended = answered ? how.endedThere !== 'failed' : how === 'abandoned'
+      reconcileTaskAfterDispatchInterruption(db, record.task_id, dispatchId, ended)
     }
     return true
   })

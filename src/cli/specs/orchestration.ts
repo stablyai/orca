@@ -198,7 +198,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       ORCHESTRATION_STATUS_RULE,
       '--note (<= 500 chars, active workers only, omit --id) records passive progress on your active Dispatch without changing status; coordinators update --status with --id.',
       'Valid --status values: pending, ready, dispatched, completed, failed, blocked.',
-      `To cancel a Task, stop or abandon its worker, then set --status failed --result ${CANCELLED_TASK_RESULT}; a later worker-start --retry-of reopens it.`
+      `Stopping or abandoning its worker cancels a Task (failed, result ${CANCELLED_TASK_RESULT}); without a worker, set both here. A later worker-start --retry-of reopens it.`
     ]
   },
   ...ORCHESTRATION_WORKER_COMMAND_SPECS,

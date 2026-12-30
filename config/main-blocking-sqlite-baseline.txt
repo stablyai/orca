@@ -219,6 +219,7 @@
 1 src/main/runtime/orchestration/db/schema/migrate-v55.ts
 1 src/main/runtime/orchestration/db/schema/migrate-v56.ts
 1 src/main/runtime/orchestration/db/schema/migrate-v58.ts
+2 src/main/runtime/orchestration/db/schema/migrate-v60.ts # runs in the orchestration write transaction or one-time database update its caller already holds
 9 src/main/runtime/orchestration/db/schema/migrate.ts
 15 src/main/runtime/orchestration/db/schema/orchestration-schema-version-skew.ts
 19 src/main/runtime/orchestration/db/schema/schema-column-probes.ts

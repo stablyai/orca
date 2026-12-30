@@ -52,7 +52,7 @@ describe('reconcileMissingWorkerTerminal', () => {
         failure_count: 2,
         last_failure: 'stopped'
       })
-      expect(db.tasks.getTask(taskId)?.status).toBe('blocked')
+      expect(db.tasks.getTask(taskId)).toMatchObject({ status: 'failed', result: 'cancelled' })
       const retry = db.workerStarts.createStartingWorkerDispatch({
         creator: { kind: 'system' },
         maxDepth: 10,
@@ -112,7 +112,7 @@ describe('observeTerminalWorkerExit', () => {
         failure_count: 2,
         last_failure: 'stopped'
       })
-      expect(db.tasks.getTask(taskId)?.status).toBe('blocked')
+      expect(db.tasks.getTask(taskId)).toMatchObject({ status: 'failed', result: 'cancelled' })
       expect(db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state).toBe(
         'released'
       )
@@ -126,10 +126,11 @@ describe('observeTerminalWorkerExit', () => {
   ])(
     'keeps the terminal of a stop_unknown worker releasable after $end',
     ({ processExited, certified, process }) => {
-      const { dispatchId } = stopEarlierRuntimesWorker('stop_unknown')
+      const { dispatchId, taskId } = stopEarlierRuntimesWorker('stop_unknown')
 
       workerExits(processExited, certified, process)
 
+      expect(db.tasks.getTask(taskId)).toMatchObject({ status: 'failed', result: 'cancelled' })
       expect(db.workerDispatches.getWorkerDispatch(dispatchId)).toMatchObject({
         state: 'failed',
         last_error: 'worker process exited'
@@ -139,4 +140,57 @@ describe('observeTerminalWorkerExit', () => {
       )
     }
   )
+})
+
+describe('the Task of a worker that ended', () => {
+  const taskOf = (taskId: string) => db.tasks.getTask(taskId)
+  const closed = { workerProcessExited: true, terminationReason: 'operator_close' }
+
+  it('stays open for a last result until its stop is proven', () => {
+    const { dispatchId, taskId } = readyWorkerOnLastAttempt()
+    db.workerStops.beginWorkerStop(dispatchId, 'epoch')
+    db.workerStops.markWorkerStopUnknown(dispatchId, 'The stop outcome was not observed.')
+    expect(taskOf(taskId)?.status).toBe('blocked')
+
+    expect(
+      db.workerReports.settleWorkerReport({
+        taskId,
+        dispatchId,
+        outcome: 'succeeded',
+        result: 'finished just before the stop'
+      })
+    ).toMatchObject({ action: 'settled' })
+    expect(taskOf(taskId)).toMatchObject({
+      status: 'completed',
+      result: 'finished just before the stop'
+    })
+  })
+
+  it.each(['stopped', 'abandoned', 'closed'])('is cancelled once it is %s', (end) => {
+    const { dispatchId, taskId } = readyWorkerOnLastAttempt()
+    db.db.exec('UPDATE dispatch_contexts SET failure_count = 0')
+    if (end === 'stopped') {
+      db.workerStops.beginWorkerStop(dispatchId, 'epoch')
+      db.workerStops.settleWorkerStop(dispatchId)
+    } else if (end === 'abandoned') {
+      db.workerAbandonment.abandonWorkerDispatch(dispatchId, 'epoch')
+    } else {
+      db.dispatchCompletion.failDispatch(dispatchId, 'closed', closed)
+    }
+    expect(taskOf(taskId)).toMatchObject({
+      status: 'failed',
+      result: 'cancelled',
+      completed_at: expect.any(String)
+    })
+  })
+
+  it('stays ready to start again after a crash', () => {
+    const { dispatchId, taskId } = readyWorkerOnLastAttempt()
+    db.db.exec('UPDATE dispatch_contexts SET failure_count = 0')
+    db.dispatchCompletion.failDispatch(dispatchId, 'crashed', {
+      workerProcessExited: true,
+      terminationReason: 'exited'
+    })
+    expect(taskOf(taskId)?.status).toBe('ready')
+  })
 })

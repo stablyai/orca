@@ -1,5 +1,6 @@
 import type Database from '../../../../sqlite/sync-database'
 import type { DispatchContextRow, DispatchStatus } from '../../db/orchestration-records'
+import { cancelledTask } from '../../db/dispatch-context/task-dispatch-reconciliation'
 import { transitionLifecycleWithDb } from '../../db/lifecycle-transition'
 
 export type ContextOnlyDispatchReleaseState = 'abandoned' | 'stopped' | DispatchStatus
@@ -63,7 +64,8 @@ export function releaseContextOnlyDispatch(
         entity: 'task',
         id: dispatch.task_id,
         from: 'dispatched',
-        to: 'blocked'
+        to: 'failed',
+        projection: cancelledTask()
       }).changed
     }
   }

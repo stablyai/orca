@@ -6,7 +6,7 @@ import {
 } from '#shared/orchestration/workers/orchestration-worker-stop-receipt'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
-import { reconcileTaskAfterDispatchInterruption } from '../../db/dispatch-context/task-dispatch-reconciliation'
+import { cancelTaskOfEndedWorker } from '../../db/dispatch-context/task-dispatch-reconciliation'
 import { currentRemoteAttempt } from '../../db/remote-owned/remote-placements'
 import { getRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 import {
@@ -150,11 +150,9 @@ export function recordStopProofSettlement(
       // so only interruptions reconcile the Task here; real results land via the queue item.
       if (
         outcome.interrupted &&
-        !current.task_settled_here &&
-        currentRemoteAttempt(db, current.task_id)?.dispatch_id === record.dispatch_id &&
-        db.tasks.getTask(current.task_id)?.status === 'dispatched'
+        currentRemoteAttempt(db, current.task_id)?.dispatch_id === record.dispatch_id
       ) {
-        reconcileTaskAfterDispatchInterruption(db, current.task_id, record.dispatch_id)
+        cancelTaskOfEndedWorker(db, current.task_id, record.dispatch_id)
       }
     }
     if (proofComplete) {

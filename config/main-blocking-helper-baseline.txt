@@ -1052,14 +1052,14 @@
 1 src/main/runtime/orchestration/db/database-file-permissions.ts
 2 src/main/runtime/orchestration/db/decision-gates/decision-gate-store.ts
 11 src/main/runtime/orchestration/db/dispatch-context/attempt-task-settlement.ts
-17 src/main/runtime/orchestration/db/dispatch-context/dispatch-completion.ts
+18 src/main/runtime/orchestration/db/dispatch-context/dispatch-completion.ts # runs in the orchestration write transaction or one-time database update its caller already holds
 5 src/main/runtime/orchestration/db/dispatch-context/dispatch-context-store.ts
 4 src/main/runtime/orchestration/db/dispatch-context/dispatch-lookup.ts
 1 src/main/runtime/orchestration/db/dispatch-context/dispatch-presentation.ts
 1 src/main/runtime/orchestration/db/dispatch-context/dispatch-progress.ts
 8 src/main/runtime/orchestration/db/dispatch-context/dispatch-worker-reads.ts
 1 src/main/runtime/orchestration/db/dispatch-context/presentation-completion-source.ts # scoped revision lookup replaces database-wide data_version invalidation
-4 src/main/runtime/orchestration/db/dispatch-context/task-dispatch-reconciliation.ts # one Task unblock shared by a federated start and a local start seen only late, inside orchestration DB writes that were already synchronous
+5 src/main/runtime/orchestration/db/dispatch-context/task-dispatch-reconciliation.ts # runs in the orchestration write transaction or one-time database update its caller already holds
 3 src/main/runtime/orchestration/db/dispatch-context/worker-follow-up-lineage.ts
 13 src/main/runtime/orchestration/db/dispatch-context/worker-report-settlement.ts
 6 src/main/runtime/orchestration/db/dispatch-depth.ts
@@ -1096,7 +1096,7 @@
 18 src/main/runtime/orchestration/db/reader-worker/orchestration-reader-client.ts
 2 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-identity.ts
 5 src/main/runtime/orchestration/db/remote-owned/remote-dispatch-records.ts
-20 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts
+22 src/main/runtime/orchestration/db/remote-owned/remote-owned-import.ts # runs in the orchestration write transaction or one-time database update its caller already holds
 3 src/main/runtime/orchestration/db/remote-owned/remote-placement-hold.ts
 38 src/main/runtime/orchestration/db/remote-owned/remote-placements.ts
 12 src/main/runtime/orchestration/db/remote-owned/remote-run-links.ts
@@ -1131,7 +1131,7 @@
 1 src/main/runtime/orchestration/db/schema/migrate-v55.ts
 1 src/main/runtime/orchestration/db/schema/migrate-v56.ts
 1 src/main/runtime/orchestration/db/schema/migrate-v58.ts
-29 src/main/runtime/orchestration/db/schema/migrate.ts
+30 src/main/runtime/orchestration/db/schema/migrate.ts # runs in the orchestration write transaction or one-time database update its caller already holds
 10 src/main/runtime/orchestration/db/schema/orchestration-schema-version-skew.ts
 16 src/main/runtime/orchestration/db/schema/schema-column-probes.ts
 1 src/main/runtime/orchestration/db/schema/structured-worker-orca-session-backfill.ts
