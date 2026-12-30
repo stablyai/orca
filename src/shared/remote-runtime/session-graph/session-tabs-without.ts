@@ -13,19 +13,27 @@ export function withoutSessionTabs(
   removedIds: ReadonlySet<string>
 ): RuntimeMobileSessionTabsResult {
   const retainedTabs = payload.tabs.filter((tab) => !removedIds.has(tab.id))
-  const active = selectProjectedActiveTab(payload.activeTabId, retainedTabs)
-  const tabs = retainedTabs.map((tab) => ({ ...tab, isActive: tab.id === active?.id }))
   const tabGroups = projectTabGroups(payload.tabGroups, removedIds)
   const groupIds = new Set(tabGroups?.map((group) => group.id) ?? [])
+  const preservedGroupActiveTabId = payload.activeGroupId
+    ? (tabGroups?.find((group) => group.id === payload.activeGroupId)?.activeTabId ?? null)
+    : null
+  const active = selectProjectedActiveTab(
+    payload.activeTabId,
+    retainedTabs,
+    preservedGroupActiveTabId
+  )
+  const tabs = retainedTabs.map((tab) => ({ ...tab, isActive: tab.id === active?.id }))
   const activeTopLevelId = active ? sessionTabTopLevelId(active) : null
   const activeGroupId =
-    payload.activeGroupId && groupIds.has(payload.activeGroupId)
+    (activeTopLevelId
+      ? tabGroups?.find((group) => group.tabOrder.includes(activeTopLevelId))?.id
+      : undefined) ??
+    (payload.activeGroupId && groupIds.has(payload.activeGroupId)
       ? payload.activeGroupId
-      : (tabGroups?.find((group) =>
-          activeTopLevelId ? group.tabOrder.includes(activeTopLevelId) : false
-        )?.id ??
-        tabGroups?.[0]?.id ??
-        null)
+      : undefined) ??
+    tabGroups?.[0]?.id ??
+    null
   return {
     ...payload,
     activeGroupId,
@@ -61,11 +69,15 @@ export function browserPagesOnlySessionTabs(
 
 function selectProjectedActiveTab(
   activeTabId: string | null,
-  tabs: readonly RuntimeMobileSessionClientTab[]
+  tabs: readonly RuntimeMobileSessionClientTab[],
+  preferredTopLevelId: string | null
 ): RuntimeMobileSessionClientTab | null {
   return (
     tabs.find((tab) => tab.id === activeTabId) ??
     tabs.find((tab) => tab.isActive) ??
+    (preferredTopLevelId
+      ? tabs.find((tab) => sessionTabTopLevelId(tab) === preferredTopLevelId)
+      : undefined) ??
     tabs[0] ??
     null
   )
