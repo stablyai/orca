@@ -68,7 +68,7 @@ export class MobileBrowserTabClose {
       return true
     }
     const notifier = this.host.getNotifier()
-    if (!windowOwns(worktreeId) || !notifier?.closeSessionTab) {
+    if (!windowOwns(worktreeId) || !notifier) {
       if (options.reason !== undefined && options.reason !== 'user') {
         return false
       }
@@ -79,7 +79,7 @@ export class MobileBrowserTabClose {
       }
       throw new Error('runtime_unavailable')
     }
-    await notifier.closeSessionTab(tab.id, worktreeId)
+    await notifier.closeSessionTab(tab.id, worktreeId, { force: options.force })
     return true
   }
 

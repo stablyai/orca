@@ -1,4 +1,4 @@
-import type { GrabExecutionResult } from '../../../shared/browser/element-grab/grab-execution-protocol'
+import type { GrabExecutionResult } from '#shared/browser/element-grab/grab-execution-protocol'
 import { sendPrivate, type GrabDocumentScope } from './grab-document-scope'
 
 /** A new document's scope: no picker live and no arm running yet. */

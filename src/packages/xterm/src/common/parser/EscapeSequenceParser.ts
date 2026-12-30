@@ -11,6 +11,7 @@ import { Params } from './Params';
 import { OscParser } from './OscParser';
 import { DcsParser } from './DcsParser';
 import { ApcParser } from './ApcParser';
+import { isFastPathOn, type GroundRunHandler } from '../fast/FastPath';
 
 /**
  * VT commands done by the parser
@@ -263,6 +264,8 @@ export const VT500_TRANSITION_TABLE = (function (): TransitionTable {
 export class EscapeSequenceParser extends Disposable implements IEscapeSequenceParser {
   public initialState: number;
   public currentState: number;
+  public groundRun?: GroundRunHandler;
+  public hasOnlyBuiltins?: boolean;
   public precedingJoinState: number; // UnicodeJoinProperties
 
   // buffers over several parse calls
@@ -274,8 +277,8 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
   protected _executeHandlers: { [flag: number]: ExecuteHandlerType };
   // fast path for EXE bytes < 0x18
   protected _executeHandlersArr: (ExecuteHandlerType | undefined)[];
-  protected _csiHandlers: IHandlerCollection<CsiHandlerType>;
-  protected _escHandlers: IHandlerCollection<EscHandlerType>;
+  public _csiHandlers: IHandlerCollection<CsiHandlerType>;
+  public _escHandlers: IHandlerCollection<EscHandlerType>;
   protected readonly _oscParser: IOscParser;
   protected readonly _dcsParser: IDcsParser;
   protected readonly _apcParser: IApcParser;
@@ -393,6 +396,7 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
     this._escHandlers[ident] ??= [];
     const handlerList = this._escHandlers[ident];
     handlerList.push(handler);
+    if (__HEADLESS_FAST_PATH__) this.hasOnlyBuiltins = false;
     return {
       dispose: () => {
         const handlerIndex = handlerList.indexOf(handler);
@@ -404,6 +408,7 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
   }
   public clearEscHandler(id: IFunctionIdentifier): void {
     if (this._escHandlers[this._identifier(id, [0x30, 0x7e])]) delete this._escHandlers[this._identifier(id, [0x30, 0x7e])];
+    if (__HEADLESS_FAST_PATH__) this.hasOnlyBuiltins = false;
   }
   public setEscHandlerFallback(handler: EscFallbackHandlerType): void {
     this._escHandlerFb = handler;
@@ -428,6 +433,7 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
     this._csiHandlers[ident] ??= [];
     const handlerList = this._csiHandlers[ident];
     handlerList.push(handler);
+    if (__HEADLESS_FAST_PATH__) this.hasOnlyBuiltins = false;
     return {
       dispose: () => {
         const handlerIndex = handlerList.indexOf(handler);
@@ -439,6 +445,7 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
   }
   public clearCsiHandler(id: IFunctionIdentifier): void {
     if (this._csiHandlers[this._identifier(id)]) delete this._csiHandlers[this._identifier(id)];
+    if (__HEADLESS_FAST_PATH__) this.hasOnlyBuiltins = false;
   }
   public setCsiHandlerFallback(callback: (ident: number, params: IParams) => void): void {
     this._csiHandlerFb = callback;
@@ -492,11 +499,12 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
    * the interrupted async handler might continue its work in the future messing
    * up the terminal state even further.
    */
-  public reset(): void {
+  public reset(discardContinuation = false): void {
     this.currentState = this.initialState;
-    this._oscParser.reset();
-    this._dcsParser.reset();
-    this._apcParser.reset();
+    // While discarding a failed write, finish resetting even if an addon's cleanup also throws.
+    this._oscParser.reset(discardContinuation);
+    this._dcsParser.reset(discardContinuation);
+    this._apcParser.reset(discardContinuation);
     this._params.resetZdm();
     this._collect = 0;
     this.precedingJoinState = 0;
@@ -504,7 +512,7 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
     // Here the RESET type indicates, that the next parse call will
     // ignore any saved stack, instead continues sync with next codepoint from GROUND
     if (this._parseStack.state !== ParserStackType.NONE) {
-      this._parseStack.state = ParserStackType.RESET;
+      this._parseStack.state = discardContinuation ? ParserStackType.NONE : ParserStackType.RESET;
       this._parseStack.handlers = []; // also release handlers ref
     }
   }
@@ -683,6 +691,15 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
     // process input string
     for (let i = start; i < length; ++i) {
       code = data[i];
+      // Orca: private CSI always requires normal dispatch, including synchronized updates.
+      if (__HEADLESS_FAST_PATH__ && isFastPathOn && this.currentState === ParserState.GROUND && this.groundRun &&
+          (code >= 0x20 || (code === 0x1b && i + 2 < length && (data[i + 1] !== 0x5b || data[i + 2] !== 0x3f)))) {
+        const next = this.groundRun(data, i, length);
+        if (next > i) {
+          i = next - 1;
+          continue;
+        }
+      }
 
       // EXE fast-path: common control bytes (0x00-0x17) in non-payload states
       if (code < 0x18 && this.currentState <= ParserState.CSI_IGNORE) {
@@ -703,6 +720,17 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
         if (ch >= 0x3c && ch <= 0x3f) {
           this._collect = ch;
           k++;
+        }
+        if (__HEADLESS_FAST_PATH__ && isFastPathOn) {
+          // resetZdm seeded the first parameter. Four digits cannot saturate it.
+          const end = Math.min(k + 4, length);
+          let value = 0;
+          for (; k < end; k++) {
+            const digit = data[k] - 0x30;
+            if (digit < 0 || digit > 9) break;
+            value = value * 10 + digit;
+          }
+          this._params.params[0] = value;
         }
         let csiDone = false;
         for (; k < length; k++) {

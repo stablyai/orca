@@ -10,11 +10,12 @@ export const ORCHESTRATION_BRIEF_METHOD = defineOrchestrationMethod({
   name: 'orchestration.brief',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: BriefParams,
   access: { kind: 'reads', targets: { dispatch: 'dispatch' } },
   handler: (params, ctx) => {
     const { runtime } = ctx
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const dispatch = db.dispatches.getDispatchContextById(params.dispatch)
     if (!dispatch) {
       throw new OrchestrationError(

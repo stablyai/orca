@@ -16,10 +16,12 @@ import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-
 import { resolveNativeChatTabAgentEvidence } from '../../../tab-bar/session-actions/native-chat-tab-agent-evidence'
 import { canToggleNativeChat } from '../../../../../../shared/native-chat/native-chat-availability'
 import { isNativeChatTranscriptLocalReadable } from '../../../../../../shared/native-chat/transcript/messages/native-chat-transcript-readability'
-import { matchesNativeChatToggleShortcut } from './native-chat-shortcut'
+import { maskDisabledAgentOverrides } from '#shared/keybindings/keybinding-feature-gates'
+import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
+import { matchesNativeChatToggleShortcut } from '@/lib/keyboard/native-chat-shortcut'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
-import { resolveKeyboardWorkspaceId } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+import { resolveKeyboardWorkspaceId } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import {
   isNativeChatTabWideFallbackSafe,
   resolveNativeChatActiveLayoutLeafId
@@ -67,21 +69,32 @@ export function useNativeChatToggleShortcut(worktreeId: string, isWorktreeActive
       input: Parameters<typeof globalShortcutTargetYields>[0]
     ): void => {
       const state = useAppStore.getState()
-      if (!matchesNativeChatToggleShortcut(input, platform, state.keybindings)) {
+      // Only a candidate toggle needs the workspace host's disabled agents.
+      const assigned = Object.hasOwn(state.keybindings, 'terminal.toggleNativeChat')
+      if (
+        !matchesNativeChatToggleShortcut(input, platform, assigned ? state.keybindings : undefined)
+      ) {
+        return
+      }
+      const keybindings = maskDisabledAgentOverrides(
+        state.keybindings,
+        readAgentLaunchPreferencesForWorktree(state, worktreeId).disabledTuiAgents
+      )
+      if (!assigned && !matchesNativeChatToggleShortcut(input, platform, keybindings)) {
         return
       }
       const context = getKeybindingContext(e.target)
       const options = { context, terminalShortcutPolicy: state.settings?.terminalShortcutPolicy }
       if (
-        matchesRecentTabSwitcherChord(input, platform, state.keybindings, options) ||
+        matchesRecentTabSwitcherChord(input, platform, keybindings, options) ||
         (!input.isComposing &&
           input.key !== 'Process' &&
-          !globalShortcutTargetYields(input, platform, state.keybindings, options) &&
+          !globalShortcutTargetYields(input, platform, keybindings, options) &&
           findPluginCommandForKeybinding(
             pluginCommandsRef.current,
             input,
             platform,
-            state.keybindings,
+            keybindings,
             Boolean(state.activeWorktreeId),
             options
           ))

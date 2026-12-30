@@ -2,15 +2,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   noteWslHostWorktreeListing,
   setWslHostWorktreeListingListener
 } from '../../host-repo-catalog-snapshot/wsl-host-worktree-listing-observer'
 import { wslMoveCutoverFixture } from '../../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
-import { ORCAD_MIGRATION_STAYED_TABS_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { ORCAD_MIGRATION_STAYED_TABS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { registerWslMoveStayingHandOver } from './wsl-move-staying-hand-over-wiring'
@@ -23,7 +23,7 @@ vi.mock('electron', () => ({
 vi.mock('../../wsl/host-lifecycle/wsl-host-service-instance', () => ({
   getWslHostService: () => ({ isConnected: async () => mocks.isConnected })
 }))
-vi.mock('../runtime-environments/requests/runtime-environment-transport-routing', () => ({
+vi.mock('../../runtime/environments/requests/runtime-environment-transport-routing', () => ({
   callRuntimeEnvironment: mocks.call
 }))
 
@@ -57,8 +57,12 @@ it.each([true, false])(
       {} as Store,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the overlay is waited for.
       {
-        remoteServerLayouts: {
-          partitions: { overlay: { ready: async () => {}, isMoveHandedOver: () => true } }
+        parts: {
+          layout: {
+            remoteServerLayouts: {
+              partitions: { overlay: { ready: async () => {}, isMoveHandedOver: () => true } }
+            }
+          }
         }
       } as unknown as OrcaRuntimeService
     )
@@ -94,6 +98,54 @@ it.each([true, false])(
   }
 )
 
+it('asks the host to keep a name someone chose there since it listed the workspace', async () => {
+  registerWslMoveStayingHandOver(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the name and the texts are read.
+    {
+      getSettings: () => ({}),
+      getWorkspaceSession: () => ({}),
+      getWorktreeMetaForHost: () => ({ displayName: 'My name', displayNameIsPinned: true })
+    } as unknown as Store,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the overlay is used.
+    {
+      parts: {
+        layout: {
+          remoteServerLayouts: {
+            partitions: {
+              overlay: {
+                ready: async () => {},
+                isMoveHandedOver: () => false,
+                stageMovedDrafts: () => {}
+              }
+            }
+          }
+        }
+      }
+    } as unknown as OrcaRuntimeService
+  )
+  const id = 'app::/mnt/z/trees/wt'
+  noteWslHostWorktreeListing(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the kind is read.
+    { id: 'wsl:Ubuntu', orcadDeployment: { kind: 'wsl', distro: 'Ubuntu' } as never },
+    'worktree.detectedList',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the result is read.
+    {
+      ok: true,
+      result: {
+        repoId: 'app',
+        authoritative: true,
+        source: 'git',
+        worktrees: [{ id, path: '/mnt/z/trees/wt', branch: 'feat', displayNameMode: 'automatic' }]
+      }
+    } as unknown as RuntimeRpcResponse<unknown>
+  )
+  await vi.waitFor(() => expect(mocks.call).toHaveBeenCalled())
+  expect(mocks.call.mock.calls[0].slice(2, 4)).toEqual([
+    'worktree.set',
+    { worktree: `id:${id}`, displayName: 'My name', onlyIfNameAutomatic: true }
+  ])
+})
+
 it.each([
   { capabilities: undefined, methods: ['status.get'] },
   {
@@ -116,12 +168,16 @@ it.each([
     } as unknown as Store,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the overlay is used.
     {
-      remoteServerLayouts: {
-        partitions: {
-          overlay: {
-            ready: async () => {},
-            isMoveHandedOver: () => false,
-            stageMovedDrafts: () => {}
+      parts: {
+        layout: {
+          remoteServerLayouts: {
+            partitions: {
+              overlay: {
+                ready: async () => {},
+                isMoveHandedOver: () => false,
+                stageMovedDrafts: () => {}
+              }
+            }
           }
         }
       }

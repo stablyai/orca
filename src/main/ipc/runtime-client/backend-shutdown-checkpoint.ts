@@ -1,8 +1,8 @@
 import {
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
-} from '../../../shared/backend/backend-control-lane'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+} from '#shared/backend/backend-control-lane'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { SHUTDOWN_CHECKPOINT_FLUSH_DEADLINE_MS } from '../../core-desktop/renderer-shutdown-checkpoint-constants'
 import type {
   RendererShutdownCapture,

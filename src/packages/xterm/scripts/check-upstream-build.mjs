@@ -60,7 +60,6 @@ async function checkUpstreamBuild(work) {
   const stages = await buildBundles({
     sourceRoot: upstream,
     stagingRoot: join(work, 'stage'),
-    usePatches: false,
     version
   })
   const different = []

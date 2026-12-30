@@ -17,17 +17,43 @@ status store.
   silent by design, so only new work takes it; an approval reported after it rides the facet,
 - Claude's session boundary, which only says no turn is running: its `blocked` "dialog open" report
   (resuming under another account) takes that row at once, and a SessionStart hook that lands after
-  the report keeps it. A finished turn's row still waits out the 2 minutes.
+  the report keeps it. A finished turn's row still waits out the 2 minutes,
+- Copilot's `error`, which ends a working row at once, and its `blocked`, which takes one at once.
+  While it reports `blocked`, a finished tool's hook doesn't clear the row's wait, and while it reports
+  its turn open, a subagent's `Stop` doesn't end the row,
+- Claude's open approval or question on a host without Orca's `PermissionRequest` hook (below), which takes a
+  working row after 1.5 seconds. It belongs to that one dialog: a tool's hook doesn't clear it, since the
+  asked call may be a twin whose own hook has yet to land. Claude's next report ends it, which comes before the
+  asked tool's result, as does a turn end or the next prompt. After that only Claude's next report of a dialog
+  brings a wait back.
 
 The next hook event takes the pane back. The rule lives in
 `server/program-status/hook-precedence.ts`; the parser and the mapping live in
 `src/shared/program-status/`.
 
+Claude ignores `CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS` while its settings have a `PermissionRequest`
+hook, whatever tool it is for. So on a host that turns the variable on (Orca's Claude environment, Orca's own
+environment or the login shell), Orca leaves its hook out of Claude's settings, its accounts' and `orca-status-hooks`,
+and takes waits from Claude's own report (above). Everywhere else the hook stays and that report changes nothing.
+
+Without the hook, a session outside bypass mode shows that it waits but has no approval card, and a coordinator
+can't answer a worker's prompt. Orca touches only its own hook: another app's, or a `deny` or `ask` rule for Bash, Edit
+or Read, still turns the variable off. SSH and WSL hosts keep the hook. A changed shell profile counts from Orca's
+next start.
+
+The variable lifts more than the prompt before removals such as `rm`: with Claude in Chrome it also skips the
+safety check, the permission prompt and the extension's site permissions, in every browser connected to the
+account.
+
 **Hybrid:** beside whichever producer owns the row's state, the program's OSC 7501 report rides
 along as a facet (`programStatus`: progress, its own one-line message, and blocks such as sign-in).
 It comes only from the OSC 7501 channel, lives in `server/program-status/facet-store.ts`, is
-attached to rows at publish time, and never decides state. What each surface shows is decided by
+attached to rows at publish time, and never sets state; it only lets Claude and Copilot rows keep theirs. What each surface shows is decided by
 one resolver, `src/shared/program-status/presentation.ts`.
+
+**tmux:** tmux drops OSC 7501 by default, so only hooks reach Orca. Copilot wraps its reports for tmux;
+with `set -g allow-passthrough on` in the user's tmux config they arrive (live, 1.0.129, tmux 3.8). Other
+agents weren't checked. Orca doesn't set it, because it lets any program in that tmux pass sequences through.
 
 ## OSC 7501 support matrix
 

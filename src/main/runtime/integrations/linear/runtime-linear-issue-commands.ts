@@ -18,9 +18,10 @@ export class RuntimeLinearIssueCommands {
   async linearSearchIssues(
     query: string,
     limit = 20,
-    workspaceId?: LinearWorkspaceSelection
+    workspaceId?: LinearWorkspaceSelection,
+    scope?: Parameters<typeof searchLinearIssues>[3]
   ): ReturnType<typeof searchLinearIssues> {
-    return searchLinearIssues(query, Math.min(Math.max(1, limit), 50), workspaceId)
+    return searchLinearIssues(query, Math.min(Math.max(1, limit), 50), workspaceId, scope)
   }
 
   async linearListIssues(

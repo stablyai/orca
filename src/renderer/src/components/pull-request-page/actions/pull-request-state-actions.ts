@@ -1,7 +1,7 @@
 import { useGitHubOperationOwner } from '@/lib/work-items/github/useGitHubOperationScope'
 import { useCallback, useState } from 'react'
 import { useShallow } from '@/store/shallow'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useAppStore } from '@/store/index'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { resolvePullRequestRepo } from '@/components/github/github-work-item-identity'
@@ -27,6 +27,7 @@ export type PullRequestStateActions = {
   mergePending: boolean
   readyPending: boolean
   reviewPending: boolean
+  reviewHeadSha: string | undefined
   verdictReady: boolean
   mergeMethods: ReturnType<typeof resolveGitHubPRMergeMethods>
   changeState: (nextState: 'open' | 'closed') => void
@@ -116,6 +117,7 @@ export function usePullRequestStateActions({
     mergePending,
     readyPending,
     reviewPending,
+    reviewHeadSha: headSha,
     verdictReady,
     mergeMethods,
     changeState: (nextState) =>

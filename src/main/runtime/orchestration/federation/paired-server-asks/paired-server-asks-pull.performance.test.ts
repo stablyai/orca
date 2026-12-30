@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { PairedServerServersResult } from '../../../../../shared/rpc-contract/paired-server-asks-params'
+import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
+import { PairedServerServersResult } from '#shared/rpc-contract/paired-server-asks-params'
 import { publishHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { PAIRED_SERVER_ASKS_METHODS } from '../../../rpc/methods/paired-server-asks/paired-server-asks-methods'
 import type { RpcContext } from '../../../rpc/core'
@@ -30,23 +30,33 @@ function makeRig(count: number) {
   const stats = { active: 0, peak: 0, started: 0 }
   const stmt = { get: () => undefined, all: () => [], run: () => undefined }
   const runtime = {
-    getRuntimeId: () => 'rt-local',
-    readMachineName: () => 'Local Mac',
-    getOrchestrationDb: () => ({ db: { prepare: () => stmt } }),
-    notifyBotsChanged: () => undefined,
-    listOrchestrationWorkerServers: async () => [...servers.values()],
-    resolveOrchestrationWorkerServer: async (id: string) => servers.get(id)!,
-    callOrchestrationWorkerServer: (id: string, method: string) => {
-      if (method !== 'status.get') {
-        return Promise.resolve({})
+    parts: {
+      bots: {
+        notifyBotsChanged: () => undefined
+      },
+      host: {
+        getRuntimeId: () => 'rt-local',
+        readMachineName: () => 'Local Mac'
+      },
+      orchestration: {
+        getOrchestrationDb: () => ({ db: { prepare: () => stmt } }),
+        listOrchestrationWorkerServers: async () => [...servers.values()],
+        resolveOrchestrationWorkerServer: async (id: string) => servers.get(id)!,
+        callOrchestrationWorkerServer: (id: string, method: string) => {
+          if (method !== 'status.get') {
+            return Promise.resolve({})
+          }
+          stats.started += 1
+          stats.peak = Math.max(stats.peak, ++stats.active)
+          const done = (fn: (x: unknown) => void) => (x: unknown) => {
+            stats.active -= 1
+            fn(x)
+          }
+          return new Promise((res, rej) =>
+            inFlight.push({ id, resolve: done(res), reject: done(rej) })
+          )
+        }
       }
-      stats.started += 1
-      stats.peak = Math.max(stats.peak, ++stats.active)
-      const done = (fn: (x: unknown) => void) => (x: unknown) => {
-        stats.active -= 1
-        fn(x)
-      }
-      return new Promise((res, rej) => inFlight.push({ id, resolve: done(res), reject: done(rej) }))
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stub supplies only methods pairedServerAsks calls
@@ -81,11 +91,12 @@ function makeRig(count: number) {
   const pull = (id: string) =>
     refreshPairedServerAsks(
       ctx.runtime,
-      { db: ctx.runtime.getOrchestrationDb(), forceOnce: true },
+      { db: ctx.runtime.parts.orchestration.getOrchestrationDb(), forceOnce: true },
       servers.get(id)!,
       null
     )
-  const asks = (id: string) => pairedServerAsksFor(runtime, ctx.runtime.getOrchestrationDb(), id)
+  const asks = (id: string) =>
+    pairedServerAsksFor(runtime, ctx.runtime.parts.orchestration.getOrchestrationDb(), id)
   return { servers, inFlight, stats, list, drain, resolve, scan, announce, pull, remove, asks }
 }
 

@@ -1,25 +1,11 @@
-import {
-  BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
-  BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS
-} from './backend-filesystem-ipc-channels'
-import {
-  BACKEND_CATALOG_IPC_INVOKE_CHANNELS,
-  CATALOG_BROADCASTS
-} from './backend-worktree-ipc-channels'
-import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../window-ownership/window-ownership-contracts'
+import { NOTIFICATION_FACTS, NotificationEventSchema } from './backend-notifications'
+import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   RuntimeRpcEnvelopeSchema,
   type RuntimeRpcFailure
 } from '../remote-runtime/rpc/runtime-rpc-envelope'
-import { BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS } from './backend-integration-ipc-channels'
-import {
-  BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
-  BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS
-} from './backend-desktop-state-ipc-channels'
-import { BACKEND_SKILLS_IPC_INVOKE_CHANNELS } from './backend-skills-ipc-channels'
-import { BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS } from './backend-window-graph-ipc-channels'
 import {
   BACKEND_TERMINAL_INVOKE_CHANNELS,
   BACKEND_TERMINAL_NOTIFY_CHANNELS
@@ -29,6 +15,7 @@ import {
   BackendWindowHostActionSchema
 } from './backend-window-host-contract'
 import {
+  BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_RENDERER_NOTIFY_CHANNELS,
   BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL,
@@ -36,6 +23,10 @@ import {
   backendIpcNotifyParamsSchema,
   isBackendRuntimeControlInvokeChannel
 } from './backend-control-lane'
+import {
+  BACKEND_CORE_IPC_HOST_SEND_CHANNELS,
+  BACKEND_CORE_IPC_INVOKE_CHANNELS
+} from './backend-runtime-ipc-channels'
 
 /** Single error code returned when a forwarded desktop runtime call or stream loses its backend. */
 export const BACKEND_RUNTIME_UNAVAILABLE_CODE = 'backend_unavailable'
@@ -57,49 +48,19 @@ export {
   type BackendTerminalNotifyChannel
 } from './backend-terminal-ipc-channels'
 
-export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
-  ...BACKEND_CATALOG_IPC_INVOKE_CHANNELS,
-  'stats:summary',
-  'automations:listExternalManagerForOwner',
-  'automations:runExternalActionForOwner',
-  'automations:retainExternalScopes',
-  'automations:snapshotWorkspaceName',
-  'hooks:check',
-  'hooks:readIssueCommand',
-  'hooks:writeIssueCommand',
-  'hooks:inspectSetupScriptImports',
-  'aiVault:listSessions',
-  'aiVault:resolveSessionTitles',
-  'aiVault:cancelListSessions',
-  'aiVault:prepareSessionResume',
-  'aiVault:prepareSessionHandoff',
-  'aiVault:listSubagentSessions',
-  'aiVault:getFirstUserPrompt',
-  'aiVault:deleteSession',
-  'aiVault:searchSessions',
-  'aiVault:searchStatus',
-  'aiVault:setSearchEnabled',
-  'aiVault:clearSearchIndex',
-  'aiVault:getScanProgress',
-  'agentStatus:getSnapshot',
-  'agentStatus:inferInterrupt',
-  'agentStatus:inferQuestionAnswered',
-  'agentStatus:hasVerifiableAgentProcess',
-  'agentStatus:getMigrationUnsupportedSnapshot',
-  'agentStatus:hasRestartOffers',
-  ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS,
-  ...BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
-  ...BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
-  ...BACKEND_SKILLS_IPC_INVOKE_CHANNELS,
-  ...BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS
-] as const
-
-export type BackendCoreIpcInvokeChannel = (typeof BACKEND_CORE_IPC_INVOKE_CHANNELS)[number]
+export {
+  BACKEND_CORE_IPC_HOST_SEND_CHANNELS,
+  BACKEND_CORE_IPC_INVOKE_CHANNELS,
+  type BackendCoreIpcHostSendChannel,
+  type BackendCoreIpcInvokeChannel
+} from './backend-runtime-ipc-channels'
 
 /** Control-peer invoke channels accepted by the backend core IPC host (includes main-only channels). */
 export const BACKEND_CONTROL_IPC_INVOKE_CHANNELS = [
   ...BACKEND_CORE_IPC_INVOKE_CHANNELS,
+  NOTIFICATION_FACTS,
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
+  BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
 ] as const
 
@@ -114,32 +75,6 @@ export function isCatalogBroadcast(
 ): channel is (typeof CATALOG_BROADCASTS)[number] {
   return CATALOG_BROADCASTS.some((name) => name === channel)
 }
-
-/** Allow-listed renderer push channels the backend may ask main to deliver via `runtime-ipc.host`. */
-export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
-  ...CATALOG_BROADCASTS,
-  OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
-  'repos:clone-progress',
-  'projectGroups:scanNestedProgress',
-  'workspaceCleanup:scanProgress',
-  'workspaceSpace:progress',
-  'aiVault:scanProgress',
-  'aiVault:scanPartialSessions',
-  'gh:prRefreshEvent',
-  'gh:workItemMutated',
-  'agentStatus:set',
-  'agentStatus:clear',
-  'agentStatus:migrationUnsupported',
-  'agentStatus:migrationUnsupportedClear',
-  'agentStatus:legacyWorkerTerminalRecovery',
-  'agentStatus:restartOffersChanged',
-  'agentStatus:awakeLease',
-  'preflight:wslDistroRunning',
-  ...BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
-  ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS
-] as const
-
-export type BackendCoreIpcHostSendChannel = (typeof BACKEND_CORE_IPC_HOST_SEND_CHANNELS)[number]
 
 export {
   BACKEND_DOCUMENT_RPC_LIMITS,
@@ -263,8 +198,10 @@ export type BackendRuntimeJiraImageResult = z.infer<typeof BackendRuntimeJiraIma
 
 export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
+    NotificationEventSchema,
     z.object({
       op: z.literal('send'),
+      documentId: z.string().optional(),
       senderId: z.number().int().nonnegative().nullable(),
       channel: z.enum(BACKEND_CORE_IPC_HOST_SEND_CHANNELS),
       args: z.array(z.unknown()).max(4)
@@ -283,12 +220,19 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       op: z.literal('settingsSnapshot'),
       settings: z.record(z.string(), z.unknown())
     }),
+    z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({
       op: z.literal('window'),
       action: BackendWindowHostActionSchema
     }),
-    z.object({ op: z.literal('shownVisibleWindow') })
+    z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
+    z.object({ op: z.literal('shownVisibleWindow') }),
+    z.object({
+      op: z.literal('resetMacFolderAccess'),
+      cwdClass: z.enum(['documents', 'desktop', 'downloads']),
+      canonicalPath: z.string().min(1)
+    })
   ])
 )
 export type BackendRuntimeCoreIpcHostParams = z.infer<typeof BackendRuntimeCoreIpcHostParamsSchema>

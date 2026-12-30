@@ -3,12 +3,13 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import type { Bot } from '../../../../../shared/bot-types'
+import { botGroupMentionToken } from '#shared/bots/groups/bot-group-reply-address'
 import { botGroupSingleRecipient } from '../../../../../shared/bots/groups/bot-group-mentions'
-import { subscribeToNativeChatComposerDraft } from '../../native-chat/drafts/native-chat-composer-draft-store'
+import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   readNativeChatDraftCache,
   writeNativeChatDraftCache
-} from '../../native-chat/drafts/native-chat-draft-views'
+} from '@/store/native-chat/drafts/native-chat-draft-views'
 import type { NativeChatComposerRoom } from '../../native-chat/composer/native-chat-composer-types'
 
 export function BotGroupStart({
@@ -35,7 +36,9 @@ export function BotGroupStart({
       ? room.mentions
           .slice(0, 4)
           .filter(
-            (bot) => bot.recentKey && botGroupSingleRecipient(`@${bot.name} `, group, bots) !== null
+            (bot) =>
+              bot.recentKey &&
+              botGroupSingleRecipient(botGroupMentionToken(bot.name), group, bots) !== null
           )
       : []
   return (
@@ -58,7 +61,7 @@ export function BotGroupStart({
                 className="h-auto min-h-8 max-w-full whitespace-normal"
                 onClick={() => {
                   if (!readNativeChatDraftCache(scope)) {
-                    writeNativeChatDraftCache(scope, `@${name} `)
+                    writeNativeChatDraftCache(scope, botGroupMentionToken(name))
                   }
                   focus()
                 }}

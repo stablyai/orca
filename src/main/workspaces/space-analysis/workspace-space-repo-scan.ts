@@ -1,3 +1,4 @@
+import { composeWorktreeId } from '#shared/worktree/id'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { platform } from 'node:process'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
@@ -142,12 +143,10 @@ function mergeForSpaceScan(
   gitWorktree: GitWorktreeInfo,
   store: RuntimeStore
 ): Worktree {
-  const worktreeId = `${repo.id}::${gitWorktree.path}`
+  const worktreeId = composeWorktreeId(repo.id, gitWorktree.path)
   const executionHostId = getRepoExecutionHostId(repo)
   const repoOwnerCount = store.getRepos().filter((candidate) => candidate.id === repo.id).length
-  const allMeta = store.getAllWorktreeMeta?.()
-  const legacyMeta = store.getWorktreeMeta?.(worktreeId)
-  const metaById = allMeta ?? (legacyMeta ? { [worktreeId]: legacyMeta } : {})
+  const metaById = store.getAllWorktreeMeta()
   const meta =
     readWorktreeMetaForHost(store, worktreeId, executionHostId) ??
     getRepoOwnedWorktreeMeta(repo, worktreeId, metaById, repoOwnerCount)

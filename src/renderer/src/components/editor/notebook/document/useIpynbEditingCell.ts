@@ -1,8 +1,8 @@
 import { useEffectEvent, useLayoutEffect, useRef } from 'react'
 import type { editor } from 'monaco-editor'
-import { setWithLRU } from '../../model-lifetime/retention/editor-view-state-cache'
+import { setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import { focusLeftView } from '../../save/flush/editor-stale-view-edit'
-import type { ParsedIpynb } from './ipynb-parse'
+import type { ParsedIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import { getIpynbCellKey } from './ipynb-source-drafts'
 import { hasIpynbSourceDraft } from './useIpynbDocumentEditing'
 

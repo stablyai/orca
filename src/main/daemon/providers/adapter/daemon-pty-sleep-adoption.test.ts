@@ -17,14 +17,16 @@ const grid = { cols: 80, rows: 24 }
 
 class SurvivorRuntime extends OrcaRuntimeService {
   recordSurvivor(): string {
-    this.setPtyController({
+    this.parts.ptyHost.setPtyController({
       write: () => false,
       kill: () => false,
       getForegroundProcess: async () => null,
       getSize: () => grid,
       serializeProviderBuffer: (ptyId, opts) => harness.adapter.getBufferSnapshot(ptyId, opts)
     })
-    return this.issuePtyHandle(this.recordPtyWorktree(id, 'folder:example', { connected: true }))
+    return this.parts.records.issuePtyHandle(
+      this.parts.registry.recordPtyWorktree(id, 'folder:example', { connected: true })
+    )
   }
 }
 
@@ -130,10 +132,12 @@ it.each(['reattach', 'Sleep'])(
     const { adapter, options } = harness
     const runtime = new SurvivorRuntime()
     const terminal = runtime.recordSurvivor()
-    await runtime.readTerminal(terminal, { limit: 2_000 })
+    await runtime.parts.queries.readTerminal(terminal, { limit: 2_000 })
 
     vi.mocked(emulatorLoader.loadHeadlessEmulator).mockRestore()
-    expect((await runtime.readTerminal(terminal, { limit: 2_000 })).tail).toContain('LATEST SCREEN')
+    expect((await runtime.parts.queries.readTerminal(terminal, { limit: 2_000 })).tail).toContain(
+      'LATEST SCREEN'
+    )
     if (retry === 'reattach') {
       const reattached = await adapter.attach(id)
       expect(reattached.snapshot).toContain('OLDEST')

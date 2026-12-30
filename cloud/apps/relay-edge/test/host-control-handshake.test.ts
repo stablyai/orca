@@ -2,7 +2,8 @@
 // short of a seat ends in an explicit close, never a socket the desktop waits out, and a relay
 // failure there never closes the control that was already serving phones.
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { EDGE_URL, stubObjectGlobals } from './director-fixture'
+import { edgeConfig } from '../src/env'
+import { DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, stubObjectGlobals } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -42,6 +43,131 @@ describe('host control handshake', () => {
     // The control phones were reaching is untouched.
     expect(serving.closed).toBeNull()
     expect(serving.attachment?.phase).toBe('active')
+  })
+
+  // The texts are what released desktops send, so a wording change here would silently empty the metric.
+  it('counts why a desktop refused its challenge from a fixed set, never its raw text', async () => {
+    const h = setup()
+    const points: { blobs: string[] }[] = []
+    h.env.METRICS = { writeDataPoint: (point: { blobs: string[] }) => points.push(point) }
+    const { assignmentEpoch } = (await h.relay.directorAssign({
+      userId: USER,
+      relayHostId: h.key.relayHostId,
+      cellUrl: EDGE_URL
+    })) as { assignmentEpoch: number }
+    const reasonFor = async (reason: string, code = 4401) => {
+      const ws = await h.open()
+      await h.hello(ws, assignmentEpoch)
+      await h.relay.webSocketClose(ws as never, code, reason)
+      return points.findLast(({ blobs }) => blobs[0] === 'control_handshake_end')?.blobs
+    }
+    const at = ` origin=${EDGE_URL}`
+    const refused = 'invalid host challenge: '
+    for (const [reason, category] of [
+      [`Error: ${refused}clock_skew(offset=-38085ms)`, 'clock_skew'],
+      [`${refused}transcript:issuedAt-not-future(d=38085ms)${at}`, 'clock_skew'],
+      [`${refused}transcript:not-expired(d=-31000ms)${at}`, 'clock_skew'],
+      [`${refused}transcript:resumeRequested${at}`, 'resume_declined'],
+      [`${refused}transcript:relayOrigin${at}`, 'origin_mismatch'],
+      [`${refused}transcript:assignmentEpoch+previousGeneration${at}`, 'transcript'],
+      ['invalid host proof', 'proof_refused'],
+      [`${refused}made-up${at}`, 'other'],
+      ['', 'other']
+    ]) {
+      expect(await reasonFor(reason)).toEqual([
+        'control_handshake_end',
+        'proof',
+        'dev',
+        '4401',
+        '',
+        category
+      ])
+    }
+    expect(await reasonFor('', 1006)).toEqual(['control_handshake_end', 'proof', 'dev', '1006', ''])
+  })
+
+  it('a connected host asking from another country keeps its URL and epoch, so its control renewal is accepted', async () => {
+    const h = setup(DIRECTOR_VARS)
+    const ask = (cellUrl: string, switchable: boolean) =>
+      h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl, switchable })
+    expect(await ask(EDGE_URL, false)).toEqual({
+      outcome: 'assigned',
+      cellUrl: EDGE_URL,
+      assignmentEpoch: 1
+    })
+    await h.activate(1)
+    // The hourly refresh through a VPN exit in a front door country.
+    expect(await ask(FRONT_DOOR_URL, false)).toEqual({
+      outcome: 'assigned',
+      cellUrl: EDGE_URL,
+      assignmentEpoch: 1
+    })
+    const renewed = await h.activate(1)
+    expect(renewed.closed).toBeNull()
+    expect(renewed.attachment?.phase).toBe('active')
+    // A real reconnect switches; the desktop adopts that answer at once.
+    expect(await ask(FRONT_DOOR_URL, true)).toEqual({
+      outcome: 'assigned',
+      cellUrl: FRONT_DOOR_URL,
+      assignmentEpoch: 2
+    })
+    const stale = await h.open()
+    await h.hello(stale, 1)
+    expect(stale.closed).toEqual({ code: 4409, reason: 'wrong assignment epoch' })
+    // Back in the first country, still connected at the new epoch: sticky there too.
+    await h.activate(2)
+    expect(await ask(EDGE_URL, false)).toEqual({
+      outcome: 'assigned',
+      cellUrl: FRONT_DOOR_URL,
+      assignmentEpoch: 2
+    })
+  })
+
+  it.each(['', 'client-keepalive-v1'])(
+    'a control silent past the timeout does not hold the URL of a restarted host (capabilities %j)',
+    async (caps) => {
+      const h = setup(DIRECTOR_VARS)
+      const ask = (cellUrl: string) =>
+        h.relay.directorAssign({
+          userId: USER,
+          relayHostId: h.key.relayHostId,
+          cellUrl,
+          switchable: false
+        })
+      await ask(EDGE_URL)
+      await h.activate(1, caps)
+      const start = Date.now()
+      const silence = edgeConfig(h.env as never).silenceTimeoutMs
+      const clock = vi.spyOn(Date, 'now')
+      try {
+        clock.mockReturnValue(start + silence - 1_000)
+        expect(await ask(FRONT_DOOR_URL)).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 1 })
+        clock.mockReturnValue(start + silence + 1_000)
+        expect(await ask(FRONT_DOOR_URL)).toMatchObject({
+          cellUrl: FRONT_DOOR_URL,
+          assignmentEpoch: 2
+        })
+      } finally {
+        clock.mockRestore()
+      }
+    }
+  )
+
+  it('a host bumped before the sticky rule is not bumped again while connected, and its next reconnect heals it', async () => {
+    const h = setup(DIRECTOR_VARS)
+    const ask = (cellUrl: string, switchable?: boolean) =>
+      h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl, switchable })
+    await ask(EDGE_URL)
+    await h.activate(1)
+    // An older Worker's ask (no switchable) bumped it under the live control.
+    expect(await ask(FRONT_DOOR_URL)).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 2 })
+    expect(await ask(EDGE_URL, false)).toMatchObject({
+      cellUrl: FRONT_DOOR_URL,
+      assignmentEpoch: 2
+    })
+    const { assignmentEpoch } = (await ask(FRONT_DOOR_URL, true)) as { assignmentEpoch: number }
+    expect(assignmentEpoch).toBe(2)
+    expect((await h.activate(assignmentEpoch)).attachment?.phase).toBe('active')
   })
 
   it('a replaced control whose peer never answers the close is not the seat phones are sent to', async () => {
@@ -90,7 +216,6 @@ describe('host control handshake', () => {
       }
       return put(k, v)
     }
-    Reflect.set(h.relay, 'connsCache', null)
     // The first proof saves its seat, then waits on its splice bookkeeping.
     const first = h.prove(seating)
     await vi.waitFor(() => expect(held).toBe(true))

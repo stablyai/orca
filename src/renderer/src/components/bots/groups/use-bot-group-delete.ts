@@ -1,7 +1,7 @@
 import { botErrorText } from '../core/bot-presentation'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { deleteBotGroup } from '@/lib/bot-group-catalog'
 import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 

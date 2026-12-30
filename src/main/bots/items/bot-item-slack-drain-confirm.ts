@@ -1,11 +1,11 @@
 // Shared drain runtime types, bounded state helpers, confirmation readback, and startup unlink reconciliation.
-import type { Bot } from '../../../shared/bot-types'
-import { formatBotItemNumber } from '../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import { formatBotItemNumber } from '#shared/bots/items/bot-items'
 import type {
   ConnectorItemAskSyncRequest,
   ConnectorItemAskSyncResponse
-} from '../../../shared/connector-item-ask-contract'
-import type { ExternalConversationLink } from '../../../shared/connectors/external-conversation-link'
+} from '#shared/connector-item-ask-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { ConnectorResult } from '../../connector-cloud/connector-cloud-request'
 import { botItemLinkMatchesOrigin } from './bot-item-answer-format'
 import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
@@ -25,7 +25,6 @@ export type SlackDrainLiveLink = Pick<
   Partial<Pick<ExternalConversationLink, 'sessionId' | 'paneKey'>>
 export type SlackDrainLinkLookup = SlackDrainLiveLink | null | 'unavailable'
 export type BotItemSlackDrainDeps = {
-  enabled?: () => boolean
   existingStore: () => Promise<BotItemsRemote | null>
   /** Read fresh from the profile: checked before each send. */
   accountId: () => string | null
@@ -33,6 +32,7 @@ export type BotItemSlackDrainDeps = {
   knownAccountId: () => string | null
   hostId: () => Promise<string | null> | string | null
   cloudFeatures: () => ReadonlySet<string> | null
+  refreshCloudFeatures?: () => void
   hasActiveHello?: () => boolean
   bot: (
     id: string
@@ -63,6 +63,8 @@ export type DrainRuntime = {
   receipts: Map<string, string>
   noted: Set<string>
   deferred: Set<string>
+  /** The cloud refused a new card since its last hello, whose features are then out of date. */
+  cardsRefused: boolean
   settleGen: number
   confirmTimers: Map<string, TimerHandle>
   confirmGen: Map<string, number>
@@ -85,6 +87,12 @@ export function setBounded<V>(map: Map<string, V>, key: string, value: V): void 
     map.delete(map.keys().next().value!)
   }
 }
+export const openTarget = (i: BotItemSlackIntentRecord) => ({
+  uid: i.itemUid,
+  cycle: i.cycle,
+  revision: i.revision
+})
+
 export async function noteOnce(
   rt: DrainRuntime,
   i: BotItemSlackIntentRecord,
@@ -218,7 +226,7 @@ export async function reconcileUnlinkedOpenIntents({
         continue
       }
       if (!rt.deps.bot(i.botId)) {
-        await store.retireSlackIntents({ uid: i.itemUid, cycle: i.cycle }, 'canceled', rt.now())
+        await store.retireSlackIntents(openTarget(i), 'canceled', rt.now())
         continue
       }
       const link = await rt.deps.linkOfChat(i.botId, i.rootChatId)
@@ -227,7 +235,7 @@ export async function reconcileUnlinkedOpenIntents({
         !rt.stale(epoch, signal) &&
         !botItemLinkMatchesOrigin(link, i)
       ) {
-        await store.retireSlackIntents({ uid: i.itemUid, cycle: i.cycle }, 'moved_on', rt.now())
+        await store.retireSlackIntents(openTarget(i), 'moved_on', rt.now())
       }
     }
     if (page.length < 200) {

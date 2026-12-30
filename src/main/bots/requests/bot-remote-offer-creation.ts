@@ -1,12 +1,12 @@
-import type { Bot } from '../../../shared/bot-types'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import type { Bot } from '#shared/bot-types'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type {
   BotRemoteOfferCreateParams,
   BotRemoteOfferReceipt,
   BotRemoteOfferReservation
-} from '../../../shared/rpc-contract/bot-remote-offer-params'
+} from '#shared/rpc-contract/bot-remote-offer-params'
 import type { BotOrigin } from '../core/bot-controller'
-import { persistBotStore, type BotOfferStore } from '../core/bot-controller-store'
+import { persistBotStore, type BotStore } from '../core/bot-controller-store'
 import type { BotOfferCreationDeps } from './bot-offer-creation'
 import {
   botOfferDestinationKey,
@@ -15,14 +15,14 @@ import {
 } from './bot-remote-offer-journal'
 
 type Dependencies = Pick<BotOfferCreationDeps, 'makeBot' | 'deleteBot' | 'notify'> & {
-  queue: <T>(work: (store: BotOfferStore) => Promise<T> | T) => Promise<T>
+  queue: <T>(work: (store: BotStore) => Promise<T> | T) => Promise<T>
 }
 
 export function botRemoteOfferCreation(deps: Dependencies) {
   const operations = new Map<string, Promise<void>>()
   const kickingOff = new Set<string>()
 
-  const inspect = (store: BotOfferStore, reservation: BotRemoteOfferReservation) => {
+  const inspect = (store: BotStore, reservation: BotRemoteOfferReservation) => {
     const entry = readBotOfferDestination(store, reservation)
     const bot =
       entry && entry.state !== 'abandoned'
