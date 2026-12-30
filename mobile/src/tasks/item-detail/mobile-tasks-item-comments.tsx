@@ -88,7 +88,14 @@ export function commentDate(value: string | undefined): string {
     return ''
   }
   const time = Date.parse(value)
-  return Number.isFinite(time) ? new Date(time).toLocaleDateString(getUiIntlLocale()) : ''
+  return Number.isFinite(time)
+    ? new Date(time).toLocaleDateString(getUiIntlLocale(), {
+        year: 'numeric',
+        // A named month: 'en' alone would show day-first readers an ambiguous 4/7/2026.
+        month: 'short',
+        day: 'numeric'
+      })
+    : ''
 }
 
 export function commentSourceLabel(comment: DetailComment, t: Translate = translate): string {
