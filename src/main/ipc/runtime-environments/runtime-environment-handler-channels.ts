@@ -23,6 +23,7 @@ export const RUNTIME_ENVIRONMENT_HANDLER_CHANNELS = [
   'runtimeEnvironments:getStatusSnapshots',
   'runtimeEnvironments:listRelayedWslHosts',
   'runtimeEnvironments:call',
+  'runtimeEnvironments:cancelCall',
   'runtimeEnvironments:subscribe',
   'runtimeEnvironments:unsubscribe',
   'runtimeEnvironments:sendSubscriptionBinary',

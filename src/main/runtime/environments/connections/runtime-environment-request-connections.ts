@@ -65,10 +65,15 @@ export const {
   reconnectRemoteRuntimeSharedControlConnection,
   pauseRemoteRuntimeSharedControlRetry,
   // After each verified status the host may become one link (runtime-environment-one-link.ts).
-  noteRemoteRuntimeHostCapabilities: (environmentId, pairedConnection, hostCapabilities) =>
+  noteRemoteRuntimeHostCapabilities: (environmentId, pairedConnection, hostCapabilities) => {
     noteOneLinkHostCapabilities(environmentId, pairedConnection, hostCapabilities, () =>
       getSharedControlConnection(environmentId, pairedConnection)
     )
+    const cached = sharedControlConnections.get(environmentId)
+    if (cached && cached.pairingKey === getPairingKey(pairedConnection)) {
+      cached.connection.noteHostCapabilities(hostCapabilities)
+    }
+  }
 })
 
 /** Consult owned authenticated transports without acquiring another host channel. */

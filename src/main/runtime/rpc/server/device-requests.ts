@@ -85,7 +85,7 @@ export class DeviceRequests {
       return
     }
 
-    const abortRegistration = ws ? this.host.dispatchAborts.register(ws) : null
+    const abortRegistration = ws ? this.host.dispatchAborts.register(ws, request.id) : null
 
     const relayed = device.scope === 'mobile' && device.parentDeviceId !== undefined
     const caps = effectiveStagedReplyCapabilities(authenticatedSocket?.clientCapabilities, relayed)

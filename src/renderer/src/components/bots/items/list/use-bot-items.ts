@@ -405,19 +405,27 @@ type BotItemShowPage =
 export function showBotItem(
   bot: BotRef,
   uid: string,
-  page: BotItemShowPage & { eventsOnly?: false }
+  page: BotItemShowPage & { eventsOnly?: false },
+  signal?: AbortSignal
 ): Promise<BotItemShow>
 export function showBotItem(
   bot: BotRef,
   uid: string,
-  page: BotItemShowPage & { eventsOnly: true }
+  page: BotItemShowPage & { eventsOnly: true },
+  signal?: AbortSignal
 ): Promise<BotItemShowEvents>
 export function showBotItem(
   bot: BotRef,
   uid: string,
-  page: BotItemShowPage
+  page: BotItemShowPage,
+  signal?: AbortSignal
 ): Promise<BotItemShowReply> {
-  return callBotRpc(bot, 'bots.items.owner.show', { botId: bot.id, item: uid, ...page })
+  return callBotRpc(
+    bot,
+    'bots.items.owner.show',
+    { botId: bot.id, item: uid, ...page },
+    signal ? { signal } : undefined
+  )
 }
 
 /** `images`: chat-attachment paths on the bot's host; files ride in `text` as `@path`. `requestId`:

@@ -65,6 +65,15 @@ export const IDLE_HOLDING_BROWSER_STREAMS: ReadonlySet<string> = new Set([
 export const WSL_HOST_WINDOWS_DRIVE_FOLDER_RUNTIME_CAPABILITY =
   'repo.add.windows-drive-folder.v1' as const
 
+// Advertised by servers that handle authenticated `rpc.cancel` frames on the shared control socket.
+export const ORCAD_RPC_CANCEL_RUNTIME_CAPABILITY = 'rpc.cancel.v1' as const
+
+// Unary reads allowed to send `rpc.cancel` on leave or timeout over the shared control socket.
+export const SHARED_CONTROL_CANCELLABLE_UNARY_METHODS: ReadonlySet<string> = new Set([
+  'bots.items.owner.show',
+  'bots.items.owner.list'
+])
+
 export const ORCAD_RUNTIME_CAPABILITIES = [
   WSL_HOST_WINDOWS_DRIVE_FOLDER_RUNTIME_CAPABILITY,
   ORCAD_STALE_LOCK_RECLAIM_RUNTIME_CAPABILITY,
@@ -78,5 +87,6 @@ export const ORCAD_RUNTIME_CAPABILITIES = [
   HOST_CHAT_NAMING_RECIPE_SETTING_RUNTIME_CAPABILITY,
   ORCAD_PEER_DESKTOPS_RUNTIME_CAPABILITY,
   ORCAD_IDLE_PASSIVE_CLIENTS_RUNTIME_CAPABILITY,
-  ORCAD_IDLE_PASSIVE_CONTROL_RUNTIME_CAPABILITY
+  ORCAD_IDLE_PASSIVE_CONTROL_RUNTIME_CAPABILITY,
+  ORCAD_RPC_CANCEL_RUNTIME_CAPABILITY
 ] as const

@@ -1,8 +1,10 @@
+import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate as nextLoopTurn } from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { WebSocket } from 'ws'
 import * as z from 'zod'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { BOT_ITEM_MAIL_ID_PREFIX } from '#shared/bots/items/bot-item-note-runs'
@@ -29,6 +31,11 @@ import { setActiveSink } from '../../../../../observability/tracer'
 import { inProcessWorker } from '../../../../../worker-threads/in-process-worker.test-fixture'
 import { defineMethod, type RpcContext, type RpcResponse } from '../../../core'
 import { RpcDispatcher } from '../../../dispatcher'
+import { errorResponse } from '../../../responses/rpc-response'
+import { DeviceRequests } from '../../../server/device-requests'
+import { RuntimeRpcStagedReplies } from '../../../server/runtime-rpc-staged-replies'
+import { WebSocketDispatchAborts } from '../../../server/web-socket-dispatch-aborts'
+import { WebSocketRequests } from '../../../server/websocket-requests'
 import { BOT_ITEMS_OWNER_METHODS } from './owner-methods'
 import { noClientBrowserPages } from '../../../testing/no-client-browser-pages.test-fixtures'
 
@@ -368,8 +375,8 @@ describe('bots.items.owner.show', () => {
     })
   })
 
-  it('withdraws a queued BotsDbWorkerClient ownerShowRows read on AbortSignal with zero follow-up joins', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-owner-show-abort-'))
+  async function openBlockedReaderHost(prefix: string) {
+    const dir = mkdtempSync(join(tmpdir(), prefix))
     tempDirs.push(dir)
     const dbPath = join(dir, 'bot-items.sqlite')
     const readerGates: Promise<void>[] = []
@@ -407,6 +414,12 @@ describe('bots.items.owner.show', () => {
       items: (_path, around) => client.items(dbPath, around),
       dispose: () => client.dispose()
     })
+    return { items, uid, host, reader, readerGates, readerOps }
+  }
+
+  it('withdraws a queued BotsDbWorkerClient ownerShowRows read on AbortSignal with zero follow-up joins', async () => {
+    const { items, uid, host, reader, readerGates, readerOps } =
+      await openBlockedReaderHost('orca-owner-show-abort-')
     const joinSpy = vi.spyOn(host.join, 'readLinkedWorkers').mockResolvedValue(new Map())
     const mailDbSpy = vi.fn(() => 'unused.db')
 
@@ -489,5 +502,133 @@ describe('bots.items.owner.show', () => {
     expect(rowsSpy).toHaveBeenCalledTimes(1)
     expect(joinSpy).not.toHaveBeenCalled()
     expect(mailDbSpy).not.toHaveBeenCalled()
+  })
+
+  it('withdraws 10 queued bots.items.owner.show reads via rpc.cancel on WebSocketRequests + DeviceRequests with 0 obsolete joins and a live successor', async () => {
+    const { items, uid, host, readerGates, readerOps } = await openBlockedReaderHost(
+      'orca-owner-show-ws-cancel-'
+    )
+    const joinSpy = vi.spyOn(host.join, 'readLinkedWorkers').mockResolvedValue(new Map())
+    const mailDbSpy = vi.fn(() => ':memory:')
+    const runtimeId = 'rt-ws-e2e'
+    const buildError = (id: string, code: string, msg: string) =>
+      errorResponse(id, { runtimeId }, code, msg)
+    const runtime = {
+      parts: {
+        host: {
+          getRuntimeId: () => runtimeId,
+          getClientDefaultScopeHost: () => null,
+          pairedDeviceAccount: () => null
+        },
+        bots: { botItems: host, records: { assertEnabled: () => {}, list: () => [BOT] } },
+        orchestration: { openedDb: undefined, orchestrationDbPath: mailDbSpy },
+        browser: noClientBrowserPages,
+        workspaces: { ownsRecipeWorkspaceRemoval: () => false }
+      }
+    }
+    const dispatcher = new RpcDispatcher({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime fake covering parts read by bots.items.owner.show.
+      runtime: runtime as never,
+      methods: BOT_ITEMS_OWNER_METHODS
+    })
+    const dispatchAborts = new WebSocketDispatchAborts()
+    const stagedReplies = new RuntimeRpcStagedReplies(() => runtimeId)
+    const deviceRequests = new DeviceRequests({
+      dispatcher,
+      longPolls: { admit: () => null, release: () => {} },
+      dispatchAborts,
+      stagedReplies,
+      sockets: { connectionIdOf: () => 'conn-ws-1' },
+      binaryStreams: {
+        openChannel: () => ({ error: 'unused' }),
+        onTerminalFrame: () => () => {},
+        onRawMessage: () => () => {}
+      },
+      relayPairing: { provider: null },
+      buildError
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stubHost supplies WebSocketRequests host members for owner.show and rpc.cancel.
+    const wsRequests = new WebSocketRequests({
+      identity: {
+        deviceRegistry: {
+          validateToken: (t: string) =>
+            t === 'tok-e2e'
+              ? { deviceId: 'dev-1', deviceToken: t, scope: 'runtime', accountPhone: false }
+              : null,
+          resolveAuthenticatedPrincipal: () => null
+        }
+      },
+      accountPhones: { refuses: () => false },
+      stagedReplies,
+      dispatchAborts,
+      serverRelay: { relay: null, hostCatalog: null, runtimeClients: null },
+      shareRequests: { dispatch: async () => {} },
+      deviceRequests,
+      pairedDeviceContexts: { contextFor: () => ({}) },
+      dispatcher,
+      runtime,
+      workspaces: runtime.parts.workspaces,
+      buildError
+    } as unknown as ConstructorParameters<typeof WebSocketRequests>[0])
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: EventEmitter double exposes WebSocket members read by WebSocketDispatchAborts.
+    const ws = Object.assign(new EventEmitter(), { readyState: 1, OPEN: 1 }) as unknown as WebSocket
+    const replies = new Map<string, unknown>()
+    const sendWs = (frame: Record<string, unknown>) =>
+      wsRequests.handle(
+        JSON.stringify(frame),
+        (raw) => {
+          const parsed: unknown = JSON.parse(raw)
+          if (
+            parsed &&
+            typeof parsed === 'object' &&
+            'id' in parsed &&
+            typeof parsed.id === 'string'
+          ) {
+            replies.set(parsed.id, parsed)
+          }
+        },
+        () => false,
+        undefined,
+        ws,
+        'tok-e2e'
+      )
+
+    const blocker = Promise.withResolvers<void>()
+    readerGates.push(blocker.promise)
+    const first = items.list({ botId: 'bot-1', statuses: ['working'], limit: 5 })
+    await nextLoopTurn()
+
+    const params = { botId: 'bot-1', item: uid, newest: true }
+    const shows = Array.from({ length: 10 }, (_, i) =>
+      sendWs({ id: `show-${i}`, method: 'bots.items.owner.show', params })
+    )
+    await nextLoopTurn()
+    for (let i = 0; i < 10; i += 1) {
+      await sendWs({ id: `cancel-${i}`, method: 'rpc.cancel', params: { requestId: `show-${i}` } })
+      expect(replies.get(`cancel-${i}`)).toEqual({
+        id: `cancel-${i}`,
+        ok: true,
+        result: { cancelled: true },
+        _meta: { runtimeId }
+      })
+    }
+    await Promise.all(shows)
+    blocker.resolve()
+    await first
+    expect([readerOps, joinSpy.mock.calls.length, mailDbSpy.mock.calls.length]).toEqual([
+      ['list'],
+      0,
+      0
+    ])
+
+    await sendWs({ id: 'show-live', method: 'bots.items.owner.show', params })
+    expect(replies.get('show-live')).toMatchObject({
+      id: 'show-live',
+      ok: true,
+      result: { item: { uid } },
+      _meta: { runtimeId }
+    })
+    expect([readerOps, joinSpy.mock.calls.length]).toEqual([['list', 'ownerShowRows'], 1])
   })
 })

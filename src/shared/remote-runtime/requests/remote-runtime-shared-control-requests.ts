@@ -35,6 +35,8 @@ export function requestSharedControl<TResult>(args: {
   ensureReady: () => Promise<void>
   send: (requestId: string) => boolean
   retireRequestId?: (requestId: string) => void
+  /** Notifies a supporting host to abort a dispatched cancellable request; returns false if unsupported. */
+  cancelRequestId?: (requestId: string) => boolean
   signal?: AbortSignal
   // Only long-polls opt into keepalive refresh; short RPCs retain absolute deadlines.
   refreshTimeoutOnKeepalive?: boolean
@@ -80,8 +82,19 @@ export function requestSharedControl<TResult>(args: {
     return Promise.reject(error)
   }
   return new Promise<RuntimeRpcResponse<TResult>>((resolve, reject) => {
+    let dispatched = false
     const onAbort = (): void => {
-      args.retireRequestId?.(requestId)
+      if (!pendingRequests.has(requestId)) {
+        return
+      }
+      if (dispatched && args.cancelRequestId && !args.cancelRequestId(requestId)) {
+        // Host cannot cancel this dispatched read: keep the pending entry until reply, timeout,
+        // or socket close so the Desktop queue slot stays held while the host keeps working.
+        return
+      }
+      if (dispatched) {
+        args.retireRequestId?.(requestId)
+      }
       rejectSharedControlPendingRequest(pendingRequests, requestId, abortSignalReason(args.signal!))
     }
     const deadline = performance.now() + args.timeoutMs
@@ -93,6 +106,9 @@ export function requestSharedControl<TResult>(args: {
       pendingRequests.delete(requestId)
       releaseRemoteRuntimePreparedRequest(pending)
       args.retireRequestId?.(requestId)
+      if (dispatched) {
+        args.cancelRequestId?.(requestId)
+      }
       // Why: one stalled method does not prove the shared socket is dead;
       // socket liveness owns connection-wide teardown so other RPCs survive.
       pending.reject(remoteRuntimeTimeoutError())
@@ -107,7 +123,6 @@ export function requestSharedControl<TResult>(args: {
     })
     args.signal?.addEventListener('abort', onAbort, { once: true })
     const removeAbortListener = (): void => args.signal?.removeEventListener('abort', onAbort)
-    let dispatched = false
     const pending = pendingRequests.get(requestId)
     if (pending) {
       const resolvePending = pending.resolve

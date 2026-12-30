@@ -110,8 +110,15 @@ export class RemoteRuntimeSharedControlConnection {
   ) {
     return this.requests.subscribe<TResult>(method, params, timeoutMs, callbacks, signal, stream)
   }
+  noteHostCapabilities(capabilities: readonly string[] | undefined): void {
+    this.requests.observeHostCapabilities(capabilities)
+  }
+  supportsRpcCancel(): boolean {
+    return this.requests.supportsRpcCancel
+  }
   close(error?: Error): void {
     releaseControlOneLink(this, this.options)
+    this.requests.clearHostCapabilities()
     this.intentionallyClosed = true
     this.opening = null
     this.retryEpoch += 1
