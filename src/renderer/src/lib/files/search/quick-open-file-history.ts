@@ -108,7 +108,8 @@ export function recordQuickOpenFileVisit(
   const map = historyMap()
   const previous = map.get(scope) ?? EMPTY_HISTORY
   const isTopFile = previous[0] === file.relativePath
-  if (isTopFile && (!isNewVisit || [...map.keys()].at(-1) === scope)) {
+  // Why: a reload of a file already recorded (e.g. in another split) is not a visit and must not reorder history.
+  if (!isNewVisit || (isTopFile && [...map.keys()].at(-1) === scope)) {
     return true
   }
   map.delete(scope)
