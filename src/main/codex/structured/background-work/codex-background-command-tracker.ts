@@ -5,7 +5,6 @@ import {
 } from '#shared/agent-hook-listener/providers/codex/codex-child-command-description'
 import type { CodexBackgroundTaskEvent } from './codex-background-task-frames'
 import { readRecord, readString } from '../../app-server/codex-item-field-readers'
-import '../items/codex-structured-item-translation'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 import type { CodexAbandonedCommand } from '../prompts/codex-prompt-registry'
 import { readCodexTurnId } from '../../app-server/codex-structured-thread-facts'
