@@ -12,7 +12,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { botMentionsAt } from '#shared/bots/turns/bot-mention-context'
 import {
   botMentionDisplay,
-  draftAfterFieldEdit,
   draftAfterShownEdit,
   draftOffset,
   shownOffset,
@@ -62,33 +61,36 @@ export function useQuestionAnswerMentionField({
   }
 
   const effectiveCaret = Math.min(stepChanged ? value.length : caret, value.length)
-  const selectionRef = useRef<BotMentionSelection>({ start: value.length, end: value.length })
+  const shownSelectionRef = useRef<BotMentionSelection>({
+    start: display.text.length,
+    end: display.text.length
+  })
   const valueRef = useRef(value)
   const caretRef = useRef(effectiveCaret)
-  const pendingCaretRef = useRef<{ pos: number; focus: boolean } | null>(null)
+  const [pendingCaret, setPendingCaret] = useState<{ pos: number; focus: boolean } | null>(null)
+  const appliedCaretRef = useRef<{ pos: number; focus: boolean } | null>(null)
 
   useLayoutEffect(() => {
     valueRef.current = value
     caretRef.current = effectiveCaret
     if (stepChanged) {
-      selectionRef.current = { start: value.length, end: value.length }
+      shownSelectionRef.current = { start: display.text.length, end: display.text.length }
     }
-  }, [effectiveCaret, stepChanged, value])
+  }, [display.text.length, effectiveCaret, stepChanged, value])
 
   useLayoutEffect(() => {
-    const pending = pendingCaretRef.current
     const field = inputRef.current
-    if (!pending || !field) {
+    if (!pendingCaret || appliedCaretRef.current === pendingCaret || !field) {
       return
     }
-    pendingCaretRef.current = null
-    if (pending.focus) {
+    appliedCaretRef.current = pendingCaret
+    if (pendingCaret.focus) {
       field.focus()
     }
     if (document.activeElement === field) {
-      field.setSelectionRange(pending.pos, pending.pos)
+      field.setSelectionRange(pendingCaret.pos, pendingCaret.pos)
     }
-  }, [display.text, inputRef])
+  }, [inputRef, pendingCaret])
 
   const completeMention = useCallback(
     (token: string, name = '', from?: number) => {
@@ -102,8 +104,9 @@ export function useQuestionAnswerMentionField({
       const result = replaceMentionRange(liveValue, start, liveCaret, token, name)
       const nextDraft = oneLine ? result.draft.replace(LINE_BREAKS, ' ') : result.draft
       const nextDisplay = botMentionDisplay(nextDraft)
-      pendingCaretRef.current = { pos: shownOffset(nextDisplay, result.caret), focus: true }
-      selectionRef.current = { start: result.caret, end: result.caret }
+      const nextShownCaret = shownOffset(nextDisplay, result.caret)
+      setPendingCaret({ pos: nextShownCaret, focus: true })
+      shownSelectionRef.current = { start: nextShownCaret, end: nextShownCaret }
       caretRef.current = result.caret
       setCaret(result.caret)
       onAfterInsert()
@@ -124,41 +127,39 @@ export function useQuestionAnswerMentionField({
           field.value = nextShown
           field.setSelectionRange(shownCaret, shownCaret)
         }
-        selectionRef.current = { start: shownCaret, end: shownCaret }
+        shownSelectionRef.current = { start: shownCaret, end: shownCaret }
         caretRef.current = shownCaret
         setCaret(shownCaret)
         return nextShown
       }
-      const edit = draftAfterFieldEdit(value, display, nextShown, selectionRef.current)
-      const nextDisplay = botMentionDisplay(edit.draft)
-      let nextDraftCaret: number
-      if (edit.caret !== null) {
-        nextDraftCaret = edit.caret
-      } else if (nextDisplay.text !== nextShown) {
-        nextDraftCaret = draftAfterShownEdit(value, display, nextShown, {
-          start: shownOffset(display, selectionRef.current.start),
-          end: shownOffset(display, selectionRef.current.end)
-        }).caret
-      } else {
-        nextDraftCaret = draftOffset(nextDisplay, shownCaret)
-      }
+      const shownSelection = shownSelectionRef.current
+      const edit =
+        display.spans.length > 0
+          ? draftAfterShownEdit(value, display, nextShown, shownSelection)
+          : null
+      const nextDraft = edit ? edit.draft : nextShown
+      const nextDisplay = botMentionDisplay(nextDraft)
+      const changedShown = nextDisplay.text !== nextShown
+      const nextDraftCaret = changedShown
+        ? (edit ?? draftAfterShownEdit(value, display, nextShown, shownSelection)).caret
+        : draftOffset(nextDisplay, shownCaret)
       const targetShownCaret = shownOffset(nextDisplay, nextDraftCaret)
-      if (!composing && (nextDisplay.text !== raw || edit.caret !== null)) {
-        if (edit.draft === value) {
+      if (!composing && (nextDisplay.text !== raw || changedShown)) {
+        if (nextDraft === value) {
           field.value = nextDisplay.text
           field.setSelectionRange(targetShownCaret, targetShownCaret)
         } else {
-          pendingCaretRef.current = { pos: targetShownCaret, focus: false }
+          setPendingCaret({ pos: targetShownCaret, focus: false })
         }
       }
-      selectionRef.current = { start: nextDraftCaret, end: nextDraftCaret }
+      shownSelectionRef.current = { start: targetShownCaret, end: targetShownCaret }
       caretRef.current = nextDraftCaret
       setCaret(nextDraftCaret)
       if (!focused && document.activeElement === field) {
         setFocused(true)
       }
-      onAfterEdit(value, edit.draft, nextDraftCaret)
-      return edit.draft
+      onAfterEdit(value, nextDraft, nextDraftCaret)
+      return nextDraft
     },
     [display, focused, onAfterEdit, typedValue, value]
   )
@@ -167,14 +168,11 @@ export function useQuestionAnswerMentionField({
     (field: HTMLTextAreaElement) => {
       const start = field.selectionStart ?? display.text.length
       const end = field.selectionEnd ?? start
-      const nextSelection = {
-        start: draftOffset(display, start),
-        end: draftOffset(display, end)
-      }
-      selectionRef.current = nextSelection
-      caretRef.current = nextSelection.end
-      setCaret(nextSelection.end)
-      onAfterEdit(value, value, nextSelection.end)
+      shownSelectionRef.current = { start, end }
+      const nextCaret = draftOffset(display, end)
+      caretRef.current = nextCaret
+      setCaret(nextCaret)
+      onAfterEdit(value, value, nextCaret)
     },
     [display, onAfterEdit, value]
   )

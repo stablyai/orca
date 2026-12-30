@@ -214,7 +214,9 @@ function QuestionRecord({
         : copy.emptyAnswer
       : answer.answer === null
         ? copy.unavailable
-        : botMentionDisplay(answer.answer).text
+        : answer.typedValue
+          ? answer.answer
+          : botMentionDisplay(answer.answer).text
   const parts = cancelled
     ? [{ text: copy.questionCancelled, name: null }]
     : answers.length === 1

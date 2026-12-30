@@ -69,24 +69,6 @@ export function shownOffset(display: BotMentionDisplay, offset: number): number 
   return offset + delta
 }
 
-/** The draft after the field's text became `shown`, from the selection it had (draft offsets);
- *  `caret` is set when the field's own caret would be wrong, as the draft shows other than typed. */
-export function draftAfterFieldEdit(
-  source: string,
-  display: BotMentionDisplay,
-  shown: string,
-  selection: BotMentionSelection
-): { draft: string; caret: number | null } {
-  if (display.spans.length === 0) {
-    return { draft: shown, caret: null }
-  }
-  const edit = draftAfterShownEdit(source, display, shown, {
-    start: shownOffset(display, selection.start),
-    end: shownOffset(display, selection.end)
-  })
-  return botMentionDisplay(edit.draft).text === shown ? { ...edit, caret: null } : edit
-}
-
 /** Which part of `prev` became which part of `next`: what the selection says when the texts agree
  *  with it (typing, a backspace, a forward delete), else the shortest difference. */
 function editedRange(prev: string, next: string, { start, end }: BotMentionSelection) {

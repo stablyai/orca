@@ -52,6 +52,8 @@ export type NativeChatReceiptAnswer = {
   key: string
   question: string | null
   answer: string | null
+  /** Schema-typed answers (numbers, dates, formatted strings) stay literal in receipts. */
+  typedValue?: boolean
   attachments?: string[]
 }
 
@@ -92,6 +94,7 @@ export function nativeChatReceiptAnswers(
             : answer?.other !== undefined || attachments.length > 0
               ? ''
               : null,
+        ...(question.freeTextInput?.typedValue ? { typedValue: true } : {}),
         ...(attachments.length > 0 ? { attachments } : {})
       }
     })

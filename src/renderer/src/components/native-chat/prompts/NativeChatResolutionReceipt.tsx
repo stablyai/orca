@@ -107,8 +107,10 @@ export function NativeChatResolutionReceipt({
                   'components.native-chat.receipt.unavailable',
                   NATIVE_CHAT_RECEIPT_COPY.unavailable
                 )
-              ) : (
+              ) : body.kind === 'question' && !answer.typedValue ? (
                 <NativeChatBotMentionText text={answer.answer} />
+              ) : (
+                answer.answer
               )}
             </p>
             {answer.attachments ? (
