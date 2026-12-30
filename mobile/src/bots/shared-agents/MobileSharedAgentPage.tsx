@@ -10,7 +10,7 @@ import { useRouteShown } from '../../navigation/route-shown'
 import { useLastConnectedAt } from '../../transport/connection/client-context-connection-metrics'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
-import { feedback, spacing } from '../../theme/mobile-theme'
+import { feedback, pressedStyle, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { botSessionStart } from '../core/bot-sheet-operations'
@@ -136,7 +136,11 @@ export function MobileSharedAgentPage() {
           // Away, a new chat can only wait for the host when its messages are held.
           disabled={!page.live && !view.holds}
           accessibilityState={{ disabled: !page.live && !view.holds }}
-          style={[styles.newChat, !page.live && !view.holds ? styles.newChatDisabled : null]}
+          style={({ pressed }) => [
+            styles.newChat,
+            !page.live && !view.holds ? styles.newChatDisabled : null,
+            pressed && pressedStyle
+          ]}
           onPress={() => void startChat().catch(() => {})}
         >
           <SquarePen size={18} color={colors.accentBlue} />
