@@ -8,7 +8,7 @@ export type JiraIssueSortDirection = 'asc' | 'desc'
 export type JiraPrioritiesBySite = ReadonlyMap<string, readonly JiraPriority[]>
 
 // Why: Jira instances can use synonymous names for the same standard priority tier.
-export const JIRA_PRIORITY_ORDER: Record<string, number> = {
+const JIRA_PRIORITY_ORDER: Record<string, number> = {
   blocker: 99,
   highest: 99,
   critical: 99,
@@ -22,7 +22,7 @@ export const JIRA_PRIORITY_ORDER: Record<string, number> = {
   trivial: 1
 }
 
-export function getJiraPriorityWeight(
+function getJiraPriorityWeight(
   priorityName?: string,
   priorityId?: string,
   jiraPriorities: readonly JiraPriority[] = []
