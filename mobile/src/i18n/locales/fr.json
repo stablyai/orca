@@ -74,7 +74,6 @@
   "accounts": {
     "screen": {
       "agentLogin": "Utiliser l'authentification de l'agent",
-      "connecting": "Connexion à l'hôte…",
       "connectingTo": "Connexion à {{name}}…",
       "default": "Valeur par défaut du système",
       "fableWindow": "Fable",
@@ -166,7 +165,6 @@
       "skipped_other": "{{count}} transcripts ignorés",
       "title": "Historique des agents",
       "unknownHostPlatform": "Impossible de déterminer la plateforme de l'hôte.",
-      "waitingForHost": "En attente de l'hôte…",
       "workspace": "Espace de travail"
     },
     "resumeTarget": {
@@ -189,8 +187,7 @@
     },
     "useAgentHistoryState": {
       "hostUnreachable": "Impossible de joindre l'hôte",
-      "loadFailed": "Impossible de charger les discussions d'agent",
-      "waitingForHost": "En attente de l'hôte…"
+      "loadFailed": "Impossible de charger les discussions d'agent"
     },
     "worktreeNavigationActions": {
       "agentSessionHistory": "Historique des agents",
@@ -2007,12 +2004,17 @@
     "loadError": {
       "title": "Chargement impossible",
       "generic": "Une erreur s’est produite. Réessayez.",
-      "unreachable": "Impossible de joindre l'ordinateur. Réessayez."
+      "unreachable": "Impossible de joindre votre ordinateur. Réessayez.",
+      "denied": "Votre ordinateur n’a pas donné à Orca l’autorisation nécessaire.",
+      "exists": "Un élément portant ce nom existe déjà.",
+      "missing": "Cet élément n’est plus sur votre ordinateur.",
+      "diskFull": "Le disque de votre ordinateur est plein."
     },
     "offline": {
       "waitingFor": "En attente de {{host}}",
       "waiting": "En attente de votre ordinateur",
-      "reconnect": "Reconnecter"
+      "reconnect": "Reconnecter",
+      "nothingChanged": "Impossible de joindre votre ordinateur. Rien n’a été modifié."
     },
     "noMatch": {
       "title": "Aucun résultat",
@@ -2037,12 +2039,13 @@
     "save": "Enregistrer",
     "settings": "Paramètres",
     "unknown": "Inconnu",
-    "waitingForHost": "En attente de l'hôte…",
-    "connectingToHost": "Connexion à l'hôte…",
+    "waitingForHost": "En attente de votre ordinateur…",
+    "connectingToHost": "Connexion à votre ordinateur…",
     "loading": "Chargement…",
     "listSeparator": ", ",
     "listAnd": "{{head}} et {{last}}",
-    "listOr": "{{head}} ou {{last}}"
+    "listOr": "{{head}} ou {{last}}",
+    "slowWait": "Cela prend plus de temps que d’habitude"
   },
   "components": {
     "accountsSnapshot": {
@@ -2506,6 +2509,10 @@
       "tryAgain": "Réessayer",
       "home": "Accueil"
     },
+    "rowBoundary": {
+      "item": "Impossible d’afficher cet élément",
+      "message": "Impossible d’afficher ce message"
+    },
     "pullDownMenu": {
       "close": "Fermer le menu"
     },
@@ -2871,8 +2878,8 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "Copier le rapport",
-      "noEvents": "Aucun événement de connexion pour le moment. Les événements s'affichent lorsque l'application tente de se connecter à cet hôte.",
-      "noHosts": "Aucun hôte appairé.",
+      "noEvents": "Aucun événement de connexion pour le moment. Ils s’affichent lorsque l’application tente de se connecter à cet ordinateur.",
+      "noHosts": "Aucun ordinateur appairé pour l’instant.",
       "status": {
         "connecting": "Connexion",
         "handshaking": "Sécurisation de la connexion",
@@ -2901,15 +2908,15 @@
       "elapsedMilliseconds": "{{elapsedMs}} ms",
       "fetchBundle": "Récupérer le paquet web mobile",
       "fetching": "Récupération du paquet…",
-      "host": "Hôte",
-      "unknownHost": "hôte inconnu"
+      "host": "Ordinateur",
+      "unknownHost": "ordinateur inconnu"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "Mises à jour des espaces de travail"
     },
     "troubleshootCommonIssues": {
       "allowNotifications": "Vérifiez que les paramètres système autorisent les notifications Orca et que le mode Concentration ou Ne pas déranger est désactivé.",
-      "checkTailnet": "Vérifiez que l'ordinateur n'est pas en veille et apparaît connecté à votre tailnet.",
+      "checkTailnet": "Vérifiez que l’ordinateur n’est pas en veille et apparaît connecté à votre tailnet.",
       "disableVpn": "Désactivez ce VPN ou activez le routage fractionné / « Autoriser le LAN ».",
       "notificationsIssue": "Les notifications n'arrivent pas",
       "wifiIssue": "Pas sur le même Wi-Fi",
@@ -2919,7 +2926,7 @@
       "vpnIssue": "Un autre VPN est activé",
       "firewallIssue": "Le port {{port}} est bloqué",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
-      "keepTailscaleOn": "Les adresses d'hôte comme 100.x.x.x ou *.ts.net passent par Tailscale — laissez-le ACTIVÉ.",
+      "keepTailscaleOn": "Les adresses comme 100.x.x.x ou *.ts.net passent par Tailscale. Laissez-le activé.",
       "macosFirewall": "macOS : Réglages Système → Réseau → Pare-feu — autorisez Orca.",
       "notificationNetwork": "Essayez les données mobiles ou un autre réseau Wi-Fi. Si les alertes arrivent après ce changement, votre réseau retarde peut-être leur réception.",
       "openDesktop": "Orca doit être ouvert sur votre ordinateur pour accepter les connexions.",
@@ -2929,7 +2936,7 @@
       "restartDesktop": "Essayez de redémarrer Orca — le serveur compagnon démarre au lancement.",
       "restartTailscale": "Sous iOS/Android, le tunnel peut se bloquer sans avertissement : désactivez puis réactivez Tailscale dans l'application Tailscale.",
       "restrictedNetwork": "Les réseaux d'entreprise ou d'établissement scolaire peuvent bloquer le P2P — essayez un point d'accès personnel.",
-      "retryHost": "Revenez à la liste des hôtes et touchez votre hôte pour réessayer.",
+      "retryHost": "Revenez à vos ordinateurs et touchez-en un pour réessayer.",
       "sameNetwork": "Les deux appareils doivent être sur le même LAN (sauf s'ils sont connectés via Tailscale).",
       "sameSubnet": "Ethernet et le WiFi doivent utiliser le même sous-réseau.",
       "updateTailscale": "Mettez à jour l'application Tailscale — les versions récentes corrigent des bugs de reconnexion.",
@@ -2950,14 +2957,14 @@
     },
     "useTroubleshootDiagnostics": {
       "connected": "Connecté",
-      "hostDataFailed": "Impossible de lire les données des hôtes",
+      "hostDataFailed": "Impossible de lire les données de vos ordinateurs",
       "hostTestFailed": "Test impossible",
       "hosts": "Ordinateurs",
       "internet": "Internet",
       "noConnection": "Aucune connexion",
       "noPairedHosts": "Aucun — scannez un QR code pour appairer",
       "pairedCount": "Appairages : {{count}}",
-      "pairedHosts": "Hôtes appairés",
+      "pairedHosts": "Ordinateurs appairés",
       "platform": "Plateforme",
       "reachable": "Accessible à l'adresse {{endpoint}}",
       "unexpectedResponse": "Réponse inattendue"
@@ -3568,7 +3575,8 @@
       "save": "Enregistrer",
       "removeComputer": "Supprimer l'hôte",
       "updateStepsDesktop": "Sur l'ordinateur, ouvrez Orca et recherchez des mises à jour.",
-      "updateStepsServerOld": "Ce serveur utilise une ancienne version qui ne prend pas en charge les mises à jour entre machines. Mettez-le à jour une fois sur le serveur lui-même, puis vous pourrez le mettre à jour d’ici."
+      "updateStepsServerOld": "Ce serveur utilise une ancienne version qui ne prend pas en charge les mises à jour entre machines. Mettez-le à jour une fois sur le serveur lui-même, puis vous pourrez le mettre à jour d’ici.",
+      "discardMessage": "Vos modifications du nom ou de l’adresse de cet ordinateur ne sont pas enregistrées."
     },
     "updates": {
       "cliFailedTitle": "Échec de la mise à jour de {{product}}",
@@ -5115,9 +5123,6 @@
     "usePrCommentActions": {
       "actionFailed": "Échec de l'action sur le commentaire"
     },
-    "usePrTitleAction": {
-      "disconnected": "Aucune connexion à l'ordinateur."
-    },
     "useQuickCommands": {
       "loadFailed": "Échec du chargement des commandes rapides",
       "saveFailed": "Échec de l'enregistrement de la commande rapide"
@@ -5312,7 +5317,6 @@
     "contentState": {
       "connectingTo": "Connexion à {{host}}…",
       "connecting": "Connexion…",
-      "tabsStalled": "Le chargement des onglets prend plus de temps que prévu",
       "tabsAsOf": "Dernier état des onglets : {{time}}"
     },
     "presentation": {
@@ -5839,7 +5843,6 @@
       "commitMessageDisabled": "Message de commit désactivé. Aucun fichier indexé.",
       "commitMessagePlaceholder": "Message de commit",
       "generateMessage": "Générer le message de commit avec l'IA",
-      "reconnectingToComputer": "Reconnexion…",
       "noChanges": "Aucune modification",
       "regenerateHint": "Effacez le message pour le régénérer.",
       "stageAllNeedsNewerOrca": "Indexer toutes les modifications nécessite une version plus récente. Rien n’a été indexé."
@@ -6313,7 +6316,25 @@
       "commits_other": "{{count}} commits",
       "conflictsMayRemain": "Certains fichiers ne sont pas listés, des conflits peuvent donc subsister. Vérifiez sur votre ordinateur.",
       "pausedToResolve": "{{operation}} · {{count}} à résoudre",
-      "continueOnComputerShort": "Continuez sur votre ordinateur pour terminer."
+      "continueOnComputerShort": "Continuez sur votre ordinateur pour terminer.",
+      "fetching": "Fetch en cours…",
+      "pulling": "Pull en cours…",
+      "pushing": "Push en cours…",
+      "syncing": "Synchronisation…",
+      "switchingTo": "Passage à {{branch}}"
+    },
+    "staging": {
+      "branchChanged": "La branche a changé sur votre ordinateur.",
+      "stageFailed": "Impossible d’indexer {{name}}.",
+      "stageSomeFailed": "Impossible d’indexer certains fichiers.",
+      "unstageFailed": "Impossible de désindexer {{name}}.",
+      "unstageSomeFailed": "Impossible de désindexer certains fichiers."
+    },
+    "gitErrors": {
+      "busy": "Git est occupé sur votre ordinateur. Réessayez dans un instant.",
+      "changesInTheWay": "Certaines de vos modifications bloquent l’opération. Commitez-les ou abandonnez-les d’abord.",
+      "pullFirst": "Le dépôt distant a des commits plus récents. Faites d’abord un pull.",
+      "remoteUnreachable": "Votre ordinateur n’a pas pu joindre le dépôt distant. Réessayez."
     },
     "fileList": {
       "stageAll": "Tout indexer",
@@ -6626,7 +6647,6 @@
       "viewNumber": "Vue n° {{number}}",
       "viewOrder": "Ordre de la vue"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_many": "{{count}} commentaires",
       "comments_one": "{{count}} commentaire",
@@ -6660,13 +6680,11 @@
       "cloneTo": "Cloner sur {{host}}",
       "chooseItsFolder": "Choisir son dossier…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "Description",
       "noDescription": "Aucune description.",
       "title": "Titre"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "Tous les dépôts",
       "upstreamSource": "Upstream · {{slug}}",
@@ -7239,7 +7257,6 @@
       "notSet": "Non défini",
       "catchUpHours": "Sous {{count}} heures",
       "catchUpMinutes": "Sous {{count}} minutes",
-      "offlineSaved": "Hors ligne. Affichage des automatisations enregistrées.",
       "noAutomations": "Aucune automatisation pour l’instant",
       "noAutomationsHint": "Planifiez le travail d’un agent sur cet ordinateur.",
       "runNoLongerRetained": "Cette exécution ne figure plus dans l’historique de l’hôte.",
@@ -7256,7 +7273,8 @@
       "needsNewerOrca": "Nécessaire pour exécuter des automatisations ici",
       "agentVerificationNeedsNewerOrca": "La vérification des agents de ce projet nécessite une version plus récente.",
       "once": "Une fois",
-      "automationGone": "Cette automatisation n’existe plus"
+      "automationGone": "Cette automatisation n’existe plus",
+      "runsWhenBack": "Les exécutions s’afficheront au retour de {{host}}"
     },
     "orphanIssues": {
       "hostReselection": "Modifiez cette automatisation et sélectionnez à nouveau son hôte avant de l’exécuter.",
@@ -8014,7 +8032,6 @@
       "replyToValue": "Répondre à {{value0}}",
       "create": "Créer",
       "removingDefault": "Si vous retirez {{name}}, le réglage « Réponses » passera à « Sur mention uniquement ».",
-      "loadEarlierMessages": "Charger les messages précédents",
       "memberRemoved": "Membre retiré",
       "composerPlaceholder": "Écrivez au groupe, @ pour mentionner un bot",
       "repliesValue": "Réponses : {{value0}}",

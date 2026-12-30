@@ -265,7 +265,8 @@ async function launchOverTransport(
       outcome: 'deferred',
       distro: name,
       ...deferredUpdate,
-      ...(launchBlocked ? { launchBlocked } : {})
+      ...(launchBlocked ? { launchBlocked } : {}),
+      ...(deployed.quotedError ? { quotedError: deployed.quotedError } : {})
     }
   }
   clearOrcadUpdateFailedThisLaunch(failureHost)

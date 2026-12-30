@@ -11,10 +11,7 @@ import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-comp
 
 type SessionSearchResults = Extract<AiVaultSearchResponse, { kind: 'results' }>
 /** Malformed cursors are a caller mistake and leave through the CLI error channel. */
-export type PrintableSessionSearchResponse = Exclude<
-  AiVaultSearchResponse,
-  { kind: 'malformed-cursor' }
->
+type PrintableSessionSearchResponse = Exclude<AiVaultSearchResponse, { kind: 'malformed-cursor' }>
 
 function oneLine(value: string): string {
   return terminalSafeLine(value).trim()

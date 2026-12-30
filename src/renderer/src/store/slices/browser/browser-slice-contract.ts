@@ -66,7 +66,7 @@ export type CreateBrowserTabOptions = {
   namedByPage?: true
 }
 
-export type CreateBrowserPageOptions = {
+type CreateBrowserPageOptions = {
   activate?: boolean
   title?: string
   browserRuntimeEnvironmentId?: string | null
@@ -85,7 +85,7 @@ export type BrowserTabPageState = {
   loadError?: BrowserLoadError | null
 }
 
-export type SetBrowserPageUrlOptions = {
+type SetBrowserPageUrlOptions = {
   preserveLoadError?: boolean
 }
 

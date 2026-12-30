@@ -3,9 +3,9 @@ import {
   getProviderUsageErrorMessage,
   getProviderUsageStatusLabel,
   type UsageStatusCopySource
-} from '../../../../src/shared/agent-usage/status-copy/usage-error-copy'
-import { formatRateLimitUserFacingError } from '../../../../src/shared/agent-usage/status-copy/rate-limit-user-facing-error'
-import { getEarlierReadingLabel } from '../../../../src/shared/agent-usage/status-copy/earlier-reading-copy'
+} from '#shared/agent-usage/status-copy/usage-error-copy'
+import { formatRateLimitUserFacingError } from '#shared/agent-usage/status-copy/rate-limit-user-facing-error'
+import { getEarlierReadingLabel } from '#shared/agent-usage/status-copy/earlier-reading-copy'
 import type { ProviderRateLimits } from '../accounts-snapshot'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'

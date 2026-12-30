@@ -19,23 +19,21 @@ export const groupList = bindDeferredRpcOperation(
     read: rpcResultVariant('groups', z.object({ groups: z.array(BotGroupSchema) }))
   })
 )
+export const BotGroupRoomReadSchema = z.object({
+  group: BotGroupSchema,
+  messages: z.array(BotGroupMessageSchema),
+  replies: z.array(BotGroupPostedReplySchema).optional(),
+  nextReply: BotGroupReplyPosition.optional(),
+  replyCursor: z.number().int().nonnegative().optional(),
+  hasEarlier: z.boolean()
+})
 export const groupRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bot-groups.read',
     method: 'bots.groups.read',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant(
-      'group',
-      z.object({
-        group: BotGroupSchema,
-        messages: z.array(BotGroupMessageSchema),
-        replies: z.array(BotGroupPostedReplySchema).optional(),
-        nextReply: BotGroupReplyPosition.optional(),
-        replyCursor: z.number().int().nonnegative().optional(),
-        hasEarlier: z.boolean()
-      })
-    )
+    read: rpcResultVariant('group', BotGroupRoomReadSchema)
   })
 )
 export const groupTurnRows = bindDeferredRpcOperation(

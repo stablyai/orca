@@ -15,6 +15,7 @@ import {
   type ActionSheetAction
 } from '../../components/sheets/ActionSheetModal'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
+import { loadErrorLine } from '../../components/feedback/load-error-description'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
@@ -123,9 +124,9 @@ export function useMobileFileExplorerRowActions(writes: ExplorerWrites) {
           "Couldn't duplicate {{name}}. {{reason}}",
           {
             name: node.name,
-            reason: error instanceof Error ? error.message : ''
+            reason: loadErrorLine(error, t)
           }
-        ).trim()
+        )
       )
     })
   }
@@ -151,8 +152,8 @@ export function useMobileFileExplorerRowActions(writes: ExplorerWrites) {
           showToast(
             t('files.fileExplorerRowActions.deleteFailed', "Couldn't delete {{name}}. {{reason}}", {
               name: node.name,
-              reason: error instanceof Error ? error.message : ''
-            }).trim()
+              reason: loadErrorLine(error, t)
+            })
           )
         }
       )
