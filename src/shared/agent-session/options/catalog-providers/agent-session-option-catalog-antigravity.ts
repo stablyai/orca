@@ -1,8 +1,8 @@
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
 import { removeAgentArgOption } from '../launch/agent-session-option-agent-args'
 import {
-  quoteStartupArg,
   tokenizeStartupCommand,
+  typedStartupArgQuoter,
   type AgentStartupShell
 } from '../../../agent-launch/startup/tui-agent-startup-shell'
 import type { AgentSessionModelOption } from '../model-catalog/agent-session-model-option'
@@ -89,7 +89,7 @@ export function removeAntigravityEffortArgs(agentArgs: string, shell: AgentStart
   if (tokens.ok) {
     const kept = removeAgentArgOption('antigravity', tokens.tokens, ANTIGRAVITY_EFFORT_FLAGS)
     if (kept.length !== tokens.tokens.length) {
-      return kept.map((token) => quoteStartupArg(token, shell)).join(' ')
+      return kept.map(typedStartupArgQuoter(agentArgs, shell)).join(' ')
     }
   }
   return agentArgs

@@ -15,6 +15,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { SmartGitHubPrStartPointSelection } from './source-selection-decisions'
+import type { SmartWorkspaceNameFieldProps } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 
 export function useGitHubProviderSelection(
   groups: Pick<
@@ -56,8 +57,10 @@ export function useGitHubProviderSelection(
   const { applyLinkedWorkItem } = groups.githubSourceApplication
   const { handleBaseBranchPrSelect } = groups.branchStartPointActions
 
-  const handleSmartGitHubItemSelect = useCallback(
-    (item: GitHubWorkItem): void => {
+  const handleSmartGitHubItemSelect = useCallback<
+    SmartWorkspaceNameFieldProps['onGitHubItemSelect']
+  >(
+    (item, switchedTarget) => {
       smartSourceSelectionRef.current = null
       const identity = resolveGitHubWorkItemIdentity(item)
       const normalizedItem: GitHubWorkItem = {
@@ -93,8 +96,11 @@ export function useGitHubProviderSelection(
       setForkPushWarning(null)
       branchAutoNameRef.current = ''
       // Resolve checkout refs against the run repo while preserving provider metadata from its possibly different source host.
-      const runRepo = selectedRepo ?? eligibleRepos.find((repo) => repo.id === item.repoId)
-      applyLinkedWorkItem(normalizedItem)
+      const runRepo =
+        switchedTarget?.repo ??
+        selectedRepo ??
+        eligibleRepos.find((repo) => repo.id === item.repoId)
+      applyLinkedWorkItem(normalizedItem, switchedTarget?.sourceContext)
       if (identity.type !== 'pr' || !runRepo) {
         if (identity.type === 'pr' || baseBranchNamesWorkspace) {
           setBaseBranch(undefined)

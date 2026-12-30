@@ -91,11 +91,12 @@ export function useNativeChatResolvedPathAttachments({
         return
       }
       const format = staged ? quoteNativeChatFileReference : formatNativeChatFileReference
-      const insertion = `${paths.map(format).join(' ')} `
+      const references = paths.map(format).join(' ')
       const caretAtInsert = input?.selectionStart ?? caret
       setDraft((prev) => {
         const before = prev.slice(0, caretAtInsert)
         const after = prev.slice(caretAtInsert)
+        const insertion = `${/\S$/u.test(before) ? ' ' : ''}${references} `
         setCaret(before.length + insertion.length)
         return before + insertion + after
       })

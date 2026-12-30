@@ -12,6 +12,7 @@ import { removeHostAndCloseClient } from '../../host-catalog/host-removal-lifecy
 import type { HostStackRouteTarget } from '../../navigation/host-stack-navigation'
 import { recordHomeTab } from '../../navigation/restore/launch-place-session'
 import { extractPairingCodeFromUrl } from '../../pairing/pairing'
+import { dismissSentWorkspace } from '../../new-workspace/sent/sent-workspaces'
 import type { RpcClientContextValue } from '../../transport/connection/rpc-client-context-contract'
 import {
   appActParamsSchema,
@@ -142,6 +143,9 @@ export async function serveAppAct(
     }
     case 'check-update':
       return { done: true, value: await appUpdateChecker.checkNow() }
+    case 'dismiss-sent-workspace':
+      dismissSentWorkspace(act.id)
+      return { done: true }
     case 'crash-test':
       if (act.part === 'app') {
         crashApp()

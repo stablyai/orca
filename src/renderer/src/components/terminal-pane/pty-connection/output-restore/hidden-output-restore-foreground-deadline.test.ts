@@ -138,8 +138,8 @@ function createSnapshotRequests() {
         answers.push(resolve)
       })
   )
-  const answer = (request: number): void => {
-    answers[request]?.({ data: 'frame', cols: 80, rows: 24, seq: 100 })
+  const answer = (request: number, frame = { data: 'frame', seq: 100 }): void => {
+    answers[request]?.({ ...frame, cols: 80, rows: 24 })
   }
   return { getMainBufferSnapshot, answer }
 }
@@ -262,4 +262,196 @@ it.each([
   await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
   expect(writes).toEqual(shown)
   expect(getMainBufferSnapshot).toHaveBeenCalledTimes(repaints)
+})
+
+it.each([
+  ['in time', 5_000],
+  ['late', 20_000],
+  ['after the loss was disclosed', 40_000]
+])(
+  'asks for one repaint at a time and ends on the newest screen, answered %s',
+  async (_name, answeredAt) => {
+    const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+    const { session, writes } = createRemotePane(getMainBufferSnapshot)
+    session.requestRemoteProgramRedraw = vi.fn()
+    session.markHiddenOutputRestoreNeeded()
+    session.dataCallback('live', { seq: 104, rawLength: 4 })
+    // The deadline shows the waiting output and leaves the repaint for later.
+    await vi.advanceTimersByTimeAsync(answeredAt)
+    expect(writes).toContain('live')
+    expect(getMainBufferSnapshot).toHaveBeenCalledTimes(1)
+
+    answer(0, { data: 'old screen', seq: 100 })
+    await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+    expect(getMainBufferSnapshot).toHaveBeenCalledTimes(2)
+    answer(1, { data: 'newest screen', seq: 104 })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(writes).not.toContain('old screen')
+    expect(writes.at(-1)).toBe('newest screen')
+    expect(session.hiddenRestore.needed).toBe(false)
+  }
+)
+
+it('repaints again when output was dropped while a repaint was being drawn', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  const drawn = Promise.withResolvers<void>()
+  session.structuralReplayCoordinator.run = async (replay) => {
+    await replay()
+    await drawn.promise
+  }
+  session.markHiddenOutputRestoreNeeded()
+  answer(0, { data: 'old screen', seq: 100 })
+  await vi.advanceTimersByTimeAsync(1_000)
+  session.noteHiddenOutputRestoreFloodBackpressure()
+  await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+  drawn.resolve()
+  await vi.advanceTimersByTimeAsync(100)
+  answer(1, { data: 'newest screen', seq: 104 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes.filter((text) => text.endsWith('screen'))).toEqual(['old screen', 'newest screen'])
+})
+
+it('discloses the loss once after 35 seconds over all requests, and still repaints later', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  session.writeRestoreUnavailableWarning = () => writes.push('output was skipped')
+  const lines = (): number => writes.filter((text) => text === 'output was skipped').length
+  const printFor = async (seconds: number): Promise<void> => {
+    for (let second = 0; second < seconds; second++) {
+      session.dataCallback('live', { seq: 104, rawLength: 4 })
+      await vi.advanceTimersByTimeAsync(1_000)
+    }
+  }
+  session.markHiddenOutputRestoreNeeded()
+  await printFor(20)
+  answer(0, { data: 'too late', seq: 100 })
+  await printFor(14)
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(2)
+  expect(lines()).toBe(0)
+  await printFor(6)
+  expect(lines()).toBe(1)
+
+  answer(1, { data: 'too late', seq: 100 })
+  await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+  answer(2, { data: 'newest screen', seq: 104 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes.at(-1)).toBe('newest screen')
+  expect(lines()).toBe(1)
+})
+
+it('discloses every loss it gives up on, and repairs them once the terminal is quiet', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  session.writeRestoreUnavailableWarning = () => writes.push('output was skipped')
+  const lines = (): number => writes.filter((text) => text === 'output was skipped').length
+  const loseWhilePrinting = async (): Promise<void> => {
+    session.markHiddenOutputRestoreNeeded()
+    for (let printed = 0; printed < 200; printed++) {
+      session.dataCallback('live', { seq: 104, rawLength: 4 })
+      await vi.advanceTimersByTimeAsync(100)
+      if (session.hiddenRestore.inFlight === null) {
+        answer(getMainBufferSnapshot.mock.calls.length - 1, { data: 'too late', seq: 100 })
+      }
+    }
+  }
+  // Every answer comes too late while the program prints, and nothing asks until it stops.
+  await loseWhilePrinting()
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(6)
+  expect(lines()).toBe(1)
+  await loseWhilePrinting()
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(12)
+  expect(lines()).toBe(2)
+
+  await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS + 1_000)
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(13)
+  answer(12, { data: 'whole screen', seq: 200 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes).not.toContain('too late')
+  expect(lines()).toBe(2)
+  expect(writes.at(-1)).toBe('whole screen')
+})
+
+it.each(['a restore marker', 'a drop marker'])(
+  'discloses and repairs output lost during the last ask for an earlier loss, seen by %s',
+  async (marker) => {
+    const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+    const { session, writes } = createRemotePane(getMainBufferSnapshot)
+    session.writeRestoreUnavailableWarning = () => writes.push('output was skipped')
+    const lines = (): number => writes.filter((text) => text === 'output was skipped').length
+    const printFor = async (seconds: number): Promise<void> => {
+      for (let printed = 0; printed < seconds * 10; printed++) {
+        session.dataCallback('live', { seq: 104, rawLength: 4 })
+        await vi.advanceTimersByTimeAsync(100)
+        if (session.hiddenRestore.inFlight === null) {
+          answer(getMainBufferSnapshot.mock.calls.length - 1, { data: 'too late', seq: 100 })
+        }
+      }
+    }
+    session.markHiddenOutputRestoreNeeded()
+    await printFor(20)
+    expect(lines()).toBe(1)
+    await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+    expect(getMainBufferSnapshot).toHaveBeenCalledTimes(7)
+    await printFor(5)
+    if (marker === 'a drop marker') {
+      session.dataCallback('', { droppedOutput: true })
+    } else {
+      session.markHiddenOutputRestoreNeeded()
+    }
+    await printFor(20)
+    expect(lines()).toBe(2)
+
+    await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+    answer(getMainBufferSnapshot.mock.calls.length - 1, { data: 'whole screen', seq: 200 })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(writes.at(-1)).toBe('whole screen')
+  }
+)
+
+it("never takes the pane's own screen for a repair of what it lost", async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  session.markHiddenOutputRestoreNeeded()
+  const own = { data: 'own screen', seq: 104, source: 'renderer', hostCopyLate: true }
+  answer(0, own)
+  await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+  expect(getMainBufferSnapshot).toHaveBeenCalledTimes(2)
+  answer(1, { data: 'whole screen', seq: 104 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes).not.toContain('own screen')
+  expect(writes.at(-1)).toBe('whole screen')
+})
+
+it('still discloses a loss whose 35 seconds ran out while the tab was hidden', async () => {
+  const failures: (() => void)[] = []
+  const { session, writes } = createRemotePane(async () => null)
+  session.canUseMainBufferSnapshot = (ptyId): ptyId is string => ptyId === LOCAL_PTY
+  Object.assign(session.transport, {
+    serializeBuffer: vi.fn(),
+    serializeBufferOutcome: () =>
+      new Promise((_resolve, reject) => {
+        failures.push(() => reject(new Error('Request timed out')))
+      })
+  })
+  session.writeRestoreUnavailableWarning = () => {
+    if (session.deps.isVisibleRef.current) {
+      writes.push('output was skipped')
+    }
+  }
+  const lines = (): number => writes.filter((text) => text === 'output was skipped').length
+  session.markHiddenOutputRestoreNeeded()
+  session.deps.isVisibleRef.current = false
+  await vi.advanceTimersByTimeAsync(36_000)
+  failures[0]?.()
+  await vi.advanceTimersByTimeAsync(100)
+  session.deps.isVisibleRef.current = true
+  for (let request = 1; request < 7; request++) {
+    await vi.advanceTimersByTimeAsync(10_000)
+    failures[request]?.()
+    await vi.advanceTimersByTimeAsync(100)
+    // The seventh refusal discloses too, so the overdue notice must already be there.
+    expect(lines()).toBe(1)
+  }
+  expect(failures).toHaveLength(7)
 })
