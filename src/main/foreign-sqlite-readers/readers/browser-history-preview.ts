@@ -46,9 +46,13 @@ function settledStamp(path: string): string | null {
     // Coarse file timestamps can hide writes in the current tick.
     const settledBefore = BigInt(Date.now() - 3000)
     const database = readableStamp(path, settledBefore)
+    if (!database || database === 'missing') {
+      return null
+    }
     const wal = readableStamp(`${path}-wal`, settledBefore)
     const journal = readableStamp(`${path}-journal`, settledBefore, true)
-    return database && database !== 'missing' && wal && journal
+    // A checkpoint can write the database and remove the WAL between these checks.
+    return wal && journal && historyFileSignature(lstatSync(path, { bigint: true })) === database
       ? `${database}|${wal}|${journal}`
       : null
   } catch {
