@@ -18,7 +18,7 @@ describe('diffFromToolCall', () => {
     const lines = diffFromToolCall('apply_patch', {
       changes: [
         { path: 'a.ts', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-old a\n+new a' },
-        { path: 'two\nlines.md', kind: { type: 'add' }, diff: '- Build\n- Test' },
+        { path: 'two\nlines.md', kind: { type: 'add' }, diff: '- Build\n- Test\n' },
         { path: 'c.md', kind: 'delete', diff: '+ pending' },
         { path: 'd.ts', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-old\n+new' }
       ]

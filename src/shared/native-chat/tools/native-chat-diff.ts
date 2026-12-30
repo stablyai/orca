@@ -181,9 +181,9 @@ function patchTextFromToolInput(
   if (!Array.isArray(value.changes)) {
     return null
   }
-  const sections: string[] = []
+  let text = ''
+  let separator = ''
   const headerLineIndices = new Map<number, SectionBody>()
-  let length = 0
   let sectionStartLine = 0
   for (const entry of value.changes) {
     if (typeof entry !== 'object' || entry === null) {
@@ -200,26 +200,27 @@ function patchTextFromToolInput(
         : null
     const nextPath = kind && typeof kind.move_path === 'string' ? headerPath(kind.move_path) : path
     const header = `--- ${path}\n+++ ${nextPath}\n`
-    const remaining = MAX_DIFF_CHARS + 1 - length - header.length
+    const remaining = MAX_DIFF_CHARS + 1 - text.length - header.length
     const section = header + change.diff.slice(0, Math.max(0, remaining))
     // Headers past the line cap are never shown, so their lines need no counting.
     const showsHeader = sectionStartLine < maxLines
+    const type = kind?.type ?? change.kind
+    const body = change.diff.length > 0 && (type === 'add' || type === 'delete') ? 'raw' : 'patch'
     if (showsHeader) {
-      const type = kind?.type ?? change.kind
-      const body = change.diff.length > 0 && (type === 'add' || type === 'delete') ? 'raw' : 'patch'
       headerLineIndices.set(sectionStartLine, body).set(sectionStartLine + 1, body)
     }
-    length += section.length + (sections.length > 0 ? 1 : 0)
-    sections.push(section)
+    text += separator + section
     // Keep the extra character that tells toLines the diff was truncated.
-    if (length > MAX_DIFF_CHARS) {
+    if (text.length > MAX_DIFF_CHARS) {
       break
     }
+    // A whole file's own trailing newline already ends its last line.
+    separator = body === 'raw' && change.diff.endsWith('\n') ? '' : '\n'
     if (showsHeader) {
-      sectionStartLine += 2 + countLinesLikeSplit(change.diff)
+      sectionStartLine += 1 + separator.length + countLinesLikeSplit(change.diff)
     }
   }
-  return sections.length > 0 ? { text: sections.join('\n'), headerLineIndices } : null
+  return text.length > 0 ? { text, headerLineIndices } : null
 }
 
 export function diffFromToolCall(
