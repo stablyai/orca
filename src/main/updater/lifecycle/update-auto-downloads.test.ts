@@ -2,13 +2,15 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { ChangelogData, UpdateStatus } from '#shared/updater/update-status-types'
 import type { AppUpdateOutcome as O } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
 import type * as MeteredNetwork from './metered-network'
-const { dl, bus, metered, m, N } = await vi.hoisted(async () => {
+const { dl, chkFn, bus, metered, m, N } = await vi.hoisted(async () => {
   const { EventEmitter: E } = await import('node:events')
   const [fn, F, N, P] = [vi.fn, () => false, () => null, () => Promise.resolve()]
   const dl = fn<(t?: { cancelled?: boolean }) => Promise<string[]>>()
+  const chkFn = fn<() => Promise<unknown>>(() => Promise.resolve())
   const metered = fn<() => Promise<boolean>>(() => Promise.resolve(false))
   const bus = Object.assign(new E(), {
     autoInstallOnAppQuit: false,
+    checkForUpdates: chkFn,
     downloadUpdate: dl,
     setFeedURL: fn()
   })
@@ -21,7 +23,7 @@ const { dl, bus, metered, m, N } = await vi.hoisted(async () => {
     { isExternallyManagedLinuxInstall: async () => false },
     { ...m1, ...m2, resetMacInstallState: fn() }
   ]
-  return { dl, bus, metered, m, N }
+  return { dl, chkFn, bus, metered, m, N }
 })
 vi.mock('electron', () => m[0])
 vi.mock('../../bun-runtime/bun-aot-runtime-lifecycle', () => m[1])
@@ -37,6 +39,7 @@ vi.mock('../electron-updater-loader', () => ({ loadElectronAutoUpdater: () => bu
 import { createUpdaterCollaborators } from '../updater-collaborators'
 import { registerAutoUpdaterHandlers } from '../updater-events'
 import { createUpdaterHandlerContext } from '../updater-handler-context'
+import { ReleaseFeedPin } from '../releases/release-feed-pin'
 import { METERED_RECHECK_COOLDOWN_MS } from './metered-network'
 import { AUTO_DOWNLOAD_STALL_TIMEOUT_MS as STALL, setUpdaterOutcomeSink } from './updater-state'
 type Token = { cancelled?: boolean } | undefined
@@ -81,6 +84,7 @@ function make(impl: Impl, opts?: Opts) {
   run(vi.useFakeTimers(), u?.downloads.dispose(), bus.removeAllListeners())
   run((bus.autoInstallOnAppQuit = false), (tokens = []), (outcomes = []))
   dl.mockReset().mockImplementation((t) => (tokens.push(t), impl(t)))
+  chkFn.mockReset().mockResolvedValue(undefined)
   metered.mockReset().mockResolvedValue(false)
   setUpdaterOutcomeSink((o) => outcomes.push(o))
   u = createUpdaterCollaborators()
@@ -98,7 +102,7 @@ function makeDefer(next: Impl, opts?: Opts) {
 }
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: originalPlatform })
-  run(u?.downloads.dispose(), (u = null), bus.removeAllListeners())
+  run(u?.downloads.dispose(), u?.schedule.clear(), (u = null), bus.removeAllListeners())
   run(setUpdaterOutcomeSink(null), vi.useRealTimers(), vi.restoreAllMocks())
 })
 it('handles background completion, macOS Squirrel errors, retries, and manual/notify reveal', async () => {
@@ -335,4 +339,59 @@ it('restores visible offer on auto-to-notify mid-probe and ignores stale or with
   await flush()
   match(st(), { state: 'error', messageCode: 'teamUpdatePolicy' })
   eq([n(dl), outcomes.length], [0, 0])
+})
+it('does not strand launchPending when a background check overlaps a metered probe or non-checking status', async () => {
+  for (const probeResult of [true, false]) {
+    let resolveProbe!: (v: boolean) => void
+    let resolvePreflight!: (v: 'ready' | 'not-available') => void
+    make(never)
+    metered.mockImplementationOnce(() => new Promise<boolean>((r) => (resolveProbe = r)))
+    chkFn.mockImplementation(async () => {
+      bus.emit('checking-for-update')
+      bus.emit('update-not-available', { version: '1.5.0' })
+    })
+    offer()
+    eq(st(), autoAvail())
+    vi.spyOn(ReleaseFeedPin.prototype, 'pinDefault').mockImplementationOnce(
+      () => new Promise<'ready' | 'not-available'>((r) => (resolvePreflight = r))
+    )
+    u!.nudges.start('nudge-overlap')
+    eq([u!.checks.runInBackground('nudge-overlap'), u!.check.launchPending], [true, true])
+    resolveProbe(probeResult)
+    await flush()
+    // Metered probe must not clobber the overlapping check or settle its nudge prematurely.
+    eq(
+      [u!.check.launchPending, u!.nudges.isAwaitingOutcome, n(dl), outcomes.length],
+      [true, true, 0, 0]
+    )
+    resolvePreflight('ready')
+    await flush()
+    eq([n(chkFn), u!.check.launchPending, st()], [1, false, { state: 'not-available' }])
+    vi.spyOn(ReleaseFeedPin.prototype, 'pinDefault').mockResolvedValueOnce('ready')
+    eq(u!.checks.runInBackground(), true)
+    await flush()
+    eq([n(chkFn), u!.check.launchPending], [2, false])
+  }
+  // A direct non-checking status during preflight (e.g. reveal) also clears launchPending cleanly.
+  let resolvePreflight!: (v: 'ready' | 'not-available') => void
+  make(never)
+  chkFn.mockImplementation(async () => {
+    bus.emit('checking-for-update')
+    bus.emit('update-not-available', { version: '1.5.0' })
+  })
+  metered.mockImplementationOnce(() => new Promise<boolean>(() => {}))
+  offer()
+  vi.spyOn(ReleaseFeedPin.prototype, 'pinDefault').mockImplementationOnce(
+    () => new Promise<'ready' | 'not-available'>((r) => (resolvePreflight = r))
+  )
+  eq([u!.checks.runInBackground('nudge-reveal'), u!.check.launchPending], [true, true])
+  rev()
+  eq([u!.check.launchPending, st()], [false, { ...avail(), activeNudgeId: 'nudge-reveal' }])
+  resolvePreflight('ready')
+  await flush()
+  eq(n(chkFn), 0)
+  vi.spyOn(ReleaseFeedPin.prototype, 'pinDefault').mockResolvedValueOnce('ready')
+  eq(u!.checks.runInBackground(), true)
+  await flush()
+  eq([n(chkFn), u!.check.launchPending], [1, false])
 })

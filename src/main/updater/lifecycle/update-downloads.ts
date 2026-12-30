@@ -356,8 +356,17 @@ export class UpdateDownloads {
     )
   }
 
+  private getDownloadableVersion(): string | null {
+    const { available, status } = this.updater
+    const cur = status.current
+    if (cur.state === 'available') {
+      return cur.version
+    }
+    return cur.state === 'error' && available.isInstallable() ? available.version : null
+  }
+
   download(automatic = false): void {
-    const { feed, available, status, teamRules } = this.updater
+    const { available, check, feed, status, teamRules } = this.updater
     if (
       this.isDownloadBusy(automatic) ||
       this.checkingLinuxInstallabilityGeneration === available.offerGeneration
@@ -365,10 +374,7 @@ export class UpdateDownloads {
       return
     }
     // Retain the available version after errors so Retry Download still works.
-    const cur = status.current
-    const retryableError = cur.state === 'error' && available.isInstallable()
-    const version =
-      cur.state === 'available' ? cur.version : retryableError ? available.version : null
+    const version = this.getDownloadableVersion()
     const exhausted = automatic && Boolean(version && this.hasExhaustedAutomaticDownloads(version))
     if (!version || teamRules.hold(version) || exhausted) {
       return
@@ -378,8 +384,7 @@ export class UpdateDownloads {
       return
     }
     // Enforce host installability in main for older renderers and direct IPC callers.
-    const offerGeneration = available.offerGeneration
-    const isRoutineRelease = available.isRoutineOffer
+    const { offerGeneration, isRoutineOffer: isRoutineRelease } = available
     this.checkingLinuxInstallabilityGeneration = offerGeneration
     void isExternallyManagedLinuxInstall({ version, isRoutineRelease })
       .catch(() => false)
@@ -387,15 +392,11 @@ export class UpdateDownloads {
         if (this.checkingLinuxInstallabilityGeneration === offerGeneration) {
           this.checkingLinuxInstallabilityGeneration = null
         }
-        const stillSameOffer =
-          available.offerGeneration === offerGeneration &&
-          ((status.current.state === 'available' && status.current.version === version) ||
-            (status.current.state === 'error' &&
-              available.isInstallable() &&
-              available.version === version))
         if (
           this.isDownloadBusy(automatic) ||
-          !stillSameOffer ||
+          (automatic && check.launchPending) ||
+          available.offerGeneration !== offerGeneration ||
+          this.getDownloadableVersion() !== version ||
           teamRules.hold(version) ||
           (automatic && !this.canDownloadAutomatically(version))
         ) {
@@ -407,12 +408,8 @@ export class UpdateDownloads {
           // A refused Linux pin still owns the release feed; unwind it or background checks remain disabled.
           available.clear()
           feed.restoreRelease()
-          status.send({
-            state: 'error',
-            ...updaterCodedMessage('linuxPackageExternallyManaged'),
-            version,
-            retryable: false
-          })
+          const coded = updaterCodedMessage('linuxPackageExternallyManaged')
+          status.send({ state: 'error', ...coded, version, retryable: false })
           return
         }
         this.continueDownload(version, automatic)
@@ -439,6 +436,7 @@ export class UpdateDownloads {
         isBlocked: () =>
           this.isDownloadBusy(true) ||
           this.checkingLinuxInstallabilityGeneration !== null ||
+          this.updater.check.launchPending ||
           available.offerGeneration !== offerGeneration ||
           available.version !== version ||
           status.current.state !== 'available' ||
