@@ -25,7 +25,7 @@ export type AutomationMoveAttempt = {
   input: AutomationMoveInput
   /** Fields that may differ there, including writes whose reply was lost. */
   unconfirmed: Set<keyof AutomationMoveInput>
-  /** Every definition sent since the last confirmed try; any of them may have landed. */
+  /** The last confirmed definition and every one sent since; any of them may be what the copy holds. */
   sent: AutomationMoveInput[]
   confirmed: AutomationMoveSnapshot | null
   /** Identifies the form session of the last try. */
@@ -114,6 +114,20 @@ export function copyHoldsSentRevision(
 ): boolean {
   const keys = [...unconfirmed].filter((key) => fields.includes(key))
   return keys.length > 0 && sent.some((definition) => copyHolds(copy, definition, keys))
+}
+
+/** Like copyHoldsSentRevision, for a form whose own tries may have written any field. */
+export function copyHoldsSentDefinition(
+  { sent }: AutomationMoveAttempt,
+  copy: Automation,
+  fields: readonly string[]
+): boolean {
+  return sent.some((definition) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: All keys come from the definition.
+    const groups = fieldGroups(Object.keys(definition) as (keyof AutomationMoveInput)[])
+    const keys = groups.flat().filter((key) => fields.includes(key))
+    return copyHolds(copy, definition, keys)
+  })
 }
 
 /** Drops fields the replayed create shows the copy already holds. */

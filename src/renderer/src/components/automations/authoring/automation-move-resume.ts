@@ -14,6 +14,7 @@ import type { AutomationCreateDestination } from './automation-create-destinatio
 import { draftEdits } from './automation-draft-model'
 import { buildAutomationEditDraft } from './automation-edit-draft'
 import {
+  copyHoldsSentDefinition,
   copyHoldsSentRevision,
   type AutomationMoveAttempt,
   type AutomationMoveSnapshot
@@ -145,6 +146,16 @@ export async function resumeAutomationMove(
           )
         }
       : { source: attempt.source, copy: latest }
+  } else {
+    // This form's own writes give way to what it started from; anything else on the copy was changed there and stays.
+    const { source, copy } = attempt.resumedFrom ?? {
+      source: attempt.source,
+      copy: attempt.source
+    }
+    attempt.resumedFrom = {
+      source,
+      copy: withFieldsFrom(latest, copy, (group) => copyHoldsSentDefinition(attempt, latest, group))
+    }
   }
   attempt.draftAtOpen = edit.draftAtOpen
   return attempt.resumedFrom
