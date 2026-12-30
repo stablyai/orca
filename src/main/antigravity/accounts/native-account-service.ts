@@ -30,7 +30,7 @@ export class AntigravityAccountService {
   private prompting = 0
   // Usage reads of a saved login that agy may be renewing, and the account a switch is writing.
   private readonly savedReads = new Map<string, Promise<unknown>>()
-  private selecting: string | null = null
+  private readonly selecting = new Set<{ id: string | null }>()
   private readonly logins: loginView.AntigravityLoginReader
   private readonly withVaultWrite = createVaultMutationLock()
   /** Sets or clears a saved account's display name atomically without prompting or waiting on a keychain dialog. */
@@ -122,7 +122,14 @@ export class AntigravityAccountService {
 
   /** Starts a read of a saved login agy may renew; null while a switch writes that login. */
   readSavedLogin<T>(id: string, read: () => Promise<T>): Promise<T> | null {
-    if (this.selecting === id || this.savedReads.has(id)) {
+    // Launch follows the host selection, which can change while the restore is queued.
+    for (const selection of this.selecting) {
+      const target = selection.id ?? this.launchRestore?.current?.()
+      if (target == null || target === id) {
+        return null
+      }
+    }
+    if (this.savedReads.has(id)) {
       return null
     }
     const run = Promise.resolve()
@@ -130,6 +137,16 @@ export class AntigravityAccountService {
       .finally(() => this.savedReads.delete(id))
     this.savedReads.set(id, run)
     return run
+  }
+
+  private async withSelection<T>(id: string | null, run: () => Promise<T>): Promise<T> {
+    const selection = { id }
+    this.selecting.add(selection)
+    try {
+      return await run()
+    } finally {
+      this.selecting.delete(selection)
+    }
   }
 
   private usageReadDeps = (): AntigravityUsageReadDeps => ({
@@ -190,19 +207,11 @@ export class AntigravityAccountService {
 
   /** `switched` hears a write of agy's login as soon as it lands, even if a check after it fails,
    *  with the selection it replaced (read in this serialized step, so each sees its own). */
-  async selectAccount(
+  selectAccount(
     id: string,
     switched?: commit.AntigravityAccountSwitchedCallback,
     guard?: commit.AntigravitySelectionGuard
   ): Promise<AntigravityAccountState> {
-    // Before the queue: a renewal's save needs that queue unless a person's operation is in it.
-    if (guard && this.savedReads.has(id)) {
-      await this.savedReads.get(id)?.catch(() => undefined)
-    }
-    const block = guard && this.automaticSelection.now()
-    if (block) {
-      return this.automaticSelection.rejection(block)
-    }
     const runCommit = async () => {
       if (!guard && this.savedReads.has(id)) {
         await this.savedReads.get(id)?.catch(() => undefined)
@@ -222,19 +231,20 @@ export class AntigravityAccountService {
         })
       )
     }
-    return this.serialize(
-      async () => {
-        this.selecting = id
-        try {
-          return await (guard
-            ? commit.runBriefKeychainSelection(this.logins, runCommit)
-            : runCommit())
-        } finally {
-          this.selecting = null
-        }
-      },
-      !guard || process.platform === 'darwin'
-    )
+    return this.withSelection(id, async () => {
+      // Before the queue: a renewal's save needs that queue unless a person's operation is in it.
+      if (guard && this.savedReads.has(id)) {
+        await this.savedReads.get(id)?.catch(() => undefined)
+      }
+      const block = guard && this.automaticSelection.now()
+      if (block) {
+        return this.automaticSelection.rejection(block)
+      }
+      return this.serialize(
+        () => (guard ? commit.runBriefKeychainSelection(this.logins, runCommit) : runCommit()),
+        !guard || process.platform === 'darwin'
+      )
+    })
   }
 
   removeAccount(id: string): Promise<AntigravityAccountState> {
@@ -266,18 +276,20 @@ export class AntigravityAccountService {
    *  other account work runs, reads agy's login only briefly, and not again once that failed.
    *  Returns the selected account ('' when none) agy's login holds; null when `quiet` left it
    *  unread or skipped an external saved account. */
-  async prepareForLaunch(
-    options: { mayPrompt?: boolean; quiet?: boolean } = {}
-  ): Promise<string | null> {
-    if (this.savedReads.size > 0) {
-      const { selectedAccountId } = await this.store.read()
-      if (selectedAccountId) {
-        await this.savedReads.get(selectedAccountId)?.catch(() => undefined)
-      }
-    }
+  prepareForLaunch(options: { mayPrompt?: boolean; quiet?: boolean } = {}): Promise<string | null> {
     return launch.prepareAntigravityLoginForLaunch(
       {
         store: this.store,
+        withLaunchSelection: (prepare) =>
+          this.withSelection(null, async () => {
+            if (this.savedReads.size > 0) {
+              const { selectedAccountId } = await this.store.read()
+              if (selectedAccountId) {
+                await this.savedReads.get(selectedAccountId)?.catch(() => undefined)
+              }
+            }
+            return prepare()
+          }),
         readWithoutPrompt: this.backend.readWithoutPrompt?.bind(this.backend),
         logins: this.logins,
         launchRestore: this.launchRestore,
