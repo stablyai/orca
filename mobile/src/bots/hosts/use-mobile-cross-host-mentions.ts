@@ -118,11 +118,17 @@ export function useMobileCrossHostMentions(p: {
       const [run, feed] = [++seq, feedOf()]
       const wanted = () => alive && seq === run
       void (busy.clear(), started.clear(), dirty.clear(), (inFlight = 0), c.reset())
-      const allC = rpcCtx?.getAllClients().filter((e) => e.hostId !== pairedHostId) ?? []
+      const clients = rpcCtx?.getAllClients() ?? []
+      const peerFp =
+        clients.find(
+          (e) => e.hostId === pairedHostId && (!dk || botClientId(e.client) === botClientId(dk))
+        )?.pairedPeerFingerprint ?? null
       const up = (id: string) => rpcCtx?.getState(id) === 'connected'
-      const others = allC.map((e) => ({ ...e, connected: up(e.hostId) }))
+      const others = clients
+        .filter((e) => e.hostId !== pairedHostId)
+        .map((e) => ({ ...e, connected: up(e.hostId) }))
       const inst = refs.current.gates?.hostInstallationId ?? null
-      const args = [client, dk, hostKey, pairedHostId, env, inst] as const
+      const args = [client, dk, hostKey, pairedHostId, env, inst, peerFp] as const
       const ctx = [feed, caps(), others, readerRef.current] as const
       const onE = (tList: readonly HostTarget[]) => reconcile(tList, feed, run, true)
       const sources = await h.resolveCrossHostTopology(args, ctx, wanted, onE)

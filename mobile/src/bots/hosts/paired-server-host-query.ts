@@ -242,6 +242,7 @@ export function resolveMobileCrossHostSources(p: {
   pairedHostId: string
   activeEnvId: string | null
   activeInstallId: string | null
+  activePeerFingerprint?: string | null
   serverTargets: readonly HostTarget[]
   pairingTargets: readonly HostTarget[]
   snapshots: ReadonlyMap<string, PairedServerHostSnapshot>
@@ -257,8 +258,9 @@ export function resolveMobileCrossHostSources(p: {
       reads.set(k, s.read)
     }
   }
+  const directFp = p.activePeerFingerprint?.trim() || null
   const pubKey = p.catalogById.get(p.pairedHostId)?.publicKeyB64 ?? ''
-  let key = p.activeEnvId ? null : fingerprintPublicKeyB64(pubKey)
+  let key = p.activeEnvId ? null : (directFp ?? fingerprintPublicKeyB64(pubKey))
   if (!key && !p.activeEnvId && p.activeInstallId) {
     for (const c of p.pairingTargets) {
       if (c.hostKey === p.hostKey || c.exec !== LOCAL_EXECUTION_HOST_ID) {
@@ -297,10 +299,25 @@ export function resolveMobileCrossHostSources(p: {
           : c.hostLabel
     })
   }
+  const liveClientInstalls = p.activeEnvId
+    ? null
+    : new Set(
+        clientSources.flatMap((c) =>
+          !c.offline && c.installationId?.trim() ? [c.installationId] : []
+        )
+      )
+  const serverSources = !liveClientInstalls
+    ? []
+    : liveClientInstalls.size
+      ? p.serverTargets.filter(
+          (s) =>
+            !(s.offline && s.installationId?.trim() && liveClientInstalls.has(s.installationId))
+        )
+      : p.serverTargets
   return resolveCrossHostMentionSources({
     activeHostKey: p.hostKey,
     activeInstallationId: p.activeInstallId,
-    serverSources: p.activeEnvId ? [] : p.serverTargets,
+    serverSources,
     clientSources
   })
 }

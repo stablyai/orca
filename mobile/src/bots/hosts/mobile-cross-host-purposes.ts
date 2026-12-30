@@ -168,11 +168,19 @@ export async function fetchAndStageHost(st: Staged, s: Target, f: Feed, gT: GetT
   }
   return (await lim.run(run, { wanted: w }).catch(() => undefined)) ?? 'skip'
 }
-type TopoArgs = readonly [RpcClient, RpcClient | null, string, string, string | null, string | null]
+type TopoArgs = readonly [
+  RpcClient,
+  RpcClient | null,
+  string,
+  string,
+  string | null,
+  string | null,
+  (string | null)?
+]
 type TopoCtx = readonly [Feed, readonly string[], readonly Peer[], symbol | null]
 type OnE = (targets: readonly Target[]) => void
 export async function resolveCrossHostTopology(args: TopoArgs, ctx: TopoCtx, w: BoolFn, onE: OnE) {
-  const [client, dk, hostKey, id, env, inst] = args
+  const [client, dk, hostKey, id, env, inst, peerFp] = args
   const [feed, caps, others, rid] = ctx
   const localKey = hRead.hostBotsKey(id)
   if (!feed && !others.length) {
@@ -225,6 +233,7 @@ export async function resolveCrossHostTopology(args: TopoArgs, ctx: TopoCtx, w: 
     pairedHostId: id,
     activeEnvId: env,
     activeInstallId,
+    activePeerFingerprint: peerFp ?? null,
     serverTargets: srv,
     pairingTargets: pairs,
     snapshots: snaps,
