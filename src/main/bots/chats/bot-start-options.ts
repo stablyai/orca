@@ -103,6 +103,7 @@ type ReusableChatStore = {
     provider: string
     permissionMode?: string
     options?: Readonly<Record<string, string>>
+    stagedTargetSelection?: { agent: string }
   } | null
 } | null
 
@@ -135,6 +136,8 @@ export function findReusableEmptyBotChat(
       const record = c.empty && open ? store?.getRecord(c.chatId) : null
       return (
         record?.provider === bot.agent &&
+        // A staged pick moves the chat to another agent on its first message.
+        !record.stagedTargetSelection &&
         reusablePermissionMode(expectedPermissionMode, record.permissionMode, () =>
           fellBackToAsk(c.chatId)
         ) &&
