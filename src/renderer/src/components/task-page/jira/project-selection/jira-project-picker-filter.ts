@@ -1,5 +1,6 @@
 import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
 import type { JiraProject } from '../../../../../../shared/jira/jira-types'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
@@ -26,14 +27,14 @@ export function getJiraProjectPickerDisplayLabel(
 }
 
 function getJiraProjectPickerSearchText(project: JiraProject, includeSiteName: boolean): string {
-  return [
-    getJiraProjectPickerDisplayLabel(project, includeSiteName),
-    project.key,
-    project.name,
-    project.siteName ?? ''
-  ]
-    .join(' ')
-    .toLowerCase()
+  return foldSearchText(
+    [
+      getJiraProjectPickerDisplayLabel(project, includeSiteName),
+      project.key,
+      project.name,
+      project.siteName ?? ''
+    ].join(' ')
+  )
 }
 
 export function filterJiraProjectPickerProjects({
@@ -52,7 +53,7 @@ export function filterJiraProjectPickerProjects({
   if (!trimmedQuery) {
     return [...projects]
   }
-  const searchQuery = toComposedSearchQuery(trimmedQuery)
+  const searchQuery = toComposedSearchQuery(foldSearchText(trimmedQuery))
   return projects.filter((project) =>
     includesComposedSearchText(
       getJiraProjectPickerSearchText(project, includeSiteName),

@@ -47,6 +47,12 @@ export const CommandsParams = lazyZodSchema(() =>
 export const RevealParams = lazyZodSchema(() =>
   OptionsParams.extend({
     botLinkTarget: BotLinkOpenTargetSchema.optional(),
+    tabPlacement: z
+      .strictObject({
+        groupId: Identifier('Invalid group id'),
+        bestEffort: z.literal(true).optional()
+      })
+      .optional(),
     navigation: z.literal('caller').optional(),
     expectedWorktreeInstanceId: z.string().min(1).max(256).optional()
   }).strict()

@@ -4,7 +4,7 @@ import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-a
 import { readNodeFileWithinLimit } from '../../shared/file-content/node-bounded-file-reader'
 import { scopeHooksToRepoKind } from '../../shared/folder-workspaces/folder-workspace-hooks'
 import { ORCA_YAML_TOP_LEVEL_KEYS } from '../../shared/workspace-setup/orca-yaml-top-level-keys'
-import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
+import { parseOrcaYamlFile } from '../../shared/workspace-setup/orca-yaml'
 import { MAX_ORCA_YAML_BYTES } from '../../shared/workspace-setup/orca-yaml-file-limit'
 import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { blockedWslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
@@ -74,13 +74,20 @@ async function readWorkspaceHookConfig(repo: Pick<WorkspaceHookOwner, 'path' | '
         () => true,
         () => false
       ))
-    return { hasHooks, hooks: null, mayNeedUpdate: false }
+    return {
+      hasHooks,
+      hooks: null,
+      mayNeedUpdate: false,
+      ...(hasHooks ? { unreadable: true as const } : {})
+    }
   }
 
-  const hooks = scopeHooksToRepoKind(repo, parseOrcaYaml(content))
+  const parsed = parseOrcaYamlFile(content)
+  const hooks = scopeHooksToRepoKind(repo, parsed ?? null)
   return {
     hasHooks: true,
     hooks,
-    mayNeedUpdate: !hooks && hasUnrecognizedOrcaYamlKeys(content)
+    mayNeedUpdate: !hooks && hasUnrecognizedOrcaYamlKeys(content),
+    ...(parsed === undefined ? { unreadable: true as const } : {})
   }
 }
