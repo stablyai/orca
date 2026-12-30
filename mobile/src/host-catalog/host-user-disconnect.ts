@@ -56,3 +56,8 @@ export function setHostUserDisconnected(hostId: string, disconnected: boolean): 
     revisionListeners.notify()
   }
 }
+
+/** Not a Connect: telling lists before they drop the removed computer would close another's connection. */
+export function forgetHostUserDisconnect(hostId: string): void {
+  userDisconnectedByHost.set(hostId, false)
+}
