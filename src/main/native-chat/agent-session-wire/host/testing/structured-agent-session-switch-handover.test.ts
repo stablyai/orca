@@ -149,7 +149,9 @@ describe('send-bound in-chat switching at handover', () => {
     await appendAssistantReply(current, 'Claude inspected auth.ts.', 'turn-1')
     await current.settleAccepted(first, 'first')
     const sent = current.dispatch.mock.calls.length
-    const stopped = current.send('milk, eggs, bread')
+    const stopped = current.send('milk, eggs, bread', undefined, {
+      imagePath: '/private-fixture/list.png'
+    })
     expect(await stopped.result).toMatchObject({ ok: true })
     expect(await current.stop()).toMatchObject({ ok: true })
     await eventually(async () =>
@@ -165,6 +167,7 @@ describe('send-bound in-chat switching at handover', () => {
     const text = dispatchedText(current.dispatch.mock.calls[sent]!)
     expect(text).toContain('Claude inspected auth.ts.')
     expect(text.split('milk, eggs, bread')).toHaveLength(2)
+    expect(text.split('[image] /private-fixture/list.png')).toHaveLength(2)
   })
 
   it('5. Send all splits a batch where the target agent changes and switches between runs', async () => {

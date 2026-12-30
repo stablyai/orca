@@ -273,23 +273,30 @@ export async function buildStructuredAgentSessionProviderHandoffText(
   if (context.items.length === 0) {
     return null
   }
-  const sentWithThis = new Set(
-    [currentClientMessageId, ...carriedMessageIds].map(agentJournalSubmissionKey)
-  )
+  const currentItemId = agentJournalSubmissionKey(currentClientMessageId)
+  const carriedItemIds = new Set(carriedMessageIds.map(agentJournalSubmissionKey))
   const items = [...context.items]
   for (const [partIndex, excerpt] of await readMissingContinuedExcerpts(context, journal.reads)) {
     const { index } = context.continued[partIndex]
     items[index] = withContinuedTranscriptHead(items[index], () => excerpt)
   }
-  const priorItems = items.filter(
-    (item) =>
-      !sentWithThis.has(item.itemId) &&
-      !(
-        item.body.kind === 'status' &&
-        (item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION ||
-          item.body.presentation === AGENT_SESSION_MODEL_SWITCHED_PRESENTATION)
-      )
-  )
+  const priorItems = items.flatMap((item) => {
+    const { body } = item
+    if (
+      item.itemId === currentItemId ||
+      (body.kind === 'status' &&
+        (body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION ||
+          body.presentation === AGENT_SESSION_MODEL_SWITCHED_PRESENTATION))
+    ) {
+      return []
+    }
+    if (body.kind !== 'message' || !carriedItemIds.has(item.itemId)) {
+      return [item]
+    }
+    // The send itself carries only this message's words.
+    const blocks = body.blocks.filter((block) => block.type !== 'text')
+    return blocks.length > 0 ? [{ ...item, body: { ...body, blocks } }] : []
+  })
   if (priorItems.length === 0) {
     return null
   }
