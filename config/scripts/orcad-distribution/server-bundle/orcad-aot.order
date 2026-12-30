@@ -3087,7 +3087,7 @@ M 1395 src/shared/source-control/ai/naming/branch-name-from-work.ts
 F 1395 0 b0 - 1:1
 F 1395 9 o1 - 7:59
 F 1395 9 b0 - 7:59
-M 1396 src/main/native-chat/checkpoints/git-checkpoint-env.ts
+M 1396 src/main/native-chat/checkpoints/git/git-checkpoint-env.ts
 F 1396 0 b0 - 1:1
 M 1397 src/shared/new-workspace/worktree-create-collision.ts
 F 1397 0 b0 - 1:1
@@ -6023,7 +6023,7 @@ M 2795 src/main/managed-server/install/remote-install-lock-holder-commands.ts
 F 2795 0 b0 - 1:1
 M 2796 src/main/managed-server/install/remote-install-lock-commands.ts
 F 2796 0 b0 - 1:1
-M 2797 src/main/managed-server/install/remote-install-gc-claim.ts
+M 2797 src/main/managed-server/install/cleanup/remote-install-gc-claim.ts
 F 2797 0 b0 - 1:1
 M 2798 src/main/managed-server/install/remote-install-lock-errors.ts
 F 2798 0 b0 - 1:1
