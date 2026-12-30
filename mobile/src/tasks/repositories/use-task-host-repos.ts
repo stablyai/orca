@@ -1,19 +1,19 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { HostContextLabelSources } from '../../../../src/shared/worktree/row-display/host-context-labels'
 import { useHostDescriptor } from '../../host-descriptors/host-descriptor-store'
 import { recomputeOn } from '../../hooks/recompute-on'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { withServerHosts } from '../../worktree/execution-hosts/server-workspaces'
 import { useReachableServerClients } from '../../worktree/execution-hosts/use-reachable-server-clients'
 import { useServerRepos } from '../../worktree/repositories/use-server-repos'
+import { getTranslatedHostContextLabel } from '../../worktree/row-presentation/worktree-host-context-labels'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import { routeTaskRepoCalls, taskRepoServer } from './task-repo-host-routing'
 import { aliasTwinRepos, hostRepoId } from './twin-repo-ids'
 import type { HostRepoListResource } from './use-host-repo-list'
-
-const NO_LABELS: ReadonlyMap<ExecutionHostId, string> = new Map()
 
 const scopedLists = new WeakMap<RepoSummary[], RepoSummary[]>()
 
@@ -84,15 +84,28 @@ export function useTaskHostRepos(args: {
     [desktopTwinIds, listedServerRepos]
   )
   const desktopPlatform = useHostDescriptor(hostId)?.platform ?? null
+  const t = useMobileTranslation()
   const repoHostLabels = useMemo<HostContextLabelSources | null>(
     () =>
       serverRepoList.length === 0
         ? null
         : {
-            hostLabelById: withServerHosts(NO_LABELS, servers ?? [], (host) => host.label),
-            hostPlatform: desktopPlatform
+            hostLabelById: withServerHosts(
+              new Map([
+                [
+                  LOCAL_EXECUTION_HOST_ID,
+                  getTranslatedHostContextLabel(
+                    LOCAL_EXECUTION_HOST_ID,
+                    { hostPlatform: desktopPlatform },
+                    t
+                  )
+                ]
+              ]),
+              servers ?? [],
+              (host) => host.label
+            )
           },
-    [desktopPlatform, serverRepoList, servers]
+    [desktopPlatform, serverRepoList, servers, t]
   )
   const repos = useMemo(
     () => mergeTaskRepos(desktopRepos, serverRepoList),
