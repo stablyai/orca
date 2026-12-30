@@ -19,6 +19,7 @@ import { CLAUDE_PASTED_CODE_REJECTED_MESSAGE } from '../claude-accounts/sign-in/
 
 type Captured = { event: string; properties: Record<string, unknown> }
 let saveCodexLogin: ((home: string) => void) | undefined
+let codexLoginHeld: PromiseWithResolvers<void> | undefined
 let loginEnv: NodeJS.ProcessEnv | undefined
 type AppServerNotif = (method: string, params: unknown) => void
 const { captured, agyState, copyCompletion, appRoot } = vi.hoisted(() => {
@@ -74,15 +75,13 @@ vi.mock('../codex/app-server/codex-app-server-session', () => ({
         if (copyCompletion.startError) {
           throw copyCompletion.startError
         }
-        setTimeout(
-          () =>
-            opts.onNotification?.('account/login/completed', {
-              loginId: 'login-1',
-              success: copyCompletion.success,
-              error: copyCompletion.error
-            }),
-          0
-        )
+        const complete = () =>
+          opts.onNotification?.('account/login/completed', {
+            loginId: 'login-1',
+            success: copyCompletion.success,
+            error: copyCompletion.error
+          })
+        void (codexLoginHeld?.promise.then(complete) ?? setTimeout(complete, 0))
         if (opts.env?.CODEX_HOME) {
           saveCodexLogin?.(opts.env.CODEX_HOME)
         }
@@ -114,6 +113,7 @@ const makeRoot = () => {
   roots.push(dir)
   return dir
 }
+const nextTurn = () => new Promise<string>((resolve) => setImmediate(resolve, 'pending'))
 const signInEvents = () => captured.filter((c) => c.event === 'account_sign_in_result')
 
 function makeStore(optedIn: boolean | null, installId = 'install-sign-in-test'): Store {
@@ -387,19 +387,21 @@ describe('account_sign_in_result telemetry', () => {
       writeFileSync(join(home, 'auth.json'), createCodexAuthJson('a@x.test', 'A', 'r'))
     }
     onTestFinished(() => {
-      saveCodexLogin = undefined
+      saveCodexLogin = codexLoginHeld = undefined
     })
     copyCompletion.success = true
+    const held = (codexLoginHeld = Promise.withResolvers<void>())
     const codex = makeCodexService(makeStore(true))
     const first = codex.addAccount({ copyLink: true })
     const accepted = codex.cancelPendingLogin()
-    const settled: string[] = []
+    const quits: Promise<string>[] = []
     codex.onPendingLoginUrlChanged(() => {
-      void codex.stopSignIn().then(() => settled.push('quit'))
+      quits.push(Promise.race([codex.stopSignIn().then(() => 'stopped'), nextTurn()]))
+      void quits[0].then(() => held.resolve())
     })
-    const retry = codex.addAccount({ copyLink: true }).finally(() => settled.push('retry'))
+    const retry = codex.addAccount({ copyLink: true })
     const results = await Promise.allSettled([first, retry])
-    expect(settled[0]).toBe('quit')
+    expect(await quits[0]).toBe('stopped')
     expect(accepted).toBe(true)
     expect(results.map((r) => r.status)).toEqual(['rejected', 'fulfilled'])
     expect(homes).toHaveLength(1)
@@ -425,8 +427,7 @@ describe('account_sign_in_result telemetry', () => {
     // The second call finds the cancel already accepted, as after a person's own Cancel.
     const stopping = Promise.race([claude.stopSignIn(), claude.stopSignIn()]).then(() => 'stopped')
     await aborted.promise
-    const pending = new Promise((resolve) => setImmediate(resolve, 'pending'))
-    expect(await Promise.race([stopping, pending])).toBe('pending')
+    expect(await Promise.race([stopping, nextTurn()])).toBe('pending')
     ended.resolve()
     expect(await stopping).toBe('stopped')
     await expect(running).rejects.toThrow('cancelled')
