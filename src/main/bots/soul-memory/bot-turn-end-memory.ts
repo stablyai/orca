@@ -20,7 +20,12 @@ import {
   botMemoryKnown,
   botTurnFingerprint as fingerprint
 } from './bot-turn-memory-update'
-import { type BotTurnGiven as Given, readThroughKey, runningBotTurn } from '../turns/bot-turn-given'
+import {
+  type BotTurnGiven as Given,
+  readThroughKey,
+  runningBotTurn,
+  startTextBack
+} from '../turns/bot-turn-given'
 import { memoryFactProof, writtenHomeFileText, wroteMemoryFacts } from '../turns/bot-turn-source'
 import {
   besideTurn,
@@ -290,8 +295,11 @@ export function endBotTurnMemory(
           ...(ownSoul !== null ? { soul: ownSoul } : {}),
           ...(ownMemory ? { memory } : {})
         }
+        // Compacted during this turn: its summary may hold what the turn wrote to the files.
+        const wrote = { soul: soulText ?? now.startFiles?.soul ?? null, memory: tagged.text }
         update(sessionId, {
           ...ownKeys,
+          ...(now.compacted ? startTextBack({ ...now, startFiles: wrote }) : {}),
           scannedThrough: head,
           ...(now.untaggedEpoch === endEpoch ? { untaggedEpoch: null } : {}),
           ...(settledAt !== null ? { lastTurnCompletedAt: settledAt, turnActive: false } : {}),

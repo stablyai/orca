@@ -459,6 +459,21 @@ it('tells a compacted chat what changed since its start text, and since it was l
   expect(relaunched).not.toContain('Its current text follows')
 })
 
+it('tells a compacted chat that a fact it wrote during that turn is gone', async () => {
+  const chat = await setupWiredBotChat()
+  const own = '- 2026-11-05 the bot wrote this itself'
+  await chat.sendAndComplete(textMsg('Hello'))
+  await chat.sendAndComplete(textMsg('Note it down'), {
+    duringTurn: async () => {
+      await chat.writeMemory(`${own}\n${MEMORY_V1}`)
+      await chat.emitCompaction()
+    }
+  })
+  await chat.settleTurnEnd(2)
+  await chat.forget(own)
+  expect(await chat.sendAndComplete(textMsg('After forgetting'))).toContain(`Removed:\n<<<\n${own}`)
+})
+
 it('sends the memory whole after a compaction by an agent kept from before the launch', async () => {
   const chat = await setupWiredBotChat()
   await chat.sendAndComplete(textMsg('Hello'))

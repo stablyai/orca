@@ -83,8 +83,7 @@ export type BotTurnGiven = BotTurnSkills & {
 }
 
 // Checked live: Claude renders its launch's text again for the first request after a compaction, Codex
-// while it compacts. Any other agent is sent its files whole, as is one kept running from before this
-// launch: it holds an older start text.
+// while it compacts. Not one kept running from before this launch: it holds an older start text.
 const START_TEXT_RETURNS: ReadonlySet<string | undefined> = new Set(['claude', 'codex'])
 
 export function startTextReturns(sessionId: string, agent: string | undefined): boolean {
@@ -92,7 +91,7 @@ export function startTextReturns(sessionId: string, agent: string | undefined): 
   return START_TEXT_RETURNS.has(agent) && !kept
 }
 
-/** After a compaction by the agent running here. */
+/** `startFiles`: another copy it may hold, after a compaction by the agent running here. */
 export function startTextBack(entry: BotTurnGiven): Pick<BotTurnGiven, 'compacted'> {
   const { compacted, startFiles, updating, soul, memoryText } = entry
   const known = !updating && soul !== null && memoryText !== null
@@ -253,7 +252,6 @@ export function botTurnHomeUpdate(
   const topics = files.memory === undefined ? entry.topics : topicsRead
   const soul = files.soul === undefined ? entry.soul : fingerprint(files.soul)
   const memory = files.memory === undefined ? entry.memory : fingerprint(files.memory)
-  // A launch since the compaction may have brought its own start text instead.
   const { compacted, startFiles } = entry
   const starts = compacted && startFiles ? [...compacted.starts, startFiles] : []
   const memoryNow =
