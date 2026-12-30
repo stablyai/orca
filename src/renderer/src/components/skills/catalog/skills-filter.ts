@@ -1,13 +1,10 @@
-import type {
-  DiscoveredSkill,
-  SkillSourceKind
-} from '../../../../../shared/skills/discovery/skills'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import type { DiscoveredSkill, SkillSourceKind } from '#shared/skills/discovery/skills'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   composeQuickOpenText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import { skillMatchesAgent } from './skill-agent-filter'
 
 export type SkillsFilterState = {
