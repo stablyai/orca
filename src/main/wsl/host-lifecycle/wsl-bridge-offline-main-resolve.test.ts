@@ -168,12 +168,12 @@ async function launch(
   )
 }
 
-// Such a phone holds Orca's own moves, so offline projects would stay offline.
 const nextLaunch = async () => {
   await launch()
   return wslBridgeOfflineState()
 }
 
+// Such a phone holds Orca's own moves, so offline projects would stay offline.
 it.each([
   ['no paired device', () => null, true],
   ['a phone paired directly', () => [{ ...phone(NOW), parentDeviceId: undefined }], true],
