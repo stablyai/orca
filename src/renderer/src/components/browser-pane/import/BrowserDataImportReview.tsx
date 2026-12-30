@@ -4,7 +4,7 @@ import { KeyRound, Puzzle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
-import { useTranslate } from '@/i18n/use-translate'
+import { type Translate, useTranslate } from '@/i18n/use-translate'
 import {
   DEFAULT_BROWSER_IMPORT_SELECTION,
   effectiveImportCategories,
@@ -288,21 +288,23 @@ function AddExport({
   )
 }
 
-export function BrowserDataImportReview({
-  source,
-  sources,
-  siteScope,
-  initial,
-  files,
-  importer,
-  destination,
-  back,
-  close,
-  more
-}: ReviewProps) {
+function reviewDescription({ source, destination }: ReviewProps, t: Translate): string {
+  const { profileName, directoryLabel } = source
+  const name =
+    source.duplicateName && directoryLabel ? `${profileName} (${directoryLabel})` : profileName
+  return name && name !== 'Default'
+    ? t('browser.import.route', 'From {{name}} into {{destination}} in Orca', {
+        name,
+        destination
+      })
+    : t('browser.import.into', 'Into your {{destination}} profile in Orca', { destination })
+}
+
+export function BrowserDataImportReview(props: ReviewProps) {
+  const { source, sources, siteScope, initial, files, importer, back, close, more } = props
   const t = useTranslate()
   const { progress, approval, preparing } = importer
-  const { browserFamily, browserLabel, profileName, directoryLabel } = source
+  const { browserFamily, browserLabel } = source
   const { preview, pending, retry } = usePreview(source, sources.previewApi)
   const submit = useRef<HTMLButtonElement>(null)
   const focusAfterSelection = useRef(false)
@@ -340,18 +342,10 @@ export function BrowserDataImportReview({
   )
   const sites = siteScope.sites(selected.cookies && !files.files.cookies)
   const hasSelection = hasAnyCategorySelected(selected) && (sites === undefined || sites.length > 0)
-  const name =
-    source.duplicateName && directoryLabel ? `${profileName} (${directoryLabel})` : profileName
-  const description =
-    name && name !== 'Default'
-      ? t('browser.import.route', 'From {{name}} into {{destination}} in Orca', {
-          name,
-          destination
-        })
-      : t('browser.import.into', 'Into your {{destination}} profile in Orca', { destination })
   if (approval) {
     return <Approval importer={importer} back={back} />
   }
+  const description = reviewDescription(props, t)
   if (progress) {
     return (
       <Progress
