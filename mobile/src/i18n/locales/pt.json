@@ -10975,7 +10975,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "Não foi possível verificar o compartilhamento de artefatos. Tente novamente para verificar este computador.",
     "openError": "Não foi possível abrir o link",
     "back": "Voltar aos artefatos",
     "phone": "Usar layout de celular",
