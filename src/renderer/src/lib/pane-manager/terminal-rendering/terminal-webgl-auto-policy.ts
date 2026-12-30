@@ -20,7 +20,7 @@ let lastWindowsLossInvalidationAt = Number.NEGATIVE_INFINITY
 let pendingWindowsRevalidateAt = 0
 let liveWebglContexts = 0
 let watchingWindowsScreen = false
-let windowsScreenChanged = false
+let windowsDecisionStale = false
 
 const WINDOWS_LOSS_REVALIDATE_COOLDOWN_MS = 5_000
 const WINDOWS_DECISION_TTL_MS = 30_000
@@ -33,6 +33,19 @@ const WINDOWS_SOFTWARE_RENDERER_PATTERN =
 
 export function updateLiveTerminalWebglContextCount(delta: 1 | -1): void {
   liveWebglContexts += delta
+}
+
+export function observeWindowsWebglContextLost(
+  canvas: EventTarget,
+  isCurrentAddon: () => boolean
+): void {
+  if (isWindowsRendererHost()) {
+    canvas.addEventListener('webglcontextlost', () => {
+      if (isCurrentAddon() && cachedDecision?.allowWebgl) {
+        windowsDecisionStale = true
+      }
+    })
+  }
 }
 
 export function resetTerminalWebglAutoDecision(): void {
@@ -223,7 +236,7 @@ export function getTerminalWebglAutoDecision(now = Date.now()): TerminalWebglAut
       windowsHost && pendingWindowsRevalidateAt > 0 && now >= pendingWindowsRevalidateAt
     const expiredWindowsDecision =
       windowsHost &&
-      (windowsScreenChanged ||
+      (windowsDecisionStale ||
         ((!cachedDecision.allowWebgl || liveWebglContexts === 0) &&
           now - cachedDecisionAt >= WINDOWS_DECISION_TTL_MS))
     if (!pendingWindowsRevalidate && !expiredWindowsDecision) {
@@ -242,12 +255,20 @@ export function getTerminalWebglAutoDecision(now = Date.now()): TerminalWebglAut
       typeof window !== 'undefined' &&
       window.screen instanceof EventTarget
     ) {
-      window.screen.addEventListener('change', () => {
-        windowsScreenChanged = true
+      const screen = window.screen
+      const displayKey = (): string =>
+        `${screen.width}:${screen.height}:${screen.colorDepth}:${window.devicePixelRatio}`
+      let lastDisplayKey = displayKey()
+      screen.addEventListener('change', () => {
+        const key = displayKey()
+        if (key !== lastDisplayKey) {
+          lastDisplayKey = key
+          windowsDecisionStale = true
+        }
       })
       watchingWindowsScreen = true
     }
-    windowsScreenChanged = false
+    windowsDecisionStale = false
     cachedDecision = resolveWindowsWebglAutoDecision()
     cachedDecisionAt = now
     return cachedDecision

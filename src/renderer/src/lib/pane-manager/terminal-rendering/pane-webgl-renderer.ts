@@ -5,6 +5,7 @@ import { recordTerminalWebglDiagnostic } from '../../../../../shared/terminal/di
 import { getLivePaneCensus } from '../pane-manager-registry'
 import {
   getTerminalWebglAutoDecision,
+  observeWindowsWebglContextLost,
   resetTerminalWebglAutoDecision,
   updateLiveTerminalWebglContextCount
 } from './terminal-webgl-auto-policy'
@@ -320,6 +321,7 @@ export function attachWebgl(pane: ManagedPaneInternal, reservation?: 'prewarm'):
     trackTerminalWebglAtlasPane(pane)
     const canvas = getXtermWebglCanvas(addon)
     if (canvas) {
+      observeWindowsWebglContextLost(canvas, () => pane.webglAddon === addon)
       observePaneWindowsWebglContextRestored(canvas, pane, addon, (target) =>
         disposeWebgl(target, { refreshDimensions: true })
       )
