@@ -63,6 +63,7 @@ export async function activateBackendRuntime(
   const { ready: daemonStartup } = await prepareBackendDaemon(
     loginEnvironment,
     timed,
+    registerCleanup
   )
   const { attachSharedRuntimeHostPorts, bindSharedRuntimeAgentHooks, createSharedOrcaRuntime } =
     await import('./shared-runtime-construction')
@@ -421,6 +422,7 @@ export async function activateBackendRuntime(
     automationsBusy: () => orcadSchedulersKeepHostBusy(runtime, profileStore),
     emulatorsBusy: async () =>
       (await runtime.parts.browser.getEmulatorBridge()?.hasLiveManagedSessions()) ?? false,
+    registerCleanup
   })
   const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
   const fenceCloudForRelaunch = (): void => {
