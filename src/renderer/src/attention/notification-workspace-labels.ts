@@ -92,8 +92,16 @@ export function getNotificationWorkspaceLabels(
   workspaceId: string,
   terminalTitle?: string
 ): { repoLabel?: string; worktreeLabel: string } {
+  const { repoLabel, worktreeLabel } = findNotificationWorkspaceLabels(state, workspaceId)
+  return { repoLabel, worktreeLabel: worktreeLabel || terminalTitle?.trim() || 'workspace' }
+}
+
+/** The workspace's labels, with no worktreeLabel when its row is not known. */
+export function findNotificationWorkspaceLabels(
+  state: LabelState,
+  workspaceId: string
+): { repoLabel?: string; worktreeLabel?: string } {
   const scope = parseWorkspaceKey(workspaceId)
-  const fallback = terminalTitle?.trim() || 'workspace'
   if (scope?.type === 'folder') {
     const folder = findIndexedFolderWorkspaceOwner(
       selectFolderWorkspaces(state),
@@ -107,7 +115,7 @@ export function getNotificationWorkspaceLabels(
         folder.projectGroupId,
         getRepoExecutionHostId(folder)
       )
-    return { repoLabel: group?.name, worktreeLabel: folder?.name || fallback }
+    return { repoLabel: group?.name, worktreeLabel: folder?.name || undefined }
   }
   const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : workspaceId
   const { worktree, hostId } = findWorktreeRowOnItsOwnHost(state, worktreeId)
@@ -116,6 +124,6 @@ export function getNotificationWorkspaceLabels(
     : undefined
   return {
     repoLabel: repo?.displayName,
-    worktreeLabel: worktree?.displayName || worktree?.branch || fallback
+    worktreeLabel: worktree?.displayName || worktree?.branch || undefined
   }
 }

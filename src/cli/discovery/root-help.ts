@@ -115,8 +115,8 @@ export function formatRootHelp(specs: CommandSpec[]): string {
   ].join('\n')
 }
 
-function specRow({ path, summary, rootHelp }: CommandSpec): LabeledRow[] {
-  if (!rootHelp) {
+function specRow({ path, summary, rootHelp, hidden }: CommandSpec): LabeledRow[] {
+  if (!rootHelp || hidden) {
     return []
   }
   const label = [...path, ...(rootHelp.args ? [rootHelp.args] : [])].join(' ')

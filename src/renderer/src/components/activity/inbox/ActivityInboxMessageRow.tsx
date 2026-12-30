@@ -1,9 +1,5 @@
 import React from 'react'
 import { CircleHelp, StickyNote } from 'lucide-react'
-import {
-  getNotificationWorkspaceLabels,
-  workspaceNameOnHost
-} from '@/attention/notification-workspace-labels'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import { BotItemClampedText } from '@/components/bots/items/comments/BotItemClampedText'
@@ -25,6 +21,7 @@ import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import { ActivityInboxRowPickBox, RowTime } from './ActivityInboxRow'
+import { messageWorkspacePlace } from './activity-inbox-message-place'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 
 export type MessageEntry = Extract<ActivityInboxEntry, { kind: 'message' }>
@@ -66,18 +63,9 @@ export function ActivityInboxMessageRow({
   const t = useTranslate()
   const controls = useActivityInboxRowControls(entry)
   const computer = useBotHostLabel(hostId)
-  const place = useAppStoreFields(workspaceOwnerKeys, (state) => {
-    if (!message.worktreeId) {
-      return null
-    }
-    if (hostId !== LOCAL_EXECUTION_HOST_ID) {
-      return workspaceNameOnHost(state, message.worktreeId, hostId) ?? null
-    }
-    const { repoLabel, worktreeLabel } = getNotificationWorkspaceLabels(state, message.worktreeId)
-    return repoLabel && repoLabel !== worktreeLabel
-      ? `${repoLabel} · ${worktreeLabel}`
-      : worktreeLabel
-  })
+  const place = useAppStoreFields(workspaceOwnerKeys, (state) =>
+    messageWorkspacePlace(state, message, hostId)
+  )
   const agent = message.agent ?? thread?.agentType ?? null
   const source = bot?.name ?? place ?? t('activityInbox.messageFromAgent', 'Agent')
   const model = modelLabel(agent, message.model)

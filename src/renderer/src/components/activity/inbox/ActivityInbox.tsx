@@ -45,6 +45,8 @@ import {
   filterActivityInboxEntries,
   matchesActivityInboxView
 } from './activity-inbox-filters'
+import { messageWorkspacePlace } from './activity-inbox-message-place'
+import type { MessageEntry } from './ActivityInboxMessageRow'
 import { buildMessageEntries, type MessageEntryCache } from './activity-inbox-message-entries'
 import { ActivityInboxViewSwitch } from './ActivityInboxViewSwitch'
 import { useOwnerMessages } from '@/lib/owner-messages/owner-messages'
@@ -77,6 +79,9 @@ const NO_BOTS: readonly Bot[] = []
 // Title, two body lines and the context line; rows measure themselves once mounted.
 const ROW_HEIGHT_ESTIMATE_PX = 96
 const getActivityInboxRowKey = (entry: ActivityInboxEntry): string => entry.key
+// Read at filter time, so search matches the label each card shows now.
+const placeOfMessageEntry = (entry: MessageEntry): string | null =>
+  messageWorkspacePlace(useAppStore.getState(), entry.message, entry.hostId)
 
 /**
  * Agents waiting on you, bots' items in Needs you, access requests, and finished turns, in one list, newest
@@ -235,7 +240,8 @@ export default function ActivityInbox({
         openedKey,
         view,
         statusFilter,
-        searchQuery
+        searchQuery,
+        messagePlace: placeOfMessageEntry
       }),
     [orderedEntries, unreadsOnly, openedKey, view, statusFilter, searchQuery]
   )
