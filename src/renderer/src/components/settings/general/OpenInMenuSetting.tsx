@@ -136,29 +136,14 @@ export function OpenInMenuEditor({
   const newAppLabel = useRef<string | null>(null)
   const isAtLimit = draft.length >= OPEN_IN_APPLICATIONS_MAX
 
-  const lastCommitted = useRef<{
-    source: OpenInApplication[] | undefined
-    apps: OpenInApplication[]
-    json: string
-  } | null>(null)
-
-  const getCommittedBaseline = (): { apps: OpenInApplication[]; json: string } => {
-    if (lastCommitted.current && lastCommitted.current.source === applications) {
-      return lastCommitted.current
-    }
-    const saved = applications ?? []
-    return { apps: saved, json: JSON.stringify(saved) }
-  }
-
   const commit = async (nextDraft: OpenInApplication[]): Promise<void> => {
-    const next = committableOpenInApplications(nextDraft, getCommittedBaseline().apps)
-    lastCommitted.current = { source: applications, apps: next, json: JSON.stringify(next) }
-    await updateSettings({ openInApplications: next })
+    await updateSettings({
+      openInApplications: committableOpenInApplications(nextDraft, applications ?? [])
+    })
   }
   const savePending = async (): Promise<void> => {
-    const baseline = getCommittedBaseline()
-    const next = committableOpenInApplications(draft, baseline.apps)
-    if (JSON.stringify(next) !== baseline.json) {
+    const next = committableOpenInApplications(draft, applications ?? [])
+    if (JSON.stringify(next) !== JSON.stringify(applications ?? [])) {
       await commit(draft)
     }
   }

@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../../../shared/speech/speech-types'
@@ -66,11 +66,6 @@ export function VoiceCleanupSettings({
     selection: string | null
   } | null>(null)
   const [correctionDraft, setCorrectionDraft] = useState<string | null>(null)
-  const correctionDraftRef = useRef<string | null>(null)
-  const updateCorrectionDraft = (next: string | null): void => {
-    correctionDraftRef.current = next
-    setCorrectionDraft(next)
-  }
   const customLabel = t(
     'auto.components.settings.SourceControlAiActionRecipeDefaults.0740d30915',
     'Custom command'
@@ -143,10 +138,9 @@ export function VoiceCleanupSettings({
   }
 
   const saveCorrectionWord = async (): Promise<void> => {
-    const draft = correctionDraftRef.current
-    if (draft !== null) {
-      updateCorrectionDraft(null)
-      await onUpdateVoiceSettings({ dictationCorrectionWord: draft.trim() })
+    if (correctionDraft !== null) {
+      setCorrectionDraft(null)
+      await onUpdateVoiceSettings({ dictationCorrectionWord: correctionDraft.trim() })
     }
   }
   useSaveBeforeWindowClose(correctionDraft, saveCorrectionWord)
@@ -264,7 +258,7 @@ export function VoiceCleanupSettings({
                   className="h-8 w-40"
                   value={correctionDraft ?? dictationCorrectionWord(voiceSettings)}
                   placeholder={t('components.settings.voice.cleanup.correctionWordOff', 'None')}
-                  onChange={(event) => updateCorrectionDraft(event.target.value)}
+                  onChange={(event) => setCorrectionDraft(event.target.value)}
                   onBlur={() => void saveCorrectionWord()}
                   onKeyDown={(event) => {
                     if (event.key === 'Enter') {

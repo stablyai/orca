@@ -161,9 +161,12 @@ export function useRepositorySourceControlAiGlobalUx({
     if (mountedRef.current) {
       setCustomCommandDraft(value ?? '')
     }
-    // Unchanged blur must not enter the persistence queue.
+    // Unchanged blur must not enter the persistence queue, unless a queued write may still change it.
     const next = withRepoAiCustomCommand(persistedRef.current, value)
-    if (JSON.stringify(next) === JSON.stringify(persistedRef.current)) {
+    if (
+      pendingWritesRef.current === 0 &&
+      JSON.stringify(next) === JSON.stringify(persistedRef.current)
+    ) {
       if (mountedRef.current) {
         setCustomCommandDraft((latest) => (latest === (value ?? '') ? null : latest))
       }
