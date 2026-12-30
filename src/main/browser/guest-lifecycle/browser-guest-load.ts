@@ -9,6 +9,7 @@ export function waitForBrowserGuestLoad(
     const finish = (error?: Error): void => {
       clearTimeout(timer)
       guest.off('did-finish-load', loaded)
+      guest.off('dom-ready', loaded)
       guest.off('did-fail-load', failed)
       guest.off('did-stop-loading', loaded)
       guest.off('destroyed', destroyed)
@@ -44,6 +45,9 @@ export function waitForBrowserGuestLoad(
       30_000
     )
     guest.on('did-finish-load', loaded)
+    // The main document is readable at DOMContentLoaded even if an image or other subresource
+    // never finishes; commands should not wait for that resource.
+    guest.on('dom-ready', loaded)
     guest.on('did-fail-load', failed)
     guest.once('destroyed', destroyed)
     if (start) {
@@ -61,7 +65,16 @@ export function waitForBrowserGuestLoad(
       })
     } else if (guest.isLoadingMainFrame()) {
       // isLoadingMainFrame stays true after did-finish-load until did-stop-loading, later in the same task.
+      // A document that already reached DOMContentLoaded is usable while a subresource is still pending.
       guest.on('did-stop-loading', loaded)
+      void guest
+        .executeJavaScript('document.readyState')
+        .then((state) => {
+          if (state === 'interactive' || state === 'complete') {
+            loaded()
+          }
+        })
+        .catch(() => {})
     } else {
       loaded()
     }
