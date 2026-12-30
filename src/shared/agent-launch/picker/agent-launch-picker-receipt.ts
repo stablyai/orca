@@ -257,7 +257,7 @@ function editRecipeArguments(
   return editRecipeChoices(withArguments, entry, ownPatch, result, true)
 }
 
-/** The recipe's preferences, overruled by the arguments text except where this edit chose or cleared a value. */
+/** The recipe's preferences with the recognized arguments on top, except a panel edit's own keys and cleared options. */
 function choicesOfRecipe(
   preferences: AgentDedicatedChoices | undefined,
   result: AcceptedChoices,
@@ -281,7 +281,7 @@ function choicesOfRecipe(
   return choices
 }
 
-/** The arguments text now carries the recognized choices, so only a cleared option stays an own edit. */
+/** Recognized choices now live in the arguments text, so they leave the own edits; cleared options are kept as null. */
 function ownChoicesAfterArgumentsEdit(
   edited: AgentChoicePatch | undefined,
   result: AcceptedChoices,
