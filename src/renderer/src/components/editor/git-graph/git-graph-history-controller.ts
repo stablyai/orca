@@ -279,7 +279,7 @@ export class GitGraphHistoryController {
             (!revealId &&
               items.length >= targetDepth &&
               (count >= targetDepth || ids.has(this.view.getState().selectedId ?? ''))) ||
-            (revealId && (navigation !== this.navigation || ids.has(revealId))) ||
+            (revealId && (!this.visible || navigation !== this.navigation || ids.has(revealId))) ||
             !page.hasMore ||
             items.length === count
           ) {
