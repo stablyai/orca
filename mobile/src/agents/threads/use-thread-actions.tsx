@@ -84,6 +84,19 @@ export function useThreadActions(
     [showToast, t]
   )
 
+  // Since the message with Undo came up.
+  const openedAgain = useRef(new Set<string>())
+  /** As on desktop, opening a done thread takes it out of Done. A refusal isn't worth interrupting that. */
+  const takeOutOfDone = useCallback(
+    ({ address, thread }: ThreadSubject) => {
+      if (thread.state === 'done') {
+        openedAgain.current.add(address.id)
+        void changeThread(address, { action: 'reopen' })
+      }
+    },
+    [changeThread]
+  )
+
   const undo = useCallback(
     async ({ hostId, executionHost, id, expect, closed, before }: PutAsideThread) => {
       const address = { hostId, executionHost, id }
@@ -91,7 +104,10 @@ export function useThreadActions(
       const client = clientsRef.current.find((entry) => entry.hostId === hostId)?.client
       const undone = await changeThread(address, { action: 'undo', expect, before })
       if (!undone.ok) {
-        failed(undone)
+        // Opened again since, so nothing is left to undo.
+        if (undone.refusal !== 'thread_changed' || !openedAgain.current.has(id)) {
+          failed(undone)
+        }
       } else if (closed && client) {
         await bringBack(address, client)
       }
@@ -99,11 +115,13 @@ export function useThreadActions(
     [bringBack, changeThread, failed]
   )
   const showPutAside = useCallback(
-    (thread: PutAsideThread) =>
+    (thread: PutAsideThread) => {
+      openedAgain.current.clear()
       showToast(thread.message, {
         label: t('agents.threads.undo', 'Undo'),
         onPress: () => void undo(thread)
-      }),
+      })
+    },
     [showToast, t, undo]
   )
 
@@ -209,5 +227,5 @@ export function useThreadActions(
       />
     </>
   )
-  return { handlers, sheets, showPutAside }
+  return { handlers, sheets, showPutAside, takeOutOfDone }
 }
