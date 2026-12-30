@@ -29924,7 +29924,6 @@
       "serveUpdateIncomplete": "サーバーのアップデートが完了しませんでした: {{reason}}"
     },
     "automatic": {
-      "downloading": "Orca {{version}} をダウンロード中…",
       "installing": "Orca {{version}} をインストール中…",
       "restarting": "Orca は自動的に再起動します。"
     },
