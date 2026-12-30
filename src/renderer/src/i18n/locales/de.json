@@ -216,7 +216,9 @@
         "setAsideContainer": "Orca konnte {{distro}} nicht prüfen: Orca läuft dort auch in einem Container. Es wurde nichts geändert. Schließe Orca im Container und versuche es dann erneut.",
         "setAsideUnanswered": "Orca konnte {{distro}} nicht prüfen: Der frühere Server hat keine eindeutige Antwort gegeben. Es wurde nichts geändert. Schließe Orca überall sonst, wo es mit {{distro}} verbunden ist, und versuche es dann erneut. Wenn das weiterhin passiert, führe in Windows `wsl --shutdown` aus und verbinde dich erneut. Das beendet auch alle anderen Distributionen und Docker Desktop.",
         "setAsideMoveFailed": "Orca konnte {{distro}} nicht prüfen: Die alten Dateien konnten nicht verschoben werden. Es wurde nichts geändert. Stelle sicher, dass der Datenträger weder voll noch schreibgeschützt ist, und versuche es dann erneut.",
-        "setAsideUnfinished": "Orca konnte {{distro}} nicht prüfen: Während der Prüfung hat sich etwas geändert. Es wurde nichts geändert. Versuche es erneut."
+        "setAsideUnfinished": "Orca konnte {{distro}} nicht prüfen: Während der Prüfung hat sich etwas geändert. Es wurde nichts geändert. Versuche es erneut.",
+        "unrecordedServer": "In {{distro}} läuft ein anderer Orca-Server, und Orca kann nicht bestätigen, dass er sicher verwendet werden kann. Wenn Orca von einem anderen Ort aus mit {{distro}} verbunden ist, schließe es dort und versuche es erneut. Wenn das nicht hilft, speichere deine Arbeit in {{distro}}, führe `{{command}}` in PowerShell aus und versuche es dann erneut. Das beendet alles, was in {{distro}} läuft.",
+        "unrecordedServerBusy": "Der Orca-Server in {{distro}} änderte sich gerade, als Orca versuchte, eine Verbindung herzustellen. Warte einen Moment und versuche es dann erneut."
       },
       "setAside": {
         "button": "Alte Serverdateien beiseitelegen…",
@@ -9278,9 +9280,7 @@
           "confirmHost": "Speicherort: {{host}}.",
           "confirmPermanent": "Dies kann nicht rückgängig gemacht werden.",
           "failed": "Skills konnten nicht gelöscht werden",
-          "hostUnavailable": "Der ausgewählte Rechner konnte nicht erreicht werden. Aktualisieren und erneut versuchen.",
           "hostUnresolved": "Der Rechner, auf dem diese Skills liegen, wird noch ermittelt.",
-          "hostUpdateRequired": "Zum Löschen von Skills Orca auf dem ausgewählten Rechner aktualisieren.",
           "nothingOne": "Dieser Skill kann von hier aus nicht gelöscht werden.",
           "placementSummaryParts": "Entfernt {{parts}} in {{roots}}.",
           "placementJoin": " und ",
@@ -20979,6 +20979,7 @@
           "stagedDiff": "{{name}} (Diff vorgemerkter Änderungen)",
           "branchDiff": "{{name}} (Branch-Diff)",
           "commitDiff": "{{name}} (Commit-Diff)",
+          "pullRequestDiff": "{{name}} (PR #{{number}})",
           "diff": "{{name}} (Diff)",
           "preview": "{{name}} (Vorschau)",
           "allChanges": "Alle Änderungen",

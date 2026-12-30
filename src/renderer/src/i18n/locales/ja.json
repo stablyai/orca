@@ -7960,9 +7960,7 @@
           "confirmHost": "対象ホスト: {{host}}。",
           "confirmPermanent": "これを元に戻すことはできません。",
           "failed": "スキルを削除できませんでした",
-          "hostUnavailable": "選択したマシンに到達できませんでした。更新して再試行してください。",
           "hostUnresolved": "これらのスキルを所有するマシンを特定しています。",
-          "hostUpdateRequired": "スキルを削除するには、選択したマシンの Orca を更新してください。",
           "nothingOne": "そのスキルはここから削除できません。",
           "placementSummaryParts": "{{roots}} にある {{parts}} を削除します。",
           "placementJoin": " と ",
@@ -15812,7 +15810,7 @@
           "newInVersion": "このバージョンの新機能:",
           "titleMany": "{{value0}} 件の更新を確認",
           "history": "{{value0}} で変更を見る",
-          "chatApp": "新しい要求はありません。チャットアプリに接続するプラグインは、更新のたびに Orca が確認します。"
+          "chatApp": "新しい要求はありません。チャットアプリに接続するプラグインは、更新のたびに Orca が許可を求めます。"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "公開元",
@@ -19660,6 +19658,7 @@
           "stagedDiff": "{{name}}（ステージ済みの差分）",
           "branchDiff": "{{name}}（ブランチの差分）",
           "commitDiff": "{{name}}（コミットの差分）",
+          "pullRequestDiff": "{{name}}（PR #{{number}}）",
           "diff": "{{name}}（差分）",
           "preview": "{{name}}（プレビュー）",
           "allChanges": "すべての変更",
@@ -27442,7 +27441,9 @@
         "setAsideContainer": "Orca は {{distro}} を確認できませんでした: Orca がコンテナ内でも実行されています。何も変更されていません。コンテナ内の Orca を閉じてから、もう一度お試しください。",
         "setAsideUnanswered": "Orca は {{distro}} を確認できませんでした: 以前のサーバーから明確な応答がありませんでした。何も変更されていません。{{distro}} に接続している他の Orca をすべて閉じてから、もう一度お試しください。それでも解決しない場合は、Windows で `wsl --shutdown` を実行してから、もう一度接続してください。他のすべてのディストリビューションと Docker Desktop も停止します。",
         "setAsideMoveFailed": "Orca は {{distro}} を確認できませんでした: 古いファイルを移動できませんでした。何も変更されていません。ディスクに空きがあり、読み取り専用でないことを確認してから、もう一度お試しください。",
-        "setAsideUnfinished": "Orca は {{distro}} を確認できませんでした: 確認中に変化がありました。何も変更されていません。もう一度お試しください。"
+        "setAsideUnfinished": "Orca は {{distro}} を確認できませんでした: 確認中に変化がありました。何も変更されていません。もう一度お試しください。",
+        "unrecordedServer": "{{distro}} で別の Orca サーバーが実行中ですが、安全に使用できるかどうかを Orca が確認できません。別の場所から Orca が {{distro}} に接続している場合は、そちらの Orca を閉じてから、もう一度お試しください。それでも解決しない場合は、{{distro}} での作業を保存し、PowerShell で `{{command}}` を実行してから、もう一度お試しください。これにより、{{distro}} で実行中のものはすべて終了します。",
+        "unrecordedServerBusy": "Orca が接続しようとしている間に、{{distro}} の Orca サーバーの状態が変化していました。少し待ってから、もう一度お試しください。"
       },
       "setAside": {
         "button": "古いサーバーファイルを退避…",

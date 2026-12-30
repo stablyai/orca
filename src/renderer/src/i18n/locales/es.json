@@ -8128,9 +8128,7 @@
           "confirmHost": "En {{host}}.",
           "confirmPermanent": "Esto no se puede deshacer.",
           "failed": "No se pudieron eliminar habilidades",
-          "hostUnavailable": "No se pudo acceder al equipo seleccionado. Actualiza la lista e inténtalo de nuevo.",
           "hostUnresolved": "Todavía se está buscando el equipo donde están guardadas estas habilidades.",
-          "hostUpdateRequired": "Actualiza Orca en el equipo seleccionado para eliminar habilidades.",
           "nothingOne": "Esa habilidad no se puede eliminar desde aquí.",
           "placementSummaryParts": "Elimina {{parts}} en {{roots}}.",
           "placementJoin": " y ",
@@ -19961,6 +19959,7 @@
           "stagedDiff": "{{name}} (diff de cambios preparados)",
           "branchDiff": "{{name}} (diff de rama)",
           "commitDiff": "{{name}} (diff de commit)",
+          "pullRequestDiff": "{{name}} (PR #{{number}})",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (vista previa)",
           "allChanges": "Todos los cambios",
@@ -28759,7 +28758,9 @@
         "setAsideContainer": "Orca no pudo comprobar {{distro}}: Orca también se está ejecutando allí en un contenedor. No se cambió nada. Ciérralo en el contenedor e inténtalo de nuevo.",
         "setAsideUnanswered": "Orca no pudo comprobar {{distro}}: el servidor anterior no dio una respuesta clara. No se cambió nada. Cierra Orca en cualquier otro lugar donde esté conectado a {{distro}} e inténtalo de nuevo. Si sigue ocurriendo, ejecuta `wsl --shutdown` en Windows y vuelve a conectarte. Eso también detiene todas las demás distribuciones y Docker Desktop.",
         "setAsideMoveFailed": "Orca no pudo comprobar {{distro}}: no se pudieron mover los archivos antiguos. No se cambió nada. Asegúrate de que su disco no esté lleno ni sea de solo lectura e inténtalo de nuevo.",
-        "setAsideUnfinished": "Orca no pudo comprobar {{distro}}: algo cambió durante la comprobación. No se cambió nada. Inténtalo de nuevo."
+        "setAsideUnfinished": "Orca no pudo comprobar {{distro}}: algo cambió durante la comprobación. No se cambió nada. Inténtalo de nuevo.",
+        "unrecordedServer": "Hay otro servidor de Orca en ejecución en {{distro}} y Orca no puede confirmar que sea seguro usarlo. Si Orca está conectado a {{distro}} desde otro lugar, ciérralo allí e inténtalo de nuevo. Si eso no ayuda, guarda tu trabajo en {{distro}}, ejecuta `{{command}}` en PowerShell e inténtalo de nuevo. Esto detiene todo lo que se esté ejecutando en {{distro}}.",
+        "unrecordedServerBusy": "El servidor de Orca en {{distro}} estaba cambiando mientras Orca intentaba conectarse. Espera un momento e inténtalo de nuevo."
       },
       "setAside": {
         "button": "Apartar los archivos antiguos del servidor…",
