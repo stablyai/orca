@@ -23,7 +23,12 @@ async function countCellsWithOutput(filePath: string): Promise<number> {
       count += 1
       counted = match.index + match[0].length
     }
-    carried = text.slice(Math.max(counted, text.length - 256))
+    const rest = text.slice(counted)
+    const open = rest.lastIndexOf('"outputs"')
+    carried =
+      open !== -1 && /^"outputs"\s*(?::\s*(?:\[\s*)?)?$/.test(rest.slice(open))
+        ? rest.slice(open)
+        : rest.slice(-8)
   }
   return count
 }
