@@ -38,6 +38,27 @@ it('does not inspect or repeat an uncertain agent launch after dispatch', async 
       throw new Error(`unexpected ${method}`)
     }
   }
+  const services: PluginHostServices = {
+    pairedRuntimes: paired,
+    resolveActiveWorktreeContext: async () => null,
+    listWorktreeTerminals: async () => [],
+    listAgentStatuses: () => [],
+    sendTerminalText: async () => ({ accepted: false }),
+    dispatchPluginNotification: async () => ({ delivered: false }),
+    storage: {
+      get: () => undefined,
+      set: () => ({ ok: true }),
+      delete: () => {},
+      keys: () => []
+    },
+    secrets: {
+      get: () => ({ ok: true, value: null }),
+      set: () => ({ ok: true }),
+      delete: () => {},
+      protection: () => 'unavailable'
+    },
+    settings: { getAll: () => ({}), set: () => ({ ok: true }) }
+  }
 
   const outcome = await executePluginHostCall({
     pluginId: 'acme.issues',
@@ -50,7 +71,7 @@ it('does not inspect or repeat an uncertain agent launch after dispatch', async 
     },
     surface: 'worker',
     grantedCapabilities: ['workspace:create', 'agent:launch'],
-    services: { pairedRuntimes: paired } as PluginHostServices,
+    services,
     audit: { record: async () => {} }
   })
 
