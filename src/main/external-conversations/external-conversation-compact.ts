@@ -5,7 +5,11 @@ import { agentSessionCompactCommandText } from '#shared/agent-session/conversati
 import { isAgentSessionCompactionRow } from '#shared/agent-session/conversation-context/agent-session-compaction'
 import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
-import { agentSessionRefusalNotice } from '#shared/agent-session/failures/agent-session-refusal-notice'
+import {
+  agentSessionWriteNoticeEnglish,
+  agentSessionWriteNoticeParts
+} from '#shared/agent-session/failures/agent-session-refusal-notice'
+import { agentSessionRefusalFailure } from '#shared/agent-session/failures/agent-session-write-failure'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
@@ -124,7 +128,9 @@ export class Compactions {
         this.drop(key, messageId)
         return outcome.refusal.details?.reason === 'journalStorageFull'
           ? refused('disk_full')
-          : agentSessionRefusalNotice(outcome.refusal, 'compact')
+          : agentSessionWriteNoticeEnglish(
+              agentSessionWriteNoticeParts(agentSessionRefusalFailure(outcome.refusal), 'compact')
+            )
       }
     } catch {
       if (!taken) {
