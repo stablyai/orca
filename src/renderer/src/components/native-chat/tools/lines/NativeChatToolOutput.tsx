@@ -5,9 +5,9 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { readStructuredAgentSessionItem } from '@/runtime/native-chat/journal/structured-agent-session-journal-reads'
 import { supportsStructuredAgentSessionItemDetail } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
-import type { AgentJournalBoundedPayload } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { NativeChatToolResultBlock } from '../../../../../../shared/native-chat/native-chat-types'
-import { truncateToolDetail } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
+import type { AgentJournalBoundedPayload } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { NativeChatToolResultBlock } from '#shared/native-chat/native-chat-types'
+import { truncateToolDetail } from '#shared/native-chat/tools/native-chat-tool-summary'
 import {
   isNativeChatToolOutputClipped,
   nativeChatCommandOutputPreview,
@@ -15,7 +15,7 @@ import {
   nativeChatToolFullPayload,
   nativeChatToolOutputText,
   nativeChatToolOutputPartialSizes
-} from '../../../../../../shared/native-chat/tools/native-chat-tool-output'
+} from '#shared/native-chat/tools/native-chat-tool-output'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 
 /** Read full output from its owning host on request; keep expansion state independent of live revisions. */

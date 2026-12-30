@@ -7,6 +7,7 @@ import type {
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type {
   WslHostFailedStep,
+  WslHostHang,
   WslHostFailureReason
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type { WslMoveInitiator } from '../../../../shared/wsl-move/wsl-move-cutover'
@@ -47,6 +48,7 @@ export type WslMoveHostReadiness =
       failed: WslHostFailureReason
       setupError?: string
       step?: WslHostFailedStep
+      hang?: WslHostHang
       maybeStopped?: true
     }
 
@@ -71,7 +73,12 @@ export type WslMoveOrchestratorEvent =
   | { kind: 'host-unverified' }
   | { kind: 'distro-stopped' }
   | { kind: 'host-kept-disconnected' }
-  | { kind: 'host-failed'; reason: WslHostFailureReason; step?: WslHostFailedStep }
+  | {
+      kind: 'host-failed'
+      reason: WslHostFailureReason
+      step?: WslHostFailedStep
+      hang?: WslHostHang
+    }
   | { kind: 'backoff-over-a-day' }
   | { kind: 'still-parked' }
 

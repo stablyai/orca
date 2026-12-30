@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import { isMentionTriggerAt } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
+import { isMentionTriggerAt } from '#shared/native-chat/input/composer/native-chat-composer-autocomplete'
 import type { NativeChatComposerInput } from '../editor/native-chat-composer-input'
 
 export function useNativeChatPickerDismissal(
