@@ -53,22 +53,50 @@ safe_remove_managed_repo_file() {
   return 1
 }
 
+normalize_local_path() {
+  local p="$1" resolved=""
+  if resolved="$(readlink -f -- "$p" 2>/dev/null || realpath -- "$p" 2>/dev/null)" && [ -n "$resolved" ]; then
+    printf '%s\n' "$resolved"
+    return 0
+  fi
+  while :; do
+    case "$p" in
+      *//*) p="${p%%//*}/${p#*//}" ;;
+      */./*) p="${p%%/./*}/${p#*/./}" ;;
+      */.) p="${p%/.}" ;;
+      *) break ;;
+    esac
+  done
+  printf '%s\n' "${p:-/}"
+}
+
 file_references_keyring() {
-  local file="$1"
-  local keyring="$2"
-  local base escaped_base
+  local file="$1" keyring="$2" base norm_keyring token candidate
   [ -r "$file" ] || return 0
   grep -Fq "$keyring" "$file" 2>/dev/null && return 0
   base="${keyring##*/}"
-  escaped_base="$(printf '%s' "$base" | sed 's/[.[\*^$+?(){}|]/\\&/g')"
-  grep -Eq "(^|[/=[:space:]'\",])${escaped_base}([[:space:]'\",;]|\]|$)" "$file" 2>/dev/null
+  grep -Fq "$base" "$file" 2>/dev/null || return 1
+  norm_keyring="$(normalize_local_path "$keyring")"
+  while IFS= read -r token; do
+    case "$token" in *"$base") ;; *) continue ;; esac
+    case "$token" in
+      file://localhost/*) candidate="/${token#file://localhost/}" ;;
+      file:///*) candidate="/${token#file:///}" ;;
+      file:/*) candidate="/${token#file:/}" ;;
+      *://*) continue ;;
+      *:/*) candidate="/${token#*:/}" ;;
+      /*) candidate="$token" ;;
+      *) continue ;;
+    esac
+    [ "$(normalize_local_path "$candidate")" = "$norm_keyring" ] && return 0
+  done <<EOF
+$(awk -v base="$base" '{ n = split($0, p, /[ \t\r=\[\],;"'\''#]+/); for (i = 1; i <= n; i++) if (index(p[i], base) > 0) print p[i] }' "$file" 2>/dev/null || true)
+EOF
+  return 1
 }
 
 any_apt_source_references_keyring() {
-  local source_parts="$1"
-  local sources_list="$2"
-  local keyring="$3"
-  local src_file
+  local source_parts="$1" sources_list="$2" keyring="$3" src_file
   for src_file in "${source_parts}"*.list "${source_parts}"*.sources "$sources_list"; do
     [ -e "$src_file" ] || [ -L "$src_file" ] || continue
     [ -f "$src_file" ] || return 0
@@ -78,8 +106,7 @@ any_apt_source_references_keyring() {
 }
 
 any_rpm_repo_references_keyring() {
-  local keyring="$1"
-  local repo_file
+  local keyring="$1" repo_file
   for repo_file in /etc/yum.repos.d/*.repo /etc/zypp/repos.d/*.repo; do
     [ -e "$repo_file" ] || [ -L "$repo_file" ] || continue
     [ -f "$repo_file" ] || return 0

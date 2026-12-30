@@ -222,16 +222,17 @@ describe.skipIf(process.platform === 'win32')('repo registration & cleanup lifec
     install(sym, ['configure'])
     expect([read(sym, 'victim'), has(sym, DEB_SRC)]).toEqual(['UNTOUCHED', false])
 
-    for (const keyRef of [DEB_KEY, 'usr/share/keyrings/./orca-ide.gpg']) {
+    for (const [keyRef, keepKey] of [
+      [DEB_KEY, true],
+      ['usr/share/keyrings/./orca-ide.gpg', true],
+      ['/different/orca-ide.gpg', false]
+    ]) {
       const r = mkRoot('deb', { dirs: [APT_D] })
       install(r, ['configure'])
-      put(
-        r,
-        `${APT_D}/extra.list`,
-        `deb [signed-by=${join(r, keyRef)}] https://m.ex/apt stable main\n`
-      )
+      const refPath = keyRef.startsWith('/') ? keyRef : `${r}/${keyRef}`
+      put(r, `${APT_D}/extra.list`, `deb [signed-by=${refPath}] https://m.ex/apt stable main\n`)
       remove(r, ['purge'])
-      expect(hasAll(r, [DEB_SRC, DEB_KEY])).toEqual([false, true])
+      expect(hasAll(r, [DEB_SRC, DEB_KEY])).toEqual([false, keepKey])
     }
 
     const rpm = mkRoot('rpm', { dirs: [YUM_D] })

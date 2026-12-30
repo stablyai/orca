@@ -198,6 +198,10 @@ it('handles repo-managed Linux offers, pinned retries after errors, and stale ch
     updater.downloadUpdate()
     await flushAsync()
   }
+  const expectManual = (version: string) => {
+    expect(st()).toMatchObject({ state: 'available', version })
+    expect(st()).not.toHaveProperty('externallyManaged', true)
+  }
   linuxExternallyManagedHandler = async (o) =>
     o?.isRoutineRelease && deferRoutine
       ? new Promise<boolean>((r) => {
@@ -209,11 +213,15 @@ it('handles repo-managed Linux offers, pinned retries after errors, and stale ch
   expect(st()).toMatchObject({ state: 'available', version: '1.4.325', externallyManaged: true })
   await dl()
   expect(downloadUrls).toEqual([])
-  expect(st()).toMatchObject({ state: 'error', messageCode: 'linuxPackageExternallyManaged' })
+  expect(st()).toMatchObject({
+    state: 'error',
+    messageCode: 'linuxPackageExternallyManaged',
+    retryable: false
+  })
 
   repoEnabled = false
   await check()
-  expect([st().state, 'externallyManaged' in st()]).toEqual(['available', false])
+  expectManual('1.4.325')
 
   // A stale routine check settling after a same-version pinned replacement must not clear it,
   // and retrying that pinned stable offer after an error restores the release feed must still work.
@@ -223,13 +231,17 @@ it('handles repo-managed Linux offers, pinned retries after errors, and stale ch
 
   repoEnabled = true
   await check({ channel: 'stable', targetTag: 'v1.4.325' })
-  expect([st().state, 'externallyManaged' in st()]).toEqual(['available', false])
+  expectManual('1.4.325')
   resolveStale!(true)
   await flushAsync()
   expect(st()).toMatchObject({ state: 'available', version: '1.4.325' })
 
   await failDownload('net::ERR_CONNECTION_RESET')
+  await failDownload('net::ERR_CONNECTION_RESET')
+  await check({ channel: 'stable', targetTag: 'v1.4.400' })
+  expectManual('1.4.400')
   await dl()
-  expect(downloadUrls).toEqual([releaseUrl('1.4.325'), releaseUrl('1.4.325')])
-  expect(st()).toMatchObject({ state: 'downloading', version: '1.4.325' })
+  const u325 = releaseUrl('1.4.325')
+  expect(downloadUrls).toEqual([u325, u325, releaseUrl('1.4.400')])
+  expect(st()).toMatchObject({ state: 'downloading', version: '1.4.400' })
 })

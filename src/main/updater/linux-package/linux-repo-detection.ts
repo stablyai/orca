@@ -295,8 +295,11 @@ export async function isLinuxRepoConfigured(
   ) {
     return true
   }
-  const files = (
-    await Promise.all(dirs.map((d) => listRepoFiles(d, ['.repo'], 'orca-ide.repo')))
-  ).flat()
-  return anyRepoFileMatches(files, hasActiveRpmOrcaRepo)
+  for (const dir of dirs) {
+    const files = await listRepoFiles(dir, ['.repo'], 'orca-ide.repo')
+    if (await anyRepoFileMatches(files, hasActiveRpmOrcaRepo)) {
+      return true
+    }
+  }
+  return false
 }

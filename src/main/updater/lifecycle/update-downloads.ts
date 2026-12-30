@@ -179,22 +179,20 @@ export class UpdateDownloads {
         if (this.checkingLinuxInstallabilityGeneration === offerGeneration) {
           this.checkingLinuxInstallabilityGeneration = null
         }
+        const stillSameOffer =
+          available.offerGeneration === offerGeneration &&
+          ((status.current.state === 'available' && status.current.version === version) ||
+            (status.current.state === 'error' &&
+              available.isInstallable() &&
+              available.version === version))
         if (
           feed.isSelectingBuild ||
           handoff.isAdmitted ||
           macStaging.version !== null ||
           available.isDownloadInFlight ||
-          teamRules.hold(version) ||
-          available.offerGeneration !== offerGeneration
+          !stillSameOffer ||
+          teamRules.hold(version)
         ) {
-          return
-        }
-        const stillSameOffer =
-          (status.current.state === 'available' && status.current.version === version) ||
-          (status.current.state === 'error' &&
-            available.isInstallable() &&
-            available.version === version)
-        if (!stillSameOffer) {
           return
         }
         if (externallyManaged) {
