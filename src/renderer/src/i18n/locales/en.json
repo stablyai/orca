@@ -498,6 +498,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Your answer didn't go through. Try again, or cancel and start over."
+    },
     "googleCookieClear": {
       "signInKeyword": "sign-in",
       "unavailable": "Unavailable for this profile on the selected host.",
@@ -2360,7 +2363,8 @@
         "title": "Confirmations",
         "running": "Closing a running chat or terminal",
         "chat": "Deleting a chat",
-        "phone": "Removing a phone"
+        "phone": "Removing a phone",
+        "thread": "Deleting a thread"
       },
       "pages": {
         "folder": "Workspace folder",
@@ -2408,7 +2412,8 @@
           "nonOrca": "non-Orca",
           "dotfiles": "dotfiles",
           "sync": "sync",
-          "backup": "backup"
+          "backup": "backup",
+          "thread": "thread"
         }
       },
       "cli": {
@@ -27422,6 +27427,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "Couldn't change auto-close. Try again.",
         "badgeTooltip": "Orchestration worker",
         "keepOpen": "Keep open",
         "badge": "Worker",
@@ -37470,8 +37476,8 @@
     "finishedUnread": "Agent finished · Unread",
     "delete": "Delete thread",
     "deleteTitle": "Delete thread “{{title}}”?",
-    "deleteClosed": "This removes the thread from the sidebar. Saved sessions and workspace files are kept.",
-    "deleteOpen": "This closes the pane, stops any running agent, and removes the thread from the sidebar. Saved sessions and workspace files are kept.",
+    "deleteClosed": "Removes it from the sidebar. Saved sessions and files stay.",
+    "deleteOpen": "Closes the pane and stops any running agent. Saved sessions and files stay.",
     "changed": "The thread changed. Try again.",
     "stopUnconfirmed": "Could not confirm the agent stopped. Retry Delete thread.",
     "closeError": "Could not close the thread.",
@@ -37480,8 +37486,9 @@
     "deleteCountMenu": "Delete {{count}} Threads",
     "deleteCount": "Delete {{count}} threads",
     "deleteCountTitle": "Delete {{count}} threads?",
-    "deleteWorkspace": "This closes all tabs, stops running tasks and discards unsent messages. Saved sessions are kept.",
-    "filesKept": "Files made here are kept.",
+    "deleteWorkspace": "Closes tabs and stops running tasks. Saved sessions stay.",
+    "deleteWorkspaceUnknownDrafts": "Closes tabs, stops running tasks, and discards unsent messages. Saved sessions stay.",
+    "filesKept": "Files are kept.",
     "showFiles": "Show files",
     "filesStayOnHost": "Files on {{hosts}} are kept.",
     "doneError": "Could not save the thread status.",

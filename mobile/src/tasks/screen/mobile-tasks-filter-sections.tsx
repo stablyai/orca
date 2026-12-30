@@ -34,7 +34,7 @@ function optionLabel<T extends string>(options: readonly PickerOption<T>[], valu
 }
 
 // Single-choice rows that apply as they're tapped; the sheet stays open to change more.
-export function ChoiceSection<T extends string>(props: {
+function ChoiceSection<T extends string>(props: {
   title: string
   options: readonly PickerOption<T>[]
   selected: string
