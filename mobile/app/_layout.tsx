@@ -17,6 +17,7 @@ import {
 import { StatusBar } from 'expo-status-bar'
 import * as SplashScreen from 'expo-splash-screen'
 import * as Notifications from 'expo-notifications'
+import { liftLaunchCover } from '../modules/orca-mobile-web-shell/src/spare-document'
 import { APPEARANCE_STORAGE_KEY, startMobileAppearance } from '../src/theme/mobile-appearance'
 import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileColorScheme, useMobileColors } from '../src/theme/use-mobile-color-scheme'
@@ -67,6 +68,11 @@ import {
 } from '../src/components/feedback/NativeScreenRecovery'
 
 export function ErrorBoundary(props: ErrorBoundaryProps) {
+  useEffect(() => {
+    if (Platform.OS === 'android' && Number(Platform.Version) >= 37) {
+      void liftLaunchCover().catch(() => {})
+    }
+  }, [])
   // Root layout is unmounted when this fallback renders, so retrying remounts the Stack at Home.
   return <NativeScreenRecovery {...props} onHome={() => void props.retry()} />
 }

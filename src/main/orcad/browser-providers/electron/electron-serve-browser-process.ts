@@ -1,3 +1,4 @@
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { BrowserError } from '../../../browser/browser-error'
 import { prepareSidecarAgentCookieApproval } from './electron-sidecar-cookie-approval'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
@@ -296,8 +297,17 @@ export class ElectronServeBrowserProcess {
     }
     const result = await send()
     // The sidecar's session registry notifies its own process, not desktops paired with orcad.
-    if (method === 'browserProfileSetDefault' && this.metadata === metadata) {
-      host.notifyBrowserDefaultProfileSet?.()
+    if (this.metadata === metadata) {
+      if (method === 'browserProfileSetDefault') {
+        host.notifyBrowserProfilesChanged?.({ defaultProfileSet: true })
+      } else if (
+        method === 'browserProfileDelete' &&
+        isPlainRecord(result) &&
+        result.deleted === true &&
+        typeof original.profileId === 'string'
+      ) {
+        host.notifyBrowserProfilesChanged?.({ deletedProfileId: original.profileId })
+      }
     }
     if (method === 'browserTabList') {
       return reconcileSidecarTabList(host, this.tabs, result, worktreeId, this.canStream(), (p) =>
