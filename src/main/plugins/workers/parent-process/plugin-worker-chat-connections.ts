@@ -15,17 +15,21 @@ import {
   CHAT_CONNECT_TIMEOUT_MS,
   CHAT_HOST_METHODS,
   CHAT_WORKER_METHODS,
+  chatPressedParamsSchema,
   chatReceivedParamsSchema,
   chatRefusedParamsSchema,
   chatStatusParamsSchema,
   readChatConnected,
   readChatSendResult,
+  type ChatChange,
   type ChatConnected,
   type ChatIncoming,
   type ChatLogin,
   type ChatMessageAt,
   type ChatOptionalCall,
   type ChatOutgoing,
+  type ChatPress,
+  type ChatPressed,
   type ChatRefusal,
   type ChatSeen,
   type ChatSendResult,
@@ -46,6 +50,8 @@ const MAX_WAITING_CHARACTERS = 32 * 1024 * 1024
 export type PluginChatListener = {
   /** In order for each chat. Resolves once the message is decided on and, if needed, saved. */
   received(message: ChatIncoming): Promise<void>
+  /** Beside the messages: the chat app waits only seconds for the answer. */
+  pressed(press: ChatPress): Promise<ChatPressed>
   /** Orca could not read a message, so it is lost. The connection stays: closing it would only bring
    *  the same message back. */
   refused(refusal: ChatRefusal): void
@@ -76,7 +82,7 @@ export type PluginChatConnection = ChatConnected & {
    *  Does not keep an order: whoever sends waits for each part of a chat before the next. */
   send(post: ChatOutgoing): Promise<ChatSendResult>
   /** Only what `can` names; none rejects, and none is tried again. */
-  edit(at: ChatMessageAt, change: { text: string }): Promise<ChatSendResult>
+  edit(at: ChatMessageAt, change: ChatChange): Promise<ChatSendResult>
   remove(at: ChatMessageAt): Promise<ChatSendResult>
   busy(at: ChatMessageAt, on: boolean): Promise<ChatSendResult>
   /** Writes the file to `path`. */
@@ -208,6 +214,18 @@ export function createPluginWorkerChatConnections(
     }
   }
 
+  async function pressed(live: Live, press: ChatPress): Promise<PluginHostCallOutcome> {
+    await live.started.promise
+    if (live.over) {
+      return CLOSED
+    }
+    try {
+      return { ok: true, value: await live.input.listener.pressed(press) }
+    } catch (error) {
+      return refused('action_failed', errorMessage(error))
+    }
+  }
+
   /** Reads one call of the plugin, or says in its log why Orca did not take it. */
   function read<T extends { connection: string }>(
     method: string,
@@ -285,6 +303,12 @@ export function createPluginWorkerChatConnections(
         return 'refusal' in call
           ? Promise.resolve(call.refusal)
           : received(call.live, call.params.message)
+      }
+      if (method === CHAT_HOST_METHODS.pressed) {
+        const call = read(method, chatPressedParamsSchema, params)
+        return 'refusal' in call
+          ? Promise.resolve(call.refusal)
+          : pressed(call.live, call.params.press)
       }
       if (method === CHAT_HOST_METHODS.refused) {
         const call = read(method, chatRefusedParamsSchema, params)
