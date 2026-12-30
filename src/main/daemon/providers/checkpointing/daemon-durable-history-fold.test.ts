@@ -361,6 +361,32 @@ describe('foldDurableHistorySnapshot', () => {
         [1, 1400],
         [1601, 3600]
       ]
+    ],
+    [
+      'a program left that was never open, in a window made wider',
+      [
+        output(numberedLines(1601, 2700, wide)),
+        { kind: 'resize', cols: 200, rows: 24 },
+        output(`\x1b7\x1b[?1049l${numberedLines(2701, 2800, wide)}`)
+      ],
+      [
+        [1, 1400],
+        // The daemon's limit cut line 2189 in half; only that one is lost.
+        [1601, 2188],
+        [2190, 2800]
+      ]
+    ],
+    [
+      'a program opened after a row that depends on the missing output',
+      [
+        output(`${numberedLines(1601, 3500)}bar\r\n${numberedLines(3501, 3522)}`),
+        output('\x1b8tick\x1b[24;1H\x1b[?1049h\x1b[Htui\x1b[?1049l'),
+        output(numberedLines(3523, 3600))
+      ],
+      [
+        [1, 1400],
+        [1601, 3600]
+      ]
     ]
   ])('keeps drained output with %s when output before it is missing', async (_, pending, kept) => {
     const liveSnapshot = writeDurableHistoryFoldSession(dir, 'gap', {
@@ -368,6 +394,7 @@ describe('foldDurableHistorySnapshot', () => {
       pending: [
         output(numberedLines(1401, 1600)),
         ...(_.startsWith('the screen of') ? [output('\x1b[?1049h')] : []),
+        ...(_.includes('depends on') ? [output('\x1b[1;10H\x1b7\x1b[24;1H')] : []),
         ...pending
       ]
     })
@@ -386,7 +413,7 @@ describe('foldDurableHistorySnapshot', () => {
     try {
       const rows = restored.getBufferTailLines(5_024).filter((row) => row.length > 0)
       const expected = kept.flatMap(([from, to]) => numberedLines(from, to).trimEnd().split('\r\n'))
-      expect(rows.filter((row) => row.startsWith('line'))).toEqual(expected)
+      expect(rows.flatMap((row) => /^line \d+/.exec(row) ?? [])).toEqual(expected)
     } finally {
       restored.dispose()
     }

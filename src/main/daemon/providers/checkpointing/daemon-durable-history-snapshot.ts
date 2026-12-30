@@ -5,7 +5,10 @@ import {
   DAEMON_HISTORY_RESIZE_MODEL,
   historyReplayWindowsPty
 } from '../../protocol/daemon-history-replay-pty'
-import type { DurableHistoryReplayEmulator } from '../../history/restoration/durable-history-replay-emulator'
+import type {
+  DurableHistoryReplayEmulator,
+  NormalBufferRows
+} from '../../history/restoration/durable-history-replay-emulator'
 import { isValidTerminalHistorySize } from '../../history/restoration/terminal-history-dimensions'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
 import { replayTerminalSnapshot } from '../../history/restoration/terminal-checkpoint-serializer'
@@ -187,8 +190,14 @@ export async function joinDrainedOnReplay(
   }
 ): Promise<TerminalSnapshot> {
   const { liveSnapshot, baseCwd } = opts
+  // Output from before a recorded resize has the old size; without one, it already has live's.
+  const pendingRecords: readonly PendingOutputRecord[] = opts.pendingRecords.some(
+    ({ kind }) => kind === 'resize'
+  )
+    ? [{ kind: 'resize', ...emulator.size }, ...opts.pendingRecords]
+    : opts.pendingRecords
   const { startsInAlternate, clearsNormal } = await readDrainedOutputScreen(
-    opts.pendingRecords,
+    pendingRecords,
     {
       inAlternate: liveSnapshot.modes.alternateScreen,
       readRows: () => readLiveRows(liveSnapshot)
@@ -197,9 +206,7 @@ export async function joinDrainedOnReplay(
   )
   const newer = await buildDurableCheckpointSnapshot({
     ...opts,
-    pendingRecords: startsInAlternate
-      ? asStartedInAlternate(opts.pendingRecords)
-      : opts.pendingRecords,
+    pendingRecords: startsInAlternate ? asStartedInAlternate(pendingRecords) : pendingRecords,
     restoreInfo: null,
     isFirstTake: false,
     hasGap: false
@@ -215,7 +222,7 @@ async function replayNormalRows(
   records: readonly PendingOutputRecord[],
   live: TerminalSnapshot,
   resizeModel: string | null | undefined
-): Promise<string[]> {
+): Promise<NormalBufferRows> {
   const { DurableHistoryReplayEmulator } = await loadHeadlessEmulator()
   const emulator = new DurableHistoryReplayEmulator({
     cols: live.cols,
@@ -229,7 +236,7 @@ async function replayNormalRows(
     if (isValidTerminalHistorySize(live.cols, live.rows)) {
       await replay.resize(live.cols, live.rows)
     }
-    return emulator.readNormalBufferRows().rows
+    return emulator.readNormalBufferRows()
   } finally {
     emulator.dispose()
   }

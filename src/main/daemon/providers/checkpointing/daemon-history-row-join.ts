@@ -3,7 +3,8 @@ import { ColdRestoreReplayWriter } from '../../history/restoration/cold-restore-
 import { NORMAL_BUFFER_SEAM } from '../../history/restoration/normal-buffer-seam'
 import type {
   DurableHistoryReplayEmulator,
-  NormalBufferHead
+  NormalBufferHead,
+  NormalBufferRows
 } from '../../history/restoration/durable-history-replay-emulator'
 import { isValidTerminalHistorySize } from '../../history/restoration/terminal-history-dimensions'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
@@ -89,7 +90,7 @@ export async function joinLiveOnReplay(
     await replay.resize(live.cols, live.rows)
     if (repeatsOldRows) {
       const { rows, screenStart } = emulator.readNormalBufferRows()
-      repeated = findRepeatedRows(rows, await readLiveRows(live), screenStart)
+      repeated = findRepeatedRows(rows, (await readLiveRows(live)).rows, screenStart)
     }
   }
   const shownRows = emulator.countShownNormalBufferRows()
@@ -100,7 +101,7 @@ export async function joinLiveOnReplay(
   }
 }
 
-export async function readLiveRows(live: TerminalSnapshot): Promise<string[]> {
+export async function readLiveRows(live: TerminalSnapshot): Promise<NormalBufferRows> {
   const { DurableHistoryReplayEmulator } = await loadHeadlessEmulator()
   const emulator = new DurableHistoryReplayEmulator({
     cols: live.cols,
@@ -111,10 +112,10 @@ export async function readLiveRows(live: TerminalSnapshot): Promise<string[]> {
     const replay = new ColdRestoreReplayWriter(emulator)
     for (const segment of restoreSegments(live)) {
       if (!(await replay.write(segment))) {
-        return []
+        return { rows: [], screenStart: 0, oldestLineRows: 0 }
       }
     }
-    return emulator.readNormalBufferRows().rows
+    return emulator.readNormalBufferRows()
   } finally {
     emulator.dispose()
   }
