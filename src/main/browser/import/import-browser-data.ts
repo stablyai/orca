@@ -188,7 +188,8 @@ export async function importBrowserDataFromBrowser(
     }
 
     let browser = await detectInstalledBrowserByFamily(request.browserFamily, {
-      requireCookies: false
+      requireCookies: false,
+      profileDirectory: request.browserProfile
     })
     if (!browser) {
       return { ok: false, reason: 'Browser not found on this system.' }
@@ -261,7 +262,7 @@ export async function importBrowserDataFromBrowser(
 
     const historyTask = history
       ? runIsolated(
-          () => importHistoryCategory(browser, deps.signal),
+          () => importHistoryCategory(browser, deps.renderer.id, deps.signal),
           (error) => ({ status: 'error' as const, importedCount: 0, skippedCount: 0, error })
         ).then((result) => {
           categories.history = result

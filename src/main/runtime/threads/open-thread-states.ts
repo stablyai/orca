@@ -4,12 +4,12 @@ import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-addre
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   choiceHolds,
-  lastLook,
   findThreadRecord,
   threadKey,
   threadTurn,
   type ThreadChoice,
-  type ThreadIdentity
+  type ThreadIdentity,
+  type ThreadRecord
 } from '#shared/threads/thread-record'
 import type { ThreadState } from '#shared/threads/thread-wire'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -34,14 +34,19 @@ export function openThreadIdentity(
     : undefined
 }
 
+type RunningRow = Pick<
+  RuntimeWorktreeAgentSource,
+  'paneKey' | 'state' | 'updatedAt' | 'restoredUnconfirmed' | 'mainAgent' | 'structuredHost'
+>
+
 /** The agents that work or wait on the person, with every agent that started one of them. */
 export function runningPanes(
-  rowSources: ReadonlyMap<string, RuntimeWorktreeAgentSource>,
+  rows: Iterable<RunningRow>,
   orchestration: Orchestration,
   now: number
 ): ReadonlySet<string> {
   const running = new Set<string>()
-  for (const source of rowSources.values()) {
+  for (const source of rows) {
     const live = { ...source, structuredHostOwned: source.structuredHost === 'owned' || undefined }
     if (!isFreshNonDoneAgentStatus(live, now)) {
       continue
@@ -90,7 +95,17 @@ export function returnFields(
 export function openThreadState(
   store: ThreadRecordStore,
   source: RuntimeWorktreeAgentSource,
-  { running, newsYetToStand, now }: { running: boolean; newsYetToStand: boolean; now: number }
+  {
+    running,
+    newsYetToStand,
+    closedLook,
+    now
+  }: {
+    running: boolean
+    newsYetToStand: boolean
+    closedLook: (record: ThreadRecord | undefined) => ThreadRecord['last']
+    now: number
+  }
 ): ThreadState | undefined {
   const { paneKey, worktreeId, agentType, providerSessionId, status } = source
   const thread = openThreadIdentity(paneKey, worktreeId, agentType, providerSessionId)
@@ -101,12 +116,16 @@ export function openThreadState(
   const record = findThreadRecord(store.records(), thread)
   const choice = record?.choice
   const facts = withChatFacts(status)
-  const snooze = store.hasSnooze(paneKey)
+  const snooze = store.savedSnooze(thread)
     ? store.snoozeState(thread, newsYetToStand ? undefined : facts, now)
     : undefined
   const turn = threadTurn(status)
-  const { at, title } = lastLook(record, status) ?? {}
-  const past = at === undefined ? {} : { at, title }
+  const { at, title } = closedLook(record) ?? {}
+  // An agent resumed in the middle of a turn has no words of its own yet either.
+  const last = record?.last
+  const isSilent = !status.prompt && !(last && (facts.personSentAt ?? 0) > last.at)
+  const name = title ?? (isSilent ? last?.title : undefined)
+  const past = { ...(at === undefined ? {} : { at }), ...(name ? { title: name } : {}) }
   // Done ends a snooze and its Woke mark, so either still there came later.
   if (
     !(snooze && ('until' in snooze || !snooze.seen)) &&
@@ -114,7 +133,7 @@ export function openThreadState(
     choice?.state === 'done' &&
     choiceHolds(choice, turn)
   ) {
-    return { id, state: 'done', doneAt: choice.at, ...past }
+    return { id, state: 'done', doneAt: choice.doneAt ?? choice.at, ...past }
   }
   const lastAt = Math.max(at ?? turn ?? status.stateStartedAt, facts.personSentAt ?? 0)
   return {
