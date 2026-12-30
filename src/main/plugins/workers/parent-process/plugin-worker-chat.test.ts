@@ -73,6 +73,7 @@ type PluginChat = {
   received: (message: unknown) => Promise<void>
   status: (report: unknown) => Promise<void>
   pressed: (press: unknown) => Promise<unknown>
+  chatChanged: (change: unknown) => Promise<void>
 }
 type PluginConnect = (input: { chat: PluginChat; signal: AbortSignal }) => unknown
 
@@ -83,7 +84,8 @@ const message = (id: string, chat = 'ops') => ({
   chat: { id: chat, kind: 'group' },
   sender: { id: 'maya' },
   text: `question ${id}`,
-  addressed: 'me'
+  addressed: 'me',
+  forwarded: []
 })
 
 async function startWorker(activate: (orca: WorkerApi) => void, holdsConnection: boolean) {
@@ -114,6 +116,13 @@ async function start(connect: PluginConnect, token = 'xoxo-secret') {
   const events: string[] = []
   const listener: PluginChatListener = {
     received: async (incoming) => void events.push(incoming.id),
+    moved: async (from, to) => {
+      // Takes a while, so that the answer to the post would overtake it.
+      for (let turn = 0; turn < 20; turn++) {
+        await Promise.resolve()
+      }
+      events.push(`${from} is ${to}`)
+    },
     pressed: async ({ button }) => ({ note: `pressed ${button}` }),
     refused: ({ chat, why }) => void events.push(`refused ${why} in ${chat}`),
     status: (report) => void events.push(report.state),
@@ -230,7 +239,7 @@ describe('orca.chat between Orca and a plugin', () => {
     const release = await handle.chat!.holdPosts()
     release()
     const chat = { id: 'room', kind: 'group' }
-    const message = { id: 'm1', chat, sender: { id: 'maya' }, addressed: 'nobody' }
+    const message = { id: 'm1', chat, sender: { id: 'maya' }, addressed: 'nobody', forwarded: [] }
     said.resolve({
       kind: 'done',
       messages: [{ ...message, text: 7 }, { ...message, text: 'a'.repeat(3_000) }, null]
@@ -280,21 +289,68 @@ describe('orca.chat between Orca and a plugin', () => {
     const [slow, broken] = [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()]
     let taken: Promise<unknown>[] = []
     const world = await start(({ chat }) => {
-      taken = [slow.promise, message('m2'), broken.promise, message('m4')].map(chat.received)
+      taken = [chat.received(slow.promise)]
+      // What comes with the new id of a chat must find it known.
+      const big = { id: 'big', kind: 'group' }
+      taken.push(chat.chatChanged({ what: 'moved', from: 'ops', chat: big }))
+      taken.push(...[message('m2', 'big'), broken.promise, message('m4')].map(chat.received))
       return { ...ME, send: vi.fn(), close: async () => undefined }
     })
     ;(await world.connect()).start()
     slow.resolve(message('m1'))
-    await expect.poll(() => world.events).toEqual(['m1', 'm2'])
+    await expect.poll(() => world.events).toEqual(['m1', 'ops is big', 'm2'])
     broken.reject(new Error('who wrote it could not be read'))
     const results = await Promise.allSettled(taken)
     expect(results.map(({ status }) => status)).toEqual([
       'fulfilled',
       'fulfilled',
+      'fulfilled',
       'rejected',
       'rejected'
     ])
-    expect(world.events).toEqual(['m1', 'm2', 'disconnected'])
+    expect(world.events).toEqual(['m1', 'ops is big', 'm2', 'disconnected'])
+  })
+
+  it('hears of a new id from the answer to a post, also while a message is not ready', async () => {
+    const world = await start(async ({ chat }) => {
+      void chat.received(new Promise(() => undefined))
+      const moved = async () => ({ kind: 'moved', to: 'big' })
+      return { ...ME, send: moved, edit: moved, close: async () => undefined }
+    })
+    const connection = await world.connect()
+    connection.start()
+    expect(await connection.send(POST)).toEqual({ kind: 'moved', to: 'big' })
+    expect(world.events).toEqual(['ops is big'])
+    const at = { chat: 'ops', message: '7' }
+    expect(await connection.edit(at, { text: 'Hi', buttons: [] })).toEqual({
+      kind: 'never',
+      why: 'gone'
+    })
+  })
+
+  // Else the new id counts as another group, and the move is refused for good.
+  it('takes no message with a new id before that id is written down', async () => {
+    let chat: PluginChat | null = null
+    const world = await start((input) => {
+      chat = input.chat
+      const send = async () => ({ kind: 'moved', to: 'big' })
+      return { ...ME, send, close: async () => undefined }
+    })
+    const [writing, written] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    world.listener.moved = async (_from, to) => {
+      writing.resolve()
+      await written.promise
+      world.events.push(`${to} is written down`)
+    }
+    const connection = await world.connect()
+    connection.start()
+    const sent = connection.send(POST)
+    await writing.promise
+    const taken = chat!.received(message('m1', 'big'))
+    await settle()
+    written.resolve()
+    await Promise.all([sent, taken])
+    expect(world.events).toEqual(['big is written down', 'm1'])
   })
 
   it('holds messages until Orca knows the bot, and answers a status at once', async () => {
