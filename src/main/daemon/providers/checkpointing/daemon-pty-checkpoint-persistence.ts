@@ -101,9 +101,7 @@ export class DaemonPtyCheckpointPersistence {
         this.parts.needs.full.add(sessionId)
         return 'deferred'
       }
-      this.parts.needs.full.delete(sessionId)
-      this.parts.needs.live.delete(sessionId)
-      this.parts.needs.continuity.delete(sessionId)
+      this.parts.needs.dropOwed(sessionId)
       return 'done'
     }
     // Taking more first would only move it from the daemon into this app's memory.
@@ -345,19 +343,7 @@ export class DaemonPtyCheckpointPersistence {
         if (!(error instanceof TerminalHistoryLockedError)) {
           throw error
         }
-        const kept = joinsDeepFiles
-          ? null
-          : {
-              seq: take.seq,
-              records: recordsOrPlaceholder(take.drainedRecords),
-              followsLog: !this.parts.needs.full.has(sessionId)
-            }
-        if (joinsDeepFiles) {
-          this.parts.needs.refusedScreens.set(sessionId, { snapshot: live, seq: take.seq })
-          this.parts.needs.full.add(sessionId)
-        }
-        this.parts.historyManager.keepOutput(sessionId, kept, error)
-        this.parts.markSessionDirty(sessionId)
+        this.keepUntilUnlocked(sessionId, take, joinsDeepFiles ? live : null, error)
         return { checkpoint: 'not-written', snapshot: take.snapshot }
       }
       if (!durable) {
@@ -381,10 +367,8 @@ export class DaemonPtyCheckpointPersistence {
         tryOnce: opts.tryOnce
       })
       if (checkpoint === 'not-written') {
-        if (!held && durable !== live) {
-          this.parts.needs.sleptScreens.set(sessionId, sleptScreenAfter(durable, take.seq))
-        } else if (!held) {
-          this.parts.needs.refusedScreens.set(sessionId, { snapshot: durable, seq: take.seq })
+        if (!held) {
+          this.parts.needs.holdRefusedSave(sessionId, durable, live, take.seq)
         }
         this.parts.needs.full.add(sessionId)
         // Most locks are gone by the next save; only a disk that keeps refusing gets the usual pause.
@@ -407,9 +391,7 @@ export class DaemonPtyCheckpointPersistence {
         return { checkpoint, snapshot: take.snapshot }
       }
       if (checkpoint === 'unavailable') {
-        this.parts.needs.full.delete(sessionId)
-        this.parts.needs.live.delete(sessionId)
-        this.parts.needs.continuity.delete(sessionId)
+        this.parts.needs.dropOwed(sessionId)
         return { checkpoint, snapshot: take.snapshot }
       }
       this.parts.needs.lastFullAt.set(sessionId, Date.now())
@@ -419,10 +401,30 @@ export class DaemonPtyCheckpointPersistence {
       this.parts.needs.continuity.delete(sessionId)
       return { checkpoint: 'committed', snapshot }
     }
-    this.parts.needs.full.delete(sessionId)
-    this.parts.needs.live.delete(sessionId)
-    this.parts.needs.continuity.delete(sessionId)
+    this.parts.needs.dropOwed(sessionId)
     return { checkpoint: 'unavailable', snapshot: take?.snapshot ?? null }
+  }
+
+  /** `joined`: the live screen of a save that was to join the files it could not read. */
+  private keepUntilUnlocked(
+    sessionId: string,
+    take: TakePendingOutputResult,
+    joined: TerminalSnapshot | null,
+    error: TerminalHistoryLockedError
+  ): void {
+    const kept = joined
+      ? null
+      : {
+          seq: take.seq,
+          records: recordsOrPlaceholder(take.drainedRecords),
+          followsLog: !this.parts.needs.full.has(sessionId)
+        }
+    if (joined) {
+      this.parts.needs.holdRefusedSave(sessionId, joined, joined, take.seq)
+      this.parts.needs.full.add(sessionId)
+    }
+    this.parts.historyManager?.keepOutput(sessionId, kept, error)
+    this.parts.markSessionDirty(sessionId)
   }
 
   private owesFullSave(sessionId: string): boolean {

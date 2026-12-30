@@ -1,4 +1,5 @@
-import type { RefusedScreen, SleptScreen } from './daemon-slept-screen-fold'
+import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
+import { sleptScreenAfter, type RefusedScreen, type SleptScreen } from './daemon-slept-screen-fold'
 
 const FULL_CHECKPOINT_COOLDOWN_MS = 45_000
 
@@ -30,16 +31,34 @@ export class CheckpointNeeds {
     return elapsed >= 0 && elapsed < FULL_CHECKPOINT_COOLDOWN_MS
   }
 
+  /** A save the disk refused; `durable` also holds the files' rows unless it is `live` itself. */
+  holdRefusedSave(
+    sessionId: string,
+    durable: TerminalSnapshot,
+    live: TerminalSnapshot,
+    seq: number
+  ): void {
+    if (durable === live) {
+      this.refusedScreens.set(sessionId, { snapshot: durable, seq })
+    } else {
+      this.sleptScreens.set(sessionId, sleptScreenAfter(durable, seq))
+    }
+  }
+
   dropHeldScreens(sessionId: string): void {
     this.sleptScreens.delete(sessionId)
     this.refusedScreens.delete(sessionId)
   }
 
-  forget(sessionId: string): void {
-    this.dirty.delete(sessionId)
+  dropOwed(sessionId: string): void {
     this.full.delete(sessionId)
     this.live.delete(sessionId)
     this.continuity.delete(sessionId)
+  }
+
+  forget(sessionId: string): void {
+    this.dirty.delete(sessionId)
+    this.dropOwed(sessionId)
     this.seeded.delete(sessionId)
     this.savedRows.delete(sessionId)
     this.lastFullAt.delete(sessionId)
