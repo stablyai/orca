@@ -169,6 +169,7 @@ export type StructuredAgentSessionMessageRows = {
   /** Rows before the held cards and optimistic echoes. */
   conversationEnd: number
   hasStoppedSends: boolean
+  hasUnreadSteers: boolean
 }
 
 export function projectStructuredAgentSessionMessageRows(
@@ -295,7 +296,8 @@ export function projectStructuredAgentSessionMessageRows(
   return {
     output,
     conversationEnd: placed.length,
-    hasStoppedSends: stoppedBeforeStart.size > 0
+    hasStoppedSends: stoppedBeforeStart.size > 0,
+    hasUnreadSteers: unreadSteers.size > 0
   }
 }
 

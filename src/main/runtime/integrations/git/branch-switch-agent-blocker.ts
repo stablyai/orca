@@ -30,6 +30,8 @@ type BlockerArgs = {
   /** The rows the host holds for one pane right now, read by key. */
   readPaneRows: (paneKey: string) => readonly AgentSwitchRow[]
   pathOfWorktree: (worktreeId: string) => string | undefined
+  /** The folder a chat keeps running in after its tab moved to another workspace. */
+  pinnedChatFolder: (paneKey: string) => string | undefined
   /** Built once per switch from this checkout's candidates: is a terminal row's terminal still live? */
   buildTerminalLiveness: (candidates: readonly AgentSwitchRow[]) => (row: TerminalRef) => boolean
   probeProcess: (paneKey: string) => Promise<AgentProcessVerdict | null>
@@ -50,8 +52,12 @@ function isBusyInCheckout(row: AgentSwitchRow, args: BlockerArgs): boolean {
   if (!isBusyLocal(row)) {
     return false
   }
-  const path = row.worktreeId ? args.pathOfWorktree(row.worktreeId) : undefined
-  return path !== undefined && isPathInsideOrEqual(args.checkoutPath, path)
+  const inCheckout = (path: string | undefined): boolean =>
+    path !== undefined && isPathInsideOrEqual(args.checkoutPath, path)
+  return (
+    inCheckout(row.worktreeId ? args.pathOfWorktree(row.worktreeId) : undefined) ||
+    (row.structuredHost !== undefined && inCheckout(args.pinnedChatFolder(row.paneKey)))
+  )
 }
 
 function isRecent(row: AgentSwitchRow, now: number): boolean {

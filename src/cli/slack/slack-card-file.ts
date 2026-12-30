@@ -70,7 +70,7 @@ function tooLargeCardError(kind: 'input' | 'file', limit: InputLimit): RuntimeCl
   return new RuntimeClientError('invalid_card', formatCardIssues(issues), { issues })
 }
 
-export async function readBoundedStdin(
+async function readBoundedStdin(
   stream: NodeJS.ReadableStream & { isTTY?: boolean; destroy?: () => void } = process.stdin,
   limit: InputLimit = CARD_FILE_LIMIT
 ): Promise<string> {
