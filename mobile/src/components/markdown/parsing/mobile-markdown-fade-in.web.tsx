@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
-import { cubicBezierCss } from '../../motion/sheet-motion-values'
-import { ease } from '../../../ui/motion/motion-tokens'
+import { EASE_OUT_CSS } from '../../motion/sheet-motion-values'
 import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
 
 export const WORD_FADE_MS = 180
@@ -8,7 +7,7 @@ export const WORD_FADE_MS = 180
 const FADE_IN: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }]
 const FADE_TIMING: KeyframeAnimationOptions = {
   duration: WORD_FADE_MS,
-  easing: cubicBezierCss(ease.out)
+  easing: EASE_OUT_CSS
 }
 
 // A Web Animation started as the span mounts, so words already drawn never fade again, and,
