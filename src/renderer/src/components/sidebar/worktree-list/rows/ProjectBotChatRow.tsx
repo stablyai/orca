@@ -10,6 +10,15 @@ import type { ProjectBotChatRow } from '../listing/render-row'
 import { getWorktreeVirtualRowTransform } from '../viewport/virtual-rows'
 import { getWorktreeCardSurfaceInsetDirect } from './indentation'
 
+function openProjectBotChatRow(
+  bot: ProjectBotChatRow['bot'],
+  chat: ProjectBotChatRow['chat']
+): void {
+  void import('@/components/bots/chats/bot-session-open').then(({ openWorkspaceChatRow }) => {
+    openWorkspaceChatRow(bot, chat)
+  })
+}
+
 function ProjectBotChatRowContent({ row }: { row: ProjectBotChatRow }): React.JSX.Element {
   const { bot, chat, isActive, groupDepth } = row
   const intlLocale = useIntlLocale()
@@ -25,9 +34,7 @@ function ProjectBotChatRowContent({ row }: { row: ProjectBotChatRow }): React.JS
     if (event.detail > 1 || event.repeat) {
       return
     }
-    void import('@/components/bots/chats/bot-session-open').then(({ openWorkspaceChatRow }) => {
-      openWorkspaceChatRow(bot, chat)
-    })
+    openProjectBotChatRow(bot, chat)
   }
 
   return (

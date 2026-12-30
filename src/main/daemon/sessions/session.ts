@@ -232,14 +232,15 @@ export class Session extends SessionProcessInspection {
   getAppliedSize = (): { cols: number; rows: number } | null => this.output.getAppliedSize()
   takePendingOutput = (
     includeSnapshot: boolean,
-    opts: { teardownSnapshot?: boolean } = {}
+    opts: { teardownSnapshot?: boolean; overflowTail?: boolean } = {}
   ): TakePendingOutputResult | null =>
     this._disposed
       ? null
       : this.output.takePendingOutput(
           includeSnapshot,
           includeSnapshot && opts.teardownSnapshot === true ? this.prepareForFinalSnapshot() : '',
-          () => this.getSnapshot()
+          () => this.getSnapshot(),
+          opts.overflowTail
         )
   getCwd = (): string | null => this.output.getCwd()
   getEmulatorDiagnostics = () => this.output.getEmulatorDiagnostics()

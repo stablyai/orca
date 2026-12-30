@@ -1,4 +1,10 @@
+import { useMemo } from 'react'
 import { Bot as BotIcon, FolderKanban, KeyRound } from 'lucide-react'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { getProjectHostIds } from '#shared/project/catalog/project-compatibility-host-merge'
 import type { Bot } from '#shared/bot-types'
 import { BOTS_PROJECT_OWNED_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { isProjectOwnedBot } from '#shared/bots/workspaces/project-bot'
@@ -31,6 +37,24 @@ export function BotProjectBindingGroup({
 }: BotProjectBindingGroupProps): React.JSX.Element {
   const t = useTranslate()
   const projects = useAppStoreKey('projects')
+  const projectHostSetups = useAppStoreKey('projectHostSetups')
+  const repos = useAppStoreKey('repos')
+  const linkableProjects = useMemo(
+    () =>
+      projects.filter((project) => {
+        if (project.id === bot.projectId) {
+          return true
+        }
+        const hostIds = getProjectHostIds(project, projectHostSetups, repos)
+        // This computer's Orca also stores the projects on its SSH hosts.
+        return (
+          hostIds.has(bot.hostId) ||
+          (bot.hostId === LOCAL_EXECUTION_HOST_ID &&
+            [...hostIds].some((hostId) => parseExecutionHostId(hostId)?.kind === 'ssh'))
+        )
+      }),
+    [bot.hostId, bot.projectId, projectHostSetups, projects, repos]
+  )
   const boundProject = projects.find((entry) => entry.id === bot.projectId) ?? null
   const supportsProjectOwned = useBotHostHas(bot.hostId, BOTS_PROJECT_OWNED_RUNTIME_CAPABILITY)
   const hostBots = useHostBots(bot.hostId, Boolean(boundProject && supportsProjectOwned))
@@ -89,7 +113,7 @@ export function BotProjectBindingGroup({
               <SelectItem value={STANDALONE_VALUE}>
                 {t('bots.settingsView.standaloneBot', 'None (standalone)')}
               </SelectItem>
-              {projects.map((project) => (
+              {linkableProjects.map((project) => (
                 <SelectItem key={project.id} value={project.id} textValue={project.displayName}>
                   <span className="inline-flex items-center gap-2">
                     <BotProjectMark project={project} />

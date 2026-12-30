@@ -198,6 +198,7 @@ describe('redactor — server-mode path redaction', () => {
         'worktree.path': 'C:\\Users\\alice\\orca\\private-app',
         targetPath: '\\\\wsl$\\Ubuntu\\home\\alice\\repo',
         socketPath: '/tmp/orca-alice/daemon.sock',
+        'repo.maintenance_key': 'local::/Users/alice smith/secret-repo/.git',
         'git.common_dir_hash': 'a1b2c3d4e5f67890',
         endpoint: 'https://orca.dev/v1/feedback',
         note: "ENOENT '/Users/alice/My Projects/secret-repo/file.ts' via file:///Users/alice/repo and ~/secrets/key and C:/Users/alice/repo and %USERPROFILE%\\orca"
@@ -220,6 +221,7 @@ describe('redactor — server-mode path redaction', () => {
         'worktree.path': '[redacted:path]',
         targetPath: '[redacted:path]',
         socketPath: '[redacted:path]',
+        'repo.maintenance_key': '[redacted:path]',
         'git.common_dir_hash': 'a1b2c3d4e5f67890',
         endpoint: 'https://orca.dev/v1/feedback'
       }
@@ -286,8 +288,30 @@ describe('redactor — server-mode path redaction', () => {
         'keep //wsl.localhost.example.com/share, //wslfoo/x, https://wsl.localhost.example.com/a and https://github.com/stablyai/orca',
       expected:
         'keep //wsl.localhost.example.com/share, //wslfoo/x, https://wsl.localhost.example.com/a and https://github.com/stablyai/orca'
+    },
+    {
+      name: 'spaced stack frames, keeping web frames and prose',
+      input:
+        'Error: x\r\n    at async f (C:\\Users\\Alice Smith\\a.js:1:2)\r\n    at eval (eval at g (/Users/alice/Client Projects/a.js:1:2), <anonymous>:1:1)\r\n    at h (https://example.com/a.js:1:2)\r\nread C:\\a.txt at noon',
+      expected:
+        'Error: x\r\n    at async f ([redacted:path])\r\n    at eval (eval at g ([redacted:path])\r\n    at h (https://example.com/a.js:1:2)\r\nread [redacted:path] at noon'
+    },
+    {
+      name: 'a spaced last stack frame cut off before its line number',
+      input: 'Error: x\n    at f (C:\\Users\\Alice Smith\\Client X\\ind',
+      expected: 'Error: x\n    at f ([redacted:path]'
+    },
+    {
+      name: 'two spaced stack frames on one line',
+      input: 'at f (/Users/alice/Client Projects/a.js:1:2) at g (/Users/bob smith/b.js:3:4)',
+      expected: 'at f ([redacted:path]) at g ([redacted:path])'
+    },
+    {
+      name: 'a quoted path with a space before a separator in a stack frame',
+      input: 'at open "/Users/alice/Client Secret /x/a.js":1:2',
+      expected: 'at open [redacted:path]:1:2'
     }
-  ])('redacts forward-slash WSL paths in server mode: $name', ({ input, expected }) => {
+  ])('redacts paths in server mode: $name', ({ input, expected }) => {
     const once = redactString(input, 'server')
     expect(once).toBe(expected)
     expect(redactString(once, 'server')).toBe(once)
@@ -474,6 +498,83 @@ describe('redactor — GitLab personal access tokens', () => {
     ]
   ])(
     'redacts classic and routable GitLab PATs without touching placeholders or lookalikes %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
+})
+
+describe('redactor - Google API keys', () => {
+  const key = ['AIza', 'SyA1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q'].join('')
+  const prose = `short AIzaShort123 prefix my${key} long ${key}X`
+  it.each([
+    [
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${key}`,
+      'https://generativelanguage.googleapis.com/v1beta/models?key=[redacted:google-api-key]'
+    ],
+    [prose, prose]
+  ])('redacts Google/Gemini API keys without touching lookalikes %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+    expect(redactProviderTokens(input)).toBe(expected)
+  })
+})
+
+describe('redactor - xAI API keys', () => {
+  const key40 = ['xai', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'].join('-')
+  const key80 = ['xai', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'.repeat(2)].join('-')
+  const lowerDigit = ['xai', 'abcdefghijklmnopqrst12345678901234567890'].join('-')
+  const repeatedLower = ['xai', 'x'.repeat(40)].join('-')
+  const repeatedDigit = ['xai', '0'.repeat(40)].join('-')
+  const prose = [
+    '@xai-official/grok',
+    'xai-grok-cli',
+    'xai-short123',
+    `my${key40}`,
+    `${key40}-suffix`,
+    repeatedLower,
+    repeatedDigit
+  ].join(' ')
+
+  it.each([
+    [`grok failed with ${key40}`, 'grok failed with [redacted:xai-api-key]'],
+    [`grok failed with ${key80}.`, 'grok failed with [redacted:xai-api-key].'],
+    [`lower+digit ${lowerDigit}`, 'lower+digit [redacted:xai-api-key]'],
+    [prose, prose]
+  ])(
+    'redacts xAI/Grok API keys without touching placeholders or lookalikes %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
+})
+
+describe('redactor - Linear API keys', () => {
+  const key40 = ['lin_api', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'].join('_')
+  const key48 = ['lin_api', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0a1B2c3D4'].join('_')
+  const lowerDigit = ['lin_api', 'abcdefghijklmnopqrst12345678901234567890'].join('_')
+  const repeatedLower = ['lin_api', 'x'.repeat(40)].join('_')
+  const repeatedDigit = ['lin_api', '0'.repeat(40)].join('_')
+  const prose = [
+    'lin_api_key',
+    'lin_api_short123',
+    `my${key40}`,
+    `${key40}-suffix`,
+    repeatedLower,
+    repeatedDigit
+  ].join(' ')
+
+  it.each([
+    [`linear sync failed with ${key40}`, 'linear sync failed with [redacted:linear-api-key]'],
+    [`linear sync failed with ${key48}.`, 'linear sync failed with [redacted:linear-api-key].'],
+    [`lower+digit ${lowerDigit}`, 'lower+digit [redacted:linear-api-key]'],
+    [prose, prose]
+  ])(
+    'redacts Linear API keys without touching placeholders or lookalikes %#',
     (input, expected) => {
       expect(redactString(input)).toBe(expected)
       expect(redactString(expected)).toBe(expected)

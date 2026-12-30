@@ -57,6 +57,8 @@ type BotSessionLaunch = Pick<
   instructionsEachStart: boolean
   /** Connected iMessage bot id on this host, if paired. */
   imessageBotId?: string | null
+  /** Whether Orca Cloud lists Teams for this host's account. */
+  cloudHasTeams?: boolean
 }
 
 /** Whether the agent needs no linked-skills update: its prompt had `section`, or none was ever linked. */
@@ -90,6 +92,7 @@ export function createBotSessionInstructionsResolver(
   deps: {
     store: () => BotProjectRuntimeEnvStore
     imessageBotId?: () => string | null
+    cloudHasTeams?: () => boolean
     orchestrationDb?: () => SessionPartyReader | null
     /** Resolves a bot's managed home folder (`~/.orca/bots/<slug>`) when decoupled from session CWD. */
     botHomeDirectory?: (bot: Pick<Bot, 'folder'>) => string
@@ -105,7 +108,7 @@ export function createBotSessionInstructionsResolver(
           Partial<Pick<Bot, 'skillProjects' | 'projectId' | 'projectOwned' | 'folder'>> &
           BotRulesOwner)
       | null,
-    record: Omit<BotSessionLaunch, 'instructionsEachStart' | 'imessageBotId'>,
+    record: Omit<BotSessionLaunch, 'instructionsEachStart' | 'imessageBotId' | 'cloudHasTeams'>,
     launchDirectory: string,
     linkedSkills: string | null = null,
     instructionsEachStart = false
@@ -141,12 +144,17 @@ export function createBotSessionInstructionsResolver(
     const instructions = await botSessionInstructions(
       context,
       [bot],
-      { ...record, instructionsEachStart, imessageBotId: deps.imessageBotId?.() ?? null },
+      {
+        ...record,
+        instructionsEachStart,
+        imessageBotId: deps.imessageBotId?.() ?? null,
+        cloudHasTeams: deps.cloudHasTeams?.()
+      },
       launchDirectory,
       linkedSkills,
       localBotHomeFilesystem,
-      homeDirectory,
       {
+        botHomeDirectory: homeDirectory,
         botId: bot.id,
         isProjectBot: isProjectOwnedBot(bot),
         isWorktreeSubsession
@@ -159,11 +167,19 @@ export function createBotSessionInstructionsResolver(
 /** Resolves a bot's live connected chat apps for turn-level rules updates. */
 export function botTurnChatApps(
   botById: (botId: string) => BotChatAppLinks | undefined,
-  imessageBotId?: () => string | null
+  {
+    imessageBotId,
+    cloudHasTeams
+  }: { imessageBotId?: () => string | null; cloudHasTeams?: () => boolean }
 ): (botId: string) => readonly ChatAppSource[] | null {
   return (botId) => {
     const bot = botById(botId)
-    return bot ? botConnectedChatApps(bot, { imessageBotId: imessageBotId?.() ?? null }) : null
+    return bot
+      ? botConnectedChatApps(bot, {
+          imessageBotId: imessageBotId?.() ?? null,
+          cloudHasTeams: cloudHasTeams?.()
+        })
+      : null
   }
 }
 
@@ -178,15 +194,16 @@ export async function botSessionInstructions(
   /** How to use its linked projects' skills; a resumed agent gets it on its next turn. */
   linkedSkills: string | null = null,
   fs: Pick<BotHomeFilesystem, 'readText'> = localBotHomeFilesystem,
-  /** Managed bot home (`~/.orca/bots/<slug>`) when decoupled from `launchDirectory`. */
-  botHomeDirectory?: string,
+  /** Managed bot home (`~/.orca/bots/<slug>`) and Project Bot session metadata when decoupled from `launchDirectory`. */
   projectBotSession?: {
+    botHomeDirectory?: string
     botId?: string
     isProjectBot?: boolean
     isWorktreeSubsession?: boolean
   }
 ): Promise<string | null> {
   let neverLinked = false
+  const botHomeDirectory = projectBotSession?.botHomeDirectory
   const homeFolder = botHomeDirectory ?? launchDirectory
   const preamble = await botSessionPreamble(
     bots,
@@ -200,6 +217,7 @@ export async function botSessionInstructions(
       ...(projectBotSession?.isWorktreeSubsession ? { isWorktreeSubsession: true } : {}),
       provider: record.provider,
       imessageBotId: record.imessageBotId,
+      cloudHasTeams: record.cloudHasTeams,
       location: record.location
     },
     fs,

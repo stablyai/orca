@@ -373,6 +373,7 @@ describe('Project Bot unified worktree sub-sessions, provenance & worker shared 
         deleteBotAutomations: async () => {},
         botsRoot: () => botsRoot,
         slackIconsRoot: () => join(root, 'icons'),
+        shareRolesFile: () => join(botsRoot, 'bot-share-roles.json'),
         filesystem: localBotHomeFilesystem,
         getOrchestrationDb: () => db
       })

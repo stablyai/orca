@@ -1,3 +1,4 @@
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { joinPath } from '@/lib/path'
@@ -193,6 +194,10 @@ export async function openTabEntryWithOperations({
     return
   }
 
+  const memberReason = workspaceMemberReason(useAppStore.getState(), worktreeId)
+  if (classification.kind === 'new-file' && memberReason) {
+    throw new Error(memberReason)
+  }
   const { worktreePath, runtimeContext, assertCurrent } = getFileContext()
 
   if (classification.kind === 'absolute-file') {

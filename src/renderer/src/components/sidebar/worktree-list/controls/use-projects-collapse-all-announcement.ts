@@ -26,7 +26,7 @@ export function useProjectsCollapseAllAnnouncement(enabled: boolean): (groupKey:
         state.contextualToursSeenIds.includes(TOUR_ID) ||
         hasFeatureInteraction(state.featureInteractions, TOUR_ID) ||
         isContextualTourSessionConsumed(state, TOUR_ID) ||
-        isTourHeldByStartPage(TOUR_ID, state)
+        isTourHeldByStartPage(state)
       ) {
         return
       }

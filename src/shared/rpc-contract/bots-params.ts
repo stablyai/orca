@@ -2,7 +2,7 @@ import { botTidyUp, patchTidyUp } from '../bots/soul-memory/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
-  BOT_AGENTS,
+  BotAgentSchema,
   botMemberSource,
   botSlackApps,
   withoutBotMember,
@@ -20,6 +20,7 @@ import {
 } from '../bots/automations/bot-cancelled-waits'
 import { withUnrecordedBotHomeAgents } from '../bots/chats/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
+import { Identifier } from './structured-agent-session/structured-agent-session-identifiers'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
 export * from './bots-lifecycle-params'
@@ -162,7 +163,8 @@ export const BotRoster = lazyZodSchema(() =>
  *  the host was away open the same one; the owner's starts ignore it. */
 export const BotSessionStart = lazyZodSchema(() =>
   BotChat.extend({
-    agent: z.enum(BOT_AGENTS).optional(),
+    agent: BotAgentSchema.optional(),
+    tabGroupId: Identifier('Invalid group id').optional(),
     newChatId: z.string().min(1).max(128).optional()
   })
 )

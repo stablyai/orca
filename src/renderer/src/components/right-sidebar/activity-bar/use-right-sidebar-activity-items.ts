@@ -29,7 +29,7 @@ import {
   usePluginPanelsStore,
   type PluginPanelsFetchStatus
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
-import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import {
   selectRightSidebarOwnerWorktreeId,
   selectPendingCreationShown
@@ -125,10 +125,10 @@ export function useRightSidebarActivityItems({
 }): RightSidebarActivityItems {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
-  const explorerShortcut = useShortcutLabel('sidebar.explorer.toggle')
-  const sourceControlShortcut = useShortcutLabel('sidebar.sourceControl.toggle')
-  const checksShortcut = useShortcutLabel('sidebar.checks.toggle')
-  const portsShortcut = useShortcutLabel('sidebar.ports.toggle')
+  const explorerShortcut = useOptionalShortcutLabel('sidebar.explorer.toggle') ?? ''
+  const sourceControlShortcut = useOptionalShortcutLabel('sidebar.sourceControl.toggle') ?? ''
+  const checksShortcut = useOptionalShortcutLabel('sidebar.checks.toggle') ?? ''
+  const portsShortcut = useOptionalShortcutLabel('sidebar.ports.toggle') ?? ''
   const creatingWorktree = useAppStore(selectPendingCreationShown)
   const resolvedProjectBotContext = useRightSidebarProjectBotContext(
     rightSidebarOpen && providedProjectBotContext === undefined

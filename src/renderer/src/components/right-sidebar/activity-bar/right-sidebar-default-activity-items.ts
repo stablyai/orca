@@ -48,7 +48,7 @@ export function getDefaultRightSidebarActivityItems({
       title: isBot
         ? t('bots.files.tab', 'Files')
         : t('auto.components.right.sidebar.index.8bc2bbc3a0', 'Explorer'),
-      shortcut: explorerShortcut === 'Unassigned' ? '' : explorerShortcut,
+      shortcut: explorerShortcut,
       onBotPage: true,
       labeledTab: isBot
     },
@@ -136,7 +136,7 @@ export function getDefaultRightSidebarActivityItems({
       title: isProjectBot
         ? t('bots.sourceControl.tab', 'Changes')
         : t('auto.components.right.sidebar.index.0314901467', 'Source Control'),
-      shortcut: sourceControlShortcut === 'Unassigned' ? '' : sourceControlShortcut,
+      shortcut: sourceControlShortcut,
       gitOnly: true,
       labeledTab: isProjectBot
     },
@@ -144,14 +144,14 @@ export function getDefaultRightSidebarActivityItems({
       id: 'checks',
       icon: ListChecks,
       title: t('auto.components.right.sidebar.index.83a10e3c44', 'Checks'),
-      shortcut: checksShortcut === 'Unassigned' ? '' : checksShortcut,
+      shortcut: checksShortcut,
       gitOnly: true
     },
     {
       id: 'ports',
       icon: Plug,
       title: t('auto.components.right.sidebar.index.441733b630', 'Ports'),
-      shortcut: portsShortcut === 'Unassigned' ? '' : portsShortcut,
+      shortcut: portsShortcut,
       remoteHostOnly: true,
       labeledTab: isProjectBot
     }

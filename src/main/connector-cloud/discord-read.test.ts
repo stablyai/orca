@@ -29,6 +29,8 @@ vi.mock('../bots/chats/bot-session-tabs', () => ({
     bots && sessionId === 'session-1' ? { id: 'bot-1', name: 'Scout' } : null
 }))
 vi.mock('../bots/turns/bot-turn-for', () => ({ botTurnFor: botTurnForMock }))
+// The shared teammate has full access: the read is for nobody else.
+vi.mock('../bots/turns/bot-read-for', () => ({ readIsForAnother: async () => false }))
 
 type ActionRequestLog = {
   v?: number
@@ -123,11 +125,13 @@ function rpcContext(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: CONNECTOR_ACT_METHOD reads only these runtime members.
   return {
     runtime: {
-      lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-      getConnectorCloud: () => cloud,
-      getExternalConversationSeam: () => ({ replyTarget: () => wakingTarget }),
       parts: {
-        bots: { records: { enabled: () => true } },
+        bots: {
+          lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+          getConnectorCloud: () => cloud,
+          getExternalConversationSeam: () => ({ replyTarget: () => wakingTarget }),
+          records: { enabled: () => true }
+        },
         orchestration: { getOrchestrationDb: () => ({ getBotRequest: () => undefined }) }
       }
     }

@@ -13,20 +13,22 @@ import { structuredSessionMailReach } from '../../../../orchestration/mailbox/ro
 import { isBotBackgroundRun } from '../../../../../bots/automations/bot-background-run-records'
 import { isWorkspaceOwnedByProjectBot } from '../../../../../bots/workspaces/bot-project-session-context'
 import { isWorkerSession } from '../../../../../bots/chats/bot-session-instructions'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import type { ChatHostRuntime } from '../../../../session-tabs/chat/structured-chat-host-contract'
 
 /** What reading a bot's chats needs; the chat host is started first. */
-export type BotChatReadRuntime = Pick<OrcaRuntimeService, 'lookAround'> & {
+export type BotChatReadRuntime = {
   parts: {
+    bots: Pick<RuntimeBotsPart, 'lookAround'>
     orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
     host?: { store?: Parameters<typeof isWorkspaceOwnedByProjectBot>[2] }
   }
 } & ChatHostRuntime
 
-type ReachRuntime = Pick<OrcaRuntimeService, 'lookAround'> & {
+type ReachRuntime = {
   parts: {
+    bots: Pick<RuntimeBotsPart, 'lookAround'>
     orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
     host?: { store?: Parameters<typeof isWorkspaceOwnedByProjectBot>[2] }
   }
@@ -102,7 +104,7 @@ export function botChatMailReachNow(
   if (reach.kind === 'ended') {
     // Whichever session of the chat was named: a /clear successor's id closes with its chat too.
     return botOwnsChatLocation(runtime, bot, record) &&
-      !isBotBackgroundRun(runtime.lookAround, record)
+      !isBotBackgroundRun(runtime.parts.bots.lookAround, record)
       ? { kind: 'closed' }
       : { kind: 'unavailable' }
   }
@@ -114,7 +116,7 @@ export function botChatMailReachNow(
     !isOrcaSessionId(live.sessionId) ||
     root(live.sessionId) !== id ||
     !botOwnsChatLocation(runtime, bot, live) ||
-    isBotBackgroundRun(runtime.lookAround, live)
+    isBotBackgroundRun(runtime.parts.bots.lookAround, live)
   ) {
     return { kind: 'unavailable' }
   }
@@ -157,7 +159,7 @@ export async function botChatForOpen(
   if (
     !isOrcaSessionId(live.sessionId) ||
     !botOwnsChatLocation(runtime, bot, live) ||
-    isBotBackgroundRun(runtime.lookAround, live)
+    isBotBackgroundRun(runtime.parts.bots.lookAround, live)
   ) {
     return null
   }

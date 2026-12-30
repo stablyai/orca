@@ -112,7 +112,7 @@ export function useBotConnectorAvailable(
   const discord = useBotDiscord(hostId)
   const telegram = useBotTelegram(hostId)
   const lark = useBotLark(hostId)
-  const teams = useTeamsOffer(hostId, !teammate)
+  const teams = useTeamsOffer(hostId)
   const cloudOn = {
     // These sign in as the owner.
     linear: !teammate && cloudHasIt(linear.status),
@@ -123,7 +123,7 @@ export function useBotConnectorAvailable(
       cloudHasIt(discord.status) &&
       (discord.status !== 'ready' || discord.discord.allowed),
     // Only once the cloud lists it for this account: no guess while it can't be read.
-    teams: !teammate && teams.status === 'on',
+    teams: teams.status === 'on' && teams.setUp,
     telegram: teammate ? telegram.status === 'ready' : localConnectorAvailable(telegram),
     lark: teammate ? lark.status === 'ready' : localConnectorAvailable(lark)
   }

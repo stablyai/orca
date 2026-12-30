@@ -55,6 +55,7 @@ import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-
 import { EmptyFileExplorer } from './EmptyFileExplorer'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { appStoreActions } from '@/store/actions'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 
 function useExplorerTargetWorktree(
   targetWorktreeId?: string | null,
@@ -453,6 +454,8 @@ function FileExplorer({
   placementWorkspaceId?: string | null
 }): React.JSX.Element {
   React.useLayoutEffect(() => onMount?.(), [onMount])
+  // A changed role changes the owner below.
+  useWorkspaceMemberReason(useAppStoreKey('activeWorktreeId'))
   const owner = useAppStoreFields(
     workspaceOwnerKeys,
     useShallow((state) =>
