@@ -5,7 +5,7 @@ import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tas
 import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
 import { connectableTaskSources } from './mobile-tasks-filter-sources'
 
-/** The sources not connected yet: Linear and Jira sign in here, GitLab on the computer. */
+/** The sources not connected yet: Linear and Jira sign in here, GitHub and GitLab on the computer. */
 export function ConnectSourcePage({ model }: { model: ConnectionPresentationModel }) {
   const t = useMobileTranslation()
   const {
@@ -54,6 +54,16 @@ export function ConnectSourcePage({ model }: { model: ConnectionPresentationMode
   return (
     <>
       <ListGroup>
+        {sources.includes('github') ? (
+          <ListRow
+            key="github"
+            title={PROVIDER_LABELS.github}
+            subtitle={t(
+              'tasks.connectSource.githubHint',
+              'Install gh on your computer and sign in there.'
+            )}
+          />
+        ) : null}
         {sources.includes('linear') ? (
           <ListRow key="linear" title={PROVIDER_LABELS.linear} navigates onPress={connectLinear} />
         ) : null}
