@@ -7,6 +7,7 @@ import {
   BackendWindowVisibilityStateSchema,
   buildWindowPayloadAction,
   type BackendWindowHostAction,
+  type BackendWindowRestore,
   type BackendWindowRestoreResult,
   type BackendWindowTableRow
 } from '../../shared/backend/backend-window-host-contract'
@@ -26,6 +27,7 @@ import { createBackendWindowReadyWaiters } from './backend-window-ready-waiters'
 import { createBackendWindowTitles, type BackendWindowTitlesStore } from './backend-window-titles'
 
 export type BackendWindowHostDeps = {
+  readonly windowRestore?: BackendWindowRestore
   readonly runtime: OrcaRuntimeService
   readonly store?: BackendWindowTitlesStore & {
     markQuitPending?(): void
@@ -37,7 +39,7 @@ export type BackendWindowHostDeps = {
   readonly onWindowRowOpened?: (row: BackendWindowTableRow) => void
   readonly onRestoreFinished?: () => void
 }
-export type BackendWindowHost = { dispose(): void }
+export type BackendWindowHost = { readonly installed: Promise<unknown>; dispose(): void }
 
 const noop = () => {}
 
@@ -222,7 +224,9 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       return waitUntilReady(req.args.windowKey, req.args.timeoutMs)
     }
     if (call === 'restore') {
-      void own.beginRestore(Promise.resolve(req.args.records)).catch(noop)
+      if (!deps.windowRestore) {
+        void own.beginRestore(Promise.resolve(req.args.records)).catch(noop)
+      }
       await own.claimsReady
       const restorable: BackendWindowRestoreResult['restorable'] = []
       for (const windowKey of new Set(req.args.records.map((r) => r.windowKey))) {
@@ -241,7 +245,12 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     }
     if (call === 'finishRestore') {
       try {
-        await own.finishRestore(new Set(req.args.registeredWindowKeys))
+        if (own.isFrozenForQuit()) {
+          return false
+        }
+        if (!(await own.finishRestore(new Set(req.args.registeredWindowKeys)))) {
+          return false
+        }
         for (const key of req.args.registeredWindowKeys) {
           if (key !== MAIN_WINDOW_KEY && runtime.parts.layout.hasLayoutSubscription(key)) {
             own.syncWindowPtyHolders(key)
@@ -252,6 +261,9 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       } catch (error) {
         console.warn('[backend-window-host] finishRestore failed:', error)
         throw error
+      }
+      if (own.isFrozenForQuit()) {
+        return false
       }
       onRestoreFinished?.()
       return null
@@ -303,7 +315,15 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     return null
   })
 
+  const restore = deps.windowRestore
+  const installed = restore
+    ? Promise.race([
+        own.beginRestore(Promise.resolve(restore.records), restore.owners),
+        own.claimsReady
+      ])
+    : own.claimsReady
   return {
+    installed,
     dispose(): void {
       if (disposed) {
         return

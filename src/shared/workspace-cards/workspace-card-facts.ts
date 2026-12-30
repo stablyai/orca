@@ -31,6 +31,8 @@ export type WorkspaceCardFacts = {
     /** The name the card shows (the new style may derive it from a linked issue or PR). */
     title: string
     kind: 'git' | 'folder'
+    /** A thread without a project; its folder is named by ID, so the path says nothing useful. */
+    isThread: boolean
     path: string
     /** Short branch name; empty for folders and detached HEADs. */
     branch: string

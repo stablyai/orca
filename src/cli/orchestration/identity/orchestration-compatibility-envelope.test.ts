@@ -34,6 +34,30 @@ describe('the session a connector call names', () => {
     ).toBeUndefined()
   })
 
+  it('names the terminal or chat that saves an automation, so it is kept for whom that works', () => {
+    const opts = { remote: false, mutation: true, requestId: undefined }
+    for (const method of ['automation.create', 'automation.update', 'automation.delete']) {
+      for (const [env, named] of [
+        [{ ORCA_TERMINAL_HANDLE: 'term-1' }, { terminalHandle: 'term-1' }],
+        [{ ORCA_AGENT_SESSION_ID: CHAT }, { agentSessionId: CHAT }]
+      ] as const) {
+        const evidence = new OrchestrationRequestEvidence(env)
+        expect(evidence.envelopeFor(method, opts).orchestrationCompatibilityEvidence).toEqual(named)
+        expect(evidence.envelopeFor(method, { ...opts, remote: true })).toEqual({})
+      }
+      // The host refuses a chat's id that comes with a WSL stamp.
+      const wsl = new OrchestrationRequestEvidence({
+        ORCA_AGENT_SESSION_ID: CHAT,
+        [ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV]: 'wsl',
+        [ORCHESTRATION_COMPATIBILITY_HOST_ID_ENV]: 'host-1',
+        [ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV]: 'Ubuntu'
+      })
+      const sent = wsl.envelopeFor(method, opts).orchestrationCompatibilityEvidence
+      expect(sent).toMatchObject({ host: { kind: 'wsl' } })
+      expect(sent).not.toHaveProperty('agentSessionId')
+    }
+  })
+
   it('names the chat of a command a Member may not run apart, so no other check reads it', () => {
     const opts = { remote: false, mutation: true, requestId: undefined }
     const evidence = new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: CHAT })
