@@ -40,6 +40,9 @@ export type AntigravityAccountState = {
     cannotRefresh?: true
   } | null
   selectedAccountId: string | null
+  /** How Orca last confirmed the saved choice. Explicit includes CLI and API requests.
+   *  Absent on older hosts, without a confirmed choice, or while the active login differs. */
+  selectionSource?: 'automatic' | 'explicit'
   /** New agy launches put the selected account back when another saved one took agy's login.
    *  Absent from older hosts, Windows and WSL, where a moved login stays as it is. */
   restoresSelectionAtLaunch?: true

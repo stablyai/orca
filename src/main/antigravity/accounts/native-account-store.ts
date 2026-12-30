@@ -12,7 +12,10 @@ import {
 } from '../../../shared/secure-storage/secret-store'
 import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
 import { canRoundTripSyncSecret } from '../../credentials/saved-credential-readability'
-import type { AntigravityAccountSummary } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type {
+  AntigravityAccountState,
+  AntigravityAccountSummary
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import { MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH } from '../../../shared/agent-accounts/managed-account-display-names'
 import { parseAntigravityNativeCredential } from '../credentials/native-credential-codec'
 import {
@@ -53,6 +56,7 @@ export type AntigravityAccountVault = {
   accounts: StoredAntigravityAccount[]
   accountOrder?: string[]
   selectedAccountId: string | null
+  selectionSource?: AntigravityAccountState['selectionSource']
   pendingAutomaticSelection?: string
   /** Saved accounts whose Orca-started agy processes ran under `selectedAccountId` and may have
    *  written their login back before a launch verified `selectedAccountId`. */
@@ -260,6 +264,10 @@ export function createEncryptedAntigravityAccountStore(
               }
             ),
             selectedAccountId: value.selectedAccountId,
+            ...(value.selectedAccountId &&
+            (value.selectionSource === 'automatic' || value.selectionSource === 'explicit')
+              ? { selectionSource: value.selectionSource }
+              : {}),
             ...(typeof value.pendingAutomaticSelection === 'string' &&
             ids.has(value.pendingAutomaticSelection)
               ? { pendingAutomaticSelection: value.pendingAutomaticSelection }

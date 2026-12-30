@@ -96,6 +96,7 @@ export function refreshSavedAntigravityLogin(
     vault.accounts = vault.accounts.filter((entry) => entry !== account)
     if (vault.selectedAccountId === account.id) {
       vault.selectedAccountId = owner.id
+      delete vault.selectionSource
     }
     if (vault.verifiedLogin?.accountId === account.id) {
       vault.verifiedLogin = { ...vault.verifiedLogin, accountId: owner.id }
@@ -213,7 +214,10 @@ export async function removeAntigravityVaultAccount(
     rememberRemovedLogin(latest, parseCredential(removed.credentials))
   }
   latest.accounts = latest.accounts.filter((entry) => entry.id !== id)
-  latest.selectedAccountId = latest.selectedAccountId === id ? null : latest.selectedAccountId
+  if (latest.selectedAccountId === id) {
+    latest.selectedAccountId = null
+    delete latest.selectionSource
+  }
   await store.write(latest)
   return latest
 }
@@ -261,6 +265,15 @@ export function antigravityAccountState(
     accounts,
     activeAccountId,
     selectedAccountId: vault.selectedAccountId,
+    ...(activeAccountId &&
+    activeAccountId === vault.selectedAccountId &&
+    !vault.pendingAutomaticSelection &&
+    vault.selectionSource
+      ? ({ selectionSource: vault.selectionSource } satisfies AddedReplyField<
+          AntigravityAccountState,
+          'selectionSource'
+        >)
+      : {}),
     ...(restoresSelectionAtLaunch
       ? ({ restoresSelectionAtLaunch: true as const } satisfies AddedReplyField<
           AntigravityAccountState,

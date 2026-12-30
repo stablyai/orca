@@ -22,6 +22,7 @@ export function takeOverReplacedSelection(
     return false
   }
   vault.selectedAccountId = savedId
+  delete vault.selectionSource
   return true
 }
 
