@@ -6,7 +6,9 @@ import {
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
+import { showPaneWithCaret } from '@/lib/workspace/ownership/moved-in-pane-caret'
 import { revealFloatingWorkspacePanel } from '@/store/workspaces/floating/floating-workspace-panel-reveal'
+import { selectFloatingWorkspaceEnabled } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
@@ -184,17 +186,21 @@ export function createActivityThreadActions({
       // Retained threads may outlive their tab; keep the workspace activated without focusing an unrelated sibling.
       return
     }
+    const parsed = parsePaneKey(thread.paneKey)
+    const leafId = parsed && parsed.tabId === thread.tab.id ? parsed.leafId : null
     // Floating tabs have no catalog workspace; reveal their panel without changing the main workspace.
     if (isFloatingTerminal) {
-      revealFloatingWorkspacePanel(activated)
+      const wasDisabled = activated.settings !== null && !selectFloatingWorkspaceEnabled(activated)
+      if (revealFloatingWorkspacePanel(activated) && wasDisabled) {
+        // The panes mount once the setting saves, after the focus event; they read the layout.
+        showPaneWithCaret(thread.tab.id, leafId, false)
+      }
     }
     activated.setActiveTabType('terminal', thread.worktree.id)
-    const parsed = parsePaneKey(thread.paneKey)
-    activateTabAndFocusPane(
-      thread.tab.id,
-      parsed && parsed.tabId === thread.tab.id ? parsed.leafId : null,
-      { flashFocusedPane: true, scrollToBottomIfOutputSinceLastView: true }
-    )
+    activateTabAndFocusPane(thread.tab.id, leafId, {
+      flashFocusedPane: true,
+      scrollToBottomIfOutputSinceLastView: true
+    })
     return undefined
   }
 
