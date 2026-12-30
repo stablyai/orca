@@ -3,7 +3,12 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { idleLiveChatCount, liveChatCount } from './fleet-gate-chat-memory.mjs'
 import { copyProfile } from './fleet-gate-copies.mjs'
-import { LinuxOrcaCensus, measureSample, stableLowest } from './fleet-gate-orca-process-census.mjs'
+import {
+  appProcessState,
+  LinuxOrcaCensus,
+  measureSample,
+  stableLowest
+} from './fleet-gate-orca-process-census.mjs'
 import {
   createChatBurst,
   pointClaudeAtStub,
@@ -56,21 +61,7 @@ async function sampleAppMb(electronApp, page, census) {
   const dropped = []
   const deadline = Date.now() + SAMPLE_WINDOW_MS
   while (Date.now() < deadline) {
-    const state = await electronApp.evaluate(({ app }) => ({
-      mainPid: process.pid,
-      // The path the app launches it from, as resolveProviderExecPath (provider-exec-path.ts) picks it.
-      providerExe: !app.isPackaged
-        ? `${app.getAppPath()}/native/provider-exec/.build/${process.platform}-${process.arch}/orca-provider-exec`
-        : process.resourcesPath
-          ? `${process.resourcesPath}/bin/orca-provider-exec`
-          : `${app.getAppPath()}/bin/orca-provider-exec`,
-      home: process.env.HOME ?? '',
-      metrics: app.getAppMetrics().map((metric) => ({
-        pid: metric.pid,
-        type: metric.type,
-        workingSetKb: metric.memory.workingSetSize
-      }))
-    }))
+    const state = await appProcessState(electronApp)
     if (census) {
       const result = measureSample({ census, ...state })
       if (result.sample) {

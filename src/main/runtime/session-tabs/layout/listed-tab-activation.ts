@@ -211,7 +211,7 @@ export class ListedTabActivation {
       // Serve-created/restored tabs may lack renderer adoption; start them here even when phone-only navigation leaves the desktop's focus alone.
       (!targetsHost ||
         !windowOwns(worktreeId) ||
-        !window.notifier?.focusTerminal ||
+        !window.notifier ||
         isHeadlessTerminalRow(snapshot, tab))
     return { startsHere, heldByRemoval }
   }
@@ -244,7 +244,7 @@ export class ListedTabActivation {
     pane: RuntimeMobileSessionTerminalTab
   ): void {
     const { notifier } = this.deps.window
-    if (windowOwns(worktreeId) && notifier?.focusTerminal) {
+    if (windowOwns(worktreeId) && notifier) {
       notifier.focusTerminal(pane.parentTabId, worktreeId, pane.leafId)
       return
     }
@@ -256,7 +256,7 @@ export class ListedTabActivation {
   // Browser rows are renderer-owned; session-tab focus preserves desktop order/group authority.
   private focusInWindow({ targetsHost, worktreeId, tab }: Activation): void {
     if (targetsHost && windowOwns(worktreeId)) {
-      this.deps.window.notifier?.focusEditorTab?.(tab.id, worktreeId)
+      this.deps.window.notifier?.focusEditorTab(tab.id, worktreeId)
     }
   }
 

@@ -1,5 +1,7 @@
 // Preserve pre-hydration edits and replay appends on top of loaded drafts plus the unload journal.
 
+import { restoreSavedNativeChatReplies } from '@/store/native-chat/replies/native-chat-reply-target'
+import { draftScopeOfReplyTarget } from './native-chat-draft-scope'
 import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
 import { recoverLoadedLaunchDrafts } from './native-chat-launch-draft-recovery'
 import { joinPaneDrafts } from './native-chat-pane-draft-rebase'
@@ -170,11 +172,14 @@ function applyLoaded(
       continue
     }
     const destination = moves.get(scopeKey)
+    const repliedFrom = draftScopeOfReplyTarget(scopeKey)
     if (
       !stored ||
+      (repliedFrom !== null && load.editedBeforeLoad.has(repliedFrom)) ||
       load.deletionsBeforeLoad.some((matches) => matches(destination ?? scopeKey, stored))
     ) {
-      // An unreadable record, a journaled removal, or one deleted here while loading.
+      // An unreadable record, a journaled removal, one deleted here while loading, or the reply of
+      // words that were replaced while loading.
       dirtyScopes.add(scopeKey)
       continue
     }
@@ -214,6 +219,7 @@ function applyLoaded(
     installMovedPaneDraft(from, to, draft)
   }
   finishLoading()
+  restoreSavedNativeChatReplies()
   flushNativeChatComposerDrafts()
 }
 

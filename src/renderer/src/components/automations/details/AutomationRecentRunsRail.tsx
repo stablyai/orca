@@ -51,12 +51,14 @@ export function AutomationRecentRunsRail({
       <h3
         id="automation-recent-runs-title"
         className={cn(
-          'flex items-center justify-between border-b border-border/60 px-4 py-2.5 text-muted-foreground',
+          'flex items-center justify-between border-b border-border/60 px-4 py-2.5',
           AUTOMATION_EDITOR_SECTION_LABEL_CLASS
         )}
       >
         {t('auto.components.automations.recentRuns.title', 'Recent runs')}
-        {notice ? null : <span className="font-normal tabular-nums">{runs.length}</span>}
+        {notice ? null : (
+          <span className="font-normal tabular-nums text-muted-foreground">{runs.length}</span>
+        )}
       </h3>
       {notice ? (
         <div className="grid gap-2 px-4 py-3" data-testid="automation-run-history-failure">
