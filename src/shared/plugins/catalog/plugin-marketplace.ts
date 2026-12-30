@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { yieldToEventLoop } from '../../concurrency/event-loop-yield'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { safePluginDisplayText } from '../manifest/plugin-display-text'
 import { isAllowedPluginGitUrl } from '../installation/plugin-install-lockfile'
 import { parsePluginGitUrl } from '../installation/plugin-git-url'
@@ -217,10 +218,12 @@ export type PluginCatalogGitSource = z.infer<typeof catalogV2GitSourceSchema>
 
 export type AsyncCatalogParseOptions = { sliceBudgetMs?: number }
 
-const marketplaceHeaderSchema = z.strictObject({
-  ...marketplaceHeaderFields,
-  plugins: z.array(z.unknown()).max(PLUGIN_MARKETPLACE_ENTRY_LIMIT)
-})
+const marketplaceHeaderSchema = lazyZodSchema(() =>
+  z.strictObject({
+    ...marketplaceHeaderFields,
+    plugins: z.array(z.unknown()).max(PLUGIN_MARKETPLACE_ENTRY_LIMIT)
+  })
+)
 
 export function shouldYieldCatalogSlice(
   index: number,
