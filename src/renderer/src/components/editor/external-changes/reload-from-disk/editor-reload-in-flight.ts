@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Per-file reload state shared by the header icon, the "…" item, the palette and the paused-root check.
 type InFlight = { busy: boolean; spinner: boolean }

@@ -1,15 +1,12 @@
 import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  BOT_TOOL_ENV_NAME_PATTERN,
-  BOT_TOOL_HEADER_NAME_PATTERN
-} from '../../../../../shared/bot-tools'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { BOT_TOOL_ENV_NAME_PATTERN, BOT_TOOL_HEADER_NAME_PATTERN } from '#shared/bot-tools'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { Eye, EyeOff, Lock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/class-names'
-import { hasSavedValue, type SecretDraft } from '../../../../../shared/bots/tools/bot-tool-draft'
+import { hasSavedValue, type SecretDraft } from '#shared/bots/tools/bot-tool-draft'
 
 // A saved value in a dense row: hidden, but plainly there.
 const SAVED_DOTS = '\u2022'.repeat(16)
