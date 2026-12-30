@@ -60,7 +60,7 @@ export function requestIdsOfMail(db: OrchestrationDb, messageId: string): readon
 
 /** Whom the worker that sent a mail was started for, by its Dispatch's stamp; null for mail of anyone
  *  else, of a worker on another computer, or of one whose stamp names nobody. Orca's own mail of a card's
- *  changes says itself whom it is for (items-mail.ts): no caller can send as its sender. */
+ *  changes says itself whom it is for, or adds nobody (items-mail.ts): no caller can send as its sender. */
 export function workerMailIsFor(db: OrchestrationDb, messageId: string): BotRequestAsker[] | null {
   const mail = db.inbox.getMessageById(messageId)
   if (!mail) {
@@ -68,7 +68,7 @@ export function workerMailIsFor(db: OrchestrationDb, messageId: string): BotRequ
   }
   if (mail.from_handle === BOT_ITEM_MAIL_SENDER) {
     const isFor = parsePayload(mail.payload)?.isFor
-    return Array.isArray(isFor) ? isFor : null
+    return Array.isArray(isFor) ? isFor : []
   }
   const sender = resolveOrchestrationParty(mail.from_handle, db)
   const named =

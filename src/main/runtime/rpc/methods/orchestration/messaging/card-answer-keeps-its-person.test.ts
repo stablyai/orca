@@ -267,7 +267,7 @@ describe('a card’s answer', () => {
     expect(old.eventId).not.toBeNull()
     const { id, payload } = await answers()
     expect(JSON.parse(payload!)).not.toHaveProperty('isFor')
-    expect(workerMailIsFor(mail.db, id)).toBeNull()
+    expect(workerMailIsFor(mail.db, id)).toEqual([])
     turns(RANGER_THREAD, typed, itemMail(id))
     expect(await says(RANGER_THREAD)).toBe('owner')
     // Nobody else's mail can say whom it is for.
@@ -281,7 +281,7 @@ describe('a card’s answer', () => {
     expect(workerMailIsFor(mail.db, posed.id)).toBeNull()
   })
 
-  it('stays theirs when other mail is delivered with it', async () => {
+  it('stays theirs when the owner’s comment is delivered with it', async () => {
     turns(RANGER_THREAD, fromDana)
     await asks()
     const { id } = await answers()
@@ -291,7 +291,7 @@ describe('a card’s answer', () => {
     both.from.orchestration.messages.push(...itemMail(comment).from.orchestration.messages)
     turns(RANGER_THREAD, typed, both)
     expect(await says(RANGER_THREAD)).toBe('someone_else')
-    expect(await whom(RANGER_THREAD)).toEqual({ kind: 'unknown', notOwner: true })
+    expect(await whom(RANGER_THREAD)).toMatchObject({ userId: 'U_DANA', relayed: true })
     expect(await changesFor()).toMatchObject(danasLogin)
   })
 

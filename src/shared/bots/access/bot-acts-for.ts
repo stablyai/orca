@@ -20,13 +20,20 @@ export type BotRequestPerson = {
   /** Orca doesn't know that they wrote it themself, such as a request another assistant passed on: no
    *  permission of theirs comes with it. */
   relayed?: true
+  /** `BotRequestAsker`'s. */
+  aside?: true
 }
 
-/** `notOwner`: Orca can't name them, but knows they aren't the owner. */
+/** `notOwner`: Orca can't name them, but knows they aren't the owner. `aside`: they didn't ask, such as the
+ *  chat's own people: they count for what the work may read and say, not for whose it is. */
 export type BotRequestAsker =
   | { kind: 'owner' }
   | BotRequestPerson
-  | { kind: 'unknown'; notOwner?: true }
+  | { kind: 'unknown'; notOwner?: true; aside?: true }
+
+/** The people of a list who asked. */
+export const whoAsked = (people: readonly BotRequestAsker[]): BotRequestAsker[] =>
+  people.filter((one) => one.kind === 'owner' || !one.aside)
 
 export const OWNER_ACTS_FOR: readonly BotRequestAsker[] = [{ kind: 'owner' }]
 
@@ -99,6 +106,11 @@ export function distinctAskers(askers: readonly BotRequestAsker[]): BotRequestAs
     const relayed = known?.kind === 'person' && asker.kind === 'person' && asker.relayed
     if (!known || relayed) {
       seen.set(key, known ? { ...known, ...(relayed ? { relayed } : {}) } : asker)
+    }
+    const now = seen.get(key)
+    if (now && now.kind !== 'owner' && now.aside && whoAsked([asker]).length > 0) {
+      const { aside: _asked, ...one } = now
+      seen.set(key, one)
     }
   }
   return [...seen.values()]

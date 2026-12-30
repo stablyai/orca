@@ -302,7 +302,7 @@ describe('an automation a turn changes', () => {
     const change = (bot: AutomationBotTarget) =>
       editedFor({ runtime: mail.runtime }, DOCS_CHAT, { bot, prompt: 'Old' }, { prompt: 'New' })
     await expect(change(docs)).rejects.toThrow('Only the owner')
-    expect(await change(made)).toEqual({})
+    expect(await change(made)).toEqual({ bot: made })
   })
 
   /** A helper outside the bot's home, at a task for `people`; its report's id. */
@@ -324,11 +324,14 @@ describe('an automation a turn changes', () => {
   it('keeps a helper of several people from doing what only the owner may', async () => {
     turn({ ...fromDana, carriedAskers: [askedBy('U_ELI', 'Eli').asker] })
     const people = await startedWorkIsFor(mail.runtime, RANGER_THREAD)
-    expect(people).toEqual([NOT_OWNER])
+    expect(people).toMatchObject([
+      { userId: 'U_DANA', relayed: true },
+      { ...NOT_OWNER, aside: true }
+    ])
     helperOf(people!)
     const made = (precheck?: typeof command) =>
       withWhomItIsFor({ runtime: mail.runtime }, WORKER, digest, precheck)
-    expect((await made()).isFor).toEqual(NOT_OWNER)
+    expect((await made()).isFor).toMatchObject({ userId: 'U_DANA', relayed: true })
     await expect(made(command)).rejects.toThrow('can add a check command.')
     const change = editedFor({ runtime: mail.runtime }, WORKER, { bot: digest }, { prompt: 'New' })
     await expect(change).rejects.toThrow(NOT_YOURS)

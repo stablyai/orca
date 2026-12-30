@@ -190,7 +190,8 @@ const createStoredAsker = () =>
     role: z.string().nullable().optional(),
     placeKind: text,
     viaAccount: text,
-    relayed: z.literal(true).optional()
+    relayed: z.literal(true).optional(),
+    aside: z.literal(true).optional()
   })
 
 /** What a run's message or its Couldn't start card keeps: the run as delivered. */

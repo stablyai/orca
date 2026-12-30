@@ -3,6 +3,7 @@
 import {
   actsForOwner,
   distinctAskers,
+  whoAsked,
   OWNER_ACTS_FOR,
   type BotRequestAsker,
   type BotRequestPerson
@@ -70,8 +71,9 @@ const relayedUnlessAlone = (turn: BotActingTurn, whom: BotRequestAsker): BotRequ
 function limitedTo(
   runtime: RosterRuntime,
   botId: string,
-  people: readonly BotRequestAsker[]
+  all: readonly BotRequestAsker[]
 ): BotRequestAsker {
+  const people = whoAsked(all)
   const limited = people
     .map((asker) => whomByAccess(runtime, botId, [asker]))
     .find((whom) => whom.kind === 'person')
@@ -145,8 +147,8 @@ export function turnPersonOf(whom?: BotRequestPerson): ConnectorTurnPerson | und
   return workspaceId ? { source, workspaceId, userId } : undefined
 }
 
-/** Everyone the work a bot chat's running turn starts is for, as its record keeps them; undefined for
- *  any other caller. */
+/** Everyone the work a bot chat's running turn starts, or a question it asks, is for, as its record keeps
+ *  them, whoever asked first; undefined for any other caller. */
 export async function startedWorkIsFor(
   runtime: OrcaRuntimeService,
   sessionId: string | undefined
@@ -163,11 +165,13 @@ export async function startedWorkIsFor(
     const people = peopleTurnIsFor(turn)
     const whom = whomByAccess(runtime, bot.id, people)
     if (isAnother(whom)) {
-      return [relayedUnlessAlone(turn, whom)]
+      const asked = limitedTo(runtime, bot.id, openerOf(turn))
+      const all = [asked, { ...whom, aside: true as const }]
+      return distinctAskers(all.map((one) => relayedUnlessAlone(turn, one)))
     }
     // A teammate with full access in the owner's chat starts and goes on with work as the owner does.
     const asOwner = whom.kind === 'owner' && turn.askers.some(({ kind }) => kind === 'owner')
-    return asOwner && !actsForOwner(people) ? [...OWNER_ACTS_FOR] : people
+    return asOwner && !actsForOwner(people) ? [...OWNER_ACTS_FOR] : whoAsked(people)
   } catch (error) {
     console.warn('[bots] could not read whom a turn starts work for', error)
     return [{ kind: 'unknown', notOwner: true }]
@@ -178,24 +182,6 @@ export async function startedWorkIsFor(
 function openerOf(turn: BotActingTurn): readonly BotRequestAsker[] {
   const { reportFor, isFor } = turn.goesOn ?? turn
   return reportFor ?? isFor?.asked ?? peopleTurnIsFor(turn)
-}
-
-/** Whom a question a chat's running turn asks is for, whoever opened the turn first. */
-export async function questionIsFor(
-  runtime: OrcaRuntimeService,
-  sessionId: string
-): Promise<BotRequestAsker[]> {
-  const read = () => runningTurnOf(runtime, sessionId)
-  try {
-    const turn = await read().catch(read)
-    const people = distinctAskers([...openerOf(turn), ...peopleTurnIsFor(turn)])
-    // Whoever only answered an earlier card has no part in this one.
-    const named = people.filter((asker) => asker.kind !== 'unknown' || asker.notOwner)
-    return named.length > 0 ? named : people
-  } catch (error) {
-    console.warn('[bots] could not read whom a question is for', error)
-    return [NOT_THE_OWNER]
-  }
 }
 
 /** Whether the owner opened the newest turn of a chat outside any bot's home. */

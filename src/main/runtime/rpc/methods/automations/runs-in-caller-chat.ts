@@ -182,11 +182,14 @@ export async function editedFor(
   const there = moved
     ? await whoChanges(context, caller, { ...updates.bot!, home: bot?.home, isFor: bot?.isFor })
     : whom
+  const rewritten = updates.prompt !== undefined && updates.prompt !== prompt
   if ([whom, there].some((one) => one && isAnother(one))) {
     refuseIf(updates.precheck, NO_CHECK)
-    return {}
+    // A change others had a part in marks it so; its person's own new instructions take the mark away.
+    const marked = bot?.isFor?.kind === 'person' && bot.isFor.relayed
+    const marks = whom?.kind === 'person' && (whom.relayed || (rewritten && marked))
+    return marks && bot ? { bot: { ...(updates.bot ?? bot), isFor: whom } } : {}
   }
-  const rewritten = updates.prompt !== undefined && updates.prompt !== prompt
   if (!bot?.isFor || !rewritten) {
     return {}
   }

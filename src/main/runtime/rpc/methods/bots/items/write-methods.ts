@@ -46,7 +46,7 @@ import { pendingAsyncQuestionPrompt } from '../../../../../external-conversation
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { localItemCards } from '../../../../../bots/items/bot-item-local-cards'
-import { questionIsFor } from '../../../../../bots/turns/bot-read-for'
+import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
 import type { BotItemSlackOrigin } from '../../../../../bots/items/bot-item-slack-origin'
 import { closingChatActsFor } from './close-acts-for'
 import { checkBotItemCloseGuard } from './close-guard'
@@ -140,7 +140,7 @@ const SET = defineMethod({
       ask,
       images,
       ...asked,
-      ...(asks ? { askedFor: await questionIsFor(context.runtime, writer.sessionId) } : {}),
+      ...(asks ? { askedFor: await startedWorkIsFor(context.runtime, writer.sessionId) } : {}),
       ...chatQuestion,
       suppressSlackOriginCard: question && question.state !== 'ask' ? true : undefined
     }

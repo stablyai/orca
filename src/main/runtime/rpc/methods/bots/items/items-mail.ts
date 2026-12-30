@@ -155,7 +155,9 @@ function mailIsFor({ changes }: BotItemMail): BotRequestAsker[] | undefined {
     asker.kind === 'person' ? { ...asker, relayed: true as const } : asker
   )
   // A teammate's words never act as the owner's own, though the work stays the owner's.
-  return teammates.length > 0 && actsForOwner(people) ? [...people, { kind: 'unknown' }] : people
+  return teammates.length > 0 && actsForOwner(people)
+    ? [...people, { kind: 'unknown', aside: true }]
+    : people
 }
 
 /** Someone who may only ask, as the mail names them. Whoever opened the asking turn is kept first: the
