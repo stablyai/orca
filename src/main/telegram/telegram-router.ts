@@ -38,6 +38,8 @@ import type { TelegramStateStore } from './telegram-state-store'
 
 const ANDROID_TOPIC_WINDOW_MS = 10_000
 const TOPIC_NAMING_WINDOW_MS = 30_000
+// Telegram drops unread updates after this, so a rename could have gone unseen.
+const UPDATE_KEPT_SEC = 24 * 60 * 60
 const MAX_TOPIC_NAME = 80 // as for Slack and Discord threads
 const IGNORE: TelegramRouteDecision = { kind: 'ignore' }
 
@@ -52,8 +54,8 @@ const isStatusLine = (msg: TelegramMessage): boolean =>
 export class TelegramRouter {
   private readonly admission: LocalConnectorAdmission
   private readonly privateTopics = new Map<string, { threadId: number; at: number }>()
-  /** Private topics no one has named. In memory: a restart renames none. */
-  private readonly unnamedTopics = new Set<string>()
+  /** Private topics no one has named, with their creation date. In memory: a restart renames none. */
+  private readonly unnamedTopics = new Map<string, number>()
 
   constructor(
     private readonly deps: {
@@ -334,7 +336,7 @@ export class TelegramRouter {
 
   private noteTopicName(topic: string, msg: TelegramMessage): void {
     if (msg.forum_topic_created?.is_name_implicit) {
-      this.unnamedTopics.add(topic)
+      this.unnamedTopics.set(topic, msg.date)
     } else if (msg.forum_topic_edited?.name) {
       this.unnamedTopics.delete(topic)
     }
@@ -359,7 +361,8 @@ export class TelegramRouter {
     const plain = name.replace(/\p{Emoji}(?:\uFE0F\u20E3?|\u20E3)/gu, '')
     const hasWords = /[\p{L}\p{N}]/u.test(plain) && !/^(?:[/!]\S*$|\/start\s)/.test(name)
     const topic = `${botRef.telegramBotId}:${msg.chat.id}:${msg.message_thread_id}`
-    return hasWords && this.unnamedTopics.delete(topic) ? name : undefined
+    const isRecent = msg.date - (this.unnamedTopics.get(topic) ?? 0) < UPDATE_KEPT_SEC
+    return hasWords && this.unnamedTopics.delete(topic) && isRecent ? name : undefined
   }
 
   /** Claims a message and records who sent it; null when nothing more is done with it. */

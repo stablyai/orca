@@ -459,7 +459,8 @@ describe('Telegram connector offline E2E', () => {
     say(14, { text: 'find a train' })
     say(15, created)
     say(15, { text: 'water the plants', date: FIXED_NOW_SEC - 60 })
-    say(15, { forum_topic_edited: { name: 'Plants' } })
+    say(19, { ...created, date: FIXED_NOW_SEC - 86_400 }) // A rename since may be lost.
+    say(19, { text: 'a day later' })
     say(18, created) // The next one is outside it.
     say(18, { text: 'buy milk', is_topic_message: undefined, message_thread_id: undefined })
     say(16, created, 6002)
