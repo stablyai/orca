@@ -6,6 +6,7 @@ import { ChevronRight } from 'lucide-react-native'
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { BotItemNoteView } from '../../../../../../src/shared/bots/items/bot-item-note'
 import { BotChatOpenContext } from '../../../../bots/items/bot-item-open'
+import { useShownAfter } from '../../../../components/motion/use-shown-after'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { triggerError, triggerSelection } from '../../../../platform/haptics/haptics'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
@@ -39,6 +40,9 @@ import {
   TRANSCRIPT_CHEVRON_SIZE
 } from './mobile-native-chat-message-styles'
 
+/** Unread this long (offline, a slow link), the question offers its page instead. */
+const READ_WAIT_MS = 1000
+const ANSWERS_SETTLE_MS = 400
 const PICTURE = 132
 const ANSWERED_PICTURE = 88
 /** More ready answers than this and the item's page lists them. */
@@ -98,11 +102,14 @@ export function MobileNativeChatBotItemAskRow({
     single !== null &&
     (offers || ready.length === 0)
   const openItem = open ? () => open(uid) : null
+  const readIsLate = useShownAfter(!live.read, READ_WAIT_MS)
+  // Ready answers that just took Answer's place let a tap meant for it pass.
+  const answersSettled = useShownAfter(offers, ANSWERS_SETTLE_MS)
   const answer = inBox
     ? () => answering.start({ hostKey, botId, uid, questionId, question })
     : openItem
   const send = (label: string, option: number): void => {
-    if (!support || !questionId) {
+    if (!support || !questionId || !answersSettled) {
       return
     }
     triggerSelection()
@@ -230,7 +237,11 @@ export function MobileNativeChatBotItemAskRow({
                   ready.findIndex((reply) => reply.label === label)
                 )
             }))
-          : [answer && { label: t('chat.question.answer', 'Answer'), onPress: answer }]
+          : [
+              // Not before the read: its ready answers would take Answer's place under a finger.
+              (live.read || readIsLate) &&
+                answer && { label: t('chat.question.answer', 'Answer'), onPress: answer }
+            ]
       }
       settled={
         live.kind === 'open' ? null : (
