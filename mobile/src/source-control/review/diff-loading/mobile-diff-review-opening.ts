@@ -1,7 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { hostQueryKey, type HostQueryTarget } from '../../../query/host-query-key'
-import type { BranchCompareOutcome } from '../../branches/mobile-branch-compare-outcome'
-import { CHANGES_COMPARE_FAMILY } from '../../changes/use-changes-branch-compare'
+import { shownCompareKey } from '../../changes/use-changes-branch-compare'
 import { gitStatusQuery, type GitStatusRead } from '../../changes/mobile-git-status-query'
 import type { MobileGitBranchCompareReply } from '../../branches/git-compare-reply-schema'
 import type {
@@ -65,10 +64,13 @@ export function readOpeningReview(
     return null
   }
   const notes = queryClient.getQueryData<ReviewNotes>(notesKey(hostId, target))
+  const compare =
+    queryClient.getQueryData<MobileGitBranchCompareReply>(shownCompareKey(hostId, target)) ?? null
   return {
     kind: 'ready',
     status: read.status,
-    branchCompare: readShownCompare(queryClient, hostId, target, read.status.head),
+    // The files Changes lists, unless HEAD has moved past them.
+    branchCompare: compare?.summary.headOid === read.status.head ? compare : null,
     comments: notes?.comments ?? [],
     reviewState: notes?.reviewState ?? { version: 1, files: {} }
   }
@@ -84,29 +86,4 @@ export function commitReviewState(commit: MobileDiffReviewCommit): ReviewReadySt
     comments: [],
     reviewState: { version: 1, files: {} }
   }
-}
-
-// The newest compare Changes read for this HEAD: the rows a tap on a committed file came from.
-function readShownCompare(
-  queryClient: QueryClient,
-  hostId: string,
-  target: HostQueryTarget,
-  head: string | undefined
-): MobileGitBranchCompareReply | null {
-  let shown: { result: MobileGitBranchCompareReply; at: number } | null = null
-  for (const query of queryClient.getQueryCache().findAll({
-    queryKey: ['orca', hostId, CHANGES_COMPARE_FAMILY, target]
-  })) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the family's own query writes it.
-    const outcome = query.state.data as BranchCompareOutcome | undefined
-    const at = query.state.dataUpdatedAt
-    if (
-      outcome?.kind === 'ready' &&
-      outcome.result.summary.headOid === head &&
-      (shown === null || at > shown.at)
-    ) {
-      shown = { result: outcome.result, at }
-    }
-  }
-  return shown?.result ?? null
 }

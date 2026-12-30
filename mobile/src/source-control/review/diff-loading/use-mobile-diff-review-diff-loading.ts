@@ -97,9 +97,14 @@ function diffChars(data: ReviewDiffState | undefined): number {
   if (data?.kind === 'image') {
     return data.dataUri.length
   }
-  return data?.kind === 'ready'
-    ? data.lines.reduce((total, line) => total + line.text.length, 0)
-    : 0
+  if (data?.kind !== 'ready') {
+    return 0
+  }
+  const texts = data.unstagedDiffContent ?? []
+  return [...texts, ...data.lines.map((line) => line.text)].reduce(
+    (total, text) => total + text.length,
+    0
+  )
 }
 
 /** Drops the oldest diffs no screen shows, past what is worth holding for a second look. */

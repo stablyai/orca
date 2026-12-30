@@ -44,6 +44,8 @@ export type MobileGitHistoryListProps = {
   // Changes when the branch head or its upstream counts move, from either tab or the desktop.
   refreshKey?: string
   branchName?: string
+  /** The full ref, or the commit a detached HEAD is on. */
+  checkout?: string
   review?: SourceControlReviewBase | null
   busyAction?: string | null
   actionError?: string | null
@@ -70,6 +72,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   refreshNonce = 0,
   refreshKey = '',
   branchName,
+  checkout = '',
   review = null,
   busyAction = null,
   actionError = null,
@@ -96,7 +99,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       client,
       connState,
       worktreeId,
-      branch: branchName ?? '',
+      checkout,
       review,
       refreshKey,
       refreshNonce

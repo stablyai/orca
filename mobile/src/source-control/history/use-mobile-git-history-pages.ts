@@ -31,7 +31,7 @@ export function useMobileGitHistoryPages({
   client,
   connState,
   worktreeId,
-  branch,
+  checkout,
   review,
   refreshKey,
   refreshNonce
@@ -40,8 +40,8 @@ export function useMobileGitHistoryPages({
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
-  /** The branch the list is titled with; the commits last read are kept for it alone. */
-  branch: string
+  /** The full ref or detached commit listed; the commits last read are kept for it alone. */
+  checkout: string
   review: SourceControlReviewBase | null
   refreshKey: string
   refreshNonce: number
@@ -51,8 +51,8 @@ export function useMobileGitHistoryPages({
   const target = useMemo(() => ({ exec, worktree: worktreeId }), [exec, worktreeId])
   // Keep fetched pages, not formatted rows, so relative times follow a language switch.
   const keptKey = useMemo(
-    () => hostQueryKey(hostId, 'git.history', target, { branch }),
-    [branch, hostId, target]
+    () => hostQueryKey(hostId, 'git.history', target, { checkout }),
+    [checkout, hostId, target]
   )
   // A second visit opens on the first page as last read, while it is read again.
   const [loaded, setLoaded] = useState<Loaded | null>(
