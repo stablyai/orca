@@ -398,7 +398,7 @@ export function SmartWorkspaceSourceDrawer({
           ) : null}
 
           {page ? null : (
-            <View style={styles.tabRow}>
+            <View style={styles.tabRow} accessibilityRole="tablist">
               {modeTabs.map((option) => {
                 const selected = option.id === effectiveMode
                 const tint = selected ? colors.textPrimary : colors.textSecondary

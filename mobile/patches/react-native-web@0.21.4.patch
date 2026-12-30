@@ -52,7 +52,7 @@ index d3148da48808306b3e4d88f6b0a8e44cc6fe6b1d..f012f8ee2bacbf8607246aad95be5e67
  });
  var MemoedPressable = /*#__PURE__*/memo(/*#__PURE__*/forwardRef(Pressable));
 diff --git a/dist/modules/usePressEvents/PressResponder.js b/dist/modules/usePressEvents/PressResponder.js
-index be76b2b81b0173e63b47e3c8687c044204283133..210be2152236c83c2abcfdf5deb02c73540bda5b 100644
+index be76b2b81b0173e63b47e3c8687c044204283133..b61bb130aee9a3986f49da1f417fd7b822ae133e 100644
 --- a/dist/modules/usePressEvents/PressResponder.js
 +++ b/dist/modules/usePressEvents/PressResponder.js
 @@ -72,6 +72,38 @@ var isValidKeyPress = event => {
@@ -155,7 +155,7 @@ index be76b2b81b0173e63b47e3c8687c044204283133..210be2152236c83c2abcfdf5deb02c73
 +          if (distance > PRESS_SLOP) {
              this._cancelLongPressDelayTimeout();
            }
-+          if (this._isPointerTouch && distance > (this._pressShownAt == null ? DELAYED_PRESS_SLOP : PRESS_SLOP)) {
++          if (this._isPointerTouch && distance > (this._hasShownPress ? PRESS_SLOP : DELAYED_PRESS_SLOP)) {
 +            // A press still waiting now starts with the lift or the long press, so a look drawn from `onPressStart` doesn't flash either.
 +            cancelAnimationFrame(this._pressDelayFrame);
 +            this._isPressHidden = true;
