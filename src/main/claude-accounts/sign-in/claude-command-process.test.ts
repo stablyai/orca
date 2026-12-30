@@ -1,5 +1,6 @@
+import type * as ProcessHost from '@orca/process-host'
 import { EventEmitter } from 'node:events'
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -16,6 +17,9 @@ const { spawnProcess, resolveClaudeCommand, readExitCode } = vi.hoisted(() => ({
 }))
 
 vi.mock('@orca/process-host', () => ({ spawnProcess }))
+vi.mock('../../runtime/agent-session/environment/structured-agent-shell-environment', () => ({
+  refreshHostAgentBaseEnvironmentAfterMiss: async () => {}
+}))
 vi.mock('../../codex-cli/command', () => ({ resolveClaudeCommand }))
 vi.mock('../../providers/shell-launch/windows/windows-interactive-login-spawn', () => ({
   buildWindowsHostInteractiveLoginSpawn: () => ({
@@ -30,6 +34,7 @@ vi.mock('../../providers/shell-launch/windows/windows-interactive-login-spawn', 
   })
 }))
 
+import { noteLaunchReleasesRecorded } from '../../managed-agent-cli/managed-agent-cli-registry'
 import { signInReason } from '../../telemetry/sign-in-failure'
 import { runClaudeCommandProcess } from './claude-command-process'
 
@@ -231,7 +236,7 @@ describe('Claude host sign-in network', () => {
       Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
       vi.stubEnv('HTTPS_PROXY', 'http://stale.test')
       vi.stubEnv('CLAUDE_CODE_OAUTH_REFRESH_TOKEN', undefined)
-      resolveClaudeCommand.mockReturnValue('claude')
+      resolveClaudeCommand.mockReturnValue('/bin/claude')
       spawnProcess.mockImplementationOnce(() => {
         const child = Object.assign(new EventEmitter(), {
           stdout: new EventEmitter(),
@@ -261,6 +266,35 @@ describe('Claude host sign-in network', () => {
       })
       expect(env.HTTPS_PROXY).toBe(httpProxyUrl)
       expect(env.CLAUDE_CODE_OAUTH_REFRESH_TOKEN).toBeUndefined()
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'launches a new shell PATH install with its sibling Node after a failed shell read',
+    async () => {
+      const home = mkdtempSync(join(tmpdir(), 'account cli '))
+      try {
+        noteLaunchReleasesRecorded()
+        vi.stubEnv('PATH', home)
+        const bin = join(home, 'new bin')
+        mkdirSync(bin)
+        writeFileSync(join(bin, 'claude'), '#!/usr/bin/env node\n', { mode: 0o755 })
+        writeFileSync(join(bin, 'node'), '#!/bin/sh\nprintf "sibling %s %s" "$2" "$3"\n', {
+          mode: 0o755
+        })
+        resolveClaudeCommand.mockReturnValue('claude')
+        const host = await vi.importActual<typeof ProcessHost>('@orca/process-host')
+        spawnProcess.mockImplementationOnce(host.spawnProcess)
+        const result = await runClaudeCommandProcess(['auth', 'login'], folder, 60000, {
+          resolveBaseEnvironment: vi
+            .fn()
+            .mockRejectedValueOnce(new Error('Shell unavailable'))
+            .mockResolvedValue({ HOME: home, PATH: bin })
+        })
+        expect(result).toBe('sibling auth login')
+      } finally {
+        rmSync(home, { recursive: true, force: true })
+      }
     }
   )
 

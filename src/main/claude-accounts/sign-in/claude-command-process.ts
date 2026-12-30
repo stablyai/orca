@@ -14,11 +14,7 @@ import {
 } from '#shared/shell/wsl/wsl-login-shell-command'
 import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { resolveClaudeCommand } from '../../codex-cli/command'
-import {
-  isSpawnEnoent,
-  isWindowsOnlyAgentCommand,
-  windowsOnlyCliMessage
-} from '../../codex-cli/windows-only-agent-cli'
+import { isSpawnEnoent, windowsOnlyCliMessage } from '../../codex-cli/windows-only-agent-cli'
 import { resolveWslExecutablePath } from '../../wsl/execution/wsl-executable-path'
 import { terminateClaudeProcess } from './claude-login-process-termination'
 import { stripInheritedAgentSessionEnv } from '#shared/agent-launch/startup/parent-agent-session-env'
@@ -67,23 +63,30 @@ export async function runClaudeCommandProcess(
   if (options?.signal?.aborted) {
     throw new Error('Claude sign-in was cancelled.')
   }
+  let hostClaudeCommand =
+    configDir.linuxPath && configDir.wslDistro ? 'claude' : resolveClaudeCommand()
+  if (isHostLogin && hostClaudeCommand === 'claude' && options?.resolveBaseEnvironment) {
+    const { recoverAccountCommand } = await import('../../providers/accounts/account-cli-command')
+    hostClaudeCommand = await waitForPromiseWithSignal(
+      recoverAccountCommand(
+        'claude',
+        chatBase,
+        options.resolveBaseEnvironment,
+        options.configuredCommand,
+        options.signal
+      ),
+      options.signal
+    ).catch((error: unknown) => {
+      if (options.signal?.aborted) {
+        throw new Error('Claude sign-in was cancelled.')
+      }
+      throw error
+    })
+  }
   return new Promise((resolvePromise, rejectPromise) => {
-    // WSL launches never need the host binary, so resolve it lazily.
-    let cachedHostClaudeCommand: string | null = null
-    const hostClaudeCommand = (): string => {
-      if (cachedHostClaudeCommand) {
-        return cachedHostClaudeCommand
-      }
-      const resolved = resolveClaudeCommand()
-      // A Windows-only result is never kept, so a later WSL install is found by the next resolve.
-      if (!isWindowsOnlyAgentCommand(resolved)) {
-        cachedHostClaudeCommand = resolved
-      }
-      return resolved
-    }
     // The visible-console wrapper relays the login PID so termination reaches it.
     const interactiveLogin = isWindowsHostInteractiveLogin
-      ? buildWindowsHostInteractiveLoginSpawn(hostClaudeCommand(), args)
+      ? buildWindowsHostInteractiveLoginSpawn(hostClaudeCommand, args)
       : null
     const spawnConfig = resolveClaudeInvocation(
       args,
@@ -229,7 +232,7 @@ export async function runClaudeCommandProcess(
         const failure = formatClaudeCommandExitError({
           output,
           code,
-          missingCli: Boolean(interactiveLogin && hostClaudeCommand() === 'claude')
+          missingCli: Boolean(interactiveLogin && hostClaudeCommand === 'claude')
         })
         let reason = typeof relayExitCode === 'string' ? relayExitCode : loginFailureReason(output)
         if (configDir.wslDistro && code === 127) {
@@ -288,7 +291,7 @@ function resolveClaudeInvocation(
   args: string[],
   configDir: ClaudeCommandConfig,
   interactiveLogin: WindowsHostInteractiveLoginSpawn | null,
-  hostClaudeCommand: () => string,
+  hostClaudeCommand: string,
   browser: string | undefined,
   networkProxySettings: NetworkProxySettings | undefined,
   chatBase: Record<string, string> | null
@@ -304,7 +307,7 @@ function resolveClaudeInvocation(
         command: interactiveLogin.command,
         args: interactiveLogin.args,
         env: withCliRuntimeOnPath(
-          hostClaudeCommand(),
+          hostClaudeCommand,
           loginEnv(claudeLoginEnv(configDir.windowsPath, browser, networkProxySettings))
         ),
         windowsVerbatimArguments: false
@@ -324,18 +327,18 @@ function resolveClaudeInvocation(
       : process.platform === 'win32'
         ? {
             command: process.env.ComSpec ?? 'cmd.exe',
-            args: [buildWindowsCmdShimCommandLine(hostClaudeCommand(), args)],
+            args: [buildWindowsCmdShimCommandLine(hostClaudeCommand, args)],
             env: withCliRuntimeOnPath(
-              hostClaudeCommand(),
+              hostClaudeCommand,
               loginEnv(claudeLoginEnv(configDir.windowsPath, browser, networkProxySettings))
             ),
             windowsVerbatimArguments: true
           }
         : {
-            command: hostClaudeCommand(),
+            command: hostClaudeCommand,
             args,
             env: withCliRuntimeOnPath(
-              hostClaudeCommand(),
+              hostClaudeCommand,
               loginEnv(claudeLoginEnv(configDir.windowsPath, browser, networkProxySettings))
             ),
             windowsVerbatimArguments: false

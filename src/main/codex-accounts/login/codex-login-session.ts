@@ -106,6 +106,19 @@ async function runCodexLoginProcess(
       Promise.all([resolveCodexCommandAsync(), base ?? null]),
       controller.signal
     )
+    if (hostCodexCommand === 'codex' && dependencies.resolveBaseEnvironment) {
+      const { recoverAccountCommand } = await import('../../providers/accounts/account-cli-command')
+      hostCodexCommand = await waitForPromiseWithSignal(
+        recoverAccountCommand(
+          'codex',
+          chatBase,
+          dependencies.resolveBaseEnvironment,
+          dependencies.configuredCommand,
+          controller.signal
+        ),
+        controller.signal
+      )
+    }
   }
   // Reauthentication requires changed credential bytes; avoid pre-spawn UNC reads for WSL.
   const authJsonPath = join(managedHomePath, 'auth.json')
