@@ -54,7 +54,7 @@ export async function runRelayedRequestPreflight(args: {
           message,
           undefined,
           isReplayOnlyFolderWorkspaceCreate(request)
-            ? { reason: 'replay_only_capability_unconfirmed' }
+            ? { reason: 'replay_only_capability_unconfirmed', requestSent: false }
             : undefined
         )
       )

@@ -5,6 +5,7 @@ import {
 import { type WorkspaceIdentity, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import type { CreateWorktreeResult } from '#shared/worktree/create-types'
 import type { Worktree } from '#shared/worktree/types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { readUnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
 import {
   prunePendingWorktreesForItemGone,
@@ -105,9 +106,14 @@ export class WorkspaceCreationsPart implements WorkspaceCreations {
 
   dedupeFolderWorkspaceCreate<T>(
     options: WorktreeCreateDedupeOptions,
-    run: () => Promise<T>
+    run: () => Promise<T>,
+    workspaceIdOf?: (result: T) => string
   ): Promise<T> {
-    return this.worktreeCreateIdempotency.run(options, run)
+    return this.worktreeCreateIdempotency.run(
+      options,
+      run,
+      workspaceIdOf ? (result) => folderWorkspaceKey(workspaceIdOf(result)) : undefined
+    )
   }
 
   forgetWorktreeCreate(worktreeId: string): void {

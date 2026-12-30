@@ -105,7 +105,7 @@ describe('relayed replay-only folder workspace requests', () => {
     expect(h.socket.send).toHaveBeenCalledTimes(1)
     expect(h.socket.send).toHaveBeenCalledWith(expect.stringContaining('"method":"status.get"'))
     expect(h.reply).toHaveBeenCalledWith(
-      expect.stringContaining('runtime_unavailable'),
+      expect.stringContaining('"requestSent":false'),
       'folderWorkspace.create'
     )
   })
@@ -137,7 +137,7 @@ describe('relayed replay-only folder workspace requests', () => {
     expect(h.socket.send).toHaveBeenCalledTimes(1)
     expect(h.socket.send).toHaveBeenCalledWith(expect.stringContaining('"method":"status.get"'))
     expect(h.reply).toHaveBeenCalledWith(
-      expect.stringContaining('runtime_unavailable'),
+      expect.stringContaining('"requestSent":false'),
       'folderWorkspace.create'
     )
   })

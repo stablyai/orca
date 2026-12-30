@@ -100,7 +100,8 @@ export const FOLDER_WORKSPACE_METHODS = [
               ...(viewerSupported !== undefined
                 ? { terminalImageViewerSupported: viewerSupported }
                 : {})
-            })
+            }),
+          (result) => result.folderWorkspace.id
         )
       )
     }

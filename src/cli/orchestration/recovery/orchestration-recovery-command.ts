@@ -90,7 +90,10 @@ export function recoverableOrchestrationArgs(args: readonly string[]): string[] 
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]
     if (arg === '--retry-request') {
-      index += 1
+      const value = args[index + 1]
+      if (value !== undefined && !value.startsWith('--')) {
+        index += 1
+      }
       continue
     }
     if (arg.startsWith('--retry-request=')) {
@@ -98,6 +101,18 @@ export function recoverableOrchestrationArgs(args: readonly string[]): string[] 
     }
     result.push(arg)
   }
+  return result
+}
+
+export function appendRetryRequestArgs(args: readonly string[], requestId: string): string[] {
+  const terminatorIndex = args.indexOf('--')
+  const result = [...args]
+  result.splice(
+    terminatorIndex === -1 ? result.length : terminatorIndex,
+    0,
+    '--retry-request',
+    requestId
+  )
   return result
 }
 

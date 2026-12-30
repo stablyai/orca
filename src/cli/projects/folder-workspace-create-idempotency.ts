@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto'
+import { CLI_GLOBAL_VALUE_FLAGS, findCliCommandIndex } from '#shared/cli/cli-argument-boundary'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { FOLDER_WORKSPACE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import {
+  appendRetryRequestArgs,
   recoverableOrchestrationArgs,
   resolveOrchestrationCliExecutable
 } from '../orchestration/recovery/orchestration-recovery-command'
@@ -104,7 +106,7 @@ export function attachFolderWorkspaceCreateRecovery(
     ? replaceProjectGroupSelector(recoverable, args.resolvedProjectGroupId)
     : undefined
   const retryCommand = replayArgs
-    ? [executable, ...replayArgs, '--retry-request', args.requestId]
+    ? [executable, ...appendRetryRequestArgs(replayArgs, args.requestId)]
     : undefined
   const nextSteps = [
     'The folder workspace may already have been created on the host; do not start another create yet.',
@@ -140,12 +142,17 @@ function replaceProjectGroupSelector(
   projectGroupId: string
 ): string[] | undefined {
   const result = [...args]
+  const commandIndex = findCliCommandIndex(
+    result,
+    [['folder-workspace', 'create']],
+    CLI_GLOBAL_VALUE_FLAGS
+  )
   let replaced = false
   for (let index = 0; index < result.length; index += 1) {
     const argument = result[index]
     if (argument === '--project-group') {
       const value = result[index + 1]
-      if (value !== undefined && !value.startsWith('--')) {
+      if (value !== undefined && !value.startsWith('--') && index + 1 !== commandIndex) {
         result[index + 1] = projectGroupId
         index += 1
         replaced = true

@@ -75,6 +75,15 @@ describe('CLI runtime response framing', () => {
     expect(await settled).toMatchObject({ code: 'runtime_timeout', data: { requestSent: false } })
   })
 
+  it('marks a socket error before the request is written as never sent', async () => {
+    const pending = sendRequest(metadata, 'folderWorkspace.create', {}, 30000)
+    socket.emit('error', Object.assign(new Error('connection refused'), { code: 'ECONNREFUSED' }))
+    await expect(pending).rejects.toMatchObject({
+      code: 'runtime_unavailable',
+      data: { requestSent: false }
+    })
+  })
+
   it('leaves a timeout after the request is written as possibly delivered', async () => {
     vi.useFakeTimers()
     const write = vi.spyOn(socket, 'write')

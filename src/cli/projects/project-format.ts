@@ -42,7 +42,9 @@ export function formatFolderWorkspaceCreateResult(result: FolderWorkspaceCreateR
 
 // `folder-workspace create` has no --setup flag, so drop the runtime's worktree-create hint.
 export function withoutSetupFlagHint(warning: string): string {
-  return warning.replace(/(?:;| or) pass --setup run(?: to run it)?/g, '')
+  return warning
+    .replace(/; pass --setup run(?: to run it)?(?=\.|$)/g, '')
+    .replace(/ or pass --setup run(?: to run it)?(?=\.|$)/g, '')
 }
 
 export function formatProjectHostSetupList(result: { setups: ProjectHostSetup[] }): string {

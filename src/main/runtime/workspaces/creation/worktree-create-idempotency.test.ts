@@ -90,6 +90,29 @@ describe('WorktreeCreateIdempotencyLedger', () => {
     ledger.dispose()
   })
 
+  it('invalidates a folder-create receipt when its folder workspace is deleted', async () => {
+    const ledger = new WorktreeCreateIdempotencyLedger()
+    const params = {
+      ...baseParams,
+      clientMutationId: 'folder-create-receipt',
+      projectGroupId: 'group-1'
+    }
+    await ledger.run(
+      folderWorkspaceCreateDedupeOptions(params),
+      async () => ({ folderWorkspace: { id: 'folder-1' } }),
+      (result) => `folder:${result.folderWorkspace.id}`
+    )
+    ledger.forgetWorktree('folder:folder-1')
+    await expect(
+      ledger.run(
+        folderWorkspaceCreateDedupeOptions({ ...params, clientMutationReplayOnly: true }),
+        async () => ({ folderWorkspace: { id: 'duplicate' } }),
+        (result) => `folder:${result.folderWorkspace.id}`
+      )
+    ).rejects.toMatchObject({ code: RETRY_NOT_REPLAYABLE_CODE })
+    ledger.dispose()
+  })
+
   it('drops failed creates immediately (async rejection and sync throw) so retries run fresh', async () => {
     const ledger = new WorktreeCreateIdempotencyLedger(60_000, 16)
     const options = worktreeCreateDedupeOptions(baseParams)
