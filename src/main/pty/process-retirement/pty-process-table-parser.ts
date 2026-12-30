@@ -51,7 +51,7 @@ export function parseProcessTable(
       continue
     }
 
-    cur.p = start
+    cur.p = start | 0
     const pid = readUnsignedCol(psOutput, end, cur)
     const ppid = readUnsignedCol(psOutput, end, cur)
     const pgid = readUnsignedCol(psOutput, end, cur)

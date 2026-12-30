@@ -1,6 +1,11 @@
 import type { ProviderRelayWorkMarker } from '../protocol/daemon-provider-relay-protocol'
 import { leadingJsonEnvelope } from '#shared/json-stream/json-rpc-record-prefix'
 import { jsonProperty } from '#shared/json-stream/json-value-property'
+import {
+  buildHidingEscapeTable,
+  hasHidingEscape,
+  type HidingEscapeTable
+} from './provider-relay-work-marker-escapes'
 
 /** More open tasks than this in one group reads as busy rather than growing without bound. */
 const MAX_GROUP_TASKS = 1_024
@@ -67,16 +72,33 @@ function rosterTasks(value: unknown, path: readonly string[]): unknown[] | null 
   return Array.isArray(current) ? current : null
 }
 
+function firstAlternativeKeyPart(
+  value: unknown,
+  alternatives: readonly (readonly string[])[]
+): string | null {
+  for (const path of alternatives) {
+    const part = at(value, path)
+    if (typeof part === 'string') {
+      return part
+    }
+    if (typeof part === 'number') {
+      return String(part)
+    }
+  }
+  return null
+}
+
 function keyOf(value: unknown, key: readonly (readonly string[])[][]): string | null {
+  if (key.length === 1) {
+    return firstAlternativeKeyPart(value, key[0])
+  }
   const parts: string[] = []
   for (const alternatives of key) {
-    const found = alternatives
-      .map((path) => at(value, path))
-      .find((part) => typeof part === 'string' || typeof part === 'number')
-    if (found === undefined) {
+    const part = firstAlternativeKeyPart(value, alternatives)
+    if (part === null) {
       return null
     }
-    parts.push(String(found))
+    parts.push(part)
   }
   return providerRelayWorkKey(parts)
 }
@@ -126,9 +148,15 @@ function scannedName(line: string): string | null | undefined {
     return undefined
   }
   // A JSON-RPC reply can put its id after the payload. Claude errors may precede type.
-  const reply =
-    (containerKey === 'result' || containerKey === 'error') &&
-    properties.some(({ key, value }) => key === 'id' || (key === 'jsonrpc' && value === '2.0'))
+  let reply = false
+  if (containerKey === 'result' || containerKey === 'error') {
+    for (const property of properties) {
+      if (property.key === 'id' || (property.key === 'jsonrpc' && property.value === '2.0')) {
+        reply = true
+        break
+      }
+    }
+  }
   return containerKey === undefined || reply ? null : undefined
 }
 
@@ -137,11 +165,11 @@ function scannedName(line: string): string | null | undefined {
 export function isProviderRelayKeptLine(line: string, forgettable: ReadonlySet<string>): boolean {
   const prefix = line.length > ENVELOPE_SCAN_CHARS ? line.slice(0, ENVELOPE_SCAN_CHARS) : line
   const { properties } = leadingJsonEnvelope(prefix, ENVELOPE_SCAN_OPTIONS)
-  for (const { key, value } of properties) {
-    if (key === 'method' || key === 'type') {
-      return typeof value !== 'string' || !forgettable.has(value)
+  for (const property of properties) {
+    if (property.key === 'method' || property.key === 'type') {
+      return typeof property.value !== 'string' || !forgettable.has(property.value)
     }
-    if (key === 'result' || key === 'error') {
+    if (property.key === 'result' || property.key === 'error') {
       return false
     }
   }
@@ -160,124 +188,6 @@ export function isProviderRelayQuietLine(line: string, names: ReadonlySet<string
   return typeof name === 'string' && names.has(name)
 }
 
-type HidingEscapeTable = {
-  readonly prefilter: RegExp
-  readonly b0: number
-  readonly b1: number
-  readonly b2: number
-  readonly b3: number
-  readonly highCodes: ReadonlySet<number> | null
-}
-
-const SOLIDUS_BIT = 1 << (0x2f - 32)
-// Static constant regex prefilters (avoiding TS100058) let YARR skip non-matching escapes in C++.
-// Most marker values use only [0x40..0x7f] (letters/underscore), skipping Go's \u003c/\u003e/\u0026 in one scan.
-const ASCII_40_7F_ESCAPE_RE = /\\u00[4-7][0-9a-fA-F]/
-const ASCII_ESCAPE_RE = /\\u00[0-7][0-9a-fA-F]/
-const ASCII_OR_SOLIDUS_RE = /\\u00[0-7][0-9a-fA-F]|\\\//
-const ANY_UNICODE_RE = /\\u[0-9a-fA-F]{4}/
-const ANY_UNICODE_OR_SOLIDUS_RE = /\\u[0-9a-fA-F]{4}|\\\//
-
-const HEX_NIBBLE = new Int8Array(128).fill(-1)
-for (let i = 0; i < 10; i += 1) {
-  HEX_NIBBLE[0x30 + i] = i
-}
-for (let i = 0; i < 6; i += 1) {
-  HEX_NIBBLE[0x61 + i] = 10 + i
-  HEX_NIBBLE[0x41 + i] = 10 + i
-}
-
-/**
- * Bitmask lookup for JSON escapes that can spell one of `values`' characters (`\u00XX`, `\/`, or `\uXXXX`),
- * avoiding runtime RegExp compilation (`TS100058`).
- */
-function hidingEscape(values: readonly string[]): HidingEscapeTable | null {
-  let b0 = 0
-  let b1 = 0
-  let b2 = 0
-  let b3 = 0
-  let highCodes: Set<number> | null = null
-  for (let i = 0; i < values.length; i += 1) {
-    const value = values[i]
-    for (let j = 0; j < value.length; j += 1) {
-      const ch = value.charCodeAt(j)
-      if (ch < 32) {
-        b0 |= 1 << ch
-      } else if (ch < 64) {
-        b1 |= 1 << (ch - 32)
-      } else if (ch < 96) {
-        b2 |= 1 << (ch - 64)
-      } else if (ch < 128) {
-        b3 |= 1 << (ch - 96)
-      } else {
-        ;(highCodes ??= new Set()).add(ch)
-      }
-    }
-  }
-  if ((b0 | b1 | b2 | b3) === 0 && highCodes === null) {
-    return null
-  }
-  const solidus = (b1 & SOLIDUS_BIT) !== 0
-  const prefilter =
-    highCodes !== null
-      ? solidus
-        ? ANY_UNICODE_OR_SOLIDUS_RE
-        : ANY_UNICODE_RE
-      : (b0 | b1) === 0
-        ? ASCII_40_7F_ESCAPE_RE
-        : solidus
-          ? ASCII_OR_SOLIDUS_RE
-          : ASCII_ESCAPE_RE
-  return { prefilter, b0, b1, b2, b3, highCodes }
-}
-
-function tableHasAscii(table: HidingEscapeTable, cp: number): boolean {
-  const mask = cp < 64 ? (cp < 32 ? table.b0 : table.b1) : cp < 96 ? table.b2 : table.b3
-  return (mask & (1 << (cp & 31))) !== 0
-}
-
-function hasHidingEscape(line: string, table: HidingEscapeTable): boolean {
-  if ((table.b1 & SOLIDUS_BIT) !== 0 && line.includes('\\/')) {
-    return true
-  }
-  const high = table.highCodes
-  const len = line.length
-  const needle = high === null ? '\\u00' : '\\u'
-  let pos = line.indexOf(needle)
-  while (pos !== -1 && pos + 5 < len) {
-    if (high === null) {
-      const c2 = line.charCodeAt(pos + 4)
-      const c3 = line.charCodeAt(pos + 5)
-      if ((c2 | c3) < 128) {
-        const n2 = HEX_NIBBLE[c2]
-        const n3 = HEX_NIBBLE[c3]
-        if (n2 >= 0 && n2 < 8 && n3 >= 0 && tableHasAscii(table, (n2 << 4) | n3)) {
-          return true
-        }
-      }
-    } else {
-      const c0 = line.charCodeAt(pos + 2)
-      const c1 = line.charCodeAt(pos + 3)
-      const c2 = line.charCodeAt(pos + 4)
-      const c3 = line.charCodeAt(pos + 5)
-      if ((c0 | c1 | c2 | c3) < 128) {
-        const n0 = HEX_NIBBLE[c0]
-        const n1 = HEX_NIBBLE[c1]
-        const n2 = HEX_NIBBLE[c2]
-        const n3 = HEX_NIBBLE[c3]
-        if ((n0 | n1 | n2 | n3) >= 0) {
-          const cp = (n0 << 12) | (n1 << 8) | (n2 << 4) | n3
-          if (cp < 128 ? tableHasAscii(table, cp) : high.has(cp)) {
-            return true
-          }
-        }
-      }
-    }
-    pos = line.indexOf(needle, pos + needle.length)
-  }
-  return false
-}
-
 /**
  * Reads agent lines against the app's markers. A line is parsed only when its scanned name is a
  * marker's and it contains every value that marker's `when` requires (so a busy notification like
@@ -288,6 +198,7 @@ export class ProviderRelayWorkReader {
    *  escapes that can spell them. */
   private readonly needles: {
     name: string
+    effect: ProviderRelayWorkMarker['effect']
     quoted: string
     values: string[]
     hiding: HidingEscapeTable | null
@@ -301,16 +212,17 @@ export class ProviderRelayWorkReader {
     this.endableGroups = new Set(
       markers.flatMap((marker) => (marker.effect === 'start' ? [] : [marker.group]))
     )
-    this.anyHiding = hidingEscape(
+    this.anyHiding = buildHidingEscapeTable(
       markers.flatMap((marker) => (marker.when ?? []).filter((test) => !test.not).map((t) => t.is))
     )
     this.needles = markers.map((marker) => {
       const values = (marker.when ?? []).filter((test) => !test.not).map((test) => test.is)
       return {
         name: marker.name,
+        effect: marker.effect,
         quoted: JSON.stringify(marker.name),
         values: values.map((value) => JSON.stringify(value)),
-        hiding: hidingEscape(values)
+        hiding: buildHidingEscapeTable(values)
       }
     })
   }
@@ -322,19 +234,16 @@ export class ProviderRelayWorkReader {
     }
     // Only a line its name can match is searched for values or escapes; others cost one scan.
     let hides: boolean | undefined
-    const needles = this.needles
-    for (let i = 0; i < needles.length; i += 1) {
-      if (carried && this.markers[i].effect === 'start') {
+    for (const marker of this.needles) {
+      if (carried && marker.effect === 'start') {
         continue
       }
-      const marker = needles[i]
       if (scanned === undefined ? !line.includes(marker.quoted) : marker.name !== scanned) {
         continue
       }
-      const values = marker.values
       let allValuesPresent = true
-      for (let j = 0; j < values.length; j += 1) {
-        if (!line.includes(values[j])) {
+      for (const value of marker.values) {
+        if (!line.includes(value)) {
           allValuesPresent = false
           break
         }
@@ -392,16 +301,14 @@ export class ProviderRelayWorkReader {
     const type = jsonProperty(value, 'type')
     const name = typeof method === 'string' ? method : typeof type === 'string' ? type : null
     const changes: ProviderRelayWorkChange[] = []
-    for (let i = 0; i < this.markers.length; i += 1) {
-      const marker = this.markers[i]
+    for (const marker of this.markers) {
       if (marker.name !== name || (scope === 'carried' && marker.effect === 'start')) {
         continue
       }
-      const when = marker.when
-      if (when !== undefined) {
+      if (marker.when !== undefined) {
         let matched = true
-        for (let j = 0; j < when.length; j += 1) {
-          if (!holds(value, when[j])) {
+        for (const test of marker.when) {
+          if (!holds(value, test)) {
             matched = false
             break
           }
@@ -413,7 +320,13 @@ export class ProviderRelayWorkReader {
       if (marker.effect === 'roster') {
         const tasks = rosterTasks(value, marker.list ?? [])
         if (tasks !== null) {
-          const keys = tasks.flatMap((task) => keyOf(task, marker.key) ?? [])
+          const keys: string[] = []
+          for (const task of tasks) {
+            const taskKey = keyOf(task, marker.key)
+            if (taskKey !== null) {
+              keys.push(taskKey)
+            }
+          }
           changes.push({ group: marker.group, effect: 'roster', keys })
         }
         continue
@@ -440,7 +353,11 @@ export class ProviderRelayOpenWork {
 
   constructor(open: Record<string, string[][]>) {
     for (const [group, keys] of Object.entries(open)) {
-      this.groups.set(group, new Set(keys.map(providerRelayWorkKey)))
+      const set = new Set<string>()
+      for (const parts of keys) {
+        set.add(providerRelayWorkKey(parts))
+      }
+      this.groups.set(group, set)
     }
   }
 
@@ -485,7 +402,11 @@ export class ProviderRelayOpenWork {
   keys(handed = false): Record<string, string[][]> {
     const open: Record<string, string[][]> = {}
     for (const [group, tasks] of this.groups) {
-      open[group] = [...tasks].map((key) => key.split(KEY_SEPARATOR))
+      const parts: string[][] = []
+      for (const key of tasks) {
+        parts.push(key.split(KEY_SEPARATOR))
+      }
+      open[group] = parts
     }
     if (this.overflowed && !handed) {
       open[UNACCOUNTED_GROUP] = [['unaccounted']]
@@ -495,11 +416,18 @@ export class ProviderRelayOpenWork {
 
   /** The tasks that ended here, as key parts per group. */
   endedKeys(): Record<string, string[][]> | null {
+    if (this.ended.size === 0) {
+      return null
+    }
     const ended: Record<string, string[][]> = {}
     for (const [group, tasks] of this.ended) {
-      ended[group] = [...tasks].map((key) => key.split(KEY_SEPARATOR))
+      const parts: string[][] = []
+      for (const key of tasks) {
+        parts.push(key.split(KEY_SEPARATOR))
+      }
+      ended[group] = parts
     }
-    return this.ended.size > 0 ? ended : null
+    return ended
   }
 
   /** More work than it can count, or lines it never saw: the open work is unknown. */
@@ -512,27 +440,46 @@ export class ProviderRelayOpenWork {
     this.overflowed = true
   }
 
-  apply(change: ProviderRelayWorkChange): void {
-    const tasks = this.groups.get(change.group) ?? new Set<string>()
-    this.groups.set(change.group, tasks)
-    const ended = this.ended.get(change.group) ?? new Set<string>()
-    const end = (key: string): void => {
-      tasks.delete(key)
-      if (ended.size < MAX_GROUP_TASKS) {
-        ended.add(key)
-        this.ended.set(change.group, ended)
-      }
+  private endTask(group: string, tasks: Set<string>, key: string): void {
+    tasks.delete(key)
+    let ended = this.ended.get(group)
+    if (ended === undefined) {
+      ended = new Set<string>()
+      this.ended.set(group, ended)
     }
-    if (change.effect === 'roster') {
-      const next = new Set(change.keys)
-      ;[...tasks].filter((key) => !next.has(key)).forEach(end)
-      next.forEach((key) => tasks.add(key))
-    } else if (change.effect === 'start') {
+    if (ended.size < MAX_GROUP_TASKS) {
+      ended.add(key)
+    }
+  }
+
+  apply(change: ProviderRelayWorkChange): void {
+    let tasks = this.groups.get(change.group)
+    if (tasks === undefined) {
+      tasks = new Set<string>()
+      this.groups.set(change.group, tasks)
+    }
+    if (change.effect === 'start') {
       tasks.add(change.key)
-      ended.delete(change.key)
+      this.ended.get(change.group)?.delete(change.key)
+    } else if (change.effect === 'roster') {
+      if (tasks.size > 0) {
+        const next = new Set(change.keys)
+        for (const key of tasks) {
+          if (!next.has(key)) {
+            this.endTask(change.group, tasks, key)
+          }
+        }
+      }
+      for (const key of change.keys) {
+        tasks.add(key)
+      }
     } else {
       const under = change.key + KEY_SEPARATOR
-      ;[...tasks].filter((key) => key === change.key || key.startsWith(under)).forEach(end)
+      for (const key of tasks) {
+        if (key === change.key || key.startsWith(under)) {
+          this.endTask(change.group, tasks, key)
+        }
+      }
     }
     if (tasks.size > MAX_GROUP_TASKS) {
       this.overflowed = true

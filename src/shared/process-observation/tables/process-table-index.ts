@@ -62,35 +62,52 @@ export function collectDescendantsFromIndex<Row extends ProcessIdentityRow>(
   // PID reuse can make a process snapshot cyclic; queue each PID at most once.
   const visited = new Set<number>([rootPid])
   const stack: { row: Row; depth: number }[] = []
-  const pushUnvisited = (row: Row, depth: number): void => {
-    if (visited.has(row.pid) || prune?.(row)) {
-      return
+  const rootChildren = index.childrenByPpid.get(rootPid)
+  if (rootChildren !== undefined) {
+    for (const child of rootChildren) {
+      if (!visited.has(child.pid) && !prune?.(child)) {
+        visited.add(child.pid)
+        stack.push({ row: child, depth: 1 })
+      }
     }
-    visited.add(row.pid)
-    stack.push({ row, depth })
-  }
-  for (const child of index.childrenByPpid.get(rootPid) ?? []) {
-    pushUnvisited(child, 1)
   }
   while (stack.length > 0) {
     const { row, depth } = stack.pop()!
     descendants.push({ ...row, depth })
-    for (const child of index.childrenByPpid.get(row.pid) ?? []) {
-      pushUnvisited(child, depth + 1)
+    const children = index.childrenByPpid.get(row.pid)
+    if (children !== undefined) {
+      const nextDepth = depth + 1
+      for (const child of children) {
+        if (!visited.has(child.pid) && !prune?.(child)) {
+          visited.add(child.pid)
+          stack.push({ row: child, depth: nextDepth })
+        }
+      }
     }
   }
   return descendants
 }
 
-export function lookupProcessTableIndex<Row extends ProcessIdentityRow, T>(
+export function lookupProcessByPid<Row extends ProcessIdentityRow>(
   index: ProcessTableIndexOf<Row>,
-  lookup: (index: ProcessTableIndexOf<Row>) => T,
+  pid: number,
   stats = index.stats
-): T {
+): Row | undefined {
   if (stats) {
     stats.indexLookups += 1
   }
-  return lookup(index)
+  return index.byPid.get(pid)
+}
+
+export function lookupProcessChildren<Row extends ProcessIdentityRow>(
+  index: ProcessTableIndexOf<Row>,
+  ppid: number,
+  stats = index.stats
+): readonly Row[] | undefined {
+  if (stats) {
+    stats.indexLookups += 1
+  }
+  return index.childrenByPpid.get(ppid)
 }
 
 // Keyed by array identity, which also pins the row shape the entry was built

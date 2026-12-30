@@ -135,7 +135,7 @@ export function parseShellForegroundRows(
       continue
     }
 
-    cur.p = start
+    cur.p = start | 0
     const pid = readUnsignedCol(stdout, end, cur)
     const ppid = readUnsignedCol(stdout, end, cur)
     const pgid = readSignedCol(stdout, end, cur)
@@ -222,7 +222,7 @@ export function parseCheapProcessTableRows(stdout: string): CheapProcessTableRow
       continue
     }
 
-    cur.p = start
+    cur.p = start | 0
     const pid = readUnsignedCol(stdout, end, cur)
     if (!(pid >= 1 && pid <= MAX_SAFE)) {
       continue
@@ -300,7 +300,7 @@ export function parseProcessTableRows(stdout: string): ProcessTableRow[] {
       continue
     }
 
-    cur.p = start
+    cur.p = start | 0
     const pid = readUnsignedCol(stdout, end, cur)
     const ppid = readUnsignedCol(stdout, end, cur)
     const afterPpid = cur.p
@@ -417,7 +417,7 @@ export function parseStrictProcessTableRows(stdout: string): ProcessTableRow[] {
       continue
     }
 
-    cur.p = start
+    cur.p = start | 0
     const pid = readUnsignedCol(stdout, end, cur)
     const ppid = readUnsignedCol(stdout, end, cur)
     const pgid = readSignedCol(stdout, end, cur)

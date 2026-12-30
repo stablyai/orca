@@ -2,17 +2,27 @@
 import { isWhitespaceCode } from '../../text/whitespace-code'
 
 export class ScanCursor {
-  p = 0
-  ttyStart = 0
-  ttyEnd = 0
-  startStart = 0
-  startEnd = 0
-  cmdStart = 0
+  p: number
+  ttyStart: number
+  ttyEnd: number
+  startStart: number
+  startEnd: number
+  cmdStart: number
+
+  constructor() {
+    this.p = 0
+    this.ttyStart = 0
+    this.ttyEnd = 0
+    this.startStart = 0
+    this.startEnd = 0
+    this.cmdStart = 0
+  }
 }
 
 export function skipWhitespace(s: string, start: number, end: number): number {
-  let i = start
-  while (i < end) {
+  let i = start | 0
+  const limit = end | 0
+  while (i < limit) {
     const c = s.charCodeAt(i)
     if (c === 0x20) {
       i++
@@ -23,24 +33,26 @@ export function skipWhitespace(s: string, start: number, end: number): number {
     }
     i++
   }
-  return i
+  return i | 0
 }
 
 export function trimEndWhitespace(s: string, start: number, end: number): number {
-  let i = end
-  while (i > start) {
+  const min = start | 0
+  let i = end | 0
+  while (i > min) {
     const c = s.charCodeAt(i - 1)
     if ((c > 0x20 && c < 0xa0) || !isWhitespaceCode(c)) {
       break
     }
     i--
   }
-  return i
+  return i | 0
 }
 
 export function scanNonWhitespace(s: string, start: number, end: number): number {
-  let i = start
-  while (i < end) {
+  let i = start | 0
+  const limit = end | 0
+  while (i < limit) {
     const c = s.charCodeAt(i)
     if (c > 0x20 && c < 0xa0) {
       i++
@@ -51,7 +63,7 @@ export function scanNonWhitespace(s: string, start: number, end: number): number
     }
     i++
   }
-  return i
+  return i | 0
 }
 
 /** Pre-scan once per stdout via native SIMD `includes` so per-row dot-terminator checks are O(1) when absent. */
@@ -106,10 +118,11 @@ function isAsciiDigits(s: string, start: number, end: number): boolean {
 
 /** Single-pass unsigned column reader: parses `/^\d+/` at `cur.p`, verifies token boundary, skips trailing whitespace. */
 export function readUnsignedCol(s: string, end: number, cur: ScanCursor): number {
-  let i = cur.p
+  let i = cur.p | 0
+  const limit = end | 0
   const start = i
   let value = 0
-  while (i < end) {
+  while (i < limit) {
     const d = s.charCodeAt(i) - 0x30
     if (d < 0 || d > 9) {
       break
@@ -121,45 +134,46 @@ export function readUnsignedCol(s: string, end: number, cur: ScanCursor): number
   if (digits === 0) {
     return Number.NaN
   }
-  if (i < end) {
+  if (i < limit) {
     const sep = s.charCodeAt(i)
     if (sep === 0x20) {
       i++
-      while (i < end && s.charCodeAt(i) === 0x20) {
+      while (i < limit && s.charCodeAt(i) === 0x20) {
         i++
       }
-      if (i < end) {
+      if (i < limit) {
         const next = s.charCodeAt(i)
         if ((next <= 0x20 || next >= 0xa0) && isWhitespaceCode(next)) {
-          i = skipWhitespace(s, i + 1, end)
+          i = skipWhitespace(s, i + 1, limit)
         }
       }
     } else if (isPrintableAsciiNonWs(sep) || !isWhitespaceCode(sep)) {
       return Number.NaN
     } else {
-      i = skipWhitespace(s, i + 1, end)
+      i = skipWhitespace(s, i + 1, limit)
     }
   }
-  cur.p = i
+  cur.p = i | 0
   return digits <= 15 ? value : Number(s.slice(start, start + digits))
 }
 
 /** Single-pass signed column reader: parses `/^-?\d+/` at `cur.p`, verifies token boundary, skips trailing whitespace. */
 export function readSignedCol(s: string, end: number, cur: ScanCursor): number {
-  const start = cur.p
-  if (start >= end) {
+  const start = cur.p | 0
+  const limit = end | 0
+  if (start >= limit) {
     return Number.NaN
   }
   if (s.charCodeAt(start) === 0x2d) {
-    cur.p = start + 1
-    const u = readUnsignedCol(s, end, cur)
+    cur.p = (start + 1) | 0
+    const u = readUnsignedCol(s, limit, cur)
     if (Number.isNaN(u)) {
       cur.p = start
       return Number.NaN
     }
     return -u
   }
-  return readUnsignedCol(s, end, cur)
+  return readUnsignedCol(s, limit, cur)
 }
 
 /** Zero-loop fast matcher for C-locale 24-char `ps lstart` (`WWW MMM [ ]D HH:MM:SS YYYY `). */
