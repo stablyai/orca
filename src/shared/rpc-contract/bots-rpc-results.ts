@@ -11,7 +11,8 @@ import type {
   BotToolContext,
   BotToolDetails,
   BotToolProblem,
-  BotTools
+  BotTools,
+  BotToolSignInLeft
 } from '../bot-tools'
 import type { BotChatTreeRead } from '../bots/chat-tree/bot-chat-tree'
 import type { BotChatCloseOutcome, BotChatRow } from '../bots/chats/bot-chat-row'
@@ -286,7 +287,7 @@ export type BotRpcResults = {
   'bots.tools.finishSignIn': { finished: string }
   'bots.tools.list': BotTools
   'bots.tools.problems': { problems: Record<string, BotToolProblem> }
-  'bots.tools.remove': { removed: string }
+  'bots.tools.remove': { removed: string; signInLeft?: BotToolSignInLeft }
   'bots.tools.setHostMcpServers': { hostMcpServers: boolean }
   'bots.tools.signIn.cancel': BotToolSignInAttemptView
   'bots.tools.signIn.finish': BotToolSignInAttemptView

@@ -277,7 +277,11 @@ export const BOT_TOOLS_HANDLERS: Record<string, CommandHandler> = {
       ...params,
       name
     })
-    printResult(result, json, ({ removed }) => `Removed ${removed}.`)
+    printResult(result, json, ({ removed, signInLeft }) =>
+      signInLeft
+        ? `Removed ${removed}, but ${botAgentName(signInLeft)} may still be signed in to it.`
+        : `Removed ${removed}.`
+    )
   },
   'bot tools connect': async (ctx) => {
     const { flags, client, json } = ctx

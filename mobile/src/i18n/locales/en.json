@@ -8516,6 +8516,7 @@
       "serverName": "Server name",
       "signedInTo": "Signed in to {{app}}",
       "removeTitle": "Remove {{app}}?",
+      "signInLeft": "Removed {{app}}, but {{agent}} may still be signed in to it.",
       "removeNote": "{{bot}} can no longer use {{app}}. You can add it again any time.",
       "remove": "Remove",
       "signInMissing": "{{agent}} isn’t signed in",

@@ -28,7 +28,8 @@ import {
   botToolAppName,
   botToolSignInActionLabel,
   botToolSignInLine,
-  type ToolsBot
+  type ToolsBot,
+  botToolSignInLeftText
 } from './bot-tool-words'
 import { useBotToolPhoneSignIn } from './use-bot-tool-phone-sign-in'
 import { botMcpAppLine } from '../../../../src/shared/bots/connectors/bot-app-lines'
@@ -132,9 +133,12 @@ export function MobileBotToolPage(props: {
             void botToolRemove
               .request(client, { botId: bot.id, name: tool.name }, { failWhenDisconnected: true })
               .then((response) => {
-                botToolRemove.interpret(response)
+                const { signInLeft } = botToolRemove.interpret(response)
                 props.onChanged(false)
                 props.onBack()
+                if (signInLeft) {
+                  props.showToast(botToolSignInLeftText(name, signInLeft, t), 4000)
+                }
               })
               .catch((caught: unknown) => {
                 setBusy(false)

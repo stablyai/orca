@@ -35955,6 +35955,7 @@
       "peopleNote": "Qualquer pessoa que puder pedir algo a {{bot}} pode usá-lo",
       "remove": "Remover",
       "removeNamed": "Remover {{app}}",
+      "signInLeft": "{{app}} foi removido, mas {{agent}} ainda pode estar conectado a ele.",
       "removeNote": "{{bot}} não pode mais usar {{app}}. Você pode adicionar de novo a qualquer momento.",
       "removeTitle": "Remover {{app}}?",
       "signIn": "Entrar",

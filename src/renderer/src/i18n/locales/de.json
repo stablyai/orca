@@ -32338,6 +32338,7 @@
       "peopleNote": "Alle, die {{bot}} fragen dürfen, können es nutzen",
       "remove": "Entfernen",
       "removeNamed": "{{app}} entfernen",
+      "signInLeft": "{{app}} wurde entfernt, aber {{agent}} ist möglicherweise noch dort angemeldet.",
       "removeNote": "{{bot}} kann {{app}} nicht mehr verwenden. Du kannst die App jederzeit wieder hinzufügen.",
       "removeTitle": "{{app}} entfernen?",
       "signIn": "Anmelden",

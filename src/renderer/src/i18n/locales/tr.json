@@ -35245,6 +35245,7 @@
       "peopleNote": "{{bot}} botuna sorabilen herkes kullanabilir",
       "remove": "Kaldır",
       "removeNamed": "{{app}} uygulamasını kaldır",
+      "signInLeft": "{{app}} kaldırıldı ancak {{agent}} oturumu hâlâ açık olabilir.",
       "removeNote": "{{bot}} artık {{app}} uygulamasını kullanamaz. İstediğiniz zaman yeniden ekleyebilirsiniz.",
       "removeTitle": "{{app}} kaldırılsın mı?",
       "signIn": "Oturum aç",

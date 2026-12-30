@@ -32494,6 +32494,7 @@
       "peopleNote": "{{bot}}에게 요청할 수 있는 사람은 누구나 사용할 수 있습니다",
       "remove": "제거",
       "removeNamed": "{{app}} 제거",
+      "signInLeft": "{{app}}을(를) 제거했지만 {{agent}}이(가) 아직 로그인되어 있을 수 있습니다.",
       "removeNote": "{{bot}}은(는) 더 이상 {{app}}을(를) 사용할 수 없습니다. 언제든 다시 추가할 수 있습니다.",
       "removeTitle": "{{app}}을(를) 제거할까요?",
       "signIn": "로그인",

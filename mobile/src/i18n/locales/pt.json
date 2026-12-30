@@ -9194,6 +9194,7 @@
       "commandMode": "Executar um comando",
       "serverName": "Nome do servidor",
       "removeTitle": "Remover {{app}}?",
+      "signInLeft": "{{app}} foi removido, mas {{agent}} ainda pode estar conectado a ele.",
       "removeNote": "{{bot}} não pode mais usar {{app}}. Você pode adicioná-lo de novo quando quiser.",
       "remove": "Remover",
       "signInMissing": "{{agent}} não está conectado",

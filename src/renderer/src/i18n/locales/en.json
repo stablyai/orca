@@ -34793,6 +34793,7 @@
       "peopleNote": "Anyone who can ask {{bot}} can use it",
       "remove": "Remove",
       "removeNamed": "Remove {{app}}",
+      "signInLeft": "Removed {{app}}, but {{agent}} may still be signed in to it.",
       "removeNote": "{{bot}} can no longer use {{app}}. You can add it again any time.",
       "removeTitle": "Remove {{app}}?",
       "signIn": "Sign in",

@@ -1,5 +1,7 @@
 // A bot's tools, read and changed on the host that runs it.
 import { useEffect, useSyncExternalStore } from 'react'
+import { toast } from 'sonner'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { botErrorMessage, botFailureMessage } from '../core/bot-presentation'
@@ -11,6 +13,7 @@ import type {
   BotToolContext
 } from '../../../../../shared/bot-tools'
 import { translate } from '@/i18n/i18n'
+import { botToolTitle } from '#shared/bots/tools/bot-tool-labels'
 import {
   botToolAddressRefusalText,
   type BotToolSignInProgress
@@ -105,8 +108,20 @@ export async function saveBotTool(
 }
 
 export async function removeBotTool(bot: BotRef, name: string): Promise<void> {
-  await callBotRpc(bot, 'bots.tools.remove', { botId: bot.id, name })
+  const { signInLeft } = await callBotRpc(bot, 'bots.tools.remove', { botId: bot.id, name })
   changed()
+  if (signInLeft) {
+    toast.warning(
+      translate(
+        'bots.toolApp.signInLeft',
+        'Removed {{app}}, but {{agent}} may still be signed in to it.',
+        {
+          app: botToolTitle(name),
+          agent: signInLeft === 'claude' ? 'Claude Code' : formatAgentTypeLabel(signInLeft)
+        }
+      )
+    )
+  }
 }
 
 /** Opens the tool's sign-in page, and returns it when it can be opened again (null: it can't, or

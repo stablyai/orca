@@ -224,6 +224,9 @@ export type ListedBotOwnTool = BotOwnTool & { revision?: BotToolRevision }
 /** A tool the bot gets from its owner's own config; read-only here. */
 export type BotInheritedTool = { name: string; plugin?: true }
 
+/** The agent whose CLI may still be signed in to a removed tool; hosts before this never say. */
+export type BotToolSignInLeft = 'claude' | 'codex'
+
 export type BotTools = {
   agent: BotAgent
   own: ListedBotOwnTool[]

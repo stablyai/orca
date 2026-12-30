@@ -32873,6 +32873,7 @@
       "peopleNote": "Toute personne autorisée à solliciter {{bot}} peut utiliser cet outil",
       "remove": "Retirer",
       "removeNamed": "Retirer {{app}}",
+      "signInLeft": "{{app}} a été retiré, mais {{agent}} y est peut-être encore connecté.",
       "removeNote": "{{bot}} ne peut plus utiliser {{app}}. Vous pouvez rajouter cet outil à tout moment.",
       "removeTitle": "Retirer {{app}} ?",
       "signIn": "Se connecter",

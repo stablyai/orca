@@ -19,7 +19,11 @@ import {
   botToolRemove,
   type PhoneOwnTool
 } from '../../../../bots/tools/bot-tool-operations'
-import { botToolSignInActionLabel, botToolSignInLine } from '../../../../bots/tools/bot-tool-words'
+import {
+  botToolSignInActionLabel,
+  botToolSignInLeftText,
+  botToolSignInLine
+} from '../../../../bots/tools/bot-tool-words'
 import { useBotToolPhoneSignIn } from '../../../../bots/tools/use-bot-tool-phone-sign-in'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -84,6 +88,7 @@ export function MobileBotToolAddedCard({
   const [own, setOwn] = useState<readonly PhoneOwnTool[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [signInLeft, setSignInLeft] = useState<string | null>(null)
   const [address, setAddress] = useState('')
   const read = useCallback(async () => {
     if (!client) {
@@ -125,10 +130,15 @@ export function MobileBotToolAddedCard({
     void botToolRemove
       .request(client, { botId, name: tool.name })
       .then((response) => {
-        botToolRemove.interpret(response)
+        const removed = botToolRemove.interpret(response)
         // The host took it off, so the row says so now rather than after another read.
         setOwn((tools) => (tools ?? []).filter((entry) => entry.name !== tool.name))
-        sheet.close()
+        if (removed.signInLeft) {
+          setSignInLeft(botToolSignInLeftText(title, removed.signInLeft, t))
+          sheet.show()
+        } else {
+          sheet.close()
+        }
       })
       .catch((caught: unknown) => {
         setError(toolChangeErrorText(caught))
@@ -151,7 +161,7 @@ export function MobileBotToolAddedCard({
   const time = useMobileMessageTime(sheet.open && hasTimestamp)
   const addedTime = hasTimestamp ? time.dayLabel(timestamp) : ''
   const addedTimeFull = addedTime && hasTimestamp ? time.full(timestamp) : undefined
-  const canOpen = view.present || Boolean(addedTime)
+  const canOpen = view.present || Boolean(addedTime) || signInLeft !== null
   const details = canOpen ? (
     <MobileNativeChatDetailsSheet sheet={sheet} title={title} subtitle={subtitle || undefined}>
       {addedTime && !(view.present && attempting) ? (
@@ -160,6 +170,11 @@ export function MobileBotToolAddedCard({
           accessibilityLabel={addedTimeFull ? `${say('added')}, ${addedTimeFull}` : undefined}
         >
           {`${say('added')} · ${addedTime}`}
+        </Text>
+      ) : null}
+      {signInLeft ? (
+        <Text accessibilityLiveRegion="polite" style={[styles.signInLeft, chatMetaType(fontScale)]}>
+          {signInLeft}
         </Text>
       ) : null}
       {view.present ? (
@@ -227,5 +242,6 @@ export function MobileBotToolAddedCard({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  signInLeft: { color: colors.textPrimary },
   addedAt: { color: colors.textMuted, fontVariant: ['tabular-nums'] }
 }))

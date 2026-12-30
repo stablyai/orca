@@ -8994,6 +8994,7 @@
       "commandMode": "Befehl ausführen",
       "serverName": "Servername",
       "removeTitle": "{{app}} entfernen?",
+      "signInLeft": "{{app}} wurde entfernt, aber {{agent}} ist möglicherweise noch dort angemeldet.",
       "removeNote": "{{bot}} kann {{app}} nicht mehr verwenden. Du kannst es jederzeit wieder hinzufügen.",
       "remove": "Entfernen",
       "signInMissing": "{{agent}} ist nicht angemeldet",

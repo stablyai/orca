@@ -33828,6 +33828,7 @@
       "peopleNote": "任何可以向 {{bot}} 提问的人都能使用",
       "remove": "移除",
       "removeNamed": "移除 {{app}}",
+      "signInLeft": "已移除 {{app}}，但 {{agent}} 可能仍处于登录状态。",
       "removeNote": "{{bot}} 将无法再使用 {{app}}。你可以随时重新添加",
       "removeTitle": "要移除 {{app}} 吗？",
       "signIn": "登录",

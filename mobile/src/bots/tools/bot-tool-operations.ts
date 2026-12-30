@@ -162,7 +162,11 @@ export const botToolRemove = bindDeferredRpcOperation(
     method: 'bots.tools.remove',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('bot-tool-removed', z.unknown())
+    read: rpcResultVariant(
+      'bot-tool-removed',
+      // Unread, it must not make a removal look failed.
+      z.looseObject({ signInLeft: z.enum(['claude', 'codex']).optional().catch(undefined) })
+    )
   })
 )
 

@@ -33111,6 +33111,7 @@
       "peopleNote": "Cualquiera que pueda preguntar a {{bot}} puede usarla",
       "remove": "Quitar",
       "removeNamed": "Quitar {{app}}",
+      "signInLeft": "Se quitó {{app}}, pero es posible que {{agent}} siga con la sesión iniciada.",
       "removeNote": "{{bot}} ya no puede usar {{app}}. Puedes volver a agregarla cuando quieras.",
       "removeTitle": "¿Quitar {{app}}?",
       "signIn": "Iniciar sesión",

@@ -9377,6 +9377,7 @@
       "commandMode": "Komut çalıştır",
       "serverName": "Sunucu adı",
       "removeTitle": "{{app}} kaldırılsın mı?",
+      "signInLeft": "{{app}} kaldırıldı ancak {{agent}} oturumu hâlâ açık olabilir.",
       "removeNote": "{{bot}} artık {{app}} uygulamasını kullanamaz. İstediğiniz zaman yeniden ekleyebilirsiniz.",
       "remove": "Kaldır",
       "signInMissing": "{{agent}} oturum açmamış",

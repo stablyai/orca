@@ -32383,6 +32383,7 @@
       "peopleNote": "任何可以向 {{bot}} 提問的人都能使用",
       "remove": "移除",
       "removeNamed": "移除 {{app}}",
+      "signInLeft": "已移除 {{app}}，但 {{agent}} 可能仍處於登入狀態。",
       "removeNote": "{{bot}} 將無法再使用 {{app}}。你隨時可以重新新增。",
       "removeTitle": "要移除 {{app}} 嗎？",
       "signIn": "登入",

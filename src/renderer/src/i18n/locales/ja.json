@@ -32535,6 +32535,7 @@
       "peopleNote": "{{bot}} に質問できる人は誰でも使えます",
       "remove": "削除",
       "removeNamed": "{{app}} を削除",
+      "signInLeft": "{{app}} を削除しましたが、{{agent}} はまだサインインしたままの可能性があります。",
       "removeNote": "{{bot}} は {{app}} を使えなくなります。いつでも再追加できます。",
       "removeTitle": "{{app}} を削除しますか？",
       "signIn": "サインイン",

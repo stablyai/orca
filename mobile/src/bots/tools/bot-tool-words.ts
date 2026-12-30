@@ -1,5 +1,7 @@
 // A tool's words on the phone: its name, and its sign-in face as the desktop's botToolSignInWords
 // line, Needs you line and button.
+import type { BotToolSignInLeft } from '../../../../src/shared/bot-tools'
+import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
 import type { AgentType } from '../../../../src/shared/agent-status/contracts/agent-status-types'
 import { BOT_MCP_APPS } from '../../../../src/shared/bots/connectors/bot-mcp-apps'
 import { botToolTitle } from '../../../../src/shared/bots/tools/bot-tool-labels'
@@ -49,4 +51,13 @@ export function botToolSignInActionLabel(
     : face === 'unreachable'
       ? t('bots.tools.tryAgain', 'Try again')
       : null
+}
+
+/** After a removal the host couldn't sign out of. */
+export function botToolSignInLeftText(app: string, agent: BotToolSignInLeft, t: Translate): string {
+  return t(
+    'bots.tools.signInLeft',
+    'Removed {{app}}, but {{agent}} may still be signed in to it.',
+    { app, agent: botAgentLabel(agent) }
+  )
 }

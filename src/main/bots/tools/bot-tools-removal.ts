@@ -1,9 +1,10 @@
 // Removing a bot's tools from the host: the tools file entry goes, and the agent CLI's own
 // sign-in for it is signed out unless another bot on the same account still uses it.
 import { access, rm } from 'node:fs/promises'
-import type { BotToolServer } from '#shared/bot-tools'
+import type { BotToolServer, BotToolSignInLeft } from '#shared/bot-tools'
+import { isRecord } from '#shared/validation/record'
 import { assertBotHomePresent } from '../workspaces/bot-home'
-import { claudeUnmirrorArgs } from './bot-tools-claude'
+import { claudeUnmirrorArgs, readClaudeMirror } from './bot-tools-claude'
 import { changeBotToolServers, readBotToolServers } from './bot-tools-file'
 import {
   hasBotToolsCli,
@@ -25,11 +26,43 @@ async function signInShared(cli: BotToolsCli, server: BotToolServer | undefined)
   )
 }
 
-async function signOut(home: BotToolsHome, name: string, server: BotToolServer | undefined) {
+/** False when the CLI refused, timed out or didn't start. */
+function runs(cli: BotToolsCli, args: readonly string[], cwd?: string): Promise<boolean> {
+  return runBotToolsCli(cli, args, cwd).then(
+    ({ code, timedOut }) => code === 0 && !timedOut,
+    () => false
+  )
+}
+
+const codexServerUrl = (name: string, url: string): string =>
+  `mcp_servers.${name}.url=${JSON.stringify(url)}`
+
+/** Codex also fails a logout with nothing stored where there is no keyring, so its list decides. */
+async function codexMayBeSignedIn(cli: BotToolsCli, name: string, url: string): Promise<boolean> {
+  try {
+    const config = codexServerUrl(name, url)
+    const { stdout } = await runBotToolsCli(cli, ['mcp', 'list', '--json', '-c', config])
+    const listed: unknown = JSON.parse(stdout)
+    const entry: unknown = Array.isArray(listed)
+      ? listed.find((server: unknown) => isRecord(server) && server.name === name)
+      : undefined
+    const status = isRecord(entry) ? entry.auth_status : undefined
+    return status !== 'not_logged_in' && status !== 'unsupported'
+  } catch {
+    return true
+  }
+}
+
+/** False when the CLI had to sign out and did not say it had. */
+async function signOut(
+  home: BotToolsHome,
+  name: string,
+  server: BotToolServer | undefined
+): Promise<boolean> {
   // Relayed (saved values or Orca's own sign-in): the CLI never signed in; removal revokes Orca's.
   // Another agent has no CLI Orca signed it in through.
   if ((server && 'url' in server && server.credential) || !hasBotToolsCli(home)) {
-    return
+    return true
   }
   const cli = home
   const keepSignIn = await signInShared(cli, server)
@@ -40,31 +73,40 @@ async function signOut(home: BotToolsHome, name: string, server: BotToolServer |
         () => false
       )
     ) {
+      // Claude refuses a name it was never given, which had nothing to sign out of.
+      const known = Object.hasOwn(await readClaudeMirror(cli.accountHome, cli.signInFolder), name)
       // Signing out while Claude still knows the server drops its stored token.
-      if (!keepSignIn) {
-        await runBotToolsCli(cli, ['mcp', 'logout', name], cli.signInFolder).catch(() => null)
-      }
-      await runBotToolsCli(cli, claudeUnmirrorArgs(name), cli.signInFolder).catch(() => null)
+      const signedOut =
+        keepSignIn || (await runs(cli, ['mcp', 'logout', name], cli.signInFolder)) || !known
+      await runs(cli, claudeUnmirrorArgs(name), cli.signInFolder)
+      return signedOut
     }
   } else if (server && 'url' in server && !keepSignIn) {
     // Codex keeps a sign-in by name and URL, so a later tool of the same name would reuse it.
-    const config = `mcp_servers.${name}.url=${JSON.stringify(server.url)}`
-    await runBotToolsCli(cli, ['mcp', 'logout', name, '-c', config]).catch(() => null)
+    return runs(cli, ['mcp', 'logout', name, '-c', codexServerUrl(name, server.url)])
   }
+  return true
 }
 
-export async function removeBotTool(cli: BotToolsHome, name: string): Promise<void> {
+/** Returns the agent whose CLI may still be signed in to the removed tool. */
+export async function removeBotTool(
+  cli: BotToolsHome,
+  name: string
+): Promise<BotToolSignInLeft | null> {
   // Before the sign-out, which a refused removal could not undo.
   await assertBotHomePresent(cli.folder)
   const servers = await readBotToolServers(cli.folder)
-  await signOut(
-    cli,
-    name,
-    servers.find((server) => server.name === name)
-  )
+  const server = servers.find((entry) => entry.name === name)
+  const signedOut = await signOut(cli, name, server)
   await changeBotToolServers(cli.folder, (current) =>
     current.filter((server) => server.name !== name)
   )
+  if (signedOut || !hasBotToolsCli(cli) || !server || !('url' in server)) {
+    return null
+  }
+  return cli.agent === 'claude' || (await codexMayBeSignedIn(cli, name, server.url))
+    ? cli.agent
+    : null
 }
 
 /** A deleted bot's sign-ins and Claude sign-in folder; its tool file goes with its home folder. */

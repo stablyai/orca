@@ -1742,6 +1742,7 @@
     "bots.telegram.setup.webhookError",
     "bots.telegram.setup.webhookTitle",
     "bots.toolApp.keyMissing",
+    "bots.toolApp.signInLeft",
     "bots.tools.checkUnfinished",
     "bots.tools.pasteInvalid",
     "bots.whoCanAsk.outsidersPublic",
