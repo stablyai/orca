@@ -34,10 +34,7 @@ vi.mock('../mac-install/macos-shipit-scheduling', () => ({
   configureMacShipItScheduling: () => {}
 }))
 vi.mock('./electron-updater-proxy-session')
-vi.mock('../electron-updater-loader', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
-  loadElectronAutoUpdater: () => jsUpdater
-}))
+vi.mock('../electron-updater-loader', () => ({ loadElectronAutoUpdater: () => jsUpdater }))
 vi.mock('../releases/updater-prerelease-feed', async (importOriginal) => ({
   ...(await importOriginal<typeof PrereleaseFeed>()),
   fetchNewerReleaseTagsWithReadiness: async (

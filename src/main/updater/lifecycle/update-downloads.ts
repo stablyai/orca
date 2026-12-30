@@ -1,11 +1,10 @@
 import { app } from 'electron'
-import type { CancellationToken } from 'electron-updater'
+import type * as ElectronUpdater from 'electron-updater'
 import { errorMessage } from '../../../shared/errors/error-message'
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import type { UpdateCheckSchedule } from '../checks/update-check-schedule'
-import { createDownloadToken } from '../electron-updater-loader'
 import type { InstallHandoff } from '../install/install-handoff'
 import type { InstallPreparation } from '../install/install-preparation'
 import type { InstallRequests } from '../install/install-requests'
@@ -28,7 +27,7 @@ import { AUTO_UPDATE_RETRY_INTERVAL_MS } from './updater-state'
 /** Offers a found update, downloads it, and passes a finished download on to be installed. */
 export class UpdateDownloads {
   private downloadId = 0
-  private token: CancellationToken | null = null
+  private token: ElectronUpdater.CancellationToken | null = null
   private queuedDownload: { offer: UpdateStatus; automatic: boolean } | null = null
 
   constructor(
@@ -55,18 +54,14 @@ export class UpdateDownloads {
   }
 
   cancel(downloadId: number): boolean {
-    const { status, teamRules, available } = this.updater
+    const { status, teamRules } = this.updater
     const current = status.current
-    if (
-      current.state !== 'downloading' ||
-      current.downloadId !== downloadId ||
-      !this.token ||
-      this.token.cancelled ||
-      teamRules.requires(current.version)
-    ) {
+    if (current.state !== 'downloading' || current.downloadId !== downloadId) {
       return false
     }
-    available.clearAutomaticDownload()
+    if (!this.token || this.token.cancelled || teamRules.requires(current.version)) {
+      return false
+    }
     this.token.cancel()
     return true
   }
@@ -120,13 +115,11 @@ export class UpdateDownloads {
       if (this.isCancelled) {
         return
       }
-      if (teamRules.requires(download.version)) {
-        status.send({ ...download, ...teamRules.requiredStatusFields() })
-      } else if (this.token && download.percent < 100) {
-        status.send({ ...download, downloadId: this.downloadId })
-      } else {
-        status.send(download)
-      }
+      const downloadId = this.token && download.percent < 100 ? this.downloadId : undefined
+      const fields = teamRules.requires(download.version)
+        ? teamRules.requiredStatusFields()
+        : { downloadId }
+      status.send({ ...download, ...fields })
       return
     }
     if (download.state === 'downloaded') {
@@ -245,7 +238,8 @@ export class UpdateDownloads {
     const localBuildDownload = feed.source === 'local'
     beginMacUpdateDownload()
     const changelog = status.current.state === 'available' ? status.current.changelog : null
-    const token = createDownloadToken()
+    const { CancellationToken }: typeof ElectronUpdater = require('electron-updater')
+    const token = new CancellationToken()
     this.token = token
     this.downloadId++
     this.publishProgress({ state: 'downloading', percent: 0, version })
@@ -285,13 +279,9 @@ export class UpdateDownloads {
           macStaging.version === null
         ) {
           // Recheck team policy without restarting an optional automatic download.
+          const releaseUrl = available.releaseUrl ?? undefined
           this.publishOffer(
-            {
-              state: 'available',
-              version,
-              changelog,
-              releaseUrl: available.releaseUrl ?? undefined
-            },
+            { state: 'available', version, changelog, releaseUrl },
             { eligible: false, backgroundCheck: false }
           )
         }

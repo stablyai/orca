@@ -46,6 +46,7 @@ export class AvailableUpdate {
   /** Names the version a background check offered for automatic download, if any. */
   setAutomaticOffer(version: string | null): void {
     this.automaticOfferVersion = version
+    this.automaticDownloadVersion = null
   }
 
   isAutomaticOffer(version: string): boolean {
@@ -56,11 +57,6 @@ export class AvailableUpdate {
     this.automaticDownloadVersion = automatic ? version : null
     this.missingArtifactVersion = null
     this.downloadInFlight = true
-  }
-
-  clearAutomaticDownload(): void {
-    this.automaticOfferVersion = null
-    this.automaticDownloadVersion = null
   }
 
   markMissingArtifact(): void {
@@ -78,7 +74,8 @@ export class AvailableUpdate {
   clear(): void {
     this.offeredVersion = null
     this.offeredReleaseUrl = null
-    this.clearAutomaticDownload()
+    this.automaticOfferVersion = null
+    this.automaticDownloadVersion = null
     this.missingArtifactVersion = null
   }
 
