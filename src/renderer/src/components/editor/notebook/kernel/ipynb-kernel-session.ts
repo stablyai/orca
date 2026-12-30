@@ -10,7 +10,7 @@ import type {
   KernelFrameEvent,
   KernelStartResult,
   PythonEnvironment
-} from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
+} from '#shared/editor/notebooks/notebook-kernel-types'
 import {
   applyNotebookOutput,
   resetNotebookDisplays
