@@ -20,9 +20,11 @@ import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installa
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
 import {
+  codexAccountOfLaunchHome,
   codexHomePathsEqual,
   getCompatibleSelectedCodexHomePath,
   resolveCodexHomeAfterManagedAuthReadiness,
+  selectedCodexAccountId,
   shouldSkipCodexHomeEnvForWindowsShell,
   shouldStripInheritedOrcaCodexHome
 } from '../../../pty/host-env/codex-home'
@@ -76,6 +78,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const launchesCodex = args.launchAgent === 'codex'
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
+  const selectedBefore = selectedCodexAccountId(deps.getSettings?.(), target)
   let selectedCodexHomePath = !args.preAdopted
     ? getCompatibleSelectedCodexHomePath(
         target,
@@ -108,6 +111,18 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     })
     selectedCodexHomePath = resolution instanceof Promise ? await resolution : resolution
   }
+  const codexResumeHomeSelected = Boolean(
+    codexResumeHome && codexHomePathsEqual(selectedCodexHomePath, codexResumeHome.codexHomePath)
+  )
+  const codexLaunchAccount = args.preAdopted
+    ? null
+    : codexAccountOfLaunchHome({
+        launchCodexHomePath: selectedCodexHomePath,
+        pinnedByResume: codexResumeHomeSelected,
+        selectedBefore,
+        target,
+        settings: deps.getSettings?.()
+      })
   const validateCodexResumeDispatch = skipResumePrep
     ? undefined
     : bindCodexResumeDispatchValidator(codexResumeHome, selectedCodexHomePath)
@@ -132,9 +147,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     baseEnv,
     env: baseEnv,
     selectedCodexHomePath,
-    codexResumeHomeSelected: Boolean(
-      codexResumeHome && codexHomePathsEqual(selectedCodexHomePath, codexResumeHome.codexHomePath)
-    ),
+    codexLaunchAccount,
+    codexResumeHomeSelected,
     skipCodexHomeEnv,
     stripInheritedOrcaCodexHome:
       args.isDaemonHostSpawn &&
@@ -199,7 +213,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
               machineOnly: isWsl
             })
           : Promise.resolve(false),
-        deps.runtime?.hasPairedRemoteClients?.() ?? Promise.resolve(false)
+        deps.runtime?.parts.host.hasPairedRemoteClients() ?? Promise.resolve(false)
       ])
     await readPersistedWindowsPathSegmentsAsync()
     const userDataPath = getAppEnvironment().getPath('userData')
@@ -222,7 +236,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       claudeSideloadRefused,
       networkProxySettings: ptySettings,
       explicitEnv: baseEnv,
-      routeBrowserOpensToClient: deps.runtime?.shouldRelayTerminalBrowserOpens?.(),
+      routeBrowserOpensToClient: deps.runtime?.parts.host.shouldRelayTerminalBrowserOpens(),
       hasPairedRemoteClients,
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false,
       deferGitConfigGuardToDaemon:
@@ -230,10 +244,10 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     })
     stampWslOrchestrationCompatibilityHost(
       env,
-      deps.runtime?.getOrchestrationCompatibilityHostId?.(),
+      deps.runtime?.parts.orchestration.getOrchestrationCompatibilityHostId(),
       wslDistro
     )
-    stampRuntimeSourceEnv(env, getRuntimeSourceStamp(deps.runtime, userDataPath))
+    stampRuntimeSourceEnv(env, getRuntimeSourceStamp(deps.runtime?.parts.host, userDataPath))
     promoteAgentTeamsShimPath(env, args.requestedAgentTeamsPath)
     if (process.platform === 'win32' && env[SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV]) {
       // Why: same-protocol daemons from older builds don't add this WSLENV entry themselves.
