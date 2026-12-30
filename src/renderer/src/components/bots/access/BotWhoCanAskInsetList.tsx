@@ -2,7 +2,6 @@
 // name), the owner, the people added (✕ on hover), and Add people last.
 import React from 'react'
 import { Loader2, Plus, TriangleAlert, X } from 'lucide-react'
-import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
@@ -12,13 +11,13 @@ import { BOT_ACCESS_COPY } from '../../../../../shared/bots/access/bot-access-co
 import { accessRequestPerson } from '../../../../../shared/bots/access/bot-access-request'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import {
-  BotConnectorCaption,
+  BotConnectorPartCaption,
   BotMemberAvatar,
   BotOwnerAvatar
 } from '../connectors/bot-connector-people'
 import { BotAccessControlLine } from './BotAccessReach'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'
-import { requestLine, useBotWhoCanAsk } from './use-bot-who-can-ask'
+import { requestLine, useBotWhoCanAsk, whoCanAskOwner } from './use-bot-who-can-ask'
 import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
 import { OrcaCloudSignInLine } from '../connectors/orca-cloud-sign-in'
 import { refreshAccessRequests } from '@/lib/bot-access-requests'
@@ -27,17 +26,20 @@ import { useBotConnectorPaged } from '@/lib/bots/settings/bot-connector-page'
 
 const ROW = 'flex min-h-11 w-full min-w-0 items-center gap-2.5 px-3 py-2 text-[13px]'
 
+/** A line under a connector page's list, in line with the texts inside it. */
+export const BOT_CONNECTOR_NOTE = 'mt-2 px-3 text-xs leading-5 text-muted-foreground'
+
 const memberName = (member: BotMember): string => member.name || member.id
 
 export function BotWhoCanAskInsetList({
   bot,
   service,
-  ownerRows
+  ownerRow
 }: {
   bot: Bot
   service: BotWhoCanAskService
-  /** Rows of its own for the owner; the texts around the card then line up with those inside it. */
-  ownerRows?: (owner: string) => React.ReactNode
+  /** In place of the owner's row, given how it names them. */
+  ownerRow?: (owner: string) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const list = useBotWhoCanAsk(bot, service)
@@ -45,9 +47,8 @@ export function BotWhoCanAskInsetList({
   const addDisabled = service.outsiders === null || capped || saving
   const roleInfo = (member: BotMember) =>
     member.kind === 'role' ? service.roleMeta?.(member.id) : undefined
-  const noteClass = cn('mt-2 text-xs leading-5 text-muted-foreground', ownerRows && 'px-3')
   return (
-    <AskSection aligned={ownerRows !== undefined}>
+    <AskSection>
       {list.requestsWaitOnSignIn ? (
         <OrcaCloudSignInLine
           className="mb-2"
@@ -55,8 +56,10 @@ export function BotWhoCanAskInsetList({
           onSignedIn={refreshAccessRequests}
         />
       ) : null}
-      <AskRows aligned={ownerRows !== undefined}>
-        {ownerRows ? ownerRows(list.owner) : <WhoCanAskOwnerRow owner={list.owner} />}
+      <AskRows>
+        {ownerRow?.(list.owner) ?? (
+          <WhoCanAskOwnerRow owner={list.owner} account={whoCanAskOwner(service)} />
+        )}
         {requests.map((request) => {
           const { id, avatarUrl } = request.requester
           const person = accessRequestPerson(request)
@@ -205,7 +208,6 @@ export function BotWhoCanAskInsetList({
                 <BotWhoCanAskPicker
                   bot={bot}
                   service={service}
-                  owner={list.owner}
                   onPicked={(picked) => void list.add(picked)}
                 />
               ) : null}
@@ -213,10 +215,17 @@ export function BotWhoCanAskInsetList({
           </Popover>
         ) : null}
       </AskRows>
+      {list.canChange && service.outsiders === null ? (
+        <p className={BOT_CONNECTOR_NOTE}>{service.notYet}</p>
+      ) : null}
       {scopeNote ? (
-        <p className={noteClass}>{scopeNote}</p>
+        <p className={BOT_CONNECTOR_NOTE}>{scopeNote}</p>
       ) : (
-        <BotAccessControlLine bot={bot} others={listed.map(memberName)} className={noteClass} />
+        <BotAccessControlLine
+          bot={bot}
+          others={listed.map(memberName)}
+          className={BOT_CONNECTOR_NOTE}
+        />
       )}
       {save.kind === 'failed' ? (
         <div
@@ -234,30 +243,25 @@ export function BotWhoCanAskInsetList({
   )
 }
 
-function AskSection({ children, aligned }: { children: React.ReactNode; aligned?: boolean }) {
+function AskSection({ children }: { children: React.ReactNode }) {
   const t = useTranslate()
   // On the connector's own page the list is one of its cards.
   const paged = useBotConnectorPaged()
-  const title = t('bots.whoCanAsk.caption', 'Who can ask')
   return (
-    <div className={paged ? (aligned ? 'mt-5' : 'mt-3.5') : undefined}>
-      {aligned ? (
-        <h3 className="mb-2 px-3 text-xs leading-4 font-medium text-muted-foreground">{title}</h3>
-      ) : (
-        <BotConnectorCaption title={title} />
-      )}
+    <div className={paged ? 'mt-5' : undefined}>
+      <BotConnectorPartCaption title={t('bots.whoCanAsk.caption', 'Who can ask')} />
       {children}
     </div>
   )
 }
 
-function AskRows({ children, aligned }: { children: React.ReactNode; aligned?: boolean }) {
+function AskRows({ children }: { children: React.ReactNode }) {
   const paged = useBotConnectorPaged()
   return (
     <SettingsInsetGroup
       className={cn(
-        paged && '*:border *:border-border *:bg-card',
-        aligned && '[&_[data-inset-row]+[data-inset-row]]:before:left-11!'
+        '[&_[data-inset-row]+[data-inset-row]]:before:left-11!',
+        paged && '*:border *:border-border *:bg-card'
       )}
     >
       {children}
@@ -267,26 +271,22 @@ function AskRows({ children, aligned }: { children: React.ReactNode; aligned?: b
 
 export function WhoCanAskOwnerRow({
   owner,
-  picture,
+  account,
   note
 }: {
+  /** How to name them without an account here, e.g. You. */
   owner: string
-  /** Their account here, drawn in place of the person icon. */
-  picture?: { url: string | null | undefined }
+  account?: BotMember | null
   note?: string
 }) {
   const t = useTranslate()
   return (
     <div data-inset-row="" className={ROW}>
       <span className="size-5.5 shrink-0">
-        {picture ? (
-          <ConnectorAvatar avatarUrl={picture.url} name={owner} className="size-full" />
-        ) : (
-          <BotOwnerAvatar />
-        )}
+        {account ? <BotMemberAvatar member={account} /> : <BotOwnerAvatar />}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium">{owner}</span>
+        <span className="block truncate font-medium">{account?.name ?? owner}</span>
         {note ? <span className="block text-xs text-muted-foreground">{note}</span> : null}
       </span>
       <span className="shrink-0 text-xs text-muted-foreground">

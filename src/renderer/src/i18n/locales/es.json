@@ -34375,7 +34375,6 @@
         "wrongAccount": "Este inicio de sesión se inició desde otra cuenta de Orca. Vuelve a iniciar sesión con Slack desde esta cuenta.",
         "orcaLimit": "Orca no puede añadir más bots a este espacio de trabajo de Slack ahora mismo. Aun así, puedes conectar solo este."
       },
-      "howToAsk": "Menciona a <code>@{{name}}</code> en un canal o envíale un mensaje directo.",
       "handOff": {
         "confirmMac": "Orca en este Mac crea la app de Slack con el token de {{email}}. {{host}} recibe solo la app de este bot.",
         "confirm": "Orca en este equipo crea la app de Slack con el token de {{email}}. {{host}} recibe solo la app de este bot.",
@@ -34501,7 +34500,6 @@
       "cap": "El máximo aquí es de {{count}} personas.",
       "saving": "Guardando…",
       "retry": "Reintentar",
-      "addedCount": "Personas agregadas: {{count}} de {{max}}",
       "addFailed": "No se pudo agregar a {{names}}.",
       "removeFailed": "No se pudo quitar a las personas que agregaste.",
       "keptOnlyMe": "Se quitó a {{names}}.",
@@ -34517,7 +34515,9 @@
       "removeAllPrompt_many": "¿Quitar los {{count}}?",
       "removeAllPrompt_other": "¿Quitar los {{count}}?",
       "showLess": "Mostrar menos",
-      "addSelected": "Agregar {{count}}"
+      "addSelected": "Agregar {{count}}",
+      "nobodyLeft": "No hay nadie que añadir",
+      "nearlyFull": "{{count}} de {{max}} añadidas. Al llegar a {{max}}, quita a alguien para añadir a otra persona."
     },
     "automations": {
       "paused": "En pausa",

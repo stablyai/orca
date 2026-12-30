@@ -18,7 +18,6 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../core/host-bots-operations'
 import type { MobileBotAccessDecisionContent } from '../access/MobileBotAccessDecision'
-import { MobileWhoCanAskOwnerRow } from '../access/MobileWhoCanAskRows'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { slackCall, slackRemove } from './bot-slack-operations'
 import { slackErrorMessage, slackOwnerNote, slackRowFace } from './mobile-slack-copy'
@@ -71,12 +70,7 @@ export function MobileBotSlackPage(props: {
     accessBot: props.accessBot,
     people:
       teamId === undefined ? botMembersFrom(bot.members, 'slack') : slackMembersOf(bot, teamId),
-    ownerRows: installed ? (
-      <MobileWhoCanAskOwnerRow
-        bot={bot}
-        account={installed.needsOwner || !installed.poster?.userId ? undefined : installed.poster}
-      />
-    ) : undefined,
+    owner: installed?.poster?.userId && !installed.needsOwner ? installed.poster : null,
     // As the desktop: requests wait on an installed workspace, where granting lets them ask.
     requests: installed
       ? (props.access?.requests ?? []).filter(

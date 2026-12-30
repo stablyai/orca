@@ -33473,7 +33473,6 @@
         "wrongAccount": "Diese Anmeldung wurde von einem anderen Orca-Konto aus gestartet. Melde dich von diesem Konto aus erneut bei Slack an.",
         "orcaLimit": "Orca kann diesem Slack-Workspace gerade keine weiteren Bots hinzufügen. Du kannst trotzdem nur diesen verbinden."
       },
-      "howToAsk": "Erwähne <code>@{{name}}</code> in einem Kanal oder sende ihm eine Direktnachricht.",
       "handOff": {
         "confirmMac": "Orca auf diesem Mac erstellt die Slack-App mit dem Token von {{email}}. {{host}} erhält nur die App dieses Bots.",
         "confirm": "Orca auf diesem Computer erstellt die Slack-App mit dem Token von {{email}}. {{host}} erhält nur die App dieses Bots.",
@@ -33599,7 +33598,6 @@
       "cap": "Hier sind höchstens {{count}} Personen möglich.",
       "saving": "Wird gespeichert…",
       "retry": "Erneut versuchen",
-      "addedCount": "{{count}} von {{max}} hinzugefügt",
       "addFailed": "Hinzufügen von {{names}} fehlgeschlagen.",
       "removeFailed": "Die hinzugefügten Personen konnten nicht entfernt werden.",
       "keptOnlyMe": "{{names}} entfernt.",
@@ -33614,7 +33612,9 @@
       "removeAllPrompt_one": "Alle {{count}} entfernen?",
       "removeAllPrompt_other": "Alle {{count}} entfernen?",
       "showLess": "Weniger anzeigen",
-      "addSelected": "{{count}} hinzufügen"
+      "addSelected": "{{count}} hinzufügen",
+      "nobodyLeft": "Niemand hinzuzufügen",
+      "nearlyFull": "{{count}} von {{max}} hinzugefügt. Bei {{max}} musst du erst jemanden entfernen, um eine weitere Person hinzuzufügen."
     },
     "deepLink": {
       "missing": "Diese Unterhaltung ist auf diesem Computer nicht geöffnet.",

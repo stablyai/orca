@@ -10,11 +10,10 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { Bot, BotTelegramLink } from '../../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
-import { BotConnectorSection } from '../connectors/bot-connector-people'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
+import { BOT_CONNECTOR_NOTE } from '../access/BotWhoCanAskInsetList'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { connectorDiagnosticsAction, runCardAction } from '../connectors/connector-card-actions'
-import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 import { telegramCardFace } from './bot-telegram-card-face'
 import { useTelegramWhoCanAsk } from './use-telegram-who-can-ask'
@@ -226,27 +225,17 @@ export function BotTelegramCard({
         label: t('bots.telegram.card.removeAction', 'Remove {{handle}}…', { handle: face.handle }),
         onSelect: () => void remove()
       }}
-      body={
-        <>
-          <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>
-            <div className="mb-3 space-y-1.5 text-xs leading-5 text-muted-foreground">
-              <p>
-                <BotHowToAsk text={howToAsk} />
-              </p>
-              <p>
-                {isLocal
-                  ? t('bots.telegram.card.listensLocal', 'Listens while {{host}} is awake.', {
-                      host: hostLabel
-                    })
-                  : t('bots.telegram.card.listensServer', 'Listens while {{host}} is running.', {
-                      host: hostLabel
-                    })}
-              </p>
-            </div>
-          </BotConnectorSection>
-          {/* Nobody can ask yet, not even the owner: there is no owner until the code is sent. */}
-          {face.kind === 'unclaimed' ? null : <BotWhoCanAskInsetList bot={bot} service={people} />}
-        </>
+      unclaimed={face.kind === 'unclaimed'}
+      notes={
+        <p className={BOT_CONNECTOR_NOTE}>
+          {isLocal
+            ? t('bots.telegram.card.listensLocal', 'Listens while {{host}} is awake.', {
+                host: hostLabel
+              })
+            : t('bots.telegram.card.listensServer', 'Listens while {{host}} is running.', {
+                host: hostLabel
+              })}
+        </p>
       }
     />
   )

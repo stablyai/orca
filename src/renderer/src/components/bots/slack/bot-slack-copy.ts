@@ -89,9 +89,8 @@ export function botSlackErrorMessage(
 
 /** "How to ask" in Slack; render it with BotHowToAsk. */
 export function slackHowToAsk(bot: Pick<Bot, 'name'>): string {
-  return translate(
-    'bots.slack.howToAsk',
-    'Mention <code>@{{name}}</code> in a channel, or send it a direct message.',
-    { name: bot.name, ...HOW_TO_ASK_ESCAPED }
-  )
+  return translate('bots.slack.mentionLine', 'Mention <code>@{{name}}</code> in a channel or DM', {
+    name: bot.name,
+    ...HOW_TO_ASK_ESCAPED
+  })
 }

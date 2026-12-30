@@ -264,7 +264,7 @@ export type BotConnectorRowFrameProps = {
   logo?: React.ReactNode
   name: string | BotConnectorTitle
   description: React.ReactNode
-  /** On its page, in place of the description; the header then lines up with its cards' texts. */
+  /** On its page, in place of the description: how to ask it there. */
   pageLine?: React.ReactNode
   /** Null while all is well: a row shows a status only when something needs the owner. */
   status: BotConnectorStatus | null

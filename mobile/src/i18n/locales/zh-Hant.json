@@ -10028,9 +10028,11 @@
       "needsSlack": "請先將 {{name}} 新增到 Slack，才能從你的工作區中選擇人員。",
       "noMatchDetail": "可以新增 Slack 工作區 {{workspace}} 中的成員、訪客以及來自其他組織的人員。其他人會收到一則私密提示，可藉此向你申請存取權限。",
       "add": "新增",
-      "allAdded": "他們已經可以提問",
       "noneYet": "目前沒有其他人可新增",
-      "needsUpdate": "更新後即可新增來自 {{services}} 的人員"
+      "needsUpdate": "更新後即可新增來自 {{services}} 的人員",
+      "nobodyLeft": "沒有可新增的人",
+      "nearlyFull": "已新增 {{count}}/{{max}} 人。達到 {{max}} 人後，須先移除某人才能再新增。",
+      "canAsk": "可使用 bot"
     },
     "linear": {
       "whoCanAsk": {

@@ -9979,9 +9979,11 @@
       "needsSlack": "Añade {{name}} a Slack primero para elegir personas de tu espacio de trabajo.",
       "noMatchDetail": "Se pueden añadir miembros, invitados y personas de otras organizaciones del Slack de {{workspace}}. Cualquier otra persona recibe una nota privada para pedírtelo.",
       "add": "Añadir",
-      "allAdded": "Ya pueden preguntar",
       "noneYet": "Aún no hay nadie más que añadir",
-      "needsUpdate": "Para añadir personas de {{services}}"
+      "needsUpdate": "Para añadir personas de {{services}}",
+      "nobodyLeft": "No hay nadie que añadir",
+      "nearlyFull": "{{count}} de {{max}} añadidas. Al llegar a {{max}}, quita a alguien para añadir a otra persona.",
+      "canAsk": "Con acceso"
     },
     "usageLimit": {
       "continuesAt": "Continúa: {{time}}",

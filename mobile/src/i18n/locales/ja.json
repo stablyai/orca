@@ -9770,9 +9770,11 @@
       "needsSlack": "ワークスペースからユーザーを選ぶには、先に {{name}} を Slack に追加してください。",
       "noMatchDetail": "{{workspace}} の Slack のメンバー、ゲスト、他の組織のユーザーを追加できます。それ以外の人には、あなたにアクセスをリクエストするよう案内する非公開メッセージが届きます。",
       "add": "追加",
-      "allAdded": "すでに質問できます",
       "noneYet": "追加できる人はまだいません",
-      "needsUpdate": "{{services}}のユーザーを追加するには更新が必要です"
+      "needsUpdate": "{{services}}のユーザーを追加するには更新が必要です",
+      "nobodyLeft": "追加できる人はいません",
+      "nearlyFull": "{{max}} 人中 {{count}} 人を追加済み。{{max}} 人に達したら、誰かを削除すると別の人を追加できます。",
+      "canAsk": "質問可"
     },
     "usageLimit": {
       "continuesAt": "{{time}} に再開",

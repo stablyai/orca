@@ -9291,9 +9291,11 @@
       "needsSlack": "Add {{name}} to Slack first to pick people from your workspace.",
       "noMatchDetail": "Members, guests and people from other organizations in {{workspace}}’s Slack can be added. Anyone else gets a private note to ask you.",
       "add": "Add",
-      "allAdded": "They can already ask",
       "needsUpdate": "To add people from {{services}}",
-      "noneYet": "No one else to add yet"
+      "noneYet": "No one else to add yet",
+      "nobodyLeft": "No one to add",
+      "nearlyFull": "{{count}} of {{max}} added. At {{max}}, remove someone to add another.",
+      "canAsk": "Can ask"
     },
     "linear": {
       "whoCanAsk": {

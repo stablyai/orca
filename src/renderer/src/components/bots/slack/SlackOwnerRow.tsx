@@ -7,9 +7,8 @@ import type { ConnectorBotSlackState } from '#shared/connector-bot-slack-contrac
 import { WhoCanAskOwnerRow } from '../access/BotWhoCanAskInsetList'
 import { openSlackSignIn } from '../connectors/account-link-open'
 import { BotOwnerAvatar } from '../connectors/bot-connector-people'
-import { slackOwnerFace } from './slack-owner-face'
 
-/** The bot's owner in one workspace: Link while Slack doesn't know them there, else who they are. */
+/** The bot's owner in one workspace that doesn't know them: Link, or to a teammate that they aren't linked. */
 export function SlackOwnerRow({
   bot,
   slack,
@@ -23,13 +22,11 @@ export function SlackOwnerRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const titleId = useId()
-  const face = slackOwnerFace(slack, bot.shareViewer, owner)
-  if (face.kind === 'person') {
+  if (bot.shareViewer) {
     return (
       <WhoCanAskOwnerRow
-        owner={face.name}
-        picture={face.known ? { url: face.avatarUrl } : undefined}
-        note={face.unlinked ? t('settings.linkedAccounts.none', 'Not linked') : undefined}
+        owner={bot.shareViewer.ownerName || owner}
+        note={t('settings.linkedAccounts.none', 'Not linked')}
       />
     )
   }

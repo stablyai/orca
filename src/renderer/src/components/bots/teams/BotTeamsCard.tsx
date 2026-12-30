@@ -8,12 +8,10 @@ import { refreshBotTeams, useBotTeams, useTeamsOffer } from '@/lib/bot-teams-sta
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { openConnectorPageByDefault } from '@/lib/connector-page-browser-open'
 import type { Bot, BotTeamsLink } from '#shared/bot-types'
-import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
-import { BotConnectorSection } from '../connectors/bot-connector-people'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { teamsCardFace } from './bot-teams-card-face'
 import { botTeamsErrorMessage, TEAMS_URL } from './bot-teams-copy'
@@ -179,20 +177,8 @@ export function BotTeamsCard({
           unreadableTeams={face.company.unreadableTeams}
         />
       }
-      howToAsk={howToAsk}
+      howToAsk={answers ? howToAsk : null}
       people={people}
-      body={
-        <>
-          {answers ? (
-            <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>
-              <p className="mb-3 text-xs leading-5 text-muted-foreground">
-                <BotHowToAsk text={howToAsk} />
-              </p>
-            </BotConnectorSection>
-          ) : null}
-          <BotWhoCanAskInsetList bot={bot} service={people} />
-        </>
-      }
       add={
         maySetUp && state === 'installed' && hasTeamsRoom(bot)
           ? { label: connectorAddAccessLabel('teams'), onClick: () => void openTeamsSetup(bot) }

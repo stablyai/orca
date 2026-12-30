@@ -7,10 +7,12 @@ import type { GoogleHostView } from '../google/google-connect-client'
 // Loaded up front, so the lazy dialog never waits on a slow import.
 import '../google/GoogleHostChoiceDialog'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { refreshBotSlack } from '@/lib/bot-slack-state'
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
 import type { ConnectorBotSlackState } from '#shared/connector-bot-slack-contract'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
-import { BotSlackSection } from '../slack/BotSlackSection'
+import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
+import { BotSlackCard } from '../slack/BotSlackCard'
 import { useSlackWhoCanAsk } from '../slack/use-slack-who-can-ask'
 import { useConnectorSetup } from './ConnectorSetupDialogs'
 
@@ -105,15 +107,18 @@ function stubSlack(slack: ConnectorBotSlackState): void {
 }
 
 // The cloud says needsOwner only while it offers the link: without it a Link button would lead nowhere.
-it('asks the owner to link Slack only while linking is offered', () => {
+it('asks the owner to link Slack only while linking is offered', async () => {
   stubSlack(inSlack)
-  const { rerender } = render(<BotSlackSection bot={scout} slack={inSlack} />, {
+  render(<BotSlackCard bot={scout} teamId="T1" defaultOpen />, {
     wrapper: ConfirmationDialogProvider
   })
+  await screen.findByRole('button', { name: 'Add people' })
+  await act(async () => void (await refreshBotSlack(scout)))
   expect(screen.queryByRole('button', LINK)).toBeNull()
   expect(screen.getByText('You')).toBeTruthy()
 
-  rerender(<BotSlackSection bot={scout} slack={{ ...inSlack, needsOwner: true }} />)
+  stubSlack({ ...inSlack, needsOwner: true })
+  await act(async () => void (await refreshBotSlack(scout)))
   expect(screen.getByRole('button', LINK)).toBeTruthy()
 })
 
@@ -128,11 +133,13 @@ it.each<[string, Partial<typeof inSlack>, string | null, string]>([
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a stored bot is typed local; the catalog stamps its real host
   const shared = { ...scout, hostId: 'runtime:env-maya' as never, shareViewer: MAYAS }
   stubSlack(slack)
-  render(<BotSlackSection bot={shared} slack={slack} />, { wrapper: ConfirmationDialogProvider })
-  expect(screen.getByText(shown)).toBeTruthy()
-  expect(screen.queryByText('Ben Park')).toBeNull()
-
   const { result } = renderHook(() => useSlackWhoCanAsk(scout, 'T1'))
   await waitFor(() => expect(result.current.workspace).toBe('Acme'))
   expect(result.current.ownerId).toBe(ownerId)
+
+  render(<BotWhoCanAskInsetList bot={shared} service={result.current} />, {
+    wrapper: ConfirmationDialogProvider
+  })
+  expect(screen.getByText(shown)).toBeTruthy()
+  expect(screen.queryByText('Ben Park')).toBeNull()
 })

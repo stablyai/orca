@@ -47,6 +47,17 @@ export const requestLine = (request: HostAccessRequest): string => {
     .join(' · ')
 }
 
+/** The owner's own account there, drawn as a member's is; null when its name is unknown. */
+export const whoCanAskOwner = (service: BotWhoCanAskService): BotMember | null =>
+  service.ownerName
+    ? {
+        ...service.stamp,
+        id: service.ownerId ?? service.ownerName,
+        name: service.ownerName,
+        ...(service.ownerAvatarUrl ? { avatarUrl: service.ownerAvatarUrl } : {})
+      }
+    : null
+
 /** The Request access asks waiting on this list's connector and workspace. */
 export function useWhoCanAskRequests(
   bot: Bot,

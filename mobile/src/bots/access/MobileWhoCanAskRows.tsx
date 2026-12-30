@@ -95,7 +95,7 @@ export function MobileWhoCanAskOwnerRow({
   account
 }: {
   bot: Pick<Bot, 'shareViewer'>
-  account?: { name: string; avatarUrl?: string | null }
+  account?: { name: string; avatarUrl?: string | null } | null
 }) {
   const t = useMobileTranslation()
   const owner = t('bots.settings.owner', 'Owner')

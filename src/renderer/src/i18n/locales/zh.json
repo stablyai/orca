@@ -34790,7 +34790,6 @@
       "cap": "此处最多 {{count}} 人",
       "saving": "正在保存…",
       "retry": "重试",
-      "addedCount": "已添加 {{count}}/{{max}} 项",
       "addFailed": "无法添加 {{names}}",
       "removeFailed": "无法移除你添加的人员",
       "keptOnlyMe": "已移除 {{names}}",
@@ -34805,7 +34804,9 @@
       "removeAllPrompt_one": "确定移除全部 {{count}} 人？",
       "removeAllPrompt_other": "确定移除全部 {{count}} 项？",
       "showLess": "收起",
-      "addSelected": "添加 {{count}} 项"
+      "addSelected": "添加 {{count}} 项",
+      "nobodyLeft": "没有可添加的人",
+      "nearlyFull": "已添加 {{count}}/{{max}} 人。达到 {{max}} 人后，需先移除某人才能再添加。"
     },
     "workspaces": {
       "showMore": "再显示 {{count}} 个",
@@ -34953,7 +34954,6 @@
         "wrongAccount": "此次登录由另一个 Orca 账户发起。请从当前账户重新使用 Slack 登录。",
         "orcaLimit": "Orca 目前无法在此 Slack 工作区添加更多机器人。你仍可以仅连接这一个。"
       },
-      "howToAsk": "在频道中提及 <code>@{{name}}</code>，或给它发私信",
       "handOff": {
         "confirmMac": "此 Mac 上的 Orca 会使用 {{email}} 的令牌创建 Slack 应用。{{host}} 只会获得此 bot 的应用",
         "confirm": "此电脑上的 Orca 会使用 {{email}} 的令牌创建 Slack 应用。{{host}} 只会获得此 bot 的应用",

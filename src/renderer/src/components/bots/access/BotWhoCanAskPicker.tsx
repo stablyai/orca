@@ -19,9 +19,10 @@ import {
   type BotPeopleFound
 } from '../../../../../shared/bots/access/bot-people-found'
 import { memberSearchText } from '../../../../../shared/bots/access/bot-member-search-text'
-import { BotMemberAvatar, BotOwnerAvatar } from '../connectors/bot-connector-people'
+import { BotMemberAvatar } from '../connectors/bot-connector-people'
 import { LarkFindColleaguesNote } from '../lark/LarkFindColleaguesNote'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'
+import { whoCanAskOwner } from './use-bot-who-can-ask'
 
 const SEARCH_DEBOUNCE_MS = 250
 
@@ -66,7 +67,7 @@ export function useMemberSearch(
 }
 
 const matches = (name: string, needle: string): boolean =>
-  needle === '' || name.toLowerCase().normalize('NFC').includes(needle.normalize('NFC'))
+  name.toLowerCase().normalize('NFC').includes(needle.normalize('NFC'))
 
 function PersonLabel({
   name,
@@ -144,17 +145,14 @@ function FoundNotes({
 }
 
 /** People with access › Add: tick people found in this row's workspace, then add them together.
- *  Those who already have access stay listed, greyed, so a search for them never looks empty. */
+ *  Somebody who can ask already shows only when a search finds them, greyed. */
 export function BotWhoCanAskPicker({
   bot,
   service,
-  owner,
   onPicked
 }: {
   bot: Bot
   service: BotWhoCanAskService
-  /** How the owner row names the owner: You, or their name there. */
-  owner: string
   onPicked: (picked: BotMember[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -167,9 +165,9 @@ export function BotWhoCanAskPicker({
   // Against everyone seen so far, so a name told apart once stays so until it is saved.
   const everyone = [...seen.values(), ...listed, ...ticked]
   const picked = tellNamesakesApart(ticked, everyone)
-  const full =
-    bot.members.length + picked.length >= BOT_MAX_MEMBERS ||
-    added.size + picked.length >= service.max
+  const count = added.size + picked.length
+  const cap = Math.min(service.max, BOT_MAX_MEMBERS - bot.members.length + added.size)
+  const full = count >= cap
   const isPicked = (id: string): boolean => picked.some((entry) => entry.id === id)
   const toggle = (member: BotMember): void =>
     setTicked((current) =>
@@ -177,7 +175,7 @@ export function BotWhoCanAskPicker({
     )
 
   const found = search.status === 'ready' ? tellNamesakesApart(search.found.members, everyone) : []
-  const findsColleagues = search.status === 'ready' ? search.found.findsColleagues : undefined
+  const { findsColleagues, complete } = search.status === 'ready' ? search.found : {}
   const handles = new Map(found.map((person) => [person.id, person.handle]))
   const colors = new Map(found.map((person) => [person.id, person.color]))
   const isOwner = (id: string): boolean =>
@@ -188,10 +186,15 @@ export function BotWhoCanAskPicker({
   const addablePeople = addable.filter(
     (person) => !(service.rolesHeading && person.role) && !(service.groupsHeading && person.group)
   )
-  const withAccess = listed.filter(
-    (member) => matches(member.name || member.id, needle) || found.some((p) => p.id === member.id)
-  )
-  const ownerShown = needle === '' || found.some((person) => isOwner(person.id))
+  const owner = found.find((person) => isOwner(person.id))
+  const ownerMember = owner ? foundAsMember(owner, service.stamp) : whoCanAskOwner(service)
+  const withAccess =
+    needle === '' || search.status === 'loading'
+      ? []
+      : [...(ownerMember ? [ownerMember] : []), ...listed].filter(
+          (member) =>
+            matches(member.name || member.id, needle) || found.some((p) => p.id === member.id)
+        )
   const idle = needle === '' ? service.idleHint : undefined
   const roleTag = t('bots.discord.whoCanAsk.roleTag', 'Discord role')
   const groupTag = t('bots.lark.whoCanAsk.groupTag', 'Group')
@@ -267,26 +270,18 @@ export function BotWhoCanAskPicker({
       ) : null}
       {failedRow}
     </>
-  ) : withAccess.length === 0 && !ownerShown && !failedRow ? (
-    <PickerNote {...service.noMatch(query.trim(), findsColleagues)} />
-  ) : (
+  ) : failedRow || withAccess.length > 0 || (needle === '' && !complete) ? (
     failedRow
+  ) : (
+    <PickerNote
+      {...service.noMatch(query.trim(), findsColleagues)}
+      {...(needle === '' ? { title: t('bots.whoCanAsk.nobodyLeft', 'No one to add') } : {})}
+    />
   )
 
-  const hasAccessLabel = t('bots.whoCanAsk.canAsk', 'Can ask')
   const accessGroup =
-    withAccess.length > 0 || ownerShown ? (
-      <CommandGroup heading={hasAccessLabel}>
-        {ownerShown ? (
-          <CommandItem value="owner" disabled>
-            <span className="size-4 shrink-0" />
-            <span className="size-6 shrink-0">
-              <BotOwnerAvatar />
-            </span>
-            <PersonLabel name={owner} handle={t('bots.whoCanAsk.owner', 'Owner')} />
-            <span className="text-xs text-muted-foreground">{hasAccessLabel}</span>
-          </CommandItem>
-        ) : null}
+    withAccess.length > 0 ? (
+      <CommandGroup>
         {withAccess.map((member) => (
           <CommandItem key={member.id} value={`listed:${member.id}`} disabled>
             <span className="size-4 shrink-0" />
@@ -302,7 +297,9 @@ export function BotWhoCanAskPicker({
               handle={handles.get(member.id)}
               wrap={member.source === 'lark'}
             />
-            <span className="text-xs text-muted-foreground">{hasAccessLabel}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {t('bots.whoCanAsk.canAsk', 'Can ask')}
+            </span>
           </CommandItem>
         ))}
       </CommandGroup>
@@ -328,13 +325,16 @@ export function BotWhoCanAskPicker({
           ) : null}
           {accessGroup}
         </CommandList>
-        <div className="shrink-0 space-y-0.5 px-3 py-2">
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {t('bots.whoCanAsk.addedCount', '{{count}} of {{max}} added', {
-              count: added.size + picked.length,
-              max: service.max
-            })}
-          </p>
+        <div className="shrink-0 space-y-0.5 px-3 py-2 empty:hidden">
+          {count >= cap * 0.9 ? (
+            <p role="status" className="text-xs text-muted-foreground tabular-nums">
+              {t(
+                'bots.whoCanAsk.nearlyFull',
+                '{{count}} of {{max}} added. At {{max}}, remove someone to add another.',
+                { count, max: cap }
+              )}
+            </p>
+          ) : null}
           {search.status === 'ready' ? (
             <FoundNotes found={search.found} findColleaguesUrl={service.findColleaguesUrl} />
           ) : null}

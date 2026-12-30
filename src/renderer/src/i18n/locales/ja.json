@@ -33758,7 +33758,6 @@
         "wrongAccount": "このサインインは別の Orca アカウントから開始されました。現在のアカウントから Slack で再度サインインしてください。",
         "orcaLimit": "現在、Orca はこの Slack ワークスペースにこれ以上ボットを追加できません。このボットだけを接続することはできます。"
       },
-      "howToAsk": "チャンネルで <code>@{{name}}</code> にメンションするか、ダイレクトメッセージを送ってください。",
       "handOff": {
         "confirmMac": "この Mac の Orca が {{email}} のトークンで Slack アプリを作成します。{{host}} には、このボットのアプリだけが渡されます。",
         "confirm": "このコンピュータの Orca が {{email}} のトークンで Slack アプリを作成します。{{host}} には、このボットのアプリだけが渡されます。",
@@ -33884,7 +33883,6 @@
       "cap": "ここでは最大 {{count}} 人までです。",
       "saving": "保存中…",
       "retry": "再試行",
-      "addedCount": "{{count}}/{{max}} 件を追加済み",
       "addFailed": "{{names}} を追加できませんでした。",
       "removeFailed": "追加したユーザーを削除できませんでした。",
       "keptOnlyMe": "{{names}} を削除しました。",
@@ -33899,7 +33897,9 @@
       "removeAllPrompt_one": "{{count}} 人すべてを削除しますか？",
       "removeAllPrompt_other": "{{count}} 件すべてを削除しますか？",
       "showLess": "表示を減らす",
-      "addSelected": "{{count}} 件を追加"
+      "addSelected": "{{count}} 件を追加",
+      "nobodyLeft": "追加できる人はいません",
+      "nearlyFull": "{{max}} 人中 {{count}} 人を追加済み。{{max}} 人に達したら、誰かを削除すると別の人を追加できます。"
     },
     "automations": {
       "paused": "一時停止中",

@@ -82,13 +82,13 @@ export function BotConnectorPageRow({
             ref={backButton}
             variant="ghost"
             size="xs"
-            className={cn('self-start', pageLine ? 'ml-1.5' : '-ml-1.5')}
+            className="ml-1.5 self-start"
             onClick={() => openBotConnectorPage(null)}
           >
             <ChevronLeft />
             {t('settings.bots.connectors', 'Connectors')}
           </Button>
-          <div className={cn('flex items-start gap-3 pt-3', pageLine ? 'pr-1.5 pl-3' : 'pb-1')}>
+          <div className="flex items-start gap-3 pt-3 pr-1.5 pl-3">
             <span className="shrink-0 *:size-10!">
               {props.logo ?? (
                 <span className="flex items-center justify-center rounded-lg bg-muted">
@@ -97,27 +97,21 @@ export function BotConnectorPageRow({
               )}
             </span>
             <div className="min-w-0 flex-1">
-              <h2
-                title={nameText}
-                className={cn(
-                  'text-base leading-5 font-semibold break-words',
-                  pageLine ? 'truncate' : 'line-clamp-2'
-                )}
-              >
+              <h2 title={nameText} className="truncate text-base leading-5 font-semibold">
                 {nameText}
               </h2>
               {props.wrapDescription ? null : (
-                <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                <p
+                  className={cn(
+                    'mt-0.5 text-xs text-muted-foreground',
+                    pageLine ? 'break-words' : 'truncate'
+                  )}
+                >
                   {pageLine ?? props.description}
                 </p>
               )}
             </div>
-            <div
-              className={cn(
-                'flex shrink-0 items-center gap-1.5',
-                pageLine ? '-mt-1 self-start' : 'pt-0.5'
-              )}
-            >
+            <div className="-mt-1 flex shrink-0 items-center gap-1.5 self-start">
               {props.notice}
               <RowFixOrStatus
                 props={props.status?.listOnly ? { ...props, status: null } : props}
@@ -137,7 +131,9 @@ export function BotConnectorPageRow({
           </div>
           {/* Full width, so a narrow panel's fix doesn't squeeze it into a column. */}
           {props.wrapDescription ? (
-            <p className="pb-1 text-xs break-words text-muted-foreground">{props.description}</p>
+            <p className="px-3 pt-1 text-xs break-words text-muted-foreground">
+              {props.description}
+            </p>
           ) : null}
         </>
       ) : (

@@ -32235,7 +32235,6 @@
         "wrongAccount": "This sign-in was started from another Orca account. Sign in with Slack again from this one.",
         "orcaLimit": "Orca can’t add more bots to this Slack workspace right now. You can still connect only this one."
       },
-      "howToAsk": "Mention <code>@{{name}}</code> in a channel, or send it a direct message.",
       "handOff": {
         "confirmMac": "Orca on this Mac creates the Slack app with {{email}}’s token. {{host}} gets only this bot’s app.",
         "confirm": "Orca on this computer creates the Slack app with {{email}}’s token. {{host}} gets only this bot’s app.",
@@ -32366,7 +32365,6 @@
       "cap": "{{count}} people is the most here.",
       "saving": "Saving…",
       "retry": "Try again",
-      "addedCount": "{{count}} of {{max}} added",
       "addFailed": "Couldn’t add {{names}}.",
       "removeFailed": "Couldn’t remove the people you added.",
       "keptOnlyMe": "Removed {{names}}.",
@@ -32376,7 +32374,9 @@
       "caption": "Who can ask",
       "addPeople": "Add people",
       "removeAllPrompt": "Remove all {{count}}?",
-      "addSelected": "Add {{count}}"
+      "addSelected": "Add {{count}}",
+      "nobodyLeft": "No one to add",
+      "nearlyFull": "{{count}} of {{max}} added. At {{max}}, remove someone to add another."
     },
     "deepLink": {
       "missing": "That conversation isn't open on this computer.",

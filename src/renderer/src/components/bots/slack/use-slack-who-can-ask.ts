@@ -27,6 +27,7 @@ export function useSlackWhoCanAsk(bot: Bot, rowTeamId?: string): BotWhoCanAskSer
   // Never whoever installed the app: a teammate may have.
   const ownerId = installed?.poster?.userId ?? null
   const ownerName = ownerId ? (installed?.poster?.name ?? null) : null
+  const ownerAvatarUrl = ownerId ? installed?.poster?.avatarUrl : null
   const place = workspace ?? 'Slack'
   const { slack: first, slackApps } = bot
   return useMemo(
@@ -62,6 +63,7 @@ export function useSlackWhoCanAsk(bot: Bot, rowTeamId?: string): BotWhoCanAskSer
       }),
       ownerId,
       ownerName,
+      ownerAvatarUrl,
       kind: 'slack',
       connector: 'Slack',
       workspace,
@@ -90,6 +92,7 @@ export function useSlackWhoCanAsk(bot: Bot, rowTeamId?: string): BotWhoCanAskSer
       teamId,
       ownerId,
       ownerName,
+      ownerAvatarUrl,
       rowTeamId,
       first,
       slackApps,

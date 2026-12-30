@@ -56,6 +56,8 @@ export type BotWhoCanAskService = {
   otherOwnerIds?: readonly string[]
   /** Its name there, e.g. "@orca-bots"; null when unknown. */
   ownerName: string | null
+  /** Its picture there, when the connector sent one. */
+  ownerAvatarUrl?: string | null
   kind: BotAccessConnector
   /** Named in the access confirmation, e.g. "Slack" and its workspace. */
   connector: string
@@ -218,12 +220,7 @@ export function BotWhoCanAskList({
         className="flex w-80 max-w-(--radix-popover-content-available-width) flex-col"
       >
         {pickerOpen ? (
-          <BotWhoCanAskPicker
-            bot={bot}
-            service={service}
-            owner={owner}
-            onPicked={(picked) => void add(picked)}
-          />
+          <BotWhoCanAskPicker bot={bot} service={service} onPicked={(picked) => void add(picked)} />
         ) : null}
       </PopoverContent>
     </Popover>

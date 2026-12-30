@@ -11,13 +11,12 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { BotConnectorRow, type BotConnectorFix } from '../connectors/BotConnectorRow'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { botSlackErrorMessage, slackHowToAsk } from './bot-slack-copy'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useOwnedSlackSetup } from './slack-setup-request'
-import { BotSlackSection } from './BotSlackSection'
+import { SlackOwnerRow } from './SlackOwnerRow'
 import { useSlackWhoCanAsk } from './use-slack-who-can-ask'
 import { slackCardFace, type SlackCardFace } from './bot-slack-card-face'
 
@@ -117,19 +116,11 @@ export function BotSlackCard({
       bot={bot}
       howToAsk={slackHowToAsk(bot)}
       people={people}
-      pageLine={
-        installed ? (
-          <BotHowToAsk
-            plain
-            text={t('bots.slack.mentionLine', 'Mention <code>@{{name}}</code> in a channel or DM', {
-              name: bot.name,
-              ...HOW_TO_ASK_ESCAPED
-            })}
-          />
-        ) : undefined
+      ownerRow={
+        installed?.needsOwner
+          ? (owner) => <SlackOwnerRow bot={bot} slack={installed} owner={owner} />
+          : undefined
       }
-      note={installed ? face.description : null}
-      body={installed ? <BotSlackSection bot={bot} slack={installed} /> : undefined}
       defaultOpen={defaultOpen}
       add={
         installed

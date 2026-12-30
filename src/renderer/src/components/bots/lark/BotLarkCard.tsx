@@ -16,12 +16,11 @@ import { larkEndpoints } from '#shared/connector-bot-lark-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { AttentionDot } from '../needs-you/AttentionDot'
 import { copyConnectorDiagnostics } from '../connectors/bot-connector-diagnostics-copy'
-import { BotConnectorSection } from '../connectors/bot-connector-people'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
+import { BOT_CONNECTOR_NOTE } from '../access/BotWhoCanAskInsetList'
 import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
 import { botErrorMessage } from '../core/bot-presentation'
-import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
@@ -386,30 +385,18 @@ export function BotLarkCard(p: {
         label: t('bots.connector.removeFrom', 'Remove from {{place}}…', { place }),
         onSelect: () => void remove()
       }}
-      body={
+      notes={
         <>
-          <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>
-            <div className="mb-3 space-y-1.5 text-xs leading-5 text-muted-foreground">
-              <p>
-                <BotHowToAsk text={howToAsk} />
-              </p>
-              <p>
-                {isLocal
-                  ? t('bots.lark.connection.listensLocal', 'Listens while {{host}} is awake.', {
-                      host: hostLabel
-                    })
-                  : t('bots.lark.connection.listensServer', 'Listens while {{host}} is running.', {
-                      host: hostLabel
-                    })}
-              </p>
-            </div>
-          </BotConnectorSection>
-          <BotWhoCanAskInsetList bot={bot} service={people} />
-          <LarkHearAppsNote
-            bot={bot}
-            app={app}
-            className="mt-2 text-xs leading-5 text-muted-foreground"
-          />
+          <p className={BOT_CONNECTOR_NOTE}>
+            {isLocal
+              ? t('bots.lark.connection.listensLocal', 'Listens while {{host}} is awake.', {
+                  host: hostLabel
+                })
+              : t('bots.lark.connection.listensServer', 'Listens while {{host}} is running.', {
+                  host: hostLabel
+                })}
+          </p>
+          <LarkHearAppsNote bot={bot} app={app} className={BOT_CONNECTOR_NOTE} />
         </>
       }
     >
