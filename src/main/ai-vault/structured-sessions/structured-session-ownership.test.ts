@@ -531,13 +531,28 @@ it.skipIf(process.platform === 'win32')(
         launch.checkFreshStart(workspace, plain, undefined, command, command)
       ).resolves.toBeUndefined()
 
-      // A chat in the plain sibling does not own the literal folder.
+      // A sibling with different literal whitespace and a different provider bucket is unrelated.
       installOwnership({ provider: 'claude', launchDirectory: plain })
       await expect(
         launch.checkFreshStart(workspace, literal, undefined, command, command)
       ).resolves.toBeUndefined()
-      installOwnership({ provider: 'claude', launchDirectory: root })
+      await expect(
+        launch.checkFreshStart(workspace, plain, undefined, command, command)
+      ).rejects.toThrow('agent_session_conflict')
+      installOwnership({ provider: 'claude', launchDirectory: literal })
+      await expect(
+        launch.checkFreshStart(workspace, plain, undefined, command, command)
+      ).resolves.toBeUndefined()
+      await expect(
+        launch.checkFreshStart(workspace, literal, undefined, command, command)
+      ).rejects.toThrow('agent_session_conflict')
+      const bucketCollision = join(root, 'docs-')
+      mkdirSync(bucketCollision)
+      await expect(
+        launch.checkFreshStart(workspace, bucketCollision, undefined, command, command)
+      ).rejects.toThrow('agent_session_conflict')
 
+      installOwnership({ provider: 'claude', launchDirectory: root })
       // Literal aliases also retain the normal ownership fence.
       rmdirSync(literal)
       symlinkSync(root, literal)

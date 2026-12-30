@@ -89,9 +89,13 @@ function addCwdScopeVariant(
   }
 }
 
-// Win32 drops trailing spaces from a start folder, so both spellings can name one there; POSIX keeps them apart.
+// POSIX whitespace is literal; realpath and provider bucket keys establish aliases.
 function cwdPathVariants(rawPath: string): readonly string[] {
-  const trimmed = process.platform === 'win32' ? rawPath.trim() : rawPath
+  if (process.platform !== 'win32') {
+    return [rawPath]
+  }
+  // Keep the existing conservative Windows path spelling compatibility.
+  const trimmed = rawPath.trim()
   return rawPath === trimmed ? [rawPath] : [rawPath, trimmed]
 }
 
@@ -116,7 +120,9 @@ export async function cwdScopeKeys(
         (await realpath(variant).catch(() => null)) ??
         (canonical !== variant ? await realpath(canonical).catch(() => null) : null)
       if (resolved) {
-        addCwdScopeVariant(provider, canonicalizePathInput(resolved), keys)
+        for (const resolvedVariant of cwdPathVariants(resolved)) {
+          addCwdScopeVariant(provider, canonicalizePathInput(resolvedVariant), keys)
+        }
       }
     }
   }
