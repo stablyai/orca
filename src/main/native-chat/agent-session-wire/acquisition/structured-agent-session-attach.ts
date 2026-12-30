@@ -53,6 +53,8 @@ export type AgentSessionAttachParams = {
   /** Retain native in params because fingerprints include it. */
   runtimeKind: 'native'
   /** Host-only create defaults; remote schemas reject these. */
+  /** The non-bot automation whose fresh launch founded this chat; kept out of fingerprints. */
+  automationId?: string
   fork?: {
     sessionId: string
     itemId: string
@@ -247,6 +249,7 @@ export function reserveRequestFor(input: {
     ...(params.hostTab === false ? { hostTab: false as const } : {}),
     ...(authority.launchArgs ? { launchArgs: authority.launchArgs } : {}),
     ...(authority.launchDirectory ? { launchDirectory: authority.launchDirectory } : {}),
+    ...(params.automationId ? { automationId: params.automationId } : {}),
     ...(params.adopt
       ? {
           // New records begin at fence 1, matching the owner probe’s required head fence.

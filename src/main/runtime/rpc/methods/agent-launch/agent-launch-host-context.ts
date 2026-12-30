@@ -9,6 +9,8 @@ export type HostLaunchContext = RpcContext & {
     signal?: AbortSignal
     deliverTerminalPromptAfterStart?: true
     assertActive?: () => void
+    /** The non-bot automation whose fresh launch creates this chat, recorded on its founding record. */
+    automationId?: string
   }
 }
 

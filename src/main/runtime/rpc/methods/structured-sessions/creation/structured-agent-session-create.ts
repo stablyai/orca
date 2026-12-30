@@ -77,6 +77,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   userConversationName?: string
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
+  automationId?: string
 }): Promise<PreparedStructuredAgentSessionCreate> {
   const fork = args.forkFrom
   if (fork && (args.resumeFrom || args.options || args.optionsMode || args.atRest !== true)) {
@@ -151,6 +152,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     attachParams: {
       ...resolvedAttach,
       ...(picked ? { options: picked } : {}),
+      ...(args.automationId ? { automationId: args.automationId } : {}),
       ...(args.tabId ? { surfaceTabId: args.tabId } : {}),
       provider: resolved.provider,
       agent: resolved.agent,
@@ -291,6 +293,8 @@ export async function createStructuredAgentSessionForWorktree(args: {
   activate: boolean
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
+  /** The non-bot automation whose fresh launch founded this chat; host-only, outside fingerprints. */
+  automationId?: string
   tabId?: string
   tabPlacement?: ChatTabPlacement
   /** Create without starting the agent; its first message starts it. */

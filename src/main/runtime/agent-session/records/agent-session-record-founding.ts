@@ -18,6 +18,7 @@ export type AgentSessionRecordIdentity = Pick<
   | 'forkedFrom'
   | 'conversationName'
   | 'conversationNameSource'
+  | 'automationId'
 >
 
 export function agentSessionRecordIdentityFields(
@@ -40,6 +41,7 @@ export function agentSessionRecordIdentityFields(
     ...(identity.launchArgs ? { launchArgs: [...identity.launchArgs] } : {}),
     // /clear retains its tab and launch directory.
     ...(identity.launchDirectory ? { launchDirectory: identity.launchDirectory } : {}),
+    ...(identity.automationId ? { automationId: identity.automationId } : {}),
     ...(conversationName ? { conversationName } : {}),
     ...(conversationName && identity.conversationNameSource
       ? { conversationNameSource: identity.conversationNameSource }
