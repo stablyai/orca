@@ -55,7 +55,9 @@ export function detectedWorktreesForNotice(
     worktrees: detected.worktrees.filter(
       (worktree) =>
         worktreeMatchesHost(worktree, hostId, options) &&
-        !memberCheckouts.has(checkoutKey(hostId, worktree.path))
+        !memberCheckouts.has(
+          checkoutKey(getWorktreeExecutionHostId(worktree, undefined, hostId), worktree.path)
+        )
     )
   }
 }
