@@ -1,7 +1,7 @@
 // Tell each host, this app's own included, which of its workspaces hold this window's unsaved edits, so its cleanup keeps them.
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useEffect } from 'react'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import {
@@ -171,7 +171,7 @@ export function installUnsavedEditorHostReport(): () => void {
       reporterId
     })
       .catch((error: unknown) => {
-        if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_259)) {
           // A host from before automatic cleanup removes nothing on its own.
           unsupported.add(host)
           return

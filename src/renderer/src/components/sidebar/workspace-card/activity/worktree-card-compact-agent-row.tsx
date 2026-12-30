@@ -28,6 +28,7 @@ import { getCompactAgentLineOrder } from './worktree-card-compact-agent-line-ord
 import type { ProgramStatusPresentation } from '../../../../../../shared/program-status/presentation'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { RowDoneButton } from '../../threads/unified/RowDoneButton'
 import { useAgentRowMenuTrigger } from '../../workspace-actions/context-menu/agent-row-menu-target'
 
 function getCompactAgentPrimary(
@@ -142,6 +143,9 @@ type CompactAgentRowProps = {
   hideIdentityIcon?: boolean
   cacheTimerActive?: boolean
   isUnvisited?: boolean
+  /** Unified sidebar only. */
+  onArchive?: (paneKey: string) => void
+  archiveRunning?: boolean
 }
 
 export const CompactAgentRow = React.memo(function CompactAgentRow({
@@ -160,7 +164,9 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   isFocusedPane = false,
   hideIdentityIcon = false,
   cacheTimerActive = true,
-  isUnvisited = false
+  isUnvisited = false,
+  onArchive,
+  archiveRunning
 }: CompactAgentRowProps) {
   const t = useTranslate()
   const view = useClaudeAgentRowView(agent)
@@ -225,8 +231,17 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   )
   const menuTrigger = useAgentRowMenuTrigger(agent, handleActivate, sendTargetStatus)
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
+  const archive =
+    onArchive && sendTargetStatus === undefined ? () => onArchive(agent.paneKey) : undefined
   const timestamp =
     at === null ? null : <CompactAgentTime at={at} highlighted={highlighted} now={fixedNow} />
+  // The chevron takes the time's place here, so the checkmark appears before "+N" and moves nothing at rest.
+  const archiveBeforeBadges =
+    archive && hasChildDisclosure ? (
+      <span className="inline-flex shrink-0 can-hover:-ms-1 can-hover:w-0 can-hover:overflow-hidden can-hover:focus-within:ms-0 can-hover:focus-within:w-auto can-hover:group-hover/compact-agent-row:ms-0 can-hover:group-hover/compact-agent-row:w-auto">
+        <RowDoneButton running={archiveRunning} onArchive={archive} />
+      </span>
+    ) : null
 
   // Focused fills wash out muted text; brighten the lead while preserving unread emphasis.
   const leadClassName = cn(
@@ -319,12 +334,14 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
           {modelChip ? (
             <span className="flex min-w-0 flex-1 items-center gap-1">
               {line}
+              {archiveBeforeBadges}
               {rowBadges}
               {modelChip}
             </span>
           ) : (
             <>
               {line}
+              {archiveBeforeBadges}
               {rowBadges}
             </>
           )}
@@ -337,6 +354,8 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
           onToggleChildAgents={onToggleChildAgents}
           timestamp={timestamp}
         />
+      ) : archive ? (
+        <RowDoneButton running={archiveRunning} onArchive={archive} time={timestamp} />
       ) : (
         timestamp
       )}

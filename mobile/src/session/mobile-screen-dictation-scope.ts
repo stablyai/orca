@@ -30,6 +30,9 @@ export type MobileDictationScreenRoute = {
   readonly title: string
   readonly paneKey: string | undefined
   readonly href: string
+  readonly onStart?: () => void
+  // A screen whose box is no chat: the draft its words go to once it closed.
+  readonly awayDraft?: { readonly key: string; readonly field: string }
 }
 
 export type MobileDictationChat = Pick<

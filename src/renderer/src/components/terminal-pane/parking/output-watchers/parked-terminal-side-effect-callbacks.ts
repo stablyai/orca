@@ -9,6 +9,7 @@ import {
   isAgentTaskCompleteTrackingEnabledFromState
 } from '../../notifications/agent-task-complete-policy'
 import { dispatchTerminalNotification } from '../../notifications/dispatch-terminal-notification'
+import { isSnoozedFinishBell } from '@/components/sidebar/threads/snooze/is-snoozed-finish'
 import { hasPendingHookLaneCompletion } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { hookLaneTitleTurnEndEvidence } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-turn-end-ownership'
 
@@ -122,7 +123,9 @@ export function createParkedTerminalSideEffectCallbacks(args: {
       if (!isCycleActive()) {
         return
       }
-      useAppStore.getState().markTerminalBell({ worktreeId, tabId, paneKey, workspaceOwner })
+      if (!isSnoozedFinishBell(worktreeId, paneKey)) {
+        useAppStore.getState().markTerminalBell({ worktreeId, tabId, paneKey, workspaceOwner })
+      }
       // Why: agents emit BEL in the same burst as working→idle, so delay only the OS notification to let the richer completion notification win.
       pendingBellNotification = true
       if (!hasPendingAgentTaskCompleteNotification()) {

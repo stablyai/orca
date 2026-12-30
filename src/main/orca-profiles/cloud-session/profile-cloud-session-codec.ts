@@ -1,5 +1,9 @@
 import { agentCliPolicyModeSchema } from '../../../shared/orca-profiles/orca-cloud-team-policy-schema'
-import { getSecretStore, type SecretStore } from '../../../shared/secure-storage/secret-store'
+import {
+  getSecretStore,
+  type SecretStore,
+  type SecretStoreFormat
+} from '../../../shared/secure-storage/secret-store'
 import { englishTranslate } from '../../../shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { allowsPlaintextOrcaCloudSession } from '../cloud-auth/profile-cloud-auth-config'
@@ -102,7 +106,33 @@ function isOrcaCloudOrganizations(value: unknown): value is OrcaCloudOrgSummary[
   })
 }
 
-export function decodeStoredOrcaCloudSession(contents: string): OrcaCloudSessionReadResult {
+function parseDecryptedOrcaCloudSession(
+  decrypted: string,
+  translate: (key: string, fallback: string) => string
+): OrcaCloudSessionReadResult {
+  const session: unknown = JSON.parse(decrypted)
+  if (!isOrcaCloudSession(session)) {
+    return {
+      status: 'decrypt-failed',
+      persistence: 'none',
+      error: translate('orcaProfiles.session.errors.invalidSavedSession', 'Invalid saved session.')
+    }
+  }
+  return { status: 'found', session, persistence: 'encrypted' }
+}
+
+function decodeStoredOrcaCloudSessionWith<
+  R extends OrcaCloudSessionReadResult | Promise<OrcaCloudSessionReadResult>
+>(
+  contents: string,
+  allowAsync: boolean,
+  finish: (
+    secrets: SecretStore,
+    cipher: Buffer,
+    format: SecretStoreFormat | undefined,
+    translate: (key: string, fallback: string) => string
+  ) => R
+): OrcaCloudSessionReadResult | R {
   const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
   const parsed: unknown = JSON.parse(contents)
   if (!isPlainRecord(parsed) || parsed.version !== 1) {
@@ -133,9 +163,13 @@ export function decodeStoredOrcaCloudSession(contents: string): OrcaCloudSession
               )
       }
     }
-    if (!secrets.isEncryptionAvailable()) {
+    const format: SecretStoreFormat | undefined =
+      allowAsync && secrets.decryptStringAsync && parsed.format === 'electron-safe-storage-v1'
+        ? 'electron-sync'
+        : undefined
+    if (!secrets.isEncryptionAvailable(format)) {
       return {
-        status: 'decrypt-failed',
+        status: format ? 'unreadable' : 'decrypt-failed',
         persistence: 'none',
         error: translate(
           'orcaProfiles.session.errors.osEncryptionUnavailable',
@@ -153,19 +187,7 @@ export function decodeStoredOrcaCloudSession(contents: string): OrcaCloudSession
         )
       }
     }
-    const decrypted = secrets.decryptString(Buffer.from(parsed.ciphertext, 'base64'))
-    const session: unknown = JSON.parse(decrypted)
-    if (!isOrcaCloudSession(session)) {
-      return {
-        status: 'decrypt-failed',
-        persistence: 'none',
-        error: translate(
-          'orcaProfiles.session.errors.invalidSavedSession',
-          'Invalid saved session.'
-        )
-      }
-    }
-    return { status: 'found', session, persistence: 'encrypted' }
+    return finish(secrets, Buffer.from(parsed.ciphertext, 'base64'), format, translate)
   }
   if (parsed.format === 'dev-plaintext-v1' && allowsPlaintextOrcaCloudSession()) {
     if (!isOrcaCloudSession(parsed.session)) {
@@ -185,4 +207,23 @@ export function decodeStoredOrcaCloudSession(contents: string): OrcaCloudSession
     persistence: 'none',
     error: translate('orcaProfiles.session.errors.unsafeFormat', 'Unsafe session format.')
   }
+}
+
+export function decodeStoredOrcaCloudSession(contents: string): OrcaCloudSessionReadResult {
+  return decodeStoredOrcaCloudSessionWith(contents, false, (secrets, cipher, _format, translate) =>
+    parseDecryptedOrcaCloudSession(secrets.decryptString(cipher), translate)
+  )
+}
+
+/** Uses the secret store's async unseal when offered (desktop backend); normal mode stays synchronous. */
+export function decodeStoredOrcaCloudSessionForRead(
+  contents: string
+): OrcaCloudSessionReadResult | Promise<OrcaCloudSessionReadResult> {
+  return decodeStoredOrcaCloudSessionWith(contents, true, (secrets, cipher, format, translate) =>
+    secrets.decryptStringAsync
+      ? secrets
+          .decryptStringAsync(cipher, format)
+          .then((decrypted) => parseDecryptedOrcaCloudSession(decrypted, translate))
+      : parseDecryptedOrcaCloudSession(secrets.decryptString(cipher), translate)
+  )
 }

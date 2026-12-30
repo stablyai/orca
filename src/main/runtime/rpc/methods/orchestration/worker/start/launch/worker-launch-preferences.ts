@@ -8,7 +8,7 @@ import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../.
 import type { AgentLaunchSurface } from '#shared/agent-launch/contracts/agent-launch-surface'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { AgentMailPart } from '../../../../../../orchestration/mailbox/agent-mail-part'
 import type { AgentMessageSender } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { structuredWorkerSession } from '../../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
@@ -57,11 +57,11 @@ export function structuredWorkerLaunchReceipt(
 /** A reuse start launches nothing: what already runs there is its effective launch, so mail from a
  *  start that never binds still names it. A terminal's model can change unseen, so it is unavailable. */
 export function reusedWorkerLaunchReceipt(
-  runtime: Pick<OrcaRuntimeService, 'orchestrationSenderNames'>,
+  mail: Pick<AgentMailPart, 'orchestrationSenderNames'>,
   receipt: OrchestrationWorkerLaunchReceipt,
   party: AgentMessageSender['party']
 ): OrchestrationWorkerLaunchReceipt {
-  const liveAgent = runtime.orchestrationSenderNames.liveAgentOf(party)
+  const liveAgent = mail.orchestrationSenderNames.liveAgentOf(party)
   const session = party.orcaSessionId
     ? structuredWorkerSession({ sessionId: party.orcaSessionId })
     : undefined

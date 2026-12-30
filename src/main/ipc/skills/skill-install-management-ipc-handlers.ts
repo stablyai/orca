@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
-import { app } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE } from '#shared/skills/capabilities/skill-install-capability'
@@ -28,6 +28,8 @@ import { wakeHostForSkillInstall } from './skill-install-host-wake'
 import { handleMainWindowSkillIpc } from './skill-ipc-main-window'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 
+// Outlasts the host's 60 s wait for a stopped WSL distro.
+const SKILL_PREVIEW_TIMEOUT_MS = 90_000
 const environmentIdSchema = lazyZodSchema(() => z.string().min(1).max(128))
 const skillNameSchema = lazyZodSchema(() => z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/))
 const installPreviewSchema = lazyZodSchema(() =>
@@ -65,7 +67,7 @@ async function previewBundleInstall(runtime: OrcaRuntimeService, input: BundlePr
   const previews: z.infer<typeof SkillInstallPreviewSchema>[] = []
   const known = await withKnownSkillDigests(
     {
-      stateDirectory: join(app.getPath('userData'), 'skill-installs'),
+      stateDirectory: join(getAppEnvironment().getPath('userData'), 'skill-installs'),
       environmentId,
       scope: input.destination.scope,
       names: input.selectedSkills.map((skill) => skill.name)
@@ -98,7 +100,7 @@ async function previewBundleInstall(runtime: OrcaRuntimeService, input: BundlePr
             environmentId,
             'skills.previewInstall',
             request,
-            30_000
+            SKILL_PREVIEW_TIMEOUT_MS
           )
           if (response.ok !== true) {
             throw new Error(`skill-bundle-preview-remote-${response.error.code}`)
@@ -147,7 +149,7 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
       }
     }
     await wakeHostForSkillInstall(input.environmentId)
-    const userDataPath = app.getPath('userData')
+    const userDataPath = getAppEnvironment().getPath('userData')
     if (!(await supportsSkillRuntimeManagement(userDataPath, input.environmentId))) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
@@ -164,7 +166,7 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
         },
         request
       ),
-      30_000
+      SKILL_PREVIEW_TIMEOUT_MS
     )
     if (response.ok !== true) {
       throw new Error(`skill-preview-remote-${response.error.code}`)
@@ -219,7 +221,7 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
         throw error
       }
     }
-    const userDataPath = app.getPath('userData')
+    const userDataPath = getAppEnvironment().getPath('userData')
     if (!(await supportsSkillRuntimeManagement(userDataPath, input.environmentId))) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
@@ -246,7 +248,7 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
         const value = await runtime.listManagedSkillInstalls(environmentId.slice('ssh:'.length))
         return { status: 'ok' as const, value }
       }
-      const userDataPath = app.getPath('userData')
+      const userDataPath = getAppEnvironment().getPath('userData')
       if (!(await supportsSkillRuntimeManagement(userDataPath, environmentId))) {
         return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
       }

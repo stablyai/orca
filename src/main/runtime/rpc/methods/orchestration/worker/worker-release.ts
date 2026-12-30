@@ -56,7 +56,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerDispatchParams,
     handler: async (params, { runtime, orchestrationMutation }): Promise<WorkerReleaseReceipt> => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const federated = db.federatedDispatches.getFederatedDispatch(params.dispatch)
       if (federated) {
         if (!orchestrationMutation) {
@@ -77,7 +77,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
       const requested = db.terminalReleases.requestWorkerTerminalRelease(params.dispatch)
       if (requested.disposition === 'released') {
         await closeWorkerBoundTerminals(runtime, db, params.dispatch)
-        runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
+        runtime.parts.mail.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
         return {
           dispatchId: params.dispatch,
           state: 'released',
@@ -183,7 +183,7 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: WorkerRetainParams,
     handler: async (params, { runtime, orchestrationMutation }): Promise<WorkerReleaseReceipt> => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const federated = db.federatedDispatches.getFederatedDispatch(params.dispatch)
       if (federated) {
         if (!orchestrationMutation) {

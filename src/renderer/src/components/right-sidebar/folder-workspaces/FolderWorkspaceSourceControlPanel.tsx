@@ -256,7 +256,7 @@ export default function FolderWorkspaceSourceControlPanel() {
         </Tooltip>
       </div>
       {owners.length === 0 ? (
-        <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-2">
+        <div className="worktree-sidebar-scrollbar flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto py-2 pl-2">
           {resolution.folderWorkspace ? (
             <FolderWorkspaceNestedReposSection
               folderWorkspace={resolution.folderWorkspace}
@@ -279,7 +279,7 @@ export default function FolderWorkspaceSourceControlPanel() {
       ) : (
         <div
           ref={setScrollRoot}
-          className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto p-2"
+          className="worktree-sidebar-scrollbar flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto py-2 pl-2"
         >
           {resolution.folderWorkspace ? (
             <FolderWorkspaceNestedReposSection

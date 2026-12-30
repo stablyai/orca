@@ -1,4 +1,4 @@
-import { formatOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import type {
   ContextualTour,
   ContextualTourId,
@@ -132,7 +132,7 @@ export function measureContextualTourOverlayRenderState(args: {
   activeStepIndex: number
   sidebarOpen: boolean
   activeWorkspaceIsFolder?: boolean
-  keybindings: Parameters<typeof formatOptionalShortcutLabel>[1]
+  keybindings: Parameters<typeof formatOptionalPrimaryShortcutLabel>[1]
   previousTelemetryTotalSteps: number
 }): ContextualTourOverlayMeasurementResult {
   const targetExists = (selector: string): boolean =>
@@ -213,6 +213,7 @@ export function measureContextualTourOverlayRenderState(args: {
       primaryAction,
       secondaryAction,
       preferredPlacement: activeStep.preferredPlacement,
+      alignStart: activeStep.alignStart,
       targetPulse: activeStep.targetPulse,
       isLastStep: isContextualTourLastDisplayStep({
         tour: args.tour,
@@ -264,6 +265,7 @@ export function areContextualTourRenderStatesEqual(
     a.body === b.body &&
     a.control === b.control &&
     a.preferredPlacement === b.preferredPlacement &&
+    a.alignStart === b.alignStart &&
     a.targetPulse === b.targetPulse &&
     a.isLastStep === b.isLastStep &&
     a.isFirstStep === b.isFirstStep &&
@@ -299,12 +301,13 @@ function withLocalizedLabel(
 
 const STEP_COPY_SHORTCUT_ACTIONS = [
   'terminal.splitRight',
-  'sidebar.projects.toggleCollapse'
-] as const satisfies readonly Parameters<typeof formatOptionalShortcutLabel>[0][]
+  'sidebar.projects.toggleCollapse',
+  'workspace.create'
+] as const satisfies readonly Parameters<typeof formatOptionalPrimaryShortcutLabel>[0][]
 
 function formatContextualTourStepCopy(
   copy: string,
-  keybindings: Parameters<typeof formatOptionalShortcutLabel>[1],
+  keybindings: Parameters<typeof formatOptionalPrimaryShortcutLabel>[1],
   copyWithoutShortcut?: string
 ): string {
   let formatted = copy
@@ -313,7 +316,7 @@ function formatContextualTourStepCopy(
     if (!formatted.includes(token)) {
       continue
     }
-    const shortcut = formatOptionalShortcutLabel(actionId, keybindings)
+    const shortcut = formatOptionalPrimaryShortcutLabel(actionId, keybindings)
     // An unbound shortcut would leave "Press , or …"; name only the click path instead.
     if (!shortcut && copyWithoutShortcut) {
       return copyWithoutShortcut

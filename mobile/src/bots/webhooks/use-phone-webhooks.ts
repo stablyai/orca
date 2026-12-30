@@ -5,7 +5,7 @@ import { isHostNotConnectedError } from '../../query/host-query-errors'
 import { hostReadClient } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
-import { webhookReplyErrorCode, type WebhookErrorCode } from './mobile-webhook-copy'
+import { webhookIsGone, webhookReplyErrorCode, type WebhookErrorCode } from './mobile-webhook-copy'
 import {
   webhookCallsRead,
   webhooksListRead,
@@ -27,7 +27,7 @@ async function readOnce<T>(
   try {
     const reply = await send()
     if (!reply.ok) {
-      return { ok: false, error: webhookReplyErrorCode(reply.error.code) }
+      return { ok: false, error: webhookReplyErrorCode(reply.error) }
     }
     return { ok: true, value: interpret(reply) }
   } catch (error) {
@@ -68,7 +68,7 @@ function useHostRead<T>(
         return {
           key,
           value:
-            previous.status === 'ready' && answer.error !== 'webhook_not_found'
+            previous.status === 'ready' && !webhookIsGone(answer.error)
               ? { ...previous, refreshError: answer.error }
               : { status: 'failed', error: answer.error }
         }

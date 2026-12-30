@@ -29,6 +29,8 @@ import {
 
 /** Quit waits at most this for detaches before disconnecting; a closing stream detaches anyway. */
 const QUIT_DETACH_WAIT_MS = 5_000
+/** How long one hand-back waits for its paused reader, apart from quit's shared deadline. */
+export const HAND_BACK_READER_WAIT_MS = 2_000
 
 /** Every relay this app is attached to, by chat; quit detaches these instead of closing them. */
 export const attached = new Map<string, RelayedProviderChild>()
@@ -169,14 +171,16 @@ export async function detachProviderRelayToDaemon(
   open: () => ProviderRelayOpenWork | null,
   handBack: ProviderRelayHandBack
 ): Promise<boolean> {
-  return (await detachAttached(chatKey, open, handBack)) ?? false
+  const waitMs = providerRelayQuitting() ? undefined : HAND_BACK_READER_WAIT_MS
+  return (await detachAttached(chatKey, open, handBack, waitMs)) ?? false
 }
 
 /** Null when nothing live is attached under this key. */
 function detachAttached(
   chatKey: string,
   open: ProviderRelayOpenWork | null | (() => ProviderRelayOpenWork | null),
-  handBack?: ProviderRelayHandBack
+  handBack?: ProviderRelayHandBack,
+  waitMs?: number
 ) {
   const child = attached.get(chatKey)
   const markers = child ? markersFor.get(child) : undefined
@@ -195,7 +199,10 @@ function detachAttached(
   // Read once the child reads no more lines, so the work covers all it handled.
   const work = () => (typeof open === 'function' ? open() : open)
   return child
-    .detach(() => policyFor(markers, carriedFor.get(child)?.merge(work()) ?? work(), handBack))
+    .detach(
+      () => policyFor(markers, carriedFor.get(child)?.merge(work()) ?? work(), handBack),
+      waitMs
+    )
     .catch(() => {})
     .then(() => true)
 }
