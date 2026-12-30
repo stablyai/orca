@@ -1,7 +1,7 @@
 import { acceptedAnswerSender } from '../../../../orchestration/mailbox/senders/accepted-answer-sender'
 import { resolveTerminalAgentRecipient, type TerminalAgentRecipient } from './session-recipient'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
+import type { MessageRow, QuestionRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { resolveBareOrchestrationRecipient, resolveReplyRecipient } from './recipient-routing'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
@@ -25,6 +25,7 @@ import {
 } from './mutation-replay-nudge'
 import { botAnswerPayload, groupAnswerTurn } from './bot-request-outcome'
 import { botRequestRecord } from './bot-request-record'
+import { joinsWorkersItMails } from '../../../../../bots/turns/bot-read-for'
 import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
 import { runtimeBotGroups } from '../../../../../bots/groups/bot-group-runtime'
 import { assertReplyDeliverable, resolveCheckedReplyRecipient } from './reply-follow-up'
@@ -84,6 +85,20 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   ) => {
     const db = runtime.parts.orchestration.getOrchestrationDb()
     const { original } = access
+    const joining = joinsWorkersItMails(runtime, sessionCallerOf(orchestrationCaller)?.sessionId)
+    const joinWorker = joining && (await joining)
+    const joinReader = (question: QuestionRow, to: string) => {
+      const asked = `dispatch:${question.dispatch_id}`
+      if (to === asked) {
+        joinWorker?.({ to, answers: true })
+      }
+      // Sent anywhere else, or awaited, the answer is read in the asker's own chat or terminal.
+      const ask = questionAnswerWaitHandle(question)
+      if (to !== asked || runtime.parts.mail.hasMessageWaiterFor(ask, 'status')) {
+        const dispatch = db.dispatches.getDispatchContextById(question.dispatch_id)
+        joinWorker?.({ to: dispatch?.assignee_handle ?? question.asker_handle, answers: true })
+      }
+    }
     const answerWithHold = <T extends { message: { to_handle: string } }>(
       receipt: T,
       question: { message_id: string; dispatch_id: string; run_id: string },
@@ -118,6 +133,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     if (access.kind === 'helper') {
       const { question, answerer } = access
       const answered = db.questions.answerQuestion({
+        onAccepted: joinReader,
         messageId: question.message_id,
         runId: question.run_id,
         answeredBy: answerer,
@@ -144,6 +160,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     if (access.kind === 'addressee') {
       const { question, addressee } = access
       const answered = db.questions.answerQuestion({
+        onAccepted: joinReader,
         messageId: question.message_id,
         runId: question.run_id,
         addressee,
@@ -160,6 +177,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     if (access.kind === 'run') {
       const { question, run } = access
       const answered = db.questions.answerQuestion({
+        onAccepted: joinReader,
         messageId: question.message_id,
         runId: run.id,
         consumerGeneration: run.consumer_generation,
@@ -257,6 +275,8 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       refuseLegacyAttachedRecipient(runtime, db, recipient.to, 'No reply was sent.')
       assertReplyDeliverable(runtime, db, recipient.to)
       refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)
+      // Refuses a group room's second answer, before the original is marked read.
+      const payload = botAnswerPayload(db, original, answerTurn !== null, recipient)
       const stored = db.messages.insertMessage({
         from: replyFrom,
         senderDispatchId,
@@ -267,10 +287,11 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         threadId: original.thread_id ?? original.id,
         replyTo: original.id,
         runId: recipient.runId,
-        // Refuses a group room's second answer, before the original is marked read.
-        payload: botAnswerPayload(db, original, answerTurn !== null, recipient)
+        payload,
+        aboutRequest: payload && original.id
       })
       bindGroupMail(stored.id)
+      joinWorker?.(recipient)
       db.inbox.markAsRead([original.id], { kind: 'reply' })
       return stored
     })

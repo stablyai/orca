@@ -4,7 +4,9 @@ import { CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE } from '../../../../../shared/co
 import {
   dispatchLocalConnectorAction,
   enforceScopedSource,
-  scopeCloudResponse
+  readsPlace,
+  scopeCloudResponse,
+  withWhyNotAsThem
 } from './connector-act-scope'
 import { ConnectorAct } from '../../../../../shared/rpc-contract/connectors/connector-params'
 import {
@@ -28,6 +30,7 @@ import type { ReplyTarget } from '../../../../external-conversations/external-co
 import { defineMethod, type RpcContext } from '../../core'
 import type { z } from 'zod'
 import type { BotActingTurn } from '../../../../bots/access/bot-request-asker'
+import { turnPersonOf, whomReadIsFor } from '../../../../bots/turns/bot-read-for'
 import { botTurnFor } from '../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { noteBotRequestPost } from '../orchestration/messaging/bot-request-outcome'
@@ -163,7 +166,8 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   enforceScopedSource(source, ref, args.workspace)
   const localAnswer = await dispatchLocalConnectorAction(
     { bot, sessionId, source, verb, ref, args },
-    context
+    context,
+    { verifiedSessionId, turn }
   )
   if (localAnswer !== null) {
     return localAnswer
@@ -179,13 +183,13 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   const scheduled = verb === 'post' && args.postAt !== undefined
   const acknowledge = slackActionAcknowledgement(sessionId, target, verb, ref, args)
   const place = verb === 'find' && args.search && !ref ? searchedWorkspace(target) : ref
-  const actsFor = await botTurnFor(runtime, sessionId, { verifiedSessionId }, turn)
   // A post (its words, or a file and its comment) shows another Orca bot whom its turn acts for.
-  // Any other verb says only owner: the cloud believes a host's other answer over its own record.
-  const turnFor =
-    verb === 'post' || verb === 'reply' || verb === 'attach' || actsFor === 'owner'
-      ? actsFor
-      : undefined
+  // Any other verb says owner, or that it is for someone else.
+  const posts = verb === 'post' || verb === 'reply' || verb === 'attach'
+  const { turnFor, person, notAlone } = posts
+    ? { turnFor: await botTurnFor(runtime, sessionId, { verifiedSessionId }, turn) }
+    : await whomReadIsFor(runtime, bot.id, sessionId, verifiedSessionId, turn)
+  const turnPerson = readsPlace(verb, args) ? turnPersonOf(person) : undefined
   requireStillPostable(request, cloud.cloudFeatures())
   const toSlack =
     proactiveCard ||
@@ -207,7 +211,8 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       args: toSlack ? slackActionArgs(args) : args,
       ...(conversation ? { conversation } : {}),
       ...(conversation && target?.turnId != null ? { turnId: target.turnId } : {}),
-      ...(turnFor ? { turnFor } : {})
+      ...(turnFor ? { turnFor } : {}),
+      ...(turnPerson ? { turnPerson } : {})
     },
     signal,
     undefined,
@@ -226,7 +231,12 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
       botName: bot.name
     })
   }
-  const scoped = scopeCloudResponse(source, answer.value)
+  const scoped = withWhyNotAsThem(
+    scopeCloudResponse(source, answer.value),
+    { source, verb, ref: place, args },
+    notAlone,
+    conversation !== null
+  )
   if (verb === 'post' && !scheduled && scoped.ok) {
     // Before the bot's next command, so a reply right after it knows the answer is already posted.
     await noteBotRequestPost(runtime, sessionId, ref).catch((error: unknown) =>

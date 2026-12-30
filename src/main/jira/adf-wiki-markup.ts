@@ -1,3 +1,4 @@
+import { stripJiraTableCode } from '#shared/jira/jira-table-code'
 import { adfChildren, adfRecord, adfString, type AdfRecord } from './adf-nodes'
 
 const PHRASE_MARKS = new Map([
@@ -246,7 +247,7 @@ function collapseCodeBlocks(text: string): string {
 }
 
 function wikiProse(text: string): string {
-  return collapseCodeBlocks(text.replace(CODE_SPAN, ''))
+  return collapseCodeBlocks(stripJiraTableCode(text).replace(CODE_SPAN, ''))
 }
 
 function isWikiSource(prose: string): boolean {
