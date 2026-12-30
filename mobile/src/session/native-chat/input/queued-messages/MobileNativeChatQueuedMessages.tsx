@@ -9,6 +9,7 @@ import {
   type ActionSheetAction
 } from '../../../../components/sheets/ActionSheetModal'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
+import { useLargeSystemText } from '../../../../theme/use-large-system-text'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
@@ -127,6 +128,7 @@ export function MobileNativeChatQueuedMessages({
   const styles = useThemedStyles(queuedMessageStylesSheet)
   const type = chatMetaType(useNativeChatFontScale())
   const colors = useMobileColors()
+  const largeText = useLargeSystemText()
   const lowerRegion = useMobileNativeChatLowerRegion()
   useLayoutEffect(() => lowerRegion?.layoutChanged())
   const t = useMobileTranslation()
@@ -229,6 +231,11 @@ export function MobileNativeChatQueuedMessages({
     setMenuFor(null)
   }
   const pausedActionStyle = [styles.headerAction, { gap: spacing.xxs, paddingHorizontal: 0 }]
+  // The gap after Send all comes out of Delete all's empty side, not the state label. On one line that
+  // side lies under the fold chevron's empty side, where a tap folds; without a chevron there is room.
+  const deleteAllOverlap = largeText
+    ? { marginLeft: -spacing.sm }
+    : foldable && { marginRight: -spacing.sm }
   // At a limit the host marks the queue instead of pausing it; only its own list may be deleted.
   const offersDeleteAll = pause ? clearIds.length > 0 : cards[0]?.limitHeld && heldIds?.length
   const deleteAll =
@@ -237,8 +244,7 @@ export function MobileNativeChatQueuedMessages({
         ids={clearIds}
         pending={busyIds.get(QUEUE_KEY) === 'deleteAll'}
         disabled={clearBusy}
-        // The gap after Send all comes out of this button's empty side, not the state label.
-        marginLeft={pause && shownSendAll ? -spacing.sm : undefined}
+        style={pause && shownSendAll ? deleteAllOverlap : undefined}
         onConfirm={clearAll}
       />
     ) : null
@@ -252,8 +258,7 @@ export function MobileNativeChatQueuedMessages({
           'Resume sending the queued messages'
         )}
         icon={<Play size={type.fontSize} color={colors.textPrimary} strokeWidth={2} />}
-        // Above Delete all, whose empty side can overlap this button.
-        style={[pausedActionStyle, { zIndex: 1 }]}
+        style={pausedActionStyle}
         labelStyle={[styles.actionLabel, type, { fontWeight: '600' }]}
         spinnerColor={colors.textPrimary}
         pending={busyIds.get(QUEUE_KEY) === 'resume'}

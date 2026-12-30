@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { StyleProp, ViewStyle } from 'react-native'
 import { Trash2 } from 'lucide-react-native'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { ActionSheetModal } from '../../../../components/sheets/ActionSheetModal'
@@ -15,13 +16,13 @@ export function MobileQueuedDeleteAll({
   ids,
   pending,
   disabled,
-  marginLeft,
+  style,
   onConfirm
 }: {
   ids: readonly string[]
   pending: boolean
   disabled: boolean
-  marginLeft?: number
+  style?: StyleProp<ViewStyle>
   onConfirm: () => void
 }): React.JSX.Element {
   const styles = useThemedStyles(queuedMessageStylesSheet)
@@ -41,7 +42,7 @@ export function MobileQueuedDeleteAll({
         label={label}
         icon={<Trash2 size={type.fontSize} color={colors.textPrimary} strokeWidth={2} />}
         iconOnly
-        style={[styles.headerAction, styles.card, { marginLeft }]}
+        style={[styles.headerAction, styles.card, style]}
         spinnerColor={colors.textPrimary}
         pending={pending}
         disabled={disabled}
