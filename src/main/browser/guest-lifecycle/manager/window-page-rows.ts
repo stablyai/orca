@@ -40,6 +40,10 @@ export class WindowPageRows {
     this.mutedBrowserTabs.delete(browserTabId)
   }
 
+  mutedTabs(): IterableIterator<[string, string | null]> {
+    return this.mutedBrowserTabs.entries()
+  }
+
   isTabMuted(browserTabId: string): boolean {
     return this.mutedBrowserTabs.has(browserTabId)
   }

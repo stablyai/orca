@@ -40,7 +40,6 @@ import {
 import { ProjectsCollapseAllButton } from '../../worktree-list/controls/ProjectsCollapseAllButton'
 import { getWorktreeCardSurfaceInset } from '../../worktree-list/rows/indentation'
 import { PendingWorktreeRow } from '../../worktree-list/rows/PendingWorktreeRow'
-import HiddenProjectsSection from '../../hidden-projects/HiddenProjectsSection'
 import { SidebarWorktreeListDialogs } from '../../worktree-list/rows/ProjectGroupDialogs'
 import { useProjectGroupDialogs } from '../../worktree-list/rows/use-project-group-dialogs'
 import { useRepoHeaderProjectActions } from '../../worktree-list/viewport/use-repo-header-project-actions'
@@ -435,6 +434,8 @@ function Threads({
             active={list.active}
             snoozed={motionSnoozes}
             archived={list.archived}
+            groupBy={view.threadGroupBy}
+            frontKey={frontKey}
           >
             {renderRows(section.threads, scrollElement)}
           </ThreadListMotion>
@@ -476,6 +477,8 @@ function Threads({
             active={list.active}
             snoozed={motionSnoozes}
             archived={list.archived}
+            groupBy={view.threadGroupBy}
+            frontKey={frontKey}
           >
             {rows.length === 0 ? (
               <p className="py-1.5 pr-4 pl-3 text-[11px] text-muted-foreground">
@@ -484,7 +487,6 @@ function Threads({
             ) : null}
             {renderRows(listed, scroller)}
           </ThreadListMotion>
-          <HiddenProjectsSection />
         </div>
         {sections.snoozed || sections.done ? (
           // Each open section gets its share of the height, and what one leaves goes to the other.

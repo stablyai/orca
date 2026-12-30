@@ -183,17 +183,32 @@ function preserveCsvDelimiter(
   }
 
   // The cell that tipped the balance can have no punctuation left to quote.
-  const protectedHeader = quoteHeaderDelimiter(header, document.delimiter, detected)
-  if (
-    protectedHeader === header ||
-    bytes + protectedHeader.length - header.length >= CSV_PAGED_PREVIEW_BYTES
-  ) {
-    return result
+  return protectCsvHeaderDelimiter(document, result, header, detected, bytes)
+}
+
+export function protectCsvHeaderDelimiter(
+  document: CsvTextDocument,
+  result: string,
+  header: string,
+  detected: string,
+  bytes: number
+): string {
+  let current = header
+  let other = detected
+  // Protecting a comma can reveal a tab. Auto has only two alternatives to our separator.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const quoted = quoteHeaderDelimiter(current, document.delimiter, other)
+    if (quoted === current || bytes + quoted.length - header.length >= CSV_PAGED_PREVIEW_BYTES) {
+      return result
+    }
+    const candidate = result.replace(header, () => quoted)
+    other = detectCsvDelimiter(document.filePath, candidate)
+    if (other === document.delimiter) {
+      return candidate
+    }
+    current = quoted
   }
-  const candidate = result.replace(header, () => protectedHeader)
-  return detectCsvDelimiter(document.filePath, candidate) === document.delimiter
-    ? candidate
-    : result
+  return result
 }
 
 function quoteHeaderDelimiter(header: string, delimiter: string, detected: string): string {
