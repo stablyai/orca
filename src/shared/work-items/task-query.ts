@@ -211,7 +211,7 @@ export function serializeTaskQuery(q: ParsedTaskQuery): string {
   return parts.join(' ')
 }
 
-export type TaskQueryFilterKey =
+type TaskQueryFilterKey =
   | 'authors'
   | 'assignee'
   | 'reviewRequested'

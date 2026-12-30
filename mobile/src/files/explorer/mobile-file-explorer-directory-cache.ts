@@ -11,7 +11,7 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import type { DirectoryState } from './file-tree'
 import type { DirectoryRead } from './mobile-file-explorer-operations'
 
-export type FolderRead = Pick<UseQueryResult<DirectoryRead>, 'data' | 'error' | 'isFetching'>
+type FolderRead = Pick<UseQueryResult<DirectoryRead>, 'data' | 'error' | 'isFetching'>
 
 // Stable, so useQueries memoizes the folder reads; a loaded folder's background refetch changes nothing here.
 export function pickFolderReads(results: UseQueryResult<DirectoryRead>[]): FolderRead[] {

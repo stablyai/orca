@@ -81,7 +81,7 @@ export function unwrapBracketedScpHost(host: string): string {
   }
 }
 
-export type ParsedScpRemote = {
+type ParsedScpRemote = {
   user: string | null
   host: string
   port?: number

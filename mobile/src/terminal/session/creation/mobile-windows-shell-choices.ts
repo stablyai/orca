@@ -23,7 +23,7 @@ const terminalShellChoicesSchema = z.object({
 
 const NO_SHELL_CHOICES: readonly BuiltInWindowsTerminalShell[] = []
 
-export const terminalShellChoicesRead = bindDeferredRpcOperation(
+const terminalShellChoicesRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'session.tabs.terminal-shell-choices',
     method: 'session.tabs.terminalShellChoices',

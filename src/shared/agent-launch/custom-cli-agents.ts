@@ -202,7 +202,7 @@ export function customCliExpectedProcess(config: CustomCliAgentConfig): string {
   return basename.toLowerCase().replace(PROCESS_EXT_RE, '')
 }
 
-export type CustomCliStartupPlan = {
+type CustomCliStartupPlan = {
   agent: string
   launchCommand: string
   expectedProcess: string
