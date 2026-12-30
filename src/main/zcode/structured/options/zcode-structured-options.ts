@@ -1,5 +1,4 @@
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
-import { StructuredAgentSessionModelEvidence } from '../../../native-chat/agent-session-wire/options/structured-agent-session-model-evidence'
 import type { AgentModelCatalogLiveListing } from '../../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import type { StructuredAgentSessionLiveOptions } from '../../../native-chat/agent-session-wire/options/structured-agent-session-option-models'
 import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
@@ -10,6 +9,7 @@ import {
   readNonEmptyString as readString
 } from '../../app-server/zcode-json-record'
 import { ZcodeCollaborationModes } from './zcode-collaboration-modes'
+import { StructuredAgentSessionModelEvidence } from '../../../native-chat/agent-session-wire/options/structured-agent-session-model-evidence'
 
 export type ZcodeModelRef = {
   providerId: string
