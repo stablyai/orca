@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { satisfiesOrcaEngineRange } from '../manifest/plugin-manifest-engine-range'
+import { PLUGIN_CHAT_APPS_SINCE } from '../manifest/plugin-schema-field-docs'
 
 const { assertNotDarkBuild, darkBuildDefines } = createRequire(import.meta.url)(
   '../../../../config/dark-build-switches.cjs'
@@ -154,6 +155,8 @@ describe('chat apps switched on', () => {
       expect(parsePluginManifest(manifest).ok).toBe(true)
     }
     // A development build carries an old number, but reads the entry.
-    expect(satisfiesOrcaEngineRange(pluginHostVersion('1.4.214'), '>=1.4.325')).toBe(true)
+    expect(
+      satisfiesOrcaEngineRange(pluginHostVersion('1.4.214'), `>=${PLUGIN_CHAT_APPS_SINCE}`)
+    ).toBe(true)
   })
 })

@@ -6,6 +6,7 @@ import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry'
 import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-principal'
 import { makeTestBot } from '../core/bot.test-fixture'
+import { botShareScopedView } from './bot-share-scoped-view'
 import { closeBotsDbStores } from '../db-worker/bots-db-worker-entry'
 import { runBotsDbWorkerInProcess } from '../work/bot-work-worker.test-fixture'
 
@@ -137,4 +138,16 @@ it('gives a teammate the plugin accounts of the shared agent alone, without the 
   }
   expect(connectListed).toHaveBeenCalledTimes(1)
   expect(disconnectListed).not.toHaveBeenCalled()
+})
+
+it('tells a Member of the team nothing of the plugins on the owner’s computer', () => {
+  const app = { pluginKey: 'acme.my-app', app: 'my-app', name: 'My App', fields: [] }
+  const shared = { id: 'shared', botId: AGENT.id, state: 'connected' as const }
+  const seenBy = (member: boolean) =>
+    botShareScopedView({
+      runtime,
+      callerScope: { ...TEAMMATE, ...(member ? { member } : {}) }
+    })?.['bots.plugin.state']({ apps: [app], accounts: [shared] })
+  expect(seenBy(true)).toEqual({ apps: [], accounts: [shared] })
+  expect(seenBy(false)).toEqual({ apps: [app], accounts: [shared] })
 })
