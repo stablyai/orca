@@ -19,12 +19,12 @@ import {
   type StructuredRewindRecoveryEvidence
 } from '../rewind/structured-rewind-recovery'
 
-export type AttachCandidate = {
+type AttachCandidate = {
   child: StructuredAgentSessionProviderChild
   sink: DeferredStructuredAgentSessionEventSink
 }
 
-export type BoundAttach = {
+type BoundAttach = {
   acquisitionGeneration: string | null
   /** The account home the spawned child launched under, when its adapter reports one. */
   accountHome?: AgentSessionAccountHome

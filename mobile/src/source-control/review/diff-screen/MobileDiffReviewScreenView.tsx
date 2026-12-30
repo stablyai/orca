@@ -39,6 +39,7 @@ import {
   shouldShowTrigger
 } from '../pull-request/mobile-pr-sidebar-presentation'
 import { mobileDiffReviewPositionLabel } from '../diff-state/mobile-diff-review-screen-model'
+import { scopeForTargetArea } from '../diff-state/mobile-diff-review-positioning'
 import { getRuntimePathBasename } from '../../../../../src/shared/file-access/cross-platform-path'
 import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 import { useThemedStyles } from '../../../theme/themed-styles'
@@ -97,12 +98,22 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
     github?.prRepo
   )
   const sheet = controller.sheet
-  const position = item
-    ? mobileDiffReviewPositionLabel(
-        { item, position: controller.currentIndex + 1, count: controller.filteredQueue.length },
-        t
-      )
-    : null
+  // The tap named the file, so its title never waits for the review.
+  const { openingTarget } = controller
+  const named =
+    item ?? (openingTarget && { ...openingTarget, scope: scopeForTargetArea(openingTarget.area) })
+  const position =
+    named &&
+    mobileDiffReviewPositionLabel(
+      {
+        item: named,
+        place: item && {
+          position: controller.currentIndex + 1,
+          count: controller.filteredQueue.length
+        }
+      },
+      t
+    )
   const selectedRange =
     sheet?.kind === 'range'
       ? { startLine: sheet.startLine, line: sheet.line }
@@ -166,14 +177,14 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
       <SafeAreaView style={styles.safeArea} edges={['top']}>
         <MobileDiffReviewHeader
           actions={overflowActions}
-          fileName={item ? getRuntimePathBasename(item.filePath) : null}
+          fileName={named ? getRuntimePathBasename(named.filePath) : null}
           subtitle={position?.detail ?? ''}
           subtitleLead={position?.folder}
           onBack={onBack}
-          onOpenFiles={() => controller.openSheet({ kind: 'files' })}
+          onOpenFiles={() => item && controller.openSheet({ kind: 'files' })}
         />
         <RouteOfflineBanner
-          hasData={controller.screenState.kind === 'ready'}
+          hasData={item !== null || controller.screenState.kind === 'ready'}
           asOf={controller.readAt}
           resizesOnce
         />

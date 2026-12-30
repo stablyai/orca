@@ -34,6 +34,7 @@ import { HostListSkeleton } from './host-list-skeleton'
 import { useSlowPendingKeys } from './use-slow-pending-keys'
 import { FoldFooter, FoldRow } from '../../components/list/section-fold'
 import { ArrivalFade } from '../../components/motion/ArrivalFade'
+import { ListMoves } from '../../components/motion/ListMoves'
 import { useHostListFolds } from './host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useHostMutationDrafts } from '../../query/host-mutation-drafts'
@@ -413,7 +414,11 @@ export function HostWorkspaceList({
             stickySectionHeadersEnabled={false}
             // Why: keep the search IME up while tapping clear.
             keyboardShouldPersistTaps="handled"
-            {...dragDismissesKeyboard(cancelScrollRetry)}
+            {...controller.listHoldProps}
+            {...dragDismissesKeyboard(() => {
+              cancelScrollRetry()
+              controller.listHoldProps.onScrollBeginDrag?.()
+            })}
             onScrollToIndexFailed={activeWorktreeScroll.onScrollToIndexFailed}
             contentContainerStyle={[
               styles.list,
@@ -435,6 +440,9 @@ export function HostWorkspaceList({
               />
             }
             renderItem={renderItem}
+          />
+          <ListMoves
+            data={isSearching || activeWorktreeScroll.placing ? undefined : lineage.sections}
           />
         </ArrivalFade>
       )}
