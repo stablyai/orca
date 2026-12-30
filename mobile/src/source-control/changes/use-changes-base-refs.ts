@@ -107,21 +107,28 @@ export function useChangesBaseRefs({
     [saved, compare, need, defaultRead]
   )
   // A new status read holds the last answers for the same branch and review until its own bases land.
-  const branchScope = [hostId, target.exec, target.worktree, status?.branch].join('\0')
-  const scope = [branchScope, review?.state, review?.baseRefName].join('\0')
+  const workspaceScope = [hostId, target.exec, target.worktree].join('\0')
+  const scope = [workspaceScope, status?.branch, review?.state, review?.baseRefName].join('\0')
   const effectiveBaseRef = useLastShownData(refs.effectiveBaseRef, scope)
   const reviewMovesBase = useLastShownData(refs.reviewMovesBase, scope)
-  // A base that could not be read has not moved.
-  const basesRead = saved?.complete === true && !defaultRead?.error
+  // A branch or base that could not be read has not moved; a detached HEAD has.
+  const branchUnread = !status || (status.readError !== undefined && !status.branch && !status.head)
+  const compareBranch = useLastShownData(
+    branchUnread ? undefined : (status.branch ?? ''),
+    workspaceScope
+  )
+  const compareBranchScope = [workspaceScope, compareBranch].join('\0')
+  const basesRead =
+    status?.readError === undefined && saved?.complete === true && !defaultRead?.error
   const compareBaseRef = useLastShownData(
     basesRead ? (refs.compareBases?.compareBaseRef ?? undefined) : undefined,
-    branchScope
+    compareBranchScope
   )
   return {
     ...refs,
     effectiveBaseRef,
     baseReview: reviewMovesBase ? review : null,
-    compareScope: [branchScope, compareBaseRef].join('\0')
+    compareScope: [compareBranchScope, compareBaseRef].join('\0')
   }
 }
 
