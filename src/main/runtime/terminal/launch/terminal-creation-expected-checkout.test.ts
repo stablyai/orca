@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TerminalCreation } from './terminal-creation'
-import { OwnedMobileTerminals } from './owned-mobile-terminals'
+import { RemoteTerminalCreates } from './remote-terminal-creates'
+import { createMobileTerminalControls } from './mobile-terminal-controls'
 import { TerminalWorkspaceTargets } from './terminal-workspace-targets'
-import { WorkspaceAgentSessionResume } from '../../session-lifecycle/projection/resume-agent-session-in-workspace'
+import { deriveRemoteRuntimeTerminalCreateHandle } from '../identity/remote-runtime-terminal-create-identity'
 import { dispatchPtySpawn } from '../../../ipc/pty/spawn/spawn-dispatch'
 import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { ProjectTerminalSpawnAdmission } from '../stop/project-terminal-spawn-admission'
@@ -428,6 +429,12 @@ describe('deferred push-target materialization ordering (#89648)', () => {
   function makeTargetBackedHarness(args: {
     initialInstanceId: string
     swapDuringCheck?: () => string
+    existingProcesses?: {
+      id: string
+      worktreeId: string
+      terminalHandle: string
+      title: string
+    }[]
   }) {
     let instanceId = args.initialInstanceId
     const worktreeId = 'repo-1::/synthetic/wt-push-target'
@@ -486,6 +493,7 @@ describe('deferred push-target materialization ordering (#89648)', () => {
     const resolveLaunchScope: TerminalCreationHost['resolveLaunchScope'] = (...scopeArgs) =>
       targets.scopeOf(...scopeArgs)
     const ptyController = {
+      listProcesses: async () => args.existingProcesses ?? [],
       spawn: vi.fn(async (spawnOpts: Record<string, unknown>) => {
         spawns.push(spawnOpts)
         return { id: 'pty-push-1', incarnationId: 'inc-push-1', title: 'Synthetic' }
@@ -544,56 +552,97 @@ describe('deferred push-target materialization ordering (#89648)', () => {
         workspacesAwaitingAgentTab: new Set<string>()
       } as unknown as TerminalCreationStarts
     )
-    const owned = new OwnedMobileTerminals(
+    const remoteTerminalCreates = new RemoteTerminalCreates({
+      resolveLaunchScope: (selector, options) => resolveLaunchScope(selector, undefined, options),
+      getPtyController: () => ptyController,
+      adoptTerminalHandle: () => {},
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal record covers reconcile adoption.
+      recordPty: (ptyId, wt, fields) => ({ ptyId, worktreeId: wt, ...fields }) as never,
+      issueHandle: () => args.existingProcesses?.[0]?.terminalHandle ?? 'term-push-1',
+      reattach: () => {}
+    })
+    const controls = createMobileTerminalControls(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal deps exercise real controls, dedupe, owned, and creation.
       {
-        resolveLaunchScope,
-        createTerminal: async (selector, opts) => {
-          createTerminalCalls.push({ selector, opts })
-          return creation.create(selector, opts)
-        },
-        dedupeCreate: async (_client, selector, _id, _s, run) => run(selector, 'term-push-1'),
-        getLivePty: () =>
-          ({
+        mainSurfaces: {},
+        window: { graphAuthority: {} },
+        host: { store },
+        records: {
+          ptysById: new Map(),
+          getLivePtyForHandle: () => ({
             pty: {
-              ptyId: 'pty-push-1',
+              ptyId: args.existingProcesses?.[0]?.id ?? 'pty-push-1',
               incarnationId: 'inc-push-1',
               title: 'Synthetic',
               launchAgent: null
             }
-          }) as never,
-        registerPty: () => {},
-        paneOfPty: () => ({ tabId: 'tab-1', leafId: 'leaf-1' }) as never,
-        getManualTitle: () => null,
-        getOrphanStopHost: () => ({}) as never
-      },
-      {
-        mainStoresLayout: () => false,
-        getSnapshot: () => undefined,
-        storeSnapshot: (_id, snapshot) => snapshot,
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test snapshot only contains terminal tabs.
-        publish: (snapshot) => {
-          tabPublications.push(snapshot)
-          return {
+          }),
+          paneOfPty: () => ({ tabId: 'tab-1', leafId: 'leaf-1' }),
+          getPtyManualTitle: () => null,
+          getLeavesForPty: () => []
+        },
+        catalog: { resolveTerminalWorkspaceLaunchScope: resolveLaunchScope },
+        ptyHost: {
+          ptyController,
+          isPtyStopRequested: () => false,
+          markPtyStopRequested: () => {},
+          clearPtyStopRequest: () => {}
+        },
+        sessions: { getWorkspaceSessionForWorktree: () => null },
+        tabs: {
+          mobileSessionTabsByWorktree: new Map(),
+          storeMobileSessionSnapshot: (_id: string, snapshot: unknown) => snapshot,
+          toMobileSessionTabsResult: (snapshot: { tabs: unknown[] }) => ({
             ...snapshot,
             tabs: snapshot.tabs.map((tab) => ({
-              ...tab,
+              ...(tab as Record<string, unknown>),
               status: 'ready' as const,
-              terminal: 'term-push-1'
+              terminal: args.existingProcesses?.[0]?.terminalHandle ?? 'term-push-1'
             }))
-          } as never
+          }),
+          sessionTabsPublication: {
+            createDelivery: () => (result: unknown) => tabPublications.push(result),
+            nextSequence: () => 1
+          },
+          hydrateHeadlessMobileSessionTabsFromWorkspaceSession: () => {}
         },
-        getWorkspaceSession: () => null
-      },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: activate=false never invokes activation.
-      { appliesTo: () => false } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: activate=false never writes saved active tab.
-      { setActiveTerminal: () => {} } as never
+        tabEdits: {
+          headlessTerminalActivation: { appliesTo: () => false },
+          savedHeadlessTabs: { setActiveTerminal: () => {} },
+          clientTabNavigation: {}
+        },
+        chats: { mobileChatForks: {} },
+        launches: {
+          createTerminal: (selector: string, opts: Record<string, unknown>) => {
+            createTerminalCalls.push({ selector, opts })
+            return creation.create(selector, opts)
+          },
+          dedupeTerminalCreate: (...dedupeArgs: Parameters<RemoteTerminalCreates['dedupe']>) =>
+            remoteTerminalCreates.dedupe(...dedupeArgs),
+          resolveMobileSessionResumeCommand: () => ({
+            command: 'claude --resume synthetic-session',
+            env: {},
+            startupCommandDelivery: 'provider',
+            launchConfig: undefined,
+            launchAgent: 'claude',
+            launchRuntime: undefined,
+            resumeProviderSession: { key: 'session_id', id: 'synthetic-session' }
+          })
+        },
+        resume: {
+          agentSessionResumeClaims: { claim: () => ({ bind: () => {}, settleFailure: () => {} }) },
+          providerSessionHolders: { isLiveInAnotherPane: async () => false },
+          paneOwnedResume: { ownsRecord: () => true, claimSleepRecord: async () => true }
+        },
+        registry: () => ({ registerPty: () => {} })
+      } as never
     )
     return {
       worktreeId,
       resolveLaunchScope,
       creation,
-      owned,
+      owned: controls.ownedMobileTerminals,
+      resume: controls.workspaceAgentSessionResume,
       publications,
       tabPublications,
       spawns,
@@ -632,7 +681,7 @@ describe('deferred push-target materialization ordering (#89648)', () => {
     expect(mobile.spawns).toHaveLength(0)
   })
 
-  it('materializes push target exactly once for matching owned-mobile create and preserves ordinary create', async () => {
+  it('materializes push target once for matching owned-mobile create and preserves ordinary and read-only resolves', async () => {
     const matched = makeTargetBackedHarness({ initialInstanceId: 'inst-original' })
     await matched.owned.create(matched.worktreeId, false, undefined, { expectedCheckout })
     await flushMicrotasks()
@@ -648,33 +697,14 @@ describe('deferred push-target materialization ordering (#89648)', () => {
     expect(ordinary.publications).toHaveLength(1)
     expect(ordinary.spawns).toHaveLength(1)
     expect(materializeWorktreePushTargetRemote).toHaveBeenCalledTimes(1)
+
+    materializeWorktreePushTargetRemote.mockClear()
+    await ordinary.resolveLaunchScope(`id:${ordinary.worktreeId}`, undefined, { readOnly: true })
+    await flushMicrotasks()
+    expect(materializeWorktreePushTargetRemote).not.toHaveBeenCalled()
   })
 
-  it('skips push-target materialization on refused workspace resume and materializes once on match', async () => {
-    const makeResume = (h: ReturnType<typeof makeTargetBackedHarness>) =>
-      new WorkspaceAgentSessionResume({
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal claim covers resume flow.
-        claims: { claim: () => ({ bind: () => {}, settleFailure: () => {} }) } as never,
-        resolveLaunchScope: (selector, options) =>
-          h.resolveLaunchScope(selector, undefined, { wslUserAct: true, ...options }),
-        isLiveInAnotherPane: async () => false,
-        getSession: () => null,
-        isPaneOwnedRecord: () => true,
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal resume command covers flow.
-        resolveResumeCommand: () =>
-          ({
-            command: 'claude --resume synthetic-session',
-            env: {},
-            startupCommandDelivery: 'provider',
-            launchConfig: undefined,
-            launchAgent: 'claude',
-            launchRuntime: undefined,
-            resumeProviderSession: { key: 'session_id', id: 'synthetic-session' }
-          }) as never,
-        claimSleepRecord: async () => true,
-        createTerminal: (id, launch) => h.owned.create(id, false, undefined, launch)
-      })
-
+  it('skips materialization on refused or late-swapped resume via dedupe and handles match and deduped retry', async () => {
     const request = {
       agent: 'claude' as const,
       providerSession: { key: 'session_id' as const, id: 'synthetic-session' },
@@ -683,20 +713,25 @@ describe('deferred push-target materialization ordering (#89648)', () => {
       expectedCheckout
     }
 
-    const replaced = makeTargetBackedHarness({ initialInstanceId: 'inst-replaced' })
-    const refused = await makeResume(replaced).resume(replaced.worktreeId, request)
-    await flushMicrotasks()
-    expect(refused).toEqual({ ok: false, reason: 'checkout_identity_changed' })
-    expect(materializeWorktreePushTargetRemote).not.toHaveBeenCalled()
-    expect(replaced.metaWrites).toHaveLength(0)
-    expect(replaced.createTerminalCalls).toHaveLength(0)
-    expect(replaced.publications).toHaveLength(0)
-    expect(replaced.tabPublications).toHaveLength(0)
-    expect(replaced.spawns).toHaveLength(0)
+    for (const cfg of [
+      { initialInstanceId: 'inst-replaced' },
+      { initialInstanceId: 'inst-original', swapDuringCheck: () => 'inst-replaced' }
+    ]) {
+      materializeWorktreePushTargetRemote.mockClear()
+      const refusedHarness = makeTargetBackedHarness(cfg)
+      const refused = await refusedHarness.resume.resume(refusedHarness.worktreeId, request)
+      await flushMicrotasks()
+      expect(refused).toEqual({ ok: false, reason: 'checkout_identity_changed' })
+      expect(materializeWorktreePushTargetRemote).not.toHaveBeenCalled()
+      expect(refusedHarness.metaWrites).toHaveLength(0)
+      expect(refusedHarness.publications).toHaveLength(0)
+      expect(refusedHarness.tabPublications).toHaveLength(0)
+      expect(refusedHarness.spawns).toHaveLength(0)
+    }
 
     materializeWorktreePushTargetRemote.mockClear()
     const matched = makeTargetBackedHarness({ initialInstanceId: 'inst-original' })
-    const resumed = await makeResume(matched).resume(matched.worktreeId, request)
+    const resumed = await matched.resume.resume(matched.worktreeId, request)
     await flushMicrotasks()
     expect(resumed).toMatchObject({ ok: true, ptyId: 'pty-push-1' })
     expect(matched.createTerminalCalls).toHaveLength(1)
@@ -704,5 +739,30 @@ describe('deferred push-target materialization ordering (#89648)', () => {
     expect(matched.tabPublications).toHaveLength(1)
     expect(matched.spawns).toHaveLength(1)
     expect(materializeWorktreePushTargetRemote).toHaveBeenCalledTimes(1)
+
+    materializeWorktreePushTargetRemote.mockClear()
+    const retryHandle = deriveRemoteRuntimeTerminalCreateHandle(
+      'agent-session-resume',
+      matched.worktreeId,
+      request.mutationId
+    )
+    const retry = makeTargetBackedHarness({
+      initialInstanceId: 'inst-original',
+      existingProcesses: [
+        {
+          id: 'pty-existing-1',
+          worktreeId: matched.worktreeId,
+          terminalHandle: retryHandle,
+          title: 'Existing'
+        }
+      ]
+    })
+    const reattached = await retry.resume.resume(retry.worktreeId, request)
+    await flushMicrotasks()
+    expect(reattached).toMatchObject({ ok: true, ptyId: 'pty-existing-1', handle: retryHandle })
+    expect(retry.createTerminalCalls).toHaveLength(0)
+    expect(retry.spawns).toHaveLength(0)
+    expect(retry.tabPublications).toHaveLength(1)
+    expect(materializeWorktreePushTargetRemote).not.toHaveBeenCalled()
   })
 })
