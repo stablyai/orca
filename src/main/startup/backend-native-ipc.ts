@@ -29,14 +29,41 @@ import {
   KEYBINDINGS_IPC_CHANNELS,
   registerLazyKeybindingHandlers
 } from '../ipc/lazy-keybindings-handlers'
+import { registerFloatingWorkspacePickers } from '../ipc/app'
+import { createBackendDesktopCoreCalls } from '../ipc/runtime-client/backend-core-calls'
+import {
+  PET_IPC_CHANNELS,
+  EXPORT_IPC_CHANNELS,
+  FEEDBACK_IPC_CHANNELS,
+  registerLazyPetHandlers,
+  registerLazyExportHandlers,
+  registerLazyFeedbackHandlers
+} from '../ipc/register-core-handlers/lazy-rare-ipc-handlers'
+import {
+  GOOGLE_SETUP_IPC_CHANNELS,
+  TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS,
+  registerLazyGoogleSetupHandlers,
+  registerLazyTerminalRenderDesyncEvidenceHandlers
+} from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
+import {
+  CUSTOM_APP_ICON_CHANNELS,
+  SETTINGS_IMPORT_CHANNELS,
+  registerLazySettingsImportAndAppIconHandlers
+} from '../ipc/settings/lazy-settings-import-and-app-icon-ipc'
 import { registerNativeAppHandlers } from '../ipc/native-app-handlers'
 import { routeAppRestartRequest } from '../ipc/renderer-requests/app-restart-request'
 import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import {
+  COMPUTER_USE_PERMISSION_CHANNELS,
+  DIAGNOSTICS_CHANNELS,
+  registerLazyDiagnosticsHandlers,
+  registerLazyComputerUsePermissionHandlers,
   DEVELOPER_PERMISSION_CHANNELS,
   registerLazyDeveloperPermissionHandlers
 } from '../ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers'
 import {
+  OAUTH_LOOPBACK_IPC_CHANNELS,
+  registerLazyOauthLoopbackHandlers,
   CLI_IPC_CHANNELS,
   registerLazyCliHandlers
 } from '../ipc/register-core-handlers/lazy-setup-ipc-handlers'
@@ -75,6 +102,17 @@ const NATIVE_MEMORY_IPC_CHANNELS = [
   'memory:countHiddenBrowserPages'
 ] as const
 const DIRECT_NATIVE_CHANNELS = [
+  ...PET_IPC_CHANNELS,
+  ...EXPORT_IPC_CHANNELS,
+  ...FEEDBACK_IPC_CHANNELS,
+  ...GOOGLE_SETUP_IPC_CHANNELS,
+  ...TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS,
+  ...DIAGNOSTICS_CHANNELS,
+  ...COMPUTER_USE_PERMISSION_CHANNELS,
+  ...OAUTH_LOOPBACK_IPC_CHANNELS,
+  'diagnostics:readFrameWindowState',
+  'app:pickFloatingMarkdownDocument',
+  'app:pickFloatingWorkspaceDirectory',
   'agentAwake:getStatus',
   'agentAwake:needsScreenOn',
   'app:relaunch',
@@ -240,6 +278,18 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }
   })
 
+  registerLazyOauthLoopbackHandlers()
+  registerLazyGoogleSetupHandlers()
+  registerLazyTerminalRenderDesyncEvidenceHandlers()
+  registerLazyFeedbackHandlers()
+  registerLazyExportHandlers()
+  registerLazyPetHandlers()
+  registerLazySettingsImportAndAppIconHandlers(nativeSettings)
+  registerFloatingWorkspacePickers(
+    createBackendDesktopCoreCalls(state.backend).trustFloatingDirectory
+  )
+  registerLazyDiagnosticsHandlers()
+  registerLazyComputerUsePermissionHandlers()
   registerLazyCliHandlers()
   registerLazyDeveloperPermissionHandlers()
   const registeredWslStubs = process.platform !== 'win32'
@@ -323,6 +373,8 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     }
     removeHandlers([
       ...DIRECT_NATIVE_CHANNELS,
+      ...SETTINGS_IMPORT_CHANNELS,
+      ...CUSTOM_APP_ICON_CHANNELS,
       ...FILESYSTEM_DOWNLOAD_CHANNELS,
       ...BROWSER_HUB_IPC_CHANNELS,
       'browser:session:clientRouteImportSources',

@@ -19,6 +19,7 @@ import type { TerminalFrame, TerminalHostSettings } from '../../webview/terminal
 import { TerminalWebView } from '../../webview/TerminalWebView'
 import { MobileSessionDockOverlapContext } from '../../../session/mobile-session-dock-overlap'
 import { MobileNativeChatFloatingControls } from '../../../session/native-chat/lower-region/MobileNativeChatFloatingControls'
+import { useDockKeysRide } from '../accessory-keys/dock-keys-motion'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
 import { MotionView } from '../../../components/motion/css-transition'
 import { useKeyboardFollow, useKeyboardResize } from '../../../components/motion/keyboard-follow'
@@ -164,12 +165,12 @@ export function TerminalPaneView({
     splitIndex !== undefined && splitFrame && splitFrame.height > 0
       ? terminalPaneKeyboardLayout(splitFrame, splitDirection, splitIndex, keyboardInset)
       : null
-
-  // The text and the jump button ride the keyboard with the dock. The dock's own keys open at once, so they do too.
+  // The text and the jump button ride the keyboard with the dock, and the dock's own keys as they slide.
   const keyboard = Math.max(0, keyboardInset - useContext(MobileSessionDockOverlapContext))
   const textFollow = useKeyboardFollow(keyboardLift, keyboard)
   const jumpFollow = useKeyboardFollow(splitLayout ? 0 : keyboardInset, keyboard)
   const resize = useKeyboardResize(keyboardInset, keyboard)
+  const dockRide = useDockKeysRide()
 
   return (
     <MotionView
@@ -183,7 +184,8 @@ export function TerminalPaneView({
             : { height: '50%', top: splitIndex === 0 ? '0%' : '50%', bottom: undefined }),
         splitLayout && [
           { top: splitLayout.top, height: splitLayout.height, bottom: undefined },
-          resize
+          resize,
+          dockRide('top', 'height')
         ],
         !visible && styles.terminalPaneHidden
       ]}
@@ -236,7 +238,7 @@ export function TerminalPaneView({
           ]}
           onLayout={(event) => onFrame?.(handle, event.nativeEvent.layout)}
         >
-          <MotionView style={[styles.terminalWebView, textFollow]}>
+          <MotionView style={[styles.terminalWebView, textFollow, dockRide('transform')]}>
             <TerminalWebView
               ref={setRef}
               style={[styles.terminalWebView, covered && styles.lastRows]}
@@ -280,7 +282,7 @@ export function TerminalPaneView({
         <MotionView
           ref={keepsKeyboard}
           pointerEvents="box-none"
-          style={[StyleSheet.absoluteFill, jumpFollow]}
+          style={[StyleSheet.absoluteFill, jumpFollow, dockRide('transform')]}
         >
           <MobileNativeChatFloatingControls
             showJumpToTail={visible && scrolledUp}

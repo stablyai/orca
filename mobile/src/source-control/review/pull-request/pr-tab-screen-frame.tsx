@@ -7,6 +7,7 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { NavBar } from '../../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../../components/nav-bar/NavBarButton'
 import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
+import { RouteOfflineBanner } from '../../../components/host-connection/RouteOfflineBanner'
 import type { MobilePrTab } from './use-mobile-pr-tab'
 
 export type ScreenProps = {
@@ -54,6 +55,7 @@ export function ScreenFrame({
           trailing={trailing}
         />
       </SafeAreaView>
+      <RouteOfflineBanner />
       {children}
       {footer}
     </View>

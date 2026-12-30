@@ -36,7 +36,7 @@ export const MobileSessionConnectionBanner = memo(function MobileSessionConnecti
           ?.savedAt
       : null
   const message = stalled
-    ? t('common.waitingForHost', 'Waiting for host…')
+    ? t('common.waitingForHost', 'Waiting for your computer…')
     : isConnectionOutage(presentation.connectionVerdict) && savedAt != null
       ? t('components.hostOfflineBanner.asOf', 'As of {{time}}', {
           time: formatOfflineAsOfTime(savedAt, t, locale)

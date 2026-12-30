@@ -29211,6 +29211,8 @@
       "count": "実行中のターミナル {{count}} 個"
     },
     "restartedInputNotSent": "入力中にターミナルが再起動したため、一部の入力が届いていない可能性があります。もう一度入力する前に新しいシェルを確認してください。",
+    "typedTextMayBeLost": "入力したテキストの一部がターミナルに届いていない可能性があります。",
+    "orcaReconnecting": "再接続中…",
     "typingBeforeStartNotSent": "ターミナルの起動中に入力した一部のキーは送信されませんでした。",
     "windowsFontWeight": {
       "title": "Windows のターミナルの文字が細くなりました",

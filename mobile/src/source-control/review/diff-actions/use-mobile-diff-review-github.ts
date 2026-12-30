@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
@@ -23,6 +22,7 @@ import {
   prSidebarDetailsNeedFetch
 } from '../pull-request/mobile-pr-sidebar-state'
 import type { MobilePrSidebarController } from '../pull-request/use-mobile-pr-sidebar-controller'
+import { offlineRefusal } from '../../../query/offline-refusal'
 
 type Input = {
   hostId: string
@@ -115,7 +115,7 @@ export function useMobileDiffReviewGitHub(input: Input) {
       }
       if (!client || connState !== 'connected') {
         triggerError()
-        setActionError(translate('common.waitingForHost', 'Waiting for host…'))
+        setActionError(offlineRefusal())
         return Promise.resolve(false)
       }
       const path = item.filePath

@@ -12,6 +12,7 @@ import {
 } from '../../../../../../src/shared/orchestration/approvals/worker-approval-record'
 import { readShellApprovalDetail } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { RowBoundary } from '../../../../components/feedback/RowBoundary'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
@@ -25,6 +26,7 @@ import {
   MobileNativeChatEventName,
   MobileNativeChatEventRow
 } from './MobileNativeChatEventRow'
+import { MobileNativeChatUnreadableLine } from './MobileNativeChatUnreadableRow'
 import {
   chatMetaType,
   MONO_SIZE,
@@ -107,15 +109,17 @@ export const MobileNativeChatWorkerApprovalReceipts = memo(
     const rowStyles = useThemedStyles(rowStylesSheet)
     const entries = useContext(MobileWorkerApprovalReceiptsContext)?.get(messageId)
     return entries ? (
-      <View style={[rowStyles.row, styles.lines]}>
-        {entries.map((entry) => (
-          <WorkerApprovalReceipt
-            key={entry.approval.approvalId}
-            entry={entry}
-            fontScale={fontScale}
-          />
-        ))}
-      </View>
+      <RowBoundary of={entries} fallback={<MobileNativeChatUnreadableLine fontScale={fontScale} />}>
+        <View style={[rowStyles.row, styles.lines]}>
+          {entries.map((entry) => (
+            <WorkerApprovalReceipt
+              key={entry.approval.approvalId}
+              entry={entry}
+              fontScale={fontScale}
+            />
+          ))}
+        </View>
+      </RowBoundary>
     ) : null
   }
 )
