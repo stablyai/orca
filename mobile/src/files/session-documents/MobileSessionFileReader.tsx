@@ -30,6 +30,7 @@ import type {
   RenderableDiffLine
 } from '../../source-control/review/review-notes/mobile-review-comment-state'
 import type { FileDocState } from './session-document-state'
+import { useDiffLineColours } from './use-diff-line-colours'
 import { DiffLineRow } from '../../source-control/review/review-notes/MobileSessionDiffLineRow'
 import { sendableMobileDiffComments } from '../../source-control/review/review-notes/mobile-diff-comments'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
@@ -48,6 +49,8 @@ type FileReaderProps = {
   // Where an unsaved note waits through leaving the file and the app being killed.
   noteDraftKey?: string
 }
+
+const NO_LINES: RenderableDiffLine[] = []
 
 export function FileReader(props: FileReaderProps) {
   return (
@@ -100,6 +103,24 @@ function FileReaderDocument({
         : [],
     [doc]
   )
+  const activeDiffSyntax =
+    diffSyntax && diffSyntax.doc === doc && diffSyntax.language === diffLanguage
+      ? diffSyntax.lines
+      : null
+  const diffRows = useMemo(
+    () =>
+      (activeDiffSyntax ?? NO_LINES).map((line, lineIndex) => ({
+        kind: 'line' as const,
+        line,
+        lineIndex
+      })),
+    [activeDiffSyntax]
+  )
+  const { coloured, revision, onViewableItemsChanged } = useDiffLineColours(
+    diffLanguage ?? 'plaintext',
+    activeDiffSyntax ?? NO_LINES,
+    diffRows
+  )
   const diffCommentsForFile = useMemo(
     () =>
       diffCommentActions?.comments.filter(
@@ -143,7 +164,7 @@ function FileReaderDocument({
   const renderDiffLine: ListRenderItem<RenderableDiffLine> = useCallback(
     ({ item, index }) => (
       <DiffLineRow
-        line={item}
+        line={coloured?.get(index) ?? item}
         title={title}
         index={index}
         comments={
@@ -166,6 +187,7 @@ function FileReaderDocument({
     [
       activeCommentLine,
       cancelComment,
+      coloured,
       commentDraft,
       diffCommentActions,
       diffCommentsByLine,
@@ -211,8 +233,6 @@ function FileReaderDocument({
   }
 
   if (doc.kind === 'diff') {
-    const activeDiffSyntax =
-      diffSyntax?.doc === doc && diffSyntax.language === diffLanguage ? diffSyntax.lines : null
     const count = diffCommentActions?.comments.length ?? 0
     const unsentCommentCount = diffCommentActions
       ? sendableMobileDiffComments(
@@ -286,6 +306,8 @@ function FileReaderDocument({
         ) : null}
         <FlatList
           data={activeDiffSyntax ?? plainDiffLines}
+          extraData={revision}
+          onViewableItemsChanged={onViewableItemsChanged}
           style={styles.filePreviewScroll}
           contentContainerStyle={styles.filePreviewContent}
           keyExtractor={(line, index) =>
