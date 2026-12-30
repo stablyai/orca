@@ -1,6 +1,7 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import type { GitPushTarget } from '../../../../src/shared/worktree/types'
 import { translate } from '../../i18n/mobile-i18n'
+import { isOfflineRefusal } from '../../query/offline-refusal'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
 import { UnconfirmedCommitError } from './unconfirmed-commit'
@@ -75,7 +76,8 @@ export function useMobileSourceControlCommitRunners(params: Params) {
         try {
           await sendCommitRequest(message)
         } catch (err) {
-          if (!(err instanceof UnconfirmedCommitError)) {
+          // A refusal never reached Git, so there is no failed commit to fix.
+          if (!(err instanceof UnconfirmedCommitError) && !isOfflineRefusal(err)) {
             recordCommitFailure({
               error:
                 err instanceof Error
@@ -134,7 +136,7 @@ export function useMobileSourceControlCommitRunners(params: Params) {
             ? err.message
             : translate('sourceControl.commitRunners.actionFailed', 'Source control action failed')
         const mayHaveCommitted = didCommit || err instanceof UnconfirmedCommitError
-        if (!mayHaveCommitted) {
+        if (!mayHaveCommitted && !isOfflineRefusal(err)) {
           recordCommitFailure({ error: errorMessage, commitMessage: message, stagedEntries })
         }
         if (mayHaveCommitted) {

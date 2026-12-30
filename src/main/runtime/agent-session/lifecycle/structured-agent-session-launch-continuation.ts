@@ -12,6 +12,7 @@ import {
   providerRelayChatsIdleStoppedThisRun,
   providerRelayRunLiveness
 } from '../../../provider-relay/app-provider-relays'
+import { retiringProviderRelayAtLaunch } from '../../../provider-relay/provider-relay-exit-probes'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { isUnplannedAgentSessionOrcaStop } from '#shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { KeptAgentRebind } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-kept-agent'
@@ -233,7 +234,15 @@ export function structuredAgentSessionLaunchContinuationDeps(
             .filter((sessionId) => !isExplicitlyClosedSession(host.deps.store, sessionId))
           const verdicts = await Promise.all(
             held.map(async (sessionId) => {
-              const record = host.deps.store.getRecord(sessionId)
+              let record = host.deps.store.getRecord(sessionId)
+              const retirement = record && retiringProviderRelayAtLaunch(record)
+              if (retirement) {
+                await retirement
+                if (isExplicitlyClosedSession(host.deps.store, sessionId)) {
+                  return 'gone'
+                }
+                record = host.deps.store.getRecord(sessionId)
+              }
               return record ? providerRelayRunLiveness(record) : 'gone'
             })
           )

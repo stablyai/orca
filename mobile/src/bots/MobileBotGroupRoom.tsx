@@ -1,6 +1,8 @@
 import { botGroupRoom } from '../../../src/shared/bots/groups/bot-group'
 import type { BotGroupRoomPlace } from './bot-group-room-host'
 import type { ListedBotGroup } from './listed-bot-group'
+import type { BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 import { hostBotsKey } from './core/host-bots-read'
 import { botErrorText } from './core/bot-failure-message'
 import { MobileBotGroupTranscript } from './MobileBotGroupTranscript'
@@ -38,6 +40,7 @@ import { MobileBotFaceStack } from './avatars/MobileBotFaceStack'
 import { botGroupNavFaces } from './bot-group-nav-faces'
 import { MobileBotGroupRoomWait } from './MobileBotGroupRoomWait'
 import { useBotGroupRoomFaces } from './use-bot-group-room-faces'
+import type { PendingBotGroupPost } from './bot-group-pending-posts'
 import { useMobileBotGroupTranscript } from './use-mobile-bot-group-transcript'
 import { groupStylesSheet } from './mobile-bot-group-styles'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
@@ -66,6 +69,25 @@ function stopRefusalText(refused: { refusal?: { message: string } }, t: Translat
     refused.refusal?.message ??
     t('bots.groups.stopCouldNotBeConfirmed', 'Stop could not be confirmed.')
   )
+}
+
+/** A post the room doesn't list yet, at the end where it will be. */
+function unlistedRow(
+  post: PendingBotGroupPost,
+  groupId: string,
+  threadId: string | undefined
+): BotGroupRoomRow {
+  return {
+    id: post.id,
+    groupId,
+    threadId,
+    sequence: Number.MAX_SAFE_INTEGER,
+    author: { kind: 'owner' },
+    text: post.text,
+    images: post.images.map(({ path }) => ({ path, name: getRuntimePathBasename(path), bytes: 0 })),
+    createdAt: post.createdAt,
+    turns: []
+  }
 }
 
 export function MobileBotGroupRoom({
@@ -165,7 +187,7 @@ export function MobileBotGroupRoom({
   })
   const { recipientId, roomMentions, audience, photos, attachPhotos, imageSource } =
     useMobileBotGroupComposer(group, bots, composerDraft, client, takesPhotos, setError)
-  const send = useMobileBotGroupSend({
+  const posting = useMobileBotGroupSend({
     client,
     group,
     threadId: threads.threadId,
@@ -177,6 +199,11 @@ export function MobileBotGroupRoom({
     setError: roomError.setPostError,
     clearError: roomError.clearPostError
   })
+  const { pending, pendingActions } = posting
+  const rows = useMemo(
+    () => [...timeline, ...pending.map((post) => unlistedRow(post, groupId, threads.threadId))],
+    [timeline, pending, groupId, threads.threadId]
+  )
   const dictation = useMobileBotGroupDictation({
     client,
     connected,
@@ -280,15 +307,19 @@ export function MobileBotGroupRoom({
             roomId={roomId}
             data={data}
             members={faces}
+            empty={rows.length === 0}
+            sentId={posting.sentId}
             earlierPhase={transcript.earlierPhase}
             onLoadEarlier={loadEarlier}
             endRef={setEndMark}
           >
             {(fontScale, jump) =>
-              timeline.map((message) => (
+              rows.map((message) => (
                 <MobileBotGroupPost
                   key={message.id}
                   message={message}
+                  pending={pending.find((post) => post.id === message.id)}
+                  pendingActions={pendingActions}
                   client={client}
                   hostKey={hostBotsKey(hostId, executionHost)}
                   visible={visible && connected}
@@ -362,7 +393,7 @@ export function MobileBotGroupRoom({
               </View>
             }
             stop={workingCount > 0 ? { held: false, onStop: () => void stop() } : null}
-            onSend={send}
+            onSend={posting.send}
           />
         </MobileBotGroupDictationScope>
       </MobileNativeChatRidingColumn>

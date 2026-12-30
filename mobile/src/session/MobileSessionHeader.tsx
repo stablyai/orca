@@ -26,7 +26,11 @@ import { mobileAgentViewSwitch } from './native-chat/conversation/mobile-native-
 import { MobileSessionTitleBlock, sessionTitleTabMark } from './MobileSessionTitleBlock'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
-import { isForkedChatTab } from './tabs/mobile-session-tab-rows'
+import { isForkedChatTab, type MobileSessionTabSummary } from './tabs/mobile-session-tab-rows'
+import { storedSessionTabForPane } from './tabs/notification-pane-tab'
+import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
+import { useSessionRouteRequest } from './use-session-route-request'
+import { SessionOpeningPaneContext } from './use-session-opens-on-chat'
 import { useMobileWorkerLabelPlace } from './tabs/mobile-worker-auto-close'
 import { useMobileSessionTabSwipe } from './tabs/use-mobile-session-tab-swipe'
 import { usePrimedNeighbourChats } from './tabs/use-primed-neighbour-chats'
@@ -137,6 +141,21 @@ function AgentViewButton({
   )
 }
 
+/** The tab the remembered strip says this opens on, named before the computer confirms it. */
+function useOpeningTab(
+  { bulkClose, terminalState }: MobileSessionHeaderController,
+  tabs: readonly MobileSessionTabSummary[]
+): MobileSessionTabSummary | undefined {
+  const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
+  // The route drops the pane once it is read, which can be before this bar mounts.
+  const openedPane = useContext(SessionOpeningPaneContext)
+  if (terminalState.terminalsLoaded) {
+    return undefined
+  }
+  const tab = storedSessionTabForPane(bulkClose.visibleTabs, paneRequest?.value ?? openedPane)
+  return tabs.find((row) => row.tab.id === tab?.id)
+}
+
 /** The open tab and workspace share one bar with navigation and session actions. */
 export function MobileSessionHeader({
   controller,
@@ -158,7 +177,7 @@ export function MobileSessionHeader({
   const { forceReconnectHost, connState } = controller.connection
   const { worktreeName } = controller.workspace
   const { setHeaderMoreActionsTarget } = controller.sheets
-  const { canReturnToChat, handleBack, itemReturn } = controller.fileActions
+  const { canReturnToChat, handleBack, chatReturn } = controller.fileActions
   const { presentation } = controller
   const { pendingTab } = presentation
   const { redialing, redial } = useRedial(() => void forceReconnectHost(hostId))
@@ -199,7 +218,7 @@ export function MobileSessionHeader({
   }
   const revealSidebar = useHostSidebarReveal()
   const besideHostList = useContext(RouteBesideHostListContext)
-  const showsBack = !besideHostList || canReturnToChat || itemReturn.canReturnToItem
+  const showsBack = !besideHostList || canReturnToChat || chatReturn.canReturn
   const topChrome = useTopChromeSpace()
   // Why: the first tap must reach the bar with the keyboard open instead of only dismissing it (#5106).
   const keepsKeyboard = useKeyboardPersistingTaps('handled')
@@ -213,6 +232,8 @@ export function MobileSessionHeader({
   )
   usePublishTabSummaries(summaries, tabs)
   const active = tabs.find((row) => row.tab.id === activeSessionTabId)
+  const opening = useOpeningTab(controller, tabs)
+  const titled = active ?? opening
   const workerLabel = useMobileWorkerLabelPlace(active?.tab)
   const swipe = useMobileSessionTabSwipe(
     motion,
@@ -273,23 +294,23 @@ export function MobileSessionHeader({
       showConnectionRetry={showConnectionRetry}
       onRetry={press(redial)}
     />
-  ) : active ? (
+  ) : titled ? (
     <MobileSessionTitleBlock
       ref={titleRef}
-      title={active.title}
-      forked={isForkedChatTab(active.tab)}
-      leading={sessionTitleTabMark(active, routeBot?.avatar)}
+      title={titled.title}
+      forked={isForkedChatTab(titled.tab)}
+      leading={sessionTitleTabMark(titled, routeBot?.avatar)}
       swipeBotAvatar={routeBot?.avatar}
       subtitle={tabSubtitle}
       status={connectionIssue ? statusDot : null}
       accessibilityLabel={[
-        isForkedChatTab(active.tab) ? mobileForkAccessibleName(active.title, t) : active.title,
+        isForkedChatTab(titled.tab) ? mobileForkAccessibleName(titled.title, t) : titled.title,
         ...(workerLabel ? [t('session.workerAutoClose.badgeTooltip', 'Orchestration worker')] : [])
       ].join(', ')}
-      onPress={press(openMenu)}
+      onPress={active ? press(openMenu) : undefined}
       showConnectionRetry={showConnectionRetry}
       onRetry={press(redial)}
-      swipe={swipe}
+      swipe={active ? swipe : undefined}
     />
   ) : (
     <MobileSessionTitleBlock

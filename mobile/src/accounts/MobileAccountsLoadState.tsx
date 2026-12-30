@@ -34,7 +34,7 @@ export function MobileAccountsLoadState({
         title={
           hostName
             ? t('accounts.screen.connectingTo', 'Connecting to {{name}}…', { name: hostName })
-            : t('accounts.screen.connecting', 'Connecting to host…')
+            : t('common.connectingToHost', 'Connecting to your computer…')
         }
       />
     )
