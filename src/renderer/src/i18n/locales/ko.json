@@ -2553,17 +2553,6 @@
         "disabledAfterFailure": "도우미 시작에 실패하여 이 버전에서는 자동으로 일시 중지되었습니다. 다시 시도하려면 켜세요.",
         "stayOnStandard": "표준 런타임 계속 사용"
       },
-      "slackQuestionCards": {
-        "title": "Bots용 Slack 질문 카드",
-        "description": "항목에 답변이 필요하면 Bots가 Slack에서 카드로 질문합니다.",
-        "kw": {
-          "slack": "슬랙",
-          "question": "질문",
-          "cards": "카드",
-          "bots": "봇",
-          "items": "항목"
-        }
-      },
       "shallowCloneRepack": {
         "title": "얕은 클론에서 Git 스토리지 정리",
         "description": "부분 기록이 있는 클론에 Git 팩 파일이 너무 많이 쌓이면 이를 합쳐 Git이 빠르게 유지되도록 합니다. Orca는 전체 클론에서 이미 이 작업을 수행합니다. Git 2.56 이상이 필요합니다.",
@@ -9010,6 +8999,9 @@
               "8bc3fc0671": "워크스페이스를 절전 모드로 전환하지 못했습니다.",
               "legacy": {
                 "unverified": "이전 호스트 런타임이 터미널 종료를 확인하지 못해 워크스페이스를 열어 두었습니다. 호스트를 업데이트한 후 다시 시도하세요."
+              },
+              "output": {
+                "unsaved": "일부 터미널 출력을 디스크에 저장하지 못해 워크스페이스를 열어 두었습니다. 디스크 여유 공간을 확인한 후 다시 시도하세요."
               },
               "twin": {
                 "unattributed": "Orca가 이 워크스페이스의 터미널을 실행하는 호스트를 확인하지 못해 워크스페이스를 열어 두었습니다. 호스트를 다시 연결한 후 다시 시도하세요."
@@ -27048,7 +27040,8 @@
         "installCanceled": "설치가 취소되었습니다",
         "manifestV2Unsupported": "Manifest V2 확장 프로그램은 더 이상 지원되지 않습니다",
         "onlyChromeWebStore": "Chrome Web Store 확장 프로그램만 가져올 수 있습니다",
-        "turnedOff": "설정에서 브라우저 확장 프로그램이 꺼져 있습니다."
+        "turnedOff": "설정에서 브라우저 확장 프로그램이 꺼져 있습니다.",
+        "alreadyDisabled": "이미 설치되었습니다. 확장 프로그램에서 켜세요."
       },
       "historyNotFound": "{{browser}}에서 방문 기록을 찾을 수 없습니다.",
       "historyPermissionDenied": "macOS가 {{browser}} 방문 기록 접근을 거부했습니다. 시스템 설정에서 Orca에 전체 디스크 접근 권한을 부여하세요.",

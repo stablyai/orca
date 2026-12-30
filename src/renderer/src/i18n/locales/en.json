@@ -1049,7 +1049,8 @@
         "installCanceled": "Installation was canceled",
         "manifestV2Unsupported": "Manifest V2 extensions are no longer supported",
         "onlyChromeWebStore": "Only Chrome Web Store extensions can be imported",
-        "turnedOff": "Browser extensions are turned off in Settings."
+        "turnedOff": "Browser extensions are turned off in Settings.",
+        "alreadyDisabled": "Already installed. Enable it in Extensions."
       },
       "historyNotFound": "No browsing history found in {{browser}}.",
       "historyPermissionDenied": "macOS denied access to {{browser}} history. Grant Full Disk Access to Orca in System Settings.",
@@ -3736,17 +3737,6 @@
         "killSwitched": "Temporarily paused by a remote safety policy. Orca will use the standard Electron runtime.",
         "disabledAfterFailure": "Automatically paused for this version after a helper startup failure. Toggle on to retry.",
         "stayOnStandard": "Stay on standard runtime"
-      },
-      "slackQuestionCards": {
-        "title": "Slack question cards for Bots",
-        "description": "Bots ask in Slack with a card when an item needs your answer.",
-        "kw": {
-          "slack": "slack",
-          "question": "question",
-          "cards": "cards",
-          "bots": "bots",
-          "items": "items"
-        }
       },
       "shallowCloneRepack": {
         "title": "Tidy Git storage in shallow clones",
@@ -10232,6 +10222,9 @@
               "8bc3fc0671": "Failed to sleep workspace",
               "legacy": {
                 "unverified": "The older host runtime could not confirm terminal shutdown. The workspace was kept open; update the host and try again."
+              },
+              "output": {
+                "unsaved": "Some terminal output couldn't be saved to disk, so the workspace was kept open. Check the free disk space and try again."
               },
               "twin": {
                 "unattributed": "Orca couldn't tell which host runs this workspace's terminals, so the workspace was kept open. Reconnect its hosts and try again."
@@ -29308,7 +29301,12 @@
       "unknown": "Unexpected error.",
       "details": "Details",
       "retry": "Retry"
-    }
+    },
+    "branchRestored": "Git restored the tip of \"{{branch}}\"",
+    "branchReflogWarning": "Earlier reflog entries may be gone.",
+    "branchMissing": "Local branch \"{{branch}}\" is missing",
+    "branchRecoveryUnconfirmed": "Couldn’t confirm recovery of \"{{branch}}\"",
+    "keepLastCommit": "To keep its last known commit, create a new branch at {{head}}."
   },
   "worktree": {
     "setupTrust": {
