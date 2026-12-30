@@ -1028,7 +1028,9 @@ function dialRecorder(dials, answer) {
     }
     setFflate() {}
     setLogSink() {}
-    onSocketClosed() {}
+    onSocketClosed(handler) {
+      this.closed = handler
+    }
     configureRelay() {
       this.relay = true
     }
@@ -1278,6 +1280,99 @@ test('an endpoint chosen inside the budget of its group gives way to Relay if th
     { path: 'ws://desk-b.example', timeout: 10000 }
   ])
   assert.equal(unrelayed.getPhase(), 'connected')
+})
+
+test('without a usable Relay, a Direct connection that dropped is dialed again on its own endpoint before an endpoint that never answered', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let now = 1_000_000
+  const dials = []
+  const primary = 'ws://desk-a.example'
+  const other = 'ws://desk-b.example'
+  let answering = new Set()
+  let refusing = new Set()
+  let carried
+  const Client = dialRecorder(dials, async (dial, client) => {
+    if (answering.has(dial.path)) {
+      carried = client
+      return
+    }
+    if (refusing.has(dial.path)) {
+      now += 500
+      throw new Error('connection refused')
+    }
+    now += dial.timeout
+    client.timedOut = true
+    throw new Error('deadline')
+  })
+  const HostSession = sessionClass({ SpikeRpcClient: Client, Date: { now: () => now } })
+  const desktop = { ...meta, endpoint: primary, directAlternatives: [other] }
+  const open = () => {
+    const session = new HostSession(desktop, 'device-token')
+    t.after(() => session.stop())
+    return session
+  }
+  const session = open()
+
+  // The primary does not answer, so the alternative connects on a budget of its own.
+  answering = new Set([other])
+  session.start()
+  await nextDial(t)
+  await nextDial(t)
+  assert.equal(session.getPhase(), 'connected')
+  assert.deepEqual(dials, [
+    { path: primary, timeout: 10000 },
+    { path: other, timeout: 10000 }
+  ])
+
+  // Its socket closes long after that budget ended. Before the primary that never answered, its own
+  // endpoint is dialed again at once, with a budget of its own.
+  now += 60000
+  answering = new Set()
+  refusing = new Set([other])
+  carried.closed()
+  await nextDial(t)
+  assert.deepEqual(dials[2], { path: other, timeout: 10000 })
+
+  // Refused, it gives what is left of that budget to the primary: the rest follow in their usual order.
+  refusing = new Set()
+  await nextDial(t)
+  assert.deepEqual(dials[3], { path: primary, timeout: 9500 })
+
+  // The primary does not answer either. Each has had one: the group starts over after the backoff, and
+  // the primary answers this time.
+  answering = new Set([primary])
+  await nextDial(t, 4000)
+  assert.deepEqual(dials[4], { path: primary, timeout: 10000 })
+  assert.equal(session.getPhase(), 'connected')
+
+  // Answered once, the primary is no longer one that never answered: when its connection drops, the
+  // next endpoint is tried first, as it is while no endpoint never answered.
+  now += 60000
+  answering = new Set([other])
+  carried.closed()
+  await nextDial(t)
+  assert.deepEqual(dials[5], { path: other, timeout: 10000 })
+  session.stop()
+
+  // A primary that refused its dial is not one that never answered either.
+  dials.length = 0
+  answering = new Set([other])
+  refusing = new Set([primary])
+  const refused = open()
+  refused.start()
+  await nextDial(t)
+  await nextDial(t)
+  assert.equal(refused.getPhase(), 'connected')
+  now += 60000
+  answering = new Set([primary])
+  refusing = new Set()
+  carried.closed()
+  await nextDial(t)
+  assert.deepEqual(dials, [
+    { path: primary, timeout: 10000 },
+    { path: other, timeout: 9500 },
+    { path: primary, timeout: 10000 }
+  ])
 })
 
 test('a rotation that finishes after its socket closed is adopted with its cell', async (t) => {

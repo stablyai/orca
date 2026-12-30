@@ -43,6 +43,8 @@ export class HostSession {
   private directDeadlineAt: number = 0;
   // An endpoint chosen to continue its group while that group's budget ran, and not dialed yet.
   private continuingDirect: boolean = false;
+  // The Direct endpoints a dial of which outlived its group's budget in this session, until one connects.
+  private spentDirect: Set<string> = new Set();
   private nextEndpointRefresh: number = 0;
   private readonly relayReachability: RelayHostReachability | null;
   private rotating: boolean = false;
@@ -146,6 +148,7 @@ export class HostSession {
   private markConnected(relay: boolean): void {
     this.attempt = 0; this.activePath = relay ? 'relay' : directPath(this.directEndpoint); this.directorNext = false;
     this.attemptedDirect.clear(); this.nextEndpointRefresh = 0;
+    if (!relay) { this.spentDirect.delete(this.directEndpoint); }
     this.relayReachability?.clear();
     this.pendingPath = undefined; this.connectedAt = Date.now();
     this.record(LOG_LEVEL_SUCCESS, '已连接', relay ? 'relay-connected' : 'direct-connected', this.activePath);
@@ -164,9 +167,11 @@ export class HostSession {
     }).catch(() => {});
   }
 
-  /** Every Direct endpoint in turn, the primary first, sharing one budget. */
-  private openDirectGroup(): void {
-    this.attemptedDirect.clear(); this.directEndpoint = this.meta.endpoint;
+  /** Every Direct endpoint in turn, the primary first, sharing one budget. One opened on the endpoint that
+   *  carried a connection dials it again first: it counts as tried, so the rest follow in their usual order. */
+  private openDirectGroup(reopen: boolean = false): void {
+    this.attemptedDirect.clear();
+    if (reopen) { this.attemptedDirect.add(this.directEndpoint); } else { this.directEndpoint = this.meta.endpoint; }
     this.directDeadlineAt = Date.now() + DIRECT_DIAL_BUDGET_MS;
   }
 
@@ -264,7 +269,13 @@ export class HostSession {
     let canRelay = this.canRelay();
     let delay = Math.min(10000, 1000 * Math.pow(2, Math.min(this.attempt - 1, 4)));
     let withinBudget = Date.now() < this.directDeadlineAt;
-    if (!wasRelay && withinBudget && this.nextDirect()) { delay = 0; this.continuingDirect = true; }
+    // A dial that outlived its group's budget was not answered.
+    if (!wasRelay && !wasConnected && !withinBudget) { this.spentDirect.add(this.directEndpoint); }
+    if (!wasRelay && wasConnected && !canRelay && this.spentDirect.size > 0) {
+      // No Relay to fall back on while an endpoint was not answered: the one that carried the connection is
+      // dialed again first, the start of a new group. The others follow in their usual order.
+      this.openDirectGroup(true); delay = 0;
+    } else if (!wasRelay && withinBudget && this.nextDirect()) { delay = 0; this.continuingDirect = true; }
     else if (!wasRelay && canRelay) { this.useRelayNext = true; delay = 0; }
     else if (!wasRelay && !withinBudget && this.nextDirect()) {
       // No Relay to fall back on: an endpoint not tried yet gets the next budget.
