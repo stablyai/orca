@@ -1,10 +1,11 @@
+import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { isAgentCopyId } from '#shared/agent-launch/catalog/agent-copy-id'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 
-function keyFor(agent: string, sessionId: string): string {
+function keyFor(target: HostWorktreeTarget, agent: string, sessionId: string): string {
   // Both OpenCode versions can adopt the same History row.
-  return JSON.stringify([agent === 'opencode2' ? 'opencode' : agent, sessionId])
+  return JSON.stringify([target.hostId, agent === 'opencode2' ? 'opencode' : agent, sessionId])
 }
 
 /** A terminal's History row outlives both its pane and the process that reported it. */
@@ -14,19 +15,24 @@ export class TerminalConversationCopies {
     private readonly scheduling: Pick<WriteSchedulingOperations, 'scheduleSave'>
   ) {}
 
-  get(workspaceId: string, agent: string, sessionId: string): string | undefined {
+  get(target: HostWorktreeTarget, agent: string, sessionId: string): string | undefined {
     const id =
-      this.runtime.state.terminalConversationCopies?.[workspaceId]?.[keyFor(agent, sessionId)]
+      this.runtime.state.terminalConversationCopies?.[target.id]?.[keyFor(target, agent, sessionId)]
     return isAgentCopyId(id) ? id : undefined
   }
 
-  remember(workspaceId: string, agent: string, sessionId: string, copy: string | undefined): void {
+  remember(
+    target: HostWorktreeTarget,
+    agent: string,
+    sessionId: string,
+    copy: string | undefined
+  ): void {
     const { state } = this.runtime
-    const current = state.terminalConversationCopies?.[workspaceId]
+    const current = state.terminalConversationCopies?.[target.id]
     if (!copy && !current) {
       return
     }
-    const key = keyFor(agent, sessionId)
+    const key = keyFor(target, agent, sessionId)
     if (current?.[key] === copy) {
       return
     }
@@ -36,7 +42,7 @@ export class TerminalConversationCopies {
     } else {
       delete next[key]
     }
-    state.terminalConversationCopies = { ...state.terminalConversationCopies, [workspaceId]: next }
+    state.terminalConversationCopies = { ...state.terminalConversationCopies, [target.id]: next }
     this.scheduling.scheduleSave(['terminalConversationCopies'])
   }
 }

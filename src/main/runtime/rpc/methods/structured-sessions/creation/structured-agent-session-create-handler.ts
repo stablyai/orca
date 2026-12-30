@@ -260,7 +260,7 @@ export async function handleStructuredAgentSessionCreateSupport(
   ctx: RpcContext
 ): Promise<RpcResultByMethod['agentSession.createSupport'] & { installation?: never }> {
   requireStructuredCreateSupportAdmission(ctx, params.agent, params.resumeFrom !== undefined)
-  params = withTerminalConversationCopy(ctx.runtime.parts.host, params)
+  params = await withTerminalConversationCopy(ctx.runtime, params)
   // The installed release stays host-side: the reply keeps its released shape.
   const { installation: _installation, ...support } = await resolveCreateSupport(params, ctx).catch(
     rethrowWslOfflineCoded

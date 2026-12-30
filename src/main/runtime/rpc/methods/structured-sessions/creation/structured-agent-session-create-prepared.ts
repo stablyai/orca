@@ -1,3 +1,5 @@
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { AGENT_SESSION_WRITE_NOTICE_COPY } from '#shared/agent-session/failures/agent-session-write-notice-copy'
 import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import { findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
@@ -20,21 +22,29 @@ export type PreparedStructuredAgentSessionCreate = {
 }
 
 // Phones and Session History send just the conversation, even after the terminal has closed.
-export function withTerminalConversationCopy<
+export async function withTerminalConversationCopy<
   T extends {
     agent: string
     worktree: string
     agentCopy?: string
     resumeFrom?: { providerSessionId: string }
   }
->(runtime: Pick<OrcaRuntimeService['parts']['host'], 'requireStore'>, request: T): T {
+>(runtime: OrcaRuntimeService, request: T): Promise<T> {
   if (!request.resumeFrom || request.agentCopy) {
     return request
   }
-  const copies = runtime.requireStore().parts.terminalConversationCopies
+  const copies = runtime.parts.host.requireStore().parts.terminalConversationCopies
   const workspace = request.worktree.replace(/^id:/, '')
-  const agentCopy = copies?.get(workspace, request.agent, request.resumeFrom.providerSessionId)
-  return agentCopy ? { ...request, agentCopy } : request
+  const target = hostWorktreeTarget({ id: workspace, hostId: LOCAL_EXECUTION_HOST_ID })
+  const agentCopy = copies?.get(target, request.agent, request.resumeFrom.providerSessionId)
+  if (!agentCopy) {
+    return request
+  }
+  // Only a local hook can record a copy. A remote twin may have the same workspace ID.
+  const location = await runtime.parts.chatHost.structuredSessionLocations.resolve(request.worktree)
+  return location.executionHostId === target.hostId && location.workspaceId === target.id
+    ? { ...request, agentCopy }
+    : request
 }
 
 export function missingAgentCopyError(id: string, resuming: boolean): Error {

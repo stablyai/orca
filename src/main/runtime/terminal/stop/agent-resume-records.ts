@@ -1,3 +1,4 @@
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { isLocalHookConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { commitRuntimeSessionEdit } from './worktree-terminal-stop'
@@ -19,7 +20,10 @@ import type {
 import { sleepingRecordsEquivalentIgnoringCaptureTime } from '#shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
-import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { applyWindowLayoutCommand } from '../layout/runtime-layout-apply'
 
 export type AgentResumeRecordsHost = {
@@ -143,7 +147,7 @@ export class AgentResumeRecords {
       const workspace = this.host.getTerminalWorktreeIdForPaneKey(row.paneKey) ?? row.worktreeId
       if (launch && workspace) {
         this.store?.parts.terminalConversationCopies?.remember(
-          workspace,
+          hostWorktreeTarget({ id: workspace, hostId: LOCAL_EXECUTION_HOST_ID }),
           row.agentType,
           row.providerSession.id,
           launch.agentCopy

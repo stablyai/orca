@@ -158,7 +158,11 @@ it('adopts the recorded terminal copy without a client hint after the pane and h
     delete args.forkFrom
     args.resumeFrom = { providerSessionId: 'existing' }
     args.runtime.parts.host.requireStore = () => reopened
+    let executionHostId = 'local'
     Object.assign(args.runtime.parts.chatHost, {
+      structuredSessionLocations: {
+        resolve: async (worktree: string) => ({ workspaceId: worktree.slice(3), executionHostId })
+      },
       resolveStructuredAgentSessionCreateIntent: async () => ({
         location: { workspaceId: 'wt-1' },
         provider: 'claude',
@@ -168,6 +172,9 @@ it('adopts the recorded terminal copy without a client hint after the pane and h
     const resume = async () =>
       (await prepareStructuredAgentSessionCreateForWorktree(args)).attachParams
     expect((await resume()).agentCopy).toBe('claude.source')
+    executionHostId = 'ssh:other'
+    expect((await resume()).agentCopy).toBeUndefined()
+    executionHostId = 'local'
     args.worktree = 'id:wt-2'
     expect((await resume()).agentCopy).toBeUndefined()
     args.worktree = 'id:wt-1'
