@@ -21,9 +21,12 @@ export class PaneScreenClaims {
 
   /** Shells switch bracketed paste on for their prompt and off while a command runs. */
   async shellPaste(ptyId: string): Promise<boolean> {
-    const model = this.deps.screens.headlessTerminals.get(ptyId)
-    await model?.writeChain
-    return this.shellReads(ptyId, () => model?.emulator.takesBracketedPaste === true)
+    const { headlessTerminals } = this.deps.screens
+    const takesPaste = (): boolean =>
+      headlessTerminals.get(ptyId)?.emulator.takesBracketedPaste === true
+    await headlessTerminals.get(ptyId)?.writeChain
+    // A command can start while the host is asked which program is in front.
+    return (await this.shellReads(ptyId, takesPaste)) && takesPaste()
   }
 
   private shellReads(ptyId: string, atPrompt: () => boolean): Promise<boolean> {
