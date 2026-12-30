@@ -108,7 +108,10 @@ export function setProjectStatusVisibility(
 
 type StatusCatalogs = Pick<
   AppState,
-  'persistedUIReady' | 'workspaceStatuses' | 'hostWorkspaceStatuses'
+  | 'persistedUIReady'
+  | 'runtimeEnvironmentCatalogHydrated'
+  | 'workspaceStatuses'
+  | 'hostWorkspaceStatuses'
 > & {
   runtimeEnvironments: readonly CatalogEnvironment[]
 }
@@ -132,12 +135,15 @@ export function createStatusCatalogObserver(initial: StatusCatalogs) {
   }
   // Only the last peer protects columns. Keep earlier snapshots for comparison on return.
   const hosts = new Map<string, Catalog[]>()
+  const pendingRemovals = new Set<string>()
   function observe(current: StatusCatalogs) {
     // Startup defaults are not evidence that the saved catalog lost a column.
     if (!current.persistedUIReady) {
       return
     }
-    const removed = new Set(local.map((status) => status.id))
+    for (const status of local) {
+      pendingRemovals.add(status.id)
+    }
     local = current.workspaceStatuses
     for (const [host, statuses] of Object.entries(current.hostWorkspaceStatuses)) {
       if (!statuses.length) {
@@ -149,11 +155,15 @@ export function createStatusCatalogObserver(initial: StatusCatalogs) {
         continue
       }
       const catalogs = hosts.get(host) ?? []
+      // A re-pair publishes the new peer before clearing its predecessor's columns.
+      if (catalogs[0]?.statuses === statuses && !samePeer(catalogs[0].peer, peer)) {
+        continue
+      }
       const index = catalogs.findIndex((catalog) => samePeer(catalog.peer, peer))
       const previous = catalogs[index]
       if (previous && previous.statuses !== statuses) {
         for (const status of previous.statuses) {
-          removed.add(status.id)
+          pendingRemovals.add(status.id)
         }
       }
       if (previous) {
@@ -163,16 +173,25 @@ export function createStatusCatalogObserver(initial: StatusCatalogs) {
       hosts.set(host, catalogs)
     }
     for (const status of local) {
-      removed.delete(status.id)
+      pendingRemovals.delete(status.id)
     }
     for (const [currentPeer] of hosts.values()) {
       for (const status of currentPeer.statuses) {
-        removed.delete(status.id)
+        pendingRemovals.delete(status.id)
       }
     }
-    if (removed.size) {
-      forgetRemovedStatuses(removed)
+    if (!pendingRemovals.size || !current.runtimeEnvironmentCatalogHydrated) {
+      return
     }
+    // A project can span hosts. Wait until every paired host has supplied its own columns.
+    for (const peer of current.runtimeEnvironments) {
+      const latest = hosts.get(peer.id)?.[0]
+      if (!latest || !samePeer(latest.peer, peer)) {
+        return
+      }
+    }
+    forgetRemovedStatuses(pendingRemovals)
+    pendingRemovals.clear()
   }
   observe(initial)
   return observe

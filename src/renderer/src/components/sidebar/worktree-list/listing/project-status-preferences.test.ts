@@ -57,7 +57,13 @@ function catalog(
   hostWorkspaceStatuses: Catalog['hostWorkspaceStatuses'] = {},
   runtimeEnvironments: Catalog['runtimeEnvironments'] = []
 ): Catalog {
-  return { workspaceStatuses, hostWorkspaceStatuses, runtimeEnvironments, persistedUIReady: true }
+  return {
+    workspaceStatuses,
+    hostWorkspaceStatuses,
+    runtimeEnvironments,
+    persistedUIReady: true,
+    runtimeEnvironmentCatalogHydrated: true
+  }
 }
 
 it('keeps a remote filter when startup replaces default columns before the host replies', () => {
@@ -70,6 +76,23 @@ it('keeps a remote filter when startup replaces default columns before the host 
   observe(catalog([todo, qa]))
   observe(catalog([todo], { peer: [done] }, [peer]))
   expect(readProjectStatusPreferences()).toEqual(new Map([['repo:remote', new Set(['completed'])]]))
+})
+
+it('defers local removals until paired hosts confirm which hidden statuses still exist', () => {
+  stubPreferences('{"repo:remote":["qa"],"repo:local":["shared"]}')
+  const peers = [peer, { ...peer, id: 'second', hostKeyFingerprint: 'second' }]
+  const observe = createStatusCatalogObserver({
+    ...catalog([todo, qa, shared]),
+    runtimeEnvironmentCatalogHydrated: false
+  })
+  observe({ ...catalog([todo, qa]), runtimeEnvironmentCatalogHydrated: false })
+  observe(catalog([todo, qa], {}, peers))
+  observe(catalog([todo], {}, peers))
+  expect(readProjectStatusPreferences().get('repo:remote')).toEqual(new Set(['qa']))
+  observe(catalog([todo], { peer: [todo], second: [] }, peers))
+  expect(readProjectStatusPreferences().get('repo:local')).toEqual(new Set(['shared']))
+  observe(catalog([todo], { peer: [todo], second: [todo, qa] }, peers))
+  expect(readProjectStatusPreferences()).toEqual(new Map([['repo:remote', new Set(['qa'])]]))
 })
 
 it('preserves another window’s changes when toggling, deleting a status and resetting one project', () => {

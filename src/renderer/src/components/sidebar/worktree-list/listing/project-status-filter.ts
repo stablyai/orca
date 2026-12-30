@@ -75,7 +75,13 @@ export function useProjectStatusFilter(
     // Observe cache clears even if React batches the replacement catalog into the same render.
     const observe = createStatusCatalogObserver(useAppStore.getState())
     return subscribeAppStoreKeys(
-      ['persistedUIReady', 'workspaceStatuses', 'hostWorkspaceStatuses'],
+      [
+        'persistedUIReady',
+        'runtimeEnvironmentCatalogHydrated',
+        'runtimeEnvironments',
+        'workspaceStatuses',
+        'hostWorkspaceStatuses'
+      ],
       () => observe(useAppStore.getState())
     )
   }, [hasPreferences])
