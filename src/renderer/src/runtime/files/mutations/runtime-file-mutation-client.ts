@@ -257,7 +257,7 @@ export async function deleteRuntimePath(
       relativePath: remoteArgs.relativePath,
       recursive
     }),
-    DELETE_OR_COPY_TIMEOUT
+    recursive ? DELETE_OR_COPY_TIMEOUT : 15_000
   )
 }
 
@@ -298,7 +298,7 @@ export async function deleteRuntimeRelativePath(
       relativePath: normalizeRelativePath(relativePath, context.worktreePath),
       recursive
     }),
-    DELETE_OR_COPY_TIMEOUT
+    recursive ? DELETE_OR_COPY_TIMEOUT : 15_000
   )
   return true
 }
