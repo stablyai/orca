@@ -3,6 +3,7 @@ import type { ActivityAgentTarget } from '#shared/window-ownership/activity-agen
 import { createWindowReadyBuffer } from './window-ready-buffer'
 
 export const ACTIVITY_AGENT_OPENED_CHANNEL = 'activityWindow:agentOpened'
+export const ACTIVITY_AGENT_OPEN_SUPERSEDED_CHANNEL = 'activityWindow:agentOpenSuperseded'
 export const ACTIVITY_CONSUME_PENDING_AGENT_OPEN_CHANNEL = 'activityWindow:consumePendingAgentOpen'
 
 const pendingAgentOpens = createWindowReadyBuffer<ActivityAgentTarget>(30_000)

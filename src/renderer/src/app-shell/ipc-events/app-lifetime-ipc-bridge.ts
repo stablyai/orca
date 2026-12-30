@@ -105,6 +105,8 @@ function remountTerminalTabsAwaitingHostHydration(): void {
 // Page-wide, so an open still waiting in a remounted bridge sees newer clicks and input.
 let lastActivityAgentOpen = 0
 let activityInputs = 0
+// A waiting open runs only while some bridge is installed, never behind an unmounted app.
+let activeActivityBridges = 0
 
 export function installAppLifetimeIpcEvents(): () => void {
   const unsubs = [
@@ -269,12 +271,18 @@ export function installAppLifetimeIpcEvents(): () => void {
     const inputs = new AbortController()
     window.addEventListener('keydown', recordInput, { capture: true, signal: inputs.signal })
     window.addEventListener('pointerdown', recordInput, { capture: true, signal: inputs.signal })
-    unsubs.push(() => inputs.abort())
+    activeActivityBridges += 1
+    unsubs.push(() => {
+      inputs.abort()
+      activeActivityBridges -= 1
+    })
     const openAgent = (target: ActivityAgentTarget, inputsAtClick = activityInputs): void => {
       const open = ++lastActivityAgentOpen
       // A newer click, or the user working in this window meanwhile, takes over from a waiting one.
       const superseded = (): boolean =>
-        open !== lastActivityAgentOpen || activityInputs !== inputsAtClick
+        activeActivityBridges === 0 ||
+        open !== lastActivityAgentOpen ||
+        activityInputs !== inputsAtClick
       void Promise.all([
         import('@/components/activity/thread-list/activity-thread-actions'),
         import('@/lib/workspace/activation/worktree-agent-activation-gate')
@@ -298,7 +306,11 @@ export function installAppLifetimeIpcEvents(): () => void {
     unsubs.push(
       activityWindow.onAgentOpened((target) =>
         liveOpens ? liveOpens.push({ target, inputs: activityInputs }) : openAgent(target)
-      )
+      ),
+      activityWindow.onAgentOpenSuperseded(() => {
+        lastActivityAgentOpen += 1
+        liveOpens?.splice(0)
+      })
     )
     const inputsAtPull = activityInputs
     void activityWindow

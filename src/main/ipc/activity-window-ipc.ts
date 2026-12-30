@@ -4,7 +4,9 @@ import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { createOrFocusActivityWindow } from '../window/activity-window'
 import { senderIs } from '../window/app-window-registry'
+import { sendToAllFullWindows } from '../window/app-window-routing'
 import {
+  ACTIVITY_AGENT_OPEN_SUPERSEDED_CHANNEL,
   deliverActivityAgentOpen,
   discardPendingActivityAgentOpens
 } from '../window/ownership/activity-agent-open-delivery'
@@ -34,6 +36,8 @@ export function registerActivityWindowHandlers(
       // Only the newest click focuses and opens: an older one may still be waiting for its owner to load.
       const click = ++lastAgentOpen
       discardPendingActivityAgentOpens()
+      // A window already holding an older click while it restores drops it too.
+      sendToAllFullWindows(ACTIVITY_AGENT_OPEN_SUPERSEDED_CHANNEL)
       return selectWorkspace(workspaceIdentityOf(target.executionHostId, target.worktreeId), {
         focus: () => click === lastAgentOpen,
         ownerTabId: target.tabId,
