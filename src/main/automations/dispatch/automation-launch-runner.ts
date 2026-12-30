@@ -23,6 +23,7 @@ import {
 } from '../../../shared/automations/history/automation-run-failure-copy'
 import { parseWslDistroHold } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { errorMessage } from '../../../shared/errors/error-message'
+import { DaemonCreateCanceledError } from '../../daemon/protocol/daemon-errors'
 import { AwakeDeadlineError, withinAwakeDeadline } from '../../power/awake-deadline'
 import {
   dispatchStep,
@@ -144,11 +145,15 @@ export async function runAutomationLaunch<Target extends RunTarget>(
         error instanceof AutomationDispatchRefusedError
           ? error.failure
           : heldForStoppedWslDistro(error)
+      // Only an existing workspace's: another try at a new one could leave a spare workspace. The
+      // withdrawn gate refuses a terminal that was never requested, so no agent can start late.
+      const noTerminalOpened =
+        handOff.failure.errorCode === 'terminalDidNotStart' &&
+        (error instanceof DaemonCreateCanceledError || (expired && !gate.begun()))
       const retryableStart =
         !refusal &&
         (error instanceof AutomationRetryableStartError ||
-          // The withdrawn gate refuses a terminal that was never requested, so no agent can start late.
-          (expired && !gate.begun() && handOff.failure.errorCode === 'terminalDidNotStart') ||
+          noTerminalOpened ||
           keptProviderRelayUnreachableWithin(error) ||
           (error instanceof BotSessionRefusedError &&
             wireRefusalIsTransientStartFailure(error.data.refusal)))

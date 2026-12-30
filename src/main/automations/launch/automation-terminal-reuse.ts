@@ -191,7 +191,6 @@ export async function sendToReusableSession(
     return null
   }
 
-  request.gate.begin()
   const delivered = await deliverTerminalAgentLaunchPrompt({
     signal: request.gate.signal,
     runtime,
@@ -199,6 +198,7 @@ export async function sendToReusableSession(
     agent: agentId,
     freshLaunch: false,
     refuseComposerDraft: true,
+    assertBeforePromptWrite: request.gate.begin,
     text,
     // Windows cannot prove which agent is foreground; refuse only a proven shell.
     unprovableHost: 'write-unless-shell'

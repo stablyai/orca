@@ -4,6 +4,7 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 import { NOTIFY_PREFIX } from '../../protocol/daemon-rpc-contract'
 import {
   DaemonConnectionLostError,
+  DaemonCreateCanceledError,
   DaemonRequestTimeoutError,
   isTerminalAttachCanceledMessage
 } from '../../protocol/daemon-errors'
@@ -31,6 +32,12 @@ type DaemonRpcRequestOptions = {
 function wedgedDaemonError(requestError: Error): Error {
   return requestError instanceof DaemonRequestTimeoutError
     ? new DaemonUnresponsiveError(requestError)
+    : requestError
+}
+
+function confirmedCancel(requestError: Error): Error {
+  return requestError instanceof DaemonRequestTimeoutError
+    ? new DaemonCreateCanceledError(requestError.message)
     : requestError
 }
 
@@ -66,6 +73,7 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
     let settled = false
     let cancelUnmatchedGrace: (() => void) | null = null
     let cancelAnswered = false
+    let createDropped = false
     let cancelOverdue = false
     // Preserve the caller's cancellation error over a racing daemon reply; real disconnects still win.
     let cancellationError: Error | null = null
@@ -109,7 +117,13 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
       cancelUnmatchedGrace?.()
       cancelUnmatchedGrace = startResponsiveDeadline(
         opts.unmatchedCancelGraceMs,
-        () => rejectAndDrop(cancelAnswered ? error : wedgedDaemonError(error)),
+        () => {
+          if (createDropped) {
+            rejectAndDrop(confirmedCancel(error))
+            return
+          }
+          rejectAndDrop(cancelAnswered ? error : wedgedDaemonError(error))
+        },
         { unref: true }
       )
     }
@@ -132,12 +146,13 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
         .settleCreateCancellation(createSessionId, opts.id)
         .then((result) => {
           cancelAnswered = true
+          createDropped = result.canceled
           if (cancelOverdue) {
             // The daemon works, so siblings keep the connection; an attach reply may still follow this one.
             return
           }
           if (result.canceled) {
-            rejectAndDrop(error)
+            rejectAndDrop(confirmedCancel(error))
             return
           }
           awaitLateResponseThenReject(error)
@@ -186,10 +201,12 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
         clearTimers()
         reject(
           isTerminalAttachCanceledMessage(error.message)
-            ? (cancellationError ??
-                (type === 'createOrAttach' && performance.now() >= clientDeadlineMs
-                  ? createTimeoutError()
-                  : error))
+            ? confirmedCancel(
+                cancellationError ??
+                  (type === 'createOrAttach' && performance.now() >= clientDeadlineMs
+                    ? createTimeoutError()
+                    : error)
+              )
             : error
         )
       },

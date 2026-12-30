@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
+import { DaemonCreateCanceledError } from '../../protocol/daemon-errors'
 import type { DaemonRequest } from '../../protocol/daemon-rpc-contract'
 import { DaemonPtyAdapter } from '../../providers/adapter/daemon-pty-adapter'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
@@ -148,6 +149,7 @@ it.each([
     expect(succeeded).toBe(answersCreate || !answersCancel)
     if (answersCancel && !answersCreate) {
       expect(failure).toMatchObject({ message: 'Request createOrAttach timed out after 30000ms' })
+      expect(failure).toBeInstanceOf(DaemonCreateCanceledError)
       const receivedBefore = received
       outputs[0]('after-the-failure')
       await expect.poll(() => received).toBeGreaterThan(receivedBefore)

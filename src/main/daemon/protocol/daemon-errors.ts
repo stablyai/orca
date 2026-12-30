@@ -42,6 +42,9 @@ export class DaemonRequestTimeoutError extends DaemonProtocolError {
   }
 }
 
+/** The daemon confirmed it dropped a create that ran out of time, so no terminal came of it. */
+export class DaemonCreateCanceledError extends DaemonRequestTimeoutError {}
+
 export class SessionNotFoundError extends Error {
   constructor(sessionId: string) {
     super(`Session not found: ${sessionId}`)

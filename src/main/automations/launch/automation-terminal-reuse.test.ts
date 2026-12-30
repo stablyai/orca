@@ -8,7 +8,8 @@ import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution
 import { createAutomationLaunchGate } from './automation-launch-gate'
 import { launchAutomationTerminalAgent } from './automation-terminal-launch'
 
-const deliverPromptMock = vi.fn<() => Promise<boolean>>()
+type DeliverArgs = { assertBeforePromptWrite?: () => void }
+const deliverPromptMock = vi.fn<(args: DeliverArgs) => Promise<boolean>>()
 const codexPaneAccounts = new Map<string, string>()
 
 vi.mock('../../codex/configuration/homes/codex-pane-account-registry', () => ({
@@ -19,7 +20,7 @@ vi.mock('../../codex/configuration/homes/codex-pane-account-registry', () => ({
 }))
 
 vi.mock('../../runtime/rpc/methods/agent-launch/agent-launch-terminal-prompt', () => ({
-  deliverTerminalAgentLaunchPrompt: () => deliverPromptMock()
+  deliverTerminalAgentLaunchPrompt: (args: DeliverArgs) => deliverPromptMock(args)
 }))
 
 const repo: Repo = {
@@ -126,6 +127,7 @@ function makeHarness(options: {
     }
   }
 
+  const gate = createAutomationLaunchGate(() => true)
   const runLaunch = () =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reuse calls only the runtime methods defined above.
     launchAutomationTerminalAgent(runtime as unknown as OrcaRuntimeService, {
@@ -142,10 +144,11 @@ function makeHarness(options: {
       run: { id: 'run-2', title: 'Nightly', scheduledFor: 0, trigger: 'scheduled' },
       target,
       runs: options.runs ?? [previousRun()],
-      gate: createAutomationLaunchGate(() => true)
+      gate
     })
 
   return {
+    gate,
     runLaunch,
     launchAgentTerminal,
     waitForTerminal,
@@ -192,5 +195,22 @@ describe('reusable terminal automation dispatch', () => {
     expect((await unreportedWindowsHost.runLaunch()).terminalHandle).toBe('term-fresh')
     expect(unreportedWindowsHost.waitForTerminal).not.toHaveBeenCalled()
     expect(unreportedWindowsHost.launchAgentTerminal).toHaveBeenCalledTimes(1)
+  })
+  it('counts an idle session as used only once its prompt is being typed', async () => {
+    const gone = makeHarness({ rows: [statusRow({})] })
+    deliverPromptMock.mockImplementationOnce(async () => {
+      gone.setLive(false)
+      return false
+    })
+    expect((await gone.runLaunch()).terminalHandle).toBe('term-fresh')
+    expect(gone.gate.begun()).toBe(false)
+
+    const typed = makeHarness({ rows: [statusRow({})] })
+    deliverPromptMock.mockImplementationOnce(async (args) => {
+      args.assertBeforePromptWrite?.()
+      return true
+    })
+    expect((await typed.runLaunch()).terminalHandle).toBe('term-1')
+    expect(typed.gate.begun()).toBe(true)
   })
 })

@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
+import { DaemonCreateCanceledError } from '../daemon/protocol/daemon-errors'
 import { AgentTerminalLaunches } from '../runtime/terminal/launch/agent-terminal-launches'
 import { botChatSessions, type BotChatHost } from '../bots/chats/bot-chat-session'
 import { launchAutomationTerminalAgent } from './launch/automation-terminal-launch'
@@ -230,7 +231,7 @@ describe('a launch step that timed out is withdrawn', () => {
   })
 
   describe("an existing workspace's terminal", () => {
-    async function slowTerminal(slowBefore: 'request' | 'answer') {
+    async function scheduledTerminal(first: 'waits to ask' | 'asks, then waits' | 'is canceled') {
       const { store, automation } = await storeWith()
       const slow = hold(undefined)
       const requested: string[] = []
@@ -244,13 +245,18 @@ describe('a launch step that timed out is withdrawn', () => {
             onStartupPromptCarry?: (carried: boolean) => void
           }
         ) => {
-          if (slowBefore === 'request') {
+          if (first === 'waits to ask') {
             await slow.held
           }
           options.onBeforeProviderSpawn?.()
           requested.push('claude')
           options.onStartupPromptCarry?.(true)
-          await slow.held
+          if (first === 'is canceled' && requested.length === 1) {
+            throw new DaemonCreateCanceledError('Request createOrAttach timed out after 30000ms')
+          }
+          if (first === 'asks, then waits') {
+            await slow.held
+          }
           return { handle: 'term-1', tabId: 'tab-1', paneKey: 'pane-1', ptyId: 'pty-1' }
         }
       }
@@ -283,15 +289,29 @@ describe('a launch step that timed out is withdrawn', () => {
         }
       })
       const latest = () => store.listAutomationRuns(automation.id)[0]
-      const wakeAfter = (limitMs: number) =>
-        failThenWake(service, store, automation.id, limitMs, slow.release)
-      return { service, requested, latest, wakeAfter }
+      const spread = store.parts.automations.getAutomationScheduleSpreadMs(
+        automation,
+        automation.nextRunAt
+      )
+      vi.setSystemTime(automation.nextRunAt + spread)
+      service.start()
+      // The dispatch module loads lazily, outside fake time.
+      await vi.waitFor(() => expect(requested.length || latest()?.status).toBeTruthy(), {
+        timeout: 10_000
+      })
+      await vi.waitFor(() => expect(latest()?.status).not.toBe('pending'), { timeout: 10_000 })
+      return { service, requested, latest, answer: slow.release }
     }
 
-    it('counts a run as started when a terminal requested in time opens after the limit', async () => {
-      const { service, requested, latest, wakeAfter } = await slowTerminal('answer')
+    const MINUTE = 60_000
 
-      await wakeAfter(TERMINAL_AGENT_START_LIMIT_MS)
+    it('records a run as started when its terminal opens minutes after the limit', async () => {
+      const { service, requested, latest, answer } = await scheduledTerminal('asks, then waits')
+
+      await vi.advanceTimersByTimeAsync(8 * MINUTE)
+      expect(latest()?.status).toBe('dispatching')
+      answer()
+      await vi.advanceTimersByTimeAsync(5_000)
 
       expect(latest()).toMatchObject({
         status: 'dispatched',
@@ -302,32 +322,49 @@ describe('a launch step that timed out is withdrawn', () => {
       service.stop()
     })
 
-    it('fails without a retry when a requested terminal never answers, since an agent may be in it', async () => {
-      const { service, latest, wakeAfter } = await slowTerminal('answer')
+    it('never asks again for a terminal that never answered, since an agent may be in it', async () => {
+      const { service, requested, latest } = await scheduledTerminal('asks, then waits')
 
-      const failed = await wakeAfter(2 * TERMINAL_AGENT_START_LIMIT_MS)
+      await vi.advanceTimersByTimeAsync(15 * MINUTE)
 
-      expect(failed).toMatchObject({
+      expect(latest()).toMatchObject({
         status: 'dispatch_failed',
         errorCode: 'terminalDidNotStart',
-        errorParams: { seconds: '180' }
+        errorParams: { seconds: '600' }
       })
-      expect(failed?.retryableStartFailure).toBeUndefined()
-      expect(latest()?.status).toBe('dispatch_failed')
+      expect(requested).toEqual(['claude'])
       service.stop()
     })
 
-    it('leaves the run to be retried when no terminal was requested, and never requests it late', async () => {
-      const { service, requested, wakeAfter } = await slowTerminal('request')
+    it('starts the slot again, once, when the limit ran out before any terminal was asked for', async () => {
+      const { service, requested, latest, answer } = await scheduledTerminal('waits to ask')
 
-      const failed = await wakeAfter(TERMINAL_AGENT_START_LIMIT_MS)
-
+      await vi.advanceTimersByTimeAsync(TERMINAL_AGENT_START_LIMIT_MS + 1_000)
+      const failed = latest()
       expect(failed).toMatchObject({
         status: 'dispatch_failed',
-        errorCode: 'terminalDidNotStart',
-        retryableStartFailure: true
+        errorCode: 'terminalDidNotStart'
       })
+      answer()
+      await vi.advanceTimersByTimeAsync(5_000)
       expect(requested).toEqual([])
+      await vi.advanceTimersByTimeAsync(5 * MINUTE)
+
+      expect(latest()).toMatchObject({
+        status: 'dispatched',
+        scheduledFor: failed?.scheduledFor
+      })
+      expect(requested).toEqual(['claude'])
+      service.stop()
+    })
+
+    it('starts the slot again when the daemon dropped a create that ran out of time', async () => {
+      const { service, requested, latest } = await scheduledTerminal('is canceled')
+
+      await vi.advanceTimersByTimeAsync(5 * MINUTE)
+
+      expect(latest()?.status).toBe('dispatched')
+      expect(requested).toEqual(['claude', 'claude'])
       service.stop()
     })
   })
