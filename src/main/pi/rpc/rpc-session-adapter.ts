@@ -253,9 +253,24 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
       s?.generation === generation && !s.endedBeforeAcquire && !s.rootExited && !s.connection.closed
     )
   }
-  closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (id, observeClose) => {
+  closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (
+    id,
+    observeClose,
+    options
+  ) => {
     this.endings.retire(id)
-    return closePiRpcSession(this.sessions.get(id), true, observeClose)
+    const session = this.sessions.get(id)
+    const closing = closePiRpcSession(session, true, observeClose)
+    if (!options?.forMove || !session) {
+      return closing
+    }
+    // For an existing session closePiRpcSession succeeds only when both verdicts are exited.
+    return closing.then((closed) => {
+      if (closed) {
+        observeClose?.({ root: 'exited', workload: 'exited' })
+      }
+      return closed
+    })
   }
   releaseAcquisition = (input: { sessionId: string }): Promise<boolean> =>
     this.closeSession(input.sessionId)

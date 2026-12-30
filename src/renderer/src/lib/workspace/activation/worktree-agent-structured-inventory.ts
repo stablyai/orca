@@ -1,6 +1,6 @@
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import { worktreeIdsEqual } from '../../../../../shared/worktree/id'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 
 export type StructuredActivationInventory = {
   snapshot: RuntimeMobileSessionTabsResult

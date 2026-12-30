@@ -1,4 +1,4 @@
-import type { KeybindingOverrides } from '../../../shared/keybindings/types'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import { setupGuestEscapeForwarding } from '../guest-lifecycle/input/shortcuts/browser-guest-escape-forwarding'
 import { setupGrabShortcutForwarding } from '../guest-lifecycle/input/shortcuts/browser-guest-grab-shortcuts'
 import { setupGuestShortcutForwarding } from '../guest-lifecycle/input/shortcuts/browser-guest-shortcut-forwarding'

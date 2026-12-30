@@ -1,7 +1,8 @@
 import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
-import { useEffect, useRef, useState, useTransition } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { indexPausedAccounts } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import { onAutomaticAccountSwitchChanged } from '@/app-shell/ipc-events/runtime-events/runtime-client-events'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -13,7 +14,6 @@ import {
 import type { PausedAccounts } from '../../../../../../shared/settings/paused-accounts'
 import { useServerSettingValue } from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
-import { SettingsTitleWithBadge } from '../../form-controls/SettingsTitleWithBadge'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import type { AccountsPanePaused, AccountsPaneSectionModel } from '../accounts-pane-types'
 
@@ -65,22 +65,27 @@ export function useAutomaticAccountSwitching({
   const [localPendingPaused, setLocalPendingPaused] = useState<PausedAccounts | null>(null)
   const localGenerationRef = useRef(0)
 
+  const pausedValue = owner
+    ? setting.state === 'ready'
+      ? setting.value.pausedAccounts
+      : undefined
+    : (localPendingPaused ?? settings.pausedAccounts ?? EMPTY_PAUSED_ACCOUNTS)
+  // Every row and its handle ask, so each answer must not scan the list.
+  const pausedLookup = useMemo(
+    () => (pausedValue ? indexPausedAccounts(pausedValue) : undefined),
+    [pausedValue]
+  )
+
   if (!available || (owner && setting.state !== 'ready')) {
     return null
   }
   const enabled = owner
     ? setting.state === 'ready' && setting.value.enabled
     : settings.automaticAccountSwitching === true
-  const pausedValue = owner
-    ? setting.state === 'ready'
-      ? setting.value.pausedAccounts
-      : undefined
-    : (localPendingPaused ?? settings.pausedAccounts ?? EMPTY_PAUSED_ACCOUNTS)
-
   const pausedAccounts: AccountsPanePaused | undefined =
     enabled && pausedValue !== undefined
       ? {
-          isPaused: (provider, id) => pausedValue[provider]?.includes(id) === true,
+          isPaused: (provider, id) => pausedLookup?.[provider]?.has(id) === true,
           toggle: (provider: AutomaticAccountSwitchProvider, id: string) => {
             const current = pausedValue[provider] ?? []
             const nextIds = current.includes(id)
@@ -130,35 +135,36 @@ export function AutomaticAccountSwitchingSetting({
 }): React.JSX.Element {
   const t = useTranslate()
   const [saving, startTransition] = useTransition()
-  const badge = t('auto.hooks.useSettingsNavigationMetadata.40d80bad8a', 'Beta')
+  const descriptionId = useId()
+  const description = t(
+    'accounts.directory.auto',
+    'Try the next eligible account when a usage limit is reached.'
+  )
+  const name = (
+    <>
+      <span className="@max-[440px]/providers:hidden">{label}</span>
+      <span className="@min-[440px]/providers:hidden">
+        {t('accounts.directory.autoShort', 'Auto-switch')}
+      </span>
+    </>
+  )
   return (
     <div id="accounts-automatic-switch" className="scroll-mt-6">
       <SearchableSetting title={label} forceVisible>
         <SettingsSwitchRow
+          className="py-3"
           label={
-            <SettingsTitleWithBadge
-              title={
-                <>
-                  <span className="@max-[440px]/providers:hidden">{label}</span>
-                  <span className="@min-[440px]/providers:hidden">
-                    {t('accounts.directory.autoShort', 'Auto-switch')}
-                  </span>
-                </>
-              }
-              badge={badge}
-            />
+            <span>
+              {name}
+              {enabled ? (
+                <span id={descriptionId} hidden>
+                  {description}
+                </span>
+              ) : null}
+            </span>
           }
-          description={
-            enabled
-              ? t(
-                  'accounts.directory.order',
-                  'Drag to set priority when Claude, Codex or Antigravity has two or more saved accounts. You can still switch to paused accounts manually.'
-                )
-              : t(
-                  'accounts.directory.auto',
-                  'Try the next eligible account when a usage limit is reached.'
-                )
-          }
+          description={enabled ? undefined : description}
+          describedBy={enabled ? descriptionId : undefined}
           ariaLabel={label}
           checked={enabled}
           disabled={saving}

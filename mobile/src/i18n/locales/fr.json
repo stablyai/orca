@@ -3636,7 +3636,9 @@
         "runningInstancesCheckFailed": "Impossible de vérifier si d’autres instances d’Orca sont en cours d’exécution. Orca reste ouvert. Réessayez. Si la vérification échoue toujours, fermez les autres instances d’Orca et les serveurs orca serve en arrière-plan, puis quittez Orca pour laisser la mise à jour s’installer à la fermeture. Rouvrez Orca ensuite.",
         "serveRestartPrepareFailed": "Impossible de préparer le redémarrage supervisé du serveur. Orca continue de fonctionner.",
         "serveNotSupervised": "Ce processus orca serve n’a pas été démarré par un superviseur compatible avec les mises à jour. Laissez-le tourner et mettez à jour Orca via son gestionnaire de services.",
-        "serveUpdateIncomplete": "La mise à jour du serveur ne s’est pas terminée : {{reason}}"
+        "serveUpdateIncomplete": "La mise à jour du serveur ne s’est pas terminée : {{reason}}",
+        "updateServerUnreachable": "Impossible de joindre le serveur de mise à jour. Réessayez dans quelques minutes.",
+        "releaseNotReady": "Aucune version plus récente n'est encore disponible pour cet appareil. Vérifiez à nouveau plus tard."
       }
     },
     "updateNotice": {
@@ -11019,5 +11021,9 @@
       "update": "Mise à jour requise",
       "waking": "Réveil"
     }
+  },
+  "whatsNew": {
+    "title": "Nouveautés",
+    "page": "Page {{number}} sur {{count}}"
   }
 }

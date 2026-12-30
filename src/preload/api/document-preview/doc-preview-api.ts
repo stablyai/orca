@@ -1,7 +1,7 @@
 import type {
   DocPreviewExternalLink,
   DocPreviewFailure
-} from '../../../shared/document-preview/doc-preview-scheme'
+} from '#shared/document-preview/doc-preview-scheme'
 
 export type DocPreviewGrantOwner = {
   kind: 'runtime'

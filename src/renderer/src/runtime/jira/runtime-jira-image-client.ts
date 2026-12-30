@@ -2,10 +2,10 @@ import {
   JIRA_IMAGE_MAX_BYTES,
   jiraImageReference,
   isJiraImageMimeType
-} from '../../../../shared/jira/jira-attachment-image'
-import { decodeJiraImageFrame } from '../../../../shared/jira/jira-image-stream-frame'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/jira/jira-attachment-image'
+import { decodeJiraImageFrame } from '#shared/jira/jira-image-stream-frame'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { getRuntimeEnvironmentRevision } from '../rpc/environment-revisions/runtime-environment-revision'
 import { subscribeRuntimeEnvironment } from '../rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { RuntimeRpcCallError } from '../rpc/calls/runtime-rpc-result'

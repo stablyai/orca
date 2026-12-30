@@ -1,6 +1,6 @@
-import type { RestoreSpawnIntent } from '../../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { SAVED_RESUME_ORIGIN_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/protocol-version'
-import { TERMINAL_SPAWN_INTENT_RUNTIME_CAPABILITY } from '../../../../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
+import type { RestoreSpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { SAVED_RESUME_ORIGIN_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/protocol-version'
+import { TERMINAL_SPAWN_INTENT_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { isRuntimeCompatBlockError } from '../../rpc/compatibility/runtime-protocol-compat'
 import { runtimeEnvironmentSupportsCapabilities } from '../../rpc/compatibility/runtime-capability-proof'
 
