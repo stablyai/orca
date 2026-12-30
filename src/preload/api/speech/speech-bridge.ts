@@ -5,7 +5,8 @@ import { coreIpc, subscribeCore } from '../core-ipc'
 import {
   backendUsageTransport,
   dispatchStream,
-  documentIpcEnabled
+  documentIpcEnabled,
+  sendStream
 } from '../../usage/backend-port-client'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '#shared/backend/desktop-core-owner-switch'
 import { STT_WORKER_EXITED_ERROR } from '#shared/speech/dictation/host-dictation-error-messages'
@@ -26,11 +27,11 @@ import type { PreloadApi } from '../../api-types'
 // On-device sessions get a port to the speech process, so their audio skips main.
 const audioPorts = new Map<string, MessagePort>()
 
-const recordings = new Set<string>()
+const recordings = new Map<string, boolean>()
 if (documentIpcEnabled) {
   backendUsageTransport.onConnectionChanged((connected) => {
     if (!connected) {
-      for (const sessionId of recordings) {
+      for (const sessionId of recordings.keys()) {
         recordings.delete(sessionId)
         dispatchStream('speech:error', [{ sessionId, error: STT_WORKER_EXITED_ERROR }])
       }
@@ -68,9 +69,12 @@ export const speechApi = {
     sessionId: string
   ): Promise<void> => {
     if (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND) {
-      recordings.add(sessionId)
+      recordings.set(sessionId, false)
       try {
-        await coreIpc.invoke('speech:startDictation', modelId, context, sessionId)
+        const result = await coreIpc.invoke('speech:startDictation', modelId, context, sessionId)
+        if (documentIpcEnabled && result?.streamAudio && recordings.has(sessionId)) {
+          recordings.set(sessionId, true)
+        }
       } catch (error) {
         recordings.delete(sessionId)
         throw error
@@ -109,12 +113,19 @@ export const speechApi = {
       return Promise.resolve(false)
     }
     // A byte view preserves sample bytes across the contextBridge/IPC boundary.
-    return coreIpc.invoke(
-      'speech:feedAudio',
-      new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength),
-      sampleRate,
-      sessionId
-    )
+    const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength)
+    // Use the same ordered document port as stop. Cloud uploads need the limit reply.
+    if (
+      recordings.get(sessionId) &&
+      sendStream({
+        t: 'speech',
+        c: 'speech:feedAudio',
+        p: [bytes, sampleRate, sessionId]
+      })
+    ) {
+      return Promise.resolve(false)
+    }
+    return coreIpc.invoke('speech:feedAudio', bytes, sampleRate, sessionId)
   },
   stopDictation: (sessionId = 'desktop'): Promise<void> => {
     const port = audioPorts.get(sessionId)

@@ -6,7 +6,11 @@ import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abo
 import { dictationTermsFor } from '#shared/speech/dictation/dictation-dictionary'
 import { dictationTextSettingsFor } from '#shared/speech/dictation/dictation-cleanup'
 import { findSpeechEngineModulesDir } from '../speech/stt-worker-paths'
-import { SPEECH_MODEL_CATALOG, suggestHostSpeechModel } from '../speech/model-catalog'
+import {
+  getCatalogModel,
+  SPEECH_MODEL_CATALOG,
+  suggestHostSpeechModel
+} from '../speech/model-catalog'
 import { deleteLocalSpeechModel } from '../speech/speech-model-deletion'
 import { getSpeechModelManager, getSpeechSttService } from '../speech/speech-runtime-service'
 import { getSupportedSpeechModels } from '../speech/speech-platform-support'
@@ -282,7 +286,13 @@ export function registerSpeechHandlers(
         } else {
           cleanupSessionListener()
         }
-        return { directAudio }
+        return {
+          directAudio,
+          streamAudio:
+            sessionReady &&
+            isDesktopCoreOwnerBackend() &&
+            getCatalogModel(modelId)?.provider === 'local'
+        }
       } catch (err) {
         cleanupSessionListener()
         throw err

@@ -319,6 +319,19 @@ export async function startDesktopBackendRuntimeHost(args: {
       onStream(binding, frame) {
         if (frame.t === 'receipt') {
           documentLifecycle.delivery(binding)?.confirm(frame.p)
+        } else if (frame.t === 'speech') {
+          if (documentLifecycle.delivery(binding) && Array.isArray(frame.p)) {
+            void coreIpcHost
+              .invoke(
+                {
+                  channel: 'speech:feedAudio',
+                  senderId: binding.webContentsId,
+                  args: frame.p
+                },
+                abortSignal
+              )
+              .catch(() => {})
+          }
         } else {
           terminalDirect.onStream(binding, frame)
         }
