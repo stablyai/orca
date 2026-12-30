@@ -84,12 +84,14 @@ export class UpdaterSetup {
     if (!settings.areBackgroundChecksEnabled()) {
       schedule.clear()
       results.cancelBackgroundCheck()
+      downloads.revealSuppressedOffer()
       return
     }
     if (this.isInitialized) {
       monitors.arm()
     }
     if (!settings.isAutomaticDownloadAndInstallEnabled()) {
+      downloads.revealSuppressedOffer()
       return
     }
     if (status.current.state === 'downloaded' && !status.current.installing) {
@@ -237,6 +239,11 @@ export class UpdaterSetup {
       autoUpdater.allowDowngrade = false
       autoUpdater.disableDifferentialDownload = false
     }
+    const installDirectory = resolveWindowsUpdateInstallDirectory(
+      process.platform,
+      process.execPath
+    )
+    quitTimeInstall.setInstallDirectory(installDirectory)
     // Implicit quit install requires interactive mode and an explicit non-root/AppImage marker; serve requires handoff.
     quitTimeInstall.setSupported(
       !portableRoot &&
@@ -249,10 +256,6 @@ export class UpdaterSetup {
     autoUpdater.autoRunAppAfterInstall = settings.installMode === 'interactive'
     // Keep native updater diagnostics visible through local logging.
     autoUpdater.logger = createUpdaterDiagnosticLogger() as never
-    const installDirectory = resolveWindowsUpdateInstallDirectory(
-      process.platform,
-      process.execPath
-    )
     if (installDirectory) {
       // NsisUpdater reads installDirectory, which the cross-platform AppUpdater type omits.
       Object.assign(autoUpdater, { installDirectory })

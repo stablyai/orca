@@ -9,7 +9,6 @@ import {
 } from 'react'
 import { getMarkdownReviewHighlightedText } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import {
-  discardUnsentReviewText,
   hasUnsentReviewText,
   isSendingReviewText
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
@@ -35,18 +34,6 @@ type OpenPreviewNote = {
 
 // Session memory, like the unsent text, so a note comes back with its preview.
 const openNotes = new Map<string, OpenPreviewNote>()
-const MAX_HELD_PREVIEWS = 50
-
-function holdNote(noteKey: string, note: OpenPreviewNote): void {
-  openNotes.delete(noteKey)
-  openNotes.set(noteKey, note)
-  const [oldest] = openNotes
-  if (openNotes.size > MAX_HELD_PREVIEWS && oldest) {
-    openNotes.delete(oldest[0])
-    // Without its place, the text would turn up in the next note, about something else.
-    discardUnsentReviewText(oldest[0])
-  }
-}
 
 function parseBlockKey(blockKey: string): { tag: string; startLine: number; lineNumber: number } {
   const [tag, lines] = blockKey.split(':')
@@ -155,7 +142,7 @@ export function useMarkdownPreviewOpenNote({
     if (!note) {
       return
     }
-    holdNote(noteKey, note)
+    openNotes.set(noteKey, note)
     return () => {
       if (!hasUnsentReviewText(noteKey)) {
         openNotes.delete(noteKey)

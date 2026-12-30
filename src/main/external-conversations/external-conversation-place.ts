@@ -71,7 +71,8 @@ export function conversationPlaceLabel(
     case 'teams':
       // Slack, Teams & Lark resolve async via cached lookups (Lark DMs from local metadata); iMessage shows an icon only.
       return null
-    case 'telegram': {
+    case 'telegram':
+    case 'plugin': {
       if (place.kind === 'direct_message') {
         const name = cleanPlaceLabel(asker?.name)
         return name && name !== 'Someone' ? name : null
@@ -111,14 +112,14 @@ export async function nameConversationPlace(
   key: ConversationKey,
   place: ConnectorAsker['place'],
   botId: string,
-  namePlace: ConversationPlaceNamer | undefined,
+  namePlace: ConversationPlaceNamer,
   asker?: ConversationPlaceAsker
 ): Promise<string | null> {
   const known = conversationPlaceLabel(key.source, place, asker)
   if (known) {
     return known
   }
-  if (!namePlace || !needsAsyncLookup(key.source, place)) {
+  if (!needsAsyncLookup(key.source, place)) {
     return null
   }
   const looked = await namePlace({ key, botId, place, asker }).catch(() => null)
@@ -275,8 +276,8 @@ export function createRuntimePlaceNamer(runtime: {
 export async function nameLinkedPlace(
   deps: {
     store: ExternalConversationLinkStore
-    namePlace?: ConversationPlaceNamer
-    onLinked?: () => void
+    namePlace: ConversationPlaceNamer
+    onLinked: () => void
   },
   key: ConversationKey,
   botId: string,
@@ -289,6 +290,6 @@ export async function nameLinkedPlace(
   }
   const label = await nameConversationPlace(key, place, botId, deps.namePlace, asker)
   if (label && !signal.aborted && writeLinkFact(deps.store, key, { place: label })) {
-    deps.onLinked?.()
+    deps.onLinked()
   }
 }

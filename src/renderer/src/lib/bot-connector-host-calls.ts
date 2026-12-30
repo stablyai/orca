@@ -35,7 +35,8 @@ import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import {
   BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
-  type BotSlackSetUp as SlackSetUpArgs
+  type BotSlackSetUp as SlackSetUpArgs,
+  type SlackPersonLink
 } from '../../../shared/rpc-contract/bots-connector-setup-params'
 import { CONNECT_UPDATE_HOST } from '@/lib/host-copy/bot-host-copy'
 import { botHostTarget } from './bot-hosts'
@@ -120,14 +121,15 @@ export function botSlackCalls(hostId: ExecutionHostId) {
     saveGrant: (args: { refreshToken: string }) => call(hostId, 'bots.slack.saveGrant', args),
     /** Without a team, the bot's first workspace; `teams` lists every one, from a newer cloud. */
     state: (args: { botId: string; teamId?: string }) => call(hostId, 'bots.slack.state', args),
+    ownerSignInOffered: () => call(hostId, 'bots.slack.ownerSignInOffered'),
     setUpApp: (args: SlackSetUpArgs) => call(hostId, 'bots.slack.setUpApp', args),
     setUpAppForAccount: (args: SlackSetUpArgs & { expectedAccountId: string }) =>
       callRuntimeRpc(botHostTarget(hostId), BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD, args).catch(
         (error: unknown): BotSlackResult<ConnectorBotSlackViaOrcaResponse> => ({
           ok: false,
           error:
-            error instanceof RuntimeRpcCallError &&
-            (error.code === CONNECT_ACCOUNT_CHANGED || error.code === 'method_not_found')
+            isMethodMissing(error, HOSTS_BEFORE.v1_4_291) ||
+            (error instanceof RuntimeRpcCallError && error.code === CONNECT_ACCOUNT_CHANGED)
               ? CONNECT_ACCOUNT_CHANGED
               : BOT_SLACK_DESKTOP_ERRORS.failed
         })
@@ -187,10 +189,9 @@ export function botDiscordCalls(hostId: ExecutionHostId) {
       callRuntimeRpc(botHostTarget(hostId), 'bots.discord.state').catch(
         (error: unknown): BotSlackResult<ConnectorDiscordState> => ({
           ok: false,
-          error:
-            error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
-              ? CONNECT_UPDATE_HOST
-              : BOT_SLACK_DESKTOP_ERRORS.failed
+          error: isMethodMissing(error, HOSTS_BEFORE.v1_4_299)
+            ? CONNECT_UPDATE_HOST
+            : BOT_SLACK_DESKTOP_ERRORS.failed
         })
       ),
     install: () => call(hostId, 'bots.discord.install'),
@@ -287,7 +288,7 @@ export function botTeamsCalls(hostId: ExecutionHostId) {
   }
 }
 
-/** "It's me": starts the sign-in of whom `pressed` was made for, at this computer's own account. */
+/** "Link Orca account" in Teams: starts the sign-in of whom `pressed` was made for, at this computer's own account. */
 export const teamsLinkMeStart =
   (hostId: ExecutionHostId, pressed: string): ConnectorTripCalls['start'] =>
   async () => {
@@ -331,6 +332,13 @@ export function teamsSetupStart(
   }
 }
 
+export function botPluginCalls(hostId: ExecutionHostId) {
+  return {
+    disconnect: (args: { botId: string; accountId: string }) =>
+      call(hostId, 'bots.plugin.disconnect', args)
+  }
+}
+
 export function connectorLinksCalls(hostId: ExecutionHostId) {
   return {
     list: () => call(hostId, 'bots.links.list'),
@@ -349,7 +357,8 @@ export type ConnectorTripCalls = {
   ) => Promise<BotSlackResult<ConnectorTripStart>>
   /** One slice of waiting for the trip's end. */
   wait: (tripId: string) => Promise<ConnectorTripWait>
-  cancel: () => Promise<unknown>
+  /** With a trip, ends that one alone. */
+  cancel: (tripId?: string) => Promise<unknown>
   redeem: (result: string) => Promise<BotSlackResult<ConnectorLinkedAccount>>
 }
 
@@ -357,7 +366,8 @@ export type ConnectorTripCalls = {
 export function connectorTripCalls(
   hostId: ExecutionHostId,
   source: ConnectorSignInSource,
-  expectedEnvironmentPairingRevision?: number
+  expectedEnvironmentPairingRevision?: number,
+  slackLink?: SlackPersonLink
 ): ConnectorTripCalls
 export function connectorTripCalls(
   hostId: ExecutionHostId,
@@ -367,7 +377,8 @@ export function connectorTripCalls(
 export function connectorTripCalls(
   hostId: ExecutionHostId,
   source: ConnectorConnectSource,
-  expectedEnvironmentPairingRevision?: number
+  expectedEnvironmentPairingRevision?: number,
+  slackLink?: SlackPersonLink
 ): ConnectorTripCalls {
   const scope =
     expectedEnvironmentPairingRevision === undefined
@@ -396,6 +407,7 @@ export function connectorTripCalls(
           source,
           switchAccount,
           ...(addAccess ? { addAccess } : {}),
+          ...slackLink,
           ...(returnTo ? { returnTo } : {}),
           ...(returnTo === 'client' && clientLoopback ? { clientLoopback } : {})
         },
@@ -409,10 +421,10 @@ export function connectorTripCalls(
         { tripId },
         { timeoutMs: TRIP_WAIT_TIMEOUT_MS, ...scope }
       ),
-    cancel: () =>
+    cancel: (tripId) =>
       (scope
-        ? callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source }, scope)
-        : callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source })
+        ? callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source, tripId }, scope)
+        : callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source, tripId })
       ).catch(() => {}),
     redeem: (result) => call(hostId, 'bots.connect.redeem', { source, result }, undefined, scope),
     ...own

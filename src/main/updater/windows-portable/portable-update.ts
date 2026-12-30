@@ -22,9 +22,9 @@ function portablePath(...parts: string[]): string {
 
 const launcherPath = (): string => portablePath('Orca.exe')
 
-async function fetchArchiveSha256(url: string): Promise<string> {
+async function fetchArchiveSha256(url: string, signal: AbortSignal): Promise<string> {
   const response = await getMainHttpClient().fetch(`${url}.sha256`, {
-    signal: AbortSignal.timeout(30_000)
+    signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)])
   })
   const text = await response.text()
   const digest = /^([a-f0-9]{64}) {2}(\S+)\s*$/.exec(text)
@@ -44,7 +44,8 @@ async function refreshLauncher(): Promise<void> {
 /** Downloads and unpacks beside the running app; the launcher verifies signatures and swaps. */
 export async function stagePortableUpdate(
   version: string,
-  onPercent: (percent: number) => void
+  signal: AbortSignal,
+  onProgress: (percent: number, bytes: number) => void
 ): Promise<void> {
   stagedVersion = undefined
   const archive = portablePath('.portable', 'download.zip')
@@ -54,27 +55,24 @@ export async function stagePortableUpdate(
   await rm(staging, { recursive: true, force: true })
   try {
     await mkdir(staging, { recursive: true })
-    const archiveSha256 = await fetchArchiveSha256(url)
+    const archiveSha256 = await fetchArchiveSha256(url, signal)
     let total: number | null = null
-    let reported = 0
     await downloadVerifiedArchive(
       { label: 'Orca portable update', url, archiveSha256, maxArchiveBytes: MAX_ARCHIVE_BYTES },
       archive,
       getMainHttpClient().fetch,
-      undefined,
+      signal,
       undefined,
       (bytes) => {
         const percent = total ? Math.floor((bytes / total) * 100) : 0
-        if (percent > reported) {
-          reported = percent
-          onPercent(percent)
-        }
+        onProgress(percent, bytes)
       },
       undefined,
       (bytes) => {
         total = bytes
       }
     )
+    signal.throwIfAborted()
     // Relative paths keep a non-ASCII portable folder out of tar's arguments.
     const unpacked = await runProcess({
       program: getTarProgram(),
@@ -85,6 +83,7 @@ export async function stagePortableUpdate(
     if (unpacked.code !== 0) {
       throw new Error(`Could not unpack the portable update: ${unpacked.stderr.trim()}`)
     }
+    signal.throwIfAborted()
     await refreshLauncher()
     const verified = await runProcess({
       program: launcherPath(),
@@ -95,6 +94,7 @@ export async function stagePortableUpdate(
     if (verified.code !== 0) {
       throw new Error(verified.stderr.trim() || 'Could not verify the portable update.')
     }
+    signal.throwIfAborted()
     stagedVersion = version
   } finally {
     await rm(archive, { force: true }).catch(() => undefined)

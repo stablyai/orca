@@ -1,5 +1,6 @@
 // Persist undelivered closes across disconnect/reload; replay once reachable or authoritative snapshots resurrect optimistically removed tabs.
 
+import type { SessionTabCloseConsent } from '#shared/workspace-layout/client-views/session-tab-close'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   PAIRED_TERMINAL_TAB_CLOSE_INTENT_MAX_AGE_MS,
@@ -21,6 +22,7 @@ import {
 } from './web-session-close-intent'
 import type { WebSessionIntentOwner } from '../identity/web-session-intent-owner'
 import { acceptReplayedWebSessionTabsSnapshot } from '../state'
+import { redrawAfterKeptClose } from './frame-drawn-user-close'
 
 /** Bounded so a host that keeps failing the close hands the tab back instead of hiding it forever. */
 export const MAX_WEB_SESSION_CLOSE_REPLAY_ATTEMPTS = 3
@@ -39,6 +41,7 @@ export type WebSessionCloseReplay = {
   hostTabIds: readonly string[]
   intentKey: string
   force?: true
+  pinConfirmed?: true
 }
 
 // Session-scoped on purpose: after a reload a held close starts a fresh attempt count.
@@ -124,6 +127,7 @@ function changeHeldIntents(
   }
   for (const worktreeId of revealedWorktreeIds) {
     acceptReplayedWebSessionTabsSnapshot(environmentId, worktreeId)
+    redrawAfterKeptClose(environmentId, worktreeId)
   }
 }
 
@@ -133,7 +137,7 @@ export function holdWebSessionCloseForReplay(
   owner: WebSessionIntentOwner,
   worktreeId: string,
   hostTabIds: readonly string[],
-  options: { force?: boolean } = {}
+  options: SessionTabCloseConsent = {}
 ): void {
   hideHeldClose(owner, worktreeId, hostTabIds)
   if (!worktreeId || !hostTabIds[0]) {
@@ -146,7 +150,8 @@ export function holdWebSessionCloseForReplay(
       worktreeId,
       closedAt: Date.now(),
       ...(owner.pairingRevision !== undefined ? { pairingRevision: owner.pairingRevision } : {}),
-      ...(options.force ? { force: true as const } : {})
+      ...(options.force ? { force: true as const } : {}),
+      ...(options.pinConfirmed ? { pinConfirmed: true as const } : {})
     })
   )
 }
@@ -203,7 +208,8 @@ export function takeDueWebSessionCloseReplays(
       worktreeId: intent.worktreeId,
       hostTabIds: intent.hostTabIds,
       intentKey,
-      ...(intent.force ? { force: true as const } : {})
+      ...(intent.force ? { force: true as const } : {}),
+      ...(intent.pinConfirmed ? { pinConfirmed: true as const } : {})
     })
   }
   if (dropped.length > 0) {
@@ -304,7 +310,8 @@ export function reconcileWebSessionCloseReplaysWithCatalog(
         worktreeIds.forEach(
           (worktreeId) =>
             void refreshWebRuntimeSessionTabsSnapshot(environmentId, worktreeId, {
-              expectedEnvironmentPairingRevision: toRevision
+              expectedEnvironmentPairingRevision: toRevision,
+              background: true
             })
         )
     )

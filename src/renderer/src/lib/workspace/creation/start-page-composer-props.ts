@@ -8,8 +8,13 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import type { LinkedPromptSource } from './linked-prompt-source'
+import type { StartPageProjects } from './start-page-project-order'
 import type { StartPageContact } from './start-page-contact-pick'
+import type { StartPageHostUpdate } from './start-page-host-update'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+
+/** A plain tab opened from the page, which leaves the task as a draft. */
+export type StartPageQuickTab = 'terminal' | 'file' | 'browser'
 
 export type StartPageTaskBoxProps = {
   disabled: boolean
@@ -18,6 +23,8 @@ export type StartPageTaskBoxProps = {
   contactName?: string
   /** Whose files and skills the task can name; a new workspace starts as a copy of the project's own. */
   worktreeId: string | undefined
+  skillHostId?: ExecutionHostId | null
+  skillRepoId?: string
   hostId?: ExecutionHostId | null
   /** No workspace says yet where files go, but it will be on this machine. */
   holdsFiles: boolean
@@ -72,6 +79,9 @@ export type StartPageWorkspaceOptions = {
 
 /** What the start page adds to the create form. */
 export type StartPageComposerProps = {
+  /** The page's opening order stays put while a different project is selected. */
+  projectChips?: StartPageProjects
+  readWorkspaceChoices?: () => string
   /** Tells this page's picks from another's. */
   draftScopeKey: string
   /** Create opens a thread where one can start already, so there is nothing to name. */
@@ -79,6 +89,11 @@ export type StartPageComposerProps = {
   /** The sidebar lists threads alone, so it starts a chat and the placement chip says where. */
   threadListOnly: boolean
   starting: boolean
+  /** The buttons that open a plain tab in place of starting the task. */
+  quickOpen?: {
+    disabled: boolean
+    onOpen: (tab: StartPageQuickTab) => void
+  }
   /** The task's files are on their way to the machine it runs on. */
   uploading: boolean
   placement: ((options: StartPageWorkspaceOptions) => ReactNode) | null
@@ -100,12 +115,17 @@ export type StartPageComposerProps = {
     box: RefObject<NativeChatComposerHandle | null>
     hasTask: boolean
     worktreeId: string | undefined
+    /** Whose skills it can name while there is no worktree; unknown for a new VM or a project group. */
+    skillHostId?: ExecutionHostId | null
+    skillRepoId?: string
     /** The machine that will read the task's files. */
     hostId: ExecutionHostId | null | undefined
     holdsFiles: boolean
     onUploadingChange: (uploading: boolean) => void
     onUploadFailed?: () => void
   }
+  /** The picked machine's Orca is too old for what this would start. */
+  hostUpdate?: StartPageHostUpdate | null
   /** The chat's model pill; undefined where no chat would open. */
   modelPill:
     | {
