@@ -101,7 +101,11 @@ export function reportThread(
     if (queued?.row === row) {
       host?.reports.delete(key)
     }
-  } else if (host && JSON.stringify(queued?.report) !== next) {
+    return
+  }
+  const isOlderRow =
+    queued && queued.row !== row && (queued.report.choice?.at ?? 0) >= (report.choice?.at ?? 0)
+  if (!isOlderRow && host && JSON.stringify(queued?.report) !== next) {
     host.reports.set(key, { report, row })
     schedule(keeper, host, SETTLE_MS)
   }
