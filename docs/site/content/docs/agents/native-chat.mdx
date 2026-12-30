@@ -83,7 +83,7 @@ These continuation actions also work for conversations on an [SSH host](/docs/ss
 
 If the terminal agent still owns the conversation, Orca asks you to stop or exit it before continuing from **Agent Session History**. Continuing in Chat does not forcibly terminate the terminal agent.
 
-Use **Hand off to agent** in the chat header or the tab's right-click menu to hand the work to another agent. When a Claude or Codex chat reaches a usage limit with a known reset time, **Resume chats when usage limits reset** is on by default under **Settings → Chat & voice → Behavior**. Orca sends a continuation after the reset; choose **Don't continue** on the limit notice to cancel it for that chat. The setting belongs to the host running the agent, and closed chats or sleeping workspaces wait until reopened or awakened. Resets more than 24 hours old require manual continuation.
+Use **Hand Off to Agent** in the chat header or the tab's right-click menu to hand the work to another agent. When a Claude or Codex chat reaches a usage limit with a known reset time, **Resume chats when usage limits reset** is on by default under **Settings → Chat & voice → Behavior**. Orca sends a continuation after the reset; choose **Don't continue** on the limit notice to cancel it for that chat. The setting belongs to the host running the agent, and closed chats or sleeping workspaces wait until reopened or awakened. Resets more than 24 hours old require manual continuation.
 
 ## Switch an existing terminal-backed chat
 
@@ -143,7 +143,7 @@ Fenced code blocks and shell commands in chat are syntax-highlighted, and each f
 Structured chat keeps delegated and background work visible while the main turn is active and afterward:
 
 - The background-task strip stays visible while work is live. Its summary counts agents, shells, monitors, workflows, and other tasks; expand it for grouped rows with names, state dots, and elapsed time. Each Claude or Codex child stays visible until its own work finishes, with its task and result in the expanded view; agent children also appear as indented rows beneath the session in the sidebar. A Codex chat can stop a background command or a subagent from its row without stopping the rest of the session, and a Grok chat can list and stop the commands it left running in the background. Grok and Pi show their subagents as subagent rows too.
-- Select a subagent in the roster, activity strip, or sidebar to open its task, live steps, and final reply in a dedicated view. Use **Back to main agent** or `Escape` to return to the previous transcript position. The roster also shows its model, current work, and result.
+- Select a subagent in the roster, activity strip, or sidebar to open its task, live steps, and final reply in a dedicated view. Use **Main agent** or `Escape` to return to the previous transcript position. The roster also shows its model, current work, and result.
 - When a Claude subagent is waiting on a permission prompt, its child row reads as waiting, and the parent session reads **waiting** rather than **blocked** — matching how the CLI reports a subagent asking for approval.
 - If a structured chat stops mid-turn to ask for approval or input, Orca raises an alert for it like any other waiting agent, so you don't have to watch the transcript.
 - Claude `TodoWrite` and Codex `update_plan` updates render as inline checklists. The latest plan also appears in a collapsible progress panel above the composer.

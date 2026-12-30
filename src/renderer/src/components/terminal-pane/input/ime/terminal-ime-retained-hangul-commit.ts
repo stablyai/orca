@@ -22,7 +22,7 @@ type RetainedRange = {
  * replacing that committed range (#9738). The jamo has already been sent, so keep it in the field for
  * the replacement to land, and erase it from the PTY when the input method replaces it.
  */
-export type TerminalImeRetainedHangulCommit = {
+type TerminalImeRetainedHangulCommit = {
   /** Returns true when the commit stays in the field instead of being cleared. */
   retain: (textarea: HTMLTextAreaElement, committedText: string) => boolean
   dispose: () => void

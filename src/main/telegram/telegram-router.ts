@@ -3,7 +3,7 @@ import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { isTooOldToAnswer } from '../local-connectors/message-age'
 import { WORKING_TEXT } from '../local-connectors/plan-steps'
 import { localSenderRole } from '../local-connectors/sender-role'
-import { botTelegramBots, type Bot } from '../../shared/bot-types'
+import { botTelegramBots, type Bot } from '#shared/bot-types'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
   addressesOther,
