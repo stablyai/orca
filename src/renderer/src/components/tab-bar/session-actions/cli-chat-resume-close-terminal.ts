@@ -18,6 +18,8 @@ import {
 import type { CliChatResumeSource } from './cli-chat-resume-source'
 
 export type CliChatResumeCloseHooks = {
+  /** Last, once every pane is found: false when the person said no after all. */
+  recheck: () => Promise<boolean>
   /** The host answered for every pane; what follows waits on the user or on the exits. */
   prepared: () => void
   closing: () => void
@@ -104,6 +106,9 @@ export async function closeCliChatResumeTerminal(
       return terminal
     })
   )
+  if (!(await hooks.recheck())) {
+    return false
+  }
   hooks.prepared()
   return await new Promise<boolean>((resolve) => {
     let started = false
