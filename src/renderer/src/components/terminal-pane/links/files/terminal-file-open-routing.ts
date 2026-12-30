@@ -26,6 +26,7 @@ import type { HostWorkspaceFile } from '@/lib/files/open/terminal-host-workspace
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
+import { localFilePreviewUrl } from '@/lib/browser/documents/file-preview'
 import { refuseOpenInGroupRequest } from '@/lib/files/open/terminal-file-open-in-group-toast'
 import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-file-link-editor-open'
 import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-editor-target'
@@ -187,9 +188,22 @@ export function openDetectedFilePath(
       : openWithSystemDefault
     // Why folders skip this: the folder branch opens them with the OS too, and reports a failed open.
     if (opensWithSystemDefault && canOpenWithSystemDefault && !statResult.isDirectory) {
-      // Shift+Cmd/Ctrl follows URL-link behavior and OS file associations without new editor settings.
+      const page =
+        pageDestination === 'system' && deps.htmlHash
+          ? await window.api.shell.openFileUri(
+              localFilePreviewUrl(mappedFilePath, deps.htmlHash),
+              LOCAL_EXECUTION_HOST_ID
+            )
+          : null
+      if (page === 'opened' || page === 'revealed' || !isCurrentRequest()) {
+        return
+      }
+      // A failed page launch falls back to Orca with its fragment, never to the bare file.
       const location = line === null ? undefined : { line, column: column ?? undefined }
-      if (await window.api.shell.openFilePath(mappedFilePath, LOCAL_EXECUTION_HOST_ID, location)) {
+      if (
+        page !== 'failed' &&
+        (await window.api.shell.openFilePath(mappedFilePath, LOCAL_EXECUTION_HOST_ID, location))
+      ) {
         return
       }
     }
@@ -244,6 +258,7 @@ export function openDetectedFilePath(
       if (
         openTerminalHtmlFileInBrowser({
           filePath: mappedFilePath,
+          htmlHash: deps.htmlHash,
           worktreeId,
           placementWorkspaceId: deps.worktreeId,
           clientLocal,

@@ -43,7 +43,7 @@ type FilePreviewState = Pick<AppState, (typeof filePreviewKeys)[number]>
 
 export type PreviewableLanguage = 'html'
 
-function localFilePreviewUrl(filePath: string, hash?: string): string {
+export function localFilePreviewUrl(filePath: string, hash?: string): string {
   const url = absolutePathToFileUri(filePath)
   return hash ? `${url}${hash}` : url
 }

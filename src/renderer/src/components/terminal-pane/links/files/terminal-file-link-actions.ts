@@ -2,7 +2,10 @@ import {
   buildHttpLinkActions,
   httpLinkDestinationLabel
 } from '@/lib/browser/navigation/http-link-destinations'
-import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
+import {
+  canShowWorkspaceFileBrowserAction,
+  localFilePreviewUrl
+} from '@/lib/browser/documents/file-preview'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import {
   isLiveCwdLink,
@@ -64,6 +67,7 @@ export type TerminalFileLinkActionDeps = {
   sourceTabId?: string | null
   /** Chat menus leave out "Open in new tab"; Open file already places the file beside the chat. */
   omitOpenInNewTab?: boolean
+  htmlHash?: string
   confineTo?: TerminalFileOpenDeps['confineTo']
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
   openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
@@ -312,9 +316,13 @@ export function buildFileLinkActions(
             },
             ...(systemDefaultRow ? { alternate: systemDefaultRow } : {})
           }
+  const pageUrl =
+    !worktreeRoot && canOpenWithSystemDefault && deps.htmlHash
+      ? localFilePreviewUrl(mappedPath, deps.htmlHash)
+      : null
   return {
-    destination: mappedPath,
-    kind: worktreeRoot ? 'workspace' : 'file',
+    destination: pageUrl ?? mappedPath,
+    kind: worktreeRoot ? 'workspace' : pageUrl ? 'url' : 'file',
     ...rows,
     ...(secondaryActions.length > 0 ? { secondaryActions } : {})
   }

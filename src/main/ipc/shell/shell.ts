@@ -4,6 +4,8 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { showSingleFlightOpenDialog } from '../dialogs/single-flight-open-dialog'
 import { readFile, stat } from 'node:fs/promises'
 import { basename, extname, posix, win32 } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { isHtmlFilePath } from '#shared/file-links/html-file-url'
 import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
@@ -112,7 +114,8 @@ async function openWithSystemDefault(
   pathValue: string,
   ownerHostId: unknown,
   textInEditor: boolean,
-  location?: RuntimeFileOpenPosition
+  location?: RuntimeFileOpenPosition,
+  htmlHash?: string
 ): Promise<ShellOpenFileResult> {
   // Why owned resolution: a WSL host's file opens in place, through its share or its Windows drive.
   const target = await resolveOwnedPathTarget(pathValue, ownerHostId, core)
@@ -131,6 +134,13 @@ async function openWithSystemDefault(
     }
     if (action !== 'open') {
       return (await openInFileManager(core, pathValue, ownerHostId)).ok ? 'revealed' : 'failed'
+    }
+    if (htmlHash && isHtmlFilePath(target.path)) {
+      // Rebuild from the inspected local file, never launch the supplied URI.
+      const page = pathToFileURL(target.path)
+      page.hash = htmlHash
+      await shell.openExternal(page.href)
+      return 'opened'
     }
     const errorMessage = await openPathInDefaultApp(target.path, location)
     return errorMessage.length === 0 ? 'opened' : 'failed'
@@ -202,7 +212,9 @@ export function registerShellHandlers(
     async (_event, rawUri: string, ownerHostId: unknown): Promise<ShellOpenFileResult> => {
       const filePath = localFileUriPath(rawUri)
       // Callers of this channel show `open-in-editor` results in an Orca editor tab.
-      return filePath === null ? 'failed' : openWithSystemDefault(core, filePath, ownerHostId, true)
+      return filePath === null
+        ? 'failed'
+        : openWithSystemDefault(core, filePath, ownerHostId, true, undefined, new URL(rawUri).hash)
     }
   )
 
