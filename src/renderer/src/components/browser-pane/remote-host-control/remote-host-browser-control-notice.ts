@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import type { DesktopBrowserBridgeHostNotice } from '#shared/browser/client-hosting/desktop-browser-bridge-host-control-contract'
 import { translate } from '@/i18n/i18n'
 
-export type RemoteHostBrowserControlActions = {
+type RemoteHostBrowserControlActions = {
   stop: (targetId: string) => Promise<void>
   disallow: (targetId: string) => Promise<boolean>
 }
