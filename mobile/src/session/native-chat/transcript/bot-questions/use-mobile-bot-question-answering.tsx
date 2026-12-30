@@ -8,7 +8,10 @@ import { sentBotItemCommentSkills } from '../../../../../../src/shared/bots/item
 import type { BotItemCommentSkill } from '../../../../../../src/shared/bots/items/bot-items'
 import { MAX_SKILL_REFS } from '../../../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import type { MobileNativeChatSendIntent } from '../../composer/delivery/mobile-native-chat-send'
-import { flushNeedsYouAnswers } from '../../../../bots/items/needs-you-held-answers'
+import {
+  flushNeedsYouAnswers,
+  useSendHeldBeforeLeaving
+} from '../../../../bots/items/needs-you-held-answers'
 import { Presence } from '../../../../components/motion/AutoHeight'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { triggerError } from '../../../../platform/haptics/haptics'
@@ -109,6 +112,9 @@ export function useMobileBotQuestionAnswering(
     setHeld(null)
     setError(null)
   }
+  // Ready answers its cards hold go with the chat: the page can close before their Undo has passed.
+  useSendHeldBeforeLeaving(true)
+  useEffect(() => () => void flushNeedsYouAnswers(true), [scope])
   const answering = held?.scope === scope ? held : null
   const answeringKey = answering && draftOf(answering)
   // Its words and the chat's never share a draft, however answering ends.

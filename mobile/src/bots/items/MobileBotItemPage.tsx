@@ -69,7 +69,7 @@ import { useMobileNativeChatDraftInputs } from '../../session/native-chat/compos
 import { useBotItemQuestionSteps } from './use-phone-bot-item-question-steps'
 import { MobileNativeChatRidingColumn } from '../../session/native-chat/composer/menus/MobileNativeChatRidingColumn'
 import { mobileBotItemPageStyles } from './MobileBotItemPage.styles'
-import { flushNeedsYouAnswers, useHeldItemCloses, withHeldClose } from './needs-you-held-answers'
+import { useHeldItemCloses, withHeldClose } from './needs-you-held-answers'
 import { useBotItemPageAnswer } from './use-bot-item-answer'
 
 /** Your answer is on its way: the page moves on with it, before the host's read says so. */
@@ -182,8 +182,6 @@ export function MobileBotItemPage({
   const answered = useBotItemAnsweredThisVisit(itemKey)
   // From the comment box or the answer card: shown at once, then sent to the host.
   const sendComment: BotItemQuestionStepsSend = (text, paths = [], questionId, ...rest) => {
-    // An answer still waiting out its Undo was given before these words.
-    void flushNeedsYouAnswers(true)
     if (questionId) {
       answered.mark(questionId)
     }

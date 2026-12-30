@@ -80,7 +80,7 @@ type HeldSnapshot = {
 export const NEEDS_YOU_HOLD_MS = 5_000
 // A taken answer changes the host's reads (the item moves on, the chat works) well within this.
 const SENT_HIDE_MS = 30_000
-const OPEN_WAIT_MS = 4_000
+const SEND_WAIT_MS = 4_000
 
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 const NO_CLOSES: HeldItemCloses = new Map()
@@ -203,6 +203,12 @@ function commit(entryKey: string, entry: Entry, now = false): void {
 export function flushNeedsYouAnswers(now = false): Promise<void> {
   entries.forEach((entry, entryKey) => commit(entryKey, entry, now))
   return Promise.all(inFlight).then(() => undefined)
+}
+
+/** Before a later write: an answer picked first reaches the host first. Waits at most a few seconds. */
+export function sendAnswersFirst(): Promise<void> {
+  const wait = new Promise<void>((resolve) => setTimeout(resolve, SEND_WAIT_MS))
+  return Promise.race([flushNeedsYouAnswers(true), wait])
 }
 
 /** Sends the close still held, so a later write to its items lands on top of it. */
@@ -411,8 +417,7 @@ export function afterNeedsYouAnswers(open: () => void): void {
     return
   }
   pendingOpen = open
-  const wait = new Promise<void>((resolve) => setTimeout(resolve, OPEN_WAIT_MS))
-  void Promise.race([flushNeedsYouAnswers(), wait]).then(() => {
+  void sendAnswersFirst().then(() => {
     if (pendingOpen === open) {
       pendingOpen = null
       open()

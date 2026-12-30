@@ -1,5 +1,5 @@
 // One question with one answer to pick, the same wherever it is asked (its chat, the Items list, its
-// page): a button per answer, the recommended one filled and first, and one tap answers.
+// page): a button per answer, the recommended one filled in the card's main place, and one tap answers.
 import { View, type StyleProp, type ViewStyle } from 'react-native'
 import { nativeChatQuestionOptionLabel } from '#shared/native-chat/input/questions/native-chat-question-option-label'
 import type { Translate } from '../../../../i18n/mobile-i18n'

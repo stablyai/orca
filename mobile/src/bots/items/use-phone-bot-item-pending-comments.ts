@@ -22,6 +22,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { commentOnBotItem } from './bot-item-operations'
+import { sendAnswersFirst } from './needs-you-held-answers'
 import { botItemWriteFailure } from './use-bot-item-moves'
 import { phoneBotItemReturnText } from './phone-bot-item-refused-reply'
 import { failToast } from '../../components/feedback/fail-toast'
@@ -63,6 +64,7 @@ export function usePhoneBotItemPendingComments({
     : undefined
   return usePendingComments(key, events, {
     post: async (entry) => {
+      await sendAnswersFirst()
       const outcome = client
         ? await commentOnBotItem(client, uid, botItemPendingCommentText(entry), {
             images: entry.paths,

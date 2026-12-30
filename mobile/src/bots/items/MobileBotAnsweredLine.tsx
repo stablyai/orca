@@ -28,6 +28,7 @@ export function MobileBotUndoButton({ says, undo }: { says: string; undo: Undo }
           action: t('bots.access.undo', 'Undo'),
           title: says
         })}
+        disabled={!undo}
         onPress={() => undo?.()}
       />
     </MotionView>

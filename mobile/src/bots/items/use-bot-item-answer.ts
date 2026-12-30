@@ -3,6 +3,7 @@ import {
   BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY
 } from '#shared/bot-runtime-capabilities'
+import { botItemHostWaitingAsk } from '#shared/bots/items/bot-item-question-answers'
 import { rereadBotItemViews } from '#shared/bots/items/bot-item-view-rereads'
 import { isOpenBotItemStatus, type BotItem } from '#shared/bots/items/bot-items'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -10,8 +11,12 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { commentOnBotItem, readBotItem } from './bot-item-operations'
 import { botItemOpenAsk } from './MobileBotItemAskCard'
-import { useHeldAnswer, type HeldAnswer, type NeedsYouSend } from './needs-you-held-answers'
-import { needsYouItemKey } from './phone-needs-you-asks'
+import {
+  needsYouQuestionKey,
+  useHeldAnswer,
+  type HeldAnswer,
+  type NeedsYouSend
+} from './needs-you-held-answers'
 import { useHoldItemAnswer } from './use-hold-item-answer'
 import { botItemWriteFailure } from './use-bot-item-moves'
 
@@ -39,8 +44,10 @@ export function useBotItemAnswerSend(
             ? t('bots.needs.changed', 'It changed before your answer went. Check it again.')
             : t('common.loadError.generic', 'Something went wrong. Try again.')
         }
-        const openAsk = botItemOpenAsk(fresh.value.item, fresh.value.events)
-        if (!isOpenBotItemStatus(fresh.value.item.status) || openAsk?.askId !== askId) {
+        const { item, events } = fresh.value
+        // The host's own word first: the ask can be older than the newest page of events.
+        const waits = botItemHostWaitingAsk(item) ?? botItemOpenAsk(item, events)?.askId
+        if (!isOpenBotItemStatus(item.status) || waits !== askId) {
           return t('bots.needs.changed', 'It changed before your answer went. Check it again.')
         }
       }
@@ -73,7 +80,7 @@ export function useBotItemPageAnswer({
   /** The ask that waits; null while none does. */
   askId: string | null
 }): { held: HeldAnswer | null; choose: (label: string, text: string, reply: number) => void } {
-  const key = item && askId ? needsYouItemKey(item) : ''
+  const key = item && askId ? needsYouQuestionKey(item.uid, askId) : ''
   const held = useHeldAnswer(key)
   const sendOf = useBotItemAnswerSend(client, hostName)
   const hold = useHoldItemAnswer()

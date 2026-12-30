@@ -17,10 +17,8 @@ import { MobileBotItemCommentImages } from '../../../../bots/items/MobileBotItem
 import { MobileBotItemImageThumb } from '../../../../bots/items/MobileBotItemImageThumb'
 import { MobileBotUndoButton } from '../../../../bots/items/MobileBotAnsweredLine'
 import {
-  flushNeedsYouAnswers,
   needsYouQuestionKey,
   useHeldAnswer,
-  useSendHeldBeforeLeaving,
   type HeldAnswer
 } from '../../../../bots/items/needs-you-held-answers'
 import { useHoldItemAnswer } from '../../../../bots/items/use-hold-item-answer'
@@ -117,20 +115,12 @@ export function MobileNativeChatBotItemAskRow({
   const heldKey = needsYouQuestionKey(uid, questionId ?? '')
   const held = useHeldAnswer(heldKey)
   const hold = useHoldItemAnswer()
-  useSendHeldBeforeLeaving(held !== null)
-  // The chat can close with this card, so what it holds goes then.
+  // Scrolled away, it can't say what went wrong itself.
   const here = useRef(false)
-  const holds = useRef(false)
-  useEffect(() => {
-    holds.current = held !== null
-  })
   useEffect(() => {
     here.current = true
     return () => {
       here.current = false
-      if (holds.current) {
-        void flushNeedsYouAnswers(true)
-      }
     }
   }, [])
   const answer = inBox
