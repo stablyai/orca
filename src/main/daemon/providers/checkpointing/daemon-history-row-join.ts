@@ -23,10 +23,18 @@ export function findRepeatedRows(
   live: readonly string[],
   screenStart: number
 ): [start: number, end: number] | null {
-  const oldCounts = countRows(old)
-  const liveCounts = countRows(live)
+  const oldIndexes = indexUniqueRows(old)
+  const liveIndexes = indexUniqueRows(live)
+  // Prompts and output of the same command match in many places; a row that exists once does not.
+  const shifts = new Set<number>()
+  for (const [row, index] of oldIndexes) {
+    const liveIndex = liveIndexes.get(row)
+    if (liveIndex !== undefined) {
+      shifts.add(index - liveIndex)
+    }
+  }
   let found: [number, number] | null = null
-  for (let shift = 1 - live.length; shift < old.length; shift++) {
+  for (const shift of shifts) {
     const start = Math.max(shift, 0)
     let end = start
     while (end < old.length && end - shift < live.length && old[end] === live[end - shift]) {
@@ -36,12 +44,12 @@ export function findRepeatedRows(
     if (end === old.length - 1 && old[end] && live[end - shift]?.startsWith(old[end])) {
       end++
     }
-    const matched = new Set(old.slice(start, end).filter((row) => row.trim() !== ''))
-    // Prompts and output of the same command match in many places; a row that exists once does not.
-    const hasUniqueRow = [...matched].some(
-      (row) => oldCounts.get(row) === 1 && liveCounts.get(row) === 1
-    )
-    if (end < screenStart || matched.size < MIN_DIFFERENT_ROWS || !hasUniqueRow) {
+    const matched = old.slice(start, end)
+    if (
+      end < screenStart ||
+      new Set(matched.filter((row) => row.trim() !== '')).size < MIN_DIFFERENT_ROWS ||
+      !matched.some((row) => oldIndexes.has(row) && liveIndexes.has(row))
+    ) {
       continue
     }
     if (found) {
@@ -52,12 +60,20 @@ export function findRepeatedRows(
   return found
 }
 
-function countRows(rows: readonly string[]): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const row of rows) {
-    counts.set(row, (counts.get(row) ?? 0) + 1)
-  }
-  return counts
+function indexUniqueRows(rows: readonly string[]): Map<string, number> {
+  const indexes = new Map<string, number>()
+  const repeated = new Set<string>()
+  rows.forEach((row, index) => {
+    if (row.trim() === '' || repeated.has(row)) {
+      return
+    }
+    if (indexes.delete(row)) {
+      repeated.add(row)
+    } else {
+      indexes.set(row, index)
+    }
+  })
+  return indexes
 }
 
 /** Puts live behind the replayed older rows when output in between is missing: both stay complete,
