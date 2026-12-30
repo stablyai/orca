@@ -31,7 +31,7 @@ export const sharedAndLocal = defineFixture({
       copiedTemplate={false}
       forceVisible
       onCopyTemplate={() => {}}
-      onUpdateHookSettings={async () => true}
+      onUpdateHookSettings={() => {}}
     />
   )
 })

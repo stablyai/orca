@@ -95,12 +95,15 @@ export function RepositoryHooksSection({
   })
   const {
     hookSettingsDraft,
+    shownScripts,
     scriptSaveStatus,
     updateScriptDraft,
     commitScriptDraft,
+    flushScriptDraftOnUnmount,
     updateHookSettingsPolicyDraft
   } = useRepositoryHookSettingsDraft({
     repo,
+    repoHostIdentity,
     onUpdateHookSettings,
     // A project group reports its own failures.
     onSaveFailed: gitRepo
@@ -123,7 +126,6 @@ export function RepositoryHooksSection({
     hookSettingsDraft.setupAgentStartupPolicy ?? 'start-immediately'
   const hookPolicy = repositoryHookPolicyView({
     hookSettingsDraft,
-    storedScripts: repo.hookSettings?.scripts,
     yamlHooks,
     hooksInspectionReady,
     showArchive,
@@ -134,7 +136,7 @@ export function RepositoryHooksSection({
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false)
 
   return (
-    <div>
+    <div ref={flushScriptDraftOnUnmount}>
       <SettingsGroup
         title={
           isFolder
@@ -177,7 +179,7 @@ export function RepositoryHooksSection({
           <RepositoryHookScriptSetting
             key={`${repoHostIdentity}:setup`}
             field={localHookFields[0]}
-            value={hookSettingsDraft.scripts.setup ?? ''}
+            value={shownScripts.setup ?? ''}
             hasShared={hookPolicy.hasSharedSetupScript}
             sharedScript={yamlHooks?.scripts.setup}
             saveStatus={scriptSaveStatus.setup}
@@ -246,7 +248,7 @@ export function RepositoryHooksSection({
             <RepositoryHookScriptSetting
               key={`${repoHostIdentity}:archive`}
               field={localHookFields[1]}
-              value={hookSettingsDraft.scripts.archive ?? ''}
+              value={shownScripts.archive ?? ''}
               hasShared={hookPolicy.hasSharedArchiveScript}
               sharedScript={yamlHooks?.scripts.archive}
               saveStatus={scriptSaveStatus.archive}

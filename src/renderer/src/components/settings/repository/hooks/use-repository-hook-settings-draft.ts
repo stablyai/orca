@@ -1,189 +1,270 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   HookSettingsChange,
   RepoHookSettings
 } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { Repo } from '#shared/repository/repo-types'
-import { applyHookSettingsChange } from '#shared/workspace-setup/repo-hook-settings-defaults'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
-import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
-import type { HookSettingsPolicyDraft, LocalHookName } from './repository-hook-settings-draft'
+import {
+  areHookSettingsDraftsEqual,
+  getHookSettingsDraft,
+  type HookSettingsPolicyDraft,
+  type LocalHookName
+} from './repository-hook-settings-draft'
 
-/** Saves what was edited and not confirmed as saved; false when that failed. */
-export type UpdateHookSettings = (change: HookSettingsChange) => Promise<boolean>
+export type UpdateHookSettings = (
+  settings: RepoHookSettings,
+  /** Only what was edited and not confirmed as saved. */
+  change: HookSettingsChange
+) => void | Promise<unknown>
 
 export type ScriptSaveStatus = 'saving' | 'saved'
+type ScriptSaveStatuses = Partial<Record<LocalHookName, ScriptSaveStatus>>
 
-type Field = 'setupScript' | 'archiveScript' | keyof HookSettingsPolicyDraft
-/** One field's edit, held until the save that carried it is confirmed. Typing the same text again is a new edit. */
-type FieldEdit = { value: string; state: 'typed' | 'saving' | 'failed' }
-type FieldEdits = Partial<Record<Field, FieldEdit>>
-type FieldValues = Partial<Record<Field, string>>
+/** A script whose save failed, and the stored one it was meant to replace. */
+type FailedScript = { text: string; over: string | undefined }
+type FailedScripts = Partial<Record<LocalHookName, FailedScript>>
 
-const SCRIPT_FIELDS = { setup: 'setupScript', archive: 'archiveScript' } as const
-const AUTOSAVE_DELAY_MS = 700
-const SAVED_SHOWN_MS = 1500
-
-function isScript(field: Field): boolean {
-  return field === SCRIPT_FIELDS.setup || field === SCRIPT_FIELDS.archive
+function withoutSaved({ setup, archive }: ScriptSaveStatuses): ScriptSaveStatuses {
+  return {
+    ...(setup === 'saving' && { setup }),
+    ...(archive === 'saving' && { archive })
+  }
 }
 
-function entriesOf(edits: FieldEdits): [Field, FieldEdit][] {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only `edit` below adds keys, all of them fields.
-  return Object.entries(edits) as [Field, FieldEdit][]
+/** Keeps an edit made while the save was on its way. */
+function forgetSaved(unsaved: HookSettingsChange, saved: HookSettingsChange): void {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a copy of the unsaved change, which only typed fields are written to.
+  for (const field of Object.keys(saved) as (keyof HookSettingsChange)[]) {
+    if (unsaved[field] === saved[field]) {
+      delete unsaved[field]
+    }
+  }
 }
 
-function changeOf(edits: [Field, FieldEdit][]): HookSettingsChange {
-  return Object.fromEntries(edits.map(([field, { value }]) => [field, value]))
-}
-
-/** The stored hook settings with this page's unconfirmed edits on top. */
 export function useRepositoryHookSettingsDraft({
   repo,
+  repoHostIdentity,
   onUpdateHookSettings,
   onSaveFailed
 }: {
   repo: Pick<Repo, 'hookSettings'>
+  repoHostIdentity: string
+  /** Resolves false when the save failed. */
   onUpdateHookSettings: UpdateHookSettings
   onSaveFailed?: () => void
 }): {
   hookSettingsDraft: RepoHookSettings
-  scriptSaveStatus: Partial<Record<LocalHookName, ScriptSaveStatus>>
+  /** What the script fields show: the draft, or a text whose save failed. */
+  shownScripts: Record<LocalHookName, string | undefined>
+  scriptSaveStatus: ScriptSaveStatuses
   updateScriptDraft: (hookName: LocalHookName, nextScript: string) => void
   commitScriptDraft: () => void
+  flushScriptDraftOnUnmount: (node: HTMLElement | null) => void
   updateHookSettingsPolicyDraft: (updates: HookSettingsPolicyDraft) => void
 } {
-  const [edits, setEdits] = useState<FieldEdits>({})
-  // A blur can save what the same event typed, before a render.
-  const latest = useRef(edits)
-  const lastSave = useRef<Promise<boolean> | null>(null)
-  const unreportedFailure = useRef(false)
-  const autosave = useRef<number | undefined>(undefined)
-  const [justSaved, setJustSaved] = useState<readonly Field[]>([])
+  const [hookSettingsDraft, setHookSettingsDraft] = useState(() =>
+    getHookSettingsDraft(repo.hookSettings)
+  )
+  const hookSettingsDraftRef = useRef(hookSettingsDraft)
+  const unsavedChangeRef = useRef<HookSettingsChange>({})
+  const localCommandsRepoIdentityRef = useRef(repoHostIdentity)
+  const localCommandsDraftDirtyRef = useRef(false)
+  const localCommandsAutosaveTimerRef = useRef<number | null>(null)
+  const persistRef = useRef(onUpdateHookSettings)
+  const lastPersistRef = useRef<void | Promise<unknown>>(undefined)
+  const localCommandsPersistForRepoRef = useRef(onUpdateHookSettings)
+  const onSaveFailedRef = useRef(onSaveFailed)
+  const [scriptSaveStatus, setScriptSaveStatus] = useState<ScriptSaveStatuses>({})
+  // Only shown, never pending: nothing sends it until the owner edits it or picks a policy beside it.
+  const [failedScripts, setFailedScripts] = useState<FailedScripts>({})
+  const storedScripts = getHookSettingsDraft(repo.hookSettings).scripts
+  const storedScriptsRef = useRef(storedScripts)
+
   useEffect(() => {
-    if (justSaved.length === 0) {
+    persistRef.current = onUpdateHookSettings
+    onSaveFailedRef.current = onSaveFailed
+    storedScriptsRef.current = storedScripts
+  }, [onUpdateHookSettings, onSaveFailed, storedScripts])
+
+  useEffect(() => {
+    if (scriptSaveStatus.setup !== 'saved' && scriptSaveStatus.archive !== 'saved') {
       return
     }
-    const timer = window.setTimeout(() => setJustSaved([]), SAVED_SHOWN_MS)
+    const timer = window.setTimeout(() => setScriptSaveStatus(withoutSaved), 1500)
     return () => window.clearTimeout(timer)
-  }, [justSaved])
+  }, [scriptSaveStatus])
 
-  const setLatest = (next: FieldEdits): void => {
-    latest.current = next
-    setEdits(next)
-  }
-  const edit = (field: Field, value: string): void => {
-    setLatest({ ...latest.current, [field]: { value, state: 'typed' } })
-  }
+  const reportSave = useCallback((saving: void | Promise<unknown>, change: HookSettingsChange) => {
+    const unsaved = unsavedChangeRef.current
+    lastPersistRef.current = saving
+    void Promise.resolve(saving)
+      .catch(() => false)
+      .then((saved) => {
+        // A newer save carries whatever was still unsaved, so it also stands for this one.
+        if (lastPersistRef.current !== saving) {
+          return
+        }
+        if (saved !== false) {
+          forgetSaved(unsaved, change)
+        }
+        if (localCommandsDraftDirtyRef.current) {
+          return
+        }
+        if (saved === false) {
+          setScriptSaveStatus({})
+          const { setupScript, archiveScript } = change
+          const { setup, archive } = storedScriptsRef.current
+          setFailedScripts((shown) => ({
+            ...shown,
+            ...(setupScript !== undefined && { setup: { text: setupScript, over: setup } }),
+            ...(archiveScript !== undefined && { archive: { text: archiveScript, over: archive } })
+          }))
+          onSaveFailedRef.current?.()
+          return
+        }
+        setScriptSaveStatus((shown) => ({
+          ...(shown.setup && { setup: 'saved' }),
+          ...(shown.archive && { archive: 'saved' })
+        }))
+      })
+  }, [])
 
-  const settle = (sent: [Field, FieldEdit][], saved: boolean, isLast: boolean): void => {
-    const next = { ...latest.current }
-    // An edit made since then has its own save.
-    const current = sent.filter(([field, held]) => next[field] === held)
-    for (const [field, held] of current) {
-      // A failed choice goes back to what is stored; only typed text is worth keeping.
-      if (saved || !isScript(field)) {
-        delete next[field]
-      } else {
-        next[field] = { ...held, state: 'failed' }
+  const persistDraft = useCallback(
+    (persist: UpdateHookSettings) => {
+      const change = { ...unsavedChangeRef.current }
+      localCommandsDraftDirtyRef.current = false
+      reportSave(persist(hookSettingsDraftRef.current, change), change)
+    },
+    [reportSave]
+  )
+
+  const syncHookSettingsDraft = useCallback((next: RepoHookSettings) => {
+    unsavedChangeRef.current = {}
+    if (!areHookSettingsDraftsEqual(hookSettingsDraftRef.current, next)) {
+      hookSettingsDraftRef.current = next
+      setHookSettingsDraft(next)
+    }
+  }, [])
+
+  const clearLocalCommandsAutosaveTimer = useCallback(() => {
+    if (localCommandsAutosaveTimerRef.current !== null) {
+      window.clearTimeout(localCommandsAutosaveTimerRef.current)
+      localCommandsAutosaveTimerRef.current = null
+    }
+  }, [])
+
+  const flushScriptDraft = useCallback(
+    (persistHookSettings?: UpdateHookSettings) => {
+      clearLocalCommandsAutosaveTimer()
+      if (!localCommandsDraftDirtyRef.current) {
+        return
       }
-    }
-    setLatest(next)
-    if (saved) {
-      const scripts = current.map(([field]) => field).filter(isScript)
-      setJustSaved((shown) => (scripts.length > 0 ? [...shown, ...scripts] : shown))
-    } else if (current.length > 0) {
-      unreportedFailure.current = true
-    }
-    // A blur and the click that caused it are two saves, but one failure to the owner.
-    if (isLast && unreportedFailure.current) {
-      unreportedFailure.current = false
-      onSaveFailed?.()
-    }
-  }
+      persistDraft(persistHookSettings ?? persistRef.current)
+    },
+    [clearLocalCommandsAutosaveTimer, persistDraft]
+  )
 
-  /** Each save carries only what no running save does, so what one confirms no other can undo. */
-  const save = (): void => {
-    window.clearTimeout(autosave.current)
-    const sent = entriesOf(latest.current)
-      .filter(([, { state }]) => state !== 'saving')
-      .map(([field, { value }]): [Field, FieldEdit] => [field, { value, state: 'saving' }])
-    if (sent.length === 0) {
+  const queueScriptDraftPersist = useCallback(() => {
+    localCommandsDraftDirtyRef.current = true
+    clearLocalCommandsAutosaveTimer()
+    // Coalesce typing bursts because repository persistence may cross SSH.
+    localCommandsAutosaveTimerRef.current = window.setTimeout(flushScriptDraft, 700)
+  }, [clearLocalCommandsAutosaveTimer, flushScriptDraft])
+
+  const updateScriptDraft = useCallback(
+    (hookName: LocalHookName, nextScript: string) => {
+      const current = hookSettingsDraftRef.current
+      const next: RepoHookSettings = {
+        ...current,
+        scripts: { ...current.scripts, [hookName]: nextScript }
+      }
+      if (hookName === 'setup' && current.scripts.setup !== nextScript) {
+        delete next.scripts.devcontainerCommands
+      }
+      hookSettingsDraftRef.current = next
+      const field = hookName === 'setup' ? 'setupScript' : 'archiveScript'
+      unsavedChangeRef.current[field] = nextScript
+      setHookSettingsDraft(next)
+      setFailedScripts((shown) => ({ ...shown, [hookName]: undefined }))
+      setScriptSaveStatus((shown) => ({ ...withoutSaved(shown), [hookName]: 'saving' }))
+      queueScriptDraftPersist()
+    },
+    [queueScriptDraftPersist]
+  )
+
+  const commitScriptDraft = useCallback(() => flushScriptDraft(), [flushScriptDraft])
+  useSaveBeforeWindowClose(hookSettingsDraft, async () => {
+    flushScriptDraft()
+    await lastPersistRef.current
+  })
+  const flushScriptDraftOnUnmount = useCallback(
+    (node: HTMLElement | null): void => {
+      if (node === null) {
+        flushScriptDraft()
+      }
+    },
+    [flushScriptDraft]
+  )
+  // A script stored since the failure is newer than the failed text.
+  const failedText = (hookName: LocalHookName): string | undefined => {
+    const failed = failedScripts[hookName]
+    return failed && failed.over === storedScripts[hookName] ? failed.text : undefined
+  }
+  const failedSetup = failedText('setup')
+  const failedArchive = failedText('archive')
+  const updateHookSettingsPolicyDraft = useCallback(
+    (updates: HookSettingsPolicyDraft) => {
+      // Otherwise the policy could switch on the stored script while the field shows another.
+      if (failedSetup !== undefined) {
+        updateScriptDraft('setup', failedSetup)
+      }
+      if (failedArchive !== undefined) {
+        updateScriptDraft('archive', failedArchive)
+      }
+      const next = { ...hookSettingsDraftRef.current, ...updates }
+      hookSettingsDraftRef.current = next
+      Object.assign(unsavedChangeRef.current, updates)
+      setHookSettingsDraft(next)
+      persistDraft(persistRef.current)
+    },
+    [failedSetup, failedArchive, persistDraft, updateScriptDraft]
+  )
+
+  useEffect(() => {
+    const next = getHookSettingsDraft(repo.hookSettings)
+    if (localCommandsRepoIdentityRef.current === repoHostIdentity) {
+      localCommandsPersistForRepoRef.current = onUpdateHookSettings
+      if (!localCommandsDraftDirtyRef.current) {
+        syncHookSettingsDraft(next)
+      }
       return
     }
-    setLatest({ ...latest.current, ...Object.fromEntries(sent) })
-    const saving = onUpdateHookSettings(changeOf(sent)).catch(() => false)
-    lastSave.current = saving
-    void saving.then((saved) => settle(sent, saved, lastSave.current === saving))
-  }
+    flushScriptDraft(localCommandsPersistForRepoRef.current)
+    localCommandsRepoIdentityRef.current = repoHostIdentity
+    localCommandsPersistForRepoRef.current = onUpdateHookSettings
+    unsavedChangeRef.current = {}
+    hookSettingsDraftRef.current = next
+    setHookSettingsDraft(next)
+    setFailedScripts({})
+  }, [
+    flushScriptDraft,
+    onUpdateHookSettings,
+    repo.hookSettings,
+    repoHostIdentity,
+    syncHookSettingsDraft
+  ])
 
-  // A failed save can still have reached the host; its script must not go over a newer one later.
-  const { setup, archive } = repo.hookSettings?.scripts ?? {}
-  useEffect(() => {
-    const stored: FieldValues = { setupScript: setup, archiveScript: archive }
-    const landed = entriesOf(edits).filter(
-      ([field, { value, state }]) => state === 'failed' && stored[field] === value
-    )
-    if (landed.length > 0) {
-      const next = { ...latest.current }
-      for (const [field, held] of landed) {
-        if (next[field] === held) {
-          delete next[field]
-        }
-      }
-      latest.current = next
-      setEdits(next)
-    }
-  }, [edits, setup, archive])
-
-  const latestSave = useRef(save)
-  useEffect(() => {
-    latestSave.current = save
-  })
-  useSaveOnClose(save)
-
-  const draft = applyHookSettingsChange(repo.hookSettings, changeOf(entriesOf(edits)))
-  // By value, or a failed save would look like new typing and be tried again.
-  useSaveBeforeWindowClose(JSON.stringify(draft), async () => {
-    // The guard compares texts, so it misses one typed again meanwhile.
-    do {
-      save()
-      await lastSave.current
-    } while (Object.values(latest.current).some(({ state }) => state !== 'failed'))
-  })
-
-  const statusOf = (field: Field): ScriptSaveStatus | undefined => {
-    const held = edits[field]
-    if (held) {
-      return held.state === 'failed' ? undefined : 'saving'
-    }
-    return justSaved.includes(field) ? 'saved' : undefined
-  }
   return {
-    hookSettingsDraft: draft,
-    scriptSaveStatus: {
-      setup: statusOf(SCRIPT_FIELDS.setup),
-      archive: statusOf(SCRIPT_FIELDS.archive)
+    hookSettingsDraft,
+    shownScripts: {
+      setup: failedSetup ?? hookSettingsDraft.scripts.setup,
+      archive: failedArchive ?? hookSettingsDraft.scripts.archive
     },
-    updateScriptDraft: (hookName, script) => {
-      edit(SCRIPT_FIELDS[hookName], script)
-      window.clearTimeout(autosave.current)
-      // Coalesce typing bursts because repository persistence may cross SSH.
-      autosave.current = window.setTimeout(() => latestSave.current(), AUTOSAVE_DELAY_MS)
-    },
-    commitScriptDraft: save,
-    updateHookSettingsPolicyDraft: (updates) => {
-      const choices: [Field, string | undefined][] = [
-        ['setupRunPolicy', updates.setupRunPolicy],
-        ['setupAgentStartupPolicy', updates.setupAgentStartupPolicy],
-        ['commandSourcePolicy', updates.commandSourcePolicy]
-      ]
-      for (const [field, value] of choices) {
-        if (value) {
-          edit(field, value)
-        }
-      }
-      save()
-    }
+    scriptSaveStatus,
+    updateScriptDraft,
+    commitScriptDraft,
+    flushScriptDraftOnUnmount,
+    updateHookSettingsPolicyDraft
   }
 }
