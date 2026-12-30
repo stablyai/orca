@@ -39,9 +39,14 @@ export class LocalHookNormalizer {
   ) {}
 
   /** Never scans a transcript on the event loop: a skipped Stop-text read comes back as a path. */
-  normalize(source: AgentHookSource, body: unknown, isReplay = false): NormalizedLocalHook {
+  normalize(
+    source: AgentHookSource,
+    body: unknown,
+    isReplay = false,
+    agentTypeOverride?: string
+  ): NormalizedLocalHook {
     const { value, skipped } = withStopTranscriptReadsSkipped(() =>
-      this.normalizeNow(source, body, isReplay)
+      this.normalizeNow(source, body, isReplay, agentTypeOverride)
     )
     const event = value.event && this.parts.rowFiling.file(value.event)
     if (!value.event) {
@@ -56,13 +61,15 @@ export class LocalHookNormalizer {
   private normalizeNow(
     source: AgentHookSource,
     body: unknown,
-    isReplay: boolean
+    isReplay: boolean,
+    agentTypeOverride?: string
   ): NormalizedLocalHook {
     const { state } = this.parts.rows
     const { env } = this.parts.run
     if (source !== 'claude' || typeof body !== 'object' || body === null) {
       const event = normalizeHookPayload(state, source, body, env, {
         isReplay,
+        ...(agentTypeOverride ? { agentTypeOverride } : {}),
         admitOpenCodeTui: (identity) => {
           const disposition = this.parts.paneGate.decide(identity.paneKey, {
             ...identity,
@@ -87,11 +94,19 @@ export class LocalHookNormalizer {
     const rawPaneKey = (body as Record<string, unknown>).paneKey
     const paneKey = typeof rawPaneKey === 'string' ? rawPaneKey.trim() : ''
     if (!paneKey) {
-      return { event: normalizeHookPayload(state, source, body, env, { isReplay }) }
+      return {
+        event: normalizeHookPayload(state, source, body, env, {
+          isReplay,
+          ...(agentTypeOverride ? { agentTypeOverride } : {})
+        })
+      }
     }
     const previousRunningTask = state.claudeRunningNonAgentTasksByPaneKey.get(paneKey)
     const previousActiveCron = state.claudeActiveSessionCronPaneKeys.has(paneKey)
-    const event = normalizeHookPayload(state, source, body, env, { isReplay })
+    const event = normalizeHookPayload(state, source, body, env, {
+      isReplay,
+      ...(agentTypeOverride ? { agentTypeOverride } : {})
+    })
     const transcriptPath = event?.providerSession?.transcriptPath
     if (transcriptPath) {
       // A wrapper's CLAUDE_CONFIG_DIR is only visible here; History scans it too (#23505).

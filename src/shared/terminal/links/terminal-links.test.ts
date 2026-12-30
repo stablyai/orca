@@ -42,6 +42,33 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('opens a pip requirement error at the line before the path', () => {
+    expect(extractTerminalFileLinks('    ^ (from line 3 of requirements.txt)')).toMatchObject([
+      { pathText: 'requirements.txt', line: 3, column: null }
+    ])
+  })
+
+  it('opens a Git config error at the line printed before the path', () => {
+    expect(extractTerminalFileLinks('fatal: bad config line 4 in file .git/config')).toMatchObject([
+      { pathText: '.git/config', line: 4, column: null }
+    ])
+    expect(
+      extractTerminalFileLinks('fatal: bad config line 4 in file src/foo.ts(9):')
+    ).toMatchObject([{ pathText: 'src/foo.ts', line: 9, column: null }])
+  })
+
+  it('fills a missing column only in Simplified Chinese PowerShell diagnostics', () => {
+    const pathText = 'D:\\demo\\check.ps1'
+    const links = (text: string) => extractTerminalFileLinks(text, true)
+    expect(links(`所在位置 ${pathText}:3 字符: 5`)).toMatchObject([
+      { pathText, line: 3, column: 5 }
+    ])
+    expect(links(`${pathText}:3 字符: 5`)).toMatchObject([{ pathText, line: 3, column: null }])
+    expect(links(`所在位置 ${pathText}:3:7 字符: 5`)).toMatchObject([
+      { pathText, line: 3, column: 7 }
+    ])
+  })
+
   it('reads the line R prints after `#`, but not when letters follow it', () => {
     const locations = (text: string): string[] =>
       extractTerminalFileLinks(text).map((link) => `${link.pathText}:${link.line}`)
@@ -69,6 +96,44 @@ describe('terminal path helpers', () => {
     expect(links('file:///tmp/test.md:11-13 file:///tmp/2026-12-28T10:30:00-0500')).toEqual([
       ['file:///tmp/test.md:11-13', '/tmp/test.md', 11, null],
       ['file:///tmp/2026-12-28T10:30:00-0500', '/tmp/2026-12-28T10:30:00-0500', null, null]
+    ])
+    expect(
+      links(
+        'file:///tmp/2026-12-28T10:30:00.123-05:00 file:///tmp/2026-12-28T10:30:00.123+05:30 file:///tmp/2026-12-28T10:30:00.123456-05:30:12'
+      )
+    ).toEqual([
+      [
+        'file:///tmp/2026-12-28T10:30:00.123-05:00',
+        '/tmp/2026-12-28T10:30:00.123-05:00',
+        null,
+        null
+      ],
+      [
+        'file:///tmp/2026-12-28T10:30:00.123+05:30',
+        '/tmp/2026-12-28T10:30:00.123+05:30',
+        null,
+        null
+      ],
+      [
+        'file:///tmp/2026-12-28T10:30:00.123456-05:30:12',
+        '/tmp/2026-12-28T10:30:00.123456-05:30',
+        12,
+        null
+      ]
+    ])
+    expect(
+      links(
+        '/tmp/2026-12-28T10:30:00.123-05:00 /tmp/2026-12-28T10:30:00.123+05:30 /tmp/2026-12-28T10:30:00.123456-05:30:12'
+      )
+    ).toEqual([
+      ['/tmp/2026-12-28T10:30:00.123-05:00', '/tmp/2026-12-28T10:30:00.123-05:00', null, null],
+      ['/tmp/2026-12-28T10:30:00.123+05:30', '/tmp/2026-12-28T10:30:00.123+05:30', null, null],
+      [
+        '/tmp/2026-12-28T10:30:00.123456-05:30:12',
+        '/tmp/2026-12-28T10:30:00.123456-05:30',
+        12,
+        null
+      ]
     ])
     expect(readingsAt('src/my file.ts:12-20', 8)).toContainEqual({
       pathText: 'src/my file.ts',

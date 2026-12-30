@@ -7,6 +7,7 @@ import { useAppStore } from '@/store'
 import { createHostRetryBackoff } from '@/lib/send-retry-scheduling'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { isIdleStopRefusal } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { AppState } from '@/store/types'
@@ -206,7 +207,10 @@ function flushHost(environmentId: string): void {
           allSent = false
           // A host that answered (an older one without the method, or one refusing the patch) is not asked again;
           // only a send that never reached it is resent, with backoff.
-          if (sentIn !== generation || error instanceof RuntimeRpcCallError) {
+          if (
+            sentIn !== generation ||
+            (error instanceof RuntimeRpcCallError && !isIdleStopRefusal(error))
+          ) {
             if (
               error instanceof RuntimeRpcCallError &&
               !isMethodMissing(error, HOSTS_BEFORE.v1_4_288) &&

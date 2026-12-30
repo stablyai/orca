@@ -1,5 +1,6 @@
 // --once and --by: a bot automation that runs a single time, on its first event or at a deadline.
 import type { AutomationOnce } from '../../shared/automation-once'
+import type { Automation } from '#shared/automations/automation-definition'
 import { getPresentNonBlankStringFlag } from '../arguments/flags'
 import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
 import { automationScheduleCalendar } from '#shared/automations/scheduling/automation-schedule-calendar'
@@ -30,8 +31,12 @@ function parseDeadline(raw: string, timezone: string | undefined): number {
   return Number.isNaN(wall) ? wall : automationScheduleCalendar(timezone).instantOf(wall)
 }
 
-/** The wait --once and --by ask for; undefined when neither is given. */
-export function getOnceFlags(flags: Map<string, string | boolean>): AutomationOnce | undefined {
+/** The wait --once and --by ask for; undefined when neither is given. Without --timezone, an edit's
+ *  --by is on the clock its automation was given. */
+export function getOnceFlags(
+  flags: Map<string, string | boolean>,
+  saved?: Pick<Automation, 'timezone' | 'timezoneExplicit'>
+): AutomationOnce | undefined {
   const once = flags.get('once')
   const raw = getPresentNonBlankStringFlag(flags, 'by')
   if (raw === undefined) {
@@ -40,9 +45,9 @@ export function getOnceFlags(flags: Map<string, string | boolean>): AutomationOn
   if (once !== true) {
     throw new RuntimeClientError('invalid_argument', '--by needs --once')
   }
-  const by = hasImpossibleLeadingDate(raw)
-    ? Number.NaN
-    : parseDeadline(raw, getTimezoneFlags(flags).timezone)
+  const timezone =
+    getTimezoneFlags(flags).timezone ?? (saved?.timezoneExplicit ? saved.timezone : undefined)
+  const by = hasImpossibleLeadingDate(raw) ? Number.NaN : parseDeadline(raw, timezone)
   if (Number.isFinite(by) && by <= Date.now()) {
     throw new RuntimeClientError('invalid_argument', '--by must be a time in the future')
   }
