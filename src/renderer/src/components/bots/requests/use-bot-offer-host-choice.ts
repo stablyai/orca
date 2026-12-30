@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { createBot } from '@/lib/bot-catalog'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotProposal } from '../../../../../shared/bots/create/bot-proposal'
+import type { Bot } from '#shared/bot-types'
+import type { BotProposal } from '#shared/bots/create/bot-proposal'
 import {
   UNRESOLVED_OWNER_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { BotCreateParams } from '../../../../../shared/rpc-contract/bots-params'
+} from '#shared/execution-host/execution-host'
+import type { BotCreateParams } from '#shared/rpc-contract/bots-params'
 import { useBotCreateHost, type BotCreateHost } from '../create/bot-create-hosts'
 import { openRemoteOfferBot, type BotOfferRoute } from './bot-offer-acceptance'
 

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Globe, Loader2 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { displayableFaviconUrl } from '../../../../../shared/browser/browser-favicon-url'
+import { displayableFaviconUrl } from '#shared/browser/browser-favicon-url'
 
 export function BrowserFavicon({
   faviconUrl,

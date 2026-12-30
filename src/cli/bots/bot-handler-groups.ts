@@ -191,6 +191,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
       'lark post',
       'lark attach',
       'lark react',
+      'lark pin',
       'lark edit',
       'lark delete'
     ],

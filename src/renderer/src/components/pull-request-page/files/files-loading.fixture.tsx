@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { PRFilesCombinedDiffViewer } from './combined-diff-viewer'
 import { PRFilesLoading } from './files-loading'
-import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
 
 // Synthetic data only: invented paths, repo and links. File contents stay pending, so sections show their own loading body.
 const files: GitHubPRFile[] = [
