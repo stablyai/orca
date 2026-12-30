@@ -303,7 +303,7 @@ async function probeGlabKnownHosts(
 ): Promise<readonly string[]> {
   try {
     // Isolate native, WSL and connection probe state; bound each auth subprocess.
-    const { stdout, stderr } = await glabExecFileAsync(['auth', 'status'], {
+    const { stdout, stderr } = await glabExecFileAsync(['auth', 'status', '--all'], {
       timeout: GLAB_KNOWN_HOSTS_TIMEOUT_MS,
       // Native probes must not cache default-distro auth; connection-keyed API calls retain that same fallback.
       ...(connectionId ? {} : { allowDefaultWslFallback: false }),

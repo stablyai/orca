@@ -128,6 +128,13 @@ describe('glab host trust', () => {
         return { stdout: `${envToken}\n`, stderr: '' }
       }
       const host = args[2]?.replace('--hostname=', '') ?? 'gitlab.corp'
+      if (args.includes('--all')) {
+        contacted.push('--all')
+        return {
+          stdout: 'gitlab.corp\n  ✓ Logged in to gitlab.corp as alice (config)\n',
+          stderr: ''
+        }
+      }
       contacted.push(host)
       const login =
         host === 'gitlab.corp' || storedLogins.includes(host)
@@ -139,7 +146,7 @@ describe('glab host trust', () => {
     envToken = 'corp-token'
     expect(await resolveAuthorizedGlabHost('gitlab.com')).toBeNull()
     expect(await resolveAuthorizedGlabHost('ported.example:8443')).toBeNull()
-    expect(contacted).toEqual(['gitlab.corp'])
+    expect(contacted).toEqual(['--all'])
 
     _resetKnownHostsCache()
     envToken = ''
