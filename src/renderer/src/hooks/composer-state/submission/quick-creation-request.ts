@@ -122,6 +122,7 @@ export type QuickCreationRequestInput = {
 }
 
 export type QuickSubmitOptions = {
+  initialDraftPrompt?: string
   /** Images sent with the typed prompt, for a launch that opens a chat. */
   promptImages?: WorktreeCreationRequest['promptImages']
   onLegacyPreparationFailure?: (error: unknown) => void

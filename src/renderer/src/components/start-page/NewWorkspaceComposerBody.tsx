@@ -43,6 +43,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { getFolderWorkspacePrimaryActionLabel } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { useComposerQuickAgent } from '../new-workspace/composer/use-composer-quick-agent'
+import { useWorktreeLaunchProfile } from './use-worktree-launch-profile'
 
 type ComposerBodyProps = {
   modalData: ComposerModalData
@@ -128,6 +129,12 @@ function useComposerLaunch(
     startInChat
   })
   const agent = useComposerQuickAgent(cardProps, modalData, noProject)
+  const launchProfile = useWorktreeLaunchProfile(
+    renderPage === undefined && cardProps.selectedRepoIsGit,
+    agent,
+    modalData.worktreeLaunchProfile
+  )
+  const { active: activeProfile } = launchProfile
   const { quickAgent, readAgentPick, pickerDraft, readPickerInputs, launchSelection } = agent
   const hostUpdate = useStartPageHostUpdate({
     enabled: renderPage !== undefined,
@@ -207,6 +214,7 @@ function useComposerLaunch(
         },
         reopened: true,
         startsWorkspace: true,
+        worktreeLaunchProfile: activeProfile?.name,
         ...(prompt.value ? { initialPrompt: prompt.value } : {})
       })
     }
@@ -216,6 +224,7 @@ function useComposerLaunch(
       ...(terminalCommand ? { terminalCommand } : {}),
       launchChoice: launchSelection.choice,
       ...createOptions,
+      initialDraftPrompt: activeProfile?.prompt,
       openForm,
       onLegacyPreparationFailure: (error) => {
         if (isSubmissionCancelled()) {
@@ -238,6 +247,7 @@ function useComposerLaunch(
       ...readPickerInputs()
     })
   }, [
+    activeProfile,
     prompt.value,
     composerRef,
     createDisabled,
@@ -263,6 +273,7 @@ function useComposerLaunch(
   useEffect(() => onUnsavedDraftChange?.(losesDraft), [losesDraft, onUnsavedDraftChange])
   return {
     agent,
+    launchProfile,
     typed,
     page,
     submission,
@@ -316,8 +327,18 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
   const [agentSettingsOpen, setAgentSettingsOpen] = useState(false)
   const agentSettingsMounted = useLatchedOpen(agentSettingsOpen)
   const agentSettingsInvoker = useRef<HTMLButtonElement | null>(null)
-  const { agent, typed, page, submission, addProject, addingProject, folder, setFolder, runOn } =
-    useComposerLaunch(props, composer)
+  const {
+    agent,
+    launchProfile,
+    typed,
+    page,
+    submission,
+    addProject,
+    addingProject,
+    folder,
+    setFolder,
+    runOn
+  } = useComposerLaunch(props, composer)
   // Placement depends on the form. Re-render before committing any workspace effects.
   if (preparingWorkspace !== !page.startsThread) {
     setPreparingWorkspace(!page.startsThread)
@@ -330,7 +351,6 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
     quickAgent,
     chipAgentIds,
     pickerDraft,
-    handleQuickAgentChange,
     agentSurfaceRows
   } = agent
   const replacePendingAdd =
@@ -411,7 +431,9 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
             hostOnline: observation.hostOnline
           })
         }
-        onQuickAgentChange={handleQuickAgentChange}
+        onQuickAgentChange={launchProfile.chooseAgent}
+        worktreeLaunchProfile={launchProfile.active?.name}
+        worktreeLaunchProfileChoices={launchProfile.choices}
         {...cardProps}
         startPage={
           page.composerProps && {

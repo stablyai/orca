@@ -13,6 +13,8 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'agentSurfaceRows'
   | 'agentPickerDraft'
   | 'agentSetupDisabled'
+  | 'worktreeLaunchProfile'
+  | 'worktreeLaunchProfileChoices'
   | 'onQuickAgentChange'
   | 'detectedAgentIds'
   | 'disabledTuiAgents'
@@ -34,6 +36,8 @@ export function NewWorkspaceComposerAgentSection({
   disabledTuiAgents,
   agentPickerDraft,
   agentSetupDisabled,
+  worktreeLaunchProfile,
+  worktreeLaunchProfileChoices,
   onQuickAgentChange,
   onOpenAgentSettings,
   createDisabled,
@@ -61,6 +65,8 @@ export function NewWorkspaceComposerAgentSection({
           disabledTuiAgents={disabledTuiAgents}
           agentPickerDraft={agentPickerDraft}
           agentSetupDisabled={agentSetupDisabled}
+          worktreeLaunchProfile={worktreeLaunchProfile}
+          worktreeLaunchProfileChoices={worktreeLaunchProfileChoices}
           onQuickAgentChange={onQuickAgentChange}
           createDisabled={createDisabled}
           onCreate={onCreate}

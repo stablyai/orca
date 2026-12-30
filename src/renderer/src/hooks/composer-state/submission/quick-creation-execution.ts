@@ -120,7 +120,12 @@ export function useQuickCreationExecution(
       const promptLinkedWorkItem = agent === null ? null : submitLinkedWorkItem
       const typedPrompt = agent === null ? '' : agentPrompt
       const { prompt: quickPrompt, draftPrompt: quickDraftPrompt } =
-        resolveQuickCreateLinkedWorkItemPrompt(promptLinkedWorkItem, trimmedNote, typedPrompt)
+        resolveQuickCreateLinkedWorkItemPrompt(
+          promptLinkedWorkItem,
+          trimmedNote,
+          typedPrompt,
+          agent === null ? undefined : options?.initialDraftPrompt
+        )
 
       const startupPolicySettlement = await settleComposerSubmit(
         saveSetupAgentStartupPolicy(),
@@ -170,6 +175,7 @@ export function useQuickCreationExecution(
         linkedWorkItem: submitLinkedWorkItem,
         note: trimmedNote,
         typedPrompt,
+        initialDraftPrompt: options?.initialDraftPrompt,
         repoId,
         executionHostId: selectedRepoExecutionHostId,
         settings,

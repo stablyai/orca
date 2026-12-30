@@ -27,6 +27,8 @@ export function ComposerAgentPicker({
   disabledTuiAgents,
   agentPickerDraft,
   agentSetupDisabled,
+  worktreeLaunchProfile,
+  worktreeLaunchProfileChoices,
   onQuickAgentChange,
   createDisabled,
   onCreate,
@@ -46,6 +48,8 @@ export function ComposerAgentPicker({
   | 'agentSurfaceRows'
   | 'agentPickerDraft'
   | 'agentSetupDisabled'
+  | 'worktreeLaunchProfile'
+  | 'worktreeLaunchProfileChoices'
   | 'onQuickAgentChange'
   | 'detectedAgentIds'
   | 'disabledTuiAgents'
@@ -106,6 +110,7 @@ export function ComposerAgentPicker({
       hasSettings
         ? [
             ...contacts,
+            ...(worktreeLaunchProfileChoices ?? []),
             {
               id: AGENT_SETTINGS_CHOICE,
               label: settingsLabel,
@@ -115,8 +120,8 @@ export function ComposerAgentPicker({
           ]
         : contacts.length
           ? contacts
-          : undefined,
-    [contacts, hasSettings, settingsLabel, openSettings]
+          : worktreeLaunchProfileChoices,
+    [contacts, hasSettings, settingsLabel, openSettings, worktreeLaunchProfileChoices]
   )
   const close = useLatestHandler((event: Event) => {
     if (!opensSettings.current && onPicked) {
@@ -144,7 +149,7 @@ export function ComposerAgentPicker({
       disabled={disabled}
       chip={chip}
       agentsLoading={pending && agentSurfaceRows !== undefined}
-      triggerLabel={contact?.name ?? modelPill?.model}
+      triggerLabel={contact?.name ?? worktreeLaunchProfile ?? modelPill?.model}
       triggerDetail={contact ? undefined : modelPill?.options}
       effort={modelPill?.effort}
       chatModel={modelPill?.chatModel}

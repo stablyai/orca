@@ -129,6 +129,7 @@ export async function prepareQuickComposerStartup(
     linkedWorkItem: Parameters<typeof resolveQuickCreateLinkedWorkItemPrompt>[0]
     note: string
     typedPrompt?: string
+    initialDraftPrompt?: string
     legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
     ephemeralVm?: boolean
   }
@@ -143,7 +144,8 @@ export async function prepareQuickComposerStartup(
   const { prompt, draftPrompt } = resolveQuickCreateLinkedWorkItemPrompt(
     input.agent ? input.linkedWorkItem : null,
     input.note,
-    input.agent ? input.typedPrompt : ''
+    input.agent ? input.typedPrompt : '',
+    input.agent ? input.initialDraftPrompt : undefined
   )
   const settings = input.settings
     ? {
