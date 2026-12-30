@@ -61,7 +61,7 @@ export function useMobileCommitMessageGeneration(params: Params) {
     triggerSelection()
     try {
       // The message describes what is staged, so it waits for the files just tapped.
-      if (!(await stagingSettled())) {
+      if (!(await stagingSettled()) || !mountedRef.current || run !== runRef.current) {
         return
       }
       const result = await requestMobileCommitMessage(client, worktreeId)
