@@ -53,3 +53,24 @@ it('picks from a drag that began outside, also after a row press released outsid
   at('theo').click()
   expect(picked).toEqual(['theo'])
 })
+
+it.each([
+  ['a right click', 'auxclick'],
+  ['middle-click scrolling', 'pointermove']
+])('picks for an assistive tool after %s on another account', (_press, end) => {
+  const { at, fire, picked } = openMenu()
+  fire('mia', 'pointerdown')
+  fire('mia', 'pointerup')
+  at('mia').dispatchEvent(new PointerEvent(end, { bubbles: true, buttons: 0 }))
+  at('theo').click()
+  expect(picked).toEqual(['theo'])
+})
+
+it('keeps guarding while the button is held and the pointer moves', () => {
+  const { at, fire, picked } = openMenu()
+  fire('mia', 'pointerdown')
+  at('mia').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, buttons: 1 }))
+  fire('theo', 'pointerup')
+  at('theo').click()
+  expect(picked).toEqual([])
+})

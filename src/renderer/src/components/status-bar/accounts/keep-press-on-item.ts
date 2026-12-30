@@ -16,6 +16,12 @@ export function keepPressOnItem(content: HTMLElement | null): (() => void) | und
       pressed = null
     }
   }
+  // A press without a click of its own, such as middle-click scrolling, is over once no button is held.
+  const onMove = ({ buttons }: PointerEvent): void => {
+    if (buttons === 0) {
+      pressed = null
+    }
+  }
   const onClick = (event: Event): void => {
     if (pressed && pressed !== itemAt(event.target)) {
       event.preventDefault()
@@ -23,18 +29,20 @@ export function keepPressOnItem(content: HTMLElement | null): (() => void) | und
     }
     pressed = null
   }
-  const pressEnds = ['pointerup', 'pointercancel', 'keydown'] as const
+  const pressEnds = ['pointerup', 'pointercancel', 'auxclick', 'keydown'] as const
   const { ownerDocument } = content
   ownerDocument.addEventListener('pointerdown', onPress, true)
   for (const type of pressEnds) {
     ownerDocument.addEventListener(type, onPressEnd, true)
   }
+  ownerDocument.addEventListener('pointermove', onMove, true)
   content.addEventListener('click', onClick, true)
   return () => {
     ownerDocument.removeEventListener('pointerdown', onPress, true)
     for (const type of pressEnds) {
       ownerDocument.removeEventListener(type, onPressEnd, true)
     }
+    ownerDocument.removeEventListener('pointermove', onMove, true)
     content.removeEventListener('click', onClick, true)
   }
 }
