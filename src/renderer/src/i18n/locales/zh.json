@@ -27637,6 +27637,9 @@
     "richMarkdown": {
       "tooLarge": "文件大小超过富文本编辑的 {{limit}} 上限，已改用源码模式显示",
       "openAnyway": "仍然打开",
+      "tableCellCheckbox": {
+        "label": "切换复选框"
+      },
       "toolbar": {
         "insert": "插入",
         "codeBlock": "代码块",
