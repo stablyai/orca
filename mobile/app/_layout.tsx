@@ -313,6 +313,8 @@ export default function RootLayout() {
                       headerTitleStyle: { fontSize: 16, fontWeight: '600' },
                       contentStyle: { backgroundColor: colors.bgBase },
                       headerShadowVisible: false,
+                      // iOS 26 also goes back from a swipe mid-screen, which fights whatever is dragged sideways there.
+                      fullScreenGestureEnabled: false,
                       // iOS takes the style from the top native screen, not from <StatusBar>.
                       statusBarStyle: Platform.OS === 'ios' ? statusBarStyle : undefined
                       // Leave orientation unset: react-native-screens overrides rotation lock even for default; Android manifest fullUser honors the user’s setting.
@@ -350,11 +352,7 @@ export default function RootLayout() {
                     <Stack.Screen name="sign-in-company" options={{ headerShown: false }} />
                     <Stack.Screen name="account" options={{ headerShown: false }} />
                     <Stack.Screen name="open-computer" options={{ headerShown: false }} />
-                    {/* A chat opened from Home is all this holds, so a swipe back from it pops the whole screen. */}
-                    <Stack.Screen
-                      name="h"
-                      options={{ headerShown: false, fullScreenGestureEnabled: false }}
-                    />
+                    <Stack.Screen name="h" options={{ headerShown: false }} />
                     <Stack.Screen
                       name="new-workspace"
                       options={{
