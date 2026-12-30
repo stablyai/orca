@@ -18,7 +18,7 @@ import { holdWindowsAwakeWithFallback } from '../power/windows-power-request'
 import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import { NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY } from '../../shared/app-lifecycle/presence/desktop-client-presence'
+import { NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY } from '#shared/app-lifecycle/presence/desktop-client-presence'
 import { readDesktopAwayState, warmDesktopIdleMonitor } from '../notifications/desktop-away-state'
 import {
   listCapableSharedControlSockets,
