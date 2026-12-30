@@ -19,16 +19,18 @@ import type { FileWithMtime, ResumableSessionParseState } from '../../session-sc
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 
 type ParserOptions = {
+  agent?: 'qoder' | 'qoder-cn'
   executionHostId?: ExecutionHostId
   executionHostPlatform?: NodeJS.Platform | null
 }
 
 function createQoderState(
   file: FileWithMtime,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  agent: 'qoder' | 'qoder-cn' = 'qoder'
 ): ClaudeSessionParseState {
   const state = createClaudeSessionParseState(file, messages)
-  state.accumulator.agent = 'qoder'
+  state.accumulator.agent = agent
   return state
 }
 
@@ -72,20 +74,22 @@ function resumeState(state: ClaudeSessionParseState): ResumableSessionParseState
 
 export function createQoderSessionResumeState(
   file: FileWithMtime,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  agent: 'qoder' | 'qoder-cn' = 'qoder'
 ): ResumableSessionParseState {
-  return resumeState(createQoderState(file, messages))
+  return resumeState(createQoderState(file, messages, agent))
 }
 
 export async function parseQoderSessionFile(
   file: FileWithMtime,
   platform: NodeJS.Platform = process.platform,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  agent: 'qoder' | 'qoder-cn' = 'qoder'
 ) {
   const stream = openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan')
   const lines = readTranscriptLines(stream)
   try {
-    return await parseLines(file, lines, platform, {}, messages)
+    return await parseLines(file, lines, platform, { agent }, messages)
   } finally {
     stream.destroy()
   }
@@ -98,7 +102,7 @@ async function parseLines(
   options: ParserOptions,
   messages?: TranscriptMessageSink
 ) {
-  const state = createQoderState(file, messages)
+  const state = createQoderState(file, messages, options.agent)
   for await (const line of lines) {
     consumeQoderLine(state, line)
   }

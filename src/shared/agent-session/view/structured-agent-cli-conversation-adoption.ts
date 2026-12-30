@@ -1,5 +1,6 @@
 import {
   STRUCTURED_AGENT_SESSION_COPILOT_RESUME_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_QODER_CN_RESUME_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY
 } from '../capabilities/structured-agent-session-surface-capabilities'
 
@@ -22,6 +23,7 @@ export const CLI_CONVERSATION_ADOPTING_AGENTS = {
   // OpenCode 2 chats require 2.x; ordinary OpenCode chats can adopt when their installed opencode is 2.x.
   opencode2: ['opencode2', 'opencode'],
   pi: ['pi'],
+  'qoder-cn': ['qoder-cn'],
   zcode: ['zcode']
 } as const
 
@@ -44,8 +46,10 @@ export function hostSupportsCliConversationResume(
     return false
   }
   return (
-    agent !== 'copilot' ||
-    capabilities.includes(STRUCTURED_AGENT_SESSION_COPILOT_RESUME_RUNTIME_CAPABILITY)
+    (agent !== 'copilot' ||
+      capabilities.includes(STRUCTURED_AGENT_SESSION_COPILOT_RESUME_RUNTIME_CAPABILITY)) &&
+    (agent !== 'qoder-cn' ||
+      capabilities.includes(STRUCTURED_AGENT_SESSION_QODER_CN_RESUME_RUNTIME_CAPABILITY))
   )
 }
 
