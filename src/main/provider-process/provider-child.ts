@@ -35,7 +35,7 @@ export type ProviderChild = Pick<
     ) => Promise<void> | undefined
     ready?: Promise<void>
     /** The scope failed before the gate opened, so the CLI never ran. */
-    readonly scopeFailure?: 'ended' | 'timeout'
+    readonly scopeFailed?: boolean
     /** Group observation is independent of the real leader's outcome. */
     readonly groupVerdict?: DescendantTreeVerdict
     /** The CLI ran, but its real exit code or signal could not be recovered. */

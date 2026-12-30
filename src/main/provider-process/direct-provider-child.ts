@@ -37,7 +37,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   watcherPid?: number
   pid?: number
   inputAtExit?: ProviderInputAtExit
-  scopeFailure?: 'ended' | 'timeout'
+  scopeFailed = false
   private publication?: Promise<Ownership>
   ownership?: Ownership
   private control?: Duplex
@@ -147,7 +147,6 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     const timeout = this.scoped
       ? setTimeout(() => {
           // Close the execution gate first. A late owner can never launch the CLI.
-          this.scopeFailure = 'timeout'
           this.cancelLaunch()
           for (const pipe of this.raw.stdio ?? []) {
             pipe?.destroy()
@@ -158,9 +157,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
       .finally(() => clearTimeout(timeout))
       .catch((error: unknown) => {
         // The gate opens only after this report, so without one no CLI ran or ever can.
-        if (this.scoped) {
-          this.scopeFailure ??= 'ended'
-        }
+        this.scopeFailed = this.scoped
         throw error
       })
     this.writerPid = leaderPid
