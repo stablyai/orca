@@ -1,9 +1,9 @@
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
 
 // eslint-disable-next-line no-control-regex -- escape sequences are what it looks for
-const SCREEN_SWITCH = /\x1b(?:\[\?([\d;]*)([hl])|c)/g
+const SCREEN_SWITCH = /\x1b(?:\[\?([\d;]*)([hl])|\[(3)J|c)/g
 // eslint-disable-next-line no-control-regex -- escape sequences are what it looks for
-const UNFINISHED_SEQUENCE = /\x1b(?:\[(?:\?[\d;]*)?)?$/
+const UNFINISHED_SEQUENCE = /\x1b(?:\[(?:\?[\d;]*|3)?)?$/
 const ALTERNATE_SCREEN_MODES = new Set(['47', '1047', '1049'])
 
 export type DrainedOutputScreen = {
@@ -34,16 +34,19 @@ export async function readDrainedOutputScreen(
     if (first === 'leave' && !startsInAlternate) {
       // Rows after the switch fit either way; only rows from before it prove a normal start.
       const rowsAfter = await replayRows(asStartedInAlternate(records))
-      startsInAlternate = rowsAfter.length >= liveRows.length
+      const before = liveRows.slice(0, Math.max(0, liveRows.length - rowsAfter.length))
+      startsInAlternate = new Set(before.filter((row) => row.trim() !== '')).size < 3
     }
   }
-  let isAlternate = startsInAlternate
+  // Unsure what was open before the first switch: a clear there counts.
+  let isAlternate = first === undefined && startsInAlternate
   let clearsNormal = false
   for (const { kind } of switches) {
     if (kind === 'clear') {
       clearsNormal ||= !isAlternate
     } else {
       isAlternate = kind === 'enter'
+      clearsNormal ||= kind === 'reset'
     }
   }
   return { startsInAlternate, clearsNormal }
@@ -75,8 +78,10 @@ function screenSwitches(
       continue
     }
     const text = unfinished + record.data
-    for (const [, modes, final] of text.matchAll(SCREEN_SWITCH)) {
-      if (modes === undefined) {
+    for (const [, modes, final, erase] of text.matchAll(SCREEN_SWITCH)) {
+      if (erase) {
+        found.push({ kind: 'clear' })
+      } else if (modes === undefined) {
         found.push({ kind: 'reset' })
       } else if (modes.split(';').some((mode) => ALTERNATE_SCREEN_MODES.has(mode))) {
         found.push({ kind: final === 'h' ? 'enter' : 'leave' })

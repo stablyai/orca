@@ -319,6 +319,12 @@ describe('foldDurableHistorySnapshot', () => {
       [[1701, 3600]]
     ],
     [
+      "the shell's own clear code",
+      [output('\x1b[H\x1b[2J\x1b[3'), output(`J${numberedLines(1701, 3600)}`)],
+      [[1701, 3600]]
+    ],
+    ['a terminal reset', [output(`\x1bc${numberedLines(1701, 3600)}`)], [[1701, 3600]]],
+    [
       'a clear inside a full-screen program',
       [
         output('\x1b[?1049h\x1b[Htui'),
