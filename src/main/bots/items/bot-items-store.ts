@@ -256,6 +256,8 @@ export class BotItemsStore {
   slackIntentsForItem: BotItemSlackIntentQueue['forItem'] = (...args) =>
     this.slackIntents.forItem(...args)
   ackSlackIntent: BotItemSlackIntentQueue['ack'] = (...args) => this.slackIntents.ack(...args)
+  setSlackIntentCard: BotItemSlackIntentQueue['setCard'] = (...args) =>
+    this.slackIntents.setCard(...args)
   retireSlackIntents: BotItemSlackIntentQueue['retire'] = (...args) =>
     this.slackIntents.retire(...args)
   reconcileSlackIntents: BotItemSlackIntentQueue['reconcile'] = (...args) =>
