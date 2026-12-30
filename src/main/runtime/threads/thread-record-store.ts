@@ -104,7 +104,7 @@ export class ThreadRecordStore {
   }
 
   /** The session before this one in a pane keeps its own snooze. */
-  keepOther(pane: string, thread: ThreadIdentity): void {
+  private keepOther(pane: string, thread: ThreadIdentity): void {
     const { store } = this.host
     const other = store ? threadSnoozes(store)?.[pane] : undefined
     if (typeof other === 'object' && !('cleared' in other) && !isSnoozeOf(other, thread)) {

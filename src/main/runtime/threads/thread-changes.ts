@@ -45,7 +45,7 @@ type Change = {
 
 /** Only a change someone can still undo; a restart forgets them all. */
 const MAX_CHANGES = 50
-/** Past the 20 s a window gets to close a tab, so a close that is told to have failed is over. */
+/** Past the 20 s a window gets to close a terminal, so a close that is told to have failed is over. */
 const CLOSE_TIMEOUT_MS = 25_000
 
 const refuse = (reason: ThreadChangeRefusal): never => {

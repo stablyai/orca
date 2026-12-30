@@ -133,13 +133,13 @@ export class ThreadsPart implements Threads {
       return
     }
     this.changes.noteTurn(thread, threadTurn(row))
-    this.store.keepOther(row.paneKey, thread)
     const saved = this.store.savedSnooze(thread)
     if (saved && saved.key !== row.paneKey && !('cleared' in saved.row)) {
       // Resumed in a new pane, whose alerts it must hold now.
       this.store.moveSnooze(saved.key, row.paneKey)
       this.captureOpen(row)
     }
+    this.refreshLook(row)
     if (this.hasUnsettledNews(row)) {
       this.lookAgain(row.paneKey)
     }
@@ -223,6 +223,15 @@ export class ThreadsPart implements Threads {
   keepLook(paneKey: string): void {
     const [row] = this.deps.agents.readAgentStatusOfPanes([paneKey])
     if (row) {
+      this.captureOpen(row)
+    }
+  }
+
+  /** A listed thread must not look as it did when it was last chosen for, some turns ago. */
+  private refreshLook(row: AgentStatusIpcPayload): void {
+    const thread = row.state === 'done' ? threadOfRow(row) : undefined
+    const record = thread && findThreadRecord(this.store.records(), thread)
+    if (record?.last && record.last.at !== row.stateStartedAt && !lastLook(record, row)) {
       this.captureOpen(row)
     }
   }
