@@ -8,7 +8,7 @@ import {
 } from '#shared/rpc-contract/chat-move/chat-move-start'
 import { withMoveGit } from '../../../workspaces/chat-move/move-git'
 import { readMoveSnapshot } from '../../../workspaces/chat-move/move-record'
-import { readMoveState } from '../../../workspaces/chat-move/move-snapshot'
+import { snapshot } from '../../../workspaces/chat-move/move-snapshot'
 import { startMove } from './chat-move-driver'
 import { ChatMoveTransferParams } from '#shared/rpc-contract/chat-move/chat-move-transfer'
 import { transferStep } from './chat-move-transfer'
@@ -127,32 +127,33 @@ async function runStep(
 ): Promise<ChatMoveStepReply> {
   const { sessionId, action } = step
   if (step.action === 'inspect') {
+    if (
+      step.installationId !==
+      (await loadOrCreateHostInstallationId(getAppEnvironment().getPath('userData')))
+    ) {
+      return { reason: 'wrong-host' }
+    }
     const host = await requireInstalledStructuredHost(ctx, sessionId)
     const move = host.deps.store.chatMove(sessionId)
+    if (!move && host.deps.store.getRecord(sessionId)) {
+      return { state: 'released' }
+    }
     if (!move || move.installationId !== step.installationId) {
       return { reason: 'changed' }
     }
-    const { label: _, minimumNextFence: __, state: ___, cut: ____, ...identity } = move
+    const identity = ChatMoveIdentity.strip().parse(move)
     await moveHost(ctx, identity, 'source')
     return { state: 'found', identity }
   }
-  const identity = ChatMoveIdentity.parse({
-    sessionId,
-    installationId: step.installationId,
-    targetInstallationId: step.targetInstallationId,
-    targetSessionId: step.targetSessionId
-  })
-  const target = action === 'create' || action === 'decision' || action === 'cancel'
-  const host = await moveHost(ctx, identity, target ? 'target' : 'source')
-  if (target) {
+  const identity = ChatMoveIdentity.strip().parse(step)
+  if (step.action === 'create' || step.action === 'decision' || step.action === 'cancel') {
+    const host = await moveHost(ctx, identity, 'target')
     let answer
     if (step.action === 'create') {
       const { action: _, ...params } = step
       answer = (await operations.create.handler(params, ctx)).answer
-    } else if (step.action === 'cancel' || step.action === 'decision') {
-      answer = await targetAnswer(host, identity, step.action)
     } else {
-      throw new Error('chat_move_invalid')
+      answer = await targetAnswer(host, identity, step.action)
     }
     if (answer !== 'arrived') {
       return { identity, answer }
@@ -163,6 +164,7 @@ async function runStep(
       : undefined
     return { identity, answer, outcome }
   }
+  const host = await moveHost(ctx, identity, 'source')
   if (step.action === 'finish') {
     const saved = host.deps.store.chatMove(sessionId)
     const { state } = await operations.finish.handler({ ...identity, answer: step.answer }, ctx)
@@ -172,14 +174,15 @@ async function runStep(
           ctx,
           host,
           { ...identity, action: 'stop', targetSessionId: step.retry, confirm: false },
-          signal,
+          new AbortController().signal,
           saved.cut
         )
         if ('reason' in next) {
-          if (!stopped.has(sessionId)) {
-            await host.continueAfterMove(sessionId, saved.cut ?? null, 'here')
-          }
-          return next
+          const outcome =
+            !stopped.has(sessionId) && next.reason !== 'agent' && next.reason !== 'commands'
+              ? (await host.continueAfterMove(sessionId, saved.cut ?? null, 'here')).outcome
+              : undefined
+          return { state, retryFailure: next.reason, outcome }
         }
         return { state, cut: saved.cut }
       }
@@ -192,6 +195,10 @@ async function runStep(
     return stopSource(ctx, host, step, signal)
   }
   const held = stopped.get(sessionId)
+  // The transport can release a stop before the driver hears that the lock failed.
+  if (!held && action === 'end' && host.deps.store.getRecord(sessionId)) {
+    return { state: 'ended' }
+  }
   if (!held || held.id !== step.targetSessionId) {
     return { reason: 'changed' }
   }
@@ -202,14 +209,6 @@ async function runStep(
     return { reason: 'busy' }
   }
   const commit = async (): Promise<ChatMoveStepReply> => {
-    const again = await host.stopForMove(sessionId, held.id)
-    if (again.agent === 'unproven') {
-      held.cut = undefined
-      return { reason: 'agent' }
-    }
-    if (again.stopped) {
-      held.cut = undefined
-    }
     const { workspaceId } = host.deps.store.requireWritableRecord(sessionId).location
     if (isFloatingWorkspaceId(workspaceId) === !!step.commit) {
       return { reason: 'changed' }
@@ -220,14 +219,27 @@ async function runStep(
         return { reason: match.reason }
       }
       const cwd = match.tree.path
-      const before = await withMoveGit(
+      const same = await withMoveGit(
         cwd,
-        (git) => readMoveSnapshot(git, step.commit!, cwd),
+        async (git) =>
+          isDeepStrictEqual(await readMoveSnapshot(git, step.commit!, cwd), await snapshot(git)),
         signal
       )
-      if (!isDeepStrictEqual(before, await readMoveState(cwd, signal))) {
+      if (!same) {
         return { reason: 'changed' }
       }
+    }
+    const again = await host.stopForMove(sessionId, held.id)
+    if (again.agent === 'unproven') {
+      held.cut = undefined
+      return { reason: 'agent' }
+    }
+    if (again.cut && !isDeepStrictEqual(again.cut, held.cut)) {
+      held.cut = again.cut
+      return { reason: 'changed' }
+    }
+    if (again.stopped) {
+      held.cut = undefined
     }
     if (held.ending) {
       return { reason: 'cancelled' }
@@ -296,6 +308,9 @@ const operations = {
             ? await lock()
             : await host.withClosedMoveJournal(sessionId, async () => {
                 const hasUnreadMail = await checkSource(ctx, host, sessionId)
+                if (ctx.signal?.aborted || stopped.get(sessionId)?.ending) {
+                  throw new Error('chat_move_changed')
+                }
                 const saved = await lock()
                 // Mail can land while the journal worker saves the lock.
                 if (saved === 'locked' && hasUnreadMail()) {

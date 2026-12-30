@@ -76,20 +76,21 @@ async function drive(
     const active =
       step.action === 'stop' || step.action === 'lock' ? signal : new AbortController().signal
     try {
-      return env
-        ? await readMove(
-            env,
-            'chatMove.step',
-            step,
-            ChatMoveStepReply,
-            active,
-            step.action === 'stop' || (step.action === 'finish' && step.retry)
-              ? (fn) => {
-                  close = fn
-                }
-              : undefined
-          )
-        : await local(ctx, step, active)
+      if (!env) {
+        return await local(ctx, step, active)
+      }
+      const hold = step.action === 'stop' || (step.action === 'finish' && step.retry)
+      const retain = (fn: () => void) => {
+        close = fn
+      }
+      return await readMove(
+        env,
+        'chatMove.step',
+        step,
+        ChatMoveStepReply,
+        active,
+        hold ? retain : undefined
+      )
     } catch (error) {
       return { reason: error instanceof MoveGitError ? error.reason : 'invalid' }
     }
@@ -123,6 +124,9 @@ async function drive(
       return uncertain('invalid')
     }
     locked = undefined
+    if (done.retryFailure) {
+      return { ...failed(done.retryFailure), outcome: done.outcome }
+    }
     if (retry && done.state === 'released') {
       retryStop = { ...identity, targetSessionId }
       attempt.working = !!done.cut
@@ -154,6 +158,9 @@ async function drive(
         sessionId,
         installationId: from ? remote : here
       })
+      if ('state' in found && found.state === 'released') {
+        return { state: 'released' }
+      }
       if ('reason' in found) {
         return uncertain(found.reason)
       }
@@ -167,7 +174,7 @@ async function drive(
       }
       locked = found.identity
       const result = await recover(locked)
-      if (result.state !== 'released' || action !== 'retry') {
+      if (!retryStop) {
         return result
       }
     }
@@ -265,11 +272,15 @@ async function drive(
         : failed(
             signal.aborted ? 'cancelled' : error instanceof MoveGitError ? error.reason : 'invalid'
           )
-    } finally {
-      const end = await call(from, { action: 'end', ...identity })
-      if ('state' in end && end.state === 'ended' && result!.state !== 'moved') {
-        result = { ...failed(result!.reason ?? 'changed'), outcome: end.outcome }
-      }
+    }
+    const end = await call(from, { action: 'end', ...identity })
+    if (
+      'state' in end &&
+      end.state === 'ended' &&
+      result.state !== 'moved' &&
+      result.state !== 'released'
+    ) {
+      result = { ...failed(result.reason ?? 'changed'), outcome: end.outcome }
     }
     return result
   } catch {

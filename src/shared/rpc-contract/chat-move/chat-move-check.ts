@@ -1,4 +1,4 @@
-import { chatMoveCheckReason } from './chat-move-reason'
+import { chatMoveCheckReason } from '../../native-chat/chat-move-reason'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { ChatMoveCreateParams, ChatMovePackParams } from './chat-move-params'

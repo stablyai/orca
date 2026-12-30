@@ -1,4 +1,4 @@
-import { chatMoveReason } from './chat-move-reason'
+import { chatMoveReason } from '../../native-chat/chat-move-reason'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { ChatMoveCut } from '../../agent-session/lifecycle/resume/agent-session-resume-marker'
@@ -52,6 +52,7 @@ export const ChatMoveStepReply = lazyZodSchema(() =>
     failure,
     z.strictObject({
       state: z.enum(['stopped', 'locked', 'released', 'moved', 'ended']),
+      retryFailure: chatMoveReason.optional(),
       cut: ChatMoveCut.optional(),
       outcome: outcome.optional()
     }),

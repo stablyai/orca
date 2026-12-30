@@ -738,9 +738,9 @@ it('recovers lost move answers, including when the destination moved on and was 
     clientMessageId: 'continued'
   }
   expect(await retry.moveChat({ ...lock, identity, cut })).toBe('locked')
-  expect(retry.chatMove(sessionId)?.cut).toEqual(cut)
   expect(await retry.moveChat({ action: 'release', identity: cancelled })).toBe('changed')
   await restart()
+  expect((await store(a)).chatMove(sessionId)?.cut).toEqual(cut)
   await install(a, b, identity, copy)
   await restart()
   const middle = await store(b)

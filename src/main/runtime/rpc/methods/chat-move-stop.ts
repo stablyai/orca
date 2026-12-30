@@ -41,10 +41,15 @@ export async function stopSource(
   const held: Held = { id: targetSessionId, cut: prior, end: () => (held.ending ??= end()) }
   stopped.set(id, held)
   const stop = host.stopForMove(id, targetSessionId).then((result) => {
-    if (result.agent === 'gone') {
-      held.cut = result.stopped ? undefined : (result.cut ?? prior)
-    }
-    return result
+    const reason =
+      result.agent === 'unproven'
+        ? 'agent'
+        : command && result.commands === 'unproven' && result.cut && !params.confirm
+          ? 'commands'
+          : undefined
+    held.cut =
+      !reason && result.agent === 'gone' && !result.stopped ? (result.cut ?? prior) : undefined
+    return reason
   })
   const owner = bindStructuredAgentSessionStream(ctx, `chatMove.stop:${randomUUID()}`, () => {
     void held.end().catch(() => undefined)
@@ -63,17 +68,13 @@ export async function stopSource(
       owner.close()
     }
   }
-  const result = await stop.catch(async (error: unknown) => {
+  const refusal = await stop.catch(async (error: unknown) => {
     await held.end().catch(() => undefined)
     throw error
   })
-  if (
-    result.agent === 'unproven' ||
-    (command && result.commands === 'unproven' && result.cut && !params.confirm)
-  ) {
-    held.cut = undefined
+  if (refusal) {
     await held.end()
-    return { reason: result.agent === 'unproven' ? 'agent' : 'commands' }
+    return { reason: refusal }
   }
   if (signal.aborted || owner.isClosed()) {
     return held.end()
