@@ -200,5 +200,10 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     name: 'telegram',
     keys: ['telegram find', 'telegram read', 'telegram post'],
     load: async () => (await import('../telegram/telegram.js')).TELEGRAM_HANDLERS
+  },
+  {
+    name: 'teams',
+    keys: ['teams post'],
+    load: async () => (await import('../teams/teams.js')).TEAMS_HANDLERS
   }
 ]

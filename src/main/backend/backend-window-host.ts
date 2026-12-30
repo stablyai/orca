@@ -13,7 +13,7 @@ import {
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import type { HeldPtyInputSegment } from '../../shared/window-ownership/window-ownership-contracts'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
-import type { MainHeldPtyInputSegment } from '../ipc/pty/delivery/pty-window-holder-bridge'
+import type { MainHeldPtyInputSegment } from '../runtime/terminal/pty/pty-window-holder-bridge'
 import { executeMoveWorkspaceFromBackendMenu } from '../menu/app-menu-move-workspace'
 import { localBotGroupsForOwnership } from '../runtime/construction/lazy-bot-runtime-hosts'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'

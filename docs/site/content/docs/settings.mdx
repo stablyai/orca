@@ -55,16 +55,16 @@ If you go back to an Orca version without the settings file, it starts from your
 - **Minimap** — editor minimap toggle.
 - **Insert final newline** — add a missing line break when saving a non-empty file from the code editor; off by default.
 - **Line endings** — line ending for new files and files with no line breaks yet: Auto (follows the system that runs the file's workspace: LF for Linux, macOS, and WSL, CRLF for Windows), LF, or CRLF. Files with line breaks keep theirs.
-- **Reuse a preview tab when browsing files** — on by default. Turn it off to open each single-clicked file in its own tab instead of replacing the current preview tab.
-- **Collapse Unchanged Regions** — fold long unchanged bands in single-file diffs while keeping a little surrounding context visible. Expand a band when you need the full file; **View all changes** keeps its own collapsed layout.
+- **Preview tabs** — on by default. Turn it off to open each single-clicked file in its own tab instead of replacing the current preview tab.
+- **Collapse unchanged lines** — fold long unchanged bands in single-file diffs while keeping a little surrounding context visible. Expand a band when you need the full file; **View all changes** keeps its own collapsed layout.
 
 ## Appearance
 
 - **Sidebar sections** — show or hide Projects, Bots, and Threads. Threads is experimental and off by default; at least one section must remain visible. Drag the Threads section or a long Bots list to give it more room.
 - Theme, accent color, density. Search the theme pickers by name. Installed plugins can add app and terminal themes to the theme pickers; an app theme may offer its terminal colors too.
-- Font family for UI.
+- **Interface font** — font family for the UI.
 - **Minimize to tray on close** — on Windows and Linux, keep Orca running in the system tray when you close its window. On Linux, if Orca cannot confirm a tray host, it minimizes the window instead.
-- Status bar toggles, including **Resource Manager** (CPU/memory/sessions, daemon controls, workspace disk scans; when your projects live on a paired Orca server, it lists that server's processes under the server's name).
+- Status bar toggles, including **Resource manager** (CPU/memory/sessions, daemon controls, workspace disk scans; when your projects live on a paired Orca server, it lists that server's processes under the server's name).
 - **Usage percentages** — show provider limits as **% used** or **% remaining** on the status-bar roster. The roster defaults to a shorter **Compact** view unless you already chose one; **Detailed** is still available from the same selector.
 - App Icon — cycle between Classic, Watercolor, and Blue for the icon shown in the Dock and window switcher.
 - **Language** — primary Interface control. Switch between System (follows the OS), English, 中文（简体）, 繁體中文（台灣）, 한국어, 日本語, Español, Français, Português (Brasil), Русский, Türkçe, or Deutsch. Settings search also matches native words for “language” (语言 / 語言 / 언어 / 言語 / Idioma / Langue / Язык / Dil / Sprache) so you can find Language while the UI is still in English.
@@ -86,7 +86,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - Default base ref resolver.
 - Commit signing options.
 - Editor for external git tools.
-- Auto-Rename Branch From Work — rename Orca-generated creature branches after an agent starts work.
+- **Automatically rename branches and worktrees** — rename Orca-generated creature branches after an agent starts work.
 - **GitHub API budget** — remaining REST (core), Search, and GraphQL quota from the local `gh` CLI. Useful when PR checks or Tasks stop refreshing; see [Troubleshooting GitHub errors](/docs/github-errors) if the numbers look fine but GitHub still rate-limits live calls.
 
 ## Terminal
@@ -98,7 +98,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - JIS Yen (¥) to Backslash (\\) for macOS Japanese keyboards.
 - **Terminal shell / Default shell** — choose the default shell for new local terminal tabs (blank = system default; Windows also offers PowerShell, Command Prompt, and WSL when available). For a custom Unix shell, open **Advanced → Shell arguments / Custom args** to keep **-l (default)** or enter replacement arguments one per line (empty = no arguments). See [startup files and argument limits](/docs/terminal#macos-and-linux-shell).
 - **Predict typing in remote terminals** — opt in to show predicted typing on remote terminals before the host echoes it. Choose Auto or Always, optionally override the mode per host, and set the predicted text style. See [Predictive typing](/docs/terminal#predictive-typing-on-remote-terminals).
-- **Running terminal limit** — set a limit per computer under **Advanced**. The default is half the system terminal limit, up to 4096, or 256 when Orca cannot read the system limit. Changing it does not close running terminals. After updating, open a new terminal to use the new terminal host; older remote servers must update before their limit can be changed.
+- **Maximum running terminals** — set a limit per computer under **Advanced**. The default is half the system terminal limit, up to 4096, or 256 when Orca cannot read the system limit. Changing it does not close running terminals. After updating, open a new terminal to use the new terminal host; older remote servers must update before their limit can be changed.
 - **Allow clipboard writes (OSC 52)** — **on by default**. Lets Zellij, tmux, Neovim, fzf, Grok (and similar) write the system clipboard over the PTY, including over SSH. Turn off if you prefer the older lockdown.
 
 ## Quick Commands
@@ -111,11 +111,11 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 
 - Installed agents — enable or disable detected CLIs so launch menus only show the ones you want to use.
 - **Default agent** — under **New agents**, choose Auto, Blank Terminal, or an installed agent for new sessions on the selected host.
-- **Check for agent CLI updates** — control periodic checks for agent CLI updates separately from Orca updates. This is on by default.
-- **Agent CLI auto-updates** — by default, Orca installs updates for native Claude Code installations on macOS and Linux while Claude is idle, and offers reminders for other agents and installations. Your saved choice and team policy take precedence; you can switch to reminders in Settings.
+- **Agent CLI updates** — control periodic checks for agent CLI updates separately from Orca updates. This is on by default.
+- **Auto-update** — by default, Orca installs updates for native Claude Code installations on macOS and Linux while Claude is idle, and offers reminders for other agents and installations. Your saved choice and team policy take precedence; you can switch to reminders in Settings.
 - **Per-agent launch defaults** — override an agent's binary path or name, and edit its default **Command** and **Arguments** (and environment). Structured native chats use the same saved command and arguments. These launch settings are edited on the workspace's own host, so a remote or SSH workspace uses the settings from the machine that runs it.
 - **Agent permissions** — choose **Manual**, **Auto**, or **Yolo** for new terminal and structured-chat sessions. **Auto** lets supported agents (Claude, Claude Agent Teams, and Codex) approve routine actions themselves; when you choose it, use **Other agents** to set Manual or Yolo for agents that do not support Auto. Existing chats keep their current mode, and agents with custom launch arguments remain unchanged until you replace those arguments with a preset.
-- **Folder trust** — on by default so coding agents start in repositories you add without stopping at per-agent folder-trust prompts. Turn it off globally here, or choose **Let each agent ask** in a repository's settings before starting an agent in an untrusted repository. See [Codex in Orca](/docs/agents/codex) and [Supported agents](/docs/agents/supported).
+- **Automatically trust folders for agents** — on by default so coding agents start in repositories you add without stopping at per-agent folder-trust prompts. Turn it off globally here, or choose **Let each agent ask** in a repository's settings before starting an agent in an untrusted repository. See [Codex in Orca](/docs/agents/codex) and [Supported agents](/docs/agents/supported).
 - **Share Codex history across accounts** — on by default. History from Orca-managed accounts also appears in `~/.codex` when you switch back to system default. Accounts migrate to a shared conversation store before their next launch, which can delay the first launch; busy accounts migrate later. Turning sharing off leaves shared history in place, and long conversations started while sharing was on need it enabled to resume. Older SSH or WSL hosts need an update before this setting is available there.
 - **Separate server per Codex terminal** — **on by default**. Keeps Orca's status and tab-closing correct for Codex tabs; turn it off to use Codex's shared server and its agents overview. Applies to new terminals. A companion **Warn about shared Codex servers** notice appears when a Codex you started yourself shares a server. See [Codex in Orca](/docs/agents/codex).
 - Startup hooks per agent.
@@ -139,16 +139,16 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 ## Browser
 
 - Profiles (see [Browser-use profiles](/docs/browser/profiles)).
-- **Password manager** — enable saved logins, manage or import them; see [Password manager](/docs/browser/overview#password-manager).
+- **Passwords** — enable saved logins, manage or import them; see [Password manager](/docs/browser/overview#password-manager).
 - **Extensions** — enable Chrome Web Store extensions in local browser profiles. See [Per-worktree browser → Chrome extensions](/docs/browser/overview#chrome-extensions).
 - Default Zoom — zoom level applied to newly opened browser tabs (per-tab adjustments via Cmd-wheel are remembered separately).
 - Design Mode defaults.
 - Devtools opt-in.
 - **Remote server workspaces** — choose **This device** to render new paired-runtime browser pages on this desktop, or **Server (streamed)** to render them on the server. Traffic always goes through the remote server, and the choice applies to new pages only. See [Per-worktree browser → Remote workspaces](/docs/browser/overview#remote-workspaces).
-- **Browse through SSH workspace hosts** — send browser traffic and DNS through each workspace's SSH host. Turn it off to browse from this device instead.
+- **SSH workspaces** — send browser traffic and DNS through each workspace's SSH host. Turn it off to browse from this device instead.
 - **Link routing** — open http(s) links from the terminal, markdown, and editor in Orca's browser or the system browser. Nested **Hold Shift…** inverts that default for one click (`⇧⌘-click` / `Shift+Ctrl+click`). See [Per-worktree browser](/docs/browser/overview#link-routing).
 - **File and URL link clicks** — choose whether a plain URL click opens the action menu, opens directly, or requires a modifier; configure middle-click URL behavior separately.
-- **Default Search Engine** — used when you type non-URL text in the browser address bar or the [new-tab omnibox](/docs/model/quick-open#new-tab-omnibox).
+- **Default search engine** — used when you type non-URL text in the browser address bar or the [new-tab omnibox](/docs/model/quick-open#new-tab-omnibox).
 
 ## Artifacts
 
@@ -252,7 +252,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 ## Experimental
 
 - **Unified sidebar** — opt in to show threads and workspaces in one list. **New** opens a start page where you can start a chat without first choosing a project. This replaces the separate Threads section and is off by default.
-- [Activity Page](/docs/activity) — Slack-style worktree feed for agent events.
+- [Activity Center](/docs/activity) — Slack-style worktree feed for agent events.
 - Compact worktree cards — hide redundant second lines in the sidebar while the layout is still experimental.
 - [Agent hibernation](/docs/agents/hibernation) — pause idle background agents and auto-resume them on reopen.
 - **Agent Dashboard** — no longer offered to new users; the switch appears here only if you already turned it on. Kanban of Needs You / Working / Done agents (optional Idle), with search and project/workspace/PR filters; open in-window or as a pop-out. **Show idle agents** lives on the dashboard board settings control, not here. See [Agents & sessions](/docs/model/agents-sessions#agent-dashboard).
@@ -401,4 +401,5 @@ A missing line means the default.
 | `chat.showChangedFiles`                | `true`, `false`                                                 | `true`       |
 | `chat.showCiResults`                   | `true`, `false`                                                 | `true`       |
 | `chat.showOpenedPullRequests`          | `true`, `false`                                                 | `true`       |
+| `chat.showToolApps`                    | `true`, `false`                                                 | `true`       |
 | `chat.spellcheck`                      | `true`, `false`                                                 | `true`       |

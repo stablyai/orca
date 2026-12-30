@@ -119,54 +119,7 @@ export type RuntimeBotsDeps = {
     | 'restoredMailRedrive'
   >
   chatHost: Late<StructuredChatHost, 'ensureStructuredAgentSessionHost'>
-  commands: Late<RuntimeCommands, 'automation' | 'automations'>
+  commands: Late<RuntimeCommands, 'automationController' | 'automations'>
   workspaceRemoval: Late<WorkspaceRemoval, 'teammateWorkspaceEnding'>
   projects: Late<RuntimeProjects, 'projectGroups' | 'worktreeLineage'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const RUNTIME_BOTS_API = [
-  'agentOrchestrationByPaneKey',
-  'botAccessWatch',
-  'botChatTreeIndex',
-  'botChatTreeWorkers',
-  'botCloudAuth',
-  'botItems',
-  'botLinkedSkillsFolderOfHome',
-  'botShares',
-  'botWork',
-  'connectorGitHubInstallations',
-  'getConnectorCloud',
-  'getExternalConversationSeam',
-  'getSlackMirror',
-  'holdQuestionSession',
-  'imessageHost',
-  'inAutomationLane',
-  'larkHost',
-  'larkHostLifecycle',
-  'lookAround',
-  'markBotThreadSeen',
-  'notifyBotAccessRequestsChanged',
-  'notifyBotGroupsChanged',
-  'notifyBotShareHostKeyReady',
-  'notifyBotsChanged',
-  'notifyConnectorStatusChanged',
-  'notifyProjectBoundBotMcpScopesChanged',
-  'notifySharedBotsChanged',
-  'onBotShareHostKeyReady',
-  'onBotsWritten',
-  'onConversationLinked',
-  'onConversationUnlinked',
-  'pairedBotRosters',
-  'phoneAccess',
-  'questionReconciler',
-  'readBotWorkspacePlace',
-  'redriveVerifiedGroupMail',
-  'resolveActorBotOwner',
-  'serveOrcaProfile',
-  'setBotShareClient',
-  'setConnectorCloud',
-  'telegramHost',
-  'telegramHostLifecycle',
-  'unsettledBotSessions'
-] as const

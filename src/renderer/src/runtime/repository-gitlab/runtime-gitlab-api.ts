@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { PreloadApi } from '../../../../preload/api-types'
 import {
   GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY,
@@ -14,7 +15,6 @@ import {
   type WebGitLabRuntimeMethod
 } from '@/web/preload-api/gitlab/web-gitlab-routes'
 import { mapRepoPathArg } from '../source-control/forge/runtime-repo-selector-params'
-import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { translate } from '@/i18n/i18n'
 
 export type GitLabApi = NonNullable<PreloadApi['gl']>
@@ -93,10 +93,10 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
     updateIssue: (args) => route(GITLAB_WEB_RPC_METHODS.updateIssue, args),
     addIssueComment: (args) => route(GITLAB_WEB_RPC_METHODS.addIssueComment, args),
     listLabels: (args) => route(GITLAB_WEB_RPC_METHODS.listLabels, args),
-    // Why empty on method_not_found: a host older than this RPC simply offers no reviewers.
+    // Why empty: a host older than this RPC simply offers no reviewers.
     listAssignableUsers: (args) =>
       route(GITLAB_WEB_RPC_METHODS.listAssignableUsers, args).catch((error: unknown) => {
-        if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_228)) {
           return []
         }
         throw error

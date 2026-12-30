@@ -37,7 +37,7 @@ export async function checkedWorkerOrigin(
   const sessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId ?? undefined
   // The caller's session comes from its credentials, not its say-so.
   const writer = itemsWriter(sessionId, { runtime: context.runtime, pairedDeviceId: undefined })
-  const store = context.runtime.botItems.store()
+  const store = context.runtime.parts.bots.botItems.store()
   const item = await resolveItem(store, origin.slice(BOT_ITEM_ORIGIN_PREFIX.length))
   if (!isOpenBotItemStatus(item.status)) {
     const closed = item.status === 'done' ? 'done' : 'canceled'
@@ -71,7 +71,7 @@ export async function checkedWorkerOrigin(
     linkedItem: {
       number: item.number,
       title: item.title,
-      chatTitle: context.runtime.botItems.owningChat(item).title
+      chatTitle: context.runtime.parts.bots.botItems.owningChat(item).title
     }
   }
 }
