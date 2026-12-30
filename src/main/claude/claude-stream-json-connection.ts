@@ -15,6 +15,7 @@ import {
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import type { DescendantTreeVerdict } from '../pty/process-retirement/pty-descendant-exit-verification'
 import { claudeChildCloseProven } from './child-process/claude-child-exit-proof-ladder'
+import type { AgentCliOwner } from '../agent-cli-update/agent-cli-own-install'
 import { createClaudeCodeProcessSpawn } from './child-process/claude-agent-sdk-process-spawn'
 import {
   claudeUnwrittenUserMessageError,
@@ -44,6 +45,8 @@ export type ClaudeStreamJsonLaunch = {
   beforeSpawn?: (cwd: string, env: Record<string, string>) => Promise<void>
   /** The chat whose agent runs under the terminal daemon where it can, so it outlives a restart. */
   relayChatKey?: string
+  /** Whose Claude Code this is, noted on the relay so a reattach knows it. */
+  cliOwner?: Promise<AgentCliOwner>
 }
 
 export type ClaudeStreamJsonConnectionHandlers = {
