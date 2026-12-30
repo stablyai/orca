@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react'
 
-export type MobileNativeChatRowVisibilityStore = {
+type MobileNativeChatRowVisibilityStore = {
   isVisible: (rowId: string) => boolean
   subscribe: (rowId: string, listener: () => void) => () => void
   setVisible: (visible: ReadonlySet<string>) => void

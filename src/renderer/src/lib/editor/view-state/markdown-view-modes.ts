@@ -1,9 +1,9 @@
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
-import { isSvgFilePath } from '../../../../../shared/file-preview/svg-document'
+import { isSvgFilePath } from '#shared/file-preview/svg-document'
 import {
   normalizeMarkdownDefaultViewMode,
   type MarkdownDefaultViewMode
-} from '../../../../../shared/editor/markdown/markdown-default-view-mode'
+} from '#shared/editor/markdown/markdown-default-view-mode'
 
 export type MarkdownPreviewTarget = Pick<OpenFile, 'mode' | 'diffSource'> & {
   language: string

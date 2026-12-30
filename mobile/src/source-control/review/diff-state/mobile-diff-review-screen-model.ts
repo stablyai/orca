@@ -165,7 +165,7 @@ export function mobileDiffReviewFilesSubtitle(
   })
 }
 
-export function mobileReviewScopeLabel(item: MobileDiffReviewQueueItem, t: Translate): string {
+function mobileReviewScopeLabel(item: MobileDiffReviewQueueItem, t: Translate): string {
   if (item.scope === 'branch') {
     return t('session.diffReviewScreenModel.branch', 'Branch')
   }

@@ -2,10 +2,10 @@ import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { detectLanguage } from '../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { wslNotRunningRefusalDistro } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { wslNotRunningRefusalDistro } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { loadAfterMonacoUiLocale } from '@/lib/editor/monaco/monaco-ui-locale'
 import {
   createCommentCodeContextExpansionState,
@@ -20,13 +20,13 @@ import {
 import { PlainCodeExcerpt } from '@/components/github/PlainCodeExcerpt'
 import { getPrCommentCodeContext } from '@/components/github/pr-comment-code-context'
 import { getPRFileContentsRenderLimit } from '@/components/github/pr-file-diff-mapping'
-import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
-import type { PRComment } from '../../../../shared/github/comments/comment-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import type {
   GitHubPRFile,
   GitHubPRFileContents
-} from '../../../../shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/pull-request-types'
 
 const MonacoCodeExcerpt = lazy(() =>
   loadAfterMonacoUiLocale(() => import('@/components/editor/monaco/MonacoCodeExcerpt'))

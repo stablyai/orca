@@ -1,18 +1,18 @@
 import { NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION } from '#shared/native-chat/transcript/images/native-chat-generated-image'
-import { nativeChatProseToMarkdown } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-prose'
+import { nativeChatProseToMarkdown } from '#shared/native-chat/transcript/row-content/native-chat-prose'
 // Keep estimates arithmetic over cached metrics; per-measurement block scans would traverse the whole transcript.
 
-import { agentMessageIsCompact } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
-import { nativeChatMessageDrawsOneLineRow } from '../../../../../../shared/native-chat/transcript/events/native-chat-activity-rows'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { withoutSentImagePromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { agentMessageIsCompact } from '#shared/agent-session/view/messages/agent-message-presentation'
+import { nativeChatMessageDrawsOneLineRow } from '#shared/native-chat/transcript/events/native-chat-activity-rows'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { withoutSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { isNativeChatNarration } from '#shared/native-chat/transcript/row-content/native-chat-narration'
-import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
 import {
   NATIVE_CHAT_USER_MESSAGE_FOLDED_PX,
   nativeChatUserMessageFolds
-} from '../../../../../../shared/native-chat/transcript/folding/native-chat-user-message-fold'
-import { shownRowCount } from '../../../../../../shared/list-overflow'
+} from '#shared/native-chat/transcript/folding/native-chat-user-message-fold'
+import { shownRowCount } from '#shared/list-overflow'
 
 export type NativeChatRowContentMetrics = {
   role: NativeChatMessage['role']
