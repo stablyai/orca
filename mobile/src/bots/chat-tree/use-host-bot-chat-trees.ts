@@ -46,8 +46,8 @@ export function useHostBotChatListInputs(args: {
   )
 }
 
-/** The chats of each bot opened on this phone, which it lists; a paused bot's while the Paused section is open.
- *  The paired host's bots re-read on relevant bot changes, read marks, reconnect and foreground;
+/** An open bot's chats or a folded bot's assigned workspace placement; a paused bot's while Paused is open.
+ *  The paired host's bots re-read on a botsChanged that names them, a reconnect and the foreground;
  *  another server's, with each read of its listing (it sends the phone no notices). */
 export function useHostBotChatTrees(args: {
   client: RpcClient | null
@@ -85,11 +85,15 @@ export function useHostBotChatTrees(args: {
         continue
       }
       for (const bot of listing.bots) {
-        if (
-          opens.has(hostBotFoldKey(hostId, bot.folderWorkspaceId)) &&
-          (!bot.paused || pausedOpen)
-        ) {
-          wanted.set(hostBotTreeKey(hostId, bot.id), { hostId, botId: bot.id, client: hostClient })
+        const folded = !opens.has(hostBotFoldKey(hostId, bot.folderWorkspaceId))
+        const key = hostBotTreeKey(hostId, bot.id)
+        const prior = trees.get(key)
+        // Hosts predating the listing hint can still refresh links discovered while open.
+        const hasLinks =
+          bot.hasChatWorkspaceLinks ??
+          (prior && prior !== 'loading' && prior.workspaceLinks?.length)
+        if ((!folded || hasLinks) && (!bot.paused || pausedOpen)) {
+          wanted.set(key, { hostId, botId: bot.id, client: hostClient, folded })
         }
       }
       if (hostId !== LOCAL_EXECUTION_HOST_ID && readFor.current.get(hostId) !== listing.bots) {
@@ -99,14 +103,14 @@ export function useHostBotChatTrees(args: {
     }
     reads.want(wanted)
     reads.readWhere((bot) => reread.includes(bot.hostId))
-  }, [reads, client, hostCapabilities, listings, opens, pausedOpen, paused])
+  }, [reads, client, hostCapabilities, listings, opens, pausedOpen, paused, trees])
 
   useEffect(() => {
     if (!client || paused) {
       return
     }
-    const readPaired = (which: (botId: string) => boolean) =>
-      reads.readWhere((bot) => bot.hostId === LOCAL_EXECUTION_HOST_ID && which(bot.botId))
+    const readPaired = (which: (bot: WantedBotChatTree) => boolean) =>
+      reads.readWhere((bot) => bot.hostId === LOCAL_EXECUTION_HOST_ID && which(bot))
     const foreground = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
         readPaired(() => true)
@@ -124,11 +128,16 @@ export function useHostBotChatTrees(args: {
         if (!botIds) {
           readPaired(() => true)
         } else if (botIds.size > 0) {
-          readPaired((botId) => botIds.has(botId))
+          readPaired(({ botId }) => botIds.has(botId))
         }
       } else if (event.type === 'botsChanged') {
         const scope = readBotChangeScope(event)
-        readPaired((botId) => botChangeConcerns(scope, { botId, kinds: BOT_WORK_KINDS }))
+        readPaired(({ botId, folded }) =>
+          botChangeConcerns(scope, {
+            botId,
+            kinds: folded ? ['workspaceLinks', 'chats'] : BOT_WORK_KINDS
+          })
+        )
       }
     })
     return () => {

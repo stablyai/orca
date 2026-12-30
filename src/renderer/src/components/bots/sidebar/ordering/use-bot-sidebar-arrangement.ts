@@ -1,6 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useShallow } from '@/store/shallow'
-import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  useAppStoreFieldsWhen,
+  useAppStoreKey,
+  useAppStoreKeyWhen
+} from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import {
@@ -21,7 +25,9 @@ import {
   useLiveWorkspaceStatuses
 } from '../../work/use-bot-worker-statuses'
 import { useAllBotOthersWorkPaneKeys, useBotsStatusWorkers } from '@/lib/bot-own-work'
-import type { BotRef } from '@/lib/bot-hosts'
+import { botRefKey } from '@/lib/bot-hosts'
+import { sidebarWorkspacePlacement } from '../../bot-sidebar-workspace-placement'
+import { useBotSectionWorkspaceLinks } from '../../use-bot-section-workspace-links'
 import { useOrderHeldWhileEngaged } from '@/components/sidebar/worktree-list/listing/use-order-hold'
 import { getBotWorkerWorktrees } from '../../../../../../shared/bots/workspaces/bot-homes'
 import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
@@ -58,7 +64,7 @@ import type { Bot } from '../../../../../../shared/bot-types'
 import type { BotGroup } from '../../../../../../shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
-export type BotHomeWorkerInput = { home: FolderWorkspace; bot: BotRef | null }
+export type BotHomeWorkerInput = { home: FolderWorkspace; bot: Bot | null }
 
 export type BotHomeWorkersEntry = {
   own: WorktreeStatus
@@ -76,6 +82,8 @@ export function useBotHomeWorkers(homes: readonly BotHomeWorkerInput[]): BotHome
   const childrenByParent = useBotLineageChildren(homes.length > 0)
   const stampedRows = useStampedBotWorktrees(homes.some(({ bot }) => bot !== null))
   const installations = useBotStoreInstallations(homes, ({ bot }) => bot?.hostId)
+  const links = useBotSectionWorkspaceLinks(homes)
+  const catalog = useAppStoreKeyWhen(links.size > 0, 'worktreesByRepo', (rows) => rows, undefined)
   const workersByHome = useMemo(
     () =>
       homes.map(
@@ -84,15 +92,23 @@ export function useBotHomeWorkers(homes: readonly BotHomeWorkerInput[]): BotHome
             home,
             childrenByParent,
             bot
-              ? workerStampsFor(stampedRows, {
-                  botId: bot.id,
-                  hostId: bot.hostId,
-                  installationId: installations.get(bot.hostId)
-                })
+              ? {
+                  ...workerStampsFor(stampedRows, {
+                    botId: bot.id,
+                    hostId: bot.hostId,
+                    installationId: installations.get(bot.hostId)
+                  }),
+                  linkedRoots: sidebarWorkspacePlacement(
+                    bot.hostId,
+                    links.get(botRefKey(bot)),
+                    catalog,
+                    childrenByParent
+                  ).roots
+                }
               : undefined
           ).childWorktrees
       ),
-    [homes, childrenByParent, stampedRows, installations]
+    [homes, childrenByParent, stampedRows, installations, links, catalog]
   )
   const statusInputs = useMemo(
     () => homes.map(({ bot }, index) => ({ bot, workers: workersByHome[index]! })),

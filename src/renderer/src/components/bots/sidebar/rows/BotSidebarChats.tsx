@@ -7,7 +7,7 @@ import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
-import { botChatFoldKey } from '#shared/bots/chat-tree/bot-chat-tree'
+import { botChatFoldKey, type BotChatWorkspaceLink } from '#shared/bots/chat-tree/bot-chat-tree'
 import type { BotRowLineChat } from '#shared/bots/sidebar/bot-row-line'
 import {
   botLiveWorkspaceIds,
@@ -59,6 +59,8 @@ export function BotSidebarChats({
   bot,
   tree,
   ownChats,
+  linkedChats,
+  workspaceLinksByHost,
   workspaces,
   allWorkspaces,
   lineageChildrenByParentIdentity,
@@ -75,6 +77,8 @@ export function BotSidebarChats({
   bot: Bot
   tree: BotChatTree
   ownChats?: readonly BotRowLineChat[]
+  linkedChats?: ReadonlySet<string>
+  workspaceLinksByHost?: ReadonlyMap<string, BotChatWorkspaceLink>
   /** The bot's lines in Smart order, sleeping ones already left out. */
   workspaces: readonly Worktree[]
   /** Every line, sleeping ones too: attention under a hidden line still keeps its chat listed. */
@@ -95,7 +99,10 @@ export function BotSidebarChats({
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
   // Only the chats it lists, keyed once per chat list, not on every store write the selector runs for.
-  const listed = useMemo(() => botSidebarListedChats(chats, ownChats), [chats, ownChats])
+  const listed = useMemo(
+    () => botSidebarListedChats(chats, ownChats, linkedChats),
+    [chats, ownChats, linkedChats]
+  )
   const foldKeys = useMemo(
     () => listed.map((chat) => botChatFoldKey(bot.hostId, bot.id, chat.chatId)),
     [listed, bot.hostId, bot.id]
@@ -114,6 +121,8 @@ export function BotSidebarChats({
       workspaceChats,
       workspaceChatsByHost: byHost,
       botHostId: hostId,
+      linkedChats,
+      workspaceLinksByHost,
       foldOf: (chatId) => foldById.get(chatId),
       stepsOf: (chatId) => steps[chatId] ?? 0,
       activeLine,
@@ -124,6 +133,8 @@ export function BotSidebarChats({
     listed,
     workspaceChats,
     byHost,
+    linkedChats,
+    workspaceLinksByHost,
     hostId,
     workspaces,
     folds,
@@ -161,6 +172,7 @@ export function BotSidebarChats({
     workspaces: allWorkspaces,
     workspaceChats,
     workspaceChatsByHost: byHost,
+    workspaceLinksByHost,
     lineageChildrenByParentIdentity,
     liveLineIds,
     activeLineId: activeLine?.id ?? null,

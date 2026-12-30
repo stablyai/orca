@@ -24,7 +24,6 @@ export const BOT_LIST_METHOD = defineMethod({
   // teams: its Orca account has Microsoft Teams, for a phone's Who can ask.
   // teamsEvents: whether it sends events of Teams, for trigger-options; absent when it doesn't.
   // waits: each bot's active waits; needsYou: its visible Needs you items for this caller.
-  // workIntro: whether the owner still has to hear that how bots work is theirs to change.
   // connectorNeedsSignIn: Orca Cloud refused this host's sign-in, so nothing reaches its bots.
   // connectorStatus: signed out, needs sign-in (the app is signed in but the connector refuses it),
   // can't reach Orca Cloud, refused (connectorMessage says why), or ok; absent without Orca Cloud.
@@ -37,6 +36,7 @@ export const BOT_LIST_METHOD = defineMethod({
     const scope = botShareScopeOf(context)
     const legacy = needsLegacyBotCounts(context)
     const workChoiceDefaults = runtime.parts.bots.records.workChoices(null)
+    const linkedBots = new Set(await runtime.parts.orchestration.readLinkedBotIds().catch(() => []))
     if (share && scope) {
       // None of this host's own state; the teammate's own Needs you count.
       return {
@@ -51,17 +51,17 @@ export const BOT_LIST_METHOD = defineMethod({
     const signInServer = orcaSignInServer(runtime.parts.host)
     return {
       ...listing,
-      // An empty map, not an absent one, says this host keeps item marks: clients tell it from an older host.
-      bots: listing.bots.map((bot) => ({
-        ...bot,
-        workChoiceDefaults,
-        itemsSeen: itemsSeenForViewer(viewer, bot),
-        itemActivityMarks: bot.itemActivityMarks ?? {}
-      })),
       // The host's Bot options, so a phone lists its bots as this sidebar does.
       botSidebarView: normalizeBotSidebarView(ui.botSidebarView),
       botSidebarFolders: normalizeBotFolderMirror(ui.botSidebarFolders),
       workIntro: await decideBotWorkIntro(runtime, listing.bots),
+      bots: listing.bots.map((bot) => ({
+        ...bot,
+        workChoiceDefaults,
+        itemsSeen: itemsSeenForViewer(viewer, bot),
+        itemActivityMarks: bot.itemActivityMarks ?? {},
+        hasChatWorkspaceLinks: linkedBots.has(bot.id)
+      })),
       ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
       ...(webhooks ? { webhooks: webhooks.advertised() } : {}),
       ...(runtime.parts.bots.getConnectorCloud()?.botListFacts() ?? {

@@ -47,8 +47,10 @@ import {
   type OrchestrationCliTarget
 } from './workers/launch/orchestration-cli-command'
 import { disposeStrandedWorkerMailMonitor } from './workers/reports/unread-worker-mail-bounce'
+import { OrchestrationWriterClient } from './db/writer-worker/orchestration-writer-client'
 
 export class RuntimeOrchestrationPart implements RuntimeOrchestration {
+  readonly orchestrationWriter = new OrchestrationWriterClient(() => this.orchestrationDbPath())
   readonly crewChanges = new CrewChanges()
   readonly crewDatabaseWatch = new CrewDatabaseWatch(this.crewChanges)
   readonly crewStatusFreshness = new CrewChanges()
@@ -86,6 +88,7 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
     sshAttachments: this.orchestrationSshAttachments.attachments
   })
   private readonly agentReads: AgentOrchestrationReads
+  private writerCloseBoundTo: OrchestrationDb | null = null
 
   constructor(private readonly deps: RuntimeOrchestrationDeps) {
     const { service, inputs } = deps.host
@@ -106,7 +109,15 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
   }
 
   getOrchestrationDb(): OrchestrationDb {
-    return this.orchestrationDatabase.open()
+    const db = this.orchestrationDatabase.open()
+    if (this.writerCloseBoundTo !== db) {
+      this.writerCloseBoundTo = db
+      db.onClose(() => {
+        this.orchestrationWriter.dispose()
+        this.writerCloseBoundTo = null
+      })
+    }
+    return db
   }
 
   getExistingOrchestrationDb(): OrchestrationDb | null {
@@ -120,6 +131,34 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
 
   getExistingOrchestrationDbForReceipts(): OrchestrationDb | null {
     return this.orchestrationDatabase.openExistingForReceipts()
+  }
+
+  saveBotChatWorkspaceLink(
+    args: Parameters<OrchestrationWriterClient['saveBotChatWorkspaceLink']>[0]
+  ): ReturnType<OrchestrationWriterClient['saveBotChatWorkspaceLink']> {
+    return this.orchestrationWriter.saveBotChatWorkspaceLink(args)
+  }
+
+  removeBotChatWorkspaceLink(
+    args: Parameters<OrchestrationWriterClient['removeBotChatWorkspaceLink']>[0]
+  ): ReturnType<OrchestrationWriterClient['removeBotChatWorkspaceLink']> {
+    return this.orchestrationWriter.removeBotChatWorkspaceLink(args)
+  }
+
+  readBotChatWorkspaceLinks(
+    botId: string
+  ): ReturnType<OrchestrationWriterClient['readBotChatWorkspaceLinks']> {
+    return this.orchestrationWriter.readBotChatWorkspaceLinks(botId)
+  }
+
+  readLinkedBotIds(): ReturnType<OrchestrationWriterClient['readLinkedBotIds']> {
+    return this.orchestrationWriter.readLinkedBotIds()
+  }
+
+  hasPairedServerCards(
+    botId: string
+  ): ReturnType<OrchestrationWriterClient['hasPairedServerCards']> {
+    return this.orchestrationWriter.hasPairedServerCards(botId)
   }
 
   withOrchestrationDb(write: (db: OrchestrationDb) => void): void {
@@ -136,7 +175,9 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
   }
 
   maintainOrchestrationDbForQuit(convert: boolean): Promise<IncrementalConversion> {
-    return this.orchestrationDatabase.maintainForQuit(convert)
+    return this.orchestrationWriter
+      .close()
+      .then(() => this.orchestrationDatabase.maintainForQuit(convert))
   }
 
   getNestedWorkerMaxDepth(): number {

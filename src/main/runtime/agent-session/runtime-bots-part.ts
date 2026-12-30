@@ -1,5 +1,6 @@
 import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import type { Bot, BotAgent } from '#shared/bot-types'
+import type { BotChatWorkspaceLink } from '#shared/bots/chat-tree/bot-chat-tree'
 import type { BotChangeScope } from '#shared/bots/core/bot-change-scope'
 import type { BotWorkspacePlace } from '#shared/bots/work/bot-spawned-agent-mute'
 import {
@@ -94,6 +95,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   readonly markBotThreadSeen: RuntimeBots['externalConversations']['threadSeen']
   /** Null until the bot subsystems install it. */
   botChatTreeIndex: BotChatTreeIndex | null = null
+  watchBotWorkspaceLinks?: (botId: string, links: readonly BotChatWorkspaceLink[]) => void
 
   private botSessionHooks: BotSessionHooks = UNSET_BOT_SESSION_HOOKS
   /** A profile switch publishes another active profile while this store lives on. */

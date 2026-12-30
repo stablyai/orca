@@ -1,6 +1,7 @@
 import type { ProjectRemovalCaller } from '../../persistence/tracking-repos/project-removal-caller'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { isRepoHidden } from '../../../shared/project/catalog/hidden-projects'
+import { updatesWorktreeVisibility } from '../../../shared/worktree/visibility/external-worktree-visibility'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoUpdate } from '../../../shared/rpc-contract/projects/repo-update'
 import {
@@ -35,16 +36,6 @@ type RuntimeRepositorySettingsDependencies = {
   notifyReposChanged: () => void
   notifyWorktreesChanged: (repoId: string, options: { invalidateGitScans: false }) => void
 }
-
-// Main computes each row's `visible` from these over cached raw Git scans, so re-list without rescanning.
-const WORKTREE_VISIBILITY_INPUTS = [
-  'externalWorktreeVisibility',
-  'importedExternalWorktreePaths',
-  'agentWorktreeVisibility',
-  'worktreeBasePath',
-  'customWorktreeVisibilitySources',
-  'worktreeVisibilitySourcePreferences'
-] as const satisfies readonly (keyof RepoUpdate)[]
 
 function omitUndefined<T extends Record<string, unknown>>(value: T): Partial<T> {
   return Object.fromEntries(
@@ -137,7 +128,7 @@ export class RuntimeRepositorySettingsController {
       this.deps.invalidateWorktreeScan(repo.id)
     }
     this.deps.notifyReposChanged()
-    if (WORKTREE_VISIBILITY_INPUTS.some((key) => key in updates)) {
+    if (updatesWorktreeVisibility(updates)) {
       this.deps.notifyWorktreesChanged(repo.id, { invalidateGitScans: false })
     }
     return updated

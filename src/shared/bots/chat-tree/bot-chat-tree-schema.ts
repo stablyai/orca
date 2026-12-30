@@ -123,6 +123,12 @@ export const BotChatTreeReadSchema: z.ZodType<BotChatTreeRead, unknown> = z.loos
     'workspaceChatsByHost',
     salvagingRecord(z.string(), z.string())
   ),
+  workspaceLinks: salvagedOptional(
+    'workspaceLinks',
+    salvagingArray(
+      z.object({ chatId: z.string(), workspaceId: z.string(), instanceId: z.string() })
+    )
+  ),
   workspaceTasks: salvagedOptional(
     'workspaceTasks',
     salvagingRecord(

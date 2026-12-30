@@ -106,6 +106,8 @@ export type BotChatTreeChat = {
   failedTotal: number
 }
 
+export type BotChatWorkspaceLink = { chatId: string; workspaceId: string; instanceId: string }
+
 /** `bots.chatTree`'s full read. */
 export type BotChatTreeRead = {
   chats: BotChatTreeChat[]
@@ -113,6 +115,8 @@ export type BotChatTreeRead = {
   workspaceChats: Record<string, string>
   /** Host-qualified Dispatch placement (`${hostId}\0${worktreeId}` -> chatId), unpaginated; absent from older hosts. */
   workspaceChatsByHost?: Record<string, string>
+  /** Visual links to existing project workspaces on the bot's host. */
+  workspaceLinks?: BotChatWorkspaceLink[]
   /** What each existing workspace's worker was asked to do, by the same host-qualified key; absent from older hosts. */
   workspaceTasks?: Record<string, BotWorkspaceTask>
 }

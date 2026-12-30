@@ -1,14 +1,12 @@
-import type { BotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
+import type { BotSidebarWorkspaceLike } from '../../../../src/shared/bots/sidebar/bot-sidebar-chat-groups'
 import {
   createBotWorkerStampsLookup,
   getBotWorkerWorktrees
 } from '../../../../src/shared/bots/workspaces/bot-homes'
+import type { BotSidebarView } from '../../../../src/shared/bots/sidebar/bot-sidebar-view'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import { workspaceKeyOfRow } from '../../../../src/shared/workspace/identity/workspace-scope'
-import type {
-  WorkspaceBotOwner,
-  Worktree as HostWorktree
-} from '../../../../src/shared/worktree/types'
+import type { Worktree as HostWorktree } from '../../../../src/shared/worktree/types'
 import type {
   WorkspaceListItem,
   Worktree
@@ -117,17 +115,21 @@ function getMobileBotWorkerWorktrees(
   homeRow: Worktree,
   homeId: string,
   lineage: HostBotLineage,
-  botId: string
+  botId: string,
+  linkedRoots?: readonly HostWorktree[]
 ) {
   const agentHostId = lineage.hostOf(homeRow)
   return getBotWorkerWorktrees(
     { id: homeId, executionHostId: agentHostId },
     lineage.childrenByParentIdentity,
-    lineage.stampsFor({
-      botId,
-      hostId: agentHostId,
-      installationId: lineage.installationIdByHost.get(agentHostId)
-    })
+    {
+      ...lineage.stampsFor({
+        botId,
+        hostId: agentHostId,
+        installationId: lineage.installationIdByHost.get(agentHostId)
+      }),
+      linkedRoots
+    }
   )
 }
 
@@ -154,13 +156,7 @@ export function hostBotWorkerCounts(
 }
 
 /** One worker's workspace by its id, and its lines: its own first, then its children's. */
-export type HostBotWorkerBranch = {
-  id: string
-  /** Only whether the bot made it: its chat comes from the host's `workspaceChats`. */
-  botOwner: Pick<WorkspaceBotOwner, 'how'> | undefined
-  isPinned: boolean
-  lines: WorkspaceListItem[]
-}
+export type HostBotWorkerBranch = BotSidebarWorkspaceLike & { lines: WorkspaceListItem[] }
 
 /** A bot's worker lines under its row, each worker followed by its own children. */
 export function hostBotWorkerLines(args: {
@@ -171,6 +167,7 @@ export function hostBotWorkerLines(args: {
   lineage: HostBotLineage
   drawRow: (row: Worktree) => WorkspaceListItem
   paused: boolean
+  linkedRoots?: readonly HostWorktree[]
   /** Other people's work (`botStatusWorkers`), which its status leaves out. */
   others?: BotOthersWork
 }): {
@@ -178,8 +175,8 @@ export function hostBotWorkerLines(args: {
   workers: Worktree[]
   /** Those its status counts: the reader's own work alone. */
   statusWorkers: readonly Worktree[]
-  /** Every line, shown or not, which the project list leaves out. */
   allLines: WorkspaceListItem[]
+  projectHiddenLines: WorkspaceListItem[]
   lines: WorkspaceListItem[]
   /** The shown workers, each with its line and its children's, which a chat lists together. */
   chatBranches: (place: (line: WorkspaceListItem) => WorkspaceListItem) => HostBotWorkerBranch[]
@@ -190,7 +187,8 @@ export function hostBotWorkerLines(args: {
     args.homeRow,
     args.homeId,
     lineage,
-    args.botId
+    args.botId,
+    args.linkedRoots
   )
   // The phone keeps an older host's lineage loops; a line is drawn once.
   const seen = new Set<string>()
@@ -232,14 +230,17 @@ export function hostBotWorkerLines(args: {
     }
     return lines
   }
+  const linkedRootIds = new Set(args.linkedRoots?.map(getWorktreeHostIdentity))
   const byRoot = childWorktrees.map((worktree) => ({
     root: rowByIdentity.get(getWorktreeHostIdentity(worktree)),
+    linked: linkedRootIds.has(getWorktreeHostIdentity(worktree)),
     lines: addLines(worktree, 1, [])
   }))
   // Hide sleeping workers drops a sleeping worker with its children, as the projects' Hide sleeping
   // does, but never the open line's branch (the drawn row's isActive is the host's or this phone's pick).
   const shown = byRoot.filter(
-    ({ root, lines }) =>
+    ({ root, lines, linked }) =>
+      linked ||
       !listing.view.hideSleepingWorkers ||
       !root ||
       isWorktreeActive(root) ||
@@ -255,19 +256,22 @@ export function hostBotWorkerLines(args: {
       botOthersWorkScope(args.others)
     ),
     allLines: byRoot.flatMap(({ lines }) => lines),
+    projectHiddenLines: byRoot.flatMap(({ lines, linked }) => (linked ? [] : lines)),
     lines: shown.flatMap(({ lines }) => lines),
     chatBranches: (place) =>
-      shown.flatMap(({ root, lines }) => {
-        if (!root) {
-          return []
-        }
-        const botOwner = root.botOwner && { how: root.botOwner.how }
-        return {
-          id: root.worktreeId,
-          botOwner,
-          isPinned: root.isPinned,
-          lines: lines.map(place)
-        }
-      })
+      shown.flatMap(({ root, lines }) =>
+        root
+          ? [
+              {
+                id: root.worktreeId,
+                hostId: hostOf(root),
+                instanceId: root.worktreeInstanceId,
+                botOwner: root.botOwner,
+                isPinned: root.isPinned,
+                lines: lines.map(place)
+              }
+            ]
+          : []
+      )
   }
 }

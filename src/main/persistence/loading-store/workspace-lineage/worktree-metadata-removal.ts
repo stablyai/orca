@@ -1,5 +1,8 @@
-import { invalidateWorktreeMetaStructureIndex } from '../worktree-metadata/worktree-meta-structure-index'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
+import type { WorktreeIdentityRef } from '../../../../shared/worktree/identity'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { workspaceSessionPartitionHostId as workspaceSessionOwnerPartitionForHost } from '../../../../shared/workspace-session/workspace-session-partition-owner'
 import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -17,7 +20,11 @@ import {
   type SessionHostPartitionOperations,
   partitionOwnsWorktreeTabs
 } from '../workspace-sessions/session-host-partitions'
-import { removeWorktreeMetadataForTargets } from '../worktree-metadata/worktree-identity-metadata'
+import {
+  peekWorktreeMetaForHost,
+  removeWorktreeMetadataForTargets
+} from '../worktree-metadata/worktree-identity-metadata'
+import { invalidateWorktreeMetaStructureIndex } from '../worktree-metadata/worktree-meta-structure-index'
 
 export type WorktreeMetadataRemovalTarget = {
   worktreeId: string
@@ -37,10 +44,16 @@ export function removeWorktreeMetaRowsBatch(
   const { state } = runtime
   const ownerKeysByPartition = new Map<WorkspaceSessionPartitionId, Set<string>>()
   const ownerPartitionKeysByPartition = new Map<WorkspaceSessionPartitionId, Set<string>>()
+  const removedWorktreeInstances: WorktreeIdentityRef[] = []
 
   for (const { worktreeId, hostId } of targets) {
     const persistedOwner = state.worktreeMeta[worktreeId]?.hostId
     const owner = hostId ?? persistedOwner
+    const executionHostId = owner ?? LOCAL_EXECUTION_HOST_ID
+    const instanceId = peekWorktreeMetaForHost(runtime, worktreeId, executionHostId)?.instanceId
+    if (instanceId) {
+      removedWorktreeInstances.push({ worktreeId, executionHostId, instanceId })
+    }
     const preservesDifferentPersistedOwner = Boolean(
       hostId && persistedOwner && persistedOwner !== hostId
     )
@@ -126,6 +139,7 @@ export function removeWorktreeMetaRowsBatch(
 
   // Session partitions were already scheduled with scoped workspace sets above.
   scheduling.scheduleSave(saved.WORKTREE_METADATA_PRUNE_DOMAINS, undefined, undefined, {
+    removedWorktreeInstances,
     removedWorktreeMetaIds: new Set(targets.map((target) => target.worktreeId))
   })
 }

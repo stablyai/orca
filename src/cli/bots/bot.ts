@@ -9,6 +9,7 @@ import {
 } from '../../shared/bot-roster'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
+  getRequiredStringFlag,
   getOptionalStringFlag,
   getPresentStringFlag,
   getRepeatedStringFlag
@@ -69,6 +70,27 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const botToken = readInjectedBotToken()
     const result = await callBots(client, 'bots.asks', botToken ? { botToken } : {})
     printResult(result, json, (value) => formatBotAsks(value))
+  },
+  'bot chats link-workspace': async ({ flags, client, json }) => {
+    const chatId = getRequiredStringFlag(flags, 'chat')
+    const workspaceId = getRequiredStringFlag(flags, 'workspace')
+    const selector = getPresentStringFlag(flags, 'bot')
+    const botId = selector ? (await findBot(client, selector)).id : undefined
+    const remove = flags.has('remove')
+    const response = await callBots(client, 'bots.chats.linkWorkspace', {
+      ...callerChat(),
+      botId,
+      workspaceId,
+      chatId,
+      remove
+    })
+    printResult(response, json, ({ changed }) =>
+      changed
+        ? remove
+          ? 'Removed workspace placement.'
+          : 'Assigned workspace to chat.'
+        : 'Workspace placement already matches.'
+    )
   },
   'bot chats close': async ({ flags, client, json }) => {
     const chatIds = getRepeatedStringFlag(flags, 'chat')

@@ -6,7 +6,11 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
 
-import { isLegacyRepoForExternalWorktreeVisibility } from '../../../shared/worktree/visibility/external-worktree-visibility'
+import {
+  isLegacyRepoForExternalWorktreeVisibility,
+  updatesWorktreeVisibility
+} from '../../../shared/worktree/visibility/external-worktree-visibility'
+import type { StateWriteOptions } from '../loading-store/profile-writing/write-scheduling'
 import { applyExternalWorktreeImport } from '../../../shared/worktree/visibility/external-worktree-inbox'
 import { isGitHubAvatarOf } from '../../../shared/repository/appearance/repo-icon'
 import { normalizeRepoWorkspaceCleanupPolicy } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -26,7 +30,9 @@ export type RepoUpdateMutationOperations = {
     Partial<Pick<PersistedState, 'settings'>>
   bumpLocalWorktreeScanGeneration: (repoId: string) => void
   syncProjectHostSetupCompatibilityState: () => void
-  scheduleSave: (options?: { preservesRoutingCatalog?: boolean }) => void
+  scheduleSave: (
+    options?: Pick<StateWriteOptions, 'preservesRoutingCatalog' | 'worktreeVisibilityRepo'>
+  ) => void
   hydrateRepo: (repo: Repo) => Repo
 }
 
@@ -85,7 +91,9 @@ export class RepoUpdatePersistenceOperations {
     this.operations.syncProjectHostSetupCompatibilityState()
   }
 
-  private scheduleSave(options?: { preservesRoutingCatalog?: boolean }): void {
+  private scheduleSave(
+    options?: Pick<StateWriteOptions, 'preservesRoutingCatalog' | 'worktreeVisibilityRepo'>
+  ): void {
     this.operations.scheduleSave(options)
   }
 
@@ -271,7 +279,15 @@ export class RepoUpdatePersistenceOperations {
       getRepoExecutionHostId(repo) === previousExecutionHostId && repo.kind === previousKind
     this.bumpLocalWorktreeScanGeneration(repo.id)
     this.syncProjectHostSetupCompatibilityState()
-    this.scheduleSave(preservesRoutingCatalog ? { preservesRoutingCatalog: true } : undefined)
+    const options = preservesRoutingCatalog ? { preservesRoutingCatalog } : undefined
+    this.scheduleSave(
+      updatesWorktreeVisibility(updates)
+        ? {
+            ...options,
+            worktreeVisibilityRepo: { id: repo.id, hostId: getRepoExecutionHostId(repo) }
+          }
+        : options
+    )
     return this.hydrateRepo(repo)
   }
 }

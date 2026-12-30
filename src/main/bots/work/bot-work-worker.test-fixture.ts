@@ -7,6 +7,8 @@ import type { BotWorkRemote } from './bot-work-ops'
 import { BotsDbWorkerClient } from '../db-worker/bots-db-worker-client'
 import type { BotsDbWorkerRequest } from '../db-worker/bots-db-worker-protocol'
 import { closeBotsDbStores, handleBotsDbRequest } from '../db-worker/bots-db-worker-entry'
+import { handleOrchestrationWrite } from '../../runtime/orchestration/db/writer-worker/orchestration-writer-entry'
+import type { OrchestrationWriterRequest } from '../../runtime/orchestration/db/writer-worker/orchestration-writer-protocol'
 
 /** The bots DB worker's real client and queue on its handler in process: the entry is build output.
  *  Its stores stay open until `closeBotsDbStores`. */
@@ -20,6 +22,11 @@ export function runBotsDbWorkerInProcess(): void {
   const threads: { spawnWorkerThread(...args: Parameters<typeof spawn>): WorkerRequestTransport } =
     workerThreads
   vi.spyOn(threads, 'spawnWorkerThread').mockImplementation((entry, options) => {
+    if (options.name === 'orca-orchestration-db') {
+      return inProcessWorker((request: OrchestrationWriterRequest) =>
+        handleOrchestrationWrite(request)
+      ).factory()
+    }
     if (options.name !== 'orca-bots-db') {
       return spawn(entry, options)
     }

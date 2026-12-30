@@ -13,21 +13,21 @@ import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useAppStore } from '@/store'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   OLDER_BOT_CHATS_MIN,
   botSidebarChatFoldTimes,
   splitOlderBotSidebarChats,
   type OlderBotSidebarChats
-} from '../../../../../shared/bots/sidebar/bot-sidebar-older-chats'
-import type { BotChatTreeChat } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
-import { createWorkspaceOriginChatResolver } from '../../../../../shared/bots/sidebar/bot-sidebar-chat-groups'
-import type { BotSidebarChatView } from '../../../../../shared/bots/sidebar/bot-sidebar-tree'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/bots/sidebar/bot-sidebar-older-chats'
+import type { BotChatTreeChat, BotChatWorkspaceLink } from '#shared/bots/chat-tree/bot-chat-tree'
+import { createWorkspaceOriginChatResolver } from '#shared/bots/sidebar/bot-sidebar-chat-groups'
+import type { BotSidebarChatView } from '#shared/bots/sidebar/bot-sidebar-tree'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import type { AppState } from '@/store/types'
 import { useShallow } from '@/store/shallow'
 import { createPendingFoldReader, type BotChatChanges } from './use-bot-chat-changes'
@@ -89,6 +89,7 @@ export function useBotSidebarOlderChats(input: {
   workspaces: readonly Worktree[]
   workspaceChats: Readonly<Record<string, string>>
   workspaceChatsByHost?: Readonly<Record<string, string>>
+  workspaceLinksByHost?: ReadonlyMap<string, BotChatWorkspaceLink>
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
   /** Host-side live workspaces (`botLiveWorkspaceIds`). */
   liveLineIds: ReadonlySet<string>
@@ -146,6 +147,7 @@ export function useBotSidebarOlderChats(input: {
         workspaces,
         workspaceChats: input.workspaceChats,
         workspaceChatsByHost: input.workspaceChatsByHost,
+        workspaceLinksByHost: input.workspaceLinksByHost,
         botHostId: bot.hostId,
         childrenOf,
         identityOf: getWorktreeHostIdentity
@@ -164,6 +166,7 @@ export function useBotSidebarOlderChats(input: {
     workspaces,
     input.workspaceChats,
     input.workspaceChatsByHost,
+    input.workspaceLinksByHost,
     childrenOf
   ])
   // The clock only counts how many fold times have passed, so a tick re-renders nothing until one does.
@@ -223,7 +226,8 @@ export function useBotSidebarOlderChats(input: {
       workspaces,
       input.workspaceChats,
       input.workspaceChatsByHost,
-      bot.hostId
+      bot.hostId,
+      input.workspaceLinksByHost
     )
     for (const line of workspaces) {
       const chatId = resolveOriginChat(line)
@@ -241,6 +245,7 @@ export function useBotSidebarOlderChats(input: {
     input.readChats,
     input.workspaceChats,
     input.workspaceChatsByHost,
+    input.workspaceLinksByHost,
     bot.hostId,
     baseTimes,
     childrenOf

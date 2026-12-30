@@ -2,7 +2,8 @@
 import {
   chatIsGoing,
   type BotChatTreeChat,
-  type BotChatTreeWorker
+  type BotChatTreeWorker,
+  type BotChatWorkspaceLink
 } from '../chat-tree/bot-chat-tree'
 import {
   createWorkspaceOriginChatResolver,
@@ -52,6 +53,7 @@ export type OlderBotChatHolds<T> = {
   workspaces: readonly T[]
   workspaceChats: Readonly<Record<string, string>>
   workspaceChatsByHost?: Readonly<Record<string, string>>
+  workspaceLinksByHost?: ReadonlyMap<string, BotChatWorkspaceLink>
   botHostId?: string
   childrenOf: (line: T) => readonly T[]
   /** A workspace's identity across hosts: two hosts can publish the same id. */
@@ -128,7 +130,8 @@ export function botSidebarChatFoldTimes<T extends BotSidebarWorkspaceLike>(
     holds.workspaces,
     holds.workspaceChats,
     holds.workspaceChatsByHost,
-    holds.botHostId
+    holds.botHostId,
+    holds.workspaceLinksByHost
   )
   for (const root of holds.workspaces) {
     const chatId = resolveOriginChat(root)

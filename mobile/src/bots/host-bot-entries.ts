@@ -26,7 +26,7 @@ import {
 } from './host-bot-group-row'
 import { hostBotWorkerLines, type lazyHostBotLineage } from './work/host-bot-worker-lines'
 import { readersRows } from './mobile-bot-row-line'
-import { hostBotChatItems } from './host-bot-chat-items'
+import { hostBotChatItems, placeHostBotChatTree } from './host-bot-chat-items'
 import { botLineLive } from '../../../src/shared/bots/sidebar/bot-sidebar-chat-groups'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { botListsUnderRow } from '../../../src/shared/bots/sidebar/bot-sidebar-tree'
@@ -132,23 +132,32 @@ export function drawHostBotEntries(
       continue
     }
     const { bot } = entry
+    const groupKey = hostBotFoldKey(hostId, home.id)
+    const folded = inputs.collapsedGroups.has(groupKey)
+    const tree =
+      offline || (folded && bot.hasChatWorkspaceLinks === false)
+        ? undefined
+        : inputs.chatTrees.get(hostBotTreeKey(hostId, bot.id))
+    const placement = placeHostBotChatTree(tree, hostRows, hostId, hostOf)
     // Its fold lists every worker; its status counts the reader's own work alone.
     const othersWork = listing.othersWork?.[bot.id]
-    const { statusWorkers, allLines, lines, chatBranches } = hostBotWorkerLines({
-      listing,
-      botId: bot.id,
-      homeId: home.id,
-      homeRow: home.row,
-      lineage: lineageOf(),
-      drawRow: shown,
-      paused: bot.paused,
-      ...(othersWork ? { others: othersWork } : {})
-    })
+    const { statusWorkers, allLines, projectHiddenLines, lines, chatBranches } = hostBotWorkerLines(
+      {
+        listing,
+        botId: bot.id,
+        homeId: home.id,
+        homeRow: home.row,
+        lineage: lineageOf(),
+        drawRow: shown,
+        paused: bot.paused,
+        linkedRoots: placement.linkedRoots,
+        ...(othersWork ? { others: othersWork } : {})
+      }
+    )
     if (listing.hideBotCreated) {
-      allLines.forEach((line) => listed.add(identity(line.row)))
+      projectHiddenLines.forEach((line) => listed.add(identity(line.row)))
     }
 
-    const groupKey = hostBotFoldKey(hostId, home.id)
     // The bot's own workspaces count, as on the desktop; their children only show under them.
     const own = getWorktreeDotStatus(home.row)
     const workspaceStatuses = statusWorkers.map(getWorktreeDotStatus)
@@ -167,7 +176,7 @@ export function drawHostBotEntries(
       : (listing.accessRequests ?? []).filter((request) => request.botId === bot.id)
     // A down host's bot is its row alone, as on the desktop: no client keeps its chats.
     const listsUnder = botListsUnderRow({
-      folded: inputs.collapsedGroups.has(groupKey),
+      folded,
       hostDown: Boolean(offline)
     })
     // The row's own dot and words are its own turn; its workspaces' work shows on the fold, as on the desktop.
@@ -176,18 +185,17 @@ export function drawHostBotEntries(
     const drawnHome = shown(home.row)
     const place = (line: WorkspaceListItem) =>
       placeWorkerLine(line, hostOf(line.row), hostId, hosts)
-    // Searching lists matching workspaces flat; a folded or down host's bot lists nothing.
-    const tree =
-      !listsUnder || query ? undefined : inputs.chatTrees.get(hostBotTreeKey(hostId, bot.id))
-    // Until its first read lands it lists nothing, so its rows don't swap under you.
+    const chatTree = listsUnder && !query ? tree : undefined
     let placed: WorkspaceListItem[]
-    if (tree === 'loading' || (!listsUnder && !query)) {
+    if (chatTree === 'loading' || (!listsUnder && !query)) {
       placed = []
-    } else if (tree?.chats.length) {
+    } else if (chatTree?.chats.length) {
       placed = hostBotChatItems({
-        tree,
+        ...placement,
+        tree: chatTree,
         ownChats: listing.ownChats?.[bot.id],
         branches: chatBranches(place),
+        botHostId: hostId,
         home: drawnHome,
         homeIdentity: identity(home.row),
         hostKey,

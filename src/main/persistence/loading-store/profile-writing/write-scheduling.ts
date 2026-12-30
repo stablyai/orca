@@ -13,6 +13,7 @@ import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
 import type { ProfileSaveDomains } from '../../profile-save-domains'
 import { isWorkspaceSessionDomain } from '../../workspace-session-domains'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { WorktreeIdentityRef } from '../../../../shared/worktree/identity'
 import {
   invalidateLocalTaskFolderRootsIndex,
   invalidateWorktreeIdentityAliasesIndex,
@@ -20,6 +21,9 @@ import {
 } from '../worktree-metadata/worktree-meta-structure-index'
 
 export type StateWriteOptions = {
+  worktreeVisibilityRepo?: { id: string; hostId: ExecutionHostId }
+  /** Identities captured before this write purged their locators. */
+  removedWorktreeInstances?: readonly WorktreeIdentityRef[]
   /** Set only when the write leaves every host's and folder's external conversation links unchanged. */
   preservesExternalConversationLinks?: boolean
   /** Set when only this single workspace's external conversation links could have changed. */

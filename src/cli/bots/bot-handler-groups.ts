@@ -9,6 +9,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
       'bot asks',
       'bot chats close',
       'bot chats open',
+      'bot chats link-workspace',
       'bot new-chat',
       'bot memory forget'
     ],

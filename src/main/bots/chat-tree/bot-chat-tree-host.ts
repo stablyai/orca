@@ -42,10 +42,10 @@ import {
 import type { BotChatTreeParams } from '../../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../../shared/bot-types'
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
-import { hasPairedServerCards } from '../../runtime/orchestration/db/federation/paired-server-asks-store'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botNewChatOptions, findReusableEmptyBotChat } from '../chats/bot-start-options'
 import type { ReusableBotChatOptions } from '../chats/bot-start-options'
+import { withChatWorkspaceLinks } from '../bot-chat-workspace-links'
 
 export type BotChatTreeHost = BotActivityHost & {
   /** The chat records, which live in the chat host that opens lazily. */
@@ -59,7 +59,8 @@ export type BotChatTreeHost = BotActivityHost & {
   /** Keeps settled workers between reads; without it, every read re-reads every shown worker. */
   workerCache?: BotChatTreeWorkerCache
   /** Whether a paired server's agent waits on a person to message the bot: its Home row needs you. */
-  pairedServerCards?: (botId: string) => boolean
+  pairedServerCards?: (botId: string) => Promise<boolean>
+  withWorkspaces?: (bot: Bot, tree: BotChatHostTree) => Promise<BotChatHostTree>
   /** Whose Home a chat's work falls back to once it closes; the owner's without it. */
   homeOfChat?: (bot: Bot, chatId: string) => BotHomeOf
   /** Whether the user deleted the chat this session was part of. */
@@ -228,7 +229,7 @@ export async function readBotChatTreeParts(
     )
     extras.push(...handedAgentsToExtras(handedAgents, placedPanes, resolveOrigin, handedWorker))
   }
-  const built = buildBotChatTree({
+  const base = buildBotChatTree({
     chats: shownChats,
     placed,
     workers: new Map(workers.map((w): [string, OrchestrationSessionWorker] => [w.dispatchId, w])),
@@ -247,13 +248,12 @@ export async function readBotChatTreeParts(
         : undefined,
     page
   })
-  const tree = host.pairedServerCards?.(bot.id)
+  const built = !page && host.withWorkspaces ? await host.withWorkspaces(bot, base) : base
+  const tree = (await host.pairedServerCards?.(bot.id))
     ? {
         ...built,
         chats: built.chats.map((chat) =>
-          chat.origin === 'home' && !chat.closed
-            ? { ...chat, live: 'needs-you' as const, waitsOnBackground: undefined }
-            : chat
+          chat.origin === 'home' && !chat.closed ? { ...chat, live: 'needs-you' as const } : chat
         )
       }
     : built
@@ -307,8 +307,8 @@ export function runtimeBotChatTreeHost(
     unreadForTree: () => botChatUnreadForTree(runtime.parts.events),
     ...(runtime.parts.bots.botChatTreeIndex ? { index: runtime.parts.bots.botChatTreeIndex } : {}),
     workerCache: runtime.parts.bots.botChatTreeWorkers,
-    pairedServerCards: (botId) =>
-      hasPairedServerCards(runtime.parts.orchestration.getOrchestrationDb(), botId),
+    pairedServerCards: (botId) => runtime.parts.orchestration.hasPairedServerCards(botId),
+    withWorkspaces: (bot, tree) => withChatWorkspaceLinks(runtime, bot, tree),
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
     chatDeleted: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false,

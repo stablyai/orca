@@ -1,3 +1,4 @@
+import { BOT_CHAT_WORKSPACE_COMMAND } from './bot-chat-workspace'
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { BOT_REPLY_COMMAND_SPEC } from './bot-reply'
@@ -95,6 +96,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca bot asks [--json]',
     allowedFlags: [...GLOBAL_FLAGS]
   },
+  BOT_CHAT_WORKSPACE_COMMAND,
   BOT_CHATS_CLOSE_COMMAND_SPEC,
   {
     path: ['bot', 'chats', 'open'],

@@ -141,6 +141,7 @@ export type BotRpcResults = {
   'bots.chat.open': { sessionId: string }
   'bots.chat.reset': { sessionId: string }
   'bots.chatTree': BotChatTreeRead
+  'bots.chats.linkWorkspace': { workspaceId: string; chatId: string; changed: boolean }
   'bots.chats': { bot: string; chats: BotChatRow[] }
   'bots.chats.adoptContinuedHome': { adopted: boolean }
   'bots.chats.close': { bot: string; chats: BotChatCloseOutcome[] }

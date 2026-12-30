@@ -1,7 +1,5 @@
-// What the runtime's bot views show, kept current: the Bots list's order and filter, teammates' Home
-// titles, which the chat records work out from the bots' share rows, and teammates' usage on this
-// computer, which the Resource Manager names from them.
-import type { Bot } from '#shared/bot-types'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
+import { watchLinkedBotWorkspaces } from '../bot-chat-workspace-changes'
 import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import type { TerminalRecordsPart } from '../../runtime/terminal/records/terminal-records-part'
 import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
@@ -21,7 +19,7 @@ import { installTeammateResourceReader } from '../team-share/teammate-resource-r
 type BotViewRuntime = {
   parts: {
     commands: BotConversationActsForSources['parts']['commands']
-    bots: Pick<RuntimeBotsPart, 'records' | 'notifyBotsChanged'>
+    bots: Pick<RuntimeBotsPart, 'records' | 'notifyBotsChanged' | 'watchBotWorkspaceLinks'>
     records: Pick<TerminalRecordsPart, 'ptyRecordOf'>
     host: Pick<RuntimeHostPart, 'botShareDevices'>
     orchestration: Pick<
@@ -32,14 +30,7 @@ type BotViewRuntime = {
   }
 }
 
-export function publishBotViewChanges(
-  store:
-    | (NonNullable<Parameters<typeof publishBotSidebarViewChanges>[0]> & {
-        getBots: () => Bot[]
-      })
-    | null,
-  runtime: BotViewRuntime
-): void {
+export function publishBotViewChanges(store: RuntimeStore | null, runtime: BotViewRuntime): void {
   publishBotSidebarViewChanges(store, () =>
     runtime.parts.bots.notifyBotsChanged({ kinds: ['bot'] })
   )
@@ -47,6 +38,9 @@ export function publishBotViewChanges(
     retitleTeammateHomes(runtime.parts.chats, change)
   )
   installTeammateResourceReader(runtime, () => store?.getBots() ?? [])
+  runtime.parts.bots.watchBotWorkspaceLinks = watchLinkedBotWorkspaces(store, (botIds) =>
+    runtime.parts.bots.notifyBotsChanged({ kinds: ['workspaceLinks'], botIds })
+  )
 }
 
 /** A changed title reaches what holds it in memory: an open chat host's naming feed and open tabs
