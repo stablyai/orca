@@ -8,6 +8,7 @@ import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-hos
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { getWorktreeLabel } from '../worktree/row-presentation/worktree-label'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
+import { keepFilePreview, readKeptFilePreview } from './preview/kept-file-previews'
 import { useMobileFilePreviewLoad } from './preview/use-mobile-file-preview-load'
 import { usePreviewUnlessConnecting } from './preview/use-preview-unless-connecting'
 import { useMobileFilePreviewRetry } from './preview/use-mobile-file-preview-retry'
@@ -85,17 +86,26 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
   const router = useWorkspaceRouteHandoff()
   const previewParams = route.ok ? route.params : null
   const { client, state: connState, pairedHostState } = useWorkspaceClient(previewParams?.hostId)
-  const [loadedPreview, setPreview] = useState<MobileFilePreviewResult>(() =>
-    route.ok
-      ? { status: 'loading', message: t('files.filePreviewScreen.loading', 'Loading preview...') }
-      : previewError(route.message)
+  // A worktree file seen a moment ago is drawn while it is read again; an artifact's text opens in the editor.
+  const [keptPreview] = useState(() =>
+    previewParams && previewParams.source !== 'terminalArtifact'
+      ? readKeptFilePreview(routeKey)
+      : null
+  )
+  const showsKeptRef = useRef(keptPreview !== null)
+  const [loadedPreview, setPreview] = useState<MobileFilePreviewResult>(
+    () =>
+      keptPreview?.preview ??
+      (route.ok
+        ? { status: 'loading', message: t('files.filePreviewScreen.loading', 'Loading preview...') }
+        : previewError(route.message))
   )
   const preview = usePreviewUnlessConnecting(loadedPreview, {
     hostId: previewParams?.hostId,
     state: connState,
     pairedHostState
   })
-  const [readAt, setReadAt] = useState<number | null>(null)
+  const [readAt, setReadAt] = useState<number | null>(keptPreview?.readAt ?? null)
   const draftSourceKeyRef = useRef<string | null>(null)
   const routePreviewSource = useMemo(
     () => (previewParams ? previewSourceFromRoute(previewParams) : null),
@@ -138,8 +148,10 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
   const [editRequested, setEditRequested] = useState(false)
   const { handover, keepPlace } = useMobileFilePreviewPlace(lineColumn)
   const isArtifact = previewSource?.source === 'terminalArtifact'
+  const draftLoaded = draftSourceKeyRef.current === previewSourceKey
   const canEdit =
     previewSource !== null &&
+    draftLoaded &&
     isEditableMobileFilePreview(
       preview,
       previewSource.source === 'terminalArtifact'
@@ -149,7 +161,6 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
   const isMarkdownPreview = preview.status === 'ready' && preview.kind === 'markdown'
   // Rendered Markdown artifacts open to read (with an Edit button); plain text artifacts open in the editor.
   const editing = canEdit && ((isArtifact && !isMarkdownPreview) || editRequested)
-  const draftLoaded = draftSourceKeyRef.current === previewSourceKey
   const onSaved = useCallback(
     (fileText: string, draftUnchanged: boolean) => {
       setPreview((current) => previewWithSavedText(current, fileText))
@@ -202,6 +213,9 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
         setSaveError(translate('common.waitingForHost', 'Waiting for your computer…'))
         return
       }
+      if (showsKeptRef.current) {
+        return
+      }
       setPreview({
         status: 'waiting',
         message: translate('common.waitingForHost', 'Waiting for your computer…'),
@@ -209,7 +223,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       })
       return
     }
-    if (!preserveDirtyDraft) {
+    if (!preserveDirtyDraft && !showsKeptRef.current) {
       setPreview({
         status: 'loading',
         message: translate('files.filePreviewScreen.loading', 'Loading preview...')
@@ -232,6 +246,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       if (!isCurrent()) {
         return
       }
+      showsKeptRef.current = false
       if (shouldKeepDirtyDraftOnPreviewLoadResult(preserveDirtyDraft, result)) {
         setSaveError(result.message)
         return
@@ -256,6 +271,11 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       if (!isCurrent()) {
         return
       }
+      // The line went while the kept file was read again: it stays, and the reconnect reads it.
+      if (showsKeptRef.current && client.getState() !== 'connected') {
+        return
+      }
+      showsKeptRef.current = false
       const message = err instanceof Error ? err.message : null
       if (preserveDirtyDraft) {
         setSaveError(
@@ -276,7 +296,12 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
     setSaveError
   ])
 
-  useMobileFilePreviewLoad(routeKey, preview, loadPreview, previewLoadRevisionRef)
+  useMobileFilePreviewLoad(routeKey, preview, loadPreview, previewLoadRevisionRef, showsKeptRef)
+  useEffect(() => {
+    if (!isArtifact && !showsKeptRef.current) {
+      keepFilePreview(routeKey, loadedPreview)
+    }
+  }, [isArtifact, loadedPreview, routeKey])
 
   const retry = useMobileFilePreviewRetry(previewParams?.hostId, preview, connState, loadPreview)
 

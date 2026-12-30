@@ -418,6 +418,9 @@ export function MobileSourceControlPanel({
               onOpenFile={(filePath) =>
                 state.openDiffForFile({ kind: 'changes', filePath, area: 'branch' })
               }
+              onPressInFile={(filePath) =>
+                state.readDiffAhead({ kind: 'changes', filePath, area: 'branch' })
+              }
             />
           ) : null
         }

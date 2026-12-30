@@ -50,6 +50,7 @@ export function MobileSourceControlHubCommitsPage({
       worktreeId={worktreeId}
       hostId={hostId}
       openDiffForFile={state.openDiffForFile}
+      readDiffAhead={state.readDiffAhead}
       embedded={embedded}
       bottomInset={state.insets.bottom}
       refreshKey={`${statusHead ?? ''}:${upstream?.ahead ?? ''}:${upstream?.behind ?? ''}`}

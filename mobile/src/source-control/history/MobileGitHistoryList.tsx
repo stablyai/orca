@@ -94,6 +94,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       client,
       connState,
       worktreeId,
+      branch: branchName ?? '',
       review,
       refreshKey,
       refreshNonce

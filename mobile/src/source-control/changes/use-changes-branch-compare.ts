@@ -28,8 +28,10 @@ const NO_COMPARE_INPUT: ChangesCompareInput = {
   missingReviewBaseFallback: null
 }
 
+export const CHANGES_COMPARE_FAMILY = 'git.changesBranchCompare'
+
 const changesBranchCompareQuery = defineHostQuery<ChangesCompareInput, BranchCompareOutcome>({
-  family: 'git.changesBranchCompare',
+  family: CHANGES_COMPARE_FAMILY,
   staleTime: ({ state: { data }, queryKey }) => {
     if (data?.kind !== 'ready') {
       return data?.kind === 'failed' ? 0 : 60_000
