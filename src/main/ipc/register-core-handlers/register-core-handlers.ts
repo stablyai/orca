@@ -191,6 +191,11 @@ export async function registerCoreHandlers({
     }
     if (pluginService || lifecycleOptions.ensurePluginsInitialized) {
       registerLazyPluginHandlers({
+        ipc: ipcMain,
+        getUserDataPath: () => app.getPath('userData'),
+        getAppVersion: () => app.getVersion(),
+        loadFrameHost: () =>
+          import('../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'),
         store,
         getPluginService: resolvePluginService,
         isPluginInitializationInFlight: lifecycleOptions.isPluginInitializationInFlight,
@@ -288,18 +293,9 @@ export async function registerCoreHandlers({
       registerNonWindowsWslIpcStubs()
     }
     installProjectRuntimeGitRouter(store)
-    registerLazyEphemeralVmHandlers(store, async () => {
-      const existing = resolvePluginService()
-      if (existing) {
-        return existing
-      }
-      if (
-        store.getSettings().pluginSystemEnabled === true &&
-        lifecycleOptions.ensurePluginsInitialized
-      ) {
-        return (await lifecycleOptions.ensurePluginsInitialized()) ?? undefined
-      }
-      return undefined
+    registerLazyEphemeralVmHandlers(store, ipcMain, {
+      getPluginService: resolvePluginService,
+      ensurePluginsInitialized: lifecycleOptions.ensurePluginsInitialized
     })
     // Session history and terminal resume are not chats; skip booting an empty chat journal host.
     const ensureStructuredSessionOwnership = async () => {

@@ -22,7 +22,10 @@ export type RuntimeWslMoveTerminalHost = {
   /** Null when the daemon's listing failed. */
   refreshPtyRecords(worktrees: ResolvedWorktree[], deadline: number): Promise<Set<string> | null>
   getLiveLocalPtyIds(workspaceId: string): Set<string>
-  localSleep: () => Pick<WorktreeTerminalLeases, 'localSleepGeneration' | 'forgetLocalSleep'>
+  localSleep: () => Pick<
+    WorktreeTerminalLeases,
+    'localSleepGeneration' | 'forgetLocalSleep' | 'lateSleepEnds'
+  >
 }
 
 export class RuntimeWslMoveTerminalFacts {
@@ -98,6 +101,10 @@ export class RuntimeWslMoveTerminalFacts {
   /** Names the workspace's current sleep on this computer; undefined while it is awake. */
   sleepGeneration(workspaceId: string): number | undefined {
     return this.host.localSleep().localSleepGeneration(workspaceId)
+  }
+
+  lateSleepEnds(workspaceId: string): number {
+    return this.host.localSleep().lateSleepEnds(workspaceId)
   }
 
   /** Chats stay on this computer after a move: the pause's sleep would keep their continue off. */

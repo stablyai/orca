@@ -13,6 +13,8 @@ export type StructuredSessionBackgroundTasksView = {
   show: boolean
   /** Idle-only monitoring/command gate; a running turn owns the indicator, but background rows remain visible. */
   isMonitoring: boolean
+  /** Live or unlisted child work, also during a turn; a worker-dock marker alone is not work. */
+  holdsWork: boolean
   workerDock?: AgentSessionBackgroundTaskState['workerDock']
   tasks: AgentSessionBackgroundTask[]
   settledTasks: AgentSessionBackgroundTask[]
@@ -115,6 +117,7 @@ export function structuredSessionBackgroundTasksView(
   return {
     show,
     isMonitoring: turnId === null && liveWork,
+    holdsWork: liveWork || incomplete,
     tasks,
     // Running work only, from any host: an older host's finished rows are not shown either.
     settledTasks: NO_TASKS,
@@ -137,8 +140,7 @@ export function structuredSessionBackgroundTasksView(
 export function structuredSessionBackgroundTasksHoldWork(
   backgroundTasks: AgentSessionBackgroundTaskState | null | undefined
 ): boolean {
-  const view = structuredSessionBackgroundTasksView(backgroundTasks, null)
-  return view.isMonitoring || view.incomplete
+  return structuredSessionBackgroundTasksView(backgroundTasks, null).holdsWork
 }
 
 /** Identify listed runs by invocation because providers reuse IDs across child runs; old hosts fall back to provider ID. */
