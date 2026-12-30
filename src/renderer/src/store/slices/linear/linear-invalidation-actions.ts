@@ -1,4 +1,4 @@
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import type { LinearFetchOptions, LinearSlice } from './linear-slice-contract'
 import { patchLinearIssueCollectionCache } from './linear-cache'
 import { publishLinearIssuePatch } from './linear-issue-read-lifecycle'

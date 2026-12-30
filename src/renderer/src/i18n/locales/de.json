@@ -1903,6 +1903,8 @@
         "unavailable": "Die Browser-Identität ist nicht verfügbar."
       },
       "sitePermissions": {
+        "unsaved": "Diese Änderung gilt jetzt, konnte aber nicht gespeichert werden. Sie kann beim Beenden von Orca verloren gehen.",
+        "changeFailed": "Diese Berechtigung konnte nicht geändert werden. Versuche es erneut.",
         "allow": "Zulassen",
         "block": "Blockieren",
         "ask": "Erneut fragen",
