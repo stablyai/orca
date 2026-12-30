@@ -115,16 +115,15 @@ export function findThreadRecord(
 /** Opened again, but nothing was said since: it still looks as it last did. */
 export function lastLook(
   record: ThreadRecord | undefined,
-  row: TurnClock & Pick<AgentStatusEntry, 'prompt'>
+  row: TurnClock & Pick<AgentStatusEntry, 'prompt' | 'personSentAt'>
 ): ThreadRecord['last'] {
   const last = record?.last
-  const turn = threadTurn(row)
-  return last &&
-    !last.midTurn &&
-    !row.prompt &&
-    !(turn !== undefined && turn > (last.turn ?? last.at))
-    ? last
-    : undefined
+  if (!last || last.midTurn || row.prompt) {
+    return undefined
+  }
+  // After a restart of the server some agents report neither prompt nor turn, only the person's message.
+  const newTurn = (threadTurn(row) ?? 0) > (last.turn ?? last.at)
+  return newTurn || (row.personSentAt ?? 0) > last.at ? undefined : last
 }
 
 /** Saves a record under its final key, in place of the ones its pane had before. A snoozed one is never dropped. */
