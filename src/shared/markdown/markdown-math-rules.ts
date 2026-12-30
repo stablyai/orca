@@ -120,12 +120,27 @@ const isDigit = (code: number): boolean => code >= 48 && code <= 57
 const isAsciiLetter = (code: number): boolean => (code | 32) >= 97 && (code | 32) <= 122
 
 // A name or path before the next variable, as in `$HOME/bin:$PATH` or `$USER@$HOST`.
-const SHELL_VARIABLE = /^(?:[A-Za-z_]\w*|\{[A-Za-z_]\w*\})(?:\/[^$\r\n]*)?[:@]$/
+const SHELL_VARIABLE = /^(?:[A-Za-z_]\w*|\{[A-Za-z_]\w*(?::[-+=?][^{}\s]*)?\})(?:\/[^$\r\n]*)?[:@]$/
 const NAME_AFTER_MARK = /(?:\\?[_*])+[A-Za-z0-9]/y
 const SHELL_ARGUMENT = /^(?:[A-Za-z_]\w*|\{[^}\n]+\}|@)(?:[./:-][^"\n]*)?"./s
 const VARIABLE_BEFORE_PROSE =
   /^\w{2,}\s+"$|^(?:\w+|\{\w+\})(?:[.,]\s|\s+(?:\p{L}{2,}\s|[A-Z_]\w*=|\\?[*~\p{Ps}]))/u
 const PROSE_BEFORE_MATH = /(?:[:="]|[\s\\*~\p{Ps}][*~\p{Ps}])$/u
+
+// A double quote can be a prime in math or a shell argument boundary.
+function isQuotedMathExpression(body: string, before: string | undefined, next: string): boolean {
+  if (
+    !/[\p{L}\p{N}\p{Pe}]['"′″]+$/u.test(body) ||
+    !/"\s*(?:[-\p{Sm}!^*/(,]|\\(?![[\]]))/u.test(body)
+  ) {
+    return false
+  }
+  const quotedPair =
+    (body.endsWith('"') || body.endsWith("'")) &&
+    /[A-Za-z_{(@*#?!$\\-]/.test(next) &&
+    (before === '"' || (body.endsWith('"') && /"(?:\s+[-+]\S|[-/.]\w{2}|\\+[a-z]"$)/i.test(body)))
+  return !quotedPair
+}
 
 /** A single `$` cannot close math after whitespace, before a digit or where it starts a variable or route param. */
 export function singleDollarRejection(
@@ -149,7 +164,9 @@ export function singleDollarRejection(
     (name || next === '\\' || next === '*') &&
     body.length > 2 &&
     (previous === ':' || previous === '@')
-  const argument = before !== undefined && ':@"/='.includes(before)
+  const argument =
+    (before !== undefined && ':@"/='.includes(before)) ||
+    (previous === '"' && /"\s+(?:[-+>][^"\s]*\s+)?"$/.test(body))
   if (!pair && !argument) {
     return false
   }
@@ -166,6 +183,7 @@ export function singleDollarRejection(
       (/[\p{L}_@{(\\]/u.test(next) &&
         VARIABLE_BEFORE_PROSE.test(variable) &&
         PROSE_BEFORE_MATH.test(variable))) &&
+    !isQuotedMathExpression(unescaped, before, next) &&
     !isFinishedExpression(body)
   )
 }
