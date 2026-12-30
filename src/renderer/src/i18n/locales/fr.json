@@ -27642,6 +27642,10 @@
         "close": "Fermer",
         "closeAgent": "Fermer l'agent"
       }
+    },
+    "paneHeader": {
+      "split": "Scinder",
+      "buttons": "Boutons d'en-tête"
     }
   },
   "dashboardPopout": {
