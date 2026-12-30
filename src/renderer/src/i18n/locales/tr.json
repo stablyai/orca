@@ -27259,7 +27259,7 @@
         "checkingRelay": "Kontrol ediliyor…",
         "adoptedTitle": "Çalışan terminal hizmeti yeniden başlatılsın mı?",
         "adoptedDescription": "Orca mevcut bir terminal hizmetine bağlandı. Hizmeti yeniden başlatmak, açık sekmesi olmayanlar da dahil olmak üzere bu hizmete bağlı tüm terminalleri ve ajanları sonlandırır. Kaydedilmemiş çalışmalar kaybolur.",
-        "silentDescription": "Terminal hizmeti yanıt vermiyor. Yeniden başlatmak, açık sekmesi olmayanlar da dahil olmak üzere tüm Orca terminallerinizi ve ajanlarınızı sonlandırır. Kaydedilmemiş çalışmalar kaybolur. Uzak ana makinelerdeki terminaller etkilenmez.",
+        "silentDescription": "Terminal hizmeti yanıt vermiyor. Yeniden başlatmak, açık sekmesi olmayanlar da dahil olmak üzere bu hizmette çalışan terminalleri ve ajanları, ayrıca hizmet yanıt vermeyi bıraktıktan sonra açtıklarınızı sonlandırır. Kaydedilmemiş çalışmalar kaybolur. Uzak ana makinelerdeki terminaller etkilenmez.",
         "killAllSessionsDescription": "Açık sekmesi olmayanlar dahil her terminal oturumunu ve ajanlarını sonlandırır. Kaydedilmemiş çalışmalar kaybolur.",
         "someSessionsUnchecked": "Bazı oturumlar kontrol edilemedi.",
         "restartDescription": "Yeniden başlatmak, açık terminallerinizde çalışan her şeyi (ajanlar dahil) sonlandırır. Kaydedilmemiş çalışmalar kaybolur. Uzak sunuculardaki terminaller etkilenmez."

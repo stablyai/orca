@@ -27305,7 +27305,7 @@
         "checkingRelay": "Wird geprüft…",
         "adoptedTitle": "Laufenden Terminaldienst neu starten?",
         "adoptedDescription": "Orca hat sich mit einem bestehenden Terminaldienst verbunden. Ein Neustart beendet alle zugehörigen Terminals und Agenten, auch solche ohne geöffneten Tab. Nicht gespeicherte Arbeit geht verloren.",
-        "silentDescription": "Der Terminaldienst antwortet nicht. Ein Neustart beendet alle deine Orca-Terminals und -Agenten, auch solche ohne geöffneten Tab. Nicht gespeicherte Arbeit geht verloren. Terminals auf Remote-Hosts sind nicht betroffen.",
+        "silentDescription": "Der Terminaldienst antwortet nicht. Ein Neustart beendet die Terminals und Agenten, die darin laufen, auch solche ohne geöffneten Tab, sowie alle, die du seit seinem Ausfall geöffnet hast. Nicht gespeicherte Arbeit geht verloren. Terminals auf Remote-Hosts sind nicht betroffen.",
         "killAllSessionsDescription": "Beendet jede Terminalsitzung und ihre Agenten, auch solche ohne geöffneten Tab. Nicht gespeicherte Arbeit geht verloren.",
         "someSessionsUnchecked": "Einige Sitzungen konnten nicht geprüft werden.",
         "restartDescription": "Ein Neustart beendet alles, was in deinen geöffneten Terminals läuft, einschließlich Agenten. Nicht gespeicherte Arbeit geht verloren. Terminals auf Remote-Hosts sind nicht betroffen."

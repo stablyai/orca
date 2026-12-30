@@ -250,7 +250,7 @@ function getCopy(kind: NonNullable<PendingConfirm>, t: Translate = translate): D
       ),
       description: t(
         'components.shared.useDaemonActions.silentDescription',
-        'The terminal service isn’t responding. Restarting it ends all your Orca terminals and agents, including those with no open tab. Unsaved work will be lost. Terminals on remote hosts are not affected.'
+        'The terminal service isn’t responding. Restarting it ends the terminals and agents it runs, including those with no open tab, and any you opened since it stopped responding. Unsaved work will be lost. Terminals on remote hosts are not affected.'
       ),
       confirmLabel: t('auto.components.shared.useDaemonActions.confirmRestart', 'Restart'),
       busyLabel: t('auto.components.shared.useDaemonActions.busyRestarting', 'Restarting…')
