@@ -2,6 +2,7 @@ import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
 } from '../../../shared/agent-accounts/local-account-runtime'
+import { isUnattributedAntigravityReading } from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import { AntigravityDisplayNameTracker } from '../../../shared/agent-usage/rate-limits/antigravity-account-usage-name'
 import type {
   AntigravityAccountUsage,
@@ -107,6 +108,10 @@ export class AntigravityUsageAccounts {
       return
     }
     this.list = next
+    const { readings } = this.deps
+    if (next.length && isUnattributedAntigravityReading(readings.current.antigravity)) {
+      readings.set('antigravity', null)
+    }
     this.deps.history.recordAntigravity(next)
     if (push) {
       this.deps.push()

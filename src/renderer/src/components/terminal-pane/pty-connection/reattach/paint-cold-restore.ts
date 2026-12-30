@@ -1,4 +1,5 @@
 import { waitForTerminalReplayWritesParsed } from '@/lib/pane-manager/terminal-replay/replay-guard'
+import { terminalHasStoredInlineImages } from '@/lib/pane-manager/terminal-rendering/pane-inline-images'
 import {
   POST_REPLAY_MODE_RESET,
   RESET_GRAPHIC_RENDITION,
@@ -15,6 +16,7 @@ import {
 import { groundEndedPaneOutput, scrollEndedPaneOutputAway } from './kept-pane-output'
 import { ackPaintedColdRestore } from './painted-cold-restore-ack'
 import { readColdRestoreDestinationRows } from './reattach-grid-fit'
+import { dropRepeatedOldRows } from './repeated-old-rows'
 import type { ReattachPayloadContext } from './reattach-payload-context'
 import type { ReattachPayloadSession } from './reattach-payload-session'
 
@@ -30,7 +32,9 @@ export async function paintColdRestore(
   }
   const destinationRows = readColdRestoreDestinationRows(session.pane)
   // Why: shrinking first would promote clipped stale viewport rows into scrollback, beyond the reach of a later viewport-only clear.
-  if (!scrollEndedPaneOutputAway(session)) {
+  const endedPane = scrollEndedPaneOutputAway(session)
+  const dropsRepeats = session.wokenFromSleep === true && !endedPane
+  if (!endedPane) {
     session.writeReplayData(`${RELEASE_SYNCHRONIZED_OUTPUT}${RESET_GRAPHIC_RENDITION}\x1b[2J\x1b[H`)
   }
   await waitForTerminalReplayWritesParsed(session.pane.terminal)
@@ -54,6 +58,7 @@ export async function paintColdRestore(
       session.suppressStructuralReplayPtyResize = false
     }
   }
+  const oldRowsEnd = dropsRepeats ? session.pane.terminal.registerMarker() : undefined
   // Guard raw replay queries from auto-replying into the fresh shell (replay-guard.ts).
   session.writeReplayData(`${RESET_GRAPHIC_RENDITION}${coldRestore.scrollback}`)
   const preparedResume = applyColdRestoreResume(session, ctx, result)
@@ -69,6 +74,14 @@ export async function paintColdRestore(
   ackPaintedColdRestore(session, ctx.ptyId)
   if (preparedResume && !ctx.coldRestoreStartup) {
     session.schedulePendingStartupCommandDelivery()
+  }
+  if (oldRowsEnd) {
+    await waitForTerminalReplayWritesParsed(session.pane.terminal)
+    // The saved text holds no images, so only the old rows still show them.
+    if (!terminalHasStoredInlineImages(session.pane.terminal)) {
+      dropRepeatedOldRows(session.pane.terminal, oldRowsEnd)
+    }
+    oldRowsEnd.dispose()
   }
   return true
 }

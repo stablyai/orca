@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react'
 import type {
   CustomWorktreeVisibilitySource,
   WorktreeVisibilityDefaults
-} from '../../../../../shared/repository/repo-types'
+} from '#shared/repository/repo-types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 import { useWorktreeVisibilityDefaults } from './use-worktree-visibility-defaults'
@@ -10,17 +10,17 @@ import { useWorktreeVisibilityDefaults } from './use-worktree-visibility-default
 import {
   MAX_CUSTOM_WORKTREE_VISIBILITY_SOURCES,
   normalizeCustomWorktreeVisibilitySources
-} from '../../../../../shared/worktree/visibility/visibility-sources'
+} from '#shared/worktree/visibility/visibility-sources'
 import {
   buildDefaultWorktreeSourcePreferenceUpdate,
   removeDefaultCustomWorktreeSourcePreference
-} from '../../../../../shared/worktree/visibility/visibility-source-preferences'
+} from '#shared/worktree/visibility/visibility-source-preferences'
 import type { WorktreeVisibilitySourceAddResult } from '../../sidebar/workspace-visibility/sources/WorktreeVisibilitySourceAddForm'
 import WorktreeVisibilitySourceList from '../../sidebar/workspace-visibility/sources/WorktreeVisibilitySourceList'
 import type { WorktreeVisibilitySourceRow } from '../../sidebar/workspace-visibility/sources/worktree-visibility-source-rows'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { appStoreActions } from '@/store/actions'
 
 type Props = {

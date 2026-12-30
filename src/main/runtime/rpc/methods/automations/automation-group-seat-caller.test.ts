@@ -11,6 +11,7 @@ import type {
 } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import type * as BotReadFor from '../../../../bots/turns/bot-read-for'
 import { runtimeBotGroups } from '../../../../bots/groups/bot-group-runtime'
 import type { AutomationWebhooks } from '../../../../webhooks/webhook-host-service'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
@@ -28,6 +29,12 @@ import { noClientBrowserPages } from '../../testing/no-client-browser-pages.test
 import { readBotTurn } from '../orchestration/messaging/bot-turn-read'
 
 vi.mock('../orchestration/messaging/bot-turn-read', { spy: true })
+
+// These tests are of who may write to a seat; their chats keep no journal to read a turn from.
+vi.mock('../../../../bots/turns/bot-read-for', async (original) => ({
+  ...(await original<typeof BotReadFor>()),
+  whomCallerWorksFor: async () => undefined
+}))
 
 const NOW = Date.parse('2030-01-01T12:00:00.000Z')
 const BOT_A_HOME = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'

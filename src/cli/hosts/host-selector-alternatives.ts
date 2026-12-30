@@ -1,4 +1,3 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeClient } from '../runtime/client'
 import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
@@ -108,56 +107,17 @@ export function crossKindNextSteps(
   return steps
 }
 
-/** Older hosts expose summaries through listTargets; propagate any other error. */
 export async function fetchSshTargetSummaries(
   client: RuntimeClient
-): Promise<RpcResultByMethod['ssh.listTargetSummaries'] & { legacy: boolean }> {
-  try {
-    const result = await client.call('ssh.listTargetSummaries')
-    return { targets: result.result.targets, legacy: false }
-  } catch (error) {
-    if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_153)) {
-      throw error
-    }
-    const legacy = await client.call('ssh.listTargets')
-    return { targets: legacy.result.targets, legacy: true }
-  }
+): Promise<RpcResultByMethod['ssh.listTargetSummaries']> {
+  return (await client.call('ssh.listTargetSummaries')).result
 }
 
 // Best-effort discovery avoids replacing selector errors with SSH enumeration failures.
-async function readSshTargetSummaries(client: RuntimeClient) {
-  try {
-    return await fetchSshTargetSummaries(client)
-  } catch {
-    return { targets: [], legacy: false }
-  }
-}
-
 export async function listSshTargets(client: RuntimeClient): Promise<SshTargetSummary[]> {
-  const { targets, legacy } = await readSshTargetSummaries(client)
-  return legacy ? await enrichLegacySshTargetStates(client, targets) : targets
-}
-
-async function enrichLegacySshTargetStates(
-  client: RuntimeClient,
-  targets: SshTargetSummary[]
-): Promise<SshTargetSummary[]> {
-  return Promise.all(
-    targets.map(async (target) => {
-      try {
-        const response = await client.call('ssh.getState', { targetId: target.id })
-        const state = response.result.state
-        return {
-          ...target,
-          ...(state?.status === undefined
-            ? {}
-            : { connected: state.status === 'connected', connectionStatus: state.status }),
-          ...(state?.remotePlatform === undefined ? {} : { remotePlatform: state.remotePlatform })
-        }
-      } catch {
-        return target
-      }
-    })
+  return fetchSshTargetSummaries(client).then(
+    ({ targets }) => targets,
+    () => []
   )
 }
 
@@ -169,14 +129,13 @@ export async function resolveSshHostTargetId(
   bareName = false
 ): Promise<string> {
   // Strict listing: an unreachable host must not read as "no such target".
-  const { targets, legacy } = await fetchSshTargetSummaries(client)
+  const { targets } = await fetchSshTargetSummaries(client)
   const matched = findSshTargetByName(targets, targetId)
   if (matched) {
     return matched.id
   }
   const { RuntimeClientError } = await import('../runtime/connection/types.js')
-  const diagnosticTargets = legacy ? await enrichLegacySshTargetStates(client, targets) : targets
-  const ambiguous = ambiguousSshTargets(diagnosticTargets, targetId)
+  const ambiguous = ambiguousSshTargets(targets, targetId)
   if (ambiguous.length > 0) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -194,7 +153,7 @@ export async function resolveSshHostTargetId(
       ? `Unknown host in ${flagSpelling}: it is not this machine or a paired Orca server the command can use, and the connected Orca host has no SSH target named ${targetId}. Run \`orca host list\` to see every name.`
       : `Unknown SSH target in ${flagSpelling}: this Orca host has no SSH target named or with id ${targetId}.`,
     {
-      knownSshTargets: diagnosticTargets,
+      knownSshTargets: targets,
       knownEnvironments: environments,
       nextSteps: [
         ...crossKindNextSteps(targetId, { sshTargets: targets, environments }, 'ssh'),

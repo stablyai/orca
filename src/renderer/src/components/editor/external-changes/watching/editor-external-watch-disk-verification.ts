@@ -35,9 +35,33 @@ export type EditorExternalWatchNotification = {
 const EXTERNAL_RELOAD_DEBOUNCE_MS = 75
 const pendingExternalReloads = new Map<string, EditorExternalWatchNotification>()
 
+/**
+ * The watch compares an unsaved tab with the disk itself. A reload for the other views of the file
+ * must not mark that tab as changed, because the file may only have been moved or touched.
+ */
+function withoutUnsavedTabs(
+  notification: EditorExternalWatchNotification
+): EditorExternalWatchNotification {
+  const matching = (openFiles: OpenFile[]): OpenFile[] =>
+    getOpenFilesForExternalFileChange(openFiles, notification)
+  const unsavedTabs = matching(useAppStore.getState().openFiles).filter((file) => file.isDirty)
+  if (unsavedTabs.length === 0) {
+    return notification
+  }
+  const unsavedIds = new Set(unsavedTabs.map((file) => file.id))
+  // One that is saved or undone before the reload runs takes the new text like any clean tab.
+  const matches = (openFiles: OpenFile[]): OpenFile[] =>
+    matching(openFiles).filter((file) => !file.isDirty || !unsavedIds.has(file.id))
+  return { ...notification, indexedOpenFiles: { matches } }
+}
+
 export function scheduleDebouncedEditorExternalReload(
   notification: EditorExternalWatchNotification
 ): void {
+  armExternalReload(withoutUnsavedTabs(notification))
+}
+
+function armExternalReload(notification: EditorExternalWatchNotification): void {
   // Why the whole path for a file watch: its relative path is a bare name that same-named files share.
   const key = `${notification.worktreeId}::${notification.runtimeEnvironmentId ?? 'client'}::${notification.documentPath ?? notification.relativePath}::${notification.tabSpelling ?? ''}`
   const armed = pendingExternalReloads.has(key)
@@ -299,6 +323,8 @@ export function scheduleSelfWriteAwareEditorExternalReload(
     return
   }
   const runtimeEnvironmentId = file.runtimeEnvironmentId ?? target.runtimeEnvironmentId
+  // As of now: the watch has compared only these, not a tab that gets its first edit during the read.
+  const reload = withoutUnsavedTabs(notification)
   // Self-write TTL proves recency only; compare content so newer agent writes within it still surface.
   void readFileForEchoVerification(target, file, runtimeEnvironmentId)
     .then((result) => {
@@ -307,13 +333,13 @@ export function scheduleSelfWriteAwareEditorExternalReload(
         hasCleanExternalReloadTarget(notification)
       ) {
         clearSelfWrite(file.filePath, runtimeEnvironmentId)
-        scheduleDebouncedEditorExternalReload(notification)
+        armExternalReload(reload)
       }
     })
     .catch(() => {
       if (hasCleanExternalReloadTarget(notification)) {
         clearSelfWrite(file.filePath, runtimeEnvironmentId)
-        scheduleDebouncedEditorExternalReload(notification)
+        armExternalReload(reload)
       }
     })
 }

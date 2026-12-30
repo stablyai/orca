@@ -39,8 +39,7 @@ export class TerminalResumeScopes {
     }
     const distroScope =
       process.platform !== 'win32' || pty.isWsl === false ? { wslDistro: null } : {}
-    const cwd = trustedCwd?.trim()
-    return cwd ? { cwd, ...distroScope } : distroScope
+    return trustedCwd?.trim() ? { cwd: trustedCwd, ...distroScope } : distroScope
   }
 
   /** The checks callers ran on the original text, run again on what a plugin wrote. */

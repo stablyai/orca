@@ -16,6 +16,7 @@ import {
   type SlackPostAs
 } from '../../../shared/connector-bot-slack-contract'
 import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
+import { CHAT_CONNECT_TIMEOUT_MS } from '#shared/plugins/workers/plugin-chat-protocol'
 import {
   CONNECT_ACCOUNT_CHANGED,
   type ConnectorConnectSource,
@@ -35,7 +36,8 @@ import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import {
   BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
-  type BotSlackSetUp as SlackSetUpArgs
+  type BotSlackSetUp as SlackSetUpArgs,
+  type SlackPersonLink
 } from '../../../shared/rpc-contract/bots-connector-setup-params'
 import { CONNECT_UPDATE_HOST } from '@/lib/host-copy/bot-host-copy'
 import { botHostTarget } from './bot-hosts'
@@ -120,6 +122,7 @@ export function botSlackCalls(hostId: ExecutionHostId) {
     saveGrant: (args: { refreshToken: string }) => call(hostId, 'bots.slack.saveGrant', args),
     /** Without a team, the bot's first workspace; `teams` lists every one, from a newer cloud. */
     state: (args: { botId: string; teamId?: string }) => call(hostId, 'bots.slack.state', args),
+    ownerSignInOffered: () => call(hostId, 'bots.slack.ownerSignInOffered'),
     setUpApp: (args: SlackSetUpArgs) => call(hostId, 'bots.slack.setUpApp', args),
     setUpAppForAccount: (args: SlackSetUpArgs & { expectedAccountId: string }) =>
       callRuntimeRpc(botHostTarget(hostId), BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD, args).catch(
@@ -286,7 +289,7 @@ export function botTeamsCalls(hostId: ExecutionHostId) {
   }
 }
 
-/** "It's me": starts the sign-in of whom `pressed` was made for, at this computer's own account. */
+/** "Link Orca account" in Teams: starts the sign-in of whom `pressed` was made for, at this computer's own account. */
 export const teamsLinkMeStart =
   (hostId: ExecutionHostId, pressed: string): ConnectorTripCalls['start'] =>
   async () => {
@@ -330,6 +333,38 @@ export function teamsSetupStart(
   }
 }
 
+/** Past the time a plugin has to connect, twice where unreadable logins are given up: first to try the login. */
+const PLUGIN_CONNECT_TIMEOUT_MS = 2 * CHAT_CONNECT_TIMEOUT_MS + 30_000
+
+export function botPluginCalls(hostId: ExecutionHostId) {
+  return {
+    state: () => call(hostId, 'bots.plugin.state'),
+    connect: (args: {
+      botId: string
+      pluginKey: string
+      app: string
+      login: Record<string, string>
+      accountId?: string
+      replaceUnreadable?: true
+    }) => call(hostId, 'bots.plugin.connect', args, PLUGIN_CONNECT_TIMEOUT_MS),
+    /** The answer that ends it also connects the account. */
+    signIn: (args: {
+      botId: string
+      signIn: string
+      answer?: { ask: string; typed: Record<string, string> }
+    }) => call(hostId, 'bots.plugin.signIn', args, PLUGIN_CONNECT_TIMEOUT_MS),
+    stopSignIn: (args: { botId: string; signIn: string }) =>
+      call(hostId, 'bots.plugin.stopSignIn', args),
+    claimState: (args: { botId: string; accountId: string }) =>
+      call(hostId, 'bots.plugin.claimState', args),
+    retry: (args: { botId: string; accountId: string }) => call(hostId, 'bots.plugin.retry', args),
+    disconnect: (args: { botId: string; accountId: string }) =>
+      call(hostId, 'bots.plugin.disconnect', args),
+    people: (args: { botId: string; accountId: string; query: string }) =>
+      call(hostId, 'bots.plugin.people', args)
+  }
+}
+
 export function connectorLinksCalls(hostId: ExecutionHostId) {
   return {
     list: () => call(hostId, 'bots.links.list'),
@@ -348,7 +383,8 @@ export type ConnectorTripCalls = {
   ) => Promise<BotSlackResult<ConnectorTripStart>>
   /** One slice of waiting for the trip's end. */
   wait: (tripId: string) => Promise<ConnectorTripWait>
-  cancel: () => Promise<unknown>
+  /** With a trip, ends that one alone. */
+  cancel: (tripId?: string) => Promise<unknown>
   redeem: (result: string) => Promise<BotSlackResult<ConnectorLinkedAccount>>
 }
 
@@ -356,7 +392,8 @@ export type ConnectorTripCalls = {
 export function connectorTripCalls(
   hostId: ExecutionHostId,
   source: ConnectorSignInSource,
-  expectedEnvironmentPairingRevision?: number
+  expectedEnvironmentPairingRevision?: number,
+  slackLink?: SlackPersonLink
 ): ConnectorTripCalls
 export function connectorTripCalls(
   hostId: ExecutionHostId,
@@ -366,7 +403,8 @@ export function connectorTripCalls(
 export function connectorTripCalls(
   hostId: ExecutionHostId,
   source: ConnectorConnectSource,
-  expectedEnvironmentPairingRevision?: number
+  expectedEnvironmentPairingRevision?: number,
+  slackLink?: SlackPersonLink
 ): ConnectorTripCalls {
   const scope =
     expectedEnvironmentPairingRevision === undefined
@@ -395,6 +433,7 @@ export function connectorTripCalls(
           source,
           switchAccount,
           ...(addAccess ? { addAccess } : {}),
+          ...slackLink,
           ...(returnTo ? { returnTo } : {}),
           ...(returnTo === 'client' && clientLoopback ? { clientLoopback } : {})
         },
@@ -408,10 +447,10 @@ export function connectorTripCalls(
         { tripId },
         { timeoutMs: TRIP_WAIT_TIMEOUT_MS, ...scope }
       ),
-    cancel: () =>
+    cancel: (tripId) =>
       (scope
-        ? callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source }, scope)
-        : callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source })
+        ? callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source, tripId }, scope)
+        : callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source, tripId })
       ).catch(() => {}),
     redeem: (result) => call(hostId, 'bots.connect.redeem', { source, result }, undefined, scope),
     ...own

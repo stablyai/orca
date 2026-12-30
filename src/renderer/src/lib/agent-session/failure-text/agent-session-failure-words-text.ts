@@ -227,7 +227,10 @@ const PIECES: Record<AgentSessionFailureCopyId, (values: AgentSessionFailureCopy
     cancelled: () => translate('components.native-chat.failureWords.cancelled', COPY.cancelled),
     chatClosed: () => translate('components.native-chat.failureWords.chatClosed', COPY.chatClosed),
     hostRestarted: () =>
-      translate('components.native-chat.failureWords.hostRestarted', COPY.hostRestarted),
+      translate(
+        'components.native-chat.failureWords.hostRestarted',
+        'The app restarted before this message was sent.'
+      ),
     notDelivered: () =>
       translate('components.native-chat.failureWords.notDelivered', COPY.notDelivered),
     notDeliveredSendAgain: () =>

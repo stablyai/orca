@@ -7,7 +7,7 @@ import type { ProcessResult } from '@orca/process-host/process-spec'
 import { DAEMON_SCOPE_UNIT_PREFIX } from './daemon-cgroup-scope'
 import {
   findSystemFirstExecutableAsync,
-  OOM_CONTINUE_PROPERTY,
+  PROVIDER_SCOPE_ARGS,
   probeNoExpandEnvironmentAsync,
   terminalLaunchId,
   terminalSliceName,
@@ -236,7 +236,7 @@ export async function resolveStandaloneAppProviderOwnerScope(
     ...(noExpandEnvironment ? ['--expand-environment=no'] : []),
     `--slice=${APP_PROVIDER_SLICE}`,
     `--unit=orca_provider_probe_${pid}_${++probeSequence}.scope`,
-    ...(oomContinue ? [`--property=${OOM_CONTINUE_PROPERTY}`] : []),
+    ...(oomContinue ? PROVIDER_SCOPE_ARGS : []),
     '--',
     trueBinary
   ]
