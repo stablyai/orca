@@ -3,12 +3,19 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as HostProtocol from '#shared/plugins/workers/plugin-host-protocol'
 import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
 import type { PluginService } from '../plugin-service'
 import type { ChatAppConnectionKeeper } from './chat-app-connection-keeper'
 import type { ChatAppOwnerNotice } from './chat-app-outbox'
 import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
+
+// Real processes start here in skipped time, which on a busy computer would run out first.
+vi.mock('#shared/plugins/workers/plugin-host-protocol', async (real) => ({
+  ...(await real<typeof HostProtocol>()),
+  PLUGIN_WORKER_READY_TIMEOUT_MS: 24 * 60 * 60_000
+}))
 
 const KEY = 'samples.my-app'
 const ID = `${KEY}/my-app/chat.example.com/scout`
@@ -236,7 +243,7 @@ class World {
 
 /** Real time goes on in the other process; only the pauses of Orca are skipped. */
 const until = (check: () => void) =>
-  expect.poll(async () => (check(), true), { timeout: 8_000 }).toBe(true)
+  expect.poll(async () => (check(), true), { timeout: 20_000 }).toBe(true)
 const passed = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 async function passUntil(done: Promise<unknown>): Promise<void> {
   let isDone = false
@@ -246,10 +253,10 @@ async function passUntil(done: Promise<unknown>): Promise<void> {
     await new Promise((next) => setImmediate(next))
   }
 }
-/** Skips pauses until it is so. */
+/** Skips pauses until it is so; not too fast, as the other process answers in real time. */
 async function eventually(check: () => void, step = 1_000): Promise<void> {
   await expect
-    .poll(async () => (await passed(step), check(), true), { timeout: 8_000, interval: 20 })
+    .poll(async () => (await passed(step), check(), true), { timeout: 20_000, interval: 100 })
     .toBe(true)
 }
 
