@@ -9,12 +9,19 @@ function C($mode,$what,$sec=240){ InD 'u' "bash ~/cases.sh $mode $what" $sec }
 function Hold { Check; $null=Start-Process wsl.exe -ArgumentList "-d $D -u u --exec sleep 3600" -PassThru -WindowStyle Hidden; Start-Sleep 2 }
 function WaitVmGone($sec){ $t=Get-Date; while(((Get-Date)-$t).TotalSeconds -lt $sec){ $r=@(Running); if($r -contains $theirs){ throw 'STOPPED: the other distro runs' }; if($r.Count -eq 0 -and (VmGone)){ return [int]((Get-Date)-$t).TotalSeconds }; Start-Sleep 2 }; throw "the WSL VM is still there after $sec s" }
 # from Windows: time to connect and to the first answer of the server
-function FromWindows($mode){ foreach($i in 1..3){ Check; $w=[Diagnostics.Stopwatch]::StartNew(); $c=New-Object Net.Sockets.TcpClient; $r=''
-    try{ $a=$c.BeginConnect('127.0.0.1',$port,$null,$null); if(-not $a.AsyncWaitHandle.WaitOne(40000)){ $r='no connect in 40 s' }else{ $c.EndConnect($a); $con=$w.ElapsedMilliseconds; $s=$c.GetStream(); $s.ReadTimeout=40000; $q=[Text.Encoding]::ASCII.GetBytes("GET / HTTP/1.1`r`nHost: 127.0.0.1`r`nConnection: close`r`n`r`n"); $s.Write($q,0,$q.Length); $b=New-Object byte[] 64; $n=$s.Read($b,0,64); $r="connected after $con ms, first answer after $($w.ElapsedMilliseconds) ms: $(([Text.Encoding]::ASCII.GetString($b,0,$n) -split "`r`n")[0])" } }catch{ $r="failed after $($w.ElapsedMilliseconds) ms: $($_.Exception.GetBaseException().GetType().Name)" }finally{ $c.Close() }
+function FromWindows($mode,$to=$port,$n=3){ foreach($i in 1..$n){ Check; $w=[Diagnostics.Stopwatch]::StartNew(); $c=New-Object Net.Sockets.TcpClient; $r=''
+    try{ $a=$c.BeginConnect('127.0.0.1',$to,$null,$null); if(-not $a.AsyncWaitHandle.WaitOne(40000)){ $r='no connect in 40 s' }else{ $c.EndConnect($a); $con=$w.ElapsedMilliseconds; $s=$c.GetStream(); $s.ReadTimeout=40000; $q=[Text.Encoding]::ASCII.GetBytes("GET / HTTP/1.1`r`nHost: 127.0.0.1`r`nConnection: close`r`n`r`n"); $s.Write($q,0,$q.Length); $b=New-Object byte[] 64; $n=$s.Read($b,0,64); $r="connected after $con ms, first answer after $($w.ElapsedMilliseconds) ms: $(([Text.Encoding]::ASCII.GetString($b,0,$n) -split "`r`n")[0])" } }catch{ $r="failed after $($w.ElapsedMilliseconds) ms: $($_.Exception.GetBaseException().GetType().Name)" }finally{ $c.Close() }
     Say "FROM WINDOWS $mode try $i | $r"; Start-Sleep 1 } }
-function Round($mode){ Hold; C $mode facts 90; C $mode run; FromWindows $mode; if($short){ C $mode stop; return }; C $mode crash 400; C $mode taken
-  C $mode 'plain start-before-the-distro-ends'; Check; EndOurs; Start-Sleep 8; Hold; C $mode again; FromWindows "$mode, after a distro start"
-  if($mode -eq 'mirrored'){ C $mode stop; $l=New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback,$port); try{ $l.Start(); C $mode 'plain a-Windows-program-has-the-port' }catch{ Say "with a Windows listener: $($_.Exception.GetBaseException().Message)" }finally{ $l.Stop() } }
+# ends our distro and starts it again; the VM stays, so the next start finds the leftovers of another distro start
+function Again { Check; EndOurs; Start-Sleep 8; Hold }
+function Round($mode){ Hold; $ask=22,80,443,1,2,1023,1024,6768,6800,40000,45678,46801; $used=@(Get-NetTCPConnection -State Listen | % LocalPort); $free=@($ask | ? { $used -notcontains $_ }); Say "ports not asked because Windows has a listener there: $(@($ask | ? { $used -contains $_ }) -join ',')"
+  C $mode "facts $($free -join ',')" 90; C $mode run; FromWindows $mode; if($short -or $mode -eq 'nat'){ C $mode stop; return }
+  if($anyMode){ InD 'root' 'tc qdisc add dev lo clsact && tc filter add dev lo ingress protocol ip u32 match ip dport 1 0xffff action drop; echo rehearsal only, port 1 dropped: $?'; C $mode 'facts 1,2' 90 }
+  Again; C $mode 'dropped 1 doubt'; FromWindows "$mode, after the dropped connect"
+  Again; C $mode 'dropped 45678 doubt'
+  Again; C $mode 'dropped 1 readiness'; C $mode stop
+  $l=$null; $t=[Diagnostics.Stopwatch]::StartNew(); while(-not $l -and $t.Elapsed.TotalSeconds -lt 60){ Check; $x=New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback,46810); try{ $x.Start(); $l=$x }catch{ $why=$_.Exception.GetBaseException().Message; Start-Sleep 2 } }
+  if($l){ Say "Windows listener on 46810 after $($t.ElapsedMilliseconds) ms"; try{ C $mode 'other 46810 a-Windows-program-has-the-port'; if("$($script:last)" -match 'server is on 127\.0\.0\.1:(\d+)'){ FromWindows "$mode, Windows program on 46810, server says $($Matches[1])" ([int]$Matches[1]) 1 } }finally{ $l.Stop() } }else{ Say "no Windows listener on 46810 in 60 s: $why" }
   C $mode stop }
 function Import { $ErrorActionPreference='Continue'; $o=& wsl.exe --import $D $dist "$root\rootfs.wsl" --version 2 2>&1 | Out-String; $x=$LASTEXITCODE; $ErrorActionPreference='Stop'; if($x -or -not (OursThere)){ throw "import failed ($x): $o" } }
 $go=$false
