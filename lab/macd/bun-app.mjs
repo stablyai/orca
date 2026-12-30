@@ -16,7 +16,7 @@ const served = NEW.includes('-')
 const has = served && existsSync(join(LAB, 'dl', NEW, asset))
 const good = has && readFileSync(join(LAB, 'dl', NEW, asset)),
   sum = has && readFileSync(join(LAB, 'dl', NEW, `${asset}.sha256`))
-let mode = 'good',
+let mode = has ? 'good' : 'missing',
   asked = 0
 const srv = createServer((q, r) => {
   asked++
@@ -43,8 +43,13 @@ const srv = createServer((q, r) => {
 })
 await new Promise((ok) => srv.listen(0, '127.0.0.1', ok))
 // A published release is fetched from its real address.
-if (served) {
-  m.serveHelper(`http://127.0.0.1:${srv.address().port}/${asset}`)
+const own = () => m.serveHelper(served ? `http://127.0.0.1:${srv.address().port}/${asset}` : '')
+own()
+/** Published, so its own Bun file comes from its real address. */
+const BEFORE = '1.4.327'
+const before = () => {
+  m.serveHelper('')
+  m.install(BEFORE)
 }
 
 const markers = () => sh(`ls "${UD}/runtime/bun-aot-failures" 2>/dev/null`)
@@ -388,15 +393,21 @@ async function look() {
 async function panes() {
   m.install(NEW)
   const fix = process.env.FIX === '1'
-  // A published NEW has its Bun file; a build of the PR has none.
-  for (const runtime of fix ? ['node'] : ['node', 'bun']) {
+  // A build of the PR has no Bun file: there the silent Bun service is v1.4.327's.
+  for (const runtime of ['node', 'bun']) {
     for (const how of ['silent', 'recovers']) {
       const why = `${NEW} on ${runtime}, ${how}`
+      const over = fix && runtime === 'bun'
+      if (over) before()
       const d = await serveOn(runtime, ['w1', 'w2'])
       m.cli(['terminal', 'switch', '--terminal', terms.w2.handle, '--json'])
       await delay(5000)
       const w2 = terms.w2.pid
       await m.quit()
+      if (over) {
+        m.install(NEW)
+        own()
+      }
       process.kill(exact(d.pid), 'SIGSTOP')
       const t = Date.now(), s = (from = t) => Math.round((Date.now() - from) / 100) / 10
       await m.open()
@@ -456,7 +467,8 @@ async function panes() {
       await shot(second ? 'second question, cancelled' : 'settled')
       if (how === 'recovers') {
         if (fix) {
-          verdict(second && alive(d.pid) && living() === `${shells().length} of ${shells().length}`, `${why}: a second question came and nothing had ended`, `${living()} ${alive(d.pid)}`)
+          say(`PANES ${why}: services ${JSON.stringify(m.daemons())}, was ${d.pid}`)
+          verdict(second && (alive(d.pid) || (over && m.daemons().length === 1)) && living() === `${shells().length} of ${shells().length}`, `${why}: a second question came and nothing had ended`, `${living()} ${alive(d.pid)}`)
           if (await issue()) await click(/^retry$/i)
           verdict((await typed('Retry')) === w2, `${why}: after Cancel, Retry brings back the same shell`)
         } else {
@@ -465,6 +477,7 @@ async function panes() {
         }
       } else if (fix) {
         verdict(!second && !alive(d.pid), `${why}: one question, the silent service is gone`, `${questions} questions, ${settled} s`)
+        if (over) verdict(markers().includes(BEFORE) && !markers().includes(NEW), `${why}: the hang marks ${BEFORE} only`, markers() || 'none')
         const shell = await typed('no Retry')
         const total = s(pressed)
         verdict(shell && shell !== w2 && !(await issue()), `${why}: the pane works again by itself and its message is gone`, `${total} s after Restart service`)
@@ -495,6 +508,196 @@ async function panes() {
       await m.quit()
       await m.stopEverything()
     }
+  }
+}
+/** RULE.txt OLDER. */
+async function older() {
+  const fix = process.env.FIX === '1'
+  const judge = (ok, name, d) => (fix ? verdict(ok, name, d) : say(`OLDER control: ${ok ? 'yes' : 'no'}: ${name} | ${d ?? ''}`))
+  const OLDEST = '1.4.313'
+  const sock = join(UD, 'daemon', 'daemon-v74.sock'), away = join(UD, 'lab-daemon-v74.sock')
+  const at = (v) => {
+    const f = join(UD, 'daemon', `daemon-v${v}.pid`)
+    const pid = existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')).pid : 0
+    return m.daemons().find((d) => d.pid === pid) ?? { pid: 0, runtime: 'none' }
+  }
+  const rows = [['H healthy', 'node'], ['S1 silent', 'node'], ['S1 silent', 'bun'], ['S2 silent, back late', 'node'], ['S3 silent, older one found', 'node']]
+  for (const [row, runtime] of rows) {
+    const why = `${NEW}, ${row}, own on ${runtime}`, kind = row.slice(0, 2)
+    try {
+      // The older service with terminal A.
+      m.forget()
+      m.install(OLDEST)
+      m.serveHelper('')
+      await m.profile()
+      m.policy(1000, true)
+      await m.open()
+      project()
+      await m.term('A')
+      const old = at(74), A = terms.A.pid
+      if (!verdict(old.pid && existsSync(sock), `${why}: v${OLDEST} serves A on protocol 74`, JSON.stringify(old))) continue
+      await delay(5000)
+      await m.quit()
+      // Orca's own service with terminal B.
+      if (runtime === 'bun') {
+        before()
+        m.policy(1001, false)
+        await m.open()
+        await m.download()
+        await m.quit()
+        await until(() => !at(75).pid, 60_000, 1000)
+        await m.open()
+      } else {
+        m.install(NEW)
+        own()
+        m.policy(1001, true)
+        await m.open()
+      }
+      await m.term('B')
+      const mine = at(75), B = terms.B.pid
+      verdict(mine.pid && mine.runtime === runtime && alive(old.pid) && alive(A), `${why}: both services run, own one on ${runtime}`, JSON.stringify([old, mine]))
+      m.cli(['terminal', 'switch', '--terminal', terms.A.handle, '--json'])
+      await delay(6000)
+      await m.quit()
+      m.install(NEW)
+      own()
+      const missed = kind !== 'S3'
+      if (missed) renameSync(sock, away)
+      const back = () => existsSync(away) && renameSync(away, sock)
+      const silent = kind !== 'H '
+      if (silent) process.kill(exact(mine.pid), 'SIGSTOP')
+      const t = Date.now(), s = (from = t) => Math.round((Date.now() - from) / 100) / 10
+      const from = readFileSync(join(LAB, 'app-log.txt')).length
+      await m.open()
+      const browser = await chromium.connectOverCDP('http://127.0.0.1:9333')
+      const p = browser.contexts()[0].pages().find((x) => !/devtools/.test(x.url()))
+      let n = 0
+      const shot = async (what) => {
+        say(`OLDER ${why}, ${s()} s, ${what}: ${await p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 1500)).catch((e) => e.message.slice(0, 200))}`)
+        await p.screenshot({ path: join(LAB, `older-${fix ? 'fix' : 'base'}-${kind.trim()}-${runtime}-${n++}.png`), timeout: 15_000 }).catch(() => say('no picture'))
+      }
+      const click = (name, scope = p) => scope.getByRole('button', { name }).first().click({ timeout: 4000 }).then(() => true, () => false)
+      const issue = () => p.getByText('Terminal issue').filter({ visible: true }).count()
+      const tab = async (name) => {
+        m.cli(['terminal', 'switch', '--terminal', terms[name].handle, '--json'])
+        await p.getByText(name, { exact: true }).first().click({ timeout: 4000 }).catch(() => say(`OLDER no tab ${name}`))
+        await delay(1500)
+      }
+      let k = 0
+      /** The shell that takes what is typed in the visible pane, 0 for none. */
+      const typed = async (ms = 20_000) => {
+        const f = file(`older-${kind.trim()}-${runtime}-${k}`), name = `older-${kind.trim()}-${runtime}-${k++}`
+        rmSync(f, { force: true })
+        await until(async () => {
+          await p.locator('.xterm-helper-textarea:visible').last().focus({ timeout: 1000 }).catch(() => {})
+          await p.keyboard.type(`echo $$ > ${f}`)
+          await p.keyboard.press('Enter')
+          await delay(700)
+          return existsSync(f)
+        }, ms, 300)
+        return Number(got(name)) || 0
+      }
+      const nothingEnded = () => [old.pid, A, mine.pid, B].every(alive)
+      const state = () => `older ${old.pid} ${alive(old.pid)}, A ${A} ${alive(A)}, own ${mine.pid} ${alive(mine.pid)}, B ${B} ${alive(B)}; shells ${shellsNow().map((x) => x.pid)}; services ${m.daemons().map((d) => `${d.pid} ${d.runtime}`)}`
+      const count = shellsNow().length
+      await click(/not now/i)
+      await click(/got it/i)
+      await p.getByText('master', { exact: true }).first().click({ timeout: 4000 }).catch(() => say('OLDER no workspace row'))
+      await tab('A')
+      if (kind === 'S3') {
+        await delay(20_000)
+        await shot('A')
+        const a = await typed(60_000)
+        judge(a === A, `${why}: A has its same shell without a click`, `${A} -> ${a}, ${state()}`)
+        await tab('B')
+        judge(Boolean(await until(issue, 90_000, 250)), `${why}: B shows a message`, `${s()} s`)
+        await shot('B')
+        await click(/^retry$/i)
+        await delay(15_000)
+        await shot('B after Retry')
+        judge(nothingEnded() && shellsNow().length === count, `${why}: Retry on B ends nothing and starts no second shell`, `${count} shells before, ${state()}`)
+      } else {
+        judge(Boolean(await until(issue, 120_000, 250)), `${why}: A shows its message`, `${s()} s`)
+        await delay(700)
+        await shot('A')
+        if (kind !== 'S2') back()
+        await click(/^retry$/i)
+        await until(async () => !(await issue()), 20_000, 250)
+        await shot('A after Retry')
+        const held = await issue()
+        const a = held ? 0 : await typed()
+        if (kind === 'H ') {
+          judge(a === A, `${why}: Retry finds the older service, A has its same shell`, `${A} -> ${a || 'message'}, ${state()}`)
+          judge(nothingEnded() && shellsNow().length === count, `${why}: nothing ended, no second shell`, `${count} shells before, ${state()}`)
+          await tab('B')
+          const b = await typed()
+          judge(b === B, `${why}: B still has its same shell`, `${B} -> ${b}`)
+        } else {
+          judge(held || a === A, `${why}: Retry on A while silent gives its message or its same shell`, `${A} -> ${a || 'message'}`)
+          judge(nothingEnded() && shellsNow().length === count, `${why}: nothing ended before the question, no second shell`, `${count} shells before, ${state()}`)
+        }
+      }
+      if (silent) {
+        const pressed = Date.now()
+        const box = await until(() => p.getByRole('button', { name: /^restart (service|daemon)$/i }).count(), 90_000, 250)
+        judge(Boolean(box) && (await click(/^restart (service|daemon)$/i)), `${why}: Restart service is offered`, `${s()} s`)
+        let questions = 0
+        for (let i = 0; i < 3; i++) {
+          const dialog = p.locator('[role=dialog]:visible,[role=alertdialog]:visible').filter({ hasText: /restart/i }).last()
+          if (!(await dialog.waitFor({ timeout: 10_000 }).then(() => true, () => false))) break
+          await delay(700)
+          await shot(`question ${i + 1}`)
+          if (i === 0) judge(nothingEnded(), `${why}: nothing has ended while the question is open`, state())
+          if (!(await click(/^restart$/i, dialog))) break
+          questions++
+          await delay(500)
+          await until(async () => !(await p.getByText('Restarting…').count()), 90_000, 100)
+          if (!alive(mine.pid)) break
+        }
+        const settled = s(pressed)
+        await shot('settled')
+        say(`OLDER ${why}: ${questions} questions, settled ${settled} s after the button, ${state()}`)
+        if (kind !== 'S3') {
+          judge(questions === 1 && !alive(mine.pid), `${why}: one question, the frozen service is gone`, `${questions}, ${state()}`)
+          judge(alive(old.pid) && alive(A), `${why}: the older service and A live after the restart`, state())
+          await tab('A')
+          await delay(3000)
+          if (kind === 'S2') {
+            await shot('A before its service is back')
+            say(`OLDER ${why}: A shows its message: ${Boolean(await issue())}`)
+            back()
+          }
+          const needed = Boolean(await issue())
+          if (needed) {
+            await click(/^retry$/i)
+            await until(async () => !(await issue()), 20_000, 250)
+          }
+          const a = await typed()
+          await shot('A in the end')
+          judge(a === A && !(await issue()), `${why}: A has its same shell again`, `${A} -> ${a}, Retry ${needed ? 'once' : 'not needed'}`)
+          await tab('B')
+          const again = Boolean(await issue())
+          if (again) await click(/^retry$/i)
+          const b = await typed()
+          judge(b && b !== B && b !== A, `${why}: B works with a new shell`, `${B} -> ${b}, Retry ${again ? 'once' : 'not needed'}`)
+          judge(alive(old.pid) && alive(A) && shellsNow().length === count, `${why}: no second shell in the end`, `${count} shells before, ${state()}`)
+        } else {
+          await tab('A')
+          const a = (await issue()) ? 0 : await typed()
+          say(`OLDER ${why}: after Restart A has shell ${a || 'none, a message'}, was ${A}; ${state()}`)
+        }
+      }
+      await shot('end')
+      const log = readFileSync(join(LAB, 'app-log.txt')).subarray(from).toString()
+      say(`OLDER ${why}, log: ${log.split('\n').filter((l) => /rescan|older|silent|\[daemon\]/i.test(l)).slice(0, 25).join(' / ').slice(0, 2500)}`)
+      await browser.close()
+      if (alive(mine.pid)) process.kill(exact(mine.pid), 'SIGKILL')
+    } catch (e) {
+      verdict(false, `${why}: the script ended early`, e.stack)
+    }
+    m.forget()
+    await m.quit()
+    await m.stopEverything()
   }
 }
 async function reboot() {
@@ -1789,7 +1992,7 @@ async function notice() {
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { look, panes, notice, kept, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover }[part]()
+  await { look, panes, older, notice, kept, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }

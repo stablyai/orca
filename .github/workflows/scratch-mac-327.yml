@@ -50,6 +50,8 @@ jobs:
           A=$(node -p process.arch); S=$([ $A = arm64 ] && echo -arm64 || true); L=$RUNNER_TEMP/lab; echo "LAB=$L" >> $GITHUB_ENV
           gh release download v1.4.326 -R stablyai/orca -D "$L/dl/1.4.326" -p "Orca-1.4.326$S-mac.zip" -p "orca-daemon-runtime-darwin-$A.zst*"
           if [ "$PART" = leftover ]; then for v in 1.4.324; do gh release download v$v -R stablyai/orca -D "$L/dl/$v" -p "Orca-$v$S-mac.zip"; done; fi
+          if [ "$PART" = older ]; then gh release download v1.4.313 -R stablyai/orca -D "$L/dl/1.4.313" -p "Orca-1.4.313$S-mac.zip"; fi
+          case "$PART" in older | panes) if [ "$NEW" != 1.4.327 ]; then gh release download v1.4.327 -R stablyai/orca -D "$L/dl/1.4.327" -p "Orca-1.4.327$S-mac.zip"; fi ;; esac
           mkdir -p "$L/dl/$NEW"; cd "$L/dl/$NEW"; B=https://github.com/stablyai/orca$([[ $NEW = *adhoc* ]] && echo -adhoc || true)/releases/download/v$NEW
           for f in "Orca-$NEW$S-mac.zip" "orca-daemon-runtime-darwin-$A.zst" "orca-daemon-runtime-darwin-$A.zst.sha256"; do curl -fsSL --retry 3 -o "$f" "$B/$f" || ${{ matrix.job.smoke || false }}; done; cd -
           shasum -a 256 "$L"/dl/*/* | tee "$L/sums.txt"
