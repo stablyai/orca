@@ -10,13 +10,16 @@ export function WorkspaceCleanupProtectionSection({
   disabled,
   forceVisible,
   bodyClassName,
-  onToggleKeepIgnoredFiles
+  onToggleKeepIgnoredFiles,
+  children
 }: {
   keepIgnoredFiles: boolean
   disabled: boolean
   forceVisible?: boolean
   bodyClassName?: string
   onToggleKeepIgnoredFiles: () => void
+  /** Host-setting rows that guard what cleanup may delete. */
+  children?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const search = useWorkspaceCleanupSettingsSearchParts()
@@ -42,6 +45,7 @@ export function WorkspaceCleanupProtectionSection({
           onChange={onToggleKeepIgnoredFiles}
         />
       </SearchableSetting>
+      {children}
     </SettingsGroup>
   )
 }

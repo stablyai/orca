@@ -26944,7 +26944,9 @@
           "keepIgnoredFiles": "Keep workspaces with ignored files",
           "keepIgnoredFilesDescription": "Doesn’t protect finished bot workspaces, node_modules or build output. Deleted .env and local config files can’t be recovered.",
           "alwaysKeptLabel": "Always kept",
-          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch)."
+          "alwaysKeptList": "Pinned workspaces, running agents or terminals, unsaved editor changes, uncommitted changes, and unpushed commits (bot workspaces on a named branch keep their branch).",
+          "unattendedDeletion": "Let scheduled cleanup delete workspaces",
+          "unattendedDeletionDescription": "Off: runs at launch, after updates, every hour and after a rule change only list what your rules match. Run rules now still deletes."
         },
         "activity": {
           "loadFailed": "Couldn't load activity: {{error}}",
@@ -27013,6 +27015,7 @@
           "notRemovable": "Main workspace or folder project",
           "projectOff": "Cleanup off for this project",
           "rulesOff": "No rule on",
+          "unattendedDeletionOff": "Automatic deletion is off",
           "withDetail": "{{cause}} · {{detail}}",
           "botWorkActive": "Bot work still active",
           "botWorkspaceShared": "Still needed by a bot",
@@ -37077,6 +37080,8 @@
       "enabledDescription": "No workspaces match your rules right now. {{continues}}",
       "enabledTitle": "Auto-cleanup is on",
       "continues": "Orca will keep deleting workspaces that match your cleanup rules.",
+      "continuesListing": "Scheduled runs only list matching workspaces until you turn on \"{{setting}}\".",
+      "partialErrorListing": "{{summary}}. {{continues}}",
       "failedTitle": "Couldn't finish cleanup",
       "failedDescription": "Your rules are on, and the next run will try again.",
       "kept_one": "{{count}} wasn't deleted because it changed or is in use. {{continues}}",

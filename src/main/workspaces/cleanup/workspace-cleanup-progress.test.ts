@@ -381,6 +381,7 @@ it('never removes a dirty workspace that a saved answer calls clean', async () =
         getProjects: () => [],
         getRepos: () => [repo],
         getSettings: () => ({
+          workspaceCleanupUnattendedDeletion: true,
           workspaceCleanupPolicy: {
             ...getDefaultWorkspaceCleanupRules(),
             merged: { enabled: true }

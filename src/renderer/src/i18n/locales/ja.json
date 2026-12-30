@@ -25675,7 +25675,9 @@
           "keepIgnoredFiles": "Git の無視対象ファイルがあるワークスペースを保持",
           "keepIgnoredFilesDescription": "完了したボットのワークスペース、node_modules、ビルド出力は保護しません。削除した .env やローカル設定ファイルは復元できません。",
           "alwaysKeptLabel": "常に保持",
-          "alwaysKeptList": "ピン留めしたワークスペース、実行中の Agent やターミナル、エディターの未保存の変更、未コミットの変更、未プッシュのコミット（名前付きブランチ上のボットワークスペースはブランチを保持します）。"
+          "alwaysKeptList": "ピン留めしたワークスペース、実行中の Agent やターミナル、エディターの未保存の変更、未コミットの変更、未プッシュのコミット（名前付きブランチ上のボットワークスペースはブランチを保持します）。",
+          "unattendedDeletion": "スケジュールされたクリーンアップでワークスペースの削除を許可",
+          "unattendedDeletionDescription": "オフ: 起動時、アップデート後、毎時、ルール変更後の実行では、ルールに一致するものを一覧表示するだけです。「今すぐルールを実行」では引き続き削除されます。"
         },
         "keep": {
           "folderWorkspaceSibling": "このワークスペースの別のリポジトリが使用中",
@@ -25703,7 +25705,8 @@
           "botWorkActive": "ボットの作業がまだ進行中",
           "botWorkspaceShared": "ボットがまだ必要としています",
           "botStorageUnverified": "ボットの状態を確認できませんでした",
-          "openPr": "PR がまだオープン"
+          "openPr": "PR がまだオープン",
+          "unattendedDeletionOff": "自動削除はオフです"
         },
         "trigger": {
           "startup": "起動時",
@@ -37014,6 +37017,8 @@
       "enabledDescription": "現在ルールに一致するワークスペースはありません。{{continues}}",
       "enabledTitle": "自動クリーンアップがオンになりました",
       "continues": "今後もクリーンアップルールに一致するワークスペースは Orca によって自動的に削除されます。",
+      "continuesListing": "「{{setting}}」をオンにするまで、スケジュールされた実行では一致するワークスペースを一覧表示するだけです。",
+      "partialErrorListing": "{{summary}}。{{continues}}",
       "failedTitle": "クリーンアップを完了できませんでした",
       "failedDescription": "ルールは有効のままです。次回の実行時に再試行されます。",
       "kept_one": "変更があるか使用中のため {{count}} 件は削除されませんでした。{{continues}}",

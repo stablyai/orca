@@ -46,6 +46,7 @@ const before = {
   nestedWorkerMaxDepth: 4,
   orchestrationWorkerAutoReleaseEnabled: true,
   orchestrationCoordinatorApprovalsEnabled: false,
+  workspaceCleanupUnattendedDeletion: false,
   customAcpAgents: undefined,
   customCliAgents: undefined
 }
@@ -57,6 +58,7 @@ const after = {
   nestedWorkerMaxDepth: 9,
   orchestrationWorkerAutoReleaseEnabled: false,
   orchestrationCoordinatorApprovalsEnabled: true,
+  workspaceCleanupUnattendedDeletion: true,
   customAcpAgents: [
     {
       id: 'my-acp',

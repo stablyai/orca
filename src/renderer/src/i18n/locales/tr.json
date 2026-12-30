@@ -26925,7 +26925,9 @@
           "keepIgnoredFiles": "Yok sayılan dosyalar içeren çalışma alanlarını koru",
           "keepIgnoredFilesDescription": "Tamamlanmış bot çalışma alanlarını, node_modules veya derleme çıktılarını korumaz. Silinen .env ve yerel yapılandırma dosyaları kurtarılamaz.",
           "alwaysKeptLabel": "Her zaman korunur",
-          "alwaysKeptList": "Sabitlenmiş çalışma alanları, çalışan ajan veya terminaller, düzenleyicide kaydedilmemiş değişiklikler, commit edilmemiş değişiklikler ve push edilmemiş commit’ler (adlandırılmış bir branch’teki bot çalışma alanlarının branch’i korunur)."
+          "alwaysKeptList": "Sabitlenmiş çalışma alanları, çalışan ajan veya terminaller, düzenleyicide kaydedilmemiş değişiklikler, commit edilmemiş değişiklikler ve push edilmemiş commit’ler (adlandırılmış bir branch’teki bot çalışma alanlarının branch’i korunur).",
+          "unattendedDeletion": "Zamanlanmış temizliğin çalışma alanlarını silmesine izin ver",
+          "unattendedDeletionDescription": "Kapalı: başlatmada, güncellemelerden sonra, saatlik ve bir kural değişikliğinden sonraki çalışmalar yalnızca kurallarınızla eşleşenleri listeler. \"Kuralları şimdi çalıştır\" yine de siler."
         },
         "activity": {
           "loadFailed": "Etkinlik yüklenemedi: {{error}}",
@@ -26994,6 +26996,7 @@
           "notRemovable": "Ana çalışma alanı veya klasör tabanlı proje",
           "projectOff": "Bu projede temizleme kapalı",
           "rulesOff": "Etkin kural yok",
+          "unattendedDeletionOff": "Otomatik silme kapalı",
           "withDetail": "{{cause}} · {{detail}}",
           "botWorkActive": "Botun işi hâlâ sürüyor",
           "botWorkspaceShared": "Bir botun hâlâ ihtiyacı var",
@@ -37044,6 +37047,8 @@
       "enabledDescription": "Şu anda kurallarınızla eşleşen çalışma alanı yok. {{continues}}",
       "enabledTitle": "Otomatik temizleme açık",
       "continues": "Orca, temizleme kurallarınızla eşleşen çalışma alanlarını silmeye devam edecek.",
+      "continuesListing": "Siz \"{{setting}}\" ayarını açana kadar zamanlanmış çalışmalar eşleşen çalışma alanlarını yalnızca listeler.",
+      "partialErrorListing": "{{summary}}. {{continues}}",
       "failedTitle": "Temizleme tamamlanamadı",
       "failedDescription": "Kurallarınız açık; bir sonraki çalıştırmada yeniden denenecek.",
       "kept_one": "{{count}} tanesi değiştiği veya kullanımda olduğu için silinmedi. {{continues}}",

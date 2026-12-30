@@ -34,6 +34,8 @@ export type HostWorkspaceCleanupRulesRead =
 export type WorkspaceCleanupPolicySettings = {
   /** Host-owned automatic cleanup rules; read through resolveWorkspaceCleanupPolicy. */
   workspaceCleanupPolicy?: WorkspaceCleanupRules
+  /** Scheduled runs (launch, hourly, after a rule change) may delete; absent means off. Not agent-writable. */
+  workspaceCleanupUnattendedDeletion?: boolean
 }
 
 /** Absent inherits the global rules. Custom stores a full rule set; writers seed it from the inherited rules. */

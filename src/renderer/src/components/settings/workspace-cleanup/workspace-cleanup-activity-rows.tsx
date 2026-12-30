@@ -17,6 +17,7 @@ import {
   Loader,
   Pin,
   PowerOff,
+  ShieldCheck,
   SquareTerminal,
   type LucideIcon
 } from 'lucide-react'
@@ -55,7 +56,8 @@ const KEEP_CAUSE_ICONS: Partial<Record<WorkspaceCleanupKeepCause, LucideIcon>> =
   'wsl-stopped': PowerOff,
   'archive-unavailable': Archive,
   'archive-script': Archive,
-  removing: Loader
+  removing: Loader,
+  'unattended-deletion-off': ShieldCheck
 }
 
 // Why a container query: the settings pane is 320px at the minimum window, too narrow for four

@@ -25605,7 +25605,9 @@
           "keepIgnoredFiles": "保留含有被忽略文件的工作区",
           "keepIgnoredFilesDescription": "不保护已完成的 bot 工作区、node_modules 或构建产物。已删除的 .env 和本地配置文件无法恢复。",
           "alwaysKeptLabel": "始终保留",
-          "alwaysKeptList": "已置顶的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交（位于具名分支上的 bot 工作区会保留其分支）"
+          "alwaysKeptList": "已置顶的工作区、正在运行的智能体或终端、编辑器中未保存的更改、未提交的更改、未推送的提交（位于具名分支上的 bot 工作区会保留其分支）",
+          "unattendedDeletion": "允许计划清理删除工作区",
+          "unattendedDeletionDescription": "关闭时：启动时、更新后、每小时以及更改规则后的运行只列出规则匹配的内容。“立即运行规则”仍会删除。"
         },
         "activity": {
           "loadFailed": "无法加载活动记录：{{error}}",
@@ -25678,7 +25680,8 @@
           "botWorkActive": "bot 工作仍在进行",
           "botWorkspaceShared": "bot 仍需使用",
           "botStorageUnverified": "无法验证 bot 状态",
-          "openPr": "拉取请求仍未关闭"
+          "openPr": "拉取请求仍未关闭",
+          "unattendedDeletionOff": "自动删除已关闭"
         },
         "trigger": {
           "startup": "启动时",
@@ -37037,6 +37040,8 @@
       "enabledDescription": "目前没有符合规则的工作区。{{continues}}",
       "enabledTitle": "自动清理已开启",
       "continues": "Orca 会持续删除符合清理规则的工作区。",
+      "continuesListing": "在你开启“{{setting}}”之前，计划运行只会列出符合规则的工作区。",
+      "partialErrorListing": "{{summary}}。{{continues}}",
       "failedTitle": "无法完成清理",
       "failedDescription": "你的规则已开启，下次运行时会重试。",
       "kept_one": "{{count}} 个工作区因发生更改或正在使用而未删除。{{continues}}",

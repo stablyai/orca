@@ -93,19 +93,6 @@ export function readAutomaticAccountSwitchHandledCuts(
   const raw = settings.automaticAccountSwitchHandledCuts?.[provider]
   return new Set(Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [])
 }
-export function restoreAutomaticAccountSwitchProviderMap<T>(
-  current: Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined,
-  provider: AutomaticAccountSwitchProvider,
-  previous: T | undefined
-): Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined {
-  const next = { ...current }
-  if (previous === undefined) {
-    delete next[provider]
-  } else {
-    next[provider] = previous
-  }
-  return Object.keys(next).length > 0 ? next : undefined
-}
 export function nextAutomaticAccountSwitchState(
   settings: AutomaticAccountSwitchSettings,
   provider: AutomaticAccountSwitchProvider,
@@ -207,6 +194,7 @@ const HOST_OWNED_SETTINGS = {
   orchestrationWorkerAutoReleaseEnabled: hostSwitch(true),
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: hostSwitch(false),
+  workspaceCleanupUnattendedDeletion: hostSwitch(false),
   // The host that owns the clone does the repacking.
   experimentalShallowCloneRepack: hostSwitch(false),
   giteaApiBaseUrl: hostSetting(() => z.string().nullable(), null),
@@ -266,6 +254,8 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   'orchestrationWorkerAutoReleaseEnabled',
   // Lets an agent allow a worker's permission prompt, so no agent, CLI, phone or browser may turn it on.
   'orchestrationCoordinatorApprovalsEnabled',
+  // Lets scheduled cleanup delete workspaces nobody asked it to.
+  'workspaceCleanupUnattendedDeletion',
   // Selects host executables and env vars, so only a person at a paired desktop app may change them.
   'customAcpAgents',
   'customCliAgents'

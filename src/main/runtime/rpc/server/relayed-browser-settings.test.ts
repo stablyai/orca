@@ -49,6 +49,7 @@ const written = {
   nestedWorkerMaxDepth: 9,
   orchestrationWorkerAutoReleaseEnabled: false,
   orchestrationCoordinatorApprovalsEnabled: true,
+  workspaceCleanupUnattendedDeletion: true,
   customAcpAgents: [
     {
       id: 'my-acp',

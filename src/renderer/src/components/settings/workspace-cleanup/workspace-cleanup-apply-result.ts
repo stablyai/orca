@@ -39,7 +39,8 @@ function deletedTitle(count: number, bytes: number): string {
 
 export function workspaceCleanupApplyResultCopy(
   result: WorkspaceCleanupApplyResult | null,
-  showEmpty: boolean
+  showEmpty: boolean,
+  scheduledRunsDelete: boolean
 ): ResultCopy | null {
   if (!result) {
     return {
@@ -61,6 +62,29 @@ export function workspaceCleanupApplyResultCopy(
     }
   }
   const { deleted, freedBytes, kept, error } = result
+  const continues = scheduledRunsDelete
+    ? t(
+        'workspaceCleanup.setup.continues',
+        'Orca will keep deleting workspaces that match your cleanup rules.'
+      )
+    : t(
+        'workspaceCleanup.setup.continuesListing',
+        'Scheduled runs only list matching workspaces until you turn on "{{setting}}".',
+        { setting: getWorkspaceCleanupSettingsSearchParts().unattendedDeletion.title }
+      )
+  if (error && !scheduledRunsDelete) {
+    return {
+      title: t('workspaceCleanup.setup.failedTitle', "Couldn't finish cleanup"),
+      description:
+        deleted > 0
+          ? t('workspaceCleanup.setup.partialErrorListing', '{{summary}}. {{continues}}', {
+              summary: deletedTitle(deleted, freedBytes),
+              continues
+            })
+          : continues,
+      error: true
+    }
+  }
   if (error) {
     return {
       title: t('workspaceCleanup.setup.failedTitle', "Couldn't finish cleanup"),
@@ -78,10 +102,6 @@ export function workspaceCleanupApplyResultCopy(
       error: true
     }
   }
-  const continues = t(
-    'workspaceCleanup.setup.continues',
-    'Orca will keep deleting workspaces that match your cleanup rules.'
-  )
   if (deleted > 0 || kept > 0) {
     return {
       title:
@@ -158,7 +178,11 @@ export async function applyWorkspaceCleanupRules({
   if (closed) {
     return
   }
-  const copy = workspaceCleanupApplyResultCopy(result, showEmpty)
+  const copy = workspaceCleanupApplyResultCopy(
+    result,
+    showEmpty,
+    useAppStore.getState().settings?.workspaceCleanupUnattendedDeletion === true
+  )
   if (!copy) {
     if (id !== undefined) {
       toast.dismiss(id)

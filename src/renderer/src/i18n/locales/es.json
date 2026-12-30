@@ -25883,7 +25883,9 @@
           "keepIgnoredFiles": "Conservar espacios de trabajo con archivos ignorados",
           "keepIgnoredFilesDescription": "No protege los espacios de trabajo de bots finalizados, node_modules ni la salida de compilación. Los archivos .env y de configuración local eliminados no se pueden recuperar.",
           "alwaysKeptLabel": "Siempre se conservan",
-          "alwaysKeptList": "Espacios de trabajo fijados, agentes o terminales en ejecución, cambios sin guardar en el editor, cambios sin confirmar y commits sin enviar (los espacios de trabajo de un bot en una rama con nombre conservan su rama)."
+          "alwaysKeptList": "Espacios de trabajo fijados, agentes o terminales en ejecución, cambios sin guardar en el editor, cambios sin confirmar y commits sin enviar (los espacios de trabajo de un bot en una rama con nombre conservan su rama).",
+          "unattendedDeletion": "Permitir que la limpieza programada elimine espacios de trabajo",
+          "unattendedDeletionDescription": "Desactivado: las ejecuciones al iniciar, tras actualizaciones, cada hora y tras cambiar una regla solo enumeran lo que coincide con tus reglas. «Ejecutar reglas ahora» sigue eliminando."
         },
         "activity": {
           "loadFailed": "No se pudo cargar la actividad: {{error}}",
@@ -25961,7 +25963,8 @@
           "botWorkActive": "Trabajo del bot todavía activo",
           "botWorkspaceShared": "Todavía lo necesita un bot",
           "botStorageUnverified": "No se pudo verificar el estado del bot",
-          "openPr": "Pull request todavía abierto"
+          "openPr": "Pull request todavía abierto",
+          "unattendedDeletionOff": "Eliminación automática desactivada"
         },
         "trigger": {
           "startup": "Al iniciar",
@@ -37710,6 +37713,8 @@
       "enabledDescription": "Ningún espacio de trabajo coincide con tus reglas en este momento. {{continues}}",
       "enabledTitle": "La limpieza automática está activada",
       "continues": "Orca seguirá eliminando los espacios de trabajo que coincidan con tus reglas de limpieza.",
+      "continuesListing": "Las ejecuciones programadas solo enumeran los espacios de trabajo coincidentes hasta que actives «{{setting}}».",
+      "partialErrorListing": "{{summary}}. {{continues}}",
       "failedTitle": "No se pudo finalizar la limpieza",
       "failedDescription": "Tus reglas siguen activas y se volverá a intentar en la próxima ejecución.",
       "kept_one": "{{count}} no se eliminó porque cambió o está en uso. {{continues}}",

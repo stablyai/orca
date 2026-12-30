@@ -26902,7 +26902,9 @@
           "keepIgnoredFiles": "Arbeitsbereiche mit ignorierten Dateien behalten",
           "keepIgnoredFilesDescription": "Schützt abgeschlossene Bot-Arbeitsbereiche, node_modules und Build-Ausgaben nicht. Gelöschte .env- und lokale Konfigurationsdateien lassen sich nicht wiederherstellen.",
           "alwaysKeptLabel": "Immer behalten",
-          "alwaysKeptList": "Angeheftete Arbeitsbereiche, laufende Agenten oder Terminals, ungespeicherte Editor-Änderungen, nicht committete Änderungen und nicht gepushte Commits (Bot-Arbeitsbereiche auf einem benannten Branch behalten ihren Branch)."
+          "alwaysKeptList": "Angeheftete Arbeitsbereiche, laufende Agenten oder Terminals, ungespeicherte Editor-Änderungen, nicht committete Änderungen und nicht gepushte Commits (Bot-Arbeitsbereiche auf einem benannten Branch behalten ihren Branch).",
+          "unattendedDeletion": "Geplante Bereinigung darf Arbeitsbereiche löschen",
+          "unattendedDeletionDescription": "Aus: Läufe beim Start, nach Updates, stündlich und nach einer Regeländerung listen nur auf, was deine Regeln treffen. „Regeln jetzt ausführen“ löscht weiterhin."
         },
         "activity": {
           "loadFailed": "Aktivität konnte nicht geladen werden: {{error}}",
@@ -26975,7 +26977,8 @@
           "botWorkActive": "Bot-Arbeit noch aktiv",
           "botWorkspaceShared": "Wird noch von einem Bot benötigt",
           "botStorageUnverified": "Bot-Status konnte nicht überprüft werden",
-          "openPr": "Pull Request noch offen"
+          "openPr": "Pull Request noch offen",
+          "unattendedDeletionOff": "Automatisches Löschen ist aus"
         },
         "trigger": {
           "startup": "Beim Start",
@@ -37044,6 +37047,8 @@
       "enabledDescription": "Derzeit entsprechen keine Arbeitsbereiche deinen Regeln. {{continues}}",
       "enabledTitle": "Automatische Bereinigung ist aktiviert",
       "continues": "Orca löscht weiterhin Arbeitsbereiche, die deinen Bereinigungsregeln entsprechen.",
+      "continuesListing": "Geplante Läufe listen passende Arbeitsbereiche nur auf, bis du „{{setting}}“ einschaltest.",
+      "partialErrorListing": "{{summary}}. {{continues}}",
       "failedTitle": "Bereinigung konnte nicht abgeschlossen werden",
       "failedDescription": "Deine Regeln sind aktiv und bei der nächsten Ausführung wird es erneut versucht.",
       "kept_one": "{{count}} wurde nicht gelöscht, da er geändert wurde oder verwendet wird. {{continues}}",

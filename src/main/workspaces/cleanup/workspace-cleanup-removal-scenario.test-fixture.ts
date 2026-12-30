@@ -210,7 +210,11 @@ export async function runCleanupScenario(args: {
   const store = partialRuntimeStore({
     getProjects: () => [],
     getRepos: () => [repo],
-    ...(args.rules ? { getSettings: () => ({ workspaceCleanupPolicy: args.rules }) } : {}),
+    // A run nobody started deletes only once the person opted in.
+    getSettings: () => ({
+      workspaceCleanupUnattendedDeletion: true,
+      ...(args.rules ? { workspaceCleanupPolicy: args.rules } : {})
+    }),
     getWorktreeMeta: () => undefined,
     getWorkspaceSession: () => ({
       ...getDefaultWorkspaceSession(),

@@ -26878,7 +26878,9 @@
           "keepIgnoredFiles": "有 Git 忽略的檔案時保留工作區",
           "keepIgnoredFilesDescription": "不保護已完成工作的 bot 工作區、node_modules 或建置輸出。已刪除的 .env 與本機設定檔案無法復原。",
           "alwaysKeptLabel": "一律保留",
-          "alwaysKeptList": "已固定的工作區、執行中的代理程式或終端機、編輯器中未儲存的變更、未提交的變更，以及未推送的提交（位於具名分支的 bot 工作區會保留其分支）。"
+          "alwaysKeptList": "已固定的工作區、執行中的代理程式或終端機、編輯器中未儲存的變更、未提交的變更，以及未推送的提交（位於具名分支的 bot 工作區會保留其分支）。",
+          "unattendedDeletion": "允許排程清理刪除工作區",
+          "unattendedDeletionDescription": "關閉時：啟動時、更新後、每小時以及變更規則後的執行只會列出規則符合的項目。「立即執行規則」仍會刪除。"
         },
         "activity": {
           "loadFailed": "無法載入活動記錄：{{error}}",
@@ -26951,7 +26953,8 @@
           "botWorkActive": "Bot 工作仍在進行中",
           "botWorkspaceShared": "Bot 仍需要使用",
           "botStorageUnverified": "無法驗證 bot 狀態",
-          "openPr": "PR 仍為開啟狀態"
+          "openPr": "PR 仍為開啟狀態",
+          "unattendedDeletionOff": "自動刪除已關閉"
         },
         "trigger": {
           "startup": "啟動時",
@@ -36996,6 +36999,8 @@
       "enabledDescription": "目前沒有工作區符合你的規則。{{continues}}",
       "enabledTitle": "自動清理已開啟",
       "continues": "Orca 將持續刪除符合你清理規則的工作區。",
+      "continuesListing": "在你開啟「{{setting}}」之前，排程執行只會列出符合規則的工作區。",
+      "partialErrorListing": "{{summary}}。{{continues}}",
       "failedTitle": "無法完成清理",
       "failedDescription": "你的規則已啟用，下次執行時會再試一次。",
       "kept_one": "有 {{count}} 個工作區因發生變更或正在使用中而未刪除。{{continues}}",

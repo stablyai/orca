@@ -116,8 +116,10 @@ export async function deleteCheckedWorkspace(args: {
   /** Nobody asked for this run: `git worktree remove` looks into every linked folder, so it waits. */
   unattended?: boolean
   signal?: AbortSignal
+  /** Re-read right before Git removes the checkout; false holds it (the unattended safety switch). */
+  mayDelete?: () => boolean
 }): Promise<RemovalOutcome> {
-  const { runtime, store, workspace, recheck, readAutomationIndex, now, signal } = args
+  const { runtime, store, workspace, recheck, readAutomationIndex, now, signal, mayDelete } = args
   const { worktreeId, repoId, path, executionHostId } = workspace.ref
   const selector = `id:${worktreeId}`
   // Cleanup only collects checkouts owned by this execution host.
@@ -183,6 +185,14 @@ export async function deleteCheckedWorkspace(args: {
     if (automationIndex.recurringTargetWorktreeIds.has(worktreeId)) {
       throw new WorkspaceCleanupHold('bot-workspace-shared')
     }
+    // The person may have turned scheduled deletion off while this batch awaited its checks.
+    // Archiving removes the checkout too, so the switch holds both.
+    const assertMayDelete = (): void => {
+      if (mayDelete && !mayDelete()) {
+        throw new WorkspaceCleanupHold('unattended-deletion-off')
+      }
+    }
+    assertMayDelete()
     // A terminal can resume while removal waits for its turn and does its Git checks; read it again last.
     const beforePtyStop = async (): Promise<void> => {
       const members = readWorktreeMetaForHost(store, worktreeId, hostId)?.taskFolderMembers
@@ -208,6 +218,8 @@ export async function deleteCheckedWorkspace(args: {
         worktreeId
       )
       assertCleanupRunning(signal)
+      // Removal waits for its turn, so read the switch again here too.
+      assertMayDelete()
       if (!evidence) {
         throw new WorkspaceCleanupHold('terminal-unknown')
       }
@@ -286,7 +298,10 @@ export async function deleteCheckedWorkspace(args: {
       return { outcome: 'kept', keepCause: 'locked-by-git', keptOnRecheck: true }
     }
     if (error instanceof WorkspaceCleanupHold) {
-      return { outcome: 'kept', keepCause: error.keepCause, keptOnRecheck: true }
+      // The safety switch is a setting, not evidence found on re-check: report it as the partition does.
+      return error.keepCause === 'unattended-deletion-off'
+        ? { outcome: 'kept', keepCause: error.keepCause }
+        : { outcome: 'kept', keepCause: error.keepCause, keptOnRecheck: true }
     }
     return tagCleanupFailure(
       { outcome: 'failed', error: describeRemovalError(error) },

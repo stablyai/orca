@@ -26,7 +26,7 @@ import {
   hasNewCleanupEntry,
   isWorkspaceCleanupRulesChangeEvent,
   listEnabledWorkspaceCleanupRules,
-  partitionDecidedWorkspaceCleanups,
+  partitionDecidedWorkspaceCleanups as partitionDecided,
   resolveWorkspaceCleanupPreviewInput,
   type DecidedCleanupWorkspace
 } from './workspace-cleanup-enabled-rules'
@@ -266,8 +266,11 @@ export class WorkspaceCleanupRunner {
               onlyWorktreeIds: only?.ids
             })
           : []
-      const { keptRows, keptIds, removals } = partitionDecidedWorkspaceCleanups(
-        only ? filterScopedCleanupDecided(decided, only) : decided
+      // The switch holds removals of a run nobody started; a selection the person confirmed goes ahead.
+      const { keptRows, keptIds, removals } = partitionDecided(
+        only ? filterScopedCleanupDecided(decided, only) : decided,
+        this.deps.store,
+        only ? 'run-now' : trigger
       )
       ;[trRem, trKept] = [removals, keptRows]
       rows.push(...keptRows)

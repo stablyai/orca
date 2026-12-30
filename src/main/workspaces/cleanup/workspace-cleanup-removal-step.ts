@@ -31,6 +31,7 @@ import {
   createPassBotAutomationIndex,
   type BotAutomationIndex
 } from './scan/workspace-cleanup-bot-holds'
+import { createFolderDeletionGuards } from './workspace-cleanup-unattended-guard'
 
 /** The evaluator's verdict plus the checks only a live host can make; any doubt keeps the workspace. */
 async function decideWorkspaceCleanup(
@@ -148,6 +149,8 @@ export type CleanupRemovalTarget<TRef> = {
   workspace: WorkspaceCleanupWorkspace
   ref: TRef
   reason: NonNullable<WorkspaceCleanupRunRow['reason']>
+  /** The run's deletion guard, re-read right before Git removes the checkout; omitted allows it. */
+  mayDelete?: () => boolean
 }
 
 type FolderRecheckResult =
@@ -202,12 +205,13 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
       }
     }
     const folderRechecks = new Map<string, FolderRecheckResult>()
+    const folderDeletionGuards = createFolderDeletionGuards()
     const results: {
       ref: TRef
       reason: NonNullable<WorkspaceCleanupRunRow['reason']>
       outcome: RemovalOutcome
     }[] = []
-    for (const { workspace, ref, reason } of removals) {
+    for (const { workspace, ref, reason, mayDelete } of removals) {
       if (signal?.aborted) {
         break
       }
@@ -297,10 +301,15 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
         ...args,
         workspace: entry.workspace,
         recheck: entry.evaluation,
-        readAutomationIndex
+        readAutomationIndex,
+        mayDelete: folderDeletionGuards.guardFor(folderKey, mayDelete)
       })
-      if (folderKey && outcome.outcome !== 'removed' && outcome.outcome !== 'archived') {
-        folderRechecks.delete(folderKey)
+      if (folderKey) {
+        if (outcome.outcome === 'removed' || outcome.outcome === 'archived') {
+          folderDeletionGuards.memberRemoved(folderKey)
+        } else {
+          folderRechecks.delete(folderKey)
+        }
       }
       results.push({ ref, reason, outcome })
     }

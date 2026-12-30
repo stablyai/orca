@@ -26806,7 +26806,9 @@
           "keepIgnoredFiles": "Conserver les espaces de travail contenant des fichiers ignorés",
           "keepIgnoredFilesDescription": "Ne protège pas les espaces de travail de bots terminés, node_modules ni les sorties de build. Les fichiers .env et de configuration locale supprimés sont irrécupérables.",
           "alwaysKeptLabel": "Toujours conservés",
-          "alwaysKeptList": "Espaces de travail épinglés, agents ou terminaux en cours d'exécution, modifications non enregistrées dans l'éditeur, modifications non validées et commits non poussés (les espaces de travail de bot sur une branche nommée conservent leur branche)."
+          "alwaysKeptList": "Espaces de travail épinglés, agents ou terminaux en cours d'exécution, modifications non enregistrées dans l'éditeur, modifications non validées et commits non poussés (les espaces de travail de bot sur une branche nommée conservent leur branche).",
+          "unattendedDeletion": "Autoriser le nettoyage planifié à supprimer des espaces de travail",
+          "unattendedDeletionDescription": "Désactivé : les exécutions au lancement, après les mises à jour, toutes les heures et après un changement de règle listent seulement ce que vos règles ciblent. « Exécuter les règles maintenant » supprime toujours."
         },
         "activity": {
           "loadFailed": "Impossible de charger l'activité : {{error}}",
@@ -26884,7 +26886,8 @@
           "botWorkActive": "Travail du bot toujours en cours",
           "botWorkspaceShared": "Encore nécessaire à un bot",
           "botStorageUnverified": "Impossible de vérifier l’état du bot",
-          "openPr": "Pull request encore ouverte"
+          "openPr": "Pull request encore ouverte",
+          "unattendedDeletionOff": "Suppression automatique désactivée"
         },
         "trigger": {
           "startup": "Au démarrage",
@@ -37710,6 +37713,8 @@
       "enabledDescription": "Aucun espace de travail ne correspond à vos règles pour le moment. {{continues}}",
       "enabledTitle": "Le nettoyage automatique est activé",
       "continues": "Orca continuera à supprimer les espaces de travail qui correspondent à vos règles de nettoyage.",
+      "continuesListing": "Les exécutions planifiées listent seulement les espaces de travail correspondants tant que vous n’activez pas « {{setting}} ».",
+      "partialErrorListing": "{{summary}}. {{continues}}",
       "failedTitle": "Impossible de terminer le nettoyage",
       "failedDescription": "Vos règles sont activées et la prochaine exécution réessaiera.",
       "kept_one": "{{count}} n'a pas été supprimé car il a été modifié ou est en cours d'utilisation. {{continues}}",

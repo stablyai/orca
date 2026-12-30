@@ -28253,7 +28253,9 @@
           "keepIgnoredFiles": "Manter espaços de trabalho com arquivos ignorados",
           "keepIgnoredFilesDescription": "Não protege espaços de trabalho de bots concluídos, node_modules nem saídas de build. Arquivos .env e configurações locais excluídos não podem ser recuperados.",
           "alwaysKeptLabel": "Sempre mantidos",
-          "alwaysKeptList": "Espaços de trabalho fixados, agentes ou terminais em execução, alterações não salvas no editor, alterações não commitadas e commits não enviados (espaços de trabalho de bots em uma branch nomeada mantêm a própria branch)."
+          "alwaysKeptList": "Espaços de trabalho fixados, agentes ou terminais em execução, alterações não salvas no editor, alterações não commitadas e commits não enviados (espaços de trabalho de bots em uma branch nomeada mantêm a própria branch).",
+          "unattendedDeletion": "Permitir que a limpeza agendada exclua espaços de trabalho",
+          "unattendedDeletionDescription": "Desativado: as execuções ao iniciar, após atualizações, a cada hora e após alterar uma regra apenas listam o que suas regras encontram. \"Executar regras agora\" continua excluindo."
         },
         "activity": {
           "loadFailed": "Não foi possível carregar a atividade: {{error}}",
@@ -28327,6 +28329,7 @@
           "notRemovable": "Espaço de trabalho principal ou projeto de pasta",
           "projectOff": "Limpeza desativada para este projeto",
           "rulesOff": "Nenhuma regra ativada",
+          "unattendedDeletionOff": "Exclusão automática desativada",
           "withDetail": "{{cause}} · {{detail}}",
           "botWorkActive": "Trabalho do bot ainda em andamento",
           "botWorkspaceShared": "Ainda é necessário para um bot",
@@ -37726,6 +37729,8 @@
       "enabledDescription": "Nenhum espaço de trabalho corresponde às suas regras no momento. {{continues}}",
       "enabledTitle": "A limpeza automática está ativada",
       "continues": "O Orca continuará excluindo os espaços de trabalho que corresponderem às suas regras de limpeza.",
+      "continuesListing": "As execuções agendadas apenas listam os espaços de trabalho correspondentes até você ativar \"{{setting}}\".",
+      "partialErrorListing": "{{summary}}. {{continues}}",
       "failedTitle": "Não foi possível concluir a limpeza",
       "failedDescription": "Suas regras estão ativadas e a próxima execução tentará novamente.",
       "kept_one": "{{count}} não foi excluído porque foi alterado ou está em uso. {{continues}}",
