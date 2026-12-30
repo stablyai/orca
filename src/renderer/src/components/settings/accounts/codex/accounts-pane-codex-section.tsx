@@ -82,9 +82,9 @@ function CodexAccounts({
         problem={codexAccountProblem(accountInUse, true, t, intlLocale)}
         model={model}
       />
-    ) : (
+    ) : summary.systemActive ? (
       codexSystemDefaultSignIn(model, t)
-    )
+    ) : null
   const showSystem =
     codexSystemDefaultIsShown(model) &&
     match(systemLabel, model.systemCodexIdentity?.email, model.systemCodexIdentity?.workspaceLabel)
@@ -103,7 +103,7 @@ function CodexAccounts({
           : undefined
       }
       signInAgain={signInAgain}
-      shortSignIn={model.systemCodexMissingSignIn}
+      shortSignIn={summary.systemActive && model.systemCodexMissingSignIn}
       matches={showSystem}
       matchedCount={
         query
