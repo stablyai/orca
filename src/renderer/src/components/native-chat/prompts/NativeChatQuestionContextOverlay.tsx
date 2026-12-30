@@ -1,6 +1,6 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import {
   renderNativeChatQuestion,
   type NativeChatQuestionCardLook

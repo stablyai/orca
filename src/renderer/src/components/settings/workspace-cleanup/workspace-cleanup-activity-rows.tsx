@@ -22,8 +22,8 @@ import {
 } from 'lucide-react'
 import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorkspaceCleanupRunRow } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
-import type { WorkspaceCleanupKeepCause } from '../../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import type { WorkspaceCleanupRunRow } from '#shared/workspace-cleanup/workspace-cleanup-run'
+import type { WorkspaceCleanupKeepCause } from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { Button } from '../../ui/button'
 import { formatAtRiskLocalFileNames } from '@/lib/workspace/display/at-risk-local-files-label'
 import { WorkspaceCleanupMetadataText } from '@/components/workspace-cleanup/candidate-list/workspace-cleanup-metadata-chip'
@@ -32,7 +32,7 @@ import {
   WorkspaceCleanupWorkspaceLine,
   workspaceCleanupRowKey
 } from './workspace-cleanup-workspace-line'
-import { visibleWithOverflow } from '../../../../../shared/list-overflow'
+import { visibleWithOverflow } from '#shared/list-overflow'
 
 const KEPT_PREVIEW_COUNT = 4
 

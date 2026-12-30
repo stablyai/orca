@@ -5,24 +5,17 @@ import {
   supersedeVirtualizedScrollAnchorRestore
 } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import type { AppState } from '@/store/types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
-import { getNewWorkspaceDialogEligibleRepos } from '../../../../../../shared/new-workspace/new-workspace-dialog-repo'
-import type {
-  WorkspaceStatus,
-  WorkspaceStatusDefinition,
-  Worktree
-} from '../../../../../../shared/worktree/types'
-import { getProjectedWorktreeLineage } from '../../../../../../shared/worktree/lineage/workspace-lineage-graph'
-import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
+import type { Repo } from '#shared/repository/repo-types'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import { getNewWorkspaceDialogEligibleRepos } from '#shared/new-workspace/new-workspace-dialog-repo'
+import type { WorkspaceStatus, WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
+import { getProjectedWorktreeLineage } from '#shared/worktree/lineage/workspace-lineage-graph'
+import { getWorkspaceStatus } from '#shared/workspace/status/workspace-statuses'
 import { translate } from '@/i18n/i18n'
-import {
-  workspaceKeyOfRow,
-  worktreeWorkspaceKey
-} from '../../../../../../shared/workspace/identity/workspace-scope'
+import { workspaceKeyOfRow, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { Translate } from '@/i18n/use-translate'
-import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
-import { isTopLevelBotWorkspace } from '../../../../../../shared/bots/workspaces/bot-homes'
+import { lineageStoreKeyOfRow } from '#shared/worktree/lineage/cross-store-lineage-resolution'
+import { isTopLevelBotWorkspace } from '#shared/bots/workspaces/bot-homes'
 
 export const WORKTREE_CONTEXT_MENU_SCOPE_ATTR = 'data-worktree-context-menu-scope'
 export const WORKTREE_NATIVE_CONTEXT_MENU_ATTR = 'data-worktree-native-context-menu'

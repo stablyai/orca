@@ -21,7 +21,8 @@ export const QUICK_OPEN_RESULT_LIMIT = 50
 export const QUICK_OPEN_QUERY_MAX_BYTES = 2 * 1024
 export const QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS = 256
 export const QUICK_OPEN_SEARCH_VERSION = 3
-export const QUICK_OPEN_EXACT_PATH_SCORE = Number.MIN_SAFE_INTEGER
+const LITERAL_PATH_SCORE = Number.MIN_SAFE_INTEGER
+export const QUICK_OPEN_EXACT_PATH_SCORE = LITERAL_PATH_SCORE + 1
 const FILENAME_BONUS = 100
 const SEPARATOR_PENALTY = 10
 // A bare `./` keeps matching as typed.
@@ -167,7 +168,11 @@ export class QuickOpenPathRanker {
 }
 
 type QuickOpenQueryTerm = { text: string; withoutSeparators: string | undefined }
-type QuickOpenQuery = { terms: readonly QuickOpenQueryTerm[]; exactPath: string | undefined }
+type QuickOpenQuery = {
+  terms: readonly QuickOpenQueryTerm[]
+  literalPath: string | undefined
+  exactPath: string | undefined
+}
 
 export const NON_ASCII = /[\u0080-\u{10ffff}]/u
 
@@ -217,7 +222,8 @@ export function includesComposedSearchText(lowerText: string, query: ComposedSea
 }
 
 function normalizeQuickOpenQuery(query: string): QuickOpenQuery {
-  const lowerQuery = lowerQuickOpenText(query.trim().replace(/\\/g, '/'))
+  const path = query.trim().replace(/\\/g, '/')
+  const lowerQuery = lowerQuickOpenText(path)
   const parts = lowerQuery.split(/\s+/)
   const terms = [...new Set(parts.map((term) => term.replace(LEADING_DOT_SLASH, '')))]
     .filter(Boolean)
@@ -229,22 +235,30 @@ function normalizeQuickOpenQuery(query: string): QuickOpenQuery {
     }))
   return {
     terms,
+    literalPath:
+      path.includes('/') && !path.endsWith('/') ? path.replace(LEADING_DOT_SLASH, '') : undefined,
     exactPath: parts.length > 1 ? lowerQuery.replace(LEADING_DOT_SLASH, '') : undefined
   }
 }
 
 function scoreQuickOpenFile(
-  { terms, exactPath }: QuickOpenQuery,
+  { terms, literalPath, exactPath }: QuickOpenQuery,
   file: QuickOpenIndexedFile
 ): number | null {
+  // Distinct files may have the same lowercased or NFC path. Break the tie before the result cap.
+  if (literalPath === file.path) {
+    return LITERAL_PATH_SCORE
+  }
   if (exactPath === file.lowerPath) {
     return QUICK_OPEN_EXACT_PATH_SCORE
   }
   let score = 0
   for (const { text: term, withoutSeparators } of terms) {
-    let termScore = fuzzyMatchIndexedFile(term, file)
+    const endBonus = pathEndBonus(term, file.lowerPath)
+    const searchStart = endBonus && !term.endsWith('/') ? file.lowerPath.length - term.length : 0
+    let termScore = fuzzyMatchIndexedFile(term, file, undefined, searchStart)
     if (termScore !== null) {
-      termScore -= filenameBonus(term, withoutSeparators, file) + pathEndBonus(term, file.lowerPath)
+      termScore -= filenameBonus(term, withoutSeparators, file) + endBonus
     } else if (withoutSeparators !== undefined) {
       let fallback = fuzzyMatchIndexedFile(term, file, withoutSeparators)
       // Only camel-case boundaries can make a later start succeed where the greedy scan failed.

@@ -185,6 +185,7 @@ export function useNoProjectChoice({
       : defaultChatHost
   return {
     offered: available || selected,
+    hasChoice: picked !== undefined,
     defaultChatHost,
     threadHostId,
     selected,

@@ -20,7 +20,10 @@ import {
 import { approvalJournalOwnOption } from '../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import { redactPostStrings } from '#shared/connectors/connector-post-redaction'
 import { cutPromptText } from './cut-prompt-text'
-import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
+import {
+  formatConnectorApprovalSummary,
+  type ApprovalBody
+} from './external-conversation-approval-summary'
 import {
   answerAsyncQuestion,
   isAsyncQuestionPrompt,
@@ -102,6 +105,10 @@ function questionText(item: AgentJournalRenderItem, numbered: boolean): string {
   )
 }
 
+/** Nothing, or not all, of what is to be allowed; agents cut a long tool input with an ellipsis. */
+const isPartial = ({ detail, withoutCommand }: ApprovalBody): boolean =>
+  !detail || withoutCommand === true || detail.endsWith('…')
+
 // Orca words these agents' approval options itself; any other agent words its own, even as "Allow".
 const ORCA_WORDED_AGENTS = new Set(['claude', 'codex', 'pi'])
 
@@ -114,7 +121,8 @@ export function pendingChatPrompt(
   link: ExternalConversationLink
 ): PendingPrompt | null {
   // Before any of its text is cut; an answer is read from the item itself.
-  const item = redactPostStrings(pendingItem(chat, link))
+  const pending = pendingItem(chat, link)
+  const item = redactPostStrings(pending)
   if (!item) {
     return pendingAsyncQuestionPrompt(chat, link.sessionId)
   }
@@ -125,9 +133,9 @@ export function pendingChatPrompt(
     return {
       kind: 'question',
       promptId,
-      // Buttons show only labels. GitHub's comment lists the meanings itself.
+      // Buttons show only labels. GitHub's comment and a plugin's chat list the meanings themselves.
       question:
-        link.source === 'github'
+        link.source === 'github' || link.source === 'plugin'
           ? question.question
           : fitOptionMeanings((room) =>
               [question.question, optionMeanings(question.options, room).join('\n')]
@@ -162,13 +170,18 @@ export function pendingChatPrompt(
     link
   )
   const summary = formatConnectorApprovalSummary(body, tool, {
-    markdown: link.source !== 'telegram' && link.source !== 'imessage'
+    // A plugin's chat puts all of it in a block.
+    markdown: !['telegram', 'imessage', 'plugin'].includes(link.source)
   })
   return {
     kind: 'approval',
     promptId,
     tool,
     ...(summary ? { summary } : {}),
+    ...(link.source === 'plugin' &&
+    (isPartial(body) || JSON.stringify(item) !== JSON.stringify(pending))
+      ? { isPartial: true as const }
+      : {}),
     options: body.options.map((option) => {
       const { id, label, description } = option
       const own = ORCA_WORDED_AGENTS.has(agent) ? approvalJournalOwnOption(option) : undefined

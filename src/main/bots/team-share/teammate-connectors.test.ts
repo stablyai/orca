@@ -4,9 +4,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi, onTestFinished } from 'vitest'
-import type { BotTools, BotToolProblem } from '../../../shared/bot-tools'
-import type { ComposioConnection } from '../../../shared/composio/composio-apps'
-import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
+import type { BotTools, BotToolProblem } from '#shared/bot-tools'
+import type { ComposioConnection } from '#shared/composio/composio-apps'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
@@ -40,6 +40,9 @@ import { runBotsDbWorkerInProcess } from '../work/bot-work-worker.test-fixture'
 import { closeBotsDbStores } from '../db-worker/bots-db-worker-entry'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
+vi.hoisted(() => {
+  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
+})
 const ALL_RPC_METHODS = await loadAllRpcMethods()
 
 // Setup Homes kept in a folder of the test's own, as a restart reads them back.
@@ -617,10 +620,8 @@ it('shows a teammate every connector the shared agent has, so a new one can’t 
   for (const field of BOT_WAKE_CONNECTION_FIELDS) {
     expect([field, bots[0]?.[field]]).toEqual([field, expect.anything()])
   }
-  // iMessage answers only the owner's own phone number, so it has no teammate view; the accounts of
-  // plugins have no state that anybody can read yet.
-  const unread = ['imessage', 'plugin']
-  for (const source of CONNECTOR_SOURCES.filter((entry) => !unread.includes(entry))) {
+  // iMessage answers only the owner's own phone number, so it has no teammate view.
+  for (const source of CONNECTOR_SOURCES.filter((entry) => entry !== 'imessage')) {
     const method = `bots.${source}.state`
     const params = ['slack', 'teams'].includes(source) ? { botId: LINKED.id } : null
     expect([method, await refusalOf(method, params)]).toEqual([method, null])
@@ -850,5 +851,10 @@ it('never lets a teammate overwrite unreadable credentials, which every agent sh
   expect(await call(TEAMMATE, 'bots.lark.startQr', { botId: LINKED.id, region: 'lark' })).toEqual(
     refused
   )
+  runtime.parts.bots.chatAppHostLifecycle = fake(lifecycle)
+  onTestFinished(() => void (runtime.parts.bots.chatAppHostLifecycle = null))
+  const login = { pluginKey: 'acme.my-app', app: 'my-app', login: { token: 't' } }
+  const replace = { botId: LINKED.id, ...login, replaceUnreadable: true }
+  expect(await call(TEAMMATE, 'bots.plugin.connect', replace)).toEqual(refused)
   expect(recoverWith).not.toHaveBeenCalled()
 })

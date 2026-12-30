@@ -2,8 +2,8 @@
  * Who gets the heads-up that a future update removes the old `\\wsl.localhost` bridge, and which
  * next step it offers. Pure: decided from state the window already holds.
  */
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
 import type {
   WslBridgeDistroProjects,
   WslBridgeMovePrompt,

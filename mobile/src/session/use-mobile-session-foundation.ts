@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { useRouteHandoff } from '../navigation/route-handoff'
-import { ITEM_ONLY_PARAM, STANDALONE_SESSION_PARAM } from '../navigation/host-stack-navigation'
+import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
 import { HOST_DOCK_MIN_WIDTH } from '../storage/preferences'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
@@ -36,7 +36,6 @@ export function useMobileSessionFoundation() {
     warning: createdWarning,
     [CREATED_SETUP_UPDATE_PARAM]: setupParam,
     [CREATED_HOST_WARNING_PARAM]: hostWarningParam,
-    [STANDALONE_SESSION_PARAM]: standaloneParam,
     [ITEM_ONLY_PARAM]: itemOnlyParam
   } = useLocalSearchParams<{
     hostId: string
@@ -46,7 +45,6 @@ export function useMobileSessionFoundation() {
     warning?: string
     [CREATED_SETUP_UPDATE_PARAM]?: string
     [CREATED_HOST_WARNING_PARAM]?: string
-    [STANDALONE_SESSION_PARAM]?: string
     [ITEM_ONLY_PARAM]?: string
   }>()
   const isFolderWorkspaceRoute = worktreeId.startsWith('folder:')
@@ -87,7 +85,7 @@ export function useMobileSessionFoundation() {
     hostId,
     worktreeId,
     resolution: worktreeResolution,
-    bounce: (id) => router.replace(hostRouteWithNotice(id, 'worktree-missing'))
+    bounce: (id) => router.dismissTo(hostRouteWithNotice(id, 'worktree-missing'))
   })
   const { isWideLayout } = useResponsiveLayout()
   const [activePanel, setActivePanel] = useState<ActivePanel>(null)
@@ -140,7 +138,6 @@ export function useMobileSessionFoundation() {
       isFolderWorkspaceRoute,
       isFloatingWorkspaceRoute,
       router,
-      standalone: standaloneParam === '1',
       itemOnly: itemOnlyParam === '1',
       initialCreateWarning
     },

@@ -68,6 +68,9 @@
       "enterCodeStep": "輸入此代碼",
       "waitingForPage": "正在等待你在頁面上完成",
       "signedInAs": "已登入為 {{email}}"
+    },
+    "cliLogin": {
+      "name": "{{agent}} CLI 登入"
     }
   },
   "agentHistory": {
@@ -178,7 +181,6 @@
       "missingCode": "缺少配對碼"
     },
     "pairConfirm": {
-      "backToHome": "返回首頁",
       "pairThisComputer": "要與這台電腦配對嗎？",
       "onlyYourOwn": "請只與你信任的電腦配對。",
       "pairNamedServer": "要與 {{server}} 配對嗎？",
@@ -296,9 +298,6 @@
       "openOn": "正在另一台電腦上顯示",
       "offlineNamed": "{{device}} 已離線",
       "offline": "顯示此頁面的電腦已離線"
-    },
-    "addressField": {
-      "urlPlaceholder": "網址"
     },
     "bottomBar": {
       "typeOnPage": "在網頁上輸入",
@@ -624,6 +623,10 @@
       "contextCleared": "上下文已清除",
       "plan": "計畫",
       "botCreated": "已建立 bot",
+      "modelRequiresCliVersion": "{{model}} 需要 {{cli}} {{minVersion}} 或更新版本。",
+      "modelRequiresNewerCli": "{{model}} 需要較新版本的 {{cli}}。",
+      "cliUpdatedSendAgain": "{{cli}} 已更新。請重新傳送。",
+      "cliUpdatedNewChat": "{{cli}} 已更新。請開始新的聊天以使用新版本。",
       "stoppedManually": "已手動停止",
       "permissionDenied": "{{agent}} 拒絕了權限。查看詳細資訊。",
       "safetyReviewApproved": "{{agent}} 已核准此操作。查看詳細資訊。",
@@ -640,6 +643,7 @@
       "accountSwitchBothUnknown": "此回合將使用先前的帳戶完成。你的下一則訊息會使用所選帳戶。",
       "accountNotMovedToUnknown": "無法將此聊天移至所選帳戶：{{reason}}",
       "modelFallback": "Claude 已切換模型：{{from}} → {{to}}。",
+      "hook": "掛鉤：{{reason}}",
       "signIn": "登入",
       "signInHint": "在執行此聊天的電腦上開啟終端機",
       "forkedFrom": "分支來源",
@@ -3459,6 +3463,10 @@
       "serverUpdatedTo": "{{server}} 已更新至 {{version}}",
       "updateComputerFirst": "請先更新 {{computer}}",
       "terminals_one": "{{count}} 個終端機",
+      "requiresVersion": "需要 {{product}} {{version}}+",
+      "switchTo": "切換到 {{target}}",
+      "channelLag": "需要 {{product}} {{version}}+（通道 v{{latest}}）",
+      "runItOn": "在 {{host}} 上執行",
       "updateInstructions": "更新說明：",
       "failure": {
         "restartToInstallFailedMac": "無法重新啟動以安裝更新。請結束並重新開啟 Orca，然後再試一次。",
@@ -3466,7 +3474,9 @@
         "runningInstancesCheckFailed": "無法檢查是否有其他正在執行的 Orca 執行個體。Orca 會保持開啟，請再試一次。如果檢查一直失敗，請關閉其他 Orca 執行個體和在背景執行的 orca serve 伺服器，然後結束 Orca，讓更新在結束時安裝。完成後再重新開啟 Orca。",
         "serveRestartPrepareFailed": "無法準備由監管程式重新啟動伺服器。Orca 會繼續執行。",
         "serveNotSupervised": "這個 orca serve 行程不是由可處理更新的監管程式啟動的。請讓它繼續執行，並透過它的服務管理員更新 Orca。",
-        "serveUpdateIncomplete": "伺服器更新未完成：{{reason}}"
+        "serveUpdateIncomplete": "伺服器更新未完成：{{reason}}",
+        "updateServerUnreachable": "無法連線至更新伺服器。請稍候幾分鐘再試。",
+        "releaseNotReady": "此裝置尚無可用的較新版本。請稍後再檢查。"
       }
     },
     "updateNotice": {
@@ -3675,7 +3685,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "已就緒",
-      "unconfirmed": "無法確認工作區是否已建立"
+      "unconfirmed": "無法確認工作區是否已建立",
+      "title": "新工作區",
+      "creatingSeveral_one": "正在建立 {{count}} 個工作區…",
+      "creatingSeveral_other": "正在建立 {{count}} 個工作區…",
+      "someReady": "{{total}} 個工作區中有 {{ready}} 個已就緒",
+      "allReady_one": "{{count}} 個工作區已就緒",
+      "allReady_other": "{{count}} 個工作區已就緒",
+      "needAttention_one": "{{count}} 個工作區需要處理",
+      "needAttention_other": "{{count}} 個工作區需要處理"
     },
     "loadingDrawer": {
       "downloadProgress": "正在下載… {{progress}}",
@@ -4114,7 +4132,10 @@
       "noConflicts": "沒有衝突"
     },
     "checkStatus": {
-      "cancelled": "已取消"
+      "cancelled": "已取消",
+      "actionRequired": "需要操作",
+      "checksNeedAction_other": "{{count}} 項檢查需要處理",
+      "checksNeedAction_one": "{{count}} 項檢查需要處理"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "建立 PR 前，請先簽出分支。",
@@ -4495,7 +4516,7 @@
       "startServiceRestarted": "此聊天啟動時，Orca 的背景服務重新啟動了。",
       "startServerLog": "更多資訊請查看該電腦上 Orca 資料目錄中的伺服器記錄 logs/orcad.trace.ndjson。",
       "mcpServerFailed": "{{server}} MCP 伺服器連線失敗。請重新連線或將其移除。",
-      "codexSystemHomeMissing": "此聊天嘗試啟動時，找不到 Codex 的「系統預設」資料夾。請在執行此聊天的電腦上，開啟與此聊天使用相同 HOME 的終端機，並使用此聊天所用且受支援的 Codex 執行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。待 Codex 建立 ~/.codex 後，停止該指令，再重試此聊天。",
+      "codexSystemHomeMissing": "此聊天嘗試啟動時，找不到 「Codex CLI 登入」的資料夾。請在執行此聊天的電腦上，開啟與此聊天使用相同 HOME 的終端機，並使用此聊天所用且受支援的 Codex 執行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。待 Codex 建立 ~/.codex 後，停止該指令，再重試此聊天。",
       "conversationOpenElsewhere": "另一個 Codex 視窗、終端機或聊天已開啟此對話。請先在該處關閉，然後再試一次。",
       "conversationHeldByOrcaServer": "Orca 自己的 Codex 伺服器仍佔用此對話。請關閉其他 Codex 聊天，等待約兩分鐘後再試一次。",
       "permissionCheckUnavailable": "{{agent}} 無法檢查工具權限。部分操作未執行。你可以繼續在此聊天中對話。",
@@ -4524,7 +4545,6 @@
       "requestFailed": "請求失敗：{{method}}"
     },
     "header": {
-      "backToWorktrees": "返回工作樹",
       "backToChat": "返回對話",
       "moreActions": "更多工作階段操作",
       "reconnectToDesktop": "重新連線至電腦",
@@ -5009,6 +5029,7 @@
       "waitForWorkerTask": "請在該任務結束後再試一次。"
     },
     "workerAutoClose": {
+      "changeFailed": "無法變更自動關閉設定。請再試一次。",
       "badge": "工作者",
       "badgeTooltip": "編排工作者",
       "keepOpen": "保持開啟",
@@ -7038,6 +7059,7 @@
       "botPaused": "{{bot}} 已暫停，因此 Orca 略過了這次執行。",
       "earlierRunQueued": "先前的排程執行仍在等待啟動，因此 Orca 略過了這次執行。",
       "mailSenderNotConfirmed": "有新郵件符合此規則，但 Orca 無法根據 Gmail 的檢查結果確認寄件者，因此已略過。",
+      "chatMoveInProgress": "此聊天正在移轉中。未傳送訊息。",
       "sessionBusy": "工作階段忙碌中",
       "precheckDidNotExit": "預檢未在 {{seconds}} 秒內結束。",
       "newWorkspaceDidNotStart": "新工作區及其代理程式未在 {{seconds}} 秒內啟動。",
@@ -7451,7 +7473,9 @@
       "workspace": "工作區",
       "project": "專案",
       "agent": "代理程式",
-      "computer": "電腦"
+      "computer": "電腦",
+      "none": "無",
+      "pullRequest": "PR"
     },
     "options": {
       "groupBy": "分組依據",
@@ -7475,7 +7499,13 @@
       "idle": "閒置",
       "results": "結果",
       "needYouCount_one": "{{count}} 個需要你",
-      "needYouCount_other": "{{count}} 個需要你"
+      "needYouCount_other": "{{count}} 個需要你",
+      "recent": "最近",
+      "noPullRequest": "無 PR",
+      "limited": "受限",
+      "stopped": "已停止",
+      "finished": "已結束",
+      "snoozed": "已延後"
     },
     "swipe": {
       "read": "已讀",
@@ -7494,7 +7524,48 @@
       "computer": "電腦",
       "allComputers": "所有電腦",
       "show": "顯示",
-      "workers": "工作者"
+      "workers": "工作者",
+      "projects": "專案",
+      "all": "全部",
+      "backToFilter": "返回篩選"
+    },
+    "threads": {
+      "woke": "延後結束",
+      "wokeFrom": "延後後恢復",
+      "snoozedUntil": "延後至 {{when}}",
+      "caughtUpBody": "已延後的討論串會自動回到這裡。",
+      "done": "已完成",
+      "sessionMissing": "此對話已不在代理程式歷史記錄中。",
+      "reopenFailed": "無法重新開啟討論串。",
+      "reopening": "正在重新開啟…",
+      "snoozeQuarterHour": "15 分鐘",
+      "snoozeTomorrow": "明天",
+      "snoozeNextWeek": "下週",
+      "snooze": "延後",
+      "markNotDone": "標記為未完成",
+      "markDone": "標記為完成",
+      "changed": "討論串已變更，請再試一次。",
+      "deleteTitle": "要刪除討論串「{{title}}」嗎？",
+      "delete": "刪除討論串",
+      "markedDone": "已標記為完成",
+      "snoozeHour": "1 小時",
+      "snoozeThreeHours": "3 小時",
+      "snoozeEarly": "需要你或失敗時會提前回來。",
+      "notDone": "未完成",
+      "wake": "取消延後",
+      "wakeNow": "立即取消延後",
+      "running": "執行中",
+      "stillRunning": "仍在執行。停止後請再試一次。",
+      "closeFailed": "無法關閉討論串的分頁。",
+      "failed": "無法更新討論串。",
+      "undo": "復原",
+      "back": "已回到清單",
+      "deleteClosed": "這會從清單移除討論串。已儲存的工作階段和工作區檔案會保留。",
+      "deleteOpen": "這會關閉其分頁、停止執行中的代理程式，並從清單移除討論串。已儲存的工作階段和工作區檔案會保留。",
+      "pickTime": "選擇時間",
+      "snoozeTime": "時間",
+      "pickLater": "請選擇比現在晚的時間",
+      "snoozeUntil": "延後到 {{when}}"
     }
   },
   "bots": {
@@ -10506,6 +10577,7 @@
     "antigravityMultipleSignInRequests": "Antigravity 發出了多個 Google 登入要求。",
     "orcaAccountOrgPolicyInvalid": "此裝置的組織原則無效（{{error}}）。請聯絡你的 IT 管理員。",
     "orcaAccountOrgNotApproved": "此裝置由你的組織管理。請使用屬於已核准組織的帳戶登入。",
+    "folderInaccessible": "無法存取資料夾：{{path}}。請檢查權限後再試一次。",
     "claudeLoginAlreadyUsed": "你登入的 {{login}} 已由另一個 Claude 帳戶使用。請以 {{account}} 重新登入。",
     "claudeLoginMismatch": "你登入的是 {{login}}，不是 {{account}}。請以 {{account}} 重新登入，或另行新增剛登入的帳戶。",
     "claudeAccountAlreadyAdded": "此 Claude 帳戶已經新增過了。",
@@ -10514,7 +10586,7 @@
     "codexLoginExited": "Codex 登入命令已結束，結束代碼為 {{code}}。",
     "codexLoginExitedWithoutCode": "Codex 登入命令已結束，結束代碼未知。",
     "codexLoginWithoutEmail": "Codex 登入已完成，但 Orca 無法取得帳戶的電子郵件地址。",
-    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自訂供應商 {{provider}}，因此 Orca 無法新增 Codex OAuth 帳戶。請繼續以系統預設帳戶使用此供應商；若要新增 OAuth 帳戶，請先移除 model_provider（或將其設為 \"openai\"）。Orca 未變更你的設定檔。",
+    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自訂供應商 {{provider}}，因此 Orca 無法新增 Codex OAuth 帳戶。請繼續以Codex CLI 登入使用此供應商；若要新增 OAuth 帳戶，請先移除 model_provider（或將其設為 \"openai\"）。Orca 未變更你的設定檔。",
     "codexSignInTimedOut": "Codex 登入花費太久，未能完成。請再試一次。",
     "codexSignInClosedEarly": "Codex 登入未完成",
     "claudeCliNotFound": "找不到 Claude Code CLI。請安裝 Claude Code，並確認 `claude` 在你的 PATH 中（若剛安裝完畢，請重新啟動 Orca），然後再試一次。",
@@ -10642,7 +10714,8 @@
     "emptyBody": "啟動代理程式後，其討論串會顯示在這裡。",
     "segments": {
       "workspaces": "工作區"
-    }
+    },
+    "filteredTitle": "沒有符合這些篩選條件的討論串"
   },
   "homeWorkspaces": {
     "groupByComputer": "電腦",
@@ -10766,5 +10839,22 @@
       "spam": "{{author}} 的留言已標記為垃圾內容",
       "hidden": "{{author}} 的隱藏留言"
     }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "連線中",
+      "disconnected": "已中斷連線",
+      "error": "需注意",
+      "provisioning": "佈建中",
+      "resumeFailed": "恢復失敗",
+      "setupFailed": "佈建失敗",
+      "suspended": "已暫停",
+      "update": "需要更新",
+      "waking": "喚醒中"
+    }
+  },
+  "whatsNew": {
+    "title": "新功能",
+    "page": "第 {{number}} 頁，共 {{count}} 頁"
   }
 }

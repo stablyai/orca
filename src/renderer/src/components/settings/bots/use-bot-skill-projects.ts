@@ -3,12 +3,9 @@ import { translate } from '@/i18n/i18n'
 import { callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
 import { catalogOwnsHost } from '@/store/project-groups/project-group-owner-routing'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type {
-  BotOwnSkillsView,
-  BotSkillProjectView
-} from '../../../../../shared/bots/skills/bot-skill-projects'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { BotOwnSkillsView, BotSkillProjectView } from '#shared/bots/skills/bot-skill-projects'
 
 /** The projects the bot's host lists, the only ones it can resolve: its own, and those it reaches over SSH. */
 export function useBotHostRepos({ hostId }: BotOnHost): readonly Repo[] {

@@ -1,14 +1,14 @@
 import type { ITheme } from '@xterm/xterm'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   resolveEffectiveTerminalAppearance,
   terminalSettingsUnderForcedColors
 } from '@/lib/terminal/appearance/terminal-theme'
-import { HEX_COLOR_RE } from '../../../../../shared/color/color-validation'
+import { HEX_COLOR_RE } from '#shared/color/color-validation'
 import { parseTerminalColor } from '#shared/terminal-themes/terminal-title-contrast'
-import type { TerminalViewAttributes } from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
+import type { TerminalViewAttributes } from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import { publishTerminalViewAttributes } from './terminal-view-attributes-publisher'
-import { contrastRatio, hexToRgb, over, type Rgba } from '../../../../../shared/color/rgba-contrast'
+import { contrastRatio, hexToRgb, over, type Rgba } from '#shared/color/rgba-contrast'
 
 export function hexToRgba(hex: string, alpha: number): string {
   const [r, g, b] = hexToRgb(hex)

@@ -9,7 +9,7 @@ import { groupNewThread } from './bot-group-operations'
 
 export { clearClosedBotGroupThreads } from './closed-bot-group-threads-store'
 
-export function useClosedBotGroupThreads(
+function useClosedBotGroupThreads(
   hostId: string,
   groupId: string,
   executionHost?: ExecutionHostId

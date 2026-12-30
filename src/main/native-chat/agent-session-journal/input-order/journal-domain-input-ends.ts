@@ -159,15 +159,24 @@ export function observeJournalDomainInputItem(
   }
 }
 
-/** A removed turn's admitted identity remains evidence for a later scoped user Stop. */
-export function observeJournalDomainInputStop(
-  db: Database.Database,
-  target: Target,
-  sourceItemKey: string,
-  sequence: number,
-  fence: number,
+type InputStopObservation = {
+  db: Database.Database
+  target: Target
+  sourceItemKey: string
+  sequence: number
+  fence: number
   event: JournalStopEvent
-): void {
+}
+
+/** A removed turn's admitted identity remains evidence for a later scoped user Stop. */
+export function observeJournalDomainInputStop({
+  db,
+  target,
+  sourceItemKey,
+  sequence,
+  fence,
+  event
+}: InputStopObservation): void {
   const prior = db
     .prepare(`SELECT observation_json FROM journal_input_end_observations
     WHERE session_id=? AND epoch=? AND source_item_key=?`)

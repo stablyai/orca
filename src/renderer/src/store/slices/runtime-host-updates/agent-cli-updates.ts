@@ -10,7 +10,7 @@ import {
   AGENT_CLI_UPDATE_RUNTIME_CAPABILITY,
   type AgentCliUpdateAgent,
   type AgentCliUpdateRunResult
-} from '../../../../../shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-launch/installation/agent-cli-update'
 import {
   AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS,
   AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
@@ -19,10 +19,10 @@ import {
   callAgentCliUpdateRun,
   type AgentCliUpdateHost,
   type AgentCliUpdateRun
-} from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
+} from '#shared/agent-launch/installation/agent-cli-update-runs'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
@@ -121,9 +121,10 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
   const settleRun = (
     key: string,
     agent: AgentCliUpdateAgent,
-    result: AgentCliUpdateRunResult | null
+    result: AgentCliUpdateRunResult | null,
+    offered?: string
   ): AgentCliUpdateRun | null => {
-    const failed = result && agentCliUpdateRunAfter(result, Date.now())
+    const failed = result && agentCliUpdateRunAfter(result, Date.now(), offered)
     if (result?.ok) {
       // A check sent before this may have read the version it replaced.
       setScopedEntry(appliedSeq, key, agent, ++checkSeq)
@@ -319,10 +320,13 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
 
     runAgentCliUpdate: async (target, agent) => {
       const key = agentCliUpdateHostKey(target)
-      const phase = get().agentCliUpdates.get(key)?.runs[agent]?.phase
+      const host = get().agentCliUpdates.get(key)
+      const phase = host?.runs[agent]?.phase
       if (phase === 'running' || phase === 'queued') {
         return false
       }
+      // A check can change the offer while this runs.
+      const offered = host?.updates.find((entry) => entry.agent === agent)?.latestVersion
       writeRun(key, agent, { phase: 'queued' })
       const release = await updateSlots(key).acquire(0)
       writeRun(key, agent, { phase: 'running' })
@@ -336,13 +340,13 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
           { timeoutMs: 30_000, responseTimeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }
         )
       ).finally(release)
-      const settled = settleRun(key, agent, result)
+      const settled = settleRun(key, agent, result, offered)
       if (late && settled) {
         // A late answer from the host still decides the row, unless a newer run has replaced it; a
         // drop after the ceiling says nothing new, and the host's finish event re-checks the CLI.
         void late.then(({ result: answer, answered }) => {
           if (answered && get().agentCliUpdates.get(key)?.runs[agent] === settled) {
-            settleRun(key, agent, answer)
+            settleRun(key, agent, answer, offered)
           }
         })
       }

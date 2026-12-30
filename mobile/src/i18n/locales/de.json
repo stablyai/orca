@@ -140,6 +140,9 @@
       "enterCodeStep": "Diesen Code eingeben",
       "waitingForPage": "Warten, bis du auf der Seite fertig bist",
       "signedInAs": "Angemeldet als {{email}}"
+    },
+    "cliLogin": {
+      "name": "{{agent}}-CLI-Anmeldung"
     }
   },
   "agentHistory": {
@@ -250,7 +253,6 @@
       "missingCode": "Kopplungscode fehlt"
     },
     "pairConfirm": {
-      "backToHome": "Zurück zur Startseite",
       "pairThisComputer": "Mit diesem Computer koppeln?",
       "onlyYourOwn": "Nur mit einem vertrauenswürdigen Computer koppeln.",
       "pairNamedServer": "{{server}} koppeln?",
@@ -368,9 +370,6 @@
       "openOn": "Wird auf einem anderen Computer angezeigt",
       "offlineNamed": "{{device}} ist offline",
       "offline": "Der Computer, der diese Seite anzeigt, ist offline"
-    },
-    "addressField": {
-      "urlPlaceholder": "URL"
     },
     "bottomBar": {
       "typeOnPage": "Auf der Seite tippen",
@@ -698,6 +697,10 @@
       "contextCleared": "Kontext geleert",
       "plan": "Plan",
       "botCreated": "Bot erstellt",
+      "modelRequiresCliVersion": "{{model}} erfordert {{cli}} {{minVersion}} oder neuer.",
+      "modelRequiresNewerCli": "{{model}} erfordert eine neuere Version von {{cli}}.",
+      "cliUpdatedSendAgain": "{{cli}} wurde aktualisiert. Sende die Nachricht erneut.",
+      "cliUpdatedNewChat": "{{cli}} wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",
       "stoppedManually": "Manuell gestoppt",
       "permissionDenied": "{{agent}} hat die Berechtigung verweigert. Details anzeigen.",
       "safetyReviewApproved": "{{agent}} hat diese Aktion genehmigt. Details anzeigen.",
@@ -712,6 +715,7 @@
       "accountSwitchBothUnknown": "Dieser Durchgang wird mit dem bisherigen Konto abgeschlossen. Deine nächste Nachricht verwendet das ausgewählte Konto.",
       "accountNotMovedToUnknown": "Dieser Chat konnte nicht zum ausgewählten Konto wechseln: {{reason}}",
       "modelFallback": "Claude hat das Modell gewechselt: {{from}} → {{to}}.",
+      "hook": "Hook: {{reason}}",
       "signIn": "Anmelden",
       "signInHint": "Öffnet ein Terminal auf dem Computer, auf dem dieser Chat läuft",
       "forkedFrom": "Abgezweigt von",
@@ -3535,6 +3539,10 @@
       "updateAnywayCounted": "Auf diesem Host laufen Terminals. Sie laufen während des Updates weiter, und ihre Bereiche verbinden sich erneut, wenn der Orca-Server neu startet.",
       "serverUpdatedTo": "{{server}} auf {{version}} aktualisiert",
       "updateComputerFirst": "Zuerst {{computer}} aktualisieren",
+      "requiresVersion": "Erfordert {{product}} {{version}}+",
+      "switchTo": "Zu {{target}} wechseln",
+      "channelLag": "Erfordert {{product}} {{version}}+ (Kanal v{{latest}})",
+      "runItOn": "Auf {{host}} ausführen",
       "updateInstructions": "Update-Anleitung:",
       "failure": {
         "restartToInstallFailedMac": "Neustart zur Installation des Updates fehlgeschlagen. Beende Orca, öffne es erneut und versuche es noch einmal.",
@@ -3542,7 +3550,9 @@
         "runningInstancesCheckFailed": "Es konnte nicht geprüft werden, ob weitere Orca-Instanzen laufen. Orca bleibt geöffnet. Versuche es erneut. Wenn die Prüfung weiterhin fehlschlägt, schließe alle anderen Orca-Instanzen und im Hintergrund laufende orca serve-Server und beende Orca anschließend, damit das Update beim Beenden installiert wird. Öffne Orca danach wieder.",
         "serveRestartPrepareFailed": "Der überwachte Server-Neustart konnte nicht vorbereitet werden. Orca läuft weiter.",
         "serveNotSupervised": "Dieser orca serve-Prozess wurde nicht von einem updatefähigen Supervisor gestartet. Lass ihn weiterlaufen und aktualisiere Orca über dessen Dienstverwaltung.",
-        "serveUpdateIncomplete": "Das Server-Update wurde nicht abgeschlossen: {{reason}}"
+        "serveUpdateIncomplete": "Das Server-Update wurde nicht abgeschlossen: {{reason}}",
+        "updateServerUnreachable": "Der Update-Server konnte nicht erreicht werden. In einigen Minuten erneut versuchen.",
+        "releaseNotReady": "Für dieses Gerät ist noch keine neuere Version verfügbar. Später erneut prüfen."
       }
     },
     "updateNotice": {
@@ -3751,7 +3761,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "Bereit",
-      "unconfirmed": "Arbeitsbereich konnte nicht bestätigt werden"
+      "unconfirmed": "Arbeitsbereich konnte nicht bestätigt werden",
+      "title": "Neue Arbeitsbereiche",
+      "creatingSeveral_one": "{{count}} Arbeitsbereich wird erstellt…",
+      "creatingSeveral_other": "{{count}} Arbeitsbereiche werden erstellt…",
+      "someReady": "{{ready}} von {{total}} Arbeitsbereichen bereit",
+      "allReady_one": "{{count}} Arbeitsbereich bereit",
+      "allReady_other": "{{count}} Arbeitsbereiche bereit",
+      "needAttention_one": "{{count}} Arbeitsbereich braucht Aufmerksamkeit",
+      "needAttention_other": "{{count}} Arbeitsbereiche brauchen Aufmerksamkeit"
     },
     "loadingDrawer": {
       "downloadProgress": "Wird heruntergeladen… {{progress}}",
@@ -4190,7 +4208,10 @@
       "noConflicts": "Keine Konflikte"
     },
     "checkStatus": {
-      "cancelled": "Abgebrochen"
+      "cancelled": "Abgebrochen",
+      "actionRequired": "Aktion erforderlich",
+      "checksNeedAction_one": "{{count}} Check erfordert eine Aktion",
+      "checksNeedAction_other": "{{count}} Checks erfordern eine Aktion"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "Vor dem Erstellen eines Pull Requests einen Branch auschecken.",
@@ -4571,7 +4592,7 @@
       "startServiceRestarted": "Der Hintergrunddienst von Orca wurde neu gestartet, während dieser Chat startete.",
       "startServerLog": "Mehr steht im Serverprotokoll logs/orcad.trace.ndjson im Datenordner von Orca auf diesem Computer.",
       "mcpServerFailed": "Der MCP-Server {{server}} konnte nicht verbunden werden. Verbinde ihn erneut oder entferne ihn.",
-      "codexSystemHomeMissing": "Der System-Standardordner von Codex fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
+      "codexSystemHomeMissing": "Der Ordner der Codex-CLI-Anmeldung fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
       "conversationOpenElsewhere": "Ein anderes Codex-Fenster, ein Terminal oder ein Chat hält diese Unterhaltung geöffnet. Schließe sie dort und versuche es erneut.",
       "conversationHeldByOrcaServer": "Orcas eigener Codex-Server hält diese Unterhaltung noch geöffnet. Schließe deine anderen Codex-Chats, warte etwa zwei Minuten und versuche es dann erneut.",
       "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren.",
@@ -4600,7 +4621,6 @@
       "requestFailed": "Anfrage fehlgeschlagen: {{method}}"
     },
     "header": {
-      "backToWorktrees": "Zurück zu den Worktrees",
       "backToChat": "Zurück zum Chat",
       "moreActions": "Weitere Sitzungsaktionen",
       "reconnectToDesktop": "Erneut mit dem Desktop verbinden",
@@ -5085,6 +5105,7 @@
       "waitForWorkerTask": "Versuche es erneut, nachdem diese Aufgabe abgeschlossen ist."
     },
     "workerAutoClose": {
+      "changeFailed": "Automatisches Schließen konnte nicht geändert werden. Versuche es erneut.",
       "badge": "Worker",
       "badgeTooltip": "Orchestrierungs-Worker",
       "keepOpen": "Offen halten",
@@ -7114,6 +7135,7 @@
       "botPaused": "{{bot}} ist pausiert, daher hat Orca diese Ausführung übersprungen.",
       "earlierRunQueued": "Eine frühere geplante Ausführung wartete noch auf ihren Start. Deshalb hat Orca die aktuelle Ausführung übersprungen.",
       "mailSenderNotConfirmed": "Eine neue E-Mail passte zu dieser Regel, aber Orca konnte den Absender anhand der Prüfungen von Gmail nicht bestätigen. Sie wurde deshalb übersprungen.",
+      "chatMoveInProgress": "Dieser Chat wird gerade verschoben. Es wurde keine Nachricht gesendet.",
       "sessionBusy": "Sitzung beschäftigt",
       "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
@@ -7527,7 +7549,9 @@
       "workspace": "Arbeitsbereich",
       "project": "Projekt",
       "agent": "Agent",
-      "computer": "Computer"
+      "computer": "Computer",
+      "none": "Keine",
+      "pullRequest": "Pull Request"
     },
     "options": {
       "groupBy": "Gruppieren nach",
@@ -7551,7 +7575,13 @@
       "idle": "Inaktiv",
       "results": "Ergebnisse",
       "needYouCount_one": "{{count}} braucht dich",
-      "needYouCount_other": "{{count}} brauchen dich"
+      "needYouCount_other": "{{count}} brauchen dich",
+      "recent": "Zuletzt aktiv",
+      "noPullRequest": "Kein Pull Request",
+      "limited": "Begrenzt",
+      "stopped": "Gestoppt",
+      "finished": "Fertig",
+      "snoozed": "Zurückgestellt"
     },
     "swipe": {
       "read": "Gelesen",
@@ -7570,7 +7600,48 @@
       "computer": "Computer",
       "allComputers": "Alle Computer",
       "show": "Anzeigen",
-      "workers": "Worker"
+      "workers": "Worker",
+      "projects": "Projekte",
+      "all": "Alle",
+      "backToFilter": "Zurück zum Filter"
+    },
+    "threads": {
+      "woke": "Aufgeweckt",
+      "wokeFrom": "Aus Zurückstellung aufgeweckt",
+      "snoozedUntil": "Zurückgestellt bis {{when}}",
+      "caughtUpBody": "Zurückgestellte Threads kommen von selbst hierher zurück.",
+      "done": "Erledigt",
+      "sessionMissing": "Diese Unterhaltung ist nicht mehr im Agentenverlauf.",
+      "reopenFailed": "Der Thread konnte nicht wieder geöffnet werden.",
+      "reopening": "Wird wieder geöffnet …",
+      "snoozeQuarterHour": "15 Minuten",
+      "snoozeTomorrow": "Morgen",
+      "snoozeNextWeek": "Nächste Woche",
+      "snooze": "Zurückstellen",
+      "markNotDone": "Als nicht erledigt markieren",
+      "markDone": "Als erledigt markieren",
+      "changed": "Der Thread hat sich geändert. Versuche es erneut.",
+      "deleteTitle": "Thread „{{title}}“ löschen?",
+      "delete": "Thread löschen",
+      "markedDone": "Als erledigt markiert",
+      "snoozeHour": "1 Stunde",
+      "snoozeThreeHours": "3 Stunden",
+      "snoozeEarly": "Kommt früher zurück, wenn er dich braucht oder fehlschlägt.",
+      "notDone": "Nicht erledigt",
+      "wake": "Aufwecken",
+      "wakeNow": "Jetzt aufwecken",
+      "running": "Läuft",
+      "stillRunning": "Er läuft noch. Versuche es erneut, wenn er fertig ist.",
+      "closeFailed": "Der Tab des Threads konnte nicht geschlossen werden.",
+      "failed": "Der Thread konnte nicht aktualisiert werden.",
+      "undo": "Rückgängig",
+      "back": "Wieder in deiner Liste",
+      "deleteClosed": "Der Thread wird aus deiner Liste entfernt. Gespeicherte Sitzungen und Dateien im Arbeitsbereich bleiben erhalten.",
+      "deleteOpen": "Der Tab wird geschlossen, laufende Agenten werden gestoppt und der Thread wird aus deiner Liste entfernt. Gespeicherte Sitzungen und Dateien im Arbeitsbereich bleiben erhalten.",
+      "pickTime": "Zeitpunkt wählen",
+      "snoozeTime": "Uhrzeit",
+      "pickLater": "Späteren Zeitpunkt wählen",
+      "snoozeUntil": "Bis {{when}} zurückstellen"
     }
   },
   "bots": {
@@ -10582,6 +10653,7 @@
     "antigravityMultipleSignInRequests": "Antigravity hat mehr als eine Google-Anmeldeanforderung gestartet.",
     "orcaAccountOrgPolicyInvalid": "Dieses Gerät hat eine ungültige Organisationsrichtlinie ({{error}}). Wende dich an deinen IT-Administrator.",
     "orcaAccountOrgNotApproved": "Dieses Gerät wird von deiner Organisation verwaltet. Melde dich mit einem Konto an, das zu einer genehmigten Organisation gehört.",
+    "folderInaccessible": "Auf den Ordner kann nicht zugegriffen werden: {{path}}. Prüfe die Berechtigungen und versuche es erneut.",
     "claudeLoginAlreadyUsed": "Du hast dich als {{login}} angemeldet, aber diese Anmeldung wird bereits von einem anderen Claude-Konto verwendet. Melde dich erneut als {{account}} an.",
     "claudeLoginMismatch": "Du hast dich als {{login}} angemeldet, nicht als {{account}}. Melde dich erneut als {{account}} an oder füge dieses Konto als neues Konto hinzu.",
     "claudeAccountAlreadyAdded": "Dieses Claude-Konto ist bereits hinzugefügt.",
@@ -10590,7 +10662,7 @@
     "codexLoginExited": "Die Codex-Anmeldung wurde mit Code {{code}} beendet.",
     "codexLoginExitedWithoutCode": "Die Codex-Anmeldung wurde mit unbekanntem Code beendet.",
     "codexLoginWithoutEmail": "Die Codex-Anmeldung wurde abgeschlossen, aber Orca konnte die E-Mail-Adresse des Kontos nicht ermitteln.",
-    "codexCustomProviderPinned": "Orca kann kein Codex-OAuth-Konto hinzufügen, solange ~/.codex/config.toml den benutzerdefinierten Anbieter {{provider}} festlegt. Verwende für diesen Anbieter weiterhin das systemstandardmäßige Konto oder entferne model_provider (oder setze es auf \"openai\"), bevor du ein OAuth-Konto hinzufügst. Orca hat deine Konfiguration unverändert gelassen.",
+    "codexCustomProviderPinned": "Orca kann kein Codex-OAuth-Konto hinzufügen, solange ~/.codex/config.toml den benutzerdefinierten Anbieter {{provider}} festlegt. Verwende für diesen Anbieter weiterhin die Codex-CLI-Anmeldung oder entferne model_provider (oder setze es auf \"openai\"), bevor du ein OAuth-Konto hinzufügst. Orca hat deine Konfiguration unverändert gelassen.",
     "codexSignInTimedOut": "Die Codex-Anmeldung hat zu lange gedauert. Bitte versuche es erneut.",
     "codexSignInClosedEarly": "Die Codex-Anmeldung wurde nicht abgeschlossen",
     "claudeCliNotFound": "Claude-Code-CLI nicht gefunden. Installiere Claude Code, stelle sicher, dass `claude` in deinem PATH liegt (starte Orca neu, falls du es gerade installiert hast), und versuche es erneut.",
@@ -10718,7 +10790,8 @@
     "emptyBody": "Starte einen Agenten, dann erscheint sein Thread hier.",
     "segments": {
       "workspaces": "Arbeitsbereiche"
-    }
+    },
+    "filteredTitle": "Keine Threads für diese Filter"
   },
   "homeWorkspaces": {
     "groupByComputer": "Computer",
@@ -10770,5 +10843,22 @@
       "spam": "Kommentar von {{author}} als Spam markiert",
       "hidden": "Ausgeblendeter Kommentar von {{author}}"
     }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Verbindung wird hergestellt",
+      "disconnected": "Getrennt",
+      "error": "Aufmerksamkeit erforderlich",
+      "provisioning": "Wird bereitgestellt",
+      "resumeFailed": "Fortsetzen fehlgeschlagen",
+      "setupFailed": "Einrichtung fehlgeschlagen",
+      "suspended": "Angehalten",
+      "update": "Update erforderlich",
+      "waking": "Wird aufgeweckt"
+    }
+  },
+  "whatsNew": {
+    "title": "Neuigkeiten",
+    "page": "Seite {{number}} von {{count}}"
   }
 }

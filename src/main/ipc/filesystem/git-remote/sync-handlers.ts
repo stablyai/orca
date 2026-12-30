@@ -1,8 +1,8 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 
-import type { GitPushTarget } from '../../../../shared/worktree/types'
-import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
-import type { GitUpstreamDivergedProbeMode } from '../../../../shared/git/remotes/git-upstream-status'
+import type { GitPushTarget } from '#shared/worktree/types'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import type { GitUpstreamDivergedProbeMode } from '#shared/git/remotes/git-upstream-status'
 import { gitFetch } from '../../../git/remotes/remote'
 import { gitSyncForkDefaultBranch } from '../../../git/remotes/fork-sync'
 import { fetchGitHubForkParent } from '../../../github/client/fetch/repo-slug-upstream'
@@ -14,12 +14,12 @@ import {
   type GitForkSyncExpectedUpstream,
   type GitForkSyncResult,
   validateGitForkSyncExpectedUpstream
-} from '../../../../shared/git/remotes/git-fork-sync'
+} from '#shared/git/remotes/git-fork-sync'
 import { materializeWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-materialization'
 import { ipcGitWorktreeTarget } from './ipc-git-worktree-target'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 export function registerGitRemoteSyncHandlers(

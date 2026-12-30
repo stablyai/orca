@@ -1,6 +1,6 @@
 import { isAgentSettingsRowId } from '../agents/agent-settings-navigation'
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { SourceControlAiSettingsPatch } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { useAppStore } from '../../../store/index'
 import { translate } from '@/i18n/i18n'
@@ -19,11 +19,12 @@ import {
   resolveSettingsHighlightElements
 } from '../section-layout/settings-target-highlight'
 import {
+  abortOnUserInput,
   cancelPendingSettingsDeepLinkTargetWatch,
   cancelPendingSettingsSubsectionScrollFrame,
   getSettingsScrollTarget,
   readSourceControlAiSettings,
-  scrollSubsectionIntoView,
+  rescrollOpenedSettingsTarget,
   SETTINGS_TARGET_HIGHLIGHT_MS
 } from '../navigation/settings-navigation-foundations'
 import { cancelPendingSettingsTargetFocus } from '../navigation/settings-target-focus'
@@ -51,12 +52,6 @@ export type SettingsInteractionModel = Pick<
 >
 
 const SETTINGS_REVEAL_SETTLE_MS = 250
-
-function isFullyVisibleIn(target: HTMLElement, container: HTMLElement): boolean {
-  const targetRect = target.getBoundingClientRect()
-  const containerRect = container.getBoundingClientRect()
-  return targetRect.top >= containerRect.top && targetRect.bottom <= containerRect.bottom
-}
 
 export function useSettingsInteractionController(model: SettingsInteractionModel) {
   const {
@@ -198,18 +193,17 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     // The one owner of the highlight, on the element the jump scrolled to (or its card).
     const highlighted = resolveSettingsHighlightElements(target)
     highlighted.forEach(highlightSettingsTarget)
+    const stop = abortOnUserInput()
     // A section the jump just revealed grows over ~200ms; re-scroll once if the row is still cut off.
     const settle = window.setTimeout(() => {
       if (isAgentSettingsRowId(targetId)) {
         return
       }
-      const container = contentScrollRef.current
-      if (container && !isFullyVisibleIn(target, container)) {
-        scrollSubsectionIntoView(targetId, container)
-      }
       highlighted.forEach(applySettingsTargetHighlightBleed)
+      void rescrollOpenedSettingsTarget(targetId, contentScrollRef.current, stop.signal)
     }, SETTINGS_REVEAL_SETTLE_MS)
     return () => {
+      stop.abort()
       window.clearTimeout(settle)
       highlighted.forEach(clearSettingsTargetHighlight)
     }

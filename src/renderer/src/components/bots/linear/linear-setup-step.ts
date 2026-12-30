@@ -1,8 +1,8 @@
 // Which screen Linear setup shows, from the cloud's state, the connect trip and the owner's choices.
 import type { BotLinearView } from '@/lib/bot-linear-state'
 import type { ConnectorConnectView } from '@/lib/connector-connect-state'
-import type { BotLinear } from '../../../../../shared/bot-types'
-import type { ConnectorLinearWorkspace } from '../../../../../shared/connector-bot-linear-contract'
+import type { BotLinear } from '#shared/bot-types'
+import type { ConnectorLinearWorkspace } from '#shared/connector-bot-linear-contract'
 
 /** Each step follows from the cloud's state, the connect trip and the owner's choices. */
 export type BotLinearSetupStep =

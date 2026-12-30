@@ -259,13 +259,15 @@ export function MobileTasksLegacySurface({
           )}
           actions={
             mergeMethodProjectRow
-              ? (['squash', 'merge', 'rebase'] as const).map((method) => ({
-                  label: getHostedReviewMergeMethodLabel(t, method),
-                  icon: GitBranch,
-                  onPress: () => {
-                    setPendingProjectGitHubMerge({ ...mergeMethodProjectRow, method })
-                  }
-                }))
+              ? resolveGitHubPRMergeMethods(mergeMethodProjectRow.mergeMethodSettings).methods.map(
+                  (method) => ({
+                    label: getHostedReviewMergeMethodLabel(t, method),
+                    icon: GitBranch,
+                    onPress: () => {
+                      setPendingProjectGitHubMerge({ ...mergeMethodProjectRow, method })
+                    }
+                  })
+                )
               : []
           }
           onClose={() => setMergeMethodProjectRow(null)}

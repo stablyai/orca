@@ -1,7 +1,7 @@
-import { evaluateRuntimeStatusCompat } from '../../../../../shared/remote-runtime/protocol/protocol-compat'
+import { evaluateRuntimeStatusCompat } from '#shared/remote-runtime/protocol/protocol-compat'
 import { translate } from '@/i18n/i18n'
 import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 /** Marker on the compat-gate block error. Tagged as a `.code` on a plain Error
  *  (not a subclass) so the gate keeps throwing an `Error` — its other consumer,
@@ -12,6 +12,16 @@ export const RUNTIME_COMPAT_BLOCK_CODE = 'runtime_compat_block'
  *  `assertRuntimeStatusCompatible` (vs a transient transport/timeout error). */
 export function isRuntimeCompatBlockError(error: unknown): boolean {
   return error instanceof Error && (error as { code?: string }).code === RUNTIME_COMPAT_BLOCK_CODE
+}
+
+/** The block that updating the server lifts; the other one needs this app updated. */
+export function isServerTooOldError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    isRuntimeCompatBlockError(error) &&
+    'compatReason' in error &&
+    error.compatReason === 'server-too-old'
+  )
 }
 
 // Registered by the store: importing it here would close an import cycle.
@@ -27,8 +37,7 @@ export function assertRuntimeStatusCompatible(status: RuntimeStatus, environment
     const error = new Error(
       describeRuntimeCompatBlock(verdict, translate, runtimeServerLabel(environmentId))
     )
-    ;(error as { code?: string }).code = RUNTIME_COMPAT_BLOCK_CODE
-    throw error
+    throw Object.assign(error, { code: RUNTIME_COMPAT_BLOCK_CODE, compatReason: verdict.reason })
   }
 }
 

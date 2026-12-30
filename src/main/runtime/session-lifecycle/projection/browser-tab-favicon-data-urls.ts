@@ -1,8 +1,8 @@
 import {
   MAX_REMOTE_TAB_FAVICON_URL_LENGTH,
   remoteTabFaviconUrl
-} from '../../../../shared/browser/browser-favicon-url'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/browser/browser-favicon-url'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { iconDataUrl, type IconPngEncoder } from '../../sidebar-inputs/repo-icons/icon-data-url'
 import {
   fetchRemoteRepoIcon,

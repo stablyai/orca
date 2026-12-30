@@ -1,4 +1,4 @@
-import { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { isEquivalentPaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type {
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalAdapter,

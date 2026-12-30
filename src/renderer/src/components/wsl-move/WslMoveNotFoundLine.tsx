@@ -14,7 +14,7 @@ import { useAppStore } from '@/store'
 import type {
   WslMoveNewDistroProject,
   WslMoveOrchestratorRecord
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 
 // The line stays one line's worth; the rest are counted in the number.
 const NAMES_SHOWN = 5

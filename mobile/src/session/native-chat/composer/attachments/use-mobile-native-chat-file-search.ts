@@ -3,6 +3,7 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { nativeChatFileSearchRead } from '../../../../files/explorer/native-chat-file-search-operations'
 import {
   getPreparedQuickOpenFiles,
+  QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS,
   rankQuickOpenFiles
 } from '../../../../../../src/shared/quick-open/quick-open-path-search'
 import { withFolderPaths } from '../../../../../../src/shared/quick-open/quick-open-folder-paths'
@@ -26,9 +27,9 @@ type SearchAnswer = {
   client: RpcClient | null
   worktreeId: string | null
 }
-/** How a query is keyed: an answer's query is this form of what was typed. */
+/** Keep the typed spelling so the host can rank an exact path before applying the limit. */
 export function normalizeFileSearchQuery(query: string): string {
-  return query.trim().toLowerCase().slice(0, 256)
+  return query.trim().slice(0, QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS)
 }
 
 const NO_ANSWER: SearchAnswer = { query: null, paths: [], client: null, worktreeId: null }
@@ -92,7 +93,10 @@ export function useMobileNativeChatFileSearch(args: {
         queryCacheRef.current.clear()
       }
       const normalizedQuery = normalizeFileSearchQuery(query)
-      const cachedEntry = queryCacheRef.current.get(normalizedQuery)
+      const cacheKey = /[\\/]/.test(normalizedQuery)
+        ? normalizedQuery
+        : normalizedQuery.toLowerCase()
+      const cachedEntry = queryCacheRef.current.get(cacheKey)
       const cached =
         cachedEntry && Date.now() - cachedEntry.at < FILE_SEARCH_MAX_AGE_MS
           ? cachedEntry.paths
@@ -123,8 +127,8 @@ export function useMobileNativeChatFileSearch(args: {
           if (!isCurrentRequest()) {
             return
           }
-          queryCacheRef.current.delete(normalizedQuery)
-          queryCacheRef.current.set(normalizedQuery, { paths, at: Date.now() })
+          queryCacheRef.current.delete(cacheKey)
+          queryCacheRef.current.set(cacheKey, { paths, at: Date.now() })
           while (queryCacheRef.current.size > FILE_SEARCH_QUERY_CACHE_LIMIT) {
             const oldest = queryCacheRef.current.keys().next().value
             if (oldest === undefined) {

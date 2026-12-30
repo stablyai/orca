@@ -1,5 +1,5 @@
 // The steps New bot shows while it sets a WSL distro up as a host, and which one is under way.
-import type { WslHostAddStage } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostAddStage } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 /** Main's add stages, then the agent check New bot runs itself once the host exists. */
 export type BotWslSetupStage = WslHostAddStage | 'finding-agents'

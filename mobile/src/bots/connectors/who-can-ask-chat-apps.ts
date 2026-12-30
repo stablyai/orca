@@ -250,9 +250,15 @@ export function chatAppConnectors({
         peopleHeading: t('bots.whoCanAsk.peopleIn', 'People in {{workspace}}', {
           workspace: appName
         }),
-        noMatch: () => ({ title: notYet, detail: '' }),
+        noMatch: (query) => ({
+          title: t('bots.whoCanAsk.noOneNamed', 'No one named “{{query}}” in {{workspace}}', {
+            query,
+            workspace: appName
+          }),
+          detail: notYet
+        }),
         emptyHint: empty(notYet),
-        ownerIds: []
+        ownerIds: account.owner ? [account.owner.id] : []
       }
     })
   }

@@ -1,5 +1,5 @@
-import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
-import { isDelayedUpdatePending } from '../../../../../shared/updater/update-delay'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
+import { isDelayedUpdatePending } from '#shared/updater/update-delay'
 
 export type UpdateStatusLine =
   | { kind: 'none' }
@@ -212,6 +212,15 @@ function getPrimaryModel(
           action,
           details: 'install-block',
           notesVersion: null
+        }
+      }
+      if (status.recovery?.kind === 'linux-package-install') {
+        return {
+          line: { kind: 'ready', version: status.recovery.version },
+          // Distro packages install outside Orca, so Settings offers Check rather than Restart.
+          action: act('check'),
+          details: 'message',
+          notesVersion: notesFor(status, status.recovery.version)
         }
       }
       if (status.messageCode === 'releaseNotReady') {

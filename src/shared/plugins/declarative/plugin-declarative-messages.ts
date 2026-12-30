@@ -24,7 +24,7 @@ const eventScalarSchema = lazyZodSchema(() =>
 const eventListSchema = lazyZodSchema(() => z.array(eventScalarSchema).max(LIMITS.maxEventArgItems))
 /** A scalar, a list of scalars (a Slider value, selected keys), or one flat object of either
  *  (`{ keys }`, `{ column, direction }`): plain JSON a handler can read without checks. */
-export const pluginDeclarativeEventArgSchema = lazyZodSchema(() =>
+const pluginDeclarativeEventArgSchema = lazyZodSchema(() =>
   z.union([
     eventScalarSchema,
     eventListSchema,
@@ -36,7 +36,7 @@ export const pluginDeclarativeEventArgSchema = lazyZodSchema(() =>
 export type PluginDeclarativeEventArg = z.infer<typeof pluginDeclarativeEventArgSchema>
 
 /** The `ui.render` envelope; the tree has its own iterative, capped validator. */
-export const pluginDeclarativeRenderPayloadSchema = lazyZodSchema(() =>
+const pluginDeclarativeRenderPayloadSchema = lazyZodSchema(() =>
   z.object({ document: documentSchema, revision: revisionSchema, tree: z.unknown() }).strict()
 )
 export const pluginDeclarativeErrorPayloadSchema = lazyZodSchema(() =>
@@ -50,7 +50,7 @@ export const pluginDeclarativeErrorPayloadSchema = lazyZodSchema(() =>
     })
     .strict()
 )
-export type PluginDeclarativeRenderResult =
+type PluginDeclarativeRenderResult =
   | (Extract<PluginDeclarativeTreeResult, { ok: true }> & { document: string; revision: number })
   | { ok: false; document: string | null; revision: number | null; error: string }
 
@@ -75,7 +75,7 @@ export function pluginDeclarativeRenderIdentity(
   return parsed.success ? parsed.data : null
 }
 
-export const pluginDeclarativeAckPayloadSchema = lazyZodSchema(() =>
+const pluginDeclarativeAckPayloadSchema = lazyZodSchema(() =>
   z
     .object({
       document: documentSchema,
@@ -91,8 +91,8 @@ export const pluginDeclarativeReadyPayloadSchema = lazyZodSchema(() =>
   z.object({ document: documentSchema }).strict()
 )
 
-export const PLUGIN_DECLARATIVE_STATE_KEY = /^[A-Za-z0-9_.:-]{1,128}$/
-export const PLUGIN_DECLARATIVE_PERSIST_SCOPES = ['plugin', 'workspace'] as const
+const PLUGIN_DECLARATIVE_STATE_KEY = /^[A-Za-z0-9_.:-]{1,128}$/
+const PLUGIN_DECLARATIVE_PERSIST_SCOPES = ['plugin', 'workspace'] as const
 const storedVersionSchema = lazyZodSchema(() => z.number().int().min(0).max(1_000_000))
 
 /** One persisted atom value, as the guest writes it and the host stores it. */

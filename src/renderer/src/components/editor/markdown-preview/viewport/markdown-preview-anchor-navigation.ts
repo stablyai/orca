@@ -2,7 +2,7 @@ import { elementScroll, type Virtualizer } from '@tanstack/react-virtual'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import { supersedeVirtualizedScrollAnchorRestore } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import { MARKDOWN_PREVIEW_HTML_ID_PREFIX } from '../render-tree/markdown-preview-plugins'
-import { decodeURIComponentOrOriginal } from '../../../../../../shared/text/lenient-uri-decoding'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 export function getMarkdownPreviewAnchorScrollTop(
   container: Pick<HTMLElement, 'getBoundingClientRect' | 'scrollTop'>,

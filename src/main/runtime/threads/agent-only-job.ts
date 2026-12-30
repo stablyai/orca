@@ -11,17 +11,23 @@ import {
 import type { ProcessTableRow } from '#shared/process-observation/tables/process-table-snapshot'
 import { getFreshShellForegroundSnapshot } from '#shared/process-observation/tables/process-table-snapshot-reader'
 import { commandExecutable } from '../../providers/foreground/agent-process'
+import { goesOnAfterAgent } from '../terminal/input/terminal-command-paint-record'
 import type { PtyHost } from '../terminal/lifecycle/pty-host-contract'
 import { readLocalPtyRootPid } from '../terminal/wait/launched-agent-foreground'
 
 const nameOf = (command: string): string => commandExecutable(command).split('/').pop() ?? ''
 
+/** The path of Orca's own startup file can hold spaces, which the process table does not quote. */
+const withoutOptionValues = (command: string): string =>
+  command
+    .replace(/--(rcfile|init-file)[ =](.*?\/bash\/rcfile(?=\s|$)|\S+)/g, '')
+    .replace(/\s[-+][oO]\s\S+/g, '')
+    .trim()
+
 /** A shell with only flags runs no script, so nothing is lost with it. Prompts leave such copies around. */
 const isBareShell = ({ command }: ProcessTableRow): boolean =>
   isShellProcess(nameOf(command)) &&
-  command
-    .replace(/--(rcfile|init-file)[ =]\S+/g, '')
-    .trim()
+  withoutOptionValues(command)
     .split(/\s+/)
     .slice(1)
     .every((word) => word.startsWith('-') && !/^-\w*[cs]\w*$/.test(word))
@@ -44,11 +50,41 @@ function isLauncher({ command }: ProcessTableRow): boolean {
   )
 }
 
-/** Some shells wait for the one program they were given; `npx` starts an agent through one, and so does Orca. */
+/** Some shells wait for the one program they were given; `npx` starts an agent through one. */
 const waitsForOne = ({ command }: ProcessTableRow, parent: ProcessTableRow | undefined): boolean =>
   isShellProcess(nameOf(command)) &&
-  ((/^\S+ -c [^;&|\n]+$/.test(command.trim()) && !!parent && isLauncher(parent)) ||
-    command.includes(`$${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}`))
+  /^\S+ -c [^;&|\n]+$/.test(command.trim()) &&
+  !!parent &&
+  isLauncher(parent)
+
+/** Orca's own shell that waits for setup. It then runs the launch command, which has one step only if known to. */
+const waitsForSetup = ({ command }: ProcessTableRow): boolean =>
+  isShellProcess(nameOf(command)) && command.includes(`$${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}`)
+
+/** A terminal's shell can be set to run a script or a list of commands and not a prompt. */
+function runsGivenScript({ command }: ProcessTableRow): boolean {
+  const name = nameOf(command)
+  if (!isShellProcess(name)) {
+    return false
+  }
+  if (/^(pwsh|powershell)/i.test(name)) {
+    // Its options can be shortened at will, so only the known ones of a prompt pass.
+    const rest = command
+      .replace(/\s-(NoLogo|NoProfile|Login|Interactive)\b/gi, '')
+      .replace(/\s-NoExit(\s-EncodedCommand\s\S+)?/i, '')
+    return /\s\S/.test(rest.trim())
+  }
+  if (name === 'fish' && /\s-[a-z]*C|\s--init-command/.test(command)) {
+    // Orca starts fish with commands of its own; anyone else's can start an agent and go on.
+    return !command.includes('__orca_')
+  }
+  for (const word of withoutOptionValues(command).split(/\s+/).slice(1)) {
+    if (!word.startsWith('-') || /^-\w*c$/.test(word)) {
+      return true
+    }
+  }
+  return false
+}
 
 /**
  * Whether closing the terminal ends nothing but the agent, what it started and the shells around it. A close ends
@@ -57,11 +93,16 @@ const waitsForOne = ({ command }: ProcessTableRow, parent: ProcessTableRow | und
 export function runsOnlyAgent(
   rows: readonly ProcessTableRow[],
   rootPid: number,
-  agent: string
+  agent: string,
+  /** What Orca started it with, where that is known. */
+  launchCommand?: string
 ): boolean {
+  if (launchCommand !== undefined && goesOnAfterAgent(launchCommand)) {
+    return false
+  }
   const index = getProcessTableIndex(rows)
   const root = index.byPid.get(rootPid)
-  if (!root?.tpgid || root.tpgid <= 0) {
+  if (!root?.tpgid || root.tpgid <= 0 || runsGivenScript(root)) {
     return false
   }
   const inTerminal = (row: ProcessTableRow): boolean => row.tpgid === root.tpgid
@@ -78,7 +119,10 @@ export function runsOnlyAgent(
     isAgent(row) ||
     // One in the agent's own job runs a list of commands: `(claude; make)`.
     (isBareShell(row) && row.pgid !== started.pgid) ||
-    (row.pgid === started.pgid && (isLauncher(row) || waitsForOne(row, index.byPid.get(row.ppid))))
+    (row.pgid === started.pgid &&
+      (isLauncher(row) ||
+        waitsForOne(row, index.byPid.get(row.ppid)) ||
+        (launchCommand !== undefined && waitsForSetup(row))))
   const agents = [...all.values()].filter(
     (row) => inTerminal(row) && row.pgid === root.tpgid && isAgent(row)
   )
@@ -121,14 +165,18 @@ export function runsOnlyAgent(
 export async function isAgentOnlyJob(
   { ptyController }: Pick<PtyHost, 'ptyController'>,
   ptyId: string,
-  agent: string
+  agent: string,
+  launchCommand?: string
 ): Promise<boolean> {
   if (process.platform === 'win32') {
     return false
   }
   try {
     const rootPid = await readLocalPtyRootPid(ptyController, ptyId)
-    return !!rootPid && runsOnlyAgent(await getFreshShellForegroundSnapshot(), rootPid, agent)
+    return (
+      !!rootPid &&
+      runsOnlyAgent(await getFreshShellForegroundSnapshot(), rootPid, agent, launchCommand)
+    )
   } catch {
     return false
   }

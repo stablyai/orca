@@ -15,7 +15,7 @@ import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-tar
 import {
   botWorkerLineRowKey,
   sidebarRevealTargetKey
-} from '../../../../../shared/sidebar-list/sidebar-reveal-target'
+} from '#shared/sidebar-list/sidebar-reveal-target'
 import {
   findBotsRevealElement,
   planBotsRevealTarget,

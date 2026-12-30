@@ -18,7 +18,7 @@ const settled = (row: MobileSessionTabRow) => row.dotState === 'done' || row.dot
 const isAgentTab = (tab: MobileSessionTabSummary['tab']) =>
   tab.type === 'agent-session' || (tab.type === 'terminal' && isMobileTerminalTabRunningAgent(tab))
 
-export const mobileSessionTabEntryGroup = (entry: Entry): MobileSessionTabGroup =>
+const mobileSessionTabEntryGroup = (entry: Entry): MobileSessionTabGroup =>
   entry.kind === 'tab' ? entry.tab.group : entry.group
 
 /**

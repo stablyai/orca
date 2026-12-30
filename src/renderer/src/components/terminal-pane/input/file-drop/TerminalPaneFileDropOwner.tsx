@@ -1,4 +1,4 @@
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import { useLayoutEffect } from 'react'
 import {

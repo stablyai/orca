@@ -135,6 +135,11 @@ export class HiddenOutputRestoreProgress {
     return this.lossDisclosed
   }
 
+  /** The user was told, and a later request may still repair it. */
+  keepLossDisclosed(): void {
+    this.lossDisclosed = true
+  }
+
   /** The loss is repaired, given up or hidden; returns whether the user was told. */
   endLoss(): boolean {
     const disclosed = this.lossDisclosed

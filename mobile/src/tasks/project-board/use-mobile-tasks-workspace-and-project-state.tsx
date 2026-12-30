@@ -43,7 +43,7 @@ export type WorkspaceAndProjectStateModel = ReturnType<
   typeof useMobileTasksWorkspaceAndProjectState
 >
 
-export function useMobileTasksMutation() {
+function useMobileTasksMutation() {
   const inFlight = useRef(false)
   const [mutatingStatus, setMutatingStatus] = useState(false)
   const tryBeginMutation = useCallback(() => {

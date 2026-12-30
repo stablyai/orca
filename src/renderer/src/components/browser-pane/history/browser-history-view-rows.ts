@@ -1,4 +1,4 @@
-import { startOfLocalDay } from '../../../../../shared/automations/scheduling/automation-cron-occurrence'
+import { startOfLocalDay } from '#shared/automations/scheduling/automation-cron-occurrence'
 import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   includesComposedSearchText,
