@@ -22978,6 +22978,7 @@
         "reason": "理由",
         "reasonSentAsMessage": "理由（メッセージとして送信）",
         "needsAccess": "アクセスが必要なパス",
+        "everyMatch": "ファイル内のすべての一致箇所を置き換えます",
         "needsNewerOrca": "このリクエストには新しいバージョンの Orca が必要です。",
         "denyAndSend": "拒否して送信",
         "sendAndKeepPlanning": "送信してプランを続行",

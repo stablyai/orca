@@ -104,6 +104,7 @@ export function NativeChatApprovalCard({
   const quiet = !parsedFromTerminal && url === null && !isPlanApprovalSubject(approval.subject)
   const {
     text: quietDetailText,
+    change: quietDetailChange,
     otherArguments: quietOtherArguments,
     textRef: quietDetailRef,
     otherArgumentsRef: quietOtherArgumentsRef,
@@ -228,6 +229,7 @@ export function NativeChatApprovalCard({
                     url={url}
                     quietDetail={{
                       text: quietDetailText,
+                      change: quietDetailChange,
                       otherArguments: quietOtherArguments,
                       open: quietDetailOpen
                     }}

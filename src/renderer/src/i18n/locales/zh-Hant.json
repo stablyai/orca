@@ -24443,6 +24443,7 @@
         "reason": "原因",
         "reasonSentAsMessage": "原因，將以訊息傳送",
         "needsAccess": "需要存取",
+        "everyMatch": "取代檔案中的所有相符項目",
         "needsNewerOrca": "此請求需要更新版本的 Orca。",
         "folderTrust": {
           "title": "信任此資料夾？",

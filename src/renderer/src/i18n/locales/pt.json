@@ -25433,6 +25433,7 @@
         "reason": "Motivo",
         "reasonSentAsMessage": "Motivo, enviado como mensagem",
         "needsAccess": "Precisa de acesso a",
+        "everyMatch": "Substitui todas as ocorrências no arquivo",
         "needsNewerOrca": "Esta solicitação requer uma versão mais recente do Orca.",
         "denyAndSend": "Negar e enviar",
         "sendAndKeepPlanning": "Enviar e continuar planejando",

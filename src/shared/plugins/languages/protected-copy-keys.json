@@ -1992,6 +1992,7 @@
     "components.native-chat.approval.declineWordsPlan",
     "components.native-chat.approval.deny",
     "components.native-chat.approval.denyAndSend",
+    "components.native-chat.approval.everyMatch",
     "components.native-chat.approval.folderTrust.exit",
     "components.native-chat.approval.folderTrust.hint",
     "components.native-chat.approval.folderTrust.title",

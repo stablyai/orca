@@ -23236,6 +23236,7 @@
         "reason": "Motivo",
         "reasonSentAsMessage": "Motivo, enviado como mensaje",
         "needsAccess": "Necesita acceso a",
+        "everyMatch": "Reemplaza todas las coincidencias del archivo",
         "needsNewerOrca": "Esta solicitud necesita una versión más reciente de Orca.",
         "denyAndSend": "Denegar y enviar",
         "sendAndKeepPlanning": "Enviar y seguir planificando",

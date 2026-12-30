@@ -24021,6 +24021,7 @@
         "reason": "Raison",
         "reasonSentAsMessage": "Raison, envoyée sous forme de message",
         "needsAccess": "Nécessite l'accès à",
+        "everyMatch": "Remplace toutes les occurrences dans le fichier",
         "needsNewerOrca": "Cette demande nécessite une version plus récente d'Orca.",
         "denyAndSend": "Refuser et envoyer",
         "sendAndKeepPlanning": "Envoyer et continuer à planifier",
