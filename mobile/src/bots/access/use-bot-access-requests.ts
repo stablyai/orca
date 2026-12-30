@@ -8,6 +8,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { accessDecideFailureLine } from './bot-access-request-copy'
 import { decideBotAccessRequest, readHostAccessRequests } from './bot-access-request-operations'
 import type { RouteBot } from '../panel/use-route-bot'
+import { failToast } from '../../components/feedback/fail-toast'
 
 export type BotAccessRequests = {
   requests: readonly ConnectorAccessRequest[]
@@ -84,7 +85,7 @@ export function useBotAccessRequests({
           setRequests((rows) => rows.filter((row) => row.requestId !== request.requestId))
         }
         if (!answer.ok) {
-          showToast(accessDecideFailureLine(request, answer.error, t), 2400)
+          failToast(showToast, accessDecideFailureLine(request, answer.error, t), 2400)
         }
         // The host added the person; show them under People with access.
         if (answer.ok && decision === 'granted') {
