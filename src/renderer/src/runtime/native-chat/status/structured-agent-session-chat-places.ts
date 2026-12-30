@@ -1,4 +1,4 @@
-// Where each saved chat lives and when it was last used, folded from one host's naming frames.
+// Where each saved chat lives and when it was last used, folded from one host's naming and place frames.
 import type {
   AgentSessionChatPlaces,
   AgentSessionStatusEvent
@@ -89,12 +89,25 @@ function change(
         changed?.push(id)
       }
     })
+  } else if (event.type === 'place') {
+    const { sessionId: id, workspaceId, lastUsedAt } = event
+    // Unchecked from a paired host, like every frame.
+    const readable =
+      typeof id === 'string' &&
+      id &&
+      (workspaceId === null || (typeof workspaceId === 'string' && workspaceId)) &&
+      Number.isFinite(lastUsedAt)
+    if (
+      readable &&
+      (workspaceId === null ? drop(table, id) : put(table, id, workspaceId, lastUsedAt))
+    ) {
+      changed?.push(id)
+    }
   } else if (event.type === 'status') {
     const { sessionId, workspaceId } = event.session
     const held = table.byId.get(sessionId)
     const valid = typeof workspaceId === 'string' && workspaceId
-    // Only naming frames admit a chat, so a late status never brings back a deleted one. They alone
-    // give its age: a status's `updatedAt` is another clock.
+    // A late status never brings back a deleted chat, nor gives an age: its `updatedAt` is another clock.
     if (valid && held && put(table, sessionId, workspaceId, held.updatedAt)) {
       changed?.push(sessionId)
     }

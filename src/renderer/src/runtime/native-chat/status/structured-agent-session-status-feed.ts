@@ -96,6 +96,10 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
     if (places.refuses(event)) {
       return
     }
+    if (event.type === 'place') {
+      places.apply(event, [], runtimeId)
+      return
+    }
     const touched = dispatch.hasReaders() ? new Set<string>() : null
     let wholeHost = false
     if (event.type === 'snapshot') {
