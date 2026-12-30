@@ -73,9 +73,18 @@ describe('names that arrive after the list was painted', () => {
   })
 
   it('leave a full section and its "See more" row as they are', () => {
-    const late = arrive(['a', 'b', 'c', 'd'], ['a', 'b', 'c', 'd', 'e'], false)
+    const late = arrive(['a', 'b', 'c', 'd', 'e'], ['a', 'b', 'c', 'd', 'e', 'f'], false)
     expect(late.rows).toEqual([['a', 'b', 'c'], []])
-    expect(late.slot.overflowCount).toBe(2)
+    expect(late.slot.overflowCount).toBe(3)
+  })
+
+  it('show the only row that would be left over, where it belongs', () => {
+    const inSlot = arrive(['a', 'b', 'c', 'd'], ['a', 'b', 'c', 'd'], false)
+    expect(inSlot.rows).toEqual([['a', 'b', 'c', 'd'], []])
+    expect(inSlot.slot.overflowCount).toBe(0)
+    const atEnd = arrive(['a', 'b', 'c'], ['a', 'b', 'c', 'd'], false)
+    expect(atEnd.rows).toEqual([['a', 'b', 'c'], ['d']])
+    expect(atEnd.end.overflowCount).toBe(0)
   })
 
   it('add a match in messages without moving a selected "See more"', () => {
@@ -93,17 +102,17 @@ describe('names that arrive after the list was painted', () => {
         excerpt: 'words'
       }
     }
-    const names = ['a', 'b', 'c'].map(chat)
+    const names = ['a', 'b', 'c', 'd'].map(chat)
     const place = (messages: 'waiting' | 'settled', items: ExtraPaletteItem[]) =>
       placeChatHistory(
         { search, paint, items, count: items.length, expanded: 0, messages, hasMore: false },
         { sections: 2, bestQualityRank: 2, hasSectionBelow: false }
       )
     const first = place('waiting', names)
-    expect(first.slot).toMatchObject({ visible: names.slice(0, 2), overflowCount: 1 })
+    expect(first.slot).toMatchObject({ visible: names.slice(0, 2), overflowCount: 2 })
     paint.record({ ...first, search, expanded: 0, slotMayGrow: false })
     const late = place('settled', [...names, inMessages])
-    expect(late.slot).toMatchObject({ visible: names.slice(0, 2), overflowCount: 1 })
+    expect(late.slot).toMatchObject({ visible: names.slice(0, 2), overflowCount: 2 })
     expect(late.end.visible).toEqual([inMessages])
   })
 })

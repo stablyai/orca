@@ -139,7 +139,9 @@ export function placeChatHistory(
     .filter((item) => isNew(item) && !isMessage(item))
     .slice(0, Math.max(0, free - reserved))
   // Late matches in messages still show when names already took their rows.
-  const visible = [...held, ...names, ...found.slice(0, Math.max(free - names.length, reserved))]
+  const most = [...held, ...names, ...found.slice(0, Math.max(free - names.length, reserved))]
+  const isOneLeft = !slotKeepsHint && count === most.length + 1
+  const visible = isOneLeft ? [...held, ...items.filter(isNew)] : most
   const overflow = count - visible.length
   const hintInSlot = slotTakesMore || slotKeepsHint
   const isAtEnd = ({ id }: ExtraPaletteItem): boolean =>
