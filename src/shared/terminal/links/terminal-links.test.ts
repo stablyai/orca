@@ -65,6 +65,13 @@ describe('terminal path helpers', () => {
     ])
     expect(paths('out\\shots\\ ')).toEqual(['out\\shots\\'])
     expect(paths('a / b ~/ C:\\ ./ ../ ./:0 dir/:10 dir/#L10 make \\')).toEqual([])
+    expect(paths('missing/../ a/b/../../ missing\\..\\')).toEqual([])
+    expect(extractTerminalFileLinks('dir/ line 12')).toMatchObject([
+      { pathText: 'dir/', line: null }
+    ])
+    expect(extractTerminalFileLinks('File \\"C:\\\\x\\\\a.py\\", line 12')).toMatchObject([
+      { line: 12 }
+    ])
   })
 
   it('fills a missing column only in Simplified Chinese PowerShell diagnostics', () => {
