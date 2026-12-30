@@ -111,7 +111,9 @@ export class ChatAppOutbox {
     const open = this.open.get(account)
     let result: ChatSendResult = { kind: 'later' }
     let thread: string | undefined
-    for (const post of open ? cutPosts(text, open.connection.limits.text) : []) {
+    for (const post of open
+      ? cutPosts(await toPostMarkdown(text), open.connection.limits.text)
+      : []) {
       const next = newPost(post)
       result = (await this.send(open!, externalId, next, { ...options, thread })) ?? result
       if (result.kind === 'unknown' && asksIn) {
@@ -120,7 +122,7 @@ export class ChatAppOutbox {
       if (result.kind !== 'done') {
         break
       }
-      thread ??= result.thread
+      thread ??= threadAround(result)
     }
     return result
   }
@@ -282,7 +284,7 @@ export class ChatAppOutbox {
         plan.posts = []
       } else {
         plan.posts.splice(0, 1, ...(halves ?? []).map(newPost))
-        plan.thread ??= result.kind === 'done' ? result.thread : undefined
+        plan.thread ??= result.kind === 'done' ? threadAround(result) : undefined
       }
       state.setPlan(open.account.id, key, plan)
       await state.saved()
@@ -372,12 +374,16 @@ export class ChatAppOutbox {
         ...(thread ? { thread } : {}),
         ...(question ? { replyTo: question } : {})
       })
+      if (result.kind === 'done') {
+        state.posted(account.id, result.sentAt)
+      }
       if (result.kind === 'done' && joins && root !== undefined) {
         if (result.id) {
           state.take(account.id, chat, result.id, externalId, now())
         }
-        if (result.thread && result.thread !== thread) {
-          state.threadOpened(account.id, chat, result.thread, externalId)
+        const around = threadAround(result)
+        if (around && around !== thread) {
+          state.threadOpened(account.id, chat, around, externalId)
         }
       }
       return result
@@ -403,6 +409,10 @@ export class ChatAppOutbox {
     }
   }
 }
+
+/** Not one that would only open under the post: there the rest would be out of sight. */
+const threadAround = ({ id, thread }: { id?: string; thread?: string }): string | undefined =>
+  thread === id ? undefined : thread
 
 const answerKey = (externalId: string, answerDeliveryId: string): string =>
   `${externalId}\0${answerDeliveryId}`
