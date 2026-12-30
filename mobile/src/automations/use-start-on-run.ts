@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { automationRunRead } from './automation-operations'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
@@ -13,7 +13,6 @@ export function useStartOnRun(
   openRun: (run: MobileAutomationRun, scope: AutomationRunScope) => void,
   openDetail: (row: MobileAutomationRow) => void
 ) {
-  const [reading, setReading] = useState(runId !== undefined)
   const waiting = useRef<MobileAutomationRow | null>(null)
   function read(from: RpcClient, row: MobileAutomationRow, id: string) {
     const scope = automationRunScope(row)
@@ -22,7 +21,6 @@ export function useStartOnRun(
       .then((reply) => automationRunRead.interpret(reply).run)
       .catch(() => undefined)
       .then((run) => {
-        setReading(false)
         if (run?.id === id) {
           openRun(run, scope)
         } else {
@@ -37,9 +35,8 @@ export function useStartOnRun(
       read(client, row, runId)
     }
   })
-  function open(row: MobileAutomationRow) {
+  return (row: MobileAutomationRow) => {
     if (!runId) {
-      setReading(false)
       openDetail(row)
     } else if (client) {
       read(client, row, runId)
@@ -47,5 +44,4 @@ export function useStartOnRun(
       waiting.current = row
     }
   }
-  return { reading, open }
 }

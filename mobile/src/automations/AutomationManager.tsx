@@ -107,7 +107,7 @@ export function AutomationManager(props: {
     (row) => openDetail(row, false)
   )
   const missing = useStartOnAutomation(catalog, props.startOnAutomation, (row) =>
-    props.startOnRuns ? allRuns(row.automation.id) : startRun.open(row)
+    props.startOnRuns ? allRuns(row.automation.id) : startRun(row)
   )
   const createAttempt = useAutomationCreateAttempt(
     catalog.rows,
@@ -328,7 +328,7 @@ export function AutomationManager(props: {
             focused={onLeave ? { missing, offline: !catalog.connected } : undefined}
             // A page opened on a target lists nothing, so there is nothing to index for search.
             rows={onLeave ? [] : catalog.rows}
-            loaded={catalog.loaded && (missing || !startRun.reading)}
+            loaded={catalog.loaded && !pending}
             search={listSearch}
             disabled={disabled}
             projectName={projectName}
