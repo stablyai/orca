@@ -3,13 +3,13 @@ import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
 import { translate as t } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
-import { formatBytes } from '../../../../../shared/text/format-bytes'
-import type { WorkspaceCleanupRules } from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { formatBytes } from '#shared/text/format-bytes'
+import type { WorkspaceCleanupRules } from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import {
   WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS,
   type WorkspaceCleanupApplyResult
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+} from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { getSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
 import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-settings-search'
 import type { WorkspaceCleanupRuleKey } from './workspace-cleanup-rule-keys'

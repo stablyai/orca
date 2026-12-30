@@ -7,7 +7,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { WslMoveOrchestratorUserAction } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorUserAction } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import {
   wslBridgeChoiceRecorded,
   wslBridgeDistroProjects,
@@ -86,7 +86,7 @@ export function WslBridgeMovePromptCard({
       </p>
       <p className="text-xs leading-snug text-muted-foreground">
         {askedBefore
-          ? `${wslBridgeRemovalWhy(bridgeOffline, t)} ${wslBridgeRemovalMoveStep(distro, t)}`
+          ? `${wslBridgeRemovalWhy(bridgeOffline, t)} ${wslBridgeRemovalMoveStep(prompt, t)}`
           : t('wslMove.bridgePrompt.why', 'Git and terminals get faster and more reliable.')}
       </p>
       <p className="text-xs leading-snug text-muted-foreground">

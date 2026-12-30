@@ -1,5 +1,5 @@
 import React from 'react'
-import type { KeybindingActionId, KeybindingInput } from '../../../../../shared/keybindings/types'
+import type { KeybindingActionId, KeybindingInput } from '#shared/keybindings/types'
 import { ShortcutRecorderButton } from './ShortcutRecorderButton'
 import { ShortcutRemoveButton } from './ShortcutRemoveButton'
 

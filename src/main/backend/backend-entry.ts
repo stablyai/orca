@@ -1,3 +1,4 @@
+import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '#shared/backend/backend-document-ipc'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
@@ -25,6 +26,7 @@ import { OrcadInstanceLockError } from '../orcad/instance-lock/orcad-data-root-p
 import { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop/orcad-stop-deadlines'
 import { clearWindowsStdHandleInheritance } from '../startup/windows-startup/windows-std-handle-inheritance'
 import { installWindowsIsolatedSpawner } from '../startup/windows-startup/windows-isolated-spawner'
+import { scheduleCompileCacheRelease } from '../startup/compile-cache-release'
 import { dropE2eSpawnLogOutsideE2e } from '../startup/testing/e2e-spawn-log-env'
 import { ignoreInheritedWslHostsGateState } from '../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import { errorMessage } from '../../shared/errors/error-message'
@@ -53,6 +55,11 @@ const parent: BackendParentChannel | undefined = process.parentPort ?? createBac
 if (!parent) {
   throw new Error('Backend must be launched by its desktop supervisor.')
 }
+let desktopRequest: ElectronRequestFactory | undefined
+export function setDesktopRequest(request: ElectronRequestFactory): void {
+  desktopRequest = request
+}
+
 const incarnation = randomUUID()
 const lifetime = new BackendServiceLifetime()
 const abort = new AbortController()
@@ -241,6 +248,7 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
           runtimeHost = await startDesktopBackendRuntimeHost({
             incarnation,
             config,
+            desktopRequest,
             control: control!,
             registerWorkerReceiver: (receive) => {
               acceptWorker = receive
@@ -290,6 +298,9 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
     incarnation,
     build: config.build
   })
+  if (isRuntime && process.versions.electron) {
+    scheduleCompileCacheRelease({ signal: abort.signal })
+  }
 }
 
 parent.on('message', (event) => {

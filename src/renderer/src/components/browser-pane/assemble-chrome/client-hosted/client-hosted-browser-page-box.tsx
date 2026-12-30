@@ -7,11 +7,11 @@ import {
   type ReactNode,
   type RefObject
 } from 'react'
-import type { BrowserViewportPresetId } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserViewportPresetId } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   browserViewportPresetToOverride,
   getBrowserViewportPreset
-} from '../../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
+} from '#shared/browser/guest-lifecycle/browser-viewport-presets'
 import {
   applyViewportPresetSizeStyles,
   readBrowserPageViewportScrollState

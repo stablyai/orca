@@ -15,6 +15,7 @@ import {
   parseChromiumProfileMetadata
 } from '../cookies/sources/browser-cookie-source-profiles'
 import {
+  historyFileSettleCutoff,
   historyFileSignature,
   type BrowserHistorySource
 } from '../../foreign-sqlite-readers/browser-history-source'
@@ -186,6 +187,7 @@ export async function folderHistorySource(
   profile: FolderCandidate
 ): Promise<FolderHistorySource | { issue: 'history-too-large' | 'unreadable' } | null> {
   const file = join(profile.directory, HISTORY_FILES[profile.format])
+  const settledBefore = historyFileSettleCutoff()
   // Limit snapshot disk use and reject links on the database and its sidecars.
   let bytes = 0n
   let database: FolderHistorySource | null = null
@@ -214,14 +216,20 @@ export async function folderHistorySource(
         identity: {
           database: historyFileSignature(info),
           wal: null,
-          journal: null,
-          nonce: info.ino ? undefined : randomUUID()
+          journal: null
         }
       }
     } else if (database && suffix === '-wal') {
       database.identity.wal = historyFileSignature(info)
     } else if (database && suffix === '-journal') {
       database.identity.journal = historyFileSignature(info)
+    }
+    if (
+      database &&
+      suffix !== '-shm' &&
+      (!info.ino || info.ctimeMs >= settledBefore || info.mtimeMs >= settledBefore)
+    ) {
+      database.identity.nonce ??= randomUUID()
     }
     if (bytes > MAX_HISTORY_BYTES) {
       return { issue: 'history-too-large' }
