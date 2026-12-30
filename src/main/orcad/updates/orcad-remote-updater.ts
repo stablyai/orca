@@ -1,3 +1,4 @@
+import { chatMoveInstallHeld } from '../../updater/lifecycle/chat-move-install-hold'
 // The standalone server's updater: one host-owned controller admits check, download and install
 // one at a time under one abort lifetime, and host shutdown joins whatever is in flight.
 import { rm } from 'node:fs/promises'
@@ -231,6 +232,9 @@ export async function createOrcadRemoteUpdaterController(
         listDaemonGenerations: options.listDaemonGenerations
       })
       signal.throwIfAborted()
+      if (chatMoveInstallHeld()) {
+        throw new Error('remote_update_busy')
+      }
       status = { state: 'downloaded', version: candidate.appVersion, installing: true }
       await writeIntent(
         userDataPath,
