@@ -107,19 +107,26 @@ export class AgentBrowserCaptureCommands {
         }
         let releaseDebugger = (): void => {}
         try {
-          releaseDebugger = acquireElectronDebugger(wc).release
-          connection?.addEventListener('abort', terminate, { once: true })
+          const { release } = acquireElectronDebugger(wc)
+          releaseDebugger = release
+          const evaluation = sendGuestCdpCommand(wc, 'Runtime.evaluate', {
+            expression,
+            returnByValue: true,
+            awaitPromise: true
+          })
+          if (connection) {
+            connection.addEventListener('abort', terminate, { once: true })
+            const finish = (): void => {
+              connection.removeEventListener('abort', terminate)
+              release()
+            }
+            void evaluation.then(finish, finish)
+            releaseDebugger = () => {}
+          }
           // A caller leaving frees the page queue but does not terminate its script.
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Runtime.evaluate with returnByValue always answers this CDP shape; unchanged from before the bound.
           const { result, exceptionDetails } = (await waitForPromiseWithSignal(
-            bound(
-              sendGuestCdpCommand(wc, 'Runtime.evaluate', {
-                expression,
-                returnByValue: true,
-                awaitPromise: true
-              }),
-              terminate
-            ),
+            bound(evaluation, terminate),
             signal
           )) as {
             result: { value?: unknown; description?: string }
@@ -165,7 +172,6 @@ export class AgentBrowserCaptureCommands {
             `Failed to evaluate in browser page ${target.browserPageId}: ${errorMessage(error)}`
           )
         } finally {
-          connection?.removeEventListener('abort', terminate)
           releaseDebugger()
         }
       },

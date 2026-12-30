@@ -1,4 +1,8 @@
-import { mockBrowserManager } from '../browser/agent-browser/testing/agent-browser-bridge-test-harness'
+import { AgentBrowserCaptureCommands } from '../browser/agent-browser/commands/agent-browser-capture-commands'
+import {
+  mockBrowserManager,
+  mockWebContents
+} from '../browser/agent-browser/testing/agent-browser-bridge-test-harness'
 import { MessageChannel, type MessagePort } from 'node:worker_threads'
 import { expect, it } from 'vitest'
 import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
@@ -9,6 +13,7 @@ import type { RuntimeBrowserCommands } from '../runtime/browser/commands/browser
 import {
   browserCallLifetime,
   currentRpcCallRecord,
+  runWithBrowserRpcCall,
   runWithActiveRpcCaller
 } from '../runtime/rpc/callers/active-call'
 import { backendBrowserCommands } from './backend-browser-commands'
@@ -143,4 +148,35 @@ it('preserves agent identity and prevents a queued action after the backend dies
     backend.close()
     main.close()
   }
+})
+
+it('stops a still-running script on disconnect even after the caller left', async () => {
+  const connection = new AbortController()
+  const caller = new AbortController()
+  const script = Promise.withResolvers<void>()
+  const guest = mockWebContents(100)
+  guest.debugger.sendCommand.mockImplementation(async (method) => {
+    if (method === 'Runtime.terminateExecution') {
+      script.resolve()
+    }
+    return script.promise
+  })
+  const target = { browserPageId: 'tab-1', webContentsId: guest.id }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the page lookup and queue are needed for cancellation.
+  const commands = new AgentBrowserCaptureCommands({
+    enqueueTargetedCommand: (
+      _: unknown,
+      __: unknown,
+      run: (name: string, page: typeof target) => Promise<unknown>
+    ) => run('page', target),
+    requireTargetWebContents: () => guest,
+    getWebContents: () => guest
+  } as unknown as ConstructorParameters<typeof AgentBrowserCaptureCommands>[0])
+  const result = runWithBrowserRpcCall(undefined, connection.signal, () =>
+    commands.evaluate('while(true){}', undefined, undefined, caller.signal)
+  )
+  caller.abort()
+  await expect(result).rejects.toThrow()
+  connection.abort()
+  await script.promise
 })
