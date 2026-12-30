@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { z } from 'zod'
 import { pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
-import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ChatIncoming, ChatSeen } from '#shared/plugins/workers/plugin-chat-protocol'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { connectorStateFolder } from '../../bots/core/profile-state-root'
 import { ConnectorStateFile } from '../../local-connectors/connector-state-file'
@@ -11,9 +11,12 @@ const SEEN_MS = 7 * 24 * 60 * 60 * 1_000
 const MAX_SEEN = 10_000
 const MAX_CHAINED = 10_000
 const MAX_PEOPLE = 5_000
+const MAX_MEMBERS = 10_000
 const MAX_GROUPS = 5_000
+const MAX_LAST = 5_000
 /** One of a chat that was deleted meanwhile stays behind. */
 const MAX_PLANS = 1_000
+const MAX_QUESTIONS = 1_000
 /** What must be safe is flushed; the rest may wait, as each write is the whole file. */
 const WRITE_AFTER_MS = 2_000
 
@@ -27,20 +30,43 @@ const planSchema = lazyZodSchema(() =>
     ),
     /** Opened by the app for this answer, in a chat of two. */
     thread: z.string().optional(),
-    lateTold: z.literal(true).optional()
+    lateTold: z.literal(true).optional(),
+    /** The question or its thread is gone. */
+    alone: z.literal(true).optional()
   })
 )
 /** What is left to send of an answer, first post first. `tried`: it was on its way, and nobody knows
  *  whether it arrived. */
 export type ChatAppPlan = z.infer<typeof planSchema>
+const workingSchema = lazyZodSchema(() =>
+  z.object({
+    statusRef: z.object({ chat: z.string(), thread: z.string().optional(), message: z.string() }),
+    deliveryIds: z.array(z.string()),
+    conversation: z.string(),
+    isSign: z.literal(true).optional()
+  })
+)
+/** A "working" post that is still to be taken away, or a sign on a question, and what it is for. */
+export type ChatAppShown = z.infer<typeof workingSchema>
 const accountSchema = lazyZodSchema(() =>
   z.object({
     seen: z.array(z.tuple([z.string(), z.number()])),
     chained: z.array(z.tuple([z.string(), z.string()])),
     people: z.array(personSchema),
+    /** Who was seen in which chat, with the name used there. */
+    members: z.array(z.tuple([z.string(), z.string()])).default([]),
     groups: z.array(z.string()),
     threads: z.array(z.tuple([z.string(), z.string()])).default([]),
-    plans: z.array(z.tuple([z.string(), planSchema])).default([])
+    plans: z.array(z.tuple([z.string(), planSchema])).default([]),
+    questions: z.array(z.tuple([z.string(), z.literal(true)])).default([]),
+    working: z.array(z.tuple([z.string(), workingSchema])).default([]),
+    datesPosts: z.boolean().optional(),
+    since: z.number().optional(),
+    last: z
+      .array(
+        z.tuple([z.string(), z.object({ message: z.string(), sentAt: z.number().optional() })])
+      )
+      .default([])
   })
 )
 const stateSchema = lazyZodSchema(() =>
@@ -55,18 +81,34 @@ class AccountState {
   /** Messages of a chain of replies, and its conversation. Kept for longer: people answer old posts. */
   readonly chained: Map<string, string>
   readonly people: Map<string, Person>
+  readonly members: Map<string, string>
   readonly groups: Set<string>
   /** Threads that the app opened for a post of ours, and the conversation that went on there. */
   readonly threads: Map<string, string>
   readonly plans: Map<string, ChatAppPlan>
+  /** Posts that showed a question: a reply to a closed one must not become an order. */
+  readonly questions: Map<string, true>
+  readonly working: Map<string, ChatAppShown>
+  /** Whether the app says when a post was sent. */
+  datesPosts: boolean | undefined
+  /** When the first message that Orca took was written, by the clock of the app. */
+  since: number | undefined
+  /** The newest message that Orca took in each chat. */
+  readonly last: Map<string, ChatSeen['chats'][string]>
 
   constructor(saved?: z.infer<typeof accountSchema>) {
     this.seen = new Map(saved?.seen)
     this.chained = new Map(saved?.chained)
     this.people = new Map(saved?.people.map((person) => [person.id, person]))
+    this.members = new Map(saved?.members)
     this.groups = new Set(saved?.groups)
     this.threads = new Map(saved?.threads)
     this.plans = new Map(saved?.plans)
+    this.questions = new Map(saved?.questions)
+    this.working = new Map(saved?.working)
+    this.datesPosts = saved?.datesPosts
+    this.since = saved?.since
+    this.last = new Map(saved?.last)
   }
 
   toJSON(): z.infer<typeof accountSchema> {
@@ -74,9 +116,15 @@ class AccountState {
       seen: [...this.seen],
       chained: [...this.chained],
       people: [...this.people.values()],
+      members: [...this.members],
       groups: [...this.groups],
       threads: [...this.threads],
-      plans: [...this.plans]
+      plans: [...this.plans],
+      questions: [...this.questions],
+      working: [...this.working],
+      datesPosts: this.datesPosts,
+      since: this.since,
+      last: [...this.last]
     }
   }
 }
@@ -88,7 +136,7 @@ const messageKey = (chat: string, message: string): string =>
   [chat, message].map(pluginIdPart).join(':')
 
 /** Puts it last and drops the first ones that are too many. */
-function keep<T>(map: Map<string, T>, key: string, value: T, max: number): void {
+export function keep<T>(map: Map<string, T>, key: string, value: T, max: number): void {
   map.delete(key)
   map.set(key, value)
   while (map.size > max) {
@@ -154,7 +202,9 @@ export class ChatAppStateStore {
   wasTaken(account: string, chat: string, message: string): boolean {
     const state = this.accounts.get(account)
     const key = messageKey(chat, message)
-    return Boolean(state?.seen.has(key) || state?.chained.has(key))
+    return Boolean(
+      state?.seen.has(key) || state?.chained.has(key) || state?.last.get(chat)?.message === message
+    )
   }
 
   chainOf(account: string, chat: string, message: string): string | undefined {
@@ -176,6 +226,46 @@ export class ChatAppStateStore {
       seen.delete(old)
     }
     this.file.changed()
+  }
+
+  /** Undefined until the first message: what was written before is nobody's question. */
+  seen(account: string): ChatSeen | undefined {
+    const { since, last } = this.accounts.get(account) ?? {}
+    return last?.size ? { since, chats: Object.fromEntries(last) } : undefined
+  }
+
+  /** For a new message. Never goes back when the app brings an older one late. */
+  passed(account: string, { id: message, chat, sentAt }: ChatIncoming): void {
+    const state = this.of(account)
+    state.since ??= sentAt
+    if ((sentAt ?? Infinity) >= (state.last.get(chat.id)?.sentAt ?? 0)) {
+      keep(state.last, chat.id, { message, sentAt }, MAX_LAST)
+    }
+    this.file.changed()
+  }
+
+  wasQuestion(account: string, chat: string, post: string): boolean {
+    return this.accounts.get(account)?.questions.has(messageKey(chat, post)) ?? false
+  }
+
+  asked(account: string, chat: string, post: string): void {
+    keep(this.of(account).questions, messageKey(chat, post), true, MAX_QUESTIONS)
+    this.file.changed()
+  }
+
+  posted(account: string, sentAt: number | undefined): void {
+    // Never `of`: the account may be gone by now.
+    const state = this.accounts.get(account)
+    if (state && state.datesPosts !== (sentAt !== undefined)) {
+      state.datesPosts = sentAt !== undefined
+      this.file.changed()
+    }
+  }
+
+  /** Whether the app says when messages were written, theirs and ours. */
+  datesAll(account: string): boolean {
+    const state = this.accounts.get(account)
+    return state?.since !== undefined && state.datesPosts === true
   }
 
   threadOpened(account: string, chat: string, thread: string, conversation: string): void {
@@ -210,13 +300,48 @@ export class ChatAppStateStore {
     this.file.changed()
   }
 
-  met(account: string, { id, name, bot }: Person): void {
+  shown(account: string): ChatAppShown[] {
+    return [...(this.accounts.get(account)?.working.values() ?? [])]
+  }
+
+  /** One without a question is to be taken away. */
+  setShown(account: string, shown: ChatAppShown, isOver?: true): void {
+    // Never `of`: the account may be gone by now.
+    const working = this.accounts.get(account)?.working
+    const key = messageKey(shown.statusRef.chat, shown.statusRef.message)
+    if (working && !isOver) {
+      keep(working, key, shown, MAX_PLANS)
+    } else {
+      working?.delete(key)
+    }
+    this.file.changed()
+  }
+
+  met(account: string, person: Person, chat: string): void {
+    const { id, name, bot } = person
+    this.metIn(account, chat, person)
     const { people } = this.of(account)
     const known = people.get(id)
     keep(people, id, { id, name: name ?? known?.name, bot }, MAX_PEOPLE)
     if (!known || (name && known.name !== name) || known.bot !== bot) {
       this.file.changed()
     }
+  }
+
+  /** Somebody who wrote in a chat or was tagged there. */
+  metIn(account: string, chat: string, { id, name = '' }: Person): void {
+    const { members } = this.of(account)
+    const key = messageKey(chat, id)
+    const known = members.get(key)
+    keep(members, key, name || known || '', MAX_MEMBERS)
+    if (members.get(key) !== known) {
+      this.file.changed()
+    }
+  }
+
+  /** Undefined for somebody who was never seen in that chat. */
+  nameIn(account: string, chat: string, person: string): string | undefined {
+    return this.accounts.get(account)?.members.get(messageKey(chat, person))
   }
 
   /** Whoever wrote last comes first. */

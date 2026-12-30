@@ -76,11 +76,13 @@ const desktopNativeChatTransport: NativeChatSessionTransport = {
     }
 
     open(false)
-    const stopReady = subscribeBackendReady(() => {
+    const reopen = (): void => {
       if (!cancelled) {
         open(true)
       }
-    })
+    }
+    const stopReady = subscribeBackendReady(reopen)
+    const stopPort = window.api.fs?.onPortReplaced?.(reopen)
 
     return () => {
       if (cancelled) {
@@ -88,6 +90,7 @@ const desktopNativeChatTransport: NativeChatSessionTransport = {
       }
       cancelled = true
       stopReady()
+      stopPort?.()
       stopCurrent?.()
       stopCurrent = null
     }
