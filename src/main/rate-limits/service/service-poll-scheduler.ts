@@ -65,11 +65,11 @@ export function planActiveWindowRefresh(args: {
     if (provider === 'antigravity' && args.isAntigravityLaneBusy) {
       continue
     }
-    const isDelegatedKimiError =
-      provider === 'kimi' &&
+    const isDelegatedCliRefreshError =
+      (provider === 'kimi' || provider === 'mistral-vibe') &&
       limits?.status === 'error' &&
       limits.usageMetadata?.failureKind === 'delegated-refresh-required'
-    const scope = isDelegatedKimiError
+    const scope = isDelegatedCliRefreshError
       ? 'none'
       : resolveProviderRefreshScope({
           provider,

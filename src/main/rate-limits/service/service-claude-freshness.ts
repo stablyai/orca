@@ -56,7 +56,8 @@ export function isNonRetryableScheduledFailure(
     // Re-read once the distro runs; a retry timer would only list distros.
     isWslDistroNotRunningRefusal(limits.error) ||
     (provider === 'claude' && isClaudeHeldAuthError(limits)) ||
-    (provider === 'kimi' && kind === 'delegated-refresh-required')
+    ((provider === 'kimi' || provider === 'mistral-vibe') &&
+      kind === 'delegated-refresh-required')
   )
 }
 
