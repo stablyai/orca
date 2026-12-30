@@ -8,7 +8,6 @@ import type {
 import {
   automationDate,
   automationRunErrorText,
-  automationRunStartedAt,
   automationRunStatusLabel,
   runMatchesOutcome
 } from '../../automations/automation-run-presentation'
@@ -118,7 +117,7 @@ export const MobileHomeAutomationRunRow = memo(function MobileHomeAutomationRunR
       </View>
       <View style={list.trailing}>
         <Text style={list.meta} numberOfLines={1}>
-          {formatTimeAgo(automationRunStartedAt(run) ?? run.scheduledFor, props.now, t)}
+          {formatTimeAgo(run.startedAt ?? run.scheduledFor, props.now, t)}
         </Text>
         <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
       </View>
