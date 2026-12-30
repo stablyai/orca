@@ -74,6 +74,7 @@ export function useTaskPageLinearListEffects(
   const { selectedLinearCustomView } = groups.linearCustomViews
   const { searchLinearIssues, listLinearIssues, getCachedLinearIssues } = appStoreActions
   const getLinearRows = useEffectEvent(() => linearRows)
+  const readTeamKey = appliedLinearSearch.trim() ? linearSearchTeamKey : linearTeamKey
   // Why: debounce the Linear search input so we don't fire a request per keystroke (matching GitHub search).
   useTaskSearchDebouncedApply(linearSearchInput, taskResumeApplied, setAppliedLinearSearch)
   useTaskPageLinearViewPersistence(groups)
@@ -114,7 +115,7 @@ export function useTaskPageLinearListEffects(
     const trimmed = appliedLinearSearch.trim()
     const effectiveLinearIssueLimit = clampLinearIssueListLimit(linearIssueLimit)
     const searchActive = trimmed.length > 0
-    const teamIds = (searchActive ? linearSearchTeamKey : linearTeamKey)?.split(',')
+    const teamIds = readTeamKey?.split(',')
     const listReadArgs = buildLinearIssueListReadArgs({
       filter: 'all',
       limit: effectiveLinearIssueLimit,
@@ -253,8 +254,7 @@ export function useTaskPageLinearListEffects(
     selectedLinearWorkspaceId,
     appliedLinearSearch,
     linearIssueLimit,
-    linearTeamKey,
-    linearSearchTeamKey,
+    readTeamKey,
     linearRefreshNonce,
     linearAttributeFilter,
     linearAttributeFilterWorkspaceId,
