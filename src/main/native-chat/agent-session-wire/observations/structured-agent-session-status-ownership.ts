@@ -12,7 +12,10 @@ import {
   serializeAgentStatusSubject,
   type AgentStatusStructuredSessionSubject
 } from '../../../../shared/agent-status/contracts/agent-status-subject'
-import { StructuredAgentSessionOpenChildWork } from './structured-agent-session-open-child-work'
+import {
+  StructuredAgentSessionOpenChildWork,
+  type ChildWorkFilter
+} from './structured-agent-session-open-child-work'
 import type { StructuredAgentSessionChildWorkProducer } from './structured-agent-session-subagent-rows'
 import type {
   StatusFeedSession,
@@ -276,7 +279,7 @@ export class StructuredAgentSessionStatusOwnership {
     }
   }
 
-  childWorkOpen(sessionId: string, filter?: 'non-agent'): boolean {
+  childWorkOpen(sessionId: string, filter?: ChildWorkFilter): boolean {
     return this.open.hasOpen(sessionId, filter)
   }
 

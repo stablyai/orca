@@ -116,10 +116,10 @@ export function renderMobileTasksSupportState(
       />
     )
   }
-  if (model.connState !== 'connected') {
+  if (model.connState !== 'connected' && !model.waitingForHost) {
     return <MobileTasksOfflineState hostId={model.hostId} bottomInset={bottomBarHeight} />
   }
-  if (model.error) {
+  if (model.connState === 'connected' && model.error) {
     return (
       <MobileLoadErrorState
         error={model.error}
