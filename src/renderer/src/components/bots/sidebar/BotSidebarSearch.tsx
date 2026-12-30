@@ -24,7 +24,8 @@ import {
 import { useBotSearchViewport } from './use-bot-search-viewport'
 import { setBotSidebarSearchHasQuery } from './reveal-bot-sidebar-row'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
-import { canPin, useBotPins } from './ordering/bot-pins'
+import { useBotFolders } from '../folders/bot-folder-storage'
+import { canPin, pausedSearchCandidates, useBotPins } from './ordering/bot-pins'
 import type { BotSidebarSearchState } from './use-bot-sidebar-search'
 
 // Debounce what a screen reader hears, not the filtering, so typing isn't read out letter by letter.
@@ -196,7 +197,9 @@ function BotSidebarSearchPanel({
     'botSidebarView',
     (botSidebarView) => botSidebarView.hidePausedBots
   )
-  const pinnedOnly = useBotPins(canPin()).pinnedOnly
+  const pins = useBotPins(canPin())
+  const pinnedOnly = pins.pinnedOnly
+  const { folders } = useBotFolders(pinnedOnly)
   const otherFilters =
     useAppStoreFields(
       ['botSidebarView', 'botsVisibleHostIds'],
@@ -213,10 +216,15 @@ function BotSidebarSearchPanel({
     () =>
       createBotSidebarSearchIndex({
         shown: entries,
-        all: hidePaused ? allEntries : entries,
+        all: pausedSearchCandidates(entries, allEntries, {
+          hidePaused,
+          pinnedOnly,
+          pins,
+          folders
+        }),
         purposeOf: (entry) => getBotPurpose(entry.id)
       }),
-    [entries, allEntries, hidePaused]
+    [entries, allEntries, hidePaused, pinnedOnly, pins, folders]
   )
   const memberNames = useMemo(
     () =>

@@ -103,6 +103,47 @@ export function isBotEntryPinned(
   )
 }
 
+/** Whether any saved entry or visible folder is pinned (directly or via a pinned folder). */
+export function hasPinnedSidebarEntry(
+  entries: readonly { id: string }[],
+  state: Pick<BotPins, 'keys'>,
+  folders: readonly Pick<BotFolder, 'id' | 'keys'>[] = []
+): boolean {
+  if (!state.keys.length) {
+    return false
+  }
+  const keys = askSet(state.keys)
+  return (
+    folders.some((folder) => keys.has(`folder:${folder.id}`)) ||
+    entries.some((entry) => isBotEntryPinned(entry.id, state, folders))
+  )
+}
+
+/** Entries eligible to count as hidden paused search matches under the active Pinned only state. */
+export function pausedSearchCandidates<E extends { id: string }>(
+  shown: readonly E[],
+  all: readonly E[],
+  {
+    hidePaused,
+    pinnedOnly,
+    pins: state,
+    folders
+  }: {
+    hidePaused: boolean
+    pinnedOnly: boolean
+    pins: Pick<BotPins, 'keys'>
+    folders: readonly Pick<BotFolder, 'id' | 'keys'>[]
+  }
+): readonly E[] {
+  if (!hidePaused) {
+    return shown
+  }
+  if (!pinnedOnly) {
+    return all
+  }
+  return all.filter((entry) => isBotEntryPinned(entry.id, state, folders))
+}
+
 /** Pins or unpins, false when it could not be saved. `opens`: nothing is listed in Pinned yet. */
 export function toggleBotPin(id: string, opens: boolean): boolean {
   const pinned = isBotPin(id)

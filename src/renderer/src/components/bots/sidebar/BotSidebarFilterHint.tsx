@@ -2,6 +2,7 @@ import type React from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { canPin, readBotPins, setBotPinsOnly } from './ordering/bot-pins'
 
@@ -28,17 +29,25 @@ export function BotSidebarFilterHint({
   const showAllPinnedOnly = !search && pinnedOnlyEmpty
   const clearFilters = !showAllPinnedOnly && (!search || search.hasOtherFilters)
   const recover = (event: React.MouseEvent<HTMLButtonElement>): void => {
-    if (showAllPinnedOnly) {
-      setBotPinsOnly(false)
-    } else if (!search || search.hasOtherFilters) {
-      // Leave the sort order and worker visibility alone.
-      appStoreActions.setBotSidebarView({
-        hidePausedBots: false,
-        hideSleepingBots: false,
-        hidePoppedOutBots: false,
-        hideSharedBots: false
-      })
-      appStoreActions.setBotsVisibleHostIds(null)
+    if (showAllPinnedOnly || !search || search.hasOtherFilters) {
+      const { botSidebarView, botsVisibleHostIds } = useAppStore.getState()
+      if (
+        botSidebarView.hidePausedBots ||
+        botSidebarView.hideSleepingBots ||
+        botSidebarView.hidePoppedOutBots ||
+        botSidebarView.hideSharedBots
+      ) {
+        // Leave the sort order and worker visibility alone.
+        appStoreActions.setBotSidebarView({
+          hidePausedBots: false,
+          hideSleepingBots: false,
+          hidePoppedOutBots: false,
+          hideSharedBots: false
+        })
+      }
+      if (botsVisibleHostIds !== null) {
+        appStoreActions.setBotsVisibleHostIds(null)
+      }
       if (canPin() && readBotPins().pinnedOnly) {
         setBotPinsOnly(false)
       }

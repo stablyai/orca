@@ -34,6 +34,8 @@ import {
   useBotPins
 } from '@/components/bots/sidebar/ordering/bot-pins'
 import { readBotFolders } from '@/components/bots/folders/bot-folder-storage'
+import { subscribeBotFolders } from '@/components/bots/folders/bot-folder-preference'
+import type { BotFolder } from '@/components/bots/folders/bot-sidebar-folders'
 import { askSet } from '@/lib/bot-catalog-attention'
 import { getKnownSidebarWorktreeById } from '@/components/sidebar/worktree-list/navigation/folder-reveal'
 import type { Bot } from '../../../../shared/bot-types'
@@ -55,6 +57,7 @@ import {
   resolveSidebarRevealTarget,
   resolveSidebarWorkspaceOwner,
   type BotWorkerOwnership,
+  type SidebarBotHiddenReason,
   type SidebarRevealNoneReason,
   type SidebarRevealOwner,
   type SidebarRevealTarget,
@@ -184,7 +187,8 @@ function ownerInputs(
   statuses: RuntimeStatuses,
   bots: readonly Bot[],
   groups: readonly BotGroup[],
-  pins = readBotPins()
+  pins = readBotPins(),
+  folders: readonly BotFolder[] = readBotFolders()
 ): SidebarWorkspaceOwnerInputs {
   const entries = ownerEntries(bots, groups, selectFolderWorkspaces(state) ?? [], readBotHostIds())
   const botsEnabled = selectBotsListed(state)
@@ -195,18 +199,23 @@ function ownerInputs(
   const hidePoppedOut = state.botSidebarView?.hidePoppedOutBots === true && canHidePoppedOut()
   const visibleHostIds = state.botsVisibleHostIds ?? null
   const pinnedOnly = canPin() && pins.pinnedOnly
-  const pinnedFolders = pinnedOnly ? readBotFolders() : []
+  const pinnedFolders = pinnedOnly ? folders : []
+  const hiddenReason = (entry: SidebarRevealOwner): SidebarBotHiddenReason | null =>
+    (hidePausedBots && entry.paused && !askSet(pins.keys).has(entry.entryKey)) ||
+    (hideShared && entry.kind === 'bot' && isSharedBotHost(entry.hostId)) ||
+    (hidePoppedOut &&
+      getWorkspaceMarkerWindowKey(folderWorkspaceKey(entry.home.id), entry.hostId) !== null) ||
+    !botSidebarHostShown(entry.hostId, visibleHostIds, isSharedBotHost)
+      ? 'bot-hidden'
+      : pinnedOnly && !isBotEntryPinned(entry.entryKey, pins, pinnedFolders)
+        ? 'bot-unpinned'
+        : null
   return {
     botsEnabled,
     hideBotCreatedWorkspaces,
     owners: entries,
-    isHidden: (entry) =>
-      (pinnedOnly && !isBotEntryPinned(entry.entryKey, pins, pinnedFolders)) ||
-      (hidePausedBots && entry.paused && !askSet(pins.keys).has(entry.entryKey)) ||
-      (hideShared && entry.kind === 'bot' && isSharedBotHost(entry.hostId)) ||
-      (hidePoppedOut &&
-        getWorkspaceMarkerWindowKey(folderWorkspaceKey(entry.home.id), entry.hostId) !== null) ||
-      !botSidebarHostShown(entry.hostId, visibleHostIds, isSharedBotHost),
+    isHidden: (entry) => hiddenReason(entry) !== null,
+    hiddenReason,
     isHostDown: isBotHostDown,
     getWorkerOwners: workerOwnerReader(state, statuses, entries)
   }
@@ -230,14 +239,15 @@ function targetFrom(
   statuses: RuntimeStatuses,
   bots: readonly Bot[],
   groups: readonly BotGroup[],
-  pins = readBotPins()
+  pins = readBotPins(),
+  folders: readonly BotFolder[] = readBotFolders()
 ): SidebarRevealTarget {
   const activeWorkspaceId = getActiveSidebarWorkspaceId(
     state.activeWorkspaceKey,
     state.activeWorktreeId
   )
   const target = resolveSidebarRevealTarget({
-    ...ownerInputs(state, statuses, bots, groups, pins),
+    ...ownerInputs(state, statuses, bots, groups, pins, folders),
     activeView: state.activeView,
     activeWorkspaceId,
     activeHostId: state.activeWorkspaceExecutionHostId ?? null,
@@ -272,26 +282,33 @@ export function readSidebarWorkspaceOwner(
 function subscribeToBotLists(listener: () => void): () => void {
   const stopBots = subscribeToBotChanges(listener)
   const stopGroups = subscribeToBotGroupChanges(listener)
+  const stopFolders = subscribeBotFolders(listener)
   return () => {
     stopBots()
     stopGroups()
+    stopFolders()
   }
 }
 
-const readBotListsVersion = (): readonly [readonly Bot[], readonly BotGroup[]] => {
+const readBotListsVersion = (): readonly [
+  readonly Bot[],
+  readonly BotGroup[],
+  readonly BotFolder[]
+] => {
   const bots = readBots()
   const groups = readBotGroups()
-  if (!lastLists || lastLists[0] !== bots || lastLists[1] !== groups) {
-    lastLists = [bots, groups]
+  const folders = readBotFolders()
+  if (!lastLists || lastLists[0] !== bots || lastLists[1] !== groups || lastLists[2] !== folders) {
+    lastLists = [bots, groups, folders]
   }
   return lastLists
 }
-let lastLists: readonly [readonly Bot[], readonly BotGroup[]] | null = null
+let lastLists: readonly [readonly Bot[], readonly BotGroup[], readonly BotFolder[]] | null = null
 
 /** Why "Reveal current" has nothing to show, or null when it does. Reads the lists as already
  *  loaded; it never starts a bot read of its own. */
 export function useSidebarRevealUnavailableReason(): SidebarRevealNoneReason | null {
-  const [bots, groups] = useSyncExternalStore(
+  const [bots, groups, folders] = useSyncExternalStore(
     subscribeToBotLists,
     readBotListsVersion,
     readBotListsVersion
@@ -299,10 +316,10 @@ export function useSidebarRevealUnavailableReason(): SidebarRevealNoneReason | n
   const pins = useBotPins(true)
   const select = useCallback(
     (state: AppState, statuses: RuntimeStatuses): SidebarRevealNoneReason | null => {
-      const target = targetFrom(state, statuses, bots, groups, pins)
+      const target = targetFrom(state, statuses, bots, groups, pins, folders)
       return target.section === 'none' ? target.reason : null
     },
-    [bots, groups, pins]
+    [bots, groups, folders, pins]
   )
   return useAppStoreWithHostStatuses(select)
 }
