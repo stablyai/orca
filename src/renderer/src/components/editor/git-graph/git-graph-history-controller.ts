@@ -281,9 +281,9 @@ export class GitGraphHistoryController {
               (count >= targetDepth || ids.has(this.view.getState().selectedId ?? ''))) ||
             (revealId &&
               (ids.has(revealId) ||
-                ((!this.visible || navigation !== this.navigation) &&
-                  // A reload after an expired token first restores the depth that was shown.
-                  (!recovered || items.length >= targetDepth)))) ||
+                navigation !== this.navigation ||
+                // A reload after an expired token first restores the depth that was shown.
+                (!this.visible && (!recovered || items.length >= targetDepth)))) ||
             !page.hasMore ||
             items.length === count
           ) {
