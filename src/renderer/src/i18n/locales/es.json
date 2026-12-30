@@ -6450,7 +6450,7 @@
             "1611a1324b": "Cerrar",
             "5d6e89891f": "Duplicar",
             "911542656f": "Fijar",
-            "c5aaee8c39": "Desfijar"
+            "c5aaee8c39": "Desanclar"
           },
           "EditorFileTab": {
             "3da7445c84": "Cambiar el nombre del archivo {{value0}}"
@@ -29173,7 +29173,7 @@
     "cancel": "Cancelar",
     "unassigned": "Sin asignar",
     "copy": "Copiar",
-    "delete": "Borrar",
+    "delete": "Eliminar",
     "close": "Cerrar",
     "save": "Guardar",
     "undo": "Deshacer",
