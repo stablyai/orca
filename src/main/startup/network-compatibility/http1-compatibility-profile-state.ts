@@ -1,9 +1,23 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { profileStateJsonExportPaths } from '../../persistence/profile-state/legacy-json/profile-state-export-path'
-import { hasProfileStateAuthorityMarker } from '../../persistence/profile-state/database/profile-state-authority-marker'
-import { profileStateDatabaseBackups } from '../../persistence/profile-state/backup/profile-state-backup-path'
-import { hasProfileStateDatabaseFiles } from '../../persistence/profile-state/database/profile-state-storage-classification'
+import { readdir } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
+import {
+  parseProfileStateJsonExportPaths,
+  profileStateJsonExportPaths
+} from '../../persistence/profile-state/legacy-json/profile-state-export-path'
+import {
+  hasProfileStateAuthorityMarker,
+  profileStateAuthorityMarkerPath
+} from '../../persistence/profile-state/database/profile-state-authority-marker'
+import {
+  profileStateDatabaseBackups,
+  profileStateDatabaseBackupsAsync
+} from '../../persistence/profile-state/backup/profile-state-backup-path'
+import {
+  hasProfileStateDatabaseFiles,
+  profileStateDatabaseFiles
+} from '../../persistence/profile-state/database/profile-state-storage-classification'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Keep the pre-ready graph small; this stable ID mirrors DEFAULT_LOCAL_ORCA_PROFILE_ID.
@@ -117,5 +131,28 @@ export function hasMissingProfileStateDatabaseWithRetainedAuthority(
     )
   } catch {
     return true
+  }
+}
+
+/** `hasMissingProfileStateDatabaseWithRetainedAuthority` for a running app, which must not block on disk. */
+export async function lostProfileStateDatabaseKeepsAuthority(
+  userDataPath: string,
+  profileId: string
+): Promise<boolean> {
+  const profileDirectory = join(userDataPath, 'profiles', profileId)
+  const databaseFile = join(profileDirectory, 'profile-state.db')
+  try {
+    const names = await readdir(profileDirectory)
+    if (profileStateDatabaseFiles(databaseFile).some((file) => names.includes(basename(file)))) {
+      return false
+    }
+    return (
+      names.includes(basename(profileStateAuthorityMarkerPath(databaseFile))) ||
+      parseProfileStateJsonExportPaths(join(profileDirectory, 'orca-data.json'), names).length >
+        0 ||
+      (await profileStateDatabaseBackupsAsync(databaseFile)).length > 0
+    )
+  } catch (error) {
+    return !isFileMissing(error)
   }
 }

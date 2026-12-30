@@ -12,6 +12,7 @@ import {
 import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   hasMissingProfileStateDatabaseWithRetainedAuthority,
+  lostProfileStateDatabaseKeepsAuthority,
   readActiveProfileId
 } from '../network-compatibility/http1-compatibility-profile-state'
 
@@ -90,15 +91,19 @@ function readGpuPreferenceMarkerEntries(userDataPath: string): Map<string, GpuPr
   }
 }
 
-/** The choice recorded for a profile that is not running; null when there is none to read. */
-export async function readProfileGpuPreference(
+/** What `readGpuPreferenceForLaunch` will answer once this profile is active, read without blocking. */
+export async function readProfileLaunchGpuPreference(
   userDataPath: string,
   profileId: string
-): Promise<GpuPreference | null> {
+): Promise<GpuPreference> {
+  if (await lostProfileStateDatabaseKeepsAuthority(userDataPath, profileId)) {
+    return DEFAULT_GPU_PREFERENCE
+  }
   try {
-    return parseGpuPreferenceMarker(await readFile(markerPath(userDataPath), 'utf-8'), profileId)
+    const text = await readFile(markerPath(userDataPath), 'utf-8')
+    return parseGpuPreferenceMarker(text, profileId) ?? DEFAULT_GPU_PREFERENCE
   } catch {
-    return null
+    return DEFAULT_GPU_PREFERENCE
   }
 }
 

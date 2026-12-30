@@ -1,7 +1,7 @@
 import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
-import { queueDestinationProfileGpuPreference } from '../../startup/gpu-preference/profile-gpu-preference-sync'
+import { queueRelaunchProfileGpuPreference } from '../../startup/gpu-preference/profile-gpu-preference-sync'
 import { drainGpuPreferenceRegistrySync } from '../../startup/gpu-preference/windows-gpu-preference-sync-queue'
 import type {
   CreateLocalOrcaProfileArgs,
@@ -135,7 +135,7 @@ async function runBeforeProfileRelaunch(
     options.onRelaunchCommitted?.()
     // The relaunched profile must not race the registry write that picks its GPU.
     if (destinationProfileId !== undefined) {
-      queueDestinationProfileGpuPreference(destinationProfileId, getCanonicalUserDataPath())
+      queueRelaunchProfileGpuPreference(destinationProfileId, getCanonicalUserDataPath())
     }
     await drainGpuPreferenceRegistrySync()
     await options.onBeforeRelaunch?.()
@@ -224,6 +224,11 @@ export function registerOrcaProfileActionHandlers(
           let appExit: OrcaProfileAppExit
           try {
             setActiveOrcaProfile(args.targetProfileId)
+          } catch (error) {
+            // The source profile stays active and opens again, so it gets its own GPU back.
+            queueRelaunchProfileGpuPreference(args.sourceProfileId, getCanonicalUserDataPath())
+            await drainGpuPreferenceRegistrySync()
+            throw error
           } finally {
             // The source has already changed and its writer cannot resume.
             appExit = scheduleProfileRelaunch('profile-transfer', event.sender, 'project-moved')

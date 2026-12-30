@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -52,8 +52,12 @@ vi.mock('../../windows/windows-native-registry', () => ({
   })
 }))
 
+import { ensureProfileStateAuthorityMarker } from '../../persistence/profile-state/database/profile-state-authority-marker'
 import { writeGpuPreferenceMarker } from './gpu-preference-marker'
-import { queueDestinationProfileGpuPreference } from './profile-gpu-preference-sync'
+import {
+  queueGpuPreferenceRegistrySync,
+  queueRelaunchProfileGpuPreference
+} from './profile-gpu-preference-sync'
 import { syncWindowsGpuPreferenceRegistry } from './windows-gpu-preference-registry'
 import { drainGpuPreferenceRegistrySync } from './windows-gpu-preference-sync-queue'
 
@@ -119,7 +123,7 @@ describe('syncWindowsGpuPreferenceRegistry when the shared key cannot be read wh
     writeGpuPreferenceMarker(userDataPath, 'high-performance', 'destination')
     registry.values.set(process.execPath, 'AutoHDREnable=2097;')
     const switchTo = async (profileId: string): Promise<string | undefined> => {
-      queueDestinationProfileGpuPreference(profileId, userDataPath)
+      queueRelaunchProfileGpuPreference(profileId, userDataPath)
       await drainGpuPreferenceRegistrySync()
       return registry.values.get(process.execPath)
     }
@@ -129,6 +133,29 @@ describe('syncWindowsGpuPreferenceRegistry when the shared key cannot be read wh
     expect(await switchTo('destination')).toBe('AutoHDREnable=2097;')
     launch.gpuFallbackActiveThisLaunch = false
     expect(await switchTo('destination')).toBe('AutoHDREnable=2097;GpuPreference=2;')
+
+    // The profile being left can still save a setting while it closes.
+    queueGpuPreferenceRegistrySync('low-power', 'change', userDataPath)
+    await drainGpuPreferenceRegistrySync()
+    expect(registry.values.get(process.execPath)).toBe('AutoHDREnable=2097;GpuPreference=2;')
+    // The switch failed, so the profile being left opens again.
+    expect(await switchTo('source')).toBe('AutoHDREnable=2097;GpuPreference=1;')
+    // A profile without a choice starts on Automatic, not on the last profile's GPU.
+    expect(await switchTo('never-started')).toBe('AutoHDREnable=2097;')
+  })
+
+  it('ignores a choice kept by a profile whose database is gone, as its launch does', async () => {
+    writeGpuPreferenceMarker(userDataPath, 'high-performance', 'lost')
+    const profileDir = join(userDataPath, 'profiles', 'lost')
+    await mkdir(profileDir, { recursive: true })
+    queueRelaunchProfileGpuPreference('lost', userDataPath)
+    await drainGpuPreferenceRegistrySync()
+    expect(registry.values.get(process.execPath)).toBe('GpuPreference=2;')
+
+    ensureProfileStateAuthorityMarker(join(profileDir, 'profile-state.db'))
+    queueRelaunchProfileGpuPreference('lost', userDataPath)
+    await drainGpuPreferenceRegistrySync()
+    expect(registry.values.has(process.execPath)).toBe(false)
   })
 
   it('leaves the entry alone when reg.exe cannot read the key either', async () => {
