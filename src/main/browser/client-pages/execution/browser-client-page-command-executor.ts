@@ -267,19 +267,19 @@ export class BrowserClientPageCommandExecutor {
   }
 
   private createPage(event: BrowserClientHostCommandEvent, signal: AbortSignal): Promise<void> {
-    return new BrowserClientExecutorPageCreation(
-      this.dependencies,
-      this.authority,
-      this.pages,
-      this.creatingPages,
-      this.failedPages,
-      this.memorySaver.freed,
-      this.memorySaver.dropping,
-      this.initializers,
-      this.maxPages,
-      this.assertAvailable,
-      (id, generation) => this.retirePage(id, generation)
-    ).createPage(event, signal)
+    return new BrowserClientExecutorPageCreation({
+      dependencies: this.dependencies,
+      authority: this.authority,
+      pages: this.pages,
+      creatingPages: this.creatingPages,
+      failedPages: this.failedPages,
+      freedPages: this.memorySaver.freed,
+      droppingPages: this.memorySaver.dropping,
+      initializers: this.initializers,
+      maxPages: this.maxPages,
+      assertAvailable: this.assertAvailable,
+      retirePage: (id, generation) => this.retirePage(id, generation)
+    }).createPage(event, signal)
   }
 
   acquireInitialization(event: BrowserClientHostCommandEvent) {
