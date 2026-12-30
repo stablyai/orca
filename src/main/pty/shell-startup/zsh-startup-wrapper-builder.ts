@@ -1,3 +1,4 @@
+import { POSIX_AGY_FUNCTION } from '#shared/shell/launch/agents/agy-shell-function'
 import { ORCA_CLI_POSIX_PATH_RESTORE } from '../../../shared/shell/launch/orca-cli-shell-path'
 import { MANAGED_DATA_ACCOUNT_POSIX_RESTORE } from '../../../shared/shell/launch/agents/managed-data-account-shell'
 /** Restore ZDOTDIR before user startup; define functions first so .zshenv emulation cannot change their parsing. */
@@ -161,10 +162,10 @@ ${joinBlocks([
   indentBlock(ORCA_CLI_POSIX_PATH_RESTORE, '  ').replace(/\n$/, ''),
   featureGuard('overlay', getOverlayRestoreBlocks(spec)),
   // A system-default Codex home has no overlay key, but still needs the launch preflight.
-  indentBlock(getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction(), '  ').replace(
-    /\n$/,
-    ''
-  ),
+  indentBlock(
+    getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction() + POSIX_AGY_FUNCTION,
+    '  '
+  ).replace(/\n$/, ''),
   onItsOwn(`  if [[ -n "\${_orca_histfile:-}" && "\${HISTFILE:-}" != "$_orca_histfile" ]]; then
     # Before this hook, zsh loaded the file that the startup files named (macOS /etc/zshrc).
     # fc -p assigns both sizes: an unset one would become 0, and restoring a readonly HISTSIZE would abort this hook.

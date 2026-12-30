@@ -1,3 +1,4 @@
+import { FISH_AGY_FUNCTION } from '#shared/shell/launch/agents/agy-shell-function'
 import { basename, win32 as pathWin32 } from 'node:path'
 import { encodePowerShellCommand } from '../../../shared/shell/launch/powershell-command-encoding'
 import {
@@ -130,7 +131,7 @@ export function getShellLaunchConfig(
           SHELL_READY_MARKER_ESCAPED,
           features.includes('ready'),
           startupCommand !== undefined
-        )}\n${getFishCodexShellLaunchPreflight() + getFishClaudeShellFunction()}`
+        )}\n${getFishCodexShellLaunchPreflight() + getFishClaudeShellFunction() + FISH_AGY_FUNCTION}`
       ],
       env:
         startupCommand !== undefined ? { [POSIX_SHELL_STARTUP_COMMAND_ENV]: startupCommand } : {},

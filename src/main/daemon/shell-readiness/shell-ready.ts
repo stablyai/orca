@@ -1,3 +1,4 @@
+import { FISH_AGY_FUNCTION } from '#shared/shell/launch/agents/agy-shell-function'
 import { tmpdir } from 'node:os'
 import { basename, join, win32 as pathWin32 } from 'node:path'
 import { statSync } from 'node:fs'
@@ -222,7 +223,7 @@ export function getShellLaunchConfig(
       args: [
         '-l',
         '-C',
-        `${getFishShellReadyInitCommand(SHELL_READY_MARKER, features.includes('ready'))}\n${getFishCodexShellLaunchPreflight() + getFishClaudeShellFunction()}`
+        `${getFishShellReadyInitCommand(SHELL_READY_MARKER, features.includes('ready'))}\n${getFishCodexShellLaunchPreflight() + getFishClaudeShellFunction() + FISH_AGY_FUNCTION}`
       ],
       env: {},
       supportsReadyMarker: features.includes('ready')

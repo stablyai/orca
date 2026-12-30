@@ -67,6 +67,9 @@ export async function runCliMain(
   cwd: string,
   configureExecutable?: (commandPath: readonly string[]) => void
 ): Promise<void> {
+  if (argv[0] === '__agy-profile' && process.env.ORCA_AGY_LAUNCHER) {
+    return printAgyTerminalProfile(argv.slice(1), cwd)
+  }
   // Why: version audits use the bundled launcher; Electron intercepts direct binary version flags.
   if (argv.length === 1 && (argv[0] === '--version' || argv[0] === '-v')) {
     const version = readOrcaCliVersion()
@@ -291,6 +294,34 @@ function runsOnCallersOrca(
     ON_CALLERS_ORCA_COMMANDS.has(commandPath[1] ?? '') &&
     flags.has('on')
   )
+}
+
+async function printAgyTerminalProfile(args: string[], cwd: string): Promise<void> {
+  try {
+    const { envSelectsAgyAdcAuth, envHasGeminiApiKey } =
+      await import('../main/antigravity/chat/antigravity-chat-credential.js')
+    if (
+      envSelectsAgyAdcAuth(process.env) ||
+      envHasGeminiApiKey(process.env) ||
+      process.env.AGY_LLM_GATEWAY_URL
+    ) {
+      return
+    }
+    const client = await loadLocalRuntimeClient()
+    const { result } = await client.call('accounts.antigravityTerminal', {
+      home: process.env.HOME ?? '',
+      paneKey: process.env.ORCA_PANE_KEY
+    })
+    if (result) {
+      const { checkAgyTerminalVersion } =
+        await import('../main/antigravity/antigravity-cli-version.js')
+      await checkAgyTerminalVersion('agy', [], args, process.env, cwd)
+      process.stdout.write(result)
+    }
+  } catch (error) {
+    reportCliError(error, false, { commandPath: ['agy'] })
+    process.exitCode = 1
+  }
 }
 
 async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {

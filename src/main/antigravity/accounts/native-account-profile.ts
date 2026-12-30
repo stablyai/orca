@@ -44,7 +44,8 @@ export async function prepareAccountProfile(
   userData: string,
   id: string,
   { store, backend }: { store: AntigravityAccountStore; backend: ProfileBackend },
-  now: () => number
+  now: () => number,
+  use?: 'terminal'
 ) {
   const { syncProfileCredential } = await import('../profiles/antigravity-profile-credential')
   const { ensureAntigravityProfileDir, withAntigravityProfileLock } =
@@ -76,6 +77,10 @@ export async function prepareAccountProfile(
       row.updatedAt = now()
       delete row.signedOutAt
       await store.write(vault)
+    }
+    if (use === 'terminal') {
+      const { linkTerminalFiles } = await import('../profiles/agy-terminal-profile')
+      await linkTerminalFiles(profileDir)
     }
     return profileDir
   })

@@ -135,6 +135,7 @@ import {
   AntigravityChatSignInFlowParams,
   AntigravityChatSignInStartParams,
   AntigravityLoginUnsubscribeParams,
+  AntigravityTerminalParams,
   AntigravityUnheldTerminalsParams
 } from './accounts/antigravity-accounts-params'
 import {
@@ -1378,6 +1379,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.antigravityRename': AntigravityAccountRenameParams,
   'accounts.antigravityReorder': AntigravityAccountReorderParams,
   'accounts.antigravitySelect': AntigravityAccountSelectParams,
+  'accounts.antigravityTerminal': AntigravityTerminalParams,
   'accounts.beginClaudeSignIn': BeginClaudeSignInParams,
   'accounts.cancelClaudeSignIn': FinishClaudeSignInParams,
   'accounts.consumeCodexResetCredit': ConsumeCodexResetCreditParams,

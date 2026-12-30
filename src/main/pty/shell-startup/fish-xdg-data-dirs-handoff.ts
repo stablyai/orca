@@ -1,3 +1,4 @@
+import { FISH_AGY_FUNCTION } from '#shared/shell/launch/agents/agy-shell-function'
 import { FISH_CWD_REPORT_BLOCK } from '#shared/shell/fish-cwd-report'
 /** Use vendor_conf.d to restore XDG_DATA_DIRS and defer agent hooks until after user config. */
 import { getFishCodexShellLaunchPreflight } from '#shared/shell/launch/agents/codex-shell-function'
@@ -76,7 +77,7 @@ ${FISH_CWD_REPORT_BLOCK}
         functions -e __orca_define_codex
 ${indentBlock(ORCA_CLI_FISH_PATH_RESTORE, '        ')}
 ${MANAGED_DATA_ACCOUNT_FISH_RESTORE}
-${getFishCodexShellLaunchPreflight()}${getFishClaudeShellFunction()}
+${getFishCodexShellLaunchPreflight()}${getFishClaudeShellFunction() + FISH_AGY_FUNCTION}
     end
 end
 __orca_fish_xdg_handoff

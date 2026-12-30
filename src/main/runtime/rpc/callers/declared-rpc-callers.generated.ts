@@ -140,6 +140,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'accounts.antigravityRename': CALLERS_0,
   'accounts.antigravityReorder': CALLERS_0,
   'accounts.antigravitySelect': CALLERS_1,
+  'accounts.antigravityTerminal': CALLERS_0,
   'accounts.beginClaudeSignIn': CALLERS_0,
   'accounts.cancelClaudeSignIn': CALLERS_0,
   'accounts.consumeCodexResetCredit': CALLERS_2,

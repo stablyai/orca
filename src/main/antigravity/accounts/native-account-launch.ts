@@ -6,7 +6,11 @@ import { errorMessage } from '#shared/errors/error-message'
 import { envSelectsAgyAdcAuth, envValue } from '../chat/antigravity-chat-credential'
 import { getAntigravityAccountService, getAntigravityAccountVaultPath } from './native-account-host'
 import { AntigravityLaunchRestoreError } from './native-account-login-view'
-import { AGY_HOST_SELECTION, type AgyPreparedLogin } from './agy-account-selection'
+import {
+  AGY_HOST_SELECTION,
+  privateAntigravityAccountsEnabled,
+  type AgyPreparedLogin
+} from './agy-account-selection'
 import {
   AgyForeignCredentialAuthority,
   agyLaunchIsForeign,
@@ -233,7 +237,7 @@ export async function prepareAntigravityAccountForTerminalLaunch(args: {
   if (paneKey) {
     noteAgyTerminalAuthority(paneKey, launchEnv, args.envToDelete)
   }
-  if (agent !== 'antigravity') {
+  if (agent !== 'antigravity' || privateAntigravityAccountsEnabled()) {
     return undefined
   }
   if (envSelectsAgyAdcAuth(launchEnv)) {
@@ -288,12 +292,33 @@ export async function prepareAntigravityAccountForSpawnOptions(args: {
   env?: NodeJS.ProcessEnv
   envToDelete?: readonly string[]
   isDaemonHostSpawn: boolean
-  spawnOptions: { antigravityAccountPrepared?: true }
+  spawnOptions: {
+    antigravityAccountPrepared?: true
+    command?: string
+    env?: NodeJS.ProcessEnv
+    cwd?: string
+  }
   onAccountPrepared?: (accountId: string, selectionRevision: number) => void
 }): Promise<AntigravityTerminalAccountNotice | undefined> {
   const prepared = await prepareAntigravityAccountForTerminalLaunch(args)
   if (!args.connectionId && !args.isDaemonHostSpawn) {
     args.spawnOptions.antigravityAccountPrepared = true
+  }
+  if (privateAntigravityAccountsEnabled() && !args.connectionId && !args.isWsl) {
+    if (!args.spawnOptions.command || (args.launchAgent && args.launchAgent !== 'antigravity')) {
+      return
+    }
+    const { routeTerminalAgy } = await import('../profiles/agy-terminal-launch')
+    const env = mergeLaunchEnv({ ...args, env: args.spawnOptions.env ?? args.env })
+    const pane = env.ORCA_PANE_KEY
+    if (await (pane ? agyTerminalIsForeign(pane) : agyLaunchIsForeign(env))) {
+      return
+    }
+    const profile = await routeTerminalAgy(args.spawnOptions, env, args.launchAgent)
+    if (profile) {
+      args.onAccountPrepared?.(profile.key, profile.revision)
+    }
+    return
   }
   if (prepared && !('foreign' in prepared) && prepared.key && prepared.key !== UNNAMED_LOGIN) {
     args.onAccountPrepared?.(prepared.key, AGY_HOST_SELECTION.selectionRevision())

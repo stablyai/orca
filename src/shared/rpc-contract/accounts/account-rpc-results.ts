@@ -51,6 +51,7 @@ export type AccountRpcResults = {
   'accounts.antigravityChatSignInCancel': AntigravityChatSignInState | null
   'accounts.antigravityChatSignInComplete': AntigravityChatSignInState | null
   'accounts.antigravityChatSignInStart': AntigravityChatSignInStartResult
+  'accounts.antigravityTerminal': string | null
   'accounts.antigravityList': AntigravityAccountState
   'accounts.antigravityMoveUnheldTerminals': ClaudeHostRunningSessionsMove | undefined
   'accounts.antigravityReadCurrent': AntigravityAccountState

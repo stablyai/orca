@@ -148,6 +148,17 @@ async function applyApiKeyChange(
 
 export const ANTIGRAVITY_ACCOUNT_METHODS = [
   defineMethod({
+    name: 'accounts.antigravityTerminal',
+    ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: paramsSchema.AntigravityTerminalParams,
+    handler: async ({ home, paneKey }) => {
+      const { typedAgyProfile } =
+        await import('../../../../antigravity/profiles/agy-terminal-profile')
+      return typedAgyProfile(home, paneKey)
+    }
+  }),
+  defineMethod({
     // Re-reads the vault quietly; forces a usage fetch only when the active account changed.
     name: 'accounts.antigravityList',
     ...notShared('workspace'),

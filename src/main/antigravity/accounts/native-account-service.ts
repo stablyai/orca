@@ -96,12 +96,13 @@ export class AntigravityAccountService {
         }, false)
   }
 
-  prepareProfile(id: string) {
+  prepareProfile(id: string, use?: 'terminal') {
     const root = this.privateUserData
     if (!root) {
       throw new Error('Private Antigravity accounts are unavailable.')
     }
-    const prepare = () => profiles.prepareAccountProfile(root, id, this.usageReadDeps(), this.now)
+    const prepare = () =>
+      profiles.prepareAccountProfile(root, id, this.usageReadDeps(), this.now, use)
     return this.serialize(() => this.withVaultWrite(prepare))
   }
 

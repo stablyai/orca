@@ -1,3 +1,4 @@
+import { POSIX_AGY_FUNCTION } from '#shared/shell/launch/agents/agy-shell-function'
 import { BASH_CWD_REPORT_BLOCK } from '../../pty/shell-startup/shell-cwd-report'
 import { getPosixOmpShellWrapper } from '../../pty/shell-startup/omp-shell-wrapper'
 import { ORCA_CLI_POSIX_PATH_RESTORE } from '../../../shared/shell/launch/orca-cli-shell-path'
@@ -59,7 +60,7 @@ ${MANAGED_DATA_ACCOUNT_POSIX_RESTORE}
 ${getPosixOmpShellWrapper()}
 # Preserve the managed CODEX_HOME after user profiles.
 [[ -n "\${ORCA_CODEX_HOME:-}" ]] && export CODEX_HOME="\${ORCA_CODEX_HOME}"
-${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}
+${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction() + POSIX_AGY_FUNCTION}
 if [[ -n "$__orca_want_markers" || -n "$__orca_ready_marker" ]]; then
 ${BASH_CWD_REPORT_BLOCK}
 # OSC 133 C/D clears stale agent status when a CLI exits without a stop hook.

@@ -1,3 +1,8 @@
+import { privateAntigravityAccountsEnabled } from '../../../antigravity/accounts/agy-account-selection'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { getBundledLauncherPath } from '../../../cli/packaged-assets/bundled-cli-launcher-path'
+import { DEV_COMMAND_NAME } from '../../../cli/installation/cli-install-constants'
+import { join } from 'node:path'
 import { applyAgyTerminalLogin } from '../../../antigravity/credentials/native-credential-slot'
 import { suppressDeniedDaemonExtensions } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
@@ -32,6 +37,21 @@ import { withClaudeNeverPromptedFreshStart } from './claude-never-prompted-resum
 import { withClaudeOwnFolderResume } from './claude-own-folder-resume'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import type { PtySpawnIpcArgs } from './spawn-types'
+
+function setAgyShellLauncher(env: Record<string, string>) {
+  if (!privateAntigravityAccountsEnabled()) {
+    return
+  }
+  const app = getAppEnvironment()
+  const launcher =
+    app.getCliLauncherPath?.() ??
+    (app.isPackaged()
+      ? process.resourcesPath && getBundledLauncherPath(process.platform, process.resourcesPath)
+      : join(app.getPath('userData'), 'cli', 'bin', DEV_COMMAND_NAME))
+  if (launcher) {
+    env.ORCA_AGY_LAUNCHER = launcher
+  }
+}
 
 type TrustInput = Parameters<typeof applyAgentWorkspaceTrustToSpawn>[0]
 
@@ -133,6 +153,9 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   })
   const settings = input.getSettings?.()
   const env = { ...openCodeLaunch.env }
+  if (isLocalHostShell) {
+    setAgyShellLauncher(env)
+  }
   if (input.isDaemonHostSpawn && isLocalHostShell && input.expectedWslDistro === null) {
     suppressDeniedDaemonExtensions(env, input.envToDelete, settings)
   }
