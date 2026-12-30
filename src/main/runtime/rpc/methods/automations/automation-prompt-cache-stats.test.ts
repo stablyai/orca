@@ -41,6 +41,7 @@ const run = (id: string, automationId: string) => ({
 describe('automation prompt cache stats', () => {
   // Automations and bots come from the automation history; workers from Dispatch usage.
   it('reports automations, bots and workers in one breakdown', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these.
     const runtime = {
       parts: {
         commands: {
@@ -56,6 +57,7 @@ describe('automation prompt cache stats', () => {
       }
     } as unknown as RpcContext['runtime']
 
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these.
     const result = await AUTOMATION_PROMPT_CACHE_STATS_METHOD.handler(undefined, {
       runtime
     } as RpcContext)
