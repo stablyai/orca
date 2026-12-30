@@ -1,22 +1,19 @@
 import { AlarmClock, Check, CircleAlert, CircleStop, Clock } from 'lucide-react-native'
 import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
+import { agentListStatusNeedsYou } from '../../../../src/shared/agent-status/presentation/agent-list-status'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { agentStateLabel } from '../../worktree/agent-lineage/agent-row-display'
-import {
-  agentRowShownAt,
-  agentRowWorkingSince,
-  rowNeedsYou,
-  type AgentListRow
-} from '../agent-list-rows'
+import { agentRowShownAt, agentRowWorkingSince, type AgentListRow } from '../agent-list-rows'
 import { agentRowGlyph } from '../agent-row-glyph'
 import { agentRowSlotWord, type AgentRowSlot } from '../agent-row-slot'
 import { useAgentAge } from '../presentation/AgentRelativeTime'
 import { AgentSpinner } from '../presentation/AgentSpinner'
 import { AgentQuestionIcon } from '../presentation/AgentStateDot'
+import { threadPlace } from './row-thread'
 import { useSnoozeTime } from './use-snooze-time'
 
 const GLYPH = 14
@@ -58,14 +55,16 @@ function useThreadMark({
 }: Parameters<typeof ThreadRowCorner>[0]): Mark | null {
   const t = useMobileTranslation()
   const colors = useMobileColors()
+  // Its own place: a worker under a snoozed or done thread still says how it is doing.
+  const place = threadPlace(row.thread)
+  if (place !== 'open') {
+    const Glyph = place === 'done' ? Check : Clock
+    return headed ? null : { glyph: <Glyph size={GLYPH} color={colors.textMuted} /> }
+  }
   if (row.stale) {
     return null
   }
-  if (row.place !== 'open') {
-    const Glyph = row.place === 'done' ? Check : Clock
-    return headed ? null : { glyph: <Glyph size={GLYPH} color={colors.textMuted} /> }
-  }
-  if (rowNeedsYou(row)) {
+  if (agentListStatusNeedsYou(row.dotState)) {
     return {
       glyph: <AgentQuestionIcon size={GLYPH} />,
       word: { text: t('agents.sections.needsYou', 'Needs you'), color: colors.agentQuestionText }
@@ -94,6 +93,10 @@ function useThreadMark({
       return { glyph: spinner }
     case 'until':
     case 'time':
+      // A computer that sends no read verdicts still tells a finished thread from an idle one.
+      if (row.dotState === 'done' && row.unread === undefined) {
+        return { glyph: <AgentSpinner status="done" visibilityKey={visibilityKey} /> }
+      }
       return row.dotState === 'unconfirmed' || row.dotState === 'unverifiable'
         ? {
             glyph: <AgentSpinner status="unconfirmed" />,

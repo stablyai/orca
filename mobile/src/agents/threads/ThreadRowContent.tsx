@@ -43,7 +43,7 @@ export function ThreadRowContent(props: {
   const { row, slot, workersOpen } = props
   const { aside, headed, project } = props.place
   const { bot, agent, pullRequest, executionHost } = row.entry
-  const { title, under, host } = threadRowLines(row, props.footer, props.computer)
+  const { title, own, under, host } = threadRowLines(row, props.footer, props.computer)
   const lead = bot ? (
     <MobileBotAvatar
       avatar={mobileBotAvatarSource(bot, hostBotsKey(row.hostId, executionHost?.id))}
@@ -61,7 +61,7 @@ export function ThreadRowContent(props: {
       style={[styles.title, heavy && styles.titleHeavy, row.place !== 'open' && styles.titleAside]}
       numberOfLines={lines}
     >
-      {row.forked && title === row.title ? <MobileForkMarkedName name={title} /> : title}
+      {row.forked && own ? <MobileForkMarkedName name={title} /> : title}
     </Text>
   )
   if (aside && workersOpen === undefined) {

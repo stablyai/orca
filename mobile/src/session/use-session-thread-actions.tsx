@@ -13,6 +13,10 @@ import { useRouteCapability } from '../worktree/execution-hosts/use-route-capabi
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { useLeaveWithThread, type LeaveWithThreadScope } from './use-leave-with-thread'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
+import {
+  getMobileSessionTabTitle,
+  resolveMobileTerminalTabAgentId
+} from './tabs/mobile-terminal-tab-agent'
 import { useListedTabAgent } from './tabs/use-cached-host-worktrees'
 import { useMarkViewedAgentRead } from './tabs/use-mark-viewed-agent-read'
 
@@ -66,7 +70,11 @@ export function useSessionThreadActions(
     // Its snooze is only undone here, never counted down.
     thread: rowThread(thread, undefined, 0, changing === 'deleted' ? undefined : changing),
     waiting: agent.state === 'waiting' || agent.state === 'blocked',
-    title: tab.title ?? ''
+    title: getMobileSessionTabTitle(
+      tab,
+      t,
+      tab.type === 'terminal' ? resolveMobileTerminalTabAgentId(tab) : null
+    )
   }
   return { rows: threadMenuActions(subject, handlers, t), sheets }
 }
