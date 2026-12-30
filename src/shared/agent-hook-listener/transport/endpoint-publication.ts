@@ -11,12 +11,12 @@ export function getEndpointFileName(): string {
   return process.platform === 'win32' ? 'endpoint.cmd' : 'endpoint.env'
 }
 
-export function isShellSafeEndpointValue(value: string): boolean {
+function isShellSafeEndpointValue(value: string): boolean {
   // Shell-sourced values must be safe and nonempty or KEY= would clear inherited state.
   return /^[A-Za-z0-9._:/-]+$/.test(value)
 }
 
-export type EndpointFileFields = {
+type EndpointFileFields = {
   port: number
   token: string
   env: string
