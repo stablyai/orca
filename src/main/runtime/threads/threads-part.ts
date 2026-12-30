@@ -142,6 +142,7 @@ export class ThreadsPart implements Threads {
       return
     }
     this.changes.noteTurn(thread, threadTurn(row))
+    this.store.keepOther(row.paneKey, thread, true)
     const saved = this.store.savedSnooze(thread)
     if (saved && saved.key !== row.paneKey) {
       // Resumed in a new pane, whose alerts it must hold and whose reads count for it.

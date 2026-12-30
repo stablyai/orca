@@ -112,6 +112,13 @@ export class ThreadRecordStore {
     }
   }
 
+  private otherSnooze(
+    saved: ThreadNotificationSnooze | number | undefined,
+    thread: ThreadIdentity
+  ): ThreadNotificationSnooze | undefined {
+    return typeof saved === 'object' && !isSnoozeOf(saved, thread) ? saved : undefined
+  }
+
   /** Under the same revision, so the desktop that set it can still wake it. */
   moveSnooze(from: string, to: string, thread: ThreadIdentity): void {
     this.keepOther(to, thread)
@@ -127,17 +134,28 @@ export class ThreadRecordStore {
     store.updateUI?.({ threadNotificationSnoozes: rows })
   }
 
-  /** The session before this one in a pane keeps its own snooze. */
-  private keepOther(key: string, thread: ThreadIdentity): void {
-    const store = this.host.requireStore()
-    const other = threadSnoozes(store)?.[key]
-    if (
-      typeof other === 'object' &&
-      !('cleared' in other && (other.returnedAt === undefined || other.seen)) &&
-      !isSnoozeOf(other, thread)
-    ) {
-      const { agent, provider } = other
-      writeThreadSnooze(store, threadKey({ ...thread, agent, provider }), other)
+  /**
+   * The session before this one in a pane keeps its own snooze, or its Woke mark that this one's reads would end.
+   * `endedOnly`: a snooze that still runs stays, for its last alert and for the desktop that may wake it there.
+   */
+  keepOther(pane: string, thread: ThreadIdentity, endedOnly = false): void {
+    const { store } = this.host
+    const rows = store ? threadSnoozes(store) : undefined
+    const other = this.otherSnooze(rows?.[pane], thread)
+    if (!store || !other) {
+      return
+    }
+    const ended = 'cleared' in other || other.until <= Date.now()
+    const isOver = other.seen || ('cleared' in other && other.returnedAt === undefined)
+    const { agent, provider, revision } = other
+    const key = threadKey({ ...thread, agent: agent ?? thread.agent, provider })
+    const own = rows?.[key]
+    if ((ended ? isOver : endedOnly) || (typeof own === 'object' && own.revision > revision)) {
+      return
+    }
+    writeThreadSnooze(store, key, other)
+    if (ended) {
+      markThreadsSeen(store, [pane])
     }
   }
 
