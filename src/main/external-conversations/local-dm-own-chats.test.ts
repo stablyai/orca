@@ -563,7 +563,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       await say('m1', '!compact')
       const [entry] = linkOf().compacting!
       h.seam.dispose('connectors_disabled')
-      h.cards.add(entry!.messageId)
+      h.cards.set(entry!.messageId, { state: 'waiting', holdReason: null })
       const waiting = h.openSeam()
       // It waits in line, then leaves it with no turn yet. A second look comes only once the first
       // has ended, and none says anything.
@@ -582,6 +582,17 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       await h.waitOwed('telegram:77', CUT)
       await vi.waitFor(() => expect(linkOf().compacting).toBeUndefined())
       expect(await said()).toEqual([CUT])
+    })
+
+    it('takes back one the chat could not start and holds, and says so', async () => {
+      const { h, say, linkOf, said } = setup()
+      await say('m1', '!compact')
+      const { messageId } = linkOf().compacting![0]!
+      h.cards.set(messageId, { state: 'waiting', holdReason: 'send_failed' })
+      h.published(linkOf().sessionId)
+      await vi.waitFor(() => expect(linkOf().compacting).toBeUndefined())
+      expect(await said()).toEqual([CUT])
+      expect(h.cards.has(messageId)).toBe(false)
     })
 
     it('forgets it on disk before its line goes out, and with a chat that is deleted', async () => {

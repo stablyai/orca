@@ -9,6 +9,7 @@ import { agentSessionRefusalNotice } from '#shared/agent-session/failures/agent-
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import { structuredAgentSessionTurnFailure } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 import { storedConnectorAsker } from '#shared/connector-message-asker'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
@@ -241,8 +242,13 @@ export class Compactions {
   private async endOf(chat: ConversationChat, { messageId, sessionId }: Entry) {
     // Its place in line first: one that starts in between is found as sent by the read after it.
     const { journal } = await chat.conversation(sessionId)
-    if ((await journal.queuedMessages.get(messageId))?.state === 'waiting') {
-      return null
+    const card = await journal.queuedMessages.get(messageId)
+    if (card?.state === 'waiting') {
+      // Held after its send failed, it waits for a press nobody in the chat app has: taken back.
+      const held = card.holdReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED
+      return held && (await journal.queuedMessages.withdraw([messageId])).length > 0
+        ? compactCut()
+        : null
     }
     // Before the read as well: a chat at rest starts nothing that an earlier run left behind.
     const working = (await chat.currentWork(sessionId))?.working()
@@ -280,6 +286,8 @@ export class Compactions {
     const failure = turn
       ? end === 'failure' && structuredAgentSessionTurnFailure(snapshot.items, turn.itemId)
       : readAgentSessionFailureFact(sent?.rejection)
-    return failure ? agentSessionFailureSentence(failure, 'row') : compactCut()
+    return failure
+      ? agentSessionFailureSentence(failure, 'row', { command: 'compact' })
+      : compactCut()
   }
 }

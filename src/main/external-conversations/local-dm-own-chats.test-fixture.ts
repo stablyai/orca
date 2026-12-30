@@ -76,7 +76,7 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
   const sent: { sessionId: string; command: unknown; delivery?: string }[] = []
   const refusals: AgentSessionWireRefusal[] = []
   // Messages a chat holds in line, by the id they were sent with.
-  const cards = new Set<string>()
+  const cards = new Map<string, { state: 'waiting'; holdReason: string | null }>()
   let loaded = true
   const can = { compact: true, compactInstructions: true }
   let onAdmit: (sessionId: string) => Promise<void> = async () => {}
@@ -265,8 +265,9 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
             returned: async () => [],
             get: async (id: string) => {
               steps.push(`place:${id}`)
-              return cards.has(id) ? { state: 'waiting' } : null
-            }
+              return cards.get(id) ?? null
+            },
+            withdraw: async (ids: string[]) => ids.filter((id) => cards.delete(id))
           }
         }
       }
