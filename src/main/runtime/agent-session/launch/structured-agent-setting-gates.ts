@@ -5,7 +5,7 @@ import { preModeChatGetsFullAccess } from '#shared/agent-launch/permissions/pre-
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { StructuredAgentSessionRuntimeDeps } from '../installation/structured-agent-session-runtime-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { nativeChatClaudeBackgroundTimeLimitMinutes } from '../../../../shared/native-chat/settings/native-chat-claude-background-time-limit'
+import { nativeChatClaudeBackgroundTimeLimitMinutes } from '#shared/native-chat/settings/native-chat-claude-background-time-limit'
 import {
   nativeChatShowsPromptSuggestions,
   nativeChatUsesSidecarPromptSuggestions

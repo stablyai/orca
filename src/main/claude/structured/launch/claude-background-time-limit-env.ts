@@ -1,8 +1,8 @@
 import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
-} from '../../../../shared/shell/launch/environment-overlay'
-import { claudeBackgroundTimeLimitMs } from '../../../../shared/native-chat/settings/native-chat-claude-background-time-limit'
+} from '#shared/shell/launch/environment-overlay'
+import { claudeBackgroundTimeLimitMs } from '#shared/native-chat/settings/native-chat-claude-background-time-limit'
 
 // Claude Code's own cap on background time limits unless BASH_MAX_TIMEOUT_MS raises it.
 const CLAUDE_BACKGROUND_TIME_LIMIT_DEFAULT_MAX_MS = 7_200_000

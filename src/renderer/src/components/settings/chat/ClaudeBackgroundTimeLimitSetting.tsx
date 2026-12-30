@@ -1,10 +1,10 @@
 import type React from 'react'
 import { useId } from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   CLAUDE_BACKGROUND_TIME_LIMIT_KEEP,
   CLAUDE_BACKGROUND_TIME_LIMIT_MINUTE_CHOICES
-} from '../../../../../shared/native-chat/settings/native-chat-claude-background-time-limit'
+} from '#shared/native-chat/settings/native-chat-claude-background-time-limit'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatMinutesDuration } from '@/i18n/ui-intl-formatters'
