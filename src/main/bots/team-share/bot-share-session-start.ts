@@ -74,8 +74,8 @@ async function startNewBotSession(
     const empty = await openEmptyBotChat(
       runtimeBotChatTreeHost(runtime),
       bot,
-      emptyChatReusableBy(runtime, scope, newChatId),
-      tabGroupId
+      emptyChatReusableBy(runtime, scope),
+      { tabGroupId, newChatId }
     ).catch((error: unknown) => {
       if (newChatId) {
         throw error

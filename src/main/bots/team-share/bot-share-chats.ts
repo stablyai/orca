@@ -242,11 +242,10 @@ export function botShareReachesSession(
  *  started in someone else's list. */
 export function emptyChatReusableBy(
   sources: BotConversationActsForSources,
-  scope: BotShareCallerScope | null,
-  newChatId?: string
-): (chatId: string) => boolean {
+  scope: BotShareCallerScope | null
+): (chatId: string, newChatId?: string) => boolean {
   const teammate = scope && !scope.viewsOwnerList ? scope.accountId : null
-  return (chatId) => {
+  return (chatId, newChatId) => {
     const recorded = readBotConversationActsFor(sources, chatId)
     // One started in another person's list stays there: New chat in their own never reopens it.
     if (recorded?.listHolder !== undefined || recorded?.newChatId !== newChatId) {
