@@ -1,7 +1,9 @@
 import { createChatBurst, pointClaudeAtStub } from './fleet-gate-launch-burst.mjs'
 
 // Stop two frames after the target appears. Read both timestamps in the window.
+// oxlint-disable-next-line max-lines-per-function -- The browser clock and its cleanup travel together.
 export async function timeInput(page, target, send) {
+  // oxlint-disable-next-line max-lines-per-function -- Playwright serializes this callback without its module scope.
   const clock = await page.evaluateHandle(({ kind, id, marker, key, spawn }) => {
     const focused = document.activeElement
     const terminal = kind === 'terminal' ? focused.closest('.xterm') : null
