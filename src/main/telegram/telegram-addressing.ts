@@ -50,7 +50,7 @@ export type TelegramRoutedMessage = {
   isDm: boolean
   isNewThread: boolean
   context: ConnectorContextItem[]
-  /** The name for its private topic, which has none from a person yet. */
+  /** The name its private topic gets from this, its first message. */
   topicName?: string
 }
 

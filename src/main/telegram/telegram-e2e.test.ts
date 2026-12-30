@@ -425,7 +425,7 @@ describe('Telegram connector offline E2E', () => {
     expect(failStartsLeft).toBe(0)
   })
 
-  it('names a private topic once, after its first words, and never over a name a person gave', async () => {
+  it('names a private topic only from its first message, so never over a name a person gave', async () => {
     await attachScoutAndPip()
     let messageId = 0
     const say = (topic: number, more: Partial<TelegramMessage>, from = 5001, chatId = from) =>
@@ -445,24 +445,20 @@ describe('Telegram connector offline E2E', () => {
     fake.injectNextError(SCOUT_TOKEN, 'editForumTopic', refusal)
     say(11, created)
     say(12, created)
-    say(11, { text: '/start hello' })
     say(11, { text: '@scout_a8f29c10fe_bot plan the\ngarden  party' })
-    say(12, { text: '!stop' })
-    say(12, { text: '🎉 1️⃣ ℹ️ 1⃣' })
     say(12, { text: `Book ${'a'.repeat(72)}👩‍💻 now` })
     say(11, { text: 'and the cake' })
-    // The person's own names: from the start, before any words, and still waiting at Telegram.
+    // Telegram tells no bot of a rename, so a person may have named each of these by now.
     say(13, { forum_topic_created: { name: 'Taxes' } })
     say(13, { text: 'sort receipts' })
     say(14, created)
-    say(14, { forum_topic_edited: { name: 'Trip' } })
+    say(14, { text: '🎉' })
     say(14, { text: 'find a train' })
-    say(15, created)
-    say(15, { text: 'water the plants', date: FIXED_NOW_SEC - 60 })
-    say(19, { ...created, date: FIXED_NOW_SEC - 86_400 }) // A rename since may be lost.
-    say(19, { text: 'a day later' })
+    say(15, { ...created, date: FIXED_NOW_SEC - 60 })
+    say(15, { text: 'water the plants' })
     say(18, created) // The next one is outside it.
     say(18, { text: 'buy milk', is_topic_message: undefined, message_thread_id: undefined })
+    say(18, { text: 'paint the fence' })
     say(16, created, 6002)
     say(16, { text: 'let me in' }, 6002)
     say(17, created, 5001, -1001234)

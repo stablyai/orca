@@ -38,8 +38,6 @@ import type { TelegramStateStore } from './telegram-state-store'
 
 const ANDROID_TOPIC_WINDOW_MS = 10_000
 const TOPIC_NAMING_WINDOW_MS = 30_000
-// Telegram drops unread updates after this, so a rename could have gone unseen.
-const UPDATE_KEPT_SEC = 24 * 60 * 60
 const MAX_TOPIC_NAME = 80 // as for Slack and Discord threads
 const IGNORE: TelegramRouteDecision = { kind: 'ignore' }
 
@@ -54,8 +52,8 @@ const isStatusLine = (msg: TelegramMessage): boolean =>
 export class TelegramRouter {
   private readonly admission: LocalConnectorAdmission
   private readonly privateTopics = new Map<string, { threadId: number; at: number }>()
-  /** Private topics no one has named, with their creation date. In memory: a restart renames none. */
-  private readonly unnamedTopics = new Map<string, number>()
+  /** When each private topic was made that Telegram named and that has no message yet. */
+  private readonly newTopics = new Map<string, number>()
 
   constructor(
     private readonly deps: {
@@ -145,13 +143,15 @@ export class TelegramRouter {
     const tooOld = isTooOldToAnswer(msg.date * 1_000, isGroup, now)
 
     if (msg.chat.type === 'private') {
-      const topicKey = `${botId}:${msg.chat.id}`
-      this.noteTopicName(`${topicKey}:${msg.message_thread_id}`, msg)
-      if (tooOld || msg.forum_topic_edited) {
+      if (tooOld) {
         return IGNORE
       }
+      const topicKey = `${botId}:${msg.chat.id}`
       if (msg.forum_topic_created && msg.message_thread_id) {
         this.privateTopics.set(topicKey, { threadId: msg.message_thread_id, at: now })
+        if (msg.forum_topic_created.is_name_implicit) {
+          this.newTopics.set(`${topicKey}:${msg.message_thread_id}`, msg.date * 1_000)
+        }
         return IGNORE
       }
       let threadId =
@@ -162,6 +162,7 @@ export class TelegramRouter {
         threadId = recent.threadId
         this.privateTopics.delete(topicKey)
       }
+      const topicName = this.takeTopicName(`${topicKey}:${threadId}`, msg, botRef, now)
       const decision = this.admission.evaluate(
         bot,
         botRef.ownerUserId,
@@ -203,11 +204,10 @@ export class TelegramRouter {
         role: decision.role,
         isDm: true,
         isNewThread: false,
-        context: [...quotedTelegramContext(botRef, bot, msg), ...own.forwarded]
+        context: [...quotedTelegramContext(botRef, bot, msg), ...own.forwarded],
+        topicName
       }
-      return (await this.deps.answeredByTyping?.(routed))
-        ? IGNORE
-        : { ...routed, topicName: this.takeTopicName(msg, botRef, now) }
+      return (await this.deps.answeredByTyping?.(routed)) ? IGNORE : routed
     }
 
     if (!isGroup) {
@@ -334,35 +334,31 @@ export class TelegramRouter {
     return { ...routed, context: [...recent, ...quoted, ...own.forwarded] }
   }
 
-  private noteTopicName(topic: string, msg: TelegramMessage): void {
-    if (msg.forum_topic_created?.is_name_implicit) {
-      this.unnamedTopics.set(topic, msg.date)
-    } else if (msg.forum_topic_edited?.name) {
-      this.unnamedTopics.delete(topic)
-    }
-  }
-
-  /** The name for the topic a message is in, given once. */
-  private takeTopicName(msg: TelegramMessage, botRef: TelegramBotRef, now: number) {
-    // One that waited may have the person's own name for the topic waiting behind it. Someone
-    // else's words name nothing, and a message without its topic's number may be from outside it.
-    const waited = now - msg.date * 1_000 > TOPIC_NAMING_WINDOW_MS
-    if (waited || msg.forward_origin || msg.via_bot || !msg.is_topic_message) {
+  /** The name a topic gets from its very first message, right after it was made. Telegram doesn't tell
+   *  a bot when a person renames a private topic, so naming it any later could undo that. */
+  private takeTopicName(
+    topic: string,
+    msg: TelegramMessage,
+    botRef: TelegramBotRef,
+    now: number
+  ): string | undefined {
+    const madeAt = this.newTopics.get(topic) ?? 0
+    this.newTopics.delete(topic)
+    // Someone else's words name nothing; one without its topic's number may be from outside it.
+    const isOwn = msg.is_topic_message && !msg.forward_origin && !msg.via_bot
+    if (!isOwn || now - madeAt > TOPIC_NAMING_WINDOW_MS) {
       return undefined
     }
     const entities = msg.entities ?? msg.caption_entities
     const own = stripMention(msg.text ?? msg.caption ?? '', botRef.botUsername, entities)
     const line = own.replace(/\s+/g, ' ')
+    // Neither words nor more than a bare command: Telegram's own name stays.
+    if (!/[\p{L}\p{N}]/u.test(line) || /^(?:[/!]\S*$|\/start\s)/.test(line)) {
+      return undefined
+    }
     const clipped = clipAtWord(line, MAX_TOPIC_NAME)
     // Cut again at the same place, never inside a combined emoji.
-    const name =
-      clipped === line ? line : `${sliceAtGraphemeCodeUnitLimit(line, clipped.length - 1)}…`
-    // Only a file, an emoji or a bare command says nothing: the next message names the topic.
-    const plain = name.replace(/\p{Emoji}(?:\uFE0F\u20E3?|\u20E3)/gu, '')
-    const hasWords = /[\p{L}\p{N}]/u.test(plain) && !/^(?:[/!]\S*$|\/start\s)/.test(name)
-    const topic = `${botRef.telegramBotId}:${msg.chat.id}:${msg.message_thread_id}`
-    const isRecent = msg.date - (this.unnamedTopics.get(topic) ?? 0) < UPDATE_KEPT_SEC
-    return hasWords && this.unnamedTopics.delete(topic) && isRecent ? name : undefined
+    return clipped === line ? line : `${sliceAtGraphemeCodeUnitLimit(line, clipped.length - 1)}…`
   }
 
   /** Claims a message and records who sent it; null when nothing more is done with it. */

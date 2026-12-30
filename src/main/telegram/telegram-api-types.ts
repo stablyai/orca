@@ -95,8 +95,6 @@ export type TelegramMessage = {
   video_note?: TelegramMediaFile
   /** `is_name_implicit`: Telegram named the topic, not the person who made it. */
   forum_topic_created?: { name?: string; is_name_implicit?: true }
-  /** `name` only when that changed, not the icon alone. */
-  forum_topic_edited?: { name?: string }
   migrate_to_chat_id?: number
   migrate_from_chat_id?: number
 }
