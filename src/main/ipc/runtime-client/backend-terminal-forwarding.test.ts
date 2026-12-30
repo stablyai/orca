@@ -300,7 +300,7 @@ describe('backend terminal forwarding (Row 5)', () => {
     // Simulate backend crash (SIGKILL drops its MessagePort).
     h.port2.close()
 
-    await expect(pendingSpawn).rejects.toThrow()
+    await expect(pendingSpawn).rejects.toMatchObject({ code: 'backend_unavailable' })
     expect(spawnCalls).toBe(1)
   })
 

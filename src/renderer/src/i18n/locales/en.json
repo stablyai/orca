@@ -23243,6 +23243,7 @@
         "close": "Close",
         "listLabel": "Agents",
         "untitled": "Untitled agent",
+        "dismiss": "Dismiss",
         "dismissAll": "Dismiss all",
         "retry": "Retry",
         "stateStopped": "Stopped",
@@ -27576,6 +27577,7 @@
       "fileOwnerResolveFailed": "Failed to resolve file owner."
     },
     "agentNotes": {
+      "customCliUnavailable": "Your notes are still editable. Choose a built-in agent if available.",
       "targetSelected": "selected",
       "targetActive": "active",
       "empty": "No notes to send.",
@@ -31423,7 +31425,11 @@
     "bots": "Bots",
     "models": "Models",
     "searchBotsAndModels": "Search bots and models",
-    "countMore": "{{count}} more"
+    "countMore": "{{count}} more",
+    "showFewer": "Show fewer",
+    "jumpTo": "Jump to",
+    "runsOn": "Runs on",
+    "botOwnSettings": "Model and reasoning are set in each bot’s settings."
   },
   "automations": {
     "botPaused": "{{bot}} is paused",

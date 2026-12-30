@@ -185,6 +185,15 @@ function outcomeRecord(
         ? settledDone(record, now)
         : withWslMoveOrchestratorState(record, { kind: 'idle' }, now)
     case 'deferred': {
+      if (context.paused && record.attempts >= WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS) {
+        return failedAttempt(
+          record,
+          { reason: 'wsl_move_terminals_blocked' },
+          now,
+          appVersion,
+          true
+        )
+      }
       // Only timer re-checks lengthen the wait; a wake or the user starts it short again. A move
       // that paused terminals before it was refused waits longest: each try pauses them again.
       const rechecks = context.paused
