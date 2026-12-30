@@ -47,11 +47,14 @@ export function MobileNativeChatComposerMic({
   cancelRef,
   targetScope,
   disabled,
-  filled = false
+  filled = false,
+  prominent = false
 }: MobileNativeChatMicProps & {
   disabled: boolean
   /** On the control fill, like + beside it; a comment box's mic stays bare. */
   filled?: boolean
+  /** The launcher's, larger and at full strength. */
+  prominent?: boolean
   // The composer's ✕ that a held mic may be released over.
   cancelRef?: RefObject<HostInstance | null>
   /** Claims dictation for this composer's draft when starting from an unfocused field. */
@@ -120,8 +123,9 @@ export function MobileNativeChatComposerMic({
         <MobileDictationMicIcon
           active={micActive}
           processing={micProcessing}
-          micSize={19}
+          micSize={prominent ? 21 : 19}
           micStroke={2}
+          prominent={prominent}
         />
       </MobileNativeChatControlSwap>
     </TouchableOpacity>

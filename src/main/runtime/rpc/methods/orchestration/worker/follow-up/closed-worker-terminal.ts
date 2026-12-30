@@ -27,7 +27,7 @@ export async function openClosedWorkerTerminal(
     !isResumableTuiAgent(session.agent) ||
     (resource.ownership_state !== 'released' && resource.release_state !== 'released') ||
     // An issued handle outlives its pane; only a connected PTY means the terminal is still there.
-    runtime.getLiveTerminalPaneKey(handle) !== null
+    runtime.parts.records.getLiveTerminalPaneKey(handle) !== null
   ) {
     return null
   }

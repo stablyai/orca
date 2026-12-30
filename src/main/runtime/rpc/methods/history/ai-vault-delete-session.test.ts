@@ -22,8 +22,12 @@ function dispatcher(): InstanceType<typeof RpcDispatcher> {
   const vault = new RuntimeAiVaultCommands(() => null)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the delete handler reads only this member.
   const runtime = {
-    getRuntimeId: () => 'test-runtime',
-    parts: { browser: noClientBrowserPages },
+    parts: {
+      host: {
+        getRuntimeId: () => 'test-runtime'
+      },
+      browser: noClientBrowserPages
+    },
     deleteAiVaultSession: vault.delete.bind(vault)
   } as unknown as ConstructorParameters<typeof RpcDispatcher>[0]['runtime']
   return new RpcDispatcher({ runtime, methods: AI_VAULT_METHODS })

@@ -3,6 +3,7 @@
 import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import { withoutOtherDesktopsOwnTabs } from './other-desktop-browser-tabs'
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
@@ -67,6 +68,8 @@ export type LayoutFrameBuildHolds = {
   draftsOnArrivalOnly?: boolean
   arrivingFiles?: LayoutFrameSource['arrivingFiles']
   isShownInAnotherWindow?: (workspaceKey: string, isFileElsewhere?: boolean) => boolean
+  /** The layout last drawn here named no other window that shows the file. */
+  showedFileAlone?: (workspaceKey: string, filePath: string) => boolean
 }
 
 export type LayoutFrameBuildPatch = Partial<AppState>
@@ -116,13 +119,24 @@ function patchFromSlices(
 ): LayoutFrameBuildPatch {
   const slices = buildLayoutFrameSlices(sliceInput(cache, keys, viewAndFacts, holds))
   const built = holds.draftsOnArrivalOnly ? withUnknownTextsFirst(state, slices) : slices
+  const isKeptByKeepMissingTexts = ({ worktreeId, runtimeEnvironmentId }: OpenFile): boolean =>
+    !runtimeEnvironmentId && marksWorkspaceMissing(cache[worktreeId])
   return buildLayoutFrameStorePatch(
     state,
     built,
     keys,
     holds.keepsTerminalLayout,
     holds.newRowFields,
-    heldWithLocalEmptyGroups(state, keys, holds.held),
+    heldWithLocalEmptyGroups(
+      state,
+      keys,
+      holds.held,
+      (key) =>
+        key in cache &&
+        !built.groupsByWorktree[key]?.length &&
+        // Its tabs may sit in another window, in a main group with the root's id.
+        !holds.isShownInAnotherWindow?.(key)
+    ),
     holds.draftsOnArrivalOnly &&
       arrivingEditorFiles(
         state.unifiedTabsByWorktree,
@@ -131,19 +145,24 @@ function patchFromSlices(
         holds.arrivingFiles,
         filesDrawnWithoutText(state, built.editorDrafts)
       ),
-    ({ worktreeId, filePath, runtimeEnvironmentId }) => {
+    (file) => {
+      const { worktreeId, filePath } = file
       const layout = cache[worktreeId]
-      const keptByKeepMissingTexts = !runtimeEnvironmentId && marksWorkspaceMissing(layout)
       return (
         !layout ||
-        keptByKeepMissingTexts ||
+        isKeptByKeepMissingTexts(file) ||
         (holds.isShownInAnotherWindow?.(
           worktreeId,
           layout.filesInOtherWindows?.includes(filePath)
         ) ??
           false)
       )
-    }
+    },
+    // Both lists: two windows can lose the same file in one update, and then only the owner keeps its text.
+    (file) =>
+      !isKeptByKeepMissingTexts(file) &&
+      cache[file.worktreeId]?.filesInOtherWindows?.includes(file.filePath) === false &&
+      holds.showedFileAlone?.(file.worktreeId, file.filePath) === true
   )
 }
 

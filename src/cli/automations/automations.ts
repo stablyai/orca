@@ -1,8 +1,4 @@
-import type {
-  Automation,
-  AutomationUpdateInput
-} from '../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
+import type { AutomationUpdateInput } from '../../shared/automations/automation-definition'
 import type { WorkspaceRunContext } from '../../shared/work-items/task-source-context'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
@@ -11,7 +7,6 @@ import {
   formatAutomationRun,
   formatAutomationShow,
   printAutomationResult,
-  type AutomationListPayload,
   type AutomationShowPayload
 } from './automation-format'
 import { formatAutomationRuns, formatAutomationRunsPage } from './automation-runs-format'
@@ -63,7 +58,7 @@ import {
   getBotTargetEditFlags,
   getBotTargetFlags
 } from './automation-bot-create'
-import { findBot } from '../bots/bot'
+import { findBot } from '../bots/bot-client'
 import { writeStdoutLine } from '../output/stdout-line'
 import { printSavedAutomation } from '../webhooks/webhooks'
 import {
@@ -105,7 +100,7 @@ async function resolveAutomationMutationState(
   client: Parameters<CommandHandler>[0]['client'],
   id: string
 ): Promise<AutomationShowPayload> {
-  const result = await client.call<AutomationShowPayload>('automation.show', { id })
+  const result = await client.call('automation.show', { id })
   return result.result
 }
 
@@ -113,11 +108,11 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   ...AUTOMATION_EVENT_TRIGGER_HANDLERS,
   ...AUTOMATION_RUN_CANCEL_HANDLERS,
   'automations list': async ({ client, json }) => {
-    const listed = await client.call<AutomationListPayload>('automation.list')
+    const listed = await client.call('automation.list')
     printAutomationResult(await withWontFire(client, listed), json, formatAutomationList)
   },
   'automations show': async ({ flags, client, json }) => {
-    const result = await client.call<AutomationShowPayload>('automation.show', {
+    const result = await client.call('automation.show', {
       id: getRequiredStringFlag(flags, 'id')
     })
     printAutomationResult(result, json, formatAutomationShow)
@@ -180,7 +175,6 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     // `--trigger none` on edit leaves only the automation's events to start it.
     const schedule = getScheduleFlag(flags, { allowEventOnly: true })
     const on = getEventTriggersFlag(flags)
-    const once = getOnceFlags(flags)
     const botEdits = getBotTargetEditFlags(flags)
     const agentEdit = getBotAgentSetupEdit(flags)
     const sourceContext = getSourceContextFlag(flags)
@@ -204,7 +198,6 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       enabled: getEnabledFlag(flags),
       missedRunGraceMinutes: getOptionalNonNegativeIntegerFlag(flags, 'missed-run-grace-minutes'),
       ...(on ? { on } : {}),
-      ...(once ? { once } : {}),
       ...schedule
     } satisfies AutomationUpdateParams
     await assertAutomationFieldsSupported(client, updates)
@@ -213,6 +206,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       id
     )
     const precheck = resolvePrecheck(precheckFlags, current.precheck)
+    const once = getOnceFlags(flags, current)
     assertAutomationSetupMode(
       setupDecision,
       updates.workspaceMode ?? (target.workspace ? 'existing' : current.workspaceMode)
@@ -225,7 +219,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const bot = editedBotTarget(current, botEdits, agentEdit, liveBot)
     // Owner fencing covers the source host; moves must fence the destination too.
     const destination = await resolveAutomationDestination(client, target)
-    const result = await client.call<{ automation: Automation }>('automation.update', {
+    const result = await client.call('automation.update', {
       id,
       ...(expectedOwner ? { expectedOwner } : {}),
       ...(destination ? { destination } : {}),
@@ -234,6 +228,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       updates: {
         ...updates,
         ...(precheck !== undefined ? { precheck } : {}),
+        ...(once ? { once } : {}),
         ...(bot ? { bot } : {})
       },
       ...callerChat()
@@ -250,7 +245,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   'automations remove': async ({ flags, client, json }) => {
     const id = getRequiredStringFlag(flags, 'id')
     const { owner: expectedOwner } = await resolveAutomationMutationState(client, id)
-    const result = await client.call<{ removed: boolean; id: string }>('automation.delete', {
+    const result = await client.call('automation.delete', {
       id,
       ...(expectedOwner ? { expectedOwner } : {})
     })
@@ -259,7 +254,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   'automations run': async ({ flags, client, json }) => {
     const id = getRequiredStringFlag(flags, 'id')
     const { owner: expectedOwner } = await resolveAutomationMutationState(client, id)
-    const result = await client.call<{ run: AutomationRun }>('automation.runNow', {
+    const result = await client.call('automation.runNow', {
       id,
       ...(expectedOwner ? { expectedOwner } : {}),
       ...(client.isRemote ? {} : callerChat())

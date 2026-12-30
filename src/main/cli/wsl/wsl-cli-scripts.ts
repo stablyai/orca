@@ -1,17 +1,21 @@
 import { quotePosixShellDoubleQuotedApostrophe } from '#shared/shell/launch/shell-argument-quoting'
 import { quotePowerShellLiteral } from '#shared/shell/launch/powershell-native-argument'
+import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
 
 const MANAGED_MARKER = '# Orca managed WSL CLI launcher'
 const BRIDGE_MANAGED_MARKER = '# Orca managed WSL CLI PowerShell bridge'
 
-const FIND_INTEROP_POWERSHELL = `if command -v powershell.exe >/dev/null 2>&1; then
+function findInteropPowerShell(powerShellPath: string): string {
+  const quotedPowerShellPath = quotePosixShellDoubleQuotedApostrophe(powerShellPath)
+  return `if command -v powershell.exe >/dev/null 2>&1; then
   ORCA_POWERSHELL=powershell.exe
-elif [ -x /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe ]; then
-  ORCA_POWERSHELL=/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe
+elif ORCA_POWERSHELL=$(wslpath -u ${quotedPowerShellPath} 2>/dev/null) && [ -n "$ORCA_POWERSHELL" ] && [ -f "$ORCA_POWERSHELL" ] && [ -x "$ORCA_POWERSHELL" ]; then
+  :
 else
   echo "Orca WSL CLI requires Windows interop and could not find powershell.exe." >&2
   exit 1
 fi`
+}
 
 /** Restores a dropped WSL_INTEROP from this process's nearest ancestor session; roots are a test seam. */
 export function wslInteropRecoveryScript(procRoot = '/proc', runRoot = '/run/WSL'): string {
@@ -39,12 +43,13 @@ const WSL_INTEROP_RECOVERY = wslInteropRecoveryScript()
 
 export function buildWslLauncher(
   windowsLauncherPath: string,
-  bridgePath = '${XDG_DATA_HOME:-$HOME/.local/share}/orca/orca-wsl-bridge.ps1'
+  bridgePath = '${XDG_DATA_HOME:-$HOME/.local/share}/orca/orca-wsl-bridge.ps1',
+  powerShellPath = windowsPowerShellPath()
 ): string {
   return buildLauncher(
     windowsLauncherPath,
     quotePosixShellDoubleQuotedApostrophe(bridgePath),
-    FIND_INTEROP_POWERSHELL
+    findInteropPowerShell(powerShellPath)
   )
 }
 

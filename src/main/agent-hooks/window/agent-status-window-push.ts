@@ -9,7 +9,7 @@ import {
   type OwnerWindowAgentStatusRuntime
 } from './owner-window-agent-status'
 
-export type AgentStatusWindowPushRuntime = Partial<OwnerWindowAgentStatusRuntime> & {
+export type AgentStatusWindowPushRuntime = OwnerWindowAgentStatusRuntime & {
   parts: {
     agents: Pick<
       PaneAgentsPart,

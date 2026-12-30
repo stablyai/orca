@@ -17,7 +17,6 @@ import { useDictationQueuedSend } from './use-dictation-queued-send'
 import { createDictationTranscriptDelivery } from './dictation-transcript-delivery'
 import { createDictationStoppedSessions } from './dictation-stopped-sessions'
 import {
-  showDictationDisabledToast,
   showDictationNoModelToast,
   showCloudLimitToast,
   dictationStartFailureKind,
@@ -46,7 +45,7 @@ import {
 } from './dictation-session-machine'
 import { appStoreActions } from '@/store/actions'
 
-export function DictationController() {
+export function DictationController({ onFirstRunEnd }: { onFirstRunEnd?: () => void }) {
   const dictationState = useAppStoreKey('dictationState')
   const setDictationState = appStoreActions.setDictationState
   const setLiveText = appStoreActions.setLiveText
@@ -83,8 +82,8 @@ export function DictationController() {
   // A new recording gets a fresh pill (timer and all); a retry keeps the one it failed in.
   const [recordingKey, setRecordingKey] = useState(0)
   const isIdle = useCallback(() => sessionRef.current.phase === 'idle', [])
-  const { setupTarget, closeSetup, hasPendingStart, invalidatePendingStart, readyToRecord } =
-    useDictationSpeechModelSetup(voice, isIdle, setPillAnchor)
+  const { setup, setupTarget, closeSetup, hasPendingStart, invalidatePendingStart, readyToRecord } =
+    useDictationSpeechModelSetup(voice, isIdle, setPillAnchor, onFirstRunEnd)
   const queuedSend = useDictationQueuedSend(sessionRef, keptRef)
   const { clear: clearQueuedSend, release: releaseQueuedSend } = queuedSend
   const cleanup = useDictationCleanup(keptRef)
@@ -218,13 +217,10 @@ export function DictationController() {
     }
 
     const modelId = voice?.sttModel
-    if (!modelId) {
-      showDictationNoModelToast()
-      return
-    }
-
-    if (!voice?.enabled) {
-      showDictationDisabledToast()
+    if (!modelId || !voice?.enabled) {
+      if (!setup()) {
+        showDictationNoModelToast()
+      }
       return
     }
 
@@ -335,6 +331,7 @@ export function DictationController() {
     stoppedSessions,
     recordFeatureInteraction,
     showFailure,
+    setup,
     readyToRecord
   ])
 

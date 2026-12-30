@@ -3,6 +3,7 @@ import type { AgentPickerEntry, AgentPickerModel } from './agent-launch-picker'
 import { agentPickerModels } from './agent-launch-picker-catalog'
 import {
   AGENT_PICKER_SEARCH_LIMIT,
+  filterAgentPickerEntries,
   searchAgentPickerModels,
   type AgentPickerSetup
 } from './agent-launch-picker-search'
@@ -53,6 +54,7 @@ function nearModels(entries: readonly AgentPickerEntry[], query: string): AgentP
     let named = false
     for (const word of typed) {
       if (
+        parts.includes(word) ||
         (word.length > 1 && tight.some((name) => name.includes(word))) ||
         (word.length > 3 && parts.some((part) => oneTypoApart(word, part)))
       ) {
@@ -108,7 +110,8 @@ export function searchAgentPickerModelsForgivingly(
       )
     )
   }
-  if (results.length) {
+  // A query that names an agent is spelled right: guessing would list Copilot for "pi".
+  if (results.length || filterAgentPickerEntries(entries, query).length) {
     return results.slice(0, AGENT_PICKER_SEARCH_LIMIT)
   }
   const near = nearModels(entries, query)

@@ -37,7 +37,7 @@ export function mayAttachPty(
   if (!holders.resolveSlotForSender(event.sender)) {
     return false
   }
-  const ownership = deps.runtime?.windowOwnership
+  const ownership = deps.runtime?.parts.window.windowOwnership
   // Before the first bind, the main delivery slot says nothing about who owns a saved pane.
   if (
     ownership &&

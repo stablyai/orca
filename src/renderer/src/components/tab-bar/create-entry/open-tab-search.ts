@@ -25,7 +25,6 @@ import type {
   SimulatorPaletteSearchResult
 } from '@/lib/simulator/search/simulator-palette-search-types'
 import { getUnifiedTabPaletteExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import { searchWorkspaceTabs } from '@/lib/workspace/search/tabs/workspace-tab-palette-results'
 import type {
   SearchableWorkspaceTab,
@@ -60,7 +59,7 @@ export type OpenTabSearchResult =
       entityId: string
       groupId: string
       relativePath: string | null
-      occupantAgent: TerminalAgent | null
+      occupantAgent: string | null
     })
   | (OpenTabSearchResultBase & {
       source: 'browser'
@@ -68,6 +67,7 @@ export type OpenTabSearchResult =
       pageId: string
       workspaceId: string
       url: string
+      documentPath?: string
       faviconUrl: string | null
     })
   | (OpenTabSearchResultBase & {
@@ -221,6 +221,7 @@ export function searchOpenTabCandidates(
         pageId: result.pageId,
         workspaceId: result.workspaceId,
         url: result.url,
+        documentPath: result.documentPath,
         faviconUrl: result.faviconUrl
       })
     ),

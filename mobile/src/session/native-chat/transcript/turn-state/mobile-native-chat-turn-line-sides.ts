@@ -6,6 +6,7 @@ import type {
 } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold'
 import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
+import { ownCliTooOld } from '../../../../../../src/shared/agent-session/failures/agent-session-model-failure-words'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import {
   barsAreOrdered,
@@ -37,7 +38,7 @@ function asksForCliUpdate(row: NativeChatMessage): boolean {
   const notice = nativeChatNoticeBlock(row.blocks)
   return (
     notice?.presentation === 'antigravity-outdated' ||
-    readWholeAgentSessionFailureFact(notice?.failure)?.cliTooOld !== undefined
+    ownCliTooOld(readWholeAgentSessionFailureFact(notice?.failure)) !== null
   )
 }
 

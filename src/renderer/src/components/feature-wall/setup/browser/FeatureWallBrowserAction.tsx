@@ -22,9 +22,13 @@ import { BundledSkillInstallStatus } from '../../../skills/setup/BundledSkillIns
 import { BundledSkillReplaceHint } from '../../../skills/setup/BundledSkillReplaceHint'
 import {
   onboardingFeatureSetupRunTelemetry,
+  onboardingFeatureSetupSkillNames,
   runOnboardingFeatureSetup
 } from '../../../onboarding/onboarding-feature-setup'
-import type { OnboardingFeatureSetupSelection } from '../../../onboarding/onboarding-feature-setup'
+import type {
+  OnboardingFeatureSetupResult,
+  OnboardingFeatureSetupSelection
+} from '../../../onboarding/onboarding-feature-setup'
 import {
   promptForSetupGuideProject,
   useSetupTargetWorktree
@@ -131,8 +135,20 @@ function BrowserSkillInstallForRuntime({
     }
     setBusy(true)
     try {
-      const result = await runOnboardingFeatureSetup(BROWSER_ONLY_FEATURE_SETUP)
-      recordFeatureInteraction('agent-browser-setup')
+      let result: OnboardingFeatureSetupResult = {
+        selectedIds: ['browserUse'],
+        skillNames: onboardingFeatureSetupSkillNames(BROWSER_ONLY_FEATURE_SETUP),
+        computerUsePermissionsOpened: false,
+        warnings: []
+      }
+      const runSetup = async (): Promise<void> => {
+        result = await runOnboardingFeatureSetup(BROWSER_ONLY_FEATURE_SETUP)
+        recordFeatureInteraction('agent-browser-setup')
+      }
+      const replacing = installAction.kind === 'replace'
+      if (!replacing) {
+        await runSetup()
+      }
       // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
       if (legacyWsl) {
         const command = await copyWslCapabilitySkillCommand(
@@ -145,10 +161,9 @@ function BrowserSkillInstallForRuntime({
         setWslSetup({ command, runtime: activeRuntime })
         return
       }
-      const installState = await installSkills(
-        result.skillNames,
-        installAction.kind === 'replace' ? installAction.paths : undefined
-      )
+      const installState = replacing
+        ? await installSkills(result.skillNames, installAction.paths, { run: runSetup })
+        : await installSkills(result.skillNames)
       const telemetry =
         installState &&
         onboardingFeatureSetupRunTelemetry(BROWSER_ONLY_FEATURE_SETUP, result, installState)
