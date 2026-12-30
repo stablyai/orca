@@ -226,16 +226,16 @@ function threadCommands(profile: Owner['profile']) {
       thread && !record.tabOnly && !placeholderTabId(record.pane)
         ? prepareArchiveClose(thread, record)
         : undefined
+    // A done row shows no unread. Read now, not after the save, which could clear a later bell.
+    if (thread?.plainTerminal && thread.unread) {
+      readTerminalBell(thread)
+    }
     const request: PendingArchive = { restore: false }
     pending.set(record.key, request)
     try {
       const choice = await save(owner, paneKey, true)
       if (!choice) {
         return
-      }
-      // A done row shows no unread, and its terminal stays open.
-      if (thread?.plainTerminal && thread.unread) {
-        readTerminalBell(thread)
       }
       const active = () => current()?.history.currentChoice(choice, record)
       const idle = () => {
