@@ -10,18 +10,18 @@ import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
-import { acceptAgentPickerArguments } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+import { acceptAgentPickerArguments } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import {
   agentPickerButtonOrder,
   type AgentPickerDraft,
   type AgentPickerEntry,
   type AgentPickerSurface
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 import {
   NATIVE_CHAT_SEND_BINDINGS,
   nativeChatEnterAction,
   nativeChatSendShortcut
-} from '../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
+} from '#shared/native-chat/input/composer/native-chat-send-shortcut'
 import { AgentLaunchModelButton } from './AgentLaunchModelButton'
 import { agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
 import { terminalPendingLabel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'

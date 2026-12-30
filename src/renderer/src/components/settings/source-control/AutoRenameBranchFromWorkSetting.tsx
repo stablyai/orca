@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type {
   SourceControlAiSettingsPatch,
   SourceControlAiSettings
-} from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import { buildBranchNamePrompt } from '../../../../../shared/source-control/ai/naming/branch-name-from-work'
-import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
+} from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import { buildBranchNamePrompt } from '#shared/source-control/ai/naming/branch-name-from-work'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
 import {
   resolveSourceControlActionCommandTemplate,
   setSourceControlActionDefault
-} from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../ui/button'

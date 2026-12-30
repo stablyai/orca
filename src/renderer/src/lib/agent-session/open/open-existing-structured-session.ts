@@ -7,7 +7,7 @@ import {
   type StructuredSessionOpenInventoryRecheck,
   type StructuredSessionOpenTarget,
   type StructuredSessionOpenTab
-} from '../../../../../shared/agent-session/view/open-structured-agent-session'
+} from '#shared/agent-session/view/open-structured-agent-session'
 import {
   findStructuredAgentSessionTab,
   activateStructuredAgentSessionById
@@ -18,8 +18,8 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../workspace/ownership
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { throwIfSignalAborted } from '../../../../../shared/concurrency/abort-signal-reason'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import {
   captureBotGroupMemberTarget,
   wrapLocateForBotGroupMember,
