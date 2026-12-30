@@ -6,6 +6,7 @@ import { MANAGED_DATA_ACCOUNT_BASELINE_ENV_KEYS } from '../../shared/agent-launc
 import { getAgentLaunchExecutableName } from '../../shared/agent-launch/startup/agent-command-line-intent'
 import {
   DataAccountError,
+  managedDataProviderOf,
   MANAGED_DATA_ACCOUNT_RESUME_ENV,
   SYSTEM_DATA_ACCOUNT_RESUME_ID
 } from '../../shared/agent-launch/environment/managed-data-account-resume'
@@ -84,13 +85,6 @@ export function managedAccountLaunchEnvironment(
     }
   }
   return service.launchEnvironment(provider)
-}
-
-export function managedDataProviderOf(agent?: string): ManagedDataAccountProvider | undefined {
-  if (agent === 'opencode2') {
-    return 'opencode'
-  }
-  return agent === 'opencode' || agent === 'devin' || agent === 'muse' ? agent : undefined
 }
 
 export function pinManagedDataAccount(

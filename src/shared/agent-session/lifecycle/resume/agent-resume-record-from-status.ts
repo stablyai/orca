@@ -1,5 +1,9 @@
 // Share status-to-resume rules with main so accepted hook statuses can checkpoint panes no window opened.
 
+import {
+  managedDataProviderOf,
+  MANAGED_DATA_ACCOUNT_RESUME_ENV
+} from '../../../agent-launch/environment/managed-data-account-resume'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../agent-status/contracts/agent-status-freshness'
 import { agentVerdictFields } from '../../../agent-status/lifecycle/agent-main-agent-verdict'
 import {
@@ -135,6 +139,18 @@ export function recordLaunchConfigForStatus(
     agentProviderSessionsEqual(status.agentType, record.providerSession, status.providerSession)
     ? record.launchConfig
     : undefined
+}
+
+// The account locates the conversation even when the launch no longer proves its permissions.
+export function savedConversationAccount(
+  record: SleepingAgentSessionRecord | undefined,
+  status: Pick<AgentStatusEntry, 'agentType' | 'providerSession'>
+): SleepingAgentLaunchConfig | undefined {
+  if (!record || record.connectionId || !managedDataProviderOf(record.agent)) {
+    return
+  }
+  const id = recordLaunchConfigForStatus(record, status)?.agentEnv[MANAGED_DATA_ACCOUNT_RESUME_ENV]
+  return id ? { agentArgs: '', agentEnv: { [MANAGED_DATA_ACCOUNT_RESUME_ENV]: id } } : undefined
 }
 
 /** Checkpoint live sessions for terminal loss; finished resumable sessions retain identity but drop turn text. */
