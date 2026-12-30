@@ -3,6 +3,10 @@ import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-
 import { app, BrowserWindow, powerMonitor, session, shell, webContents } from 'electron'
 import { CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL } from '#shared/agent-accounts/codex/codex-auth-errors'
 import {
+  RATE_LIMIT_UPDATE_CHANNEL,
+  RATE_LIMIT_USAGE_UPDATE_CHANNEL
+} from '#shared/backend/backend-limits-ipc-channels'
+import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL,
@@ -44,7 +48,11 @@ import {
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
 import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
-import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
+import {
+  sendToAllFullWindows,
+  sendToMainWindow,
+  sendToSenderWindow
+} from '../../window/app-window-routing'
 import { noteWslDistroMayHaveStopped } from '../../wsl/discovery/wsl-background-distro-gate'
 import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
 import { openAccountSignInLink } from '../accounts/account-sign-in-link-opener'
@@ -67,6 +75,7 @@ let settingsSnapshotHandler: DesktopSettingsSnapshotHandler | null = null
 let uiStateChangedHandler: DesktopUiStateChangedHandler | null = null
 
 const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
+  'orcaUninstall:progress',
   'ownership:createdElsewhere',
   'repos:clone-progress',
   'projectGroups:scanNestedProgress',
@@ -223,6 +232,18 @@ export async function handleDesktopHostAction(
   if (signal?.aborted) {
     return null
   }
+  if (parsed.op === 'uninstall') {
+    const { uninstallDesktop } = await import('../orca-uninstall-desktop')
+    signal?.throwIfAborted()
+    const { action } = parsed
+    if (action.kind === 'reveal') {
+      return uninstallDesktop.reveal(action.path)
+    }
+    if (action.kind === 'openWindowsUninstaller') {
+      return uninstallDesktop.openWindowsUninstaller(action.path)
+    }
+    return uninstallDesktop[action.kind]()
+  }
   if (parsed.op === 'window') {
     return windowHostActionHandler ? windowHostActionHandler(parsed.action, signal) : null
   }
@@ -240,6 +261,11 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
+  }
+  if (parsed.op === 'confirmElevatedRestart') {
+    const { confirmElevatedRestart } =
+      await import('../../startup/quit/windows-administrator-restart')
+    return confirmElevatedRestart(signal)
   }
   if (parsed.op === 'profileRelaunch') {
     return relaunchBackendProfile(parsed.reason, parsed.senderId, parsed.notice)
@@ -403,8 +429,15 @@ export function routeBackendHostSend(
     }
     return
   }
-  if (parsed.channel === CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL) {
+  if (
+    parsed.channel === CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL ||
+    parsed.channel === RATE_LIMIT_UPDATE_CHANNEL
+  ) {
     sendToAllFullWindows(parsed.channel, ...parsed.args)
+    return
+  }
+  if (parsed.channel === RATE_LIMIT_USAGE_UPDATE_CHANNEL) {
+    sendToMainWindow(parsed.channel, ...parsed.args)
     return
   }
   if (

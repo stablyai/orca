@@ -11,7 +11,7 @@ import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
 
 type MarkdownSessionTab = Extract<MobileSessionTab, { type: 'markdown' }>
 
-export type OrphanedMarkdownDraftSource = {
+type OrphanedMarkdownDraftSource = {
   readonly tabId: string
   readonly title: string
   readonly relativePath: string

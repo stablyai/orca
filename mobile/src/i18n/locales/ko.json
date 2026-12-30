@@ -371,9 +371,6 @@
       "offlineNamed": "{{device}}이(가) 오프라인입니다",
       "offline": "이 페이지를 표시하는 컴퓨터가 오프라인입니다"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "페이지에 입력",
       "more": "더 보기",
@@ -5107,6 +5104,7 @@
       "pickUnavailable": "이 채팅을 실행하는 컴퓨터에서 해당 에이전트를 사용할 수 없어 현재 에이전트를 계속 사용합니다. 해당 컴퓨터에 설치하거나 다른 에이전트를 선택하세요."
     },
     "workerAutoClose": {
+      "changeFailed": "자동 닫기 설정을 변경하지 못했습니다. 다시 시도하세요.",
       "badge": "워커",
       "badgeTooltip": "오케스트레이션 워커",
       "keepOpen": "열어 두기",
@@ -6356,8 +6354,6 @@
       "copyLinkFailed": "링크를 복사하지 못했습니다",
       "copyTextFailed": "텍스트를 복사하지 못했습니다",
       "githubMergeConflicts": "GitHub에서 병합 충돌이 보고되었습니다. 계속하려면 GitHub에서 여세요.",
-      "linearSubIssueNotFound": "하위 이슈를 찾을 수 없습니다",
-      "loadLinearSubIssueFailed": "Linear 하위 이슈를 불러오지 못했습니다",
       "mergeFailed": "병합하지 못했습니다",
       "updateGitLabItemFailed": "GitLab 항목을 업데이트하지 못했습니다",
       "updateLinearIssueFailed": "Linear 이슈를 업데이트하지 못했습니다",
@@ -7580,7 +7576,9 @@
       "recent": "최근",
       "noPullRequest": "PR 없음",
       "limited": "제한됨",
-      "stopped": "중지됨"
+      "stopped": "중지됨",
+      "finished": "끝남",
+      "snoozed": "다시 알림 예정"
     },
     "swipe": {
       "read": "읽음",
@@ -7599,7 +7597,48 @@
       "computer": "컴퓨터",
       "allComputers": "모든 컴퓨터",
       "show": "표시",
-      "workers": "워커"
+      "workers": "워커",
+      "projects": "프로젝트",
+      "all": "전체",
+      "backToFilter": "필터로 돌아가기"
+    },
+    "threads": {
+      "woke": "다시 표시됨",
+      "wokeFrom": "다시 알림에서 돌아옴",
+      "snoozedUntil": "{{when}}까지 다시 알림",
+      "caughtUpBody": "다시 알림으로 둔 스레드는 자동으로 여기로 돌아옵니다.",
+      "done": "완료",
+      "sessionMissing": "이 대화는 더 이상 에이전트 기록에 없습니다.",
+      "reopenFailed": "스레드를 다시 열 수 없습니다.",
+      "reopening": "다시 여는 중…",
+      "snoozeQuarterHour": "15분",
+      "snoozeTomorrow": "내일",
+      "snoozeNextWeek": "다음 주",
+      "snooze": "다시 알림",
+      "markNotDone": "미완료로 표시",
+      "markDone": "완료로 표시",
+      "changed": "스레드가 변경되었습니다. 다시 시도하세요.",
+      "deleteTitle": "‘{{title}}’ 스레드를 삭제할까요?",
+      "delete": "스레드 삭제",
+      "markedDone": "완료로 표시됨",
+      "snoozeHour": "1시간",
+      "snoozeThreeHours": "3시간",
+      "snoozeEarly": "확인이 필요하거나 실패하면 더 일찍 돌아옵니다.",
+      "notDone": "미완료",
+      "wake": "해제",
+      "wakeNow": "지금 해제",
+      "running": "실행 중",
+      "stillRunning": "아직 실행 중입니다. 멈춘 뒤 다시 시도하세요.",
+      "closeFailed": "스레드의 탭을 닫을 수 없습니다.",
+      "failed": "스레드를 업데이트할 수 없습니다.",
+      "undo": "실행 취소",
+      "back": "목록으로 돌아왔습니다",
+      "deleteClosed": "목록에서 스레드가 제거됩니다. 저장된 세션과 워크스페이스 파일은 유지됩니다.",
+      "deleteOpen": "탭을 닫고 실행 중인 에이전트를 중지한 후 목록에서 스레드를 제거합니다. 저장된 세션과 워크스페이스 파일은 유지됩니다.",
+      "pickTime": "시간 선택",
+      "snoozeTime": "시간",
+      "pickLater": "더 늦은 시간을 선택하세요",
+      "snoozeUntil": "{{when}}에 다시 알림"
     }
   },
   "bots": {
@@ -10739,7 +10778,8 @@
     "emptyBody": "에이전트를 시작하면 스레드가 여기에 표시됩니다.",
     "segments": {
       "workspaces": "워크스페이스"
-    }
+    },
+    "filteredTitle": "이 필터와 일치하는 스레드가 없습니다"
   },
   "homeWorkspaces": {
     "groupByComputer": "컴퓨터",

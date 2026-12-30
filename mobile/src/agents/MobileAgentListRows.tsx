@@ -1,8 +1,8 @@
 import { Bell, ChevronDown, ChevronRight } from 'lucide-react-native'
 import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-name'
-import { Fragment, memo, useCallback, useState } from 'react'
-import { Alert, Pressable, Text, View } from 'react-native'
+import { Fragment, memo, useCallback, useState, type ReactNode } from 'react'
+import { Alert, Platform, Pressable, Text, View } from 'react-native'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
 import { AgentAgedPressable, AgentRelativeTime } from './presentation/AgentRelativeTime'
 import { AgentSpinner } from './presentation/AgentSpinner'
@@ -15,6 +15,7 @@ import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/core/host-bots-read'
 import { PressWash } from '../components/list/PressWash'
+import { SwipeFullActions } from '../components/list/SwipeFullActions'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -32,7 +33,10 @@ import {
 import { agentWorkersDisclosureKey } from './agent-list-window'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import type { AgentListSection } from './agent-list-model'
-import { agentStatusGroup, type AgentListRow } from './agent-list-rows'
+import { agentRowShownAt, agentStatusGroup, type AgentListRow } from './agent-list-rows'
+import { ThreadPlaceGlyph } from './threads/ThreadPlaceGlyph'
+import { spokenThreadMark, threadMark } from './threads/thread-mark'
+import { threadSwipeActions } from './threads/thread-row-actions'
 import {
   MobileAgentSimpleRowContent,
   simpleSessionLines,
@@ -147,6 +151,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
     group === 'failed' ? agentStateLabel(row.dotState, t) : needsYou && !preview ? needsYouWord : ''
   const slot = props.simple && props.feedLead === undefined ? agentRowSlot(row) : undefined
   const slotWord = slot ? agentRowSlotWord(slot, t, colors) : null
+  const mark = threadMark(row, slot)
   const spokenState =
     row.dotState === 'monitoring' || slot === 'working'
       ? agentStateLabel(row.dotState, t)
@@ -177,7 +182,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
         }
   const longPress = () => {
     triggerMediumImpact()
-    props.handlers.onLongPress(row)
+    props.handlers.onLongPress(row, slot !== undefined)
   }
   const open = () => {
     if (row.offline) {
@@ -198,8 +203,8 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
     : null
   const lone = !!lines && props.workersOpen === undefined && !lines.detail && !lines.place
   return (
-    <SwipeRowActions {...agentRowSwipeActions(row, props.handlers, colors, t)}>
-      {(guardPress) => {
+    <RowSwipe row={row} handlers={props.handlers} threads={slot !== undefined}>
+      {(guardPress, dragged) => {
         const rowContent = (
           <>
             <View
@@ -213,13 +218,19 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
               accessibilityElementsHidden
               importantForAccessibility="no-hide-descendants"
             >
-              <AgentSpinner
-                status={
-                  row.stale && props.staleStateEmpty ? null : agentRowGlyph(row, props.simple, slot)
-                }
-                visibilityKey={props.visibilityKey}
-                largeQuestion
-              />
+              {mark ? (
+                <ThreadPlaceGlyph mark={mark} />
+              ) : (
+                <AgentSpinner
+                  status={
+                    row.stale && props.staleStateEmpty
+                      ? null
+                      : agentRowGlyph(row, props.simple, slot)
+                  }
+                  visibilityKey={props.visibilityKey}
+                  largeQuestion
+                />
+              )}
             </View>
             {props.simple ? (
               <MobileAgentSimpleRowContent
@@ -232,7 +243,11 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 slot={slot}
               />
             ) : (
-              <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
+              <View
+                // Reconnecting can flatten the parent before Android finishes preallocating it (RN #60018).
+                collapsable={Platform.OS !== 'android'}
+                style={[styles.text, row.stale && homeListStyles.rowDisabled]}
+              >
                 <View style={styles.titleLine}>
                   <Text style={[styles.title, unread && styles.titleUnread]} numberOfLines={1}>
                     {row.forked ? <MobileForkMarkedName name={title} /> : title}
@@ -309,15 +324,18 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
         return (
           <AgentAgedPressable
             accessibilityRole="button"
-            at={slot === 'working' ? 0 : row.timeAt}
-            spokenLabel={(age) =>
+            at={
+              slot === 'working' || slot === 'until' ? 0 : slot ? agentRowShownAt(row) : row.timeAt
+            }
+            snoozedUntil={mark === 'snoozed' ? row.thread?.until : undefined}
+            spokenLabel={(age, until) =>
               [
                 row.forked ? mobileForkAccessibleName(title, t) : title,
                 unread ? t('agents.list.unread', 'Unread') : null,
                 slot && row.depth === 0 && row.entry.pullRequest
                   ? spokenPullRequest(row.entry.pullRequest, t)
                   : null,
-                spokenState || null,
+                (mark ? spokenThreadMark(mark, until, t) : spokenState) || null,
                 preview || null,
                 place,
                 age,
@@ -351,16 +369,43 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
           >
             {({ pressed }) => (
               <>
-                {pressed ? <PressWash /> : null}
+                {pressed && !dragged ? <PressWash /> : null}
                 {rowContent}
               </>
             )}
           </AgentAgedPressable>
         )
       }}
-    </SwipeRowActions>
+    </RowSwipe>
   )
 }, areStructurallyEqual)
+
+/** On Threads a thread's row swipes to Snooze and Done; every other row keeps Read and Clear. */
+function RowSwipe(props: {
+  row: AgentListRow
+  handlers: AgentListRowHandlers
+  threads: boolean
+  children: (guardPress: (onPress: () => void) => () => void, dragged: boolean) => ReactNode
+}) {
+  const t = useMobileTranslation()
+  const colors = useMobileColors()
+  const { row, handlers } = props
+  const { leading, trailing } = agentRowSwipeActions(row, handlers, colors, t)
+  const thread = props.threads && row.thread !== undefined
+  const threadActions = thread ? threadSwipeActions(row, handlers.thread, colors, t) : []
+  if (threadActions.length === 0) {
+    return (
+      <SwipeRowActions leading={leading} trailing={thread ? undefined : trailing}>
+        {(guardPress) => props.children(guardPress, false)}
+      </SwipeRowActions>
+    )
+  }
+  return (
+    <SwipeFullActions leading={row.place === 'open' ? leading : undefined} trailing={threadActions}>
+      {props.children}
+    </SwipeFullActions>
+  )
+}
 
 const stylesSheet = themedStyleSheet((colors) => ({
   text: { flex: 1, minWidth: 0, paddingTop: 9, paddingBottom: 10, paddingRight: 14, gap: 3 },
