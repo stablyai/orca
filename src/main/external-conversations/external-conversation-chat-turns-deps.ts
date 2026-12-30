@@ -41,6 +41,8 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
     /** The message that opened the chat's running turn; null when none runs. Read once per shown
      *  prompt, and per watch for a link that kept an adopted turn. */
     turnOpener: (sessionId: string) => AgentJournalRenderItem | null
+    /** Whether the chat's only work is a `/compact`, from its send on. */
+    runsCommand?: (sessionId: string) => boolean
     /** The turn-opening message behind an open async question, kept once its turn ends. */
     asyncQuestionOpener: (sessionId: string) => AgentJournalRenderItem | null
     /** Keeps (or, with undefined, clears) the adopted turn's opener on the link. */

@@ -174,7 +174,10 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
       }
     },
     acceptAppInactive: appPresence.acceptAppInactive,
-    acceptAppResumed: appPresence.acceptAppResumed,
+    acceptAppResumed: (round, reloading) => {
+      backSwipe.resumed()
+      appPresence.acceptAppResumed(round, reloading)
+    },
     acceptConnectorReturn: emitPageConnectorReturn,
     acceptTerminalKey: (key, inputOwner) => terminalKeys.accept(key, inputOwner),
     acceptBackSwipe: backSwipe.accept

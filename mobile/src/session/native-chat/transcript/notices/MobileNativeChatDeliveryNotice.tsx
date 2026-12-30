@@ -60,11 +60,11 @@ export function MobileNativeChatDeliveryNotice({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const [sending, setSending] = useState(false)
-  const { onSendAgain } = notice
+  const { onSendAgain, onEdit } = notice
   const type = chatMetaType(fontScale)
   return (
     <View style={styles.row}>
-      <View style={styles.pill}>
+      <View style={styles.pill} accessibilityRole={notice.waiting ? undefined : 'alert'}>
         {notice.waiting ? (
           <Clock size={type.fontSize} color={colors.textMuted} />
         ) : (
@@ -76,14 +76,18 @@ export function MobileNativeChatDeliveryNotice({
         <Pressable
           accessibilityRole="button"
           disabled={sending}
-          hitSlop={8}
           onPress={() => {
             setSending(true)
             void onSendAgain().finally(() => setSending(false))
           }}
-          style={({ pressed }) => pressed && pressedStyle}
+          style={({ pressed }) => [styles.target, pressed && pressedStyle]}
         >
           <Text style={[styles.action, type]}>{t('chat.sharedHeld.sendAgain', 'Send again')}</Text>
+        </Pressable>
+      ) : null}
+      {onEdit ? (
+        <Pressable accessibilityRole="button" disabled={sending} hitSlop={8} onPress={onEdit}>
+          <Text style={[styles.action, type]}>{t('common.edit', 'Edit')}</Text>
         </Pressable>
       ) : null}
     </View>
@@ -103,5 +107,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: 2
   },
   text: { color: colors.textSecondary },
+  // The page ignores hitSlop, so the target is real padding around the words.
+  target: { paddingVertical: spacing.sm, marginVertical: -spacing.sm },
   action: { color: colors.textPrimary, fontWeight: '500' }
 }))

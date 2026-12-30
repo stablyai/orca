@@ -110,7 +110,7 @@ export function isClientOwnedAgentStatus(
 }
 
 /** When host and client compete, stale client status yields to host; ownership alone still protects against host omission. */
-export function isFencedClientAgentStatus(
+function isFencedClientAgentStatus(
   paneKey: string,
   existing: AgentStatusEntry | undefined,
   now: number

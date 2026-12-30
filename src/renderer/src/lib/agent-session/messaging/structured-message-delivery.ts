@@ -46,7 +46,7 @@ import {
 import { structuredAgentSessionLaunchHasRetainedInput } from '../launch/structured-agent-session-launch-input'
 import { getStructuredAgentSessionLaunchLifecycle } from '../launch/structured-agent-session-launch-registry'
 
-export type ResolvedStructuredMessageDelivery =
+type ResolvedStructuredMessageDelivery =
   | { kind: 'resolved'; delivery: 'queue-if-active' | undefined; runtime: RuntimeClientTarget }
   | { kind: 'not-ready' }
   | { kind: 'not-writable' }
