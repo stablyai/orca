@@ -184,6 +184,7 @@ export function useHostBots(args: {
     pending,
     localConfirmedEmpty,
     botsOff,
-    openedKept: openedKept.kept
+    openedKept: openedKept.kept,
+    listingsLive: answered
   }
 }

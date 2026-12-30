@@ -17,7 +17,7 @@ export function capHostBotEntries(
   entries: readonly { entry: DrawnBotEntry; items: WorkspaceListItem[] }[],
   now: number,
   /** Rows drawn last time, which stay until a live read says what each bot is doing. */
-  held?: ReadonlySet<string>
+  held?: ReadonlyMap<string, number>
 ): HostBotsCap | null {
   const { visible: kept, hiddenCount: hidden } = visibleWithOverflow(
     entries,

@@ -244,6 +244,7 @@ export function useHostScreenController({
     hostCapabilities,
     state,
     bots,
+    botsLive: hostBots.listingsLive,
     botsLoading,
     botsDiscoveryFailed,
     capBots: !embedded && !isWideLayout,

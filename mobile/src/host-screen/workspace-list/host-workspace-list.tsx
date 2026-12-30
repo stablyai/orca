@@ -158,7 +158,6 @@ export function HostWorkspaceList({
   const { phaseOf: lineagePhaseOf, toggle: toggleLineage } = lineage
   // Indices come from the rows on screen, after Simple's folds have moved them.
   const activeWorktreeScroll = useActiveWorktreeScroll(
-    hostId,
     lineage.sections,
     hasRows && !controller.hidden
   )

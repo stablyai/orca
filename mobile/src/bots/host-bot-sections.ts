@@ -198,11 +198,18 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   // computer's, then each server's, in their saved orders. Show paused lifts its filter for a search.
   const saved = local?.kind === 'listed' ? local.view : DEFAULT_BOT_SIDEBAR_VIEW
   const view = searching && inputs.showPaused ? { ...saved, hidePausedBots: false } : saved
+  const { heldRows } = inputs
+  const heldAt = ({ items }: DrawnBotEntry) => heldRows?.get(items[0]?.view.sectionListKey ?? '')
   const arranged = arrangeBotSidebarEntries(
     drawn.map((entry) => ({ ...entry.entry, drawn: entry })),
     view,
-    ({ drawn: entry }) => entry.activity
+    // Without its live state every bot reads as asleep.
+    ({ drawn: entry }) =>
+      heldAt(entry) === undefined ? entry.activity : { ...entry.activity, asleep: false }
   ).map(({ drawn: entry }) => entry)
+  if (heldRows) {
+    arranged.sort((a, b) => (heldAt(a) ?? heldRows.size) - (heldAt(b) ?? heldRows.size))
+  }
   // Matching paused bots the options hide are counted, as the desktop's search does.
   const pausedMatches =
     searching && view.hidePausedBots
@@ -238,7 +245,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
           ...(pausedOpen ? withBotDividers(paused).flatMap(({ items }) => items) : [])
         ]
   // A search shows every match.
-  const cap = searching ? null : capHostBotEntries(entryRows, Date.now(), inputs.heldRows)
+  const cap = searching ? null : capHostBotEntries(entryRows, Date.now(), heldRows)
   const capped = cap ? { ...cap, data: [...cap.data, ...pausedItems] } : null
   return {
     sections: [

@@ -35,6 +35,8 @@ export function useHostBotSections(args: {
   hostId: string | undefined
   hostCapabilities: readonly string[]
   listings: readonly HostBotListing[]
+  /** A computer has answered on this visit; until then the listings are what the last one kept. */
+  listingsLive: boolean
   /** First bot reads or relay discovery are still in flight for this screen. */
   loading?: boolean
   /** Relay discovery completed with no fresh snapshot for this connection. */
@@ -99,10 +101,15 @@ export function useHostBotSections(args: {
   )
   const queryClient = useQueryClient()
   const rowsLive = useMemo(() => rows.some(hasWorktreeAgentState), [rows])
+  const live = rowsLive && args.listingsLive
   const heldRows = useMemo(
     () =>
-      rowsLive ? undefined : new Set(keptBots(queryClient, keptBotRowsFamily, args.hostId) ?? []),
-    [rowsLive, queryClient, args.hostId]
+      live
+        ? undefined
+        : new Map(
+            keptBots(queryClient, keptBotRowsFamily, args.hostId)?.map((key, at) => [key, at])
+          ),
+    [live, queryClient, args.hostId]
   )
   const sections = useMemo(
     () =>
@@ -146,12 +153,12 @@ export function useHostBotSections(args: {
   )
   const drawnRows = useMemo(() => {
     const drawn = sections.capped?.data ?? sections.sections[0]?.data
-    return rowsLive && !searching && drawn
+    return live && !searching && drawn
       ? drawn.flatMap(({ view }) =>
           (view.botFacts || view.botGroupFacts) && view.sectionListKey ? [view.sectionListKey] : []
         )
       : null
-  }, [sections, rowsLive, searching])
+  }, [sections, live, searching])
   useKeepBots(keptBotRowsFamily, args.hostId, drawnRows)
   usePublishedBotStatuses(args.hostId, listings, sections.sections, paused)
   return sections

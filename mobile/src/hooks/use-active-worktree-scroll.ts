@@ -29,10 +29,9 @@ function activeRowBelow(
 
 /**
  * Opens the list on the active workspace when that starts off screen, before the list is seen. Once per
- * computer: from then on only the person moves it.
+ * mount: from then on only the person moves it.
  */
 export function useActiveWorktreeScroll<T extends WithId, S>(
-  hostId: string | undefined,
   sections: readonly (SectionListData<T, S> & { data: readonly T[] })[],
   enabled: boolean
 ): {
@@ -44,18 +43,14 @@ export function useActiveWorktreeScroll<T extends WithId, S>(
 } {
   const sectionListRef = useRef<SectionList<T, S>>(null)
   const { height } = useWindowDimensions()
-  const [opened, setOpened] = useState<{ hostId?: string; target: string | null } | null>(null)
-  if (
-    enabled &&
-    (opened === null || opened.hostId !== hostId) &&
-    sections.some((section) => section.data.length > 0)
-  ) {
+  const [opened, setOpened] = useState<{ target: string | null } | null>(null)
+  if (enabled && opened === null && sections.some((section) => section.data.length > 0)) {
     const firstScreen = Math.floor((height - CHROME_HEIGHT) / ROW_HEIGHT)
-    setOpened({ hostId, target: activeRowBelow(sections, firstScreen) })
+    setOpened({ target: activeRowBelow(sections, firstScreen) })
   }
-  const target = enabled && opened?.hostId === hostId ? (opened?.target ?? null) : null
+  const target = enabled ? (opened?.target ?? null) : null
   const settle = useCallback(
-    () => setOpened((last) => (last?.target ? { ...last, target: null } : last)),
+    () => setOpened((last) => (last?.target ? { target: null } : last)),
     []
   )
 

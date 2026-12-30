@@ -98,6 +98,8 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
         <HostScreenHeader controller={controller} />
       </SafeAreaView>
       <HostWorkspaceListWhenVisible
+        // Each computer has its own first open.
+        key={controller.hostId}
         hidden={controller.hidden}
         controller={controller}
         botGroupEditor={botGroupEditor}

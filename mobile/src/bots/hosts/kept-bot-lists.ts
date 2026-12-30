@@ -88,7 +88,9 @@ export function useKeepBots<TData>(
   })
   useEffect(() => {
     if (hostId && value) {
-      queryClient.setQueryData<unknown>(keptBotsKey(family, hostId), value)
+      // Stripped here too: a later open in this session reads the copy in memory.
+      const kept = family.persist?.strip?.(value) ?? value
+      queryClient.setQueryData<unknown>(keptBotsKey(family, hostId), kept)
     }
   }, [queryClient, family, hostId, value])
 }
