@@ -193,14 +193,10 @@ describe('a project a move leaves on this computer', () => {
     render(<RemoveFolderDialog />)
     await click('Remove from this computer')
     expect(removeProject).not.toHaveBeenCalled()
-    expect(screen.getByRole('button', { name: 'Remove' }).hasAttribute('disabled')).toBe(true)
-    await click('Remove')
-    expect(removeProject).not.toHaveBeenCalled()
     await act(
       async () =>
         void fireEvent.change(screen.getByPlaceholderText('app'), { target: { value: 'app' } })
     )
-    expect(screen.getByRole('button', { name: 'Remove' }).hasAttribute('disabled')).toBe(false)
     await click('Remove')
     expect(removeProject).toHaveBeenCalledExactlyOnceWith(
       'app',

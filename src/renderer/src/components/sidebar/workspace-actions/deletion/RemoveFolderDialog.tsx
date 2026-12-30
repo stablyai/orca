@@ -23,7 +23,11 @@ import { countOpenChatTabs, countOpenTerminalTabs } from '@/store/repos/repo-wor
 import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
 import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
-import { ProjectRemovalConfirmField, typedProjectNameMatches } from './ProjectRemovalConfirmField'
+import {
+  ProjectRemovalConfirmField,
+  normalizeProjectRemovalConfirmName,
+  typedProjectNameMatches
+} from './ProjectRemovalConfirmField'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purge/worktree-purge-target'
 import { projectRemovalTargets } from './removal-unsaved-files'
@@ -176,7 +180,7 @@ function RemoveFolderDialogSession({
   const [typedName, setTypedName] = useState('')
   const confirmFormId = useId()
 
-  const confirmTargetName = displayName.trim()
+  const confirmTargetName = normalizeProjectRemovalConfirmName(displayName)
   const requiresTypedConfirmation = !folderWorkspaceId && confirmTargetName.length > 0
   const isNameConfirmed =
     !requiresTypedConfirmation || typedProjectNameMatches(typedName, confirmTargetName)

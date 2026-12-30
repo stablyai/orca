@@ -7,7 +7,7 @@ import { i18n } from '@/i18n/i18n'
 // Copied text can carry invisible direction marks around the project name.
 const SPACE_OR_DIRECTION_MARK = /[\s\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/
 
-function trimTypedName(value: string): string {
+export function normalizeProjectRemovalConfirmName(value: string): string {
   let start = 0
   let end = value.length
   while (start < end && SPACE_OR_DIRECTION_MARK.test(value[start])) {
@@ -20,8 +20,8 @@ function trimTypedName(value: string): string {
 }
 
 export function typedProjectNameMatches(typed: string, expectedName: string): boolean {
-  const expected = trimTypedName(expectedName)
-  return expected.length > 0 && trimTypedName(typed) === expected
+  const expected = normalizeProjectRemovalConfirmName(expectedName)
+  return expected.length > 0 && normalizeProjectRemovalConfirmName(typed) === expected
 }
 
 export function ProjectRemovalConfirmField({

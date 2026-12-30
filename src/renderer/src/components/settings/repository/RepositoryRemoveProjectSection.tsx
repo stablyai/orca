@@ -19,6 +19,7 @@ import {
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import {
   ProjectRemovalConfirmField,
+  normalizeProjectRemovalConfirmName,
   typedProjectNameMatches
 } from '@/components/sidebar/workspace-actions/deletion/ProjectRemovalConfirmField'
 import { RemovedProjectLosses } from './RemovedProjectLosses'
@@ -141,9 +142,9 @@ export function RepositoryRemoveProjectSection({
   const [dialogOpen, setDialogOpen] = useState(!searchEntry)
   const [typedName, setTypedName] = useState('')
   const confirmFormId = useId()
-  const confirmTargetName = (
+  const confirmTargetName = normalizeProjectRemovalConfirmName(
     searchEntry ? repo.displayName : getSettingsCheckoutFolderName(setups[0])
-  ).trim()
+  )
   const requiresTypedConfirmation = confirmTargetName.length > 0
   const isNameConfirmed =
     !requiresTypedConfirmation || typedProjectNameMatches(typedName, confirmTargetName)
