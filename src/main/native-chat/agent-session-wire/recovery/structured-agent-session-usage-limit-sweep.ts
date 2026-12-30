@@ -145,7 +145,8 @@ export async function runUsageLimitContinueSweep(args: {
   const automatic = deps.accountSwitch?.begin(
     (id, cut) => continuable(id, cut) && holds.movedAndDue(id, cut, deps.now()),
     attributionCurrent,
-    scopedIds
+    scopedIds,
+    (id, cut) => continuable(id, cut) && holds.spentHost(id, cut, deps.now())
   )
   const due: send.UsageLimitDueEntry[] = []
   for (const id of candidates) {
