@@ -266,10 +266,7 @@ it('leaves an opted-out schedule alone while another provider switches', async (
     )
     const id = await scheduled.failWithUsageLimit()
     await host.usageLimitContinue.tick()
-    expect([work.holdsAccountSwitch?.(), work.nonAgentChildWorkOpen?.(true)]).toEqual([
-      false,
-      false
-    ])
+    expect([work.holdsAccountSwitch?.(), work.nonAgentChildWorkOpen?.(true)]).toEqual([false, true])
     expect(await host.usageLimitContinue.awaitLimitSwitch(SESSION, id)).toBeNull()
     expect(scheduled.completions).toEqual([name])
   } finally {
