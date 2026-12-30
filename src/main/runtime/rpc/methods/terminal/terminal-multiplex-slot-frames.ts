@@ -26,6 +26,7 @@ import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop
 import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
 import {
   dropQueuedOutputShownBySnapshot,
+  isHalfEndedString,
   noteSentImage,
   receivedEscapeTail,
   requestedImageEscapeTail,
@@ -328,7 +329,11 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
               // The viewer now shows an older image, so it needs the output between the two.
               stream.recoveryImage = null
               const { seq, escapeTail } = beforeBuffer
-              stream.outputBeforeQueue = { seq, escapeTail }
+              stream.outputBeforeQueue = {
+                seq,
+                // The frame below completes such a string.
+                escapeTail: isHalfEndedString(escapeTail) ? '\x1b' : escapeTail
+              }
               if (escapeTail) {
                 state.queueOrSendOutput(stream, escapeTailFrame(stream, escapeTail, LEAVE_SEQUENCE))
               }

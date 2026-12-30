@@ -188,7 +188,7 @@ function escapeTailAt(stream: TerminalMultiplexStream, seq: number): string {
   return outputBeforeQueue?.seq === seq ? outputBeforeQueue.escapeTail : ''
 }
 
-function isHalfEndedString(tail: string): boolean {
+export function isHalfEndedString(tail: string): boolean {
   return tail.length > 1 && tail.endsWith('\x1b')
 }
 
