@@ -103,15 +103,11 @@ export function useEmulatorScreenKeyboard({
       })
   }, [heldInput, physicalDeadKeyRef, scrcpyKeyboard, simulatorSinks, worktreeId])
 
-  const cancelActivePaste = useCallback((): void => {
-    pasteRequestIdRef.current += 1
-    cancelKeyboardFrames()
-  }, [cancelKeyboardFrames])
-
   const setCaptureActive = useCallback(
     (active: boolean): void => {
       if (!active) {
-        cancelActivePaste()
+        pasteRequestIdRef.current += 1
+        cancelKeyboardFrames()
         // Keys buffered for this capture must not be delivered into a later one.
         layoutSyncIdRef.current += 1
         heldInput.clear()
@@ -122,7 +118,7 @@ export function useEmulatorScreenKeyboard({
       captureActiveRef.current = active
       setKeyboardCaptureActive(active)
     },
-    [cancelActivePaste, heldInput, physicalDeadKeyRef, syncKeyboardLayout]
+    [cancelKeyboardFrames, heldInput, physicalDeadKeyRef, syncKeyboardLayout]
   )
 
   // A Mac input source switch while typing into the simulator moves its layout too.
@@ -149,6 +145,7 @@ export function useEmulatorScreenKeyboard({
     }
     return () => {
       layoutSyncIdRef.current += 1
+      pasteRequestIdRef.current += 1
       heldInput.clear()
     }
   }, [heldInput, syncKeyboardLayout])
@@ -291,15 +288,18 @@ export function useEmulatorScreenKeyboard({
       event.preventDefault()
       event.stopPropagation()
 
-      cancelActivePaste()
-      const pasteRequestId = pasteRequestIdRef.current
+      if (scrcpyKeyboard) {
+        cancelKeyboardFrames()
+      }
+      const pasteRequestId = ++pasteRequestIdRef.current
       const paste = pasteTextIntoEmulator({
         send: scrcpyKeyboard
           ? scrcpyKeyboard.pasteText
           : (value) =>
-              typeEmulatorText(worktreeId, deviceId, value, true)
-                .then(() => true)
-                .catch(() => false),
+              heldInput.pasteText(
+                () => typeEmulatorText(worktreeId, deviceId, value, true).then(() => true),
+                simulatorSinks
+              ),
         text
       })
       void paste.then((result) => {
@@ -308,7 +308,15 @@ export function useEmulatorScreenKeyboard({
         }
       })
     },
-    [canInteract, cancelActivePaste, deviceId, scrcpyKeyboard, worktreeId]
+    [
+      canInteract,
+      cancelKeyboardFrames,
+      deviceId,
+      heldInput,
+      scrcpyKeyboard,
+      simulatorSinks,
+      worktreeId
+    ]
   )
 
   return {

@@ -8,6 +8,14 @@ function listMacApplicationsPaths(bundleRelativePath: string): string[] {
   ]
 }
 
+function listWindowsInstallPaths(relativePath: string): string[] {
+  const { LOCALAPPDATA, ProgramFiles } = process.env
+  return [
+    ...(LOCALAPPDATA ? [win32.join(LOCALAPPDATA, 'Programs', relativePath)] : []),
+    ...(ProgramFiles ? [win32.join(ProgramFiles, relativePath)] : [])
+  ]
+}
+
 function listVsCodeCliInstallPaths(command: string, platform: NodeJS.Platform): string[] {
   if (command !== 'code' && command !== 'code-insiders') {
     return []
@@ -23,16 +31,13 @@ function listVsCodeCliInstallPaths(command: string, platform: NodeJS.Platform): 
     )
   }
   if (platform === 'win32') {
-    const cli = win32.join(
-      insiders ? 'Microsoft VS Code Insiders' : 'Microsoft VS Code',
-      'bin',
-      `${command}.cmd`
+    return listWindowsInstallPaths(
+      win32.join(
+        insiders ? 'Microsoft VS Code Insiders' : 'Microsoft VS Code',
+        'bin',
+        `${command}.cmd`
+      )
     )
-    const { LOCALAPPDATA, ProgramFiles } = process.env
-    return [
-      ...(LOCALAPPDATA ? [win32.join(LOCALAPPDATA, 'Programs', cli)] : []),
-      ...(ProgramFiles ? [win32.join(ProgramFiles, cli)] : [])
-    ]
   }
   // Linux packages link /usr/bin or /snap/bin, which PATH resolution already covers.
   return []
@@ -55,17 +60,33 @@ function macAppShims(app: string, names: readonly string[]): string[] {
   )
 }
 
+function windowsAppShims(app: string, names: readonly string[]): string[] {
+  return names.flatMap((name) =>
+    listWindowsInstallPaths(win32.join(app, 'resources', 'app', 'bin', `${name}.cmd`))
+  )
+}
+
 function listCursorCliInstallPaths(command: string, platform: NodeJS.Platform): string[] {
-  if ((command !== 'cursor' && command !== 'grok-build') || platform !== 'darwin') {
+  if (command !== 'cursor' && command !== 'grok-build') {
     return []
   }
-  // Cursor installs as Grok Build.app after the rebrand and may bundle `cursor`, `grok-build`, or `code`.
-  return command === 'grok-build'
-    ? macAppShims('Grok Build.app', ['grok-build', 'cursor', 'code'])
-    : [
-        ...macAppShims('Cursor.app', ['cursor', 'code']),
-        ...macAppShims('Grok Build.app', ['cursor', 'grok-build', 'code'])
-      ]
+  if (platform === 'darwin') {
+    // Cursor installs as Grok Build.app after the rebrand and may bundle `cursor`, `grok-build`, or `code`.
+    return command === 'grok-build'
+      ? macAppShims('Grok Build.app', ['grok-build', 'cursor', 'code'])
+      : [
+          ...macAppShims('Cursor.app', ['cursor', 'code']),
+          ...macAppShims('Grok Build.app', ['cursor', 'grok-build', 'code'])
+        ]
+  }
+  if (platform === 'win32') {
+    // Windows Cursor installs keep the `cursor` folder even when they also ship `grok-build.cmd`.
+    return windowsAppShims(
+      'cursor',
+      command === 'grok-build' ? ['grok-build'] : ['cursor', 'grok-build']
+    )
+  }
+  return []
 }
 
 /** An editor's bundled CLI, for GUI launches whose PATH lacks its optional shim (`code`, `zed`, `cursor`, `grok-build`). */

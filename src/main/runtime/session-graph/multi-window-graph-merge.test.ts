@@ -62,6 +62,19 @@ function readFirstPaneSize(
 }
 
 describe('multi-window graph merge', () => {
+  it('keeps overdue runs from launching a second agent before the window restores its terminals', async () => {
+    const { runtime } = setupTwoWorkspaces()
+    const { publishOrcadRuntimeGraph } =
+      await import('../../orcad/host-runtime/orcad-runtime-attachments')
+    await publishOrcadRuntimeGraph(runtime, {
+      permanentHeadless: false,
+      windowRestoresTerminals: true
+    })
+    expect(runtime.parts.window.canOpenRunTerminals()).toBe(false)
+    await runtime.parts.graph.syncWindowGraph(41, { tabs: [], leaves: [] })
+    expect(runtime.parts.window.canOpenRunTerminals()).toBe(true)
+  })
+
   it('fences a reloading secondary window and drops only its mounts, views, and grids on close', async () => {
     const { runtime } = setupTwoWorkspaces()
     runtime.parts.graph.attachWindow(1)
@@ -87,7 +100,7 @@ describe('multi-window graph merge', () => {
     // Window 2 reloads: global graph stays ready for window 1, while window 2's old generation is fenced.
     const fence = runtime.parts.graph.graphLifecycle.markRendererReloading(2)
     expect(fence).not.toBeNull()
-    expect(runtime.getStatus().graphStatus).toBe('ready')
+    expect(runtime.parts.host.getStatus().graphStatus).toBe('ready')
     await expect(
       runtime.parts.graph.syncWindowGraph(2, { tabs: [], leaves: [], rendererGeneration: 'gen-2' })
     ).rejects.toThrow('Runtime graph publisher belongs to a superseded renderer generation')
@@ -108,8 +121,8 @@ describe('multi-window graph merge', () => {
 
     // Window 2 closes: leaf B parks and group-b1 drops, while window 1 stays ready and mounted.
     runtime.parts.graph.graphLifecycle.markGraphUnavailable(2)
-    expect(runtime.getStatus().graphStatus).toBe('ready')
-    expect(runtime.getStatus().authoritativeWindowId).toBe(1)
+    expect(runtime.parts.host.getStatus().graphStatus).toBe('ready')
+    expect(runtime.parts.host.getStatus().authoritativeWindowId).toBe(1)
     expect(readLeaf(runtime, TAB_A, LEAF_A)?.parked).toBeUndefined()
     expect(readLeaf(runtime, TAB_B, LEAF_B)?.parked).toBe(true)
     expect(readFirstPaneSize(runtime, { workspaceId: WORKTREE_A, groupId: 'group-a1' })).toEqual({

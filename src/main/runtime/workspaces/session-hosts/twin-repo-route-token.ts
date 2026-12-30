@@ -9,7 +9,7 @@ import type { Worktree } from '#shared/worktree/types'
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from '../../terminal/surface/layout-cache-oracle-gate'
+} from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 
 export type CachedWorktreeHost = Pick<Worktree, 'id' | 'hostId' | 'runtimeOwnerEnvironmentId'>
 

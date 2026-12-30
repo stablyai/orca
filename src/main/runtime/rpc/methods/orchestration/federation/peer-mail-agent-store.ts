@@ -44,7 +44,7 @@ export async function storePeerMailForAgent<R>(
   landedAgain: () => R | null | Promise<R | null>,
   received?: (to: string, takenByWaiter: boolean) => R | Promise<R>
 ): Promise<R | null> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const { to } = params
   const terminalRecipient = await prepareSessionRecipient(runtime, to)
   // Read again after the wait: a copy of this delivery may have landed meanwhile.

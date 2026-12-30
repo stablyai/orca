@@ -216,21 +216,48 @@ function addSavedLoads(
   }
 }
 
-// Without createRequire only `require`, `require.resolve` and `import` load anything.
-const MODULE_EDGE_RE =
-  /(?:\brequire(?:\.resolve)?\s*\(|\bimport\s*\(?|\bfrom)\s*(?:\/\*[^*]*\*\/\s*)*(["'`])((?:\.|\/|file:|[A-Za-z]:|(?:node:)?electron(?:\/|\1))[^"'`\n]*)/g
+const NEEDS_PARSER = [
+  // Include (0, m.createRequire)(...) but skip the name in regexes like /createRequire\(/.
+  /createRequire[\s/()?]/,
+  // Comments, optional calls and extra parentheses around the loader or its argument.
+  /\b(?:require|import)\s*(?:\/[*/]|\?\.|\)\s*[(?/)]|\(\s*[(/])/,
+  // require.resolve, import.source, import.defer and commented re-exports.
+  /\brequire\s*\.|\bimport\s*\.\s*(?:source|defer|\/)|\bfrom\s*\/[*/]/,
+  // An escaped ASCII letter can hide a loader name.
+  /\\u(?:00|\{0*)(?:[46][1-9a-f]|[57][0-9a])/i
+]
+
+// Stop at the opening quote. An apparent request in a comment can overlap a real one.
+const REQUEST_START = /\b(?:(?:require|import)\s*\(\s*["'`]|(?:import|from)\s*["'])/g
 
 /** Quoted requests that could be module edges, or null when only a parse can tell. */
 function possibleRequests(code: string): string[] | null {
-  if (code.includes('createRequire')) {
+  if (NEEDS_PARSER.some((pattern) => pattern.test(code))) {
     return null
   }
-  const requests = Array.from(code.matchAll(MODULE_EDGE_RE), (match) => match[2]!)
-  return requests.some((request) => /^(?:node:)?electron/.test(request)) ? null : requests
+  const requests: string[] = []
+  for (const match of code.matchAll(REQUEST_START)) {
+    const start = match.index + match[0].length
+    const quote = code[start - 1]!
+    const end = code.indexOf(quote, start)
+    if (end === -1) {
+      return null
+    }
+    const request = code.slice(start, end)
+    if (/[\\\r\n\u2028\u2029]/.test(request) || /^(?:node:)?electron/.test(request)) {
+      return null
+    }
+    // Match literal(): skip computed paths but keep scanning for calls inside the substitutions.
+    if (quote === '`' && request.includes('${')) {
+      continue
+    }
+    requests.push(request)
+  }
+  return requests
 }
 
 // Audit Rolldown's emitted static and literal module edges, including deferred requires.
-// plain-node-entry-smoke-guard.ts checks runtime env preservation across all 33 built CLI entries.
+// plain-node-entry-smoke-guard.ts checks runtime env preservation across the built CLI entries.
 function readChunk(file: string, root: string, exact: boolean) {
   const targets = new Set<string>()
   let electron = false
@@ -259,10 +286,16 @@ function readChunk(file: string, root: string, exact: boolean) {
   const code = readFileSync(file, 'utf8')
   const requests = exact ? null : possibleRequests(code)
   if (requests) {
-    for (const request of requests) {
-      addRequest(request, dirname(file))
+    try {
+      for (const request of requests) {
+        addRequest(request, dirname(file))
+      }
+      return { targets, electron }
+    } catch {
+      // A comment can look like an invalid path. Retry with real imports and propagate their errors.
+      targets.clear()
+      electron = false
     }
-    return { targets, electron }
   }
 
   const program = parseSync(file, code, { preserveParens: false }).program

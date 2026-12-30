@@ -61,7 +61,7 @@ export function antigravityAccounts(ctx: HandlerContext) {
         'Update or restart this Orca host to manage Antigravity accounts.'
       )
     }
-    return client.call<AntigravityAccountState>('accounts.antigravityList', target)
+    return client.call('accounts.antigravityList', target)
   }
   // Selecting or removing reads agy's login, which may wait on a macOS keychain dialog.
   const timeoutMs = ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS
@@ -81,22 +81,14 @@ export function antigravityAccounts(ctx: HandlerContext) {
         throw new RuntimeClientError('invalid_argument', 'Antigravity has no system default.')
       }
       printResult(
-        await client.call<AntigravityAccountSelectResult>(
-          'accounts.antigravitySelect',
-          { target, accountId },
-          { timeoutMs }
-        ),
+        await client.call('accounts.antigravitySelect', { target, accountId }, { timeoutMs }),
         json,
         formatAntigravitySelection
       )
     },
     remove: async (accountId: string) =>
       printResult(
-        await client.call<AntigravityAccountState>(
-          'accounts.antigravityRemove',
-          { target, accountId },
-          { timeoutMs }
-        ),
+        await client.call('accounts.antigravityRemove', { target, accountId }, { timeoutMs }),
         json,
         formatAntigravityAccounts
       )
@@ -114,10 +106,7 @@ export async function readAntigravityAccountsForList(
   // (Linux Secret Service today). The overview must still show every other provider;
   // `orca account list --agent antigravity` keeps reporting the reason.
   try {
-    const response = await ctx.client.call<AntigravityAccountState>(
-      'accounts.antigravityList',
-      antigravityTarget(ctx.cwd)
-    )
+    const response = await ctx.client.call('accounts.antigravityList', antigravityTarget(ctx.cwd))
     return response.result
   } catch {
     return null

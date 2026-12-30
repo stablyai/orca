@@ -22,7 +22,7 @@ export type EvalGithubThread = {
   }
 }
 
-export type EvalGithubRepo = {
+type EvalGithubRepo = {
   fullName: string
   private?: true
   description?: string

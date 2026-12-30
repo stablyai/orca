@@ -21,7 +21,7 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
     params: TerminalSetDisplayMode,
     handler: async (params, { runtime, pairedDeviceId }) => {
       // Reject stale handles before changing the wrong PTY's display mode or viewport (#7718).
-      const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
+      const leaf = runtime.parts.records.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }
@@ -46,7 +46,7 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
     params: TerminalHandle,
     handler: async (params, { runtime }) => {
       // Reject stale handles before reclaiming the wrong PTY to desktop size (#7718).
-      const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
+      const leaf = runtime.parts.records.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }
@@ -60,7 +60,7 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => {
-      const leaf = runtime.resolveLeafForHandle(params.terminal)
+      const leaf = runtime.parts.records.resolveLeafForHandle(params.terminal)
       const mode = leaf?.ptyId ? runtime.parts.views.getMobileDisplayMode(leaf.ptyId) : 'auto'
       const isPhoneFitted = leaf?.ptyId
         ? runtime.parts.views.isMobileSubscriberActive(leaf.ptyId)
@@ -76,7 +76,7 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
     params: TerminalUpdateViewport,
     handler: async (params, { runtime, pairedDeviceId }) => {
       // Reject stale handles before writing the wrong PTY's viewport (#7718).
-      const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
+      const leaf = runtime.parts.records.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }
@@ -107,12 +107,12 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
     handler: async (params, { runtime, connectionId, subscriptionRegistrationVersion }) => {
       if (params.requestId !== undefined) {
         // Unknown requests cannot fall back to a slot that may hold a newer stream.
-        runtime.releaseSubscriptionByRequest(connectionId, params.requestId, true)
+        runtime.parts.events.subscriptions.releaseByRequest(connectionId, params.requestId, true)
         return { unsubscribed: true }
       }
       // COMPAT(terminal request-addressed unsubscribe): slot path for phones that predate `requestId`.
       // Fence both socket replacement and a newer subscription on the same socket.
-      let unsubscribed = runtime.cleanupSubscriptionIfOwnedByConnection(
+      let unsubscribed = runtime.parts.events.subscriptions.cleanupIfOwnedByConnection(
         params.subscriptionId,
         connectionId,
         subscriptionRegistrationVersion,
@@ -121,7 +121,7 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
       // Older builds use bare-handle ids; try reconstructed client keys too. AND actual teardown results: missing ids are not refusals.
       if (params.client && !params.subscriptionId.includes(':')) {
         unsubscribed =
-          runtime.cleanupSubscriptionIfOwnedByConnection(
+          runtime.parts.events.subscriptions.cleanupIfOwnedByConnection(
             `${params.subscriptionId}:${params.client.id}`,
             connectionId,
             subscriptionRegistrationVersion,

@@ -3,12 +3,12 @@ import { useSourceControlScope } from '../../source-control/panel/worktree-scope
 import { translate } from '@/i18n/i18n'
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getRuntimeRepoBaseRefDefault,
   searchRuntimeRepoBaseRefDetails
 } from '@/runtime/source-control/references/runtime-repo-client'
-import { normalizeCreateReviewBaseSearchResults } from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+import { normalizeCreateReviewBaseSearchResults } from '#shared/source-control/hosted-review/hosted-review-refs'
 
 type CreatePullRequestBaseRefDiscoveryOptions = {
   open: boolean
@@ -80,6 +80,7 @@ export function useCreatePullRequestBaseRefDiscovery({
     }
     let stale = false
     setBaseSearchPending(true)
+    setBaseSearchError(null)
     const timer = window.setTimeout(() => {
       void searchRuntimeRepoBaseRefDetails(repoHostId, repoId, baseQuery.trim(), 20)
         .then((results) => {

@@ -5,11 +5,11 @@ import { attachMobileImageToTerminal } from './mobile-image-attachment'
 import type { MobileClipboardImageRpcSender } from './mobile-clipboard-image-operations'
 
 const ok = (id: string, result: unknown): RpcSuccess => ({ id, ok: true, result })
-const noChunkedUpload: RpcResponse = {
-  id: 'start',
-  ok: false,
-  error: { code: 'method_not_found', message: 'unsupported' }
-}
+const upload = (path: string): RpcResponse[] => [
+  ok('start', { uploadId: 'upload-1' }),
+  ok('append', { receivedBase64Length: 4 }),
+  ok('commit', path)
+]
 
 function scriptedClient(responses: RpcResponse[]): MobileClipboardImageRpcSender & {
   readonly calls: { readonly method: string; readonly params: unknown }[]
@@ -50,12 +50,9 @@ function sentTerminalTexts(
 describe('attachMobileImageToTerminal', () => {
   it('uploads picked images in order and pastes bracketed paths with trailing space after the batch for attachment agents', async () => {
     const client = scriptedClient([
-      noChunkedUpload,
-      ok('save-1', '/tmp/first.png'),
-      noChunkedUpload,
-      ok('save-2', '/tmp/my second.png'),
-      noChunkedUpload,
-      ok('save-3', '/tmp/third.png'),
+      ...upload('/tmp/first.png'),
+      ...upload('/tmp/my second.png'),
+      ...upload('/tmp/third.png'),
       ok('send-1', { send: { accepted: true } }),
       ok('send-2', { send: { accepted: true } }),
       ok('send-3', { send: { accepted: true } })
@@ -90,7 +87,7 @@ describe('attachMobileImageToTerminal', () => {
   })
 
   it('stops iterating, cleans up the picker stream, and skips pasting when the terminal stops being current', async () => {
-    const client = scriptedClient([noChunkedUpload, ok('save-1', '/tmp/first.png')])
+    const client = scriptedClient(upload('/tmp/first.png'))
     let current = true
     let cleanedUp = false
     async function* stream(): AsyncGenerator<PickedMobileImage> {

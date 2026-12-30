@@ -8,7 +8,7 @@ export function readPinnedBunVersion(root) {
 }
 
 /** `bun --version` of `program`, or null when it does not run. */
-export function probeBunVersion(program, root, runProcessSync) {
+export function probeBunVersion(program, root, runProcessSync = runVersionProbe) {
   try {
     const probe = runProcessSync({
       program,

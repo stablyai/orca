@@ -55,6 +55,7 @@ async function loadWithRetries(
     if (outcome.ok) {
       setState((shown) =>
         shown.status === 'ready' &&
+        shown.document.path === outcome.document.path &&
         shown.document.revision === outcome.document.revision &&
         shown.document.hasLocalImages === outcome.document.hasLocalImages &&
         shown.document.hasRetryableImageFailure === outcome.document.hasRetryableImageFailure

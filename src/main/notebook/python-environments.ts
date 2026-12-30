@@ -192,7 +192,10 @@ export async function installIpykernel(python: string): Promise<{ ok: boolean; d
     let installed = await run(pipInstall)
     // uv environments may omit pip; bootstrap it with stdlib ensurepip.
     if (installed.code !== 0 && installed.stderr.includes('No module named pip')) {
-      await run(['-m', 'ensurepip'])
+      const bootstrap = await run(['-m', 'ensurepip'])
+      if (bootstrap.code !== 0) {
+        return { ok: false, detail: failureDetail(bootstrap) }
+      }
       installed = await run(pipInstall)
     }
     if (installed.code !== 0) {

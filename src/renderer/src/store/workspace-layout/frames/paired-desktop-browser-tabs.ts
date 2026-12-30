@@ -5,6 +5,7 @@ import {
   isLiveEnvironment,
   type RuntimeEnvironmentCatalogState
 } from '@/runtime/web-session-tabs-sync/identity/mirror-row-ownership'
+import { isClosedTerminalAwaitingHost } from '@/runtime/web-session-tabs-sync/closing/frame-drawn-user-close'
 import { heldServerTabs } from '@/store/repos/wsl-moved-folder-chats'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '@/runtime/web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -111,8 +112,8 @@ export function browserPagesServerTakesBack(
   return takenBack
 }
 
-/** What a server's frames keep as drawn: heldServerTabs, and a paired desktop's until the server
- *  draws that tab itself or drops the workspace. */
+/** What a server's frames keep as drawn: heldServerTabs, a terminal closed on a stopped host,
+ *  and a paired desktop's until the server draws that tab itself or drops the workspace. */
 export function serverFrameTabHolds(
   serverEnvironmentId: string,
   getState: () => AppState,
@@ -130,7 +131,9 @@ export function serverFrameTabHolds(
     )
   }
   return eitherHeld(heldServerTabs(getState), {
-    isTabHeld: isHeld,
+    isTabHeld: (workspace, id) =>
+      isHeld(workspace, id) ||
+      isClosedTerminalAwaitingHost(getState(), serverEnvironmentId, workspace, id),
     isGroupLayoutHeld: () => false,
     keepsInMainGroups: isHeld
   })

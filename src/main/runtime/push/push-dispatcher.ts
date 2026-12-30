@@ -3,7 +3,8 @@ import {
   allowsMobilePushDelivery,
   mobilePushAlertContent
 } from '../../../shared/notifications/mobile-push-alert'
-import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
+import type { MobileNotificationEvent } from '#shared/notifications/mobile-notification-events'
+import type { DeliveredNotificationIdentity } from '#shared/notifications/mobile-notification-identity'
 import { isAgentSessionQuestionAttentionKey } from '../../../shared/agent-session/view/agent-session-attention'
 import {
   PushBurstSlots,
@@ -50,6 +51,7 @@ export class PushDispatcher {
   private readonly slots = new PushBurstSlots()
   private readonly outcomes = new PushOutcomeCounters()
   private stopped = false
+  private readonly pendingMirrors = new Set<MobileNotificationEvent>()
   private readonly client: Pick<PushGatewayClient, 'send'>
   private readonly registry: PushDispatcherRegistry
   private readonly deliveryMode: MobilePushDeliveryMode
@@ -79,6 +81,7 @@ export class PushDispatcher {
 
   stop(): void {
     this.stopped = true
+    this.pendingMirrors.clear()
     this.outcomes.flush()
   }
 
@@ -87,6 +90,9 @@ export class PushDispatcher {
       return
     }
     const replyTarget = captureNotificationReplyTarget(event, this.replyFor)
+    if (event.type === 'dismiss') {
+      this.cancelPendingMirrors(event.dismissedDelivery ?? event)
+    }
     const answer =
       event.type === 'notification' && this.coverage
         ? mirrorCoverage(this.registry, event, this.coverage)
@@ -95,11 +101,30 @@ export class PushDispatcher {
       this.send(event, undefined, replyTarget)
       return
     }
+    this.pendingMirrors.add(event)
     void answer.then((covered) => {
-      if (!this.stopped) {
+      if (this.pendingMirrors.delete(event) && !this.stopped) {
         this.send(event, covered, replyTarget)
       }
     })
+  }
+
+  // Why: a dismiss must not be followed by the alert it retires while that alert awaits coverage.
+  private cancelPendingMirrors(target: Partial<DeliveredNotificationIdentity>): void {
+    const { notificationId, notificationEpoch, notificationSeq } = target
+    if (!notificationId || !notificationEpoch || notificationSeq === undefined) {
+      return
+    }
+    for (const pending of this.pendingMirrors) {
+      if (
+        pending.notificationId === notificationId &&
+        pending.notificationEpoch === notificationEpoch &&
+        pending.notificationSeq !== undefined &&
+        pending.notificationSeq <= notificationSeq
+      ) {
+        this.pendingMirrors.delete(pending)
+      }
+    }
   }
 
   async coveredTokenDigests(request: PushCoverageRequest): Promise<PushCoverageResult> {

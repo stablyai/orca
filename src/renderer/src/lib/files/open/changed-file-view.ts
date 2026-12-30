@@ -1,5 +1,5 @@
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { canPreviewLanguage } from '@/lib/browser/documents/file-preview'
+import { canPreviewLanguage, isServerTemplateFilePath } from '@/lib/browser/documents/file-preview'
 import type { Translate } from '@/i18n/use-translate'
 
 /** How an editor surface previews a changed file, by editor language: a page, rendered Markdown, or neither. */
@@ -10,7 +10,7 @@ export type ChangedFileOpenTarget = 'orca-browser' | 'markdown-preview' | 'edito
 
 export function editorChangedFileView(path: string): ChangedFileView {
   const language = detectLanguage(path)
-  if (canPreviewLanguage(language)) {
+  if (canPreviewLanguage(language) && !isServerTemplateFilePath(path)) {
     return 'page'
   }
   return language === 'markdown' ? 'markdown' : 'source'
