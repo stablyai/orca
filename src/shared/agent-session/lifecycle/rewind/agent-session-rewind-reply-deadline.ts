@@ -1,7 +1,7 @@
 import type { AgentSessionRewindSendOutcome } from './agent-session-rewind-request'
 
 /** Past every transport's own rewind deadline: a reply that never comes is an unknown outcome, not a held chat. */
-export const AGENT_SESSION_REWIND_REPLY_TIMEOUT_MS = 200_000
+const AGENT_SESSION_REWIND_REPLY_TIMEOUT_MS = 200_000
 
 /** The reply, or an unknown outcome once the deadline passes; a later reply is dropped. */
 export function withinAgentSessionRewindReplyDeadline(
