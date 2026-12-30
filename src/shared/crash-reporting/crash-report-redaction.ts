@@ -52,8 +52,8 @@ const SECRET_ASSIGNMENT_PATTERN = new RegExp(
 
 // Steps aside after a quote, where the quoted rules take the whole path with its spaces.
 const SPACED_PROFILE_PATH = new RegExp(String.raw`(?<!["'\x60])${SPACED_PROFILE_PATH_SOURCE}`, 'gu')
-// A path that ends in a secret's key is left to the generic rules, which keep the key for redactSecretLike.
-const SECRET_KEY_AT_PATH_END = new RegExp(String.raw`\b(?:${SECRET_KEY}[:=]?|Bearer)$`, 'i')
+// A path that took a secret's key is left to the generic rules, which keep the key for redactSecretLike.
+const SECRET_KEY_IN_PATH = new RegExp(String.raw`\b(?:${SECRET_KEY}(?:[:=]|\\?$)|Bearer$)`, 'i')
 
 // Quoted paths retain spaces; unquoted paths outside stack frames stop at whitespace to preserve prose.
 const PATH_PATTERNS = [
@@ -164,9 +164,7 @@ export function sanitizeCrashReportString(
   sanitized = redactStackFramePaths(sanitized, '[redacted-path]')
   for (const pattern of PATH_PATTERNS) {
     sanitized = sanitized.replace(pattern, (path) =>
-      pattern === SPACED_PROFILE_PATH && SECRET_KEY_AT_PATH_END.test(path)
-        ? path
-        : '[redacted-path]'
+      pattern === SPACED_PROFILE_PATH && SECRET_KEY_IN_PATH.test(path) ? path : '[redacted-path]'
     )
   }
   sanitized = redactSecretLike(sanitized)

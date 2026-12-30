@@ -273,11 +273,11 @@ it.each([
     expected: 'open [redacted-path] failed'
   },
   {
-    name: 'a secret key at the end of a path, whose value stays redacted',
+    name: 'a secret key inside a path, whose value stays redacted',
     input:
-      'cwd C:/Users/John Smith/password: hunter2abc9 x, /Users/John Smith/Bearer abcdefghijklmnopqrstuvwxyz',
+      'cwd C:/Users/John Smith/password: hunter2abc9 x, /Users/John Smith/a;password=\\"hunter2 abc\\" x, /Users/John Smith/Bearer abcdefghijklmnopqrstuvwxyz',
     expected:
-      'cwd [redacted-path] Smith/password=[redacted] x, [redacted-path] Smith/[redacted-secret]'
+      'cwd [redacted-path] Smith/password=[redacted] x, [redacted-path] Smith/a;password=[redacted] x, [redacted-path] Smith/[redacted-secret]'
   }
 ])('redacts profile names with spaces in crash reports: $name', ({ input, expected }) => {
   const once = sanitizeCrashReportString(input)
