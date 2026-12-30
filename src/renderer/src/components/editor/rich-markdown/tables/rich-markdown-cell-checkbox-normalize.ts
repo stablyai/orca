@@ -1,5 +1,6 @@
 import type { Node as ProseMirrorNode, ResolvedPos } from '@tiptap/pm/model'
 import type { EditorState, PluginKey, Transaction } from '@tiptap/pm/state'
+import { ReplaceStep } from '@tiptap/pm/transform'
 
 const EXACT_STEP_REMAP_LIMIT = 32
 const CROSS_TR_REMAP_LIMIT = 1024
@@ -10,11 +11,11 @@ type ScanCtx = {
   anchors: readonly ResolvedPos[]
   checkboxType: ProseMirrorNode['type']
   invalid: Map<number, ProseMirrorNode>
+  simple: boolean
 }
 
-export function isTableCellNode(node: ProseMirrorNode | null | undefined): boolean {
-  return node?.type.name === 'tableCell' || node?.type.name === 'tableHeader'
-}
+export const isTableCellNode = (node: ProseMirrorNode | null | undefined): boolean =>
+  node?.type.name === 'tableCell' || node?.type.name === 'tableHeader'
 
 export function isFirstParagraphInTableCell($pos: ResolvedPos): boolean {
   return (
@@ -27,10 +28,9 @@ export function isFirstParagraphInTableCell($pos: ResolvedPos): boolean {
 
 function collectTransactionChangedRanges(tr: Transaction): Range[] {
   const { maps } = tr.mapping
-  const mapCount = maps.length
   const entries: { i: number; oS: number; oE: number; nS: number; nE: number }[] = []
   let monotonic = true
-  for (let i = 0; i < mapCount; i += 1) {
+  for (let i = 0; i < maps.length; i += 1) {
     let oS = Infinity
     let oE = -1
     let nS = Infinity
@@ -48,11 +48,10 @@ function collectTransactionChangedRanges(tr: Transaction): Range[] {
       entries.push({ i, oS, oE, nS, nE })
     }
   }
-  if (entries.length === 0 || mapCount === 1) {
+  if (entries.length === 0 || maps.length === 1) {
     return entries.length === 0 ? [] : [[entries[0].nS, entries[0].nE]]
   }
-
-  if (monotonic && entries.length === mapCount) {
+  if (monotonic && entries.length === maps.length) {
     let desc = true
     let asc = true
     for (let i = 1; i < entries.length && (desc || asc); i += 1) {
@@ -60,31 +59,27 @@ function collectTransactionChangedRanges(tr: Transaction): Range[] {
       asc &&= entries[i].oS > entries[i - 1].nE
     }
     if (desc) {
-      const ranges: Range[] = []
       let suffixDelta = 0
-      for (let i = entries.length - 1; i >= 0; i -= 1) {
-        const e = entries[i]
-        ranges.push([e.nS + suffixDelta, e.nE + suffixDelta])
+      return entries.reduceRight<Range[]>((acc, e) => {
+        acc.push([e.nS + suffixDelta, e.nE + suffixDelta])
         suffixDelta += e.nE - e.nS - (e.oE - e.oS)
-      }
-      return ranges
+        return acc
+      }, [])
     }
     if (asc) {
       return entries.map((e): Range => [e.nS, e.nE])
     }
   }
-
-  if (mapCount <= EXACT_STEP_REMAP_LIMIT) {
+  if (maps.length <= EXACT_STEP_REMAP_LIMIT) {
     return entries.map((e): Range => {
       const rest = tr.mapping.slice(e.i + 1)
       return [rest.map(e.nS, -1), rest.map(e.nE, 1)]
     })
   }
-
   // O(steps) fallback for large non-monotonic transactions: sweep one bounding span forward.
   let minFrom = Infinity
   let maxTo = -1
-  for (let i = 0, ei = 0; i < mapCount; i += 1) {
+  for (let i = 0, ei = 0; i < maps.length; i += 1) {
     if (maxTo >= 0) {
       minFrom = maps[i].map(minFrom, -1)
       maxTo = maps[i].map(maxTo, 1)
@@ -98,45 +93,59 @@ function collectTransactionChangedRanges(tr: Transaction): Range[] {
   return maxTo >= 0 ? [[minFrom, maxTo]] : []
 }
 
-function collectNormalizedChangedRanges(
-  transactions: readonly Transaction[],
+function collectRanges(
+  trs: readonly Transaction[],
   doc: ProseMirrorNode,
+  checkboxType: ProseMirrorNode['type'],
   skipMetaKey: PluginKey
-): Range[] {
+): { ranges: Range[]; simple: boolean } {
   const maxPos = doc.content.size
   const ranges: Range[] = []
-  for (let i = 0; i < transactions.length; i += 1) {
-    const tr = transactions[i]
-    const trRanges =
-      tr.docChanged && tr.getMeta(skipMetaKey) !== true ? collectTransactionChangedRanges(tr) : []
+  let remainingMaps = trs.reduce((sum, tr) => sum + tr.mapping.maps.length, 0)
+  let simple = true
+  let inserts = 0
+  for (let i = 0; i < trs.length; i += 1) {
+    const tr = trs[i]
+    remainingMaps -= tr.mapping.maps.length
+    if (!tr.docChanged || tr.getMeta(skipMetaKey) === true) {
+      continue
+    }
+    if (simple) {
+      simple = tr.steps.every((s) => {
+        if (
+          !(s instanceof ReplaceStep) ||
+          s.slice.openStart ||
+          s.slice.openEnd ||
+          s.to - s.from > 1
+        ) {
+          return false
+        }
+        const n = s.slice.content.childCount
+        const c = n === 1 ? s.slice.content.child(0) : null
+        return (
+          n === 0 || (c !== null && c.isInline && c.type !== checkboxType && (inserts += 1) <= 1)
+        )
+      })
+    }
+    const trRanges = collectTransactionChangedRanges(tr)
     if (trRanges.length === 0) {
       continue
     }
-    let remainingMaps = 0
-    for (let next = i + 1; next < transactions.length; next += 1) {
-      remainingMaps += transactions[next].mapping.maps.length
-    }
-    let toMap = trRanges
-    if (remainingMaps > 0 && trRanges.length * remainingMaps > CROSS_TR_REMAP_LIMIT) {
-      toMap = [
-        trRanges.reduce<Range>(
-          ([minF, maxT], [f, t]) => [Math.min(minF, f), Math.max(maxT, t)],
-          [Infinity, -1]
-        )
-      ]
-    }
+    const toMap =
+      remainingMaps > 0 && trRanges.length * remainingMaps > CROSS_TR_REMAP_LIMIT
+        ? [trRanges.reduce(([a, b], [f, t]): Range => [Math.min(a, f), Math.max(b, t)])]
+        : trRanges
     for (let [from, to] of toMap) {
-      for (let next = i + 1; next < transactions.length; next += 1) {
-        from = transactions[next].mapping.map(from, -1)
-        to = transactions[next].mapping.map(to, 1)
+      for (let next = i + 1; next < trs.length; next += 1) {
+        from = trs[next].mapping.map(from, -1)
+        to = trs[next].mapping.map(to, 1)
       }
       const clampedFrom = Math.max(0, Math.min(from, maxPos))
       ranges.push([clampedFrom, Math.max(clampedFrom, Math.min(to, maxPos))])
     }
   }
-
   if (ranges.length <= 1) {
-    return ranges
+    return { ranges, simple }
   }
   ranges.sort((a, b) => a[0] - b[0] || a[1] - b[1])
   const merged: Range[] = [ranges[0]]
@@ -149,14 +158,15 @@ function collectNormalizedChangedRanges(
       merged.push(next)
     }
   }
-  return merged
+  return { ranges: merged, simple }
 }
 
 function handleLeaf(
   node: ProseMirrorNode,
   start: number,
   firstInCell: boolean,
-  ctx: ScanCtx
+  ctx: ScanCtx,
+  leadingOnly = false
 ): boolean {
   if (node.type === ctx.checkboxType) {
     ctx.invalid.set(start - 1, node)
@@ -165,25 +175,30 @@ function handleLeaf(
   if (node.type.name === 'codeBlock' || node.childCount === 0) {
     return true
   }
-  if (node.inlineContent) {
-    const valid = firstInCell && node.type.name === 'paragraph'
-    node.forEach((child, offset) => {
-      if (child.type === ctx.checkboxType && !(valid && offset === 0)) {
-        ctx.invalid.set(start + offset, child)
-      }
-    })
+  if (!node.inlineContent) {
+    return false
+  }
+  const valid = firstInCell && node.type.name === 'paragraph'
+  if (leadingOnly) {
+    const first = node.child(0)
+    const second = first.type !== ctx.checkboxType && node.childCount > 1 ? node.child(1) : null
+    if (first.type === ctx.checkboxType && !valid) {
+      ctx.invalid.set(start, first)
+    } else if (second?.type === ctx.checkboxType) {
+      ctx.invalid.set(start + first.nodeSize, second)
+    }
     return true
   }
-  return false
+  node.forEach((child, offset) => {
+    if (child.type === ctx.checkboxType && !(valid && offset === 0)) {
+      ctx.invalid.set(start + offset, child)
+    }
+  })
+  return true
 }
 
-function scanSubtree(
-  node: ProseMirrorNode,
-  start: number,
-  firstInCell: boolean,
-  ctx: ScanCtx
-): void {
-  if (handleLeaf(node, start, firstInCell, ctx)) {
+function scanSubtree(node: ProseMirrorNode, start: number, first: boolean, ctx: ScanCtx): void {
+  if (handleLeaf(node, start, first, ctx)) {
     return
   }
   const isCell = isTableCellNode(node)
@@ -209,9 +224,9 @@ function locateChild(
     }
   }
   consider(node.childCount, start + node.content.size)
-  for (const $anchor of anchors) {
-    if ($anchor.depth > depth && $anchor.start(depth) === start) {
-      consider($anchor.index(depth), $anchor.before(depth + 1))
+  for (const $a of anchors) {
+    if ($a.depth > depth && $a.start(depth) === start) {
+      consider($a.index(depth), $a.before(depth + 1))
     }
   }
   while (childIdx > 0 && childPos > target) {
@@ -234,10 +249,14 @@ function scanRanges(
   ctx: ScanCtx,
   firstInCell = false
 ): void {
-  if (rStart >= rEnd || handleLeaf(node, start, firstInCell, ctx)) {
+  if (rStart >= rEnd) {
     return
   }
   const end = start + node.content.size
+  const lead = ctx.simple && ctx.ranges[rStart][0] >= start && ctx.ranges[rEnd - 1][1] <= end
+  if (handleLeaf(node, start, firstInCell, ctx, lead)) {
+    return
+  }
   let { childIdx, childPos } = locateChild(node, start, depth, ctx.ranges[rStart][0], ctx.anchors)
 
   if (isTableCellNode(node)) {
@@ -295,19 +314,19 @@ function scanRanges(
 }
 
 export function findInvalidCellCheckboxesInTransactions(
-  transactions: readonly Transaction[],
+  trs: readonly Transaction[],
   newState: EditorState,
   checkboxType: ProseMirrorNode['type'],
   skipMetaKey: PluginKey
 ): Map<number, ProseMirrorNode> {
   const invalid = new Map<number, ProseMirrorNode>()
-  const ranges = collectNormalizedChangedRanges(transactions, newState.doc, skipMetaKey)
+  const { ranges, simple } = collectRanges(trs, newState.doc, checkboxType, skipMetaKey)
   if (ranges.length === 0) {
     return invalid
   }
   const { $from, $to } = newState.selection
   const anchors = $from.pos === $to.pos ? [$from] : [$from, $to]
-  const ctx: ScanCtx = { ranges, anchors, checkboxType, invalid }
+  const ctx: ScanCtx = { ranges, anchors, checkboxType, invalid, simple }
   const $hit =
     ranges.length === 1
       ? anchors.find(
@@ -319,7 +338,7 @@ export function findInvalidCellCheckboxesInTransactions(
         )
       : undefined
   if ($hit) {
-    handleLeaf($hit.parent, $hit.start($hit.depth), isFirstParagraphInTableCell($hit), ctx)
+    handleLeaf($hit.parent, $hit.start($hit.depth), isFirstParagraphInTableCell($hit), ctx, simple)
   } else {
     scanRanges(newState.doc, 0, 0, 0, ranges.length, ctx)
   }

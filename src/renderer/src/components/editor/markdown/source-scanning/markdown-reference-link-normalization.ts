@@ -47,7 +47,7 @@ const LINK_TARGET_PATTERN = new RegExp(
 
 const TABLE_DELIMITER_ROW =
   /^(?=[^\n]*[:|])[ \t]*(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/
-const TABLE_LINE_CONTAINER_PREFIX = /^[ \t>]*?(?:(?:[*+-]|\d+[.)])[ \t]+)?/
+const TABLE_LINE_CONTAINER_PREFIX = /^[ \t>]*(?:(?:[*+-]|\d{1,9}[.)])[ \t][ \t>]*)*/
 const HTML_LINE_BREAK_PREFIX = /^<br\s*\/?>/i
 
 const stripTableLinePrefix = (line: string): string => line.replace(TABLE_LINE_CONTAINER_PREFIX, '')

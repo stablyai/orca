@@ -494,5 +494,75 @@ describe('rich markdown table source style', () => {
     expect(saveAfterEdit(fenceSource, (md) => md.replace('| [x] todo |', '| [ ] todo |'))).toBe(
       fenceSource.replace('| [x] todo |', '| [ ] todo |')
     )
+
+    // Blockquoted pipe table with leading [x] and [x]: definition stays a checkbox on open and reopen.
+    const quotedSource = [
+      '> | H |',
+      '> | --- |',
+      '> | [x] todo |',
+      '',
+      '[x]: https://example.org',
+      ''
+    ].join('\n')
+    const hasLinkMark = (editor: Editor): boolean => {
+      let found = false
+      editor.state.doc.descendants((node) => {
+        if (node.marks.some((mark) => mark.type.name === 'link')) {
+          found = true
+        }
+      })
+      return found
+    }
+    const quotedEditor = createRealEditor(quotedSource)
+    try {
+      const quotedCheckboxes = collectCellCheckboxes(quotedEditor)
+      expect(quotedCheckboxes.map((entry) => entry.checked)).toEqual([true])
+      expect(hasLinkMark(quotedEditor)).toBe(false)
+      const baseCanonical = quotedEditor.getMarkdown()
+      quotedEditor.view.dispatch(
+        quotedEditor.state.tr.setNodeMarkup(quotedCheckboxes[0]!.pos, undefined, { checked: false })
+      )
+      const savedUnchecked = reconcileSerializedMarkdown({
+        originalSource: quotedSource,
+        baseCanonical,
+        edited: quotedEditor.getMarkdown(),
+        roundTrip: realRoundTrip
+      })
+      expect(savedUnchecked).toBe(quotedSource.replace('> | [x] todo |', '> | [ ] todo |'))
+      expect(savedUnchecked).toContain('[x]: https://example.org')
+
+      const reopenedUnchecked = createRealEditor(savedUnchecked)
+      try {
+        const reopenedBoxes = collectCellCheckboxes(reopenedUnchecked)
+        expect(reopenedBoxes.map((entry) => entry.checked)).toEqual([false])
+        expect(hasLinkMark(reopenedUnchecked)).toBe(false)
+        const uncheckedCanonical = reopenedUnchecked.getMarkdown()
+        reopenedUnchecked.view.dispatch(
+          reopenedUnchecked.state.tr.setNodeMarkup(reopenedBoxes[0]!.pos, undefined, {
+            checked: true
+          })
+        )
+        const savedChecked = reconcileSerializedMarkdown({
+          originalSource: savedUnchecked,
+          baseCanonical: uncheckedCanonical,
+          edited: reopenedUnchecked.getMarkdown(),
+          roundTrip: realRoundTrip
+        })
+        expect(savedChecked).toBe(quotedSource)
+        const reopenedChecked = createRealEditor(savedChecked)
+        try {
+          expect(collectCellCheckboxes(reopenedChecked).map((entry) => entry.checked)).toEqual([
+            true
+          ])
+          expect(hasLinkMark(reopenedChecked)).toBe(false)
+        } finally {
+          reopenedChecked.destroy()
+        }
+      } finally {
+        reopenedUnchecked.destroy()
+      }
+    } finally {
+      quotedEditor.destroy()
+    }
   })
 })
