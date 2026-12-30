@@ -78,7 +78,10 @@ export function ResourceUsagePopoverPanel({
   return (
     <Tabs
       value={controller.selectedTab}
-      onValueChange={controller.setSelectedTab}
+      onValueChange={(tab) => {
+        setNavigated(false)
+        controller.setSelectedTab(tab)
+      }}
       className="min-h-0 flex-1"
     >
       {/* Why: one child, so the header row sits flush on the content; the tabs are the header, with no separate title bar. */}
@@ -128,7 +131,7 @@ export function ResourceUsagePopoverPanel({
                 daemonActions,
                 // Resources moves between machines through its list.
                 beforeMenu: controller.machine.hasOtherMachines &&
-                  controller.selectedTab !== 'resources' && (
+                  !(controller.hasMachineList && controller.selectedTab === 'resources') && (
                     <UsageMachineSwitcher machine={controller.machine} iconOnly />
                   ),
                 serverShown: serverEnvironmentId !== null,
@@ -163,15 +166,20 @@ export function ResourceUsagePopoverPanel({
           className="flex min-h-0 flex-col data-[state=inactive]:hidden"
         >
           {controller.showsMachineList ? (
-            <ResourceMachines
-              active={controller.resourceViewActive}
-              shownHostId={controller.machine.shownHostId}
-              focusShown={navigated}
-              onOpenMachine={() => showMachine(true)}
-            />
+            <>
+              {daemonUnreachable && renderDaemonUnreachableBanner({ daemonActions }, t)}
+              <ResourceMachines
+                active={controller.resourceViewActive}
+                shownHostId={controller.machine.shownHostId}
+                followedHostId={controller.followedMachineHostId}
+                followedLabel={controller.machine.followLabel}
+                focusShown={navigated}
+                onOpenMachine={() => showMachine(true)}
+              />
+            </>
           ) : (
             <>
-              {controller.machine.hasOtherMachines && (
+              {controller.hasMachineList && (
                 <OpenedMachineBar
                   label={controller.machine.shownLabel ?? serverEnvironmentId ?? ''}
                   autoFocus={navigated}

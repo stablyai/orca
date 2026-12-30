@@ -1,6 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type { AppState } from '../../../../store/types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { ResourceMachines } from './ResourceMachines'
 
 const GiB = 1024 ** 3
@@ -37,7 +38,14 @@ function machinesFixture(cpuPercent: number, usedGiB: number) {
       }) as unknown as typeof window.api.runtime.call
     },
     render: () => (
-      <ResourceMachines active shownHostId={null} focusShown={false} onOpenMachine={() => {}} />
+      <ResourceMachines
+        active
+        shownHostId={null}
+        followedHostId={toRuntimeExecutionHostId('relayed-wsl')}
+        followedLabel="Ubuntu on build-server"
+        focusShown={false}
+        onOpenMachine={() => {}}
+      />
     ),
     interact: () => new Promise((resolve) => setTimeout(resolve, 1_800))
   })

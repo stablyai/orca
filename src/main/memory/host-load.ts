@@ -39,7 +39,9 @@ async function readCpuTimes(): Promise<CpuTimes> {
   let cpuBusyMs = 0
   let cpuTotalMs = 0
   for (const { times } of os.cpus()) {
-    const busy = times.user + times.nice + times.sys + times.irq
+    // Windows already counts interrupt time in sys.
+    const irq = os.platform() === 'win32' ? 0 : times.irq
+    const busy = times.user + times.nice + times.sys + irq
     cpuBusyMs += busy
     cpuTotalMs += busy + times.idle
   }

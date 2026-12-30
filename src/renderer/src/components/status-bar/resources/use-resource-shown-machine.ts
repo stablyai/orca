@@ -4,6 +4,7 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import { useRuntimeHostResources } from '../host-connections/use-runtime-host-resources'
@@ -32,7 +33,9 @@ export function useResourceShownMachine(
         : { ...usageMachine, shownHostId: LOCAL_EXECUTION_HOST_ID, shownLabel: localLabel },
     [usageMachine, serverEnvironmentId, localLabel]
   )
-  const showsMachineList = machine.hasOtherMachines && !machineOpened
+  // A browser client's one machine is its paired server; the computer it runs on can't be read.
+  const hasMachineList = machine.hasOtherMachines && !isPairedWebClientWindow()
+  const showsMachineList = hasMachineList && !machineOpened
   // The list reads its own light samples, so a machine's processes are swept only once it is opened.
   const machineViewActive = resourceViewActive && !showsMachineList
   const server = useRuntimeHostResources(machineViewActive, serverEnvironmentId, POLL_MS)
@@ -42,6 +45,12 @@ export function useResourceShownMachine(
   const value0 = machine.shownLabel ?? serverEnvironmentId ?? ''
   return {
     machine,
+    followedMachineHostId:
+      usageMachine.followHostId === null ||
+      parseExecutionHostId(usageMachine.followHostId)?.kind === 'runtime'
+        ? usageMachine.followHostId
+        : LOCAL_EXECUTION_HOST_ID,
+    hasMachineList,
     showsMachineList,
     machineViewActive,
     localLabel,

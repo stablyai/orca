@@ -33,8 +33,13 @@ export function useMachineLoad(environmentId: string | null, active: boolean): M
           environmentId === null ? { kind: 'local' } : { kind: 'environment', environmentId },
           'diagnostics.hostLoad',
           undefined,
-          // A list left open is no use of an idle WSL host.
-          { timeoutMs: TIMEOUT_MS, reuseRecentCompatibilityFailure: true, background: true }
+          {
+            timeoutMs: TIMEOUT_MS,
+            // Only connected machines are asked, and an older one answers method_not_found.
+            skipCompatibilityCheck: true,
+            // A list left open is no use of an idle WSL host.
+            background: true
+          }
         )
         if (cancelled) {
           return

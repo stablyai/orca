@@ -302,6 +302,8 @@ async function callPairedRuntimeEnvironmentInner({
               userDataPath,
               environment: currentEnvironment,
               ...call,
+              // Polled for every machine at once; each stamp would rewrite the saved servers.
+              ...(method === 'diagnostics.hostLoad' ? { recordUsage: false as const } : {}),
               responseTimeoutMs: options?.responseTimeoutMs,
               expectedPairingRevision: expected.pairingRevision,
               expectedRuntimeId: expected.runtimeId,

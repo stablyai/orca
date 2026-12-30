@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { visibleAccountHostId } from '@/lib/workspace/ownership/visible-account-surface'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import { getHostSettingOverride } from '../../../../../shared/execution-host/host-setting-overrides'
 import type { AppState } from '@/store/types'
@@ -84,7 +87,7 @@ function useLocalHostname(enabled: boolean): string {
 
 /** Prefer the real local machine name over a generic label; fall back cleanly on web. */
 export function selectUsageMachineLabel(
-  state: AppState,
+  state: Pick<AppState, (typeof EXECUTION_HOST_LABEL_FIELDS)[number]>,
   hostId: ExecutionHostId,
   localHostname?: string
 ): string {
@@ -193,7 +196,8 @@ export function useMachineLabels(): MachineLabel[] {
     () => [LOCAL_EXECUTION_HOST_ID, ...environmentIds.map(toRuntimeExecutionHostId)],
     [environmentIds]
   )
-  const labels = useAppStore(
+  const labels = useAppStoreFields(
+    EXECUTION_HOST_LABEL_FIELDS,
     useShallow((s) => hostIds.map((hostId) => selectUsageMachineLabel(s, hostId, localHostname)))
   )
   return useMemo(

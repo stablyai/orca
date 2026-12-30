@@ -6,7 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { appStoreActions } from '@/store/actions'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { runtimeStatusForOverall } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { useMachineLabels, type MachineLabel } from '../../usage/use-usage-host-options'
@@ -18,23 +18,43 @@ const STRAINED_PERCENT = 85
 const CRITICAL_PERCENT = 95
 
 const connectionOf = (entry: RuntimeEnvironmentStatus | undefined) =>
-  runtimeStatusForOverall(runtimeHostConnectionStateForEntry(entry))
+  entry?.snapshot?.blockedReason === 'incompatible'
+    ? 'update-required'
+    : runtimeStatusForOverall(runtimeHostConnectionStateForEntry(entry))
 
 /** Every machine's whole-computer CPU and memory; opening one shows its workspaces instead. */
 export function ResourceMachines({
   active,
   shownHostId,
+  followedHostId,
+  followedLabel,
   focusShown,
   onOpenMachine
 }: {
   /** Whether the Resources tab is on screen; nothing is read otherwise. */
   active: boolean
   shownHostId: ExecutionHostId | null
+  /** The active workspace's machine; null while its owner is unproven. */
+  followedHostId: ExecutionHostId | null
+  followedLabel: string | null
   /** Focus returns to the machine just left. */
   focusShown: boolean
   onOpenMachine: () => void
 }): React.JSX.Element {
-  const machines = useMachineLabels()
+  const paired = useMachineLabels()
+  const followed = parseExecutionHostId(followedHostId)
+  // A paired machine's own WSL host is reached through it and is in no server list.
+  const machines: MachineLabel[] =
+    followed?.kind === 'runtime' && !paired.some(({ hostId }) => hostId === followed.id)
+      ? [
+          ...paired,
+          {
+            hostId: followed.id,
+            environmentId: followed.environmentId,
+            label: followedLabel ?? followed.environmentId
+          }
+        ]
+      : paired
   return (
     <div className={cn(RESOURCE_LIST_CLS, 'min-h-0 flex-1')}>
       {machines.map((machine) => (
@@ -44,9 +64,11 @@ export function ResourceMachines({
           active={active}
           autoFocus={focusShown && machine.hostId === shownHostId}
           onOpen={() => {
-            // A pick pins the machine, so one already shown keeps following the active workspace.
+            // Opening the active workspace's machine keeps following it instead of pinning it.
             if (machine.hostId !== shownHostId) {
-              appStoreActions.setUsageMachine(machine.hostId)
+              appStoreActions.setUsageMachine(
+                machine.hostId === followedHostId ? null : machine.hostId
+              )
             }
             onOpenMachine()
           }}
@@ -110,7 +132,7 @@ function MachineRow({
       ? t('bots.offline', 'Offline')
       : connection === 'connecting'
         ? t('runtime.health.connecting', 'Connecting')
-        : load?.status === 'update-required'
+        : connection === 'update-required' || load?.status === 'update-required'
           ? t('auto.components.settings.serverList.needsUpdate', 'Needs update')
           : load?.status === 'not-responding'
             ? t('auto.components.settings.serverList.unreachable', 'Unreachable')
