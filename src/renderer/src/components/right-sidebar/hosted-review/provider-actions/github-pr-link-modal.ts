@@ -1,10 +1,24 @@
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { WorkspaceAttachmentMetadata } from '#shared/workspace-attachments/workspace-attachment-legacy'
+import type { WorkspaceAttachmentMutation } from '#shared/workspace-attachments/workspace-attachment-mutation'
+import { normalizeWorkspaceAttachmentUpdate } from '#shared/workspace-attachments/workspace-attachments'
 import type { AppState } from '@/store/types'
+
+export type EditMetaAfterSaveUpdates = Partial<WorktreeMeta> & WorkspaceAttachmentMutation
 
 type GitHubPRLinkModalWorktree = Pick<
   Worktree,
   'repoId' | 'hostId' | 'displayName' | 'linkedIssue' | 'comment'
->
+> &
+  WorkspaceAttachmentMetadata
+
+export function resolveSavedLinkedReviewUpdates(
+  worktree: WorkspaceAttachmentMetadata,
+  updates: EditMetaAfterSaveUpdates | undefined
+): Partial<WorktreeMeta> {
+  return updates ? normalizeWorkspaceAttachmentUpdate(worktree, updates) : {}
+}
 
 export function openGitHubPRLinkModal({
   openModal,
@@ -35,9 +49,17 @@ export function openGitHubPRLinkModal({
     ...(suppressHostedReviewRefresh ? { suppressHostedReviewRefresh: true } : {}),
     ...(afterLinked
       ? {
-          afterSave: async ({ updates }: { updates?: { linkedPR?: unknown } }) => {
-            if (typeof updates?.linkedPR === 'number') {
-              await afterLinked(updates.linkedPR)
+          afterSave: async ({ updates }: { updates?: EditMetaAfterSaveUpdates }) => {
+            const normalized = resolveSavedLinkedReviewUpdates(worktree, updates)
+            const nextLinkedPR =
+              typeof updates?.linkedPR === 'number'
+                ? updates.linkedPR
+                : typeof normalized.linkedPR === 'number' &&
+                    normalized.linkedPR !== (worktree.linkedPR ?? null)
+                  ? normalized.linkedPR
+                  : null
+            if (nextLinkedPR !== null) {
+              await afterLinked(nextLinkedPR)
             }
           }
         }

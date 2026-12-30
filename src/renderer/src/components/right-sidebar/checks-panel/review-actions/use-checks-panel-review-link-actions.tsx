@@ -4,7 +4,11 @@ import { toast } from 'sonner'
 
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { HostedReviewLinkKey } from '../../../../../../shared/worktree/hosted-review/hosted-review-links'
-import { openGitHubPRLinkModal } from '../../hosted-review/provider-actions/github-pr-link-modal'
+import {
+  openGitHubPRLinkModal,
+  resolveSavedLinkedReviewUpdates,
+  type EditMetaAfterSaveUpdates
+} from '../../hosted-review/provider-actions/github-pr-link-modal'
 import { useUnlinkGitHubPullRequest } from './use-unlink-github-pull-request'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
@@ -150,11 +154,7 @@ export function useChecksPanelReviewLinkActions(
       currentComment: activeWorktree.comment,
       focus: 'pr',
       suppressHostedReviewRefresh: true,
-      afterSave: async ({
-        updates
-      }: {
-        updates?: { linkedPR?: unknown; linkedGitLabMR?: unknown }
-      }) => {
+      afterSave: async ({ updates }: { updates?: EditMetaAfterSaveUpdates }) => {
         const actionGeneration = reviewLinkActionGenerationRef.current + 1
         reviewLinkActionGenerationRef.current = actionGeneration
         const isActionCurrent = (): boolean =>
@@ -163,18 +163,25 @@ export function useChecksPanelReviewLinkActions(
         if (!isActionCurrent()) {
           return
         }
-        const nextMR = updates?.linkedGitLabMR
-        if (typeof nextMR !== 'number') {
+        const normalized = resolveSavedLinkedReviewUpdates(activeWorktree, updates)
+        const nextMR =
+          updates?.linkedGitLabMR !== undefined ? updates.linkedGitLabMR : normalized.linkedGitLabMR
+        const previousMR = activeWorktree.linkedGitLabMR ?? null
+        if (
+          (typeof nextMR !== 'number' && nextMR !== null) ||
+          (updates?.linkedGitLabMR === undefined && nextMR === previousMR)
+        ) {
           return
         }
         await fetchHostedReviewForBranch(repo.path, branch, {
           repoId: repo.id,
           repoOwnerExecutionHostId: activeWorktree.hostId,
-          linkedGitHubPR: null,
+          linkedGitHubPR: normalized.linkedPR ?? null,
           linkedGitLabMR: nextMR,
-          linkedBitbucketPR: null,
-          linkedAzureDevOpsPR: null,
-          linkedGiteaPR: null
+          linkedBitbucketPR: normalized.linkedBitbucketPR ?? null,
+          linkedAzureDevOpsPR: normalized.linkedAzureDevOpsPR ?? null,
+          linkedGiteaPR: normalized.linkedGiteaPR ?? null,
+          force: true
         })
       }
     })
