@@ -54,15 +54,13 @@ export function sleptScreenOfFiles(
   }
   const savedSeq = files?.pendingOutputSeq ?? 0
   const isFirstTake = (kept?.seq ?? take.seq) === 1
-  // An append can fail after writing all of it.
-  const alreadyInLog = kept?.followsLog === true && kept.seq === savedSeq
   return {
     segments: !files
       ? []
       : isFirstTake
         ? getRecoveredHistorySeedSegments(files, take.snapshot.historySeedShellPosition)
         : restoreSegments(files),
-    records: alreadyInLog ? [] : kept?.records,
+    records: kept?.records,
     cols: files?.cols ?? take.snapshot.cols,
     rows: files?.rows ?? take.snapshot.rows,
     cwd: files?.cwd ?? null,

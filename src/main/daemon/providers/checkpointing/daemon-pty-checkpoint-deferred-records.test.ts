@@ -129,23 +129,33 @@ it('keeps output drained into a full incremental log during checkpoint cooldown 
   expect(snapshot?.data).toContain(marker)
 })
 
-it('saves output again after the disk refused two appends, one of them half written', async () => {
-  const session = await spawnCoolingDownSession()
-  const allowAppends = refuseAppends()
+it.each([
+  { by: 'the next save', isShown: false },
+  { by: 'showing the tab', isShown: true }
+])(
+  'saves output again by $by after the disk refused two appends, one of them half written',
+  async ({ isShown }) => {
+    const session = await spawnCoolingDownSession()
+    const allowAppends = refuseAppends()
 
-  // More rows than the daemon keeps, so its screen alone could not repair the files.
-  await session.emitSettled(markedRows('FIRST', 1500), 'AFTER_FIRST')
-  expect(await session.writeSessionCheckpoint()).toBe('deferred')
-  await session.emitSettled(markedRows('SECOND', 1500), 'AFTER_SECOND')
-  expect(await session.writeSessionCheckpoint()).toBe('deferred')
-  allowAppends()
-  expect(await session.writeSessionCheckpoint()).toBe('done')
+    // More rows than the daemon keeps, so its screen alone could not repair the files.
+    await session.emitSettled(markedRows('FIRST', 1500), 'AFTER_FIRST')
+    expect(await session.writeSessionCheckpoint()).toBe('deferred')
+    await session.emitSettled(markedRows('SECOND', 1500), 'AFTER_SECOND')
+    expect(await session.writeSessionCheckpoint()).toBe('deferred')
+    allowAppends()
+    await (isShown
+      ? harness.adapter.getBufferSnapshot(session.id, { scrollbackRows: 5000 })
+      : session.writeSessionCheckpoint())
+    // The second round was left in the terminal host until the first one was written.
+    expect(await session.writeSessionCheckpoint()).toBe('done')
 
-  expect(await savedRows(session.id)).toEqual([
-    ...rowMarks('FIRST', 1500),
-    ...rowMarks('SECOND', 1500)
-  ])
-})
+    expect(await savedRows(session.id)).toEqual([
+      ...rowMarks('FIRST', 1500),
+      ...rowMarks('SECOND', 1500)
+    ])
+  }
+)
 
 it('keeps the older rows when output the disk refused no longer fits the log', async () => {
   const session = await spawnCoolingDownSession(900)

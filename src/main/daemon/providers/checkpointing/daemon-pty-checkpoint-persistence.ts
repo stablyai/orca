@@ -389,9 +389,11 @@ export class DaemonPtyCheckpointPersistence {
     if (!this.parts.historyReader || this.owesHeldSave(sessionId)) {
       return null
     }
+    const kept = this.parts.historyManager?.keptOutput(sessionId)
     return await this.parts.historyReader.detectColdRestore(sessionId, {
       ignoreCleanEnd: true,
       throwIfLocked: true,
+      withoutBatchSeq: kept?.followsLog ? kept.seq : undefined,
       wslDistro: this.parts.sessions.wslDistros.get(sessionId)
     })
   }

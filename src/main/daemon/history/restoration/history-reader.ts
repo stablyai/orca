@@ -51,6 +51,8 @@ type ColdRestoreDetectionOptions = {
   wslDistro?: string
   /** For a save that replaces the files: rows it could not read would be lost. */
   throwIfLocked?: boolean
+  /** A refused append can leave all or part of its batch in the log. */
+  withoutBatchSeq?: number
   /** Offered the log replay instead of its serialization; a taken-over replay detects nothing. */
   continueLogReplay?: IncrementalLogReplayContinuation
 }
@@ -132,7 +134,8 @@ export class HistoryReader {
       meta,
       checkpoint,
       opts?.wslDistro,
-      opts?.continueLogReplay
+      opts?.continueLogReplay,
+      opts?.withoutBatchSeq
     )
     const couldNotRead =
       (checkpointRead.status !== 'readable' && checkpointRead.couldNotRead) ||
@@ -265,7 +268,8 @@ export class HistoryReader {
     meta: SessionMeta,
     checkpoint: TerminalCheckpointFile | null,
     wslDistro?: string,
-    continueLogReplay?: IncrementalLogReplayContinuation
+    continueLogReplay?: IncrementalLogReplayContinuation,
+    withoutBatchSeq?: number
   ): Promise<IncrementalLogRestore> {
     const logPath = join(sessionDir, 'output.log')
     try {
@@ -294,6 +298,9 @@ export class HistoryReader {
         }
       }
       const log = decodeTerminalHistoryLog(logBuffer)
+      if (log && withoutBatchSeq !== undefined) {
+        log.batches = log.batches.filter((batch) => batch.seq !== withoutBatchSeq)
+      }
       if (!log || log.batches.length === 0) {
         return { restoreInfo: null, readFailed: true }
       }
