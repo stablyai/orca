@@ -2018,10 +2018,125 @@ async function notice() {
     await m.quit()
   }
 }
+/** RULE.txt BOTH. */
+async function both() {
+  m.serveHelper('')
+  const fix = process.env.FIX === '1', why = `${NEW}, silent and kept`
+  const judge = (ok, name, d) => (fix ? verdict(ok, `${why}: ${name}`, d) : say(`BOTH ${ok ? 'yes' : 'no'}: ${why}: ${name} | ${d ?? ''}`))
+  const KEPT = /An older terminal service keeps running/
+  m.forget()
+  m.install(OLD)
+  await m.profile()
+  m.policy(1000, true)
+  await m.open()
+  project()
+  await m.term('old')
+  const old = await on('node', `${why}: ${OLD}`)
+  const c = await chat(), oldShell = terms.old.pid
+  verdict(hostsBelow(old.pid).length === 1, `${why}: the older service has one terminal host`, JSON.stringify(hostsBelow(old.pid)))
+  await m.quit()
+  for (const f of [c.sock, join(c.dir, 'daemon-v75.token'), join(c.dir, 'daemon-v75.pid')]) rmSync(f, { force: true })
+  m.install(NEW)
+  await delay(12_000)
+  await m.open()
+  m.forget()
+  await m.term('W')
+  const W = terms.W.pid, own = m.daemons().find((d) => d.pid !== old.pid)
+  if (!verdict(own && alive(old.pid) && alive(oldShell) && alive(c.pid), `${why}: both services run`, JSON.stringify(m.daemons()))) return
+  m.cli(['terminal', 'switch', '--terminal', terms.W.handle, '--json'])
+  await delay(6000)
+  await m.quit()
+  process.kill(exact(own.pid), 'SIGSTOP')
+  const from = readFileSync(join(LAB, 'app-log.txt')).length, t = Date.now(), s = (x = t) => Math.round((Date.now() - x) / 100) / 10
+  await m.open()
+  const browser = await chromium.connectOverCDP('http://127.0.0.1:9333')
+  const p = browser.contexts()[0].pages().find((x) => !/devtools/.test(x.url()))
+  await p.evaluate(() => {
+    window.labToasts = []
+    const seen = new WeakSet()
+    const look = () => {
+      for (const e of document.querySelectorAll('[data-sonner-toast]')) if (!seen.has(e)) { seen.add(e); window.labToasts.push(e.innerText.replace(/\s+/g, ' ')) }
+    }
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true })
+  })
+  let n = 0
+  const shot = async (what) => {
+    say(`BOTH ${why}, ${s()} s, ${what}: ${await p.evaluate(() => document.body.innerText.replace(/\s+/g, ' ').slice(0, 1800)).catch((e) => e.message.slice(0, 200))}`)
+    await p.screenshot({ path: join(LAB, `both-${fix ? 'fix' : 'base'}-${n++}.png`), timeout: 15_000 }).catch(() => say('no picture'))
+  }
+  const click = (name, scope = p) => scope.getByRole('button', { name }).first().click({ timeout: 4000 }).then(() => true, () => false)
+  const issue = () => p.getByText('Terminal issue').filter({ visible: true }).count()
+  const state = () => JSON.stringify({ old: alive(old.pid), oldShell: alive(oldShell), chat: alive(c.pid), own: alive(own.pid), W: alive(W), services: m.daemons().map((d) => `${d.pid} ${d.launchd}`) })
+  const running = () => [old.pid, oldShell, c.pid].every(alive)
+  await click(/not now/i)
+  await click(/got it/i)
+  await p.getByText('master', { exact: true }).first().click({ timeout: 4000 }).catch(() => say('BOTH no workspace row'))
+  m.cli(['terminal', 'switch', '--terminal', terms.W.handle, '--json'])
+  await p.getByText('W', { exact: true }).first().click({ timeout: 4000 }).catch(() => say('BOTH no tab W'))
+  judge(Boolean(await until(issue, 120_000, 250)), 'W shows its message', `${s()} s`)
+  await delay(700)
+  await shot('W')
+  const box = await until(() => p.getByRole('button', { name: /^restart (service|daemon)$/i }).count(), 90_000, 250)
+  const pressed = Date.now()
+  judge(Boolean(box) && (await click(/^restart (service|daemon)$/i)), 'Restart service is offered', `${s()} s`)
+  const questions = []
+  for (let i = 0; i < 6; i++) {
+    const dialog = p.locator('[role=dialog]:visible,[role=alertdialog]:visible').filter({ hasText: /restart/i }).last()
+    if (!(await dialog.waitFor({ timeout: 10_000 }).then(() => true, () => false))) break
+    await delay(700)
+    const text = (await dialog.innerText().catch(() => '')).replace(/\s+/g, ' ')
+    questions.push(text)
+    await shot(`question ${i + 1}, ${s(pressed)} s after the button`)
+    if (i === 0) judge(running() && alive(own.pid) && alive(W), 'nothing has ended while the question is open', state())
+    if (/Couldn.t restart/.test(text)) break
+    if (!(await click(/^restart$/i, dialog))) break
+    await delay(500)
+    await until(async () => !(await p.getByText('Restarting…').count()), 150_000, 100)
+    say(`BOTH ${why}: answer ${i + 1}, ${s(pressed)} s after the button, ${state()}`)
+    if (!alive(own.pid)) break
+  }
+  await delay(3000)
+  await shot('settled')
+  await click(/^cancel$/i)
+  judge(questions.length === 1, 'exactly one question', JSON.stringify(questions))
+  const serving = m.daemons().filter((d) => d.pid !== old.pid)
+  judge(!alive(own.pid) && serving.length === 1, 'the frozen service is gone and one new one serves', state())
+  judge(running(), 'the older service, its shell and its chat run on', state())
+  const toasts = (await p.evaluate(() => window.labToasts).catch(() => [])) ?? []
+  judge(toasts.filter((x) => KEPT.test(x)).length === 1 && !toasts.some((x) => /Daemon restarted\./.test(x)), 'the older-service warning appears once, and no "Daemon restarted."', JSON.stringify(toasts))
+  const needed = Boolean(await issue())
+  if (needed) {
+    await click(/^retry$/i)
+    await until(async () => !(await issue()), 20_000, 250)
+  }
+  await until(async () => !(await p.getByText('Restoring terminal').filter({ visible: true }).count()), 30_000, 250)
+  await delay(1000)
+  const f = file('both-W')
+  rmSync(f, { force: true })
+  if (!(await issue())) {
+    await until(async () => {
+      await p.locator('.xterm-helper-textarea:visible').last().focus({ timeout: 1000 }).catch(() => {})
+      await p.keyboard.press('Control+C')
+      await p.keyboard.type(`echo $$ > ${f}`)
+      await p.keyboard.press('Enter')
+      await delay(700)
+      return Number(got('both-W')) > 0
+    }, 20_000, 300)
+  }
+  const shell = Number(got('both-W')) || 0
+  await shot('end')
+  judge(shell && shell !== W && shell !== oldShell, 'W works again with a new shell', `${W} -> ${shell || 'none'}, Retry ${needed ? 'once' : 'not needed'}`)
+  const log = readFileSync(join(LAB, 'app-log.txt')).subarray(from).toString()
+  say(`BOTH ${why}, log: ${log.split('\n').filter((l) => /\[daemon\]|pty:management|slot|retired/i.test(l)).slice(-25).join(' / ').slice(0, 4000)}`)
+  await browser.close()
+  if (alive(own.pid)) process.kill(exact(own.pid), 'SIGKILL')
+  m.forget()
+  await m.quit()
+}
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { look, panes, older, notice, kept, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover }[part]()
+  await { look, both, panes, older, notice, kept, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }

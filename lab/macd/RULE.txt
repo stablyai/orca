@@ -280,6 +280,18 @@ OLDER   Added before any run, same request: #94591 (Retry looks again for older 
           "> file", which then swallowed every later line (the file holds them). A's shell and the older service lived on and no second shell of A came. Now the script waits until the
           pane is restored, presses Ctrl-C before each try and takes only a number as the answer. Rules unchanged. S3 alone is run once more, v1.4.327 first in the same job.
 
+BOTH    Added before any run, asked for by the coordinator: a silent service together with an older one that Restart keeps (#93937 with #94528). arm64, Node.
+          Not the OLDER setup: v1.4.313's service is one Orca reconnects to, so it is never "kept". The NOTICE setup is used: v1.4.326 with a terminal and a chat, its address files
+          removed; then NEW opens its own service with terminal W, quits, that service is frozen, NEW starts again.
+          Judged on the signed build that holds both PRs (FIX=1), and never loosened:
+          1  W shows its message, Restart service is offered. 2  Exactly one question, and nothing has ended while it is open.
+          3  The frozen service is gone and one new service serves Orca. 4  The older service, its shell and its chat run on, same PIDs.
+          5  The older-service warning appears exactly once, "Daemon restarted." doesn't. 6  W works again with a new shell, never the older service's; by itself or with one Retry
+          (which is said). If W can't be reached, that is a failure and is said as such.
+          Recorded only, run first: published v1.4.327, and 1.4.328-adhoc.20261230090626 (#93937 alone, its old head).
+          Expected from reading the code, before any run: v1.4.327 can't restart here at all, because the frozen service holds the only free launchd slot and the start path never
+          releases it; #93937 adds a "service changed" step in front, because its one question doesn't know the older service. If so, both heads fail rule 2 as they are.
+
 KEPT    Added before any run, asked for by the coordinator. No pass or fail: "Restart terminals" said success while an old service went on. Published v1.4.327, whose old service
           is v1.4.326's with one chat and one terminal, or a chat only. Its address files removed, or left in place as the control; on Bun and on Node.
           "call" is what the button runs: pty.management.restart() and, for each further question, restart(nonce). "button" is the real one in Settings, Manage Sessions.
