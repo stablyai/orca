@@ -19,6 +19,8 @@ const badgeVariants = cva(
         /** Compact outlined metadata tag (11px), e.g. Modified status in shortcut rows. */
         compactOutline:
           'border-border text-2xs text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground',
+        /** Filled square-cornered tag inside a picker chip, e.g. its terminal mark. */
+        chip: 'h-5 rounded border-border bg-secondary px-1.5 py-0 text-2xs text-foreground',
         /** Compact muted outlined tag (11px), e.g. Disabled status in shortcut rows. */
         compactMuted: 'border-border text-2xs text-muted-foreground',
         /** Compact subtle-bordered muted tag (11px), e.g. terminal routing hints in shortcut rows. */

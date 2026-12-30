@@ -294,7 +294,7 @@ function reply(
   sessionId = CHAT
 ) {
   const runtime = {
-    bots: { enabled: () => true, list: () => [BOT] },
+    parts: { bots: { records: { enabled: () => true, list: () => [BOT] } } },
     getExternalConversationSeam: () => ({
       replyTarget: () => ({
         key: rig.key,

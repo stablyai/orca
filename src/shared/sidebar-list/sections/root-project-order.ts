@@ -46,6 +46,13 @@ export function getNextRootProjectOrder(
   if (!groups.some((group) => group.rootProjectOrder !== undefined)) {
     return undefined
   }
+  return getLastRootProjectRank(repos, groups) + 1000
+}
+
+export function getLastRootProjectRank(
+  repos: readonly Repo[],
+  groups: readonly ProjectGroup[]
+): number {
   const groupIds = new Set(groups.map((group) => group.id))
   const repoOrder = getLogicalRepoOrderRankById(repos.map((repo) => repo.id))
   let maximum = -1000
@@ -59,5 +66,5 @@ export function getNextRootProjectOrder(
       maximum = Math.max(maximum, getEffectiveProjectGroupManualRank(repo, repoOrder))
     }
   }
-  return maximum + 1000
+  return maximum
 }

@@ -13,7 +13,7 @@ import { botNamed, namedOrCallerBot } from '../access/caller-bot'
 /** Whether the call does the owner's work: their Orca or terminal, or a chat or worker started for them. */
 function callsForOwner(context: RpcContext, askingChatId: string | undefined): boolean {
   const { runtime } = context
-  const bots = runtime.bots.list()
+  const bots = runtime.parts.bots.records.list()
   const { terminalHandle: handle, paneKey } = context.orchestrationCompatibilityEvidence ?? {}
   const caller = handle
     ? { kind: 'terminal' as const, handle, ...(paneKey ? { paneKey } : {}) }
@@ -42,7 +42,7 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
     }
     // The asking chat's bot and person are read from the chat host's records.
     await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
-      runtime.ensureStructuredAgentSessionHost()
+      runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     )
     if (!callsForOwner(context, asking)) {
       throw new InvalidArgumentError("Only the owner's own bots and terminals close chats.")

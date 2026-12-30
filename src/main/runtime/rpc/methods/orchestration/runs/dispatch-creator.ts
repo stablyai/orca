@@ -20,7 +20,7 @@ export function startingDispatchCreator(
   const creator = resolveDispatchCreator(runtime, callerHandle, callerSession)
   return {
     ...creator,
-    starter: dispatchStarterOf(runtime, runtime.bots.list(), creator, callerScope)
+    starter: dispatchStarterOf(runtime, runtime.parts.bots.records.list(), creator, callerScope)
   }
 }
 
@@ -58,14 +58,16 @@ export function resolveDispatchCreator(
       ? { kind: 'session', orcaSessionId: caller.orcaSessionId, ...turnSource }
       : { kind: 'system' }
   }
-  const authority = runtime.getOrchestrationDispatchAuthority?.(caller.terminalHandle)
+  const authority = runtime.parts.orchestration.getOrchestrationDispatchAuthority(
+    caller.terminalHandle
+  )
   return {
     kind: 'terminal',
     handle: caller.terminalHandle,
     paneKey:
       authority?.paneKey ??
       caller.paneKey ??
-      runtime.getTerminalPaneKey(caller.terminalHandle) ??
+      runtime.parts.records.getTerminalPaneKey(caller.terminalHandle) ??
       undefined,
     processIncarnation: authority?.processIncarnation ?? undefined,
     ...(caller.orcaSessionId ? { orcaSessionId: caller.orcaSessionId } : {}),

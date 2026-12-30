@@ -62,7 +62,7 @@ export const BOT_ASKS_METHOD = defineMethod({
   callers: { phone: 'refused', teammate: 'refused' },
   params: BotAsks,
   handler: async (params, { runtime, pairedDeviceId }) => {
-    runtime.bots.assertEnabled()
+    runtime.parts.bots.records.assertEnabled()
     // The token Orca handed the bot's run names it; a session id is the caller's to choose.
     const caller = botOfToken(runtime, params.botToken, pairedDeviceId)
     if (caller.kind === 'ended') {

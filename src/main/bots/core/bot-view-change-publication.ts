@@ -3,6 +3,10 @@
 // computer, which the Resource Manager names from them.
 import type { Bot } from '#shared/bot-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
+import type { TerminalRecordsPart } from '../../runtime/terminal/records/terminal-records-part'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import { publishBotSidebarViewChanges } from '../../runtime/client/settings/runtime-workspace-view-change-events'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -16,15 +20,19 @@ import { installTeammateResourceReader } from '../team-share/teammate-resource-r
 
 type BotViewRuntime = Pick<
   OrcaRuntimeService,
-  | 'bots'
-  | 'botShareDevices'
-  | 'notifyBotsChanged'
-  | 'getOrchestrationDb'
-  | 'getExistingOrchestrationDb'
-  | 'listAutomationRuns'
-  | 'showAutomation'
-  | 'ptyRecordOf'
-> & { parts: { chats: Pick<ChatTabsPart, 'refreshStructuredConversationTabTitle'> } }
+  'notifyBotsChanged' | 'listAutomationRuns' | 'showAutomation'
+> & {
+  parts: {
+    bots: Pick<RuntimeBotsPart, 'records'>
+    records: Pick<TerminalRecordsPart, 'ptyRecordOf'>
+    host: Pick<RuntimeHostPart, 'botShareDevices'>
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'getOrchestrationDb' | 'getExistingOrchestrationDb'
+    >
+    chats: Pick<ChatTabsPart, 'refreshStructuredConversationTabTitle'>
+  }
+}
 
 export function publishBotViewChanges(
   store:
@@ -35,7 +43,9 @@ export function publishBotViewChanges(
   runtime: BotViewRuntime
 ): void {
   publishBotSidebarViewChanges(store, () => runtime.notifyBotsChanged({ kinds: ['bot'] }))
-  runtime.bots.shareNames.listen((change) => retitleTeammateHomes(runtime.parts.chats, change))
+  runtime.parts.bots.records.shareNames.listen((change) =>
+    retitleTeammateHomes(runtime.parts.chats, change)
+  )
   installTeammateResourceReader(runtime, () => store?.getBots() ?? [])
 }
 

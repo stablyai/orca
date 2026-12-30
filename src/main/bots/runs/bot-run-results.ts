@@ -298,7 +298,7 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
           homeOf: (bot, target) => automationHome(runtime, bot, target),
           postAsBot: (bot, body) => runtime.getConnectorCloud()?.postAsBot(bot.id, body) ?? null,
           cloudSignedOut: () => orcaCloudNeedsSignIn(runtime.getConnectorCloud()?.status()),
-          signInServer: () => orcaSignInServer(runtime),
+          signInServer: () => orcaSignInServer(runtime.parts.host),
           noteToRun: async (sessionId, noteId, text) =>
             writeStructuredAgentSessionOrcaNote(
               await requireStructuredHost(runtime),

@@ -19,6 +19,7 @@ import {
   getEffectiveHooksFromConfig,
   shouldRunSetupForCreate
 } from '../../../workspace-hooks/effective-hook-config'
+import { getHookWslContext } from '../../../workspace-hooks/hook-runtime-target'
 import { loadHooksAsync } from '../../../workspace-hooks/hooks'
 import {
   createSetupRunnerScript,
@@ -163,19 +164,26 @@ async function createSetupRunner(
       `Setup is not automatic for ${companionSetup.skippedByPolicy.join(', ')}. Run setup in each linked repository if needed.`
     )
   }
+  // Companion paths are baked into the script before the runner is written.
+  const wsl =
+    companionSetup.steps.length > 0
+      ? await getHookWslContext(worktreePath, gitOptions, [
+          repo.path,
+          ...companionSetup.steps.flatMap((step) => [step.sourcePath, step.checkoutPath])
+        ])
+      : null
   const setupScript = buildChainedTaskFolderSetupScript({
     anchorRepo: repo,
     anchorScript,
     companionSteps: companionSetup.steps,
-    resolveRunner: (script) =>
-      resolveSetupScriptRunner(worktreePath, script, gitOptions, setupShell)
+    resolveRunner: (script) => resolveSetupScriptRunner(script, wsl, setupShell)
   })
   return setupScript
     ? createSetupRunnerScript(
         repo,
         worktreePath,
         setupScript,
-        gitOptions,
+        wsl ?? gitOptions,
         setupShell,
         startupPolicy
       )

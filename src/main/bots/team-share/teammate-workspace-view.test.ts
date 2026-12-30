@@ -97,7 +97,7 @@ beforeEach(() => {
   runtime = new OrcaRuntimeService(fake(withInMemorySessions(store)))
   // The host's cached worktree scan, which the set reads.
   vi.spyOn(
-    fake<{ snapshot: () => Promise<unknown> }>(runtime.worktreeCatalog),
+    fake<{ snapshot: () => Promise<unknown> }>(runtime.parts.catalog.worktreeCatalog),
     'snapshot'
   ).mockImplementation(async () => ({
     worktrees: scanned.map((id) => worktree(id, id.split('::')[0])),
@@ -105,7 +105,7 @@ beforeEach(() => {
   }))
   vi.spyOn(runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue(db)
   vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb').mockReturnValue(db)
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([SHARED])
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([SHARED])
   vi.spyOn(runtime.parts.catalog, 'listVisibleRepos').mockReturnValue(fake(store.getRepos()))
   vi.spyOn(runtime, 'listVisibleFolderWorkspaces').mockReturnValue(
     fake(store.getFolderWorkspaces())

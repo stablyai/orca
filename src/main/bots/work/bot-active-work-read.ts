@@ -312,7 +312,7 @@ export function readBotActiveWork(
   const reader = readers.get(runtime) ?? createBotActiveWorkReader()
   readers.set(runtime, reader)
   const people = botItemListScope(scope.items)
-  const bot = runtime.bots?.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   const staleDays = botItemStaleDays(bot?.itemsStale)
   const turnKey = `${turn.agent ?? ''}\n${turn.cliCommand ?? ''}`
   return reader(`${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}\n${turnKey}`, {

@@ -134,11 +134,15 @@ describe('bots.telegram.* RPCs', () => {
           credentialFilePath: () => ''
         },
         getConnectorCloud: () => cloud,
-        bots: {
-          list: () => [bot],
-          update: async (_id: string, updater: (saved: Bot) => Partial<Bot>) => {
-            bot = { ...bot, ...updater(bot) }
-            return bot
+        parts: {
+          bots: {
+            records: {
+              list: () => [bot],
+              update: async (_id: string, updater: (saved: Bot) => Partial<Bot>) => {
+                bot = { ...bot, ...updater(bot) }
+                return bot
+              }
+            }
           }
         }
       }

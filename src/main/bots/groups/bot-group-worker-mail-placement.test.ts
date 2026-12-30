@@ -35,7 +35,7 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
         agent: 'claude'
       }))
   }
-  const { db, groups, store } = setup({ bots })
+  const { db, groups, store } = setup({ parts: { bots: { records: bots } } })
   const group = room()
   const members = [...group.members, { botId: 'writer', sessionId: WRITER }]
   const others = members.map((member) => ({ ...member, sessionId: `${member.sessionId}-other` }))

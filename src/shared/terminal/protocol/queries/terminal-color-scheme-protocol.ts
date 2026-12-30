@@ -125,6 +125,9 @@ export function scanMode2031ReplyDecision(
 }
 
 function hasMode2031(params: string): boolean {
+  if (params.length <= 4) {
+    return params === '2031'
+  }
   return params.split(';').some((param) => Number(param) === 2031)
 }
 

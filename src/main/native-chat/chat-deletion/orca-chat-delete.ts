@@ -39,6 +39,7 @@ import { codexPooledRunFromRecord } from '../../codex/app-server/shared-servers/
 import { holdClosedStructuredAgentSessionSends } from '../agent-session-wire/delivery/structured-agent-session-queued-pause'
 import { withdrawUnsettledQueuedMessages } from '../agent-session-wire/delivery/structured-agent-session-queued-stop'
 import { queuedByPersonInOrca } from '../agent-session-journal/queued-messages/queued-message-table'
+import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 
 type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 
@@ -234,7 +235,7 @@ async function forgetDeletedHome(
   if (withoutBotHome(bot, deleted).shares === bot.shares) {
     return
   }
-  await runtime.bots
+  await runtime.parts.bots.records
     .update(bot.id, (saved) => withoutBotHome(saved, deleted))
     .catch((error: unknown) => console.warn('[chat-delete] could not forget a deleted Home', error))
 }
@@ -244,7 +245,7 @@ export async function deleteOrcaChat(
   runtime: OrcaRuntimeService,
   sessionId: string
 ): Promise<OrcaChatDeleteResult> {
-  await runtime.ensureStructuredAgentSessionHost()
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
   if (!host || host.deps.store.readOnly) {
     return { outcome: 'refused', reason: 'unavailable' }
@@ -257,7 +258,7 @@ export async function deleteOrcaChat(
   if (chat.records.some((record) => isBotGroupMemberSession(record.sessionId))) {
     return { outcome: 'refused', reason: 'group' }
   }
-  const bot = botOfSession(runtime.bots, chat.root)
+  const bot = botOfSession(runtime.parts.bots.records, chat.root)
   // A managed agent's live Home is where its mail and connectors land; it is not deleted.
   if (chat.records.some((record) => record.sessionId === bot?.chatSessionId)) {
     return { outcome: 'refused', reason: 'home' }
@@ -282,11 +283,11 @@ export async function deleteOrcaChat(
     runtime.reconcileStructuredQuestionAttention(record.location, record.sessionId, null)
   }
   // Share one lookup only within synchronous cleanup. Handover can change Run bindings.
-  let db: ReturnType<OrcaRuntimeService['getExistingOrchestrationDb']> | undefined
+  let db: OrchestrationDb | null | undefined
   const cleanup = {
     getExistingOrchestrationDb: () => {
       if (db === undefined) {
-        db = runtime.getExistingOrchestrationDb()
+        db = runtime.parts.orchestration.getExistingOrchestrationDb()
       }
       return db
     }
@@ -298,7 +299,7 @@ export async function deleteOrcaChat(
   )
   if (bot) {
     await forgetDeletedHome(runtime, bot, chat.records)
-    const currentBot = runtime.bots.list().find((entry) => entry.id === bot.id) ?? bot
+    const currentBot = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id) ?? bot
     await handOverBotChatToHome(runtime, currentBot, {
       sessionIds: chat.records.map((r) => r.sessionId),
       chatId: chat.root,

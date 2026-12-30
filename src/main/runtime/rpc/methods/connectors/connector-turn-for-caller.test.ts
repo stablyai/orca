@@ -16,8 +16,10 @@ const CHAT = '55555555-5555-4555-8555-555555555555'
 const OTHER_CHAT = '66666666-6666-4666-8666-666666666666'
 
 const runtime = {
-  getOrchestrationDb: () => ({}),
-  bots: { enabled: () => true, list: () => [] },
+  parts: {
+    bots: { records: { enabled: () => true, list: () => [] } },
+    orchestration: { getOrchestrationDb: () => ({}) }
+  },
   getExternalConversationSeam: () => ({
     replyTarget: () => ({
       key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },

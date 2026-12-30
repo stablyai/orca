@@ -8,6 +8,7 @@ import { leaveLineReplyId } from './external-conversation-leave-line-rows'
 import { localLeaveLineJournalDeps } from './local-connector-replies'
 import { setConnectorClaimSource } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
 import type { AgentTransitionDetector } from '../agent-hooks/observations/agent-transition-detector'
+import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-chat-host-contract'
 import type { RuntimeEvents } from '../runtime/events/runtime-events-contract'
 import { createRuntimePlaceNamer, type LarkPlaceNameResolver } from './external-conversation-place'
 import type { ConnectorRefResolver } from '../connector-cloud/connector-ref-resolution'
@@ -19,7 +20,7 @@ import {
 import { SlackMirror } from './slack-mirror'
 import { connectorTurnImages } from './connector-turn-images'
 import type { SlackMirrorCloud } from './slack-mirror-cloud'
-import { DeliveryReceipts, type DeliveryReceiptDb } from './external-conversation-delivery-receipts'
+import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import { orchestrationDbClassLoading } from '../runtime/orchestration/db/orchestration-db-class'
 import {
   findLinkForSession,
@@ -35,7 +36,6 @@ import { usageLimitReplyPause } from './external-conversation-reply-pause'
 import { liveEmptyTurnRetry } from './external-conversation-reply-empty-retry'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
 import { endRestartCutTurns, heldTurnEnds } from './external-conversation-restart-cuts'
-import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { threadActsFor } from '../../shared/bots/access/bot-acts-for'
 import {
@@ -52,6 +52,7 @@ import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
 import { runtimeChatHost } from './external-conversation-chat'
 import { wakeReplyDrainers } from './connector-replies-filled'
 import { LocalTurnReplyQueue, type EnqueueLocalTurnReply } from './local-turn-reply-queue'
+import type { RuntimeOrchestrationPart } from '../runtime/orchestration/runtime-orchestration-part'
 
 /** The seam is local and subscribes to nothing until watched, so it lives for the process, built on first use. */
 export function installExternalConversations(
@@ -61,12 +62,14 @@ export function installExternalConversations(
         flushPendingOrThrowAsync: RuntimeStore['flushPendingOrThrowAsync']
       })
     | null,
-  runtime: {
-    getOrchestrationDb: () => DeliveryReceiptDb & OrchestrationDb
-    getExistingOrchestrationDb: BotConversationActsForSources['getExistingOrchestrationDb']
+  runtime: ChatHostRuntime & {
     listAutomationRuns: BotConversationActsForSources['listAutomationRuns']
     showAutomation: BotConversationActsForSources['showAutomation']
     parts: {
+      orchestration: Pick<
+        RuntimeOrchestrationPart,
+        'getOrchestrationDb' | 'getExistingOrchestrationDb'
+      >
       agents: { agentTransitions: Pick<AgentTransitionDetector, 'latestRow' | 'subscribe'> }
       events: Pick<RuntimeEvents, 'onWorktreeLifecycle'>
       chats: {
@@ -78,7 +81,6 @@ export function installExternalConversations(
     }
     onConversationLinked?: () => void
     onConversationUnlinked?: (dropped: UnlinkedConversation) => void
-    ensureStructuredAgentSessionHost?: () => Promise<unknown>
     getConnectorCloud?: () =>
       | (SlackMirrorCloud & {
           refResolver(): ConnectorRefResolver | null
@@ -128,7 +130,7 @@ export function installExternalConversations(
       store,
       cloud: () => runtime.getConnectorCloud?.() ?? null,
       ...localLeaveLineJournalDeps(
-        () => Promise.resolve(runtime.ensureStructuredAgentSessionHost?.()),
+        () => runtime.parts.chatHost.ensureStructuredAgentSessionHost(),
         () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
         () => wakeReplyDrainers(runtime),
         leaveLineReplyId
@@ -150,15 +152,11 @@ export function installExternalConversations(
       replyFill: () => replyOutbox?.fill ?? null,
       enqueueLocalTurnReply: (event, mode) =>
         replyOutbox?.enqueueLocalTurnReply(event, mode) ?? false,
-      unwatchedChatHost: runtimeChatHost({
-        ensureStructuredAgentSessionHost: async () => {
-          await runtime.ensureStructuredAgentSessionHost?.()
-        }
-      }),
+      unwatchedChatHost: runtimeChatHost(runtime),
       replyAdmitted: (sessionId) => replyOutbox?.admitted(sessionId),
       store,
       receipts: new DeliveryReceipts(
-        () => runtime.getOrchestrationDb(),
+        () => runtime.parts.orchestration.getOrchestrationDb(),
         orchestrationDbClassLoading
       ),
       onWorkspaceRemoved: (listener) =>

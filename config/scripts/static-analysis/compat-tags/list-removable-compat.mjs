@@ -78,9 +78,7 @@ async function main(root, [requested]) {
     throw new Error(`Give a stable release such as v1.4.200, not ${release}.`)
   }
   if (git(root, ['tag', '--list', release]).trim() !== release) {
-    throw new Error(
-      `No tag ${release} here. Fetch it: git fetch --depth 1 origin tag ${release} --no-tags`
-    )
+    throw new Error(`No tag ${release} here. Fetch it: git fetch origin tag ${release} --no-tags`)
   }
   console.log(
     `The oldest host accepted today is ${oldest.release} (protocol ${oldest.protocol}).${requested ? ` If it were ${requested}:` : ''}`

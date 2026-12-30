@@ -15,11 +15,15 @@ import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 type WatchedWindow = {
   readonly windowId: number
   readonly isMain: boolean
-  readonly dispose: () => void
+  openReloadToken: number | null
+  dispose: () => void
 }
 
 /** Relays full-window attach, reload start/cancel, crash, and close lifecycle to the backend graph. */
-export function installBackendWindowGraphLifecycle(backend: BackendRuntimeControlClient) {
+export function installBackendWindowGraphLifecycle(
+  backend: BackendRuntimeControlClient,
+  onReloadStarted?: () => void
+) {
   const watchedByWindowId = new Map<number, WatchedWindow>()
   const windowIdByWebContentsId = new Map<number, number>()
   let connected = false
@@ -48,35 +52,44 @@ export function installBackendWindowGraphLifecycle(backend: BackendRuntimeContro
     }
     const isMain = entry.windowKey === MAIN_WINDOW_KEY
     const contents = entry.window.webContents
+    const watched: WatchedWindow = { windowId, isMain, openReloadToken: null, dispose: () => {} }
     const disposeNav =
       typeof contents.getURL === 'function' &&
       typeof contents.isLoadingMainFrame === 'function' &&
       typeof contents.on === 'function'
         ? registerRendererDocumentNavigation(contents, () => {
             const reloadToken = ++nextReloadToken
+            watched.openReloadToken = reloadToken
+            onReloadStarted?.()
             send({ op: 'reloadStarted', windowId, isMain, reloadToken })
             return () => {
+              if (watched.openReloadToken === reloadToken) {
+                watched.openReloadToken = null
+              }
               send({ op: 'reloadCancelled', windowId, isMain, reloadToken })
             }
           })
         : () => {}
     const onLoadFinished = (): void => {
+      watched.openReloadToken = null
       send({ op: 'loadFinished', windowId, isMain })
     }
     const onRendererGone = (): void => {
+      watched.openReloadToken = null
       send({ op: 'rendererFailed', windowId, isMain, reason: 'renderer-process-gone' })
     }
     if (typeof contents.on === 'function') {
       contents.on('did-finish-load', onLoadFinished)
       contents.on('render-process-gone', onRendererGone)
     }
-    const dispose = (): void => {
+    watched.dispose = (): void => {
+      watched.openReloadToken = null
       disposeNav()
       const off = (contents.off ?? contents.removeListener)?.bind(contents)
       off?.('did-finish-load', onLoadFinished)
       off?.('render-process-gone', onRendererGone)
     }
-    watchedByWindowId.set(windowId, { windowId, isMain, dispose })
+    watchedByWindowId.set(windowId, watched)
     windowIdByWebContentsId.set(entry.webContentsId, windowId)
     send({ op: 'windowAttached', windowId, isMain })
   }
@@ -120,6 +133,7 @@ export function installBackendWindowGraphLifecycle(backend: BackendRuntimeContro
   })
 
   return {
+    isLoading: (id: number): boolean => watchedByWindowId.get(id)?.openReloadToken != null,
     connectionChanged(next: boolean): void {
       connected = next
       if (!next) {
@@ -133,6 +147,16 @@ export function installBackendWindowGraphLifecycle(backend: BackendRuntimeContro
       for (const watched of watchedByWindowId.values()) {
         if (!watched.isMain) {
           send({ op: 'windowAttached', windowId: watched.windowId, isMain: false })
+        }
+      }
+      for (const watched of watchedByWindowId.values()) {
+        if (watched.openReloadToken !== null) {
+          send({
+            op: 'reloadStarted',
+            windowId: watched.windowId,
+            isMain: watched.isMain,
+            reloadToken: watched.openReloadToken
+          })
         }
       }
     },

@@ -2,6 +2,7 @@ import type { ComponentProps, JSX } from 'react'
 import { AgentInstallOffers } from './AgentInstallOffers'
 import { AgentLaunchPickerDropdown } from './AgentLaunchPickerDropdown'
 import { AgentLaunchPickerMenu } from './AgentLaunchPickerMenu'
+import { AgentModelPicker } from './AgentModelPicker'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
@@ -23,6 +24,7 @@ export type AgentLaunchPickerPopupBodyProps = {
   selectAgentOnTab: DropdownProps['selectAgentOnTab']
   browseOnTab: DropdownProps['browseOnTab']
   variant: DropdownProps['variant']
+  modelPicker?: boolean
   initialQuery: string
   searchInputRef: DropdownProps['searchInputRef']
   defaultAgent: DropdownProps['defaultAgent']
@@ -61,6 +63,24 @@ export default function AgentLaunchPickerPopupBody(
           ...(choices?.map(closing) ?? [])
         ]}
         hideAgentSettings
+      />
+    )
+  }
+  if (props.view === 'dropdown' && props.modelPicker) {
+    return (
+      <AgentModelPicker
+        entries={entries}
+        agent={agent}
+        value={value}
+        draftScope={draftScope}
+        disabled={disabled}
+        initialQuery={initialQuery}
+        searchInputRef={searchInputRef}
+        choices={choices?.map(closing)}
+        blankTerminal={blankTerminal ? closing(blankTerminal) : undefined}
+        onSelectAgent={props.onSelectAgent}
+        onPick={props.onPick}
+        onClose={onClose}
       />
     )
   }

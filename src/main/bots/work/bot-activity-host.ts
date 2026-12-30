@@ -252,16 +252,16 @@ export async function readBotActivity(
 
 export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivityHost {
   return {
-    bots: () => runtime.bots.list(),
+    bots: () => runtime.parts.bots.records.list(),
     externalConversations: (folderWorkspaceId) =>
       runtime.listFolderWorkspaces().find((folder) => folder.id === folderWorkspaceId)
         ?.externalConversations ?? [],
     chatTabs: async (workspaceId) => runtime.parts.chats.listChatSessionTabs(workspaceId),
-    statusRows: () => runtime.getAgentStatusSnapshotFn?.() ?? [],
+    statusRows: () => runtime.parts.host.getAgentStatusSnapshotFn?.() ?? [],
     orchestrationByPaneKey: () => runtime.agentOrchestrationByPaneKey(),
     pairedHandedAgents: (bot) => readPairedHandedAgents(runtime, bot),
     agentNamer: () => {
-      const name = runtime.orchestrationSenderNames.agentRowNamer()
+      const name = runtime.parts.mail.orchestrationSenderNames.agentRowNamer()
       return (row) =>
         name({
           paneKey: row.paneKey,
@@ -280,7 +280,7 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
       )
     },
     workspaceOriginChats: (bot, ids) => readLocalWorkspaceOriginChats(runtime, bot, ids),
-    workspaceExists: (id) => runtime.requireStore().getWorktreeMeta(id) !== undefined,
+    workspaceExists: (id) => runtime.parts.host.requireStore().getWorktreeMeta(id) !== undefined,
     // Before the record store opens, the index would keep a base with no chats.
     automationChats: (inputs) =>
       recordedAutomationChatNames(
@@ -299,7 +299,7 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
     automationRuns: (automationIds) => runtime.listAutomationRunsByAutomation(automationIds),
     recordedWorkers: async (creators) => {
       const created = await orchestrationReader().read(
-        runtime.getOrchestrationDb(),
+        runtime.parts.orchestration.getOrchestrationDb(),
         'dispatchesCreatedByAny',
         { creators, recentLimit: BOT_ACTIVITY_COMPLETED_LIMIT }
       )

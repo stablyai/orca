@@ -22,7 +22,6 @@ import {
   createBotChatSearchHook,
   type BotChatSearchAsk
 } from '../../../../../shared/bots/chats/use-bot-chat-search'
-import type { BotChatSearchResult } from '../../../../../shared/bots/chats/bot-chat-search'
 import { openBotSession } from './bot-session-open'
 import { BotChatRows } from '../chat-tree/BotChatRows'
 import { BotChatTreeGroup } from '../chat-tree/BotChatTreeGroup'
@@ -166,7 +165,7 @@ export function BotChatsTab({
   const person = botChatPickParam(botPersonPick(entries, picked))
   const ask = useCallback<BotChatSearchAsk>(
     (text) =>
-      callBotRpc<BotChatSearchResult>({ hostId }, 'bots.chats.search', {
+      callBotRpc({ hostId }, 'bots.chats.search', {
         botId,
         query: text,
         ...(person === undefined ? {} : { person })

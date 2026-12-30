@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import {
   buildAgentLaunchRouteInput,
   type AgentLaunchRouteArgs,
@@ -112,6 +113,7 @@ export type QuickCreationRequestInput = {
   creationStartup?: WorktreeCreationRequest['creationStartup']
   startupPlan: AgentStartupPlan | null
   quickPrompt: string
+  promptImages?: WorktreeCreationRequest['promptImages']
   launchDraftPrompt: string | null | undefined
   promptDelivery: 'draft' | 'auto-submit'
   quickTelemetry: AgentStartedTelemetry | null
@@ -120,8 +122,16 @@ export type QuickCreationRequestInput = {
 }
 
 export type QuickSubmitOptions = {
+  /** Images sent with the typed prompt, for a launch that opens a chat. */
+  promptImages?: WorktreeCreationRequest['promptImages']
   onLegacyPreparationFailure?: (error: unknown) => void
   setupOnly?: boolean
+  /** Without an agent: what the new workspace's terminal runs first. */
+  terminalCommand?: string
+  /** The start page's draft that this create uses up. */
+  startPageDraft?: WorktreeCreationRequest['startPageDraft']
+  /** Shows the form a failed create kept; false where it is gone and has to be opened anew. */
+  onReopen?: () => boolean
   launchChoice?: AgentLaunchChoice
   launchInputs?: WorktreeCreationRequest['launchInputs']
   legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
@@ -197,10 +207,20 @@ export function buildQuickCreationRequest(
     note: input.note,
     startupPlan: input.startupPlan,
     quickPrompt: input.quickPrompt,
+    ...(input.promptImages?.length ? { promptImages: input.promptImages } : {}),
     ...(input.launchDraftPrompt ? { launchDraftPrompt: input.launchDraftPrompt } : {}),
     promptDelivery: input.promptDelivery,
     quickTelemetry: input.quickTelemetry,
     ...(input.suppressTerminalFocusOnCompletion ? { suppressTerminalFocusOnCompletion: true } : {}),
     ...(input.agent === null ? { setupOnly: input.setupOnly } : {})
   }
+}
+
+export function setupStartupPolicyError(): Error {
+  return new Error(
+    translate(
+      'auto.hooks.useComposerState.setupAgentStartupPolicySaveFailed',
+      'Failed to save setup startup behavior.'
+    )
+  )
 }

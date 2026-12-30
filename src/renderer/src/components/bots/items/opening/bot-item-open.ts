@@ -18,7 +18,6 @@ import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { botItemPanel } from '../../../../../../shared/bots/items/bot-item-number-panel'
 import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 import type { ItemChatFollow } from './bot-item-beside-chat-open'
-import type { BotItemShow } from '../list/use-bot-items'
 import { seedBotItemView } from '../use-bot-item-view'
 
 export type BotItemOpenRequest = {
@@ -91,10 +90,14 @@ export async function openBotItemNumber(
       return 'opened'
     }
   }
-  const shown = await callBotRpc<BotItemShow>(home.bot, 'bots.items.owner.show', {
-    item: String(number),
-    newest: true
-  }).catch((error: unknown) =>
+  const shown = await callBotRpc<'bots.items.owner.show', { item: object }>(
+    home.bot,
+    'bots.items.owner.show',
+    {
+      item: String(number),
+      newest: true
+    }
+  ).catch((error: unknown) =>
     error instanceof RuntimeRpcCallError && error.code === 'not_found' ? null : undefined
   )
   if (options.signal?.aborted) {

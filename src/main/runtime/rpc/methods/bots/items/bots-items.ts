@@ -1,5 +1,6 @@
 // `bots.items.*`: a bot's items over RPC. Reads take `--bot` (whose list) or the calling chat's or
 // run's bot; writes live in write-methods, the owner's panel in owner-methods.
+import { botOfCaller } from '../../../../../bots/access/bot-of-caller'
 import {
   BOT_ITEM_LIMITS,
   BOT_ITEM_OPEN_STATUSES,
@@ -43,6 +44,7 @@ import { assertItemsOfBot, ownerActor } from './owner-person'
 import { BOT_ITEMS_OWNER_METHODS } from './owner-methods'
 import { BOT_ITEMS_WRITE_METHODS } from './write-methods'
 import {
+  lostItemOf,
   botNamed,
   pageSize,
   parseCursor,
@@ -66,7 +68,7 @@ const LIST = defineMethod({
   params: BotItemsList,
   handler: async (params, context) => {
     const { runtime } = context
-    runtime.bots.assertEnabled()
+    runtime.parts.bots.records.assertEnabled()
     const bot = itemsReader(params, context)
     const statuses: readonly BotItemStatus[] = params.statuses?.length
       ? botItemStatusesForClient(params.statuses, context)
@@ -110,9 +112,11 @@ const SHOW = defineMethod({
   params: BotItemsShow,
   handler: async (params, context) => {
     const { runtime } = context
-    runtime.bots.assertEnabled()
+    runtime.parts.bots.records.assertEnabled()
     const store = runtime.botItems.store()
-    const record = await resolveItem(store, params.item)
+    const record = await resolveItem(store, params.item, () =>
+      lostItemOf(context, botOfCaller(runtime, params.callerSessionId, context.pairedDeviceId))
+    )
     const after = params.after !== undefined ? parseBotItemEventId(params.after) : 0
     if (after === null) {
       throw new BotItemError('invalid_argument', '--after takes an event id such as e41.')
@@ -158,7 +162,7 @@ async function resolveBotReassignTarget(
   if (requestedChat !== undefined) {
     const s = readAgentSessionRecordStore()
     const rec = s?.getRecord(sid)
-    if (!s || !rec || !isBotOwnChat(rec, runtime.getOrchestrationDb(), s)) {
+    if (!s || !rec || !isBotOwnChat(rec, runtime.parts.orchestration.getOrchestrationDb(), s)) {
       fail(
         'invalid_argument',
         'Items can only be reassigned to a bot chat, never an ephemeral worker.'
@@ -183,7 +187,7 @@ async function runReassign(
   const { runtime } = context
   const store = runtime.botItems.store()
   const metaOf = (id: string, fromOwner: boolean) => {
-    const b = runtime.bots.list().find((e) => e.id === id)
+    const b = runtime.parts.bots.records.list().find((e) => e.id === id)
     const dir = target.kind === 'bot' && target.botId !== id && b?.folder ? botHomeFolder(b) : ''
     const name = !fromOwner && b ? { fromBotName: b.name } : {}
     return { fromBotId: id, ...name, ...(dir ? { fromBotFolder: dir } : {}) }
@@ -251,7 +255,7 @@ const REASSIGN = defineMethod({
         fail('invalid_argument', '--chat goes with a bot target, not owner.')
       }
     } else {
-      const targetBot = botNamed(to, writer.bot, runtime.bots.list())
+      const targetBot = botNamed(to, writer.bot, runtime.parts.bots.records.list())
       if (targetBot.id !== writer.bot.id && targetBot.paused) {
         fail(
           'invalid_argument',
@@ -292,7 +296,7 @@ const OWNER_REASSIGN = defineMethod({
       if (share && assignee.botId !== share.botId) {
         return fail('not_found', 'No such bot on this computer.')
       }
-      const bot = runtime.bots.list().find((e) => e.id === assignee.botId)
+      const bot = runtime.parts.bots.records.list().find((e) => e.id === assignee.botId)
       if (!bot) {
         return fail('invalid_argument', 'No such bot on this computer.')
       }

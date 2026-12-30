@@ -20,7 +20,7 @@ function removeFromT1({
   const method = BOT_SLACK_METHODS.find((entry) => entry.name === 'bots.slack.remove')!
   const context = {
     runtime: {
-      bots: { assertEnabled: () => {}, list: () => [saved], update },
+      parts: { bots: { records: { assertEnabled: () => {}, list: () => [saved], update } } },
       notifyConnectorStatusChanged: () => {},
       getConnectorCloud: () => ({ call, knownAccount, cloudFeatures: () => null })
     }

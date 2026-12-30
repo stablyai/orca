@@ -25,6 +25,7 @@ import { receiveAttachmentUploadStream } from '../../../../../native-chat/agent-
 import { AGENT_SESSION_ATTACHMENT_STREAM_METHOD } from '../../../../../../shared/agent-session/agent-session-attachment-upload-stream'
 import { ownerActor } from '../../bots/items/owner-person'
 import { resolveItem } from '../../bots/items/write-support'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 async function requireStore(
   ctx: RpcContext
@@ -44,7 +45,10 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     share: SHARE_BY_ATTACHMENT,
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AttachmentTextReadParams,
-    handler: async (params, ctx) => {
+    handler: async (
+      params,
+      ctx
+    ): Promise<RpcResultByMethod['agentSessionAttachment.readTextChunk']> => {
       const { store } = await requireStore(ctx)
       return store.readTextChunk(params, remoteFileContentBudget(ctx.clientKind, ctx.requestId))
     }
@@ -56,12 +60,15 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     // A file the phone attaches is stored on this host; the agent sees only the host path.
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AttachmentUploadStartParams,
-    handler: async (params, ctx) => {
+    handler: async (
+      params,
+      ctx
+    ): Promise<RpcResultByMethod['agentSessionAttachment.uploadStart']> => {
       if ('item' in params) {
         ownerActor(ctx)
         const { runtime } = ctx
         const item = await resolveItem(runtime.botItems.store(), params.item)
-        if (!runtime.bots.list().some((bot) => bot.id === item.ownerBotId)) {
+        if (!runtime.parts.bots.records.list().some((bot) => bot.id === item.ownerBotId)) {
           throw new Error('The bot that owns this item is gone')
         }
         const { store, callerKey } = await requireStore(ctx)
@@ -77,7 +84,10 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     share: SHARE_SELF,
     callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: AttachmentUploadAppendParams,
-    handler: async (params, ctx) => {
+    handler: async (
+      params,
+      ctx
+    ): Promise<RpcResultByMethod['agentSessionAttachment.uploadAppend']> => {
       const { store, callerKey } = await requireStore(ctx)
       return store.appendChunk({ callerKey, ...params })
     }
@@ -88,7 +98,10 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     share: SHARE_SELF,
     callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: AttachmentUploadIdParams,
-    handler: async (params, ctx) => {
+    handler: async (
+      params,
+      ctx
+    ): Promise<RpcResultByMethod['agentSessionAttachment.uploadCommit']> => {
       const { store, callerKey } = await requireStore(ctx)
       return store.commitUpload({ callerKey, uploadId: params.uploadId })
     }
@@ -122,7 +135,10 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     share: SHARE_SELF,
     callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: AttachmentUploadIdParams,
-    handler: async (params, ctx) => {
+    handler: async (
+      params,
+      ctx
+    ): Promise<RpcResultByMethod['agentSessionAttachment.uploadAbort']> => {
       const { store, callerKey } = await requireStore(ctx)
       return store.abortUpload({ callerKey, uploadId: params.uploadId })
     }
@@ -134,7 +150,7 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     // Stored images come back as previews when the phone has no copy of its own.
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AttachmentReadParams,
-    handler: async (params, ctx) => {
+    handler: async (params, ctx): Promise<RpcResultByMethod['agentSessionAttachment.read']> => {
       const { store } = await requireStore(ctx)
       // Bound remote replies or outbound-budget overflow closes the socket.
       return store.readPreview(params.path, remoteFileContentBudget(ctx.clientKind, ctx.requestId))

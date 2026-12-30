@@ -8,6 +8,7 @@ import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { botBackgroundUsageLimit } from '../automations/bot-background-usage-limit'
 import { botTurns, runtimeBotAutomationSessions } from '../runs/bot-automation-sessions'
 import { systemBackgroundRunPower } from '../automations/bot-background-run-power'
 import { requireStructuredHost } from '../chats/bot-chat-session'
@@ -115,7 +116,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
   }
   const store = runtime.lookAround
   const runner = new BotTidyUpRunner({
-    bots: () => (runtime.bots.enabled() ? runtime.bots.list() : []),
+    bots: () => (runtime.parts.bots.records.enabled() ? runtime.parts.bots.records.list() : []),
     unsettled: runtime.unsettledBotSessions,
     store,
     newChats: async (bot, since) => {
@@ -145,7 +146,7 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
       )
     },
     busy: (bot) => botSessions(bot).some(({ sessionId }) => botTurns.running(sessionId)),
-    memory: runtime.bots.memory,
+    memory: runtime.parts.bots.records.memory,
     fs: localBotHomeFilesystem,
     salvage: hostSalvageStore(),
     ownerNames: hostOwnerNames,
@@ -156,12 +157,13 @@ export function runtimeTidyUpRunner(runtime: OrcaRuntimeService): BotTidyUpRunne
     sessions: runtimeBotAutomationSessions(runtime, { refuseDuringShutdown: true }),
     stopTurn: botTurns.stop,
     turnRunning: botTurns.running,
+    ...botBackgroundUsageLimit(runtime),
     watchTurns: async () => watchBotTurnEnds(await requireStructuredHost(runtime)),
     noteTidied: (bot, note) =>
       writeInChat(bot.chatSessionId ?? undefined, tidyUpNoteBody(note), 'tidy-up'),
     turnOff: async (bot, lastError, stillNeeded) => {
       let turnedOff = false
-      const off = await runtime.bots.update(bot.id, (current) => {
+      const off = await runtime.parts.bots.records.update(bot.id, (current) => {
         turnedOff = stillNeeded(current)
         return turnedOff ? { tidyUp: { on: false } } : null
       })

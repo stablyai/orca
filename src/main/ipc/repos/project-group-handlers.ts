@@ -11,7 +11,9 @@ import { ProjectGroupHooksCheck } from '../../../shared/rpc-contract/projects/re
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
 import type { SessionTabListsPart } from '../../runtime/session-tabs/publication/session-tab-lists-part'
+import type { RuntimeWindowPart } from '../../runtime/window-ownership/runtime-window-part'
 import type { RuntimeWorkspacesPart } from '../../runtime/workspaces/runtime-workspaces-part'
+import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
@@ -55,13 +57,12 @@ const loadNestedRepoScanModule = memoizeSuccessfulLoad(
 export function registerProjectGroupHandlers(
   mainWindow: BrowserWindow | null,
   store: Store,
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'checkProjectGroupHooks'
-    | 'invalidateResolvedWorktreeCache'
-    | 'invalidateWorktreeScanCacheForRepo'
-  > & {
+  runtime: Pick<OrcaRuntimeService, 'checkProjectGroupHooks'> & {
     readonly parts: {
+      readonly catalog: Pick<
+        WorkspaceLookupsPart,
+        'invalidateResolvedWorktreeCache' | 'invalidateWorktreeScanCacheForRepo'
+      >
       readonly chats: {
         readonly workspaceChatRecords: Pick<
           ChatTabsPart['workspaceChatRecords'],
@@ -70,11 +71,13 @@ export function registerProjectGroupHandlers(
       }
       readonly tabs: Pick<SessionTabListsPart, 'migrateClientSessionTabSelections'>
       readonly workspaces: Pick<RuntimeWorkspacesPart, 'assertNoLiveChildWorker'>
+      readonly window: {
+        readonly windowOwnership: Pick<
+          RuntimeWindowPart['windowOwnership'],
+          'migrateLocalWorktreeIds'
+        >
+      }
     }
-    readonly windowOwnership?: Pick<
-      OrcaRuntimeService['windowOwnership'],
-      'migrateLocalWorktreeIds'
-    >
   },
   ipc: IpcHandleRegistrar
 ): void {
@@ -203,13 +206,13 @@ export function registerProjectGroupHandlers(
       }
       let sessionRekeyFailed = false
       try {
-        runtime.invalidateResolvedWorktreeCache()
+        runtime.parts.catalog.invalidateResolvedWorktreeCache()
         if (result.repoId) {
-          runtime.invalidateWorktreeScanCacheForRepo(result.repoId)
+          runtime.parts.catalog.invalidateWorktreeScanCacheForRepo(result.repoId)
         }
         if (result.migratedWorktreeIds?.length) {
           // Remap main-owned window claims and views synchronously before layout flushes or catalog refreshes publish.
-          runtime.windowOwnership?.migrateLocalWorktreeIds(result.migratedWorktreeIds)
+          runtime.parts.window.windowOwnership.migrateLocalWorktreeIds(result.migratedWorktreeIds)
           runtime.parts.tabs.migrateClientSessionTabSelections(result.migratedWorktreeIds)
           try {
             await store.flushPendingOrThrowAsync({

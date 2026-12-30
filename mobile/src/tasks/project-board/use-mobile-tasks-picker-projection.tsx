@@ -196,12 +196,15 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
       const ordered = [...orderGitHubTasksByRepo(githubItems).flat(), ...newestFirst(others)]
       return projectEntries(ordered, (item) => taskProject(item, reposById))
     }
-    const github = orderGitHubTasks(githubItems, {
+    // A named item's age says nothing about how far the pages have reached.
+    const named = githubItems.filter((item) => item.source.namedBySearch)
+    const unnamed = githubItems.filter((item) => !item.source.namedBySearch)
+    const github = orderGitHubTasks(unnamed, {
       lastPage: githubPages.at(-1) ?? [],
       perRepoLimit: githubPerRepoLimit,
       more: githubHasMorePages
     })
-    return itemEntries(mergeWithGitHub(github, others, githubHasMorePages))
+    return itemEntries([...named, ...mergeWithGitHub(github, others, githubHasMorePages)])
   }, [
     githubHasMorePages,
     githubPages,

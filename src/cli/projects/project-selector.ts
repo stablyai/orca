@@ -44,7 +44,7 @@ export async function resolveProjectIdSelector(
 ): Promise<string> {
   let projects: Project[]
   try {
-    projects = (await client.call<{ projects: Project[] }>('project.list')).result.projects
+    projects = (await client.call('project.list')).result.projects
   } catch {
     // Failed name lookup must not prevent a valid id from reaching the server.
     return projectSelector
@@ -95,7 +95,7 @@ function legacyNameMatchedSetups(
 /** Null when the server has no project.list at all, as opposed to no matching project. */
 async function listProjectsUnlessUnsupported(client: RuntimeClient): Promise<Project[] | null> {
   try {
-    return (await client.call<{ projects: Project[] }>('project.list')).result.projects
+    return (await client.call('project.list')).result.projects
   } catch (error) {
     // Only a version gap permits the weaker name match; propagate network and permission failures.
     if (error instanceof RuntimeClientError && error.code === 'method_not_found') {

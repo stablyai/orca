@@ -1,4 +1,5 @@
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
+import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import {
   agentPickerListsCliModels,
@@ -23,7 +24,6 @@ import { subscribeModelMenuInvalidation } from '@/runtime/native-chat/model-cata
 import { parseStructuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export function agentPickerModelCatalogReads(
@@ -40,12 +40,14 @@ export function agentPickerModelCatalogReads(
   let nextRelistToken = 1
   return {
     catalog: async (
-      entry: AgentPickerEntry,
+      row: AgentPickerEntry,
       waitForListing: boolean,
       signal: AbortSignal,
       relist = false,
       selectedModel?: string
     ) => {
+      // Claude and Agent Teams share one request and one saved list, whichever row is read.
+      const entry = { agent: optionCatalogAgent(row.agent) }
       if (cliDiscoveryRuntime && agentPickerListsCliModels(entry)) {
         return readAgentPickerCliModelCatalog(entry.agent, cliDiscoveryRuntime)
       }
@@ -69,17 +71,13 @@ export function agentPickerModelCatalogReads(
       try {
         result =
           entry.agent === 'antigravity'
-            ? await callStructuredAgentSession<AgentSessionModelCatalogResult>(
-                target,
-                'agentSession.modelCatalog',
-                {
-                  ...(input.worktree ? { worktree: input.worktree } : {}),
-                  agent: entry.agent,
-                  ...(waitForListing ? { waitForListing } : {}),
-                  // The catalog this read answers from, on its host, lists again.
-                  ...(supportsRelist ? { relist: true } : {})
-                }
-              )
+            ? await callStructuredAgentSession(target, 'agentSession.modelCatalog', {
+                ...(input.worktree ? { worktree: input.worktree } : {}),
+                agent: entry.agent,
+                ...(waitForListing ? { waitForListing } : {}),
+                // The catalog this read answers from, on its host, lists again.
+                ...(supportsRelist ? { relist: true } : {})
+              })
             : await readModelMenuCatalog(
                 {
                   ...input,
@@ -135,9 +133,10 @@ export async function readAgentPickerLaunchSupport(
   if (!selector || !target) {
     return undefined
   }
-  const support = await callStructuredAgentSession<
-    StructuredAgentCreateSupportReply & { seedOptions?: unknown }
-  >(target, 'agentSession.createSupport', { worktree: selector, agent })
+  const support = await callStructuredAgentSession(target, 'agentSession.createSupport', {
+    worktree: selector,
+    agent
+  })
   if (!support.supported) {
     return undefined
   }

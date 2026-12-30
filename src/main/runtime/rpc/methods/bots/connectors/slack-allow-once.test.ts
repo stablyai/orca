@@ -72,12 +72,16 @@ function call(name: string, params: object, callerScope?: object): Promise<unkno
     runtime: {
       notifyConnectorStatusChanged: vi.fn(),
       getConnectorCloud: () => cloud,
-      bots: {
-        assertEnabled: () => {},
-        list: () => [bot],
-        update: async (_id: string, edit: (now: Bot) => BotHostUpdates | null) => {
-          const updates = edit(bot)
-          bot = updates ? applyBotUpdates(bot, updates) : bot
+      parts: {
+        bots: {
+          records: {
+            assertEnabled: () => {},
+            list: () => [bot],
+            update: async (_id: string, edit: (now: Bot) => BotHostUpdates | null) => {
+              const updates = edit(bot)
+              bot = updates ? applyBotUpdates(bot, updates) : bot
+            }
+          }
         }
       }
     }

@@ -20,7 +20,7 @@ export const fail = <T>(error: string): ConnectorLarkResult<T> => ({ ok: false, 
 
 /** Every app linked to the bot that holds `appId`; none when no bot links it. */
 export const larkAppsLinkedWith = (ctx: RpcContext, appId: string): BotLarkLink[] =>
-  ctx.runtime.bots
+  ctx.runtime.parts.bots.records
     .list()
     .map(botLarkApps)
     .find((apps) => apps.some((app) => app.appId === appId)) ?? []

@@ -9,12 +9,12 @@ import { InvalidArgumentError, type RpcContext } from '../../../core'
 /** The bot named, or the one whose chat ran the command; a paired client's session names none. */
 export function targetBot(params: BotToolsTargetParams, context: RpcContext): Bot {
   const { runtime } = context
-  runtime.bots.assertEnabled()
+  runtime.parts.bots.records.assertEnabled()
   const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
   const bot = params.botId
-    ? runtime.bots.list().find((entry) => entry.id === params.botId)
+    ? runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
     : caller
-      ? botOfSession(runtime.bots, caller)
+      ? botOfSession(runtime.parts.bots.records, caller)
       : null
   if (!bot) {
     throw new InvalidArgumentError(
