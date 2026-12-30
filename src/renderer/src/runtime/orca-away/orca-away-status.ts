@@ -61,8 +61,11 @@ const status = api ? createOrcaAwayStatus(api) : createStore(() => HERE)
 export const useOrcaAwayGap = (): number | null => useStore(status, (state) => state.shownGap)
 /** Somebody tried to send: shows a running gap at once. True when the attempt must wait for Orca. */
 export function showOrcaAwayNow(): boolean {
-  status.getState().showNow()
-  return status.getState().away
+  const { away, showNow } = status.getState()
+  if (away) {
+    showNow()
+  }
+  return away
 }
 export const useOrcaAway = (): boolean => useStore(status, (state) => state.away)
 
