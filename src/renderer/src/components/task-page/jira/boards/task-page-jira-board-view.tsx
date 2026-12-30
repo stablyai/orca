@@ -209,17 +209,19 @@ export function TaskPageJiraBoardView({
         error: null,
         loading: false
       })
-      if (transitions.length === 1) {
-        const [transition] = transitions
-        // A sole replacement can still be a different action from the one the user chose.
-        if (
-          !attemptedTransition ||
-          (transition.id === attemptedTransition.id &&
-            transition.name === attemptedTransition.name &&
-            transition.to.id === attemptedTransition.to.id)
-        ) {
-          await choose(issue, transition)
-        }
+      // A retry repeats only the attempted transition; any replacement is the user's choice.
+      const transition = attemptedTransition
+        ? transitions.find(
+            ({ id, name, to }) =>
+              id === attemptedTransition.id &&
+              name === attemptedTransition.name &&
+              to.id === attemptedTransition.to.id
+          )
+        : transitions.length === 1
+          ? transitions[0]
+          : null
+      if (transition) {
+        await choose(issue, transition)
       }
     } catch (error) {
       if (requestRef.current !== request) {
