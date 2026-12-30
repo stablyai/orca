@@ -12,6 +12,9 @@ import type { DurableHistoryReplayEmulator } from './durable-history-replay-emul
 import { historyDepthRows } from './terminal-history-depth'
 import { replayIncrementalLogBatches } from './terminal-history-probe'
 
+/** The `pendingOutputSeq` of history whose end is unreadable: no number may prove it complete. */
+export const CUT_LOG_SEQ = -1
+
 export type ColdRestoreInfo = {
   snapshotAnsi: string
   scrollbackAnsi: string
@@ -116,6 +119,11 @@ export function coldRestoreInfoFromSnapshot(
   }
 }
 
+function lastWholeBatchSeq(log: TerminalHistoryLogContents): number | undefined {
+  const last = log.batches.at(-1)?.seq
+  return last !== undefined && last === log.cutBatchSeq ? last - 1 : last
+}
+
 // Replay through the daemon emulator to preserve modes, alternate screens and snapshot normalization.
 export async function coldRestoreInfoFromIncrementalLog(opts: {
   sessionId: string
@@ -157,8 +165,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
     if (!(await replayIncrementalLogBatches(replay, log.batches))) {
       return { restoreInfo: null, readFailed: true }
     }
-    // A cut log lacks output, so no number may prove it complete.
-    const lastBatchSeq = log.truncatedTail ? -1 : log.batches.at(-1)!.seq
+    const lastBatchSeq = log.truncatedTail ? CUT_LOG_SEQ : log.batches.at(-1)!.seq
     if (continueLogReplay) {
       continuing = true
       const continued = await continueLogReplay({
@@ -182,7 +189,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
     return {
       restoreInfo: {
         ...coldRestoreInfoFromSnapshot({ ...snapshot, pendingOutputSeq: lastBatchSeq }, cwd, meta),
-        lastReadSeq: log.batches.at(-1)?.seq ?? checkpoint?.pendingOutputSeq
+        lastReadSeq: lastWholeBatchSeq(log) ?? checkpoint?.pendingOutputSeq
       },
       readFailed: log.truncatedTail,
       ...(cwd === null ? { cwdFromSpawn: true } : {})

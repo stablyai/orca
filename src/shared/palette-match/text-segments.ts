@@ -3,7 +3,7 @@ import type { NormalizedText } from './normalized-text'
 import { PALETTE_TYPO_MIN_LENGTH } from './typo-distance'
 
 /** A maximal alphanumeric run inside an atom, e.g. `08` in `2026-08-13`. */
-export type PaletteComponent = { start: number; end: number; text: string }
+type PaletteComponent = { start: number; end: number; text: string }
 
 /** A component split at letter/digit and camelCase boundaries; `MCPServer` is kept whole and in parts. */
 export type PaletteWord = {
@@ -155,7 +155,7 @@ function buildAtom(text: NormalizedText, start: number, end: number): PaletteAto
   return { start, end, components }
 }
 
-export type PaletteTextSegments = {
+type PaletteTextSegments = {
   atoms: PaletteAtom[]
   words: PaletteWord[]
 }
