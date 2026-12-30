@@ -180,7 +180,7 @@ export async function folderDecisions(
       missingAsk ||
       publishedAsks > needs.length ||
       missingPermission ||
-      (results[i] !== null && !results[i]?.length && itemCount > 0)
+      (!results[i]?.length && itemCount > 0)
     ) {
       decisions.push({ key, open: () => openNeed(bot, undefined, signal) })
     }
