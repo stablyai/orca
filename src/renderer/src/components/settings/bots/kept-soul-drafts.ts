@@ -4,8 +4,8 @@ import { signedInOrcaAccount } from '@/lib/signed-in-orca-account'
 import { type BotHome, botHomeKey } from './bot-home-files'
 import type { BotHomeFileWrite } from './use-bot-home-file'
 
-/** How a save ended, and the owner's own text the disk holds after it. */
-export type SoulWrite = { outcome: BotHomeFileWrite; own: string }
+/** How a save ended, the owner's own text the disk holds after it, and a text whose failed save may still have landed. */
+export type SoulWrite = { outcome: BotHomeFileWrite; own: string; maybe?: string }
 
 /** An edit of SOUL.md that has not reached the disk, the disk text it builds on, and its save while that still runs. */
 export type KeptSoulDraft = { draft: string; base: string; landing: Promise<SoulWrite> | null }
@@ -55,7 +55,8 @@ export async function keepSoulDraftUntilSaved(
   // Without a save, a conflict was open.
   const write = await kept.landing
   if (write) {
-    kept.base = write.own
+    // An undo builds on the text it undoes, or it would look saved.
+    kept.base = kept.draft === write.own ? (write.maybe ?? write.own) : write.own
     kept.landing = null
   }
   if (keptDrafts.get(key) !== kept) {

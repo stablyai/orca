@@ -17,7 +17,7 @@ import type { BotHome } from './bot-home-files'
 const host = vi.hoisted(() => {
   const written: string[] = []
   const slow: { save: Promise<void> | null } = { save: null }
-  return { disk: '', unreachable: false, written, slow }
+  return { disk: '', unreachable: false, loseReply: false, written, slow }
 })
 vi.mock('@/runtime/files/reads/runtime-file-read-client', () => ({
   readRuntimeFileContent: async () => ({ content: host.disk })
@@ -40,6 +40,10 @@ vi.mock('@/runtime/files/mutations/runtime-file-mutation-client', () => ({
       host.disk = next
       host.written.push(next)
     }
+    if (host.loseReply) {
+      host.unreachable = true
+      throw new Error('no reply')
+    }
     return { ok }
   }
 }))
@@ -53,6 +57,7 @@ beforeEach(() => {
   host.disk = 'start'
   host.written.length = 0
   host.unreachable = false
+  host.loseReply = false
   host.slow.save = null
   home = { bot: { hostId: 'local', folderWorkspaceId: 'f' }, folderPath: `/bot-${homes++}` }
 })
@@ -226,6 +231,23 @@ it('sees no conflict in its own text after two saves failed', async () => {
   host.unreachable = false
   const { soul } = await openSoul()
   expect(soul.current).toMatchObject({ draft: 'two', changedOnDisk: false, state: 'unsaved' })
+})
+
+it('keeps an undo that failed after a save whose reply was lost', async () => {
+  const page = await openSoul()
+  host.loseReply = true
+  act(() => page.soul.current.setDraft('one'))
+  act(() => page.soul.current.saveDraft())
+  act(() => page.soul.current.setDraft('start'))
+  await page.leave()
+  expect(host.disk).toBe('one')
+
+  host.unreachable = false
+  host.loseReply = false
+  const again = await openSoul()
+  expect(again.soul.current).toMatchObject({ draft: 'start', state: 'unsaved' })
+  await again.leave()
+  expect(host.disk).toBe('start')
 })
 
 it('hands a running save to the page that opens meanwhile', async () => {

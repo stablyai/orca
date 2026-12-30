@@ -61,14 +61,17 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, home: BotHome
   const unsaved = draft !== (saving ?? base)
   const lastWrite = useRef(landing)
   const write = (next: string, expected?: string): Promise<SoulWrite> => {
-    const writeOver = async (over: string): Promise<SoulWrite> => {
+    const writeOver = async (over: string, maybe?: string): Promise<SoulWrite> => {
       const outcome = await file.write(next, over)
-      return { outcome, own: outcome === 'saved' ? next : over }
+      if (outcome === 'saved') {
+        return { outcome, own: next }
+      }
+      return { outcome, own: over, maybe: outcome === 'failed' && next !== over ? next : maybe }
     }
     const running = saving === null ? null : lastWrite.current
     lastWrite.current =
       expected === undefined && running
-        ? running.then(({ own }) => writeOver(own))
+        ? running.then(({ own, maybe }) => writeOver(own, maybe))
         : writeOver(expected ?? base)
     return lastWrite.current
   }
