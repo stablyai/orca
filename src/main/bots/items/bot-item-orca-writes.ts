@@ -3,6 +3,7 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import { isOpenBotItemStatus, type BotItemActor } from '#shared/bots/items/bot-items'
 import type { ItemWaitEnded } from '#shared/automations/item-wait-events'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { runWaitingCheckBacks } from './bot-item-waiting-check-back-sql'
 import { assertBotItemText, mailsItemChat, type BotItemWriteOutcome } from './bot-items-input'
 import type { BotItemsReads } from './bot-items-reads'
@@ -159,7 +160,7 @@ export class BotItemOrcaWrites {
         const marker = /^Worker dispatch:(\S+) started in a terminal\./.exec(text)
         if (marker) {
           const prefix = `Worker dispatch:${marker[1]} started in a terminal.`
-          const existing = this.db
+          const existing: unknown = this.db
             .prepare(
               `SELECT id FROM item_events
                WHERE item_uid = ? AND kind = 'commented'
@@ -168,9 +169,8 @@ export class BotItemOrcaWrites {
                  AND substr(json_extract(data, '$.text'), 1, ?) = ?
                LIMIT 1`
             )
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT returns the event id column.
-            .get(uid, prefix.length, prefix) as { id: number } | undefined
-          if (existing) {
+            .get(uid, prefix.length, prefix)
+          if (isPlainRecord(existing) && typeof existing.id === 'number') {
             return { uid, eventId: existing.id }
           }
         }
