@@ -1,3 +1,4 @@
+import type { AgySwitchCheck } from './service-inactive-antigravity'
 import type { BrowserWindow } from 'electron'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type {
@@ -268,17 +269,23 @@ export class RateLimitService {
     this.parts.inactiveCodex.setAccountsResolver(() => resolver(this.parts.codex.target))
   }
 
-  private readonly switchReadAt = { claude: 0, codex: 0 }
+  private readonly switchReadAt = { claude: 0, codex: 0, antigravity: 0 }
 
-  readOtherAccounts(provider: 'claude' | 'codex', only: ReadonlySet<string>) {
+  readOtherAccounts(
+    provider: 'claude' | 'codex' | 'antigravity',
+    only: ReadonlySet<string>,
+    check?: AgySwitchCheck
+  ) {
     if (isWithinRefetchLimit(this.switchReadAt[provider])) {
       return undefined
     }
     this.switchReadAt[provider] = Date.now()
     const pass =
-      provider === 'claude'
-        ? this.parts.inactiveClaude.fetch(false, false, only)
-        : this.parts.inactiveCodex.fetch(false, only)
+      provider === 'antigravity'
+        ? this.parts.antigravity.inactive.fetch(false, only, check)
+        : provider === 'claude'
+          ? this.parts.inactiveClaude.fetch(false, false, only)
+          : this.parts.inactiveCodex.fetch(false, only)
     // The last account can be read much later than the first, even on a cancelled pass.
     return pass.finally(() => {
       this.switchReadAt[provider] = Date.now()

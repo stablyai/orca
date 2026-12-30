@@ -1,3 +1,16 @@
+import { agyCooldownKey } from '../../antigravity/accounts/agy-quota-group'
+import { DEFAULT_ACCOUNT_COOLDOWN_MS } from '#shared/settings/account-fallback-cooldowns'
+import { prepareHostAntigravityRunner } from '../../rate-limits/providers/antigravity/antigravity-usage-host-program'
+import { fetchInactiveAntigravityAccountUsage } from '../../rate-limits/providers/antigravity/antigravity-inactive-account-usage'
+import {
+  createAgyHarness,
+  stopAgyHarnessRateLimits,
+  storedAccount,
+  SOURCE,
+  DESTINATION,
+  THIRD,
+  FOURTH
+} from './automatic-antigravity-account-switch.test-fixture'
 import { createServer } from 'node:http'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -420,6 +433,136 @@ it.each([true, false])(
       expect(ids).toEqual(['c', 'b', 'c'])
     } finally {
       rateLimits.stop()
+    }
+  }
+)
+
+vi.mock('../../rate-limits/providers/antigravity/antigravity-usage-host-program', async (orig) => ({
+  ...(await orig<Record<string, unknown>>()),
+  prepareHostAntigravityRunner: vi.fn()
+}))
+vi.mock(
+  '../../rate-limits/providers/antigravity/antigravity-inactive-account-usage',
+  async (orig) => ({
+    ...(await orig<Record<string, unknown>>()),
+    fetchInactiveAntigravityAccountUsage: vi.fn()
+  })
+)
+
+it.runIf(process.platform === 'linux').each(['room', 'removed', 'timeout', 'menu', 'full'])(
+  'rechecks blocked Antigravity backups in order before giving up (%s)',
+  async (mode) => {
+    const root = mkdtempSync(join(tmpdir(), 'agy-last-check-'))
+    installFakeAppEnvironment({ getPath: () => root })
+    vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
+    const finish = Promise.withResolvers<void>()
+    try {
+      const h = await createAgyHarness(root, {
+        withRateLimits: true,
+        accounts: [
+          storedAccount('a', SOURCE),
+          storedAccount('b', DESTINATION),
+          storedAccount('c', THIRD),
+          storedAccount('d', FOURTH)
+        ]
+      })
+      h.vault().accountOrder = ['a', 'c', 'b', 'd']
+      const keys = ['b', 'c', 'd'].map((id) => agyCooldownKey(id, 'gemini'))
+      const marks = Object.fromEntries(
+        keys.map((key) => [key, NOW + DEFAULT_ACCOUNT_COOLDOWN_MS - HOUR])
+      )
+      h.settings().accountCooldowns = { antigravity: marks }
+      h.settings().accountFallbackCooldowns = {
+        antigravity: mode === 'menu' ? { [keys[1]]: marks[keys[1]] } : marks
+      }
+      vi.mocked(prepareHostAntigravityRunner).mockResolvedValue({
+        homePath: root,
+        env: {},
+        platform: 'linux',
+        run: vi.fn(),
+        verifyVersion: async () => ({ supported: true, version: '1.6.5' })
+      })
+      const seen: string[] = []
+      let menu: Promise<void> | undefined
+      const entered = Promise.withResolvers<void>()
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(async ({ id }) => {
+        seen.push(id)
+        entered.resolve()
+        if (mode === 'timeout') {
+          await finish.promise
+        }
+        if (mode === 'menu' && id === 'c') {
+          menu = h.rateLimits!.fetchInactiveAntigravityAccountsOnOpen()
+        }
+        if (mode === 'removed') {
+          h.vault().accounts = h.vault().accounts.filter((a) => a.id !== id)
+        }
+        const usedPercent =
+          mode === 'menu' || mode === 'full' || (mode === 'room' && id === 'c') ? 100 : 20
+        const weekly = {
+          id: 'gemini-weekly',
+          name: 'Weekly',
+          group: 'Gemini',
+          usedPercent,
+          resetsAt: NOW + HOUR,
+          resetDescription: null,
+          windowMinutes: 10080
+        }
+        const session = { ...weekly, id: 'gemini-5h', windowMinutes: 300 }
+        return {
+          kind: 'ok',
+          limits: {
+            provider: 'antigravity',
+            updatedAt: NOW,
+            status: 'ok',
+            error: null,
+            weekly,
+            session,
+            buckets: [session, weekly]
+          }
+        }
+      })
+      const cut = await h.makeCut('limit', 'a', 'gemini-4-neon-high')
+      if (mode === 'timeout') {
+        vi.useFakeTimers({ now: NOW })
+      }
+      const attempt = h.runSwitch([cut])
+      await Promise.race([entered.promise, attempt])
+      const pass = h.rateLimits!['parts'].antigravity.inactive.pass
+      if (mode === 'timeout') {
+        await vi.advanceTimersByTimeAsync(10000)
+      }
+      const result = await attempt
+      finish.resolve()
+      await pass
+      await menu
+      expect(seen).toEqual(
+        mode === 'menu' || mode === 'full' ? ['c', 'b', 'd'] : mode === 'room' ? ['c', 'b'] : ['c']
+      )
+      if (mode === 'room') {
+        expect(result).toMatchObject({
+          reread: 'helped',
+          movedTo: 'b@example.invalid'
+        })
+      } else {
+        expect(result).toMatchObject({
+          reread: mode === 'timeout' ? 'timeout' : 'no_help',
+          reasons: [expect.anything()]
+        })
+      }
+      if (mode === 'timeout') {
+        expect(h.vault().accounts.find((a) => a.id === 'c')?.usage?.[0].rateLimits.updatedAt).toBe(
+          NOW
+        )
+      }
+      expect(h.rateLimits!.readOtherAccounts('antigravity', new Set(['b']))).toBeUndefined()
+    } finally {
+      finish.resolve()
+      vi.unstubAllEnvs()
+      stopAgyHarnessRateLimits()
+      vi.mocked(prepareHostAntigravityRunner).mockReset()
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockReset()
+      rmSync(root, { recursive: true, force: true })
     }
   }
 )

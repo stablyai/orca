@@ -2,11 +2,15 @@ import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/loc
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
 import type {
   AntigravityAccountUsage,
+  ProviderRateLimits,
   InactiveAntigravityReadStatus,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
-import type { InactiveAntigravityUsageRecordInput } from '../../antigravity/accounts/native-account-inactive-usage'
+import type {
+  InactiveAntigravityCandidatesSnapshot,
+  InactiveAntigravityUsageRecordInput
+} from '../../antigravity/accounts/native-account-inactive-usage'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import {
   fetchInactiveAntigravityAccountUsage,
@@ -28,9 +32,15 @@ export type InactiveAntigravityProbeOutcome = {
   finishedAt: number
 }
 
+export type AgySwitchCheck = {
+  enough: (id: string, limits: ProviderRateLimits) => boolean
+  expired: () => boolean
+}
+
 export type InactiveAntigravityQueueHost = {
   state: {
     inFlight: Promise<void> | null
+    scoped: boolean
     forceQueued: boolean
     signInHolds: Map<string, string>
     lastReadAt: Map<string, number>
@@ -110,24 +120,38 @@ export function probeInactiveAccount(
 /** Joins an in-flight inactive Antigravity fetch or starts one; explicit refresh queues one forced pass. */
 export function startInactiveAntigravityFetch(
   host: InactiveAntigravityQueueHost,
-  force: boolean
+  force: boolean,
+  only?: ReadonlySet<string>,
+  check?: AgySwitchCheck
 ): Promise<void> {
   if (!canRunPass(host, host.recorder())) {
     return Promise.resolve()
   }
   if (host.state.inFlight) {
+    if (!only && host.state.scoped) {
+      const generation = host.antigravityGeneration()
+      return host.state.inFlight
+        .catch(() => {})
+        .then(() => {
+          if (!host.isStopped() && generation === host.antigravityGeneration()) {
+            return startInactiveAntigravityFetch(host, force)
+          }
+          return undefined
+        })
+    }
     if (force) {
       host.state.forceQueued = true
     }
     return host.state.inFlight
   }
+  host.state.scoped = !!only
   const run = (async () => {
     for (let runForce = force; !host.isStopped(); runForce = true) {
       const currentRecorder = host.recorder()
       if (!canRunPass(host, currentRecorder)) {
         break
       }
-      await runInactiveAntigravityPass(host, currentRecorder, runForce)
+      await runInactiveAntigravityPass(host, currentRecorder, runForce, only, check)
       if (!host.state.forceQueued) {
         break
       }
@@ -143,10 +167,68 @@ export function startInactiveAntigravityFetch(
   return run
 }
 
+function eligibleAccounts(
+  host: InactiveAntigravityQueueHost,
+  snapshot: InactiveAntigravityCandidatesSnapshot,
+  reads: ReturnType<typeof createReadStatusPass>,
+  force: boolean,
+  only?: ReadonlySet<string>
+) {
+  const byId = new Map(snapshot.accounts.map((a) => [a.id, a]))
+  const currentIds = new Set(byId.keys())
+  for (const map of [host.state.signInHolds, host.state.lastReadAt]) {
+    map.forEach((_, key) => {
+      if (!currentIds.has(key)) {
+        map.delete(key)
+      }
+    })
+  }
+  const now = Date.now()
+  const skipActiveId =
+    snapshot.activeAccountId ?? (snapshot.hasActiveLogin ? snapshot.selectedAccountId : null)
+  const unsupportedSignIns: string[] = []
+  const ordered = only
+    ? Array.from(only, (id) => byId.get(id)).filter((a) => a !== undefined)
+    : snapshot.accounts
+  const eligible = ordered.filter((account) => {
+    if (account.id === skipActiveId || AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
+      return false
+    }
+    if (!isEligibleInactiveAntigravityCredential(account.credentials)) {
+      unsupportedSignIns.push(account.id)
+      return false
+    }
+    if (!force) {
+      const held = host.state.signInHolds.get(account.id)
+      if (held === account.credentials) {
+        return false
+      }
+      if (held !== undefined) {
+        host.state.signInHolds.delete(account.id)
+      }
+    }
+    // Hard 60 s floor per account even on explicit Refresh; 5 min floor on popover open.
+    const recent = isWithinReadFloor(
+      account.storedReadingUpdatedAt,
+      host.state.lastReadAt.get(account.id),
+      force,
+      now
+    )
+    // An account a switch check is already reading joins the pass so its result settles the row.
+    return !recent || host.state.inFlightProbes.has(account.id)
+  })
+  if (!only) {
+    reads.keepOnly(currentIds, unsupportedSignIns)
+  }
+  return eligible
+}
+
 async function runInactiveAntigravityPass(
   host: InactiveAntigravityQueueHost,
   recorder: AntigravityAccountUsageRecorder,
-  force: boolean
+  force: boolean,
+  only?: ReadonlySet<string>,
+  check?: AgySwitchCheck
 ): Promise<void> {
   const target = host.target()
   const targetKey = localAccountRuntimeTargetKey(target)
@@ -195,47 +277,8 @@ async function runInactiveAntigravityPass(
     if (isCancelled()) {
       return
     }
-    const currentIds = new Set(snapshot.accounts.map((a) => a.id))
-    for (const map of [host.state.signInHolds, host.state.lastReadAt]) {
-      map.forEach((_, key) => {
-        if (!currentIds.has(key)) {
-          map.delete(key)
-        }
-      })
-    }
-    const now = Date.now()
-    const skipActiveId =
-      snapshot.activeAccountId ?? (snapshot.hasActiveLogin ? snapshot.selectedAccountId : null)
-    const unsupportedSignIns: string[] = []
-    const eligible = snapshot.accounts.filter((account) => {
-      if (account.id === skipActiveId || AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
-        return false
-      }
-      if (!isEligibleInactiveAntigravityCredential(account.credentials)) {
-        unsupportedSignIns.push(account.id)
-        return false
-      }
-      if (!force) {
-        const held = host.state.signInHolds.get(account.id)
-        if (held === account.credentials) {
-          return false
-        }
-        if (held !== undefined) {
-          host.state.signInHolds.delete(account.id)
-        }
-      }
-      // Hard 60 s floor per account even on explicit Refresh; 5 min floor on popover open.
-      const recent = isWithinReadFloor(
-        account.storedReadingUpdatedAt,
-        host.state.lastReadAt.get(account.id),
-        force,
-        now
-      )
-      // An account a switch check is already reading joins the pass so its result settles the row.
-      return !recent || host.state.inFlightProbes.has(account.id)
-    })
+    const eligible = eligibleAccounts(host, snapshot, reads, force, only)
     const eligibleIds = eligible.map((account) => account.id)
-    reads.keepOnly(currentIds, unsupportedSignIns)
     reads.markReading(eligibleIds)
     const runner =
       eligible.length === 0
@@ -249,7 +292,7 @@ async function runInactiveAntigravityPass(
 
     let staggerNext = false
     for (const account of eligible) {
-      if (isCancelled()) {
+      if (isCancelled() || check?.expired()) {
         break
       }
       if (AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
@@ -259,7 +302,7 @@ async function runInactiveAntigravityPass(
       if (staggerNext) {
         await delayUnlessAborted(INACTIVE_ANTIGRAVITY_PROBE_STAGGER_MS, signal)
       }
-      if (isCancelled() || (await waitActiveIdle())) {
+      if (isCancelled() || (await waitActiveIdle()) || check?.expired()) {
         break
       }
       if (AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
@@ -313,6 +356,9 @@ async function runInactiveAntigravityPass(
           originalCredentials: account.credentials,
           limits: outcome.limits
         })
+      }
+      if (outcome.kind === 'ok' && check?.enough(account.id, outcome.limits)) {
+        break
       }
       if (
         pendingUpdates.length >= INACTIVE_FLUSH_BATCH_SIZE ||

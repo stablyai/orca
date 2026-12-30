@@ -1,3 +1,4 @@
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import {
   automaticAccountSwitchAfter,
   cutCooldownResetAt,
@@ -66,7 +67,7 @@ export async function switchAntigravityAfterLimit(
   return quotaCuts.withQueuedAgyCuts(service, request, async (waiting) => {
     // A preceding selection may have rolled back its tentative cooldowns while this cut waited.
     let settings = deps.settings()
-    const now = deps.now()
+    let now = deps.now()
     const eligibleCuts = quotaCuts
       .readAgySwitchCuts(input, settings, now)
       .cuts.filter((e) => !e.trigger.cut.switchOnly || !agyStopped(service, e.cutId))
@@ -97,22 +98,23 @@ export async function switchAntigravityAfterLimit(
       boundedSwitchAwait(p, deadlineAt, deps.now).catch((e: unknown) =>
         e === SWITCH_BOUNDED_TIMEOUT ? input.stop?.('timeout') : Promise.reject(e)
       )
-    const snapshot = await bound(
-      service.runPromptFreeUsageOp(async ({ store, parseCredential }) =>
-        readAgySwitchBackups(
-          await store.read(),
-          parseCredential,
-          readPausedAccountIds(settings, 'antigravity'),
-          now
+    const readSnapshot = () =>
+      bound(
+        service.runPromptFreeUsageOp(async ({ store, parseCredential }) =>
+          readAgySwitchBackups(
+            await store.read(),
+            parseCredential,
+            readPausedAccountIds(settings, 'antigravity'),
+            deps.now()
+          )
         )
       )
-    )
-    const env = snapshot && stillValid() ? await bound(deps.launchEnvironment(settings)) : undefined
-    if (!snapshot || !env || !stillValid()) {
-      return run.settle(
-        input.stop?.(!snapshot || !env ? 'could-not-check' : 'person_or_newer_work')
-      )
+    const initial = await readSnapshot()
+    const env = initial && stillValid() ? await bound(deps.launchEnvironment(settings)) : undefined
+    if (!initial || !env || !stillValid()) {
+      return run.settle(input.stop?.(!initial || !env ? 'could-not-check' : 'person_or_newer_work'))
     }
+    let snapshot = initial
     const homePath = resolveAntigravityHostHome(env, process.platform)
     const hostHome = antigravityHostAccountHome(homePath)
     // Record verified source cooldowns independently of current selection, backups, or switch outcome.
@@ -125,14 +127,17 @@ export async function switchAntigravityAfterLimit(
       input.isCurrent,
       deps
     )
-    const pickCandidate = quotaCuts.createAgyCandidatePicker(
-      snapshot.backups,
-      settings,
-      hostTarget,
-      now,
-      STALE_THRESHOLD_MS,
-      stillValid
-    )
+    const picker = (state: NonNullable<typeof snapshot>) =>
+      quotaCuts.createAgyCandidatePicker(
+        state.backups,
+        settings,
+        hostTarget,
+        now,
+        STALE_THRESHOLD_MS,
+        stillValid
+      )
+    let pickCandidate = picker(snapshot)
+    let reread: AutomaticAccountSwitchResult['reread']
     const reasons: AutomaticAccountSwitchSkip[] = []
     const stops: string[] = []
     const selected = snapshot.selectedAccountId
@@ -170,11 +175,33 @@ export async function switchAntigravityAfterLimit(
         continue
       }
       const visited = new Set([...readHandledSwitchRoot(handled, cutId).visited, source])
-      const resolution = onwardState.exhausted
-        ? { reason: 'no-other-account' as const }
-        : snapshot.backups.length
+      const current = () => stillValid() && input.isCurrent(trigger)
+      const search = () =>
+        snapshot.backups.length
           ? pickCandidate(group, visited)
           : { reason: snapshot.noBackupReason }
+      let resolution = onwardState.exhausted ? { reason: 'no-other-account' as const } : search()
+      const checked = await recheckBlockedAccounts(
+        resolution,
+        trigger,
+        !!reread || run.cacheOnly(entry),
+        current,
+        deadlineAt,
+        deps
+      )
+      if (checked) {
+        const { accountCooldowns, accountFallbackCooldowns } = deps.settings()
+        settings = { ...settings, accountCooldowns, accountFallbackCooldowns }
+        const latest = await readSnapshot()
+        if (!latest || latest.selectedAccountId !== source || !current()) {
+          return run.settle(input.stop?.('person_or_newer_work'))
+        }
+        snapshot = latest
+        now = deps.now()
+        pickCandidate = picker(snapshot)
+        resolution = search()
+        reread = classifyReread(checked.ok, resolution)
+      }
       if (!resolution || !stillValid()) {
         return run.settle(input.stop?.('person_or_newer_work'))
       }
@@ -186,7 +213,6 @@ export async function switchAntigravityAfterLimit(
         continue
       }
       const { candidate } = resolution
-      const current = () => stillValid() && input.isCurrent(trigger)
       if (handle && (onward ? onwardState.cause !== 'quota' : cut.switchOnly)) {
         const transcript = await bound(
           findAntigravitySessionTranscript({
@@ -267,13 +293,60 @@ export async function switchAntigravityAfterLimit(
           console.warn('[runtime] could not persist concurrent Antigravity quota resets', err)
         )
       }
-      return run.end(outcome, entry, reasons)
+      return run.end(outcome, entry, reasons, reread)
     }
     await saveStops()
     if (reasons.length && !stillValid()) {
       return run.settle(input.stop?.('person_or_newer_work'))
     }
     input.stop?.('source_unknown')
-    return run.settle(reasons.length ? { reasons } : undefined)
+    return run.settle(reasons.length ? { reasons, reread } : undefined)
   })
+}
+
+async function recheckBlockedAccounts(
+  first: quotaCuts.AgySwitchCandidateResolution | { reason: string } | undefined,
+  trigger: HostAutomaticAccountSwitchRequest['cuts'][number],
+  cacheOnly: boolean,
+  current: () => boolean,
+  deadlineAt: number,
+  deps: Parameters<typeof switchAntigravityAfterLimit>[1]
+) {
+  if (
+    process.platform !== 'linux' ||
+    trigger.onward ||
+    trigger.cut.switchOnly ||
+    cacheOnly ||
+    !first ||
+    !('unread' in first) ||
+    !first.unread.size ||
+    !current()
+  ) {
+    return undefined
+  }
+  const until = Math.min(deadlineAt, deps.now() + 10_000)
+  const wait = until - deps.now()
+  let done = false
+  const pending =
+    wait > 0 &&
+    deps.runtime.getUsageRateLimits()?.readOtherAccounts('antigravity', first.unread, {
+      enough: first.enough,
+      expired: () => done || deps.now() >= until || !current()
+    })
+  if (!pending) {
+    return undefined
+  }
+  const read = await withTimeoutResult(
+    pending.catch(() => {}),
+    wait
+  )
+  done = true
+  return read
+}
+
+function classifyReread(
+  finished: boolean,
+  next: quotaCuts.AgySwitchCandidateResolution | { reason: string } | undefined
+) {
+  return !finished ? 'timeout' : next && 'candidate' in next ? 'helped' : 'no_help'
 }

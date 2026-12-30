@@ -7,6 +7,7 @@ import { publishedInactiveAntigravityReads } from './inactive-antigravity-read-s
 import type { ProviderUsageGate } from './provider-usage-gate'
 import {
   startInactiveAntigravityFetch,
+  type AgySwitchCheck,
   type InactiveAntigravityQueueHost
 } from './service-inactive-antigravity'
 
@@ -15,6 +16,7 @@ export class InactiveAntigravityUsage {
   private readonly state: InactiveAntigravityQueueHost['state'] = {
     inFlight: null,
     forceQueued: false,
+    scoped: false,
     signInHolds: new Map(),
     lastReadAt: new Map(),
     readStatus: new Map(),
@@ -37,8 +39,8 @@ export class InactiveAntigravityUsage {
     return this.state.inFlight
   }
 
-  fetch(force: boolean): Promise<void> {
-    return startInactiveAntigravityFetch(this.host(), force)
+  fetch(force: boolean, only?: ReadonlySet<string>, check?: AgySwitchCheck): Promise<void> {
+    return startInactiveAntigravityFetch(this.host(), force, only, check)
   }
 
   publishedReads(): InactiveAntigravityRead[] {

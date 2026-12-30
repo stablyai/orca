@@ -6,7 +6,7 @@ import {
   readHandledSwitchRoot,
   readAutomaticAccountSwitchHandledCuts
 } from '../../../shared/settings/host-owned-settings'
-import { cooldownHolds } from '#shared/settings/account-fallback-cooldowns'
+import { agyReadingAfter, cooldownHolds } from '#shared/settings/account-fallback-cooldowns'
 import {
   bucketAppliesToDemand,
   deriveAccountQuotaDemand
@@ -18,7 +18,10 @@ import {
   type AgyQuotaGroup
 } from '../../antigravity/accounts/agy-quota-group'
 import { getOptionalEmailAccountInlineLabel } from '../../../shared/agent-accounts/managed-account-display-names'
-import type { RateLimitRuntimeTarget } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitRuntimeTarget
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { StoredAntigravityAccount } from '../../antigravity/accounts/native-account-store'
 import { storedAntigravityReading } from '../../antigravity/accounts/native-account-usage-schema'
 import {
@@ -160,7 +163,11 @@ export function queuedAgyChanges(
 
 export type AgySwitchCandidateResolution =
   | { candidate: { accountId: string; label: string } }
-  | { reason: AutomaticAccountSwitchSkipReason }
+  | {
+      reason: AutomaticAccountSwitchSkipReason
+      unread: Set<string>
+      enough: (id: string, limits: ProviderRateLimits) => boolean
+    }
 
 export function createAgyCandidatePicker(
   backups: readonly { account: StoredAntigravityAccount }[],
@@ -199,6 +206,7 @@ function resolveAgySwitchCandidate(
   options?: { isCurrent?: () => boolean; visited?: ReadonlySet<string> }
 ): AgySwitchCandidateResolution | undefined {
   const demand = deriveAccountQuotaDemand({ provider: 'antigravity', group })
+  const unread = new Map<string, string[]>()
   const flags = { coolingDown: false }
   for (const { account } of backups) {
     if (options?.isCurrent && !options.isCurrent()) {
@@ -214,14 +222,24 @@ function resolveAgySwitchCandidate(
       stored?.status === 'ok' && stored.error === null && now - stored.updatedAt <= staleMs
         ? stored
         : null
-    if (
-      saved?.some(
-        ({ key, bucket }) =>
-          bucketAppliesToDemand('antigravity', bucket, demand) &&
-          cooldownHolds(settings, 'antigravity', key, stored, now)
-      ) ||
-      agyReadingVetoesGroup(freshReading, group, now, staleMs)
-    ) {
+    const held = saved?.filter(
+      ({ key, bucket }) =>
+        bucketAppliesToDemand('antigravity', bucket, demand) &&
+        cooldownHolds(settings, 'antigravity', key, stored, now)
+    )
+    if (held?.length || agyReadingVetoesGroup(freshReading, group, now, staleMs)) {
+      if (
+        held?.length &&
+        held.every(({ key }) => {
+          const after = agyReadingAfter(settings, key)
+          return Number.isFinite(after) && (!freshReading || freshReading.updatedAt <= after)
+        })
+      ) {
+        unread.set(
+          account.id,
+          held.map((m) => m.key)
+        )
+      }
       flags.coolingDown = true
       continue
     }
@@ -232,7 +250,14 @@ function resolveAgySwitchCandidate(
       }
     }
   }
-  return { reason: pickAutomaticSwitchSkipReason(flags) }
+  return {
+    reason: pickAutomaticSwitchSkipReason(flags),
+    unread: new Set(unread.keys()),
+    enough: (id, limits) =>
+      !agyReadingVetoesGroup(limits, group, now, staleMs) &&
+      unread.get(id)?.every((key) => !cooldownHolds(settings, 'antigravity', key, limits, now)) ===
+        true
+  }
 }
 
 export async function restoreAgySwitchOnFailure(

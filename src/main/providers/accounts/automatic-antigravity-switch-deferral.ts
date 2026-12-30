@@ -192,7 +192,11 @@ export function withAgyDeferral(
   const reasons = [...(result?.reasons ?? []), ...ended]
   const deferred = [...(result?.deferred ?? []), ...held]
   return reasons.length || deferred.length
-    ? { reasons, ...(deferred.length ? { deferred } : {}) }
+    ? {
+        reasons,
+        ...(result?.reread && { reread: result.reread }),
+        ...(deferred.length ? { deferred } : {})
+      }
     : undefined
 }
 
@@ -255,17 +259,18 @@ export async function openAgyAttempt<E extends Entry>(
     end(
       outcome: AutomaticAccountSwitchResult | undefined,
       entry: E,
-      reasons: readonly AutomaticAccountSwitchSkip[]
+      reasons: readonly AutomaticAccountSwitchSkip[],
+      reread?: AutomaticAccountSwitchResult['reread']
     ) {
       if (outcome || !stop) {
-        return settle(outcome)
+        return settle(outcome && reread ? { ...outcome, reread } : outcome)
       }
       const rest = due.slice(due.indexOf(entry))
-      return settle(
+      const result =
         stop === 'keychain'
           ? { reasons: [...reasons, ...deferral.stopped(rest)] }
           : deferral.defer(rest, clock(), true, reasons)
-      )
+      return settle({ ...result, reread })
     }
   }
 }

@@ -84,6 +84,10 @@ const agyRoom = (r: ProviderRateLimits, now: number, b?: string) => {
   const scopes = g === 'gemini' || g === '3p' ? ([g] as const) : (['gemini', '3p', 'all'] as const)
   return scopes.every((scope) => demandReadingShowsRoom(r, { provider: 'antigravity', scope }, now))
 }
+export function agyReadingAfter(s: CS, key: string) {
+  const stamp = s.accountFallbackCooldowns?.antigravity?.[key]
+  return fin(stamp) ? stamp - DEFAULT_ACCOUNT_COOLDOWN_MS + AGY_REFUSAL_COALESCE_MS : Infinity
+}
 export type LocalCooldown = { until: number; refusedAt: number }
 /** A mark blocks until its end, or until a reading newer than the refusal shows room in its limit. */
 export const cooldownHolds = (s: CS | LocalCooldown, p: P, k: string, r: Reading, now: number) => {
@@ -95,8 +99,8 @@ export const cooldownHolds = (s: CS | LocalCooldown, p: P, k: string, r: Reading
   }
   const bucket = local ? k : decodeKey(p, k)?.bucket
   if (p === 'antigravity') {
-    const at = local ? s.refusedAt : fin(fb) ? fb - DEFAULT_ACCOUNT_COOLDOWN_MS : undefined
-    return !fin(at) || !r || r.updatedAt <= at + AGY_REFUSAL_COALESCE_MS || !agyRoom(r, now, bucket)
+    const after = local ? s.refusedAt + AGY_REFUSAL_COALESCE_MS : agyReadingAfter(s, k)
+    return !fin(after) || !r || r.updatedAt <= after || !agyRoom(r, now, bucket)
   }
   // Marks saved by older versions have no refusal time, and every reading held is newer than those.
   const since = (fb ?? 0) - DEFAULT_ACCOUNT_COOLDOWN_MS
