@@ -380,7 +380,7 @@ it('keeps the digest across idle eviction, refreshes just the digest on restart 
   const afterCompact = await chat.sendAndComplete(textMsg('Post-compaction check'))
   expect(afterCompact).toContain('Your SOUL.md was updated')
   expect(afterCompact).toContain(SOUL_V2.trim())
-  expect(afterCompact).toContain('Your MEMORY.md changed')
+  expect(afterCompact).toContain(MEMORY_V1.trim())
   expect(afterCompact).toContain(RECENT_DIGEST.text)
   expect(await chat.sendAndComplete(textMsg('Steady state'))).toBe('Steady state')
 
@@ -388,7 +388,7 @@ it('keeps the digest across idle eviction, refreshes just the digest on restart 
   const resumed = await chat.sendAndComplete(textMsg('After restart'))
   expect(resumed).toContain(RECENT_DIGEST.text)
   expect(resumed).not.toContain('Your SOUL.md was updated')
-  expect(resumed).not.toContain('Your MEMORY.md changed')
+  expect(resumed).not.toContain(MEMORY_V1.trim())
   expect(await chat.sendAndComplete(textMsg('Again'))).toBe('Again')
 })
 
@@ -418,7 +418,7 @@ it('does not let an in-flight turn taken receipt overwrite a compaction clear', 
   const next = await chat.sendAndComplete(textMsg('After racing compaction'))
   expect(next).toContain('Your name is Juno.')
   expect(next).toContain(SOUL_V2.trim())
-  expect(next).toContain('Your MEMORY.md changed')
+  expect(next).toContain(MEMORY_V1.trim())
 })
 
 it('does not let a delayed turn end overwrite a newer SOUL.md key after compaction', async () => {

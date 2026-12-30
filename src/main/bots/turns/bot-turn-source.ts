@@ -1,6 +1,8 @@
 // Labels a bot's automation runs carry, and which of its home files a turn's edits wrote.
 
 import { resolve, win32 } from 'node:path'
+import { toolCallMayWriteFiles } from '#shared/agent-session/requests/tool-call-side-effects'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import { botMemoryFactKeys, botMemoryLineKey, type BotMemoryChange } from '#shared/bot-memory-lines'
 import type {
   AgentJournalItemBody,
@@ -103,6 +105,37 @@ function mayTouchHomeFile(
           isNativeChatFileCountPath(diffPath)))) ||
     containsPattern(body.input, pattern)
   )
+}
+
+/** A possible home edit is enough to reset what a compacted transcript may still say. */
+export function turnMayTouchHomeFile(
+  turn: readonly AgentJournalRenderItem[],
+  folder: string,
+  name: 'MEMORY.md' | 'SOUL.md'
+): boolean {
+  const target = homeTarget(folder, name)
+  return turn.some(({ body }) => {
+    if (body.kind === 'tool-call' && body.state === 'completed') {
+      const command = stringField(body.input, 'command') ?? stringField(body.input, 'cmd')
+      if (command && HOME_NAME_PATTERN[name].test(command)) {
+        const windows = WINDOWS_PATH.test(target)
+        const text = windows ? command.replaceAll('\\', '/') : command
+        const cwd = stringField(body.input, 'cwd') ?? stringField(body.input, 'workdir') ?? '.'
+        const paths = [windows ? target.replaceAll('\\', '/') : target]
+        if (matchesHomeTarget(homeTarget(folder, cwd), name, target)) {
+          paths.push(name, `./${name}`)
+        }
+        // A literal reference is enough for a reset, never for attributing a write.
+        const token = paths.map(escapeRegex).join('|')
+        const reference = new RegExp(
+          `(?:^|[\\s'"\`<>()=])(?:${token})(?=$|[\\s'"\`<>();&|])`,
+          windows ? 'i' : ''
+        )
+        return reference.test(text) && toolCallMayWriteFiles('shell', { command: text })
+      }
+    }
+    return mayTouchHomeFile(body, folder, name, target)
+  })
 }
 
 /** An automation run's label, as its message carries it: the event that started it, else itself. */
