@@ -103,12 +103,13 @@ export class RestoredSnapshotBaseline {
     }
     if (sentThroughSeq !== null && (nothingPending || meta.seq <= sentThroughSeq)) {
       // The snapshot answer can overtake output sent before it; delivery is in order, so only a new stream goes back.
-      if (startSeq === 0 || (arrivedThroughSeq !== null && startSeq < arrivedThroughSeq)) {
+      if (arrivedThroughSeq === null || startSeq < arrivedThroughSeq) {
         this.clear()
         return { action: 'write', data, meta }
       }
       if (startSeq !== arrivedThroughSeq) {
-        // Neither provably late nor provably new: a newer snapshot shows it either way.
+        // Neither provably late nor provably new: a newer snapshot shows it, and decides about what follows.
+        this.clear()
         return { action: 'force-fresh-restore' }
       }
     }

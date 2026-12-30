@@ -322,6 +322,20 @@ it.each([
   }
 )
 
+it('keeps output after a gap that may belong to a renumbered stream', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRemotePane(getMainBufferSnapshot)
+  session.dataCallback('row 1.....', { seq: 110, rawLength: 10 })
+  session.markHiddenOutputRestoreNeeded()
+  answer(0, { data: 'old screen', seq: 900, pendingDeliveryStartSeq: 900 })
+  await vi.advanceTimersByTimeAsync(100)
+  session.dataCallback('row 2.....', { seq: 210, rawLength: 10 })
+  session.dataCallback('row 3.....', { seq: 220, rawLength: 10 })
+  answer(1, { data: 'rows 1 and 2', seq: 210, pendingDeliveryStartSeq: 210 })
+  await vi.advanceTimersByTimeAsync(100)
+  expect(writes.slice(-2)).toEqual(['rows 1 and 2', 'row 3.....'])
+})
+
 it('repaints again when output was dropped while a repaint was being drawn', async () => {
   const { getMainBufferSnapshot, answer } = createSnapshotRequests()
   const { session, writes } = createRemotePane(getMainBufferSnapshot)
