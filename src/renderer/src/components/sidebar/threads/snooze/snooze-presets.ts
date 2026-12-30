@@ -56,6 +56,14 @@ export function snoozeChoices(
   ]
 }
 
+/** By date, so tomorrow at 9:00 is one day away also before 9:00 today. */
+function daysBetween(now: number, until: number): number {
+  const [from, to] = [new Date(now), new Date(until)].map((date) =>
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
+  )
+  return Math.max(1, (to! - from!) / (DAY_MINUTES * MINUTE_MS))
+}
+
 /** "in 3h", so it does not read as an age. */
 export function snoozeWakeLabel(until: number, now: number, t: Translate): string {
   if (until <= now) {
@@ -68,7 +76,9 @@ export function snoozeWakeLabel(until: number, now: number, t: Translate): strin
   }
   return minutes < DAY_MINUTES
     ? t('threads.snooze.inHours', 'in {{hours}}h', { hours: Math.ceil(minutes / 60) })
-    : t('threads.snooze.inDays', 'in {{days}}d', { days: Math.ceil(minutes / DAY_MINUTES) })
+    : t('threads.snooze.inDays', 'in {{days}}d', {
+        days: daysBetween(now, until)
+      })
 }
 
 export const localTime = (date: Date): string =>
