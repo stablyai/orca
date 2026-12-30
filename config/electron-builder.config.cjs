@@ -70,6 +70,9 @@ const {
   writeMacBuildCompatibility
 } = require('./scripts/desktop-distribution/macos/mac-build-compatibility.cjs')
 const {
+  segmentMacUpdateZip
+} = require('./scripts/desktop-distribution/macos/segment-mac-update-zip.cjs')
+const {
   createUpdateManifestReleaseInfo
 } = require('./scripts/release/publication/update-manifest-release-info.cjs')
 const {
@@ -519,12 +522,16 @@ module.exports = {
     'out/mobile-web/**',
     'resources/**'
   ],
-  artifactBuildCompleted: async ({ file, arch, target }) => {
+  artifactBuildCompleted: async ({ file, arch, target, updateInfo }) => {
     if (file.endsWith('.AppImage')) {
       verifyStaticAppImagePackage(file, arch)
     }
     if (file.endsWith('.exe') && (!target || target.name === 'nsis')) {
       await verifyWindowsInstallerArchive(file)
+    }
+    if (isMacRelease && file.endsWith('-mac.zip')) {
+      // electron-builder writes the update manifest from this object after the hook.
+      Object.assign(updateInfo, await segmentMacUpdateZip(file))
     }
   },
   // electron-builder calls this with the context alone. The second parameter is the bundle root,
