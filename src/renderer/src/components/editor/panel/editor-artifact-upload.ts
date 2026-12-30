@@ -1,4 +1,4 @@
-import type { ArtifactWriteRequest } from '../../../../../shared/artifacts/artifacts'
+import type { ArtifactWriteRequest } from '#shared/artifacts/artifacts'
 import {
   fileArtifactSourceKey,
   type FileArtifactOwner
