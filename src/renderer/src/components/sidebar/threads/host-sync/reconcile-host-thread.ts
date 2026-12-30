@@ -67,13 +67,15 @@ const hostChoice = (host: SyncedThread | undefined, row: SavedThread, behind: nu
 const isNewTurn = (turn: number, row: SavedThread, behind: number): boolean =>
   turn > onHost(row.turn || row.at, row, behind) + SAME_TURN_MS
 
-function ownChoice(row: SavedThread): ThreadChoice | undefined {
+function ownChoice(row: SavedThread, behind: number): ThreadChoice | undefined {
   // The host has its own time of a turn that this window dated.
   const turn = row.turnSeenHere ? undefined : row.turn || undefined
+  // Older versions kept no time of some choices.
+  const usedAt = onHost(row.at, row, behind) + behind
   if (row.deleted) {
-    return { state: 'deleted', at: Math.max(row.completionAt ?? 0, row.at), turn }
+    return { state: 'deleted', at: Math.max(row.completionAt ?? 0, usedAt), turn }
   }
-  const at = row.completionAt ?? row.at
+  const at = row.completionAt ?? usedAt
   if (row.done || row.archived) {
     return settledItself(row) ? undefined : { state: 'done', at, turn }
   }
@@ -189,7 +191,13 @@ function takeReturn(
     (snooze.early ? returnedAt > (row.snoozeChangedAt ?? 0) : sameSnooze(row.snoozedUntil, endedAt))
   const next =
     doneAt !== undefined && returnedAt > doneAt
-      ? { ...row, done: false, completionAt: returnedAt, reopenedAt: returnedAt }
+      ? {
+          ...row,
+          archived: undefined,
+          done: false,
+          completionAt: returnedAt,
+          reopenedAt: returnedAt
+        }
       : row
   if (isOver) {
     const wokeAt = snooze.seen ? undefined : returnedAt
@@ -247,7 +255,7 @@ export function takeHostThread(
     })
   } else if (snooze?.returnedAt !== undefined) {
     // Marked done here before the person woke it elsewhere, while the host was away.
-    const isBack = snooze.early && row.done && choice?.state !== 'done'
+    const isBack = snooze.early && isDone && choice?.state !== 'done'
     next = takeReturn(
       next,
       { ...snooze, returnedAt: snooze.returnedAt },
@@ -313,7 +321,7 @@ export function reportToHost(
   const own =
     reopenedAt !== undefined && known?.state === 'deleted'
       ? { state: 'open' as const, at: reopenedAt, reopened: true as const }
-      : ownChoice(row)
+      : ownChoice(row, behind)
   const isNewer = !!own && !!known && own.at > known.at + behind
   const isNews =
     own &&

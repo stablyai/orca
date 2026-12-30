@@ -46,6 +46,13 @@ describe('a saved thread and its host', () => {
     ).toEqual({ state: 'open', at: NOW - 500 - BEHIND, turn: TURN })
   })
 
+  it('dates a delete by when it was made, also where the clock of the host is ahead', () => {
+    const at = NOW + BEHIND - 2 * MINUTE
+    const deleted = { ...row, at, turn: at, deleted: true, completionAt: NOW - MINUTE }
+    const sent = reportToHost(deleted, undefined, { behind: -BEHIND, floor: 0 }, context)
+    expect(sent?.choice?.at).toBe(NOW - MINUTE + BEHIND)
+  })
+
   it('lifts a delete only when the thread was used or reopened after it', () => {
     // Saved by a version that kept no time of a delete.
     const deleted = { ...row, title: '', deleted: true }
