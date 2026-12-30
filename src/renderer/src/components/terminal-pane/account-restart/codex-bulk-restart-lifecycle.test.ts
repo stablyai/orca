@@ -420,6 +420,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       nextAccountLabel: 'Account B',
       previousAccountId: 'acct-a',
       nextAccountId: 'acct-b',
+      resolvePreviousAccountLabel: String,
       owner: { kind: 'environment', environmentId: 'env-1' }
     })
 
@@ -429,6 +430,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       nextAccountLabel: 'Account C',
       previousAccountId: 'acct-b',
       nextAccountId: 'acct-c',
+      resolvePreviousAccountLabel: String,
       owner: { kind: 'environment', environmentId: 'env-1' }
     })
 

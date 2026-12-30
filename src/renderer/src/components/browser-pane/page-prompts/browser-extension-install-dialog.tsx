@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import type { BrowserExtensionInstallPromptRequest } from '../../../../../shared/browser/extensions/browser-extension-webstore'
+import type { BrowserExtensionInstallPromptRequest } from '#shared/browser/extensions/browser-extension-webstore'
 import { appStoreActions } from '@/store/actions'
 
 const BrowserExtensionInstallDialogSurface = lazy(() =>
@@ -30,6 +30,9 @@ export function BrowserExtensionInstallDialog(): React.JSX.Element | null {
 
   useEffect(() => {
     const stopRequests = window.api.browser.onExtensionInstallPrompt((request) => {
+      if (request.importReview) {
+        return
+      }
       setHasOpened(true)
       setRequests((current) => [...current, request])
     })

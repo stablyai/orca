@@ -11,7 +11,7 @@ import {
 } from '@/components/github/pr-check-presentation'
 import type { CheckDetailsLoadState } from '@/components/github/github-checks-tab-state'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import { assignUniqueListKeys } from './details-list-keys'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
@@ -118,7 +118,9 @@ export function CheckDetailsPanel({
           {hasOutput && (
             <div className="min-w-0 rounded-md border border-border/40 bg-background/70 px-2.5 py-2">
               {details?.title && (
-                <div className="mb-1 text-[12px] font-medium text-foreground">{details.title}</div>
+                <div className="mb-1 break-words text-[12px] font-medium text-foreground">
+                  {details.title}
+                </div>
               )}
               {details?.summary && (
                 <CommentMarkdown
@@ -164,7 +166,7 @@ export function CheckDetailsPanel({
                       )}
                     </div>
                     {annotation.title && (
-                      <div className="mt-1 text-[12px] font-medium text-foreground">
+                      <div className="mt-1 break-words text-[12px] font-medium text-foreground">
                         {annotation.title}
                       </div>
                     )}
@@ -172,7 +174,7 @@ export function CheckDetailsPanel({
                       {annotation.message}
                     </div>
                     {annotation.rawDetails && (
-                      <pre className="mt-1 whitespace-pre-wrap rounded bg-muted/40 p-2 font-mono text-[11px] text-muted-foreground">
+                      <pre className="mt-1 whitespace-pre-wrap break-words rounded bg-muted/40 p-2 font-mono text-[11px] text-muted-foreground">
                         {annotation.rawDetails}
                       </pre>
                     )}

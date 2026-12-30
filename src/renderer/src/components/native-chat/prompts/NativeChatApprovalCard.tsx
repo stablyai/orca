@@ -104,6 +104,7 @@ export function NativeChatApprovalCard({
   const quiet = !parsedFromTerminal && url === null && !isPlanApprovalSubject(approval.subject)
   const {
     text: quietDetailText,
+    change: quietDetailChange,
     otherArguments: quietOtherArguments,
     textRef: quietDetailRef,
     otherArgumentsRef: quietOtherArgumentsRef,
@@ -213,6 +214,7 @@ export function NativeChatApprovalCard({
               {hasContext ? (
                 <NativeChatApprovalContext
                   approval={approval}
+                  change={quietDetailChange}
                   countdown={countdown}
                   neededPath={neededPath}
                   newerSubject={newerSubject}
@@ -228,6 +230,7 @@ export function NativeChatApprovalCard({
                     url={url}
                     quietDetail={{
                       text: quietDetailText,
+                      change: quietDetailChange,
                       otherArguments: quietOtherArguments,
                       open: quietDetailOpen
                     }}

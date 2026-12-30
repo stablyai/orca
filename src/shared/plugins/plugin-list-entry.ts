@@ -125,6 +125,8 @@ export type PluginHostListEntry = {
   mcpServers?: { name: string; detail: string }[]
   /** Absent on hosts that predate plugin task sources. */
   taskSources?: { id: string; title: string; icon?: string }[]
+  /** The chat apps its manifest adds. Absent when it adds none, and on older hosts. */
+  chatApps?: { id: string; name: string }[]
   vmRecipes?: {
     id: string
     name: string

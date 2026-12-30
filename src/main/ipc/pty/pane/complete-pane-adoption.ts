@@ -18,7 +18,7 @@ import {
   persistAdmittedStablePaneBinding
 } from './stable-owner'
 import { attemptStablePaneAttach } from './stable-pane-attach'
-import { PaneOwnerContentionError } from './pane-spawn-operation'
+import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
 import { admitPtySpawnOwnership, registerPersistedPtySpawn } from './spawn-registration'
 import {
   assertSpawnReplyWasLive,

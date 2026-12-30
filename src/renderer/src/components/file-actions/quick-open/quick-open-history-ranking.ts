@@ -94,12 +94,24 @@ export function rankQuickOpenFilesWithHistory(
   const first = ranked[0]
   // An explicit path names one file; a bare filename still lets recent visits win.
   const promoted =
-    /[\\/]/.test(query) && first.score === QUICK_OPEN_EXACT_PATH_SCORE
+    /[\\/]/.test(query) && first.score <= QUICK_OPEN_EXACT_PATH_SCORE
       ? [first, ...leading.filter((item) => item.path !== first.path)]
       : leading
   const promotedPaths = new Set(promoted.map((item) => item.path))
-  return [...promoted, ...ranked.filter((item) => !promotedPaths.has(item.path))].slice(
-    0,
-    QUICK_OPEN_RESULT_LIMIT
-  )
+  const results = [...promoted, ...ranked.filter((item) => !promotedPaths.has(item.path))]
+  // Only a host that folds Unicode spellings may prefer a different spelling over a recent file.
+  if (leading.length && /[\\/]/.test(query) && NON_ASCII.test(query)) {
+    const wanted = query
+      .trim()
+      .replaceAll('\\', '/')
+      .replace(/^(?:\.\/)+/, '')
+    if (!wanted.endsWith('/') && first.path !== wanted) {
+      const composed = wanted.normalize('NFC')
+      const index = results.findIndex(({ path }) => path.normalize('NFC') === composed)
+      if (index > 0 && hostFoldsUnicodeSpellings()) {
+        results.unshift(...results.splice(index, 1))
+      }
+    }
+  }
+  return results.slice(0, QUICK_OPEN_RESULT_LIMIT)
 }

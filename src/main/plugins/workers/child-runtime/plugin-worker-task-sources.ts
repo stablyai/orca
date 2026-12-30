@@ -63,10 +63,10 @@ export function createWorkerTaskSources() {
 /** API surface handed to a plugin's `activate(orca)` export, with `orca.tasks`. */
 export type PluginWorkerOrcaApi = SharedPluginWorkerOrcaApi & { tasks: PluginWorkerTasksApi }
 
-export function withWorkerTaskSources(
-  api: SharedPluginWorkerOrcaApi,
+export function withWorkerTaskSources<Api extends SharedPluginWorkerOrcaApi>(
+  api: Api,
   sources: ReturnType<typeof createWorkerTaskSources>
-): PluginWorkerOrcaApi {
+): Api & { tasks: PluginWorkerTasksApi } {
   return Object.freeze({ ...api, tasks: sources.api })
 }
 

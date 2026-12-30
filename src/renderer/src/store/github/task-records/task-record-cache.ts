@@ -116,8 +116,7 @@ export class GitHubTaskRecordCache extends TaskRecordReads {
     return [...owners.values()].flatMap(({ repo, address }) => {
       const binding = getRepoExecutionHostId(repo) === scope ? this.capture(repo) : undefined
       const item = address ?? buildProjectWorkItem(row, repo, host)
-      // A binding known to lack the item route keeps main's board-only edit; a live owner still drains.
-      return binding && item && this.canTrack(binding, item) ? [{ address: item, binding }] : []
+      return binding && item && this.current(binding) ? [{ address: item, binding }] : []
     })
   }
   /** Matching records per Project row: execution source, GitHub host, owner/repo and issue number. */

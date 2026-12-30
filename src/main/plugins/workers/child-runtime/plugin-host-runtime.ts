@@ -22,7 +22,11 @@ import {
   type PluginError,
   type PluginRequest
 } from '../../../../shared/plugins/frames/plugin-protocol'
-import { createPanelHandlerFailure, toWorkerErrorMessage } from './plugin-host-call-errors'
+import {
+  createHostCallError,
+  createPanelHandlerFailure,
+  toWorkerErrorMessage
+} from './plugin-host-call-errors'
 
 import {
   pluginDataChangedSchema,
@@ -43,6 +47,7 @@ import {
 } from './plugin-worker-task-sources'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { createPluginWorkerPendingHostCalls } from './plugin-worker-pending-host-calls'
+import { createPluginWorkerChat, type PluginWorkerChat } from './plugin-worker-chat'
 
 type PluginWorkerRuntimeOptions = {
   send: (message: PluginEnvelope) => void
@@ -54,8 +59,9 @@ type PluginWorkerRuntimeOptions = {
 
 type PluginWorkerRuntime = {
   handleMessage(raw: unknown): Promise<void>
-  /** Awaits deactivate within PLUGIN_WORKER_SHUTDOWN_GRACE_MS, then exits; later calls are no-ops. */
+  /** Awaits deactivate within the shutdown grace, then exits; later calls are no-ops. */
   shutdown(): Promise<void>
+  shutdownGraceMs(): number
   /** Rejects every `orca.*` call still waiting for the parent, e.g. once the parent is gone. */
   failPendingHostCalls(error: PluginError): void
 }
@@ -76,6 +82,8 @@ export function createPluginWorkerRuntime(
   let initialized = false
   let shuttingDown = false
   let deactivate: (() => unknown) | null = null
+  let chat: PluginWorkerChat | null = null
+  let shutdownGraceMs = PLUGIN_WORKER_SHUTDOWN_GRACE_MS
 
   async function withCancelSignal<T>(
     id: number,
@@ -105,6 +113,7 @@ export function createPluginWorkerRuntime(
       return
     }
     initialized = true
+    shutdownGraceMs = input.shutdownGraceMs ?? shutdownGraceMs
     // File URLs support Windows ESM imports; split either separator for cross-platform manifests.
     const entryUrl = pathToFileURL(join(input.pluginRoot, ...input.mainEntry.split(/[\\/]/))).href
     await options.prepareModuleLoading?.(input.pluginRoot)
@@ -124,16 +133,27 @@ export function createPluginWorkerRuntime(
     }
     const orca = createPluginWorkerOrcaApi({
       tables,
-      hostCall: (method, params, callOptions) => hostCall(method, params, callOptions?.signal),
+      hostCall: (method, params, callOptions) =>
+        chat?.owns(method)
+          ? Promise.reject(createHostCallError(pluginError('unknown_method', 'use orca.chat')))
+          : hostCall(method, params, callOptions?.signal),
       postToPanels: (post) => send(pluginEvent(WORKER_EVENTS.panelPost, post)),
       log: (message) => send(pluginWorkerLog('info', message)),
       grantedCapabilities: input.grantedCapabilities,
       allowProposed: input.allowProposed === true
     })
-    await activate(withWorkerTaskSources(orca, taskSources))
+    chat = input.holdsConnection ? createPluginWorkerChat(send, pendingHostCalls) : null
+    await activate(
+      withWorkerTaskSources(chat ? Object.freeze({ ...orca, chat: chat.api }) : orca, taskSources)
+    )
     // Only after activation: a parent lost mid-activation must not run deactivate alongside it.
     deactivate = deactivateExport === undefined ? null : () => deactivateExport()
-    send(pluginEvent(WORKER_EVENTS.ready, taskSources.ready([...commandHandlers.keys()])))
+    send(
+      pluginEvent(WORKER_EVENTS.ready, {
+        ...taskSources.ready([...commandHandlers.keys()]),
+        ...chat?.finishRegistering()
+      })
+    )
   }
 
   async function handleRequest(request: PluginRequest): Promise<void> {
@@ -193,6 +213,11 @@ export function createPluginWorkerRuntime(
       send(pluginResult(request.id, null))
       return
     }
+    const chatRequest = chat?.read(request)
+    if (chatRequest) {
+      await withCancelSignal(request.id, chatRequest)
+      return
+    }
     send(
       pluginFailure(request.id, pluginError('unknown_method', `unknown request ${request.method}`))
     )
@@ -240,9 +265,10 @@ export function createPluginWorkerRuntime(
     // Bounded because an orphaned worker has no parent left to SIGKILL it.
     await withTimeout(
       Promise.resolve()
+        .then(() => chat?.closeAll())
         .then(deactivate)
         .catch((error: unknown) => send(pluginWorkerLog('error', toWorkerErrorMessage(error)))),
-      PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
+      shutdownGraceMs,
       undefined
     )
     exit(0)
@@ -250,6 +276,7 @@ export function createPluginWorkerRuntime(
 
   return {
     shutdown,
+    shutdownGraceMs: () => shutdownGraceMs,
     failPendingHostCalls: pendingHostCalls.failAll,
     async handleMessage(raw) {
       const message = readPluginEnvelope(raw)

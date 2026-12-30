@@ -18,9 +18,10 @@ function getBaseLabel(file: OpenFile, variant: EditorLabelVariant): string {
 
 function getDiffTabLabel(
   name: string,
-  source: OpenFile['diffSource'],
+  file: Pick<OpenFile, 'diffSource' | 'pullRequestDiff'>,
   t: Translate = translate
 ): string {
+  const source = file.diffSource
   if (source === 'staged') {
     return t('auto.components.editor.editorLabels.stagedDiff', '{{name}} (staged diff)', {
       name
@@ -34,6 +35,12 @@ function getDiffTabLabel(
   if (source === 'commit') {
     return t('auto.components.editor.editorLabels.commitDiff', '{{name}} (commit diff)', {
       name
+    })
+  }
+  if (source === 'pull-request' && file.pullRequestDiff?.prNumber) {
+    return t('auto.components.editor.editorLabels.pullRequestDiff', '{{name}} (PR #{{number}})', {
+      name,
+      number: file.pullRequestDiff.prNumber
     })
   }
   return t('auto.components.editor.editorLabels.diff', '{{name}} (diff)', { name })
@@ -105,5 +112,5 @@ export function getEditorDisplayLabel(
       : t('auto.components.editor.editorLabels.commitDiffFallback', 'Commit diff')
   }
 
-  return getDiffTabLabel(getBaseLabel(file, variant), source, t)
+  return getDiffTabLabel(getBaseLabel(file, variant), file, t)
 }

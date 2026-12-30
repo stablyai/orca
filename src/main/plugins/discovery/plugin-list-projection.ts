@@ -331,6 +331,9 @@ export async function buildPluginList(
           title: source.title,
           ...(source.icon ? { icon: source.icon } : {})
         })),
+        ...(plugin.manifest.contributes.chatApps?.length
+          ? { chatApps: plugin.manifest.contributes.chatApps.map(({ id, name }) => ({ id, name })) }
+          : {}),
         vmRecipes: service.contentPacks.vmRecipes.preview(plugin.pluginKey).map(({ recipe }) => ({
           id: recipe.id,
           name: recipe.name,

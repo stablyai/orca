@@ -5,11 +5,13 @@ import {
   isUnattributedRetryPending,
   readWslProviderUsage,
   requestWslOwnerUsage,
+  rereadStoppedWslOwnerUsage,
   subscribeWslOwnerUsage,
   wslProviderUsageKey,
   type WslProviderSelection,
   type WslProviderUsageEntry
 } from '@/runtime/provider-accounts/observations/wsl-owner-usage-store'
+import { subscribeWslDistroRunning } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type {
   ProviderRateLimits,
@@ -187,7 +189,15 @@ export function useWslOwnerUsage(
     const read = (): void => void requestWslOwnerUsage(distro, selection)
     read()
     window.addEventListener('focus', read)
-    return () => window.removeEventListener('focus', read)
+    const stopRunning = subscribeWslDistroRunning((running) => {
+      if (running === distro.toLowerCase()) {
+        rereadStoppedWslOwnerUsage(distro, selection)
+      }
+    })
+    return () => {
+      window.removeEventListener('focus', read)
+      stopRunning()
+    }
   }, [distro, anyKey, selection])
 
   // Why: piggyback on the desktop poller instead of running a separate idle timer. Every poll

@@ -159,9 +159,10 @@ function readHookPaneOwner(
   state: HookListenerState,
   source: AgentHookSource,
   body: unknown,
-  env: string
+  env: string,
+  agentTypeOverride?: string
 ) {
-  const envelope = parseHookEnvelope(state, source, body, env)
+  const envelope = parseHookEnvelope(state, source, body, env, false, agentTypeOverride)
   if (!envelope) {
     return undefined
   }
@@ -174,7 +175,10 @@ function readHookPaneOwner(
     envelope,
     previous,
     owner: recordedOwner(previous),
-    sender: { agent: source, process: readHookAgentProcess(source, envelope.record.agentProcess) }
+    sender: {
+      agent: agentTypeOverride ?? source,
+      process: readHookAgentProcess(source, envelope.record.agentProcess)
+    }
   }
 }
 
@@ -240,15 +244,16 @@ export function checkHookOwnerPresence(
   body: unknown,
   env: string,
   check: (paneKey: string) => Promise<unknown>,
-  acquisition?: HookRootAcquisition
+  acquisition?: HookRootAcquisition,
+  agentTypeOverride?: string
 ): Promise<unknown> | undefined {
   const namespaceRead = pendingHostPidNamespaceRead()
   if (namespaceRead) {
     return namespaceRead.then(() =>
-      checkHookOwnerPresence(state, source, body, env, check, acquisition)
+      checkHookOwnerPresence(state, source, body, env, check, acquisition, agentTypeOverride)
     )
   }
-  const hook = readHookPaneOwner(state, source, body, env)
+  const hook = readHookPaneOwner(state, source, body, env, agentTypeOverride)
   if (!hook) {
     return undefined
   }
@@ -258,7 +263,7 @@ export function checkHookOwnerPresence(
     source === 'jcode'
       ? prefetchJcodeHelperSession(envelope.hookPayloadRecord.session_id)
       : undefined
-  const ownerCheck = checkHookOwner(state, source, hook, check, acquisition)
+  const ownerCheck = checkHookOwner(state, source, hook, check, acquisition, agentTypeOverride)
   return helperRead && ownerCheck
     ? Promise.all([helperRead, ownerCheck])
     : (ownerCheck ?? helperRead)
@@ -269,7 +274,8 @@ function checkHookOwner(
   source: AgentHookSource,
   hook: NonNullable<ReturnType<typeof readHookPaneOwner>>,
   check: (paneKey: string) => Promise<unknown>,
-  acquisition?: HookRootAcquisition
+  acquisition?: HookRootAcquisition,
+  agentTypeOverride?: string
 ): Promise<unknown> | undefined {
   const { envelope, sender } = hook
   const acquire = (): Promise<unknown> | undefined => {
@@ -291,7 +297,7 @@ function checkHookOwner(
       {
         paneKey: envelope.paneKey,
         worktreeId: envelope.worktreeId,
-        agent: source,
+        agent: agentTypeOverride ?? source,
         process,
         ...(tmux ? { tmux } : {})
       },
@@ -314,12 +320,14 @@ export function isOwnerProviderGuestHook(
   state: HookListenerState,
   source: AgentHookSource,
   body: unknown,
-  env: string
+  env: string,
+  agentTypeOverride?: string
 ): boolean {
-  const hook = readHookPaneOwner(state, source, body, env)
+  const effectiveAgent = agentTypeOverride ?? source
+  const hook = readHookPaneOwner(state, source, body, env, agentTypeOverride)
   return Boolean(
     hook &&
-    hook.owner?.agent === source &&
+    hook.owner?.agent === effectiveAgent &&
     hasOtherAgentProcessOwner(hook.owner, hook.sender) &&
     // A proved root replaces the owner's fallback rather than speaking as its guest.
     readHookProcessVerdict(state, hook.previous, {
