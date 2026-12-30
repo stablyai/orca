@@ -176,6 +176,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} 已是主機。",
         "distroStopped": "讀取清單後，{{distro}} 已停止。選擇「啟動並新增」以啟動它。",
+        "setUpCommandFailed": "Orca 未能完成 {{distro}} 的設定。請再試一次。",
+        "setUpCommandUnanswered": "{{distro}} 在 Orca 設定期間未及時回應。請再試一次。",
         "distroStoppedInSetUp": "{{distro}} 在 Orca 設定期間停止了。再次新增即可啟動它。",
         "distroUnverifiable": "WSL 沒有回應 {{distro}} 是否正在執行。請重新整理清單，或從對話框新增，系統會視需要啟動它。",
         "distroListUnavailable": "Windows 沒有向 Orca 提供已安裝的 WSL 發行版清單。請稍後再試。",
@@ -192,6 +194,7 @@
         "guestUnanswered": "發行版正在執行，但未回應 Orca 的檢查。",
         "orcadUnanswered": "發行版中的 Orca 伺服器未回應。",
         "restartGaveUp_other": "嘗試 {{count}} 次後仍無法重新啟動 {{distro}} 中的 Orca 伺服器",
+        "distroStoppedMeanwhile": "{{distro}} 在 Orca 完成之前停止了。只有在你要求時，Orca 才會再次啟動它。",
         "serviceUnconfirmed": "WSL 服務未確認此發行版是否正在執行。",
         "peerCheckFailed": "Orca 無法向 WSL 主機詢問此電腦上的另一個 Orca 是否仍在使用該主機：{{detail}}",
         "removalUnrecorded": "Orca 無法記錄此次移除後仍在執行的項目：{{detail}}",
@@ -480,6 +483,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "您的回答未能送達。請再試一次，或取消後重新開始。"
+    },
     "googleCookieClear": {
       "signInKeyword": "登入",
       "unavailable": "無法用於所選主機上的此設定檔。",
@@ -1899,6 +1905,8 @@
         "unavailable": "無法使用瀏覽器識別設定。"
       },
       "sitePermissions": {
+        "unsaved": "此變更現已生效，但無法儲存。結束 Orca 後可能會遺失。",
+        "changeFailed": "無法變更此權限。請再試一次。",
         "allow": "允許",
         "block": "封鎖",
         "ask": "再次詢問",
@@ -3296,7 +3304,8 @@
         "title": "確認提示",
         "running": "關閉執行中的聊天或終端機",
         "chat": "刪除聊天",
-        "phone": "移除手機"
+        "phone": "移除手機",
+        "thread": "刪除討論串"
       },
       "pages": {
         "folder": "工作區資料夾",
@@ -3344,7 +3353,8 @@
           "orcaUpdates": "Orca 更新",
           "aboutTitle": "關於",
           "nest": "巢狀",
-          "nonOrca": "非 Orca"
+          "nonOrca": "非 Orca",
+          "thread": "討論串"
         }
       },
       "cli": {
@@ -11028,10 +11038,8 @@
           "973741a871": "讓現有的 Gemini CLI 工作階段保持可用。Gemini 憑證不會讓你登入 Antigravity。",
           "0c64dc2a64": "Gemini CLI（舊版）",
           "3d245ef7d9": "Codex 報告此登入已過時",
-          "b4c9450319": "在你於此新增帳戶前，{{value0}} 會使用 Codex CLI 登入。",
           "94d351af4a": "AI 帳戶",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "在你於此新增帳戶前，{{value0}} 會使用 Claude CLI 登入。",
           "fcc4093fc1": "使用 {{value0}} 上的 Codex 登入資訊。",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude 帳戶更新失敗。",
@@ -11080,8 +11088,6 @@
           "remoteServerFallback": "遠端伺服器",
           "loadAccountsFailed": "無法載入供應商帳戶。",
           "accountScopeRemoteServerUnnamed": "遠端伺服器",
-          "remoteEmptyClaudeAccounts": "{{value0}} 使用 Claude CLI 登入。請在該伺服器上新增帳戶。",
-          "remoteEmptyCodexAccounts": "{{value0}} 使用 Codex CLI 登入。請在該伺服器上新增帳戶。",
           "codexSystemDefaultCustomProvider": "自訂供應商 — 不追蹤用量。",
           "codexSystemDefaultNeedsSignIn": "未找到 {{value0}} 的 Codex 登入資訊。",
           "codexConfigSyncMissingSource": "由於缺少 {{value0}}，Codex 仍在使用上次同步的設定。請恢復該檔案以恢復同步。",
@@ -27406,6 +27412,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "無法變更自動關閉設定。請再試一次。",
         "badgeTooltip": "編排工作者",
         "keepOpen": "保持開啟",
         "badge": "工作者",
@@ -29335,8 +29342,15 @@
       "add": "加入 Orca",
       "addHint": "再登入一次，自動切換即可使用此帳戶。",
       "name": "{{agent}} CLI 登入",
-      "foundHere": "在你的系統上找到的 {{agent}} CLI 帳戶。自動切換只會使用儲存在 Orca 中的帳戶。",
-      "foundOnHost": "在 {{host}} 上找到的 {{agent}} CLI 帳戶。自動切換只會使用儲存在 Orca 中的帳戶。"
+      "here": "這台電腦的登入，未儲存在 Orca 中",
+      "hereSaved": "這台電腦的登入，也已儲存在 Orca 中",
+      "hereSignedOut": "這台電腦的登入，已登出",
+      "onHost": "{{host}} 上的登入，未儲存在 Orca 中",
+      "onHostSaved": "{{host}} 上的登入，也已儲存在 Orca 中",
+      "onHostSignedOut": "{{host}} 上的登入，已登出",
+      "signIn": "登入",
+      "hereOnly": "這台電腦的登入",
+      "onHostOnly": "{{host}} 上的登入"
     }
   },
   "fileSearch": {
@@ -37454,8 +37468,8 @@
     "finishedUnread": "代理程式已完成 · 未讀",
     "delete": "刪除討論串",
     "deleteTitle": "要刪除討論串「{{title}}」嗎？",
-    "deleteClosed": "這會從側邊欄移除討論串。已儲存的工作階段和工作區檔案會保留。",
-    "deleteOpen": "這會關閉窗格、停止執行中的代理程式，並從側邊欄移除討論串。已儲存的工作階段和工作區檔案會保留。",
+    "deleteClosed": "從側邊欄移除。已儲存的工作階段和檔案會保留。",
+    "deleteOpen": "關閉窗格並停止執行中的代理程式。已儲存的工作階段和檔案會保留。",
     "changed": "討論串已變更，請再試一次。",
     "stopUnconfirmed": "無法確認代理程式是否已停止。請再次選擇「刪除討論串」。",
     "closeError": "無法關閉討論串。",
@@ -37464,8 +37478,9 @@
     "deleteCountMenu": "刪除 {{count}} 個討論串",
     "deleteCount": "刪除 {{count}} 個討論串",
     "deleteCountTitle": "要刪除 {{count}} 個討論串嗎？",
-    "deleteWorkspace": "這會關閉所有分頁、停止執行中的工作，並捨棄未傳送的訊息。已儲存的工作階段會保留。",
-    "filesKept": "在此建立的檔案會保留。",
+    "deleteWorkspace": "關閉分頁並停止執行中的工作。已儲存的工作階段會保留。",
+    "deleteWorkspaceUnknownDrafts": "關閉分頁、停止執行中的工作並捨棄未傳送的訊息。已儲存的工作階段會保留。",
+    "filesKept": "檔案會保留。",
     "showFiles": "顯示檔案",
     "filesStayOnHost": "{{hosts}} 上的檔案會保留。",
     "doneError": "無法儲存討論串狀態。",

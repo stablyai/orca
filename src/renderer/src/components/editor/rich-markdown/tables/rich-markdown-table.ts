@@ -1,12 +1,13 @@
-import type { JSONContent, MarkdownToken } from '@tiptap/core'
+import type { Command, JSONContent, MarkdownToken } from '@tiptap/core'
 import { renderTableToMarkdown, Table, TableCell, TableHeader } from '@tiptap/extension-table'
+import { isInTable, selectedRect } from '@tiptap/pm/tables'
 import { createRawMarkdownAtomScan, matchRawMarkdownAtomAt } from '../raw-source/raw-markdown-html'
 import { isEscapedAt } from '#shared/markdown/markdown-plain-delimiters'
-import type { MarkdownCodeSpanScanner } from '../../../../../../shared/markdown/markdown-code-span-runs'
+import type { MarkdownCodeSpanScanner } from '#shared/markdown/markdown-code-span-runs'
 import {
   createMarkdownCodeSpanScanner,
   skipMarkdownBacktickRun
-} from '../../../../../../shared/markdown/markdown-code-span-scanner'
+} from '#shared/markdown/markdown-code-span-scanner'
 
 import {
   ensureSpaceAfterLeadingCellCheckbox,
@@ -177,7 +178,59 @@ export const richMarkdownTableCells = [TableHeader, TableCell].map((cell) =>
   })
 )
 
+function preserveInsertedRowAlignment(
+  addRow: () => Command,
+  edge: 'top' | 'bottom'
+): () => Command {
+  return () => {
+    const insert = addRow()
+    return (props) => {
+      const { state, dispatch, tr } = props
+      if (!dispatch || !isInTable(state)) {
+        return insert(props)
+      }
+
+      const rect = selectedRect(state)
+      if (!insert(props)) {
+        return false
+      }
+
+      const table = tr.doc.nodeAt(rect.tableStart - 1)
+      const rowIndex = rect[edge]
+      const row = table?.maybeChild(rowIndex)
+      const header = rect.table.firstChild
+      // A full set of cells in each row gives a one-to-one match by logical column.
+      if (!table || row?.childCount !== rect.map.width || header?.childCount !== rect.map.width) {
+        return true
+      }
+
+      let rowStart = rect.tableStart + 1
+      for (let index = 0; index < rowIndex; index++) {
+        rowStart += table.child(index).nodeSize
+      }
+      row.forEach((_cell, offset, column) => {
+        const headerCell = header.child(column)
+        if (headerCell.type.spec.tableRole === 'header_cell' && headerCell.attrs.align != null) {
+          tr.setNodeAttribute(rowStart + offset, 'align', headerCell.attrs.align)
+        }
+      })
+      return true
+    }
+  }
+}
+
 const RichMarkdownTable = Table.extend({
+  addCommands() {
+    const commands = this.parent?.() ?? {}
+    if (!commands.addRowBefore || !commands.addRowAfter) {
+      return commands
+    }
+    return {
+      ...commands,
+      addRowBefore: preserveInsertedRowAlignment(commands.addRowBefore, 'top'),
+      addRowAfter: preserveInsertedRowAlignment(commands.addRowAfter, 'bottom')
+    }
+  },
   parseMarkdown(token, helpers) {
     if (!baseParseMarkdown) {
       return helpers.createNode('table')

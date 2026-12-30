@@ -205,7 +205,7 @@ function isCheckoutScopedRepo(
   )
 }
 
-export type ProjectHeaderRevealTarget<R extends Pick<ProjectSectionRepo, 'displayName'> = Repo> = {
+type ProjectHeaderRevealTarget<R extends Pick<ProjectSectionRepo, 'displayName'> = Repo> = {
   key: string
   label: string
   repo?: R

@@ -74,7 +74,7 @@ export type CommitMessagePlan<Argument = string> = {
   openCodeTask?: { prefixArgs: string[]; runArgs: string[] }
 }
 
-export type CommitMessagePlanResult =
+type CommitMessagePlanResult =
   | { ok: true; plan: CommitMessagePlan; localArgs: GenerationArgument[] }
   | ({ ok: false } & TextGenerationFailureFields)
 

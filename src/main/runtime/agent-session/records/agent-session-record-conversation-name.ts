@@ -2,9 +2,9 @@ import {
   isAgentSessionProviderConversationTitle,
   normalizeAgentSessionConversationName,
   type AgentSessionProviderConversationTitle
-} from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+} from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 /** Names are durable metadata, not ownership; normalize without contending on the writer fence. */
 export function setAgentSessionRecordConversationName(

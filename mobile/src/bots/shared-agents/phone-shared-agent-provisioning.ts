@@ -55,7 +55,7 @@ export function awaitingKeyView(share: SharedBotPhoneShare): SharedBotHostView {
 // A computer away doesn't hold its follow (and every later one) until it is back.
 const LIST_READ_OPTIONS = { timeoutMs: 15_000, budgetSpansConnect: true }
 
-export type ComputerSharesRead =
+type ComputerSharesRead =
   | { kind: 'ok'; list: SharedBotsPhoneList }
   | { kind: 'refused' }
   | { kind: 'unavailable' }

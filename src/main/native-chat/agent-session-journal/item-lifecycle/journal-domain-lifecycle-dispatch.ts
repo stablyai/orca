@@ -7,8 +7,8 @@ import {
   readJournalDomainSubmissionBody
 } from '../submissions/journal-domain-submission-records'
 import { insertJournalDomainQueueRow, journalDomainQueueRow } from '../journal-domain-queue-rows'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { appendJournalSqlEvent } from '../maintenance/journal-sql-event-tail'
 import { unsentSendIsOwnersWork } from '../queued-messages/journal-unsent-send-hold'
 

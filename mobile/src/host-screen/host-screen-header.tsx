@@ -43,7 +43,7 @@ function isErrorVerdict(v: ConnectionVerdict): boolean {
 
 /** The computer's one status line: under the page title, and under the bar title once scrolled.
  *  Offline, it says since when, and the page title's copy offers the one Reconnect. */
-export function HostConnectionStatus({
+function HostConnectionStatus({
   controller,
   withReconnect = false
 }: {
