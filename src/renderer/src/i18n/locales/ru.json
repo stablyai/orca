@@ -198,6 +198,8 @@
         "restartGaveUp_few": "Не удалось перезапустить сервер Orca в {{distro}} после {{count}} попыток",
         "restartGaveUp_many": "Не удалось перезапустить сервер Orca в {{distro}} после {{count}} попыток",
         "distroStoppedMeanwhile": "{{distro}} остановился до того, как Orca закончила работу. Orca запустит его снова только по вашему запросу.",
+        "removeCommandFailed": "Orca не удалось подтвердить, что её сервер в {{distro}} остановлен.",
+        "removeCommandUnanswered": "{{distro}} не ответил вовремя, пока Orca останавливала свой сервер.",
         "serviceUnconfirmed": "Служба WSL не подтвердила, запущен ли дистрибутив.",
         "peerCheckFailed": "Orca не удалось спросить у сервера WSL, использует ли его ещё другой экземпляр Orca на этом компьютере: {{detail}}",
         "removalUnrecorded": "Orca не удалось записать, что осталось работать после этого удаления: {{detail}}",

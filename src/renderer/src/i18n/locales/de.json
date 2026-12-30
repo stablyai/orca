@@ -196,6 +196,8 @@
         "restartGaveUp_one": "Der Orca-Server in {{distro}} konnte nach {{count}} Versuch nicht neu gestartet werden",
         "restartGaveUp_other": "Der Orca-Server in {{distro}} konnte nach {{count}} Versuchen nicht neu gestartet werden",
         "distroStoppedMeanwhile": "{{distro}} wurde gestoppt, bevor Orca fertig war. Orca startet es erst wieder, wenn du es verlangst.",
+        "removeCommandFailed": "Orca konnte nicht bestätigen, dass sein Server in {{distro}} beendet wurde.",
+        "removeCommandUnanswered": "{{distro}} hat nicht rechtzeitig geantwortet, während Orca seinen Server beendet hat.",
         "serviceUnconfirmed": "Der WSL-Dienst hat nicht bestätigt, ob die Distribution läuft.",
         "peerCheckFailed": "Orca konnte den WSL-Host nicht fragen, ob eine andere Orca-Instanz auf diesem Computer ihn noch nutzt: {{detail}}",
         "removalUnrecorded": "Orca konnte nicht erfassen, was nach dem Entfernen noch läuft: {{detail}}",
