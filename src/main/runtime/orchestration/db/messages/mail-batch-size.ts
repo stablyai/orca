@@ -20,18 +20,32 @@ function printedBytes({ subject, body, payload }: MailText): number {
     return json
   }
   const plain = escapeTerminalControlCharacters(text).replaceAll('\n', '\n  ')
-  return MESSAGE_FRAME_BYTES + Math.max(json, Buffer.byteLength(plain) + payloadKeyBytes(payload))
+  return (
+    MESSAGE_FRAME_BYTES + Math.max(json, Buffer.byteLength(plain) + payloadGrowthBytes(payload))
+  )
 }
 
-/** Plain text prints the payload `{"a":{"b":1,"c":2}}` as `a.b=1 a.c=2`: every value repeats its keys. */
-function payloadKeyBytes(payload: string | null): number {
-  const count = (value: unknown, above = 0): number =>
-    isPlainRecord(value)
-      ? Object.entries(value).reduce((sum, [key, child]) => {
-          const printedKey = `${JSON.stringify(escapeTerminalControlCharacters(key))}.`
-          return sum + count(child, above + Buffer.byteLength(printedKey))
-        }, 0)
-      : above
+/** Plain text prints the payload `{"a":{"b":1,"c":[]}}` as `a.b=1 a.c=none`: every value repeats its
+ *  keys, an empty list becomes a word, and an object in a list is quoted JSON. */
+function payloadGrowthBytes(payload: string | null): number {
+  const count = (value: unknown, above = 0, listed = false): number => {
+    if (Array.isArray(value)) {
+      return value.length
+        ? value.reduce<number>((sum, child) => sum + count(child, 0, true), above)
+        : above + 'none'.length - '[]'.length
+    }
+    if (!isPlainRecord(value)) {
+      return above
+    }
+    if (listed) {
+      const json = JSON.stringify(value)
+      return JSON.stringify(json).length - json.length
+    }
+    return Object.entries(value).reduce((sum, [key, child]) => {
+      const printedKey = `${JSON.stringify(escapeTerminalControlCharacters(key))}.`
+      return sum + count(child, above + Buffer.byteLength(printedKey))
+    }, 0)
+  }
   try {
     return count(JSON.parse(payload ?? 'null'))
   } catch {
