@@ -1,12 +1,6 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
 import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
 import { nestEmphasisTags } from './telegram-emphasis-nesting'
-import {
-  BLOCK_LINE,
-  DIVIDER_LINE,
-  isTableDelimiterRow,
-  parseTableRow
-} from './telegram-markdown-blocks'
 import { readFencedCodeBlock } from './telegram-markdown-code'
 import {
   decodeMarkdownAddress,
@@ -14,6 +8,12 @@ import {
   holdMarkdownEscapes,
   releaseMarkdownEscapes
 } from './telegram-markdown-escapes'
+import {
+  BLOCK_LINE,
+  DIVIDER_LINE,
+  isTableDelimiterRow,
+  parseTableRow
+} from './telegram-markdown-blocks'
 import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 
