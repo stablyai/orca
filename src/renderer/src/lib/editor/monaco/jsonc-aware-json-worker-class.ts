@@ -1,5 +1,5 @@
 import { JSONWorker } from 'monaco-editor/esm/vs/language/json/jsonWorker.js'
-import { decodeURIComponentOrOriginal } from '../../../../../shared/text/lenient-uri-decoding'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 // VS Code's JSONC files whose tools accept comments; bare settings.json/keybindings.json stay strict because Claude Code and Orca parse them as plain JSON.
 const JSONC_MODEL_PATH =

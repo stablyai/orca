@@ -1,12 +1,12 @@
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   LiveTextRead,
   LiveTextReaders
 } from '../../journal-ingress/structured-agent-session-event-sink'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import { isAppendOnlyLiveRow } from '../../journal-ingress/structured-agent-session-live-text-rows'
-import type { AgentSessionSubscribeEvent } from '../../../../../shared/agent-session/agent-session-wire'
-import { endsAgentSessionTurn } from '../../../../../shared/agent-session/view/live-read/agent-session-text-append'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
+import { endsAgentSessionTurn } from '#shared/agent-session/view/live-read/agent-session-text-append'
 import type { Subscriber } from './agent-session-subscribe-input'
 import type { SubscriberLiveRow } from './agent-session-subscriber-live-text'
 

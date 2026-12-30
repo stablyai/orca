@@ -1,6 +1,6 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRemoteRuntimePtyOwner } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
-import type { AgentQuestionAnsweredInferenceRequest } from '../../../../../../shared/agent-status/lifecycle/agent-question-answered-intent'
+import type { AgentQuestionAnsweredInferenceRequest } from '#shared/agent-status/lifecycle/agent-question-answered-intent'
 
 /** Send a question inference to the process that owns the pane's hook state: this desktop's main
  *  for local PTYs, the owning runtime (e.g. orcad on an SSH host) for a Codex skip on a remote one. */
