@@ -12,18 +12,18 @@ function withQuotedRubyHeredocs(language: MonarchLanguage): MonarchLanguage {
       ...language.tokenizer,
       heredoc: [
         [
-          /^(\s*)(\w+)$/,
+          /^(\s*)(.+)$/,
           {
+            // `$S0` is the full state name; `$S2` would cut a delimiter at its first dot.
             cases: {
-              '$S2==$2': end,
-              "$S2=='$2'": end,
-              '$S2=="$2"': end,
-              '$S2==`$2`': end,
-              '@default': [text, text]
+              '$S0==heredoc.$2': end,
+              "$S0==heredoc.'$2'": end,
+              '$S0==heredoc."$2"': end,
+              '$S0==heredoc.`$2`': end,
+              '@default': text
             }
           }
-        ],
-        [/.*/, text]
+        ]
       ]
     }
   }
