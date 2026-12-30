@@ -6,6 +6,7 @@ import {
 } from './backend-notifications'
 import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
 import { z } from 'zod'
+import { backendTeamRulesSchema } from './backend-team-rules-contract'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { RuntimeRpcEnvelopeSchema } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import {
@@ -239,6 +240,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       ids: z.array(z.string()).readonly().optional()
     }),
     z.object({ op: z.literal('desktopAway') }),
+    backendTeamRulesSchema,
     z.object({
       op: z.literal('send'),
       documentId: z.string().optional(),
