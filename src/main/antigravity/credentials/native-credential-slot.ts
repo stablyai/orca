@@ -3,7 +3,7 @@
 // `<appDataDir>/antigravity-oauth-token-unified-session` where it keeps logins in files.
 
 import { randomUUID } from 'node:crypto'
-import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { envValue } from '../chat/antigravity-chat-credential'
 import {
@@ -47,6 +47,10 @@ export const isAgyLoginTempFileName = (name: string): boolean => TEMP.test(name)
 /** Every file a copied agy login leaves in an app-data folder, staging temps included. */
 export const isAgyLoginArtifactFileName = (name: string): boolean =>
   ARTIFACT.test(name) || TEMP.test(name)
+
+export async function agyLoginArtifactNames(folder: string): Promise<string[]> {
+  return (await readdir(folder)).filter(isAgyLoginArtifactFileName)
+}
 
 export function inheritsAgyDefault(env: NodeJS.ProcessEnv): boolean {
   return process.env.ORCA_AGY_LOGIN_DEFAULT === '1' && env.AGY_UNIFIED_LOGIN === '1'

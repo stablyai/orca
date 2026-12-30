@@ -178,9 +178,11 @@ it('repairs only the requested duplicate and preserves both copies on rejection 
   saved.push(second)
   const fresh = withoutId('new', email.toUpperCase())
   expect(await finish(await begin(second), fresh)).toBe('signedIn')
+  saved[1].profileOwnerMismatch = true
   const replacement = withoutId('replacement', email)
   expect(await finish(await begin(saved[1]), replacement)).toBe('signedIn')
   const repaired = saved[1]
+  expect(repaired.profileOwnerMismatch).toBeUndefined()
   expect(await finish(await begin(repaired), withoutId('wrong', 'other@example.org'))).toBe(
     'failed'
   )
