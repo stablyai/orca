@@ -2,11 +2,11 @@
 // finds the text in a fresh read and refuses an edit whose text isn't there exactly once (unless
 // --all). With --suggest, edits land as suggestions the doc's owner accepts or rejects in Docs.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { DocsReadView, DocsWriteView } from '../../shared/google/google-files-types'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import { pageOfText } from '../../shared/tool-output-limits'
-import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { DocsReadView, DocsWriteView } from '#shared/google/google-files-types'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { pageOfText } from '#shared/tool-output-limits'
+import { GoogleToolError, parseGoogleJson, type GoogleApi } from '../google-api-client'
 import { appendRequests } from './google-docs-markdown'
 import { createDocReplacementPreview } from './google-docs-replacement-preview'
 import { commentsInBudget, openComments } from './google-docs-comments'
@@ -29,7 +29,7 @@ import {
   multipart,
   requireDriveId,
   resolveFolder
-} from './google-drive-files'
+} from '../google-drive-files'
 
 const DOCS = 'https://docs.googleapis.com/v1/documents'
 

@@ -1,11 +1,11 @@
 // A doc's open comments, as `orca docs read` shows them: each clipped, and only as many as fit
 // beside a full page of text.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import type { DocsComment } from '../../shared/google/google-files-types'
-import { ellipsizeCodeUnits } from '../../shared/text/surrogate-safe-text-slice'
-import { parseGoogleJson, type GoogleApi } from './google-api-client'
-import { allDrives, DRIVE } from './google-drive-files'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { DocsComment } from '#shared/google/google-files-types'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
+import { parseGoogleJson, type GoogleApi } from '../google-api-client'
+import { allDrives, DRIVE } from '../google-drive-files'
 
 // Comments ride on a doc's first page, beside a full page of text, so they get a small budget.
 const COMMENTS_BUDGET_CHARS = 3_000
