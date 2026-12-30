@@ -34439,7 +34439,7 @@
       "access": "Ha solicitado acceso",
       "review": "Revisar",
       "openHome": "Abrir Home de {{name}}",
-      "needsYouHeading_one": "{{count}} asunto te necesita",
+      "needsYouHeading_one": "1 asunto te necesita",
       "needsYouHeading_other": "{{count}} asuntos te necesitan",
       "needsYouHeading_many": "{{count}} asuntos te necesitan",
       "moreAsks_one": "+{{count}} solicitud más",

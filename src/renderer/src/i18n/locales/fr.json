@@ -1992,10 +1992,10 @@
       },
       "retry": "Réessayer",
       "hookTargets": {
-        "agents_one": "{{count}} agent",
+        "agents_one": "1 agent",
         "agents_other": "{{count}} agents",
         "agents_many": "{{count}} agents",
-        "sshHosts_one": "{{count}} hôte SSH",
+        "sshHosts_one": "1 hôte SSH",
         "sshHosts_other": "{{count}} hôtes SSH",
         "sshHosts_many": "{{count}} hôtes SSH"
       },
@@ -2018,7 +2018,7 @@
         "nothing": "Rien à supprimer en dehors de l'application.",
         "loading": "Vérification de ce qu'Orca a installé…",
         "done": "Supprimé. Supprimez l'application pour terminer.",
-        "problems_one": "{{count}} élément nécessite votre intervention avant de supprimer l'application.",
+        "problems_one": "1 élément nécessite votre intervention avant de supprimer l’application.",
         "problems_other": "{{count}} éléments nécessitent votre intervention avant de supprimer l'application.",
         "problems_many": "{{count}} éléments nécessitent votre intervention avant de supprimer l'application.",
         "stillInUse": "Certains fichiers d'Orca sont encore utilisés, ils restent donc pour l'instant."

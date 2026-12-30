@@ -3774,10 +3774,10 @@
       },
       "retry": "Tentar novamente",
       "hookTargets": {
-        "agents_one": "{{count}} agente",
+        "agents_one": "1 agente",
         "agents_other": "{{count}} agentes",
         "agents_many": "{{count}} agentes",
-        "sshHosts_one": "{{count}} host SSH",
+        "sshHosts_one": "1 host SSH",
         "sshHosts_other": "{{count}} hosts SSH",
         "sshHosts_many": "{{count}} hosts SSH"
       },
@@ -3800,7 +3800,7 @@
         "nothing": "Nada fora do app para remover.",
         "loading": "Verificando o que o Orca instalou…",
         "done": "Removido. Exclua o app para concluir.",
-        "problems_one": "Resolva {{count}} pendência antes de excluir o app.",
+        "problems_one": "Resolva 1 pendência antes de excluir o app.",
         "problems_other": "Resolva {{count}} pendências antes de excluir o app.",
         "problems_many": "Resolva {{count}} pendências antes de excluir o app.",
         "stillInUse": "Alguns arquivos do Orca ainda estão em uso, então permanecem por enquanto."

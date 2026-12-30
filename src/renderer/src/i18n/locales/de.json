@@ -33548,7 +33548,7 @@
       "access": "Hat Zugriff angefordert",
       "review": "Prüfen",
       "openHome": "Home von {{name}} öffnen",
-      "needsYouHeading_one": "{{count}} Punkt braucht dich",
+      "needsYouHeading_one": "1 Punkt braucht dich",
       "needsYouHeading_other": "{{count}} Punkte brauchen dich",
       "moreAsks_one": "+{{count}} weitere Anfrage",
       "moreAsks_other": "+{{count}} weitere Anfragen",
