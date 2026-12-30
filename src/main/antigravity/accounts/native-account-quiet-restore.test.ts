@@ -749,6 +749,7 @@ privateTest.each([
   onTestFinished(() => {
     getter.mockRestore()
   })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the host store and usage hooks are read during selection with the chat backend mocked.
   const runtime = {
     parts: {
       host: { requireStore: () => undefined, accounts: { usageRateLimits: () => undefined } },
