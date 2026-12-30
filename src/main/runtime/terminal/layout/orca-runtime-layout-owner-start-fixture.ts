@@ -14,6 +14,7 @@ import { OrcaRuntimeService } from '../../orca-runtime'
 import type { LayoutCommandRunOptions } from './runtime-layout-apply'
 import { committingSpawn } from './bind-first-pane.test-fixture'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
+import { quietRuntimeNotifier } from '../../client/events/runtime-notifier.test-fixture'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
 export const REPO = {
@@ -107,6 +108,7 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a default-tab create reaches.
   const runtime = new Runtime(store as never, undefined, deps)
+  const ownLaunchScope = runtime.parts.catalog.resolveTerminalWorkspaceLaunchScope
   Object.assign(runtime.parts.catalog, {
     resolveTerminalWorkspaceLaunchScope: vi.fn(async () => ({
       id: WORKTREE_ID,
@@ -126,26 +128,15 @@ function createLayoutOwnerRuntime<T extends OrcaRuntimeService>(
       id: `pty-${++spawned}`
     })
   )
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     spawn: committingSpawn(runtime, spawn),
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null
   })
   const renameTerminal = vi.fn<RuntimeNotifier['renameTerminal']>()
-  runtime.setNotifier({
-    worktreesChanged: vi.fn(),
-    reposChanged: vi.fn(),
-    activateWorktree: vi.fn(),
-    createTerminal: vi.fn(),
-    splitTerminal: vi.fn(),
-    renameTerminal,
-    focusTerminal: vi.fn(),
-    closeTerminal: vi.fn(),
-    terminalFitOverrideChanged: vi.fn(),
-    terminalDriverChanged: vi.fn()
-  })
-  return { runtime, store, spawn, renameTerminal, session: () => session }
+  runtime.parts.window.setNotifier(quietRuntimeNotifier({ renameTerminal }))
+  return { runtime, store, spawn, renameTerminal, ownLaunchScope, session: () => session }
 }
 
 export const OTHER_WORKTREE_ID = 'repo-1::/workspace-b'
@@ -156,7 +147,7 @@ export async function setupTerminals(
   deps?: RuntimeConstructionDependencies,
   worktreeIds: readonly string[] = [WORKTREE_ID]
 ) {
-  const { runtime, store } = createLayoutOwnerRuntime(OrcaRuntimeService, deps)
+  const { runtime, store, ownLaunchScope } = createLayoutOwnerRuntime(OrcaRuntimeService, deps)
   const rows = new Map(
     worktreeIds.map((id) => [
       id,
@@ -178,11 +169,11 @@ export async function setupTerminals(
       return { id, path, connectionId: null, repo: REPO, folderWorkspace: null }
     })
   })
-  const terminals: Awaited<ReturnType<typeof runtime.createTerminal>>[] = []
+  const terminals: Awaited<ReturnType<typeof runtime.parts.launches.createTerminal>>[] = []
   const worktreeOfTab = new Map<string, string>()
   for (const id of worktreeIds) {
     for (let index = 0; index < count; index += 1) {
-      const terminal = await runtime.createTerminal(`id:${id}`, {})
+      const terminal = await runtime.parts.launches.createTerminal(`id:${id}`, {})
       terminals.push(terminal)
       worktreeOfTab.set(terminal.tabId!, id)
     }
@@ -219,7 +210,7 @@ export async function setupTerminals(
   // The active tab of `worktreeId` becomes a file, not a terminal.
   const openEditor = async (worktreeId: string): Promise<string> => {
     const tabId = `editor-${worktreeId}`
-    const reply = await runtime.applyLayoutCommand({
+    const reply = await runtime.parts.layout.applyLayoutCommand({
       type: 'openEditorTab',
       workspace: worktreeId,
       tabId,
@@ -239,5 +230,5 @@ export async function setupTerminals(
       ...store.getWorkspaceSession(),
       activeWorktreeId: worktreeId
     })
-  return { runtime, store, terminals, showInWindow, openEditor, focus }
+  return { runtime, store, terminals, ownLaunchScope, showInWindow, openEditor, focus }
 }

@@ -1,63 +1,88 @@
+import { jsonBytes, REPLY_MAX_BYTES } from '../emulation/reply-sized-snapshot'
 import type { PendingOutputRecord, TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 
 const PENDING_OUTPUT_MAX_BYTES = 2 * 1024 * 1024
+const SEGMENT_MAX_BYTES = PENDING_OUTPUT_MAX_BYTES / 2
+// Two are held per terminal; a truecolor screen can be far larger than its text.
+const BASE_MAX_CHARS = 512 * 1024
+
+/** `base` is the screen the records continue from; null when they continue the previous take. */
+type Segment = { base: TerminalSnapshot | null; records: PendingOutputRecord[]; bytes: number }
+
+const emptySegment = (base: TerminalSnapshot | null = null): Segment => ({
+  base,
+  records: [],
+  bytes: 0
+})
 
 export class SessionPendingOutputBuffer {
-  records: PendingOutputRecord[] = []
-  bytes = 0
+  private older: Segment | null = null
+  private newest = emptySegment()
   overflowed = false
   seq = 0
+
+  /** `readScreen` must already include every recorded entry. */
+  constructor(private readonly readScreen: () => TerminalSnapshot | null) {}
+
+  /** Everything since the last take; empty once some of it was dropped. */
+  get records(): PendingOutputRecord[] {
+    return this.overflowed ? [] : [...(this.older?.records ?? []), ...this.newest.records]
+  }
 
   hydrate(state: {
     pendingOutputRecords: readonly PendingOutputRecord[]
     pendingOutputSeq: number
     pendingOutputOverflowed: boolean
   }): void {
-    this.records = state.pendingOutputRecords.slice()
-    this.bytes = 0
-    for (const r of this.records) {
-      this.bytes += r.kind === 'output' ? r.data.length : 8
+    this.clear()
+    this.newest.records = state.pendingOutputRecords.slice()
+    for (const r of this.newest.records) {
+      this.newest.bytes += r.kind === 'output' ? r.data.length : 8
     }
     this.seq = state.pendingOutputSeq
     this.overflowed = state.pendingOutputOverflowed
   }
 
   record(entry: PendingOutputRecord): void {
-    if (this.overflowed) {
-      return
-    }
-    const size = entry.kind === 'output' ? entry.data.length : 8
-    if (this.bytes + size > PENDING_OUTPUT_MAX_BYTES) {
-      this.records = []
-      this.bytes = 0
-      this.overflowed = true
-      return
-    }
-    const last = this.records.at(-1)
+    const { records } = this.newest
+    const last = records.at(-1)
     if (entry.kind === 'output' && last?.kind === 'output' && last.data.length < 64 * 1024) {
       last.data += entry.data
     } else {
-      this.records.push(entry)
+      records.push(entry)
     }
-    this.bytes += size
+    this.newest.bytes += entry.kind === 'output' ? entry.data.length : 8
+    if (this.newest.bytes < SEGMENT_MAX_BYTES) {
+      return
+    }
+    // Drop a whole segment: the next one starts from a known screen, never inside an escape or a color.
+    this.overflowed ||= this.older !== null
+    this.older = this.newest
+    this.newest = emptySegment(this.readBase())
   }
 
   take(
     includeSnapshot: boolean,
     releasedHeldBytes: string,
-    takeSnapshot: () => TerminalSnapshot | null
+    takeSnapshot: (besideBytes: () => number) => TerminalSnapshot | null,
+    wantsOverflowTail = false
   ): TakePendingOutputResult {
-    const snapshot = includeSnapshot ? takeSnapshot() : null
-    const records = this.records
-    const overflowed = this.overflowed
-    this.records = []
-    this.bytes = 0
-    this.overflowed = false
-    if (includeSnapshot || records.length > 0 || overflowed) {
+    if (this.overflowed && !includeSnapshot) {
+      // The full checkpoint this calls for may come later, so the kept output stays here for it.
+      this.seq += 1
+      return { records: [], seq: this.seq, overflowed: true, snapshot: null }
+    }
+    const snapshot = includeSnapshot
+      ? takeSnapshot(() => jsonBytes([this.records, releasedHeldBytes]))
+      : null
+    const { records, overflowed } = this
+    const overflowTail = overflowed && wantsOverflowTail ? this.keptTail() : undefined
+    this.clear()
+    if (includeSnapshot || records.length > 0) {
       this.seq += 1
     }
-    return {
+    const taken: TakePendingOutputResult = {
       records: includeSnapshot
         ? releasedHeldBytes
           ? [{ kind: 'output', data: releasedHeldBytes }]
@@ -68,11 +93,36 @@ export class SessionPendingOutputBuffer {
       overflowed,
       snapshot
     }
+    const withTail = { ...taken, overflowTail }
+    // An oversized reply is refused whole, and with it the snapshot.
+    return overflowTail && jsonBytes(withTail) <= REPLY_MAX_BYTES ? withTail : taken
   }
 
   clear(): void {
-    this.records = []
-    this.bytes = 0
+    this.older = null
+    this.newest = emptySegment()
     this.overflowed = false
+  }
+
+  /** Null when the screen is too large to hold or cannot be read; that part then has no known start. */
+  private readBase(): TerminalSnapshot | null {
+    try {
+      const base = this.readScreen()
+      return base && JSON.stringify(base).length <= BASE_MAX_CHARS ? base : null
+    } catch (error) {
+      console.warn('[history] screen capture failed:', error)
+      return null
+    }
+  }
+
+  private keptTail(): TakePendingOutputResult['overflowTail'] {
+    const { older, newest } = this
+    if (older?.base) {
+      return { base: older.base, records: [...older.records, ...newest.records] }
+    }
+    // A base alone holds only the visible screen, less than the daemon's own.
+    return newest.base && newest.records.length > 0
+      ? { base: newest.base, records: newest.records }
+      : undefined
   }
 }

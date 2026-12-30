@@ -9,7 +9,11 @@ const BACKGROUND_COMPLETION_STARTS_TURN: ReadonlySet<BotAgent> = new Set([
   'antigravity',
   'qwen-code',
   'codebuddy',
-  'grok'
+  'opencode',
+  'opencode2',
+  'kimi',
+  'grok',
+  'muse'
 ])
 
 export function botBackgroundCompletionStartsTurn(agent: BotAgent): boolean {

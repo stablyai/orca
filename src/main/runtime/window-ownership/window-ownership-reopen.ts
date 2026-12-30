@@ -1,4 +1,4 @@
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type { WindowGroupOwnership } from './window-group-service'
 import { reopenMainWindowIfNeeded, runWindowClosedTransfer } from './window-ownership-close-release'
 import type { WindowOwnershipPorts } from './window-ownership-ports'

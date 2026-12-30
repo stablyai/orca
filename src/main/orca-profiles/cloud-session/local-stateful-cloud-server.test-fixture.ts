@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import { CONNECTOR_PATHS } from '../../../shared/connectors/connector-cloud-contract'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 
 type RefreshTokenRecord = {
@@ -33,6 +33,7 @@ const REFRESH_TTL_MS = 30 * 24 * 60 * 60_000
 export class LocalStatefulCloudServer {
   private server: Server | null = null
   baseUrl = ''
+  readonly toldComputerKeys: unknown[] = []
   nowMs = (): number => Date.now()
   accessTokenTtlMs = 3_600_000
   relayTokenTtlMs = 300_000
@@ -232,6 +233,7 @@ export class LocalStatefulCloudServer {
     const body = await this.readBody(req)
     const now = this.nowMs()
     if (path === '/v1/desktop/auth/refresh') {
+      this.toldComputerKeys.push(body.computerKey)
       this.handleRefresh(typeof body.refreshToken === 'string' ? body.refreshToken : '', now, res)
       return
     }

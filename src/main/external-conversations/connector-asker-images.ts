@@ -110,14 +110,14 @@ function within<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
 
 /** Fetches a bot delivery's head and carried follow-up images; returns empty when unavailable. */
 export async function fetchAskerImages(
-  askerImages: AskerImages | undefined,
+  askerImages: AskerImages,
   chat: { bot?: { botId: string }; agent: string },
   conversation: { source: string; externalId: string },
   message: { asker?: ConnectorAsker; later?: readonly { asker?: ConnectorAsker }[] },
   signal: AbortSignal,
   agent = chat.agent
 ): Promise<string[]> {
-  if (!chat.bot || !askerImages || (!message.asker && !message.later?.length)) {
+  if (!chat.bot || (!message.asker && !message.later?.length)) {
     return []
   }
   return await askerImages({

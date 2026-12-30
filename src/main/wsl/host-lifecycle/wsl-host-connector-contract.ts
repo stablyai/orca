@@ -3,7 +3,7 @@ import type { WslStoppedDistroRecheck } from './wsl-stopped-distro-recheck'
 import type {
   WslHostServerStop,
   WslHostStatus
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslHostDistroCandidate } from './wsl-host-distro-list'
 import type { WslRunningDistrosRead } from '../discovery/wsl-background-distro-gate'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
@@ -24,7 +24,7 @@ export type WslHostConnector = {
    */
   startForAdd(distro: string): Promise<void>
   /** Runs in the distro, so it boots a stopped one: only after the user chose to. */
-  readOrcadPublicKey(distro: string): Promise<string | null>
+  readOrcadPublicKey(distro: string, noBoot?: boolean): Promise<string | null>
   /** User-initiated; may boot the distro. An intent retries or forces a skipped update. */
   connect(distro: string, options?: WslOrcadConnectIntent): Promise<WslOrcadConnection>
   /** Explicit retry must clear pairing-repair failures and spent caps. */

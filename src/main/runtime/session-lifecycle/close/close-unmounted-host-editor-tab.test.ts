@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   SESSION_TAB_CLOSE_CANCELED_ERROR,
+  SESSION_TAB_CLOSE_PINNED_ERROR,
   SESSION_TAB_NOT_FOUND_ERROR
 } from '../../../../shared/workspace-layout/client-views/session-tab-close'
 import {
@@ -14,7 +15,10 @@ import {
   openTopologyStore
 } from '../../../persistence/terminal-topology/testing/terminal-topology-profile-fixture'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
+import { quietRuntimeNotifier } from '../../client/events/runtime-notifier.test-fixture'
 import { OrcaRuntimeService } from '../../orca-runtime'
+import { RpcDispatcher } from '../../rpc/dispatcher'
+import { SESSION_TAB_CLOSE_METHODS } from '../../rpc/methods/session-tabs/session-tab-close-methods'
 import { HEADLESS_EDITOR_UNSAVED_DRAFT_ERROR } from '../../session-tabs/restoration/headless-editor-tabs'
 
 const HOST_WINDOW_ID = 1
@@ -29,9 +33,7 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     }
   })
 
-  async function createHostRuntime(
-    closeSessionTab: NonNullable<RuntimeNotifier['closeSessionTab']>
-  ) {
+  async function createHostRuntime(closeSessionTab: RuntimeNotifier['closeSessionTab']) {
     const dir = mkdtempSync(join(tmpdir(), 'orca-host-editor-close-'))
     tempDirs.push(dir)
     const store = await openTopologyStore(dir)
@@ -46,11 +48,53 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     store.addRepo(repo)
     const wt = `${repo.id}::${dir}`
     const runtime = new OrcaRuntimeService(store)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: closeMobileSessionTab calls only closeSessionTab on notifier for editor rows.
-    runtime.setNotifier({ closeSessionTab } as RuntimeNotifier)
+    runtime.parts.window.setNotifier(quietRuntimeNotifier({ closeSessionTab }))
     await runtime.parts.graph.syncWindowGraph(HOST_WINDOW_ID, { tabs: [], leaves: [] })
     return { dir, store, wt, runtime }
   }
+
+  it('carries only pin consent from the wire to the window that shows a pinned chat', async () => {
+    const tabId = 'agent-session:session-alpha'
+    const { runtime, wt } = await createHostRuntime((_id, _workspace, options) => {
+      expect(options?.force).toBeUndefined()
+      if (!options?.pinConfirmed) {
+        throw new Error(SESSION_TAB_CLOSE_PINNED_ERROR)
+      }
+    })
+    runtime.parts.tabs.publishSessionTabs(wt, {
+      worktree: wt,
+      publicationEpoch: 'published',
+      snapshotVersion: 1,
+      activeGroupId: null,
+      activeTabId: tabId,
+      activeTabType: 'agent-session',
+      tabs: [
+        {
+          type: 'agent-session',
+          sessionId: 'session-alpha',
+          id: tabId,
+          title: 'Pinned chat',
+          isPinned: true,
+          agent: 'claude',
+          isActive: true
+        }
+      ]
+    })
+    const dispatcher = new RpcDispatcher({ runtime, methods: SESSION_TAB_CLOSE_METHODS })
+    const close = (pinConfirmed?: true) =>
+      dispatcher.dispatch({
+        id: 'close',
+        authToken: 'test',
+        method: 'session.tabs.close',
+        params: { worktree: `id:${wt}`, tabId, reason: 'user', pinConfirmed }
+      })
+
+    await expect(close()).resolves.toMatchObject({
+      ok: false,
+      error: { message: 'session_tab_close_pinned' }
+    })
+    await expect(close(true)).resolves.toMatchObject({ ok: true, result: { closed: true } })
+  })
 
   it('protects unsaved drafts and live cancellations while allowing preview, concurrent split-view, and forced closes', async () => {
     let windowError = SESSION_TAB_NOT_FOUND_ERROR
@@ -60,7 +104,7 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     const { dir, store, wt, runtime } = await createHostRuntime(closeSessionTab)
     const filePath = join(dir, 'DRAFT.md')
 
-    await runtime.applyLayoutCommand({
+    await runtime.parts.layout.applyLayoutCommand({
       type: 'openEditorTab',
       workspace: wt,
       tabId: 'tab-dirty-1',
@@ -69,14 +113,14 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     })
     const groupId = store.getWorkspaceSession().tabGroups?.[wt]?.[0]?.id
     expect(groupId).toBeTruthy()
-    const split = await runtime.applyLayoutCommand({
+    const split = await runtime.parts.layout.applyLayoutCommand({
       type: 'createEmptyGroup',
       workspace: wt,
       groupId: 'group-split',
       split: { besideGroupId: groupId!, direction: 'right' }
     })
     expect(split.ok).toBe(true)
-    await runtime.applyLayoutCommand({
+    await runtime.parts.layout.applyLayoutCommand({
       type: 'openEditorTab',
       workspace: wt,
       tabId: 'tab-dirty-split',
@@ -84,7 +128,7 @@ describe('closing unmounted host editor tabs (#72360)', () => {
       contentType: 'editor',
       file: { filePath, relativePath: 'DRAFT.md', language: 'markdown' }
     })
-    await runtime.applyLayoutCommand({
+    await runtime.parts.layout.applyLayoutCommand({
       type: 'openEditorTab',
       workspace: wt,
       tabId: 'tab-preview',
@@ -108,13 +152,15 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     })
 
     await expect
-      .poll(async () => (await runtime.listMobileSessionTabs(`id:${wt}`)).tabs.map((t) => t.id))
+      .poll(async () =>
+        (await runtime.parts.tabs.listMobileSessionTabs(`id:${wt}`)).tabs.map((t) => t.id)
+      )
       .toEqual(['tab-dirty-1', 'tab-preview', 'tab-dirty-split'])
 
     // Live host-window cancellation must never fall back to main layout removal.
     windowError = SESSION_TAB_CLOSE_CANCELED_ERROR
     await expect(
-      runtime.closeMobileSessionTab(`id:${wt}`, 'tab-dirty-1', {
+      runtime.parts.tabClose.closeMobileSessionTab(`id:${wt}`, 'tab-dirty-1', {
         reason: 'user',
         person: 'owner',
         force: true
@@ -125,13 +171,19 @@ describe('closing unmounted host editor tabs (#72360)', () => {
 
     // Closing a markdown preview must not be blocked by the source draft.
     await expect(
-      runtime.closeMobileSessionTab(`id:${wt}`, 'tab-preview', { reason: 'user', person: 'owner' })
+      runtime.parts.tabClose.closeMobileSessionTab(`id:${wt}`, 'tab-preview', {
+        reason: 'user',
+        person: 'owner'
+      })
     ).resolves.toMatchObject({ closed: true, retirementConfirmed: true })
 
     // Concurrent unforced closes of both split views must close only one and keep the draft on the survivor.
     const concurrent = await Promise.allSettled([
-      runtime.closeMobileSessionTab(`id:${wt}`, 'tab-dirty-1', { reason: 'user', person: 'owner' }),
-      runtime.closeMobileSessionTab(`id:${wt}`, 'tab-dirty-split', {
+      runtime.parts.tabClose.closeMobileSessionTab(`id:${wt}`, 'tab-dirty-1', {
+        reason: 'user',
+        person: 'owner'
+      }),
+      runtime.parts.tabClose.closeMobileSessionTab(`id:${wt}`, 'tab-dirty-split', {
         reason: 'user',
         person: 'owner'
       })
@@ -152,14 +204,14 @@ describe('closing unmounted host editor tabs (#72360)', () => {
 
     // Confirmed discard (force: true) retires the surviving dirty view.
     await expect(
-      runtime.closeMobileSessionTab(`id:${wt}`, remainingTabs[0]!.id, {
+      runtime.parts.tabClose.closeMobileSessionTab(`id:${wt}`, remainingTabs[0]!.id, {
         reason: 'user',
         person: 'owner',
         force: true
       })
     ).resolves.toMatchObject({ closed: true, retirementConfirmed: true })
     await expect
-      .poll(async () => (await runtime.listMobileSessionTabs(`id:${wt}`)).tabs)
+      .poll(async () => (await runtime.parts.tabs.listMobileSessionTabs(`id:${wt}`)).tabs)
       .toEqual([])
     expect(store.getWorkspaceSession().unifiedTabs?.[wt] ?? []).toEqual([])
     expect(store.getWorkspaceSession().openFilesByWorktree?.[wt] ?? []).toEqual([])

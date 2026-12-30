@@ -8,6 +8,7 @@ import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-type
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { assertGitDiffWithinTransportBudget } from '../../../../shared/git/diff/git-diff-transport-budget'
 import { getBranchDiff } from '../../../git/source-control/comparisons/branch-diff'
+import { forgeRemotes } from '../../../providers/git/forge-web-remote'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import {
   localGitOptionsForTarget,
@@ -29,7 +30,7 @@ export class RuntimeGitDiffCommands {
     compareAgainstHead?: boolean,
     maxContentBytes?: number,
     oldPath?: string,
-    encoding?: GitDiffEncodingOptions,
+    options?: GitDiffEncodingOptions & { stagedInSubmodule?: boolean },
     wakeWslDistro = false
   ): Promise<GitDiffResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
@@ -39,7 +40,7 @@ export class RuntimeGitDiffCommands {
       target,
       () => {
         const provider = requireRuntimeGitProvider(target, {
-          diffContent: { ...encoding, maxContentBytes }
+          diffContent: { ...options, maxContentBytes }
         })
         return readFolderAwareDiff(
           this.host.getFolderDiffCatalog?.(),
@@ -169,7 +170,7 @@ export class RuntimeGitDiffCommands {
     return readRuntimeGitUnlessWslStopped(
       target,
       () =>
-        requireRuntimeGitProvider(target).getRemoteFileUrl(
+        requireRuntimeGitProvider(target, { forgeRemotes }).getRemoteFileUrl(
           target.worktree.path,
           normalizedRelativePath,
           line,
@@ -187,7 +188,11 @@ export class RuntimeGitDiffCommands {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     return readRuntimeGitUnlessWslStopped(
       target,
-      () => requireRuntimeGitProvider(target).getRemoteCommitUrl(target.worktree.path, sha),
+      () =>
+        requireRuntimeGitProvider(target, { forgeRemotes }).getRemoteCommitUrl(
+          target.worktree.path,
+          sha
+        ),
       wakeWslDistro
     )
   }

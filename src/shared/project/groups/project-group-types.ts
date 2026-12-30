@@ -1,4 +1,7 @@
-import type { RepoHookSettings } from '../../workspace-setup/orca-yaml-hook-types'
+import type {
+  RepoHookSettings,
+  SetupAgentStartupPolicy
+} from '../../workspace-setup/orca-yaml-hook-types'
 export type ProjectGroupCreatedFrom = 'manual' | 'folder-scan' | 'migration' | 'thread-home'
 
 export type ProjectGroup = {
@@ -22,7 +25,11 @@ export type ProjectGroup = {
 
 export type ProjectGroupUpdate = Partial<
   Pick<ProjectGroup, 'name' | 'isCollapsed' | 'tabOrder' | 'color' | 'hookSettings'>
-> & { rootProjectOrder?: number | null }
+> & {
+  rootProjectOrder?: number | null
+  /** Changes this one hook setting, keeping the rest of the saved group's. */
+  setupAgentStartupPolicy?: SetupAgentStartupPolicy
+}
 
 export type ProjectGroupMutation = { groupId: string; updates: ProjectGroupUpdate }
 

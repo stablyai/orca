@@ -3,12 +3,12 @@ import { join } from 'node:path'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-metadata-path'
-import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
-import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstream-ref'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+} from '#shared/concurrency/abort-signal-reason'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { resolveGitMetadataPath } from '#shared/git/metadata/git-metadata-path'
+import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
+import { isSafeGitRefName } from '#shared/git/status/git-status-upstream-ref'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   areWorktreePathsEqual,
   gitListingDrivePathSpelling,

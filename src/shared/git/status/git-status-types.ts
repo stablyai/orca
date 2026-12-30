@@ -98,6 +98,8 @@ export type GitUncommittedEntry = GitExecutableBitChange & {
   submodule?: GitSubmoduleStatus
   // Submodule-internal entries carry the parent-relative submodule root for diff routing and read-only gating; parent staging cannot modify them.
   submoduleRoot?: string
+  // An expanded row from the child's index, distinct from a staged change to the parent's gitlink.
+  stagedInSubmodule?: boolean
   // Counts describe this staging area; untracked contents are additions. Undefined means binary or unavailable.
   added?: number
   removed?: number
@@ -136,6 +138,8 @@ export type GitStatusResult = {
   // Optional for older consumers; didHitLimit drives the SCM too-many-changes state.
   didHitLimit?: boolean
   statusLength?: number
+  /** Number of rows retained before supplemental index reads. Absent on older hosts. */
+  statusLimit?: number
   // Only computed when the request carried a merge-base OID (the renderer's
   // visibility gate). Omission means deferred, skipped, or an older host.
   branchLineTotal?: GitBranchLineTotal
@@ -144,6 +148,10 @@ export type GitStatusResult = {
   branchLineTotalUnavailable?: string
   // Git's error when status could not be read; empty entries then do not mean a clean tree.
   readError?: string
+  // Distinguishes a folder project from a Git checkout reporting the same error after losing .git.
+  folderProject?: boolean
+  // Commit-range rows of a submodule are missing, but its working rows in entries are complete. Older hosts omit it.
+  submoduleRangeReadError?: string
 }
 
 // Without hasUpstream, ahead/behind 0/0 are placeholders, not proof of sync. Explicit upstream refreshes can fail independently of worktree status.

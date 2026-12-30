@@ -24,7 +24,7 @@ import {
   type AbsentPaneBinding,
   type PaneSpawnOperation
 } from './pane-spawn-operation'
-import type { AdoptStablePaneArgs, AdoptStablePaneResult } from '../ipc/spawn-types'
+import type { AdoptStablePaneArgs, AdoptStablePaneResult } from '../spawn/spawn-types'
 import type { ReplacedPaneOwner } from './replaced-pane-owner'
 
 /** Owns attachment through publication, including the lazy fresh path, under one reservation. */
@@ -286,7 +286,13 @@ export function consumeExitedPaneOperation(
     ) {
       throw new Error('terminal_pane_owner_changed')
     }
-    if (!runtime?.terminalSplitSources?.hasPaneView(args.worktreeId, args.tabId, args.leafId)) {
+    if (
+      !runtime?.parts.tabs.terminalSplitSources.hasPaneView(
+        args.worktreeId,
+        args.tabId,
+        args.leafId
+      )
+    ) {
       assertPaneStillExists(store, args.worktreeId, args.tabId, args.leafId, args.connectionId)
     }
   }

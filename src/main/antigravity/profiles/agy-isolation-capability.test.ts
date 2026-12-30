@@ -114,8 +114,6 @@ it('accepts stderr ACP help in a disposable private home and invalidates on same
 })
 
 function useTempHome(temp: string) {
-  vi.stubEnv('HOME', dir)
-  vi.stubEnv('USERPROFILE', dir)
   vi.stubEnv('TMPDIR', temp)
   vi.stubEnv('TEMP', temp)
   vi.stubEnv('TMP', temp)
@@ -128,6 +126,9 @@ it('refuses a temporary root linked into the external Gemini directory before la
   await symlink(external, temp, 'junction')
   useTempHome(temp)
   runner.mockResolvedValue(output('1.5.15'))
-  expect(await probeAgyIsolationCapability({ command })).toEqual({ status: 'probe-failed' })
+  // Bun caches os.homedir(), so the stubbed HOME alone does not reach the probe reliably.
+  expect(await probeAgyIsolationCapability({ command, userHome: dir })).toEqual({
+    status: 'probe-failed'
+  })
   expect(runner).not.toHaveBeenCalled()
 })
