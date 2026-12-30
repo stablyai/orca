@@ -1,5 +1,5 @@
 import { createContext, useState } from 'react'
-import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** How tall the box, and what is stacked on it, is in the chat shown now; 0 while none is. */
 export type ChatDockHeight = {
