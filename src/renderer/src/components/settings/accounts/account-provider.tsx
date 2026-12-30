@@ -12,6 +12,7 @@ import { isConfirmedSignedOut } from '../../status-bar/usage/usage-roster-row-st
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { AccountSignInTransition } from './sign-in/AccountSignInTransition'
 import { AccountUsageSummary } from './account-card-usage'
+import type { KnownLimitsProvider } from './account-usage-empty'
 import { ProviderName, useAccountFilter } from './account-filter'
 import { PROVIDER_ROW_REVEAL_CLASS } from './account-row-reveal'
 import { AccountActionPlace, accountActionPlace } from './account-action-telemetry'
@@ -65,6 +66,7 @@ export function AccountProvider({
   count,
   matchedCount,
   limits,
+  unreadProvider,
   usageOnly = false,
   configured = !usageOnly,
   matches,
@@ -87,6 +89,8 @@ export function AccountProvider({
   count?: number
   matchedCount?: number
   limits?: ProviderRateLimits | null
+  /** Set while a signed-in account is in use: whose empty meters the closed row shows without `limits`. */
+  unreadProvider?: KnownLimitsProvider
   usageOnly?: boolean
   configured?: boolean
   matches?: boolean
@@ -123,7 +127,7 @@ export function AccountProvider({
   const listed = !setup || directory.all || open
   const panelId = `${id}-details`
   const summary = usageOnly ? t('accounts.directory.usageOnly', 'Usage only') : current
-  const usage = !open && !signInAgain && limits
+  const usage = !open && !signInAgain && (limits || unreadProvider)
   const provider = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.find((entry) => id === `accounts-${entry}`)
   const matchCount =
     query && matchedCount !== undefined && count !== undefined ? (
@@ -141,6 +145,7 @@ export function AccountProvider({
         title={title}
         matches={matchCount}
         summary={open ? null : summary}
+        wideOnly={usageOnly || shortSignIn}
         summaryRef={summaryRef}
         hint={currentHint}
         hintShown={hintShown}
@@ -148,7 +153,7 @@ export function AccountProvider({
       />
       {usage && (
         <span className="col-span-2 row-start-2 flex min-w-0 justify-end font-normal text-muted-foreground @max-[340px]/providers:justify-start @min-[670px]/providers:col-span-1 @min-[670px]/providers:col-start-2 @min-[670px]/providers:row-start-1">
-          <AccountUsageSummary limits={limits} />
+          <AccountUsageSummary limits={limits ?? null} provider={unreadProvider} />
         </span>
       )}
       <span className="col-start-2 row-start-1 flex w-7 justify-end justify-self-end pr-1.5 @min-[670px]/providers:col-start-3">
@@ -184,7 +189,7 @@ export function AccountProvider({
                     variant="full-bleed-row"
                     aria-controls={panelId}
                     aria-description={open ? undefined : currentHint}
-                    // The name inside this button can't take focus itself; narrow rows hide it.
+                    // The name inside this button can't take focus itself; narrow rows can hide it.
                     onFocus={(event) =>
                       setHintShown(
                         Boolean(currentHint && summaryRef.current?.offsetWidth) &&

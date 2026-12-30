@@ -96,6 +96,12 @@ function CodexAccounts({
       current={summary.current}
       currentHint={summary.systemActive ? codexSystemDefaultHint(model, t) : undefined}
       limits={signInAgain ? null : summary.limits}
+      unreadProvider={
+        summary.accountId ||
+        (summary.systemActive && model.systemCodexIdentity?.authKind !== 'api-key')
+          ? 'codex'
+          : undefined
+      }
       signInAgain={signInAgain}
       shortSignIn={model.systemCodexMissingSignIn}
       matches={showSystem}

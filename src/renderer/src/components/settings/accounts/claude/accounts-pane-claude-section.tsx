@@ -231,6 +231,7 @@ function ClaudeAccounts({
       current={summary.current}
       currentHint={summary.systemActive ? hint : undefined}
       limits={systemProblem ? null : summary.limits}
+      unreadProvider={summary.accountId || systemInUse ? 'claude' : undefined}
       signInAgain={
         accountInUse && claudeAccountNeedsSignIn(accountInUse, model) ? (
           <ClaudeSignInAgain account={accountInUse} model={model} t={t} />

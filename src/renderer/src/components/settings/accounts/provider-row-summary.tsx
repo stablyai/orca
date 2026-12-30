@@ -1,5 +1,6 @@
 import type { ReactNode, RefObject } from 'react'
 import { observeElementResize } from '@/lib/dom/shared-resize-observer'
+import { cn } from '@/lib/class-names'
 import { AccountCutText } from './account-cut-text'
 
 /** Publishes how wide a row's buttons are, in the shown language, so its name ends before them. */
@@ -22,6 +23,7 @@ export function ProviderRowName({
   title,
   matches,
   summary,
+  wideOnly = false,
   summaryRef,
   hint,
   hintShown,
@@ -31,6 +33,8 @@ export function ProviderRowName({
   /** How many accounts a search found, such as "1/3". */
   matches?: ReactNode
   summary?: string | null
+  /** It names no account in use, so narrow rows leave it out. */
+  wideOnly?: boolean
   summaryRef?: RefObject<HTMLSpanElement | null>
   /** What the account in use is, on hover of its name or keyboard focus of the row. */
   hint?: string
@@ -44,13 +48,22 @@ export function ProviderRowName({
       </span>
       {matches}
       {summary ? (
-        <span ref={summaryRef} className="min-w-0 @max-[670px]/providers:hidden">
+        <span
+          ref={summaryRef}
+          className={cn(
+            'min-w-0',
+            // Only takes the room the provider's name leaves.
+            wideOnly
+              ? '@max-[670px]/providers:hidden'
+              : '@max-[670px]/providers:mr-2 @max-[670px]/providers:flex-1'
+          )}
+        >
           <AccountCutText
             text={summary}
             hint={hint}
             open={hintShown}
             onOpenChange={onHintShownChange}
-            className="text-xs font-normal text-muted-foreground"
+            className="w-fit text-xs font-normal text-muted-foreground"
           />
         </span>
       ) : null}
