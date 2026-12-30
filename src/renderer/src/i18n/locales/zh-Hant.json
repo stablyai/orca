@@ -16836,7 +16836,8 @@
           "uncompared": "Orca 無法將此版本與你核准的版本比較。更新前請檢查它可以存取的內容。",
           "newInVersion": "此版本新增：",
           "titleMany": "審查 {{value0}} 個更新",
-          "history": "在 {{value0}} 上查看變更"
+          "history": "在 {{value0}} 上查看變更",
+          "chatApp": "未要求任何新權限。對於連接聊天應用程式的外掛，Orca 在每次更新前都會詢問。"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "其發布者",
@@ -17079,7 +17080,8 @@
           "failed": "無法更新 {{value0}}",
           "morePlugins": "以及另外 {{value0}} 個外掛",
           "uncompared": "Orca 無法將其與你核准的版本比較。",
-          "held": "{{value0}} 在你審查後有所變更，因此正在「設定 → 外掛」中等待你審查。"
+          "held": "{{value0}} 在你審查後有所變更，因此正在「設定 → 外掛」中等待你審查。",
+          "chatAppTitle": "{{value0}} {{value1}} 需要你的核准"
         },
         "PluginThemeUseNow": {
           "assignedLight": "已將 {{value0}} 設為淺色主題",
@@ -22238,10 +22240,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "管理代理程式",
           "986f946354": "空白終端機",
           "579c768bde": "沒有代理程式符合你的搜尋。",
-          "48c6a5a9b4": "搜尋代理程式...",
           "9c6b59fe58": "設定為預設值",
           "1b0d6965fa": "目前預設值"
         },
@@ -26353,7 +26353,6 @@
       "handOffToAnotherAgent": "交接給代理程式",
       "untitledSession": "目前工作階段",
       "agent": "代理程式",
-      "selectAgent": "選擇代理程式",
       "detectingAgents": "正在此工作區主機上偵測代理程式…",
       "detectionFailed": "無法偵測此工作區主機上的代理程式。",
       "noAgents": "在此工作區主機上未偵測到已啟用的代理程式。",
@@ -27272,10 +27271,6 @@
       "chat": "聊天",
       "terminal": "終端機",
       "runChatUnavailable": "執行聊天無法使用。現正顯示其工作區；已儲存的輸出仍在執行詳情中。"
-    },
-    "agentCombobox": {
-      "clearSelection": "清除代理程式選擇",
-      "startInTerminal": "在終端機中啟動 {{value0}}"
     },
     "newWorkspace": {
       "agentOptional": "代理程式 [選填]",
@@ -35407,6 +35402,12 @@
       "sessionRefused": "「{{automation}}」無法啟動。",
       "askedYou": "{{bot}} 向你提問",
       "accessAsked": "{{person}} 請求使用 {{bot}}",
+      "answerNotSent": "{{bot}} 的回答未送達 {{app}}",
+      "answerRefused": "{{app}} 拒絕了它。回答保存在 Orca 中。",
+      "answerLate": "{{app}} 尚未接受它。Orca 會在一天內持續嘗試。",
+      "answerTooOld": "{{app}} 在一天內未接受它。回答保存在 Orca 中。",
+      "answerMayMiss": "{{app}} 中可能缺少 {{bot}} 的部分回答",
+      "answerUnsure": "{{app}} 未確認收到這一部分：",
       "webhookNeedsLook": "{{bot}} 的 Webhook 需要查看",
       "webhookRefusals": "「{{automation}}」在過去 10 分鐘內拒絕了 {{refused}} 次呼叫。如果這些呼叫不在預期內，請暫停它。",
       "webhookHourlyCap": "「{{automation}}」已達到每小時 {{limit}} 次執行的上限，其餘呼叫會排隊等待。要停止它們，請暫停它。",
@@ -35791,7 +35792,16 @@
       "removeConfirm": "移除",
       "removeFailed": "無法移除 {{app}}。",
       "through": "透過外掛程式 {{plugin}}",
-      "removeAction": "移除 {{app}}…"
+      "removeAction": "移除 {{app}}…",
+      "notRunning": "外掛 {{plugin}} 未在執行。",
+      "loginRejected": "{{service}} 未接受該登入資訊。",
+      "otherAccount": "該登入資訊屬於另一個帳號。",
+      "signedOut": "{{app}} 已將 {{name}} 登出。請重新連線以繼續。",
+      "blocked": "{{app}} 不允許 {{name}} 存取。",
+      "loginLost": "儲存的登入資訊已不存在。請重新連線以繼續。",
+      "credentialsUnreadable": "無法讀取 {{host}} 上儲存的外掛聊天應用程式登入資訊。它們可能由另一個 Orca 副本儲存。如果重新設定，這部電腦上所有代理的這些登入資訊都需要重新輸入。",
+      "howToAsk": "私訊 <code>{{handle}}</code>，或在群組中提及它。回覆它的訊息即可繼續對話。",
+      "says": "{{app}} 表示：{{text}}"
     },
     "lark": {
       "setup": {

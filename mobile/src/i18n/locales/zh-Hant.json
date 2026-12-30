@@ -10772,5 +10772,18 @@
       "spam": "{{author}} 的留言已標記為垃圾內容",
       "hidden": "{{author}} 的隱藏留言"
     }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "連線中",
+      "disconnected": "已中斷連線",
+      "error": "需注意",
+      "provisioning": "佈建中",
+      "resumeFailed": "恢復失敗",
+      "setupFailed": "佈建失敗",
+      "suspended": "已暫停",
+      "update": "需要更新",
+      "waking": "喚醒中"
+    }
   }
 }
