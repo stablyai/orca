@@ -3,11 +3,20 @@ import {
   AI_VAULT_SEARCH_SORTS,
   isAiVaultAgent,
   type AiVaultAgent,
+  type AiVaultScope,
   type AiVaultSessionKind,
   type AiVaultGroup,
   type AiVaultSearchSort,
   type AiVaultSort
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
+import {
+  ALL_EXECUTION_HOSTS_SCOPE,
+  UNRESOLVED_OWNER_HOST_ID,
+  canonicalExecutionHostId,
+  parseRoutableExecutionHostId,
+  type ExecutionHostScope
+} from '#shared/execution-host/execution-host'
+import { DEFAULT_AI_VAULT_SCOPE } from './ai-vault-scope-state'
 import {
   DEFAULT_AI_VAULT_SESSION_KIND,
   DEFAULT_AI_VAULT_GROUP,
@@ -26,6 +35,8 @@ const MAX_COLLAPSED_GROUPS = 512
 export const AI_VAULT_VIEW_OPTIONS_STORAGE_KEY = 'orca.aiVault.viewOptions.v1'
 
 export type AiVaultViewOptions = {
+  scope: AiVaultScope
+  executionHostScope: ExecutionHostScope | null
   disabledAgents: AiVaultAgent[]
   sort: AiVaultSort
   searchSort: AiVaultSearchSort
@@ -43,6 +54,8 @@ type AiVaultViewOptionsStorage = {
 
 export function createDefaultAiVaultViewOptions(): AiVaultViewOptions {
   return {
+    scope: DEFAULT_AI_VAULT_SCOPE,
+    executionHostScope: null,
     disabledAgents: [],
     sort: DEFAULT_AI_VAULT_SORT,
     searchSort: DEFAULT_AI_VAULT_SEARCH_SORT,
@@ -77,6 +90,22 @@ export function enabledAiVaultAgents(
   return mergeAiVaultAgentCatalog(extraAgents).filter((agent) => !disabled.has(agent))
 }
 
+function isAiVaultScope(value: unknown): value is AiVaultScope {
+  return value === 'workspace' || value === 'project' || value === 'all'
+}
+
+export function normalizePersistedExecutionHostScope(value: unknown): ExecutionHostScope | null {
+  if (typeof value !== 'string' || !value.isWellFormed()) {
+    return null
+  }
+  if (value === ALL_EXECUTION_HOSTS_SCOPE) {
+    return value
+  }
+  const parsed = parseRoutableExecutionHostId(value)
+  const id = parsed ? canonicalExecutionHostId(parsed.id) : null
+  return id === UNRESOLVED_OWNER_HOST_ID ? null : id
+}
+
 function isAiVaultSort(value: unknown): value is AiVaultSort {
   return value === 'updated' || value === 'created'
 }
@@ -99,6 +128,8 @@ export function normalizeAiVaultViewOptions(value: unknown): AiVaultViewOptions 
     : []
 
   return {
+    scope: isAiVaultScope(record.scope) ? record.scope : DEFAULT_AI_VAULT_SCOPE,
+    executionHostScope: normalizePersistedExecutionHostScope(record.executionHostScope),
     disabledAgents,
     sort: isAiVaultSort(record.sort) ? record.sort : DEFAULT_AI_VAULT_SORT,
     searchSort: isAiVaultSearchSort(record.searchSort)
