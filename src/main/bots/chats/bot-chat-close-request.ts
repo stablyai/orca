@@ -154,12 +154,14 @@ export async function closeBotChatOnRequest(
   }
   const { host, store, sessionId, rootId, record, place, sameChat, retry } = chat
   const title = record.conversationName ?? null
+  let reopened = false
+  const stillClosed = () => !reopened && sameChat() && place(sessionId) === 'closed'
   const refused = (reason: string): BotChatCloseOutcome => ({
     chatId,
     title,
     status: 'refused',
     reason:
-      dropHandoffs && sameChat() && place(sessionId) === 'closed'
+      dropHandoffs && stillClosed()
         ? `${reason} The chat is closed. Retry with --drop-handoffs or run \`orca bot chats open ${chatId} --bot=${quotePosixDoubleQuotedUnlessPlain(bot.name)}\` to receive mail.`
         : reason
   })
@@ -276,18 +278,30 @@ export async function closeBotChatOnRequest(
       : threadLinked && tabPinned()
         ? 'Its tab is pinned. Unpin it in Orca first.'
         : keptOpenBecause()
-  const stillClosed = () => sameChat() && place(sessionId) === 'closed'
   const settle = () =>
     settleHandoffs(runtime, host, sessionId, stillClosed, () => (checkClose() ? null : eligible))
+  const beforeBotHandover = async () => {
+    if (!stillClosed()) {
+      late.reason = CHANGED
+      return false
+    }
+    // Watch committed tab changes because two reopens can share a reopenedAt timestamp.
+    const unsubscribe = host.deps.store.onRecordsChanged((_, tabsChanged) => {
+      if (tabsChanged && place(sessionId) !== 'closed') {
+        reopened = true
+      }
+    })
+    try {
+      late.reason = await settleAfterClose(host, sessionId, stillClosed, settle)
+      return late.reason === null
+    } finally {
+      unsubscribe()
+    }
+  }
   const outcome = await closeStructuredAgentSessionChild(sessionId, {
     runtime,
     skipBotHandover: retry,
-    beforeBotHandover: dropping
-      ? async () => {
-          late.reason = await settleAfterClose(host, sessionId, stillClosed, settle)
-          return late.reason === null
-        }
-      : undefined,
+    beforeBotHandover: dropping ? beforeBotHandover : undefined,
     evictedBy: 'bot-chat-close-requested',
     closesHeldTab: true,
     admitClose: (work) => {

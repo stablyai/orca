@@ -99,6 +99,7 @@ describe('orca bot chats close', () => {
     const linked = new Set<string>()
     const pinned = new Set<string>()
     const tabPeople = new Map<string, TabPerson[]>()
+    const itemWrites = new BotItemWriteRevisions()
     /** What happens after the agent stopped, before its tab goes. */
     const beforeTabGoes: { run?: () => Promise<unknown>; keepTab?: boolean } = {}
     const runtime = asRuntime({
@@ -109,7 +110,7 @@ describe('orca bot chats close', () => {
             linkForSession: (id: string) => (linked.has(id) ? { sessionId: id } : undefined)
           }),
           botItems: {
-            itemWrites: new BotItemWriteRevisions(),
+            itemWrites,
             existingStore: async () => asyncItemsRemote(store)
           },
           records: { list: () => bots, assertEnabled: () => {} }
@@ -181,6 +182,32 @@ describe('orca bot chats close', () => {
         chat.status === 'refused' ? chat.reason : chat.status
       )
     const place = (id: string) => sessionTabPlaceCheck(readAgentSessionRecordStore()!)(id)
+    const pauseDropAfterRetirement = async () => {
+      const readers = r.host.deps.journalDatabase.readers
+      const point = readers.point.bind(readers)
+      const reading = Promise.withResolvers<void>()
+      const resume = Promise.withResolvers<void>()
+      const read = vi.spyOn(readers, 'point').mockImplementation(async (query, options) => {
+        const result = await point(query, options)
+        if (
+          query.sessionId === TASK_CHAT &&
+          query.operation.kind === 'input-read' &&
+          query.operation.operation.kind === 'recoverable-submissions' &&
+          place(TASK_CHAT) === 'closed'
+        ) {
+          read.mockRestore()
+          reading.resolve()
+          await resume.promise
+        }
+        return result
+      })
+      const pending = request([TASK_CHAT], HOME, undefined, true)
+      await reading.promise
+      return () => {
+        resume.resolve()
+        return pending
+      }
+    }
     return {
       r,
       d,
@@ -191,6 +218,8 @@ describe('orca bot chats close', () => {
       pinned,
       tabPeople,
       beforeTabGoes,
+      itemWrites,
+      pauseDropAfterRetirement,
       request,
       drop: () => close([TASK_CHAT], HOME, undefined, true),
       close,
@@ -344,6 +373,59 @@ describe('orca bot chats close', () => {
     expect(place(TASK_CHAT)).toBe('closed')
     expect(await drop()).toEqual(['already-closed'])
     expect(d.db.prepare('SELECT id FROM messages WHERE read = 0').all()).toEqual([])
+  })
+
+  it('keeps a later full close intact when the original drop fails after a reopen', async () => {
+    const { r, d, place, itemWrites, pauseDropAfterRetirement, drop } = await setup()
+    send(d, 'waiting')
+    const resume = await pauseDropAfterRetirement()
+    await r.host.tabs.setSessionTabVisibility(TASK_CHAT, true)
+    expect(place(TASK_CHAT)).toBe('tab')
+    send(d, 'new')
+    expect(await drop()).toEqual(['closed'])
+    expect(place(TASK_CHAT)).toBe('closed')
+    itemWrites.bump()
+    expect(await resume()).toMatchObject([{ status: 'refused' }])
+    expect(place(TASK_CHAT)).toBe('closed')
+    expect(d.botRequestOutcomes.getBotRequestOutcome('new')).toBe('unanswered')
+  })
+
+  it('leaves settlement to the later close after a reopen', async () => {
+    const { r, d, pauseDropAfterRetirement } = await setup()
+    send(d, 'waiting')
+    const first = await pauseDropAfterRetirement()
+    await r.host.tabs.setSessionTabVisibility(TASK_CHAT, true)
+    const second = await pauseDropAfterRetirement()
+    const stale = await first()
+    const outcome = d.botRequestOutcomes.getBotRequestOutcome('waiting')
+    expect(await second()).toMatchObject([{ status: 'closed' }])
+    expect(outcome).toBeNull()
+    expect(stale).toMatchObject([{ status: 'refused' }])
+    expect(d.botRequestOutcomes.getBotRequestOutcome('waiting')).toBe('unanswered')
+  })
+
+  it('restores mail after a rename but checks for a reopen at the restore write', async () => {
+    const { r, d, place, itemWrites, pauseDropAfterRetirement, drop } = await setup()
+    send(d, 'waiting')
+    const resume = await pauseDropAfterRetirement()
+    await r.store.setConversationName(TASK_CHAT, 'Renamed')
+    itemWrites.bump()
+    expect(await resume()).toMatchObject([{ status: 'refused' }])
+    expect(place(TASK_CHAT)).toBe('background')
+    expect(d.botRequestOutcomes.getBotRequestOutcome('waiting')).toBeNull()
+
+    const retry = await pauseDropAfterRetirement()
+    itemWrites.bump()
+    const write = r.store.setSessionTabVisibility.bind(r.store)
+    let later: string[] | undefined
+    vi.spyOn(r.store, 'setSessionTabVisibility').mockImplementationOnce(async (...args) => {
+      await r.host.tabs.setSessionTabVisibility(TASK_CHAT, true)
+      later = await drop()
+      return write(...args)
+    })
+    expect(await retry()).toMatchObject([{ status: 'refused' }])
+    expect(later).toEqual(['closed'])
+    expect(place(TASK_CHAT)).toBe('closed')
   })
 
   it('only accepts a local Run belonging to the receiving bot and protects a late worker', async () => {
