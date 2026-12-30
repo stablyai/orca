@@ -21,6 +21,7 @@ import {
   withSends
 } from './journal-operation-window-sends'
 import {
+  distantOpeners,
   hasWindowRows,
   keptSends,
   seedSends,
@@ -141,7 +142,7 @@ export function readJournalDomainOperationWindow(
   // import, placed by position, whose own turn may be that first one).
   const reaches: { last: number; placed: boolean }[] = []
   const anchorAt = anchorPositions(scope, anchors, bounded ? reaches : undefined)
-  const separate = !bounded && !anchors.anchorsOnly && !anchors.includeUnansweredHistory
+  const separate = separatesEarlierSends(anchors)
   const anchored = [
     ...sends.flatMap((send) => {
       if (operations.has(send.messageId)) {
@@ -177,7 +178,7 @@ export function readJournalDomainOperationWindow(
   const limits = bounded ? undefined : newestOnly ? NEWEST_TURN_LIMITS : SINGLE_ANCHOR_LIMITS
   let previousStart: number | null = null
   let kept: Send[] = []
-  let unansweredFamily: Set<Send> | undefined
+  let earlierSends: Set<Send> | undefined
   // A held send's own rows, and the head it was sent at, are held too: a turn may claim a send by
   // that position. No margin here, so the window never walks back a turn per held send.
   for (; !withoutSends;) {
@@ -192,12 +193,12 @@ export function readJournalDomainOperationWindow(
       sends = walked ?? wholeSends(scope, anchors)
     }
     kept = keptSends(sends, operations, start, end, anchors.anchorsOnly === true)
-    unansweredFamily =
+    earlierSends =
       separate && kept.some(unanswered)
         ? new Set(keptSends(kept, new Set(), null, null, false))
         : undefined
     const reach = kept.flatMap((send) =>
-      unansweredFamily?.has(send) && !operations.has(send.messageId)
+      earlierSends?.has(send) && !operations.has(send.messageId)
         ? []
         : [...send.positions, ...(send.submittedSequence !== null ? [send.submittedSequence] : [])]
     )
@@ -218,7 +219,12 @@ export function readJournalDomainOperationWindow(
     previousStart = start
     start = next
   }
-  const items = readHeldItems(scope, anchors, start, end, kept, unansweredFamily)
+  const late = separate ? distantOpeners(scope, kept, start) : []
+  if (late.length) {
+    kept = [...kept, ...late].toSorted((a, b) => a.ordinal - b.ordinal)
+    earlierSends = new Set([...(earlierSends ?? []), ...late])
+  }
+  const items = readHeldItems(scope, anchors, start, end, kept, earlierSends)
   const first = scope.db
     .prepare(`SELECT MIN(sequence) AS sequence FROM journal_items INDEXED BY journal_items_visible_position
     WHERE session_id=? AND epoch=? AND hidden=0`)
@@ -240,15 +246,24 @@ export function readJournalDomainOperationWindow(
   }
 }
 
+function separatesEarlierSends(anchors: JournalOperationWindowAnchors): boolean {
+  return (
+    !anchors.throughAnchoredTurns &&
+    !anchors.anchorsOnly &&
+    !anchors.includeUnansweredHistory &&
+    !anchors.withoutSends
+  )
+}
+
 function readHeldItems(
   scope: JournalSqlScope,
   anchors: JournalOperationWindowAnchors,
   start: number | null,
   end: number | null,
   kept: Send[],
-  unansweredFamily: Set<Send> | undefined
+  earlierSends: Set<Send> | undefined
 ): AgentJournalRenderItem[] {
-  const earlier = unansweredFamily && earlierEvidence(scope, unansweredFamily, start ?? Infinity)
+  const earlier = earlierSends && earlierEvidence(scope, earlierSends, start ?? Infinity)
   if (start === null && !earlier) {
     return []
   }

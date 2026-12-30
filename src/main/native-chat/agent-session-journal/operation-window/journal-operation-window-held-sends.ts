@@ -81,6 +81,24 @@ export function recentSends(
   return reachesBefore(held, earliest, newest) ? null : sends
 }
 
+/** A late turn may name only a provider id. Its opener need not carry an answering turn. */
+export function distantOpeners(scope: JournalSqlScope, kept: Send[], start: number | null): Send[] {
+  if (start === null || start <= 1) {
+    return []
+  }
+  const named = sendHeads(
+    scope,
+    `AND provider_item_id IN (SELECT opener_item_id FROM journal_items INDEXED BY journal_items_status_turn
+      WHERE session_id=? AND epoch=? AND hidden=0 AND turn_id IS NOT NULL AND root=1 AND sequence>=?)`,
+    [...scope.prefix, start],
+    'journal_submission_provider_item'
+  )
+  const held = new Set(kept.map((send) => send.messageId))
+  return named.filter(
+    (send) => !held.has(send.messageId) && send.positions.some((at) => at < start)
+  )
+}
+
 export function hasWindowRows(scope: JournalSqlScope, start: number, end: number): boolean {
   return !!scope.db
     .prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_visible_position

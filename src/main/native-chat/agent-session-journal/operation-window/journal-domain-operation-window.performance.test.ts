@@ -15,7 +15,11 @@ import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { codexTurnLifecycleIdentity } from '../../../codex/structured/journal/codex-structured-journal-translation-turns'
 import { codexProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
-import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { structuredAgentTurnAnchors } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 // #47529: opening one ended turn of a bot group room reads it through the operation window. Guards
@@ -48,7 +52,7 @@ function chat(
   turns: number,
   linkedAt: (index: number) => boolean = () => true,
   /** This send is handed over and never answered: no dispatch, no turn. */
-  unansweredAt?: number,
+  unansweredAt?: number | readonly number[],
   /** Sends before this index were recovered in doubt after a crash: unknown, never unanswered. */
   recoveredBelow = 0,
   /** Tool calls the last turn ran, as a long agent turn does. */
@@ -121,7 +125,7 @@ function chat(
         now++
       )
     }
-    if (index === unansweredAt) {
+    if (typeof unansweredAt === 'number' ? index === unansweredAt : unansweredAt?.includes(index)) {
       continue
     }
     transaction(() =>
@@ -314,6 +318,58 @@ it('credits the request before nine reports even after another turn opens', asyn
       { reportFallback: true }
     )
     expect(answered).toEqual(['request-5'])
+  } finally {
+    db.close()
+  }
+})
+
+it('keeps the provider-named opener of a late turn ahead of a newer waiting prompt', () => {
+  const db = chat(16, undefined, [0, 1, 15], 0, 0, 0, 'handover')
+  try {
+    db.exec('BEGIN IMMEDIATE')
+    const providerIdentity = {
+      provider: 'codex',
+      threadId: 'thread',
+      turnId: 'late',
+      ordinal: 0
+    } as const
+    applyJournalDomainDispatch(
+      db,
+      target,
+      {
+        kind: 'accept-late',
+        input: { clientMessageId: 'm1', state: 'accepted', fence: 1, providerIdentity }
+      },
+      1_800_000_000_100
+    )
+    const identity = codexTurnLifecycleIdentity('chat', 'late')
+    applyJournalDomainItem(
+      db,
+      target,
+      {
+        kind: 'item',
+        identity,
+        body: {
+          kind: 'turn',
+          turnId: 'late',
+          state: 'completed',
+          outcome: 'success',
+          userItemId: agentJournalItemKey(providerIdentity)
+        },
+        options: { turnScope: { kind: 'thread' }, fence: 1 }
+      },
+      1_800_000_000_101
+    )
+    db.exec('COMMIT')
+    const { snapshot } = readJournalDomainOperationWindow(
+      new JournalSqlScope(db, 'chat', 'epoch'),
+      {
+        latestTurns: 8,
+        turnShape: true
+      }
+    )
+    const anchors = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)
+    expect(anchors.get(agentJournalItemKey(identity))).toBe(agentJournalSubmissionKey('m1'))
   } finally {
     db.close()
   }
