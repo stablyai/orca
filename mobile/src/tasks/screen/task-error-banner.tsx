@@ -1,5 +1,5 @@
 import { Pressable, Text, View } from 'react-native'
-import { describeLoadError } from '../../components/feedback/load-error-description'
+import { MobileErrorLine } from '../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -20,14 +20,13 @@ export function TaskBanner({
   const styles = useThemedStyles(stylesSheet)
   return (
     <View style={styles.sourceErrorBanner}>
-      <Text
-        style={[
-          tone === 'error' ? styles.errorText : styles.sourceErrorText,
-          styles.sourceErrorCopy
-        ]}
-      >
-        {message}
-      </Text>
+      <View style={styles.sourceErrorCopy}>
+        {tone === 'error' ? (
+          <MobileErrorLine error={message} style={styles.errorText} />
+        ) : (
+          <Text style={styles.sourceErrorText}>{message}</Text>
+        )}
+      </View>
       {action ? (
         <Pressable
           accessibilityRole="button"
@@ -47,7 +46,7 @@ export function TaskErrorBanner({ error, onRetry }: { error: string; onRetry?: (
   return (
     <TaskBanner
       tone="error"
-      message={describeLoadError(error, t).message}
+      message={error}
       action={onRetry && { label: t('common.retry', 'Retry'), onPress: onRetry }}
     />
   )
