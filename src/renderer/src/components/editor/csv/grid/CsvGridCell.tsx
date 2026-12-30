@@ -125,8 +125,8 @@ const CsvGridCell = memo(function CsvGridCell({
             }
             if (editorShortcutMatches('editor.save', event)) {
               event.preventDefault()
-              if (!event.repeat) {
-                editor.save()
+              if (!event.repeat && editor.save()) {
+                focusGrid()
               }
             } else if (event.key === 'Escape') {
               event.preventDefault()

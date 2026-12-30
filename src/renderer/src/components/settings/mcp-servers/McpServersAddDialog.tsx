@@ -170,6 +170,11 @@ export function McpServersAddDialog({
     opening.current += 1
     onOpenChange(false)
     setStep(null)
+    setCustomUnsaved(false)
+  }
+  const backToCatalog = (): void => {
+    setStep(null)
+    setCustomUnsaved(false)
   }
   /** After an add: on to its sign-in when Orca signs in to it, else done. */
   const added = (server: McpServerView): void => {
@@ -184,6 +189,7 @@ export function McpServersAddDialog({
     )
   }
   const addEntry = (entry: McpServerCatalogEntry, url: string): void => {
+    setCustomUnsaved(false)
     setStep({ kind: 'adding', entry })
     const asked = opening.current
     void addMcpServer(target, {
@@ -201,6 +207,7 @@ export function McpServersAddDialog({
     )
   }
   const pickEntry = (entry: McpServerCatalogEntry): void => {
+    setCustomUnsaved(false)
     if (entry.headers) {
       setStep(customStart(entry))
     } else if (entry.variable) {
@@ -244,12 +251,12 @@ export function McpServersAddDialog({
               )
             }}
             onUnsavedChange={setCustomUnsaved}
-            onCancel={() => setStep(null)}
+            onCancel={backToCatalog}
           />
         ) : step?.kind === 'variable' ? (
           <>
             <DialogTitle className="sr-only">{title}</DialogTitle>
-            <BotAppStepHeader onBack={() => setStep(null)} onClose={close} />
+            <BotAppStepHeader onBack={backToCatalog} onClose={close} />
             <BotAppUrlVariableForm
               className="px-6 pt-1 pb-6"
               app={{
@@ -262,6 +269,7 @@ export function McpServersAddDialog({
               }}
               variable={step.entry.variable!}
               onAdd={(url) => addEntry(step.entry, url)}
+              onUnsavedChange={setCustomUnsaved}
             />
           </>
         ) : step?.kind === 'adding' ? (
@@ -279,7 +287,10 @@ export function McpServersAddDialog({
           <Catalog
             servers={servers}
             onAdd={pickEntry}
-            onCustom={() => setStep({ kind: 'custom' })}
+            onCustom={() => {
+              setCustomUnsaved(false)
+              setStep({ kind: 'custom' })
+            }}
             onManage={(server) => {
               close()
               onManage(server)
