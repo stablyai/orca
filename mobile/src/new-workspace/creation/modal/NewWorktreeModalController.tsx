@@ -6,7 +6,10 @@ import { withServerHosts } from '../../../worktree/execution-hosts/server-worksp
 import { NewWorktreeModal } from './NewWorktreeModal'
 import type { NewWorktreeModalProps } from '../forms/new-worktree-modal-types'
 
-type Props = Omit<NewWorktreeModalProps, 'serverClients' | 'hostLabelById'> & {
+type Props = Omit<
+  NewWorktreeModalProps,
+  'serverClients' | 'installationByServer' | 'hostLabelById' | 'hostCapabilities'
+> & {
   /** The desktop's capabilities, which say whether its servers are reachable through it. */
   hostCapabilities: readonly string[]
   /** The desktop's own host names; the sheet adds its servers' from the feed. */
@@ -27,12 +30,24 @@ export function NewWorktreeModalController({
     [hostLabelById, servers]
   )
 
+  const installationByServer = useMemo(
+    () =>
+      new Map(
+        (servers ?? []).flatMap(({ hostId, installationId }) =>
+          installationId ? [[hostId, installationId] as const] : []
+        )
+      ),
+    [servers]
+  )
+
   return (
     <NewWorktreeModal
       {...modalProps}
       visible={visible}
       client={client}
+      hostCapabilities={hostCapabilities}
       serverClients={serverClients}
+      installationByServer={installationByServer}
       hostLabelById={serverLabelById}
     />
   )

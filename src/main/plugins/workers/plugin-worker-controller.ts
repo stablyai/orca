@@ -8,6 +8,8 @@ import type {
   PluginWorkerFactory,
   PluginWorkerSpawnSpec
 } from './worker-supervision/plugin-worker-startup'
+import { PluginWorkerRefusedError } from './worker-supervision/plugin-worker-refused-error'
+import { PluginWorkerRestartingError } from './worker-supervision/plugin-worker-restarting-error'
 import {
   buildPluginWorkerSpawnSpec,
   pluginWorkerSpawnSpecsEqual
@@ -15,6 +17,7 @@ import {
 import type { PluginWorkerHandle } from './parent-process/plugin-host-process-types'
 import type { PluginRunState } from './worker-supervision/plugin-supervisor'
 import type { PluginWorkerPanelPost } from '../../../shared/plugins/workers/plugin-panel-bridge-protocol'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type PluginWorkerControllerOptions = {
   entryPath: string
@@ -41,6 +44,7 @@ export class PluginWorkerController {
   private readonly manager: PluginWorkerManager
   private readonly activationErrors = new Map<string, string>()
   private readonly registeredSpecs = new Map<string, PluginWorkerSpawnSpec>()
+  private readonly stopTokens = new Map<string, number>()
   private reconcileGeneration = 0
 
   constructor(private readonly options: PluginWorkerControllerOptions) {
@@ -68,13 +72,14 @@ export class PluginWorkerController {
   }
 
   activationError(pluginKey: string): string | null {
-    return this.activationErrors.get(pluginKey) ?? null
+    return this.activationErrors.get(pluginKey) ?? this.manager.refusal(pluginKey)
   }
 
   async ensure(plugin: ValidDiscoveredPlugin): Promise<PluginWorkerHandle> {
     if (!plugin.manifest.main) {
       throw new Error(`plugin ${plugin.pluginKey} has no worker entry`)
     }
+    const stopToken = this.stopTokens.get(plugin.pluginKey)
     try {
       const capabilities = this.options.capabilities(plugin.pluginKey)
       if (!capabilities) {
@@ -82,6 +87,8 @@ export class PluginWorkerController {
       }
       const spec = buildPluginWorkerSpawnSpec(plugin, capabilities)
       this.assertCurrentApproved(spec)
+      // Why before file I/O: a reconcile during resolution must see this spec and bump its stop token.
+      this.registeredSpecs.set(plugin.pluginKey, spec)
       await resolveContainedPluginArtifact(plugin.rootDir, plugin.manifest.main)
       this.assertCurrentApproved(spec)
       // Why per spawn and uncached: an integrity check (not a sandbox) that bytes didn't change
@@ -93,37 +100,38 @@ export class PluginWorkerController {
           }
         },
         verifyBeforeSpawn: () =>
-          this.options.contentVerifier.verifyNow({
-            pluginKey: plugin.pluginKey,
-            rootDir: plugin.rootDir,
-            contentHash: spec.reviewedContentHash ?? null,
-            devFolder: plugin.isDev
-          })
+          this.options.contentVerifier
+            .verifyNow({
+              pluginKey: plugin.pluginKey,
+              rootDir: plugin.rootDir,
+              contentHash: spec.reviewedContentHash ?? null
+            })
+            .catch((error: unknown) => {
+              throw new PluginWorkerRefusedError(errorMessage(error))
+            }),
+        checkReady: (ready) => assertRegisteredAsDeclared(plugin, ready)
       })
       if (!this.options.isCurrentApproved(spec)) {
         await this.manager.deactivate(plugin.pluginKey)
         throw new Error(`plugin ${plugin.pluginKey} changed or was disabled during activation`)
       }
-      const declaredCommands = new Set(
-        plugin.manifest.contributes.commands
-          .filter((command) => command.action === undefined)
-          .map((command) => command.id)
-      )
-      const undeclaredCommand = handle.commands.find((command) => !declaredCommands.has(command))
-      if (undeclaredCommand) {
+      try {
+        assertRegisteredAsDeclared(plugin, handle)
+      } catch (error) {
         await this.manager.deactivate(plugin.pluginKey)
-        throw new Error(
-          `plugin ${plugin.pluginKey} registered undeclared command ${undeclaredCommand}`
-        )
+        throw error
       }
       this.activationErrors.delete(plugin.pluginKey)
-      this.registeredSpecs.set(plugin.pluginKey, spec)
       return handle
     } catch (error) {
-      this.activationErrors.set(
-        plugin.pluginKey,
-        error instanceof Error ? error.message : String(error)
-      )
+      if (error instanceof PluginWorkerRestartingError) {
+        this.activationErrors.delete(plugin.pluginKey)
+        throw error
+      }
+      // Why: a deactivate or spec change cancelled this activation; its error must not outlive the clear.
+      if (this.stopTokens.get(plugin.pluginKey) === stopToken) {
+        this.activationErrors.set(plugin.pluginKey, errorMessage(error))
+      }
       this.options.onStateChanged(plugin.pluginKey)
       throw error
     }
@@ -152,6 +160,7 @@ export class PluginWorkerController {
       }
       this.registeredSpecs.delete(pluginKey)
       this.activationErrors.delete(pluginKey)
+      this.bumpStopToken(pluginKey)
       await this.manager.deactivate(pluginKey)
       const updated = next && running.has(pluginKey) ? resolveUpdated?.(pluginKey) : null
       if (updated) {
@@ -168,15 +177,49 @@ export class PluginWorkerController {
   async deactivate(pluginKey: string): Promise<void> {
     this.registeredSpecs.delete(pluginKey)
     this.activationErrors.delete(pluginKey)
+    this.bumpStopToken(pluginKey)
     await this.manager.deactivate(pluginKey)
+  }
+
+  private bumpStopToken(pluginKey: string): void {
+    this.stopTokens.set(pluginKey, (this.stopTokens.get(pluginKey) ?? 0) + 1)
   }
 
   reapIdle(): void {
     this.manager.reapIdle()
   }
 
-  dispose(): Promise<void> {
+  dispose(closeWithinMs?: number): Promise<void> {
     this.reconcileGeneration += 1
-    return this.manager.disposeAll()
+    return this.manager.disposeAll(closeWithinMs)
+  }
+}
+
+function assertRegisteredAsDeclared(
+  plugin: ValidDiscoveredPlugin,
+  handle: PluginWorkerHandle
+): void {
+  const declaredCommands = new Set(
+    plugin.manifest.contributes.commands
+      .filter((command) => command.action === undefined)
+      .map((command) => command.id)
+  )
+  const undeclaredCommand = handle.commands.find((command) => !declaredCommands.has(command))
+  if (undeclaredCommand) {
+    throw new PluginWorkerRefusedError(
+      `plugin ${plugin.pluginKey} registered undeclared command ${undeclaredCommand}`
+    )
+  }
+  if (handle.chat) {
+    const registered = new Set(handle.chat.apps)
+    const declared = new Set(plugin.manifest.contributes.chatApps?.map((app) => app.id))
+    const wrong = [...registered.symmetricDifference(declared)][0]
+    if (wrong !== undefined) {
+      throw new PluginWorkerRefusedError(
+        declared.has(wrong)
+          ? `plugin ${plugin.pluginKey} did not register its chat app ${wrong} in activate`
+          : `plugin ${plugin.pluginKey} registered undeclared chat app ${wrong}`
+      )
+    }
   }
 }

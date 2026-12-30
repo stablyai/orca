@@ -1,16 +1,18 @@
 import type { ProviderRelayWorkMarker } from '../protocol/daemon-provider-relay-protocol'
-import { leadingJsonEnvelope } from '../../../shared/json-stream/json-rpc-record-prefix'
-import { jsonProperty } from '../../../shared/json-stream/json-value-property'
+import { leadingJsonEnvelope } from '#shared/json-stream/json-rpc-record-prefix'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 
 /** More open tasks than this in one group reads as busy rather than growing without bound. */
 const MAX_GROUP_TASKS = 1_024
+/** Roster JSON strings larger than this (matching Pi's roster cap) are skipped without changing state. */
+const MAX_ROSTER_JSON_BYTES = 256 * 1024
 
 /** One parsed marker line: a task opened or closed, or a group restated. */
 export type ProviderRelayWorkChange =
   | { group: string; effect: 'start' | 'end'; key: string }
   | { group: string; effect: 'roster'; keys: string[] }
 
-const KEY_SEPARATOR = '\u0000'
+export const KEY_SEPARATOR = '\u0000'
 /** No marker names it, so nothing ends it: a chat that carries it never idle-stops. */
 const UNACCOUNTED_GROUP = 'unaccounted-work'
 
@@ -24,6 +26,45 @@ function at(value: unknown, path: readonly string[]): unknown {
     current = jsonProperty(current, part)
   }
   return current
+}
+
+/** Walks a roster marker's `list` path, parsing at most one bounded JSON-string step (e.g. Pi `setStatus`). */
+function rosterTasks(value: unknown, path: readonly string[]): unknown[] | null {
+  if (path.length === 0) {
+    return Array.isArray(value) ? value : null
+  }
+  let current = value
+  let parsedString = false
+  for (let i = 0; i < path.length; i += 1) {
+    current = jsonProperty(current, path[i])
+    if (i < path.length - 1) {
+      if (current === undefined || current === null || current === '') {
+        return []
+      }
+      if (typeof current === 'string') {
+        if (
+          parsedString ||
+          current.length > MAX_ROSTER_JSON_BYTES ||
+          Buffer.byteLength(current, 'utf8') > MAX_ROSTER_JSON_BYTES
+        ) {
+          return null
+        }
+        try {
+          current = JSON.parse(current)
+        } catch {
+          return null
+        }
+        if (typeof current !== 'object' || current === null || Array.isArray(current)) {
+          return null
+        }
+        parsedString = true
+      }
+    }
+  }
+  if (parsedString && current === undefined) {
+    return []
+  }
+  return Array.isArray(current) ? current : null
 }
 
 function keyOf(value: unknown, key: readonly (readonly string[])[][]): string | null {
@@ -43,24 +84,68 @@ function keyOf(value: unknown, key: readonly (readonly string[])[][]): string | 
 /** The envelope scan reads at most this much of a line, and never walks into a payload. */
 const ENVELOPE_SCAN_CHARS = 4096
 const ENVELOPE_MAX_FIELDS = 32
+const ENVELOPE_SCAN_OPTIONS = {
+  stopAtContainer: true,
+  maxFields: ENVELOPE_MAX_FIELDS
+} as const
 
 /**
  * A line's top-level `method` (else `type`) from its leading envelope, without parsing it; undefined
  * when the scan couldn't decide (a field cut off, or the name after the payload).
  */
 function scannedName(line: string): string | null | undefined {
-  const { properties, complete } = leadingJsonEnvelope(line.slice(0, ENVELOPE_SCAN_CHARS), {
-    stopAtContainer: true,
-    maxFields: ENVELOPE_MAX_FIELDS
-  })
-  const named = (key: string) => properties.find((property) => property.key === key)?.value
-  const name = named('method') ?? named('type')
-  if (typeof name === 'string') {
-    return name
+  const prefix = line.length > ENVELOPE_SCAN_CHARS ? line.slice(0, ENVELOPE_SCAN_CHARS) : line
+  const { properties, complete, containerKey } = leadingJsonEnvelope(prefix, ENVELOPE_SCAN_OPTIONS)
+  let methodSeen = false
+  let methodValue: unknown
+  let typeSeen = false
+  let typeValue: unknown
+  for (let i = 0; i < properties.length; i += 1) {
+    const property = properties[i]
+    if (property.key === 'method') {
+      if (methodSeen) {
+        return undefined
+      }
+      methodSeen = true
+      methodValue = property.value
+    } else if (property.key === 'type') {
+      if (typeSeen) {
+        return undefined
+      }
+      typeSeen = true
+      typeValue = property.value
+    }
   }
-  return complete && !properties.some((p) => p.key === 'method' || p.key === 'type')
-    ? null
-    : undefined
+  if (methodSeen && typeof methodValue === 'string') {
+    return methodValue
+  }
+  if (typeSeen && typeof typeValue === 'string') {
+    return typeValue
+  }
+  if (methodSeen || typeSeen || !complete) {
+    return undefined
+  }
+  // A JSON-RPC reply can put its id after the payload. Claude errors may precede type.
+  const reply =
+    (containerKey === 'result' || containerKey === 'error') &&
+    properties.some(({ key, value }) => key === 'id' || (key === 'jsonrpc' && value === '2.0'))
+  return containerKey === undefined || reply ? null : undefined
+}
+
+/** False for a reply (no name before its `result` or `error`) or a line named in `forgettable`:
+ *  anything else, or a line the scan can't place, is output an app may need back. */
+export function isProviderRelayKeptLine(line: string, forgettable: ReadonlySet<string>): boolean {
+  const prefix = line.length > ENVELOPE_SCAN_CHARS ? line.slice(0, ENVELOPE_SCAN_CHARS) : line
+  const { properties } = leadingJsonEnvelope(prefix, ENVELOPE_SCAN_OPTIONS)
+  for (const { key, value } of properties) {
+    if (key === 'method' || key === 'type') {
+      return typeof value !== 'string' || !forgettable.has(value)
+    }
+    if (key === 'result' || key === 'error') {
+      return false
+    }
+  }
+  return true
 }
 
 /** A keep-alive is a few dozen chars; a longer line is never transport-only. */
@@ -106,8 +191,12 @@ export class ProviderRelayWorkReader {
 
   /** Any escape that can spell any marker's value: one test per line before each marker's own. */
   private readonly anyHiding: RegExp | null
+  private readonly endableGroups: ReadonlySet<string>
 
   constructor(private readonly markers: readonly ProviderRelayWorkMarker[]) {
+    this.endableGroups = new Set(
+      markers.flatMap((marker) => (marker.effect === 'start' ? [] : [marker.group]))
+    )
     this.anyHiding = hidingEscape(
       markers.flatMap((marker) => (marker.when ?? []).filter((test) => !test.not).map((t) => t.is))
     )
@@ -122,36 +211,59 @@ export class ProviderRelayWorkReader {
     })
   }
 
-  private mayMatch(line: string): boolean {
+  private mayMatch(line: string, carried: boolean): boolean {
     const scanned = scannedName(line)
     if (scanned === null) {
       return false
     }
     // Only a line its name can match is searched for values or escapes; others cost one scan.
     let hides: boolean | undefined
-    return this.needles.some(
-      (marker) =>
-        (scanned === undefined ? line.includes(marker.quoted) : marker.name === scanned) &&
-        (marker.values.every((value) => line.includes(value)) ||
-          (marker.hiding !== null &&
-            (hides ??= this.anyHiding?.test(line) === true) &&
-            marker.hiding.test(line)))
-    )
+    const needles = this.needles
+    for (let i = 0; i < needles.length; i += 1) {
+      if (carried && this.markers[i].effect === 'start') {
+        continue
+      }
+      const marker = needles[i]
+      if (scanned === undefined ? !line.includes(marker.quoted) : marker.name !== scanned) {
+        continue
+      }
+      const values = marker.values
+      let allValuesPresent = true
+      for (let j = 0; j < values.length; j += 1) {
+        if (!line.includes(values[j])) {
+          allValuesPresent = false
+          break
+        }
+      }
+      if (allValuesPresent) {
+        return true
+      }
+      if (
+        marker.hiding !== null &&
+        (hides ??= this.anyHiding?.test(line) === true) &&
+        marker.hiding.test(line)
+      ) {
+        return true
+      }
+    }
+    return false
   }
 
   /** Of `open`, the groups some marker can end or restate (`endable`), or the rest: work in
    *  those never changes here, so reading lines for it is waste. */
   endable(open: Record<string, string[][]>, endable = true): Record<string, string[][]> {
-    const groups = new Set(
-      this.markers.flatMap((marker) => (marker.effect === 'start' ? [] : [marker.group]))
-    )
     return Object.fromEntries(
-      Object.entries(open).filter(([group]) => groups.has(group) === endable)
+      Object.entries(open).filter(([group]) => this.endableGroups.has(group) === endable)
     )
   }
 
-  read(line: string): ProviderRelayWorkChange[] {
-    if (!this.mayMatch(line)) {
+  /** Whether `work` holds any open task in a group some marker can end or restate. */
+  hasEndable(work: ProviderRelayOpenWork): boolean {
+    return work.hasOpenIn(this.endableGroups)
+  }
+
+  read(line: string, scope?: 'carried'): ProviderRelayWorkChange[] {
+    if (!this.mayMatch(line, scope === 'carried')) {
       return []
     }
     let value: unknown
@@ -160,6 +272,11 @@ export class ProviderRelayWorkReader {
     } catch {
       return []
     }
+    return this.readValue(value, scope)
+  }
+
+  /** A message already parsed (a reader that has it needn't parse its line again). */
+  readValue(value: unknown, scope?: 'carried'): ProviderRelayWorkChange[] {
     if (typeof value !== 'object' || value === null) {
       return []
     }
@@ -167,13 +284,27 @@ export class ProviderRelayWorkReader {
     const type = jsonProperty(value, 'type')
     const name = typeof method === 'string' ? method : typeof type === 'string' ? type : null
     const changes: ProviderRelayWorkChange[] = []
-    for (const marker of this.markers) {
-      if (marker.name !== name || !(marker.when ?? []).every((test) => holds(value, test))) {
+    for (let i = 0; i < this.markers.length; i += 1) {
+      const marker = this.markers[i]
+      if (marker.name !== name || (scope === 'carried' && marker.effect === 'start')) {
         continue
       }
+      const when = marker.when
+      if (when !== undefined) {
+        let matched = true
+        for (let j = 0; j < when.length; j += 1) {
+          if (!holds(value, when[j])) {
+            matched = false
+            break
+          }
+        }
+        if (!matched) {
+          continue
+        }
+      }
       if (marker.effect === 'roster') {
-        const tasks = at(value, marker.list ?? [])
-        if (Array.isArray(tasks)) {
+        const tasks = rosterTasks(value, marker.list ?? [])
+        if (tasks !== null) {
           const keys = tasks.flatMap((task) => keyOf(task, marker.key) ?? [])
           changes.push({ group: marker.group, effect: 'roster', keys })
         }
@@ -211,7 +342,17 @@ export class ProviderRelayOpenWork {
 
   /** Work it saw start and not end (overflow aside). */
   get knownBusy(): boolean {
-    return [...this.groups.values()].some((tasks) => tasks.size > 0)
+    return this.hasOpenIn()
+  }
+
+  /** Whether any group (or any group in `groups`) currently holds an open task. */
+  hasOpenIn(groups?: ReadonlySet<string>): boolean {
+    for (const [group, tasks] of this.groups) {
+      if (tasks.size > 0 && (!groups || groups.has(group))) {
+        return true
+      }
+    }
+    return false
   }
 
   /** Open work in any group but `group`, leaving out tasks whose own id is still `awaitingStart`. */

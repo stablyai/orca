@@ -78,8 +78,7 @@ export function runNativeChatSplitTarget(
   if (source.worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
     // The floating panel is a scratch terminal workspace with its own empty state.
     void openNewTerminalTabInWorkspace(useAppStore.getState, source.worktreeId, target.groupId, {
-      sourceGroupId: target.groupId,
-      splitDirection: direction
+      split: { sourceGroupId: target.groupId, splitDirection: direction }
     }).catch(() => {
       toast.error(
         translate(

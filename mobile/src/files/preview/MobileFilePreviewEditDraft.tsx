@@ -1,12 +1,15 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { fileEditDraftKey } from '../../drafts/document-edit-draft-rows'
-import { DocumentEditDraftOfferBar } from '../../drafts/DocumentEditDraftOfferBar'
+import {
+  DocumentEditDraftOfferBar,
+  type DocumentEditDraftCopyFeedback
+} from '../../drafts/DocumentEditDraftOfferBar'
 import {
   useDocumentEditDraft,
   type DocumentEditDraftOffer
 } from '../../drafts/use-document-edit-draft'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { triggerError } from '../../platform/haptics/haptics'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
 import { spacing } from '../../theme/mobile-theme'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -63,13 +66,72 @@ function OfferBar(props: {
   onRestore: () => void
 }) {
   const clipboard = useClipboardWriter()
+  const [copyFeedback, setCopyFeedback] = useState<{
+    status: DocumentEditDraftCopyFeedback
+    content: string
+  } | null>(null)
+  const copyAttemptRef = useRef(0)
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  if (copyFeedback && copyFeedback.content !== props.offer.content) {
+    setCopyFeedback(null)
+  }
+
+  useLayoutEffect(
+    () => () => {
+      copyAttemptRef.current += 1
+      if (resetTimerRef.current !== null) {
+        clearTimeout(resetTimerRef.current)
+        resetTimerRef.current = null
+      }
+    },
+    [props.offer.content]
+  )
+
+  const showCopyFeedback = (
+    status: DocumentEditDraftCopyFeedback,
+    content: string,
+    attempt: number
+  ) => {
+    setCopyFeedback({ status, content })
+    resetTimerRef.current = setTimeout(() => {
+      resetTimerRef.current = null
+      if (copyAttemptRef.current === attempt) {
+        setCopyFeedback(null)
+      }
+    }, 1500)
+  }
+
+  const handleCopy = () => {
+    const content = props.offer.content
+    const attempt = ++copyAttemptRef.current
+    if (resetTimerRef.current !== null) {
+      clearTimeout(resetTimerRef.current)
+      resetTimerRef.current = null
+    }
+    void clipboard.writeText(content).then(
+      () => {
+        if (copyAttemptRef.current !== attempt) {
+          return
+        }
+        showCopyFeedback('copied', content, attempt)
+      },
+      () => {
+        if (copyAttemptRef.current !== attempt) {
+          return
+        }
+        triggerError()
+        showCopyFeedback('failed', content, attempt)
+      }
+    )
+  }
+
   return (
     <DocumentEditDraftOfferBar
       {...props}
       bottom={useFilePreviewFloatingBarBottom()}
-      onCopy={() =>
-        void clipboard.writeText(props.offer.content).then(triggerSuccess, triggerError)
-      }
+      copyFeedback={copyFeedback?.content === props.offer.content ? copyFeedback.status : null}
+      onCopy={handleCopy}
     />
   )
 }

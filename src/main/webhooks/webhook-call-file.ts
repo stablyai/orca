@@ -12,13 +12,14 @@ import {
 import {
   MAX_AUTOMATION_EVENT_TEXT_LENGTH,
   type AutomationWebhookTrigger
-} from '../../shared/automation-event-triggers'
-import { WEBHOOK_CALL_ID_PATTERN } from '../../shared/connector-webhook-contract'
-import { writeSecureFile } from '../../shared/secure-storage/secure-file'
-import type { WebhookEnvelope } from '../../shared/connector-webhook-routes'
+} from '#shared/automation-event-triggers'
+import { WEBHOOK_CALL_ID_PATTERN } from '#shared/connector-webhook-contract'
+import { writeSecureFile } from '#shared/secure-storage/secure-file'
+import type { WebhookEnvelope } from '#shared/connector-webhook-routes'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 const CALLS_DIR = 'webhook-calls'
-const TRUNCATED = '… (cut; the whole call is in its file)'
+const TRUNCATED = '… (cut; the stored copy is in its file)'
 const CALL_FILE = /^call_[A-Za-z0-9]{20}\.untrusted\.json$/
 // A file no ledger row owns is left this long, so one just written isn't raced.
 const UNOWNED_GRACE_MS = 60 * 60 * 1000
@@ -102,7 +103,7 @@ export async function sweepWebhookCallFiles(
 
 function cut(text: string): string {
   return text.length > MAX_AUTOMATION_EVENT_TEXT_LENGTH
-    ? `${text.slice(0, MAX_AUTOMATION_EVENT_TEXT_LENGTH - TRUNCATED.length)}${TRUNCATED}`
+    ? `${sliceAtCodeUnitLimit(text, MAX_AUTOMATION_EVENT_TEXT_LENGTH - TRUNCATED.length)}${TRUNCATED}`
     : text
 }
 

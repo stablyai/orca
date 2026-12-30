@@ -2,7 +2,6 @@ import type { LaunchAgentInNewTabArgs } from './launch-agent-in-new-tab-args'
 import { readHostAgentStartupSettings } from '@/runtime/agent-launch-settings/agent-launch-settings-transport'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { resolveAgentStartupPlanInputs } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
-import { CmdMultilineStartupPromptError } from '../../../../../../shared/agent-launch/startup/tui-agent-startup'
 import { sourceControlActionAgentArgs } from '../../../../../../shared/source-control/ai/recipes/source-control-action-launch-preferences'
 import { readLaunchPermissionChoice } from '../../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { resolveHostAgentStartupShell } from '../../../../../../shared/shell/launch/windows-terminal-shell'
@@ -14,8 +13,9 @@ import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-p
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { pairedAgentLaunchInputs } from '../routing/paired-agent-launch-inputs'
 import { createWebRuntimeSessionTerminalResult } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-create-operation'
+import { launchAgentAsFirstTerminal } from '@/runtime/web-session-tabs-sync/initial-terminal/agent-launch-owns-first-terminal'
 import { toast } from 'sonner'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { completeWebHostAgentLaunch } from '@/lib/agent-session/launch/new-tab/web-host-agent-launch-completion'
 import { deliverCreatedWebRuntimeAgentSessionPrompt } from '@/runtime/hosted-terminals/creation/web-runtime-created-agent-prompt-delivery'
 import type { CreateWebRuntimeSessionTerminalOnHostArgs } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
@@ -34,8 +34,7 @@ import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui
 import { translate } from '@/i18n/i18n'
 import type { AgentTerminalLaunchCompletion } from '@/lib/agent-session/launch/structured-agent-session-launch-admission'
 
-/** Paired web tabs are host-owned; never create a local tab, and return tabId:null. */
-export async function launchAgentInWebHostTab(args: {
+type WebHostAgentLaunchArgs = {
   agent: TuiAgent
   worktreeId: string
   workspaceExecutionHostId?: LaunchAgentInNewTabArgs['workspaceExecutionHostId']
@@ -55,9 +54,28 @@ export async function launchAgentInWebHostTab(args: {
   /** False opens the host's tab without selecting it. */
   activate?: boolean
   onPromptDelivered?: () => void
+  onPromptDeliveryUnconfirmed?: () => void
   selectWorktree?: boolean
   isCancelled?: () => boolean
-}): Promise<{ delivered: boolean; failureNotified: boolean } & AgentTerminalLaunchCompletion> {
+}
+
+type WebHostAgentLaunchResult = {
+  delivered: boolean
+  failureNotified: boolean
+} & AgentTerminalLaunchCompletion
+
+/** Paired web tabs are host-owned; never create a local tab, and return tabId:null. */
+export function launchAgentInWebHostTab(
+  args: WebHostAgentLaunchArgs
+): Promise<WebHostAgentLaunchResult> {
+  const { environmentId, worktreeId } = args
+  const launch = (): Promise<WebHostAgentLaunchResult> => openAgentInWebHostTab(args)
+  return environmentId ? launchAgentAsFirstTerminal(environmentId, worktreeId, launch) : launch()
+}
+
+async function openAgentInWebHostTab(
+  args: WebHostAgentLaunchArgs
+): Promise<WebHostAgentLaunchResult> {
   const {
     agent,
     worktreeId,
@@ -78,7 +96,7 @@ export async function launchAgentInWebHostTab(args: {
   const hasPrompt = prompt.length > 0
   const pairingRevision = environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
   const runtimeId = environmentId
-    ? lastVerifiedRuntimeStatus(readRuntimeStatuses().get(environmentId))?.runtimeId
+    ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(environmentId))?.runtimeId
     : undefined
   let legacyPreparationCancelled = false
   let startup: LaunchAgentStartupPromptPlan
@@ -104,7 +122,7 @@ export async function launchAgentInWebHostTab(args: {
     }
     // Why: prompt delivery is client-owned; the host supplies launch settings.
     const hostStatus = environmentId
-      ? lastVerifiedRuntimeStatus(readRuntimeStatuses().get(environmentId))
+      ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(environmentId))
       : undefined
     const platform = args.launchPlatform ?? hostStatus?.hostPlatform
     startup = planHostedAgentPrompt(agent, prompt, promptDelivery, {
@@ -150,7 +168,7 @@ export async function launchAgentInWebHostTab(args: {
               })
             : null
           const status = environmentId
-            ? lastVerifiedRuntimeStatus(readRuntimeStatuses().get(environmentId))
+            ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(environmentId))
             : undefined
           if (args.isCancelled?.()) {
             throw new DOMException('Agent launch cancelled', 'AbortError')
@@ -169,7 +187,8 @@ export async function launchAgentInWebHostTab(args: {
               resolveHostAgentStartupShell({
                 platform,
                 isRemote: true,
-                hostTerminalWindowsShell: status?.terminalWindowsShell
+                hostTerminalWindowsShell: status?.terminalWindowsShell,
+                gitBashAvailable: status?.gitBashAvailable
               })
             const permissionMode = readLaunchPermissionChoice(args.sessionOptions)
             const authoredArgs =
@@ -227,14 +246,13 @@ export async function launchAgentInWebHostTab(args: {
     }
   } catch (error) {
     const cancelled = error instanceof Error && error.name === 'AbortError'
-    const message = error instanceof CmdMultilineStartupPromptError ? error.message : failureMessage
     if (!cancelled) {
-      toast.error(message)
+      toast.error(failureMessage)
     }
     return {
       delivered: false,
       failureNotified: true,
-      outcome: { status: 'failed', message: cancelled ? '' : message }
+      outcome: { status: 'failed', message: cancelled ? '' : failureMessage }
     }
   }
 
@@ -251,6 +269,7 @@ export async function launchAgentInWebHostTab(args: {
     (await deliverCreatedWebRuntimeAgentSessionPrompt(created, {
       agent,
       beforePaste: () => !args.isCancelled?.(),
+      onUnconfirmedDelivery: args.onPromptDeliveryUnconfirmed,
       ...hostedAgentPromptDelivery(startup, prompt, promptDelivery)
     }))
   if (args.isCancelled?.()) {

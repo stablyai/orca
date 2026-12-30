@@ -5,6 +5,7 @@ import {
   formatSessionSearchStatus
 } from './agent-session-search-format'
 import type { CommandHandler } from '../dispatch/dispatch'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { printResult } from '../output/command-result-output'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -43,6 +44,10 @@ export const SEARCH_HANDLERS: Record<string, CommandHandler> = {
     if (response.kind === 'malformed-cursor') {
       throw new RuntimeClientError('invalid_argument', MALFORMED_CURSOR_MESSAGE)
     }
-    printResult(envelope(response), json, formatSessionSearchResponse)
+    const invocation = {
+      request: command.request,
+      serverFlag: followUpServerFlag(flags)
+    }
+    printResult(envelope(response), json, (value) => formatSessionSearchResponse(value, invocation))
   }
 }

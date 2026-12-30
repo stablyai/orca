@@ -1,28 +1,34 @@
-import type { TaskPageComposerActionsModel } from './use-task-page-composer-actions'
+import type { TaskPageGroups } from './task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import TaskProjectSourceCombobox from '@/components/task-page/source-selection/task-project-source-combobox'
 import { normalizeTaskRepoSelection } from '../../../../shared/work-items/task-repo-selection'
 import { toast } from 'sonner'
+import { useAppStore } from '@/store'
+import { areStringSetsEqual } from '@/components/task-page/task-page-string-set-equality'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-type Props = { model: TaskPageComposerActionsModel }
+type Props = {
+  groups: Pick<TaskPageGroups, 'repoScope' | 'sourceState' | 'sourceHosts' | 'sourceDisplay'>
+}
 
-export function TaskPageRepositoryScope({ model }: Props): React.JSX.Element {
+export function TaskPageRepositoryScope({ groups }: Props): React.JSX.Element {
   const t = useTranslate()
-  const {
-    updateSettings,
-    eligibleRepos,
-    repoSelection,
-    setRepoSelection,
-    taskPickerGroups,
-    taskPickerRepos,
-    getTaskPickerRepoHostLabel,
-    selectedGitHubRepoExternalLink,
-    taskSource,
-    taskSourceContextSummary
-  } = model
+  const { eligibleRepos, repoSelection, setRepoSelection, taskPickerGroups, taskPickerRepos } =
+    groups.repoScope
+  const { taskSource } = groups.sourceState
+  const { getTaskPickerRepoHostLabel } = groups.sourceHosts
+  const { selectedGitHubRepoExternalLink, taskSourceContextSummary } = groups.sourceDisplay
+  const { updateSettings } = appStoreActions
+  // Only the user's pick is a selection act; a prune or sticky-all sync must not start a stopped WSL distro.
+  const pickRepoSelection = (next: ReadonlySet<string>): void => {
+    if (!areStringSetsEqual(next, repoSelection)) {
+      useAppStore.getState().recordTaskRepoPick()
+      setRepoSelection(next)
+    }
+  }
   return (
     <>
       {/* Repository-backed Project rows follow this selection in both GitHub modes. */}
@@ -33,7 +39,7 @@ export function TaskPageRepositoryScope({ model }: Props): React.JSX.Element {
           getRepoHostLabel={getTaskPickerRepoHostLabel}
           onChange={(next) => {
             const normalized = normalizeTaskRepoSelection(eligibleRepos, next)
-            setRepoSelection(normalized)
+            pickRepoSelection(normalized)
             void updateSettings({
               defaultRepoSelection: [...normalized]
             }).catch(() => {
@@ -44,7 +50,7 @@ export function TaskPageRepositoryScope({ model }: Props): React.JSX.Element {
           }}
           onSelectAll={() => {
             const allIds = new Set(taskPickerRepos.map((r) => r.id))
-            setRepoSelection(allIds)
+            pickRepoSelection(allIds)
             void updateSettings({
               defaultRepoSelection: null
             }).catch(() => {

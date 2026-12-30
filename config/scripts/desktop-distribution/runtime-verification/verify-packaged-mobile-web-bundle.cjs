@@ -87,7 +87,10 @@ function parseManifest(bundleDir) {
   if (!Array.isArray(manifest.assets) || manifest.assets.length === 0) {
     throw failure('manifest lists no assets')
   }
-  for (const asset of manifest.assets) {
+  if (manifest.app !== undefined && !Array.isArray(manifest.app?.assets)) {
+    throw failure('manifest app pages list no assets')
+  }
+  for (const asset of phoneAssets(manifest)) {
     if (typeof asset !== 'object' || asset === null) {
       throw failure('manifest asset entry is not an object')
     }
@@ -139,9 +142,14 @@ function parseManifest(bundleDir) {
   return manifest
 }
 
+// The app's own screens list their files apart; see MobileWebBundleAppPagesSchema.
+function phoneAssets(manifest) {
+  return [...manifest.assets, ...(manifest.app?.assets ?? [])]
+}
+
 // Assets go to the phone; catalogs stay on the host, which serves one on request.
 function servedFiles(manifest) {
-  return [...manifest.assets, ...(manifest.catalogs ?? [])]
+  return [...phoneAssets(manifest), ...(manifest.catalogs ?? [])]
 }
 
 function listBundleFiles(directory, prefix = '') {
@@ -163,7 +171,7 @@ function brotliPath(asset) {
 }
 
 function brotliCopies(manifest) {
-  return manifest.assets.filter((asset) => asset.brotliByteLength !== undefined)
+  return phoneAssets(manifest).filter((asset) => asset.brotliByteLength !== undefined)
 }
 
 function statSize(bundleDir, path) {
@@ -199,6 +207,18 @@ function assertMobileWebBundleBuilt(bundleDir = MOBILE_WEB_BUNDLE_DIR) {
   const manifest = parseManifest(bundleDir)
   assertNoUnlistedFiles(bundleDir, manifest)
   for (const asset of servedFiles(manifest)) {
+    // Assets with a brotli copy may omit the duplicate uncompressed file on disk (verified below).
+    if (asset.brotliByteLength !== undefined && asset.path !== ENTRYPOINT) {
+      const assetPath = join(bundleDir, asset.path)
+      try {
+        statSync(assetPath)
+      } catch (error) {
+        if (error && error.code === 'ENOENT') {
+          continue
+        }
+        throw error
+      }
+    }
     const assetPath = join(bundleDir, asset.path)
     const size = statSize(bundleDir, asset.path)
     if (size !== asset.byteLength) {
@@ -223,13 +243,18 @@ function assertMobileWebBundleBuilt(bundleDir = MOBILE_WEB_BUNDLE_DIR) {
       )
     }
     const inflated = brotliDecompressSync(readFileSync(join(bundleDir, path)))
+    if (inflated.byteLength !== asset.byteLength) {
+      throw failure(
+        `${path} inflates to ${String(inflated.byteLength)} bytes, manifest says ${String(asset.byteLength)}. ${REMEDY}`
+      )
+    }
     if (createHash('sha256').update(inflated).digest('hex') !== asset.sha256) {
       throw failure(`${path} does not inflate to ${asset.path}. ${REMEDY}`)
     }
   }
   console.log(
     `[verify-packaged-mobile-web-bundle] OK — buildId ${manifest.buildId}, ` +
-      `${String(manifest.assets.length)} asset(s), ${String(manifest.totalBytes)} bytes`
+      `${String(phoneAssets(manifest).length)} asset(s), ${String(manifest.totalBytes)} bytes`
   )
   return manifest
 }

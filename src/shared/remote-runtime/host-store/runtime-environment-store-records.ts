@@ -8,6 +8,7 @@ import {
   type PersistedRuntimeEnvironment
 } from '../host-catalog/runtime-environments'
 import { hardenExistingSecureFile } from '../../secure-storage/secure-file'
+import { isBlankFileContent } from '../../file-content/blank-file-content'
 import {
   remoteServerPairingFailureText,
   type RemoteServerPairingFailureCode,
@@ -35,6 +36,13 @@ export class RuntimeEnvironmentStoreError extends Error {
     if (pairingFailure) {
       this.pairingFailure = pairingFailure
     }
+  }
+}
+
+/** Another process replaced the registry after this command read it, so it was not written. */
+export class EnvironmentStoreConflictError extends RuntimeEnvironmentStoreError {
+  constructor() {
+    super('runtime_error', 'Another Orca process is changing the saved servers. Try again.')
   }
 }
 
@@ -117,7 +125,7 @@ export function readEnvironmentStoreRecords(
   } catch {
     throw invalidEnvironmentStoreError(path)
   }
-  if (options.recoverBlankStore && /^[\s\0]*$/.test(text)) {
+  if (options.recoverBlankStore && isBlankFileContent(text)) {
     return { environments: [], unreadable: [], blankFile: true }
   }
   return parseEnvironmentStoreRecordsText(path, text)

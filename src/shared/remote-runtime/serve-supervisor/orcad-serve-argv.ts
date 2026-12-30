@@ -15,6 +15,8 @@ export type ServeOrcaAppArgs = {
   force?: boolean
   /** Restart the server under a service manager instead of exiting with it; never inferred. */
   supervise?: boolean
+  /** The AppImage the supervisor restarts from once replaced, set only while it watches; never a flag. */
+  appImageRelaunchTarget?: string | null
 }
 
 /** Serialize optional serve flags for either the CLI or Electron's internal argv form. */
@@ -33,6 +35,17 @@ export function serveOptionArgs(args: ServeOrcaAppArgs, prefix: '--' | '--serve-
       ? [`${prefix}recipe-json`, `${prefix}project-root`, args.projectRoot]
       : [])
   ]
+}
+
+/** Replacement args for cutover candidates and later foreground generations without conflicting pairing flags. */
+export function foregroundReplacementServeArgs(args: ServeOrcaAppArgs): ServeOrcaAppArgs {
+  return {
+    ...args,
+    force: false,
+    noPairing: true,
+    mobilePairing: false,
+    grantDesktopControl: false
+  }
 }
 
 /** `bindHost` exists for tests, which must not listen on every interface. */

@@ -1,3 +1,4 @@
+import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import type { AgentStateHistoryEntry } from '../../../../../shared/agent-status/lifecycle/agent-state-history'
 import type {
   AgentStatusEntry,
@@ -172,7 +173,7 @@ function unwrapOrchestrationAssistantPreview(text: string): string {
 }
 
 function usefulAssistantReply(text: string, entry: Pick<AgentStatusEntry, 'prompt'>): string {
-  const trimmed = text.trim()
+  const trimmed = agentShownMessage(text).trim()
   if (!trimmed || isMislabeledUserPrompt(trimmed, entry)) {
     return ''
   }
@@ -190,6 +191,7 @@ export function getActivityThreadStatusPreview(
     | 'toolName'
     | 'toolInput'
     | 'lastAssistantMessage'
+    | 'lastAssistantMessageIsToolOutput'
     | 'lastCompletedAssistantMessage'
     | 'interrupted'
     | 'mainAgent'
@@ -206,12 +208,17 @@ export function getActivityThreadStatusPreview(
   if (toolPreview) {
     return toolPreview
   }
+  const isRunning = state === 'working' || state === 'waiting'
+  // A turn that ended on tool output has no reply; an older turn's must not stand in for it.
+  if (state === 'done' && entry.lastAssistantMessage && entry.lastAssistantMessageIsToolOutput) {
+    return ''
+  }
   const assistant = usefulAssistantReply(entry.lastAssistantMessage ?? '', entry)
   if (assistant) {
     return assistant
   }
   // Working/waiting pings clear lastAssistantMessage; the completed-turn snapshot retains the last useful reply.
-  if (state !== 'working' && state !== 'waiting') {
+  if (!isRunning) {
     return usefulAssistantReply(entry.lastCompletedAssistantMessage ?? '', entry)
   }
   return ''
@@ -225,6 +232,7 @@ export function resolveActivityThreadStatusPreview(
     | 'toolName'
     | 'toolInput'
     | 'lastAssistantMessage'
+    | 'lastAssistantMessageIsToolOutput'
     | 'lastCompletedAssistantMessage'
     | 'interrupted'
     | 'mainAgent'

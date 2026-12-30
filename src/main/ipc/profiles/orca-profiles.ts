@@ -2,7 +2,6 @@ import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   OrcaCloudSignInProgress,
-  OrcaProfileAuthStatus,
   OrcaProfileListResult
 } from '../../../shared/orca-profiles/orca-profiles'
 import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
@@ -35,12 +34,9 @@ const ORCA_PROFILE_ACTION_IPC_CHANNELS = [
   'orcaProfiles:openCloudConsole'
 ] as const
 
-const ORCA_PROFILE_ORG_MEMBER_IPC_CHANNELS = [
-  'orcaProfiles:orgMembersList',
-  'orcaProfiles:orgMemberInvite',
-  'orcaProfiles:orgInviteRevoke',
-  'orcaProfiles:orgMemberChangeRole',
-  'orcaProfiles:orgMemberRemove'
+const ORCA_PROFILE_ACCOUNT_DELETION_IPC_CHANNELS = [
+  'orcaProfiles:accountDeletionPreview',
+  'orcaProfiles:accountDeletionStart'
 ] as const
 
 export function registerOrcaProfileHandlers(
@@ -53,9 +49,7 @@ export function registerOrcaProfileHandlers(
     multiProfileUi: isMultiProfileUiEnabled()
   }))
 
-  ipcMain.handle('orcaProfiles:authStatus', (): OrcaProfileAuthStatus =>
-    orcaAccount.getAuthStatus()
-  )
+  ipcMain.handle('orcaProfiles:authStatus', () => orcaAccount.readAuthStatus())
 
   ipcMain.handle('orcaProfiles:signInProgress', (): OrcaCloudSignInProgress | null =>
     getOrcaCloudSignInProgress()
@@ -71,9 +65,9 @@ export function registerOrcaProfileHandlers(
     registerOrcaProfileActionHandlers(store, orcaAccount, options, ipc)
   })
 
-  registerLazyIpcHandleGroup(ORCA_PROFILE_ORG_MEMBER_IPC_CHANNELS, async (ipc) => {
-    const { registerOrcaProfileOrgMemberHandlers } =
-      await import('./orca-profile-org-members-handlers')
-    registerOrcaProfileOrgMemberHandlers(ipc)
+  registerLazyIpcHandleGroup(ORCA_PROFILE_ACCOUNT_DELETION_IPC_CHANNELS, async (ipc) => {
+    const { registerOrcaProfileAccountDeletionHandlers } =
+      await import('./orca-profile-account-deletion-handlers')
+    registerOrcaProfileAccountDeletionHandlers(orcaAccount, ipc)
   })
 }

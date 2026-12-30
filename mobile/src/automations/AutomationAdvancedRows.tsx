@@ -77,7 +77,6 @@ export function AutomationAdvancedRows({
             key="branch"
             title={t('automations.mobile.baseBranch', 'Base branch')}
             value={draft.baseBranch || t('automations.mobile.defaultBranch', 'Default')}
-            navigates
             disabled={disabled}
             onPress={() =>
               text(
@@ -89,29 +88,28 @@ export function AutomationAdvancedRows({
             }
           />
         ) : null}
-        <PickerRow
-          key="setup"
-          label={t('automations.mobile.setupScript', 'Setup script')}
-          value={draft.setupDecision}
-          options={[
-            { value: 'inherit', label: t('automations.mobile.setupProject', 'Project default') },
-            { value: 'run', label: t('automations.mobile.setupRun', 'Run') },
-            { value: 'skip', label: t('automations.mobile.setupSkip', 'Skip') }
-          ]}
-          present={present}
-          disabled={disabled}
-          onSelect={(setupDecision) => change({ setupDecision, setupDecisionEdited: true })}
-        />
+        {draft.workspaceMode === 'new_per_run' ? (
+          <PickerRow
+            key="setup"
+            label={t('automations.mobile.setupScript', 'Setup script')}
+            value={draft.setupDecision}
+            options={[
+              { value: 'inherit', label: t('automations.mobile.setupProject', 'Project default') },
+              { value: 'run', label: t('automations.mobile.setupRun', 'Run') },
+              { value: 'skip', label: t('automations.mobile.setupSkip', 'Skip') }
+            ]}
+            present={present}
+            disabled={disabled}
+            onSelect={(setupDecision) => change({ setupDecision, setupDecisionEdited: true })}
+          />
+        ) : null}
         {draft.workspaceMode === 'existing' ? (
           <ListRow
             key="reuse"
-            title={t('automations.mobile.reuseAgentSession', 'Reuse agent session')}
+            title={t('automations.mobile.reuseAgentSession', 'Reuse agent thread')}
             accessory={
               <MobileSwitch
-                accessibilityLabel={t(
-                  'automations.mobile.reuseAgentSession',
-                  'Reuse agent session'
-                )}
+                accessibilityLabel={t('automations.mobile.reuseAgentSession', 'Reuse agent thread')}
                 value={draft.reuseSession}
                 onValueChange={(reuseSession) => change({ reuseSession })}
                 disabled={disabled}
@@ -124,7 +122,6 @@ export function AutomationAdvancedRows({
             key="args"
             title={t('automations.mobile.agentArguments', 'Agent arguments')}
             value={draft.extraAgentArgs || none}
-            navigates
             disabled={disabled}
             onPress={() =>
               text(
@@ -142,7 +139,6 @@ export function AutomationAdvancedRows({
         <ListRow
           title={t('automations.mobile.checkCommand', 'Check command')}
           value={draft.precheckCommand || none}
-          navigates
           disabled={disabled}
           onPress={() =>
             text(

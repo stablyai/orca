@@ -1,21 +1,51 @@
 // ELECTRON_RUN_AS_NODE entry: imports must stay transitively Electron-free.
 import { createPluginWorkerRuntime } from './child-runtime/plugin-host-runtime'
+import {
+  PLUGIN_WORKER_PARENT_WATCHDOG_ENV,
+  startPluginWorkerParentWatchdog
+} from './child-runtime/plugin-worker-parent-watchdog'
 import { registerPluginWorkerSourceHooks } from './child-runtime/plugin-worker-source-hooks'
-import { pluginWorkerFatal } from '../../../shared/plugins/workers/plugin-host-protocol'
-import type { PluginEnvelope } from '../../../shared/plugins/frames/plugin-protocol'
+import {
+  PLUGIN_HOST_STRUCTURED_IPC_ENV,
+  PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
+  pluginWorkerFatal
+} from '../../../shared/plugins/workers/plugin-host-protocol'
+import { pluginError, type PluginEnvelope } from '../../../shared/plugins/frames/plugin-protocol'
+import {
+  decodeStructuredValue,
+  encodeStructuredValue
+} from '../../../shared/runtime/structured-json-codec'
+
+const PARENT_GONE_ERROR = pluginError('unavailable', 'Orca is no longer running')
+const useStructuredJson = process.env[PLUGIN_HOST_STRUCTURED_IPC_ENV] === '1'
+delete process.env[PLUGIN_HOST_STRUCTURED_IPC_ENV]
 
 function sendToParent(message: PluginEnvelope): void {
-  process.send?.(message)
+  // Why a callback: without one, a send to a dead parent (a closed channel, or EPIPE before IPC
+  // reports the disconnect) emits an uncaught 'error' that kills a deactivating worker.
+  process.send?.(useStructuredJson ? encodeStructuredValue(message) : message, (error) => {
+    if (error) {
+      // Fail host calls nobody will answer, so cleanup after an awaited `orca` call still runs.
+      runtime.failPendingHostCalls(PARENT_GONE_ERROR)
+    }
+  })
 }
 
 const runtime = createPluginWorkerRuntime({
   send: sendToParent,
+  exit: (code) => (code === 0 ? process.exit(0) : exitAfterFatal()),
   prepareModuleLoading: registerPluginWorkerSourceHooks
 })
 
-process.on('message', (raw: unknown) => {
-  void runtime.handleMessage(raw)
-})
+// Windows finds a connection holder's children only while it lives, so there Orca ends it after its
+// fatal message; it leaves by itself only when Orca does not.
+function exitAfterFatal(): void {
+  if (process.platform === 'win32' && runtime.shutdownGraceMs() > PLUGIN_WORKER_SHUTDOWN_GRACE_MS) {
+    setTimeout(() => process.exit(1), PLUGIN_WORKER_SHUTDOWN_GRACE_MS)
+  } else {
+    process.exit(1)
+  }
+}
 
 // Escaped third-party errors must terminate the worker so supervision can restart it.
 function dieFatally(error: unknown): void {
@@ -26,13 +56,52 @@ function dieFatally(error: unknown): void {
   } catch {
     // Channel already gone; nothing left to report to.
   }
-  process.exit(1)
+  exitAfterFatal()
 }
 
 process.on('uncaughtException', dieFatally)
 process.on('unhandledRejection', dieFatally)
 
-// Parent death closes IPC; exit rather than retain an orphan worker.
+function ignoreParentGoneError(): void {}
+
+// Parent death closes the stdout/stderr pipes too, possibly before IPC reports it: a write there
+// must not kill a worker that is still deactivating.
+process.stdout.on('error', ignoreParentGoneError)
+process.stderr.on('error', ignoreParentGoneError)
+
+let parentWatchdogReady: Promise<void> | undefined
+let markParentWatchdogShutdown: ((graceMs: number) => void) | undefined
+
+// Parent death closes IPC: fail calls it will never answer, let deactivate release plugin
+// resources within the shutdown grace, then exit rather than linger as an orphan.
 process.on('disconnect', () => {
-  process.exit(0)
+  markParentWatchdogShutdown?.(runtime.shutdownGraceMs())
+  runtime.failPendingHostCalls(PARENT_GONE_ERROR)
+  void runtime.shutdown()
+})
+
+const watchdogOwner = process.env[PLUGIN_WORKER_PARENT_WATCHDOG_ENV]
+delete process.env[PLUGIN_WORKER_PARENT_WATCHDOG_ENV]
+if (watchdogOwner === 'backend' || (process.platform === 'win32' && watchdogOwner === '1')) {
+  const watchdog = startPluginWorkerParentWatchdog(dieFatally, watchdogOwner === 'backend')
+  markParentWatchdogShutdown = watchdog.markShutdownStarted
+  parentWatchdogReady = watchdog.ready.then(() => {
+    parentWatchdogReady = undefined
+  })
+}
+
+process.on('message', (raw: unknown) => {
+  let message: unknown = raw
+  if (useStructuredJson) {
+    try {
+      message = decodeStructuredValue(raw)
+    } catch {
+      return
+    }
+  }
+  if (parentWatchdogReady) {
+    void parentWatchdogReady.then(() => runtime.handleMessage(message))
+  } else {
+    void runtime.handleMessage(message)
+  }
 })

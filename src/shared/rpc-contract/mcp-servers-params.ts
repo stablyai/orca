@@ -21,7 +21,7 @@ export const McpServersList = lazyZodSchema(() => z.object({}))
 
 // A server's URL or start command, an mcpServers block, or `claude/codex mcp add` lines.
 const PasteSource = lazyZodSchema(() =>
-  z.string().trim().min(1, 'Paste a URL or the command that starts the server').max(4096)
+  z.string().trim().min(1, 'Paste a URL or the command that starts the server').max(65_536)
 )
 
 // `workspaces`: where it's on from the start, in the same write (a repo's "Add a server for this
@@ -66,9 +66,14 @@ export const McpServerProblemsCancel = lazyZodSchema(() =>
 
 // Orca's own sign-in, run on the host for the calling device. `routed`: the host's listener takes the
 // browser's return (the desktop on this computer, or a page routed to it); `paste`: the device sends
-// back the query of the address its browser ended on.
+// back the query of the address its browser ended on (or catches it on `callerLoopbackPort`).
 export const McpServerSignInStart = lazyZodSchema(() =>
-  z.object({ id: ServerId, mode: z.enum(['routed', 'paste']) })
+  z.object({
+    id: ServerId,
+    mode: z.enum(['routed', 'paste']),
+    /** A loopback port on the calling client: its browser returns there and it relays the query. */
+    callerLoopbackPort: z.number().int().min(1024).max(65_535).optional()
+  })
 )
 const signInFlow = () => ({ flowId: z.string().min(1).max(64) })
 export const McpServerSignInFlow = lazyZodSchema(() => z.object(signInFlow()))

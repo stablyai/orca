@@ -1,5 +1,10 @@
 import React from 'react'
-import { CodexResetCredits, CodexResetConfirmation } from './CodexResetCredits'
+import { Collapse } from '@/components/ui/collapse'
+import {
+  CodexResetActionButton,
+  CodexResetCredits,
+  CodexResetConfirmation
+} from './CodexResetCredits'
 import { DropdownMenuItem, DropdownMenuLabel } from '@/components/ui/dropdown-menu'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { useTranslate } from '@/i18n/use-translate'
@@ -7,13 +12,17 @@ import {
   AccountRuntimeToggle,
   CodexRestartStatusPrompt
 } from '../composition/StatusBarAccountControls'
-import { AccountUsageGauge } from './AccountUsageGauge'
 import {
-  InlineUsageSignInAction,
-  InlineUsageSkeleton,
-  isUnavailableInactiveUsage
-} from '../usage/InlineProviderUsage'
+  AccountUsageGauge,
+  AccountUsageReading,
+  AccountUsageUnavailable
+} from './AccountUsageGauge'
+import { InlineUsageSignInAction, isUnavailableInactiveUsage } from '../usage/InlineProviderUsage'
+import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
+import { canOfferReset } from '../usage/usage-row-actions'
+import { useResetExpiryClock } from '../usage/useResetCountdownClock'
+import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { AccountSwitchSection } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { useCodexSwitcherController } from './use-codex-switcher-controller'
@@ -30,6 +39,7 @@ type CodexSwitcherProps = {
   ownerUsage: OwnerUsageRateLimits
   asSubmenu?: boolean
   triggerContent?: React.ReactNode
+  renderTriggerContent?: (rowAction: React.ReactNode) => React.ReactNode
 }
 
 export function CodexSwitcherMenu(props: CodexSwitcherProps): React.JSX.Element {
@@ -56,6 +66,7 @@ function CodexSwitcherForOwner({
   ownerUsage,
   asSubmenu = false,
   triggerContent,
+  renderTriggerContent,
   owner
 }: CodexSwitcherProps & { owner: AccountOwner }): React.JSX.Element {
   const t = useTranslate()
@@ -78,7 +89,9 @@ function CodexSwitcherForOwner({
     openSettingsTarget,
     providerAccountHostLabel,
     reauthenticatingAccountId,
+    resetBlocked,
     resetConfirmOpen,
+    resetFailed,
     rosterKnown,
     resetCreditCount,
     resetCreditExpiry,
@@ -88,7 +101,7 @@ function CodexSwitcherForOwner({
     setSkipFutureResetConfirm,
     skipFutureResetConfirm,
     switchGroups
-  } = useCodexSwitcherController(codex, ownerUsage, owner)
+  } = useCodexSwitcherController(codex, ownerUsage, owner, asSubmenu)
 
   const isBusy = isSwitching || reauthenticatingAccountId !== null
   const signInRequired = codex.status === 'error' && isCodexUsageSignInRequired(codex)
@@ -119,7 +132,7 @@ function CodexSwitcherForOwner({
         ? activeSignInRequired && canSignInLocally
         : isUnavailableInactiveUsage(limits) ||
           (limits?.status === 'error' && isCodexUsageSignInRequired(limits)))
-    return { target, inactiveUsage, showSignInAction }
+    return { target, inactiveUsage, showSignInAction, usageId }
   })
   // The active row stays in place; only inactive rows move under "Usage unavailable".
   const isUnavailableUsageRow = (row: (typeof rows)[number]): boolean =>
@@ -128,12 +141,19 @@ function CodexSwitcherForOwner({
   const renderRow = ({
     target,
     inactiveUsage,
-    showSignInAction
+    showSignInAction,
+    usageId
   }: (typeof rows)[number]): React.JSX.Element => (
     <AccountSwitchRowItem
       label={target.name}
       detail={target.detail}
       active={target.active}
+      paused={
+        owner.wslHostDistro === null &&
+        target.runtimeTarget.runtime === 'host' &&
+        target.id !== null &&
+        ownerUsage.pausedAccounts?.codex?.has(target.id)
+      }
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
       onSelect={(event) => {
         // Why: keep the menu open so the follow-up "restart live Codex tabs" prompt stays in this interaction.
@@ -158,34 +178,75 @@ function CodexSwitcherForOwner({
         ) : undefined
       }
     >
-      {showSignInAction ? null : renderUsage(target.active, inactiveUsage)}
+      {showSignInAction ? null : renderUsage(target.active, inactiveUsage, usageId)}
     </AccountSwitchRowItem>
   )
   function renderUsage(
     active: boolean,
-    inactiveUsage: (typeof rows)[number]['inactiveUsage']
+    inactiveUsage: (typeof rows)[number]['inactiveUsage'],
+    usageId: string | null
   ): React.ReactNode {
     if (active) {
       return (
         <AccountUsageGauge
           limits={displayedCodex}
           isFetching={displayedCodex.status === 'fetching'}
+          detailed
         />
       )
     }
-    if (inactiveUsage?.isFetching && !inactiveUsage.rateLimits) {
-      return <InlineUsageSkeleton />
+    const limits = inactiveUsage?.rateLimits
+    // A login with no usage to read (API key, Bedrock) is a finished read without a reading.
+    const hasReading = limits && (limits.status !== 'unavailable' || hasUsageData(limits))
+    if (inactiveUsage?.isFetching && !hasReading) {
+      return <AccountUsageReading />
     }
-    return inactiveUsage?.rateLimits ? (
-      <AccountUsageGauge limits={inactiveUsage.rateLimits} isFetching={inactiveUsage.isFetching} />
-    ) : null
+    if (hasReading) {
+      return <AccountUsageGauge limits={limits} isFetching={inactiveUsage.isFetching} detailed />
+    }
+    // Why: a remote host may predate per-account readings, and an unread id is never read.
+    return hasActiveRuntimeEnvironment || !usageId ? null : <AccountUsageUnavailable />
   }
+
+  const now = useResetExpiryClock(usageResetTimes(displayedCodex))
+  const showResetButton = isRedeemingReset || canOfferReset(displayedCodex, { canRedeemReset, now })
+  const showRowReset = resetCreditCount !== null && showResetButton
+  const rowResetAction = showRowReset ? (
+    <CodexResetActionButton
+      resetCreditCount={resetCreditCount}
+      isRedeemingReset={isRedeemingReset}
+      resetFailed={resetFailed}
+      disabled={resetBlocked}
+      onReset={handleResetMenuSelect}
+      stopRowEvents
+    />
+  ) : null
+  const confirmAccountLabel = providerAccountHostLabel
+    ? selectedGroup?.targets.find((target) => target.id === confirmedResetAccountId)?.label
+    : rosterKnown
+      ? activeTarget?.label
+      : undefined
+
+  const showResetCreditsFooter =
+    !signInRequired && resetCreditCount !== null && resetCreditCount > 0
 
   return (
     <ProviderDetailsMenu
       provider={displayedCodex}
       asSubmenu={asSubmenu}
-      triggerContent={triggerContent}
+      triggerContent={renderTriggerContent ? renderTriggerContent(rowResetAction) : triggerContent}
+      dialog={
+        <CodexResetConfirmation
+          open={resetConfirmOpen}
+          onOpenChange={setResetConfirmOpen}
+          skipFutureResetConfirm={skipFutureResetConfirm}
+          onSkipChange={setSkipFutureResetConfirm}
+          isRedeemingReset={isRedeemingReset}
+          onConfirm={handleConfirmReset}
+          accountLabel={confirmAccountLabel}
+          hostLabel={providerAccountHostLabel}
+        />
+      }
       ariaLabel={t(
         'auto.components.status.bar.StatusBar.ba55303942',
         'Open Codex details and account switcher'
@@ -205,31 +266,35 @@ function CodexSwitcherForOwner({
           : undefined
       }
       panelFooter={
-        !signInRequired && resetCreditCount !== null ? (
-          <CodexResetCredits
-            unsupportedRuntime={
-              owner.wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl'
-                ? 'wsl'
-                : undefined
-            }
-            resetCreditCount={resetCreditCount}
-            resetCreditExpiry={resetCreditExpiry}
-            canRedeemReset={canRedeemReset}
-            isRedeemingReset={isRedeemingReset}
-            onReset={handleResetMenuSelect}
-            renderAction={(action) => (
-              <DropdownMenuItem
-                asChild
-                disabled={isRedeemingReset}
-                onSelect={(event) => {
-                  event.preventDefault()
-                }}
-              >
-                {action}
-              </DropdownMenuItem>
-            )}
-          />
-        ) : undefined
+        <Collapse open={showResetCreditsFooter} className="-mt-3 flow-root">
+          <div className="pt-3">
+            <CodexResetCredits
+              unsupportedRuntime={
+                owner.wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl'
+                  ? 'wsl'
+                  : undefined
+              }
+              resetCreditCount={resetCreditCount ?? 0}
+              resetCreditExpiry={resetCreditExpiry}
+              canRedeemReset={showResetButton}
+              isRedeemingReset={isRedeemingReset}
+              resetFailed={resetFailed}
+              disabled={resetBlocked}
+              onReset={handleResetMenuSelect}
+              renderAction={(action) => (
+                <DropdownMenuItem
+                  asChild
+                  disabled={isRedeemingReset}
+                  onSelect={(event) => {
+                    event.preventDefault()
+                  }}
+                >
+                  {action}
+                </DropdownMenuItem>
+              )}
+            />
+          </div>
+        </Collapse>
       }
       topContent={
         !hasActiveRuntimeEnvironment && owner.wslHostDistro === null ? (
@@ -244,28 +309,12 @@ function CodexSwitcherForOwner({
       open={open}
       onOpenChange={handleOpenChange}
     >
-      <CodexResetConfirmation
-        open={resetConfirmOpen}
-        onOpenChange={setResetConfirmOpen}
-        skipFutureResetConfirm={skipFutureResetConfirm}
-        onSkipChange={setSkipFutureResetConfirm}
-        isRedeemingReset={isRedeemingReset}
-        onConfirm={handleConfirmReset}
-        {...(providerAccountHostLabel
-          ? {
-              accountLabel: selectedGroup?.targets.find(
-                (target) => target.id === confirmedResetAccountId
-              )?.label,
-              hostLabel: providerAccountHostLabel
-            }
-          : {})}
-      />
       {/* Why: restarting sessions onto a login that needs signing in again would break them. */}
-      {open && !signInRequired && displayedCodex.status !== 'fetching' ? (
-        <CodexRestartStatusPrompt />
-      ) : null}
+      <CodexRestartStatusPrompt
+        open={open && !signInRequired && displayedCodex.status !== 'fetching'}
+      />
       {/* Why: until the host lists its accounts, the empty roster's only row would claim "System default". */}
-      {rosterKnown ? (
+      <Collapse open={rosterKnown}>
         <AccountSwitchSection
           heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
           targets={selectedGroup?.targets ?? []}
@@ -281,16 +330,14 @@ function CodexSwitcherForOwner({
           }}
         >
           {rows.filter((row) => !isUnavailableUsageRow(row)).map(renderRow)}
-          {unavailableUsageRows.length > 0 ? (
-            <>
-              <DropdownMenuLabel className="mt-1">
-                {t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')}
-              </DropdownMenuLabel>
-              {unavailableUsageRows.map(renderRow)}
-            </>
-          ) : null}
+          <Collapse open={unavailableUsageRows.length > 0}>
+            <DropdownMenuLabel className="mt-1">
+              {t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')}
+            </DropdownMenuLabel>
+            {unavailableUsageRows.map(renderRow)}
+          </Collapse>
         </AccountSwitchSection>
-      ) : null}
+      </Collapse>
     </ProviderDetailsMenu>
   )
 }

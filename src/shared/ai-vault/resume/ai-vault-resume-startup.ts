@@ -12,7 +12,8 @@ import {
   type AgentProviderSessionMetadata,
   type SleepingAgentLaunchConfig
 } from '../../agent-session/lifecycle/agent-session-resume'
-import { normalizeAiVaultResumeFilePath } from './ai-vault-resume-path'
+import { kiroHomeFromSessionFilePath, normalizeAiVaultResumeFilePath } from './ai-vault-resume-path'
+import { dshHomeFromSessionFilePath } from '../../dsh-session-log'
 import {
   resolveTuiAgentLaunchRawArgs,
   resolveTuiAgentLaunchEnv,
@@ -26,6 +27,7 @@ import {
 } from '../../agent-launch/startup/tui-agent-startup-shell'
 import {
   getTuiAgentLaunchCommand,
+  isTuiAgent,
   TUI_AGENT_CONFIG
 } from '../../agent-launch/catalog/tui-agent-config'
 import { assertOpenCodeCopyUsesLocalStore } from '../../agent-launch/startup/opencode-launch-command'
@@ -39,7 +41,14 @@ export type AiVaultResumeCommandSession = Pick<
   'agent' | 'sessionId' | 'cwd' | 'codexHome'
 > &
   Partial<
-    Pick<AiVaultSession, 'executionHostId' | 'executionHostPlatform' | 'resumeCommand' | 'filePath'>
+    Pick<
+      AiVaultSession,
+      | 'executionHostId'
+      | 'executionHostPlatform'
+      | 'resumeCommand'
+      | 'filePath'
+      | 'installedAgentCommand'
+    >
   >
 
 export type AiVaultResumeStartup = {
@@ -50,6 +59,8 @@ export type AiVaultResumeStartup = {
   envToDelete?: string[]
   launchConfig?: SleepingAgentLaunchConfig
   providerSession?: AgentProviderSessionMetadata
+  /** What `command` asks a new conversation; a paired host starts it from this instead. */
+  prompt?: string
 }
 
 export type AiVaultResumeLaunchSettings = Partial<Pick<GlobalSettings, 'agentCmdOverrides'>> &
@@ -98,10 +109,14 @@ export function getAiVaultAgentProviderSession(
 function resumeCommandOverrides(
   args: AiVaultResumeStartupArgs
 ): NonNullable<GlobalSettings['agentCmdOverrides']> {
-  return {
-    ...args.settings?.agentCmdOverrides,
-    ...(args.commandOverride?.trim() ? { [args.session.agent]: args.commandOverride } : {})
+  const { agent, installedAgentCommand } = args.session
+  const overrides = args.settings?.agentCmdOverrides
+  if (!isTuiAgent(agent)) {
+    return { ...overrides }
   }
+  const command =
+    args.commandOverride?.trim() || overrides?.[agent]?.trim() || installedAgentCommand
+  return { ...overrides, ...(command ? { [agent]: command } : {}) }
 }
 
 /** A resume run on the host itself: no prebuilt remote command. */
@@ -117,6 +132,8 @@ export function buildAiVaultLocalResumeStartup(
   const { session, settings, embedCwd, clearEnvNames } = args
   const { platform, codexHome, liveShell } = args.host
   const resumeFilePath = normalizeAiVaultResumeFilePath(session.filePath, platform)
+  const kiroHome = session.agent === 'kiro' ? kiroHomeFromSessionFilePath(resumeFilePath) : null
+  const dshHome = session.agent === 'dsh' ? dshHomeFromSessionFilePath(resumeFilePath) : null
   // Why: Pi resumes by transcript path, spelled for the shell it runs in (#24408).
   const localProviderSession = getAiVaultAgentProviderSession({
     ...session,
@@ -155,9 +172,12 @@ export function buildAiVaultLocalResumeStartup(
         ),
       agentEnv: {
         ...resolveTuiAgentLaunchEnv(session.agent, settings, platform),
-        ...managedDataAccountResumeEnv(session)
+        ...managedDataAccountResumeEnv(session),
+        ...(kiroHome ? { KIRO_HOME: kiroHome } : {}),
+        ...(dshHome ? { DSH_HOME: dshHome } : {})
       },
       resumeInLaunchCwd: true,
+      keepForkArg: true,
       ...(session.agent === 'omp' && resumeFilePath ? { ompResumeFilePath: resumeFilePath } : {})
     })
     if (startupPlan) {
@@ -180,6 +200,8 @@ export function buildAiVaultLocalResumeStartup(
                 cwd,
                 platform,
                 codexHome,
+                kiroHome,
+                dshHome,
                 shell: liveShell,
                 clearEnvNames
               }),
@@ -266,7 +288,11 @@ export function assertAiVaultCopiedSessionStoreAllowed(args: AiVaultResumeStartu
     return
   }
   const { platform, liveShell } = args.host
-  for (const agent of CLI_CONVERSATION_ADOPTING_AGENTS[row]) {
+  const adopting =
+    row === 'opencode'
+      ? CLI_CONVERSATION_ADOPTING_AGENTS.opencode
+      : CLI_CONVERSATION_ADOPTING_AGENTS.opencode2
+  for (const agent of adopting) {
     const command =
       (agent === row ? args.commandOverride?.trim() : undefined) ||
       args.settings?.agentCmdOverrides?.[agent] ||

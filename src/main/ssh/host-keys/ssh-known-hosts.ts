@@ -1,5 +1,6 @@
 /** Match OpenSSH10.2p1's measured trust behavior, especially ordered lookup passes and global revocation precedence. */
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { matchesSshHostGlob } from '../config/ssh-host-glob'
 
 /** Ordered by severity: the first one that applies decides. */
 export type KnownHostsOutcome =
@@ -159,14 +160,9 @@ export function parseKnownHosts(contents: string): KnownHostsEntry[] {
   return entries
 }
 
-function globToRegExp(pattern: string): RegExp {
-  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&')
-  return new RegExp(`^${escaped.replace(/\*/g, '.*').replace(/\?/g, '.')}$`)
-}
-
 function patternMatches(pattern: string, candidate: string): boolean {
   return pattern.includes('*') || pattern.includes('?')
-    ? globToRegExp(pattern).test(candidate)
+    ? matchesSshHostGlob(pattern, candidate)
     : pattern === candidate
 }
 
@@ -183,6 +179,10 @@ function entryMatchesCandidate(entry: KnownHostsEntry, candidate: string): boole
   return entry.patterns.some((pattern) => patternMatches(pattern, candidate))
 }
 
+function entryMatchesAnyCandidate(entry: KnownHostsEntry, candidates: readonly string[]): boolean {
+  return candidates.some((candidate) => entryMatchesCandidate(entry, candidate))
+}
+
 /** Try port-qualified then bare host; any plain first-pass entry decides. HostKeyAlias skips port qualification entirely, as measured against OpenSSH10.2p1. */
 export function hostCandidatePasses(
   host: string,
@@ -191,6 +191,41 @@ export function hostCandidatePasses(
 ): string[][] {
   const lower = host.toLowerCase()
   return port === 22 || isHostKeyAlias ? [[lower]] : [[`[${lower}]:${port}`], [lower]]
+}
+
+/** Keys `known_hosts` revokes for the endpoint, across every candidate pass. */
+export function revokedKnownHostsKeys(
+  entries: readonly KnownHostsEntry[],
+  host: string,
+  port: number,
+  isHostKeyAlias = false
+): Buffer[] {
+  const candidates = hostCandidatePasses(host, port, isHostKeyAlias).flat()
+  return entries
+    .filter((entry) => entry.marker === 'revoked' && entryMatchesAnyCandidate(entry, candidates))
+    .map((entry) => entry.key)
+}
+
+/** Key types to ask the server for first: non-revoked exact `[host]:port` types, or the bare host's when nothing else is known. */
+export function knownHostsKeyTypesForEndpoint(
+  entries: readonly KnownHostsEntry[],
+  host: string,
+  port: number,
+  isHostKeyAlias: boolean,
+  hasStoredKeyType: boolean,
+  revokedKeys: readonly Buffer[]
+): string[] {
+  const [exactCandidates = [], bareCandidates] = hostCandidatePasses(host, port, isHostKeyAlias)
+  const plainEntriesFor = (candidates: readonly string[]): KnownHostsEntry[] =>
+    entries.filter((entry) => !entry.marker && entryMatchesAnyCandidate(entry, candidates))
+  const exactEntries = plainEntriesFor(exactCandidates)
+  if (exactEntries.length === 0 && bareCandidates && !hasStoredKeyType) {
+    // Revoked keys stay in: skipping their type would let the server's other key pass as first contact.
+    return plainEntriesFor(bareCandidates).map((entry) => entry.keyType)
+  }
+  return exactEntries
+    .filter((entry) => !revokedKeys.some((revoked) => revoked.equals(entry.key)))
+    .map((entry) => entry.keyType)
 }
 
 export type KnownHostsQuery = {
@@ -207,23 +242,16 @@ export function matchKnownHosts(
   entries: readonly KnownHostsEntry[],
   query: KnownHostsQuery
 ): KnownHostsOutcome {
-  const passes = hostCandidatePasses(query.host, query.port, query.isHostKeyAlias)
-  const matchesHost = (entry: KnownHostsEntry, candidates: string[]): boolean =>
-    candidates.some((candidate) => entryMatchesCandidate(entry, candidate))
-
   // Revocation resolves first, across every pass, so the verdict cannot depend on line order.
-  for (const candidates of passes) {
-    for (const entry of entries) {
-      if (
-        entry.marker === 'revoked' &&
-        matchesHost(entry, candidates) &&
-        entry.key.equals(query.key)
-      ) {
-        return 'revoked'
-      }
-    }
+  if (
+    revokedKnownHostsKeys(entries, query.host, query.port, query.isHostKeyAlias).some((revoked) =>
+      revoked.equals(query.key)
+    )
+  ) {
+    return 'revoked'
   }
 
+  const passes = hostCandidatePasses(query.host, query.port, query.isHostKeyAlias)
   // CA markers neither satisfy plain keys nor stop bare fallback; retain their presence across passes.
   let sawCertAuthority = false
 
@@ -234,7 +262,7 @@ export function matchKnownHosts(
     let sawPlainEntryForHost = false
 
     for (const entry of entries) {
-      if (entry.marker === 'revoked' || !matchesHost(entry, candidates)) {
+      if (entry.marker === 'revoked' || !entryMatchesAnyCandidate(entry, candidates)) {
         continue
       }
       if (entry.marker === 'cert-authority') {

@@ -1,10 +1,9 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
-import { githubHostExecOptions } from '../../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
-import { noteRepositoryRateLimitSpend } from '../../api/rate-limit'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import type { GhExecOptions } from '../github-exec-scope'
+import { readGitHubGraphQLResponse, readWithWorkflowRunFallback } from './pr-check-graphql-read'
+import { withoutSupersededCheckRuns } from './pr-check-superseded-runs'
 
 type ConnectionKind = 'contexts' | 'suites'
 
@@ -25,7 +24,11 @@ export function isPendingApprovalSuiteWithoutRuns(conclusion: unknown, hasRuns: 
   )
 }
 
-export function prCheckRollupFields(kind?: ConnectionKind, detailed = false): string {
+export function prCheckRollupFields(
+  kind?: ConnectionKind,
+  detailed = false,
+  withWorkflowRun = true
+): string {
   return `commits(last: 1) { nodes { commit {
     oid
     ${
@@ -34,7 +37,7 @@ export function prCheckRollupFields(kind?: ConnectionKind, detailed = false): st
       nodes { __typename ... on CheckRun {
         name databaseId status conclusion
         ${detailed ? 'detailsUrl url startedAt completedAt' : ''}
-        checkSuite { databaseId ${detailed ? 'workflowRun { databaseId }' : ''} }
+        checkSuite { databaseId ${withWorkflowRun ? 'workflowRun { databaseId event workflow { databaseId } }' : ''} }
       }
         ... on StatusContext { context state targetUrl createdAt } }
       pageInfo { hasNextPage endCursor }
@@ -65,7 +68,7 @@ const checkConclusion = lazyZodSchema(() =>
     'TIMED_OUT'
   ])
 )
-const contextSchema = lazyZodSchema(() =>
+export const prCheckContextSchema = lazyZodSchema(() =>
   z.discriminatedUnion('__typename', [
     z.object({
       __typename: z.literal('CheckRun'),
@@ -79,7 +82,13 @@ const contextSchema = lazyZodSchema(() =>
       completedAt: z.string().nullish(),
       checkSuite: z.object({
         databaseId: z.number(),
-        workflowRun: z.object({ databaseId: z.number().nullish() }).nullish()
+        workflowRun: z
+          .object({
+            databaseId: z.number().nullish(),
+            event: z.string().nullish(),
+            workflow: z.object({ databaseId: z.number().nullish() }).nullish()
+          })
+          .nullish()
       })
     }),
     z.object({
@@ -112,7 +121,10 @@ export const prCheckRollupCommitsSchema = lazyZodSchema(() =>
             oid: z.string().min(1),
             statusCheckRollup: z
               .object({
-                contexts: z.object({ nodes: z.array(contextSchema), pageInfo: pageInfoSchema })
+                contexts: z.object({
+                  nodes: z.array(prCheckContextSchema),
+                  pageInfo: pageInfoSchema
+                })
               })
               .nullable()
               .optional(),
@@ -131,7 +143,7 @@ export const prCheckRollupCommitsSchema = lazyZodSchema(() =>
 
 type CheckCommits = z.infer<typeof prCheckRollupCommitsSchema>
 type CheckCommit = CheckCommits['nodes'][number]['commit']
-export type PRCheckContext = z.infer<typeof contextSchema>
+export type PRCheckContext = z.infer<typeof prCheckContextSchema>
 export type PRCheckSuite = z.infer<typeof suiteSchema>
 export type PRCheckPages = {
   headSha: string
@@ -203,7 +215,7 @@ async function collectPRCheckPages(
   }
   const contexts = await collect('contexts', (commit) => commit.statusCheckRollup?.contexts)
   const suites = await collect('suites', (commit) => commit.checkSuites)
-  return { headSha: initial.oid, contexts, suites }
+  return { headSha: initial.oid, ...withoutSupersededCheckRuns(contexts, suites) }
 }
 
 export function prCheckRollupRows({ contexts, suites }: PRCheckPages): unknown[] {
@@ -241,33 +253,31 @@ export function createPRCheckRollupPageReader(
       ...(kind !== 'suites' ? ['$checksCursor: String'] : []),
       ...(kind !== 'contexts' ? ['$suitesCursor: String'] : [])
     ].join(', ')
-    const query = `query($owner: String!, $repo: String!, $number: Int!,
+    const variableArgs = [
+      '-F',
+      `number=${number}`,
+      ...(cursor ? ['-f', `${kind === 'suites' ? 'suitesCursor' : 'checksCursor'}=${cursor}`] : [])
+    ]
+    const { payload, failure } = await readWithWorkflowRunFallback(
+      repository,
+      options,
+      (withWorkflowRun) =>
+        readGitHubGraphQLResponse(
+          repository,
+          options,
+          `query($owner: String!, $repo: String!, $number: Int!,
       ${cursors}) {
       repository(owner: $owner, name: $repo) { pullRequest(number: $number) {
-        number headRefOid ${prCheckRollupFields(kind, detailed)}
+        number headRefOid ${prCheckRollupFields(kind, detailed, withWorkflowRun)}
       } }
-    }`
-    const args = [
-      'api',
-      'graphql',
-      '-f',
-      `query=${query}`,
-      '-f',
-      `owner=${repository.owner}`,
-      '-f',
-      `repo=${repository.repo}`,
-      '-F',
-      `number=${number}`
-    ]
-    if (cursor) {
-      args.push('-f', `${kind === 'suites' ? 'suitesCursor' : 'checksCursor'}=${cursor}`)
+    }`,
+          variableArgs
+        )
+    )
+    if (failure) {
+      throw failure.error
     }
-    noteRepositoryRateLimitSpend(repository, 'graphql', 1, options)
-    const { stdout } = await ghExecFileAsync(args, {
-      ...options,
-      ...githubHostExecOptions(repository)
-    })
-    const page = pageSchema.parse(JSON.parse(stdout))
+    const page = pageSchema.parse(payload)
     if (page.errors?.length) {
       throw new Error('Incomplete PR checks response')
     }

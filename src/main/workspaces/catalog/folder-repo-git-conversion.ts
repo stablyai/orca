@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type {
   ProjectHostSetupUpdateArgs,
@@ -18,6 +18,10 @@ import {
 } from '../../git/repositories/discovery/repo-detection'
 import { findExtraFolderWorkspaceIds } from './folder-workspace-meta-presence'
 import { findProjectHostSetup } from '../../../shared/project/host-setup/project-host-setup-target'
+import {
+  findWslHostWindowsDrivePath,
+  refuseWslHostWindowsDrivePath
+} from '../../runtime/terminal/launch/wsl-host-windows-drive-guard'
 
 export type FolderToGitConversion = {
   updates: Pick<Repo, 'folderUpgradeGitRootPath'>
@@ -25,9 +29,9 @@ export type FolderToGitConversion = {
   rootSpellingMatches: boolean
 }
 
-function resolveRealPath(pathValue: string): string {
+async function resolveRealPath(pathValue: string): Promise<string> {
   try {
-    return realpathSync(pathValue)
+    return await realpath(pathValue)
   } catch {
     return pathValue
   }
@@ -37,12 +41,23 @@ function resolveRealPath(pathValue: string): string {
 export async function inspectFolderToGitConversion(
   repoPath: string
 ): Promise<{ conversion: FolderToGitConversion | null; ownershipError?: string }> {
+  // A WSL host's Windows-drive folder is agents-only: never a Git project, whatever .git it holds.
+  if (await findWslHostWindowsDrivePath(repoPath)) {
+    return { conversion: null }
+  }
   const { isRepo, ownershipError } = await inspectGitRepoAccessAsync(repoPath)
   if (!isRepo) {
     return { conversion: null, ownershipError }
   }
   const gitRoot = await getGitRepoRootAsync(repoPath)
-  if (resolveRealPath(gitRoot) !== resolveRealPath(repoPath)) {
+  const [resolvedGitRoot, resolvedRepoPath] = await Promise.all([
+    resolveRealPath(gitRoot),
+    resolveRealPath(repoPath)
+  ])
+  if (
+    normalizeRuntimePathForComparison(resolvedGitRoot) !==
+    normalizeRuntimePathForComparison(resolvedRepoPath)
+  ) {
     return { conversion: null }
   }
   return {
@@ -70,6 +85,8 @@ export async function proveRepoKindChange(
   ) {
     return {}
   }
+  // Every explicit folder-to-Git path (repo.update, projectHostSetup.update) proves here first.
+  await refuseWslHostWindowsDrivePath(repo.path)
   const { conversion, ownershipError } = await inspectFolderToGitConversion(repo.path)
   if (!conversion) {
     throw new Error(

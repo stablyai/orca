@@ -15,6 +15,7 @@ import {
   insertCodeBlock,
   insertTextWithSelection,
   insertToggle,
+  isRichMarkdownBlockInsertDisabled,
   textIcon,
   type SlashCommand
 } from './rich-markdown-slash-command-primitives'
@@ -27,7 +28,8 @@ export const slashCommands: SlashCommand[] = [
     get label() {
       return translate('auto.components.editor.rich.markdown.slash.commands.c4c775778b', 'Quote')
     },
-    aliases: ['quote', 'blockquote'],
+    englishLabel: 'Quote',
+    aliases: ['blockquote'],
     icon: icon(Quote),
     group: 'Basic blocks',
     get description() {
@@ -48,7 +50,8 @@ export const slashCommands: SlashCommand[] = [
         'Numbered List'
       )
     },
-    aliases: ['ordered', 'ol', 'numbered'],
+    englishLabel: 'Numbered List',
+    aliases: ['ordered', 'ol'],
     icon: icon(ListOrdered),
     group: 'Basic blocks',
     get description() {
@@ -69,7 +72,8 @@ export const slashCommands: SlashCommand[] = [
         'Bullet List'
       )
     },
-    aliases: ['bullet', 'ul', 'list'],
+    englishLabel: 'Bullet List',
+    aliases: ['bullet', 'ul'],
     icon: icon(List),
     group: 'Basic blocks',
     get description() {
@@ -90,6 +94,7 @@ export const slashCommands: SlashCommand[] = [
         'Check List'
       )
     },
+    englishLabel: 'Check List',
     aliases: ['todo', 'task', 'checkbox'],
     icon: icon(List),
     group: 'Basic blocks',
@@ -111,7 +116,8 @@ export const slashCommands: SlashCommand[] = [
         'Paragraph'
       )
     },
-    aliases: ['paragraph', 'plain'],
+    englishLabel: 'Paragraph',
+    aliases: ['plain'],
     icon: icon(List),
     group: 'Basic blocks',
     get description() {
@@ -132,7 +138,8 @@ export const slashCommands: SlashCommand[] = [
         'Toggle Text'
       )
     },
-    aliases: ['toggle', 'details', 'collapse', 'toggle-text'],
+    englishLabel: 'Toggle Text',
+    aliases: ['details', 'collapse', 'toggle-text'],
     icon: icon(ChevronRight),
     group: 'Basic blocks',
     get description() {
@@ -153,7 +160,8 @@ export const slashCommands: SlashCommand[] = [
         'Code Block'
       )
     },
-    aliases: ['code', 'snippet'],
+    englishLabel: 'Code Block',
+    aliases: ['snippet'],
     icon: icon(List),
     group: 'Basic blocks',
     get description() {
@@ -163,6 +171,9 @@ export const slashCommands: SlashCommand[] = [
       )
     },
     run: (editor) => {
+      if (isRichMarkdownBlockInsertDisabled(editor, 'code-block')) {
+        return
+      }
       editor.chain().focus().toggleCodeBlock().run()
     }
   },
@@ -171,7 +182,8 @@ export const slashCommands: SlashCommand[] = [
     get label() {
       return translate('auto.components.editor.rich.markdown.slash.commands.ae8377cf6b', 'Divider')
     },
-    aliases: ['divider', 'rule', 'hr'],
+    englishLabel: 'Divider',
+    aliases: ['rule', 'hr'],
     icon: icon(List),
     group: 'Basic blocks',
     get description() {
@@ -181,6 +193,9 @@ export const slashCommands: SlashCommand[] = [
       )
     },
     run: (editor) => {
+      if (isRichMarkdownBlockInsertDisabled(editor, 'divider')) {
+        return
+      }
       editor.chain().focus().setHorizontalRule().run()
     }
   },
@@ -189,6 +204,7 @@ export const slashCommands: SlashCommand[] = [
     get label() {
       return translate('auto.components.editor.rich.markdown.slash.commands.19ea597868', 'Table')
     },
+    englishLabel: 'Table',
     aliases: ['grid', 'columns', 'rows'],
     icon: icon(Table2),
     group: 'Advanced',
@@ -199,6 +215,9 @@ export const slashCommands: SlashCommand[] = [
       )
     },
     run: (editor) => {
+      if (isRichMarkdownBlockInsertDisabled(editor, 'table')) {
+        return
+      }
       editor.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()
     }
   },
@@ -210,6 +229,7 @@ export const slashCommands: SlashCommand[] = [
         'Mermaid Diagram'
       )
     },
+    englishLabel: 'Mermaid Diagram',
     aliases: ['diagram', 'flowchart', 'chart', 'graph'],
     icon: icon(Workflow),
     group: 'Advanced',
@@ -231,7 +251,8 @@ export const slashCommands: SlashCommand[] = [
         'Inline Math'
       )
     },
-    aliases: ['math', 'latex', 'equation', 'formula'],
+    englishLabel: 'Inline Math',
+    aliases: ['latex', 'equation', 'formula'],
     icon: icon(Sigma),
     group: 'Advanced',
     get description() {
@@ -252,6 +273,7 @@ export const slashCommands: SlashCommand[] = [
         'Math Block'
       )
     },
+    englishLabel: 'Math Block',
     aliases: ['display math', 'latex block', 'equation block'],
     icon: icon(Sigma),
     group: 'Advanced',
@@ -262,6 +284,9 @@ export const slashCommands: SlashCommand[] = [
       )
     },
     run: (editor) => {
+      if (isRichMarkdownBlockInsertDisabled(editor, 'math-block')) {
+        return
+      }
       editor.commands.insertBlockMath({ latex: 'x' })
     }
   },
@@ -270,7 +295,8 @@ export const slashCommands: SlashCommand[] = [
     get label() {
       return translate('auto.components.editor.rich.markdown.slash.commands.572be8e524', 'Image')
     },
-    aliases: ['image', 'img'],
+    englishLabel: 'Image',
+    aliases: ['img'],
     icon: icon(ImageIcon),
     group: 'Media',
     get description() {
@@ -289,6 +315,7 @@ export const slashCommands: SlashCommand[] = [
     get label() {
       return translate('auto.components.editor.rich.markdown.slash.commands.8a30cbaeca', 'Emoji')
     },
+    englishLabel: 'Emoji',
     aliases: ['smile', 'reaction', 'icon'],
     icon: textIcon('🙂'),
     group: 'Others',

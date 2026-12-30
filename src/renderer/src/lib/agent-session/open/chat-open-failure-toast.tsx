@@ -1,3 +1,4 @@
+import { isMemberRefusalSentence } from '@/runtime/rpc/calls/bot-member-refusal'
 import { useId, useRef, useState } from 'react'
 import { AlertCircle, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
@@ -39,6 +40,11 @@ export const chatOpenUnavailableText = {
 
 /** `agent` leads the details, so a toast without the name still says whose chat failed. */
 export function showChatOpenUnavailable(context: ChatOpenUnavailable = {}, agent?: string): void {
+  const said = context.detail?.replace(/^forbidden: /, '')
+  if (isMemberRefusalSentence(said)) {
+    toast.dismiss(`chat-open-unavailable-${chatOpenToastGeneration}`)
+    return void toast.error(said)
+  }
   const generation = chatOpenToastGeneration
   const retireToast = (): void => {
     if (chatOpenToastGeneration === generation) {
@@ -155,12 +161,12 @@ export function ChatOpenFailureCard({
             aria-expanded={open}
             aria-controls={detailId}
           >
-            <ChevronRight
-              className={`size-3.5 transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}
-            />
             {open
               ? t('auto.lib.activateAiVaultStructuredSession.chatOpenHideDetails', 'Hide details')
               : t('auto.lib.activateAiVaultStructuredSession.chatOpenShowDetails', 'Show details')}
+            <ChevronRight
+              className={`size-3.5 transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}
+            />
           </Button>
           {open ? (
             <p

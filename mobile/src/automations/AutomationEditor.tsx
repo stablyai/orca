@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY } from '../../../src/shared/automations/automation-runtime-capabilities'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
-import { FieldTextInput } from '../components/composer-input/FieldTextInput'
+import { MessageBox } from '../components/composer-input/MessageBox'
+import { TextField } from '../components/composer-input/TextField'
+import { groupFieldStylesSheet } from '../components/composer-input/composer-input-styles'
+import { triggerError } from '../platform/haptics/haptics'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { translate } from '../i18n/mobile-i18n'
@@ -25,26 +28,25 @@ import {
 import {
   automationDraftEdits,
   newAutomationDraft,
+  automationDraftChanged,
   validateAutomationDraft,
   type AutomationDraft
 } from './automation-draft'
-import { useAutomationEditorDraft } from './use-automation-editor-draft'
+import {
+  SECTION_FIELDS,
+  useAutomationEditorDraft,
+  type AutomationEditorSection
+} from './use-automation-editor-draft'
 import { useAutomationTargetDrafts } from './use-automation-target-drafts'
 import { useAutomationLeaveGuard, type AutomationLeaveSlot } from './AutomationEditorNavigation'
 import type { PresentAutomationSheet } from './AutomationSheets'
 import { BotAutomationWhenRows } from './BotAutomationWhenRows'
 import { AutomationWhereRows } from './AutomationWhereRows'
 import { AutomationAdvancedRows, AutomationTimeZoneRow } from './AutomationAdvancedRows'
-import { automationErrorMessage } from './automation-error'
-import { automationStylesSheet } from './automation-styles'
+import { automationErrorMessage, isAgentVerificationRefusal } from './automation-error'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 
-/** Which part of the editor a detail row opens; none opens all of it. */
-export type AutomationEditorSection = 'prompt' | 'where' | 'when'
-const SECTION_FIELDS: Record<AutomationEditorSection, readonly string[]> = {
-  prompt: ['prompt'],
-  where: ['setupId', 'workspaceMode', 'workspaceId', 'agentId', 'reuseSession'],
-  when: ['rrule', 'timezone']
-}
+export type { AutomationEditorSection } from './use-automation-editor-draft'
 
 export function AutomationEditor(props: {
   visible: boolean
@@ -68,7 +70,7 @@ export function AutomationEditor(props: {
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const automationStyles = useThemedStyles(automationStylesSheet)
+  const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
   const { present } = props
   const form = useAutomationEditorDraft(props.draftKey, props.current, props.initialDraft)
   const { draft, setDraft, original } = form
@@ -81,14 +83,18 @@ export function AutomationEditor(props: {
     )
       ? requested
       : undefined
-  const leave = useAutomationLeaveGuard(draft, original, props.leaveGuard, form.discard, present)
-  const selectTargetDraft = useAutomationTargetDrafts()
+  const changed = automationDraftChanged(original.current, draft)
+  const leave = useAutomationLeaveGuard(changed, props.leaveGuard, present, form.discard)
+  const selectTargetDraft = useAutomationTargetDrafts(original, props.current === undefined)
   const pager = useOptionPager<'advanced'>()
   const initialized = useRef(false)
+  // Kept across projects, whose agents are only known once detected.
+  const chosenAgent = useRef(draft.agentId)
   const [targets, setTargets] = useState<AutomationTargets | null>(null)
   const [agents, setAgents] = useState<MobileNewTabAgentOption[]>([])
   const [agentsLoading, setAgentsLoading] = useState(true)
-  const [agentError, setAgentError] = useState<string | null>(null)
+  // The agent check's failure, kept untranslated: its line follows the language and its kind is read from it.
+  const [agentFailure, setAgentFailure] = useState<{ failure: unknown } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [inventoryLimit, setInventoryLimit] = useState(200)
   const [reload, setReload] = useState(0)
@@ -146,14 +152,14 @@ export function AutomationEditor(props: {
     if (!setup || !props.connected) {
       setAgentsLoading(false)
       setAgents([])
-      setAgentError(null)
+      setAgentFailure(null)
       return
     }
     let active = true
     const generation = props.client.getGeneration?.()
     setAgentsLoading(true)
     setAgents([])
-    setAgentError(null)
+    setAgentFailure(null)
     void loadAutomationAgents(
       props.client,
       setup,
@@ -167,12 +173,15 @@ export function AutomationEditor(props: {
         const agentId = options[0]?.agent ?? null
         // The default agent is part of the untouched form, not an edit to ask about.
         original.current.agentId ??= agentId
-        setDraft((current) => (current.agentId ? current : { ...current, agentId }))
+        const chosen = options.find((option) => option.agent === chosenAgent.current)?.agent
+        setDraft((current) =>
+          current.agentId ? current : { ...current, agentId: chosen ?? agentId }
+        )
       })
       .catch((failure: unknown) => {
         if (active && generation === props.client.getGeneration?.()) {
           setAgents([])
-          setAgentError(automationErrorMessage(failure, translate))
+          setAgentFailure({ failure })
         }
       })
       .finally(() => {
@@ -190,6 +199,7 @@ export function AutomationEditor(props: {
   }, [draft, props.onDraftChange])
 
   function change(patch: Partial<AutomationDraft>) {
+    chosenAgent.current = patch.agentId ?? chosenAgent.current
     setDraft((current) => ({ ...current, ...patch }))
     setError(null)
   }
@@ -206,8 +216,9 @@ export function AutomationEditor(props: {
     (draft.workspaceMode !== 'existing' || draft.workspaceId !== '') &&
     (props.current !== undefined || setup !== undefined)
   function submit() {
-    const validation = validateAutomationDraft(draft, 3, props.current)
+    const validation = validateAutomationDraft(draft, props.current)
     if (validation) {
+      triggerError()
       setError(validation)
       return
     }
@@ -234,9 +245,12 @@ export function AutomationEditor(props: {
       }
     />
   )
+  const agentError = agentFailure ? automationErrorMessage(agentFailure.failure, t) : null
   const noAgents = !agentsLoading && !agentError && setup && agents.length === 0 && !props.current
   // A failed save lands in the page's notes, which the sheet covers.
   const note = error ?? agentError ?? props.saveError
+  // Refreshing can't help a host too old to check agents; the notice offers the update instead.
+  const hostOutdated = !error && isAgentVerificationRefusal(agentFailure?.failure)
   const main = (
     <View>
       <SheetHeader
@@ -254,19 +268,31 @@ export function AutomationEditor(props: {
         subtitle={section ? props.current?.name : undefined}
         leading={{
           label: t('automations.mobile.cancel', 'Cancel'),
-          onPress: () => leave.guard(props.onClose),
+          onPress: () => leave(props.onClose),
           disabled: props.busy
         }}
         trailing={{
           label: props.current ? t('common.save', 'Save') : t('automations.mobile.add', 'Add'),
           onPress: submit,
-          disabled: !ready || !props.connected || (props.current !== undefined && !leave.changed),
+          disabled: !ready || !props.connected || (props.current !== undefined && !changed),
           busy: props.busy
         }}
       />
       <View style={[styles.content, section && styles.sectionOnly]}>
-        {note ? <SettingsNote error>{note}</SettingsNote> : null}
-        {(error && !targets) || agentError ? (
+        {hostOutdated ? (
+          <ListGroup>
+            <HostUpdateNotice
+              variant="row"
+              feature={t(
+                'automations.mobile.agentVerificationNeedsNewerOrca',
+                'Checking this project’s agents needs a newer version.'
+              )}
+            />
+          </ListGroup>
+        ) : note ? (
+          <SettingsNote error>{note}</SettingsNote>
+        ) : null}
+        {!hostOutdated && ((error && !targets) || agentError) ? (
           <ListGroup>
             <ListRow
               title={t('automations.mobile.refresh', 'Refresh')}
@@ -280,32 +306,31 @@ export function AutomationEditor(props: {
             />
           </ListGroup>
         ) : null}
-        {section === undefined ? (
-          <>
-            <SectionHeader title={t('automations.mobile.name', 'Name')} first />
-            <FieldTextInput
-              style={automationStyles.input}
-              value={draft.name}
-              onChangeText={(name) => change({ name })}
-              editable={!disabled}
-              accessibilityLabel={t('automations.mobile.name', 'Name')}
-            />
-          </>
-        ) : null}
         {section === undefined || section === 'prompt' ? (
-          <>
+          // One group like the New bot sheet's: the placeholders name the fields.
+          <ListGroup>
             {section === undefined ? (
-              <SectionHeader title={t('automations.botTarget.prompt', 'What should it do?')} />
+              <TextField
+                key="name"
+                value={draft.name}
+                onChangeText={(name) => change({ name })}
+                placeholder={t('automations.mobile.name', 'Name')}
+                editable={!disabled}
+                accessibilityLabel={t('automations.mobile.name', 'Name')}
+                returnKeyType="next"
+                style={groupFieldStyles.line}
+              />
             ) : null}
-            <FieldTextInput
-              style={[automationStyles.input, automationStyles.multiline]}
+            <MessageBox
+              key="prompt"
               value={draft.prompt}
               onChangeText={(prompt) => change({ prompt })}
-              multiline
+              placeholder={t('automations.botTarget.prompt', 'What should it do?')}
               editable={!disabled}
               accessibilityLabel={t('automations.botTarget.prompt', 'What should it do?')}
+              style={groupFieldStyles.lines}
             />
-          </>
+          </ListGroup>
         ) : null}
         {section === undefined || section === 'where' ? (
           <>
@@ -384,7 +409,7 @@ export function AutomationEditor(props: {
       visible={props.visible}
       // With unsaved edits only Cancel closes it, so a create the host may have made can't be
       // reopened as a fresh attempt.
-      dismissible={!props.busy && !leave.changed}
+      dismissible={!props.busy && !changed}
       onClose={props.onClose}
       onAfterClose={() => {
         pager.forget()

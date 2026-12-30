@@ -39,10 +39,19 @@ export const GRAB_GUEST_FOUNDATION_SCRIPT = `(function() {
     'fontSize', 'fontWeight', 'lineHeight', 'textAlign', 'zIndex'
   ];
 
+  // Mirrors sliceAtCodeUnitLimit: guest scripts cannot import shared code.
+  function sliceCodeUnits(s, limit) {
+    if (limit <= 0) return '';
+    if (s.length <= limit) return s;
+    var code = s.charCodeAt(limit - 1);
+    var end = code >= 0xd800 && code <= 0xdbff ? limit - 1 : limit;
+    return s.slice(0, end);
+  }
+
   function clampStr(s, max) {
     if (!s || typeof s !== 'string') return '';
     if (s.length <= max) return s;
-    return s.slice(0, max) + ' (truncated)';
+    return sliceCodeUnits(s, max) + ' (truncated)';
   }
 
   function containsSecret(value) {
@@ -109,18 +118,31 @@ export const GRAB_GUEST_FOUNDATION_SCRIPT = `(function() {
     return clampStr(acc.text, max);
   }
 
+  // Non-rendered metadata subtrees hold raw source, not visible page text.
+  var NON_RENDERED_TEXT_TAGS = new Set(['script', 'style', 'noscript', 'template']);
+
+  function isNonRenderedTextTag(node) {
+    return Boolean(node && NON_RENDERED_TEXT_TAGS.has(node.localName));
+  }
+
   function getBoundedText(el, max) {
     try {
-      var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      if (isNonRenderedTextTag(el)) return '';
+      var doc = pickerFrameDom.ownerDocument(el) || document;
+      var walker = doc.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       var acc = createTextAccumulator();
       var inspected = 0;
       var node = walker.nextNode();
       while (node && acc.text.length < max + 20 && inspected < TEXT_NODE_SCAN_LIMIT) {
         inspected++;
         appendTextSeparator(acc);
+        if (isNonRenderedTextTag(pickerFrameDom.parentNode(node))) {
+          node = walker.nextNode();
+          continue;
+        }
         var remaining = max + 20 - acc.text.length - (acc.pendingSpace ? 1 : 0);
         if (remaining <= 0) break;
-        appendNormalizedText(acc, (node.nodeValue || '').slice(0, remaining), max);
+        appendNormalizedText(acc, sliceCodeUnits(node.nodeValue || '', remaining), max);
         node = walker.nextNode();
       }
       return finishAccumulatedText(acc, max);

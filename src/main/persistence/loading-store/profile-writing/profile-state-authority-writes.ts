@@ -38,13 +38,18 @@ export function serializeSelectiveProfileStateDomains(
 export function serializeCompleteProfileStateDomains(
   state: Record<string, unknown>,
   substitutions: readonly SecretSentinelSubstitution[],
-  degradedPrefix: string
+  degradedPrefix: string,
+  omitAutomationRuns = false
 ): { payload: Buffer; stateHash: string; domains: readonly ProfileStateDomainReplacement[] } {
   const domains: ProfileStateDomainReplacement[] = []
-  const hash = createHash('sha1').update(degradedPrefix)
+  const prefix =
+    omitAutomationRuns && Object.hasOwn(state, 'automationRuns')
+      ? `${degradedPrefix}patched:automationRuns\0`
+      : degradedPrefix
+  const hash = createHash('sha1').update(prefix)
   const substituter = createTextSecretSentinelSubstituter(substitutions)
   for (const domain in state) {
-    if (!Object.hasOwn(state, domain)) {
+    if (!Object.hasOwn(state, domain) || (omitAutomationRuns && domain === 'automationRuns')) {
       continue
     }
     const value = state[domain]
@@ -111,6 +116,32 @@ function serializeSelectiveProfileStateDomainPayload(
     ? JSON.stringify(JSON.parse(fragment.toWellFormed()))
     : fragment
   return extractProfileStateDomainPayload(domain, normalized)
+}
+
+/**
+ * One entry of a domain object as the whole domain's JSON writes it: toJSON sees the entry's key.
+ * Undefined when that JSON drops the entry; null when only a whole save matches it byte for byte
+ * (a Proxy or raw JSON inside is normalized across the whole domain).
+ *
+ * Assumes serializing an entry is pure: the same entry gives the same JSON on every call. Saved
+ * worktree metadata rows are plain data (no toJSON), so this holds; a stateful toJSON whose output
+ * changes between calls is outside this contract (at worst its entry is re-sent on every save).
+ */
+export function serializeProfileStateDomainEntry(
+  key: string,
+  value: unknown
+): string | undefined | null {
+  let needsNormalization = false
+  const fragment = JSON.stringify({ [key]: value }, (_key: string, entry: unknown): unknown => {
+    if (entry !== null && typeof entry === 'object') {
+      needsNormalization ||= types.isProxy(entry) || isRawJson?.(entry) === true
+    }
+    return entry
+  })
+  if (needsNormalization) {
+    return null
+  }
+  return fragment === '{}' ? undefined : extractProfileStateDomainPayload(key, fragment)
 }
 
 function serializeProfileStateDomainFragment(

@@ -7,14 +7,16 @@ import {
 } from 'lucide-react'
 import { useRef, type SyntheticEvent } from 'react'
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { MODAL_OVERLAY_CHILD_SELECTOR } from '@/lib/overlay-interaction/body-overlay-attributes'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import {
   NOTIFICATION_CARD_STACK_BOTTOM,
   NOTIFICATION_CARD_STACK_HEIGHT_VAR
 } from '@/lib/notifications/notification-card-stack-height'
 import { useNotificationCardLayoutVarReader } from '@/lib/notifications/notification-card-layout-vars'
 import { useToasterModalLayer } from './toaster-modal-layer'
+import { useTranslate } from '@/i18n/use-translate'
 
 // Why: a short outcome reads best with its action beside it; the toaster's default wraps actions below.
 export const INLINE_ACTION_CLASS_NAMES = {
@@ -22,10 +24,11 @@ export const INLINE_ACTION_CLASS_NAMES = {
   actionButton: '!m-0 !self-center'
 }
 
-// Why: a two-way choice ends at the right edge, the way the Windows terminal weight notice keeps Okay
-// at the end; the global footer rule otherwise starts actions under the copy.
+// Why: a two-way choice ends at the right edge on every row it wraps to, the way the Windows terminal
+// weight notice keeps Okay at the end; ml-0 drops the icon indent main.css gives the first button.
 export const TRAILING_ACTIONS_CLASS_NAMES = {
-  cancelButton: '!ml-auto'
+  toast: '!justify-end',
+  cancelButton: '!ml-0'
 }
 
 // Why: scope to real modals; Radix menus/selects also set body pointer-events:none.
@@ -60,8 +63,9 @@ const TOASTER_STYLE: React.CSSProperties & Record<`--${string}`, string> = {
   '--width': 'min(26rem, calc(100vw - 2rem))'
 }
 
-const Toaster = ({ ...props }: ToasterProps) => {
-  const theme = useAppStore((s) => s.settings?.theme) || 'system'
+const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
+  const t = useTranslate()
+  const theme = useAppStoreKey('settings', (settings) => settings?.theme) || 'system'
   const wrapperRef = useRef<HTMLDivElement>(null)
   useNotificationCardLayoutVarReader(wrapperRef)
   const { raised, trackActionOverModal } = useToasterModalLayer(wrapperRef)
@@ -77,7 +81,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <div
       ref={wrapperRef}
-      data-toasts-raised={raised ? '' : undefined}
+      data-toasts-raised={raised ?? undefined}
       onPointerDownCapture={(event) => {
         if (
           event.target instanceof Element &&
@@ -89,6 +93,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
           event.stopPropagation()
         } else {
           blockModalToastInteraction(event)
+        }
+      }}
+      onMouseDown={(event) => {
+        if (event.target instanceof Element && event.target.closest('[data-close-button]')) {
+          keepPaneFocusPressProps.onMouseDown(event)
         }
       }}
       onClickCapture={gateModalToastInteraction}
@@ -110,7 +119,12 @@ const Toaster = ({ ...props }: ToasterProps) => {
           loading: <Loader2Icon className="size-4 animate-spin" />
         }}
         style={TOASTER_STYLE}
+        containerAriaLabel={t('auto.components.ui.sonner.notifications', 'Notifications')}
         {...props}
+        toastOptions={{
+          closeButtonAriaLabel: t('auto.components.ui.sonner.closeToast', 'Close toast'),
+          ...toastOptions
+        }}
       />
     </div>
   )

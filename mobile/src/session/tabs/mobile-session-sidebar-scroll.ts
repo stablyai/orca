@@ -1,0 +1,23 @@
+export const SIDEBAR_SCROLL_HAIRLINE_THRESHOLD = 2
+
+export function isSidebarHeaderScrolled(offsetY: number): boolean {
+  return offsetY > SIDEBAR_SCROLL_HAIRLINE_THRESHOLD
+}
+
+/** Target ScrollView y to reveal the active row below the pinned header, or null if already visible. */
+export function computeSidebarRevealScrollY({
+  rowY,
+  rowHeight,
+  viewportHeight,
+  coveredBottom
+}: {
+  rowY: number
+  rowHeight: number
+  viewportHeight: number
+  coveredBottom: number
+}): number | null {
+  if (viewportHeight <= 0 || rowY + rowHeight <= viewportHeight - coveredBottom) {
+    return null
+  }
+  return Math.max(0, rowY - viewportHeight / 3)
+}

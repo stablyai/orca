@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from './mobile-session-groups'
 import { useShellStorage } from '../platform/shell-storage/shell-storage'
 import { useDirectionPadAvailable } from '../layout/use-shell-side-rail'
 import { settleSessionPreferenceRead } from './session-preference-read'
@@ -9,40 +10,52 @@ import { currentAppStateStatus } from '../platform/app-state-status'
 import { loadHosts } from '../host-catalog/host-store'
 import { loadTerminalAccessoryLayout } from '../terminal/key-input/terminal-accessory-layout'
 import {
-  recoverActiveTerminalAfterForeground,
-  shouldRecoverTerminalOnAppStateChange
+  createIosBackgroundResumeTracker,
+  recoverActiveTerminalAfterForeground
 } from '../terminal/webview/terminal-foreground-recovery'
 import {
   loadCustomKeys,
   subscribeStoredCustomKeys
 } from '../terminal/key-input/terminal-custom-keys'
-import type { MobileSessionTabReconciliationModel } from './tabs/use-mobile-session-tab-reconciliation'
 
-export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationModel) {
+export function useMobileSessionLifecycle(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'keyPreferences'
+    | 'hostDetails'
+    | 'connectionRefs'
+    | 'panes'
+    | 'streams'
+    | 'selection'
+    | 'feedback'
+    | 'subscriptions'
+    | 'terminalSubscriber'
+  >
+) {
   const shellStorage = useShellStorage()
   const padAvailable = useDirectionPadAvailable()
   const [customKeysLoaded, setCustomKeysLoaded] = useState(false)
   const [accessoryLayoutLoaded, setAccessoryLayoutLoaded] = useState(false)
+  const { hostId } = scope.route
+  const { connState } = scope.connection
   const {
-    hostId,
-    connState,
     customKeys,
     setCustomKeys,
     setVisibleBuiltInIds,
     setDirectionPadEnabled,
     setSmartRailEnabled,
-    setHostEndpoint,
-    setHostName,
-    connStateRef,
-    terminalRefs,
-    initializedHandlesRef,
-    terminalResume,
-    activeHandleRef,
-    visibleTerminalHandlesRef,
-    scheduleDelayedAction,
-    unsubscribeTerminal,
-    subscribeToTerminal
-  } = scope
+    setToolbarItemIds
+  } = scope.keyPreferences
+  const { setHostEndpoint, setHostName } = scope.hostDetails
+  const { connStateRef } = scope.connectionRefs
+  const { terminalRefs, initializedHandlesRef } = scope.streams
+  const { terminalResume, unsubscribeTerminal } = scope.subscriptions
+  const { activeHandleRef } = scope.selection
+  const { visibleTerminalHandlesRef } = scope.panes
+  const { scheduleDelayedAction } = scope.feedback
+  const { subscribeToTerminal } = scope.terminalSubscriber
   // Shared-client authentication owns identity; this host read supplies only connection hints.
   useEffect(() => {
     if (!hostId) {
@@ -115,6 +128,7 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
                 setVisibleBuiltInIds(layout.visibleBuiltInIds)
                 setDirectionPadEnabled(layout.directionPadEnabled !== false)
                 setSmartRailEnabled(layout.smartRail === true)
+                setToolbarItemIds(layout.toolbarItemIds)
               }
               setAccessoryLayoutLoaded(true)
             }
@@ -141,8 +155,14 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
   )
 
   useEffect(() => {
+    let sawBackground = currentAppStateStatus() === 'background'
     const sub = AppState.addEventListener('change', (s: AppStateStatus) => {
-      if (s === 'active') {
+      if (s === 'background') {
+        sawBackground = true
+        return
+      }
+      if (s === 'active' && sawBackground) {
+        sawBackground = false
         refreshCustomKeys()
         refreshAccessoryLayout()
       }
@@ -156,15 +176,9 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
 
   const pendingForegroundRecoveryRef = useRef(false)
   useEffect(() => {
-    let previousAppState: AppStateStatus | null = currentAppStateStatus()
+    const observeAppState = createIosBackgroundResumeTracker(currentAppStateStatus(), Platform.OS)
     const sub = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
-      const shouldRecover = shouldRecoverTerminalOnAppStateChange(
-        previousAppState,
-        nextAppState,
-        Platform.OS
-      )
-      previousAppState = nextAppState
-      if (!shouldRecover) {
+      if (!observeAppState(nextAppState)) {
         return
       }
       for (const terminalRef of terminalRefs.current.values()) {
@@ -215,6 +229,3 @@ export function useMobileSessionLifecycle(scope: MobileSessionTabReconciliationM
     pendingForegroundRecoveryRef
   }
 }
-
-export type MobileSessionLifecycleModel = MobileSessionTabReconciliationModel &
-  ReturnType<typeof useMobileSessionLifecycle>

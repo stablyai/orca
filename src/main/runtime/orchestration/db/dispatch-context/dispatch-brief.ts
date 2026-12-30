@@ -1,0 +1,179 @@
+import { OrchestrationStore } from '../orchestration-store'
+import type { DispatchBriefContext, DispatchBriefRowFields } from './dispatch-brief-record'
+import {
+  distinctAskers,
+  OWNER_ACTS_FOR,
+  type BotRequestAsker
+} from '#shared/bots/access/bot-acts-for'
+import { stampedActsFor } from '../../../../bots/access/bot-stamped-askers'
+import { STRUCTURED_WORKER_INCARNATION_PREFIX } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
+import { isPlainRecord } from '#shared/validation/plain-record'
+
+export type { DispatchBriefContext, DispatchBriefRowFields }
+
+function parseBaseDrift(value: unknown): DispatchBriefContext['baseDrift'] {
+  if (!isPlainRecord(value)) {
+    return undefined
+  }
+  if (
+    typeof value.base !== 'string' ||
+    typeof value.behind !== 'number' ||
+    !Array.isArray(value.recentSubjects) ||
+    !value.recentSubjects.every((subject) => typeof subject === 'string')
+  ) {
+    return undefined
+  }
+  return {
+    base: value.base,
+    behind: value.behind,
+    recentSubjects: value.recentSubjects
+  }
+}
+
+export function parseDispatchBriefContext(
+  raw: string | null | undefined
+): DispatchBriefContext | null {
+  if (!raw) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!isPlainRecord(parsed)) {
+      return null
+    }
+    const baseDrift = parseBaseDrift(parsed.baseDrift)
+    return {
+      ...(typeof parsed.extraSpec === 'string' ? { extraSpec: parsed.extraSpec } : {}),
+      ...(typeof parsed.taskSpecOverride === 'string'
+        ? { taskSpecOverride: parsed.taskSpecOverride }
+        : {}),
+      ...(baseDrift ? { baseDrift } : {}),
+      ...(typeof parsed.gateContext === 'string' ? { gateContext: parsed.gateContext } : {}),
+      ...(typeof parsed.coordinatorHandle === 'string'
+        ? { coordinatorHandle: parsed.coordinatorHandle }
+        : {}),
+      ...(typeof parsed.runsInAntigravity === 'boolean'
+        ? { runsInAntigravity: parsed.runsInAntigravity }
+        : {})
+    }
+  } catch {
+    return null
+  }
+}
+
+export class DispatchBriefStore extends OrchestrationStore {
+  recordDispatchBriefContext(dispatchId: string, context: DispatchBriefContext): void {
+    const hasFields =
+      context.extraSpec !== undefined ||
+      context.taskSpecOverride !== undefined ||
+      context.baseDrift !== undefined ||
+      context.gateContext !== undefined ||
+      context.coordinatorHandle !== undefined ||
+      context.runsInAntigravity !== undefined
+    if (!hasFields) {
+      return
+    }
+    this.orchestration.withoutWorkerStatusNotice(() => {
+      const existing = parseDispatchBriefContext(
+        this.orchestration.dispatches.getDispatchContextById(dispatchId)?.brief_context
+      )
+      const merged: DispatchBriefContext = { ...existing, ...context }
+      this.updateDispatch(dispatchId, 'brief_context', merged)
+    })
+  }
+
+  /** Adds people to whom a running Dispatch acts for; no stamp is the owner's. Nobody ever leaves one.
+   *  `finished`: also to one that is over, whose worker still takes their mail. */
+  joinDispatchActsFor(
+    dispatchId: string,
+    people: readonly BotRequestAsker[],
+    finished = false
+  ): void {
+    this.orchestration.withoutWorkerStatusNotice(() => {
+      const dispatch = this.orchestration.dispatches.getDispatchContextById(dispatchId)
+      if (!dispatch || !(finished || ['pending', 'dispatched'].includes(dispatch.status))) {
+        return
+      }
+      const now = this.workersActedFor(dispatchId)
+      this.updateDispatch(dispatchId, 'acts_for', distinctAskers([...now, ...people]))
+    })
+  }
+
+  /** Whom these Dispatches act for, together; no stamp is the owner's. */
+  workersActedFor(...dispatchIds: string[]): BotRequestAsker[] {
+    return distinctAskers(
+      dispatchIds.flatMap((id) => {
+        const stamp = this.orchestration.dispatches.getDispatchContextById(id)?.acts_for
+        return stamp ? stampedActsFor(stamp) : OWNER_ACTS_FOR
+      })
+    )
+  }
+
+  /** Whom the newest Dispatch of a chat started as a worker acts for (`acts_for`), by the chat's root;
+   *  null for any other chat, one that was only handed a task included. */
+  workerChatStamp(root: string): string | null {
+    const worker = `assignee_orca_session_id = ?1
+      AND process_incarnation = '${STRUCTURED_WORKER_INCARNATION_PREFIX}' || ?1`
+    return this.readText('acts_for', worker, root)
+  }
+
+  /** The Dispatch Orca recorded a mail from. */
+  dispatchThatMailed(messageId: string): string | null {
+    const recorded = 'SELECT dispatch_id FROM message_dispatch_provenance WHERE message_id = ?1'
+    return this.readText('id', `id = (${recorded})`, messageId)
+  }
+
+  private readText(column: 'id' | 'brief_fetched_at' | 'acts_for', where: string, value: string) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT of one nullable TEXT column.
+    const row = this.db
+      .prepare(
+        `SELECT ${column} AS value FROM dispatch_contexts WHERE ${where} ORDER BY rowid DESC LIMIT 1`
+      )
+      .get(value) as { value: string | null } | undefined
+    return row?.value ?? null
+  }
+
+  private updateDispatch(id: string, column: 'brief_context' | 'acts_for', value: unknown): void {
+    this.db
+      .prepare(`UPDATE dispatch_contexts SET ${column} = ? WHERE id = ?`)
+      .run(JSON.stringify(value), id)
+  }
+
+  recordDispatchBriefFetched(dispatchId: string, at?: string): string {
+    const timestamp = at ?? new Date().toISOString()
+    this.orchestration.withoutWorkerStatusNotice(() => {
+      this.db
+        .prepare(
+          'UPDATE dispatch_contexts SET brief_fetched_at = COALESCE(brief_fetched_at, ?) WHERE id = ?'
+        )
+        .run(timestamp, dispatchId)
+    })
+    const fetchedAt = this.readText('brief_fetched_at', 'id = ?1', dispatchId) ?? timestamp
+    const listeners = this.orchestration.briefFetchedListeners.get(dispatchId)
+    if (listeners) {
+      for (const listener of listeners) {
+        listener(fetchedAt)
+      }
+    }
+    return fetchedAt
+  }
+
+  onDispatchBriefFetched(dispatchId: string, listener: (fetchedAt: string) => void): () => void {
+    let listeners = this.orchestration.briefFetchedListeners.get(dispatchId)
+    if (!listeners) {
+      listeners = new Set()
+      this.orchestration.briefFetchedListeners.set(dispatchId, listeners)
+    }
+    listeners.add(listener)
+    return () => {
+      const current = this.orchestration.briefFetchedListeners.get(dispatchId)
+      if (!current) {
+        return
+      }
+      current.delete(listener)
+      if (current.size === 0) {
+        this.orchestration.briefFetchedListeners.delete(dispatchId)
+      }
+    }
+  }
+}

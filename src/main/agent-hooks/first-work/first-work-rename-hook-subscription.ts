@@ -1,3 +1,4 @@
+import { dispatchFirstWorkRename } from './first-work-branch-rename-event'
 import type { FirstWorkBranchRenameDeps } from './first-work-branch-rename'
 import { agentHookServer } from '../server/agent-hook-server'
 
@@ -6,24 +7,26 @@ export function installFirstWorkRenameHookSubscription(
 ): () => void {
   return agentHookServer.subscribeEnrichedStatus((event) => {
     // Identity refreshes/restored history are not new turns; structured sessions use their own rename seam.
-    if (event.providerSessionOnly || event.restoredUnconfirmed || event.structuredHost) {
+    if (
+      event.providerSessionOnly ||
+      event.restoredUnconfirmed ||
+      event.structuredHost ||
+      event.isReplay ||
+      event.payload.state !== 'working'
+    ) {
       return
     }
     const renameEvent = {
       paneKey: event.paneKey,
+      connectionId: event.connectionId,
       tabId: event.tabId,
       worktreeId: event.worktreeId,
       state: event.payload.state,
       prompt: event.payload.prompt,
       assistantMessage: event.payload.lastAssistantMessage,
-      isReplay: event.isReplay
+      isReplay: event.isReplay,
+      agentType: event.payload.agentType
     }
-    void import('./first-work-branch-rename')
-      .then(({ maybeAutoRenameBranchOnFirstWork }) =>
-        maybeAutoRenameBranchOnFirstWork(renameEvent, deps)
-      )
-      .catch((error: unknown) => {
-        console.warn('[first-work-rename] failed to load branch rename handler:', error)
-      })
+    void dispatchFirstWorkRename(renameEvent, deps)
   })
 }

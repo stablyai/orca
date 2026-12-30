@@ -6,6 +6,9 @@ let fontsPromise: Promise<string[]> | null = null
 const SYSTEM_FONT_LIST_TIMEOUT_MS = 15_000
 // Large macOS font catalogs need more time in system_profiler.
 const MAC_SYSTEM_FONT_LIST_TIMEOUT_MS = 45_000
+const MAC_APPKIT_FONT_LIST_TIMEOUT_MS = 5_000
+const MAC_APPKIT_FONT_FAMILIES_SCRIPT =
+  'ObjC.import("AppKit"); JSON.stringify(ObjC.deepUnwrap($.NSFontManager.sharedFontManager.availableFontFamilies))'
 
 /** Empty when the OS list is unreadable; the renderer then shows its curated fonts and says so. */
 export async function listSystemFontFamilies(): Promise<string[]> {
@@ -17,13 +20,16 @@ export async function listSystemFontFamilies(): Promise<string[]> {
   }
 
   fontsPromise = loadSystemFontFamilies()
+    .then((fonts) => {
+      // Only cache non-empty lists so transient OS tool failures can recover on a later Settings open.
+      if (fonts.length > 0) {
+        cachedFonts = fonts
+      }
+      return fonts
+    })
     .catch((error: unknown) => {
       console.warn('[system-fonts] failed to list installed fonts:', error)
       return []
-    })
-    .then((fonts) => {
-      cachedFonts = fonts
-      return fonts
     })
     .finally(() => {
       fontsPromise = null
@@ -42,7 +48,28 @@ function loadSystemFontFamilies(): Promise<string[]> {
   return listLinuxFonts()
 }
 
-function listMacFonts(): Promise<string[]> {
+async function listMacFonts(): Promise<string[]> {
+  try {
+    // Why AppKit first: it answers in a fraction of a second, while system_profiler reports on every font file and takes seconds.
+    const output = await execFileText(
+      '/usr/bin/osascript',
+      ['-l', 'JavaScript', '-e', MAC_APPKIT_FONT_FAMILIES_SCRIPT],
+      8 * 1024 * 1024,
+      MAC_APPKIT_FONT_LIST_TIMEOUT_MS
+    )
+    const parsed: unknown = JSON.parse(output)
+    const families =
+      Array.isArray(parsed) &&
+      parsed.every((family): family is string => typeof family === 'string')
+        ? uniqueSorted(parsed)
+        : []
+    if (families.length > 0) {
+      return families
+    }
+  } catch (error) {
+    console.warn('[system-fonts] failed to list installed fonts with AppKit:', error)
+  }
+
   return execFileText(
     'system_profiler',
     ['SPFontsDataType', '-json'],
@@ -67,14 +94,17 @@ function listMacFonts(): Promise<string[]> {
 
 function listLinuxFonts(): Promise<string[]> {
   return execFileText('fc-list', [':', 'family'], 8 * 1024 * 1024).then((output) =>
-    uniqueSorted(
-      output
-        .split('\n')
-        .flatMap((line) => line.split(','))
-        .map((name) => name.trim())
-        .filter(Boolean)
-    )
+    uniqueSorted(parseFcListFamilies(output))
   )
+}
+
+/** Family names from `fc-list : family`, which backslash-escapes `\`, `-`, `:` and `,` in names. */
+export function parseFcListFamilies(output: string): string[] {
+  return output
+    .split('\n')
+    .flatMap((line) => line.match(/(?:\\.|[^,\\])+/g) ?? [])
+    .map((name) => name.replace(/\\(.)/g, '$1').trim())
+    .filter(Boolean)
 }
 
 function listWindowsFonts(): Promise<string[]> {

@@ -57,6 +57,7 @@ export function useAutomationsPageRefresh({
   } = store
   const {
     setIsLoading,
+    setHasCompletedInitialLoad,
     setAutomations,
     setAutomationHostTargetKey,
     setFailedAuthorityKeys,
@@ -74,12 +75,19 @@ export function useAutomationsPageRefresh({
     navigation: null,
     count: 0
   })
+  const refreshGenerationRef = useRef(0)
+  const listedGenerationRef = useRef(0)
 
   const refresh = useCallback(
     async (options?: {
-      awaitExternalManagers?: boolean
       forPendingNavigation?: boolean
+      /**
+       * Also reloads external managers, probing these scopes afresh. Left out, the last result stays:
+       * each read starts CLI processes, so automatic refreshes must not ask for one.
+       */
+      refreshExternalScopeKeys?: Iterable<string>
     }): Promise<void> => {
+      const refreshGeneration = ++refreshGenerationRef.current
       setIsLoading(true)
       const pendingNavigation = useAppStore.getState().pendingAutomationRunNavigation
       // Until navigation names a host, only the desktop’s legacy unscoped arm can be addressed without guessing.
@@ -91,9 +99,18 @@ export function useAutomationsPageRefresh({
           ? { kind: 'runtime', environmentId: target.environmentId }
           : { kind: 'desktop' }
       )
-      const managersSettled = reloadExternalManagers().catch(() => undefined)
+      if (options?.refreshExternalScopeKeys) {
+        void reloadExternalManagers({
+          refreshScopeKeys: options.refreshExternalScopeKeys
+        }).catch(() => undefined)
+      }
       try {
         const nextAutomations = await listAutomationsForTarget(target)
+        // Compared with the newest answer, not the newest request, which may still fail.
+        if (refreshGeneration < listedGenerationRef.current) {
+          return
+        }
+        listedGenerationRef.current = refreshGeneration
         // A bot's waits are listed in its sidebar, never with automations.
         setAutomations(nextAutomations.filter((automation) => !automation.once))
         setAutomationHostTargetKey(getAutomationHostTargetKey(target))
@@ -106,6 +123,9 @@ export function useAutomationsPageRefresh({
           return next
         })
       } catch {
+        if (refreshGeneration < listedGenerationRef.current) {
+          return
+        }
         setFailedAuthorityKeys((current) => new Set(current).add(authorityKey))
         if (
           options?.forPendingNavigation &&
@@ -118,10 +138,10 @@ export function useAutomationsPageRefresh({
           }))
         }
       } finally {
-        setIsLoading(false)
-      }
-      if (options?.awaitExternalManagers) {
-        await managersSettled
+        if (refreshGeneration === refreshGenerationRef.current) {
+          setIsLoading(false)
+          setHasCompletedInitialLoad(true)
+        }
       }
     },
     [
@@ -129,6 +149,7 @@ export function useAutomationsPageRefresh({
       setAutomations,
       setAutomationHostTargetKey,
       setFailedAuthorityKeys,
+      setHasCompletedInitialLoad,
       setIsLoading
     ]
   )
@@ -149,7 +170,7 @@ export function useAutomationsPageRefresh({
     void fetchAllWorktrees()
   }, [fetchAllWorktrees, startupWorktreeRefreshCompleted])
   useEffect(() => {
-    void refresh()
+    void refresh({ refreshExternalScopeKeys: [] })
   }, [refresh])
   useEffect(() => {
     return installWindowVisibilityInterval({

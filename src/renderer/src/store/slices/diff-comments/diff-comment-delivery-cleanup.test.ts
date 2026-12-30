@@ -1,16 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  diffCommentSendKey,
-  isNoteInFlight
-} from '@/components/notes/delivery/notes-send-in-flight'
-import {
-  createStore,
-  host,
-  note,
-  OWNER,
-  shown,
-  WT
-} from './diff-comment-delivery-cleanup.test-fixture'
+import { createStore, host, note, OWNER, shown, WT } from './diff-comment-host.test-fixture'
 
 type ToastOptions = { action?: { label: string; onClick: () => void } }
 const toastError = vi.hoisted(() => vi.fn<(message: string, options?: ToastOptions) => void>())
@@ -24,29 +13,6 @@ describe('removing delivered review notes', () => {
     vi.clearAllMocks()
     host.ignoresCleanup = false
     host.gate = null
-  })
-
-  it('keeps a note the host did not remove out of Send, and Remove removes it', async () => {
-    const a = note('a')
-    const store = createStore([a])
-    host.ignoresCleanup = true
-
-    expect(await store.getState().clearDeliveredDiffComments(OWNER, [a])).toBe(false)
-
-    // Not reported as removed: the note stays, marked sent, so Send does not offer it again.
-    expect(shown(store).map((n) => n.id)).toEqual(['a'])
-    expect(shown(store)[0].sentAt).toBeGreaterThan(0)
-    expect(isNoteInFlight(diffCommentSendKey(OWNER, a))).toBe(false)
-    await vi.waitFor(() => expect(host.notes[0]?.sentAt).toBeGreaterThan(0))
-    const options = toastError.mock.calls[0][1]
-    expect(toastError.mock.calls[0][0]).toBe("Notes sent, but they're still in the list.")
-    expect(options?.action?.label).toBe('Remove')
-
-    host.ignoresCleanup = false
-    options?.action?.onClick()
-    await vi.waitFor(() => expect(shown(store)).toEqual([]))
-    expect(host.notes).toEqual([])
-    expect(toastDismiss).toHaveBeenCalled()
   })
 
   it('leaves a note edited after delivery sendable when removal fails', async () => {

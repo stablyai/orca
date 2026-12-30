@@ -1,16 +1,20 @@
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { RateLimitService } from './rate-limit-service'
 import { getInitialClaudeRateLimitTarget } from '../providers/claude/claude-rate-limit-target'
 import { getInitialCodexRateLimitTarget } from '../providers/codex/codex-rate-limit-target'
 import {
   localAccountRuntimeTargetKey,
   resolveLocalAccountUsageTarget
-} from '../../../shared/agent-accounts/local-account-runtime'
+} from '#shared/agent-accounts/local-account-runtime'
 
 type AccountRuntimeRateLimitService = Pick<
   RateLimitService,
-  'getState' | 'refreshClaudeForTarget' | 'refreshCodexForTarget' | 'refresh'
+  | 'getState'
+  | 'refreshClaudeForTarget'
+  | 'refreshCodexForTarget'
+  | 'refresh'
+  | 'setAntigravityFetchTarget'
 >
 
 type RuntimeTarget = {
@@ -51,8 +55,9 @@ export function createAccountRuntimeTargetSettingsSync(
     }
 
     await Promise.all(refreshes)
-    // Kimi reads the usage target at fetch time and has no targeted refresh.
+    // Kimi and Antigravity follow the local usage runtime target.
     if (usageTargetChanged) {
+      rateLimits.setAntigravityFetchTarget(nextSettingsTargets.usage)
       await rateLimits.refresh()
     }
   }

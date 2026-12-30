@@ -1,4 +1,6 @@
 import type { TestElement } from './testing-tree'
+import { directChildrenOf } from './testing-visibility'
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 
 // Past this, a summary stops being a glance; `tree()` has the rest.
 const MAX_LINES = 12
@@ -6,7 +8,9 @@ const MAX_TEXT = 60
 
 const quote = (text: string | undefined): string => {
   const flat = (text ?? '').replace(/\s+/g, ' ').trim()
-  return JSON.stringify(flat.length > MAX_TEXT ? `${flat.slice(0, MAX_TEXT - 1)}…` : flat)
+  return JSON.stringify(
+    flat.length > MAX_TEXT ? `${sliceAtCodeUnitLimit(flat, MAX_TEXT - 1)}…` : flat
+  )
 }
 
 const isAlarm = (value: unknown): value is 'danger' | 'warning' =>
@@ -60,9 +64,7 @@ export function summarizeElements(
   const lines: string[] = []
   for (const element of elements) {
     if (element.type === 'List') {
-      const items = elements.filter(
-        (item) => item.type === 'ListItem' && item.path.startsWith(`${element.path}/`)
-      ).length
+      const items = directChildrenOf(element, elements, 'ListItem').length
       lines.push(`List ${quote(element.label)}: ${items} item(s)`)
       continue
     }

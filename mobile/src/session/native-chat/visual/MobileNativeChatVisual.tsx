@@ -1,11 +1,13 @@
 import { memo, useCallback, useMemo, useState } from 'react'
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Maximize2, X } from 'lucide-react-native'
 import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { useWindowSafeAreaInsets } from '../../../layout/side-safe-area'
 import { radii, spacing, typography, pressedStyle } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
+import { RouteModal } from '../../../navigation/route-modal'
+import { useBackClaim } from '../../../navigation/use-back-claim'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
 import { MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT } from './mobile-native-chat-visual-host-document'
 import { MobileNativeChatVisualFrame } from './MobileNativeChatVisualFrame'
@@ -81,6 +83,7 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
     <View style={styles.frame}>
       <MobileNativeChatVisualFrame
         html={state.html}
+        hasLocalImages={state.hasLocalImages}
         title={title}
         mode="inline"
         onFailed={onFrameFailed}
@@ -103,6 +106,7 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
       {fullscreen ? (
         <MobileNativeChatVisualFullscreen
           html={state.html}
+          hasLocalImages={state.hasLocalImages}
           title={title}
           onClose={closeFullscreen}
           onFailed={onFrameFailed}
@@ -114,11 +118,13 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
 
 function MobileNativeChatVisualFullscreen({
   html,
+  hasLocalImages,
   title,
   onClose,
   onFailed
 }: {
   html: string
+  hasLocalImages: boolean
   title: string
   onClose: () => void
   onFailed: () => void
@@ -127,8 +133,18 @@ function MobileNativeChatVisualFullscreen({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useWindowSafeAreaInsets()
+  // In the web shell, system Back reaches the shell's claim stack, not this Modal: without a claim it closes the chat underneath.
+  useBackClaim(() => {
+    onClose()
+    return true
+  })
   return (
-    <Modal visible animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose}>
+    <RouteModal
+      visible
+      animationType="slide"
+      presentationStyle="fullScreen"
+      onRequestClose={onClose}
+    >
       <View
         style={[
           styles.sheet,
@@ -154,14 +170,17 @@ function MobileNativeChatVisualFullscreen({
             <X size={18} color={colors.textSecondary} strokeWidth={2.2} />
           </Pressable>
         </View>
-        <MobileNativeChatVisualFrame
-          html={html}
-          title={title}
-          mode="fullscreen"
-          onFailed={onFailed}
-        />
+        <View style={styles.sheetBody}>
+          <MobileNativeChatVisualFrame
+            html={html}
+            hasLocalImages={hasLocalImages}
+            title={title}
+            mode="fullscreen"
+            onFailed={onFailed}
+          />
+        </View>
       </View>
-    </Modal>
+    </RouteModal>
   )
 }
 
@@ -171,7 +190,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderColor: colors.borderSubtle,
     borderRadius: radii.surface,
     marginBottom: spacing.sm,
-    overflow: 'hidden'
+    overflow: 'hidden',
+    // The page sets body{margin:0}; this inset keeps its content off the border, in the page's own colour.
+    padding: spacing.md,
+    backgroundColor: colors.bgBase
   },
   placeholder: {
     height: MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT,
@@ -194,6 +216,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderColor: colors.borderSubtle
   },
   sheet: { flex: 1, backgroundColor: colors.bgBase },
+  sheetBody: { flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,0 +1,356 @@
+import type {
+  SearchFileResult,
+  SearchOptions,
+  SearchResult
+} from '../../../../../shared/file-search/code-search-types'
+import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
+import { escapeRegex } from '../../../../../shared/text/regex-escaping'
+import { isTestCodePath } from '#shared/git/status/test-code-path'
+import { isRuntimeFileSearchTextWithinLimit } from '@/runtime/files/search/runtime-file-search-bounds'
+import { createParsedLineReader } from './parsed-source-lines'
+import {
+  buildDeclarationPattern,
+  buildGoGroupEntryPattern,
+  DECLARATION_KEYWORDS,
+  mapWithBoundedConcurrency,
+  MAX_DECLARATION_RESULTS
+} from './definition-candidate-ranking'
+import {
+  GRAMMAR_SPECS,
+  resolveGrammarForFile,
+  type LanguageFamilyId
+} from './language-grammar-registry'
+import { findAllDefinitionsInText, findDeclaringFilePaths } from './navigation-worker-client'
+import type { DocumentSymbolKindName } from './tree-sitter-document-queries'
+import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
+
+export type WorkspaceSymbolHit = {
+  name: string
+  kind: DocumentSymbolKindName
+  filePath: string
+  relativePath: string
+  line: number
+  column: number
+  endColumn: number
+  lineContent: string
+}
+
+export type WorkspaceSymbolSearchHost = {
+  searchFiles: (options: SearchOptions, signal?: AbortSignal) => Promise<SearchResult>
+  readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
+}
+
+export type SearchWorkspaceSymbolsRequest = {
+  worktreePath: string
+  query: string
+  /** Applies to each search, so the final hits always include the first ones. */
+  maxResults?: number
+  signal?: AbortSignal
+  /** Receives the hits found so far when a slower search for more declarations follows. */
+  onFirstHits?: (hits: WorkspaceSymbolHit[]) => void
+}
+
+type ScoredSymbolHit = WorkspaceSymbolHit & { score: number }
+
+const ALL_CODE_EXTENSIONS_PATTERN = `*{${Array.from(
+  new Set(GRAMMAR_SPECS.flatMap((spec) => spec.extensions))
+).join(',')}}`
+
+const MAX_RIPGREP_RESULTS = 160
+const MAX_CANDIDATE_FILES = 16
+const READ_CONCURRENCY = 6
+const DEFAULT_MAX_RESULTS = 50
+const DECLARATION_LINE_HINT = new RegExp(
+  `\\b(?:${DECLARATION_KEYWORDS}|impl)\\b|\\w+\\s*\\([^)\\n]{0,160}\\)\\s*\\{`
+)
+const TEST_FILE_PENALTY =
+  /(?:^|\/)(?:__tests__|__mocks__|tests?|specs?|fixtures?|mocks?)\/|\.(?:test|spec)\.[^/]+$/i
+
+function isTestFile(relativePath: string, family: LanguageFamilyId): boolean {
+  // In JavaScript and TypeScript, names like `launch-spec.ts` are mostly real code.
+  return (
+    TEST_FILE_PENALTY.test(relativePath) ||
+    (family !== 'ecmascript' && isTestCodePath(relativePath))
+  )
+}
+
+/** Scores how closely a symbol name matches `query` (0 = no match, higher = better). */
+export function scoreWorkspaceSymbolMatch(symbolName: string, rawQuery: string): number {
+  const query = rawQuery.trim()
+  if (!query || !symbolName) {
+    return 0
+  }
+  if (symbolName === query) {
+    return 1000
+  }
+  const symLower = symbolName.toLowerCase()
+  const qLower = query.toLowerCase()
+  if (symLower === qLower) {
+    return 900
+  }
+  if (symbolName.startsWith(query)) {
+    return 800 - Math.min(200, symbolName.length - query.length)
+  }
+  if (symLower.startsWith(qLower)) {
+    return 700 - Math.min(200, symbolName.length - query.length)
+  }
+  const subIdx = symLower.indexOf(qLower)
+  if (subIdx !== -1) {
+    const prev = subIdx > 0 ? symbolName[subIdx - 1] : ''
+    const isBoundary =
+      prev === '_' ||
+      prev === '-' ||
+      (prev >= 'a' && prev <= 'z' && symbolName[subIdx] >= 'A' && symbolName[subIdx] <= 'Z')
+    return (isBoundary ? 550 : 400) - Math.min(150, subIdx * 3 + symbolName.length)
+  }
+  return 0
+}
+
+/** Searches named code declarations across a worktree using ripgrep prefiltering + tree-sitter verification. */
+export async function searchWorkspaceSymbols(
+  request: SearchWorkspaceSymbolsRequest,
+  host: WorkspaceSymbolSearchHost
+): Promise<WorkspaceSymbolHit[]> {
+  const query = request.query.trim()
+  if (!query || query.length < 2 || !request.worktreePath || request.signal?.aborted) {
+    return []
+  }
+
+  const textSearch: SearchOptions = {
+    query,
+    rootPath: request.worktreePath,
+    caseSensitive: false,
+    wholeWord: false,
+    includePattern: ALL_CODE_EXTENSIONS_PATTERN || undefined,
+    maxResults: MAX_RIPGREP_RESULTS,
+    searchLane: 'quick-open'
+  }
+  let mentions: SearchResult
+  try {
+    mentions = await host.searchFiles(textSearch, request.signal)
+  } catch (error) {
+    if (request.signal?.aborted) {
+      return []
+    }
+    throw error
+  }
+
+  const parsedFiles = new Set<string>()
+  const firstHits = await findSymbolsInFiles(mentions.files, query, parsedFiles, request, host)
+  if (request.signal?.aborted) {
+    return []
+  }
+  const capped = mentions.totalMatches >= MAX_RIPGREP_RESULTS
+  if (!capped && mentions.files.length <= MAX_CANDIDATE_FILES) {
+    return firstHits
+  }
+  const goFiles = mentions.files.filter((file) => file.relativePath.endsWith('.go'))
+  const unreadGo = goFiles.filter((file) => !parsedFiles.has(file.filePath))
+  if (!capped && (unreadGo.length === 0 || firstHits.some((hit) => hit.name === query))) {
+    return firstHits
+  }
+  if (firstHits.length > 0) {
+    request.onFirstHits?.(firstHits)
+  }
+
+  // With --ignore-case ripgrep can lose its literal prefilter here and use 10 to 20 times the CPU.
+  const anyCaseName = escapeRegex(query).replace(
+    /[a-z]/gi,
+    (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`
+  )
+  // A write looks like a Go group entry. Only try unread files after the normal candidates.
+  if (!capped) {
+    const pattern = buildGoGroupEntryPattern(`\\w*${anyCaseName}\\w*`)
+    const paths = await findDeclaringFilePaths(unreadGo, pattern)
+    const groups = unreadGo.filter((file) => paths.includes(file.filePath))
+    const more = await findSymbolsInFiles(groups, query, parsedFiles, request, host)
+    return request.signal?.aborted ? [] : [...firstHits, ...more].sort(compareHits)
+  }
+  // Declarations of longer names could fill the cap too, so ask for the exact name.
+  const searchDeclarations = (
+    pattern: string,
+    includePattern = textSearch.includePattern
+  ): Promise<SearchResult | null> =>
+    host
+      .searchFiles(
+        {
+          ...textSearch,
+          includePattern,
+          query: pattern,
+          useRegex: true,
+          caseSensitive: true,
+          maxResults: MAX_DECLARATION_RESULTS
+        },
+        request.signal
+      )
+      .catch(() => null)
+  const canBePythonName = /^[_\p{XID_Start}]\p{XID_Continue}*$/u.test(query)
+  const assignments = canBePythonName ? `|${buildPythonAssignmentPattern(anyCaseName)}` : ''
+  // Unicode \b can slow ripgrep down tenfold. Use explicit delimiters when they fit.
+  const fastPattern = buildDeclarationPattern(anyCaseName, undefined, 'delimiter')
+  const declarationPattern = isRuntimeFileSearchTextWithinLimit(fastPattern + assignments)
+    ? fastPattern
+    : buildDeclarationPattern(anyCaseName)
+  const declarations = await searchDeclarations(declarationPattern + assignments)
+  let declarationFiles = declarations?.files ?? []
+  // Assignments like `logger = getLogger()` can fill this cap too and hide keyword declarations.
+  if (
+    canBePythonName &&
+    declarations &&
+    declarations.totalMatches >= MAX_DECLARATION_RESULTS &&
+    !request.signal?.aborted
+  ) {
+    const keywordFiles = (await searchDeclarations(declarationPattern))?.files ?? []
+    const keywordPaths = new Set(keywordFiles.map((file) => file.filePath))
+    declarationFiles = [
+      ...keywordFiles,
+      ...declarationFiles.filter((file) => !keywordPaths.has(file.filePath))
+    ]
+  }
+  const laterHits = await findSymbolsInFiles(declarationFiles, query, parsedFiles, request, host)
+  const hits = [...firstHits, ...laterHits]
+  if (
+    !request.signal?.aborted &&
+    /^[_\p{L}][_\p{L}\p{Nd}]*$/u.test(query) &&
+    goFiles.length > 0 &&
+    !hits.some((hit) => hit.name === query)
+  ) {
+    const groups = await searchDeclarations(buildGoGroupEntryPattern(anyCaseName), '*.go')
+    hits.push(...(await findSymbolsInFiles(groups?.files ?? [], query, parsedFiles, request, host)))
+  }
+  return request.signal?.aborted ? [] : hits.sort(compareHits)
+}
+
+function compareHits(a: ScoredSymbolHit, b: ScoredSymbolHit): number {
+  return b.score - a.score || a.relativePath.localeCompare(b.relativePath) || a.line - b.line
+}
+
+function buildPythonAssignmentPattern(name: string): string {
+  return `^(${name})[ \\t]*(?::[^=\\n]{1,160})?=(?:[^=\\n]|$)`
+}
+
+/** Regex source for the indented variables that parsing lists, which are not locals. */
+function buildIndentedVariablePattern(name: string, family: LanguageFamilyId): string | null {
+  if (family === 'go' || family === 'rust' || family === 'php') {
+    return `^\\s*(?:const|var)\\s+(${name})(?![\\w$])`
+  }
+  if (family !== 'ecmascript') {
+    return null
+  }
+  const functionValue = '(?::.{0,160}?)?=\\s*(?:async\\b|function\\b|class\\b|[(<]|[\\w$]+\\s*=>)'
+  // Ambient variables have a type and no value, but a `let` like that is mostly a local.
+  return `^\\s*(?:(?:const|let|var)\\s+(${name})\\s*${functionValue}|(?:const|var)\\s+(${name})\\s*:(?:[^=\\n]|=>)*$)`
+}
+
+/** Parses the best-ranked files not in `parsedFiles`, adds them to it, and returns their best hits. */
+async function findSymbolsInFiles(
+  files: readonly SearchFileResult[],
+  query: string,
+  parsedFiles: Set<string>,
+  request: SearchWorkspaceSymbolsRequest,
+  host: WorkspaceSymbolSearchHost
+): Promise<ScoredSymbolHit[]> {
+  const escapedQuery = escapeRegex(query)
+  const name = `[\\w$]*${escapedQuery}[\\w$]*`
+  const canMatchPythonAssignment = /^\p{XID_Continue}+$/u.test(query)
+  const patterns = new Map<LanguageFamilyId, RegExp>()
+  const getPattern = (family: LanguageFamilyId): RegExp => {
+    let pattern = patterns.get(family)
+    if (!pattern) {
+      const sources = [
+        family === 'python' && canMatchPythonAssignment
+          ? buildPythonAssignmentPattern(
+              `(?=[_\\p{XID_Start}])\\p{XID_Continue}*${escapedQuery}\\p{XID_Continue}*`
+            )
+          : null,
+        buildIndentedVariablePattern(name, family),
+        buildDeclarationPattern(name, family)
+      ]
+      pattern = new RegExp(sources.filter(Boolean).join('|'), family === 'python' ? 'iu' : 'i')
+      patterns.set(family, pattern)
+    }
+    return pattern
+  }
+
+  const rankedFiles = files
+    .filter((file) => !parsedFiles.has(file.filePath))
+    .map((file) => {
+      // Why: on POSIX a backslash is a file-name character, so only Windows roots split on it.
+      const normalizedRel = normalizeRelativePath(file.relativePath, request.worktreePath)
+      const grammar = resolveGrammarForFile(normalizedRel)
+      if (!grammar) {
+        return null
+      }
+      let fileScore = 0
+      for (const m of file.matches) {
+        const declaration = getPattern(grammar.family).exec(m.lineContent)
+        if (declaration) {
+          const declaredName = declaration.slice(1).find(Boolean) ?? ''
+          const matchScore = scoreWorkspaceSymbolMatch(declaredName, query)
+          const isPythonAssignment =
+            grammar.family === 'python' && canMatchPythonAssignment && declaration[1] !== undefined
+          // Repeated assignments like `router = APIRouter()` must not push keyword declarations out of the parse slots.
+          fileScore = Math.max(fileScore, isPythonAssignment ? matchScore / 10 : matchScore)
+        } else if (DECLARATION_LINE_HINT.test(m.lineContent)) {
+          fileScore = Math.max(fileScore, 20)
+        }
+      }
+      if (isTestFile(normalizedRel, grammar.family)) {
+        fileScore -= 25
+      }
+      return { filePath: file.filePath, relativePath: normalizedRel, grammar, fileScore }
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+    .sort((a, b) => b.fileScore - a.fileScore || (a.relativePath < b.relativePath ? -1 : 1))
+    .slice(0, MAX_CANDIDATE_FILES)
+
+  const perFileHits = await mapWithBoundedConcurrency(
+    rankedFiles,
+    READ_CONCURRENCY,
+    async (candidate): Promise<ScoredSymbolHit[]> => {
+      if (request.signal?.aborted) {
+        return []
+      }
+      parsedFiles.add(candidate.filePath)
+      const fileData = await host.readFile(candidate.filePath).catch(() => null)
+      if (
+        !fileData ||
+        fileData.isBinary ||
+        fileData.content.length > MAX_PARSE_BYTES ||
+        request.signal?.aborted
+      ) {
+        return []
+      }
+      const symbols = await findAllDefinitionsInText(candidate.grammar.id, fileData.content)
+      if (request.signal?.aborted) {
+        return []
+      }
+      const testPenalty = isTestFile(candidate.relativePath, candidate.grammar.family) ? -40 : 0
+      const readLine = createParsedLineReader(fileData.content)
+      const matched: ScoredSymbolHit[] = []
+      for (const sym of symbols) {
+        const matchScore = scoreWorkspaceSymbolMatch(sym.name, query)
+        if (matchScore <= 0) {
+          continue
+        }
+        matched.push({
+          name: sym.name,
+          kind: sym.kind,
+          filePath: candidate.filePath,
+          relativePath: candidate.relativePath,
+          line: sym.line,
+          column: sym.column,
+          endColumn: sym.endColumn,
+          lineContent: readLine(sym.line),
+          score: matchScore + testPenalty
+        })
+      }
+      return matched
+    }
+  )
+
+  return perFileHits
+    .flat()
+    .sort(compareHits)
+    .slice(0, request.maxResults ?? DEFAULT_MAX_RESULTS)
+}

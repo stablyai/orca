@@ -31,7 +31,10 @@ export function getExecutionHostHealthLabel(
     case 'provisioning':
       return t('runtime.health.provisioning', 'Provisioning')
     case 'suspended':
-      return t('runtime.health.suspended', 'Suspended')
+      // Without a VM, only a WSL host its paired machine stopped idle is suspended: it sleeps.
+      return vmState
+        ? t('runtime.health.suspended', 'Suspended')
+        : t('runtime.health.asleep', 'Asleep')
     case 'waking':
       return t('runtime.health.waking', 'Waking')
     case 'blocked':
@@ -45,7 +48,8 @@ export function getExecutionHostHealthLabel(
 
 export function describeRuntimeCompatBlock(
   verdict: RuntimeCompatVerdict,
-  t: Translate = translate
+  t: Translate,
+  host: string
 ): string {
   if (verdict.kind === 'ok') {
     return t('runtime.compat.compatible', 'Runtime client and server are compatible.')
@@ -60,12 +64,13 @@ export function describeRuntimeCompatBlock(
       }
     )
   }
+  return describeServerTooOld(host, t)
+}
+
+export function describeServerTooOld(host: string, t: Translate = translate): string {
   return t(
     'runtime.compat.serverTooOld',
-    'The selected Orca server is too old for this client. Update Orca on the server. Server protocol {{serverProtocol}}, client requires server protocol {{requiredProtocol}}.',
-    {
-      serverProtocol: verdict.serverProtocolVersion,
-      requiredProtocol: verdict.requiredServerProtocolVersion
-    }
+    'This app needs a newer Orca on {{host}}. On that computer, open orca.dev/download and install Orca over the old version. Until then, anything running there keeps running.',
+    { host }
   )
 }

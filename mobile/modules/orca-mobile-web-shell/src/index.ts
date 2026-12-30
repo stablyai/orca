@@ -20,6 +20,8 @@ export type OrcaMobileWebShellViewProps = ViewProps & {
   sessionId: string
   // Bridge is off by default with nothing registered. Opt-in on Android below WEB_MESSAGE_LISTENER/Chromium 83 fails isolation-unavailable instead of loading unfenced.
   bridgeEnabled?: boolean
+  /** This is one of the app's own screens (Home): a page may be kept ready behind it for the next one. */
+  appPage?: boolean
   onLoadState?: (event: NativeSyntheticEvent<MobileWebShellLoadStatePayload>) => void
   // Raw JSON from window.orcaBridge; native silently rejects other origins/frames/WebViews and envelopes above 640 KiB (MobileWebShellBridge.maxMessageByteCount).
   onBridgeMessage?: (event: NativeSyntheticEvent<MobileWebShellBridgeMessagePayload>) => void
@@ -31,6 +33,18 @@ export type OrcaMobileWebShellViewProps = ViewProps & {
   // iOS only: a left-edge swipe fires onBackEdgeSwipe instead of reaching the page. Android has the hardware key.
   backEdgeSwipe?: boolean
   onBackEdgeSwipe?: () => void
+  // iOS only: the page follows that swipe, so the view posts each step to it as a backSwipe frame
+  // and the page goes Back itself; onBackEdgeSwipe then fires only for a page that missed the end.
+  backSwipeProgress?: boolean
+  // iOS only: the focused chat composer's height, and the transcript a keyboard drag may start in, in CSS px. Null when none is focused.
+  chatDismissZone?: {
+    readonly composerHeight: number
+    readonly startBottom: number
+    readonly startLeft: number
+    readonly startRight: number
+  } | null
+  // iOS only: true while native interactive keyboard drag or its settle transition is active.
+  onInteractiveKeyboardDragChange?: (event: NativeSyntheticEvent<{ active: boolean }>) => void
 }
 
 /** What a ref on the view carries. Expo puts the view's functions on the component prototype. */
@@ -53,6 +67,36 @@ export function presentPdf(uri: string): Promise<void> {
   return requireNativeModule<{ presentPdf: (uri: string) => Promise<void> }>(
     'OrcaMobileWebShell'
   ).presentPdf(uri)
+}
+
+// As presentPdf, for an Office file of type mime. Android rejects with code native_document_no_viewer when no installed app opens it.
+export function presentDocument(uri: string, mime: string): Promise<void> {
+  return requireNativeModule<{ presentDocument: (uri: string, mime: string) => Promise<void> }>(
+    'OrcaMobileWebShell'
+  ).presentDocument(uri, mime)
+}
+
+// Pre-download check so missing native presenters or Android viewers refuse before transferring up to 256 MB.
+export function canPresentDocument(mime: string): Promise<boolean> {
+  const shell = requireOptionalNativeModule<{
+    presentPdf?: (uri: string) => Promise<void>
+    presentDocument?: (uri: string, mime: string) => Promise<void>
+    canPresentDocument?: (mime: string) => Promise<boolean>
+  }>('OrcaMobileWebShell')
+  if (!shell) {
+    return Promise.resolve(true)
+  }
+  const hasPresenter =
+    mime === 'application/pdf'
+      ? typeof shell.presentPdf === 'function'
+      : typeof shell.presentDocument === 'function'
+  if (!hasPresenter) {
+    return Promise.resolve(false)
+  }
+  if (Platform.OS === 'android' && typeof shell.canPresentDocument === 'function') {
+    return shell.canPresentDocument(mime)
+  }
+  return Promise.resolve(true)
 }
 
 type ImageModule = {

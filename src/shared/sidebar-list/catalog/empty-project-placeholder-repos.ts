@@ -1,6 +1,6 @@
 import type { Repo } from '../../repository/repo-types'
 import {
-  isRepoHidden,
+  isRepoHiddenFromProjects,
   withoutHiddenFilterRepoIds,
   type HiddenProjects
 } from '../../project/catalog/hidden-projects'
@@ -13,6 +13,7 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
   worktreesByRepo: Readonly<Record<string, readonly Worktree[] | undefined>>
   visibleWorktrees: readonly Worktree[]
   filterRepoIds: readonly string[]
+  sweepsSleepingMainWorktrees: boolean
   /** Over every loaded repo row: a filter id with no listed copy is ignored, as the row filter does. */
   hiddenProjects: HiddenProjects
   /** Repos whose checkout a VM create in progress has not adopted; its pending row stands for them. */
@@ -31,17 +32,21 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
     if (
       (filterSet && !filterSet.has(repo.id)) ||
       args.pendingVmRepoIds?.has(repo.id) ||
-      isRepoHidden(repo)
+      isRepoHiddenFromProjects(repo)
     ) {
       continue
     }
-    const hasNoWorktrees = (args.worktreesByRepo[repo.id]?.length ?? 0) === 0
-    if (hasNoWorktrees) {
+    const repoWorktrees = args.worktreesByRepo[repo.id] ?? []
+    if (repoWorktrees.length === 0) {
       placeholderRepoIds.add(repo.id)
       continue
     }
-    // Workspace filters must not change persisted Project Group membership (#8865).
-    if (repo.projectGroupId != null) {
+    // Workspace filters must not change persisted Project Group membership (#8865). An unused bare
+    // store has no row, so the header stands in unless the filters would hide that row (#16553).
+    if (
+      repo.projectGroupId != null ||
+      (!args.sweepsSleepingMainWorktrees && repoWorktrees.some((worktree) => worktree.isBare))
+    ) {
       if (!visibleRepoIds) {
         visibleRepoIds = new Set<string>()
         for (let j = 0; j < args.visibleWorktrees.length; j += 1) {

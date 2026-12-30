@@ -3,8 +3,9 @@ import {
   isRpcDeliveryUnknown,
   markRpcDeliveryUnknown
 } from '../../../transport/rpc/rpc-delivery-ambiguity'
+import { sliceAtCodeUnitLimit } from '../../../../../src/shared/text/surrogate-safe-text-slice'
 
-// Capture rejected promises, not RpcFailure data replies. Preserve the recorder’s five error fields, never stacks.
+// Capture rejected promises, not RpcFailure data replies. Preserve five error fields, never stacks.
 export type BridgeErrorCapture = {
   category: string
   message: string
@@ -13,7 +14,7 @@ export type BridgeErrorCapture = {
   cause?: BridgeErrorCapture
 }
 
-// Match recorder cause depth; truncate deeper chains instead of losing the whole rejection.
+// Truncate deeper chains instead of losing the whole rejection.
 export const BRIDGE_MAX_CAUSE_DEPTH = 4
 
 // Budget every error field for worst-case six-byte JSON escapes across five cause levels so the receiver cannot drop its only rejection frame.
@@ -24,7 +25,7 @@ export const BRIDGE_TRUNCATION_MARK = ' [truncated]'
 
 function boundMessage(message: string): string {
   return message.length > BRIDGE_MAX_ERROR_MESSAGE_CHARS
-    ? `${message.slice(0, BRIDGE_MAX_ERROR_MESSAGE_CHARS)}${BRIDGE_TRUNCATION_MARK}`
+    ? `${sliceAtCodeUnitLimit(message, BRIDGE_MAX_ERROR_MESSAGE_CHARS)}${BRIDGE_TRUNCATION_MARK}`
     : message
 }
 
@@ -127,7 +128,7 @@ const reconstructedClasses = new Map<string, ReconstructedErrorClass>()
 
 const RECONSTRUCTED_CLASS_LIMIT = 64
 
-// Rename the reconstructed class, not the instance: golden recorders inspect error.constructor.name.
+// Rename the reconstructed class, not the instance, so error.constructor.name matches too.
 function errorClassFor(category: string): ReconstructedErrorClass {
   const cached = reconstructedClasses.get(category)
   if (cached !== undefined) {

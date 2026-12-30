@@ -1,5 +1,8 @@
-import type { RepoHookSettings } from '../../workspace-setup/orca-yaml-hook-types'
-export type ProjectGroupCreatedFrom = 'manual' | 'folder-scan' | 'migration'
+import type {
+  HookSettingsChange,
+  RepoHookSettings
+} from '../../workspace-setup/orca-yaml-hook-types'
+export type ProjectGroupCreatedFrom = 'manual' | 'folder-scan' | 'migration' | 'thread-home'
 
 export type ProjectGroup = {
   id: string
@@ -22,7 +25,8 @@ export type ProjectGroup = {
 
 export type ProjectGroupUpdate = Partial<
   Pick<ProjectGroup, 'name' | 'isCollapsed' | 'tabOrder' | 'color' | 'hookSettings'>
-> & { rootProjectOrder?: number | null }
+> &
+  HookSettingsChange & { rootProjectOrder?: number | null }
 
 export type ProjectGroupMutation = { groupId: string; updates: ProjectGroupUpdate }
 
@@ -53,7 +57,7 @@ export type NestedRepoScanResult = {
   timeoutMs: number | null
 }
 
-export type ProjectGroupImportMode = 'group' | 'separate'
+export type ProjectGroupImportMode = 'project' | 'group' | 'separate'
 
 export type ProjectGroupImportErrorCode = 'not_in_scan' | 'not_git_repository' | 'import_failed'
 

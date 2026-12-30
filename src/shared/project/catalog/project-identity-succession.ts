@@ -8,13 +8,32 @@ export type ProjectIdentitySuccession = {
 }
 
 function carryUserState(projected: Project, previous: Project): Project {
-  return previous.localWindowsRuntimePreference
-    ? {
-        ...projected,
-        localWindowsRuntimePreference: previous.localWindowsRuntimePreference,
-        updatedAt: Math.max(projected.updatedAt, previous.updatedAt)
-      }
-    : projected
+  const hasUserState =
+    previous.localWindowsRuntimePreference !== undefined ||
+    previous.shortCode !== undefined ||
+    previous.isStandalone !== undefined ||
+    previous.members !== undefined ||
+    previous.config !== undefined ||
+    previous.cloudTarget !== undefined ||
+    previous.configUpdatedAt !== undefined
+  if (!hasUserState) {
+    return projected
+  }
+  return {
+    ...projected,
+    ...(previous.localWindowsRuntimePreference !== undefined
+      ? { localWindowsRuntimePreference: previous.localWindowsRuntimePreference }
+      : {}),
+    ...(previous.shortCode !== undefined ? { shortCode: previous.shortCode } : {}),
+    ...(previous.isStandalone !== undefined ? { isStandalone: previous.isStandalone } : {}),
+    ...(previous.members !== undefined ? { members: previous.members } : {}),
+    ...(previous.config !== undefined ? { config: previous.config } : {}),
+    ...(previous.cloudTarget !== undefined ? { cloudTarget: previous.cloudTarget } : {}),
+    ...(previous.configUpdatedAt !== undefined
+      ? { configUpdatedAt: previous.configUpdatedAt }
+      : {}),
+    updatedAt: Math.max(projected.updatedAt, previous.updatedAt)
+  }
 }
 
 function compareStrings(left: string, right: string): number {

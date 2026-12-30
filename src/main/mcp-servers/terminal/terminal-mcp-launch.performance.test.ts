@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { changeBotToolEntries } from '../../bots/bot-tools-file'
-import type * as BotToolsFile from '../../bots/bot-tools-file'
+import { changeBotToolEntries } from '../../bots/tools/bot-tools-file'
+import type * as BotToolsFile from '../../bots/tools/bot-tools-file'
 import { currentTerminalMcpFingerprints } from './terminal-mcp-launch'
 
 const reads = vi.hoisted(() => ({ count: 0 }))
 
-vi.mock('../../bots/bot-tools-file', async (load) => {
+vi.mock('../../bots/tools/bot-tools-file', async (load) => {
   const real = await load<typeof BotToolsFile>()
   return {
     ...real,
@@ -31,7 +31,6 @@ const tempDir = (prefix: string): string => {
 const relay = { grant: async () => ({ origin: 'http://127.0.0.1:4100', token: 'relay-token' }) }
 
 beforeEach(() => {
-  process.env.ORCA_MCP_SERVERS = '1'
   const userData = tempDir('mcp-terminal-user-data-')
   setAppEnvironment({
     getPath: () => userData,
@@ -45,7 +44,6 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
-  delete process.env.ORCA_MCP_SERVERS
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }

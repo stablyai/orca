@@ -13,7 +13,7 @@ import {
 } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
 
 // A mouse press would clear the selection, and with it the tab, before the click lands; desktop's offer does the same.
-const KEEP_SELECTION_PROPS = {
+export const KEEP_SELECTION_PROPS = {
   onMouseDown: (event: { preventDefault: () => void }) => event.preventDefault()
 }
 
@@ -30,7 +30,7 @@ export function MobileNativeChatQuoteTab({
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const queuedMessageStyles = useThemedStyles(queuedMessageStylesSheet)
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(quoteTabStylesSheet)
   const t = useMobileTranslation()
   const quote = useMobileNativeChatSelectionQuote()
   if (quote === null) {
@@ -69,14 +69,16 @@ export function MobileNativeChatQuoteTab({
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+/** Also the hidden-characters tab's, whose line wraps. */
+export const quoteTabStylesSheet = themedStyleSheet((colors) => ({
   line: {
     minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
     paddingLeft: spacing.md,
-    paddingRight: spacing.xs
+    paddingRight: spacing.xs,
+    paddingVertical: spacing.xs
   },
   text: {
     flex: 1,
@@ -85,6 +87,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontSize: typography.metaSize
   },
   pressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   }
 }))

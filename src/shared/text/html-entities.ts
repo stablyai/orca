@@ -1,89 +1,93 @@
-// The named entities page titles, descriptions and agent-written forms use; numeric references cover the rest.
-const NAMED_ENTITIES: ReadonlyMap<string, string> = new Map(
-  Object.entries({
-    amp: '&',
-    lt: '<',
-    gt: '>',
-    quot: '"',
-    apos: "'",
-    nbsp: '\u00a0',
-    ndash: '\u2013',
-    mdash: '\u2014',
-    hellip: '\u2026',
-    lsquo: '\u2018',
-    rsquo: '\u2019',
-    sbquo: '\u201a',
-    ldquo: '\u201c',
-    rdquo: '\u201d',
-    bdquo: '\u201e',
-    laquo: '\u00ab',
-    raquo: '\u00bb',
-    lsaquo: '\u2039',
-    rsaquo: '\u203a',
-    middot: '\u00b7',
-    bull: '\u2022',
-    copy: '\u00a9',
-    reg: '\u00ae',
-    trade: '\u2122',
-    times: '\u00d7',
-    deg: '\u00b0',
-    euro: '\u20ac',
-    pound: '\u00a3',
-    yen: '\u00a5',
-    cent: '\u00a2',
-    sect: '\u00a7',
-    para: '\u00b6',
-    rarr: '\u2192',
-    larr: '\u2190'
-  })
+// Each entry ends with the one UTF-16 character its name represents.
+function namedEntities(data: string): ReadonlyMap<string, string> {
+  return new Map(
+    data.split(' ').map((entry): [string, string] => [entry.slice(0, -1), entry.slice(-1)])
+  )
+}
+
+const NAMED_HTML_ENTITIES = namedEntities(
+  'amp& lt< gt> quot" apos\' nbsp\u00a0 ndash– mdash— hellip… lsquo‘ rsquo’ sbquo‚ ldquo“ rdquo” bdquo„ laquo« raquo» lsaquo‹ rsaquo› middot· bull• copy© reg® trade™ times× deg° euro€ pound£ yen¥ cent¢ sect§ para¶ rarr→ larr← rArr⇒ lArr⇐ Rarr↠ Larr↞ Lt≪ Gt≫'
 )
 
-// HTML interprets these legacy numeric references as Windows-1252 characters.
-const NUMERIC_ENTITY_REPLACEMENTS: ReadonlyMap<number, number> = new Map([
-  [0x80, 0x20ac],
-  [0x82, 0x201a],
-  [0x83, 0x0192],
-  [0x84, 0x201e],
-  [0x85, 0x2026],
-  [0x86, 0x2020],
-  [0x87, 0x2021],
-  [0x88, 0x02c6],
-  [0x89, 0x2030],
-  [0x8a, 0x0160],
-  [0x8b, 0x2039],
-  [0x8c, 0x0152],
-  [0x8e, 0x017d],
-  [0x91, 0x2018],
-  [0x92, 0x2019],
-  [0x93, 0x201c],
-  [0x94, 0x201d],
-  [0x95, 0x2022],
-  [0x96, 0x2013],
-  [0x97, 0x2014],
-  [0x98, 0x02dc],
-  [0x99, 0x2122],
-  [0x9a, 0x0161],
-  [0x9b, 0x203a],
-  [0x9c, 0x0153],
-  [0x9e, 0x017e],
-  [0x9f, 0x0178]
-])
+// HTML 4 plus printable ASCII, Latin-1 and Dingbat aliases. The full HTML 5 table exceeds worker budgets.
+const MARKDOWN_NAMES = namedEntities(
+  [
+    'excl! QUOT" num# dollar$ percnt% AMP& lpar( rpar) ast* midast* plus+ comma, period. sol/',
+    'colon: semi; LT< equals= GT> quest? commat@ lbrack[ lsqb[ bsol\\ rbrack] rsqb] Hat^ UnderBar_',
+    'lowbar_ DiacriticalGrave` grave` lbrace{ lcub{ VerticalLine| verbar| vert| rbrace} rcub}',
+    'NonBreakingSpace\u00a0 iexcl¡ curren¤ brvbar¦ Dot¨ DoubleDot¨ die¨ uml¨ COPY© ordfª not¬',
+    'shy\u00ad REG® circledR® macr¯ strns¯ PlusMinus± plusmn± pm± sup2² sup3³ DiacriticalAcute´',
+    'acute´ microµ CenterDot· centerdot· Cedilla¸ cedil¸ sup1¹ ordmº frac14¼ frac12½ half½ frac34¾',
+    'iquest¿ AgraveÀ AacuteÁ AcircÂ AtildeÃ AumlÄ AringÅ angstÅ AEligÆ CcedilÇ EgraveÈ EacuteÉ',
+    'EcircÊ EumlË IgraveÌ IacuteÍ IcircÎ IumlÏ ETHÐ NtildeÑ OgraveÒ OacuteÓ OcircÔ OtildeÕ OumlÖ',
+    'OslashØ UgraveÙ UacuteÚ UcircÛ UumlÜ YacuteÝ THORNÞ szligß agraveà aacuteá acircâ atildeã',
+    'aumlä aringå aeligæ ccedilç egraveè eacuteé ecircê eumlë igraveì iacuteí icircî iumlï ethð',
+    'ntildeñ ograveò oacuteó ocircô otildeõ oumlö div÷ divide÷ oslashø ugraveù uacuteú ucircû uumlü',
+    'yacuteý thornþ yumlÿ',
+    'AlphaΑ BetaΒ GammaΓ DeltaΔ EpsilonΕ ZetaΖ EtaΗ ThetaΘ IotaΙ KappaΚ LambdaΛ MuΜ NuΝ XiΞ',
+    'OmicronΟ PiΠ RhoΡ SigmaΣ TauΤ UpsilonΥ PhiΦ ChiΧ PsiΨ OmegaΩ alphaα betaβ gammaγ deltaδ',
+    'epsilonε zetaζ etaη thetaθ iotaι kappaκ lambdaλ muμ nuν xiξ omicronο piπ rhoρ sigmafς sigmaσ',
+    'tauτ upsilonυ phiφ chiχ psiψ omegaω thetasymϑ upsihϒ pivϖ',
+    'OEligŒ oeligœ ScaronŠ scaronš YumlŸ fnofƒ circˆ tilde˜ ensp\u2002 emsp\u2003 thinsp\u2009',
+    'zwnj\u200c zwj\u200d lrm\u200e rlm\u200f dagger† Dagger‡ permil‰ prime′ Prime″ oline‾ frasl⁄',
+    'imageℑ weierp℘ realℜ alefsymℵ uarr↑ darr↓ harr↔ crarr↵ uArr⇑ dArr⇓ hArr⇔ forall∀ part∂ exist∃',
+    'empty∅ nabla∇ isin∈ notin∉ ni∋ prod∏ sum∑ minus− lowast∗ radic√ prop∝ infin∞ ang∠ and∧ or∨',
+    'cap∩ cup∪ int∫ there4∴ sim∼ cong≅ asymp≈ ne≠ equiv≡ le≤ ge≥ sub⊂ sup⊃ nsub⊄ sube⊆ supe⊇ oplus⊕',
+    'otimes⊗ perp⊥ sdot⋅ lceil⌈ rceil⌉ lfloor⌊ rfloor⌋ loz◊ spades♠ clubs♣ hearts♥ diams♦ lang⟨',
+    'rang⟩',
+    'check✓ checkmark✓ cross✗ malt✠ maltese✠ sext✶ VerticalSeparator❘ lbbrk❲ rbbrk❳'
+  ].join(' ')
+)
 
-/** Decodes numeric references and the common named entities; any other entity stays literal. */
-export function decodeHtmlEntities(text: string): string {
-  if (!text.includes('&')) {
-    return text
+// HTML interprets legacy numeric references 0x80-0x9f as Windows-1252 characters.
+const WIN1252_REPLACEMENTS = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ'
+
+/** Markdown names are case sensitive. Controls and Unicode noncharacters become U+FFFD. */
+export function decodeMarkdownEntity(entity: string): string {
+  return decodeHtmlEntity(entity, true)
+}
+
+function decodeHtmlEntity(entity: string, strict: boolean): string {
+  const body = entity.slice(1, -1)
+  if (body[0] !== '#') {
+    return (
+      NAMED_HTML_ENTITIES.get(body) ??
+      (strict
+        ? MARKDOWN_NAMES.get(body)
+        : (NAMED_HTML_ENTITIES.get(body.toLowerCase()) ?? MARKDOWN_NAMES.get(body))) ??
+      entity
+    )
   }
-  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, body: string) => {
-    if (body[0] === '#') {
-      const code =
-        body[1] === 'x' || body[1] === 'X'
-          ? Number.parseInt(body.slice(2), 16)
-          : Number.parseInt(body.slice(1), 10)
-      return code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)
-        ? '\ufffd'
-        : String.fromCodePoint(NUMERIC_ENTITY_REPLACEMENTS.get(code) ?? code)
-    }
-    return NAMED_ENTITIES.get(body) ?? NAMED_ENTITIES.get(body.toLowerCase()) ?? entity
-  })
+  // The leading zero makes #x41 a hex number and leaves #65 decimal.
+  const c = Number(`0${body.slice(1)}`)
+  // Slack mentions and subagent code spans reserve private-use characters while stripping Markdown.
+  if (strict && c >= 0xe000 && c <= 0xf8ff) {
+    return entity
+  }
+  if (
+    c === 0 ||
+    c > 0x10ffff ||
+    (c >= 0xd800 && c <= 0xdfff) ||
+    (strict &&
+      (c <= 8 ||
+        c === 11 ||
+        (c >= 14 && c <= 31) ||
+        (c >= 127 && c <= 159) ||
+        (c >= 0xfdd0 && c <= 0xfdef) ||
+        (c & 0xffff) >= 0xfffe))
+  ) {
+    return '\ufffd'
+  }
+  return !strict && c >= 0x80 && c <= 0x9f
+    ? WIN1252_REPLACEMENTS[c - 0x80]
+    : String.fromCodePoint(c)
+}
+
+/** Decodes numeric references and HTML 4 names; any other entity stays literal. */
+export function decodeHtmlEntities(text: string): string {
+  return text.includes('&')
+    ? text.replace(/&(?:#x[0-9a-f]+|#\d+|[a-z][a-z0-9]*);/gi, (entity) =>
+        decodeHtmlEntity(entity, false)
+      )
+    : text
 }

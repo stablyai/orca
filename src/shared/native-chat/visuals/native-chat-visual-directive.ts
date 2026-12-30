@@ -2,7 +2,8 @@
 // with up to three leading spaces/trailing horizontal whitespace or CR. Attributes use lowercase keys and unescaped quoted values
 // (no quote/backslash/control characters). file is required; title optional; reject duplicate keys, ignore unknown keys for newer agents.
 
-import { WEBHOOK_HOOK_ID_PATTERN } from '../../connector-webhook-contract'
+import { WEBHOOK_HOOK_ID_PATTERN } from '../../connector-webhook-id-pattern'
+import { NATIVE_CHAT_VISUAL_IMAGE_EXTENSION } from './native-chat-visual-image-extension'
 
 export const NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER = '::orca-visual{'
 // ::orca-webhook{hook="wh_…"}: the webhook card. Only the hook id is in the line; the card reads the rest from the host.
@@ -30,15 +31,33 @@ export type NativeChatVisualDirective = {
 
 export type NativeChatWebhookDirective = { hookId: string }
 
-const FILE_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*\.html$/
+// Why: any script's letters/marks/digits; separators (incl. full-width), controls and format chars stay out.
+const FILE_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{M}\p{N}._-]*$/u
 // Why: Windows maps these base names to devices whatever the extension.
 const WINDOWS_DEVICE_BASE_NAME =
   /^(?:con|prn|aux|nul|com[0-9\u00B9\u00B2\u00B3]|lpt[0-9\u00B9\u00B2\u00B3]|conin\$|conout\$)$/i
 const ATTRIBUTE_PATTERN = /^([a-z]+)="([^"]*)"/
 const LINE_SPACE = /^[ \t]*/
 
-/** One scratch-folder .html basename; reject directories, traversal, drive/UNC/device/stream forms. */
+/** One scratch-folder basename, a page or an image; reject directories, traversal, drive/UNC/device/stream forms. */
 export function isNativeChatVisualFileName(name: string): boolean {
+  return isNativeChatVisualPageFileName(name) || isNativeChatVisualImageFileName(name)
+}
+
+export function isNativeChatVisualPageFileName(name: string): boolean {
+  return name.endsWith('.html') && isScratchBaseName(name)
+}
+
+/** Agents often name a screenshot directly; the host answers with a page that shows it. */
+export function isNativeChatVisualImageFileName(name: string): boolean {
+  return (
+    name.length <= NATIVE_CHAT_VISUAL_FILE_MAX_LENGTH &&
+    NATIVE_CHAT_VISUAL_IMAGE_EXTENSION.test(name) &&
+    isScratchBaseName(name)
+  )
+}
+
+function isScratchBaseName(name: string): boolean {
   if (
     name.length === 0 ||
     name.length > NATIVE_CHAT_VISUAL_FILE_MAX_LENGTH ||
@@ -140,7 +159,11 @@ export function parseNativeChatWebhookDirectiveLine(
   return hookId !== undefined && WEBHOOK_HOOK_ID_PATTERN.test(hookId) ? { hookId } : null
 }
 
-function isDirectiveLine(line: string): boolean {
+/** Whether a whole line is a visual or webhook directive. */
+export function isNativeChatDirectiveLine(line: string): boolean {
+  if (!line.startsWith('::', leadingSpaceCount(line))) {
+    return false
+  }
   return (
     parseNativeChatVisualDirectiveLine(line) !== null ||
     parseNativeChatWebhookDirectiveLine(line) !== null
@@ -233,7 +256,7 @@ export function withoutNativeChatVisualDirectiveLines(text: string): string {
       kept.push(line)
       continue
     }
-    if (isDirectiveLine(line)) {
+    if (isNativeChatDirectiveLine(line)) {
       // Drop one blank neighbour too, so the gap closes; every other line keeps its spacing.
       const previous = kept.at(-1)
       skipBlank = previous === undefined || previous.replace(/\r$/, '').trim().length === 0
@@ -247,4 +270,20 @@ export function withoutNativeChatVisualDirectiveLines(text: string): string {
     .replace(/^(?:[ \t]*\r?\n)+/, '')
     .replace(/(?:\r?\n[ \t]*)+$/, '')
     .replace(/\r$/, '')
+}
+
+/** Collect visual filenames referenced outside fenced code blocks in message text. */
+export function collectNativeChatVisualFiles(text: string, out: Set<string>): void {
+  if (!text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
+    return
+  }
+  let fence: string | null = null
+  for (const line of text.split('\n')) {
+    const step = fenceStep(fence, line.replace(/\r$/, ''))
+    fence = step.fence
+    const parsed = step.code ? null : parseNativeChatVisualDirectiveLine(line)
+    if (parsed) {
+      out.add(parsed.file)
+    }
+  }
 }

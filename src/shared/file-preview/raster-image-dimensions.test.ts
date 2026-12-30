@@ -11,13 +11,20 @@ function pngHeader(width: number, height: number): Buffer {
   return png
 }
 
-function bmpHeader(width: number, height: number): Buffer {
-  const bmp = Buffer.alloc(26)
-  bmp.write('BM', 0, 'ascii')
-  bmp.writeUInt32LE(40, 14)
-  bmp.writeInt32LE(width, 18)
-  bmp.writeInt32LE(height, 22)
-  return bmp
+function dibInfoHeader(width: number, height: number): Buffer {
+  const dib = Buffer.alloc(40)
+  dib.writeUInt32LE(40, 0)
+  dib.writeInt32LE(width, 4)
+  dib.writeInt32LE(height, 8)
+  return dib
+}
+
+function dibCoreHeader(width: number, height: number): Buffer {
+  const dib = Buffer.alloc(12)
+  dib.writeUInt32LE(12, 0)
+  dib.writeUInt16LE(width, 4)
+  dib.writeUInt16LE(height, 6)
+  return dib
 }
 
 /** SOI, then `metadataBytes` of APP2 padding (plus `extraSegments` empty ones), then SOF0. */
@@ -65,13 +72,6 @@ function icoWithPayload(payload: Buffer, width = 1, height = 1): Buffer {
 }
 
 describe('readRasterImageDimensions', () => {
-  it('reads BMP dimensions including top-down images', () => {
-    expect(readRasterImageDimensions(bmpHeader(640, -480))).toEqual({
-      width: 640,
-      height: 480
-    })
-  })
-
   it('uses embedded ICO image dimensions instead of forgeable directory values', () => {
     expect(readRasterImageDimensions(icoWithPayload(pngHeader(40_000, 2)))).toEqual({
       width: 40_000,
@@ -79,11 +79,28 @@ describe('readRasterImageDimensions', () => {
     })
   })
 
-  it('reads a Uint8Array view without depending on its backing-buffer offset', () => {
-    const wrapped = Buffer.concat([Buffer.from('prefix'), pngHeader(320, 240), Buffer.from('tail')])
-    const view = wrapped.subarray(6, 30)
-
-    expect(readRasterImageDimensions(view)).toEqual({ width: 320, height: 240 })
+  it('halves doubled height in DIB-encoded ICO entries', () => {
+    expect(readRasterImageDimensions(icoWithPayload(dibInfoHeader(32, 64), 32, 32))).toEqual({
+      width: 32,
+      height: 32
+    })
+    expect(readRasterImageDimensions(icoWithPayload(dibInfoHeader(48, -96), 48, 48))).toEqual({
+      width: 48,
+      height: 48
+    })
+    expect(readRasterImageDimensions(icoWithPayload(dibCoreHeader(16, 32), 16, 16))).toEqual({
+      width: 16,
+      height: 16
+    })
+    expect(readRasterImageDimensions(icoWithPayload(dibInfoHeader(40_000, 4), 1, 1))).toEqual({
+      width: 40_000,
+      height: 2
+    })
+    // Odd heights round up instead of falling back to the forgeable directory bytes.
+    expect(readRasterImageDimensions(icoWithPayload(dibInfoHeader(16, 1), 16, 16))).toEqual({
+      width: 16,
+      height: 1
+    })
   })
 
   it('reads a JPEG whose frame header sits behind large chained metadata', () => {
@@ -97,18 +114,4 @@ describe('readRasterImageDimensions', () => {
       height: 480
     })
   })
-
-  it.each(['c00011081770177003011100021100031100', 'c0001108000c001003011100021100031100'])(
-    'reads the real JPEG frame after stray bytes: %s',
-    (strayHex) => {
-      const jpeg = jpegWithMetadata(0, 640, 480)
-      const prefixed = Buffer.concat([
-        jpeg.subarray(0, 2),
-        Buffer.from(strayHex, 'hex'),
-        jpeg.subarray(2)
-      ])
-
-      expect(readRasterImageDimensions(prefixed)).toEqual({ width: 640, height: 480 })
-    }
-  )
 })

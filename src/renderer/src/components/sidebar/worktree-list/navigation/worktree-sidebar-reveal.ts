@@ -51,6 +51,14 @@ export function getRevealTargetBounds(
   ) {
     return bounds
   }
+  // A folder split into threads or tabs has no card of its own; its current one stands for it.
+  const thread =
+    element.querySelector('[data-shared-home-thread][data-worktree-card-active]') ??
+    element.querySelector('[data-shared-home-thread][data-option-press-target]') ??
+    element.querySelector('[data-front-tab-card] [data-worktree-card-surface]')
+  if (thread) {
+    return getElementScrollBounds(container, thread)
+  }
   const first = element.firstElementChild
   const scope = first?.hasAttribute('data-worktree-context-menu-scope')
     ? first
@@ -65,7 +73,10 @@ export function getRevealTargetBounds(
   if (!surface?.hasAttribute('data-worktree-card-surface')) {
     return null
   }
-  const boundary = surface.lastElementChild
+  // Why: a card's descendants render right after its surface (or its context-menu scope), not inside it.
+  const parent = surface.parentElement
+  const cardRoot = parent?.hasAttribute('data-worktree-context-menu-scope') ? parent : surface
+  const boundary = cardRoot.nextElementSibling
   return boundary?.hasAttribute('data-worktree-lineage-children')
     ? {
         start: bounds.start,

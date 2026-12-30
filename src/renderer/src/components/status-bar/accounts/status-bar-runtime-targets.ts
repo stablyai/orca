@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { accountDistroKey } from '#shared/agent-accounts/runtime-selection'
 import type { RateLimitRuntimeTarget } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveLocalAccountRuntimeTarget } from '../../../../../shared/agent-accounts/local-account-runtime'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
@@ -32,6 +32,7 @@ export type CodexStatusSwitchGroup = {
 export type ClaudeStatusSwitchTarget = {
   usageAccountId?: string
   usableAccountId?: string | null
+  runsOnSystemDefault?: boolean
   detail?: string
   id: string | null
   label: string
@@ -62,10 +63,7 @@ export type StatusSwitchGroupOptions = {
   hostLabel?: string
 }
 
-export function getCodexStatusWslKey(wslDistro: string | null | undefined): string {
-  const trimmed = wslDistro?.trim()
-  return trimmed ? trimmed : '__default__'
-}
+export const getCodexStatusWslKey = accountDistroKey
 
 export function getCodexStatusRuntimeLabel(
   target: CodexStatusRuntimeTarget,
@@ -92,8 +90,10 @@ export function toCodexStatusRuntimeTarget(
   return { runtime: 'host', wslDistro: null }
 }
 
+type RuntimeSettings = Parameters<typeof resolveLocalAccountRuntimeTarget>[0]
+
 export function getStatusBarPreferredWslDistro(
-  settings: GlobalSettings | null | undefined,
+  settings: RuntimeSettings | null | undefined,
   wslDistros: string[],
   platform: NodeJS.Platform = getRendererAppPlatform()
 ): string | null {
@@ -107,7 +107,7 @@ export function getStatusBarPreferredWslDistro(
 }
 
 export function shouldIncludeSettingsWslRuntime(
-  settings: GlobalSettings | null | undefined
+  settings: RuntimeSettings | null | undefined
 ): boolean {
   if (!settings) {
     return false

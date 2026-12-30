@@ -1,5 +1,5 @@
 import type { SshManagedServerStatus } from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nodeMirrorRecoveryLabel } from '@/ssh/ssh-host-node-download-copy'
 import {
   openNodeMirrorRecovery,
@@ -18,7 +18,7 @@ export function SshHostNodeMirrorAction({
   ownerEnvironmentId?: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const configuredMirror = useAppStore((s) => s.settings?.nodeDistMirrorUrl)
+  const configuredMirror = useAppStoreKey('settings', (settings) => settings?.nodeDistMirrorUrl)
   const recovery = thisComputerNodeMirrorRecovery(status, ownerEnvironmentId, configuredMirror)
   if (!recovery) {
     return null

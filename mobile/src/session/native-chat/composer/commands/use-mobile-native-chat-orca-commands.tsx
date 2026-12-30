@@ -1,5 +1,6 @@
 import { useContext, useMemo, useState, useSyncExternalStore } from 'react'
 import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { nativeChatSideChatCommandToken } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { MobileNativeChatForkContext } from '../../history/use-mobile-native-chat-fork'
 import { MobileNativeChatAccountUsageSheet } from '../../usage/MobileNativeChatAccountUsageSheet'
@@ -13,8 +14,7 @@ import {
   type MobileComposerStructuredCatalog
 } from '../menus/mobile-native-chat-composer-menu'
 import type { MobileNativeChatStructuredComposer } from './mobile-native-chat-structured-composer'
-
-const NO_SUBSCRIPTION = () => () => {}
+import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
 
 function forkNotice(outcome: 'pending' | 'working' | 'none', agent: string | null): string {
   switch (outcome) {
@@ -48,7 +48,7 @@ export function useMobileNativeChatOrcaCommands(input: {
   const { structured, agent, sendSurfaceId, editing, clearDraft } = input
   const fork = useContext(MobileNativeChatForkContext)
   const forkOffered = useSyncExternalStore(
-    fork?.subscribe ?? NO_SUBSCRIPTION,
+    fork?.subscribe ?? subscribeToNothing,
     () => fork?.commandOffered() ?? false
   )
   const accountUsage = structured?.accountUsage ?? null
@@ -72,8 +72,22 @@ export function useMobileNativeChatOrcaCommands(input: {
 
   /** True when the draft was an Orca command; the draft clears only when it ran. */
   const consume = (draft: string): boolean => {
+    if (editing || !catalog) {
+      return false
+    }
     const match = /^(\/\S+)(?:\s+([\s\S]*))?$/.exec(draft.trim())
-    if (!match || editing || !catalog || isPickedSkill(match[1]!)) {
+    if (!match) {
+      const sideToken = nativeChatSideChatCommandToken(draft)
+      if (
+        sideToken !== null &&
+        !isPickedSkill(sideToken) &&
+        isMobileDesktopOnlyCommand(name(sideToken), catalog)
+      ) {
+        return notice(mobileDesktopOnlyCommandNotice(translate))
+      }
+      return false
+    }
+    if (isPickedSkill(match[1]!)) {
       return false
     }
     const command = name(match[1]!)
@@ -116,6 +130,7 @@ export function useMobileNativeChatOrcaCommands(input: {
       notice(mobileDesktopOnlyCommandNotice(translate)),
     usageSheet: accountUsage ? (
       <MobileNativeChatAccountUsageSheet
+        agent={agent}
         usage={usageOpenFor ?? accountUsage}
         open={usageOpenFor === accountUsage}
         onClose={() => setUsageOpenFor(null)}

@@ -1,6 +1,6 @@
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 // Share envelopes across CLI/desktop/non-Electron clients without client-to-client imports.
-import { z } from 'zod'
+import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { OrchestrationCompatibilityEvidence } from '../../orchestration/orchestration-compatibility-evidence'
 import type { RemoteOwnedPeerRun } from '../../orchestration/remote-owned-wire'
@@ -93,6 +93,14 @@ export type RuntimeOrchestrationEnvelope = {
   orchestrationPeerRun?: RemoteOwnedPeerRun
   compatibilityInvocationId?: string
   orchestrationCompatibilityEvidence?: OrchestrationCompatibilityEvidence
+  /** The chat a command a team Member may not run came from, on this host; read for that alone. */
+  memberCheckChat?: string
+  /** A paired machine's own host this call is relayed to (runtime.client-relay.v1); absent runs it there. */
+  executionHost?: `runtime:${string}`
+  /** Nobody asked for it (a probe): the host relayed to neither wakes for it nor counts it as use. */
+  idlePassive?: true
+  /** A person asked for it: the paired machine may reconnect its running host for it. */
+  personAsked?: true
 }
 
 /** Which runtime a request is meant for; a host that is not that runtime refuses it before any handler. */
@@ -112,26 +120,15 @@ export type ExpectedRuntimeSource = {
 
 export type RuntimeRpcKeepaliveFrame = z.infer<typeof Keepalive>
 
-export function isKeepaliveFrame(frame: unknown): frame is RuntimeRpcKeepaliveFrame {
-  return (
-    typeof frame === 'object' &&
-    frame !== null &&
-    '_keepalive' in frame &&
-    (frame as { _keepalive: unknown })._keepalive === true
-  )
-}
-
-/** Same-machine IPC observation only; remote hosts own their own monotonic operation budget. */
-export type RuntimeRpcDispatchObservation = {
-  expiresAt: number
-  responseTimeoutMs: number
-  responseExpiresAt?: number
-}
+export { isKeepaliveFrame } from './runtime-rpc-envelope-parse'
 
 /** Select request params from the status of the socket that will send them. */
 export type RuntimeRequestSelection = {
   paramsForStatus: (status: unknown) => unknown
   onDispatch?: () => void
+  /** Set when an older replacement host would misread the request: a route that reads status on
+   *  another socket refuses it with this text, unsent. */
+  separateSocketRefusal?: string
 }
 
 /** Internal guard; false retries preparation when its inputs changed before the owned effect. */

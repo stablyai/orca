@@ -1,7 +1,13 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 
-export type PrTabSheet = 'merge' | 'reviewers' | 'createPr' | 'editTitle' | 'editDescription'
+export type PrTabSheet =
+  | 'merge'
+  | 'reviewers'
+  | 'createPr'
+  | 'linkPr'
+  | 'editTitle'
+  | 'editDescription'
 export type PrTabConfirm = 'close' | 'reopen' | 'unlink'
 
 /**
@@ -41,7 +47,9 @@ type ConfirmRequest = { readonly kind: PrTabConfirm; readonly scope: PrTabScope 
 // Sheets and confirmations belong to the scope they opened for; a departure makes them ineligible at once and never
 // retargets them, so the outgoing body, a late save or a stale confirm cannot act for the new PR.
 export function usePrTabRequests(prScope: PrTabScope, branchScope: PrTabScope) {
-  const scopeFor = (kind: PrTabSheet) => (kind === 'createPr' ? branchScope : prScope)
+  // Create and Link act on the branch, which has no PR yet.
+  const scopeFor = (kind: PrTabSheet) =>
+    kind === 'createPr' || kind === 'linkPr' ? branchScope : prScope
   const [opened, setOpened] = useState<PrTabSheetRequest | null>(null)
   const sheetRequest = opened && opened.scope === scopeFor(opened.kind) ? opened : null
   const [confirmRequest, setConfirmRequest] = useState<ConfirmRequest | null>(null)

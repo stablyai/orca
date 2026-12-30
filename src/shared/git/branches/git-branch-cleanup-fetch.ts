@@ -1,5 +1,6 @@
 import type { GitBranchCleanupExec } from './git-branch-cleanup'
 import { GIT_FETCH_SKIP_AUTO_MAINTENANCE_CONFIG_ARGS } from '../fetch/git-fetch-auto-maintenance'
+import { fetchDespiteSubmoduleFailure } from '../fetch/git-fetch-submodule-failure'
 import { isMissingRemoteRefGitError } from '../refs/git-missing-remote-ref'
 
 function matchRefPattern(pattern: string, ref: string): string | null {
@@ -72,6 +73,9 @@ export async function refreshBranchCleanupTargetRefs(
   runGit: GitBranchCleanupExec,
   targetRefs: readonly string[]
 ): Promise<string[]> {
+  if (targetRefs.length === 0) {
+    return []
+  }
   let remotes: string[]
   try {
     remotes = (await runGit(['remote'])).stdout
@@ -111,13 +115,16 @@ export async function refreshBranchCleanupTargetRefs(
     }
     const fetch = async (batch: typeof mappings): Promise<void> => {
       // Deletion must not fetch every feature branch or launch disk-heavy auto-maintenance.
-      await runGit([
-        ...GIT_FETCH_SKIP_AUTO_MAINTENANCE_CONFIG_ARGS,
-        'fetch',
-        '--no-tags',
-        remote,
-        ...batch.map((mapping) => mapping.refspec)
-      ])
+      await fetchDespiteSubmoduleFailure(
+        [
+          ...GIT_FETCH_SKIP_AUTO_MAINTENANCE_CONFIG_ARGS,
+          'fetch',
+          '--no-tags',
+          remote,
+          ...batch.map((mapping) => mapping.refspec)
+        ],
+        (args) => runGit(args)
+      )
       refreshed.push(...batch.map((mapping) => mapping.target))
     }
     try {

@@ -1,9 +1,9 @@
-import { stripAnsiControlSequences } from '../../../shared/source-control/ai/generation/commit-message-agent-output'
+import { stripAnsiControlSequences } from '#shared/source-control/ai/generation/commit-message-agent-output'
 import { withMacTailscaleDnsHint } from '../../network/macos-tailscale-dns-diagnostic'
 import {
   textGenerationFailure,
   type TextGenerationFailureFields
-} from '../../../shared/text-generation/text-generation-failure-copy'
+} from '#shared/text-generation/text-generation-failure-copy'
 
 function emptyInputFailure(input: string): TextGenerationFailureFields | null {
   switch (input) {
@@ -108,6 +108,7 @@ function stderrDiagnosis(stderr: string): TextGenerationFailureFields | null {
     if (
       terminal === 'no default model configured' ||
       /^model .+ does not resolve to a configured provider$/.test(terminal) ||
+      /^Model "[^"\r\n]+" is not configured in config\.toml\.$/.test(terminal) ||
       terminal.startsWith('No model configured. Run `kimi` and use /login') ||
       terminal === 'No model configured' ||
       terminal === 'Invalid model configuration'

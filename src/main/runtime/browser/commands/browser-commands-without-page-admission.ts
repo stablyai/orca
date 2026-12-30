@@ -4,6 +4,7 @@ export const BROWSER_COMMANDS_WITHOUT_PAGE_ADMISSION: ReadonlySet<string> = new 
   'browserZoom',
   'browserSiteDisplay',
   'browserSetSiteColorScheme',
+  'browserSetSiteFitWidth',
   // Page admission waits for the main-frame load, the very load a stop ends.
   'browserStop',
   // Chrome finds while a page loads; the stop must also reach a page that is still loading.
@@ -19,7 +20,11 @@ export const BROWSER_COMMANDS_WITHOUT_PAGE_ADMISSION: ReadonlySet<string> = new 
   'browserReadImage',
   // A playing page may still be loading; mute must reach it then too.
   'browserSetAudioMuted',
+  // Viewers stream loading and failed pages; admission waits up to 30s and rejects on load failure.
+  'browserScreencast',
   'browserTabList',
+  // A teammate's own list: their client pages alone, never a page operation.
+  'browserOwnListTabs',
   'browserTabCurrent',
   'browserTabAnnotations',
   'browserTabClose',
@@ -28,9 +33,13 @@ export const BROWSER_COMMANDS_WITHOUT_PAGE_ADMISSION: ReadonlySet<string> = new 
   'browserProfileList',
   'browserProfileCreate',
   'browserProfileDelete',
+  'browserProfileSetDefault',
   'browserCloseServerPagesOfMissingProfiles',
   'browserProfileDetectBrowsers',
   'browserProfileImportFromBrowser',
+  'browserProfileListSourceSites',
+  'browserProfileCookieRefreshSource',
+  'browserProfileRefreshCookies',
   'browserProfileClearGoogleCookies',
   'browserProfileClearDefaultCookies',
   'browserProfileClearCookies'

@@ -1,11 +1,11 @@
 import { getWorkspaceClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
-import { absolutePathToFileUri } from '@/components/editor/markdown/link-routing/markdown-internal-links'
 import { useAppStore } from '@/store/index'
 import { openPlannedFileBrowserLink } from '@/lib/browser/documents/file-preview-link-open'
 import type { FileBrowserLinkTarget } from '@/lib/browser/documents/file-preview-link-open'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import {
   getWorkspaceFilePreviewPlan,
+  localFilePreviewUrl,
   openFileInBrowserTab
 } from '@/lib/browser/documents/file-preview'
 import type {
@@ -13,14 +13,11 @@ import type {
   BrowserOpenOutcome
 } from '@/lib/browser/navigation/browser-link-destination'
 
-export async function openResolvedHtmlFileInBrowser(
-  params: FileBrowserLinkTarget & {
-    clientLocal: boolean
-    linkContext?: BrowserLinkOpenContext
-  }
+async function openResolvedHtmlFileInBrowser(
+  params: TerminalHtmlFileBrowserTarget
 ): Promise<BrowserOpenOutcome | null> {
   const state = useAppStore.getState()
-  const url = absolutePathToFileUri(params.filePath)
+  const url = localFilePreviewUrl(params.filePath, params.htmlHash)
   const title = params.filePath.split(/[/\\]/).pop() ?? params.filePath
   if (params.linkContext) {
     const context = params.clientLocal
@@ -54,18 +51,36 @@ export async function openResolvedHtmlFileInBrowser(
 type TerminalHtmlFileBrowserTarget = FileBrowserLinkTarget & {
   clientLocal: boolean
   canOpenWithSystemDefault: boolean
+  htmlHash?: string
   linkContext?: BrowserLinkOpenContext
   refuseOpenInSourceGroup?: () => boolean
+  /** Reports an outcome that showed no page; a superseded open is the newer click's to report. */
+  onBrowserOpenFailure?: () => void
+}
+
+function reportBrowserOutcome(
+  params: TerminalHtmlFileBrowserTarget,
+  outcome: BrowserOpenOutcome | null
+): void {
+  if (outcome?.status === 'refused' || outcome?.status === 'unsupported') {
+    params.refuseOpenInSourceGroup?.()
+  }
+  if (
+    outcome?.status === 'refused' ||
+    outcome?.status === 'unsupported' ||
+    outcome?.status === 'failed'
+  ) {
+    params.onBrowserOpenFailure?.()
+  }
 }
 
 /** Returns true when the HTML link was opened or deliberately refused. */
 export function openTerminalHtmlFileInBrowser(params: TerminalHtmlFileBrowserTarget): boolean {
   if (params.canOpenWithSystemDefault) {
-    void openResolvedHtmlFileInBrowser(params).then((outcome) => {
-      if (outcome?.status === 'refused' || outcome?.status === 'unsupported') {
-        params.refuseOpenInSourceGroup?.()
-      }
-    })
+    void openResolvedHtmlFileInBrowser(params).then(
+      (outcome) => reportBrowserOutcome(params, outcome),
+      () => reportBrowserOutcome(params, { status: 'failed' })
+    )
     return true
   }
 
@@ -78,26 +93,21 @@ export function openTerminalHtmlFileInBrowser(params: TerminalHtmlFileBrowserTar
     return false
   }
   if (!params.linkContext) {
-    activateAndRevealWorkspace(params.worktreeId, { providesInitialSurface: true })
+    activateAndRevealWorkspace(params.placementWorkspaceId ?? params.worktreeId, {
+      providesInitialSurface: true
+    })
   }
   openFileInBrowserTab({
     filePath: params.filePath,
     worktreeId: params.worktreeId,
+    placementWorkspaceId: params.placementWorkspaceId,
     ...(params.linkContext ? { fileExecutionHostId: params.fileExecutionHostId } : {}),
     ...(params.linkContext
       ? {
           linkContext: params.linkContext,
-          onLinkOutcome: (outcome) => {
-            if (outcome.status === 'refused' || outcome.status === 'unsupported') {
-              params.refuseOpenInSourceGroup?.()
-            }
-          }
+          onLinkOutcome: (outcome) => reportBrowserOutcome(params, outcome)
         }
       : {})
   })
   return true
-}
-
-export function isHtmlFilePath(filePath: string): boolean {
-  return /\.html?$/i.test(filePath)
 }

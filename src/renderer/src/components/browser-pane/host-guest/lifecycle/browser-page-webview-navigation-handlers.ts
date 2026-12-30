@@ -1,12 +1,13 @@
-import { cachedBrowserGuestMetadata } from '../metadata/browser-guest-metadata-cache'
+import { cachedBrowserGuestMetadata } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react'
+import type { BrowserSlice } from '@/store/slices/browser/browser-slice-contract'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
 } from '../../../../../../shared/browser/navigation/browser-url'
 import type { BrowserLoadError } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '../recovery/browser-page-guest-recovery'
-import { rememberLiveBrowserUrl } from '../../describe-page/live-browser-url-registry'
+import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '@/lib/browser/guest/browser-page-guest-recovery'
+import { rememberLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import {
   INITIAL_BROWSER_OVERLAY_VIEWPORT,
   type BrowserOverlayViewport
@@ -40,9 +41,7 @@ export type BrowserPageWebviewNavigationHandlersArgs = {
   addressBarInputRef: RefObject<HTMLInputElement | null>
   onSetUrlRef: MutableRefObject<BrowserPageUrlSetter>
   onUpdatePageStateRef: MutableRefObject<(tabId: string, updates: BrowserTabPageState) => void>
-  addBrowserHistoryEntryRef: MutableRefObject<
-    (url: string, title: string, faviconUrl?: string | null) => void
-  >
+  addBrowserHistoryEntryRef: MutableRefObject<BrowserSlice['addBrowserHistoryEntry']>
   faviconUrlRef: MutableRefObject<string | null>
   setAddressBarValue: Dispatch<SetStateAction<string>>
   annotationViewportBridgeTokenRef: MutableRefObject<string>
@@ -53,8 +52,8 @@ export type BrowserPageWebviewNavigationHandlers = {
   handleDidStartNavigation: (event: Electron.DidStartNavigationEvent) => void
   handleDidRedirectNavigation: (event: Electron.DidRedirectNavigationEvent) => void
   handleFullDidNavigate: (event: BrowserPageNavigateEvent) => void
-  handleDidNavigateInPage: (event: BrowserPageNavigateEvent) => void
-  handleTitleUpdate: (event: { title?: string }) => void
+  handleDidNavigateInPage: (event: BrowserPageNavigateEvent) => boolean
+  handleTitleUpdate: (event: { title?: string }, isNewVisit: boolean) => void
   handleFaviconUpdate: (event: { favicons?: string[] }) => void
   handleAnnotationViewportMessage: (event: { message?: string }) => void
 }
@@ -84,6 +83,7 @@ export function createBrowserPageWebviewNavigationHandlers({
   annotationViewportBridgeTokenRef,
   setBrowserOverlayViewport
 }: BrowserPageWebviewNavigationHandlersArgs): BrowserPageWebviewNavigationHandlers {
+  let visitPending = true
   const clearFaviconIfOriginChanges = (
     event: Electron.DidStartNavigationEvent | Electron.DidRedirectNavigationEvent
   ): void => {
@@ -125,13 +125,13 @@ export function createBrowserPageWebviewNavigationHandlers({
     event: { url?: string; isMainFrame?: boolean },
     persistUrl = true,
     preserveLoadError = false
-  ): void => {
+  ): boolean => {
     if (event.isMainFrame === false) {
-      return
+      return false
     }
     const currentUrl = event.url ?? cachedBrowserGuestMetadata(webview)?.url ?? 'about:blank'
     if (isChromiumErrorPage(currentUrl)) {
-      return
+      return false
     }
     const browserModelUrl = redactKagiSessionToken(currentUrl)
     const normalizedBrowserModelUrl =
@@ -143,13 +143,14 @@ export function createBrowserPageWebviewNavigationHandlers({
     const urlChanged = lastKnownWebviewUrlRef.current !== normalizedBrowserModelUrl
     lastKnownWebviewUrlRef.current = normalizedBrowserModelUrl
     rememberLiveBrowserUrl(browserTabId, browserModelUrl)
-    // Why: don't overwrite in-progress typing (see above).
-    if (document.activeElement !== addressBarInputRef.current) {
+    // Same-URL history updates can arrive after blur while the bar still holds a draft.
+    if (urlChanged && document.activeElement !== addressBarInputRef.current) {
       setAddressBarValue(toDisplayUrl(browserModelUrl))
     }
     if (persistUrl && urlChanged) {
       onSetUrlRef.current(browserTabId, browserModelUrl, { preserveLoadError })
     }
+    return urlChanged
   }
 
   const currentGuestUrl = (): string | null => cachedBrowserGuestMetadata(webview)?.url ?? null
@@ -177,20 +178,28 @@ export function createBrowserPageWebviewNavigationHandlers({
     if (!preserveRecoveryError) {
       activeLoadFailureRef.current = null
     }
+    visitPending = true
     handleDidNavigate(event, true, preserveRecoveryError)
   }
 
-  const handleDidNavigateInPage = (event: { url?: string; isMainFrame?: boolean }): void => {
+  const handleDidNavigateInPage = (event: BrowserPageNavigateEvent): boolean => {
     const preserveRecoveryError =
       activeLoadFailureRef.current?.code === BROWSER_GUEST_RECOVERY_ERROR_CODE
-    handleDidNavigate(event, !preserveRecoveryError)
+    const urlChanged = handleDidNavigate(event, !preserveRecoveryError)
+    if (urlChanged) {
+      visitPending = true
+    }
+    return urlChanged
   }
 
-  const handleTitleUpdate = (event: { title?: string }): void => {
+  const handleTitleUpdate = (event: { title?: string }, isNewVisit: boolean): void => {
     const currentUrl = cachedBrowserGuestMetadata(webview)?.url || browserTabUrl
     const browserModelUrl = redactKagiSessionToken(currentUrl)
     const title = getBrowserDisplayTitle(event.title, browserModelUrl)
-    addBrowserHistoryEntryRef.current(browserModelUrl, title, faviconUrlRef.current)
+    addBrowserHistoryEntryRef.current(browserModelUrl, title, faviconUrlRef.current, {
+      bump: visitPending || isNewVisit
+    })
+    visitPending = false
   }
 
   const handleFaviconUpdate = (event: { favicons?: string[] }): void => {

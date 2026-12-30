@@ -50,7 +50,8 @@ export class RemoteRuntimeSubscriptionOutbound {
   }
 
   enqueueRequest(socket: WebSocket, frame: string): boolean {
-    return this.ensureRequestQueue(socket)?.enqueue(frame) ?? false
+    const result = this.ensureRequestQueue(socket)?.enqueueCancelable(frame)
+    return !!(result?.accepted || result?.attempted)
   }
 
   releaseQueues(): void {
@@ -77,6 +78,14 @@ export class RemoteRuntimeSubscriptionOutbound {
     }
     this.socketMemoryCloseSource = socket
     socket.once('close', () => this.releaseSocketMemory())
+  }
+
+  releaseOrRetainSocketMemory(socket: WebSocket | null): void {
+    if (socket) {
+      this.retainSocketMemoryUntilClose(socket)
+    } else if (!this.hasRetainedCloseSource) {
+      this.releaseSocketMemory()
+    }
   }
 
   private ensureSocketMemory(socket: WebSocket): boolean {

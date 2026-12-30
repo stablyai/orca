@@ -2,7 +2,7 @@ import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
 } from '../scan-lifecycle/ai-vault-scan-cancellation'
-import type { Hash } from 'node:crypto'
+import type { PrefixHasher } from '../transcripts/transcript-prefix-hasher'
 import { openTranscriptReadStream } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import {
   isZstdTranscriptPath,
@@ -34,7 +34,7 @@ type JsonlReadResult = {
   bytesRead: number
   skippedRecords: SkippedTranscriptRecord[]
   /** Hash of bytes [0, consumedThrough), present when the caller supplied one for [0, start). */
-  prefixHash?: Hash
+  prefixHash?: PrefixHasher
 }
 
 export type JsonlPrefixCheckpoints = {
@@ -47,17 +47,22 @@ export type JsonlPrefixCheckpoints = {
 export async function consumeCompleteJsonlLines(args: {
   path: string
   start: number
+  /** Inclusive raw-file byte bound. An empty snapshot ends before the start offset. */
+  end?: number
   onLine: (line: string) => void
   drain?: () => Promise<void>
+  onBytesRead?: (bytes: number) => void
   onLineBytes?: (line: Buffer) => void
   /** Covers [0, start); extended through each complete line and returned for the new end. */
-  prefixHash?: Hash | null
+  prefixHash?: PrefixHasher | null
   prefixCheckpoints?: JsonlPrefixCheckpoints
   shouldStop?: () => boolean
+  /** Concatenated standalone Zstd frames (DSH v4) can resume from a frame boundary byte offset. */
+  allowCompressedFrameResume?: boolean
   signal?: AbortSignal
 }): Promise<JsonlReadResult> {
   throwIfAiVaultScanCancelled(args.signal)
-  if (args.shouldStop?.()) {
+  if ((args.end !== undefined && args.end < args.start) || args.shouldStop?.()) {
     return {
       consumedThrough: args.start,
       trailingPartialLine: null,
@@ -68,7 +73,7 @@ export async function consumeCompleteJsonlLines(args: {
   }
   const hash = args.prefixHash ?? null
   // Set once hash has absorbed a partial tail, so it no longer ends at consumedThrough.
-  let committedHash: Hash | null = null
+  let committedHash: PrefixHasher | null = null
   let consumedThrough = args.start
   let bytesRead = 0
   // A piece list avoids O(record^2) copying when one record spans many chunks.
@@ -79,9 +84,8 @@ export async function consumeCompleteJsonlLines(args: {
   let discarding = false
   const skippedRecords: SkippedTranscriptRecord[] = []
 
-  // Compressed transcripts are immutable archives; every read starts from zero and decodes.
   const compressed = isZstdTranscriptPath(args.path)
-  if (compressed && args.start !== 0) {
+  if (compressed && args.start !== 0 && !args.allowCompressedFrameResume) {
     throw new Error(`compressed transcript cannot resume at byte ${args.start}: ${args.path}`)
   }
   let rawStream: ReturnType<typeof openTranscriptReadStream>
@@ -89,7 +93,10 @@ export async function consumeCompleteJsonlLines(args: {
   try {
     rawStream = openTranscriptReadStream(
       args.path,
-      { start: compressed ? 0 : args.start },
+      {
+        start: compressed && !args.allowCompressedFrameResume ? 0 : args.start,
+        ...(args.end !== undefined ? { end: args.end } : {})
+      },
       'scan',
       args.signal
     )
@@ -108,6 +115,7 @@ export async function consumeCompleteJsonlLines(args: {
       // Check per chunk so cancellation also interrupts giant records and releases the stream.
       throwIfAiVaultScanCancelled(args.signal)
       bytesRead += chunk.length
+      args.onBytesRead?.(chunk.length)
       const chunkEnd = chunkStart + chunk.length
       let lineStart = 0
       let hashedThrough = 0
@@ -121,18 +129,23 @@ export async function consumeCompleteJsonlLines(args: {
           remainderLength = 0
           discarding = false
         } else {
-          let line = chunk.subarray(lineStart, newlineIndex)
-          // Only the first line carries a prefix; reset here to avoid allocations for complete lines.
+          let bytes = chunk
+          let start = lineStart
+          let end = newlineIndex
           if (remainderLength > 0) {
-            line = Buffer.concat([...remainderParts, line], recordLength)
+            bytes = Buffer.concat([...remainderParts, chunk.subarray(start, end)], recordLength)
+            start = 0
+            end = bytes.length
             remainderParts = []
             remainderLength = 0
           }
-          const lineEnd = line.at(-1) === CARRIAGE_RETURN_BYTE ? line.length - 1 : line.length
+          if (end > start && bytes[end - 1] === CARRIAGE_RETURN_BYTE) {
+            end--
+          }
           if (args.onLineBytes) {
-            args.onLineBytes(line.subarray(0, lineEnd))
+            args.onLineBytes(bytes.subarray(start, end))
           } else {
-            args.onLine(line.toString('utf-8', 0, lineEnd))
+            args.onLine(bytes.toString('utf-8', start, end))
           }
         }
         consumedThrough = newlineOffset + 1

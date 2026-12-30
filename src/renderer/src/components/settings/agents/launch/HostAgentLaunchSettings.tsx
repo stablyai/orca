@@ -4,6 +4,7 @@ import type {
   AgentLaunchSettingsMutation
 } from '../../../../../../shared/agent-launch/choices/agent-launch-settings'
 import {
+  type AgentCatalogSlots,
   type AgentPermissionsRenderer,
   AgentLaunchSettingsCatalog
 } from './AgentLaunchSettingsCatalog'
@@ -40,10 +41,12 @@ export function HostAgentLaunchSettings({
   environmentId,
   pairingRevision,
   hostName,
-  renderPermissions
+  renderPermissions,
+  catalogSlots
 }: AgentLaunchSettingsOwner & {
   hostName: string
   renderPermissions: AgentPermissionsRenderer
+  catalogSlots?: AgentCatalogSlots
 }): React.JSX.Element {
   const t = useTranslate()
   const owner = useMemo(
@@ -183,7 +186,7 @@ export function HostAgentLaunchSettings({
   }
   return (
     <div className="space-y-3">
-      <fieldset className="min-w-0 space-y-8">
+      <fieldset className="min-w-0 space-y-10">
         <AgentLaunchSettingsCatalog
           settings={read.settings}
           mutate={mutate}
@@ -194,6 +197,7 @@ export function HostAgentLaunchSettings({
           choicesSupported={read.choicesSupported}
           nativeChatPermissionsSupported={read.nativeChatPermissionsSupported}
           chatOwnSupported={read.chatOwnSupported}
+          catalogSlots={catalogSlots}
           refreshSettings={() => void refresh()}
         />
       </fieldset>

@@ -1,12 +1,11 @@
 import React, { useRef } from 'react'
 import { ChevronDown, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/class-names'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { openGitGraph } from '@/lib/source-control/graph/git-graph-tab'
-import { formatSourceControlRefLabel } from './branch-context-stats'
+import { compareUnavailableMessage } from '../sync/compare-summary'
 import { SourceControlChangeScopeMenuContent, commitMetaLine } from './change-scope-menu'
 import {
   ALL_CHANGES_SCOPE,
@@ -18,6 +17,7 @@ import type { SourceControlPanelReadyProps } from './panel-props'
 import {
   SourceControlFilterRow,
   SourceControlFilterToggle,
+  useSourceControlFilterToggleFocus,
   type SourceControlFileFilterProps
 } from './file-filter-controls'
 import { useSourceControlScope } from './worktree-scope'
@@ -82,11 +82,11 @@ export function SourceControlChangeScopeBar({
   overflowMenu?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const placementWorkspaceId = useSourceControlScope()?.placementWorkspaceId
+  const scope = useSourceControlScope()
+  const placementWorkspaceId = scope?.placementWorkspaceId
   const intlLocale = useIntlLocale()
   const scopeTriggerRef = useRef<HTMLButtonElement>(null)
-  // The toggle remounts when the filter row closes; focus returns to it on Escape or clear.
-  const restoreFilterToggleFocus = useRef(false)
+  const { toggleRef, onCollapsed } = useSourceControlFilterToggleFocus()
   const {
     branchEntries,
     branchLineTotal,
@@ -94,7 +94,6 @@ export function SourceControlChangeScopeBar({
     changeScope,
     changeScopeMenuOpen,
     commitScopeFiles,
-    compareBaseRef,
     entries,
     gitHistoryContextKey,
     gitHistoryState,
@@ -147,7 +146,12 @@ export function SourceControlChangeScopeBar({
   const scopeLabel = scopeTriggerLabel(t, changeScope)
   const commitMeta =
     changeScope.kind === 'commit' ? commitMetaLine(changeScope.commit, intlLocale) : null
-  const countTitle = scoped ? scopeCountTitle(t, scoped.files, scoped.lines, intlLocale) : null
+  // A failed compare leaves committed files unknown, so 0 would be a false claim.
+  const compareFailed =
+    branchSummary != null && branchSummary.status !== 'ready' && branchSummary.status !== 'loading'
+  const countUnknown = changeScope.kind === 'all' && scoped?.files === 0 && compareFailed
+  const countTitle =
+    scoped && !countUnknown ? scopeCountTitle(t, scoped.files, scoped.lines, intlLocale) : null
   return (
     <DropdownMenu open={changeScopeMenuOpen} onOpenChange={setChangeScopeMenuOpen}>
       <div
@@ -156,12 +160,7 @@ export function SourceControlChangeScopeBar({
       >
         {filter?.filterExpanded ? (
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            <SourceControlFilterRow
-              {...filter}
-              onCollapsed={() => {
-                restoreFilterToggleFocus.current = true
-              }}
-            />
+            <SourceControlFilterRow {...filter} onCollapsed={onCollapsed} />
           </div>
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-0.5">
@@ -180,7 +179,7 @@ export function SourceControlChangeScopeBar({
                   </button>
                 </DropdownMenuTrigger>
               </TooltipTrigger>
-              {/* Always available: the label may truncate and the count hides when narrow. */}
+              {/* The full label and count details stay available when the label truncates. */}
               <TooltipContent className="max-w-xs break-words">
                 {scopeLabel}
                 {commitMeta ? <div>{commitMeta}</div> : null}
@@ -189,7 +188,7 @@ export function SourceControlChangeScopeBar({
             </Tooltip>
             {/* Hidden when narrow: the scope menu's All changes item does the same, and the label needs the room. */}
             {changeScope.kind !== 'all' ? (
-              <span className="contents @max-[184px]/change-scope:hidden">
+              <span className="contents @max-[200px]/change-scope:hidden">
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Button
@@ -210,18 +209,11 @@ export function SourceControlChangeScopeBar({
                 </Tooltip>
               </span>
             ) : null}
-            {/* The number yields first when narrow (or a scrollbar takes width); its text equivalent stays. */}
             {scoped && countTitle ? (
               <>
                 <span
                   aria-hidden="true"
-                  className={cn(
-                    'ml-0.5 shrink-0 text-2xs tabular-nums text-muted-foreground',
-                    // The × beside a picked scope needs the room first.
-                    changeScope.kind === 'all'
-                      ? '@max-[180px]/change-scope:hidden'
-                      : '@max-[200px]/change-scope:hidden'
-                  )}
+                  className="ml-0.5 shrink-0 text-2xs tabular-nums text-muted-foreground"
                   data-testid="source-control-change-scope-count"
                 >
                   {scoped.files.toLocaleString(intlLocale)}
@@ -236,12 +228,7 @@ export function SourceControlChangeScopeBar({
                   {...filter}
                   embedded={false}
                   className="size-5"
-                  ref={(node: HTMLButtonElement | null) => {
-                    if (node && restoreFilterToggleFocus.current) {
-                      restoreFilterToggleFocus.current = false
-                      node.focus()
-                    }
-                  }}
+                  ref={toggleRef}
                 />
               ) : null}
               {overflowMenu}
@@ -257,12 +244,8 @@ export function SourceControlChangeScopeBar({
           baseRef={branchSummary?.baseRef ?? null}
           onChangeBaseRef={() => setBaseRefDialogOpen(true)}
           allDetail={
-            branchSummary?.status === 'no-merge-base' && branchSummary.baseRef === compareBaseRef
-              ? t(
-                  'auto.components.right.sidebar.SourceControl.scopeNoSharedHistory',
-                  'No shared history with {{ref}}',
-                  { ref: formatSourceControlRefLabel(branchSummary.baseRef) }
-                )
+            compareFailed
+              ? compareUnavailableMessage(branchSummary, t)
               : allScopeDetail(t, all.files, commitsAhead)
           }
           uncommittedDetail={uncommittedScopeDetail(t, uncommitted.files)}
@@ -273,7 +256,8 @@ export function SourceControlChangeScopeBar({
             void openGitGraph(
               currentWorktreeId,
               () => resolveSplitTargetGroupId(),
-              placementWorkspaceId
+              placementWorkspaceId,
+              scope?.executionHostId
             )
           }}
           onRetry={() => void refreshGitHistory({ wakeWslDistro: true })}

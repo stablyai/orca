@@ -10,6 +10,7 @@ import {
   resolveClaudePaneFolder,
   type ClaudeHostFolders
 } from '../../../../../../shared/agent-accounts/claude/claude-pane-account-folder'
+import { isAgentStatusHooksEnabledForAgent } from '../../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { getRendererAppPlatform } from '../../../../app-shell/platform/renderer-app-platform'
 import {
   isClaudeRunning,
@@ -58,6 +59,7 @@ export type ClaudeSessionCantMoveReason =
   | 'own-folder'
   | 'unknown-account'
   | 'no-session'
+  | 'hooks-off'
   | 'shared-session'
 
 /** Running Claude sessions a switch can see, by what a restart would do for them. */
@@ -88,6 +90,7 @@ function scanPane(
     hostSwitch: boolean
     fromAccountId: string | null
     toAccountId: string | null
+    hooksEnabled: boolean
   }
 ): ScannedPane | null {
   if (!pane.inLane) {
@@ -96,8 +99,18 @@ function scanPane(
       ? { group: 'cantMove', pane, reason: 'wsl-terminal' }
       : null
   }
+  const shared =
+    useAppStore.getState().agentStatusByPaneKey.get(makePaneKey(pane.tabId, pane.leafId))
+      ?.executionHost === 'shared'
+  const stranded = shared ? {} : ({ stranded: true } as const)
   if (!pane.resumable) {
-    return { group: 'cantMove', pane, reason: 'no-session', stranded: true }
+    // Why: only status hooks name a running session, so with them off panes with no saved record land here.
+    return {
+      group: 'cantMove',
+      pane,
+      reason: args.hooksEnabled ? 'no-session' : 'hooks-off',
+      ...stranded
+    }
   }
   const folder = resolveClaudePaneFolder(
     pane.transcriptPath,
@@ -106,7 +119,7 @@ function scanPane(
     getRendererAppPlatform()
   )
   if (!folder) {
-    return { group: 'cantMove', pane, reason: 'unknown-account', stranded: true }
+    return { group: 'cantMove', pane, reason: 'unknown-account', ...stranded }
   }
   // Why: the shell function keeps a pane's own CLAUDE_CONFIG_DIR, so a restart lands in the same folder.
   if (folder.kind === 'own-folder') {
@@ -122,7 +135,7 @@ function scanPane(
     shellOverride: pane.tab.shellOverride
   })
   if (!resumable) {
-    return isClaudePaneOnAccount(folder, args.fromAccountId, args.host)
+    return !shared && isClaudePaneOnAccount(folder, args.fromAccountId, args.host)
       ? { group: 'cantMove', pane, reason: 'no-session', stranded: true }
       : { group: 'cantMove', pane, reason: 'no-session' }
   }
@@ -165,7 +178,8 @@ export async function findClaudeSwitchSessions(args: {
     host: hostSwitch ? args.host : undefined,
     hostSwitch,
     fromAccountId: args.fromAccountId,
-    toAccountId: args.toAccountId
+    toAccountId: args.toAccountId,
+    hooksEnabled: isAgentStatusHooksEnabledForAgent(state.settings, 'claude')
   }
   const scanned = [...localClaudePanes(state, args.owner, args.target)].flatMap((pane) => {
     const row = scanPane(pane, scanArgs)

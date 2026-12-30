@@ -1,6 +1,6 @@
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import React, { useCallback, useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { ExternalLink, FolderOpen } from 'lucide-react'
 import {
   ContextMenuItem,
@@ -11,10 +11,10 @@ import {
 } from '@/components/ui/context-menu'
 import { getRouteForLocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import { OpenInApplicationIcon } from '@/lib/files/os-open/open-in-app-catalog'
-import { getWorkspaceEditorSshHost } from '@/components/file-actions/workspace-editor-ssh-target'
+import { getWorkspaceEditorSshHost } from '@/lib/files/os-open/workspace-editor-ssh-target'
 import { NO_OPEN_IN_APPLICATIONS } from '@/lib/files/os-open/open-in-application-selection'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { OpenInApplication } from '../../../../shared/ui-chrome/ui-chrome-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { OpenInApplication } from '#shared/ui-chrome/ui-chrome-types'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getOpenInEntryAvailability,
@@ -24,12 +24,14 @@ import {
 
 type OpenInContextSubmenuProps = {
   path?: string
+  isDirectory?: boolean
   workspaceId: string | null
   owner: ExecutionHostId | 'unresolved'
 }
 
 export function OpenInContextSubmenu({
   path,
+  isDirectory,
   workspaceId,
   owner
 }: OpenInContextSubmenuProps): React.JSX.Element {
@@ -51,6 +53,7 @@ export function OpenInContextSubmenu({
       void openWorktreePath({
         target: 'external-editor',
         worktreePath: path,
+        isDirectory,
         ...openInRoute,
         workspace,
         openInApplicationId: application.id,
@@ -58,7 +61,7 @@ export function OpenInContextSubmenu({
         subject: 'path'
       })
     },
-    [openInRoute, path, workspace]
+    [isDirectory, openInRoute, path, workspace]
   )
 
   return (
