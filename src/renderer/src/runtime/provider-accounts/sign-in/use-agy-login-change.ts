@@ -1,7 +1,7 @@
 import { ANTIGRAVITY_LIST_TIMEOUT_MS } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { useEffect, useRef, useState } from 'react'
-import type { AntigravityAccountState } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AntigravityAccountState } from '#shared/agent-accounts/antigravity/antigravity-account-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { agyLoginRevisions } from '@/runtime/provider-accounts/sign-in/agy-login-revision-store'
 import {
   isDocumentVisibilityProvenStale,

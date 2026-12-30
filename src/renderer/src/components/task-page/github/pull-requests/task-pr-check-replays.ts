@@ -8,9 +8,9 @@ import {
   prChecksCacheSuffix,
   sourceScopedRepoCacheKey
 } from '@/store/github/cache/cache-identity'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
 type PRCheckReplay = {
   contract: PRCheckContract
