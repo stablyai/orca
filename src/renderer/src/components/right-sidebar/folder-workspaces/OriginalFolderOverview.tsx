@@ -10,7 +10,11 @@ import {
   isWindowVisible,
   windowPollSlowdown
 } from '@/lib/window-activity/window-visibility-interval'
-import { ORCA_TERMINAL_COMMAND_FINISHED_EVENT } from '@/lib/terminal/output/terminal-command-finished-event'
+import {
+  ORCA_TERMINAL_COMMAND_FINISHED_EVENT,
+  type TerminalCommandFinishedEventDetail
+} from '@/lib/terminal/output/terminal-command-finished-event'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID
@@ -40,6 +44,7 @@ export function OriginalFolderOverview({
         ?.filter((m) => m.kind === 'git')
         .map((m) => ({
           memberId: m.id,
+          repoId: m.repoId,
           displayName: m.displayName,
           path: m.repoId
             ? local.get(m.repoId)
@@ -94,21 +99,31 @@ export function OriginalFolderOverview({
       // Agents working behind another app must not drive git status in every repository each 3 s.
       activityCadenceScale: () => (windowPollSlowdown() === 1 ? 1 : 20)
     })
+    const projectRepoIds = new Set([repo.id, ...members.map((m) => m.path && m.repoId)])
     const refreshWhileVisible = (): void => {
       if (isWindowVisible()) {
         scheduler.signal()
       }
     }
+    const refreshAfterCommand = (event: Event): void => {
+      if (!(event instanceof CustomEvent)) {
+        return
+      }
+      const detail: TerminalCommandFinishedEventDetail | undefined = event.detail
+      if (detail && projectRepoIds.has(getRepoIdFromWorktreeId(detail.worktreeId))) {
+        refreshWhileVisible()
+      }
+    }
     scheduler.refreshNow()
     window.addEventListener('focus', refreshWhileVisible)
-    window.addEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, refreshWhileVisible)
+    window.addEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, refreshAfterCommand)
     return () => {
       active = false
       scheduler.dispose()
       window.removeEventListener('focus', refreshWhileVisible)
-      window.removeEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, refreshWhileVisible)
+      window.removeEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, refreshAfterCommand)
     }
-  }, [repo.path, members, refresh])
+  }, [repo.id, repo.path, members, refresh])
   const snapshot = typeof result === 'string' ? null : result
   const loaded = new Set(snapshot?.repositories.map((r) => r.memberId))
   return (
