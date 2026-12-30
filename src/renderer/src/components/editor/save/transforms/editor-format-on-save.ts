@@ -7,6 +7,7 @@ import {
 } from '@/runtime/files/runtime-file-routing'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { assertRemoteWriteFitsOneRequest } from '@/runtime/files/mutations/runtime-file-mutation-client'
+import { RuntimeConnectionChangedError } from '@/runtime/files/mutations/runtime-file-mutation-rpc'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
@@ -23,16 +24,30 @@ export function editorFormatOnSave(
   context: RuntimeFileOperationArgs,
   trigger: EditorSaveTrigger,
   text: string,
-  assertCurrent: () => void
+  assertCurrent: (provenRuntimeId?: string) => void,
+  onProvenRuntime?: (runtimeId: string) => void
 ): Promise<string> | null {
   if (hasEditorBytesDraft(file.id)) {
     return null
   }
   const recordId = editorBufferIdOfView(store.getState(), file.id)
-  const formatted = formatTextOnSave(store.getState, file, context, trigger, text, assertCurrent)
+  let provenRuntimeId: string | undefined
+  const formatted = formatTextOnSave(
+    store.getState,
+    file,
+    context,
+    trigger,
+    text,
+    assertCurrent,
+    (runtimeId) => {
+      provenRuntimeId = runtimeId
+      onProvenRuntime?.(runtimeId)
+    }
+  )
   return (
-    formatted?.then((after) => adoptEditorSaveText(store, recordId, text, after, assertCurrent)) ??
-    null
+    formatted?.then((after) =>
+      adoptEditorSaveText(store, recordId, text, after, () => assertCurrent(provenRuntimeId))
+    ) ?? null
   )
 }
 
@@ -43,7 +58,8 @@ export function formatTextOnSave(
   context: RuntimeFileOperationArgs,
   trigger: EditorSaveTrigger,
   text: string,
-  assertCurrent: () => void
+  assertCurrent: (provenRuntimeId?: string) => void,
+  onProvenRuntime?: (runtimeId: string) => void
 ): Promise<string> | null {
   const worktreeId = context.worktreeId
   if (getState().settings?.editorFormatOnSave !== true || trigger === 'restart' || !worktreeId) {
@@ -55,6 +71,8 @@ export function formatTextOnSave(
   }
   return (async () => {
     let result: EditorFormatResult
+    let admittedRuntimeId: string | undefined
+    let answeredRuntimeId: string | undefined
     try {
       if (context.target.kind === 'environment') {
         assertRemoteWriteFitsOneRequest(text)
@@ -70,11 +88,18 @@ export function formatTextOnSave(
         {
           timeoutMs: 15_000,
           expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision,
-          beforeSend: assertCurrent
+          pinCompatibilityRuntimeId: true,
+          beforeSend: (runtimeId) => {
+            admittedRuntimeId = runtimeId
+            assertCurrent(runtimeId)
+          },
+          answeredBy: (runtimeId) => {
+            answeredRuntimeId = runtimeId
+          }
         }
       )
     } catch (error) {
-      assertCurrent()
+      assertCurrent(admittedRuntimeId)
       toast.error(
         translate(
           'components.editor.formatOnSave.failed',
@@ -88,7 +113,20 @@ export function formatTextOnSave(
       )
       return text
     }
-    assertCurrent()
+    if (
+      context.target.kind === 'environment' &&
+      admittedRuntimeId !== undefined &&
+      answeredRuntimeId !== undefined &&
+      answeredRuntimeId !== admittedRuntimeId
+    ) {
+      throw new RuntimeConnectionChangedError()
+    }
+    const provenRuntimeId =
+      context.target.kind === 'environment' ? (answeredRuntimeId ?? admittedRuntimeId) : undefined
+    assertCurrent(provenRuntimeId)
+    if (provenRuntimeId !== undefined) {
+      onProvenRuntime?.(provenRuntimeId)
+    }
     return result.kind === 'formatted' ? result.text : text
   })()
 }

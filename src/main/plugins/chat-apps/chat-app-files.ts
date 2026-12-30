@@ -70,7 +70,7 @@ const nameOf = ({ name = '' }: ChatFile): string =>
   name
     .split(/[\\/]/)
     .at(-1)!
-    .replace(/[[\]\s]+/g, ' ')
+    .replace(/[[\]\s<>]+/g, ' ')
     .replace(/^\.+$/, '')
     .trim() || 'file'
 

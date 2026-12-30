@@ -6,7 +6,7 @@ import type { editor as monacoEditor } from 'monaco-editor'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import { ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { diffFileText } from '../../diff/monaco-view/diff-model-file-text'
@@ -23,6 +23,8 @@ import { combinedDiffSectionSaveOperation } from '../load-sections/combined-diff
 import {
   EDITOR_NOT_SAVED_MESSAGE,
   editorSaveRefusalMessage,
+  isEditorSaveOwnerChangedError,
+  observeRemoteEditorSaveOutcome,
   writeEditorSave,
   type EditorSaveResult,
   type EditorSaveTrigger
@@ -130,9 +132,14 @@ export function useCombinedDiffSectionSave({
         markConflict()
         return 'blocked-stale'
       }
+      let isRemoteTarget =
+        operation.context.target.kind === 'environment' ||
+        Boolean(file.runtimeEnvironmentId?.trim())
       try {
         const writer = combinedDiffSectionSaveOperation(file, section.path, operation)
-        writer.assertCurrent()
+        isRemoteTarget = writer.context.target.kind === 'environment'
+        const beforeConnectionGeneration = writer.activeConnectionGeneration()
+        let provenRuntimeId: string | undefined
         const fileKey = editorPhysicalFileKey(useAppStore.getState(), writer.file, absolutePath)
         const isAutoSaveBlocked = (): boolean =>
           trigger === 'autosave' &&
@@ -151,6 +158,9 @@ export function useCombinedDiffSectionSave({
             editorText,
             // Why not the open tab: a save started before it closed still has to reach the disk.
             assertCurrent: writer.assertAuthorityCurrent,
+            onProvenRuntime: (runtimeId) => {
+              provenRuntimeId = runtimeId
+            },
             isAutoSaveBlocked,
             setSections
           })
@@ -159,7 +169,11 @@ export function useCombinedDiffSectionSave({
           }
           content = formatted
           return writeEditorSave(
-            writer.mutationContext(),
+            {
+              ...writer.mutationContext(),
+              // The server that formatted the text has to be the one that writes it.
+              ...(provenRuntimeId && { expectedEnvironmentRuntimeId: provenRuntimeId })
+            },
             absolutePath,
             content,
             undefined,
@@ -173,7 +187,11 @@ export function useCombinedDiffSectionSave({
                   requireLosslessUtf8:
                     mode !== 'convert' &&
                     (utf8DiskSignature !== undefined || loaded.includes('\uFFFD'))
-                }
+                },
+            (runtimeId) => {
+              provenRuntimeId = runtimeId
+              writer.assertAuthorityCurrent(runtimeId)
+            }
           )
         })
         if (!writeResult) {
@@ -187,10 +205,16 @@ export function useCombinedDiffSectionSave({
           return 'blocked-stale'
         }
         try {
-          writer.assertCurrent()
-        } catch {
+          writer.assertCurrent(provenRuntimeId)
+        } catch (err) {
+          observeRemoteEditorSaveOutcome({ kind: 'error', error: err, isRemote: isRemoteTarget })
           return undefined
         }
+        observeRemoteEditorSaveOutcome({
+          kind: 'written',
+          operation: writer,
+          beforeConnectionGeneration
+        })
         // Why: the section list can be rebuilt while the write is pending, so re-resolve
         // by key — the captured index may now point at a different file.
         const savedIndex = sectionsRef.current.findIndex(
@@ -260,7 +284,8 @@ export function useCombinedDiffSectionSave({
       } catch (err) {
         console.error('Save failed:', err)
         // Why: a section keeps the host it loaded from, so after a reconnect "try again" can't work.
-        const ownerChanged = err instanceof Error && err.message === getOwnerChangedMessage()
+        const ownerChanged = isEditorSaveOwnerChangedError(err)
+        observeRemoteEditorSaveOutcome({ kind: 'error', error: err, isRemote: isRemoteTarget })
         if (trigger !== 'user') {
           throw ownerChanged ? err : new Error(EDITOR_NOT_SAVED_MESSAGE)
         }
@@ -332,10 +357,10 @@ export function useCombinedDiffSectionSave({
     if (!isVisible) {
       return
     }
+    // A save still under way can write text that was undone since, so its section counts as unsaved.
+    const isUnsaved = (s: DiffSection): boolean =>
+      s.dirty || sectionSaveChainsRef.current.has(s.key)
     const saveSections = async (paths: ReadonlySet<string>): Promise<void> => {
-      // A save still under way can write text that was undone since, so its section counts as unsaved.
-      const isUnsaved = (s: DiffSection): boolean =>
-        s.dirty || sectionSaveChainsRef.current.has(s.key)
       const unsaved = sectionsRef.current.filter((s) => paths.has(s.path) && isUnsaved(s))
       for (const { key } of unsaved) {
         const index = sectionsRef.current.findIndex((s) => s.key === key && isUnsaved(s))
@@ -345,9 +370,21 @@ export function useCombinedDiffSectionSave({
         }
       }
     }
+    // Why: Revert Block leaves the focus outside the file, so the save shortcut reaches the tab instead of a section.
+    const saveOnShortcut = (event: Event): void => {
+      if (event instanceof CustomEvent && event.detail?.fileId === file.id) {
+        for (const [index, section] of sectionsRef.current.entries()) {
+          if (isUnsaved(section)) {
+            void saveSection(index)
+          }
+        }
+      }
+    }
     shownCombinedDiffSaves.set(saveSections, file)
+    window.addEventListener(ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT, saveOnShortcut)
     return () => {
       shownCombinedDiffSaves.delete(saveSections)
+      window.removeEventListener(ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT, saveOnShortcut)
     }
   }, [file, isVisible, saveSection, sectionsRef])
 

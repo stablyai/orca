@@ -19,6 +19,7 @@ export async function formatCombinedDiffSection({
   modifiedEditor,
   editorText,
   assertCurrent,
+  onProvenRuntime,
   isAutoSaveBlocked,
   setSections
 }: {
@@ -31,7 +32,8 @@ export async function formatCombinedDiffSection({
   modifiedEditor: monacoEditor.IStandaloneCodeEditor | undefined
   /** The file text the editor shows now; undefined without an editor. */
   editorText: () => string | undefined
-  assertCurrent: () => void
+  assertCurrent: (provenRuntimeId?: string) => void
+  onProvenRuntime: (runtimeId: string) => void
   isAutoSaveBlocked: () => boolean
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
 }): Promise<string | null> {
@@ -48,7 +50,8 @@ export async function formatCombinedDiffSection({
     context,
     trigger,
     typed,
-    assertCurrent
+    assertCurrent,
+    onProvenRuntime
   )
   // Why before the editor changes: its edit listener would mark the text as typed after the Discard.
   if (isAutoSaveBlocked()) {

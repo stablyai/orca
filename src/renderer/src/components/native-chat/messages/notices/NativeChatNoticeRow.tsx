@@ -14,6 +14,7 @@ import { NativeChatPastLimitNotice, NativeChatProblemNotice } from './NativeChat
 import { NativeChatBotOfflineSkillsRow } from './NativeChatBotOfflineSkillsRow'
 import { Globe, Notebook, Play } from 'lucide-react'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
+import { NativeChatHookRow } from './NativeChatHookRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
 import { NativeChatAutomaticSwitchRow } from '../reasoning/NativeChatSwitchingAccountsLine'
 import { NativeChatAutoReviewDenialRow } from './NativeChatAutoReviewDenialRow'
@@ -204,6 +205,9 @@ export function NativeChatNoticeRow({
         {nativeChatSwitchNoticeText(look, t)}
       </p>
     )
+  }
+  if (look.kind === 'hook') {
+    return <NativeChatHookRow reason={look.reason} messageId={messageId} timestamp={timestamp} />
   }
   if (look.kind === 'permission-next-message') {
     return <NativeChatPermissionNextMessageRow look={look} />
