@@ -8,7 +8,9 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
+import { getRuntimeGitDiff } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { getRuntimeGitRemoteFileUrl } from '@/runtime/source-control/git/runtime-git-working-tree-client'
+import { mapBufferRangeToHead } from '../blame/blame-line-mapping'
 import { formatPathLineReference } from '../contextual-copy/line-copy-path'
 import { beginAsyncClipboardCopy } from '@/lib/clipboard/copy-clipboard-text'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
@@ -21,6 +23,7 @@ type MonacoGutterContextMenuProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   onRestoreFocus: () => void
+  getLines: () => string[] | undefined
   point: { x: number; y: number }
   line: number
   selection: IRange | null
@@ -34,6 +37,7 @@ export function MonacoGutterContextMenu({
   open,
   onOpenChange,
   onRestoreFocus,
+  getLines,
   point,
   line,
   selection,
@@ -96,9 +100,19 @@ export function MonacoGutterContextMenu({
               return
             }
             const isCurrent = beginAsyncClipboardCopy()
+            const range = getRemoteUrlLineRange(line, selection)
+            const lines = getLines()
+            // The link shows committed code, where local edits have not moved the lines yet.
+            const head = await getRuntimeGitDiff(
+              resolved.git,
+              { filePath: resolved.relativePath, staged: false, compareAgainstHead: true },
+              { wakeWslDistro: true }
+            ).catch(() => null)
             const url = await getRuntimeGitRemoteFileUrl(resolved.git, {
               relativePath: resolved.relativePath,
-              ...getRemoteUrlLineRange(line, selection)
+              ...(lines && head?.kind === 'text'
+                ? mapBufferRangeToHead(head.originalContent, lines, range)
+                : range)
             })
             if (url && isCurrent()) {
               window.api.ui.writeClipboardText(url)

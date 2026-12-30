@@ -89,3 +89,26 @@ export function mapBufferLinesToHead(
   }
   return mapping
 }
+
+type LineRange = { line: number; endLine?: number }
+
+/** The committed lines (1-based) behind a buffer range; new lines map to the place they were added at. */
+export function mapBufferRangeToHead(
+  headText: string,
+  bufferLines: string[],
+  range: LineRange
+): LineRange {
+  const head = splitBlameLines(headText)
+  const mapping = mapBufferLinesToHead(head, bufferLines)
+  if (!mapping || head.lines.length === 0) {
+    return range
+  }
+  const isCommitted = (headLine: number): boolean => headLine !== UNCOMMITTED_LINE
+  const committed = mapping.slice(range.line - 1, range.endLine ?? range.line).filter(isCommitted)
+  const last = committed.at(-1)
+  if (last !== undefined) {
+    return { line: committed[0] + 1, endLine: last + 1 }
+  }
+  const above = mapping.slice(0, range.line - 1).findLast(isCommitted) ?? UNCOMMITTED_LINE
+  return { line: Math.min(above + 2, head.lines.length) }
+}
