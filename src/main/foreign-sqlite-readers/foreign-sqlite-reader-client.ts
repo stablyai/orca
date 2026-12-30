@@ -15,7 +15,7 @@ import {
   type BrowserHistorySqliteFormat,
   type BrowserHistorySqliteReadResult
 } from './browser-history-result'
-import type { BrowserHistorySource } from './browser-history-source'
+import type { BrowserHistorySource, InstalledHistoryRead } from './browser-history-source'
 import {
   parseSiteCookieSourceRead,
   siteCookieSourceReadFailure,
@@ -317,12 +317,13 @@ export class ForeignSqliteReaderClient {
   readBrowserHistory(
     dbPath: string,
     format: BrowserHistorySqliteFormat,
-    fileIdentity?: BrowserHistorySource
+    fileIdentity?: BrowserHistorySource,
+    installed?: InstalledHistoryRead
   ): Promise<BrowserHistorySqliteReadResult> {
     const key = JSON.stringify([format, dbPath, fileIdentity])
     return this.browserHistory.read(
       key,
-      (id) => ({ id, kind: 'browserHistory', dbPath, format, fileIdentity }),
+      (id) => ({ id, kind: 'browserHistory', dbPath, format, fileIdentity, installed }),
       whenAbsent(() => presence.sqliteDatabaseAbsent(dbPath), { status: 'missing' })
     )
   }
