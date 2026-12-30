@@ -46,6 +46,8 @@ export type RemoteRuntimeMultiplexedTerminalCallbacks = {
   onOutputPauseCapability?: () => void
   /** The host discarded output while this stream was paused (negotiated streams only). */
   onPausedOutputDropped?: () => void
+  /** Output was skipped for an image that is still to come. */
+  onOutputSkipped?: () => void
   /** A complete, authoritative pushed snapshot replaced missing output. */
   onOutputGapRecovered?: () => void
   /** `onChannel`: ended on a binary channel, so by a host whose `exited` is a recorded exit. */

@@ -1417,6 +1417,11 @@ export function createRemoteRuntimePtyTransport(
             )
           }
         },
+        onOutputSkipped: () => {
+          if (isCurrentSubscription()) {
+            outputProcessor.noteSkippedOutput()
+          }
+        },
         onPausedOutputDropped: () => {
           if (isCurrentSubscription()) {
             openings.callbacks.onPausedOutputDropped?.()

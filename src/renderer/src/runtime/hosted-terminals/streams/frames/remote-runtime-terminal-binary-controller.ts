@@ -121,6 +121,7 @@ export abstract class RemoteRuntimeTerminalBinaryController extends RemoteRuntim
         !stream.pausedOutputGapExpected &&
         this.detectOutputGap(stream, seq, rawLength)
       ) {
+        stream.callbacks.onOutputSkipped?.()
         this.requestResyncSnapshot(stream)
         return
       }

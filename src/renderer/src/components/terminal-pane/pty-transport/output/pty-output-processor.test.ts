@@ -73,6 +73,16 @@ describe('createPtyOutputProcessor split OSC titles', () => {
     expect(read.join('')).toBe('Do you \x1b[1mtrust this?')
   })
 
+  it('does not join output behind a gap to what came in place of older output', () => {
+    const { processor } = createWorkingProcessor()
+    const onData = vi.fn()
+    processor.processData('\x1b]52;c;aGk=', { onData }, {}, {})
+    processor.noteSkippedOutput()
+    processor.processData('aGk=\x07', { onData }, {}, { seq: 20 })
+
+    expect(onData.mock.lastCall?.[1]).not.toHaveProperty('escapeBefore')
+  })
+
   it('keeps the start of an image that replaces output cut inside a status record', () => {
     const { processor, feed } = createWorkingProcessor()
     const image = '\x1b[2J\x1b[3J\x1b[H\x1b]8;;\x1b\\screen'

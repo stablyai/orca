@@ -250,15 +250,17 @@ export function createPtyOutputProcessor({
     const suppressAttentionEvents = options.suppressAttentionEvents === true
     const { snapshotSeq } = options
     const shown = shownBefore
-    if (shown && meta?.seq !== undefined) {
-      continueBehindImage(data, meta.seq - rawLength, shown.imageSeq)
+    const startSeq = meta?.seq === undefined ? undefined : meta.seq - rawLength
+    if (shown && startSeq !== undefined) {
+      continueBehindImage(data, startSeq, shown.imageSeq)
     }
     const escapeUnknown =
       shown?.hiddenEscapeAt !== undefined &&
-      meta?.seq !== undefined &&
-      meta.seq - rawLength >= shown.hiddenEscapeAt
+      startSeq !== undefined &&
+      startSeq >= shown.hiddenEscapeAt
+    const followsLostOutput = escapeUnknown && startSeq !== shown.hiddenEscapeAt
     const escapeBefore = partialEscapeTail
-    const followsOutput = meta?.seq !== undefined && meta.seq - rawLength === outputSeq
+    const followsOutput = startSeq !== undefined && startSeq === outputSeq
     if (options.snapshotSeq !== undefined && outputSeq !== undefined) {
       outputBeforeImage ??= {
         seq: outputSeq,
@@ -278,7 +280,7 @@ export function createPtyOutputProcessor({
         hiddenEscapeAt: isEscapeTold ? undefined : snapshotSeq
       }
     } else {
-      const isStandIn = meta !== undefined && meta.seq === undefined
+      const isStandIn = meta !== undefined && meta.seq === undefined && !meta.droppedOutput
       shownBefore = isStandIn ? { hiddenEscapeAt: shown?.hiddenEscapeAt } : null
     }
     hasStarted ||= snapshotSeq !== undefined || meta?.seq !== undefined
@@ -367,7 +369,9 @@ export function createPtyOutputProcessor({
         ...meta,
         rawLength,
         ...(data !== arrived && rawLength === arrived.length ? { unstrippedData: arrived } : {}),
-        ...((followsOutput || shown) && escapeBefore ? { escapeBefore } : {}),
+        ...((followsOutput || (shown && !followsLostOutput)) && escapeBefore
+          ? { escapeBefore }
+          : {}),
         ...(heldBefore ? { heldBefore } : {}),
         ...(escapeUnknown ? { escapeUnknown } : {})
       })
@@ -405,6 +409,11 @@ export function createPtyOutputProcessor({
       outputBeforeImage = null
       shownBefore = null
       hasStarted = false
+    },
+    /** The next output does not go on where the last image or stand-in ended. */
+    noteSkippedOutput: () => {
+      shownBefore = null
+      outputSeq = undefined
     },
     pausePendingSideEffects: () => {
       sideEffects.pause()
