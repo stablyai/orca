@@ -3,7 +3,7 @@ const NEEDS_OWN_PARAGRAPH =
   /\n|^(?: {0,3}(?:#{1,6}[ \t]|>|(?:[-+*]|\d{1,9}[.)])[ \t]|(?:-[ \t]*){3,}$|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$)| {4}| {0,3}\t)/
 
 /** Strip GitHub App [bot] suffixes because @coderabbitai[bot] is literal while @coderabbitai mentions the bot. */
-export function formatPRCommentMentionHandle(author: string | undefined): string {
+function formatPRCommentMentionHandle(author: string | undefined): string {
   return (author ?? '').replace(/\[bot\]$/i, '').trim()
 }
 
