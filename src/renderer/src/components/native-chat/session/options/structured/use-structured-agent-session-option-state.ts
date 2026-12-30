@@ -6,7 +6,6 @@ import { useStructuredSessionSelectionReads } from './use-structured-session-sel
 import { applyRuntimePermissionReport } from '../../../../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { useStructuredAgentSessionPermissionStatus } from '../../status/structured-agent-session-status-hooks'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { AgentSessionOptionsResult } from '../../../../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { usesInstalledAgentModelCatalog } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
@@ -24,6 +23,8 @@ import {
   useStructuredAgentSessionOwnPermissionState,
   structuredAgentSessionHostKey
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { readRegisteredAgentPermissionModes } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { recomputeOn } from '@/lib/recompute-on'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -162,12 +163,7 @@ export function useStructuredAgentSessionOptionState(args: {
         isCurrent: () => isCurrentContext() && controller.isCurrent(),
         request: () =>
           controller.request((options) =>
-            callStructuredAgentSession<AgentSessionOptionsResult>(
-              target,
-              'agentSession.options',
-              { sessionId },
-              options
-            )
+            callStructuredAgentSession(target, 'agentSession.options', { sessionId }, options)
           )
       }),
     [
@@ -223,6 +219,8 @@ export function useStructuredAgentSessionOptionState(args: {
   const permissionOwnSupport = useStructuredAgentSessionOwnPermissionState(target)
   const permissionOwnSupported =
     permissionOwnSupport === 'unknown' ? null : permissionOwnSupport === 'supported'
+  useHostStructuredAgentsVersion()
+  const registeredPermissionModes = readRegisteredAgentPermissionModes(args.agent, orderHostId)
   const optionView = useCallback(
     (
       state: StructuredAgentSessionOptionState,
@@ -239,6 +237,7 @@ export function useStructuredAgentSessionOptionState(args: {
         ),
         permissionReport
       ),
+      ...(registeredPermissionModes ? { permissionModes: registeredPermissionModes } : {}),
       ...(launchPermissionMode === undefined ? {} : { launchPermissionMode }),
       ...(runningPermissionMode === undefined ? {} : { runningPermissionMode }),
       permissionOwnSupported
@@ -248,6 +247,7 @@ export function useStructuredAgentSessionOptionState(args: {
       owner,
       controller,
       permissionReport,
+      registeredPermissionModes,
       launchPermissionMode,
       runningPermissionMode,
       fence,

@@ -24,8 +24,7 @@ const PERMANENT_HOOKS_RPC_ERROR_CODES = [
   'selector_ambiguous',
   'invalid_argument',
   'forbidden',
-  'permission_denied',
-  'method_not_found'
+  'permission_denied'
 ] as const
 
 function isPermanentHooksRpcError(error: unknown): boolean {

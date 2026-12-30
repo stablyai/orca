@@ -20,6 +20,7 @@ export type AgentSessionRewindNotice =
   | 'pending'
   | 'files-restore-failed-after-rewind'
   | 'files-restore-partial-after-rewind'
+  | 'files-kept-after-rewind'
 
 export function agentSessionRewindReasonNotice(
   reason: string | undefined

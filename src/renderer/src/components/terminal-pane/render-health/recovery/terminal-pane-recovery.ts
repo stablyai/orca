@@ -9,6 +9,7 @@ import {
   type TerminalRecoveryDecline,
   type TerminalRecoveryRemountRequest,
   type TerminalRecoveryRemountResult,
+  type TerminalRecoverySettlement,
   type TerminalRecoveryTrigger
 } from '@/store/terminals/pty/terminal-tab-recovery-ledger'
 
@@ -375,12 +376,13 @@ export async function requestTerminalPaneRecovery(request: RecoveryRequest): Pro
 export function settleTerminalPaneRecovery(
   tabId: string,
   generation: number | undefined,
-  outcome: 'success' | 'failed' | 'timed-out' | 'superseded'
+  outcome: 'success' | 'failed' | 'timed-out' | 'superseded',
+  settlement?: TerminalRecoverySettlement
 ): void {
   if (generation === undefined) {
     return
   }
-  useAppStore.getState().settleTerminalTabRecovery?.(tabId, generation, outcome)
+  useAppStore.getState().settleTerminalTabRecovery?.(tabId, generation, outcome, settlement)
 }
 
 export function notifyDroppedReconnectInput(droppedInputPtyIds: readonly string[]): void {
@@ -399,7 +401,7 @@ export function notifyDroppedReconnectInput(droppedInputPtyIds: readonly string[
   }
 }
 
-/** One host-evidence recovery per eligible local mounted tab after backend reconnect. */
+/** One recovery per eligible local mounted tab after backend reconnect. */
 export function recoverMountedTerminalTabsAfterHostReconnect(): void {
   const {
     tabsByWorktree = {},
@@ -440,7 +442,7 @@ export function recoverMountedTerminalTabsAfterHostReconnect(): void {
       ptyId: localIds[0] ?? null,
       ...(localIds.length > 1 ? { ptyIds: localIds } : {}),
       reason: localIds.length > 0 ? 'input-undeliverable' : 'spawn-left-pane-unbound',
-      trigger: 'host-evidence',
+      trigger: 'backend-restarted',
       terminalRecoveryGeneration: captureTerminalPaneRecoveryGeneration(tabId),
       terminalRecoveryInstanceId: instanceId,
       endpointReplaced: true

@@ -189,7 +189,12 @@ export function openDetectedFilePath(
     if (opensWithSystemDefault && canOpenWithSystemDefault && !statResult.isDirectory) {
       // Shift+Cmd/Ctrl follows URL-link behavior and OS file associations without new editor settings.
       const location = line === null ? undefined : { line, column: column ?? undefined }
-      if (await window.api.shell.openFilePath(mappedFilePath, LOCAL_EXECUTION_HOST_ID, location)) {
+      const opened = await window.api.shell.openFilePath(
+        mappedFilePath,
+        LOCAL_EXECUTION_HOST_ID,
+        location
+      )
+      if (opened || !isCurrentRequest()) {
         return
       }
     }
@@ -244,6 +249,7 @@ export function openDetectedFilePath(
       if (
         openTerminalHtmlFileInBrowser({
           filePath: mappedFilePath,
+          htmlHash: deps.htmlHash,
           worktreeId,
           placementWorkspaceId: deps.worktreeId,
           clientLocal,

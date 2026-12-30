@@ -10,6 +10,7 @@ import {
   ProjectGroupUpdate,
   ProjectGroupUpdateMany
 } from '../../../../../shared/rpc-contract/projects/repo-params'
+import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
 
 export const PROJECT_GROUP_METHODS = [
   defineMethod({
@@ -25,7 +26,7 @@ export const PROJECT_GROUP_METHODS = [
     name: 'projectGroup.list',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: null,
     handler: (_params, { runtime }) => ({ groups: runtime.listVisibleProjectGroups() })
   }),
