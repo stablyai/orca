@@ -3908,7 +3908,9 @@
       "projectUnavailableOnHost": "Le projet de cet élément n'est pas disponible sur cet hôte.",
       "searchFailed": "Échec de la recherche",
       "selectedAgentDisabled": "L'agent sélectionné est désactivé. Choisissez un agent activé avant la création.",
-      "jiraLinkFailed": "Impossible de charger ce lien Jira. Effacez le contenu du champ et collez de nouveau le lien."
+      "jiraLinkFailed": "Impossible de charger ce lien Jira. Effacez le contenu du champ et collez de nouveau le lien.",
+      "noBase": "La branche de départ est introuvable. Choisissez-en une autre et réessayez.",
+      "noGitAccess": "Votre ordinateur n’a pas pu se connecter au serveur Git de ce projet."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hôtes configurés"
@@ -3918,7 +3920,7 @@
       "taskUnconfirmed": "Orca n’a pas pu confirmer l’envoi de la tâche. Vérifiez l’espace de travail avant de la renvoyer.",
       "draftSaveFailed": "Impossible d’enregistrer les modifications du brouillon. Vérifiez l’espace de travail avant de renvoyer le message.",
       "draftKept": "Rouvrez « Nouvel espace de travail » pour retrouver votre brouillon.",
-      "promptNeedsUpdate": "Mettez à jour Orca sur cet ordinateur pour envoyer une tâche au démarrage.",
+      "promptNeedsNewerOrca": "Démarrer avec une tâche nécessite une version plus récente.",
       "taskNotSent": "La tâche n’a pas été envoyée. Rouvrez « Nouvel espace de travail » pour retrouver votre brouillon.",
       "newWorkspace": "Nouvel espace de travail",
       "messageBot": "Écrivez à {{name}}",
@@ -3965,8 +3967,7 @@
       "noProject": "Aucun projet",
       "noProjectNeedsNewerOrca": "Démarrer sans projet nécessite une version plus récente.",
       "noProjectNeedsUpdate": "Mettre à jour Orca",
-      "startWithoutProject": "Démarrer sans projet",
-      "updateForNoProject": "Mettez à jour Orca sur cet ordinateur pour démarrer sans projet."
+      "startWithoutProject": "Démarrer sans projet"
     }
   },
   "notifications": {
