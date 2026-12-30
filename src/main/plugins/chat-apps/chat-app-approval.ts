@@ -41,7 +41,14 @@ export function bindApprovedChatApps(next: ApprovedChatAppsService | null): void
 }
 
 function noticeOf(pluginKey: string, contentHash: string | null): PluginBlockNotice | null {
-  const entry = contentHash === null ? null : approved?.find(pluginKey, contentHash)
+  if (contentHash === null) {
+    return {
+      unchecked: true,
+      reason:
+        'This Orca runs only chat app plugins that Orca has checked. To try your own, build Orca from source with ORCA_CHAT_APP_PLUGINS=main.'
+    }
+  }
+  const entry = approved?.find(pluginKey, contentHash)
   return entry
     ? (entry.withdrawn ?? null)
     : { unchecked: true, reason: 'Orca has not checked this version of the plugin yet.' }
