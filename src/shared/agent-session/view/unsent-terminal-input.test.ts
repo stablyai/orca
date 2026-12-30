@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { parseUnsentTerminalInput, terminalOnlyWords } from './unsent-terminal-input'
+import { isSameTerminalText, parseUnsentTerminalInput } from './unsent-terminal-input'
 
 // A label read as plain words lets a move or a send delete the picture or paste without asking.
 it('tells pictures and pastes from words, also where a narrow terminal wraps the label', () => {
@@ -19,20 +19,13 @@ it('tells pictures and pastes from words, also where a narrow terminal wraps the
     words: '',
     loss: 'picture-and-paste'
   })
+  // Claude puts no number behind its label, so this one was typed.
+  expect(parseUnsentTerminalInput('[Pasted text #1] #2')).toMatchObject({ words: '#2' })
 })
 
-// Words found inside an earlier prompt were dropped as already shown.
-it('drops words from the line only where the chat took them from it', () => {
-  expect(terminalOnlyWords('port', undefined, { prompt: 'sort by port', interrupted: true })).toBe(
-    'port'
-  )
-  expect(terminalOnlyWords('sort by\n port', undefined, { prompt: 'sort by port' })).toBe(
-    'sort by\n port'
-  )
-  expect(
-    terminalOnlyWords('sort by\n port', undefined, { prompt: 'sort by port', interrupted: true })
-  ).toBe('')
-  expect(terminalOnlyWords('first queued\nhalf written\nwords', 'half written words')).toBe(
-    'first queued'
-  )
+// Words told apart by a shared spelling were cut or taken for already saved.
+it('takes two texts for the same only when just their line breaks differ', () => {
+  expect(isSameTerminalText('sort by\n port', 'sort by port')).toBe(true)
+  expect(isSameTerminalText('report', 're')).toBe(false)
+  expect(isSameTerminalText('ab', 'a b')).toBe(false)
 })
