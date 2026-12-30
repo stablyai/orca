@@ -449,6 +449,10 @@ describe('redactor — URL userinfo', () => {
     ],
     ['smtp://me@gmail.com:s3cret@smtp.gmail.com:587', 'smtp://[redacted]@smtp.gmail.com:587'],
     [
+      'redis://app:12.s3cret@cache:6379 mysql://root:2024!s3cret@db/app postgres://admin:s3cret@sha256:5432/db redis://[redacted:github-token]:s3cret@cache',
+      'redis://[redacted]@cache:6379 mysql://[redacted]@db/app postgres://[redacted]@sha256:5432/db redis://[redacted]@cache'
+    ],
+    [
       'ssh://git@github.com:22/o/r.git {"url":"redis://cache:6379","email":"alice@corp.com"} ws://localhost:8080?to=alice@corp.com',
       'ssh://git@github.com:22/o/r.git {"url":"redis://cache:6379","email":"alice@corp.com"} ws://localhost:8080?to=alice@corp.com'
     ],
