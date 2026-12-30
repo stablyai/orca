@@ -207,12 +207,7 @@ export function botRequestView(
   questionLinked = false
 ): Record<string, string> {
   const sender = botRequestSenderName(record, from)
-  const origin = {
-    from: sender,
-    for: askersOf(record),
-    ...originLine(record),
-    ...(record.item ? { item: `orca bot item show ${record.item}` } : {})
-  }
+  const origin = { from: sender, for: askersOf(record), ...originLine(record) }
   if (record.purpose === 'status') {
     return {
       ...origin,
