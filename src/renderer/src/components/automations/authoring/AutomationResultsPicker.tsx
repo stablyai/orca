@@ -258,6 +258,7 @@ function channelRows(places: Places, channel: SavedChannel | null, typed: string
       .map((place) => placeRow(place, place === saved))
   return {
     savedRow,
+    // Apps list only where the bot can post now, while a refusal may be from up to a minute ago.
     gone: !saved && said !== undefined && 'gone' in said,
     joined: [...(savedRow && !saved && !typed ? [savedRow] : []), ...rowsOf(false)],
     others: rowsOf(true)

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import type { BotResultPlace, BotResultPlaces } from '#shared/bots/connectors/bot-result-places'
 import { AutomationResultsPicker, type ResultsPickerBot } from './AutomationResultsPicker'
