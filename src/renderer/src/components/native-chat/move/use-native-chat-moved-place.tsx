@@ -62,13 +62,8 @@ function failedMove(run: ChatMoveRun | undefined, agent: string, t: Translate) {
     }),
     action: {
       label: t('components.native-chat.move.tryAgain', 'Try again'),
-      onClick: () =>
-        void runChatMove({
-          ...params,
-          action: 'start',
-          // Seen once, going on is the person's own decision.
-          ...(reason === 'commands' ? { confirmCommands: true } : {})
-        })
+      // A warned command's turn has stopped, so this move passes; the host warns again of a new one.
+      onClick: () => void runChatMove({ ...params, action: 'start' })
     },
     onDismiss: () => clearChatMoveRun(params.sessionId)
   }
@@ -266,6 +261,13 @@ export function useNativeChatMovedPlace(
   const shown = isVisible && state !== undefined
   // Opening it again asks again.
   useEffect(() => (shown ? clearChatMoveRun(sessionId) : undefined), [sessionId, shown])
+  const over = run?.result?.state === 'moved' || run?.result?.state === 'released'
+  // Until the chat's own state says so too, the answer keeps it from being asked again.
+  useEffect(() => {
+    if (over && state !== 'locked') {
+      clearChatMoveRun(sessionId)
+    }
+  }, [over, sessionId, state])
   useEffect(() => {
     if (!copying && shown && state === 'locked' && !run && reachable) {
       void ask('resolve')

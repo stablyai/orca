@@ -17,7 +17,6 @@ export type ChatMoveRun = {
 // By source session, outside the pane: a move goes on while another chat is shown.
 const runs = new Map<string, ChatMoveRun>()
 const listeners = new Set<() => void>()
-let movingWork: ReadonlySet<string> = new Set()
 
 function setRun(sessionId: string, run: ChatMoveRun | undefined): void {
   if (run) {
@@ -25,15 +24,10 @@ function setRun(sessionId: string, run: ChatMoveRun | undefined): void {
   } else {
     runs.delete(sessionId)
   }
-  const next = [...runs.values()].filter((run) => run.working && !run.result)
-  if (next.length > 0 || movingWork.size > 0) {
-    movingWork = new Set(next.map((run) => run.params.sessionId))
-  }
   listeners.forEach((listener) => listener())
 }
 
-/** Chats on their way that were at work: they stop for the move, not for the person. */
-export const readMovingWork = () => movingWork
+export const hasChatMoveRuns = () => runs.size > 0
 
 export const readChatMoveRun = (sessionId: string) => runs.get(sessionId)
 
