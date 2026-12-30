@@ -13,11 +13,14 @@ import {
   type ScrollAnchorItemRect
 } from './virtualized-scroll-anchor-recording'
 import { createVirtualizedScrollAnchorListener } from './virtualized-scroll-anchor-listener'
+import { reanchorAfterReorder } from './virtualized-scroll-anchor-reorder'
 import { runVirtualizedScrollAnchorRestore } from './virtualized-scroll-anchor-restore'
 import type { ProgrammaticScrollMarks } from './programmatic-scroll-marks'
 
 export type VirtualizedScrollAnchor = {
   fallbackKeys?: readonly string[]
+  /** Offsets of the leading fallbackKeys that were in view; negative below the viewport top. */
+  fallbackOffsets?: readonly number[]
   key: string
   offset: number
   // Detect viewport divergence since recording; absent on anchors persisted by older versions.
@@ -37,6 +40,8 @@ type UseVirtualizedScrollAnchorOptions<
   getRowKey: (row: TRow) => string
   hasDirectScrollInput?: () => boolean
   itemElementSelector?: string
+  // For lists that re-rank on their own: stay put instead of following the anchor row to its new rank.
+  keepPlaceOnReorder?: boolean
   // Marks avoid jank-sensitive input windows; callers must mark every programmatic write, including scrollToFn.
   programmaticScrollMarks?: ProgrammaticScrollMarks
   recordAnchorOnCleanup?: boolean
@@ -46,6 +51,8 @@ type UseVirtualizedScrollAnchorOptions<
   rekeyedRowKeys?: ReadonlyMap<string, string>
   // Reuse a caller’s stable key/index map to avoid rebuilding it; it must agree with getRowKey over rows.
   rowIndexByKey?: ReadonlyMap<string, number>
+  // Constant per list. Disable when the virtualizer already starts at the saved offset (initialOffset).
+  restoreOffsetOnAttach?: boolean
   // Restore on structural signal changes or pending convergence; measurement churn belongs to the virtualizer.
   restoreSignal?: string
   rows: readonly TRow[]
@@ -68,10 +75,12 @@ export function useVirtualizedScrollAnchor<
   getRowKey,
   hasDirectScrollInput,
   itemElementSelector,
+  keepPlaceOnReorder = false,
   programmaticScrollMarks,
   recordAnchorOnCleanup = true,
   recordAnchorOnScroll = true,
   rekeyedRowKeys,
+  restoreOffsetOnAttach = true,
   restoreSignal,
   rowIndexByKey: providedRowIndexByKey,
   rows,
@@ -160,7 +169,10 @@ export function useVirtualizedScrollAnchor<
   const programmaticScrollMarksRef = useRef(programmaticScrollMarks)
   programmaticScrollMarksRef.current = programmaticScrollMarks
   const prevRestoreSignalRef = useRef<string | undefined>(undefined)
+  const prevRowIndexByKeyRef = useRef(rowIndexByKey)
 
+  // Some lists render their scroller only once they have rows, after this hook first ran.
+  const hasRows = rows.length > 0
   useLayoutEffect(() => {
     const el = scrollElementRef.current
     if (!el) {
@@ -215,7 +227,7 @@ export function useVirtualizedScrollAnchor<
         recordVirtualScrollAnchorRef.current(scrollTop)
         scheduleRecordAnchor()
       },
-      targetOffset: scrollOffsetRef.current,
+      targetOffset: restoreOffsetOnAttach ? scrollOffsetRef.current : 0,
       scrollOffsetRef
     })
     const recordRequestedAnchor = (event: Event): void => {
@@ -251,16 +263,24 @@ export function useVirtualizedScrollAnchor<
       el.removeEventListener(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT, recordRequestedAnchor)
       el.removeEventListener('scroll', onScroll)
     }
-    // Only stable refs: row-dependent cleanup would overwrite the pre-delete anchor.
-  }, [anchorRef, scrollElementRef, scrollOffsetRef])
+    // Otherwise only stable values: cleanup on every row change would overwrite the pre-delete anchor.
+  }, [anchorRef, hasRows, restoreOffsetOnAttach, scrollElementRef, scrollOffsetRef])
 
   useLayoutEffect(() => {
-    const anchor = anchorRef.current
     const el = scrollElementRef.current
     const signalChanged = prevRestoreSignalRef.current !== restoreSignal
     if (el && restoreSignal !== undefined) {
       prevRestoreSignalRef.current = restoreSignal
+      if (keepPlaceOnReorder && signalChanged && anchorRef.current) {
+        anchorRef.current = reanchorAfterReorder(
+          anchorRef.current,
+          prevRowIndexByKeyRef.current,
+          rowIndexByKey
+        )
+      }
+      prevRowIndexByKeyRef.current = rowIndexByKey
     }
+    const anchor = anchorRef.current
     if (!anchor || !el) {
       return
     }
@@ -314,6 +334,7 @@ export function useVirtualizedScrollAnchor<
     getItemElementKey,
     getItemElementRect,
     itemElementSelector,
+    keepPlaceOnReorder,
     recordScrollAnchor,
     rekeyedRowKeys,
     restoreSignal,

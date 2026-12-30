@@ -70,7 +70,7 @@ export function ChecksTab({
   checks: GitHubWorkItemDetails['checks']
   loading: boolean
   variant?: 'compact' | 'page'
-  onChecksUpdated: (checks: PRCheckDetail[]) => void
+  onChecksUpdated: (checks: PRCheckDetail[], refreshedOwner?: GitHubWorkItem) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { checkOwner, onOwnerUpdated } = usePRCheckRefreshOwner(item, sourceContext)
@@ -213,12 +213,26 @@ export function ChecksTab({
     await fixBrokenGitHubChecks({
       item,
       repoId,
+      repoPath,
+      prRepo,
+      sourceContext,
       fixingChecks,
       failedChecksLength: failedChecks.length,
       list,
+      mountedRef,
       setFixingChecks
     })
-  }, [failedChecks.length, fixingChecks, item, list, repoId])
+  }, [
+    failedChecks.length,
+    fixingChecks,
+    item,
+    list,
+    mountedRef,
+    prRepo,
+    repoId,
+    repoPath,
+    sourceContext
+  ])
 
   const requestCheckDetails = useCallback(
     (check: PRCheckDetail, key: string): void => {

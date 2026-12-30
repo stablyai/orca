@@ -11,7 +11,7 @@ function encodedFrameByteLength(frame: Uint8Array): number {
   return LENGTH_BYTES + frame.byteLength
 }
 
-export function encodeBrowserNetworkTunnelStreamFrame(frame: Uint8Array): Uint8Array {
+function encodeBrowserNetworkTunnelStreamFrame(frame: Uint8Array): Uint8Array {
   if (frame.byteLength === 0 || frame.byteLength > DEFAULT_MAX_FRAME_BYTES) {
     throw new Error('browser_tunnel_stream_frame_invalid')
   }

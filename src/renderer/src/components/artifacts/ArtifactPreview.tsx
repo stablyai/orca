@@ -70,7 +70,7 @@ export function ArtifactPreview({ shareUrl }: { shareUrl: string }): React.JSX.E
     let disposed = false
     let detachPreview: (() => void) | undefined
     let cancelLoadTimeout: (() => void) | undefined
-    let loadFailed = false
+    let mainFrameLoadFailed = false
     const clearLoadTimeout = (): void => {
       cancelLoadTimeout?.()
       cancelLoadTimeout = undefined
@@ -78,18 +78,18 @@ export function ArtifactPreview({ shareUrl }: { shareUrl: string }): React.JSX.E
     const startLoadTimeout = (): void => {
       clearLoadTimeout()
       cancelLoadTimeout = scheduleArtifactPreviewTimeout(() => {
-        loadFailed = true
+        // The guest can still finish this navigation after the timeout.
         setState('unavailable')
       })
     }
     const onLoadStarted = (): void => {
-      loadFailed = false
+      mainFrameLoadFailed = false
       setState('loading')
       startLoadTimeout()
     }
     const onLoadStopped = (): void => {
       clearLoadTimeout()
-      if (!loadFailed) {
+      if (!mainFrameLoadFailed) {
         setState('ready')
       }
     }
@@ -98,7 +98,7 @@ export function ArtifactPreview({ shareUrl }: { shareUrl: string }): React.JSX.E
         return
       }
       clearLoadTimeout()
-      loadFailed = true
+      mainFrameLoadFailed = true
       setState('unavailable')
     }
 

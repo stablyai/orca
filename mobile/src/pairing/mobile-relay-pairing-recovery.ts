@@ -25,6 +25,7 @@ import {
 } from './mobile-relay-physical-client'
 import { isExplicitCredentialRejection } from '../transport/relay/relay-credential-eligibility'
 import { createRecoveringPairingRelayCandidate } from './pairing-relay-candidate'
+import { isConfirmed } from '../account/computers/computer-keys'
 import { relayHost } from './pairing-relay-host'
 import {
   relayCredentialProvision,
@@ -153,6 +154,18 @@ async function runRecovery(
   if (existing?.relay?.relayHostId === journal.metadata.relay.relayHostId && bundle) {
     await dependencies.clearJournal(journal.metadata.journalId)
     return 'recovered'
+  }
+  // As for the opening itself: one the phone does not have yet needs a fresh answer.
+  if (openedBy !== undefined && !hosts.some((one) => one.publicKeyB64 === host.publicKeyB64)) {
+    const { phoneAccount } = await import('../account/phone-account')
+    const known = await phoneAccount.computerKeys().catch(() => null)
+    if (!isConfirmed(known, host.publicKeyB64)) {
+      if (!known) {
+        return 'deferred'
+      }
+      await dependencies.clearJournal(journalId).catch(() => {})
+      return 'abandoned'
+    }
   }
 
   const credentials = recoveryCredentials(journal, bundle, dependencies.now())
@@ -350,8 +363,4 @@ function assertCommitted(
   ) {
     throw new Error('relay pairing recovery install was not authoritatively committed')
   }
-}
-
-export function resetMobileRelayPairingRecoveryForTests(): void {
-  recoveryPromise = null
 }

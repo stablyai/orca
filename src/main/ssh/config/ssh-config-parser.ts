@@ -5,7 +5,7 @@ import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { expandSshConfigIncludes } from './ssh-config-include-expander'
 import { resolveSshConfigHomePath } from './ssh-config-path-expansion'
 import { parseSshConfigDirective, splitOpenSshArguments } from './ssh-config-arguments'
-import { sshHostGlobRegExp } from './ssh-host-glob'
+import { matchesSshHostGlob } from './ssh-host-glob'
 
 export type SshConfigHost = {
   host: string
@@ -43,14 +43,14 @@ export function parseSshConfig(content: string): SshConfigHost[] {
         .filter((pattern) => pattern.startsWith('!'))
         .map((pattern) => pattern.slice(1))
       const negatedAliases = new Set(negatedPatterns)
-      const negatedGlobs = negatedPatterns.filter(isHostGlob).map(sshHostGlobRegExp)
+      const negatedGlobs = negatedPatterns.filter(isHostGlob)
       // Why: OpenSSH skips the whole block for an alias that matches any negated pattern, case-sensitively.
       const concretePatterns = patterns.filter(
         (pattern) =>
           !pattern.startsWith('!') &&
           !isHostGlob(pattern) &&
           !negatedAliases.has(pattern) &&
-          !negatedGlobs.some((negated) => negated.test(pattern))
+          !negatedGlobs.some((negated) => matchesSshHostGlob(negated, pattern))
       )
       if (concretePatterns.length === 0) {
         current = []

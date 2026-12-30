@@ -7,12 +7,36 @@ import { reorderTabInGroup } from '@/runtime/workspace-layout/commands/tab-group
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { moveTabToGroup } from '@/components/tab-bar/pane-actions/tab-move-to-pane-column'
 import { useAppStore } from '@/store/index'
+import { findMovableTabOrGroup } from '@/components/tab-bar/pane-actions/tab-window-menu-model'
+import { dropOnOtherWindow } from '@/components/tab-group/drag/tab-window-drop'
+import {
+  createWindowDropHighlightTracker,
+  isOutsideDropWindow
+} from '@/lib/workspace/ownership/window-drop'
+import { windowDropLabel } from '@/lib/workspace/ownership/window-drop-label'
+import {
+  moveTabToWorkspace,
+  sayOtherHost,
+  workspaceTabCanLeave
+} from '@/lib/workspace/tab-moves/move-tab-to-workspace'
+import {
+  beginTabSpot,
+  clearTabSpot,
+  endTabSpot,
+  followTabSpot
+} from '@/components/tab-group/drag/tab-spot-tracker'
+import { keepHeldWorkspace } from '@/components/tab-group/drag/workspace-hold-preview'
+import type {
+  TabWorkspaceSpot,
+  WindowDropTab
+} from '#shared/window-ownership/window-ownership-contracts'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { holdTerminalPaneMount } from '../split/terminal-pane-split-request-routing'
 import { moveTerminalPaneToTab } from './move-terminal-pane-to-tab'
 import { terminalPaneDropPlacement } from './terminal-pane-drop-placement'
 import { createPaneTabPreview } from './terminal-pane-tab-preview'
 import { resolveTerminalTabStripDropTarget } from './terminal-tab-strip-drop-target'
+import { undoPaneDetach } from './undo-pane-detach'
 
 function moveSinglePaneTab(source: Tab, group: TabGroup, index: number): void {
   const { worktreeId, id: tabId } = source
@@ -37,14 +61,87 @@ export function beginTerminalPaneTabDrag(args: {
   stillAttached: () => boolean
   refresh: () => void
   detach: (groupId: string, index: number) => void
+  detachToOwnTab: (groupId: string) => Promise<string | null>
 }): PaneExternalDrag {
   const { worktreeId, tabId, leafId, ptyId } = args
+  beginTabSpot()
   const release = holdTerminalPaneMount(tabId, worktreeId)
   const preview = createPaneTabPreview(worktreeId, leafId, args.refresh)
   const environmentId = runtimeEnvironmentIdUnlessTwin(useAppStore.getState(), worktreeId)
   let committed = false
+  /** Puts a pane that got its own tab back in its split; null while it has none. */
+  let putBack: (() => void) | null = null
+  const sourceTab = (): Tab | undefined =>
+    useAppStore
+      .getState()
+      .unifiedTabsByWorktree[worktreeId]?.find(
+        (tab) => tab.contentType === 'terminal' && tab.entityId === tabId
+      )
+  const picked = sourceTab()
+  const leaves = picked ? workspaceTabCanLeave(worktreeId, picked.id) : null
+  const tracker = createWindowDropHighlightTracker()
+
+  /** A lone pane is its tab; one of several gets a tab of its own first. */
+  async function takeTab(): Promise<string | null> {
+    const source = sourceTab()
+    const root = useAppStore.getState().terminalLayoutsByTabId[tabId]?.root
+    if (!source || !root || !args.stillAttached()) {
+      return null
+    }
+    if (root.type === 'leaf') {
+      return source.id
+    }
+    const undo = undoPaneDetach({ source, root, leafId, preview })
+    const own = await args.detachToOwnTab(source.groupId)
+    putBack = own ? () => undo(own) : null
+    return own
+  }
+
+  async function moveTo(spot: TabWorkspaceSpot): Promise<void> {
+    const goBack = keepHeldWorkspace()
+    const taken = await takeTab()
+    if (!taken || !(await moveTabToWorkspace(worktreeId, taken, spot, false))) {
+      goBack()
+      putBack?.()
+    }
+  }
+
+  const describe = (): WindowDropTab | null =>
+    leaves && { ...leaves, canMoveToNewWindow: movesToNewWindow(), canChangeWorkspace: true }
+
+  /** The only pane of a tab window is in a window of its own already. */
+  function movesToNewWindow(): boolean {
+    const source = sourceTab()
+    const root = useAppStore.getState().terminalLayoutsByTabId[tabId]?.root
+    const movable =
+      source &&
+      findMovableTabOrGroup({
+        scope: 'tab',
+        worktreeId,
+        groupId: source.groupId,
+        tabId: source.id
+      })
+    return Boolean(movable && (movable.canMoveToNewWindow || root?.type !== 'leaf'))
+  }
 
   function resolve(x: number, y: number): PaneExternalDropTarget | null {
+    const hovered = leaves ? followTabSpot(x, y, leaves) : null
+    if (hovered) {
+      preview.leave()
+      return {
+        id: `workspace:${hovered.spot?.workspaceKey ?? ''}`,
+        rect: DOMRect.fromRect({ x, y }),
+        overlayKind: 'elsewhere',
+        drop: () => {
+          preview.restore()
+          if (hovered.spot) {
+            void moveTo(hovered.spot)
+          } else {
+            sayOtherHost()
+          }
+        }
+      }
+    }
     const hit = document.elementFromPoint(x, y)
     if (!hit) {
       return null
@@ -164,6 +261,32 @@ export function beginTerminalPaneTabDrag(args: {
     }
   }
   return {
+    followOutside: (event) => {
+      const outside = leaves !== null && isOutsideDropWindow(event.clientX, event.clientY)
+      if (outside) {
+        clearTabSpot()
+      }
+      tracker.update(
+        event,
+        outside
+          ? {
+              deps: [leaves],
+              build: () => ({
+                items: describe() ?? [],
+                label: windowDropLabel(1, 'items', picked?.customLabel ?? picked?.label)
+              })
+            }
+          : null
+      )
+    },
+    dropOutside: (event) => {
+      const drop =
+        leaves && dropOnOtherWindow(event, worktreeId, describe, takeTab, () => putBack?.())
+      if (drop) {
+        tracker.clear(drop)
+      }
+      return Boolean(drop)
+    },
     resolve: (x, y) => {
       const target = resolve(x, y)
       preview.badge?.move(x, y)
@@ -173,6 +296,8 @@ export function beginTerminalPaneTabDrag(args: {
       return target
     },
     end: () => {
+      endTabSpot()
+      tracker.clear()
       preview.badge?.remove()
       preview.leave()
       if (!committed) {

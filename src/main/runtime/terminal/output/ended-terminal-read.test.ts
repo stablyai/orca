@@ -107,7 +107,7 @@ it.each(['restartPane', 'terminal.create'])(
     }
     await runtime.parts.launches.splitTerminal(handle, { direction: 'horizontal' })
     await showInWindow(tabId)
-    runtime.noteTerminalSpawnCommit({ id: 'pty-1' })
+    runtime.parts.records.noteTerminalSpawnCommit({ id: 'pty-1' })
     runtime.parts.ingestion.onPtyData('pty-1', 'hello-out\r\n', 1)
     await runtime.parts.exits.onPtyExit('pty-1', 3, undefined, { hostExitConfirmed: true })
     const { terminals: listed } = await runtime.parts.queries.listTerminals(`id:${WORKTREE_ID}`)

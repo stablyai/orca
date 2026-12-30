@@ -59,7 +59,9 @@ function askFrom(asker: string, tabs: readonly string[]) {
 
   const botItems = new BotItemsHost({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler never reads it.
-    workRuntime: { getOrchestrationDb: () => db } as never,
+    workRuntime: {
+      parts: { orchestration: { getOrchestrationDb: () => db } }
+    } as never,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the in-memory store stands in below.
     db: { items: () => items as never, dispose: async () => {} },
     bots: () => [BOT],
@@ -87,14 +89,24 @@ function askFrom(asker: string, tabs: readonly string[]) {
   items.set(uid, ask, { ...owner, chatId: asker }, 2_000)
 
   const runtime = {
-    bots: { assertEnabled: () => {}, list: () => [BOT] },
-    botItems,
-    lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDb: () => db,
-    listAutomationRuns: () => [{ automationId: 'wait', chatSessionId: SIDE_CHAT }],
-    showAutomation: () => ({ bot: { botId: BOT.id, runsIn: 'chat' } }),
-    parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } }
+    parts: {
+      commands: {
+        automations: {
+          listRuns: () => [{ automationId: 'wait', chatSessionId: SIDE_CHAT }],
+          show: () => ({ bot: { botId: BOT.id, runsIn: 'chat' } })
+        }
+      },
+      bots: {
+        botItems,
+        lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+        records: { assertEnabled: () => {}, list: () => [BOT] }
+      },
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDb: () => db
+      },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+    }
   }
   const open = async () => {
     const params = CHAT_OPEN_TARGET.params.parse({ item: uid, answerForBot: BOT.id })

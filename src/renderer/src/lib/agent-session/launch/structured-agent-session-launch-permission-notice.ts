@@ -6,7 +6,6 @@ import {
   isAgentChatPermissionMode,
   newChatPermissionModeForSettings
 } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { nativeChatPermissionModeLabel } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 
@@ -36,7 +35,7 @@ export function hostPermissionRefusedText(
       )
 }
 
-export function notifyHostPermissionRefused(agent: TuiAgent, kind: 'refused' | 'unverified'): void {
+export function notifyHostPermissionRefused(agent: string, kind: 'refused' | 'unverified'): void {
   const agentLabel = structuredAgentLabel(agent)
   toast.error(
     translate(

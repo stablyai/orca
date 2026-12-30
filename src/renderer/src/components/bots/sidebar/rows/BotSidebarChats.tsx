@@ -2,7 +2,6 @@ import { useBotHostDown } from '@/lib/bot-host-views'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useShallow } from '@/store/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
-import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
@@ -259,30 +258,33 @@ export function BotSidebarChats({
       onOpen={onOpen}
     />
   )
-  if (recent.length === 0 && older.length === 0 && view.stray.length === 0) {
-    return null
-  }
-
-  return (
-    // `contents`, so the rows stay the parent's flex children; it only watches the pointer and focus.
-    <div ref={holdRef} className="contents" {...holdHandlers}>
-      {recent.map((chatView) => chatRow(chatView, false))}
-      {older.length > 0 ? (
-        <div key={OLDER_TOGGLE_KEY} className="flex flex-col">
+  // One keyed list, toggle included, so a chat moving between recent and older keeps its row (focus,
+  // open menu) instead of mounting again under another parent.
+  const rows = [
+    ...recent.map((chatView) => chatRow(chatView, false)),
+    ...(older.length > 0
+      ? [
           <BotSidebarOlderToggle
+            key={OLDER_TOGGLE_KEY}
             count={older.length}
             open={showOlder}
             onToggle={onToggleOlder}
             onRemovedWithFocus={markToggleLeftWithFocus}
             olderFocused={olderFocused}
           />
-          <Collapse open={showOlder}>
-            <div className="flex flex-col gap-1 pt-1">
-              {older.map((chatView) => chatRow(chatView, true))}
-            </div>
-          </Collapse>
-        </div>
-      ) : null}
+        ]
+      : []),
+    ...(older.length > 0 && showOlder ? older.map((chatView) => chatRow(chatView, true)) : [])
+  ]
+
+  if (rows.length === 0 && view.stray.length === 0) {
+    return null
+  }
+
+  return (
+    // `contents`, so the rows stay the parent's flex children; it only watches the pointer and focus.
+    <div ref={holdRef} className="contents" {...holdHandlers}>
+      {rows}
       {view.stray.length > 0 ? (
         <div className="-ml-1 flex flex-col gap-1">
           <AttachedWorktreeCards
@@ -348,7 +350,7 @@ function BotSidebarChat({
 
   return (
     <div
-      className="flex flex-col"
+      className="flex flex-col gap-1"
       data-bot-sidebar-older-chat={folded ? '' : undefined}
       onFocus={folded ? () => onOlderFocus(chat.chatId) : undefined}
       onBlur={folded ? () => onOlderFocus(null) : undefined}
@@ -404,8 +406,8 @@ function BotSidebarChat({
           </BotRowText>
         </div>
       </BotChatContextMenu>
-      <Collapse open={open}>
-        <div className="-ml-1 flex flex-col gap-1 pt-1">
+      {open ? (
+        <div className="-ml-1 flex flex-col gap-1">
           <AttachedWorktreeCards
             roots={lines}
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
@@ -418,7 +420,7 @@ function BotSidebarChat({
             <BotWorkerPaging lines={lines} paging={paging} steps={steps} onStep={onStep} />
           ) : null}
         </div>
-      </Collapse>
+      ) : null}
     </div>
   )
 }

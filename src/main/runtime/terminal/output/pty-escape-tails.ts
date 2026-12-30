@@ -4,7 +4,12 @@ import {
   GROUND_PARTIAL_ESCAPE_TAIL_STATE
 } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { PartialEscapeTailState } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
-import type { PreScannedEscapeBoundary } from '../../../ipc/pty/delivery/pty-escape-boundary'
+
+/** Pre-scanned boundary transition computed once per chunk in runtime ingestion. */
+export type PreScannedEscapeBoundary = {
+  readonly beforeStatePrefix: string
+  readonly afterStatePrefix: string
+}
 
 /** Tracks the escape sequence a PTY chunk ends inside, for headless emulation and renderer delivery. */
 export class PtyEscapeTails {

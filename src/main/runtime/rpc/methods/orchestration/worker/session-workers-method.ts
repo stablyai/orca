@@ -20,7 +20,8 @@ import {
 import { structuredWorkerIdentities } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../../construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import type { ChatHostRuntime } from '../../../../session-tabs/chat/structured-chat-host-contract'
 import type { PaneAgentsPart } from '../../../../agent-session/status/pane-agents-part'
 import {
@@ -67,14 +68,17 @@ export const ORCHESTRATION_SESSION_WORKERS_METHODS = [
   })
 ]
 
-export type SessionWorkersRuntime = Pick<
-  OrcaRuntimeService,
-  'getOrchestrationDb' | 'getOrchestrationFleetAgentStatusSnapshot' | 'getAgentStatusSnapshotFn'
-> &
-  ChatHostRuntime &
+export type SessionWorkersRuntime = ChatHostRuntime &
   FederatedFleetRuntime &
   PartialTerminalPresenceReads & {
-    parts: { agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'> }
+    parts: {
+      host: Pick<RuntimeHostPart, 'getAgentStatusSnapshotFn'>
+      orchestration: Pick<
+        RuntimeOrchestrationPart,
+        'getOrchestrationDb' | 'getOrchestrationFleetAgentStatusSnapshot'
+      >
+      agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'>
+    }
   }
 
 /** For surfaces that only show workers: an open terminal worker whose terminal its host can't find at all reads as
@@ -82,6 +86,7 @@ export type SessionWorkersRuntime = Pick<
 export type DispatchWorkersReadOptions = {
   lostTerminalsEnded?: boolean
   prefetched?: BatchedDispatchWorkerRows
+  signal?: AbortSignal
 }
 
 /** The workers a chat started, newest first, as its execution host sees them; with `connectorOnly`,
@@ -115,15 +120,19 @@ async function readSelectedWorkers(
   selector: DispatchWorkerSelector,
   options: DispatchWorkersReadOptions
 ): Promise<OrchestrationSessionWorker[]> {
-  const db = runtime.getOrchestrationDb()
+  const signal = options.signal
+  signal?.throwIfAborted()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const now = Date.now()
   // Off the runtime's thread: wide worker, Task, federated, party and projected attention rows for every listed Dispatch.
   const reader = orchestrationReader()
   const { rows, attentionFacts, federatedDispatches, chatParties } = await reader.read(
     db,
     'dispatchWorkerListing',
-    { ...selector, now }
+    { ...selector, now },
+    signal
   )
+  signal?.throwIfAborted()
   if (rows.length === 0) {
     return []
   }
@@ -135,10 +144,13 @@ async function readSelectedWorkers(
       : federatedDispatches,
     ...(parties ? { parties } : {})
   })
+  signal?.throwIfAborted()
   // Read dispatch metadata after async fleet observation when not prefetched so writes that landed
   // while waiting on a host (e.g. note/state transitions) are reflected in the projection.
   const batch =
-    options.prefetched ?? (await reader.read(db, 'dispatchWorkerRows', { dispatchIds: rowIds }))
+    options.prefetched ??
+    (await reader.read(db, 'dispatchWorkerRows', { dispatchIds: rowIds }, signal))
+  signal?.throwIfAborted()
   const resourcesFromListing = new Map<string, NonNullable<(typeof rows)[number]['resource']>>()
   for (const row of rows) {
     if (row.resource && isStructuredWorkerHandle(row.resource.terminal_handle)) {
@@ -160,18 +172,25 @@ async function readSelectedWorkers(
   const fetchedResourcesByHandle =
     uncachedHandles.length > 0
       ? (
-          await reader.read(db, 'dispatchWorkerRows', {
-            dispatchIds: [],
-            structuredHandles: uncachedHandles
-          })
+          await reader.read(
+            db,
+            'dispatchWorkerRows',
+            {
+              dispatchIds: [],
+              structuredHandles: uncachedHandles
+            },
+            signal
+          )
         ).resourcesByHandle
       : batch.resourcesByHandle
+  signal?.throwIfAborted()
   const resourcesByHandle =
     resourcesFromListing.size > 0
       ? new Map([...resourcesFromListing, ...fetchedResourcesByHandle])
       : fetchedResourcesByHandle
   const reads: { read: OrchestrationSessionWorker; candidate: TerminalPresenceCandidate }[] = []
   for (const worker of fleet.workers) {
+    signal?.throwIfAborted()
     const durable = fleet.durable.get(worker.dispatchId)
     if (durable) {
       const observed = await withStructuredLiveness(runtime, db, worker, durable)
@@ -181,6 +200,7 @@ async function readSelectedWorkers(
       })
     }
   }
+  signal?.throwIfAborted()
   return options.lostTerminalsEnded
     ? projectTerminalPresence(runtime, reads)
     : reads.map(({ read }) => read)
@@ -200,7 +220,7 @@ export async function projectDispatchFleet(
     parties?: SessionPartyReader
   } = {}
 ) {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   await ensureSessionWorkerRecords(runtime, rows)
   const { statuses: reported, chatStatusRows } =
     read.evidence ?? readDispatchFleetEvidence(runtime, rows)
@@ -236,7 +256,7 @@ export async function projectDispatchFleet(
 
 /** This machine's agent statuses, once for any number of projections. */
 export type DispatchFleetEvidence = {
-  statuses: ReturnType<SessionWorkersRuntime['getOrchestrationFleetAgentStatusSnapshot']>
+  statuses: ReturnType<RuntimeOrchestrationPart['getOrchestrationFleetAgentStatusSnapshot']>
   chatStatusRows: ReturnType<typeof latestLiveAgentStatusRowsByPaneKey>
 }
 
@@ -244,9 +264,12 @@ export function readDispatchFleetEvidence(
   runtime: SessionWorkersRuntime,
   workerRows?: ReturnType<OrchestrationDb['terminalListing']['listWorkerTerminalResources']>
 ): DispatchFleetEvidence {
-  const rows = filterDispatchFleetStatusRows(runtime.getAgentStatusSnapshotFn?.() ?? [], workerRows)
+  const rows = filterDispatchFleetStatusRows(
+    runtime.parts.host.getAgentStatusSnapshotFn?.() ?? [],
+    workerRows
+  )
   return {
-    statuses: runtime.getOrchestrationFleetAgentStatusSnapshot(undefined, rows),
+    statuses: runtime.parts.orchestration.getOrchestrationFleetAgentStatusSnapshot(undefined, rows),
     chatStatusRows: latestLiveAgentStatusRowsByPaneKey(rows)
   }
 }

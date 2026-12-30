@@ -1,4 +1,5 @@
 import { open, stat } from 'node:fs/promises'
+import { stripHtmlComments } from '#shared/text/html-comments'
 import { buildImageDataUri } from '../../shared/file-preview/image-data-uri'
 import {
   MAX_REPO_ICON_UPLOAD_BYTES,
@@ -155,7 +156,11 @@ async function detectLocalImageIcon(repoPath: string): Promise<RepoIcon | null> 
       if (!source) {
         continue
       }
-      for (const href of extractIconHrefs(source.toString('utf8'))) {
+      const text = source.toString('utf8')
+      const iconHrefs = extractIconHrefs(
+        sourceFile.endsWith('.html') ? stripHtmlComments(text) : text
+      )
+      for (const href of iconHrefs) {
         for (const relativePath of iconHrefCandidates(href, sourceFile)) {
           if (triedPaths.has(relativePath)) {
             continue

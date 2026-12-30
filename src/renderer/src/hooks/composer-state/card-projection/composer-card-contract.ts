@@ -92,6 +92,7 @@ export type ComposerCardActionProps = {
   canUseSparseCheckout: boolean
   sparsePresets: ComposerGroups['sparseCheckout']['presets']
   sparseSelectedPresetId: ComposerGroups['sparseCheckout']['selectedPresetId']
+  sparseSelectedPresetName: ComposerGroups['sparseCheckout']['selectedPresetName']
   onSparseSelectPreset: ComposerGroups['sparseCheckout']['select']
   sparseControlsEnabled?: boolean
 }

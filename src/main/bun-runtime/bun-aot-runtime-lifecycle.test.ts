@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -290,13 +290,13 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     // True rolling window expires only old timestamps and supports arbitrary thresholds.
     let now = 0
     const windowed = new BunAotCircuitBreaker({ threshold: 3, now: () => now })
-    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    expect(windowed.recordFailure('backend', 'ready_timeout').tripped).toBe(false)
     now = 6 * 60_000
-    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    expect(windowed.recordFailure('backend', 'ready_timeout').tripped).toBe(false)
     now = 11 * 60_000
-    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    expect(windowed.recordFailure('backend', 'ready_timeout').tripped).toBe(false)
     now = 12 * 60_000
-    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(true)
+    expect(windowed.recordFailure('backend', 'ready_timeout').tripped).toBe(true)
 
     // Daemon failure classification ignores stderr text so "timed out" in stderr never masks exit codes.
     expect(
@@ -310,9 +310,9 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
     // Default 2-strike window still expires failures separated by more than the rolling window.
     now = 1_000
     const twoStrike = new BunAotCircuitBreaker({ now: () => now })
-    expect(twoStrike.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    expect(twoStrike.recordFailure('backend', 'ready_timeout').tripped).toBe(false)
     now += FALLBACK_CIRCUIT_BREAKER_WINDOW_MS + 1
-    expect(twoStrike.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    expect(twoStrike.recordFailure('backend', 'ready_timeout').tripped).toBe(false)
 
     lifecycle.dispose()
     activeLifecycle.dispose()
@@ -354,6 +354,17 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
         { stdio: 'ignore' }
       )
       await once(child, 'spawn')
+      if (process.platform === 'linux') {
+        // Linux can report spawn before the helper's command line is populated.
+        try {
+          await expect
+            .poll(() => readFile(`/proc/${child.pid}/cmdline`, 'utf8'))
+            .toContain('daemon-entry')
+        } catch (error) {
+          child.kill('SIGKILL')
+          throw error
+        }
+      }
       const run = startBunDaemonRun(runtimeDir, {
         launchNonce,
         pid: child.pid!,

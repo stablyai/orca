@@ -176,14 +176,6 @@ function DetailedChecks({
           </Collapse>
         </>
       ) : null}
-      {checks.length >= 100 ? (
-        <p className="px-3 py-2 text-xs text-muted-foreground">
-          {t(
-            'auto.components.right.sidebar.checks.panel.content.cbcc4ab3db',
-            'Showing first 100 checks'
-          )}
-        </p>
-      ) : null}
     </>
   )
 }

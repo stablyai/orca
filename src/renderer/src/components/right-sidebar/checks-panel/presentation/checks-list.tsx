@@ -274,14 +274,6 @@ export function ChecksList(
               <div className="h-px w-full bg-transparent transition-colors group-hover:bg-ring/40" />
             </div>
           )}
-          {checks.length >= 100 && (
-            <div className="border-b border-border px-3 py-1.5 text-[10px] text-muted-foreground">
-              {t(
-                'auto.components.right.sidebar.checks.panel.content.cbcc4ab3db',
-                'Showing first 100 checks'
-              )}
-            </div>
-          )}
         </Collapse>
       )}
     </>

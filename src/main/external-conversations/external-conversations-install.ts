@@ -1,3 +1,4 @@
+import type { BotItemsHost } from '../bots/items/bot-items-runtime'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import {
   installLeaveLines,
@@ -20,7 +21,7 @@ import {
 import { SlackMirror } from './slack-mirror'
 import { connectorTurnImages } from './connector-turn-images'
 import type { SlackMirrorCloud } from './slack-mirror-cloud'
-import { DeliveryReceipts, type DeliveryReceiptDb } from './external-conversation-delivery-receipts'
+import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import { orchestrationDbClassLoading } from '../runtime/orchestration/db/orchestration-db-class'
 import {
   findLinkForSession,
@@ -36,7 +37,6 @@ import { usageLimitReplyPause } from './external-conversation-reply-pause'
 import { liveEmptyTurnRetry } from './external-conversation-reply-empty-retry'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
 import { endRestartCutTurns, heldTurnEnds } from './external-conversation-restart-cuts'
-import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { threadActsFor } from '../../shared/bots/access/bot-acts-for'
 import {
@@ -53,6 +53,7 @@ import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
 import { runtimeChatHost } from './external-conversation-chat'
 import { wakeReplyDrainers } from './connector-replies-filled'
 import { LocalTurnReplyQueue, type EnqueueLocalTurnReply } from './local-turn-reply-queue'
+import type { RuntimeOrchestrationPart } from '../runtime/orchestration/runtime-orchestration-part'
 
 /** The seam is local and subscribes to nothing until watched, so it lives for the process, built on first use. */
 export function installExternalConversations(
@@ -63,11 +64,28 @@ export function installExternalConversations(
       })
     | null,
   runtime: ChatHostRuntime & {
-    getOrchestrationDb: () => DeliveryReceiptDb & OrchestrationDb
-    getExistingOrchestrationDb: BotConversationActsForSources['getExistingOrchestrationDb']
-    listAutomationRuns: BotConversationActsForSources['listAutomationRuns']
-    showAutomation: BotConversationActsForSources['showAutomation']
     parts: {
+      commands: BotConversationActsForSources['parts']['commands']
+      bots: {
+        onConversationLinked?: () => void
+        onConversationUnlinked?: (dropped: UnlinkedConversation) => void
+        getConnectorCloud?: () =>
+          | (SlackMirrorCloud & {
+              refResolver(): ConnectorRefResolver | null
+              orcaAccountName(): string
+              repliesFilled(): void
+              reply: LeaveLinesCloud['reply']
+            })
+          | null
+        telegramHost?: { repliesFilled(): void } | null
+        larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
+        chatAppHostLifecycle?: { repliesFilled(): void } | null
+        botItems?: Partial<Pick<BotItemsHost, 'eachCardDrain'>>
+      }
+      orchestration: Pick<
+        RuntimeOrchestrationPart,
+        'getOrchestrationDb' | 'getExistingOrchestrationDb'
+      >
       agents: { agentTransitions: Pick<AgentTransitionDetector, 'latestRow' | 'subscribe'> }
       events: Pick<RuntimeEvents, 'onWorktreeLifecycle'>
       chats: {
@@ -77,19 +95,6 @@ export function installExternalConversations(
         }
       }
     }
-    onConversationLinked?: () => void
-    onConversationUnlinked?: (dropped: UnlinkedConversation) => void
-    getConnectorCloud?: () =>
-      | (SlackMirrorCloud & {
-          refResolver(): ConnectorRefResolver | null
-          orcaAccountName(): string
-          repliesFilled(): void
-          reply: LeaveLinesCloud['reply']
-        })
-      | null
-    telegramHost?: { repliesFilled(): void } | null
-    larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
-    botItems?: { slackDrain?: { onConversationSettled(externalId?: string): void } | null }
   }
 ): {
   current(): ExternalConversationSeam | null
@@ -103,7 +108,7 @@ export function installExternalConversations(
   }
   let seam: ExternalConversationSeam | null = null
   let mirror: SlackMirror | null = null
-  const linked = () => runtime.onConversationLinked?.()
+  const linked = () => runtime.parts.bots.onConversationLinked?.()
   const current = (): ExternalConversationSeam => {
     if (seam) {
       return seam
@@ -111,8 +116,8 @@ export function installExternalConversations(
     const made = (signal: AbortSignal) =>
       new SlackMirror({
         store,
-        cloud: () => runtime.getConnectorCloud?.() ?? null,
-        orcaName: () => runtime.getConnectorCloud?.()?.orcaAccountName() ?? '',
+        cloud: () => runtime.parts.bots.getConnectorCloud?.() ?? null,
+        orcaName: () => runtime.parts.bots.getConnectorCloud?.()?.orcaAccountName() ?? '',
         botSetting: (botId) => store.getBots().find((bot) => bot.id === botId)?.slackMirror,
         readMessage: async (sessionId, itemId) => {
           const reads = await getStructuredAgentSessionHost()?.journalReads(sessionId)
@@ -126,7 +131,7 @@ export function installExternalConversations(
     let replyOutbox: ReturnType<typeof connectorReplyOutbox> | null = null
     const lines = leaveLines({
       store,
-      cloud: () => runtime.getConnectorCloud?.() ?? null,
+      cloud: () => runtime.parts.bots.getConnectorCloud?.() ?? null,
       ...localLeaveLineJournalDeps(
         () => runtime.parts.chatHost.ensureStructuredAgentSessionHost(),
         () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
@@ -154,7 +159,7 @@ export function installExternalConversations(
       replyAdmitted: (sessionId) => replyOutbox?.admitted(sessionId),
       store,
       receipts: new DeliveryReceipts(
-        () => runtime.getOrchestrationDb(),
+        () => runtime.parts.orchestration.getOrchestrationDb(),
         orchestrationDbClassLoading
       ),
       onWorkspaceRemoved: (listener) =>
@@ -165,12 +170,13 @@ export function installExternalConversations(
         }),
       readHookRow: (paneKey) => runtime.parts.agents.agentTransitions.latestRow(paneKey),
       onAgentPaneChange: (listener) => runtime.parts.agents.agentTransitions.subscribe(listener),
-      onLinked: () => runtime.onConversationLinked?.(),
-      onUnlinked: (dropped) => runtime.onConversationUnlinked?.(dropped),
-      onTurnEndSettled: (id) => runtime.botItems?.slackDrain?.onConversationSettled(id),
+      onLinked: () => runtime.parts.bots.onConversationLinked?.(),
+      onUnlinked: (dropped) => runtime.parts.bots.onConversationUnlinked?.(dropped),
+      onTurnEndSettled: (id) =>
+        runtime.parts.bots.botItems?.eachCardDrain?.((drain) => drain.onConversationSettled(id)),
       chatHost: getStructuredAgentSessionHost,
       askerImages: connectorTurnImages({
-        cloud: () => runtime.getConnectorCloud?.() ?? null
+        cloud: () => runtime.parts.bots.getConnectorCloud?.() ?? null
       }),
       namePlace: createRuntimePlaceNamer(runtime),
       // Keyed by the chat's /clear root, as it was recorded.
@@ -182,12 +188,12 @@ export function installExternalConversations(
         return recorded && threadActsFor(recorded.actsFor)
       },
       freesGoneChats: () =>
-        runtime
+        runtime.parts.bots
           .getConnectorCloud?.()
           ?.cloudFeatures()
           ?.has('threads.owner' satisfies ConnectorCloudFeature) === true,
       promptsAudience: () =>
-        runtime
+        runtime.parts.bots
           .getConnectorCloud?.()
           ?.cloudFeatures()
           ?.has(CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE) === true
@@ -207,7 +213,7 @@ export function installExternalConversations(
     slackMirror: () => (current(), mirror),
     threadSeen: (sessionId, reader) => {
       if (ownsHostReadMarks(reader) && markThreadSeen(store, sessionId)) {
-        runtime.onConversationLinked?.()
+        runtime.parts.bots.onConversationLinked?.()
       }
     }
   }
@@ -217,10 +223,13 @@ export function installExternalConversations(
 function connectorReplyOutbox(
   store: ExternalConversationLinkStore,
   runtime: {
-    getConnectorCloud?: () => { repliesFilled(): void } | null
-    telegramHost?: { repliesFilled(): void } | null
-    larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
     parts: {
+      bots: {
+        getConnectorCloud?: () => { repliesFilled(): void } | null
+        telegramHost?: { repliesFilled(): void } | null
+        larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
+        chatAppHostLifecycle?: { repliesFilled(): void } | null
+      }
       chats: { structuredAgentSessionLaunchContinuation: { continued: Promise<unknown> } }
     }
   },
