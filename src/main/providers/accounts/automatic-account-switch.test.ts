@@ -1,3 +1,4 @@
+import { storedAntigravityReading } from '../../antigravity/accounts/native-account-usage-schema'
 import { agyCooldownKey } from '../../antigravity/accounts/agy-quota-group'
 import { DEFAULT_ACCOUNT_COOLDOWN_MS } from '#shared/settings/account-fallback-cooldowns'
 import { prepareHostAntigravityRunner } from '../../rate-limits/providers/antigravity/antigravity-usage-host-program'
@@ -582,6 +583,75 @@ it
       expect(h.rateLimits!.readOtherAccounts('antigravity', new Set(['b']))).toBeUndefined()
     } finally {
       finish.resolve()
+      vi.unstubAllEnvs()
+      stopAgyHarnessRateLimits()
+      vi.mocked(prepareHostAntigravityRunner).mockReset()
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockReset()
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)
+
+it.each([
+  ['darwin', 'arm64'],
+  ['win32', 'x64']
+] as const)(
+  'only a switch can replace unverified Antigravity usage on %s',
+  async (platform, arch) => {
+    const root = mkdtempSync(join(tmpdir(), 'agy-check-'))
+    installFakeAppEnvironment({ getPath: () => root })
+    vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
+    try {
+      const h = await createAgyHarness(root, {
+        withRateLimits: true,
+        accounts: [storedAccount('a', SOURCE), storedAccount('b', DESTINATION)]
+      })
+      const target = { runtime: 'host', wslDistro: null } as const
+      const account = () => h.vault().accounts[1]
+      const limits = {
+        provider: 'antigravity',
+        session: null,
+        weekly: null,
+        status: 'ok',
+        error: null,
+        updatedAt: NOW
+      } as const
+      account().usage = [
+        { target, rateLimits: { ...limits, updatedAt: NOW - HOUR }, source: 'inactive' }
+      ]
+      vi.stubGlobal(
+        'process',
+        Object.create(process, { platform: { value: platform }, arch: { value: arch } })
+      )
+      let version = '1.6.4'
+      vi.mocked(prepareHostAntigravityRunner).mockResolvedValue({
+        homePath: root,
+        env: {},
+        platform,
+        run: vi.fn(),
+        verifyVersion: async () => ({ supported: true, version })
+      })
+      vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValue({ kind: 'ok', limits })
+      const read = () =>
+        h.rateLimits!.readOtherAccounts('antigravity', new Set(['b']), {
+          enough: () => true,
+          expired: () => false,
+          switchEnded: async () => {}
+        })
+      vi.useFakeTimers({ now: NOW })
+      await read()
+      expect(account().usage?.[0].rateLimits.updatedAt).toBe(NOW - HOUR)
+      version = '1.6.5'
+      vi.setSystemTime(NOW + HOUR)
+      await h.rateLimits!.fetchInactiveAntigravityAccountsOnOpen()
+      await h.rateLimits!.fetchInactiveAntigravityAccountsOnOpen(true)
+      expect(storedAntigravityReading(account(), target, 'darwin')).toBeNull()
+      await read()
+      expect(storedAntigravityReading(account(), target)?.updatedAt).toBe(NOW)
+      expect(account().usage?.[0].source).toBe('active')
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
       vi.unstubAllEnvs()
       stopAgyHarnessRateLimits()
       vi.mocked(prepareHostAntigravityRunner).mockReset()

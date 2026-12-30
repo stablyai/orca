@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchInactiveAntigravityAccountUsage } from './antigravity-inactive-account-usage'
 import { ANTIGRAVITY_USAGE_ARGS } from './antigravity-usage-command'
+import { isWindowsUsageCommand } from './antigravity-usage-windows'
 import type { HostAntigravityRunner } from './antigravity-usage-host-program'
 
 const VALID_USAGE_STDOUT =
@@ -179,6 +180,61 @@ describe('antigravity-inactive-account-usage', () => {
     expect(result.kind).toBe('ok')
     expect(saved).toBe(true)
     await expect(lstat(privateHome)).rejects.toThrow()
+  })
+
+  it('contains logged usage in the Windows job without trapping sign-in', () => {
+    expect(isWindowsUsageCommand(['--log-file', 'a b', 'usage', '--output-format', 'json'])).toBe(
+      true
+    )
+    expect(isWindowsUsageCommand(['--log-file', 'usage', '-p', '/usage'])).toBe(false)
+  })
+
+  it('requires one matching auth address for both quota and renewal', async () => {
+    const email = 'b@example.invalid'
+    const account = { id: 'b', credentials: makeCredential(), email }
+    const other = 'a@example.invalid'
+    const saved: string[] = []
+    const options = {
+      usageRootDir: usageRoot,
+      saveRenewal: async () => {
+        saved.push('renewed')
+      }
+    }
+    vi.stubGlobal('process', Object.create(process, { arch: { value: 'arm64' } }))
+    try {
+      for (const addresses of [[], [other], [email, other], [email]]) {
+        const runner = makeRunner(async (args, _, opts) => {
+          expect(args[0]).toBe('--log-file')
+          expect(args[2]).toBe('usage')
+          const home = opts!.env!.HOME!
+          expect(args[1]).toBe(join(home, 'usage.log'))
+          await writeFile(
+            args[1],
+            addresses
+              .map(
+                (address) =>
+                  `I0101 server_oauth.go:314] applyAuthResult: email=${address}, authMethod=consumer, quotaProject=\n`
+              )
+              .join('')
+          )
+          await writeFile(
+            join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
+            makeCredential({ renewed: true })
+          )
+          return probeResult(VALID_USAGE_STDOUT)
+        }, '1.6.5')
+        const result = await fetchInactiveAntigravityAccountUsage(
+          account,
+          { ...runner, platform: 'darwin', switchCheck: true },
+          options
+        )
+        const accepted = addresses.length === 1 && addresses[0] === email
+        expect(result.kind).toBe(accepted ? 'ok' : 'skipped')
+        expect(saved).toEqual(accepted ? ['renewed'] : [])
+      }
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('cleans up private home even when runner throws and skips win32 and darwin', async () => {

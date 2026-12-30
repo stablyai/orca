@@ -38,6 +38,17 @@ export type InactiveAntigravityUsageRecordInput = {
   now?: number
 }
 
+// Isolated switch checks must never consult the system credential store.
+function inactiveSelection(
+  deps: AntigravityUsageReadDeps,
+  vault: AntigravityAccountVault,
+  signal?: AbortSignal
+) {
+  return process.platform === 'darwin' || process.platform === 'win32'
+    ? { activeAccountId: vault.selectedAccountId, login: null }
+    : resolvePromptFreeLogin(deps, vault, false, signal)
+}
+
 export async function readInactiveAntigravityAccounts(
   deps: AntigravityUsageReadDeps,
   target: RateLimitRuntimeTarget,
@@ -51,7 +62,7 @@ export async function readInactiveAntigravityAccounts(
   if (!deps.savedAccounts.loaded) {
     return { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] }
   }
-  const { login, activeAccountId } = await resolvePromptFreeLogin(deps, vault, false, signal)
+  const { login, activeAccountId } = await inactiveSelection(deps, vault, signal)
   return {
     activeAccountId,
     selectedAccountId: vault.selectedAccountId,
@@ -60,7 +71,7 @@ export async function readInactiveAntigravityAccounts(
       const storedReading = storedAntigravityReading(a, target)
       return {
         id: a.id,
-        email: a.email,
+        email: resolveStoredAntigravityEmail(a),
         credentials: a.credentials,
         storedReadingUpdatedAt: storedReading?.updatedAt ?? null,
         storedReading
@@ -82,7 +93,7 @@ export async function recordInactiveAntigravityUsageReadings(
   let activeAccountId: string | null = null
   const vault = await runWrite(async () => {
     const latest = await deps.store.read()
-    const resolved = await resolvePromptFreeLogin(deps, latest, false)
+    const resolved = await inactiveSelection(deps, latest)
     activeAccountId = resolved.activeAccountId
     const effectiveActiveId =
       activeAccountId ?? (resolved.login !== null ? latest.selectedAccountId : null)
@@ -107,7 +118,7 @@ export async function recordInactiveAntigravityUsageReadings(
                 account: { id: saved.id, email: saved.email }
               }
             },
-            'inactive'
+            process.platform === 'darwin' || process.platform === 'win32' ? 'active' : 'inactive'
           )
           mutated = true
         }

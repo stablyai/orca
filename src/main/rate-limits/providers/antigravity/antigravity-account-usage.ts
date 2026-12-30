@@ -138,9 +138,7 @@ export function createAntigravityAccountUsageRecorderForService(
 
 /** Prompt-free recorder for the target’s native login and saved accounts. */
 export function createAntigravityAccountUsageRecorder(): AntigravityAccountUsageRecorder {
-  if (process.platform !== 'win32') {
-    void sweepStaleInactiveAntigravityHomes().catch(() => {})
-  }
+  void sweepStaleInactiveAntigravityHomes().catch(() => {})
   return {
     async readSnapshot(target, signal) {
       if (signal?.aborted) {

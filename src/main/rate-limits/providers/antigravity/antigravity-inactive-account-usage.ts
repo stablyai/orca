@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { chmod, lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { restrictWindowsDirectoryAsync } from '#shared/secure-storage/secure-path-windows-acl'
 import { localAccountRuntimeTargetKey } from '../../../../shared/agent-accounts/local-account-runtime'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
@@ -17,6 +18,7 @@ import {
   ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION,
   ANTIGRAVITY_PROBE_ENV,
   ANTIGRAVITY_USAGE_TIMEOUT_MS,
+  ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES,
   antigravityUsageArgsForVersion,
   supportsInactiveAntigravityUsageOnPlatform
 } from './antigravity-usage-command'
@@ -34,6 +36,7 @@ import {
 
 // AGY_CLI_FORCE_FILE_TOKEN_STORAGE is honored by agy starting in 1.5.16.
 export const ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION = '1.5.16'
+export const ANTIGRAVITY_MIN_LOGGED_USAGE_VERSION = '1.6.5'
 const ANTIGRAVITY_INACTIVE_USAGE_DIR = 'antigravity-usage'
 const ANTIGRAVITY_CLI_DATA_SUBPATH = ['.gemini', 'antigravity-cli'] as const
 const ANTIGRAVITY_INSTALLATION_ID_FILE = 'installation_id'
@@ -159,9 +162,21 @@ async function readRefreshedTokenFile(tokenPath: string, original: string): Prom
   }
 }
 
+async function matchesUsageLogin(path: string, email: string): Promise<boolean> {
+  const log = await readBoundedFile(path, ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES)
+  const records = log?.toString('utf8').split('applyAuthResult:').slice(1)
+  return Boolean(
+    records?.length &&
+    records.every((record) => {
+      const address = /^ email=([^,\s@]+@[^,\s@]+), authMethod=/.exec(record)?.[1]
+      return address?.toLowerCase() === email.trim().toLowerCase()
+    })
+  )
+}
+
 export async function fetchInactiveAntigravityAccountUsage(
-  account: { id: string; credentials: string },
-  runner: HostAntigravityRunner & { verifiedVersion: string },
+  account: { id: string; credentials: string; email?: string | null },
+  runner: HostAntigravityRunner & { verifiedVersion: string; switchCheck?: boolean },
   options: {
     signal?: AbortSignal
     usageRootDir?: string
@@ -169,7 +184,18 @@ export async function fetchInactiveAntigravityAccountUsage(
     saveRenewal?: (input: InactiveAntigravityUsageRecordInput) => Promise<void>
   } = {}
 ): Promise<InactiveAntigravityReadResult> {
-  if (!supportsInactiveAntigravityUsageOnPlatform(runner.platform) || options.signal?.aborted) {
+  if (
+    !supportsInactiveAntigravityUsageOnPlatform(runner.platform, runner.switchCheck) ||
+    options.signal?.aborted
+  ) {
+    return { kind: 'skipped' }
+  }
+  const verifyLogin = runner.platform !== 'linux'
+  if (
+    verifyLogin &&
+    (!account.email ||
+      !hasReachedAppVersion(runner.verifiedVersion, ANTIGRAVITY_MIN_LOGGED_USAGE_VERSION))
+  ) {
     return { kind: 'skipped' }
   }
   const runtimeKey = localAccountRuntimeTargetKey({ runtime: 'host', wslDistro: null })
@@ -198,6 +224,12 @@ export async function fetchInactiveAntigravityAccountUsage(
   activeInactiveAntigravityHomeNames.add(dirName)
 
   try {
+    if (runner.platform === 'win32') {
+      await mkdir(privateHome, { recursive: true })
+      if (!(await restrictWindowsDirectoryAsync(privateHome))) {
+        return { kind: 'skipped' }
+      }
+    }
     await mkdir(cliDir, { recursive: true, mode: 0o700 })
     await chmod(privateHome, 0o700)
     await writeFile(tokenPath, account.credentials, { mode: 0o600 })
@@ -220,13 +252,22 @@ export async function fetchInactiveAntigravityAccountUsage(
 
     const privateEnv = buildInactiveAntigravityProbeEnv(runner.env, privateHome)
     const usageArgs = antigravityUsageArgsForVersion(runner.verifiedVersion)
+    const log = join(privateHome, 'usage.log')
+    const args = verifyLogin ? ['--log-file', log, ...usageArgs] : usageArgs
+    let verified = !verifyLogin
     const startedAt = now()
     let limits: ProviderRateLimits | undefined
     try {
-      const result = await runner.run(usageArgs, ANTIGRAVITY_USAGE_TIMEOUT_MS, {
-        env: privateEnv,
-        cwd: privateHome
-      })
+      const result = await runner
+        .run(args, ANTIGRAVITY_USAGE_TIMEOUT_MS, {
+          env: privateEnv,
+          cwd: privateHome
+        })
+        .finally(async () => {
+          if (verifyLogin) {
+            verified = await matchesUsageLogin(log, account.email!)
+          }
+        })
 
       const reading = parseAntigravityUsageStdout(result.stdout)
       // Check valid reading before model-turn evidence so a billed turn latches unsupported immediately.
@@ -234,7 +275,7 @@ export async function fetchInactiveAntigravityAccountUsage(
         markAntigravityUsageRuntimeUnsupported(runtimeKey)
         return { kind: 'unsupported-runtime' }
       }
-      if (options.signal?.aborted) {
+      if (!verified || options.signal?.aborted) {
         return { kind: 'skipped', probed: true }
       }
       if (
@@ -255,7 +296,8 @@ export async function fetchInactiveAntigravityAccountUsage(
       }
       return { kind: 'ok', limits }
     } finally {
-      const refreshedCredentials = await readRefreshedTokenFile(tokenPath, account.credentials)
+      const refreshedCredentials =
+        verified && (await readRefreshedTokenFile(tokenPath, account.credentials))
       if (refreshedCredentials) {
         await options.saveRenewal?.({
           accountId: account.id,

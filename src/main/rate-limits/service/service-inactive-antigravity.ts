@@ -65,9 +65,10 @@ export type InactiveAntigravityQueueHost = {
 
 export const canRunPass = (
   h: InactiveAntigravityQueueHost,
-  r: AntigravityAccountUsageRecorder | null
+  r: AntigravityAccountUsageRecorder | null,
+  switchCheck: boolean
 ): r is AntigravityAccountUsageRecorder =>
-  supportsInactiveAntigravityUsageOnPlatform() &&
+  supportsInactiveAntigravityUsageOnPlatform(process.platform, switchCheck) &&
   h.target().runtime === 'host' &&
   h.isEnabled() &&
   Boolean(r?.readInactiveCandidates && r?.recordInactiveReadings)
@@ -126,7 +127,8 @@ export function startInactiveAntigravityFetch(
   only?: ReadonlySet<string>,
   check?: AgySwitchCheck
 ): Promise<void> {
-  if (!canRunPass(host, host.recorder())) {
+  const switchCheck = Boolean(only && check)
+  if (!canRunPass(host, host.recorder(), switchCheck)) {
     return Promise.resolve()
   }
   if (host.state.inFlight) {
@@ -146,7 +148,7 @@ export function startInactiveAntigravityFetch(
   const run = (async () => {
     for (let runForce = force; !host.isStopped(); runForce = true) {
       const currentRecorder = host.recorder()
-      if (!canRunPass(host, currentRecorder)) {
+      if (!canRunPass(host, currentRecorder, switchCheck)) {
         break
       }
       await runInactiveAntigravityPass(host, currentRecorder, runForce, only, check)
@@ -281,7 +283,7 @@ async function runInactiveAntigravityPass(
     const runner =
       eligible.length === 0
         ? null
-        : await prepareInactiveRunner(host, signal, isCancelled, (status) =>
+        : await prepareInactiveRunner(host, signal, isCancelled, Boolean(only && check), (status) =>
             reads.set(eligibleIds, status)
           )
     if (!runner) {

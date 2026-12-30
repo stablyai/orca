@@ -1,5 +1,8 @@
 import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
-import { ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION } from '../providers/antigravity/antigravity-inactive-account-usage'
+import {
+  ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION,
+  ANTIGRAVITY_MIN_LOGGED_USAGE_VERSION
+} from '../providers/antigravity/antigravity-inactive-account-usage'
 import {
   antigravityCommandName,
   supportsInactiveAntigravityUsageOnPlatform
@@ -25,16 +28,18 @@ export async function prepareInactiveRunner(
   host: { networkProxySettings: () => AntigravityUsageProxySettings | undefined },
   signal: AbortSignal,
   isCancelled: () => boolean,
+  switchCheck: boolean,
   onVersionRejected?: (status: 'old-agy' | 'failed') => void
 ) {
-  if (!supportsInactiveAntigravityUsageOnPlatform()) {
-    return null
-  }
   const runner = await prepareHostAntigravityRunner(antigravityCommandName(), {
     networkProxySettings: host.networkProxySettings(),
     signal
   })
-  if (!runner || !supportsInactiveAntigravityUsageOnPlatform(runner.platform) || isCancelled()) {
+  if (
+    !runner ||
+    !supportsInactiveAntigravityUsageOnPlatform(runner.platform, switchCheck) ||
+    isCancelled()
+  ) {
     return null
   }
   const version = await runner.verifyVersion()
@@ -43,10 +48,15 @@ export async function prepareInactiveRunner(
   }
   if (
     !version?.supported ||
-    !hasReachedAppVersion(version.version, ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION)
+    !hasReachedAppVersion(
+      version.version,
+      runner.platform === 'linux'
+        ? ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION
+        : ANTIGRAVITY_MIN_LOGGED_USAGE_VERSION
+    )
   ) {
     onVersionRejected?.(version?.version ? 'old-agy' : 'failed')
     return null
   }
-  return isCancelled() ? null : { ...runner, verifiedVersion: version.version }
+  return isCancelled() ? null : { ...runner, switchCheck, verifiedVersion: version.version }
 }
