@@ -1,14 +1,22 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
-import { useRef, useSyncExternalStore } from 'react'
+import { useContext, useRef, useSyncExternalStore } from 'react'
 import { StyleSheet, View, type HostInstance } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { GestureDetector } from 'react-native-gesture-handler'
-import { ChevronLeft, MoreHorizontal, PanelLeftOpen } from 'lucide-react-native'
+import {
+  ChevronLeft,
+  MessageSquare,
+  MoreHorizontal,
+  PanelLeftOpen,
+  SquareTerminal
+} from 'lucide-react-native'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { ItemsIcon, ItemsNeedYouIcon } from '../components/icons/ItemsIcons'
 import { NavBar, NavBarRefreshLine } from '../components/nav-bar/NavBar'
 import { useRefreshHint } from '../query/refresh-hint'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { useRedial } from '../components/host-connection/use-redial'
+import { mobileSessionStatusLabel } from '../transport/connection/mobile-session-connection-copy'
 import {
   MobileSessionHeaderMoreMenu,
   type MobileSessionHeaderMoreMenuController
@@ -28,11 +36,13 @@ import {
 } from './tabs/use-mobile-session-tab-summaries'
 import { useNow } from '../hooks/use-now'
 import type { MobileSessionSidebar } from './tabs/use-mobile-session-sidebar'
+import type { SessionPageMotion } from './motion/use-session-page-motion'
 import { mobileForkAccessibleName } from './fork/mobile-fork-marked-name'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
+import { RouteBesideHostListContext } from '../navigation/route-shown'
 import { useTopChromeSpace } from '../layout/use-top-chrome-space'
 import { useKeyboardPersistingTaps } from '../platform/keyboard/keyboard-persisting-taps'
 
@@ -116,7 +126,8 @@ function AgentViewButton({
   return (
     <NavBarButton
       accessibilityLabel={action.label}
-      icon={action.icon}
+      icon={SquareTerminal}
+      swap={{ icon: MessageSquare, shown: !showNativeChat }}
       onPress={press(switchView)}
     />
   )
@@ -127,11 +138,13 @@ export function MobileSessionHeader({
   controller,
   summaries,
   sidebar,
+  motion,
   connectionIssue
 }: {
   controller: MobileSessionHeaderController
   summaries: MobileSessionTabSummaryChannel
   sidebar: MobileSessionSidebar
+  motion: SessionPageMotion
   /** Something is wrong with the connection, so the subtitle says what instead of the workspace. */
   connectionIssue: boolean
 }) {
@@ -141,8 +154,16 @@ export function MobileSessionHeader({
   const { forceReconnectHost, connState } = controller.connection
   const { worktreeName } = controller.workspace
   const { setHeaderMoreActionsTarget } = controller.sheets
-  const { canReturnToChat, handleBack } = controller.fileActions
-  const { showConnectionRetry, terminalSummary, statusDot } = controller.presentation
+  const { canReturnToChat, handleBack, itemReturn } = controller.fileActions
+  const { presentation } = controller
+  const { redialing, redial } = useRedial(() => void forceReconnectHost(hostId))
+  // The tap shows at once, before the link itself reports a dial.
+  const answering = presentation.showConnectionRetry && redialing
+  const showConnectionRetry = presentation.showConnectionRetry && !answering
+  const terminalSummary = answering
+    ? mobileSessionStatusLabel('reconnecting', t)
+    : presentation.terminalSummary
+  const statusDot = answering ? { state: 'reconnecting' as const } : presentation.statusDot
   const { routeBot, botStatus, itemsOnPhone, openBotPanel } = controller.bot
   const { activePanel } = controller.screenLayout
   const { handlePanelTap } = controller.panelRoutes
@@ -170,6 +191,8 @@ export function MobileSessionHeader({
     })
   }
   const revealSidebar = useHostSidebarReveal()
+  const besideHostList = useContext(RouteBesideHostListContext)
+  const showsBack = !besideHostList || canReturnToChat || itemReturn.canReturnToItem
   const topChrome = useTopChromeSpace()
   // Why: the first tap must reach the bar with the keyboard open instead of only dismissing it (#5106).
   const keepsKeyboard = useKeyboardPersistingTaps('handled')
@@ -185,6 +208,7 @@ export function MobileSessionHeader({
   const active = tabs.find((row) => row.tab.id === activeSessionTabId)
   const workerLabel = useMobileWorkerLabelPlace(active?.tab)
   const swipe = useMobileSessionTabSwipe(
+    motion,
     tabs,
     activeSessionTabId,
     controller.tabSwitching.switchSessionTab
@@ -214,15 +238,17 @@ export function MobileSessionHeader({
           onPress={press(revealSidebar)}
         />
       ) : null}
-      <NavBarButton
-        accessibilityLabel={
-          canReturnToChat
-            ? t('session.header.backToChat', 'Back to chat')
-            : t('common.back', 'Back')
-        }
-        icon={ChevronLeft}
-        onPress={press(handleBack)}
-      />
+      {showsBack ? (
+        <NavBarButton
+          accessibilityLabel={
+            canReturnToChat
+              ? t('session.header.backToChat', 'Back to chat')
+              : t('common.back', 'Back')
+          }
+          icon={ChevronLeft}
+          onPress={press(handleBack)}
+        />
+      ) : null}
       {!routeBot ? <AgentViewButton controller={controller} press={press} /> : null}
     </>
   )
@@ -242,7 +268,7 @@ export function MobileSessionHeader({
       ].join(', ')}
       onPress={press(openMenu)}
       showConnectionRetry={showConnectionRetry}
-      onRetry={press(retry)}
+      onRetry={press(redial)}
       swipe={swipe}
     />
   ) : (
@@ -253,14 +279,9 @@ export function MobileSessionHeader({
       status={connectionIssue ? statusDot : null}
       accessibilityLabel={workspace}
       showConnectionRetry={showConnectionRetry}
-      onRetry={press(retry)}
+      onRetry={press(redial)}
     />
   )
-  function retry() {
-    if (hostId && forceReconnectHost) {
-      void forceReconnectHost(hostId)
-    }
-  }
   const trailing = (
     <>
       {botItems ? (
@@ -289,6 +310,7 @@ export function MobileSessionHeader({
       )}
       <MobileSessionTabsButton
         tabs={tabs}
+        loaded={tabs.length > 0 || controller.terminalState.terminalsLoaded}
         activeTabId={activeSessionTabId}
         active={sidebar.docked && sidebar.open}
         onPress={press(sidebar.toggle)}
@@ -323,6 +345,7 @@ export function MobileSessionHeader({
       </GestureDetector>
       <MobileSessionHeaderMoreMenu
         controller={controller}
+        tabs={tabs}
         anchorRef={botItems ? titleRef : moreRef}
         align={botItems ? 'center' : 'end'}
       />

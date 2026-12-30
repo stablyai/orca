@@ -1,13 +1,10 @@
 // Synchronous reads of the moved-chat record for runtime paths that once found a moved project by its retained row.
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import {
-  toWslDistroUncPath,
-  type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { toWslDistroUncPath, type WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { wslMappedDriveLetterForCheck } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
-import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import {
   isLocalWslMoveRow,
   isWslMoveFenceReadable,

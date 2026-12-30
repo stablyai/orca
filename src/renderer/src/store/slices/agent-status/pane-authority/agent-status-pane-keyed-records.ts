@@ -1,5 +1,5 @@
 import { AcceptedAgentStatuses } from '../status-ownership/accepted-agent-statuses'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   recordDraft,
   replaceRecordEntries

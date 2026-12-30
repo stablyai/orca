@@ -1,12 +1,12 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   isOrcaAccountApprovalPrompt,
   isOrcaCloudSignInPage,
   type OrcaAccountApprovalPrompt,
   type OrcaAccountSignInStatus
-} from '../../../shared/orca-account-server-sign-in'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/orca-account-server-sign-in'
+import { errorMessage } from '#shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'

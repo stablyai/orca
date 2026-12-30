@@ -357,7 +357,7 @@ function findDropGap(
 }
 
 /** Before each rendered row, the height of the rows skipped since the previous one; then the rest. */
-export function flowSpacers(
+function flowSpacers(
   rows: readonly { start: number; end: number }[],
   totalSize: number
 ): { gaps: number[]; tail: number } {

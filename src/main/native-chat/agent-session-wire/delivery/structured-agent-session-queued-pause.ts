@@ -1,3 +1,4 @@
+import { moving } from '../host/structured-agent-session-account-move-transition'
 import type { JournalSubmissionSelector } from '../../agent-session-journal/submissions/journal-submission-selector'
 import type { JournalWriterSettled } from '../../agent-session-journal/journal-sql-failure'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
@@ -70,8 +71,9 @@ export async function holdClosedStructuredAgentSessionSends(
   cause: UnsentSendHold['cause'] = 'chatClosed'
 ): Promise<boolean> {
   const fence = structuredAgentSessionConversationFence(deps.store, sessionId)
-  // Only a restart's hold may later be released for the person; a close waits for them.
-  const reopenCause = cause === 'hostRestarted' ? 'restart' : 'close'
+  // Only a restart's or a move's hold may later be released for the person; a close waits for them.
+  const reopenCause =
+    cause === 'hostRestarted' || moving.get(journal)?.chatMove ? 'restart' : 'close'
   const settled = await journal
     .write({
       kind: 'hold-unsent',

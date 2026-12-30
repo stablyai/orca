@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   WorkspaceSpaceAnalysis,
   WorkspaceSpaceAnalysisHeader,
@@ -9,8 +9,8 @@ import type {
   WorkspaceSpaceRepoSummary,
   WorkspaceSpaceScanProgress,
   WorkspaceSpaceWorktree
-} from '../../../../../shared/workspace-disk-space/workspace-space-types'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+} from '#shared/workspace-disk-space/workspace-space-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 function isOptionalString(value: unknown): boolean {
   return value === undefined || typeof value === 'string'

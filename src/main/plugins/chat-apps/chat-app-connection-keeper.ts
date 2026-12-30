@@ -25,7 +25,7 @@ import {
   type ChatAppRefusal
 } from './chat-app-line'
 import {
-  chatAppPluginStaysOn,
+  chatAppStaysOn,
   logChatApp,
   onChatAppPluginsChanged,
   runningChatApp
@@ -158,11 +158,11 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
   /** Whether an account of a bot's record is connected or connects again without its owner. */
   staysOn(id: string): boolean {
     return this.list().some(
-      ({ listedId: listed, state, pluginKey }) =>
+      ({ listedId: listed, state, pluginKey, app }) =>
         listed === id &&
         (state === 'connected' ||
           (['connecting', 'waiting', 'plugin-stopped'].includes(state) &&
-            chatAppPluginStaysOn(pluginKey)))
+            chatAppStaysOn(pluginKey, app)))
     )
   }
 
@@ -464,7 +464,11 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
         if (!account) {
           throw new Error('it is not known yet whose message this is')
         }
-        await this.deps.inbox.received(account, message, () => this.claim(record, message))
+        const isHere = () => {
+          const row = this.deps.store.rows[record.account]
+          return row !== undefined && !row.leaving
+        }
+        await this.deps.inbox.received(account, message, () => this.claim(record, message), isHere)
       },
       moved: async (record, from, to) => {
         const id = listedId(record)

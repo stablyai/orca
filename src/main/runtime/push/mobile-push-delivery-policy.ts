@@ -7,8 +7,8 @@ import {
   reservePhoneAlertCooldown
 } from '#shared/notifications/notification-burst-cooldown'
 import type { MobileNotificationEvent } from '#shared/notifications/mobile-notification-events'
-import type { NotificationDispatchRequest } from '../../../shared/notifications/notification-settings-types'
-import { NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS } from '../../../shared/rpc-contract/notifications/notifications-params'
+import type { NotificationDispatchRequest } from '#shared/notifications/notification-settings-types'
+import { NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS } from '#shared/rpc-contract/notifications/notifications-params'
 import type { PushSendNotification } from './push-gateway-client'
 
 export type MobilePushDeliveryMode = 'full' | 'redacted' | 'disabled'

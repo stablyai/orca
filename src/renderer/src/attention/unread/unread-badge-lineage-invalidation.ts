@@ -1,14 +1,14 @@
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
-} from '../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { normalizeWorkspaceCreatorProvenance } from '../../../../shared/workspace/identity/workspace-creator-provenance'
-import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
+import { normalizeWorkspaceCreatorProvenance } from '#shared/workspace/identity/workspace-creator-provenance'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
+import type { Worktree } from '#shared/worktree/types'
 
 type LineageRow = Worktree & { lineage?: unknown; workspaceLineage?: unknown }
 

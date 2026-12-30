@@ -297,6 +297,7 @@ export function MobileNativeChatAsk({
           style={styles.tabs}
           contentContainerStyle={styles.tabsContent}
           keyboardShouldPersistTaps="always"
+          accessibilityRole="tablist"
         >
           {prompt.questions.map((qq, i) => (
             <Pressable
@@ -308,6 +309,8 @@ export function MobileNativeChatAsk({
                 pressed && pressedStyle
               ]}
               disabled={submitting || micLive}
+              accessibilityRole="tab"
+              aria-selected={i === index}
               onPress={() => {
                 showStep(() => i)
               }}

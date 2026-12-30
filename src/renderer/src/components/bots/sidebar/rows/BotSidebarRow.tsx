@@ -31,7 +31,7 @@ import { BOT_NAME_MAX_LENGTH } from '../../../../../../shared/bot-types'
 export type { BotSidebarRowSelection }
 
 /** One row of the Bots section, a bot's or a group's: picture, name and time, then its newest line. */
-export type BotSidebarRowProps = {
+type BotSidebarRowProps = {
   entryKey: string
   /** The row's picture: a bot's avatar, or a group's member faces. */
   avatar: React.ReactNode

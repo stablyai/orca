@@ -1,10 +1,10 @@
-import type { LinearIssueUpdate } from '../../../../shared/work-items/issue-mutation-types'
-import type { LinearComment, LinearIssue } from '../../../../shared/linear/issue-types'
+import type { LinearIssueUpdate } from '#shared/work-items/issue-mutation-types'
+import type { LinearComment, LinearIssue } from '#shared/linear/issue-types'
 import type {
   LinearCommentResult,
   LinearCreateIssueResult,
   LinearMutationResult
-} from '../../../../shared/rpc-contract/linear/linear-rpc-results'
+} from '#shared/rpc-contract/linear/linear-rpc-results'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import { callRememberedRuntimeWrite } from '../rpc/calls/remembered-runtime-write'
 import { getLinearRuntimeTarget } from './runtime-linear-client'

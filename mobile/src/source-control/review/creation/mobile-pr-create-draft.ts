@@ -163,7 +163,7 @@ export async function searchMobilePrBaseRefs(
 }
 
 // The ahead count names the branch's own commits only in linear history; a merge in range means unknown.
-export function branchCommitsSinceBase(
+function branchCommitsSinceBase(
   result: MobileGitHistoryResult,
   commitsAhead: number | null | undefined
 ): MobileGitHistoryItem[] {

@@ -7,7 +7,7 @@ import {
   cloudConversation,
   type ConnectorEvent,
   type ConnectorFailure
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import type {
   JournalConnectorFilledReply,
   JournalConnectorReplyCut,
@@ -17,8 +17,8 @@ import type {
   JournalConnectorReplyReader,
   JournalConnectorReplyRetryRows,
   JournalConnectorReplyRow
-} from '../../shared/agent-session/journal/journal-connector-reply'
-import { JOURNAL_CONNECTOR_REPLY_PROSE_BYTES } from '../../shared/agent-session/journal/journal-connector-reply'
+} from '#shared/agent-session/journal/journal-connector-reply'
+import { JOURNAL_CONNECTOR_REPLY_PROSE_BYTES } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorResult } from './connector-cloud-request'
 import { flushPendingSentReplies } from './connector-event-wire'
 import { capAnswer } from './connector-snapshot'
