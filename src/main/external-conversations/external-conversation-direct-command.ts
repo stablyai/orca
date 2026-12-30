@@ -14,25 +14,21 @@ import type { ConnectorMessage, ConversationKey } from './external-conversation-
 export const notStartedOver = () =>
   translateMain(
     'bots.chat.notStartedOver',
-    'I’m still working on your last request or waiting for your answer. Send !new again after that.'
+    'Still working on the last request or waiting for an answer. Send !new again after that.'
   )
 export const startedOver = () => translateMain('bots.chat.startedOver', 'New chat started.')
 export const cannotCompact = () =>
   translateMain(
     'bots.chat.cannotCompact',
-    'My agent can’t sum up a chat. In a direct message, !new starts a new one.'
+    'This agent can’t sum up a chat. In a direct message, !new starts a new one.'
   )
-export const compacted = () =>
-  translateMain(
-    'bots.chat.compacted',
-    'Done. I summed up this chat, so we can go on with more room.'
-  )
+export const compacted = () => translateMain('bots.chat.compacted', 'Chat summed up.')
 export const nothingToCompact = () =>
-  translateMain('bots.chat.nothingToCompact', 'There is nothing to sum up yet.')
+  translateMain('bots.chat.nothingToCompact', 'Nothing to sum up yet.')
 export const compactCut = () =>
   translateMain(
     'bots.chat.compactCut',
-    'I stopped before this chat was summed up. Send !compact again.'
+    'Stopped before the chat was summed up. Send !compact again.'
   )
 
 /** The command a message is, from a person. `!new` is one only outside a thread or topic of a direct message. */

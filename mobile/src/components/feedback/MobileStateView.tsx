@@ -1,5 +1,13 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type TextStyle
+} from 'react-native'
 import { CircleAlert, SearchX, type LucideIcon } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, radii, spacing, type, typography, pressedStyle } from '../../theme/mobile-theme'
@@ -7,13 +15,21 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { describeLoadError } from './load-error-description'
 import { useMotionState } from '../motion/page-motion'
-import { MotionView } from '../motion/css-transition'
+import { CONTENT_RESIZE_MS, SHEET_CURVE } from '../motion/content-resize-motion'
+import { cssTransition, MotionView } from '../motion/css-transition'
 import { EASE_OUT } from '../motion/sheet-motion-values'
 import { MOTION_ROLES } from '../motion/motion-roles'
+import { useFadePresence } from '../motion/use-fade-presence'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { endSpinnerWait, startSpinnerWait } from './spinner-wait'
+import { useSlowWait } from './use-slow-wait'
 
 const { contentSwap } = MOTION_ROLES
 // (44 - 32) / 2: the button's real touch target reaches 44 pt.
 const ACTION_TARGET_PADDING = 6
+const STATE_GAP = 6
+// Plain CSS on the page: Presence would load Reanimated on every page that can wait.
+const slowWaitGrows = cssTransition(['height'], CONTENT_RESIZE_MS, SHEET_CURVE)
 
 export type MobileStateAction = { label: string; onPress: () => void; disabled?: boolean }
 
@@ -30,6 +46,8 @@ type MobileStateViewProps = {
   /** A second action beside the first, such as Back next to an update link. */
   secondaryAction?: MobileStateAction | null
   loading?: boolean
+  /** Asks again for a read that hostReadClient doesn't send, once the wait is long; null for a wait on a person or a long job. */
+  onRetry?: (() => void) | null
   /** Keeps the content centred above a floating bottom bar. */
   bottomInset?: number
   /** Full-width content under the message, such as a list of choices. */
@@ -46,25 +64,37 @@ export function MobileStateView({
   action,
   secondaryAction,
   loading = false,
+  onRetry,
   bottomInset = 0,
   children
 }: MobileStateViewProps) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   // A wait shorter than the delay draws nothing, so a fast load doesn't flash a spinner.
-  const [waited, setWaited] = useState(false)
-  useEffect(() => {
+  const [spinner, setSpinner] = useState<{ fadeMs: number } | null>(null)
+  useLayoutEffect(() => {
     if (!loading) {
-      setWaited(false)
+      setSpinner(null)
       return undefined
     }
-    const timer = setTimeout(() => setWaited(true), contentSwap.spinnerDelayMs)
-    return () => clearTimeout(timer)
+    const { delayMs, ...wait } = startSpinnerWait()
+    if (wait.spinning) {
+      setSpinner({ fadeMs: 0 })
+      return () => endSpinnerWait(wait)
+    }
+    const timer = setTimeout(() => {
+      wait.spinning = true
+      setSpinner({ fadeMs: contentSwap.spinnerFadeMs })
+    }, delayMs)
+    return () => {
+      clearTimeout(timer)
+      endSpinnerWait(wait)
+    }
   }, [loading])
   const appear = useMotionState(
-    { opacity: loading && !waited ? 0 : 1 },
+    { opacity: loading && spinner === null ? 0 : 1 },
     // Only the delayed entrance fades; a view that turns into a wait hides at once.
-    { duration: loading && waited ? contentSwap.spinnerFadeMs : 0, curve: EASE_OUT }
+    { duration: loading && spinner !== null ? spinner.fadeMs : 0, curve: EASE_OUT }
   )
   return (
     <MotionView
@@ -80,6 +110,7 @@ export function MobileStateView({
       )}
       <Text style={loading ? styles.message : styles.title}>{title}</Text>
       {message ? <Text style={styles.message}>{message}</Text> : null}
+      {loading && onRetry !== null ? <SlowWait onRetry={onRetry} /> : null}
       {details ? <MobileStateDetails details={details} /> : null}
       {action && secondaryAction ? (
         <View style={styles.actions}>
@@ -90,6 +121,34 @@ export function MobileStateView({
         <MobileStateButton {...action} />
       ) : null}
       {children ? <View style={styles.children}>{children}</View> : null}
+    </MotionView>
+  )
+}
+
+/** Under a spinner that has outlasted an ordinary answer: says so, with Retry when asking again can help. */
+function SlowWait({ onRetry }: { onRetry?: () => void }) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const { slow, retry } = useSlowWait(onRetry)
+  const note = useFadePresence(slow)
+  const reduceMotion = useReduceMotion()
+  const [height, setHeight] = useState(0)
+  return (
+    <MotionView
+      style={[styles.slowWait, reduceMotion ? null : slowWaitGrows, { height: slow ? height : 0 }]}
+    >
+      {note.mounted ? (
+        <MotionView
+          ref={note.motion.ref}
+          style={[styles.slowWaitContent, note.motion.style]}
+          onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
+        >
+          <Text style={styles.message} accessibilityLiveRegion="polite">
+            {t('common.slowWait', 'Taking longer than usual')}
+          </Text>
+          {retry ? <MobileStateButton label={t('common.retry', 'Retry')} onPress={retry} /> : null}
+        </MotionView>
+      ) : null}
     </MotionView>
   )
 }
@@ -144,7 +203,13 @@ export function MobileStateButton({
   )
 }
 
-export function MobileStateDetails({ details }: { details: string }) {
+export function MobileStateDetails({
+  details,
+  style
+}: {
+  details: string
+  style?: StyleProp<TextStyle>
+}) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [open, setOpen] = useState(false)
@@ -162,10 +227,25 @@ export function MobileStateDetails({ details }: { details: string }) {
         </Text>
       </Pressable>
       {open ? (
-        <Text style={styles.details} selectable>
+        <Text style={[styles.details, style]} selectable>
           {details}
         </Text>
       ) : null}
+    </>
+  )
+}
+
+/** A failure over content that stays: its plain reason, raw text behind Details. */
+export function MobileErrorLine({ error, style }: { error: unknown; style: StyleProp<TextStyle> }) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  const { message, details } = describeLoadError(error, t)
+  return (
+    <>
+      <Text style={style} selectable>
+        {message}
+      </Text>
+      {details ? <MobileStateDetails details={details} style={styles.detailsInLine} /> : null}
     </>
   )
 }
@@ -248,7 +328,19 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
     padding: spacing.xl,
-    gap: 6
+    gap: STATE_GAP
+  },
+  // Empty until it is needed, so it takes back the gap its place would add.
+  slowWait: { alignSelf: 'stretch', marginTop: -STATE_GAP },
+  // Out of flow, so it keeps its own height while the box grows to it.
+  slowWaitContent: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    paddingTop: STATE_GAP,
+    gap: STATE_GAP
   },
   title: {
     ...type.emptyTitle,
@@ -276,6 +368,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontFamily: typography.monoFamily,
     textAlign: 'center'
   },
+  detailsInLine: { maxWidth: undefined, textAlign: 'left' },
   action: {
     marginTop: spacing.sm,
     minHeight: 32,

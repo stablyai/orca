@@ -210,6 +210,8 @@
         "restartGaveUp_one": "Could not restart the Orca server in {{distro}} after {{count}} attempt",
         "restartGaveUp_other": "Could not restart the Orca server in {{distro}} after {{count}} attempts",
         "distroStoppedMeanwhile": "{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.",
+        "removeCommandFailed": "Orca couldn’t confirm that its server in {{distro}} stopped.",
+        "removeCommandUnanswered": "{{distro}} didn’t answer in time while Orca was stopping its server.",
         "serviceUnconfirmed": "The WSL service did not confirm whether the distro runs.",
         "peerCheckFailed": "Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}",
         "removalUnrecorded": "Orca couldn’t record what this Remove left running: {{detail}}",
@@ -28811,6 +28813,8 @@
       "count": "{{count}} running terminals"
     },
     "restartedInputNotSent": "The terminal restarted while you were typing, so some input may not have reached it. Check the new shell before typing it again.",
+    "typedTextMayBeLost": "Some typed text may not have reached the terminal.",
+    "orcaReconnecting": "Reconnecting…",
     "typingBeforeStartNotSent": "Some keys typed while the terminal was starting were not sent.",
     "attentionDeprecated": {
       "badge": "Experimental"
@@ -32664,11 +32668,11 @@
       "mentionLabelChatUnavailable": "Mentioned bot: {{name}}, chat unavailable",
       "mentionOwnChats": "Your other chats",
       "mentionLabelChat": "Mentioned bot: {{name}}, chat",
-      "notStartedOver": "I’m still working on your last request or waiting for your answer. Send !new again after that.",
-      "cannotCompact": "My agent can’t sum up a chat. In a direct message, !new starts a new one.",
-      "compacted": "Done. I summed up this chat, so we can go on with more room.",
-      "compactCut": "I stopped before this chat was summed up. Send !compact again.",
-      "nothingToCompact": "There is nothing to sum up yet.",
+      "notStartedOver": "Still working on the last request or waiting for an answer. Send !new again after that.",
+      "cannotCompact": "This agent can’t sum up a chat. In a direct message, !new starts a new one.",
+      "compacted": "Chat summed up.",
+      "compactCut": "Stopped before the chat was summed up. Send !compact again.",
+      "nothingToCompact": "Nothing to sum up yet.",
       "startedOver": "New chat started."
     },
     "newChatWithAgent": "New chat with {{name}} · {{agent}}",
@@ -36084,7 +36088,7 @@
         "removeTitle": "Remove {{name}} from {{place}}?",
         "removeNote": "Removing stops new work from {{service}} and clears its credentials from {{host}}. It does not delete the app in {{service}}.",
         "removeConfirm": "Remove",
-        "howToAsk": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.",
+        "howToAsk": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group. Reply to its messages to continue.",
         "howToAskMentionOnly": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group (mention again for each follow-up).",
         "adminLinkCopied": "Admin approval link copied to clipboard",
         "adminLinkCopyFailed": "Could not copy admin approval link",

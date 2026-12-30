@@ -41,6 +41,7 @@ import {
   linearIssueCommentsRead,
   linearIssueRead
 } from './mobile-task-item-detail-operations'
+import { askableRead } from '../../query/askable-reads'
 
 type ItemDetailLoadingInput = Pick<
   ListAndDetailEffectsModel,
@@ -113,7 +114,11 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     lastLoadedItem.current = actionItem
     const startedAt = Date.now()
     const showDetail = (read: DetailPayload) =>
-      setItemDetail(actionItem, (kept) => withKeptDetail(actionItem, read, kept, startedAt))
+      setItemDetail(
+        actionItem,
+        (kept) => withKeptDetail(actionItem, read, kept, startedAt),
+        Date.now()
+      )
     const isSaving = () => savingItems.current.has(taskItemResultKey(actionItem))
     setDetailError('')
     setDetailLoading(true)
@@ -355,7 +360,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
       }
     }
 
-    void loadDetails()
+    void askableRead(loadDetails)
       .catch((err) => {
         if (!stale) {
           setDetailError(
@@ -369,6 +374,8 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
         if (!stale) {
           setDetailLoading(false)
         }
+        // The answer that landed stands; an earlier ask answering after it is old.
+        stale = true
       })
 
     return () => {

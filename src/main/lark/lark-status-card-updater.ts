@@ -65,11 +65,13 @@ export async function deliverLarkTurnReply(params: {
     outcome: string
     answerDeliveryId: string
     tookMs?: number
-    turnStartedAt?: number
     filledAt: number
+    turnStartedAt?: number
   }
   /** Null when the turn left nothing to say: only its card folds. */
   markdown: string | null
+  /** A quiet turn left work running, which the group's stream says. */
+  worksOn?: boolean
   replyInThreadDisabled: Set<string>
   claimed?: ClaimedLarkStatusCard
   persistPatch?: boolean
@@ -98,12 +100,16 @@ export async function deliverLarkTurnReply(params: {
     outcome === 'no_answer' || isSystemNote(fill) || markdown === null
       ? undefined
       : await larkMentionText(client, target, markdown)
+  if (params.worksOn && !claimed) {
+    await deliverLarkCard(client, target, buildSettledStatusCard({ kind: 'background' }), replyOpts)
+    return
+  }
   let folded = false
   if (claimed && !claimed.alreadyPatched) {
     folded = await updater(true)!(
       buildSettledStatusCard({
-        kind: resolveLarkSettledStatusKind(outcome),
-        ...resolveLarkSettledTurnFields(fill, claimed)
+        kind: params.worksOn ? 'background' : resolveLarkSettledStatusKind(outcome),
+        ...(params.worksOn ? {} : resolveLarkSettledTurnFields(fill, claimed))
       })
     )
     if (markdown === null && !folded && stateStore.hasPendingStatusCard(appId, claimed.messageId)) {
@@ -155,7 +161,8 @@ export async function deliverDirectLarkTurnEnd(params: {
       stateStore,
       params.getBotNameForApp,
       appId,
-      event.conversation.externalId
+      event.conversation.externalId,
+      event.answers
     )
   const direct = target
     ? buildDirectLarkTurnReply(event, target.botName, ended?.startedAt, nowMs)

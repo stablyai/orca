@@ -8,6 +8,7 @@ import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '../../../src/shared/bot
 import type { BotItem } from '../../../src/shared/bots/items/bot-items'
 import { botItemWalkOf } from '../../../src/shared/bots/items/bot-item-walk'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
+import { useBottomDrawerModalHostBackClaim } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { GroupItemsDictationHost, type GroupItemsDictation } from './bot-group-items-dictation-host'
 import {
@@ -21,6 +22,7 @@ import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useBackClaim } from '../navigation/use-back-claim'
 import { MobileNativeChatInputLockStatus } from '../session/native-chat/composer/field/MobileNativeChatInputLockStatus'
 import type { MobileNativeChatHostOutage } from '../session/native-chat/status/mobile-native-chat-host-outage'
 import { spacing } from '../theme/mobile-theme'
@@ -126,13 +128,23 @@ export function MobileBotGroupItems({
   // Each open lands on the list, as the bot panel's does.
   const { forget } = pager
   useEffect(() => void (visible && forget()), [visible, forget])
+  const backToList =
+    visible && pager.page
+      ? () => {
+          pager.close()
+          return true
+        }
+      : null
+  useBottomDrawerModalHostBackClaim(backToList)
+  useBackClaim(backToList)
   const { message, action, showToast } = useTransientToast()
   useNeedsYouAnswersOwner(visible, showToast)
   const workerApprovals = useMemo(() => createWorkerApprovalScope(client), [client])
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
   const [boxHeight, setBoxHeight] = useState(0)
   const now = useNow(60_000, visible)
-  const moves = useBotItemMoves({ client, hostName, showToast })
+  const hostKey = hostBotsKey(hostId, executionHost)
+  const moves = useBotItemMoves({ client, hostKey, hostName, showToast })
   // Through the rows as shown: a member's Closed pages aren't read past what the list has.
   const walk = usePhoneBotItemWalk({
     items: { loadMoreClosed: null, closedEnded: true },
@@ -150,7 +162,7 @@ export function MobileBotGroupItems({
     visible: visible && reading,
     online,
     client,
-    hostKey: hostBotsKey(hostId, executionHost),
+    hostKey,
     executionHost,
     groupId,
     bots,
@@ -168,8 +180,10 @@ export function MobileBotGroupItems({
       visible ? members.map((bot) => ({ id: bot.id, avatar: mobileBotAvatarSource(bot) })) : [],
     [visible, members]
   )
-  const needsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
-  const needsYouShown = needsYou.length + asks.length
+  // With the answered ones whose line still shows.
+  const needsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey, undefined, true)
+  const waitingItems = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
+  const needsYouShown = waitingItems.length + read.waitingAsks.length
 
   const page = pager.page
   const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null
@@ -396,7 +410,7 @@ export function MobileBotGroupItems({
         key={shownItem.uid}
         {...shownItem}
         client={client}
-        hostKey={hostBotsKey(hostId, executionHost)}
+        hostKey={hostKey}
         hostId={hostId}
         executionHost={executionHost}
         bot={itemBot}
@@ -410,6 +424,10 @@ export function MobileBotGroupItems({
         onOpenWorker={(worker) => open.worker(worker, visit())}
         onOpenFile={(path, options) => open.file(itemBot, path, visit(), options)}
         onCommentBoxHeight={setBoxHeight}
+        rowOf={(uid) =>
+          BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id]).find((item) => item.uid === uid) ?? null
+        }
+        isNew={isUnseen}
       />
     ) : null
 

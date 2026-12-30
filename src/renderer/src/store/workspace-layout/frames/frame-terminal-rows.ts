@@ -30,7 +30,7 @@ const WINDOW_TERMINAL_TAB_FIELDS = [
 
 const WINDOW_TERMINAL_TAB_FIELD_SET = new Set<string>(WINDOW_TERMINAL_TAB_FIELDS)
 
-export function mergeTerminalRow(
+function mergeTerminalRow(
   existing: TerminalTab | undefined,
   built: TerminalTab,
   newRowFields: (tabId: string) => Partial<TerminalTab> | null

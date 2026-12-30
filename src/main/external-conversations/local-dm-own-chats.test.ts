@@ -207,7 +207,9 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     await vi.waitFor(() => expect(stateStore.listPendingStatusCards(LARK_APP_ID)).toHaveLength(1))
     await vi.waitFor(() => expect(h.textsIn(ownerSession).at(-1)).toBe('/compact'))
     h.runLatest(ownerSession).end('success')
-    await vi.waitFor(() => expect(countSent('oc_dm_maya', 'I summed up this chat')).toBe(1))
+    await vi.waitFor(() => expect(countSent('oc_dm_maya', 'Chat summed up.')).toBe(1))
+    // Its time is never counted from 1970.
+    expect(JSON.stringify(server.ops)).not.toMatch(/\d{6}h \d+m/)
     await vi.waitFor(() => expect(stateStore.listPendingStatusCards(LARK_APP_ID)).toEqual([]))
 
     // 3) Restart between report turn end and delivery: send fails -> stop -> reopen state & journal -> delivers once.
@@ -428,8 +430,8 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       expect(h.textsIn(chat).join()).toContain('!new please look')
     })
 
-    const DONE = 'Done. I summed up this chat, so we can go on with more room.'
-    const CUT = 'I stopped before this chat was summed up. Send !compact again.'
+    const DONE = 'Chat summed up.'
+    const CUT = 'Stopped before the chat was summed up. Send !compact again.'
 
     it('hands `!compact` to the chat as its own command, waiting in line, in a topic too', async () => {
       const { h, say, linkOf } = setup()
@@ -470,11 +472,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       h.runLatest(chat).end('success', { tone: 'warning' })
       await vi.waitFor(() => expect(linkOf().compacting).toBeUndefined())
       h.published(chat)
-      expect(await said()).toEqual([
-        DONE,
-        expect.stringContaining(why),
-        'There is nothing to sum up yet.'
-      ])
+      expect(await said()).toEqual([DONE, expect.stringContaining(why), 'Nothing to sum up yet.'])
     })
 
     it('tells the other chats when one line cannot be saved, and that one with the next message', async () => {
