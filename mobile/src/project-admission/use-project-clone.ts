@@ -2,12 +2,11 @@ import { useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { MobileWorkspaceRepo } from '../new-workspace/creation/forms/new-worktree-modal-types'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
-import type { CloneJob } from './add-project-flow-types'
+import type { CloneJob, CloneRequest } from './add-project-flow-types'
 import {
   cancelHostProjectClone,
   cloneHostProject,
-  type CancelHostProjectCloneOutcome,
-  type CloneTarget
+  type CancelHostProjectCloneOutcome
 } from './project-admission-operations'
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
 import { createListenerSet } from '../../../src/shared/collections/listener-set'
@@ -17,8 +16,7 @@ type CancellableCloneTarget = {
   scope: string
   hostKey: string
   operationId: string
-  name: string
-  destination: string
+  displayPath: string
   cancelling: boolean
   unconfirmed: boolean
   /** Host already confirmed this operation finished while the clone RPC was still in flight. */
@@ -58,27 +56,31 @@ export function useProjectClone<Tag>(
     cloneJob.status === 'lost'
       ? lost.find((target) => target.scope === scope && target.operationId === cloneJob.operationId)
       : running
+  // Only a retained Cancel row can take the place of a lost-clone notice on another computer.
   const job: CloneJob =
-    cloneJob.status === 'lost' && cloneJob.operationId && !current ? { status: 'idle' } : cloneJob
-  const owner = job.status === 'cloning' || job.status === 'lost' ? job.hostKey : hostKey
+    cloneJob.status === 'lost' && cloneJob.operationId && (cloneJob.hostKey !== hostKey || !current)
+      ? { status: 'idle' }
+      : cloneJob
 
-  async function runClone(
-    cloneHost: ProjectAdmissionHost,
-    name: string,
-    target: CloneTarget,
-    cloneTag: Tag | undefined,
-    startedIn: number
-  ) {
+  function cancelHost(target: CancellableCloneTarget) {
+    return target.scope === scope
+      ? hosts.find((host) => host.key === target.hostKey && host.supportsCloneCancel)
+      : undefined
+  }
+
+  const cancellation = job.status !== 'idle' && current && cancelHost(current) ? current : null
+
+  async function runClone(request: CloneRequest, cloneTag: Tag | undefined, startedIn: number) {
     if (activeClone.current) {
       return
     }
+    const { host: cloneHost, name, target, displayPath } = request
     const operationId = cloneHost.supportsCloneCancel ? randomV4Uuid() : undefined
     const cancelTarget: CancellableCloneTarget | null = operationId
       ? {
           scope,
           hostKey: cloneHost.key,
-          name,
-          destination: target.destination,
+          displayPath,
           operationId,
           cancelling: false,
           unconfirmed: false,
@@ -120,9 +122,8 @@ export function useProjectClone<Tag>(
       } else {
         setCloneJob({
           status: 'failed',
-          name,
           error: errorMessage(error),
-          retry: { host: cloneHost, target }
+          retry: request
         })
       }
     }
@@ -155,8 +156,8 @@ export function useProjectClone<Tag>(
   }
 
   async function cancelClone(target: CancellableCloneTarget): Promise<void> {
-    const host = hosts.find((candidate) => candidate.key === target.hostKey)
-    if (!host || target.scope !== scope || target.hostKey !== owner || target.cancelling) {
+    const host = cancelHost(target)
+    if (!host || target.cancelling) {
       return
     }
     const pending = { ...target, cancelling: true, unconfirmed: false }
@@ -181,17 +182,10 @@ export function useProjectClone<Tag>(
     }
   }
 
-  async function retry(startedIn: number): Promise<void> {
-    if (cloneJob.status === 'failed') {
-      await runClone(
-        cloneJob.retry.host,
-        cloneJob.name,
-        cloneJob.retry.target,
-        failedCloneTag.current,
-        startedIn
-      )
-    }
-  }
+  const retry =
+    job.status === 'failed' && job.retry.host.key === hostKey
+      ? (startedIn: number) => runClone(job.retry, failedCloneTag.current, startedIn)
+      : null
 
   return {
     job,
@@ -199,8 +193,11 @@ export function useProjectClone<Tag>(
     start: runClone,
     retry,
     cancel: cancelClone,
-    cancellation: current,
-    owner,
-    lost: lost.filter((target) => target.scope === scope && target.hostKey === owner)
+    cancellation,
+    owner: job.status === 'cloning' || job.status === 'lost' ? job.hostKey : hostKey,
+    lost: lost.flatMap((target) => {
+      const host = cancelHost(target)
+      return host && target !== cancellation ? [{ target, hostLabel: host.label }] : []
+    })
   }
 }

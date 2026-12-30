@@ -54,16 +54,11 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
   const fieldStyles = useThemedStyles(groupFieldStylesSheet)
   const { flow } = props
   const form = flow.cloneForm
-  const { job, check } = form
+  const { job, check, path: clonePath } = form
   const home = flow.hostPlaces?.home ?? null
   const shown = (path: string) => hostHomeRelativePath(path, home)
   const elapsed = useElapsed(job.status === 'cloning' ? job.startedAt : null)
   const free = check?.status === 'checked' && check.check.status === 'free'
-  // Where the clone lands, spelled as the computer spells paths.
-  const clonePath =
-    form.into && check?.status === 'checked' && flow.hostPlaces
-      ? joinHostBrowsePath(form.into, check.check.folderName, flow.hostPlaces.pathFlavor)
-      : null
   const renderCancel = (target: NonNullable<typeof form.cancellation>, subtitle?: string) => (
     <Fragment key={target.operationId}>
       <ListGroup style={styles.cancelGroup}>
@@ -89,14 +84,14 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
       ) : null}
     </Fragment>
   )
-  const recovered = form.lost
-    .filter((target) => target !== form.cancellation)
-    .map((target) => {
-      const path = flow.hostPlaces
-        ? shown(joinHostBrowsePath(target.destination, target.name, flow.hostPlaces.pathFlavor))
-        : target.name
-      return renderCancel(target, path)
-    })
+  const recovered = form.lost.map(({ target, hostLabel }) =>
+    renderCancel(
+      target,
+      target.hostKey === flow.host?.key
+        ? target.displayPath
+        : `${hostLabel} · ${target.displayPath}`
+    )
+  )
   if (job.status === 'cloning' || job.status === 'lost') {
     const cancelControls =
       form.cancellation || recovered.length > 0 ? (
@@ -159,9 +154,8 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
         onBack={{ label: t('common.back', 'Back'), onPress: () => flow.back('clone') }}
         trailing={{
           label: t('projectAdmission.clone', 'Clone'),
-          // After a failure the same clone runs again; an edit first makes it a new one.
-          onPress: () => void (failed ? form.retry() : form.clone()),
-          disabled: !failed && !free
+          onPress: () => void (form.retry ?? form.clone)(),
+          disabled: !form.retry && !free
         }}
       />
       <ListGroup style={fieldStyles.underHeader}>
@@ -187,7 +181,13 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
           label={t('projectAdmission.name', 'Name')}
           value={form.name}
           onChangeText={form.setName}
-          placeholder={check?.status === 'checked' ? check.check.folderName : (failed?.name ?? '')}
+          placeholder={
+            check?.status === 'checked'
+              ? check.check.folderName
+              : failed && form.retry
+                ? failed.retry.name
+                : ''
+          }
           autoCapitalize="none"
           autoCorrect={false}
           maxLength={255}
@@ -211,6 +211,7 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
       {failed ? (
         <>
           <SettingsNote error>
+            {!form.retry ? `${failed.retry.host.label} · ` : null}
             {isGitAccessFailure(failed.error)
               ? t(
                   'projectAdmission.cloneAccessFailed',
@@ -221,7 +222,7 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
                   }
                 )
               : t('projectAdmission.cloneFailedLine', 'Couldn’t clone {{name}}.', {
-                  name: failed.name
+                  name: failed.retry.name
                 })}
           </SettingsNote>
           {/* Git's own words, for whoever needs the detail. */}
@@ -229,19 +230,20 @@ export function CloneRepositoryView<Tag>(props: { flow: AddProjectFlow<Tag>; sub
             {failed.error}
           </Text>
         </>
-      ) : flow.placesError ? (
+      ) : null}
+      {form.retry ? null : flow.placesError ? (
         <SettingsNote error>{flow.placesError}</SettingsNote>
       ) : check?.status === 'error' ? (
         <SettingsNote error>{check.error}</SettingsNote>
       ) : check?.status === 'checked' && check.check.status === 'taken' && clonePath ? (
         <SettingsNote error>
           {t('projectAdmission.cloneTargetTaken', '{{path}} already exists. Change the name.', {
-            path: shown(clonePath)
+            path: clonePath
           })}
         </SettingsNote>
       ) : clonePath ? (
         <SettingsNote>
-          {t('projectAdmission.clonesTo', 'Clones to {{path}}', { path: shown(clonePath) })}
+          {t('projectAdmission.clonesTo', 'Clones to {{path}}', { path: clonePath })}
         </SettingsNote>
       ) : null}
     </>
