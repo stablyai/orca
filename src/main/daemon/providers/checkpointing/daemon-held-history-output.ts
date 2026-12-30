@@ -177,8 +177,37 @@ export class DaemonHeldHistoryOutput {
         })
   }
 
+  holdRefusedSave(
+    sessionId: string,
+    save: {
+      snapshot: TerminalSnapshot
+      seq: number
+      lacksFiles: boolean
+      alreadyHeld: boolean
+      joinedFiles: boolean
+      refusedBefore: boolean
+    }
+  ): void {
+    const { needs } = this.parts
+    const { snapshot, seq } = save
+    if (save.lacksFiles) {
+      this.holdWithoutFiles(sessionId, snapshot, seq)
+    } else if (!save.alreadyHeld && save.joinedFiles) {
+      needs.sleptScreens.set(sessionId, sleptScreenAfter(snapshot, seq))
+    } else if (!save.alreadyHeld) {
+      needs.refusedScreens.set(sessionId, { snapshot, seq })
+    }
+    needs.full.add(sessionId)
+    // Most locks are gone by the next save; only a disk that keeps refusing gets the usual pause.
+    if (save.refusedBefore) {
+      needs.lastFullAt.set(sessionId, Date.now())
+    } else {
+      needs.lastFullAt.delete(sessionId)
+    }
+  }
+
   /** The files are still the only place with their rows, so the next save has to read them again. */
-  holdWithoutFiles(sessionId: string, snapshot: TerminalSnapshot, seq: number): void {
+  private holdWithoutFiles(sessionId: string, snapshot: TerminalSnapshot, seq: number): void {
     const { needs, historyManager } = this.parts
     const kept = historyManager?.keptOutput(sessionId)
     needs.refusedScreens.set(sessionId, {

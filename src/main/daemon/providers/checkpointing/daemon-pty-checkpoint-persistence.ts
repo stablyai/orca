@@ -3,7 +3,6 @@ import {
   buildDurableCheckpointSnapshot,
   foldDurableHistorySnapshot
 } from './daemon-durable-history-snapshot'
-import { sleptScreenAfter } from './daemon-slept-screen-fold'
 import { DaemonHeldHistoryOutput } from './daemon-held-history-output'
 import type { CheckpointNeeds } from './daemon-checkpoint-needs'
 import { readDaemonLiveSleepCwd } from '../adapter/daemon-live-sleep-cwd'
@@ -349,20 +348,14 @@ export class DaemonPtyCheckpointPersistence {
         return { checkpoint, snapshot: take.snapshot }
       }
       if (checkpoint === 'not-written') {
-        if (lacksFiles) {
-          this.held.holdWithoutFiles(sessionId, durable, take.seq)
-        } else if (!held && !take.overflowed && durable !== live) {
-          this.parts.needs.sleptScreens.set(sessionId, sleptScreenAfter(durable, take.seq))
-        } else if (!held) {
-          this.parts.needs.refusedScreens.set(sessionId, { snapshot: durable, seq: take.seq })
-        }
-        this.parts.needs.full.add(sessionId)
-        // Most locks are gone by the next save; only a disk that keeps refusing gets the usual pause.
-        if (wasUnsaved) {
-          this.parts.needs.lastFullAt.set(sessionId, Date.now())
-        } else {
-          this.parts.needs.lastFullAt.delete(sessionId)
-        }
+        this.held.holdRefusedSave(sessionId, {
+          snapshot: durable,
+          seq: take.seq,
+          lacksFiles,
+          alreadyHeld: held !== undefined,
+          joinedFiles: !take.overflowed && durable !== live,
+          refusedBefore: wasUnsaved
+        })
         this.parts.markSessionDirty(sessionId)
         return { checkpoint, snapshot: take.snapshot }
       }
