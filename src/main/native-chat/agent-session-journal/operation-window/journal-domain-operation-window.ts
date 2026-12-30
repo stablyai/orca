@@ -31,6 +31,23 @@ import {
 
 /** Where a reader's interest starts; the window runs from a turn ahead of the earliest to the head. */
 export type JournalOperationWindowAnchors = {
+  caller?:
+    | 'automation-watch'
+    | 'bot-acting-turn-read'
+    | 'bot-chat-reads'
+    | 'bot-group-follow-up-delivery'
+    | 'bot-group-latest'
+    | 'bot-group-lost-ends'
+    | 'bot-group-turn-operation'
+    | 'bot-turn-origin'
+    | 'bots-kickoff'
+    | 'connector-leave-thread'
+    | 'ended-turn'
+    | 'new-work-sender-mailbox'
+    | 'reply-evidence'
+    | 'report-claim'
+    | 'send-wait'
+    | 'turn-context'
   /** Sends, by client message id or by the queued card id they carried. */
   operationIds?: readonly string[]
   /** Rows by item id. */

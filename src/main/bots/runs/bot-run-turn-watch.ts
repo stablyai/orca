@@ -121,7 +121,12 @@ async function readRunTurn(
   // Work that ends during the journal read may open a follow-up turn that read missed.
   const liveBefore = waitForBackground ? liveWork() : undefined
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
-  const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
+  const observed = await observeStructuredSend(
+    host,
+    send,
+    { caller: 'automation-watch', withoutToolOutput: true },
+    { signal }
+  )
   const { items, cursor } = observed.journal
   if (undecidedIn !== undefined && undecidedIn !== cursor.epoch) {
     // The chat was reset before the other message was placed, so nothing can place it now.
