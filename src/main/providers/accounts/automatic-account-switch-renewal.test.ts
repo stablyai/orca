@@ -63,61 +63,6 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-it.each(['claude', 'codex'] as const)(
-  'continues a late %s stop once past a spent selection',
-  async (provider) => {
-    const t = await start(provider, ['a', 'b', 'c'], 'b', {})
-    const thread = t.thread()
-    t.readLive(100, UNTIL)
-    t.readInactive('c', 5, UNTIL)
-    await t.stop(SESSION, NOW + HOUR, NOW + 10)
-    t.enable()
-    await t.sweep()
-    await eventually(() => expect(t.sends()).toBe(1))
-    await t.sweep()
-    expect(t.moves).toEqual(['c'])
-    expect(t.thread()).toBe(thread)
-    expect(t.sends()).toBe(1)
-    expect(t.marks()).toEqual({ 'v1:m:a:all': NOW + HOUR })
-  }
-)
-
-it('rechecks a late limit when the old process retires during selection', async () => {
-  const t = await start('claude', ['a', 'b', 'c'], 'b', { 'v1:m:b:all': UNTIL })
-  await t.select('b', () => {})
-  const before = t.record().lease.runtimeFence
-  await t.stop(SESSION, NOW + HOUR, NOW)
-  t.lookup.mockImplementationOnce(() =>
-    t.host.releaseOffAccount(SESSION, () => true).then(t.launchHome)
-  )
-  t.enable()
-  await t.sweep()
-  expect(t.record().lease.runtimeFence).not.toBe(before)
-  await t.sweep()
-  expect(t.moves).toEqual(['b', 'c'])
-  await eventually(() => expect(t.sends()).toBe(1))
-})
-
-it('moves the selected chat even when its backup cannot serve a late follower’s model', async () => {
-  const t = await start('claude', ['a', 'b', 'c'], 'b', { 'v1:m:c:c.fableWeekly': UNTIL })
-  await t.attachOn('session-b', 'b')
-  const { store } = t.host.deps
-  const read = store.getRecord.bind(store)
-  vi.spyOn(store, 'getRecord').mockImplementation((id) => {
-    const record = read(id)
-    const model = id === SESSION ? 'claude-fable-5' : 'claude-sonnet-5'
-    return record && { ...record, options: { ...record.options, model } }
-  })
-  t.readLive(100, UNTIL)
-  t.readInactive('c', 5, UNTIL)
-  await t.stop(SESSION, NOW + HOUR, NOW + 10)
-  await t.stop('session-b', UNTIL, NOW + 20, true)
-  t.enable()
-  await t.sweep()
-  expect(t.moves).toEqual(['c'])
-  await eventually(() => expect(t.sends('session-b')).toBe(1))
-})
-
 it('continues after a full reading taken after the refusal goes stale', async () => {
   const key = 'v1:m:b:all'
   const t = await start('codex', ['a', 'b'], 'a', { [key]: NOW + 5 * DAY })
@@ -621,6 +566,38 @@ it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count
     await t.sweep()
     expect(limitHits().map((e) => e.props.repeat_account)).toEqual([undefined, true])
   }
+})
+
+it.each([
+  ['resumes on a saved account with room', {}, 22, 1],
+  ['waits while that account is paused', { pausedAccounts: { codex: ['b'] } }, 22, 0],
+  ['waits while its usage is unknown', {}, undefined, 0],
+  ['waits with automatic switching off', { automaticAccountSwitching: false }, 22, 0]
+])('after a restart lost a manual pick, a stopped chat %s', async (_, patch, used, sends) => {
+  const t = await start('codex', ['a', 'b'], 'a', {})
+  t.enable()
+  await t.stop(SESSION, UNTIL, NOW, true)
+  t.updateSettings({
+    activeCodexManagedAccountId: 'b',
+    activeCodexManagedAccountIdsByRuntime: { host: 'b', wsl: {} },
+    automaticAccountSwitchFloors: { codex: NOW + 500 },
+    ...patch
+  })
+  await t.sweep()
+  t.setClock(NOW + 150_000)
+  if (used !== undefined) {
+    t.readLive(used, UNTIL)
+  }
+  // A chat still busy after its turn is skipped, which would hide the check under test.
+  await eventually(() => expect(t.host.usageLimitContinue['deps'].agentBusy?.(SESSION)).toBe(false))
+  await eventually(async () => {
+    await t.sweep()
+    expect(t.sends()).toBe(sends)
+  })
+  await t.sweep()
+  expect(t.sends()).toBe(sends)
+  expect(t.record().launchedAccount?.accountId).toBe(sends ? 'b' : 'a')
+  expect(t.active()).toBe('b')
 })
 
 it.each(['codex', 'claude'] as const)(

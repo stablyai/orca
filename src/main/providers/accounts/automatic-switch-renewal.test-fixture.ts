@@ -74,7 +74,7 @@ export async function createRenewalRig(
   const updateSettings = (patch: Partial<typeof state>) => {
     state = { ...state, ...patch }
   }
-  const store = { getSettings, updateSettings }
+  const store = { getSettings, updateSettings, updateSettingsAndFlush: vi.fn() }
   const router = new ClaudeProfileRouter({ getSettings, dataRoot: root, userHome: root, env: {} })
   if (provider === 'claude') {
     installClaudeProfileRouter(router)

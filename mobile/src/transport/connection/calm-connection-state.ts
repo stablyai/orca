@@ -58,48 +58,55 @@ export function stepCalmConnectionState(
   }
 }
 
+/** `hostId` where the computer can change under the hook: the drop of one says nothing of the next. */
 export function useCalmConnectionState(
   state: ConnectionState,
-  lastConnectedAt: number | null
+  lastConnectedAt: number | null,
+  hostId?: string
 ): ConnectionState {
-  const revealRef = useRef<CalmStatusReveal>(CALM_STATUS_IDLE)
-  const [presented, setPresented] = useState<ConnectionState>(
-    () =>
-      stepCalmConnectionState(CALM_STATUS_IDLE, {
-        state,
-        lastConnectedAt,
-        now: Date.now(),
-        since: lastConnectedAt,
-        background: isAppInBackground(),
-        resumedAt: getLastBackgroundResumeAt()
-      }).presented
-  )
+  const step = (previous: CalmStatusReveal, since: number | null, shown?: ConnectionState) =>
+    stepCalmConnectionState(previous, {
+      state,
+      lastConnectedAt,
+      now: Date.now(),
+      since,
+      shown,
+      background: isAppInBackground(),
+      resumedAt: getLastBackgroundResumeAt()
+    })
+  const [shown, setShown] = useState(() => ({
+    hostId,
+    // Use last connect for unseen mount-time drops; erring early exposes real outages promptly.
+    presented: step(CALM_STATUS_IDLE, lastConnectedAt).presented
+  }))
+  let { presented } = shown
+  if (shown.hostId !== hostId) {
+    // Counted from now: when its connection began says nothing of a drop that may be a second old.
+    presented = step(CALM_STATUS_IDLE, null).presented
+    setShown({ hostId, presented })
+  }
   const [wake, setWake] = useState(0)
-  const observedRef = useRef(false)
-  const shownRef = useRef(presented)
+  const runRef = useRef({ hostId, reveal: CALM_STATUS_IDLE, observed: false, presented })
 
   useEffect(() => subscribeAppBackgroundState(() => setWake((count) => count + 1)), [])
 
   useEffect(() => {
-    const step = stepCalmConnectionState(revealRef.current, {
-      state,
-      lastConnectedAt,
-      now: Date.now(),
-      // Use last connect for unseen mount-time drops; erring early exposes real outages promptly.
-      since: observedRef.current ? null : lastConnectedAt,
-      shown: shownRef.current,
-      background: isAppInBackground(),
-      resumedAt: getLastBackgroundResumeAt()
-    })
-    observedRef.current = true
-    revealRef.current = step.next
-    shownRef.current = step.presented
-    setPresented(step.presented)
-    if (step.recheckInMs === null) {
+    if (runRef.current.hostId !== hostId) {
+      runRef.current = { hostId, reveal: CALM_STATUS_IDLE, observed: true, presented }
+    }
+    const run = runRef.current
+    const next = step(run.reveal, run.observed ? null : lastConnectedAt, run.presented)
+    runRef.current = { hostId, reveal: next.next, observed: true, presented: next.presented }
+    setShown((last) =>
+      last.presented === next.presented && last.hostId === hostId
+        ? last
+        : { hostId, presented: next.presented }
+    )
+    if (next.recheckInMs === null) {
       return
     }
-    const timer = setTimeout(() => setWake((count) => count + 1), Math.max(0, step.recheckInMs))
+    const timer = setTimeout(() => setWake((count) => count + 1), Math.max(0, next.recheckInMs))
     return () => clearTimeout(timer)
-  }, [state, lastConnectedAt, wake])
+  }, [state, lastConnectedAt, wake, hostId])
   return presented
 }

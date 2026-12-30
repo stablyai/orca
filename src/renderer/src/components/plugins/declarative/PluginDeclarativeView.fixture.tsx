@@ -37,7 +37,7 @@ const iconButtonToneTree: PluginDeclarativeNode = {
     props: { gap: 'sm', align: 'center' },
     children: [
       { type: 'Text', props: { size: 'sm', weight: 'medium' }, children: [tone] },
-      ...(['outline', undefined] as const).map((variant): PluginDeclarativeNode => ({
+      ...(['outline', 'ghost', undefined] as const).map((variant): PluginDeclarativeNode => ({
         type: 'IconButton',
         props: {
           icon: 'warning',
@@ -57,6 +57,6 @@ export const buttonTones = defineFixture({
 })
 
 export const iconButtonTones = defineFixture({
-  width: 360,
+  width: 440,
   render: () => <PluginDeclarativeView tree={iconButtonToneTree} onEvent={ignoreEvent} />
 })

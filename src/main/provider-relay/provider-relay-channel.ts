@@ -1,3 +1,4 @@
+import { loginSaves } from '../telemetry/claude-login-save'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import type { ProviderRelayAckFlags } from './relayed-provider-cut-keys'
@@ -203,6 +204,13 @@ export class ProviderRelayChannel {
     return deliver !== null
   }
 
+  async captureBeforeDelete(relayId: string): Promise<void> {
+    // Old daemons see a harmless empty write. Missing proof never blocks a voluntary close.
+    await this.client
+      .request('relayWrite', { relayId, data: '', captureBeforeDelete: true }, 250)
+      .catch(() => {})
+  }
+
   write(relayId: string, data: string): Promise<unknown> {
     return this.client.request('relayWrite', { relayId, data }, RELAY_REQUEST_TIMEOUT_MS)
   }
@@ -228,7 +236,7 @@ export class ProviderRelayChannel {
     const instance = this.client.getDaemonIdentity()?.launchNonce
     const reply = await this.client.request(
       'relayClose',
-      grace ? { relayId, grace } : { relayId },
+      { relayId, grace, waitForLogin: true },
       RELAY_SPAWN_TIMEOUT_MS
     )
     if (
@@ -259,7 +267,7 @@ export class ProviderRelayChannel {
     const settle = !relayIds && instance ? captureProviderRelayInventory(instance) : null
     const reply = await this.client.request<ProviderRelayListResult>(
       'relayList',
-      relayIds ? { relayIds } : undefined,
+      { relayIds, saves: loginSaves.track ? true : undefined },
       timeoutMs
     )
     if (
@@ -268,6 +276,9 @@ export class ProviderRelayChannel {
       this.client.getDaemonIdentity()?.launchNonce === instance
     ) {
       settle(new Set(reply.relays.map(({ relayId }) => relayId)))
+    }
+    if (loginSaves.track && Array.isArray(reply.loginSaves)) {
+      reply.loginSaves.forEach(loginSaves.track)
     }
     return reply
   }

@@ -2,7 +2,8 @@
 import { parentPort } from 'node:worker_threads'
 import { installWorkerSendLedger } from '../../../../worker-threads/worker-send-ledger'
 import { replayStagedCookies } from '../../staging/browser-session-cookie-replay'
-import { listCookieImportSourceSites } from './browser-cookie-source-sites'
+import { scanFirefox } from '../browser-cookie-detection'
+import { countProfilePasswords, listCookieImportSourceSites } from './browser-cookie-source-sites'
 import type {
   CookieSourceSitesWorkerRequest,
   CookieSourceSitesWorkerResponse
@@ -17,6 +18,28 @@ if (!parentPort) {
 const port = parentPort
 
 port.on('message', (request: CookieSourceSitesWorkerRequest) => {
+  if (request.kind === 'profile-count') {
+    port.postMessage({
+      id: request.id,
+      kind: 'profile-count',
+      count: countProfilePasswords(request.directory)
+    } satisfies CookieSourceSitesWorkerResponse)
+    return
+  }
+  if (request.kind === 'firefox') {
+    const respond = (result: Awaited<ReturnType<typeof scanFirefox>>): void => {
+      port.postMessage({
+        id: request.id,
+        kind: 'firefox',
+        result
+      } satisfies CookieSourceSitesWorkerResponse)
+    }
+    void scanFirefox().then(respond, (error: unknown) => {
+      console.warn('[browser] Firefox discovery failed', error)
+      respond(null)
+    })
+    return
+  }
   if (request.kind === 'replay') {
     const completed = replayStagedCookies(request.replay)
     port.postMessage({

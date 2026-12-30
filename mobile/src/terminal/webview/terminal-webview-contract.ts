@@ -134,6 +134,7 @@ export type TerminalWebViewHandle = {
   reflow: (cols: number, rows: number, frame: TerminalFrame | null) => void
   clear: () => void
   scrollToBottom: () => void
+  stopScroll: () => void
   fitDimensions: (frame: TerminalFrame) => TerminalFitDimensions | null
   /** The last cell box the document measured, at the text scale it names. */
   measuredCellBox: () => TerminalCellBox | null
