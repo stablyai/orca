@@ -26,12 +26,12 @@ async function start() {
   const orca = await world.startOrca()
   const { ChatAppSignIns } = await import('./chat-app-sign-ins')
   const signIns = new ChatAppSignIns()
-  const begin = () => {
+  const begin = (accountId?: string) => {
     const { signIn } = signIns.begin(
-      INPUT,
+      { ...INPUT, accountId },
       { by: '', name: 'Scout' },
       ({ login, owner }, signal) =>
-        orca.keeper.connectListed({ ...BOT, login }, undefined, { by: owner, signal }),
+        orca.keeper.connectListed({ ...BOT, login }, accountId, { by: owner, signal }),
       (accountId) => void orca.keeper.disconnectListed('bot-1', accountId)
     )!
     return { botId: 'bot-1', by: '', signIn }
@@ -106,6 +106,29 @@ it('leaves no account behind when the window closes, however late', async () => 
   await expect.poll(() => saved().length).toBe(1)
   await world.passed(16 * 60_000)
   await expect.poll(saved).toEqual([])
+})
+
+// Else the account goes minutes after its new login, with every reply it still owes.
+it('leaves an account alone that got a new login after the window went away', async () => {
+  const { signIns, begin, scan, saved, keeper } = await start()
+  const unread = begin()
+  scan('one')
+  await world.passed(0)
+  signIns.read(unread)
+  await expect.poll(() => saved().length).toBe(1)
+  await world.passed(0)
+  const { id } = saved()[0]!
+  const again = begin(id)
+  scan('two')
+  await world.passed(0)
+  signIns.read(again)
+  await expect.poll(() => signIns.read(again)).toMatchObject({ status: 'claimed' })
+  expect(keeper.loginOf('bot-1', id)).toEqual({ token: 'two' })
+  await world.passed(16 * 60_000)
+  signIns.stop(unread)
+  await realTime(100)
+  expect(saved()).toMatchObject([{ id, state: 'connected' }])
+  expect(keeper.loginOf('bot-1', id)).toEqual({ token: 'two' })
 })
 
 // Else whoever scans a code later could take the assistant over.

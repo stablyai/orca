@@ -29,7 +29,7 @@ let inside: Record<string, string[]>
 let whom: BotRequestAsker
 let verified: boolean
 /** The account's connection, as it comes and goes. */
-let connect: () => void
+let connect: (id?: string) => void
 let disconnect: () => void
 
 beforeEach(() => {
@@ -70,27 +70,30 @@ beforeEach(() => {
   }
   const nothing = async (): Promise<ChatDone> => ({ kind: 'unknown' })
   disconnect = () => outbox.disconnected(ID)
-  connect = () =>
-    outbox.connected(account, {
-      ...app,
-      me: { id: 'scout' },
-      limits: { text: { max: 4_000, countIn: 'characters' }, writesFirst: true },
-      start: () => undefined,
-      edit: nothing,
-      remove: nothing,
-      busy: nothing,
-      download: nothing,
-      history: nothing,
-      openDirect: (...asked) => app.openDirect(...asked),
-      find: (...asked) => app.find(...asked),
-      isMember: (...asked) => app.isMember(...asked),
-      gone: new AbortController().signal,
-      close: async () => undefined,
-      send: async (post) => {
-        sent.push(post)
-        return onSend(post)
+  connect = (id = ID) =>
+    outbox.connected(
+      { ...account, id },
+      {
+        ...app,
+        me: { id: 'scout' },
+        limits: { text: { max: 4_000, countIn: 'characters' }, writesFirst: true },
+        start: () => undefined,
+        edit: nothing,
+        remove: nothing,
+        busy: nothing,
+        download: nothing,
+        history: nothing,
+        openDirect: (...asked) => app.openDirect(...asked),
+        find: (...asked) => app.find(...asked),
+        isMember: (...asked) => app.isMember(...asked),
+        gone: new AbortController().signal,
+        close: async () => undefined,
+        send: async (post) => {
+          sent.push(post)
+          return onSend(post)
+        }
       }
-    })
+    )
   onSend = () => ({ kind: 'done', id: `p${sent.length}` })
   connect()
   actions = new ChatAppActions({ state, outbox, bot: () => bot })
@@ -164,6 +167,49 @@ it('posts only to groups that the owner is in or chose, whatever the app finds',
   bot.members = [listed('strangers', 'group')]
   expect(await act('post', 'Strangers')).toMatchObject({ target: {} })
   expect(chats()).toEqual(['new', 'new', 'garden', 'strangers'])
+})
+
+// Else a post meant for one of two groups of the same name goes to the other without a question.
+it('does not post by name while it cannot tell whether another place has that name', async () => {
+  group('garden', 'Garden')
+  group('garden-2', 'Garden')
+  inside = { garden: ['noor'], 'garden-2': ['noor'], new: ['noor'] }
+  expect(await act('post', 'Garden')).toBe('ambiguous')
+  const { isMember } = app
+  app.isMember = async (asked, signal) =>
+    asked.chat === 'garden' ? { kind: 'unknown' } : isMember(asked, signal)
+  expect(await act('post', 'Garden')).toBe('failed')
+  app.isMember = async (asked, signal) => {
+    if (asked.chat === 'garden') {
+      throw new Error('the plugin stopped')
+    }
+    return isMember(asked, signal)
+  }
+  expect(await act('post', 'Garden')).toBe('failed')
+  expect(chats()).toEqual([])
+  // A ref names one place, and a group that is surely closed is no choice.
+  expect(await act('post', `plugin:${ID}:garden-2:group`)).toMatchObject({ target: {} })
+  inside.garden = []
+  app.isMember = isMember
+  expect(await act('post', 'Garden')).toMatchObject({ target: {} })
+  expect(chats()).toEqual(['garden-2', 'garden-2'])
+
+  // The same when one of two accounts does not say which groups it knows.
+  const other = `${ID}-2`
+  bot.pluginAccounts = [...bot.pluginAccounts!, { ...bot.pluginAccounts![0]!, id: other }]
+  setCan('isMember', 'find')
+  connect()
+  connect(other)
+  const found = {
+    kind: 'done' as const,
+    chats: [{ id: 'new', kind: 'group' as const, name: 'New' }]
+  }
+  let asked = 0
+  app.find = async () => ((asked += 1) % 2 ? found : { kind: 'unknown' })
+  expect(await act('post', 'New')).toBe('failed')
+  // An app that never lets the bot look says nothing about the others.
+  app.find = async () => ((asked += 1) % 2 ? found : { kind: 'never', why: 'refused' })
+  expect(await act('post', 'New')).toMatchObject({ target: {} })
 })
 
 // Else whoever may ask learns the names of the owner's groups, and writes into them.

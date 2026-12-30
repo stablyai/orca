@@ -69,6 +69,7 @@ export class ChatAppSignIns {
     const target = JSON.stringify([botId, pluginKey, app, accountId])
     // A window that was closed without a word.
     this.open.forEach((old, id) => old.target === target && this.drop(id, old))
+    this.leaveAlone(botId, accountId)
     const signIn = randomUUID()
     const attempt: Attempt = {
       botId,
@@ -182,6 +183,16 @@ export class ChatAppSignIns {
   private ask(attempt: Attempt, fields: NonNullable<Attempt['ask']>['fields']): Promise<ChatLogin> {
     attempt.ask?.drop(new Error('another question took its place'))
     return new Promise((answer, drop) => (attempt.ask = { id: randomUUID(), fields, answer, drop }))
+  }
+
+  /** Somebody signs in again to an account that an unread attempt made: it is in use. */
+  private leaveAlone(botId: string, accountId: string | undefined): void {
+    this.open.forEach((old) => {
+      const made = old.end?.status === 'refused' ? undefined : old.end?.accountId
+      if (made && made === accountId && old.botId === botId) {
+        old.isTold = true
+      }
+    })
   }
 
   private drop(id: string, attempt: Attempt): void {

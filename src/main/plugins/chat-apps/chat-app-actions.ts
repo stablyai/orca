@@ -23,6 +23,7 @@ import {
   ChatAppReach,
   MOST_GROUPS,
   shownName,
+  type ChatAppClosed,
   type ChatAppDest,
   type ChatAppLive
 } from './chat-app-reach'
@@ -134,7 +135,7 @@ export class ChatAppActions {
     const { account, connection } = live
     const isWanted = ({ names }: ChatAppDest) =>
       names.some((name) => name?.toLowerCase().includes(query.toLowerCase()) ?? false)
-    const byApp = await this.groupsOfApp(live, query, signal)
+    const byApp = (await this.groupsOfApp(live, query, signal)) ?? []
     const isByApp = new Set(byApp.map(({ id }) => this.deps.state.chatNow(account.id, id)))
     const groups = this.reach
       .groups(live, byApp)
@@ -151,12 +152,13 @@ export class ChatAppActions {
     return { open: [...people, ...open], isCut: groups.length > MOST_GROUPS }
   }
 
+  /** Null when the app gave no answer this time. */
   private async groupsOfApp({ connection }: ChatAppLive, text: string, signal: AbortSignal) {
-    const said =
-      connection.can.includes('find') && text
-        ? await connection.find({ text, want: 'groups' }, signal)
-        : null
-    return said?.kind === 'done' ? (said.chats ?? []) : []
+    if (!connection.can.includes('find') || !text) {
+      return []
+    }
+    const said = await connection.find({ text, want: 'groups' }, signal)
+    return said.kind === 'done' ? (said.chats ?? []) : said.kind === 'never' ? [] : null
   }
 
   /** The chat of two with somebody, opened if the app can do that. */
@@ -199,7 +201,9 @@ export class ChatAppActions {
     if (place === null) {
       return fail('invalid_args', BAD_REF)
     }
-    const named = place ? this.atRef(lives, place) : await this.byName(lives, written, signal)
+    const { named, silent } = place
+      ? { named: this.atRef(lives, place) }
+      : await this.byName(lives, written, signal)
     const { open, closed } = await this.reach.open(named, whom, signal)
     if (open.length > 1) {
       const list = open.slice(0, 8).map((each) => `  ${refOf(each)}  ${each.label}`)
@@ -209,9 +213,12 @@ export class ChatAppActions {
       )
     }
     const [dest] = open
-    if (!dest) {
-      return whom.kind === 'owner' && closed[0]
-        ? fail(closed[0].refusal, closed[0].message)
+    // Another place of that name may be the one that is meant.
+    const unsure = closed.find(({ refusal }) => refusal === 'failed') ?? silent
+    if (!dest || unsure) {
+      const why = unsure ?? closed[0]
+      return whom.kind === 'owner' && why
+        ? fail(why.refusal, why.message)
         : fail(
             'refused',
             `This bot may not post to ${shownName(written)}: it isn't the owner, someone on its Who can ask list, or a group it can write to for whoever asked. Run \`orca chat-app find\`.`
@@ -251,23 +258,35 @@ export class ChatAppActions {
     lives: ChatAppLive[],
     written: string,
     signal: AbortSignal
-  ): Promise<ChatAppDest[]> {
+  ): Promise<{ named: ChatAppDest[]; silent?: ChatAppClosed }> {
     const wanted = written.toLowerCase()
     const isNamed = ({ names }: ChatAppDest) => names.some((name) => name?.toLowerCase() === wanted)
     const people = lives.flatMap((live) => this.reach.people(live))
     if (wanted === 'owner') {
-      return people.filter(({ isOwner }) => isOwner)
+      return { named: people.filter(({ isOwner }) => isOwner) }
     }
     const known = [...people, ...lives.flatMap((live) => this.reach.groups(live))].filter(isNamed)
     if (known.length > 0) {
-      return known.slice(0, MOST_GROUPS)
+      return { named: known.slice(0, MOST_GROUPS) }
     }
     const found = await Promise.all(
-      lives.map(async (live) =>
-        this.reach.groups(live, await this.groupsOfApp(live, written, signal))
-      )
+      lives.map(async (live) => ({ live, chats: await this.groupsOfApp(live, written, signal) }))
     )
-    return found.flat().filter(isNamed).slice(0, MOST_GROUPS)
+    const silent = found.find(({ chats }) => chats === null)?.live.account.appName
+    return {
+      named: found
+        .flatMap(({ live, chats }) => this.reach.groups(live, chats ?? []))
+        .filter(isNamed)
+        .slice(0, MOST_GROUPS),
+      ...(silent === undefined
+        ? {}
+        : {
+            silent: {
+              refusal: 'failed',
+              message: `${shownName(silent)} didn't say which groups have that name. Try again, or pass a ref.`
+            }
+          })
+    }
   }
 
   private async directIn(
