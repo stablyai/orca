@@ -1,4 +1,5 @@
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import { normalizeGitRemoteUrl } from '../../../../../shared/git/remotes/git-remote-identity'
 import { getWorkspaceAttachmentUrlScope } from '../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import {
@@ -18,7 +19,7 @@ export function buildGithubWorkItemWorkspaceAttachmentIndex(
 ): ReadonlyMap<string, readonly Worktree[]> {
   const index = new Map<string, Worktree[]>()
   for (const worktree of worktrees) {
-    if (worktree.isArchived) {
+    if (worktree.isArchived || isWorktreeRetiredByRemoval(worktree)) {
       continue
     }
     for (const item of getWorkspaceAttachments(worktree)) {
@@ -51,7 +52,7 @@ export function findGithubWorkItemWorkspaceAttachment(
   const source = sourceUrl ? parseGitHubIssueOrPRLink(sourceUrl) : null
   return (
     worktrees.find((worktree) => {
-      if (worktree.isArchived) {
+      if (worktree.isArchived || isWorktreeRetiredByRemoval(worktree)) {
         return false
       }
 

@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
   isWslUncPathForCallerLinuxPath,
   isWslUncPathForLinuxMountedPath
@@ -12,7 +13,7 @@ async function listFolderPaths(client: RuntimeClient): Promise<string[]> {
     return result.folderWorkspaces.map((folder) => folder.folderPath)
   } catch (error) {
     // An older host has no folder catalog; its worktrees still translate.
-    if (error instanceof RuntimeRpcFailureError && error.code === 'method_not_found') {
+    if (error instanceof RuntimeRpcFailureError && isMethodMissing(error, HOSTS_BEFORE.v1_4_61)) {
       return []
     }
     throw error

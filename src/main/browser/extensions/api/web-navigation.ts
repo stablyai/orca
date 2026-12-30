@@ -7,6 +7,7 @@ import {
 import { webFrameMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { urlWithoutHash } from '#shared/browser/navigation/browser-url-hash'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import {
@@ -35,7 +36,7 @@ function frameDetails(
 ) {
   return {
     tabId,
-    url,
+    url: redactKagiSessionToken(url),
     processId: frame.processId,
     ...chromeFrameDocument(frame, withDocument),
     timeStamp: Date.now()
@@ -123,7 +124,11 @@ function findFrame(
 }
 
 function describeFrame(frame: Electron.WebFrameMain) {
-  return { errorOccurred: false, url: frame.url, ...chromeFrameDocument(frame, true) }
+  return {
+    errorOccurred: false,
+    url: redactKagiSessionToken(frame.url),
+    ...chromeFrameDocument(frame, true)
+  }
 }
 
 export function registerWebNavigationNamespace(): void {
@@ -270,7 +275,7 @@ export function observeBrowserExtensionWebNavigation(contents: Electron.WebConte
       sourceTabId: tabId,
       sourceProcessId: contents.mainFrame.processId,
       sourceFrameId: 0,
-      url: details.url,
+      url: redactKagiSessionToken(details.url),
       tabId: window.webContents.id,
       timeStamp: Date.now()
     })

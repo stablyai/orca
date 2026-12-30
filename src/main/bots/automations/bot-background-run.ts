@@ -335,6 +335,7 @@ export async function stopUntilIdle(
       if (
         'outcome' in end ||
         end.unavailable === 'removed' ||
+        end.unavailable === 'stopped' ||
         end.unavailable === 'edited' ||
         end.unavailable === 'shared'
       ) {

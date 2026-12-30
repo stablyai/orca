@@ -3,8 +3,8 @@ import type { StructuredAgentSessionAttachLock } from '../acquisition/structured
 import { continuingStructuredAgentSessionCompilerPermission } from '../delivery/structured-agent-session-handing-over'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
-  agentChatPermissionModes,
-  savedChatPermissionMode
+  savedChatPermissionMode,
+  structuredAgentPermissionModes
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
@@ -22,8 +22,9 @@ export function structuredAgentSessionImmediatePermission(
   deps: Pick<StructuredAgentSessionHostDeps, 'agents' | 'isReadOnlySession'>,
   record: Pick<AgentSessionRecord, 'sessionId' | 'provider' | 'permissionMode'>
 ): AgentChatPermissionChoice | null {
-  const support = agentChatPermissionModes(record.provider)
-  if (!support || !deps.agents.definition(record.provider)) {
+  const definition = deps.agents.definition(record.provider)
+  const support = structuredAgentPermissionModes(record.provider, definition?.permissionModes)
+  if (!support || !definition) {
     return null
   }
   // A read-only run (a look or a tidy-up) launches asking whatever its chat chose, and Orca's

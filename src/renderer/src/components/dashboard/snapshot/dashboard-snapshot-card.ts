@@ -1,3 +1,4 @@
+import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import { agentRowStateDecaysAfter } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { interactivePromptLabel } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
@@ -130,7 +131,9 @@ export function buildDashboardSnapshotCard(args: {
     review: context?.review,
     subagents,
     lastUserMessage: isTitleDerived ? undefined : nonEmpty(row.entry.prompt),
-    lastAgentMessage: isTitleDerived ? undefined : nonEmpty(row.entry.lastAssistantMessage),
+    lastAgentMessage: isTitleDerived
+      ? undefined
+      : nonEmpty(agentShownMessage(row.entry.lastAssistantMessage)),
     startedAt: row.startedAt,
     finishedAt,
     stateChangedAt: row.entry.stateStartedAt || row.startedAt,

@@ -30,6 +30,8 @@ export type PendingCrossFileTarget = {
   line: number
   column: number
   matchLength: number
+  /** The definition's line as parsed; absent for references. */
+  lineContent?: string
 }
 
 const modelContextStacks = new Map<string, NavigationModelContext[]>()
@@ -98,7 +100,10 @@ export function rememberCrossFileTarget(
   target: PendingCrossFileTarget,
   options?: { keepExisting?: boolean }
 ): void {
-  if (options?.keepExisting && pendingCrossFileTargets.has(uriKey)) {
+  const existing = options?.keepExisting ? pendingCrossFileTargets.get(uriKey) : undefined
+  if (existing) {
+    // Newer locations may reuse the line number after the file changed, so its text no longer applies.
+    existing.lineContent = undefined
     return
   }
   pendingCrossFileTargets.delete(uriKey)

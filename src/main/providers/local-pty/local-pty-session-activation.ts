@@ -1,3 +1,4 @@
+import { recordOpenCodeTerminalProfile } from '../../pty/opencode-terminal-profile'
 import { ptyForegroundGroupReader } from '../../pty/process-retirement/pty-master-foreground-observation'
 import { createGitBashConsoleCapacityDetector } from '../../../shared/terminal/pty/lifecycle/git-bash-console-capacity'
 import { withInitialOutputDiagnostic } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
@@ -71,6 +72,7 @@ export function activateLocalPtySession(args: {
   const { id, incarnationId, spawn, getOptions, plan, env, proc, spawnedWslDistro } = args
   createPtyPhysicalExit(id)
   ptyReportsChildExitStatus.set(id, args.reportsChildExitStatus)
+  recordOpenCodeTerminalProfile(proc, env)
   ptyProcesses.set(id, proc)
   ptyInitialCwd.set(id, plan.cwd)
   if (spawnedWslDistro !== undefined) {

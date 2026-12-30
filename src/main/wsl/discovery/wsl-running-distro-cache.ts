@@ -5,6 +5,7 @@ import { wslDistroListRetryDelayMs } from './wsl-distro-retry'
 let cache: string[] | null = null
 // Monotonic start of the probe that produced `cache`; it answers any caller anchored before then.
 let cacheStartedAt = -Infinity
+let cacheAnsweredAt = -Infinity
 let retryAfterMs = 0
 let failureStreak = 0
 // One read per failure window may skip the backoff, so a single failed read cannot block gate reads for minutes.
@@ -137,6 +138,7 @@ function observeRunningWslDistros(
       const previous = cache
       cache = distros
       cacheStartedAt = startedAt
+      cacheAnsweredAt = performance.now()
       retryAfterMs = 0
       failureStreak = 0
       backoffBypassed = false
@@ -163,10 +165,13 @@ export function peekConfirmedRunningWslDistros(): readonly string[] | null {
   return cache
 }
 
-/** The last confirmed list with its probe's start, for callers that must judge its age. */
+/** The last confirmed list with its probe's start and answer, for callers that must judge its age. */
 export function peekConfirmedRunningWslDistrosObservation(): {
   distros: readonly string[]
   probeStartedAt: number
+  answeredAt: number
 } | null {
-  return cache ? { distros: cache, probeStartedAt: cacheStartedAt } : null
+  return cache
+    ? { distros: cache, probeStartedAt: cacheStartedAt, answeredAt: cacheAnsweredAt }
+    : null
 }

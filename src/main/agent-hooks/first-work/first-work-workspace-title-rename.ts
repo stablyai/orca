@@ -85,7 +85,7 @@ export async function runFolderWorkspaceTitleAutoRename(
     return defer('project-moving', 'a WSL move started during generation')
   }
   if (!generated.success) {
-    return failedGenerationVerdict(worktreeId, generated, deps, verdicts)
+    return failedGenerationVerdict(worktreeId, generated, deps)
   }
   if (!deps.getSettings().autoRenameBranchFromWork) {
     return {

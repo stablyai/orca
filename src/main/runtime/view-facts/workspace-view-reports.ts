@@ -164,6 +164,11 @@ export class WorkspaceViewReports {
     return this.latestByWorkspace.get(workspace)?.windowId ?? null
   }
 
+  /** Whether `windowId` itself reported `workspace`. */
+  windowReports(windowId: number, workspace: string): boolean {
+    return this.byWindow.get(windowId)?.views.has(workspace) === true
+  }
+
   /** Reported editor dirty/untitled states for one specific window's view of `workspace`. */
   editorFilesForWindow(
     workspace: string,

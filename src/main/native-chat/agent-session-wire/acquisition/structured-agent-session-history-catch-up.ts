@@ -39,12 +39,18 @@ export type HistoryCatchUpJournalView = { physicalCursor: AgentJournalCursor }
 export async function captureHistoryCatchUpView<View>(
   history: StructuredAgentSessionHistoryJournal,
   read: (physicalCursor: AgentJournalCursor) => Promise<View>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: { keepOrder?: boolean }
 ): Promise<View & HistoryCatchUpJournalView> {
   signal?.throwIfAborted()
-  return await history.readInOrder(async () => {
-    signal?.throwIfAborted()
-    const physicalCursor = await history.reads.physicalCursor(signal)
+  const capture = async (): Promise<View & HistoryCatchUpJournalView> => {
+    const firstCursor = async () => {
+      signal?.throwIfAborted()
+      return await history.reads.physicalCursor(signal)
+    }
+    const physicalCursor = options?.keepOrder
+      ? await firstCursor()
+      : await history.readInOrder(firstCursor)
     signal?.throwIfAborted()
     const view = await read(physicalCursor)
     signal?.throwIfAborted()
@@ -53,7 +59,9 @@ export async function captureHistoryCatchUpView<View>(
       throw new StaleHistoryError()
     }
     return { ...view, physicalCursor }
-  })
+  }
+  // Keep chat order across the read when the caller delivers view leads before commit.
+  return options?.keepOrder ? await history.readInOrder(capture) : await capture()
 }
 
 export type HistoryCatchUpContext<View> = {

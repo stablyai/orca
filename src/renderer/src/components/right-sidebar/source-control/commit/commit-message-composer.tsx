@@ -8,6 +8,7 @@ export function CommitMessageComposer({
   rows,
   commitMessage,
   disabled,
+  busy,
   onCommitMessageChange,
   describedBy,
   showGenerate,
@@ -20,6 +21,7 @@ export function CommitMessageComposer({
   rows: number
   commitMessage: string
   disabled: boolean
+  busy: boolean
   onCommitMessageChange: (message: string) => void
   describedBy: string
   showGenerate: boolean
@@ -36,12 +38,15 @@ export function CommitMessageComposer({
         rows={rows}
         value={commitMessage}
         disabled={disabled}
+        // Chromium drops the focus of a disabled field, so running work only locks it.
+        readOnly={busy}
+        aria-busy={busy}
         onChange={(e) => onCommitMessageChange(e.target.value)}
         placeholder={t('auto.components.right.sidebar.SourceControl.0d0a8359d3', 'Message')}
         aria-label={t('auto.components.right.sidebar.SourceControl.b94112eb9e', 'Commit message')}
         aria-describedby={describedBy || undefined}
         // Reserve Generate icon space and pin disabled borders so Chromium cannot wash out the field outline.
-        className={`scrollbar-sleek-follow mt-0.5 min-h-14 w-full resize-none appearance-none rounded-md border border-input bg-background shadow-xs px-2 py-1.5 text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:border-input disabled:bg-background disabled:text-foreground disabled:shadow-xs dark:bg-input/30 dark:disabled:bg-input/30 ${
+        className={`scrollbar-sleek-follow mt-0.5 min-h-14 w-full resize-none appearance-none rounded-md border border-input bg-background shadow-xs px-2 py-1.5 text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring read-only:cursor-not-allowed disabled:cursor-not-allowed disabled:border-input disabled:bg-background disabled:text-foreground disabled:shadow-xs dark:bg-input/30 dark:disabled:bg-input/30 ${
           showGenerate ? 'pr-8' : ''
         }`}
       />

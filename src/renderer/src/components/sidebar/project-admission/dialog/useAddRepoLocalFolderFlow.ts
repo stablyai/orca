@@ -36,6 +36,7 @@ export function useAddRepoLocalFolderFlow({
   droppedLocalPath,
   pickedLocalPaths = null,
   onPickedPathsUnsettled,
+  onHeldPathUnsettled,
   activeRuntimeEnvironmentId,
   folderConfirmation,
   onFolderReady,
@@ -54,6 +55,8 @@ export function useAddRepoLocalFolderFlow({
   pickedLocalPaths?: readonly string[] | null
   /** Close a suppressed start dialog when pre-picked paths finish without opening nested review or another modal. */
   onPickedPathsUnsettled?: () => void
+  /** The same for a pre-picked path added later, from the notice that held it. */
+  onHeldPathUnsettled?: () => void
   activeRuntimeEnvironmentId: string | null | undefined
   folderConfirmation: FolderConfirmation
   onFolderReady?: (repo: Repo) => void
@@ -263,13 +266,23 @@ export function useAddRepoLocalFolderFlow({
       mode: LocalPathAddMode = 'single'
     ): Promise<LocalPathAddResult> => {
       const gen = ++localAddGenRef.current
+      let unsettled = true
       setIsAdding(true)
       return runWithFinally(
-        () => addLocalPathForGeneration(path, source, gen, mode),
-        () => finishAddAttempt(gen)
+        async () => {
+          const result = await addLocalPathForGeneration(path, source, gen, mode)
+          unsettled = result.status === 'failed'
+          return result
+        },
+        () => {
+          if (unsettled && gen === localAddGenRef.current) {
+            onHeldPathUnsettled?.()
+          }
+          finishAddAttempt(gen)
+        }
       )
     },
-    [addLocalPathForGeneration, finishAddAttempt, setIsAdding]
+    [addLocalPathForGeneration, finishAddAttempt, onHeldPathUnsettled, setIsAdding]
   )
 
   const handleAddLocalPaths = useCallback(

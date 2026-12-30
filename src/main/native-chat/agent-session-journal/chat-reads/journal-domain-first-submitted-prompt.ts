@@ -99,9 +99,10 @@ export function readJournalDomainFirstSubmittedPrompt(
         itemId
       )) {
         const examined = scope.examined(match)
-        const prompt = firstStructuredAgentSessionPrompt([
-          scope.decode<AgentJournalRenderItem>(examined.payload_json)
-        ])
+        const prompt = firstStructuredAgentSessionPrompt(
+          [scope.decode<AgentJournalRenderItem>(examined.payload_json)],
+          'submission'
+        )
         if (!prompt) {
           continue
         }

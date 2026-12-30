@@ -27,24 +27,12 @@ export function GHEditSectionHorizontal({
   isStatePending,
   isAssigneesPending,
   isLabelsPending,
-  statusPopoverOpen,
   assigneePopoverOpen,
   labelPopoverOpen,
-  duplicatePickerOpen,
-  duplicateSearch,
-  duplicateError,
   duplicatePickerTitle,
-  filteredDuplicateCandidates,
-  directDuplicateTarget,
-  onStatusOpenChange,
   onAssigneeOpenChange,
   onLabelOpenChange,
   onStateChange,
-  onDuplicateSearchChange,
-  onDuplicateSearchSubmit,
-  onCloseAsDuplicate,
-  onBackFromDuplicate,
-  onOpenDuplicatePicker,
   onAssigneeToggle,
   onLabelToggle,
   onOpenOrUseWorkspace,
@@ -62,24 +50,12 @@ export function GHEditSectionHorizontal({
   isStatePending: boolean
   isAssigneesPending: boolean
   isLabelsPending: boolean
-  statusPopoverOpen: boolean
   assigneePopoverOpen: boolean
   labelPopoverOpen: boolean
-  duplicatePickerOpen: boolean
-  duplicateSearch: string
-  duplicateError: string | null
   duplicatePickerTitle: string
-  filteredDuplicateCandidates: GitHubWorkItem[]
-  directDuplicateTarget: number | null
-  onStatusOpenChange: (open: boolean) => void
   onAssigneeOpenChange: (open: boolean) => void
   onLabelOpenChange: (open: boolean) => void
   onStateChange: (newState: 'open' | 'closed', closeAction?: TaskPageGitHubCloseAction) => void
-  onDuplicateSearchChange: (value: string) => void
-  onDuplicateSearchSubmit: () => void
-  onCloseAsDuplicate: (targetIssueNumber: number | string) => void
-  onBackFromDuplicate: () => void
-  onOpenDuplicatePicker: () => void
   onAssigneeToggle: (login: string) => void
   onLabelToggle: (label: string) => void
   onOpenOrUseWorkspace: () => void
@@ -94,20 +70,8 @@ export function GHEditSectionHorizontal({
         variant="pill"
         localState={localState}
         isPending={isStatePending}
-        statusPopoverOpen={statusPopoverOpen}
-        duplicatePickerOpen={duplicatePickerOpen}
-        duplicateSearch={duplicateSearch}
-        duplicateError={duplicateError}
         duplicatePickerTitle={duplicatePickerTitle}
-        filteredDuplicateCandidates={filteredDuplicateCandidates}
-        directDuplicateTarget={directDuplicateTarget}
-        onOpenChange={onStatusOpenChange}
         onStateChange={onStateChange}
-        onDuplicateSearchChange={onDuplicateSearchChange}
-        onDuplicateSearchSubmit={onDuplicateSearchSubmit}
-        onCloseAsDuplicate={onCloseAsDuplicate}
-        onBackFromDuplicate={onBackFromDuplicate}
-        onOpenDuplicatePicker={onOpenDuplicatePicker}
       />
       <GHEditSectionLabelsPill
         localLabels={localLabels}
@@ -143,14 +107,14 @@ export function GHEditSectionHorizontal({
           menu={
             hasAttachedWorkspace || hasReachableBot ? (
               <>
-                {hasReachableBot ? (
-                  <SendToBotMenuItem target={githubSendTarget(item, 'detail')} />
-                ) : null}
                 {hasAttachedWorkspace ? (
                   <DropdownMenuItem onSelect={() => onUse(item)}>
                     <Plus className="size-4" />
                     {t('auto.components.GitHubItemDialog.36182aa57f', 'Start new workspace')}
                   </DropdownMenuItem>
+                ) : null}
+                {hasReachableBot ? (
+                  <SendToBotMenuItem target={githubSendTarget(item, 'detail')} />
                 ) : null}
               </>
             ) : null

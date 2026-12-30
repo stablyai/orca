@@ -1,13 +1,16 @@
 import { useCallback, useContext, useMemo } from 'react'
 import { useCanGoBack, useNavigation, useRouter } from 'expo-router'
+import { holdSessionLeave } from '../session/session-leave-guard'
 import {
   BRIDGE_MAX_ROUTE_HREF_CHARS,
+  BRIDGE_MAX_ROUTE_PARAM_CHARS,
   BRIDGE_ROUTE_HREF_PATTERN
 } from '../mobile-web-shell/bridge/protocol/bridge-caps'
 import {
   BRIDGE_RELAYED_GROUP_ROUTE_GRANT,
   BRIDGE_SESSION_PANE_RETURN_GRANT
 } from '../mobile-web-shell/bridge/protocol/bridge-frame-fields'
+import { readPageComputers } from '../mobile-web-shell/bridge/app-page/page-computers'
 import { matchesRoutePattern } from '../mobile-web-shell/routing/page-route-policy'
 import type { BridgeRpcClient } from '../mobile-web-shell/bridge/client-state/bridge-rpc-client-contract'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
@@ -74,6 +77,10 @@ export function createRefusalReporter(): (reason: RouteHandoffRefusal, target: s
 
 // Require listed patterns and grant coverage because local targets retain the opener’s authority. Missing pairs preserve older shells; a present list lacking this target cannot justify a local hop.
 export function servedHere(client: BridgeRpcClient, target: string): boolean {
+  // An app page shows one screen; even its own path with other params is another entry on the app's stack.
+  if (readPageComputers() !== null) {
+    return false
+  }
   const pathname = pathnameOf(target)
   const session = client.getShellSession()
   const pattern = (session?.pageRoutes ?? []).find((candidate) =>
@@ -176,8 +183,21 @@ export function useRouteHandoff(): RouteHandoff {
 
   return useMemo<RouteHandoff>(() => {
     const report = createRefusalReporter()
-    const handOff = (href: RouterHref, replace = false): RouteHandoffOutcome =>
-      handOffRoute(client, stringifyRouteHref(workspacePeerHref(href, peer)), report, replace)
+    const handOff = (href: RouterHref, replace = false): RouteHandoffOutcome => {
+      let target = stringifyRouteHref(workspacePeerHref(href, peer))
+      // Only the shell has a route budget. Local navigation keeps the original heading.
+      if (
+        typeof href !== 'string' &&
+        href.pathname === '/h/[hostId]/files/preview/[worktreeId]' &&
+        typeof href.params?.anchor === 'string' &&
+        (href.params.anchor.length > BRIDGE_MAX_ROUTE_PARAM_CHARS ||
+          target.length > BRIDGE_MAX_ROUTE_HREF_CHARS)
+      ) {
+        const { anchor: _anchor, ...params } = href.params
+        target = stringifyRouteHref(workspacePeerHref({ ...href, params }, peer))
+      }
+      return handOffRoute(client, target, report, replace)
+    }
     return {
       ...router,
       push: (href, options) => {
@@ -248,7 +268,7 @@ export function useBackPastBeneath(): () => void {
   return useCallback(() => {
     if ((navigation.getState()?.index ?? 0) >= 2) {
       router.dismiss(2)
-    } else if (!client.notifyNavigateBack()) {
+    } else if (!holdSessionLeave('shell') && !client.notifyNavigateBack()) {
       router.back()
     }
   }, [client, navigation, router])

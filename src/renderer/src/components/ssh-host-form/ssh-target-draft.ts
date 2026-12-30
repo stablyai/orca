@@ -84,6 +84,10 @@ export type ParsedSshHostInput = {
   invalidPort?: boolean
 }
 
+export function getSshCommandBody(input: string): string | undefined {
+  return /^\s*(?:\$\s+)?ssh\s+(\S.*)$/s.exec(input)?.[1]
+}
+
 export function parseSshHostInput(rawInput: string): ParsedSshHostInput | null {
   const input = rawInput.trim()
   if (!input) {
@@ -98,7 +102,8 @@ export function parseSshHostInput(rawInput: string): ParsedSshHostInput | null {
   const username = atIndex > 0 ? input.slice(0, atIndex).trim() : undefined
   const hostPort = atIndex > 0 ? input.slice(atIndex + 1).trim() : input
   const parsed = parseHostAndOptionalPort(hostPort)
-  if (!parsed.host) {
+  // Why: a whole ssh command is no address, but a bad port in it must still block saving.
+  if (!parsed.host || (!parsed.invalidPort && getSshCommandBody(input) !== undefined)) {
     return null
   }
 
@@ -183,6 +188,17 @@ export function hasAdvancedConnectionValues(form: EditingTarget): boolean {
 export function isSshTargetFormDirty(current: EditingTarget, baseline: EditingTarget): boolean {
   return (
     current.label !== baseline.label ||
+    current.allowRemoteCliControl !== baseline.allowRemoteCliControl ||
+    current.reconnectOnLaunch !== baseline.reconnectOnLaunch ||
+    isSshTargetConnectionDirty(current, baseline)
+  )
+}
+
+export function isSshTargetConnectionDirty(
+  current: EditingTarget,
+  baseline: EditingTarget
+): boolean {
+  return (
     current.configHost !== baseline.configHost ||
     current.host !== baseline.host ||
     current.port !== baseline.port ||
@@ -192,9 +208,7 @@ export function isSshTargetFormDirty(current: EditingTarget, baseline: EditingTa
     current.proxyCommand !== baseline.proxyCommand ||
     current.jumpHost !== baseline.jumpHost ||
     current.systemSshConnectionReuse !== baseline.systemSshConnectionReuse ||
-    current.systemSshProxyConnectionReuse !== baseline.systemSshProxyConnectionReuse ||
-    current.allowRemoteCliControl !== baseline.allowRemoteCliControl ||
-    current.reconnectOnLaunch !== baseline.reconnectOnLaunch
+    current.systemSshProxyConnectionReuse !== baseline.systemSshProxyConnectionReuse
   )
 }
 
@@ -286,7 +300,7 @@ function parseHostAndOptionalPort(input: string): {
   return { host: input }
 }
 
-function parsePort(value: string): number | undefined {
+export function parsePort(value: string): number | undefined {
   if (!/^\d+$/.test(value)) {
     return undefined
   }

@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { createNativeChatPtySessionOptions } from '#shared/native-chat/input/session-options/native-chat-pty-session-options'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as terminalData from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
@@ -173,4 +174,41 @@ it('never falls back to a direct SSH Enter refused after unmount', async () => {
     expect(written).not.toContain('\r')
     expect(written.length).toBe(2)
   })
+})
+
+it.each([
+  ['unsent draft', 'unsentTerminalText'],
+  [null, 'unreadableTerminalInput']
+])('never erases unsent terminal text to change effort (%s)', async (draft, code) => {
+  vi.useFakeTimers()
+  const written: string[] = []
+  vi.stubGlobal('api', {
+    pty: {
+      writeAccepted: async (_: string, data: string) => written.push(data) > 0,
+      write: (_: string, data: string) => written.push(data)
+    }
+  })
+  const { result, unmount } = renderHook(() =>
+    useNativeChatSessionOptionCommand({
+      agent: 'claude',
+      disabled: false,
+      resolveTarget: () => ({ ptyId: 'draft-pty' }),
+      readTerminalDraft: () => draft
+    })
+  )
+  const surface = createNativeChatPtySessionOptions({
+    agent: 'claude',
+    scopeKey: 'draft-pty',
+    mode: 'live',
+    modelLabel: 'Model',
+    dispatchCommand: result.current.dispatch
+  })!
+  surface.reportSessionOptions({ model: 'opus', effort: 'low' })
+  await act(async () => {
+    const change = surface.setOption('effort', 'high').catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await change).toMatchObject({ code })
+  })
+  expect(written).toEqual([])
+  unmount()
 })

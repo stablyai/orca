@@ -165,7 +165,7 @@ export function agentBrowserCommandOf(
   }
   let start = 0
   while (args[start]?.startsWith('--')) {
-    start += 2
+    start += args[start] === '--json' ? 1 : 2
   }
   return args.slice(start).filter((arg) => arg !== '--json')
 }

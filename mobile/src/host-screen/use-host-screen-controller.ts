@@ -11,11 +11,7 @@ import {
   useForceReconnect,
   useHostClient
 } from '../transport/connection/host-client-hooks'
-import {
-  useLastConnectedAt,
-  useReconnectAttempt,
-  useRelayRecoveryStatus
-} from '../transport/connection/client-context-connection-metrics'
+import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import {
   useHostDisplayWorktrees,
   useResolvedHostPlatform
@@ -73,9 +69,8 @@ export function useHostScreenController({
   const insets = useSafeAreaInsets()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { client, state: connState } = useHostClient(hostId)
-  const reconnectAttempts = useReconnectAttempt(hostId)
-  const lastConnectedAt = useLastConnectedAt(hostId)
-  const relayRecovery = useRelayRecoveryStatus(hostId)
+  const connectionInputs = useHostConnectionInputs(hostId)
+  const { lastConnectedAt } = connectionInputs
   const forgetHostClient = useForgetHostClient()
   const forceReconnectHost = useForceReconnect()
   const {
@@ -91,12 +86,10 @@ export function useHostScreenController({
   const connectionVerdict = classifyConnection(
     {
       state: connState,
-      reconnectAttempts,
-      lastConnectedAt,
+      ...connectionInputs,
       hostName: state.hostName,
       // Link-local hosts are never dialed directly, so a refusal there must advise re-pairing.
-      endpoint: storedHost?.endpoint,
-      ...relayRecovery
+      endpoint: storedHost?.endpoint
     },
     t
   )
@@ -290,8 +283,6 @@ export function useHostScreenController({
     noticeParam,
     onHideSidebar,
     reconnect,
-    reconnectAttempts,
-    relayRecovery,
     routeNotice,
     router,
     sectionsResult,

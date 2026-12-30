@@ -7,7 +7,7 @@ import { cn } from '@/lib/class-names'
 import { filterGitHubMentionOptions } from '@/components/github/github-mention-option-filter'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import type { MentionOption, MentionQuery } from '../page-types'
-import { findMentionQuery } from './query'
+import { findMentionQuery, insertMentionLogin } from './query'
 
 export function MentionTextarea({
   fieldProps,
@@ -66,18 +66,15 @@ export function MentionTextarea({
       if (!query) {
         return
       }
-      const suffix = value[caret] && !/\s/.test(value[caret]) ? ' ' : ''
-      const inserted = `@${option.login}${suffix}`
-      const nextValue = `${value.slice(0, query.atIndex)}${inserted}${value.slice(caret)}`
-      const nextCaret = query.atIndex + inserted.length
-      onValueChange(nextValue)
+      const next = insertMentionLogin(value, caret, query, option.login, mentionOptions)
+      onValueChange(next.value)
       setMentionQuery(null)
       requestAnimationFrame(() => {
         textarea?.focus()
-        textarea?.setSelectionRange(nextCaret, nextCaret)
+        textarea?.setSelectionRange(next.caret, next.caret)
       })
     },
-    [mentionQuery, onValueChange, textareaRef, value]
+    [mentionOptions, mentionQuery, onValueChange, textareaRef, value]
   )
 
   return (

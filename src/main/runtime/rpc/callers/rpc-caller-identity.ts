@@ -32,6 +32,19 @@ export function isPersonRpcCaller(context: {
   )
 }
 
+export function projectRemovalRpcCaller(context: {
+  caller?: RpcCallerIdentity
+  plugin?: unknown
+}): 'window' | 'cli' | 'rpc' {
+  if (context.plugin !== undefined) {
+    return 'rpc'
+  }
+  if (isAgentRpcCaller(context.caller)) {
+    return 'cli'
+  }
+  return context.caller?.kind === 'desktop' ? 'window' : 'rpc'
+}
+
 /** Trust explicit transport identity; unnamed declared clients have none. Temporarily, no declared client means local CLI.
  * The runtime socket stamps local-cli explicitly; plugin approval never trusts identity alone (it needs the approve fingerprint). */
 export function resolveRpcCallerIdentity(

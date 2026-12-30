@@ -135,6 +135,7 @@ export class InPlacePaneRestarts {
           attempt.settleFailure(false)
           return stop.stopped ? await leaveSlept() : attempt.stopRefused(stop.refusal)
         }
+        updatePreparedTranscriptPath(resumeRecord, ptyId, session, stop.transcriptPath)
         // The saved binding still names the stopped terminal, which the create would try to reattach.
         const released = await retireReplacedPaneBinding(host.store, {
           ptyId,
@@ -227,6 +228,27 @@ export class InPlacePaneRestarts {
       return allowMissingScreen ? { busy: false, withoutScreen: true } : { busy: true }
     }
     return { busy: false, historySeed: captured.historySeed, withoutScreen: false }
+  }
+}
+
+function updatePreparedTranscriptPath(
+  resumeRecord: Awaited<
+    ReturnType<PaneRestartsDeps['resume']['sleepResumeRecords']['capture']>
+  > | null,
+  ptyId: string,
+  session: PaneRestartSession,
+  transcriptPath: string | undefined
+): void {
+  if (!transcriptPath) {
+    return
+  }
+  for (const record of resumeRecord?.get(ptyId)?.records ?? []) {
+    if (
+      record.agent === session.agent &&
+      record.providerSession.id === session.providerSession?.id
+    ) {
+      record.providerSession = { ...record.providerSession, transcriptPath }
+    }
   }
 }
 

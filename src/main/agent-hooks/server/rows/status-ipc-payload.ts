@@ -20,6 +20,7 @@ export function toAgentStatusIpcPayload(
       : {}),
     stateStartedAt: entry.stateStartedAt,
     ...(entry.turnStartedAt !== undefined ? { turnStartedAt: entry.turnStartedAt } : {}),
+    ...(entry.personSentAt !== undefined ? { personSentAt: entry.personSentAt } : {}),
     ...pickHostTurnEnd(entry),
     ...(entry.providerSession ? { providerSession: entry.providerSession } : {}),
     ...(cliWriterTopology(entry) === 'shared' ? { executionHost: 'shared' as const } : {}),

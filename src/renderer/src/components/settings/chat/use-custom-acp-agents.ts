@@ -1,0 +1,236 @@
+import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import type { AcpRegistryCatalogEntry } from '#shared/acp/acp-registry-types'
+import { CUSTOM_ACP_AGENT_LIMIT, type CustomAcpAgentConfig } from '#shared/acp/custom-acp-agents'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '#shared/execution-host/execution-host'
+import { STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { useTranslate } from '@/i18n/use-translate'
+import {
+  installAcpRegistryAgent,
+  readAcpRegistryCatalog,
+  removeAcpRegistryRuntime
+} from '@/runtime/native-chat/agent-catalogs/acp-registry-client'
+import {
+  refreshHostStructuredAgents,
+  refreshLocalHostStructuredAgents
+} from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
+import { useHostStructuredAgentAvailability } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent-availability'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import {
+  getHostSettingUpdateFailedMessage,
+  useHostSetting,
+  useSettingsHostLabel
+} from '../host-scope/use-host-setting'
+
+const EMPTY_CUSTOM_ACP_AGENTS: CustomAcpAgentConfig[] = []
+
+function upsertCustomAcpAgent(
+  current: readonly CustomAcpAgentConfig[],
+  saved: CustomAcpAgentConfig
+): CustomAcpAgentConfig[] {
+  const exists = current.some((item) => item.id === saved.id)
+  return exists ? current.map((item) => (item.id === saved.id ? saved : item)) : [...current, saved]
+}
+
+type AcpMutationTarget = {
+  ownerKey: string
+  fallbackAgents: CustomAcpAgentConfig[]
+  update: (value: CustomAcpAgentConfig[]) => Promise<boolean>
+  hostLabel: string
+  environmentId: string | null
+  executionHostId: string
+  runtimeId: string | null | undefined
+  capabilities: readonly string[] | undefined
+}
+
+export function useCustomAcpAgentsController({
+  settings,
+  updateSettings,
+  hostScope
+}: {
+  settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  hostScope: SettingsHostScope
+}) {
+  const t = useTranslate()
+  const hostLabel = useSettingsHostLabel(hostScope.target)
+  const environmentId =
+    hostScope.target.kind === 'environment' ? hostScope.target.environmentId : null
+  const executionHostId = environmentId
+    ? toRuntimeExecutionHostId(environmentId)
+    : LOCAL_EXECUTION_HOST_ID
+  const hostStatus = useRuntimeHostStatusSelector(environmentId, (entry) => entry)
+  const verified = environmentId ? lastVerifiedRuntimeStatus(hostStatus) : undefined
+  const runtimeId = environmentId ? (verified?.runtimeId ?? undefined) : null
+  const pairingRevision = environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
+
+  const { setting, update } = useHostSetting({
+    owner: hostScope.target,
+    settingKey: 'customAcpAgents',
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  })
+
+  const availability = useHostStructuredAgentAvailability(
+    runtimeId !== undefined
+      ? {
+          executionHostId,
+          runtimeId,
+          pairingRevision,
+          contact: `${hostStatus?.connectionGeneration ?? 0}:${hostStatus?.hostContactEpoch ?? 0}`,
+          hold: true
+        }
+      : null
+  )
+
+  const [updatingId, setUpdatingId] = useState<string | null>(null)
+  const [registryById, setRegistryById] = useState<ReadonlyMap<string, AcpRegistryCatalogEntry>>(
+    () => new Map()
+  )
+  const ownerKey = environmentId ? `env:${environmentId}@${pairingRevision ?? ''}` : 'local'
+  const agents = setting.state === 'ready' ? setting.value : EMPTY_CUSTOM_ACP_AGENTS
+  const agentsByOwnerRef = useRef(new Map<string, CustomAcpAgentConfig[]>())
+  const writeChainByOwnerRef = useRef(new Map<string, Promise<void>>())
+  useEffect(() => {
+    if (setting.state === 'ready') {
+      agentsByOwnerRef.current.set(ownerKey, setting.value)
+    }
+  }, [ownerKey, setting])
+  const hasRegistryAgents = agents.some((item) => Boolean(item.registry))
+  const atLimit = agents.length >= CUSTOM_ACP_AGENT_LIMIT
+
+  useEffect(() => {
+    if (!hasRegistryAgents) {
+      return
+    }
+    let cancelled = false
+    void readAcpRegistryCatalog(hostScope.target)
+      .then((catalog) => {
+        if (!cancelled) {
+          setRegistryById(new Map(catalog.agents.map((item) => [item.id, item])))
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [hasRegistryAgents, hostScope.target])
+
+  const currentMutationTarget = (): AcpMutationTarget => ({
+    ownerKey,
+    fallbackAgents: agents,
+    update,
+    hostLabel,
+    environmentId,
+    executionHostId,
+    runtimeId,
+    capabilities: verified?.capabilities
+  })
+
+  const enqueueOwnerMutation = (
+    dest: AcpMutationTarget,
+    mutate: (current: CustomAcpAgentConfig[]) => CustomAcpAgentConfig[]
+  ): Promise<void> => {
+    const previous = writeChainByOwnerRef.current.get(dest.ownerKey) ?? Promise.resolve()
+    const run = previous.then(async () => {
+      const current = agentsByOwnerRef.current.get(dest.ownerKey) ?? dest.fallbackAgents
+      const next = mutate(current)
+      const saved = await dest.update(next)
+      if (!saved) {
+        throw new Error(getHostSettingUpdateFailedMessage(dest.hostLabel, t))
+      }
+      agentsByOwnerRef.current.set(dest.ownerKey, next)
+      if (!dest.environmentId) {
+        await refreshLocalHostStructuredAgents()
+      } else if (dest.runtimeId !== undefined) {
+        await refreshHostStructuredAgents(
+          dest.executionHostId,
+          dest.capabilities ?? [STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY],
+          dest.runtimeId
+        )
+      }
+    })
+    writeChainByOwnerRef.current.set(
+      dest.ownerKey,
+      run.catch(() => undefined)
+    )
+    return run
+  }
+
+  const saveAgent = async (saved: CustomAcpAgentConfig): Promise<void> => {
+    await enqueueOwnerMutation(currentMutationTarget(), (current) =>
+      upsertCustomAcpAgent(current, saved)
+    )
+  }
+
+  const removeAgent = async (agent: CustomAcpAgentConfig): Promise<void> => {
+    const capturedTarget = hostScope.target
+    await enqueueOwnerMutation(currentMutationTarget(), (current) =>
+      current.filter((item) => item.id !== agent.id)
+    )
+    if (agent.registry) {
+      void removeAcpRegistryRuntime(capturedTarget, agent.registry.id).catch(() => undefined)
+    }
+  }
+
+  const updateRegistryAgent = async (agent: CustomAcpAgentConfig): Promise<void> => {
+    if (!agent.registry || updatingId) {
+      return
+    }
+    const capturedTarget = hostScope.target
+    const capturedDest = currentMutationTarget()
+    setUpdatingId(agent.id)
+    await installAcpRegistryAgent(capturedTarget, {
+      registryId: agent.registry.id,
+      distribution: agent.registry.distribution,
+      ...(agent.env ? { env: agent.env } : {})
+    })
+      .then(async (result) => {
+        await enqueueOwnerMutation(capturedDest, (current) =>
+          upsertCustomAcpAgent(current, result.agent)
+        )
+        toast.success(
+          t('settings.chat.acpRegistry.updatedToast', 'Updated {{name}} to v{{version}}.', {
+            name: result.agent.name,
+            version: result.agent.registry?.version ?? ''
+          })
+        )
+      })
+      .catch((error: unknown) => {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : t('settings.chat.acpRegistry.updateFailed', 'Could not update {{name}}.', {
+                name: agent.name
+              })
+        )
+      })
+      .finally(() => {
+        setUpdatingId(null)
+      })
+  }
+
+  return {
+    hostLabel,
+    target: hostScope.target,
+    setting,
+    agents,
+    availability,
+    atLimit,
+    updatingId,
+    registryById,
+    saveAgent,
+    removeAgent,
+    updateRegistryAgent
+  }
+}
+
+export type CustomAcpAgentsController = ReturnType<typeof useCustomAcpAgentsController>

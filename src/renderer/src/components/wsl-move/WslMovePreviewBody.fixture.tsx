@@ -6,6 +6,7 @@ import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folde
 import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WslMovePreview } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveBlockerView } from './WslMoveBlockerList'
 import { WslMovePreviewBody, wslMoveNotMovingLines } from './WslMovePreviewBody'
 
 const LONG_PATH =
@@ -185,6 +186,68 @@ export const projectWithWorktreesOnDrive = defineFixture({
           }
         ]
       }}
+    />
+  )
+})
+
+const WORK_IN_THE_WAY: WslMoveBlockerView[] = [
+  {
+    blocker: {
+      kind: 'process-running',
+      ids: ['tab-1:leaf-1'],
+      actions: ['end', 'skip-project']
+    },
+    projects: [{ kind: 'repo', id: 'billing', name: 'billing' }]
+  },
+  {
+    blocker: {
+      kind: 'agent-working',
+      ids: ['chat-1'],
+      actions: ['wait', 'end', 'skip-project'],
+      chats: [{ sessionId: 'chat-1', workspaceId: 'billing', title: 'Fix the invoice export' }]
+    },
+    projects: [{ kind: 'repo', id: 'storefront', name: 'storefront' }]
+  },
+  {
+    blocker: {
+      kind: 'unverifiable',
+      ids: ['tab-2:leaf-1', 'pty:billing@@1'],
+      actions: ['wait', 'skip-project'],
+      causes: { 'tab-2:leaf-1': 'no_shell', 'pty:billing@@1': 'no_pane' }
+    },
+    projects: []
+  }
+]
+
+export const workInTheWay = defineFixture({
+  width: DIALOG_CONTENT_WIDTH,
+  store: LEFT_OUT_STORE,
+  render: () => (
+    <WslMovePreviewBody
+      distro="Ubuntu"
+      rows={[
+        { kind: 'repo', id: 'billing', name: 'billing' },
+        { kind: 'repo', id: 'storefront', name: 'storefront' }
+      ]}
+      selected={[
+        { kind: 'repo', id: 'billing' },
+        { kind: 'repo', id: 'storefront' }
+      ]}
+      counts={{ projects: 2, workspaces: 2, terminals: 3, chats: 1 }}
+      preview={{
+        ...PREVIEW_LEAVING_TWO,
+        refused: [],
+        blockers: WORK_IN_THE_WAY.map(({ blocker }) => blocker),
+        usableUntilRestart: true
+      }}
+      notMoving={[]}
+      notMovingRefused={false}
+      blockers={WORK_IN_THE_WAY}
+      onToggle={() => undefined}
+      onSkip={() => undefined}
+      onRecheck={() => undefined}
+      onStart={() => undefined}
+      onClose={() => undefined}
     />
   )
 })

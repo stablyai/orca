@@ -17,7 +17,9 @@ import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
 type ActiveTeamProfile = {
   root: string
   profile: OrcaProfileSummary
-  session: Pick<OrcaCloudSession, 'identity' | 'capabilities' | 'organizations'> | undefined
+  session:
+    | Pick<OrcaCloudSession, 'identity' | 'capabilities' | 'organizations' | 'computerKey'>
+    | undefined
   sessionRevision: number
 }
 
@@ -39,6 +41,12 @@ export function getActiveOrcaSessionAccount(): string | null {
 /** The active profile's signed-in account, current on every index write; its session may still load. */
 export function getActiveOrcaProfileAccount(): string | null {
   return active?.profile.cloud?.userId ?? null
+}
+
+/** Signed in, and the sign-in service was not told `key` for this computer. */
+export function isComputerKeyUntold(key: string | undefined): boolean {
+  const session = getActiveCloudSession()
+  return session !== undefined && session.computerKey !== key
 }
 
 export function getActiveTeamCapabilities(): OrcaCloudCapabilities | undefined {
@@ -190,7 +198,8 @@ export function observeActiveTeamSession(
     ? {
         identity: session.identity,
         capabilities: session.capabilities,
-        organizations: session.organizations
+        organizations: session.organizations,
+        computerKey: session.computerKey
       }
     : undefined
   active.sessionRevision++

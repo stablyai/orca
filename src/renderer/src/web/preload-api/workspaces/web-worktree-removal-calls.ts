@@ -1,6 +1,4 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type { GitWorktreeInfo } from '../../../../../shared/worktree/types'
-import type { RemoveWorktreeResult } from '../../../../../shared/worktree/create-types'
 import { worktreeRemovalReplyTimeoutMs } from '../../../../../shared/worktree/removal/archive-hook-removal-gate'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
@@ -14,7 +12,7 @@ export function createWebWorktreeRemovalCalls(): Pick<
 > {
   return {
     previewNestedRemoval: ({ worktreeId, hostId }) =>
-      callRuntimeResult<GitWorktreeInfo[]>('worktree.previewNestedRemoval', {
+      callRuntimeResult('worktree.previewNestedRemoval', {
         worktree: toRuntimeWorktreeSelector(worktreeId),
         ...(hostId ? { hostId } : {})
       }),
@@ -29,7 +27,7 @@ export function createWebWorktreeRemovalCalls(): Pick<
       requireMissingCheckout
     }) => {
       invalidateRuntimeWorktreeCaches()
-      return callRuntimeResult<RemoveWorktreeResult>(
+      return callRuntimeResult(
         'worktree.rm',
         {
           worktree: toRuntimeWorktreeSelector(worktreeId),

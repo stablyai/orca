@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { translate } from '@/i18n/i18n'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import type { WorkspaceCleanupScanStreamFrame } from '../../../../../shared/rpc-contract/workspace-cleanup/workspace-cleanup-scan-params'
@@ -90,9 +91,7 @@ function toScanError(error: unknown): Error {
 }
 
 function isUnsupportedStreamError(error: unknown): boolean {
-  return (
-    hasRuntimeRpcErrorCode(error, 'method_not_found') || hasRuntimeRpcErrorCode(error, 'forbidden')
-  )
+  return isMethodMissing(error, HOSTS_BEFORE.v1_4_285) || hasRuntimeRpcErrorCode(error, 'forbidden')
 }
 
 function buildScanRpcParams(
@@ -191,7 +190,7 @@ function scanPairedHost(
                 fallingBackToUnary = true
                 // Keep the scan registered while the unary request runs so cancelScan still stops waiting.
                 closeStream()
-                void callEnvironmentEnvelope<WorkspaceCleanupScanResult>(
+                void callEnvironmentEnvelope(
                   environment.id,
                   'workspaceCleanup.scan',
                   rpcParams,

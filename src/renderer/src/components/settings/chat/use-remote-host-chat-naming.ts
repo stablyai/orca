@@ -1,3 +1,5 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
 import {
   useCallback,
   useLayoutEffect,
@@ -24,7 +26,7 @@ import {
   getRuntimeEnvironmentRevision,
   onRuntimeEnvironmentRevisionsPublished
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { HOST_SETTINGS_TIMEOUT_MS, type HostSettings } from '../host-scope/host-settings-read'
+import { HOST_SETTINGS_TIMEOUT_MS } from '../host-scope/host-settings-read'
 import { useServerSettingValue } from '../host-scope/use-host-setting'
 
 export type RemoteChatNamingSnapshot = {
@@ -214,7 +216,7 @@ export function useRemoteHostChatNaming(args: {
           throw new Error(message)
         }
         try {
-          const result = await callRuntimeRpc<HostSettings>(
+          const result = await callRuntimeRpc(
             { kind: 'environment', environmentId: targetEnvId },
             'settings.update',
             { chatNaming: validated.data },
@@ -282,10 +284,13 @@ export function useRemoteHostChatNaming(args: {
         return
       }
       try {
-        const result = await callRuntimeRpc<HostSettings>(
+        const result = await callRuntimeRpc<RpcResultByMethod['settings.update']>(
           { kind: 'environment', environmentId: targetEnvId },
           'settings.update',
-          { chatNaming: discoveryUpdate },
+          { chatNaming: discoveryUpdate } satisfies RpcSendParamsExcept<
+            'settings.update',
+            'chatNaming'
+          >,
           {
             timeoutMs: HOST_SETTINGS_TIMEOUT_MS,
             expectedEnvironmentPairingRevision: targetRevision

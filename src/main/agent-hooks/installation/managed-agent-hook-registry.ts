@@ -15,6 +15,9 @@ import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/ch
 import { ampHookService } from '../../amp/hook-service'
 import { antigravityHookService } from '../../antigravity/hooks/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
+import { claudeHasPermissionGuardSkip } from '../../claude/cli-capabilities/claude-hook-event-versions'
+import { hostSkipsClaudePermissionGuard } from '../../claude/hooks/claude-permission-hook-placement'
+import { setClaudeApprovalHookRetired } from '../server/program-status/claude-approval-hook-state'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
 import { commandCodeHookService } from '../../command-code/hook-service'
 import { copilotHookService } from '../../copilot/hook-service'
@@ -72,11 +75,19 @@ export type ManagedAgentHookStatusReader = readonly [
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
   [
     'claude',
-    (options) =>
-      claudeHookService.install({
+    async (options) => {
+      const skipsPermissionGuard = await hostSkipsClaudePermissionGuard(options?.launchSettings)
+      // An unknown version leaves settings as they are, so an earlier install may have dropped the hook.
+      setClaudeApprovalHookRetired(
+        skipsPermissionGuard &&
+          (!options?.cliVersion || claudeHasPermissionGuardSkip(options.cliVersion))
+      )
+      return claudeHookService.install({
         claudeVersion: options?.cliVersion,
-        shouldContinue: options?.shouldContinue
+        shouldContinue: options?.shouldContinue,
+        skipsPermissionGuard
       })
+    }
   ],
   ['openclaude', () => openClaudeHookService.install()],
   ['codex', () => codexHookService.reconcileHooks()],

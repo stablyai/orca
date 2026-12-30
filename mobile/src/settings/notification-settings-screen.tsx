@@ -1,6 +1,6 @@
-import { useState, useCallback, useEffect, useRef, type ReactNode } from 'react'
-import { AppState } from 'react-native'
-import { useFocusEffect } from 'expo-router'
+import { useState, useCallback, useRef, type ReactNode } from 'react'
+import { useAppReturn } from '../navigation/use-app-return'
+import { useAppScreenFocus } from '../navigation/use-app-screen-focus'
 import type { NotificationSettingsOperations } from './notification-settings-operations'
 import { ListRow } from '../components/list/ListGroup'
 import type { NotificationPermissionState } from '../notifications/delivery-policy/notification-permissions'
@@ -61,7 +61,7 @@ export default function NotificationsScreen({
     }
   }, [operations, t])
 
-  useFocusEffect(
+  useAppScreenFocus(
     useCallback(() => {
       void refreshSettings()
       return () => {
@@ -70,14 +70,7 @@ export default function NotificationsScreen({
     }, [refreshSettings])
   )
 
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        void refreshSettings()
-      }
-    })
-    return () => subscription.remove()
-  }, [refreshSettings])
+  useAppReturn(refreshSettings)
 
   const togglePush = async (value: boolean) => {
     if (savingRef.current) {

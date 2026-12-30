@@ -3,7 +3,8 @@ import { workerSettings } from '../../../../../shared/orchestration/workers/work
 import type { AgentLaunchProfileSettings } from '../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { buildWindowsDispatchBriefPointer } from '../../../../../shared/orchestration/workers/dispatch-brief-pointer'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { RpcContext } from '../../../rpc/core'
 import { orcaSessionIdOrHandle } from '../../addressing/orchestration-party'
 import { parseDispatchBriefContext } from '../../db/dispatch-context/dispatch-brief'
@@ -13,7 +14,7 @@ import { isEquivalentPaneKey } from '../../db/pane-key-match'
 import { OrchestrationError } from '../../orchestration-error'
 import {
   resolveDispatchCliTarget,
-  type OrchestrationCliCommand,
+  type OrcaCliName,
   type OrchestrationCliTarget
 } from './orchestration-cli-command'
 import {
@@ -34,18 +35,20 @@ export function shouldUseWindowsDispatchBriefPointer(args: {
 export function resolveBriefPointerCliCommand(
   cliTarget: Pick<OrchestrationCliTarget, 'cliCommand'>,
   devMode: boolean | undefined
-): OrchestrationCliCommand {
+): OrcaCliName {
   return devMode ? 'orca-dev' : cliTarget.cliCommand
 }
 
+type LaunchProfileSettingsHost = { requireStore(): { getSettings(): AgentLaunchProfileSettings } }
+
 function readRuntimeLaunchProfileSettings(
-  runtime: { requireStore?: () => { getSettings(): AgentLaunchProfileSettings } } | undefined
+  host: LaunchProfileSettingsHost | undefined
 ): AgentLaunchProfileSettings | undefined {
-  if (!runtime?.requireStore) {
+  if (!host) {
     return undefined
   }
   try {
-    return runtime.requireStore().getSettings()
+    return host.requireStore().getSettings()
   } catch {
     return undefined
   }
@@ -55,19 +58,26 @@ export function buildWindowsDispatchBriefPointerForTarget(
   dispatchId: string,
   cliTarget: OrchestrationCliTarget | undefined,
   devMode: boolean | undefined,
-  runtime?: { requireStore?: () => { getSettings(): AgentLaunchProfileSettings } }
+  host?: LaunchProfileSettingsHost
 ): string {
   const cli = resolveBriefPointerCliCommand(cliTarget ?? { cliCommand: 'orca' }, devMode)
   const sandboxHint = resolveWindowsBriefPointerSandboxHint({
     agent: cliTarget?.agent,
-    settings: readRuntimeLaunchProfileSettings(runtime)
+    settings: readRuntimeLaunchProfileSettings(host)
   })
   return buildWindowsDispatchBriefPointerWithHint(dispatchId, cli, sandboxHint)
 }
 
 /** Build the exact preamble + task text for `orchestration.brief` from persisted orchestration state. */
 export function buildStoredDispatchBriefPreamble(args: {
-  runtime: Pick<OrcaRuntimeService, 'getNestedWorkerMaxDepth' | 'getTerminalOrchestrationCliTarget'>
+  runtime: {
+    parts: {
+      orchestration: Pick<
+        RuntimeOrchestrationPart,
+        'getNestedWorkerMaxDepth' | 'getTerminalOrchestrationCliTarget'
+      >
+    }
+  }
   db: OrchestrationDb
   dispatch: DispatchContextRow
   task: TaskRow
@@ -96,7 +106,7 @@ export function buildStoredDispatchBriefPreamble(args: {
   const fallbackAgent =
     args.fallbackAgent ?? (typeof options?.agent === 'string' ? options.agent.trim() || null : null)
   const resolvedCliTarget = resolveDispatchCliTarget(
-    runtime.getTerminalOrchestrationCliTarget(workerHandle),
+    runtime.parts.orchestration.getTerminalOrchestrationCliTarget(workerHandle),
     null,
     fallbackAgent
   )
@@ -107,7 +117,7 @@ export function buildStoredDispatchBriefPreamble(args: {
       : resolvedCliTarget
   const preamble = buildDispatchPreamble({
     configured: workerSettings(options)?.configured,
-    canDispatchSubWorkers: dispatch.depth < runtime.getNestedWorkerMaxDepth(),
+    canDispatchSubWorkers: dispatch.depth < runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     taskId: task.id,
     dispatchId: dispatch.id,
     taskSpec,
@@ -127,7 +137,12 @@ export function buildStoredDispatchBriefPreamble(args: {
 export function authorizeDispatchBriefAccess(args: {
   dispatch: DispatchContextRow
   db: OrchestrationDb
-  runtime: Pick<OrcaRuntimeService, 'getTerminalPaneKey' | 'verifyOrchestrationCompatibilityCaller'>
+  runtime: {
+    parts: {
+      records: Pick<TerminalRecordsPart, 'getTerminalPaneKey'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'verifyOrchestrationCompatibilityCaller'>
+    }
+  }
   ctx: Pick<
     RpcContext,
     | 'orchestrationCaller'
@@ -169,13 +184,15 @@ export function authorizeDispatchBriefAccess(args: {
 
   const evidence = ctx.orchestrationCompatibilityEvidence
   const authority = ctx.orchestrationCompatibilityCallerAuthority
-  const attested = evidence ? runtime.verifyOrchestrationCompatibilityCaller(evidence) : null
+  const attested = evidence
+    ? runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(evidence)
+    : null
   const callerHandle =
     attested?.terminalHandle ?? authority?.terminalHandle ?? evidence?.terminalHandle ?? null
   const callerPaneKey =
     attested?.paneKey ??
     authority?.paneKey ??
-    (callerHandle ? runtime.getTerminalPaneKey(callerHandle) : null) ??
+    (callerHandle ? runtime.parts.records.getTerminalPaneKey(callerHandle) : null) ??
     evidence?.paneKey ??
     null
 

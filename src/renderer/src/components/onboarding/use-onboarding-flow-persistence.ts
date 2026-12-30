@@ -11,7 +11,6 @@ import type { EventProps } from '../../../../shared/telemetry/telemetry-event-cl
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { applyAllAgentsPermission } from '../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import type { AgentChatPermissionMode } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { AgentSurface, StepId, StepNumber } from './use-onboarding-flow-types'
@@ -50,6 +49,21 @@ export function onboardingChatPermissionSetting(
   return !chosen || current === 'accept-edits' || current === 'auto'
     ? {}
     : { nativeChatPermissionMode: yolo ? 'full-access' : 'ask' }
+}
+
+export function onboardingPermissionSettingsUpdate(
+  settings: GlobalSettings,
+  yolo: boolean,
+  chosen: boolean
+): Partial<GlobalSettings> {
+  if (!chosen) {
+    return {}
+  }
+  return {
+    // Omit agentPermissionOverrides: a copy from render could undo an override save still in flight.
+    agentPermissionDefault: yolo ? 'full-access' : 'own',
+    ...onboardingChatPermissionSetting(settings.nativeChatPermissionMode, yolo, chosen)
+  }
 }
 
 export function buildCompletedOnboardingNotificationSettings(
@@ -202,12 +216,8 @@ export function usePersistCurrentStep({
                 notifications: buildCompletedOnboardingNotificationSettings(settings.notifications)
               }
             : {}),
-          // Off adds no flag, as it always has: each agent's own settings apply.
-          ...(yoloPermissionsChosen.current
-            ? applyAllAgentsPermission(settings, yoloPermissions ? 'full-access' : 'own')
-            : {}),
-          ...onboardingChatPermissionSetting(
-            settings.nativeChatPermissionMode,
+          ...onboardingPermissionSettingsUpdate(
+            settings,
             yoloPermissions,
             yoloPermissionsChosen.current
           )

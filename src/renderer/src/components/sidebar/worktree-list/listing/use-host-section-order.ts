@@ -27,5 +27,11 @@ export function useHostSectionOrder(hostOptions: SidebarHostOption[]) {
       ),
     [orderedHostOptions, setWorkspaceHostOrder, workspaceHostOrder]
   )
-  return { orderedHostOptions, hostDragActive, setHostDragActive, handleReorderHostSections }
+  return {
+    workspaceHostOrder,
+    orderedHostOptions,
+    hostDragActive,
+    setHostDragActive,
+    handleReorderHostSections
+  }
 }

@@ -47,18 +47,22 @@ export type ProcessQueryWorkerLane = {
   ) => Promise<DecodedResponseFrame>
   abandonedCount: () => number
   isWarmingUp: () => boolean
-  hasEverStarted: () => boolean
+  startingSince: () => number | null
   dispose: () => void
 }
 
 const MINIMAL_HELPER_ENV: NodeJS.ProcessEnv = { PATH: '/usr/bin:/bin', LC_ALL: 'C' }
-const UNAVAILABLE_SPAWN_CODES = new Set(['ENOENT', 'EACCES', 'ENOEXEC', 'ENOTDIR'])
+export const SPAWN_SHORTAGE = 'the host could not start another process'
+// The host is short of something: the same helper may start a moment later.
+const TRANSIENT_SPAWN_CODES = new Set(['EMFILE', 'ENFILE', 'EAGAIN', 'ENOMEM'])
 
 function isUnavailableSpawnError(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null || !('code' in error)) {
-    return false
-  }
-  return typeof error.code === 'string' && UNAVAILABLE_SPAWN_CODES.has(error.code)
+  return !(
+    error instanceof Error &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    TRANSIENT_SPAWN_CODES.has(error.code)
+  )
 }
 
 function setStreamRef(stream: unknown, ref: boolean): void {
@@ -188,7 +192,7 @@ export function attachHelperListeners(
     onFailure(
       new ProcessQueryError(
         isUnavailableSpawnError(error) ? 'unavailable' : 'error',
-        'helper spawn error',
+        isUnavailableSpawnError(error) ? 'helper spawn error' : SPAWN_SHORTAGE,
         { cause: error }
       )
     )
