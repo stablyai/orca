@@ -589,6 +589,17 @@ describe('durable Slack item-ask drain and path sanitization', () => {
     ;[drain, store].forEach((x) => x.dispose())
   })
 
+  it('sends nothing while the items file is read-only, as nothing sent could be noted', async () => {
+    const { path, store } = openDb()
+    askOne(store, 'Page', 2000)
+    const readOnly = BotItemsStore.openReadOnly(path)!
+    const { drain, requests } = makeDrain(() => readOnly)
+    drain.nudge()
+    await flush(200)
+    expect(requests).toEqual([])
+    ;[drain, readOnly, store].forEach((x) => x.dispose())
+  })
+
   it('keeps the title an open card was asked with until a new question is asked', async () => {
     const { store } = openDb()
     let replying = true
