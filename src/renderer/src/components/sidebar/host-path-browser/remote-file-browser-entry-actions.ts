@@ -190,7 +190,8 @@ export function typedBrowsePath(
       path = joinHostBrowsePath(path, segment, pathFlavor)
     }
   }
-  return path
+  // A paired server trims the path, so a bare trailing space would open another folder.
+  return /\s$/.test(path) ? `${path}/` : path
 }
 
 export type SegmentOutcome =

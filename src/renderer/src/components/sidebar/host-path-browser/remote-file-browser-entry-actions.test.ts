@@ -52,6 +52,7 @@ describe('typedBrowsePath', () => {
   it.each([
     ['~/proj', 'posix', '~/proj'],
     ['~/proj/src/', 'posix', '~/proj/src'],
+    ['/srv/a /', 'posix', '/srv/a /'],
     ['/srv/a\\b', 'posix', '/srv/a\\b'],
     ['../other', 'posix', '/srv/app/../other'],
     ['C:\\Projects\\app', 'win32', 'C:\\Projects\\app'],
