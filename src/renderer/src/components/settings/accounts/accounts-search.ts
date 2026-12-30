@@ -156,6 +156,10 @@ export const getAccountsOpencodeSearchEntries = createLocalizedCatalog(() => [
     keywords: searchKeywords([
       ['auto.components.settings.accounts.search.8dcbef1856', 'opencode', { aliases: ['go'] }],
       [
+        'auto.components.settings.AccountsPane.ea631977b5',
+        'Configure OpenCode Go provider settings.'
+      ],
+      [
         'auto.components.settings.accounts.search.3a9b6d2c4e',
         'api key',
         { aliases: ['api', 'key'] }
