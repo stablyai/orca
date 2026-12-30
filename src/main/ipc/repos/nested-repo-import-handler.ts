@@ -3,6 +3,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import type { Store } from '../../persistence/loading-store/store'
+import { getRepoKind } from '#shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
 import type { ProjectGroupImportResult } from '../../../shared/project/groups/project-group-types'
@@ -150,9 +151,10 @@ export function registerNestedRepoImportHandler(
             })
             continue
           }
-          const findExisting = (): Repo | undefined =>
+          const findExisting = (kind?: 'git'): Repo | undefined =>
             store.getRepos().find(
               (repo) =>
+                (!kind || getRepoKind(repo) === kind) &&
                 (repo.connectionId ?? null) === (args.connectionId ?? null) &&
                 (normalizeRuntimePathForComparison(repo.path) === normalizedImportRepoPath ||
                   // The resolved spelling names this machine's folder, so only local rows may match it.
@@ -161,15 +163,16 @@ export function registerNestedRepoImportHandler(
                     normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
             ) ?? admitted.savedThroughWsl(importRepoPath)
           const group = groupResolver.getGroupForRepo(repoPath)
-          const detected = findExisting()
+          const known = findExisting()
+          const detected = known
             ? null
             : await detectRepoLocalMetadata({
                 repoPath: importRepoPath,
                 kind: 'git',
                 executionHostId: LOCAL_EXECUTION_HOST_ID
               })
-          // Another add of the same folder can finish during detection.
-          const found = findExisting()
+          // Another add of the same project can finish during detection.
+          const found = known ?? findExisting('git')
           const existing = found && keepProjectRow(store, found)
           if (existing) {
             // A rescan can reuse the group, so keep its members' order and append the rest.

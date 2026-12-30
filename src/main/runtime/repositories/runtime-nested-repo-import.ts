@@ -13,6 +13,7 @@ import type {
   ProjectGroupImportMode,
   ProjectGroupImportResult
 } from '#shared/project/groups/project-group-types'
+import { getRepoKind } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoDialableSshTargetId,
@@ -181,9 +182,10 @@ export class RuntimeNestedRepoImport {
           continue
         }
         // Import native rows only; SSH may share the path string. Paired hosts stamp native rows runtime:<env>, which still match.
-        const findExisting = (): Repo | undefined =>
+        const findExisting = (kind?: 'git'): Repo | undefined =>
           store.getRepos().find(
             (repo) =>
+              (!kind || getRepoKind(repo) === kind) &&
               getRepoDialableSshTargetId(repo) === null &&
               (normalizeRuntimePathForComparison(repo.path) === normalizedImportRepoPath ||
                 // The resolved spelling names this machine's folder, so only native rows may match it.
@@ -194,15 +196,16 @@ export class RuntimeNestedRepoImport {
           ) ?? savedThroughWsl(importRepoPath)
         const group = groupResolver.getGroupForRepo(repoPath)
         // This host scanned the folder; runtime: is the paired-client address, not another machine.
-        const detected = findExisting()
+        const known = findExisting()
+        const detected = known
           ? null
           : await detectRepoLocalMetadata({
               repoPath: importRepoPath,
               kind: 'git',
               executionHostId: LOCAL_EXECUTION_HOST_ID
             })
-        // Re-read after detection: a concurrent add of the same folder can finish meanwhile.
-        const found = findExisting()
+        // Re-read after detection: a concurrent add of the same project can finish meanwhile.
+        const found = known ?? findExisting('git')
         const existing = found && keepProjectRow(store, found)
         if (existing) {
           // A rescan can reuse the group, so keep its members' order and append the rest.
