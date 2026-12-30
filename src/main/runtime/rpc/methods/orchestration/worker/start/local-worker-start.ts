@@ -113,11 +113,12 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
     resolvedWorktree,
     creationTarget,
     chat,
-    reopensTerminal: followUp?.reopensTerminal,
-    resolvedLaunch
+    resolvedLaunch,
+    reusesSession: Boolean(followUp),
+    reopensTerminal: followUp?.reopensTerminal
   })
   let { mode } = preflight
-  const { warning: retryLaunchWarning } = preflight
+  const { warning: retryLaunchWarning, resources } = preflight
   if (followUp?.retainedChat) {
     await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
@@ -147,6 +148,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   const task = started.task
   let terminalHandle = params.terminal
   let placed: Awaited<ReturnType<typeof placeWorkerAgent>> | undefined
+  let partialSetupReceipt = EXISTING_WORKTREE_SETUP
   let failedStage = 'terminal_create'
   const onStage = (stage: string) => void (failedStage = stage)
   let result: WorkerStartReceipt
@@ -160,7 +162,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       dispatchId: started.dispatch.id,
       failedStage: stage,
       error,
-      setup: placed?.setupReceipt ?? EXISTING_WORKTREE_SETUP,
+      setup: placed?.setupReceipt ?? partialSetupReceipt,
       launch: placed?.launch ?? launch.receipt,
       mode,
       warning: joinWorkerStartWarnings(retryLaunchWarning, placed?.warning)
@@ -179,6 +181,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
   }
   try {
     placed = await placeWorkerAgent({
+      onSetup: (receipt) => void (partialSetupReceipt = receipt),
       runtime,
       db,
       dispatchId: started.dispatch.id,
@@ -193,6 +196,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       parentPermission: args.parentPermission,
       agent,
       launch,
+      resources,
       effects,
       onStage,
       followUp:
@@ -271,6 +275,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         dispatchId: started.dispatch.id,
         dispatchDepth: started.dispatch.depth,
         structuredSession,
+        skill: resources.skill,
         terminalHandle: handle,
         coordinatorHandle: params.from,
         devMode: params.devMode,

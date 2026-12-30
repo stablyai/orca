@@ -159,6 +159,7 @@ export async function createWorkerWorktree(args: {
   promisedAgentChat?: boolean
   onWorkspaceCreated?: (worktreeId: string) => void
   launchPreferences?: AgentLaunchPreferences
+  accountEnv?: Record<string, string>
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
   effects: WorkerEffect[]
@@ -215,6 +216,7 @@ export async function createWorkerWorktree(args: {
     ...(args.withAgentTerminal
       ? {
           startupAgent: args.agent,
+          startupAccountEnv: args.accountEnv,
           startupTitle: args.terminalTitle,
           startupLaunchSource: 'orchestration',
           startupSuppressUpdatePrompt: true,

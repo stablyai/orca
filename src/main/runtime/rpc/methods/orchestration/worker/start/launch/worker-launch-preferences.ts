@@ -1,3 +1,5 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   checkAgentLaunchModelPreferences,
@@ -272,4 +274,16 @@ export function resolveFederatedWorkerLaunchReceipt(
   return remoteReady
     ? { requested: requested.requested, effective: { ...requested.requested } }
     : requested
+}
+
+export function withRemoteStartWarning<T>(answer: T, warning: string | undefined): T {
+  if (!warning || !answer || typeof answer !== 'object') {
+    return answer
+  }
+  const existing =
+    'warning' in answer && typeof answer.warning === 'string' ? answer.warning : undefined
+  const joined = joinWorkerStartWarnings(warning, existing)
+  return joined
+    ? ({ ...answer, warning: joined } satisfies AddedReplyField<WorkerStartReceipt, 'warning'>)
+    : answer
 }

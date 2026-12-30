@@ -1,3 +1,4 @@
+import { residualWorkerEffects } from '../readiness/worker-setup-gate'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 /** Use the shared executor for new workers; structured worktrees omit startup agent, then resolve host support before chat creation.
  * Keep worker lineage/effects and background presentation in factories; caller passes the pre-decided mode.
@@ -30,6 +31,7 @@ import {
 import { appliedSavedArguments } from '../launch/worker-saved-arguments'
 import { recordWorkerLaunchObservation } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
 import { resolveWorkerPlacementStartupPrompt } from '../launch/windows-worker-startup-prompt'
+import type { WorkerStartResources } from '../launch/worker-start-resources'
 
 /** Name only the two required fields so untyped worktree accessors cannot introduce any into unions. */
 type PlacedWorktree = { id: string; repoId: string }
@@ -77,6 +79,8 @@ type WorkerAgentPlacementArgs = {
     receipt: OrchestrationWorkerLaunchReceipt
   }
   effects: WorkerEffect[]
+  resources: WorkerStartResources
+  onSetup?: (setup: WorkerSetupReceipt) => void
   /** Attributes a throw to the step that was running, the way the caller's own stages do. */
   onStage: (stage: string) => void
   /** A follow-up continuing a worker; a closed one is brought back in place of a launch. */
@@ -164,6 +168,7 @@ async function launchWorkerAgent(
       runtime: args.runtime,
       intent: {
         agent,
+        accountEnv: args.mode.mode === 'terminal' ? args.resources.accountEnv : undefined,
         // The worker's own factory builds the create from the dispatch, so the target carries none.
         target: existing
           ? { kind: 'existing', worktree: existing.id }
@@ -189,6 +194,11 @@ async function launchWorkerAgent(
           })
         },
         createWorktree: async ({ startupAgent, promisedAgentChat, onWorkspaceCreated }) => {
+          if (startupAgent && (args.resources.skill || args.resources.pendingSkill)) {
+            throw new Error(
+              'This host cannot attach --skill to a terminal worker. Use Chat mode on the executing host.'
+            )
+          }
           const target = requirePlacement(args.creationTarget)
           sameNameWorker = await findEarlierSameNameWorker(args.runtime, args.db, {
             dispatchId: args.dispatchId,
@@ -208,6 +218,7 @@ async function launchWorkerAgent(
             },
             params: args.params,
             agent,
+            accountEnv: args.resources.accountEnv,
             // The executor withholds the startup agent exactly when the worker is to be a session.
             withAgentTerminal: startupAgent !== undefined,
             promisedAgentChat,
@@ -217,6 +228,7 @@ async function launchWorkerAgent(
             ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
             effects: args.effects
           })
+          args.onSetup?.(created.setupReceipt)
           return {
             worktreeId: created.worktree.id,
             startupTerminalHandle: created.terminalHandle,
@@ -238,6 +250,16 @@ async function launchWorkerAgent(
       )
     })
   } catch (error) {
+    const dispatch = args.db.workerDispatches.getWorkerDispatch(args.dispatchId)!
+    args.db.workerStages.recordWorkerStage({
+      dispatchId: args.dispatchId,
+      stage: dispatch.stage,
+      effects: args.effects,
+      residualResources: mergeResidualResources(
+        dispatch.residual_resources,
+        residualWorkerEffects(args.effects)
+      )
+    })
     // The caller only sees a returned placement, so a session made before this throw is ours.
     await tearDownFailedWorkerStart({
       runtime: args.runtime,
@@ -304,3 +326,24 @@ const requireResolved = <T>(value: T | undefined, label: string): T => {
 const requirePlacement = <T>(placement: T | undefined): T =>
   requireResolved(placement, 'a placement')
 const requireAgent = (agent: TuiAgent | undefined): TuiAgent => requireResolved(agent, 'an agent')
+
+/** A checkout recorded before a later step threw stays listed beside this attempt's effects. */
+function mergeResidualResources(stored: string, effects: WorkerEffect[]): unknown[] {
+  let recorded: unknown[] = []
+  try {
+    const parsed: unknown = JSON.parse(stored || '[]')
+    recorded = Array.isArray(parsed) ? parsed : []
+  } catch {
+    recorded = []
+  }
+  const key = (resource: unknown): string | null =>
+    typeof resource === 'object' && resource !== null && 'id' in resource && 'kind' in resource
+      ? `${String(resource.kind)}:${String(resource.id)}`
+      : null
+  const listed = new Set(effects.map(key))
+  const unlisted = recorded.filter((resource) => {
+    const id = key(resource)
+    return id === null || !listed.has(id)
+  })
+  return [...unlisted, ...effects]
+}
