@@ -73,11 +73,25 @@ describe('tsconfig-paths-resolver & path security', () => {
       '/repo/tsconfig.base.json': paths({ '@base/*': ['./libs/*'] }),
       '/repo/apps/web/jsconfig.json': paths({ '@/*': ['./src/*'], '#shared/*': ['../../src/*'] }),
       '/repo/apps/api/tsconfig.json': JSON.stringify({ extends: '../../tsconfig.base.json' }),
+      '/repo/tsconfig.url.json': JSON.stringify({
+        compilerOptions: { baseUrl: '.', paths: { '@url/*': ['libs/*'] } }
+      }),
+      '/repo/apps/own-paths/tsconfig.json': paths(
+        { '@own/*': ['libs/*'] },
+        { extends: '../../tsconfig.url.json' }
+      ),
+      '/repo/apps/own-url/tsconfig.json': JSON.stringify({
+        extends: '../../tsconfig.url.json',
+        compilerOptions: { baseUrl: '.' }
+      }),
       '/repo/src/a.ts': '',
       '/repo/apps/web/src/a.ts': '',
-      '/repo/libs/a.ts': ''
+      '/repo/libs/a.ts': '',
+      '/repo/apps/own-paths/libs/a.ts': '',
+      '/repo/apps/own-url/libs/a.ts': ''
     }
     const reads: string[] = []
+    let isHostFailing = false
     const resolve = async (from: string, specifier: string) =>
       (
         await resolveImportTargetPath(
@@ -85,7 +99,10 @@ describe('tsconfig-paths-resolver & path security', () => {
           from,
           specifier,
           'ecmascript',
-          async (candidates) => candidates.map((path) => path in files),
+          async (candidates, options) =>
+            isHostFailing && options?.codedAbsenceOnly
+              ? []
+              : candidates.map((path) => !isHostFailing && path in files),
           async (path) => {
             reads.push(path)
             return path in files ? { content: files[path] } : null
@@ -93,10 +110,15 @@ describe('tsconfig-paths-resolver & path security', () => {
         )
       )?.relativePath
     const page = 'apps/web/src/pages/home.ts'
+    isHostFailing = true
+    expect(await resolve(page, '#shared/a')).toBeUndefined()
+    isHostFailing = false
     expect(await resolve(page, '@/a')).toBe('apps/web/src/a.ts')
     expect(await resolve(page, '#shared/a')).toBe('src/a.ts')
     expect(await resolve(page, '#root/a')).toBe('src/a.ts')
     expect(await resolve('apps/api/main.ts', '@base/a')).toBe('libs/a.ts')
+    expect(await resolve('apps/own-paths/main.ts', '@own/a')).toBe('libs/a.ts')
+    expect(await resolve('apps/own-url/main.ts', '@url/a')).toBe('apps/own-url/libs/a.ts')
     expect(await resolve('src/main.ts', '@/a')).toBe('src/a.ts')
     const before = reads.length
     expect(await resolve('apps/web/src/other.ts', '@/a')).toBe('apps/web/src/a.ts')

@@ -273,31 +273,36 @@ export async function resolveImportTargetPath(
   currentRelativePath: string,
   specifier: string,
   family: LanguageFamilyId,
-  pathsExist: (filePaths: string[]) => Promise<boolean[]>,
+  pathsExist: (filePaths: string[], options?: { codedAbsenceOnly?: boolean }) => Promise<boolean[]>,
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
   signal?: AbortSignal,
   cacheScopeKey = 'local',
   packageMode: PackageSubpathMode = 'import',
   passive = false
 ): Promise<{ filePath: string; relativePath: string } | null> {
-  const findExisting = (relCandidates: string[]) => {
+  const findExisting = (relCandidates: string[], probed = new Set<string>()) => {
     // Plain hover skips extensionless candidates, whose directory check costs an extra read.
     const candidates = passive
       ? relCandidates
           .filter((rel) => rel.slice(rel.lastIndexOf('/') + 1).includes('.'))
           .slice(0, MAX_PASSIVE_PROBES)
       : relCandidates
-    return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
+    const unprobed = candidates.filter((rel) => !probed.has(rel))
+    unprobed.forEach((rel) => probed.add(rel))
+    return resolveFirstExistingCandidatePaths(worktreePath, unprobed, pathsExist, readFile)
   }
-  const findTsconfigAliasTarget = (targetPath: string) =>
-    resolveTsconfigAliasTarget(
+  const findTsconfigAliasTarget = (targetPath: string) => {
+    // The nested config and the root often name the same files.
+    const probed = new Set<string>()
+    return resolveTsconfigAliasTarget(
       targetPath,
       { worktreePath, relativePath: currentRelativePath, cacheScopeKey },
       pathsExist,
       readFile,
-      findExisting,
+      (relCandidates) => findExisting(relCandidates, probed),
       signal
     )
+  }
   const resolvePath = async (targetPath: string) => {
     let relCandidates: string[] = []
     if (family === 'python' ? targetPath.startsWith('.') : isRelativeSpecifier(targetPath)) {

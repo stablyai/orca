@@ -1,6 +1,7 @@
 // Perf contract for #66037: a plain hover makes at most two existence batches of 16 paths and two
-// candidate reads, plus one batch per folder and cache period to find an alias's nearest tsconfig.
-// Its barrel hop never loads package or tsconfig metadata.
+// candidate reads, plus one batch per folder and cache period to find an alias's nearest tsconfig and
+// one when that config misses and the root's names other files. Its barrel hop never loads package or
+// tsconfig metadata.
 import { beforeEach, expect, it } from 'vitest'
 import {
   clearDefinitionResolutionCache,
@@ -87,6 +88,15 @@ it('bounds a two-target alias barrel to one explicit hop', async () => {
     batches: [16, 14],
     reads: ['src/components/index.ts', 'src/components/button.ts']
   })
+})
+
+it('checks a file once when the nearest tsconfig and the root both name it', async () => {
+  const files = {
+    '/repo/tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: '.' } }),
+    '/repo/apps/web/tsconfig.json': JSON.stringify({ extends: '../../tsconfig.json' }),
+    '/repo/apps/web/app.ts': "import { useState } from 'react'\nuseState()\n"
+  }
+  expect((await hover(files, 'apps/web/app.ts', 2, 'useState')).batches).toEqual([4, 14])
 })
 
 it('skips a barrel hop that would need cold package metadata', async () => {

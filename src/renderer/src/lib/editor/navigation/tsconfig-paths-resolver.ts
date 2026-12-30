@@ -33,6 +33,11 @@ export type TsconfigPathsConfig = {
   rules: readonly TsconfigPathRule[]
 }
 
+type PathsExist = (
+  filePaths: string[],
+  options?: { codedAbsenceOnly?: boolean }
+) => Promise<boolean[]>
+
 type ParsedTsconfig = {
   config: TsconfigPathsConfig
   extendsPaths: readonly string[]
@@ -187,6 +192,23 @@ function mergeTsconfigConfigs(
   return { baseUrl, hasExplicitBaseUrl, rules: mergedRules }
 }
 
+/** TypeScript resolves own and inherited `paths` from the effective `baseUrl`, wherever it was declared. */
+function applyEffectiveBaseUrl(
+  config: TsconfigPathsConfig,
+  extended: readonly TsconfigPathsConfig[]
+): TsconfigPathsConfig[] {
+  const source = [config, ...extended].find((candidate) => candidate.hasExplicitBaseUrl)
+  return [config, ...extended].map((candidate) =>
+    source
+      ? {
+          baseUrl: source.baseUrl,
+          hasExplicitBaseUrl: true,
+          rules: candidate.rules.map((rule) => ({ ...rule, baseUrl: source.baseUrl }))
+        }
+      : candidate
+  )
+}
+
 /** Resolves a non-relative specifier against parsed `tsconfig.json` `paths` + `baseUrl`. */
 export function buildTsconfigAliasCandidates(
   specifier: string,
@@ -258,7 +280,7 @@ export function buildTsconfigAliasCandidates(
 async function findNestedConfigDir(
   worktreePath: string,
   currentRelativePath: string,
-  pathsExist: (filePaths: string[]) => Promise<boolean[]>,
+  pathsExist: PathsExist,
   cacheScopeKey: string
 ): Promise<string | null> {
   const dirs = listAncestorDirectories(currentRelativePath).filter(Boolean)
@@ -270,12 +292,11 @@ async function findNestedConfigDir(
   if (cached !== undefined) {
     return cached
   }
-  const flags = await pathsExist(
-    dirs.flatMap((dir) =>
-      CONFIG_NAMES.map((name) => joinWorktreePath(worktreePath, `${dir}/${name}`))
-    )
-  ).catch(() => null)
-  if (!flags) {
+  const configPaths = dirs.flatMap((dir) =>
+    CONFIG_NAMES.map((name) => joinWorktreePath(worktreePath, `${dir}/${name}`))
+  )
+  const flags = await pathsExist(configPaths, { codedAbsenceOnly: true }).catch(() => [])
+  if (flags.length !== configPaths.length) {
     // A transient stat failure must not be cached as "no nested config".
     return null
   }
@@ -289,7 +310,7 @@ async function findNestedConfigDir(
 export async function resolveTsconfigAliasTarget<T>(
   specifier: string,
   file: { worktreePath: string; relativePath: string; cacheScopeKey: string },
-  pathsExist: (filePaths: string[]) => Promise<boolean[]>,
+  pathsExist: PathsExist,
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
   findExisting: (relCandidates: string[]) => Promise<T | null>,
   signal?: AbortSignal
@@ -384,14 +405,15 @@ async function loadTsconfigUncached(
     if (parsed.extendsPaths.length === 0 && parsed.referencePaths.length === 0) {
       return { config: parsed.config, cacheable: true }
     }
-    const subConfigs = (
-      await Promise.all([
-        ...parsed.extendsPaths.map((p) => readSubConfig(p, configDirRel)),
-        ...parsed.referencePaths.map((p) => readSubConfig(p))
-      ])
-    ).filter((c): c is TsconfigPathsConfig => c !== null)
-    const merged = mergeTsconfigConfigs(parsed.config, subConfigs)
-    const rootRules = parsed.config.rules
+    const loadAll = async (loads: Promise<TsconfigPathsConfig | null>[]) =>
+      (await Promise.all(loads)).filter((c): c is TsconfigPathsConfig => c !== null)
+    const [extended, referenced] = await Promise.all([
+      loadAll(parsed.extendsPaths.map((p) => readSubConfig(p, configDirRel))),
+      loadAll(parsed.referencePaths.map((p) => readSubConfig(p)))
+    ])
+    const [own, ...inherited] = applyEffectiveBaseUrl(parsed.config, extended)
+    const merged = mergeTsconfigConfigs(own, [...inherited, ...referenced])
+    const rootRules = own.rules
     // With `references`, the project that owns the importing file is unknown.
     const rules = merged.rules.map((rule) => ({
       ...rule,
