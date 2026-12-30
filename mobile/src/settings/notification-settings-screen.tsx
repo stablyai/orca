@@ -104,6 +104,7 @@ export default function NotificationsScreen({
   }
 
   const switchEnabled = asked ?? (stored !== null && stored.enabled && stored.permission.granted)
+  const readFailed = stored === null && error !== null
   const notificationsBlocked = stored?.permission.status === 'denied'
   const hint = notificationsBlocked
     ? t(
@@ -162,6 +163,8 @@ export default function NotificationsScreen({
               />
             ) : undefined
           }
+          value={readFailed ? t('common.retry', 'Retry') : undefined}
+          onPress={readFailed ? () => void refreshSettings() : undefined}
         />
         {notificationsBlocked ? (
           <ListRow

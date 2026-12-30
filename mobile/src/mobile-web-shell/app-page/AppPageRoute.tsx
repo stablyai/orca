@@ -61,6 +61,9 @@ export function AppPageRoute(props: {
           ref={fade.ref}
           style={[StyleSheet.absoluteFill, fade.style]}
           pointerEvents={covered ? 'auto' : 'none'}
+          // Screen readers get only the copy that stays.
+          accessibilityElementsHidden={page !== null}
+          importantForAccessibility={page === null ? 'auto' : 'no-hide-descendants'}
           // Once touched, this copy stays: swapping it would lose what the person is doing.
           onTouchStart={covered && page !== null ? () => setPage(null) : undefined}
         >

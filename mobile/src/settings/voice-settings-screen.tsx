@@ -302,17 +302,16 @@ export default function VoiceSettingsScreen({
     setup === null && loadError
       ? describeLoadError(voiceSettingsErrorMessage(t, loadError), t)
       : null
-  // A read that fails under rows already drawn still has to be said.
-  const shownError = voiceSettingsErrorMessage(t, error ?? loadError)
+  // A read that fails under rows already drawn, or a model after its sheet closed, still has to be said.
+  const shownError = voiceSettingsErrorMessage(
+    t,
+    error ?? (modelDrawerOpen ? null : (modelFailure?.error ?? null)) ?? loadError
+  )
   const waited = useShownAfter(setup === null, MOTION_ROLES.contentSwap.spinnerDelayMs)
 
   const modes = dictationModes(t, offersAuto)
   const mode = setup ? (offersAuto ? dictationShortcutMode(setup) : setup.dictationMode) : undefined
   const editable = setup !== null && operations !== null
-  const openModels = () => {
-    setModelFailure(null)
-    setModelDrawerOpen(true)
-  }
   const dictationTitle = t('settings.voiceSettingsScreen.dictation', 'Dictation')
 
   return (
@@ -337,7 +336,10 @@ export default function VoiceSettingsScreen({
           <VoiceModelsSheet
             visible={modelDrawerOpen}
             hostName={hostName}
-            onClose={() => setModelDrawerOpen(false)}
+            onClose={() => {
+              setModelDrawerOpen(false)
+              setModelFailure(null)
+            }}
           >
             {setup ? (
               <VoiceModelList
@@ -438,7 +440,7 @@ export default function VoiceSettingsScreen({
                   value={setup ? selectedModelLabel : '…'}
                   picker
                   testID="voice-model-picker"
-                  onPress={editable ? openModels : undefined}
+                  onPress={editable ? () => setModelDrawerOpen(true) : undefined}
                 />
               </SettingsSection>
             ) : null}
