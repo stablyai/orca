@@ -1,3 +1,4 @@
+import type { ReplySnapshotOptions } from '../emulation/reply-sized-snapshot'
 import {
   resolveProcessExitCause,
   type TerminalExitCause
@@ -54,8 +55,9 @@ export class SessionOutputPlane {
   private readonly canSuspendExternal: (() => boolean) | undefined
   private readonly readTerminalOwner: (() => TerminalOwner | undefined) | undefined
   private attachedClients: AttachedClient[] = []
-  private readonly pendingOutput = new SessionPendingOutputBuffer(() =>
-    this.emulatorSlot.getSnapshot({ scrollbackRows: 0 })
+  private readonly pendingOutput = new SessionPendingOutputBuffer(
+    () => this.emulatorSlot.getSnapshot({ scrollbackRows: 0 }),
+    () => this.emulatorSlot.isAlternateScreen()
   )
   private _outputSequence = 0
   // Main counts a new session's stream from its first attach, so bytes emitted before it (ConPTY's startup preamble) stay out of the sequence.
@@ -79,13 +81,13 @@ export class SessionOutputPlane {
       this.historySeedShellPosition = h.historySeedShellPosition
       this._outputSequence = h.outputSequence
       this.streamOpened = h.streamOpened
-      this.pendingOutput.hydrate(h)
       this.emulatorSlot = new SessionEmulatorSlot({
         initialCheckpoint: h.checkpoint,
         recreateOptions,
         canSuspend: this.canSuspendEmulator,
         idleSuspendMs: opts.idleSuspendMs
       })
+      this.pendingOutput.hydrate(h)
       return
     }
     const seeded = createSeededHeadlessEmulator({
@@ -113,6 +115,7 @@ export class SessionOutputPlane {
       pendingOutputRecords: this.pendingOutput.records,
       pendingOutputSeq: this.pendingOutput.seq,
       pendingOutputOverflowed: this.pendingOutput.overflowed,
+      pendingOutputClearSeq: this.pendingOutput.lastClearSeq,
       historySeeded: this.historySeeded,
       historySeedShellPosition: this.historySeedShellPosition
     })
@@ -206,7 +209,7 @@ export class SessionOutputPlane {
     return this.disposed ? Promise.resolve() : this.emulatorSlot.flushParsedWrites()
   }
 
-  getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
+  getSnapshot(opts: ReplySnapshotOptions = {}): TerminalSnapshot | null {
     const base = this.disposed ? null : this.emulatorSlot.getSnapshot(opts)
     if (!base) {
       return null
@@ -293,7 +296,7 @@ export class SessionOutputPlane {
   takePendingOutput(
     includeSnapshot: boolean,
     releasedHeldBytes: string,
-    takeSnapshot: () => TerminalSnapshot | null,
+    takeSnapshot: (besideBytes: () => number) => TerminalSnapshot | null,
     wantsOverflowTail?: boolean
   ): TakePendingOutputResult {
     return this.pendingOutput.take(

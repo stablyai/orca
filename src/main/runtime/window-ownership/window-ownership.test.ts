@@ -19,14 +19,15 @@ import type { WorkspaceLayoutStreamEvent } from '../../../shared/workspace-layou
 import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { WorkspaceLayoutStream } from '../terminal/surface/workspace-layout-stream'
+import { restoreRecord, wsClaim } from './window-ownership-service.test-fixture'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
-import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
+import { fenceWindowSessionEntriesPatch } from './window-view/window-view-entries-fence'
 import {
   fenceWindowSessionPatch,
   fenceWindowSessionStateSave,
   fenceWindowViewRecord
-} from './window-view-save-fence'
+} from './window-view/window-view-save-fence'
 
 const HOST: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 const REPO_A = 'repo-a'
@@ -461,6 +462,26 @@ describe('WindowOwnershipService invariants', () => {
     expect(h.publishedOwnerChanges.at(-1)).toEqual([ID_2])
   })
 
+  it.each(['desktop', 'backend'])(
+    'drops unopened claims after quit interrupts %s restore',
+    async (mode) => {
+      const { service } = createFakeHarness()
+      await service.beginRestore(Promise.resolve([restoreRecord('missing', wsClaim(WS_1))]))
+      expect(service.ownerOf(ID_1)).toBe('missing')
+      const registered = mode === 'backend' ? new Set([MAIN_WINDOW_KEY]) : undefined
+      const finishing = service.finishRestore(registered)
+      service.freezeForQuit()
+      const completed = await finishing
+      service.resumeAfterQuitAborted()
+      if (registered) {
+        expect(completed).toBe(false)
+        await service.finishRestore(registered)
+      }
+      await service.reconcileMembershipNow()
+      expect(service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    }
+  )
+
   it('7. view-save fence drops non-owner workspaces and routes unkeyed selection per window', () => {
     const ownerMap = new Map<WorkspaceIdentity, string>([[ID_2, 'win-2']])
     const ownerOf = (ws: WorkspaceIdentity) => ownerMap.get(ws) ?? MAIN_WINDOW_KEY
@@ -538,19 +559,19 @@ describe('WindowOwnershipService invariants', () => {
     expect(Object.keys(fencedView?.scrollback ?? {})).toEqual(['leaf-2'])
 
     // session:set from win-2 keeps WS_1's stored values and main's unkeyed selection, while extracting win-2's view.
-    const fullSave = fenceWindowSessionStateSave(
+    const fullSave = fenceWindowSessionStateSave({
       stored,
-      {
+      incoming: {
         ...stored,
         activeWorkspaceKey: worktreeWorkspaceKey(WS_2),
         activeWorktreeId: WS_2,
         activeRepoId: 'repo-other',
         activeGroupIdByWorktree: { [WS_1]: 'tampered', [WS_2]: 'group-2-next' }
       },
-      HOST,
-      'win-2',
+      hostId: HOST,
+      senderWindowKey: 'win-2',
       ownerOf
-    )
+    })
     expect(fullSave.state.activeWorkspaceKey).toBe(worktreeWorkspaceKey(WS_1))
     expect(fullSave.state.activeRepoId).toBe(REPO_A)
     expect(fullSave.state.activeGroupIdByWorktree).toEqual({

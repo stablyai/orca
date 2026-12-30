@@ -24,6 +24,7 @@ import {
   structuredAgentSessionOptionAvailability,
   createStructuredAgentSessionOptionsWriteOwner
 } from '../../../../../../src/shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
+import { mobileStructuredSessionStatusFeed } from '../../agent-session/mobile-structured-session-status-feed'
 import { useMobileStructuredOptionSurface } from './use-mobile-structured-option-surface'
 import { lockedStructuredAgentSessionOptionSnapshot } from '../../../../../../src/shared/agent-session/options/view/structured-agent-session-option-snapshot'
 
@@ -225,6 +226,10 @@ export function useMobileStructuredAgentOptions(args: {
       record: optionStateRef.current.record,
       view,
       snapshot: readBaseOptionSnapshot(),
+      savedEffort: () =>
+        client && sessionId && hostSupport?.statusFeed
+          ? mobileStructuredSessionStatusFeed(client).getSnapshot().get(sessionId)?.effort
+          : undefined,
       ready: acceptsPicks,
       providerStarting,
       existingChat: createdHere === undefined || args.hasTurn === true,

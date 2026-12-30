@@ -1,13 +1,23 @@
-import { ipcMain } from 'electron'
+import { BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type {
   BrowserDataImportRequest,
-  BrowserDataImportResult
+  BrowserDataImportResult,
+  BrowserImportFileChoice,
+  BrowserImportFolderChoice,
+  BrowserImportFolderCounts,
+  BrowserImportFolderPreview
 } from '#shared/browser/import/browser-data-import-types'
 import { isChromeExtensionId } from '#shared/browser/extensions/browser-extension-url'
 import { parseCookieImportSites } from '#shared/browser/cookies/cookie-import-sites'
+import {
+  beginImportChoice,
+  releaseImportSelection
+} from '../../browser/import/browser-import-selection'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 import { isPlainRecord } from '#shared/validation/plain-record'
+import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
+import { translateMain } from '../../i18n/main-i18n'
 
 async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
   const { getSshConnectionStore } = await import('../ssh/ssh')
@@ -17,6 +27,79 @@ async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
 const running = new WeakMap<Electron.WebContents, Map<string, AbortController>>()
 
 function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
+  ipc.handle(
+    'browser:session:chooseImportFolder',
+    async ({ sender }, profileId: unknown, path?: unknown): Promise<BrowserImportFolderChoice> => {
+      if (
+        !isTrustedBrowserRenderer(sender) ||
+        typeof profileId !== 'string' ||
+        !browserSessionRegistry.getProfile(profileId)
+      ) {
+        return { status: 'unreadable' }
+      }
+      const options: OpenDialogOptions = {
+        title: translateMain(
+          'native.dialog.browserProfileFolder',
+          'Choose a browser profile folder'
+        ),
+        properties: ['openDirectory', 'showHiddenFiles', 'dontAddToRecent']
+      }
+      const choice = beginImportChoice(sender)
+      try {
+        if (path !== undefined) {
+          if (typeof path !== 'string') {
+            return { status: 'invalid-path' }
+          }
+          if (/^(?:chrome|about|brave|edge|vivaldi):/i.test(path.trim())) {
+            return { status: 'address' }
+          }
+          const { pastedProfilePath } =
+            await import('../../browser/import/browser-import-folder-discovery')
+          const directory = pastedProfilePath(path)
+          if (!directory) {
+            return { status: 'invalid-path' }
+          }
+          const { selectImportFolder } = await import('../../browser/import/browser-import-folder')
+          return await selectImportFolder(sender, profileId, directory, choice.signal)
+        }
+        const parent = BrowserWindow.fromWebContents(sender)
+        const result = parent
+          ? await dialog.showOpenDialog(parent, options)
+          : await dialog.showOpenDialog(options)
+        if (
+          choice.signal.aborted ||
+          result.canceled ||
+          !result.filePaths[0] ||
+          sender.isDestroyed() ||
+          !isTrustedBrowserRenderer(sender)
+        ) {
+          return { status: 'canceled' }
+        }
+        const { selectImportFolder } = await import('../../browser/import/browser-import-folder')
+        return await selectImportFolder(sender, profileId, result.filePaths[0], choice.signal)
+      } catch {
+        return { status: choice.signal.aborted ? 'canceled' : 'unreadable' }
+      } finally {
+        choice.finish()
+      }
+    }
+  )
+  ipc.handle(
+    'browser:session:previewImportFolder',
+    async (
+      { sender },
+      id: unknown,
+      mode?: unknown
+    ): Promise<BrowserImportFolderPreview | BrowserImportFolderCounts> => {
+      if (!isTrustedBrowserRenderer(sender) || typeof id !== 'string') {
+        return { historyCount: 0, extensionCount: 0, extensions: [], issue: 'expired' }
+      }
+      const folder = await import('../../browser/import/browser-import-folder')
+      return mode === 'counts'
+        ? folder.previewImportFolderCounts(sender, id)
+        : folder.previewImportFolder(sender, id)
+    }
+  )
   ipc.handle(
     'browser:session:previewImportBrowser',
     async ({ sender }, family: unknown, directory: unknown) => {
@@ -28,14 +111,81 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
         return {}
       }
       const { previewImportBrowser } = await import('../../browser/import/browser-import-preview')
-      return previewImportBrowser(family, directory)
+      return previewImportBrowser(family, directory, sender.id)
     }
   )
+
+  ipc.handle(
+    'browser:session:chooseImportFile',
+    async ({ sender }, profileId: unknown, kinds: unknown): Promise<BrowserImportFileChoice> => {
+      if (
+        !isTrustedBrowserRenderer(sender) ||
+        typeof profileId !== 'string' ||
+        !browserSessionRegistry.getProfile(profileId) ||
+        !Array.isArray(kinds)
+      ) {
+        return { status: 'unavailable' }
+      }
+      const choice = beginImportChoice(sender)
+      try {
+        const { fileKindAvailable, selectImportFile } =
+          await import('../../browser/import/browser-import-file')
+        if (choice.signal.aborted || sender.isDestroyed()) {
+          return { status: 'canceled' }
+        }
+        const allowed = (['passwords', 'cookies'] as const).filter(
+          (kind) => kinds.includes(kind) && fileKindAvailable(kind, profileId)
+        )
+        if (!allowed.length) {
+          return { status: 'unavailable' }
+        }
+        const extensions = allowed.map((kind) => (kind === 'passwords' ? 'csv' : 'json'))
+        const options: OpenDialogOptions = {
+          properties: ['openFile', 'dontAddToRecent'],
+          filters: [{ name: extensions.join(', ').toUpperCase(), extensions }]
+        }
+        const parent = BrowserWindow.fromWebContents(sender)
+        const result = parent
+          ? await dialog.showOpenDialog(parent, options)
+          : await dialog.showOpenDialog(options)
+        if (
+          choice.signal.aborted ||
+          result.canceled ||
+          !result.filePaths[0] ||
+          sender.isDestroyed() ||
+          !isTrustedBrowserRenderer(sender)
+        ) {
+          return { status: 'canceled' }
+        }
+        return await selectImportFile(
+          sender,
+          profileId,
+          result.filePaths[0],
+          allowed,
+          choice.signal
+        )
+      } catch {
+        return { status: choice.signal.aborted ? 'canceled' : 'unreadable' }
+      } finally {
+        choice.finish()
+      }
+    }
+  )
+
+  ipc.handle('browser:session:releaseImportSource', ({ sender }, id: unknown) => {
+    if (isTrustedBrowserRenderer(sender) && typeof id === 'string') {
+      releaseImportSelection(sender, id)
+    }
+  })
 }
 
 export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   if (ipc === ipcMain) {
+    ipcMain.removeHandler('browser:session:chooseImportFolder')
+    ipcMain.removeHandler('browser:session:previewImportFolder')
     ipcMain.removeHandler('browser:session:previewImportBrowser')
+    ipcMain.removeHandler('browser:session:chooseImportFile')
+    ipcMain.removeHandler('browser:session:releaseImportSource')
     ipcMain.removeHandler('browser:session:stopImport')
     ipcMain.removeHandler('browser:session:importDataFromBrowser')
   }

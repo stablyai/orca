@@ -1,5 +1,5 @@
 import { automaticHostPick } from '../../../providers/accounts/host-account-mutation-queue'
-import { usageSignedOutAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
+import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { SwitchProvider } from '../../../../shared/agent-accounts/usage-limited-switch'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type {
@@ -140,7 +140,7 @@ export function switchTargetHold(
     const { auth, reading } = managedReading(id, rateLimits(), s)
     const out = Math.max(
       auth?.signedOutAt ?? -Infinity,
-      (reading && usageSignedOutAt(reading)) ?? -Infinity
+      (reading && usageLoginRefusedAt(reading, now)) ?? -Infinity
     )
     if (auth && out < auth.lastAuthenticatedAt) {
       return hold(id, model, now) !== undefined ? ('spent' as const) : ('healthy' as const)
