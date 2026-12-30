@@ -27619,6 +27619,9 @@
     "richMarkdown": {
       "tooLarge": "ファイルがリッチ編集の上限（{{limit}}）を超えています。代わりにソースモードを表示します。",
       "openAnyway": "このまま開く",
+      "tableCellCheckbox": {
+        "label": "チェックボックスを切り替え"
+      },
       "toolbar": {
         "insert": "挿入",
         "codeBlock": "コードブロック",
@@ -37241,7 +37244,8 @@
     "workspacePortStopFailed": "プロセスを停止できませんでした。",
     "workspacePortHostMismatch": "このポートは、ワークスペースが実行されているホストとは別のホストで見つかりました。先に再スキャンしてください。",
     "workspacePortSshStopUnsupported": "SSH ホスト上のプロセス停止はまだサポートされていません。",
-    "workspacePortNotOnServer": "このワークスペースはこのサーバーでは実行されていません。"
+    "workspacePortNotOnServer": "このワークスペースはこのサーバーでは実行されていません。",
+    "gitLabJobTraceHeadOmitted": "[以前のログ出力は省略されました: このジョブログは大きすぎるため全体を読み込めません。]"
   },
   "ports": {
     "relayedForwards": {
