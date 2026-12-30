@@ -19,7 +19,14 @@ import * as Haptics from 'expo-haptics'
  * the start) over hand calls.
  */
 
+// A destructive confirm often starts a send that ticks in the same press; the press buzzes once.
+let pressBuzzed = false
+
 export function triggerMediumImpact(): void {
+  pressBuzzed = true
+  queueMicrotask(() => {
+    pressBuzzed = false
+  })
   if (Platform.OS === 'android') {
     // Use Android HapticFeedbackConstants without VIBRATE permission; impactAsync’s Vibrator API is unreliable for feedback.
     void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Long_Press).catch(() => {})
@@ -29,6 +36,9 @@ export function triggerMediumImpact(): void {
 }
 
 export function triggerSelection(): void {
+  if (pressBuzzed) {
+    return
+  }
   if (Platform.OS === 'android') {
     void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Gesture_Start).catch(() => {})
   } else {

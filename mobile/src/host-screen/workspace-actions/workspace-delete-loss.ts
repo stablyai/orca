@@ -7,6 +7,7 @@ import {
   isFolderWorkspaceInstanceId,
   splitWorktreeIdForFilesystem
 } from '../../../../src/shared/worktree/id'
+import { useShownAfter } from '../../components/motion/use-shown-after'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
 import {
   gitStatusSummaryQuery,
@@ -62,6 +63,9 @@ const atRiskLocalFilesQuery = defineHostQuery({
   }
 })
 
+// Delete waits this long for the check; past it, the confirm says what is still unknown.
+const CHECK_LIMIT_MS = 2000
+
 export type WorkspaceDeleteLoss =
   | { kind: 'none' }
   | { kind: 'checking' }
@@ -103,20 +107,22 @@ export function useWorkspaceDeleteLoss(args: {
     {}
   )
   const ignored = useHostQuery(atRiskLocalFilesQuery, host, target, {})
+  const pending = rowClient !== null && (status.isPending || ignored.isPending)
+  const overdue = useShownAfter(pending, CHECK_LIMIT_MS)
   if (!enabled) {
     return { kind: 'none' }
   }
   if (!rowClient) {
     return { kind: 'unchecked' }
   }
-  if (status.isPending || ignored.isPending) {
+  if (pending && !overdue) {
     return { kind: 'checking' }
   }
   if (status.data?.kind !== 'ready' || status.data.status.readError) {
     return { kind: 'unchecked' }
   }
   const changeCount = status.data.status.entries.length
-  // null is a host that predates the scan; undefined is a scan that failed, which is never "no files".
+  // null is a host that predates the scan; undefined is a scan that failed or is still out, which is never "no files".
   const ignoredFiles =
     ignored.isError || ignored.data === undefined
       ? { count: 0, samplePaths: [], complete: false }
