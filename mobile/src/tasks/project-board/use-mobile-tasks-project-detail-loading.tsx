@@ -75,6 +75,7 @@ export function useMobileTasksProjectDetailLoading(
           labels: result.details.item?.labels ?? projectRowItem.content.labels.map((l) => l.name),
           assignees: result.details.assignees ?? [],
           headSha: result.details.headSha,
+          mergeMethodSettings: result.details.item?.mergeMethodSettings,
           checks: result.details.checks ?? []
         })
       })
