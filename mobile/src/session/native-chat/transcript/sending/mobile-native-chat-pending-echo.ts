@@ -74,7 +74,13 @@ export function appendMobileNativeChatPending(
   )
   // Numbered here, or a refused copy still listed would make this one wait for a second row.
   const next = [...current, { matchingOccurrence: 1, ...entry }]
-  return { ...previous, [key]: next.slice(-NATIVE_CHAT_PENDING_SEND_LIMIT) }
+  // A refused message is the only copy of its words on screen, so it never counts.
+  let excess =
+    next.filter((item) => item.delivery !== 'rejected').length - NATIVE_CHAT_PENDING_SEND_LIMIT
+  return {
+    ...previous,
+    [key]: next.filter((item) => item.delivery === 'rejected' || excess-- <= 0)
+  }
 }
 
 function updatePendingEntry(

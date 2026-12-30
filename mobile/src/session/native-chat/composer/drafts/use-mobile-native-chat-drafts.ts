@@ -251,10 +251,11 @@ export function useMobileNativeChatDrafts(args: {
     if (pending.length === 0) {
       return
     }
-    // A prompt can cut a write off after its Enter landed: the row says it was sent after all.
+    // A prompt can cut a write off after its Enter landed: its row says it was sent, whatever the answer says.
     for (const match of matches) {
-      const { id } = pending[match.index]!
-      if (match.retired && refusedRef.current?.delete(id)) {
+      if (match.retired) {
+        const { id } = pending[match.index]!
+        refusedRef.current?.delete(id)
         settleMobileNativeChatInFlightSend(id)
       }
     }

@@ -18,6 +18,7 @@ import { readMobileNativeChatSkillOrigin } from '../../composer/drafts/mobile-na
 import { nativeChatSendTextOwner } from './mobile-native-chat-send-text-owner'
 import {
   beginMobileNativeChatInFlightSend,
+  readMobileNativeChatInFlightSend,
   settleMobileNativeChatInFlightSend
 } from '../../composer/delivery/mobile-native-chat-in-flight-sends'
 import {
@@ -150,7 +151,7 @@ export function useMobileNativeChatMessageSend(args: {
             id: shownId,
             images: sentImages,
             files: [],
-            skills: intent?.queued?.skills ?? [],
+            skills: readMobileNativeChatInFlightSend(shownId)?.send.skills ?? [],
             skillOrigin
           })
           onSendError(sendCopy.messageNotSentText(), { shownInChat: true })

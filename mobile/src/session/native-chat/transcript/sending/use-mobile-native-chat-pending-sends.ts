@@ -88,6 +88,21 @@ export function useMobileNativeChatPendingSends(args: {
     )
   }, [draftKey, pendingKey, waitingForSession])
 
+  // A restarted agent has a new session, which would hide the old one's refused messages: back to the box.
+  useEffect(() => {
+    if (!pendingKey) {
+      return
+    }
+    for (const [key, entries] of Object.entries(pendingBySession)) {
+      if (key !== pendingKey && key.startsWith(`${draftKey}\0`)) {
+        for (const { id } of entries.filter((entry) => entry.delivery === 'rejected')) {
+          returnMobileNativeChatInFlightSend(id)
+          withdrawSend(id)
+        }
+      }
+    }
+  }, [draftKey, pendingBySession, pendingKey, withdrawSend])
+
   const sessionPending = pendingKey
     ? (pendingBySession[pendingKey] ?? NO_PENDING_MESSAGES)
     : NO_PENDING_MESSAGES

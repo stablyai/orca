@@ -20,6 +20,7 @@ export function liftMobileNativeChatSentRow(
   }
   const { width, height } = row.getBoundingClientRect()
   const drawn = Math.min(height, MAX_HEIGHT)
+  copy.inert = true
   root.appendChild(copy)
   copy.removeAttribute('data-testid')
   copy.setAttribute('aria-hidden', 'true')

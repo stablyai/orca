@@ -1,9 +1,7 @@
 import {
   addMobileNativeChatDraftImages,
   readMobileNativeChatDraftInputs,
-  returnMobileNativeChatDraftAttachments,
-  useMobileNativeChatDraftInputs,
-  mobileNativeChatDraftDestination
+  useMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
 import { useCallback, useMemo } from 'react'
 import { translate } from '../../../../i18n/mobile-i18n'
@@ -170,17 +168,10 @@ export function useMobileNativeChatImageAttachments({
           : []
         const storedFiles = sentFiles.map(({ id, path }) => ({ kind: 'file' as const, id, path }))
         const hasAttachments = scope !== null && pendingImages.length + storedFiles.length > 0
-        const destination =
-          scope && hasAttachments && !queued ? mobileNativeChatDraftDestination(scope) : null
-        // An unconfirmed send's text returns to the composer later; bring back the chips it carried too.
-        const sendIntent = destination
-          ? {
-              ...intent,
-              carried: { images: pendingImages, files: sentFiles },
-              onHandBack: () =>
-                returnMobileNativeChatDraftAttachments(destination, pendingImages, sentFiles)
-            }
-          : intent
+        const sendIntent =
+          hasAttachments && !queued
+            ? { ...intent, carried: { images: pendingImages, files: sentFiles } }
+            : intent
         if (structuredNativeChat && hasAttachments) {
           if (!client || !enabled || connState !== 'connected') {
             onSendError(notSentDisconnected())
