@@ -89,9 +89,12 @@ export async function packChat(
     try {
       await removeUnusedTransfers(database.stateDirectory)
       signal?.throwIfAborted()
-      const copy = await database.prepareForkCopy({
-        source: { capability: 'move', sessionId, installationId, path }
-      })
+      const copy = await database.prepareForkCopy(
+        {
+          source: { capability: 'move', sessionId, installationId, path }
+        },
+        signal
+      )
       try {
         for (;;) {
           signal?.throwIfAborted()
