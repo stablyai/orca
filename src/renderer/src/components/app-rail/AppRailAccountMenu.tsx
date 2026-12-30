@@ -49,7 +49,7 @@ export function appRailAccount(
 
 /**
  * The rail's one bottom button: the account avatar (signed in) or the Settings gear (signed out), opening one flat
- * menu with the account, Milestones, Settings, every Help row and Sign in/out. It never folds into More. The signed-out
+ * menu with the account, Milestones, Settings, Help, Resources and Sign in/out. It never folds into More. The signed-out
  * gear is the same icon the rail's Settings button used.
  */
 export function AppRailAccountMenu({
