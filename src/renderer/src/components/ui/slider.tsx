@@ -69,7 +69,7 @@ function Slider({
             'block size-4 rounded-full border border-primary/40 bg-background shadow-sm',
             'transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             'disabled:pointer-events-none disabled:opacity-50',
-            hideThumb && 'opacity-0'
+            hideThumb && 'opacity-0 focus-visible:opacity-100'
           )}
         />
       ))}

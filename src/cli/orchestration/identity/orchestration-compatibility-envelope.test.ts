@@ -34,9 +34,26 @@ describe('the session a connector call names', () => {
     ).toBeUndefined()
   })
 
-  it('names the assistant or worker behind a change only the owner may make', () => {
+  it('names the chat of a command a Member may not run apart, so no other check reads it', () => {
     const opts = { remote: false, mutation: true, requestId: undefined }
-    for (const method of ['bots.update', 'settings.update']) {
+    const evidence = new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: CHAT })
+    expect(evidence.envelopeFor('bots.memory.forget', opts)).toEqual({ memberCheckChat: CHAT })
+    expect(evidence.envelopeFor('bots.memory.forget', { ...opts, remote: true })).toEqual({})
+  })
+
+  it('names the assistant or worker behind a change only the owner may make, a new worktree or a start in a distro', () => {
+    const opts = { remote: false, mutation: true, requestId: undefined }
+    for (const method of [
+      'bots.update',
+      'settings.update',
+      'worktree.create',
+      'repo.add',
+      'projectHostSetup.setupExistingFolder',
+      'projectHostSetup.clone',
+      'automation.runNow',
+      'folderWorkspace.delete',
+      'worktree.rm'
+    ]) {
       expect(
         new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: CHAT }).envelopeFor(method, opts)
           .orchestrationCompatibilityEvidence

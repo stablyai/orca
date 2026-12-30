@@ -8,14 +8,11 @@ import {
   setupHostMatchesRunContext,
   repoHostMatchesRunContext
 } from './automation-run-context-host-match'
-import { evaluateRuntimeCompat } from '../../../../../shared/remote-runtime/protocol/protocol-compat'
+import { evaluateRuntimeStatusCompat } from '../../../../../shared/remote-runtime/protocol/protocol-compat'
+import { runtimeServerLabel } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import {
-  MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
-  RUNTIME_PROTOCOL_VERSION
-} from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import type { AutomationHostTarget } from './automation-host-client'
 import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
@@ -231,15 +228,12 @@ export function getRuntimeAutomationAvailability(
       )
     )
   }
-  const compat = evaluateRuntimeCompat({
-    clientProtocolVersion: RUNTIME_PROTOCOL_VERSION,
-    minCompatibleServerProtocolVersion: MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
-    serverProtocolVersion: entry.status.runtimeProtocolVersion ?? entry.status.protocolVersion,
-    serverMinCompatibleClientProtocolVersion:
-      entry.status.minCompatibleRuntimeClientVersion ?? entry.status.minCompatibleMobileVersion
-  })
+  const compat = evaluateRuntimeStatusCompat(entry.status)
   if (compat.kind === 'blocked') {
-    return unavailable('runtime-update-required', describeRuntimeCompatBlock(compat, t))
+    return unavailable(
+      'runtime-update-required',
+      describeRuntimeCompatBlock(compat, t, runtimeServerLabel(environmentId))
+    )
   }
   return { canRunNow: true, reason: 'available', message: null }
 }

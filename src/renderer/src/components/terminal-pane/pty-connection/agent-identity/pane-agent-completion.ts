@@ -27,7 +27,7 @@ export type PaneAgentCompletion = {
   agentCompletionCoordinator: AgentCompletionCoordinator
 }
 
-type PaneAgentCompletionSession = ConfirmedProcessExitRowRetireSession &
+export type PaneAgentCompletionSession = ConfirmedProcessExitRowRetireSession &
   PaneAgentTurn &
   Pick<
     ConnectPanePtySession,
