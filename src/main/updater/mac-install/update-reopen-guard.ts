@@ -1,5 +1,7 @@
 import { app } from 'electron'
+import { rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
+import { isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BROWSER_SIDECAR_OWNER_ENV } from '#shared/browser/runtime/browser-sidecar-lifetime'
 import {
@@ -10,7 +12,8 @@ import {
   bundleCoordinationDir,
   decideServeParkHold,
   formatBundleIdentity,
-  macCoordinationRoot
+  macCoordinationRoot,
+  parkRecordPath
 } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import {
   readJsonFileSync,
@@ -37,7 +40,11 @@ const EXCLUDED_FLAGS = new Set([
   PROFILE_STATE_DESKTOP_RECOVERY_FLAG
 ])
 
-export type MacUpdateReopenDecision = 'continue' | 'exit-for-update'
+export type MacUpdateReopenDecision =
+  | 'continue'
+  | 'exit-for-update'
+  /** The installer reopened the updated app without the data folder it was restarted from. */
+  | { reopenUserDataDir: string; parkPath: string }
 
 export type MacUpdateReopenGuardInput = {
   platform?: NodeJS.Platform
@@ -109,7 +116,6 @@ function matchesActiveShipItRelaunchRequest(requestPath: string, realBundle: str
 
 function isFreshDesktopRestartCommit(
   record: ReturnType<typeof readServeParkRecordSync>,
-  currentVersion: string,
   now: number
 ): record is NonNullable<ReturnType<typeof readServeParkRecordSync>> {
   if (
@@ -120,7 +126,6 @@ function isFreshDesktopRestartCommit(
     !record.sourceVersion?.trim() ||
     !record.targetVersion?.trim() ||
     record.sourceVersion === record.targetVersion ||
-    currentVersion !== record.sourceVersion ||
     record.bundleBefore === formatBundleIdentity(null)
   ) {
     return false
@@ -140,11 +145,12 @@ function isFreshDesktopRestartCommit(
 export function decideMacUpdateReopenGuard(
   input: MacUpdateReopenGuardInput
 ): MacUpdateReopenDecision {
+  const argv = input.argv ?? process.argv
   if (
     !isEligibleDesktopLaunch({
       platform: input.platform ?? process.platform,
       isPackaged: input.isPackaged ?? false,
-      argv: input.argv ?? process.argv,
+      argv,
       env: input.env ?? process.env
     })
   ) {
@@ -156,20 +162,23 @@ export function decideMacUpdateReopenGuard(
     return 'continue'
   }
   const homeDir = input.homeDir ?? homedir()
-  const record = readServeParkRecordSync(
-    bundleCoordinationDir(realBundle, macCoordinationRoot(homeDir))
-  )
+  const parkDir = bundleCoordinationDir(realBundle, macCoordinationRoot(homeDir))
+  const record = readServeParkRecordSync(parkDir)
   const now = (input.now ?? Date.now)()
-  if (!isFreshDesktopRestartCommit(record, input.currentVersion ?? '', now)) {
+  if (!isFreshDesktopRestartCommit(record, now)) {
     return 'continue'
   }
-
-  const bundleNow = readMacBundleIdentitySync(realBundle)
-  if (
-    bundleNow === formatBundleIdentity(null) ||
-    bundleNow !== record.bundleBefore ||
-    decideServeParkHold(record, { now, installerAlive: false, bundleNow }) !== 'hold'
-  ) {
+  if (input.currentVersion === record.targetVersion) {
+    const { userDataDir } = record
+    // The installer passes no arguments; `orca open` marks its default-profile launch with one.
+    return argv.length === 1 &&
+      userDataDir &&
+      isAbsolute(userDataDir) &&
+      resolveRealPathSync(userDataDir)
+      ? { reopenUserDataDir: userDataDir, parkPath: parkRecordPath(parkDir) }
+      : 'continue'
+  }
+  if (input.currentVersion !== record.sourceVersion) {
     return 'continue'
   }
 
@@ -177,29 +186,44 @@ export function decideMacUpdateReopenGuard(
     return 'continue'
   }
 
-  // Recheck right before exit so a bundle swap that finished during validation admits immediately.
-  return readMacBundleIdentitySync(realBundle) === record.bundleBefore
+  // Read last so a bundle swap that finished during validation admits immediately.
+  const bundleNow = readMacBundleIdentitySync(realBundle)
+  return bundleNow === record.bundleBefore &&
+    decideServeParkHold(record, { now, installerAlive: false, bundleNow }) === 'hold'
     ? 'exit-for-update'
     : 'continue'
 }
 
-/** Pre-ready packaged macOS sentinel: exit cleanly when an active update restart owns this bundle. */
+/** Pre-ready packaged macOS sentinel: exit for an active update restart, or to finish one in its data folder. */
 export function exitIfMacUpdateRestartInProgress(): boolean {
   if (process.platform !== 'darwin' || !app.isPackaged) {
     return false
   }
   try {
-    if (
-      decideMacUpdateReopenGuard({
-        platform: process.platform,
-        isPackaged: app.isPackaged,
-        argv: process.argv,
-        env: process.env,
-        execPath: process.execPath,
-        currentVersion: app.getVersion()
-      }) !== 'exit-for-update'
-    ) {
+    const decision = decideMacUpdateReopenGuard({
+      platform: process.platform,
+      isPackaged: app.isPackaged,
+      argv: process.argv,
+      env: process.env,
+      execPath: process.execPath,
+      currentVersion: app.getVersion()
+    })
+    if (decision === 'continue') {
       return false
+    }
+    if (decision !== 'exit-for-update') {
+      // Typed void, but Electron returns false when it cannot start the relauncher.
+      const relaunching: unknown = app.relaunch({
+        args: [`--user-data-dir=${decision.reopenUserDataDir}`]
+      })
+      if (relaunching === false) {
+        return false
+      }
+      // One-shot: a later launch without the switch means the default profile again.
+      void rm(decision.parkPath, { force: true })
+        .catch(() => {})
+        .finally(() => app.exit(0))
+      return true
     }
   } catch {
     return false
