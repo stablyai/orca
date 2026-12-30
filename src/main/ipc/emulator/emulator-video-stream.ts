@@ -1,4 +1,4 @@
-import type { WebContents } from 'electron'
+import { BrowserWindow, ipcMain, type WebContents } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { AvccFrameStream } from '../../emulator/avcc-frame-stream'
@@ -8,15 +8,14 @@ import {
   simulatorClipboardSyncTicket,
   watchSimulatorClipboard
 } from '../../emulator/simulator-host-clipboard'
-import type { EmulatorSenderTrust } from './emulator-handler-group'
+import { isTrustedClipboardSender } from '../../window/clipboard/clipboard-ipc-sender-trust'
 import { pairedForwardAvccUrl } from '../../emulator/paired-emulator-video-url'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 
 export function registerEmulatorVideoStreamHandlers(
   resolveIosVideoStreamUrl: (deviceId: string, streamUrl?: string) => string | null | undefined,
-  ipc: IpcHandleRegistrar,
-  { isWindow, isTrustedClipboardSender }: EmulatorSenderTrust
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   type Subscription = {
     owner: WebContents
@@ -43,7 +42,7 @@ export function registerEmulatorVideoStreamHandlers(
     'emulator:videoStreamStart',
     (event, args: { deviceId: string; streamId?: string; streamUrl?: string }) => {
       const owner = event.sender
-      if (!isWindow(owner)) {
+      if (!BrowserWindow.fromWebContents(owner)) {
         throw new Error('Emulator video stream must originate from a BrowserWindow.')
       }
       if (typeof args?.deviceId !== 'string') {

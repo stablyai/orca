@@ -29,7 +29,12 @@ import { failureNamingHostCap } from './turn-host-cap-refusal'
 import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { hasDeliverableFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { botChatWorking, closeEndedHandoffs } from './bot-handoff-end'
+import {
+  atLatestTurnEnd,
+  botChatWorking,
+  finishBotHandoffs,
+  type WorkerRecovery
+} from './bot-handoff-end'
 
 export {
   botAnswerOf,
@@ -57,7 +62,7 @@ export async function settleBotRequestFailure(
   runtime: OrcaRuntimeService,
   failure: StructuredAgentSessionRequestFailure
 ): Promise<void> {
-  const bot = botOfSession(runtime.bots, failure.sessionId)
+  const bot = botOfSession(runtime.parts.bots.records, failure.sessionId)
   if (!bot) {
     return
   }
@@ -170,75 +175,118 @@ async function settleBotRequests(
   }
 ): Promise<void> {
   // Every chat's turn ends here; only a bot's can be on a request.
-  const bot = botOfSession(runtime.bots, sessionId)
+  const bot = botOfSession(runtime.parts.bots.records, sessionId)
   if (!bot) {
     return
   }
   const db = runtime.parts.orchestration.getOrchestrationDb()
-  const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
-  const { requestIds, noticeIds, turnMailIds, wokenParentIds } = await readBotTurnRequests(
-    db,
-    reads,
-    { botId: bot.id, sessionId, turnId, reportFallback: !refusedSend }
-  )
+  const host = await requireStructuredHost(runtime)
+  const reads = await host.journalReads(sessionId)
+  const { requestIds, noticeIds, turnMailIds, wokenParentIds, workerReports } =
+    await readBotTurnRequests(db, reads, {
+      botId: bot.id,
+      sessionId,
+      turnId,
+      reportFallback: !refusedSend
+    })
   const inheritsRuns = noticeIds.length > 0
-  // Before the open-only return: a later turn on an already answered handoff may end its work.
-  // A turn waiting on its person, or with no success verdict, hasn't finished the work.
-  if (ended?.outcome === 'success' && ended.awaitingUser !== true) {
-    await closeEndedHandoffs(db, bot.id, {
+  const settle = async (
+    ids: readonly string[],
+    recovery?: WorkerRecovery
+  ): Promise<'stale' | void> => {
+    // Questions are decided by the question reconciler (mailbox/questions), from who took them.
+    const open = ids.filter((id) => {
+      const request = db.botRequests.getBotRequest(id)
+      return (
+        request?.purpose === 'handoff' && db.botRequestOutcomes.getBotRequestOutcome(id) === null
+      )
+    })
+    if (open.length === 0) {
+      return
+    }
+    // The worker snapshot already checked this handoff, including Runs from a replaced Home.
+    if (!recovery && botChatWorking(db, sessionId, inheritsRuns)) {
+      return
+    }
+    const handles = why === 'ended' ? chatHandles(sessionId) : []
+    const toSettle =
+      why === 'ended'
+        ? open.filter((id) => {
+            const record = botRequestRecord(db, id)
+            // A chain child stays open on soft end so its sender keeps waiting instead of redoing it.
+            if (record?.answersRequest !== undefined && !record.group) {
+              return false
+            }
+            // A parent yields while a linked child request is still open; child settlement wakes it.
+            return (
+              recovery !== undefined ||
+              !db.botRequestOutcomes.hasOpenChildBotRequest({
+                fromBotId: bot.id,
+                fromHandles: handles,
+                parentId: id
+              })
+            )
+          })
+        : open
+    if (toSettle.length === 0) {
+      return
+    }
+    const messages = toSettle.map((id) => db.inbox.getMessageById(id))
+    await ensureSenderRecords(runtime, messages)
+    const notify = () => {
+      // Follow-up mail defers acting-turn parents only; a parent recovered via a child's wake has no
+      // child link on a later unrelated turn, so settle it now instead of deferring again.
+      const deferActing =
+        why === 'ended' &&
+        hasDeliverableFollowUpMail(db, sessionMailboxes(db, handles), [
+          ...requestIds,
+          ...noticeIds,
+          ...(recovery?.otherReports ?? [])
+        ])
+      for (const message of messages) {
+        if (message && (!deferActing || wokenParentIds.has(message.id))) {
+          tellSender(runtime, db, message, 'unanswered', why, reason)
+        }
+      }
+    }
+    if (!recovery) {
+      notify()
+      return
+    }
+    const { journal } = await host.conversation(sessionId)
+    // Keep a new submission from landing between the last journal read and the sender notice.
+    return journal.readInOrder(async (latest): Promise<'stale' | void> => {
+      if (
+        !(await atLatestTurnEnd(latest, turnId, 'recover')) ||
+        getStructuredAgentSessionHost() !== host ||
+        botOfSession(runtime.parts.bots.records, sessionId)?.id !== bot.id
+      ) {
+        return
+      }
+      if (!recovery.current()) {
+        return 'stale'
+      }
+      notify()
+    })
+  }
+  if (ended?.outcome !== 'success' || ended.awaitingUser === true) {
+    await settle(requestIds)
+    return
+  }
+  await finishBotHandoffs(
+    db,
+    bot.id,
+    {
       sessionId,
       turnId,
       reads,
+      workerReports,
       requestIds,
       turnMailIds,
       inheritsRuns
-    })
-  }
-  // Questions are decided by the question reconciler (mailbox/questions), from who took them.
-  const open = requestIds.flatMap((id) => {
-    const request = db.botRequests.getBotRequest(id)
-    return request?.purpose === 'handoff' && db.botRequestOutcomes.getBotRequestOutcome(id) === null
-      ? [{ id, request }]
-      : []
-  })
-  if (open.length === 0) {
-    return
-  }
-  if (botChatWorking(db, sessionId, inheritsRuns)) {
-    return
-  }
-  const handles = why === 'ended' ? chatHandles(sessionId) : []
-  const toSettle =
-    why === 'ended'
-      ? open.filter(({ id }) => {
-          const record = botRequestRecord(db, id)
-          // A chain child stays open on soft end so its sender keeps waiting instead of redoing it.
-          if (record?.answersRequest !== undefined && !record.group) {
-            return false
-          }
-          // A parent yields while a linked child request is still open; child settlement wakes it.
-          return !db.botRequestOutcomes.hasOpenChildBotRequest({
-            fromBotId: bot.id,
-            fromHandles: handles,
-            parentId: id
-          })
-        })
-      : open
-  if (toSettle.length === 0) {
-    return
-  }
-  const messages = toSettle.map(({ id }) => db.inbox.getMessageById(id))
-  await ensureSenderRecords(runtime, messages)
-  // Follow-up mail defers acting-turn parents only; a parent recovered via a child's wake has no
-  // child link on a later unrelated turn, so settle it now instead of deferring again.
-  const deferActing =
-    why === 'ended' &&
-    hasDeliverableFollowUpMail(db, sessionMailboxes(db, handles), [...requestIds, ...noticeIds])
-  for (const message of messages) {
-    if (message && (!deferActing || wokenParentIds.has(message.id))) {
-      tellSender(runtime, db, message, 'unanswered', why, reason)
-    }
-  }
+    },
+    settle
+  )
 }
 
 /** Orca sends the chat "continue" once the limit resets, which runs the failed turn's work again.
@@ -331,5 +379,5 @@ export async function dropUnreadBotRequests(
     console.warn('[bots] could not tell senders of dropped bot requests', error)
   }
   // A paused or deleted bot's chat no longer takes mail: a question it read waits on nothing now.
-  runtime.questionReconciler?.decideAll()
+  runtime.parts.bots.questionReconciler?.decideAll()
 }

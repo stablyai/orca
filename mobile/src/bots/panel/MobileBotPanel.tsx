@@ -2,7 +2,7 @@
 // on a host that serves items to phones. Tabs Items · Chats · Files, Items first; the gear pushes the bot's
 // settings, and an item, an access request or an automation opens as a page pushed over it, with Back
 // returning one page at a time. Its toast sits just above the bottom, or above an item page's comment box.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Animated as ScrollAnimated, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
@@ -53,6 +53,9 @@ import { useBotItemMoves } from '../items/use-bot-item-moves'
 import { usePhoneBotItems } from '../items/use-phone-bot-items'
 import { usePhoneBotItemWalk } from '../items/use-phone-bot-item-walk'
 import { openBotItemWorker } from '../items/bot-item-worker-open'
+import { useBotItemVisit } from '../items/use-bot-item-visit'
+import { useOptionalRpcClientContext } from '../../transport/connection/rpc-client-context-contract'
+import type { MobileSessionRouteParams } from '../../session/mobile-session-route'
 import { useBotAccessDecisionPage } from '../access/MobileBotAccessDecision'
 import { useBotPanelAutomations } from '../automations/use-bot-panel-automations'
 import { useMobileBotChatDelete } from '../chat-tree/MobileBotChatDelete'
@@ -87,9 +90,10 @@ export function MobileBotPanel(props: {
   /** Opens an automation's runs on the Automations page. */
   onViewRuns: ((automationId: string) => void) | null
   onStartSuggestion: ((ask: string) => void) | null
-  treeActions: BotChatTreeActions
+  onOpenChat: BotChatTreeActions['openChat']
+  onOpenSession: (session: MobileSessionRouteParams) => void
   /** Opens the room a group member's chat is answered in, over the page. */
-  onOpenRoom: (room: MobileGroupRoomTarget) => void
+  onOpenRoom: (room: MobileGroupRoomTarget, directHostId?: string) => void
   /** Opens an item's chat, or another chat of its agent by id; the panel closes first. `from` is what
    *  Back reopens; null docked, where the chat shows beside the item. */
   onOpenItemChat: (item: BotItem, chatId: string | undefined, from: BotPanelOpen | null) => void
@@ -123,13 +127,7 @@ export function MobileBotPanel(props: {
     setTab('items')
   }
   const { settings, showSettings } = useBotItemsPageLanding(props.open, pager)
-  // Whether it is still in front when a worker lookup lands.
-  const shownRef = useRef(props.shown)
-  // What is in front (the page, and the item a walk shows on it), so a file lookup lands only where it was tapped.
-  const frontRef = useRef('')
-  useEffect(() => {
-    shownRef.current = props.shown
-  })
+  const clients = useOptionalRpcClientContext()
   useEffect(() => {
     scrollDivider.reset()
   }, [tab, scrollDivider])
@@ -207,6 +205,13 @@ export function MobileBotPanel(props: {
     return ok
   }
 
+  const page = pager.page
+  const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null
+  const visit = useBotItemVisit(
+    props.shown,
+    `${props.hostKey}\n${bot.id}\n${tab}\n${page ?? ''}\n${shownItem?.uid ?? ''}`,
+    props.client
+  )
   const openWorker = (worker: BotChatTreeWorker) =>
     openBotItemWorker(worker, {
       client: props.client,
@@ -214,12 +219,16 @@ export function MobileBotPanel(props: {
         tree.kind === 'tree'
           ? tree.chats.flatMap((chat) => [...chat.running, ...chat.finished])
           : [],
-      open: props.treeActions.openWorker,
+      hostId: props.hostId,
+      executionHost: props.executionHost,
+      getAllClients: clients?.getAllClients,
+      open: props.onOpenSession,
       room: props.onOpenRoom,
-      current: () => shownRef.current,
+      current: visit(),
       showToast
     })
 
+  const treeActions = { openChat: props.onOpenChat, openWorker }
   const switchTab = (next: PanelTab) => {
     setSelected(new Set())
     setTab(next)
@@ -261,12 +270,12 @@ export function MobileBotPanel(props: {
           selected={selected}
           onSelected={setSelected}
           onOpen={walk.open}
-          onOpenHome={homeChatAction(tree, props.treeActions)}
+          onOpenHome={homeChatAction(tree, treeActions)}
           setSheet={setSheet}
           after={after}
           asks={asks}
           askOpeners={{
-            chat: props.treeActions.openChat,
+            chat: props.onOpenChat,
             worker: openWorker,
             access: access.review,
             decline: async (request) =>
@@ -287,7 +296,7 @@ export function MobileBotPanel(props: {
         client={props.client}
         tree={tree}
         // Its worker opens through the page, whose toast says when it can't be found.
-        treeActions={{ ...props.treeActions, openWorker, ...(deleteChat ? { deleteChat } : {}) }}
+        treeActions={{ ...treeActions, ...(deleteChat ? { deleteChat } : {}) }}
         online={props.online}
         hostName={props.hostName}
         scrollProps={scrollDivider.scrollProps}
@@ -336,14 +345,8 @@ export function MobileBotPanel(props: {
     </View>
   )
 
-  const page = pager.page
-  const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null
-  const front = `${page ?? ''}\n${shownItem?.uid ?? ''}`
-  useEffect(() => {
-    frontRef.current = front
-  })
   const fileOpener: BotItemFileOpener = (path, options) =>
-    props.onOpenFile(path, showToast, () => shownRef.current && frontRef.current === front, options)
+    props.onOpenFile(path, showToast, visit(), options)
   const openItemChat = (item: BotItem, chatId?: string) => {
     const from: BotPanelOpen = shownItem
       ? { ...('item' in props.open ? props.open : {}), item: shownItem.uid }
@@ -352,7 +355,8 @@ export function MobileBotPanel(props: {
   }
   const pageNode =
     page === 'settings' ? (
-      <SheetPageScroll style={styles.scroll}>
+      // Settings insets its own pages, which slide edge to edge.
+      <SheetPageScroll style={styles.scroll} inset={layout.groupInset}>
         <MobileBotSettingsTab
           key={settings.opens}
           initialPage={settings.at}
@@ -400,7 +404,11 @@ export function MobileBotPanel(props: {
       />
     ) : null
 
-  const detail = pageNode && <View style={[styles.inset, styles.screen]}>{pageNode}</View>
+  const detail = pageNode && (
+    <View style={[page === 'settings' ? styles.scroll : styles.inset, styles.screen]}>
+      {pageNode}
+    </View>
+  )
   // The page stays outside the sheets' host, which moves its children into a Modal while one shows.
   return (
     <>

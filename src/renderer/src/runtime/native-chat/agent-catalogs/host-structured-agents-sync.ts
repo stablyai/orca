@@ -2,9 +2,9 @@ import { useEffect } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { useAppStore } from '@/store/index'
 import { useAppStateViewActive } from '@/store/retained-views/app-state-view'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'

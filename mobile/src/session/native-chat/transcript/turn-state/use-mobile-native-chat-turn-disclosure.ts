@@ -74,13 +74,13 @@ export function useMobileNativeChatTurnDisclosure({
     noteMobileNativeChatSetupRowsSubset(ordered, messages)
     return {
       ordered,
-      rows: foldBotTurnNotes(ordered, turnKeys),
+      rows: foldBotTurnNotes(ordered, turnKeys, isWorking ? membership?.liveTurnKey : undefined),
       turnKeys,
       liveTurnKey: membership?.liveTurnKey,
       partialTurnKey: membership?.partialTurnKey,
       unresolvedRowIds: membership?.unresolvedRowIds
     }
-  }, [enabled, messages, turnJournal])
+  }, [enabled, isWorking, messages, turnJournal])
   const turnStatuses = useMobileNativeChatTurnStatus({
     turnKeys,
     liveTurnKey,

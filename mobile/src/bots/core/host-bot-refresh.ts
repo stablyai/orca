@@ -1,4 +1,4 @@
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { SharedClientEventsClient } from '../../transport/connection/shared-client-events'
 import { subscribeRuntimeClientEvents } from '../../transport/runtime-client-event-subscription'
 import {
   HOST_REFRESH_FALLBACK_MS,
@@ -12,7 +12,7 @@ import {
   type BotChangeScope
 } from '../../../../src/shared/bots/core/bot-change-scope'
 
-export type HostBotRefreshReason = 'unlisted'
+type HostBotRefreshReason = 'unlisted'
 
 /** Re-reads a bot view the way the host list re-reads workspaces: on the host's botsChanged, after a
  *  reconnect and on the foreground, never in the background. A stream not up yet, or a read that
@@ -25,7 +25,7 @@ export function startHostBotRefresh({
   interest,
   eventsFromThisHost = true
 }: {
-  client: Pick<RpcClient, 'subscribe'>
+  client: SharedClientEventsClient
   appState: HostAppState
   /** Gets the notice's scope; none for a reconnect, the foreground or an older host's notice.
    *  `reason` is `'unlisted'` when a fallback tick runs on a ready direct stream only because

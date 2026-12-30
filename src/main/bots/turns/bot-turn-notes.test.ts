@@ -3,9 +3,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotAgent } from '../../../shared/bot-types'
-import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { BotAgent } from '#shared/bot-types'
+import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { readBotActiveWork } from '../work/bot-active-work-read'
 import type { BotItemRecord } from '../items/bot-items-schema'
@@ -79,14 +79,24 @@ afterEach(() => {
 const runtime = () =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
   ({
-    botItems: {
-      store: () => ({
-        list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
-      }),
-      views: async (records: BotItemRecord[]) =>
-        records.map((record) => ({ ...record, links: [], wait: null, chat: { id: record.chatId } }))
-    },
-    botWork: { listActive: async () => [] }
+    parts: {
+      bots: {
+        botItems: {
+          store: () => ({
+            list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
+          }),
+          views: async (records: BotItemRecord[]) =>
+            records.map((record) => ({
+              ...record,
+              links: [],
+              wait: null,
+              chat: { id: record.chatId }
+            }))
+        },
+        botWork: { listActive: async () => [] },
+        records: { list: () => [] }
+      }
+    }
   }) as never
 
 async function turnText(
@@ -100,11 +110,15 @@ async function turnText(
         orchestration: {
           getOrchestrationDb: () => db,
           getExistingOrchestrationDb: () => db
+        },
+        commands: {
+          automations: {
+            listRuns: () => [],
+            show: () => {
+              throw new Error('none')
+            }
+          }
         }
-      },
-      listAutomationRuns: () => [],
-      showAutomation: () => {
-        throw new Error('none')
       },
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
     }),

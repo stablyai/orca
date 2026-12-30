@@ -1,13 +1,13 @@
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import {
   getStructuredAgentSessionTabs,
   structuredTabPaneKey,
   type StructuredTab
 } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { createWorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
-import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { sameWorktreeIdSet } from '@/lib/workspace/activity/worktree-activity-state'
 import type { StructuredChatSleptAtByPaneKey } from '@/store/slices/agent-status/structured-sessions/structured-chat-slept-at'
 

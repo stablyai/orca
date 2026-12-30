@@ -94,7 +94,7 @@ export async function startBotGroupThread(
     const environmentId = runtimeTargetEnvironmentId(botTarget(group))
     const openTab =
       environmentId !== null && serverLayoutApplyRoute(environmentId, workspace) === null
-    const { group: saved, threadId } = await callBotGroupRpc<{ group: BotGroup; threadId: string }>(
+    const { group: saved, threadId } = await callBotGroupRpc(
       group,
       'bots.groups.newThread',
       openTab ? { groupId: group.id } : { groupId: group.id, openTab: false }

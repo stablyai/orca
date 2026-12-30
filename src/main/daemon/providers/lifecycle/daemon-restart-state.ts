@@ -13,7 +13,6 @@ export class LocalPtyProviderChangedError extends Error {
 
 export type RestartOptions = {
   elevated?: boolean
-  onBeforeDaemonStart?: () => void
   relayOnly?: boolean
   expectedDaemonPid?: number
   confirmedDaemon?: DaemonEndpointIdentity

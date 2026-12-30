@@ -4,13 +4,13 @@ import {
   getExecutionHostLabel,
   getLocalExecutionHostLabel,
   type ExecutionHostScope
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   RELAYED_WSL_HOST_DETAIL,
   formatRelayedWslHostDetail,
   formatRelayedWslHostLabel,
   relayedWslDistroOf
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 

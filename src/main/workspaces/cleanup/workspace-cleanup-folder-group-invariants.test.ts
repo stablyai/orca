@@ -27,8 +27,12 @@ function createStubStore(): RuntimeStore {
 
 function createStubRuntime(): OrcaRuntimeService {
   const raw = {
-    getLocalProvider: () => ({ listProcesses: async () => [] }),
-    parts: { queries: { listTerminals: async () => ({ terminals: [], truncated: false }) } }
+    parts: {
+      host: {
+        getLocalProvider: () => ({ listProcesses: async () => [] })
+      },
+      queries: { listTerminals: async () => ({ terminals: [], truncated: false }) }
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal test double implementing only the terminal methods read by decideWorkspaceCleanups.
   return raw as unknown as OrcaRuntimeService

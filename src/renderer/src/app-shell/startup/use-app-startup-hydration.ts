@@ -34,16 +34,16 @@ import {
   isOwnedSshTargetId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { listRuntimeSessionHostsForStartup } from './startup-runtime-session-hosts'
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { wslMovedSessionReadApi } from '../../store/repos/wsl-moved-local-session-rows'
 import { ensureLocalRuntimeCapabilities } from '../../runtime/hosts/capabilities/local-runtime-capabilities'
 import {
   finishStartupWorktreeHydration,
   refreshStartupWorktrees
 } from '../../startup/startup-worktree-refresh'
-import type { OnboardingState } from '../../../../shared/onboarding/onboarding-state-types'
+import type { OnboardingState } from '#shared/onboarding/onboarding-state-types'
 import { primeTerminalWebglForRestoredSession } from '../../lib/pane-manager/terminal-rendering/terminal-webgl-chunk-prime'
 
 /** Hydrate settings/UI/catalog/session, reconnect and restore terminals before unlocking saves. Failure boots in degraded no-save mode to protect disk state. */
@@ -110,7 +110,9 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
         )
         // Before the session read: a moved project's local rows must leave before the host's merge in.
         // Started before the repo list too; this startup load does not prune, so it need not wait.
-        const wslMovedProjectsPromise = useAppStore.getState().fetchWslMovedProjects()
+        const wslMovedProjectsPromise = useAppStore
+          .getState()
+          .fetchWslMovedProjects({ beforeSessionRead: true })
         // Desktop-only read; must land before the first live host catalog so that answer can drop deleted projects.
         const hostCatalogSeedPromise = timeRendererStartupStep('seed-host-repo-catalogs', () =>
           useAppStore.getState().seedReposFromHostCatalogSnapshots()

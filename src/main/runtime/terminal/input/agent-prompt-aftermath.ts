@@ -1,5 +1,5 @@
-import type { RuntimeTerminalAgentStatusState } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeTerminalPromptDelivery } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { RuntimeTerminalAgentStatusState } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalPromptDelivery } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import type { AgentPromptActivity } from './agent-prompt-submission-verification'
 
 /** What the terminal showed of a prompt since it went in: read once, when its start is reported. */

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type JSX, type ReactNode } from 'react'
 import { ChevronRight, Eye } from 'lucide-react'
+import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { nativeChatToolRowVerb } from '@/components/native-chat/tools/lines/native-chat-tool-line-label'
@@ -115,7 +116,7 @@ function Transcript({ copy, frame }: { copy: ChatDemoCopy; frame: ChatDemoFrame 
       </FeatureTipRevealRow>
       <FeatureTipRevealRow on={frame.working}>
         <div className="mt-3 flex min-h-6 items-center gap-1.5 text-chat-foreground-faint">
-          <LoadingSpinner className="size-4 shrink-0" />
+          <AgentWorkingSpinner size={16} classic={<LoadingSpinner className="size-4 shrink-0" />} />
           <span className="text-chat-foreground">
             {t('components.native-chat.status.working', 'Working…')}
           </span>

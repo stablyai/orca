@@ -2,7 +2,7 @@ import type { DropIndicator } from './drop-indicator'
 import type { TabBarItem } from '../model/tab-bar-item-model'
 import type { TabBarItemProjection } from '../model/use-tab-bar-item-projection'
 import { pinnedHomeDropIndicators } from '../model/pinned-home-tab'
-import type { ClientHostedBrowserRow } from '../../../../../shared/browser/client-hosting/client-hosted-browser-rows'
+import type { ClientHostedBrowserRow } from '#shared/browser/client-hosting/client-hosted-browser-rows'
 
 export type RenderedTabStrip = {
   /** Rendered items: a pinned Home first, then the strip's tabs. */

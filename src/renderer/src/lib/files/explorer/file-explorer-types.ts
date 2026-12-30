@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { UserOpenedPathStat } from '@/lib/files/access/user-opened-local-path'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { DirEntryCursor } from '../../../../../shared/file-listing/file-dir-page'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { DirEntryCursor } from '#shared/file-listing/file-dir-page'
 import type { FileExplorerTreeOwner } from './file-explorer-worktree-snapshots'
 
 export type FileExplorerOperationOwner =
@@ -11,7 +11,7 @@ export type FileExplorerOperationOwner =
       kind: 'runtime'
       environmentId: string
       executionHostId: ExecutionHostId
-      /** An agent's folder shared with this account: read here, changed only by its owner. */
+      /** A Member's view of a shared bot's computer: read here, changed only by its Admins. */
       readOnly?: true
     }
   | { kind: 'unresolved' }
@@ -113,4 +113,11 @@ export type UseFileExplorerTreeResult = {
   invalidateDirLoads: (roots: ReadonlySet<string>, scope?: 'subtree' | 'exact') => readonly string[]
   /** Called when a restored snapshot's recheck settles unverified, so its owner can recover at once. */
   subscribeRestoreSettled: (listener: () => void) => () => void
+}
+
+/** Whether this person may change the file: menus and keys ask here. */
+export function canWriteFileExplorerNode(
+  node: Pick<TreeNode, 'outsideProject' | 'operationOwner'>
+): boolean {
+  return !node.outsideProject && !fileExplorerOwnerReadOnly(node.operationOwner)
 }

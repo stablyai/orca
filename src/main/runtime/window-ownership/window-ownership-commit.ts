@@ -1,8 +1,8 @@
 import {
   settleHeldPtyInput,
   type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
-import type { WindowClaimMutationResult } from '../../../shared/window-ownership/window-claim-mutations'
+} from '../terminal/pty/pty-window-holder-bridge'
+import type { WindowClaimMutationResult } from '#shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
   cloneWindowClaim,
@@ -10,16 +10,16 @@ import {
   type WindowClaims,
   type WindowOwnershipView,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   transferBatchesOf,
   type WorkspaceOwnerChange,
   type WorkspaceOwnerDiff
-} from '../../../shared/window-ownership/window-owner-resolution'
+} from '#shared/window-ownership/window-owner-resolution'
 import type {
   ClaimRefusalCode,
   TransferReason
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import { sendOwnershipMovedNotices } from './window-ownership-commit-notices'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
@@ -309,8 +309,7 @@ export function commitOwnershipTransferSync(params: {
   sendOwnershipMovedNotices({
     ports,
     batches: applicableBatches,
-    reason: params.reason,
-    removed: plan.removed
+    reason: params.reason
   })
 
   return { ok: true, appliedChanges: applicableChanges }

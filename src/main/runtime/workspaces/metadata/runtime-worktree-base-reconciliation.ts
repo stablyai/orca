@@ -38,7 +38,7 @@ export class RuntimeWorktreeBaseReconciliation {
   }
 
   emitStatus(event: WorktreeBaseStatusEvent): void {
-    this.getNotifier()?.worktreeBaseStatus?.(event)
+    this.getNotifier()?.worktreeBaseStatus(event)
   }
 
   async reconcile(args: WorktreeBaseReconciliationArgs): Promise<void> {
@@ -48,7 +48,7 @@ export class RuntimeWorktreeBaseReconciliation {
       if (!stillCurrent()) {
         return
       }
-      this.getNotifier()?.worktreeBaseStatus?.({
+      this.getNotifier()?.worktreeBaseStatus({
         repoId: args.repoId,
         worktreeId: args.worktreeId,
         base: args.base.base,
@@ -91,7 +91,7 @@ export class RuntimeWorktreeBaseReconciliation {
           { cwd: args.repoPath }
         )
         if (stillCurrent()) {
-          this.getNotifier()?.worktreeRemoteBranchConflict?.({
+          this.getNotifier()?.worktreeRemoteBranchConflict({
             repoId: args.repoId,
             worktreeId: args.worktreeId,
             remote: publishRemote,

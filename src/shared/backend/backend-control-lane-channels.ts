@@ -1,6 +1,5 @@
 import { SSH_TERMINAL_INPUT } from './backend-ssh-ipc-channels'
 import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from './backend-telemetry-ipc-channels'
-import { NOTIFICATION_FACTS } from './backend-notifications'
 import { BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS } from './backend-desktop-state-ipc-channels'
 import { BACKEND_NATIVE_CHAT_IPC_NOTIFY_CHANNELS } from './backend-native-chat-ipc-channels'
 import { BACKEND_WINDOW_RELAY_NOTIFY_CHANNELS } from './backend-window-relay-channel-names'
@@ -11,6 +10,8 @@ export const BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL = 'app:stageBeforeUnloadCheckpo
 export const BACKEND_DESKTOP_CORE_CHANNEL = 'desktop:core' as const
 /** Main-only control invoke channel for window host callbacks into backend ownership. */
 export const BACKEND_WINDOW_HOST_CORE_CHANNEL = 'windowHost:core' as const
+
+export const NOTIFICATION_FACTS = 'desktop:notificationFacts'
 
 export const BACKEND_RUNTIME_CONTROL_INVOKE_CHANNELS = [
   ...BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,

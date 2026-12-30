@@ -245,7 +245,7 @@ export function useMobileStructuredAgentState(
         }
         let result: AgentSessionHistoryResult
         try {
-          result = await callAgentSession<AgentSessionHistoryResult>(
+          result = await callAgentSession(
             client,
             'agentSession.history',
             { sessionId, direction: 'before', cursor, limit: AGENT_SESSION_HISTORY_MAX_LIMIT },

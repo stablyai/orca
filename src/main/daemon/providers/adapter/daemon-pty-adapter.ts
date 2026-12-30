@@ -1,9 +1,9 @@
 import { basename } from 'node:path'
 import { existsSync } from 'node:fs'
-import type { PtyFencedTerminationRequest } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
-import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
-import type { TerminalLimitUpdate } from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
-import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
+import type { PtyFencedTerminationRequest } from '#shared/terminal/pty/lifecycle/pty-fenced-termination'
+import type { TerminalOscColorQueryReplyColors } from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
+import type { TerminalLimitUpdate } from '#shared/terminal/runtime-policy/terminal-limit-policy'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import { readDaemonPidRecord } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import { supportsDaemonFencedTermination } from '../../protocol/daemon-fenced-kill-request'
@@ -44,7 +44,8 @@ export class DaemonPtyAdapter implements IPtyProvider {
   readonly onWriteUnavailable: Parts['events']['onWriteUnavailable']
 
   constructor(opts: DaemonPtyAdapterOptions) {
-    this.parts = createDaemonPtyAdapterParts(opts, readDaemonPidRecord(opts.pidPath ?? null))
+    const { pidRecord = readDaemonPidRecord(opts.pidPath ?? null) } = opts
+    this.parts = createDaemonPtyAdapterParts(opts, pidRecord)
     this.client = this.parts.client
     this.protocolVersion = this.client.protocolVersion
     const { events } = this.parts

@@ -90,19 +90,27 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
         return saved
       }
       const runtime = {
-        bots: {
-          list: () => [saved],
-          workChoices: () => BOT_WORK_CHOICE_DEFAULTS,
-          update,
-          setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
-            const changes = byBot.get(saved.id)
-            saved = changes
-              ? { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
-              : saved
-          }
-        },
-        parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } },
-        requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
+        parts: {
+          bots: {
+            records: {
+              list: () => [saved],
+              workChoices: () => BOT_WORK_CHOICE_DEFAULTS,
+              update,
+              setHomePermissionFollowed: async (
+                byBot: ReadonlyMap<string, BotHomeFollowChanges>
+              ) => {
+                const changes = byBot.get(saved.id)
+                saved = changes
+                  ? { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
+                  : saved
+              }
+            }
+          },
+          host: {
+            requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
+          },
+          chatHost: { ensureStructuredAgentSessionHost: async () => undefined }
+        }
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset exercised by updateBot.
       const owner = { runtime } as unknown as RpcContext
@@ -147,17 +155,25 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       homeBot('bot-ask', 'home-ask', 'ask')
     ]
     const runtime = {
-      bots: {
-        list: () => bots,
-        setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
-          bots = bots.map((bot) => {
-            const changes = byBot.get(bot.id)
-            return changes ? { ...bot, homePermissionFollowed: homesFollowed(bot, changes) } : bot
-          })
-        }
-      },
-      parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } },
-      requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'full-access' }) })
+      parts: {
+        bots: {
+          records: {
+            list: () => bots,
+            setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
+              bots = bots.map((bot) => {
+                const changes = byBot.get(bot.id)
+                return changes
+                  ? { ...bot, homePermissionFollowed: homesFollowed(bot, changes) }
+                  : bot
+              })
+            }
+          }
+        },
+        host: {
+          requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'full-access' }) })
+        },
+        chatHost: { ensureStructuredAgentSessionHost: async () => undefined }
+      }
     }
     const pass = () =>
       syncDefaultBotHomePermissions(
@@ -238,26 +254,33 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       threads: [{ id: 'thread', createdAt: 1, members: [member(unseenDefault)] }]
     })
     const runtime = {
-      bots: {
-        list: () => [saved],
-        workChoices: () => BOT_WORK_CHOICE_DEFAULTS,
-        update: async (_id: string, edit: BotHostUpdates | ((c: Bot) => BotHostUpdates | null)) => {
-          const u = typeof edit === 'function' ? edit(saved) : edit
-          saved = u ? { ...applyBotUpdates(saved, u), updatedAt: saved.updatedAt + 1 } : saved
-          return saved
-        },
-        setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
-          const changes = byBot.get(saved.id)
-          saved = changes
-            ? { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
-            : saved
-        }
-      },
       parts: {
+        bots: {
+          records: {
+            list: () => [saved],
+            workChoices: () => BOT_WORK_CHOICE_DEFAULTS,
+            update: async (
+              _id: string,
+              edit: BotHostUpdates | ((c: Bot) => BotHostUpdates | null)
+            ) => {
+              const u = typeof edit === 'function' ? edit(saved) : edit
+              saved = u ? { ...applyBotUpdates(saved, u), updatedAt: saved.updatedAt + 1 } : saved
+              return saved
+            },
+            setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
+              const changes = byBot.get(saved.id)
+              saved = changes
+                ? { ...saved, homePermissionFollowed: homesFollowed(saved, changes) }
+                : saved
+            }
+          }
+        },
+        host: {
+          requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
+        },
         orchestration: { getExistingOrchestrationDbForReceipts: () => db },
         chatHost: { ensureStructuredAgentSessionHost: async () => undefined }
-      },
-      requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host subset the sync reads.
     setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)

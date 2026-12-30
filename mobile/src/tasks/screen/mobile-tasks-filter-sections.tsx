@@ -1,4 +1,5 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { ProjectBoardSheetModel } from '../project-board/project-board-sheet-model'
 import type { OptionPagerControls } from '../../components/bottom-drawer/BottomDrawer'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../platform/external-links/external-link'
@@ -33,7 +34,7 @@ function optionLabel<T extends string>(options: readonly PickerOption<T>[], valu
 }
 
 // Single-choice rows that apply as they're tapped; the sheet stays open to change more.
-export function ChoiceSection<T extends string>(props: {
+function ChoiceSection<T extends string>(props: {
   title: string
   options: readonly PickerOption<T>[]
   selected: string
@@ -241,7 +242,7 @@ export function GitHubProjectSections({
   model,
   pager
 }: {
-  model: ConnectionPresentationModel
+  model: ProjectBoardSheetModel
   pager: OptionPagerControls<MobileTasksFilterPageKey>
 }) {
   const styles = useThemedStyles(stylesSheet)

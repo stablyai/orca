@@ -3,15 +3,15 @@ import { translate } from '@/i18n/i18n'
 import { emulatorErrorText } from '@/lib/simulator/launch/emulator-error-copy'
 import { ERROR_TOAST_DURATION } from '@/store/repos/repo-state'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { EmulatorAddedFile } from '../../../../../shared/emulator/emulator-added-file'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import { getRuntimePathBasename } from '../../../../../shared/file-access/cross-platform-path'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { EmulatorAddedFile } from '#shared/emulator/emulator-added-file'
+import { errorMessage } from '#shared/errors/error-message'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { stageFileOnServer, type ServerCopy } from './stage-files-on-server'
 
 // Two of the device side's transfer limits plus its short commands: an add can wait behind another.
@@ -122,7 +122,7 @@ export async function addFilesToEmulator(
       if (target.kind === 'environment' && !sourceHostId) {
         copy = await stageFileOnServer(device.worktreeId, target.environmentId, source)
       }
-      const result = await callRuntimeRpc<EmulatorAddedFile>(
+      const result = await callRuntimeRpc(
         target,
         'emulator.addFile',
         { path: copy?.path ?? source, device: device.deviceId, worktree: device.worktreeId },

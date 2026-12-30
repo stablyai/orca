@@ -1,9 +1,4 @@
 import { closePlainSshTerminalsOwnedBy } from '../ssh/plain-ssh-terminal/plain-ssh-terminal-sessions'
-import {
-  createBackendSyntheticSenderRegistry,
-  type BackendSyntheticSenderRegistry
-} from './backend-core-ipc-host'
-import { BACKEND_EPHEMERAL_VM_WRITES } from '#shared/backend/backend-ephemeral-vm-ipc-channels'
 import type { BackendDocumentDelivery } from './backend-document-delivery'
 import { isDocumentPushChannel } from '#shared/backend/backend-document-ipc'
 import type { BackendDocumentBinding } from '#shared/backend/backend-service-contract'
@@ -11,16 +6,11 @@ import { BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS } from '#shared/backend
 import { BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL } from '#shared/backend/backend-control-lane'
 
 const durable = new Set<string>([
-  ...BACKEND_EPHEMERAL_VM_WRITES,
   ...BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
 ])
 
 export class BackendDocumentSenderLifecycle {
-  private readonly deviceSenders = new WeakMap<
-    BackendDocumentDelivery,
-    BackendSyntheticSenderRegistry
-  >()
   private readonly live = new Map<
     number,
     { id: string; port?: BackendDocumentBinding; delivery?: BackendDocumentDelivery }
@@ -62,23 +52,6 @@ export class BackendDocumentSenderLifecycle {
   delivery(port: BackendDocumentBinding): BackendDocumentDelivery | undefined {
     const owner = this.live.get(port.webContentsId)
     return owner?.port === port ? owner.delivery : undefined
-  }
-
-  // A stream ends even when only the port is replaced and the same document reconnects.
-  deviceSender(port: BackendDocumentBinding): Electron.WebContents | undefined {
-    const delivery = this.delivery(port)
-    if (!delivery || delivery.signal.aborted || port.trust !== 'full') {
-      return
-    }
-    let senders = this.deviceSenders.get(delivery)
-    if (!senders) {
-      senders = createBackendSyntheticSenderRegistry({
-        push: (id, channel, args) => this.push(id, channel, args)
-      })
-      this.deviceSenders.set(delivery, senders)
-      delivery.signal.addEventListener('abort', senders.dispose, { once: true })
-    }
-    return senders.get(port.webContentsId)
   }
 
   retire(port: BackendDocumentBinding): void {

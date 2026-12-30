@@ -198,7 +198,15 @@ export function IpynbCellToolbar({
             {t('auto.components.editor.IpynbViewer.8dbe39a152', 'More cell actions')}
           </TooltipContent>
         </Tooltip>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent
+          align="end"
+          onCloseAutoFocus={(event) => {
+            // An inserted cell already has the cursor.
+            if (document.activeElement?.closest('[data-ipynb-cells] .monaco-editor')) {
+              event.preventDefault()
+            }
+          }}
+        >
           <DropdownMenuItem onSelect={() => onInsert(index, 'code')}>
             <ArrowUpToLine />
             {t('auto.components.editor.IpynbViewer.53b839b8a0', 'Insert code cell above')}

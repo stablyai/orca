@@ -1,8 +1,9 @@
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
+import type { Store } from '../../persistence/loading-store/store'
+import { createStoreNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
-import type { DashboardSnapshot } from '../../../shared/agent-status/presentation/dashboard-snapshot'
+import type { DashboardSnapshot } from '#shared/agent-status/presentation/dashboard-snapshot'
 import {
   createOrFocusDashboardPopout,
   closeDashboardPopout,
@@ -23,19 +24,16 @@ import {
 // Replay immediately on mount; clear on close to avoid showing a previous session.
 let lastSnapshot: DashboardSnapshot | null = null
 
-export function hasDashboardPreview(ptyId: string): boolean {
-  return lastSnapshot?.cards.some((card) => card.ptyId === ptyId) ?? false
-}
-
-function isDashboardEnabled(nativeSettings: NativeSettingsProjection): boolean {
-  return nativeSettings.getSettings().experimentalAgentDashboardPopout === true
+function isDashboardEnabled(store: Store): boolean {
+  return store.getSettings().experimentalAgentDashboardPopout === true
 }
 
 export function registerDashboardPopoutHandlers(
-  nativeSettings: NativeSettingsProjection,
-  keybindings: () => KeybindingService | undefined,
+  store: Store,
+  keybindings?: KeybindingService,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
+  const nativeSettings = createStoreNativeSettingsProjection(store)
   if (ipc === ipcMain) {
     ipcMain.removeHandler('dashboardPopout:open')
     ipcMain.removeHandler('dashboard:publishSnapshot')
@@ -50,7 +48,7 @@ export function registerDashboardPopoutHandlers(
       lastSnapshot = null
     }
   })
-  nativeSettings.onSettingsChanged((updates, settings) => {
+  store.onSettingsChanged((updates, settings) => {
     if (
       ('experimentalAgentDashboardPopout' in updates &&
         settings.experimentalAgentDashboardPopout !== true) ||
@@ -63,17 +61,17 @@ export function registerDashboardPopoutHandlers(
   })
 
   ipc.handle('dashboardPopout:open', (event): void => {
-    if (!isFullTrustUIRenderer(event.sender) || !isDashboardEnabled(nativeSettings)) {
+    if (!isFullTrustUIRenderer(event.sender) || !isDashboardEnabled(store)) {
       return
     }
     createOrFocusDashboardPopout(nativeSettings, {
-      getKeybindings: () => keybindings()?.getOverrides()
+      getKeybindings: () => keybindings?.getOverrides()
     })
   })
 
   // Only the main renderer publishes dashboard snapshots.
   ipc.handle('dashboard:publishSnapshot', (event, snapshot: unknown): void => {
-    if (mainWindowWebContents() !== event.sender || !isDashboardEnabled(nativeSettings)) {
+    if (mainWindowWebContents() !== event.sender || !isDashboardEnabled(store)) {
       return
     }
     const admitted = admitDashboardSnapshot(snapshot)
@@ -95,7 +93,7 @@ export function registerDashboardPopoutHandlers(
 
   // Replay immediately, then request fresh renderer state.
   ipc.handle('dashboard:requestSnapshot', (event): void => {
-    if (!senderIs(event.sender, 'dashboard') || !isDashboardEnabled(nativeSettings)) {
+    if (!senderIs(event.sender, 'dashboard') || !isDashboardEnabled(store)) {
       return
     }
     if (lastSnapshot) {
@@ -105,7 +103,7 @@ export function registerDashboardPopoutHandlers(
   })
 
   ipc.handle('dashboard:getPopoutOpen', (event): boolean =>
-    mainWindowWebContents() === event.sender && isDashboardEnabled(nativeSettings)
+    mainWindowWebContents() === event.sender && isDashboardEnabled(store)
       ? appWindowOfKind('dashboard') !== null
       : false
   )
@@ -116,7 +114,7 @@ export function registerDashboardPopoutHandlers(
     const paneKey = 'paneKey' in ack ? ack.paneKey : undefined
     if (
       !senderIs(event.sender, 'dashboard') ||
-      !isDashboardEnabled(nativeSettings) ||
+      !isDashboardEnabled(store) ||
       !isDashboardPaneKey(paneKey)
     ) {
       return
@@ -130,7 +128,7 @@ export function registerDashboardPopoutHandlers(
   ipc.handle('dashboardPopout:revealAgent', (event, args: unknown): void => {
     if (
       !senderIs(event.sender, 'dashboard') ||
-      !isDashboardEnabled(nativeSettings) ||
+      !isDashboardEnabled(store) ||
       !isDashboardRevealAgentArgs(args)
     ) {
       return

@@ -3,9 +3,9 @@ import {
   getUpdateManifestNamesForPlatform,
   WINDOWS_ARM64_UPDATE_CHANNEL,
   WINDOWS_X64_UPDATE_CHANNEL
-} from '../../../shared/updater/release-channel'
-import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
-import { readManifestDaemonProtocolVersion } from '../../../shared/updater/daemon-protocol-downgrade'
+} from '#shared/updater/release-channel'
+import type { RemoteServerUpdateInstallMode } from '#shared/remote-runtime/host-catalog/remote-server-update'
+import { readManifestDaemonProtocolVersion } from '#shared/updater/daemon-protocol-downgrade'
 import { answerProxyLoginOnce } from '../../network/electron-proxy-credentials'
 import { getMainHttpClient } from '../../network/http-client'
 import { GITHUB_RELEASE_STORAGE_HOSTS } from './github-release-storage-hosts'
@@ -101,7 +101,10 @@ export function requestReleaseHead(
       .then(
         (response) => ({
           statusCode: response.status,
-          redirectUrl: response.headers.get('location') ?? undefined
+          redirectUrl:
+            redirect === 'manual' && [301, 302, 303, 307, 308].includes(response.status)
+              ? (response.headers.get('location') ?? undefined)
+              : undefined
         }),
         () => null
       )

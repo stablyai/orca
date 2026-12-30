@@ -14,7 +14,7 @@ import { attachWindowActivityRelay } from './main-window/main-window-activity'
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
 import { installWebviewHtmlFullscreenEscape } from './presentation/webview-html-fullscreen-escape'
 import { installBrowserClientPagesWhenHubLoads } from '../browser/hub/browser-hub-loader'
-import type { KeybindingOverrides } from '../../shared/keybindings/types'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import { installCompanionWindowZoom } from './companion-window-zoom'
 import {
   installSecondaryFullWindowInputRouting,
@@ -23,12 +23,12 @@ import {
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
 import { isMacAppPasteInput } from './editing/mac-app-paste-input'
 import { sendAppMenuPasteRequest } from './editing/app-menu-paste-request'
-import { resolveWindowMaterial } from '../../shared/app-lifecycle/windows/window-material'
-import { shouldPumpHiddenWindowFrames } from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
+import { resolveWindowMaterial } from '#shared/app-lifecycle/windows/window-material'
+import { shouldPumpHiddenWindowFrames } from '#shared/app-lifecycle/windows/hidden-window-frame-pump'
 import {
   formatWindowKeyArgument,
   formatWindowKindArgument
-} from '../../shared/window-ownership/window-identity-arguments'
+} from '#shared/window-ownership/window-identity-arguments'
 import { fullWindowChromeOptions, fullWindowPreloadArguments } from './full-window-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
 import { usesNativeTitleBarOverlay } from './presentation/window-title-bar-overlay'
@@ -37,7 +37,7 @@ import {
   clampUIZoomLevel,
   setUIZoomLevelIfChanged,
   uiZoomFactorFromLevel
-} from '../../shared/app-lifecycle/windows/ui-zoom-level'
+} from '#shared/app-lifecycle/windows/ui-zoom-level'
 import { ensureAppWindowChromeIpcInstalled } from './app-window-chrome-ipc'
 import {
   installTitleBarOverlaySync,
@@ -166,7 +166,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
         ? [
             formatWindowKeyArgument(resolvedWindowKey),
             formatWindowKindArgument(kind),
-            ...sharedPreloadWindowArguments(false, kind === 'dashboard')
+            ...sharedPreloadWindowArguments()
           ]
         : fullWindowPreloadArguments(
             resolvedWindowKey,

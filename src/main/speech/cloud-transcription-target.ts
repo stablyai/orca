@@ -52,14 +52,7 @@ export async function resolveCloudTranscriptionTarget(
   // The team can turn cloud voice off mid-recording; nothing uploads after that.
   assertTeamAllowsCloudVoice()
   if (getCatalogModel(modelId)?.provider === 'openai-compatible') {
-    const provider = await readOpenAiCompatibleSpeechProvider().catch((error: unknown) => {
-      // The code is for saving; a recording shows this text to the person.
-      throw error instanceof Error && error.message.startsWith('secrets_unavailable:')
-        ? new Error('OpenAI-compatible speech provider API key could not be decrypted', {
-            cause: error
-          })
-        : error
-    })
+    const provider = await readOpenAiCompatibleSpeechProvider()
     if (!provider) {
       throw new Error('The OpenAI-compatible speech provider is not set up')
     }

@@ -48,3 +48,13 @@ export function settleRefusedQueuedCard(
     ? queuedMessages.returnStopped([messageId])
     : queuedMessages.hold({ messageIds: [messageId], reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED })
 }
+
+/** Whether a card may have to wait for a stopped distro, which only Windows has. */
+export async function hasQueuedAgentMail(
+  queuedMessages: Pick<SqlJournalQueuedMessages, 'list'>
+): Promise<boolean> {
+  return (
+    process.platform === 'win32' &&
+    (await queuedMessages.list()).some(({ body }) => isOrchestrationMessage(body.from))
+  )
+}

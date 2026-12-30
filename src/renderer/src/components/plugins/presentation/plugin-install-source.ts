@@ -2,7 +2,7 @@ import {
   parsePluginGitInstallInput,
   type PluginGitInstallInput,
   type PluginGitInstallInputError
-} from '../../../../../shared/plugins/installation/plugin-git-install-input'
+} from '#shared/plugins/installation/plugin-git-install-input'
 
 export type PluginInstallSourceParseResult =
   | { ok: true; source: { kind: 'local-path'; path: string } }

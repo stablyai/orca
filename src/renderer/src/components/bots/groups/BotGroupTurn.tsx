@@ -33,6 +33,9 @@ import {
   withBotGroupTurnAnswer
 } from '../../../../../shared/bots/groups/bot-group'
 import { queuedMessageCardNeedsAttention } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { commandUnavailableText } from '#shared/agent-session/failures/agent-session-command-refusal-words'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { isOwnLine, type BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
 import { BotGroupQuotedQuestion } from './BotGroupQuotedQuestion'
 import type { BotGroupSession } from './BotGroupSessionReader'
@@ -45,6 +48,8 @@ import {
 } from '../../native-chat/links/actions/use-native-chat-file-link-click'
 import { useRecheckNativeChatFileLinksWhenSettled } from '../../native-chat/links/actions/use-native-chat-file-link-existence'
 import { NativeChatLinkProviders } from '../../native-chat/links/actions/NativeChatLinkProviders'
+import { useNativeChatMcpAppShown } from '../../native-chat/mcp-apps/native-chat-mcp-app-visibility'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { NativeChatBotAnswerContext } from '../../native-chat/messages/rows/native-chat-bot-answer-context'
 import { NativeChatReplyBotContext } from '../../native-chat/composer/reply/native-chat-reply-context'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
@@ -174,9 +179,13 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   )
   const finished = botGroupTurnHasSavedEnd(turn)
   const working = !finished && !turn.revoked && lifecycle?.state === 'running'
+  const rejected = submission?.dispatchState === 'rejected' && !sendsAgain ? submission : null
   const rejection =
     (turn.error === undefined ? null : botCodedText(turn.error, turn.failure, t)) ??
-    (submission?.dispatchState === 'rejected' && !sendsAgain ? submission.reason : null)
+    (rejected?.reason &&
+    readWholeAgentSessionFailureFact(rejected.rejection)?.kind === 'commandUnavailable'
+      ? commandUnavailableText(rejected.reason, sayAgentSessionFailureTranslated)
+      : rejected?.reason)
   const savedStatus = !settledLifecycle && !rejection ? botGroupSavedTurnStatus(turn) : null
   const savedEnded = savedStatus !== null && 'ended' in savedStatus
   const status = useMemo<NativeChatTurnStatus>(
@@ -250,6 +259,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     () => (expanded ? new Set([turn.operationId]) : new Set<string>()),
     [expanded, turn.operationId]
   )
+  const showsMcpApp = useNativeChatMcpAppShown()
   const slots = useMemo(
     () =>
       buildNativeChatTranscriptSlots({
@@ -267,7 +277,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
         isWorking: scope.working,
         lifecycleWorking: scope.working,
         subagentHeads,
-        botAnswers: true
+        botAnswers: true,
+        showsMcpApp
       }),
     [
       scopeMessages,
@@ -278,7 +289,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       status,
       expandedKeys,
       scope.working,
-      subagentHeads
+      subagentHeads,
+      showsMcpApp
     ]
   )
   const projectRows = useMemo(() => createBotGroupTurnSlots(), [])
@@ -300,6 +312,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     [openFileLink, roomLinks.onLinkClick]
   )
   const context: NativeChatTranscriptRowContext = {
+    agentName: structuredAgentLabel(turn.agent),
     runtimeContext: files?.runtimeContext,
     expandSignal: false,
     revealedDiff: null,

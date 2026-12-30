@@ -175,7 +175,10 @@ function restartWindow(): void {
     ...local,
     openFilesByWorktree: { ...local.openFilesByWorktree, ...ssh.openFilesByWorktree }
   })
-  seedHydratedMainOwnedSessionBaselines({ [LOCAL_EXECUTION_HOST_ID]: local, [SSH]: ssh })
+  seedHydratedMainOwnedSessionBaselines(
+    { [LOCAL_EXECUTION_HOST_ID]: local, [SSH]: ssh },
+    useAppStore.getState()
+  )
 }
 
 beforeEach(() => {

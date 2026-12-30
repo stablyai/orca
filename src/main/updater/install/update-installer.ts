@@ -1,17 +1,23 @@
+import { app } from 'electron'
 import { withUpdaterSpan } from '../../observability/instrumentation'
 import { runWithLaunchPath } from '../../shell-environment/hydrate-shell-path'
-import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
+import type { AppUpdateOutcome } from '#shared/telemetry/schemas/telemetry-app-event-schemas'
 import type { UpdateCheckRun } from '../checks/update-check-run'
 import {
   getPreCommitInstallFailure,
   withInstallFailureCause
 } from '../lifecycle/install-failure-message'
-import { commitServeSupervisorPark } from '../lifecycle/serve-supervisor-install-park'
+import {
+  commitServeSupervisorPark,
+  refreshDesktopRestartCommit
+} from '../lifecycle/serve-supervisor-install-park'
 import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher'
 import * as installerSessionRelease from '../lifecycle/updater-installer-session-release'
 import type { UpdaterSettings } from '../lifecycle/updater-settings'
 import {
   MAC_DEFERRED_STAGING_TIMEOUT_MS,
+  recordUpdaterOutcome,
   type UpdateInstallTrigger
 } from '../lifecycle/updater-state'
 import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
@@ -26,13 +32,19 @@ import type { UpdateFeed } from '../releases/update-feed'
 import { failServeUpdateHandoff, requestServeUpdateHandoff } from '../serve-update-handoff'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import type { InstallHandoff } from './install-handoff'
-import type { InstallBlockers, InstallPreparation } from './install-preparation'
+import type { InstallPreparation } from './install-preparation'
 import { preflightMacInstall } from './mac-install-preflight'
 import type { QuitTimeInstall } from './quit-time-install'
 import type { RequiredTeamRestart } from './required-team-restart'
 
+function installOutcomeTrigger(trigger: UpdateInstallTrigger): AppUpdateOutcome['trigger'] {
+  return trigger === 'team-policy' ? 'team' : trigger === 'automatic' ? 'background' : 'manual'
+}
+
 /** Runs one admitted restart into the native installer, and rolls it back if that fails. */
 export class UpdateInstaller {
+  private activeTrigger: AppUpdateOutcome['trigger'] = 'manual'
+
   constructor(
     private readonly updater: {
       settings: UpdaterSettings
@@ -65,15 +77,17 @@ export class UpdateInstaller {
     handoff.clearRequestTimer()
 
     const pendingVersion = status.pendingInstallVersion()
-    const canProceed = (blockers?: InstallBlockers): boolean => {
+    this.activeTrigger = installOutcomeTrigger(trigger)
+    const canProceed = (): boolean => {
       if (isCurrentTeamRestart && !isCurrentTeamRestart()) {
         preparation.cancelAutomaticInstall(pendingVersion)
         status.notifyWindow('updater:quitAndInstallAborted')
         return false
       }
-      return preparation.canProceed(pendingVersion, trigger, blockers)
+      return preparation.canProceed(pendingVersion, trigger)
     }
     if (preparation.deferUnsupervisedServe('install', pendingVersion)) {
+      this.recordOutcome('deferred', 'serve_unsupervised')
       return
     }
     const linuxPackageType = getLinuxPackageType()
@@ -82,6 +96,7 @@ export class UpdateInstaller {
         packageType: linuxPackageType,
         version: pendingVersion || null
       })
+      this.recordOutcome('deferred', 'externally_managed')
       // The preload prepares renderer state before invoking; explicitly release it when main refuses.
       status.notifyWindow('updater:quitAndInstallAborted')
       return
@@ -92,6 +107,7 @@ export class UpdateInstaller {
         { version: pendingVersion || null },
         { level: 'warn', message: 'Linux package marker is unusable; native install blocked' }
       )
+      this.recordOutcome('deferred', 'externally_managed')
       // The preload prepares renderer state before invoking; release it when the marker is unknown.
       status.notifyWindow('updater:quitAndInstallAborted')
       requiredRestart.sendInstallFailure({
@@ -109,22 +125,12 @@ export class UpdateInstaller {
     let preparingProfile = false
 
     try {
-      const backend = preparation.createBackendCheck?.()
-      if (backend) {
-        preparingProfile = true
-        backend.assertConnected()
-        const blockers = await backend.read()
-        backend.assertConnected()
-        if (!handoff.isInProgress || !canProceed(blockers)) {
-          return
-        }
-        preparingProfile = false
-      }
       status.send(
         { state: 'downloaded', version: pendingVersion, installing: true },
         { force: true }
       )
       if (!(await preflightMacInstall(this.updater, pendingVersion))) {
+        this.recordOutcome('deferred', 'running_instances')
         return
       }
       markMacQuitAndInstallInFlight()
@@ -140,33 +146,49 @@ export class UpdateInstaller {
         })
         span.addEvent('pre_quit_cleanup_start')
         preparingProfile = true
-        backend?.assertConnected()
         await preparation.runBeforeQuitCleanup()
-        backend?.assertConnected()
         preparingProfile = false
         span.addEvent('pre_quit_cleanup_done')
         if (trigger !== 'manual' && !(await preparation.prepareRenderer(pendingVersion))) {
+          this.recordOutcome('failed', 'prepare_failed')
           return
         }
         if (!canProceed()) {
           return
         }
-        await commitServeSupervisorPark(() => getMacUpdateRunningInstances())
+        const desktopRestart =
+          process.platform === 'darwin' && app.isPackaged && settings.installMode === 'interactive'
+            ? (() => {
+                const sourceVersion = app.getVersion().trim()
+                const targetVersion = pendingVersion.trim()
+                return sourceVersion.length > 0 &&
+                  targetVersion.length > 0 &&
+                  sourceVersion !== targetVersion
+                  ? {
+                      sourceVersion,
+                      targetVersion,
+                      ...(app.commandLine.getSwitchValue('user-data-dir')
+                        ? { userDataDir: app.getPath('userData') }
+                        : {})
+                    }
+                  : undefined
+              })()
+            : undefined
+        await commitServeSupervisorPark(
+          () => getMacUpdateRunningInstances(),
+          Date.now,
+          desktopRestart
+        )
         // Deferred staging begins inside the native install call below.
         await (quitTimeInstall.isMacStagingDeferred() ? prepareRestart() : null)
-        let blockers: InstallBlockers | undefined
-        if (backend && handoff.isInProgress) {
-          preparingProfile = true
-          backend.assertConnected()
-          blockers = await backend.read()
-          backend.assertConnected()
-          preparingProfile = false
-        }
         recordUpdaterLifecycle('quit_and_install_invoking_native', {
           version: pendingVersion || null
         })
         // Recovery may have cleared the handoff; never invoke installation afterward.
-        if (!handoff.isInProgress || !canProceed(blockers)) {
+        if (!handoff.isInProgress) {
+          return
+        }
+        if (!canProceed()) {
           return
         }
         if (
@@ -183,6 +205,7 @@ export class UpdateInstaller {
               message: 'Could not persist supervised serve update handoff'
             }
           )
+          this.recordOutcome('failed', 'serve_handoff_failed')
           status.sendError(updaterCodedMessage('serveRestartPrepareFailed'), true)
           handoff.reset()
           // Mark the span failed; returning alone would trace an aborted handoff as success.
@@ -220,6 +243,7 @@ export class UpdateInstaller {
               { timeoutMs: MAC_DEFERRED_STAGING_TIMEOUT_MS },
               { level: 'warn', message: 'Squirrel has not staged the supervised serve update' }
             )
+            this.recordOutcome('deferred', 'mac_staging_slow')
             requiredRestart.sendInstallFailure({
               state: 'error',
               message:
@@ -239,6 +263,7 @@ export class UpdateInstaller {
         // Keep activate blocked after commit; unstaged macOS installs remain recoverable on late native errors.
         if (process.platform !== 'darwin' || isMacInstallerReady()) {
           handoff.commit()
+          this.recordOutcome('handoff', 'none')
         }
       })
     } catch (error) {
@@ -258,6 +283,7 @@ export class UpdateInstaller {
           message: 'Could not start update install'
         }
       )
+      this.recordOutcome('failed', preparingProfile ? 'prepare_failed' : 'native_install_failed')
       if (preparingProfile && pendingVersion) {
         requiredRestart.sendInstallFailure({
           state: 'error',
@@ -292,6 +318,8 @@ export class UpdateInstaller {
     handoff.clearMacStagingTimer()
     // Commit before fallible cleanup inside Squirrel's event so the watchdog and native quit listener still run.
     handoff.commit()
+    void refreshDesktopRestartCommit()
+    this.recordOutcome('handoff', 'none')
     recordUpdaterLifecycle('macos_deferred_staging_committed', {
       version: status.pendingInstallVersion() || null
     })
@@ -336,7 +364,15 @@ export class UpdateInstaller {
         message: 'Update install could not start; recovered app state'
       }
     )
+    this.recordOutcome('failed', 'native_install_failed')
     requiredRestart.sendInstallFailure({ state: 'error', ...getPreCommitInstallFailure(error) })
     return true
+  }
+
+  private recordOutcome(
+    result: AppUpdateOutcome['result'],
+    reason: AppUpdateOutcome['reason']
+  ): void {
+    recordUpdaterOutcome({ stage: 'install', trigger: this.activeTrigger, result, reason })
   }
 }

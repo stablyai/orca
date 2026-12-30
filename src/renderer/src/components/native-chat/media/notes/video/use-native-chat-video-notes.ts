@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useNativeChatDelayedFlag } from '@/components/native-chat/viewport/use-native-chat-delayed-flag'
 import { NATIVE_CHAT_NOTES_ERROR_ID } from '../NativeChatMediaNotesStatus'
 import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { nativeChatFitOnlyPanZoom } from '../native-chat-media-viewport-keys'
@@ -178,22 +179,6 @@ const NATIVE_CHAT_VIDEO_MOVE_NOTICE_S = 1
 
 /** How long a capture runs before the viewer says it is capturing. */
 export const NATIVE_CHAT_VIDEO_CAPTURING_NOTICE_DELAY_MS = 300
-
-/** `on`, once it has stayed on for `delayMs`; off again as soon as it is. */
-export function useNativeChatDelayedFlag(on: boolean, delayMs: number): boolean {
-  const [shown, setShown] = useState(false)
-  useEffect(() => {
-    if (!on) {
-      return
-    }
-    const timer = setTimeout(() => setShown(true), delayMs)
-    return () => {
-      clearTimeout(timer)
-      setShown(false)
-    }
-  }, [delayMs, on])
-  return on && shown
-}
 
 /** Why a frame wasn't captured, and what helps: a failed read can be tried again; a full store
  *  can't take one more until the notes so far are added; a video that can't say which picture

@@ -1,8 +1,5 @@
-import type {
-  SshConfigHostResolution,
-  SshTarget
-} from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { isRemoteCliControlAllowed } from '../../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
+import type { SshConfigHostResolution, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { isRemoteCliControlAllowed } from '#shared/remote-runtime/ssh/ssh-remote-cli-control'
 
 export type EditingTarget = {
   label: string
@@ -84,6 +81,10 @@ export type ParsedSshHostInput = {
   invalidPort?: boolean
 }
 
+export function getSshCommandBody(input: string): string | undefined {
+  return /^\s*(?:\$\s+)?ssh\s+(\S.*)$/s.exec(input)?.[1]
+}
+
 export function parseSshHostInput(rawInput: string): ParsedSshHostInput | null {
   const input = rawInput.trim()
   if (!input) {
@@ -98,7 +99,8 @@ export function parseSshHostInput(rawInput: string): ParsedSshHostInput | null {
   const username = atIndex > 0 ? input.slice(0, atIndex).trim() : undefined
   const hostPort = atIndex > 0 ? input.slice(atIndex + 1).trim() : input
   const parsed = parseHostAndOptionalPort(hostPort)
-  if (!parsed.host) {
+  // Why: a whole ssh command is no address, but a bad port in it must still block saving.
+  if (!parsed.host || (!parsed.invalidPort && getSshCommandBody(input) !== undefined)) {
     return null
   }
 

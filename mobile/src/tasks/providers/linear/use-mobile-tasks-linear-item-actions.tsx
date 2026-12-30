@@ -1,13 +1,12 @@
 import { translate } from '../../../i18n/mobile-i18n'
 import { triggerError } from '../../../platform/haptics/haptics'
-import type { GithubReplyMergeActionsModel } from '../../item-detail/use-mobile-tasks-github-reply-merge-actions'
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import type { MergeAndLinearStatusActionsModel } from '../../item-detail/use-mobile-tasks-merge-and-linear-status-actions'
+import { useCallback } from 'react'
 import type { DetailComment, LinearIssueChild } from '../../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../../mobile-tasks-project-workspace-types'
 import { createLinearTask } from '../../item-detail/mobile-tasks-item-mapping'
 import { linearIssueRead } from '../../item-detail/mobile-task-item-detail-operations'
 import { linearIssueCommentWrite } from '../../item-detail/mobile-task-item-comment-operations'
-import { linearIssueCreate } from '../../item-detail/mobile-task-item-state-operations'
 import {
   isCommentSendUnconfirmed,
   useMobileTaskCommentSendOutcome
@@ -15,60 +14,35 @@ import {
 
 export function useMobileTasksLinearItemActions<
   Model extends Pick<
-    GithubReplyMergeActionsModel,
+    MergeAndLinearStatusActionsModel,
     | 'actionItem'
     | 'claimPublication'
     | 'client'
     | 'commentSendNotice'
     | 'detailPayload'
-    | 'invalidateTaskStreams'
-    | 'isOtherItemOpen'
-    | 'linearCommentDraft'
-    | 'linearSubIssueTitle'
+    | 'claimItemResult'
+    | 'itemCommentDraft'
     | 'requestDetailRefresh'
     | 'tryBeginMutation'
     | 'setActionItem'
     | 'setDetailPayload'
     | 'setError'
-    | 'setLinearCommentDraft'
-    | 'setLinearSubIssueTitle'
-  > &
-    Partial<
-      Pick<
-        GithubReplyMergeActionsModel,
-        'clientRef' | 'loadTasks' | 'provider' | 'refreshTaskStreams' | 'tasksView'
-      >
-    >
+    | 'clearErrors'
+    | 'setItemCommentDraft'
+  >
 >(model: Model) {
   const {
     claimPublication,
     client,
-    clientRef,
-    invalidateTaskStreams,
-    isOtherItemOpen,
-    linearCommentDraft,
-    linearSubIssueTitle,
-    loadTasks,
-    provider,
-    refreshTaskStreams,
-    tasksView,
+    claimItemResult,
+    itemCommentDraft,
     tryBeginMutation,
     setActionItem,
     setDetailPayload,
     setError,
-    setLinearCommentDraft,
-    setLinearSubIssueTitle
+    clearErrors,
+    setItemCommentDraft
   } = model
-  const activeLinearBoardReloadRef = useRef<
-    ((options?: { silent?: boolean; joinStreams?: boolean }) => Promise<void>) | null
-  >(null)
-  useLayoutEffect(() => {
-    activeLinearBoardReloadRef.current =
-      tasksView === 'board' && provider === 'linear' ? (loadTasks ?? null) : null
-    return () => {
-      activeLinearBoardReloadRef.current = null
-    }
-  }, [loadTasks, provider, tasksView])
   const {
     commentSendNotice,
     beginCommentSend,
@@ -81,7 +55,7 @@ export function useMobileTasksLinearItemActions<
       if (!client) {
         return
       }
-      const body = linearCommentDraft.trim()
+      const body = itemCommentDraft.trim()
       if (!body) {
         return
       }
@@ -89,11 +63,11 @@ export function useMobileTasksLinearItemActions<
       if (!finish) {
         return
       }
-      setError('')
+      clearErrors(item)
       const send = beginCommentSend(item)
       const isCurrent = claimPublication(item)
       const clearDraft = () =>
-        setLinearCommentDraft((current) => (current.trim() === body ? '' : current))
+        setItemCommentDraft((current) => (current.trim() === body ? '' : current))
       try {
         const reply = await linearIssueCommentWrite.request(
           client,
@@ -128,9 +102,9 @@ export function useMobileTasksLinearItemActions<
         )
       } catch (err) {
         if (isCommentSendUnconfirmed(err)) {
-          holdUnconfirmedCommentSend(send, 'comment', body, clearDraft)
+          holdUnconfirmedCommentSend(send, body, clearDraft)
         } else if (!isCurrent()) {
-          noteCommentNotSent(send, 'comment')
+          noteCommentNotSent(send)
         }
         if (!isCurrent()) {
           return
@@ -139,13 +113,14 @@ export function useMobileTasksLinearItemActions<
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.itemActions.addLinearCommentFailed', 'Failed to add Linear comment')
+            : translate('tasks.itemActions.addLinearCommentFailed', 'Failed to add Linear comment'),
+          item
         )
       } finally {
         finish()
       }
     },
-    [claimPublication, client, linearCommentDraft, setLinearCommentDraft, tryBeginMutation]
+    [claimPublication, client, itemCommentDraft, setItemCommentDraft, tryBeginMutation]
   )
 
   const openLinearSubIssue = useCallback(
@@ -160,8 +135,9 @@ export function useMobileTasksLinearItemActions<
       if (!finish) {
         return
       }
-      setError('')
+      clearErrors(parent)
       const isCurrent = claimPublication(parent)
+      const result = claimItemResult(parent)
       try {
         const reply = await linearIssueRead.request(
           client,
@@ -180,7 +156,7 @@ export function useMobileTasksLinearItemActions<
           setActionItem(opened)
         }
       } catch (err) {
-        if (isOtherItemOpen(parent)) {
+        if (!result.isSameHost()) {
           return
         }
         setError(
@@ -189,108 +165,23 @@ export function useMobileTasksLinearItemActions<
             : translate(
                 'tasks.itemActions.loadLinearSubIssueFailed',
                 'Failed to load Linear sub-issue'
-              )
+              ),
+          parent
         )
       } finally {
         finish()
       }
     },
-    [claimPublication, client, isOtherItemOpen, tryBeginMutation]
+    [claimItemResult, claimPublication, client, tryBeginMutation]
   )
 
-  const createLinearSubIssue = useCallback(
-    async (item: Extract<TaskItem, { provider: 'linear' }>): Promise<void> => {
-      if (!client) {
-        return
-      }
-      const title = linearSubIssueTitle.trim()
-      if (!title) {
-        return
-      }
-      const finish = tryBeginMutation()
-      if (!finish) {
-        return
-      }
-      const generation = client.getGeneration?.()
-      setError('')
-      try {
-        const reply = await linearIssueCreate.request(
-          client,
-          {
-            teamId: item.source.team.id,
-            title,
-            workspaceId: item.source.workspaceId,
-            parentIssueId: item.source.id,
-            projectId: item.source.project?.id ?? null
-          },
-          { timeoutMs: 30_000 }
-        )
-        const result = linearIssueCreate.interpret(reply)
-        if (result.ok === false || !result.id || !result.identifier) {
-          throw new Error(
-            result.error ??
-              translate('tasks.itemActions.createSubIssueFailed', 'Failed to create sub-issue')
-          )
-        }
-        const child: LinearIssueChild = {
-          id: result.id,
-          identifier: result.identifier,
-          title: result.title ?? title,
-          url: result.url ?? ''
-        }
-        setLinearSubIssueTitle('')
-        const sameConnection =
-          (!clientRef || clientRef.current === client) && client.getGeneration?.() === generation
-        invalidateTaskStreams?.({ provider: 'linear', activeConnection: sameConnection })
-        if (sameConnection) {
-          const reloadLinearBoard = activeLinearBoardReloadRef.current
-          if (reloadLinearBoard) {
-            void reloadLinearBoard({ silent: true, joinStreams: true })
-          } else {
-            void refreshTaskStreams?.({ join: true })
-          }
-        }
-        setDetailPayload((current) =>
-          current?.provider === 'linear'
-            ? {
-                ...current,
-                children: current.children.some((entry) => entry.id === child.id)
-                  ? current.children
-                  : [...current.children, child]
-              }
-            : current
-        )
-      } catch (err) {
-        triggerError()
-        setError(
-          err instanceof Error
-            ? err.message
-            : translate(
-                'tasks.itemActions.createLinearSubIssueFailed',
-                'Failed to create Linear sub-issue'
-              )
-        )
-      } finally {
-        finish()
-      }
-    },
-    [
-      client,
-      clientRef,
-      invalidateTaskStreams,
-      linearSubIssueTitle,
-      refreshTaskStreams,
-      tryBeginMutation
-    ]
-  )
   return {
     ...model,
     commentSendNotice: commentSendNotice ?? model.commentSendNotice,
     addLinearComment,
-    openLinearSubIssue,
-    createLinearSubIssue
+    openLinearSubIssue
   }
 }
 
-export type LinearItemActionsModel = GithubReplyMergeActionsModel &
+export type LinearItemActionsModel = MergeAndLinearStatusActionsModel &
   ReturnType<typeof useMobileTasksLinearItemActions>

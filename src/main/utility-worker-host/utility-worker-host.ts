@@ -7,12 +7,13 @@ import {
   UtilityWorkerHostCrashLoop,
   type UtilityWorkerHostCrashCap
 } from './utility-worker-host-crash-loop'
-import { HostedWorker } from './hosted-worker'
+import { HostedWorker, isResourceStartFailure } from './hosted-worker'
 import {
   cancelHostIdleExit,
   flushHostAcks,
   queueHostAck,
   recordHostHeapSample,
+  scheduleDetachedHostExit,
   scheduleHostIdleExit,
   spawnUtilityWorkerHostProcess,
   stopChild,
@@ -41,8 +42,10 @@ const RETRY_MAX_MS = 60_000
 /** Electron stops utility processes as it quits; those exits are not failures. */
 let quitting = false
 
-/** A new thread that can't get memory in a crowded host could load in a healthy one. */
-const RESOURCE_START_FAILURES = new Set(['ERR_WORKER_OUT_OF_MEMORY', 'ERR_WORKER_INIT_FAILED'])
+type RemoteWorkerEvent = BackendHeavyWorkerEndReason | 'terminating' | 'unanswered'
+
+// When a fresh host fails the same way, the cause is the machine: don't fork one per request.
+const HOST_REPLACE_INTERVAL_MS = 10_000
 
 /**
  * Runs worker threads in one Electron utility process. Electron main and its worker threads share
@@ -56,6 +59,7 @@ export class UtilityWorkerHost {
   private readonly neverHost = new Set<string>()
   private retryAt = 0
   private retryMs = 0
+  private replaceAt = 0
   private nextId = 0
   private readonly crashLoop?: UtilityWorkerHostCrashLoop
 
@@ -107,6 +111,12 @@ export class UtilityWorkerHost {
           }
         }
       },
+      terminating: () => {
+        if (host.ready && worker.unanswered) {
+          this.detach(host)
+        }
+        this.scheduleIdleExit(host)
+      },
       outOfMemory: () => this.workerOutOfMemory(host, worker),
       // A lost host keeps its workers listed for the exit breadcrumb; retiring it clears them.
       exited: (exited) => {
@@ -141,7 +151,7 @@ export class UtilityWorkerHost {
     spawn: UtilityWorkerSpawn,
     transfer: (port: MessagePortMain) => void,
     failed: (error: Error) => void
-  ): (reason: BackendHeavyWorkerEndReason) => void {
+  ): (reason: RemoteWorkerEvent) => void {
     this.crashLoop?.throwIfPaused()
     if (Date.now() < this.retryAt) {
       throw new Error(`${this.serviceName} stopped`)
@@ -157,10 +167,20 @@ export class UtilityWorkerHost {
     const { port1, port2 } = new MessageChannelMain()
     host.remote.set(id, { id, name: spawn.name, fail: failed })
     cancelHostIdleExit(host)
-    const end = (reason: BackendHeavyWorkerEndReason): void => {
-      if (!host.remote.delete(id)) {
+    const notify = (reason: RemoteWorkerEvent): void => {
+      const remote = host.remote.get(id)
+      if (!remote) {
         return
       }
+      if (reason === 'terminating' || reason === 'unanswered') {
+        remote.terminating = true
+        if (host.ready && reason === 'unanswered') {
+          this.detach(host)
+        }
+        this.scheduleIdleExit(host)
+        return
+      }
+      host.remote.delete(id)
       const queued = host.queued.findIndex(({ request }) => request.id === id)
       if (queued !== -1) {
         host.queued.splice(queued, 1)[0]!.port.close()
@@ -174,13 +194,20 @@ export class UtilityWorkerHost {
         }
       } else if (reason === 'start-failed') {
         this.recordStartFailure(host, spawn.name)
-      } else if (reason === 'oom' && !host.lossCounted && !quitting) {
+      } else if (
+        (reason === 'oom' || isResourceStartFailure(reason)) &&
+        !host.lossCounted &&
+        !quitting
+      ) {
         recordDurableCrashBreadcrumb('worker_thread_failed', {
           serviceName: this.serviceName,
           role: spawn.name,
-          code: 'ERR_WORKER_OUT_OF_MEMORY'
+          code: reason === 'oom' ? 'ERR_WORKER_OUT_OF_MEMORY' : reason
         })
         this.crashLoop?.record()
+        if (reason !== 'oom') {
+          this.detach(host)
+        }
       }
       this.scheduleIdleExit(host)
     }
@@ -190,10 +217,10 @@ export class UtilityWorkerHost {
     } catch (error) {
       port1.close()
       port2.close()
-      end('exit')
+      notify('exit')
       throw error
     }
-    return end
+    return notify
   }
 
   private dispatch(
@@ -304,8 +331,10 @@ export class UtilityWorkerHost {
     error: NodeJS.ErrnoException | undefined
   ): void {
     host.workers.delete(worker.id)
-    if (error?.code && RESOURCE_START_FAILURES.has(error.code)) {
+    if (isResourceStartFailure(error?.code)) {
       this.workerOutOfMemory(host, worker, error.code)
+      // Before its consumer hears, so a retry starts in a fresh host.
+      this.detach(host)
       worker.fail(error, 1)
     } else {
       this.neverHost.add(worker.spawn.filename)
@@ -355,13 +384,27 @@ export class UtilityWorkerHost {
     }
   }
 
+  /** New workers get a fresh host; this one's live workers finish where they are. */
+  private detach(host: Host): void {
+    if (this.host === host && Date.now() >= this.replaceAt) {
+      this.replaceAt = Date.now() + HOST_REPLACE_INTERVAL_MS
+      this.host = undefined
+      host.detached = true
+    }
+  }
+
   private scheduleIdleExit(host: Host): void {
-    scheduleHostIdleExit(host, () => this.retireAndStop(host))
+    const schedule = host.detached ? scheduleDetachedHostExit : scheduleHostIdleExit
+    schedule(host, () => this.retireAndStop(host))
   }
 
   private retireAndStop(host: Host): void {
+    const unanswered = [...host.workers.values()]
     this.retire(host)
     stopChild(host)
+    for (const worker of unanswered) {
+      worker.finish(0)
+    }
   }
 
   /** A host that never got ready never received a spawn, so its workers move in-process unrun. */

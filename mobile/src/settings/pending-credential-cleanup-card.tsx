@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { ActivityIndicator } from 'react-native'
-import { useFocusEffect } from 'expo-router'
+import { useAppScreenFocus } from '../navigation/use-app-screen-focus'
 import { KeyRound, RefreshCw } from 'lucide-react-native'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -21,7 +21,7 @@ export function PendingCredentialCleanupCard() {
   const [credentialRetryFailed, setCredentialRetryFailed] = useState(false)
   const credentialRefreshGenerationRef = useRef(0)
 
-  useFocusEffect(
+  useAppScreenFocus(
     useCallback(() => {
       let active = true
       setCredentialRetryFailed(false)
