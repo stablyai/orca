@@ -45,7 +45,7 @@ type OpenBotHomeOptions = {
   source?: BotHomeSource
   homeDraft?: string
   current?: () => boolean
-  /** After an open on the listed Home Chat: whether that screen still covers its opener, so its computer
+  /** Opens on the listed Home Chat at once. Whether that screen still covers its opener, so its computer
    *  naming a newer Home Chat may move it. */
   corrects?: () => boolean
   onWaiting?: (waiting: boolean) => void
@@ -64,8 +64,8 @@ type OpenBotHomeOptions = {
 }
 
 /** Opens a bot's Home on its paired computer's screen, on its Home Chat whatever tab was last
- *  shown: at once on the chat the list names, moving only if the host has a newer one, else once the
- *  host started it, which never fails the open. `paneKey` opens an existing
+ *  shown: with `corrects`, at once on the chat the list names, moving only if the host has a newer
+ *  one, else once the host started it, which never fails the open. `paneKey` opens an existing
  *  pane in that Home directly (such as a previewed side chat or thread) without ensuring Home Chat.
  *  `homeDraft` lands in Home Chat's composer. `item`: the bot's item with that number opens on its
  *  page instead. `current` false by the time the host answers drops the open. `standalone` opens
@@ -157,7 +157,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
         return
       }
       // A link's bot and a peer's are checked before they open, and a draft lands only once.
-      const listed = source || place.peer || homeDraft ? null : bot.chatSessionId
+      const listed = corrects && !source && !place.peer && !homeDraft ? bot.chatSessionId : null
       if (listed) {
         if (current?.() === false) {
           return
