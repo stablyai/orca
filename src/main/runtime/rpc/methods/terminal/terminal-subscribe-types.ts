@@ -2,10 +2,8 @@ import type { RemoteTerminalViewer } from '../../../terminal/view/remote-termina
 import type { z } from 'zod'
 import type { RpcContext } from '../../core'
 import type { TerminalReplyQuerySequence } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
-import type {
-  PtyUnreadOutputs,
-  UnreadOutputReader
-} from '../../../terminal/output/pty-unread-output'
+import type { PtyUnreadOutputs } from '../../../terminal/output/pty-unread-output'
+import type { UnreadOutputReader } from '#shared/terminal/output/unread-terminal-output'
 import type { TerminalOutputChunk } from './terminal-stream-types'
 import type { TerminalSubscribe } from '../../../../../shared/rpc-contract/terminal/terminal-stream-params'
 import type { TerminalOutputBatcher } from './terminal-output-batcher'

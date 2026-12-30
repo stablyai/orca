@@ -81,6 +81,10 @@ export class CoveredOutputSignals {
     return true
   }
 
+  get isInLongString(): boolean {
+    return this.pending.length >= LONG_OSC_CHARS
+  }
+
   get isInSequence(): boolean {
     return this.pending !== ''
   }

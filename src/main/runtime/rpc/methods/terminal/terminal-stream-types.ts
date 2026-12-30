@@ -9,9 +9,9 @@ import type { TerminalReplyQueryScanState } from '../../../../../shared/terminal
 import type { YieldedTerminalQuery } from './terminal-multiplex-yielded-queries'
 import type { SentRecoveryImage } from './terminal-multiplex-recovery-image'
 import type {
-  PtyUnreadOutput,
+  UnreadTerminalOutput,
   UnreadOutputReader
-} from '../../../terminal/output/pty-unread-output'
+} from '#shared/terminal/output/unread-terminal-output'
 
 export type SnapshotFrameOptions = {
   kind: 'scrollback' | 'resized'
@@ -67,7 +67,7 @@ export type TerminalViewportClient = {
 
 type UnreadOutputOfStream = {
   reader: UnreadOutputReader
-  output: PtyUnreadOutput
+  output: UnreadTerminalOutput
   release: () => void
 }
 

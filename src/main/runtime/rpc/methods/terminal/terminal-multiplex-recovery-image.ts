@@ -23,8 +23,6 @@ const SIGNAL_FRAME_CHARS = 16 * 1024
 const MAX_STAND_IN_BYTES = 256 * 1024
 // oxlint-disable-next-line no-control-regex -- terminal control sequences
 const SEQUENCE_BORDER = /\x07|\x1b(?!\\)/g
-// oxlint-disable-next-line no-control-regex -- terminal control sequences
-const HALF_ENDED_STRING = /\x1b[\]PX^_][^\x1b]*\x1b$/
 
 /** The last image sent other than an answer; a daemon's image can show output that has yet to reach this process. */
 export type SentRecoveryImage = {
@@ -53,6 +51,22 @@ export function isBehindSentOutput(
     sentImages.some((sent) => sent?.numbering === numbering && sent.seq > seq) ||
     (!isAnswer && unreadOutput !== null && unreadOutput.reader.settledSeq > seq)
   )
+}
+
+let lastRead = Promise.resolve()
+
+/** Reads what the image replaces ahead, a little in each turn of the event loop for all viewers that fell behind. */
+export async function takeImageAndReadAhead<T>(
+  { unreadOutput }: TerminalMultiplexStream,
+  takeImage: () => Promise<T>
+): Promise<T> {
+  const image = await takeImage()
+  for (let hasMore = unreadOutput !== null; hasMore;) {
+    lastRead = lastRead.then(() => new Promise((resolve) => setImmediate(resolve)))
+    await lastRead
+    hasMore = unreadOutput!.output.readAhead()
+  }
+  return image
 }
 
 /** An image replaces the output still queued up to its end. What that output says besides its text goes out behind it. */
@@ -212,24 +226,7 @@ function takeEscapeBefore(
   if (escape === openEscape) {
     return null
   }
-  // The app keeps back an ESC at the end, and what it writes first would abort the string: end it here.
-  const text = HALF_ENDED_STRING.test(escape) ? `${escape}\\\x1b` : escape
-  return { ...standInOutputFrame(LEAVE_SEQUENCE + text), replayedEscapeTail: true }
-}
-
-/** The escape that a requested image ends in, with the string before it: the image tells only the last ESC. */
-export function requestedImageEscapeTail(
-  stream: TerminalMultiplexStream,
-  image: { seq?: number; pendingEscapeTailAnsi?: string } | null | undefined
-): string | undefined {
-  const { seq, pendingEscapeTailAnsi: tail } = image ?? {}
-  const { unreadOutput } = stream
-  if (tail !== '\x1b' || seq === undefined || !unreadOutput) {
-    return tail
-  }
-  const scan = unreadOutput.output.readFor(unreadOutput.reader)
-  scan.readTo(seq)
-  return scan.openEscape.endsWith(tail) ? scan.openEscape : tail
+  return { ...standInOutputFrame(LEAVE_SEQUENCE + escape), replayedEscapeTail: true }
 }
 
 /** Overflow drops output that an image will show, but not what no image shows. */
