@@ -10,14 +10,30 @@ import type {
   PublishedWorkspaceLayout
 } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { errorMessage } from '#shared/errors/error-message'
-import { bindingOf, PaneLiveFacts } from './pane-live-facts'
+import { findDataAccountRefusal } from '#shared/agent-launch/environment/managed-data-account-resume'
+import type { StartedPty } from '../recovery/restored-pane-start'
+import { bindingOf, PaneLiveFacts, type AwaitedBind } from './pane-live-facts'
 
-export type PaneStartFact = { status: PaneStartStatus; reason?: string; exitCode?: number }
+export type PaneStartFact = {
+  status: PaneStartStatus
+  reason?: string
+  exitCode?: number
+  /** Main's memory only: repeats a first start an unreadable account refused, which no record holds. */
+  again?: (worktreeId: string) => Promise<StartedPty>
+}
 
 /** A pane's start status, given the pane's current binding (`bindingOf`). */
 export type PaneStartFactOf = (paneKey: string, binding: string) => PaneStartFact | null
 
-export class PaneStartStatuses extends PaneLiveFacts<PaneStartFact> {}
+export class PaneStartStatuses extends PaneLiveFacts<PaneStartFact> {
+  /** Only a start an unreadable account refused stays repeatable, through each repeat of it. */
+  override set(paneKey: string, { again, ...fact }: PaneStartFact, awaits?: AwaitedBind): void {
+    const repeats =
+      fact.status === 'starting' || findDataAccountRefusal(fact.reason)?.reason === 'unreadable'
+    const kept = repeats ? (again ?? this.peek(paneKey)?.again) : undefined
+    super.set(paneKey, kept ? { ...fact, again: kept } : fact, awaits)
+  }
+}
 
 /** Marks a pane whose terminal is gone as sleeping, unless a start already says how it starts. */
 export function markPaneSleeping(

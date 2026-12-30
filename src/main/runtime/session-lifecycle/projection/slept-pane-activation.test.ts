@@ -182,7 +182,8 @@ describe('opening a pane while its server is putting it to sleep', () => {
 
 it('starts a refused conversation from history again as it was asked, until its tab closes', async () => {
   const { runtime, spawn, nextSpawns } = await headlessServerWithOnePane()
-  const { layout, launches, records } = runtime.parts
+  const { catalog, layout, launches, records } = runtime.parts
+  const resolveScope = vi.spyOn(catalog, 'resolveTerminalWorkspaceLaunchScope')
   const agentEnv = { ORCA_DATA_ACCOUNT_ID: 'aaaaaaaa-0000-4000-8000-000000000001' }
   const resumeProviderSession = { key: 'session_id' as const, id: 'ses_history' }
   const leafOf = (tabId: string) => `33333333-3333-4333-8333-33333333333${tabId.at(-1)}`
@@ -201,15 +202,15 @@ it('starts a refused conversation from history again as it was asked, until its 
       })
       .catch((error: DataAccountError) => error.reason)
   }
-  const tryAgain = async (tabId: string) => {
+  const tryAgain = async (tabId: string, workspace = WORKTREE_ID) => {
     const leafId = leafOf(tabId)
     const before = spawn.mock.calls.length
     const paneKey = `${tabId}:${leafId}`
-    await layout.applyLayoutCommand({ type: 'startPane', workspace: WORKTREE_ID, tabId, paneKey })
+    await layout.applyLayoutCommand({ type: 'startPane', workspace, tabId, paneKey })
     await vi.waitFor(() => expect(spawn.mock.calls.length).toBeGreaterThan(before))
     await runtime.parts.restoredPanes
       .paneStarter()
-      .settled({ worktreeId: WORKTREE_ID, tabId, leafId })
+      .settled({ worktreeId: workspace, tabId, leafId })
     return spawn.mock.calls.slice(before).map(([start]) => start)
   }
   const asAsked = expect.objectContaining({
@@ -224,19 +225,47 @@ it('starts a refused conversation from history again as it was asked, until its 
   expect(await tryAgain('tab-1')).toEqual([asAsked])
   expect(await tryAgain('tab-1')).toEqual([asAsked])
   expect(await tryAgain('tab-2')).toEqual([asAsked])
-  expect(records.paneStarts.refusedStarts.isEmpty).toBe(true)
 
+  // Moved to another workspace, it starts there.
+  const toWorkspace = 'repo-1::/workspace-2'
   await open('tab-3', 'unreadable')
-  expect(records.paneStarts.refusedStarts.isEmpty).toBe(false)
+  expect(
+    await layout.applyLayoutCommand({
+      type: 'moveTabToWorkspace',
+      workspace: WORKTREE_ID,
+      toWorkspace,
+      tabs: [{ tabId: 'tab-3', newTabId: 'tab-3', newEntityId: 'tab-3' }]
+    })
+  ).toMatchObject({ ok: true })
+  expect(await tryAgain('tab-3', toWorkspace)).toEqual([asAsked])
+  expect(resolveScope.mock.lastCall?.[0]).toBe(`id:${toWorkspace}`)
+
+  // Another failure ends the request, and a removed account never leaves one.
+  await open('tab-4', 'unreadable')
+  nextSpawns.push({ error: new Error('spawn EACCES') })
+  await tryAgain('tab-4')
+  await open('tab-5', 'removed')
+  const againOf = (tabId: string) =>
+    records.paneStarts.startStatuses.peek(`${tabId}:${leafOf(tabId)}`)?.again
+  expect([againOf('tab-4'), againOf('tab-5')]).toEqual([undefined, undefined])
+
+  await open('tab-6', 'unreadable')
   await layout.applyLayoutCommand({
     type: 'closeTabs',
     workspace: WORKTREE_ID,
-    tabIds: ['tab-3']
+    tabIds: ['tab-6']
   })
-  expect(records.paneStarts.refusedStarts.isEmpty).toBe(true)
-
-  expect(await open('tab-4', 'removed')).toBe('removed')
-  expect(records.paneStarts.refusedStarts.isEmpty).toBe(true)
+  const starts = spawn.mock.calls.length
+  const paneKey = `tab-6:${leafOf('tab-6')}`
+  expect(
+    await layout.applyLayoutCommand({
+      type: 'startPane',
+      workspace: WORKTREE_ID,
+      tabId: 'tab-6',
+      paneKey
+    })
+  ).toMatchObject({ ok: false, code: 'pane_not_found' })
+  expect(spawn).toHaveBeenCalledTimes(starts)
 })
 
 describe('releasing a chat worker by sleeping its workspace', () => {
