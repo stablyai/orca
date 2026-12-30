@@ -103,8 +103,7 @@ export function botSoulUpdateText(soul: string | null | undefined, personTurn: b
  *  loaded that it lacks and facts it knows that are gone from the file, then how many lines past the
  *  loaded ones it still lacks. The file as a session loads it instead when that is shorter, the
  *  copy is unknown, or any loaded line other than a fact changed; null when it has neither fact
- *  change, even if lines past the loaded ones changed. `starts`: start texts a compaction may have
- *  given back since, each told the change from too. */
+ *  change, even if lines past the loaded ones changed. `starts`: other copies it may hold. */
 export function botMemoryUpdateText(
   had: string | null,
   now: string | null,

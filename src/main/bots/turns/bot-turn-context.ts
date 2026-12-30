@@ -174,7 +174,8 @@ export function createBotTurnContext(
       turnNote(sessionId, stored.botId, message, noteId, recorded).catch(() => null)
     ])
     const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, personTurn)
-    update(sessionId, home.atStart)
+    const updating = home.updates.some(Boolean)
+    update(sessionId, { ...home.atStart, ...(updating ? { compacted: null, updating } : {}) })
     const skillsNow = skillsUpdate(entry)
     const rules = carriesBotFirstRunRules(message)
       ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul ?? null)
@@ -189,10 +190,6 @@ export function createBotTurnContext(
         current?.launchedHomeKeys === stored.launchedHomeKeys &&
         current.lists === entry.lists
       )
-    }
-    const updating = home.updates.some(Boolean)
-    if (updating) {
-      update(sessionId, { compacted: null, updating })
     }
     const text = [rules, ...home.updates, skillsNow?.text, lists?.text, work, unanswered?.text]
     const said = text.filter(Boolean)
