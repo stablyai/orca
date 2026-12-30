@@ -18,6 +18,7 @@ import {
   type ConnectorSource
 } from './external-conversation-link'
 
+export { isLocalChatAppSource, type LocalChatAppSource } from './external-conversation-link'
 export { CORE_CHAT_VERBS, type CoreChatVerb } from './connector-action-metadata'
 
 export const CHAT_APP_SOURCES = [
@@ -89,18 +90,9 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
 }
 
 const CHAT_APP_SET: ReadonlySet<string> = new Set(CHAT_APP_SOURCES)
-const LOCAL_CHAT_APP_SOURCES = ['lark', 'telegram', 'imessage', 'plugin'] as const
-export type LocalChatAppSource = (typeof LOCAL_CHAT_APP_SOURCES)[number]
-const LOCAL_CHAT_APP_SET: ReadonlySet<string> = new Set(LOCAL_CHAT_APP_SOURCES)
 
 export function isChatAppSource(value: string): value is ChatAppSource {
   return CHAT_APP_SET.has(value)
-}
-
-export function isLocalChatAppSource<Source extends string>(
-  value: Source
-): value is Source & LocalChatAppSource {
-  return LOCAL_CHAT_APP_SET.has(value)
 }
 
 /** Chat apps whose top-level `orca <command>` CLI everybody has. */
