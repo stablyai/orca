@@ -36087,8 +36087,8 @@
         "failedNext": "Hiçbir şey kaybolmadı. Kaldığı yerden devam etmek için yeniden deneyin. Sorun sürerse bağlantıyı kesip {{name}} kurulumunu yeniden yapın."
       },
       "prepare": {
-        "seen": "İnsanlar onu Teams’te böyle görür.",
-        "check": "Önce adı ve resmi kontrol edin. Sonradan değiştirmek için yine Teams yöneticiniz gerekir."
+        "seen": "Teams’te insanlar bu resmi değil, bu adı görür.",
+        "check": "Önce adı kontrol edin. Sonradan değiştirmek için yine Teams yöneticiniz gerekir."
       },
       "done": {
         "title": "{{name}} artık Teams’te",
@@ -36194,9 +36194,9 @@
       },
       "update": {
         "button": "Teams’te güncelle",
-        "old": "Teams hâlâ {{name}} için eski adı veya resmi gösteriyor.",
+        "old": "Teams hâlâ {{name}} için eski adı gösteriyor.",
         "title": "{{name}} asistanını Teams’te güncelle",
-        "how": "Teams hâlâ eski adı ve resmi gösteriyor. Teams yöneticiniz bunları bu dosyayla günceller.",
+        "how": "Teams hâlâ eski adı gösteriyor. Teams yöneticiniz bunu bu dosyayla günceller.",
         "message": "Lütfen {{name}} asistanını Teams yönetim merkezinde güncelleyin: Uygulamaları yönet altında açın, Dosya yükle’yi seçin ve ekteki dosyayı belirtin.",
         "addAgain": "Güncellemeden sonra {{name}} asistanını her ekipten kaldırıp yeniden ekleyin. Aksi halde yazışmalardaki önceki iletileri göremeyebilir."
       },
