@@ -112,19 +112,33 @@ async function attachPreparedBranch(
   )
 }
 
-export async function performPreparedWorktreeFinalization(
-  repoPath: string,
-  preparedPath: string,
-  worktreePath: string,
-  branch: string,
-  baseBranch: string,
-  refreshLocalBaseRef = false,
-  options: AddWorktreeOptions = {},
-  expectedLockReason: string,
-  operation: WorktreePreparationOperation,
-  captured: { lockPath?: string; targetWriter: boolean },
+type PreparedWorktreeFinalization = {
+  repoPath: string
+  preparedPath: string
+  worktreePath: string
+  branch: string
+  baseBranch: string
+  refreshLocalBaseRef?: boolean
+  options?: AddWorktreeOptions
+  expectedLockReason: string
+  operation: WorktreePreparationOperation
+  captured: { lockPath?: string; targetWriter: boolean }
   knownLockPath?: string
-): Promise<FinalizedPreparedWorktree> {
+}
+
+export async function performPreparedWorktreeFinalization({
+  repoPath,
+  preparedPath,
+  worktreePath,
+  branch,
+  baseBranch,
+  refreshLocalBaseRef = false,
+  options = {},
+  expectedLockReason,
+  operation,
+  captured,
+  knownLockPath
+}: PreparedWorktreeFinalization): Promise<FinalizedPreparedWorktree> {
   const finalizeGitOptions: AddWorktreeOptions = {
     ...options,
     timeout: options.timeout ?? resolveWorktreeAddTimeoutMs()

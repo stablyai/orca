@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useReachableServerClients } from '../worktree/execution-hosts/use-reachable-server-clients'
 import { reachableServerClients } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { useRelayHosts } from '../worktree/execution-hosts/relay-hosts-feed'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -11,13 +11,14 @@ export function useAutomationServer(args: {
   client: RpcClient | null
   hostCapabilities: readonly string[]
   authority: string
-  listed: readonly MobileRelayHost[] | null
-  listedClients: ReadonlyMap<ExecutionHostId, RpcClient>
-}): { server: MobileRelayHost | undefined; hidden: boolean; client: RpcClient | null } {
-  const { client, hostCapabilities, authority, listed, listedClients } = args
-  const listedServer = listed?.find((server) => server.hostId === authority)
+  active?: boolean
+}) {
+  const t = useMobileTranslation()
+  const { client, hostCapabilities, authority, active = true } = args
+  const { servers, serverClients } = useReachableServerClients(client, hostCapabilities, active)
+  const listedServer = servers?.find((server) => server.hostId === authority)
   const all = useRelayHosts(
-    authority !== 'paired' && !listedServer ? client : null,
+    active && authority !== 'paired' && !listedServer ? client : null,
     hostCapabilities,
     'all'
   )
@@ -32,12 +33,31 @@ export function useAutomationServer(args: {
     // Scoped clients are cached per host, so a rebuild returns the same client and nothing reloads.
     [client, hostCapabilities, hiddenServer]
   )
-  if (listedServer) {
-    return {
-      server: listedServer,
-      hidden: false,
-      client: listedClients.get(listedServer.hostId) ?? null
-    }
+  const selected = listedServer ?? hiddenServer
+  const options = [
+    ...(authority !== 'paired' && !selected
+      ? [
+          {
+            value: authority,
+            label: t(
+              'automations.mobile.selectedServerUnavailable',
+              'Selected server (unavailable)'
+            ),
+            disabled: true
+          }
+        ]
+      : []),
+    ...[...(hiddenServer ? [hiddenServer] : []), ...(servers ?? [])].map((server) => ({
+      value: server.hostId,
+      label: server.label,
+      subtitle:
+        server.relay === 'ready' ? undefined : t('automations.mobile.unavailable', 'Unavailable'),
+      disabled: server.relay !== 'ready'
+    }))
+  ]
+  return {
+    server: selected,
+    options,
+    client: listedServer ? (serverClients.get(listedServer.hostId) ?? null) : hiddenClient
   }
-  return { server: hiddenServer, hidden: hiddenServer !== undefined, client: hiddenClient }
 }
