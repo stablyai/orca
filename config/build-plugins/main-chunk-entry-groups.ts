@@ -115,7 +115,6 @@ export const UNPACKED_CHUNK_PREFIX = 'node-'
 // inclusion preserves every isolation boundary alongside preserveEntrySignatures: 'exports-only'.
 export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}worker-core`, priority: 68 },
-  { name: 'packed-worker-ipc', priority: 67.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}zod`, priority: 67 },
   { name: `${UNPACKED_CHUNK_PREFIX}yaml`, priority: 66.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-page-parser`, priority: 66.25 },
