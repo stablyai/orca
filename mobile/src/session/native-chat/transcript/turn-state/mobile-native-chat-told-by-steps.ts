@@ -23,7 +23,7 @@ function backgroundTaskKeepsRow(block: NativeChatBlock): boolean {
 
 /** A row of background tasks whose starting steps are all drawn says nothing those steps don't: each
  *  step's row carries its task's state. A failed or unavailable task keeps its row. */
-export function mobileNativeChatTasksToldBySteps(
+function mobileNativeChatTasksToldBySteps(
   message: NativeChatMessage,
   stepDrawn: (callId: string, task: NativeChatBackgroundTaskBlock) => boolean
 ): boolean {

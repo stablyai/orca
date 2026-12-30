@@ -43,7 +43,8 @@ export function MobileHomeNavigation(props: {
   const tasksPicker = useConnectedHostPicker(connectedHosts)
   const artifactsInBar = order.indexOf('artifacts') < HOME_BAR_SLOTS
   const navigationRequest = useRef(0)
-  const artifacts = useArtifactHosts(connectedHosts, moreOpen)
+  // Asked before More opens, so the sheet opens at its full height; in the bar, the row needs no answer.
+  const artifacts = useArtifactHosts(connectedHosts, props.focused && (moreOpen || !artifactsInBar))
   const currentOffer = useRef(artifacts.offer)
   useLayoutEffect(() => {
     currentOffer.current = artifacts.offer
@@ -113,15 +114,11 @@ export function MobileHomeNavigation(props: {
         })
       }
     } else if (id === 'artifacts') {
-      if (artifactsInBar) {
-        void artifacts.refresh().then((offer) => {
-          if (request === navigationRequest.current) {
-            showArtifacts(offer)
-          }
-        })
-      } else {
-        showArtifacts(artifacts.offer)
-      }
+      void artifacts.refresh().then((offer) => {
+        if (request === navigationRequest.current) {
+          showArtifacts(offer)
+        }
+      })
     } else {
       onSelect(id)
     }
@@ -155,6 +152,7 @@ export function MobileHomeNavigation(props: {
       onMore={() => {
         noteHomeTouched()
         navigationRequest.current++
+        void artifacts.refresh()
         setMoreOpen(true)
       }}
       rail={onRail}
@@ -173,7 +171,7 @@ export function MobileHomeNavigation(props: {
         active={props.active}
         bottomInset={props.bottomInset}
         badges={badges}
-        showArtifacts={artifactsInBar || artifacts.offer.hosts.length > 0}
+        showArtifacts={artifactsInBar || artifacts.listed}
         onRailPreview={onRail ? setPreviewed : null}
         onOpen={openFromMore}
         onClose={closeMore}

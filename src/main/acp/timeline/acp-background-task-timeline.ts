@@ -1,15 +1,15 @@
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   backgroundTaskJournalBody,
   canReplaceBackgroundTaskState,
   isSettledBackgroundTaskState
-} from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
-import type { NativeChatBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import type { NativeChatBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { acpBackgroundTaskRemovedEvidence } from './acp-background-task-child-work'

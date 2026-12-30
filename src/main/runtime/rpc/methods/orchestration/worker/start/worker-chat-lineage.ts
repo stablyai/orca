@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { isInBotHome } from '../../../../../../bots/workspaces/bot-home-membership'
 import {
   sessionCallerOf,

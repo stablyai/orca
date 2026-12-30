@@ -14,11 +14,11 @@ import {
   orcadActiveProbeSections
 } from '../../managed-server/activation/orcad-active-readiness'
 import type { ServeReadiness } from '../../server/serve-readiness'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   ORCAD_WSL_DISTRO_GUID_ENV,
   ORCAD_WSL_HOST_ENV
-} from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+} from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 

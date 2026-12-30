@@ -54,11 +54,11 @@ type MountedView = { sessionId: string; handle: OrcaMobileWebShellViewHandle }
 type MountedHost = { sessionId: string; host: BridgeHost }
 type EstablishedBack = { sessionId: string; back: BridgeSessionBack }
 
-export type MobileWebShellBridgeMessageEvent = {
+type MobileWebShellBridgeMessageEvent = {
   readonly nativeEvent: MobileWebShellBridgeMessagePayload
 }
 
-export type MobileWebShellBridgeView = {
+type MobileWebShellBridgeView = {
   // Keep bridgeEnabled tied to ready, not client arrival: toggling it reloads native. Without a client, let the page retry ready until a host can answer.
   readonly bridgeEnabled: boolean
   readonly viewRef: (handle: OrcaMobileWebShellViewHandle | null) => void

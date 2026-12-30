@@ -1,18 +1,15 @@
-import type { ClassifiedError } from '../../../../shared/errors/classified-error'
-import { classifyGitHubUnavailable } from '../../../../shared/github/api/api-availability'
-import { parseTaskQuery, type ParsedTaskQuery } from '../../../../shared/work-items/task-query'
-import {
-  limitWorkItems,
-  sortWorkItemsByNumber
-} from '../../../../shared/work-items/work-item-order'
+import type { ClassifiedError } from '#shared/errors/classified-error'
+import { classifyGitHubUnavailable } from '#shared/github/api/api-availability'
+import { parseTaskQuery, type ParsedTaskQuery } from '#shared/work-items/task-query'
+import { limitWorkItems, sortWorkItemsByNumber } from '#shared/work-items/work-item-order'
 import { classifyListIssuesError, classifyListPrsError } from '../../api/gh-error-classification'
 import {
   ghRepoExecOptions,
   githubRepoContext,
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
-import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
+import { errorMessage } from '#shared/errors/error-message'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import { githubPRStackExecutionScope } from './../github-exec-scope'
 import { hydrateWorkItemRepositoryMergeMetadata } from './../detect/hydrate-work-item-merge-metadata'
