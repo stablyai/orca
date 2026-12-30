@@ -22,17 +22,20 @@ export function MobileOfflineState({
   hostName?: string | null
   /** Replaces the default advice, e.g. with when the stored data around this state was read. */
   message?: string
-  /** By default redials this route's computer; null for one the phone can't dial. */
+  /** By default redials this route's computer, unless only a server behind it is out; null for one the phone can't dial. */
   onReconnect?: (() => void) | null
   bottomInset?: number
 }) {
   const t = useMobileTranslation()
   const hostId = firstParam(useLocalSearchParams<{ hostId?: string | string[] }>().hostId)
-  const { pairedHostState } = useWorkspaceClient(hostId)
+  const { pairedHostState, workspaceServer } = useWorkspaceClient(hostId)
   const inputs = useHostConnectionInputs(hostId)
   const routeHostName = useWorkspaceHostName(hostId)
   const forceReconnect = useForceReconnect()
-  const { redialing, redial } = useRedial(onReconnect ?? (() => void forceReconnect(hostId)))
+  const serverOnly = workspaceServer !== undefined && pairedHostState === 'connected'
+  const reconnect =
+    onReconnect === undefined && !serverOnly ? () => void forceReconnect(hostId) : onReconnect
+  const { redialing, redial } = useRedial(reconnect ?? null)
   // Waiting never ends a refusal; only pairing again does.
   if (classifyConnection({ state: pairedHostState, ...inputs }, t).kind === 'auth-failed') {
     return <MobilePairingRefusedState hostId={hostId} bottomInset={bottomInset} />
@@ -54,15 +57,15 @@ export function MobileOfflineState({
         )
       }
       action={
-        onReconnect === null
-          ? null
-          : {
+        reconnect
+          ? {
               label: redialing
                 ? t('connection.connectionHealth.connecting', 'Connecting…')
                 : t('common.offline.reconnect', 'Reconnect'),
               onPress: redial,
               disabled: redialing
             }
+          : null
       }
       bottomInset={bottomInset}
     />
