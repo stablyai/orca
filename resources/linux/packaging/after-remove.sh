@@ -19,36 +19,98 @@ if [ -L "$link" ]; then
   esac
 fi
 
+MANAGED_REPO_MARKER="# Managed by Orca"
+
+is_trusted_dir() {
+  local target="$1"
+  local parent grandparent
+  parent="$(dirname "$target")"
+  grandparent="$(dirname "$parent")"
+  [ -d "$grandparent" ] && [ ! -L "$grandparent" ] && [ -O "$grandparent" ] &&
+    [ -d "$parent" ] && [ ! -L "$parent" ] && [ -O "$parent" ] &&
+    [ -d "$target" ] && [ ! -L "$target" ] && [ -O "$target" ]
+}
+
 safe_remove_file() {
   local target="$1"
   local parent
   parent="$(dirname "$target")"
-  [ -d "$parent" ] && [ ! -L "$parent" ] || return 0
+  is_trusted_dir "$parent" || return 1
   if [ -f "$target" ] && [ ! -L "$target" ]; then
-    rm -f "$target" || true
+    rm -f "$target" && return 0
   fi
+  return 1
+}
+
+safe_remove_managed_repo_file() {
+  local target="$1"
+  local parent
+  parent="$(dirname "$target")"
+  is_trusted_dir "$parent" || return 1
+  if [ -f "$target" ] && [ ! -L "$target" ] && grep -Fqx "$MANAGED_REPO_MARKER" "$target" 2>/dev/null; then
+    rm -f "$target" && return 0
+  fi
+  return 1
+}
+
+any_apt_source_references_keyring() {
+  local source_parts="$1"
+  local sources_list="$2"
+  local keyring="$3"
+  local src_file
+  for src_file in "${source_parts}"*.list "${source_parts}"*.sources "$sources_list"; do
+    [ -f "$src_file" ] || continue
+    if grep -Fq "$keyring" "$src_file" 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+any_rpm_repo_references_keyring() {
+  local keyring="$1"
+  local repo_file
+  for repo_file in /etc/yum.repos.d/*.repo /etc/zypp/repos.d/*.repo; do
+    [ -f "$repo_file" ] || continue
+    if grep -Fq "$keyring" "$repo_file" 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
 }
 
 cleanup_linux_repo() {
   case "$1" in
     purge)
       local apt_source_parts="/etc/apt/sources.list.d/"
+      local apt_sources_list="/etc/apt/sources.list"
       if command -v apt-config >/dev/null 2>&1; then
         local apt_cfg
-        apt_cfg="$(apt-config shell apt_source_parts Dir::Etc::sourceparts/d 2>/dev/null || true)"
+        apt_cfg="$(apt-config shell apt_source_parts Dir::Etc::sourceparts/d apt_sources_list Dir::Etc::sourcelist/f 2>/dev/null || true)"
         if [ -n "$apt_cfg" ]; then
           eval "$apt_cfg"
         fi
       fi
       apt_source_parts="${apt_source_parts%/}/"
-      safe_remove_file "${apt_source_parts}orca-ide.sources"
-      safe_remove_file "${apt_source_parts}orca-ide.list"
-      safe_remove_file "/usr/share/keyrings/orca-ide.gpg"
+      local keyring="/usr/share/keyrings/orca-ide.gpg"
+      if safe_remove_managed_repo_file "${apt_source_parts}orca-ide.sources"; then
+        if ! any_apt_source_references_keyring "$apt_source_parts" "$apt_sources_list" "$keyring"; then
+          safe_remove_file "$keyring" || true
+        fi
+      fi
       ;;
     0)
-      safe_remove_file "/etc/yum.repos.d/orca-ide.repo"
-      safe_remove_file "/etc/zypp/repos.d/orca-ide.repo"
-      safe_remove_file "/etc/pki/rpm-gpg/RPM-GPG-KEY-orca-ide"
+      local removed_managed=0
+      if safe_remove_managed_repo_file "/etc/yum.repos.d/orca-ide.repo"; then
+        removed_managed=1
+      fi
+      if safe_remove_managed_repo_file "/etc/zypp/repos.d/orca-ide.repo"; then
+        removed_managed=1
+      fi
+      local keyring="/etc/pki/rpm-gpg/RPM-GPG-KEY-orca-ide"
+      if [ "$removed_managed" -eq 1 ] && ! any_rpm_repo_references_keyring "$keyring"; then
+        safe_remove_file "$keyring" || true
+      fi
       ;;
   esac
 }

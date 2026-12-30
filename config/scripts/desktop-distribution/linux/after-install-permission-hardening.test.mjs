@@ -104,11 +104,12 @@ function relocateScript(source, root) {
     .replaceAll('/etc/zypp/repos.d', `${root}/etc/zypp/repos.d`)
 }
 
-function createRepoTestRoot(packageType, { withZypper = false } = {}) {
+function createRepoTestRoot(packageType, { withZypper = false, version = '1.4.330' } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'orca-repo-packaging-'))
   roots.push(root)
   mkdirSync(join(root, 'opt/Orca/resources/bin'), { recursive: true })
   mkdirSync(join(root, 'opt/Orca/resources/linux/packaging'), { recursive: true })
+  mkdirSync(join(root, 'opt/Orca/resources/app.asar.unpacked/out'), { recursive: true })
   mkdirSync(join(root, 'usr/bin'), { recursive: true })
   mkdirSync(join(root, 'usr/share'), { recursive: true })
   mkdirSync(join(root, 'etc'), { recursive: true })
@@ -118,6 +119,10 @@ function createRepoTestRoot(packageType, { withZypper = false } = {}) {
   writeFileSync(join(root, 'opt/Orca/resources/bin/orca-ide'), '#!/bin/sh\n')
   chmodSync(join(root, 'opt/Orca/resources/bin/orca-ide'), 0o755)
   writeFileSync(join(root, 'opt/Orca/resources/package-type'), `${packageType}\n`)
+  writeFileSync(
+    join(root, 'opt/Orca/resources/app.asar.unpacked/out/package.json'),
+    `${JSON.stringify({ name: 'orca', version }, null, 2)}\n`
+  )
   writeFileSync(
     join(root, 'opt/Orca/resources/linux/packaging/orca-archive-keyring.gpg'),
     'GPG-KEY-V1'
@@ -177,6 +182,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(mode(keyring)).toBe(0o644)
       expect(mode(sources)).toBe(0o644)
       const content = readFileSync(sources, 'utf8')
+      expect(content).toContain('# Managed by Orca\n')
       expect(content).toContain('Types: deb\n')
       expect(content).toContain('URIs: https://downloads.orca.dev/apt\n')
       expect(content).toContain('Suites: stable\n')
@@ -205,15 +211,25 @@ describe.skipIf(process.platform === 'win32')(
       expect(existsSync(keyring)).toBe(false)
     })
 
-    it('honors ORCA_ADD_REPOSITORY=0, skips duplicates, and refuses symlinked keyring/repo destinations', () => {
+    it('honors ORCA_ADD_REPOSITORY=0, skips custom/commented duplicates without overwriting keyring, and refuses symlinked destinations', () => {
+      // Opted-out install + purge must preserve pre-existing unmanaged sources and keyring.
       const optOutRoot = createRepoTestRoot('deb')
       mkdirSync(join(optOutRoot, 'etc/apt/sources.list.d'), { recursive: true })
+      mkdirSync(join(optOutRoot, 'usr/share/keyrings'), { recursive: true })
+      const optOutKey = join(optOutRoot, 'usr/share/keyrings/orca-ide.gpg')
+      const optOutSources = join(optOutRoot, 'etc/apt/sources.list.d/orca-ide.sources')
+      writeFileSync(optOutKey, 'ADMIN-KEY')
+      writeFileSync(optOutSources, 'Types: deb\nURIs: https://mirror.example/apt\n')
       execRelocated(scriptSource, 'after-install.sh', optOutRoot, ['configure'], {
         ORCA_ADD_REPOSITORY: '0'
       })
-      expect(existsSync(join(optOutRoot, 'usr/share/keyrings/orca-ide.gpg'))).toBe(false)
-      expect(existsSync(join(optOutRoot, 'etc/apt/sources.list.d/orca-ide.sources'))).toBe(false)
+      expect(readFileSync(optOutKey, 'utf8')).toBe('ADMIN-KEY')
+      expect(readFileSync(optOutSources, 'utf8')).toContain('mirror.example')
+      execRelocated(removeScriptSource, 'after-remove.sh', optOutRoot, ['purge'])
+      expect(readFileSync(optOutKey, 'utf8')).toBe('ADMIN-KEY')
+      expect(readFileSync(optOutSources, 'utf8')).toContain('mirror.example')
 
+      // Existing custom source (active) must not create orca-ide.sources or overwrite keyring.
       const dupRoot = createRepoTestRoot('deb')
       mkdirSync(join(dupRoot, 'etc/apt/sources.list.d'), { recursive: true })
       writeFileSync(
@@ -221,8 +237,49 @@ describe.skipIf(process.platform === 'win32')(
         'deb [signed-by=/usr/share/keyrings/orca-ide.gpg] https://downloads.orca.dev/apt stable main\n'
       )
       execRelocated(scriptSource, 'after-install.sh', dupRoot, ['configure'])
-      expect(existsSync(join(dupRoot, 'usr/share/keyrings/orca-ide.gpg'))).toBe(true)
+      expect(existsSync(join(dupRoot, 'usr/share/keyrings/orca-ide.gpg'))).toBe(false)
       expect(existsSync(join(dupRoot, 'etc/apt/sources.list.d/orca-ide.sources'))).toBe(false)
+
+      // Commented-out custom source must also prevent creating a new enabled orca-ide.sources.
+      const commentedRoot = createRepoTestRoot('deb')
+      mkdirSync(join(commentedRoot, 'etc/apt/sources.list.d'), { recursive: true })
+      writeFileSync(
+        join(commentedRoot, 'etc/apt/sources.list.d/custom.list'),
+        '# deb https://downloads.orca.dev/apt stable main\n'
+      )
+      execRelocated(scriptSource, 'after-install.sh', commentedRoot, ['configure'])
+      expect(existsSync(join(commentedRoot, 'usr/share/keyrings/orca-ide.gpg'))).toBe(false)
+      expect(existsSync(join(commentedRoot, 'etc/apt/sources.list.d/orca-ide.sources'))).toBe(false)
+
+      // Admin-created orca-ide.list must survive install and purge untouched.
+      const legacyListRoot = createRepoTestRoot('deb')
+      mkdirSync(join(legacyListRoot, 'etc/apt/sources.list.d'), { recursive: true })
+      mkdirSync(join(legacyListRoot, 'usr/share/keyrings'), { recursive: true })
+      const legacyList = join(legacyListRoot, 'etc/apt/sources.list.d/orca-ide.list')
+      const legacyKey = join(legacyListRoot, 'usr/share/keyrings/orca-ide.gpg')
+      writeFileSync(legacyList, 'deb https://downloads.orca.dev/apt stable main\n')
+      writeFileSync(legacyKey, 'ADMIN-KEY')
+      execRelocated(scriptSource, 'after-install.sh', legacyListRoot, ['configure'])
+      expect(existsSync(join(legacyListRoot, 'etc/apt/sources.list.d/orca-ide.sources'))).toBe(
+        false
+      )
+      expect(readFileSync(legacyKey, 'utf8')).toBe('ADMIN-KEY')
+      execRelocated(removeScriptSource, 'after-remove.sh', legacyListRoot, ['purge'])
+      expect(existsSync(legacyList)).toBe(true)
+      expect(readFileSync(legacyKey, 'utf8')).toBe('ADMIN-KEY')
+
+      // Purge keeps keyring when another remaining source still references it.
+      const sharedKeyRoot = createRepoTestRoot('deb')
+      mkdirSync(join(sharedKeyRoot, 'etc/apt/sources.list.d'), { recursive: true })
+      execRelocated(scriptSource, 'after-install.sh', sharedKeyRoot, ['configure'])
+      const sharedKey = join(sharedKeyRoot, 'usr/share/keyrings/orca-ide.gpg')
+      writeFileSync(
+        join(sharedKeyRoot, 'etc/apt/sources.list.d/extra.list'),
+        `deb [signed-by=${sharedKey}] https://mirror.example/apt stable main\n`
+      )
+      execRelocated(removeScriptSource, 'after-remove.sh', sharedKeyRoot, ['purge'])
+      expect(existsSync(join(sharedKeyRoot, 'etc/apt/sources.list.d/orca-ide.sources'))).toBe(false)
+      expect(existsSync(sharedKey)).toBe(true)
 
       const symRoot = createRepoTestRoot('deb')
       mkdirSync(join(symRoot, 'etc/apt/sources.list.d'), { recursive: true })
@@ -231,9 +288,24 @@ describe.skipIf(process.platform === 'win32')(
       symlinkSync(join(symRoot, 'victim'), join(symRoot, 'usr/share/keyrings/orca-ide.gpg'))
       execRelocated(scriptSource, 'after-install.sh', symRoot, ['configure'])
       expect(readFileSync(join(symRoot, 'victim'), 'utf8')).toBe('UNTOUCHED')
+      expect(existsSync(join(symRoot, 'etc/apt/sources.list.d/orca-ide.sources'))).toBe(false)
     })
 
-    it('registers yum and zypper RPM repos, preserves edits across upgrades, and removes on final erase only', () => {
+    it('restricts repo registration to stable versions and skips prerelease builds', () => {
+      const rcRoot = createRepoTestRoot('deb', { version: '1.4.330-rc.1' })
+      mkdirSync(join(rcRoot, 'etc/apt/sources.list.d'), { recursive: true })
+      execRelocated(scriptSource, 'after-install.sh', rcRoot, ['configure'])
+      expect(existsSync(join(rcRoot, 'usr/share/keyrings/orca-ide.gpg'))).toBe(false)
+      expect(existsSync(join(rcRoot, 'etc/apt/sources.list.d/orca-ide.sources'))).toBe(false)
+
+      const stableRoot = createRepoTestRoot('deb', { version: '1.4.330' })
+      mkdirSync(join(stableRoot, 'etc/apt/sources.list.d'), { recursive: true })
+      execRelocated(scriptSource, 'after-install.sh', stableRoot, ['configure'])
+      expect(existsSync(join(stableRoot, 'usr/share/keyrings/orca-ide.gpg'))).toBe(true)
+      expect(existsSync(join(stableRoot, 'etc/apt/sources.list.d/orca-ide.sources'))).toBe(true)
+    })
+
+    it('registers yum and zypper RPM repos, preserves unmanaged/commented repos and symlinked ancestors, and removes on final erase only', () => {
       const yumRoot = createRepoTestRoot('rpm')
       mkdirSync(join(yumRoot, 'etc/yum.repos.d'), { recursive: true })
       execRelocated(scriptSource, 'after-install.sh', yumRoot, ['1'])
@@ -244,6 +316,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(mode(rpmKey)).toBe(0o644)
       expect(mode(yumRepo)).toBe(0o644)
       const yumText = readFileSync(yumRepo, 'utf8')
+      expect(yumText).toContain('# Managed by Orca\n')
       expect(yumText).toContain('baseurl=https://downloads.orca.dev/rpm/stable\n')
       expect(yumText).toContain('gpgcheck=1\n')
       expect(yumText).toContain(`gpgkey=file://${rpmKey}\n`)
@@ -264,15 +337,44 @@ describe.skipIf(process.platform === 'win32')(
       expect(existsSync(yumRepo)).toBe(false)
       expect(existsSync(rpmKey)).toBe(false)
 
-      // openSUSE/zypper host writes /etc/zypp/repos.d/orca-ide.repo.
-      const zyppRoot = createRepoTestRoot('rpm', { withZypper: true })
-      mkdirSync(join(zyppRoot, 'etc/zypp/repos.d'), { recursive: true })
-      execRelocated(scriptSource, 'after-install.sh', zyppRoot, ['1'])
-      const zyppRepo = join(zyppRoot, 'etc/zypp/repos.d/orca-ide.repo')
+      // Commented custom RPM repo prevents creating a new enabled orca-ide.repo.
+      const commentedRpmRoot = createRepoTestRoot('rpm')
+      mkdirSync(join(commentedRpmRoot, 'etc/yum.repos.d'), { recursive: true })
+      writeFileSync(
+        join(commentedRpmRoot, 'etc/yum.repos.d/custom.repo'),
+        '[orca-custom]\n# baseurl=https://downloads.orca.dev/rpm/stable\n'
+      )
+      execRelocated(scriptSource, 'after-install.sh', commentedRpmRoot, ['1'])
+      expect(existsSync(join(commentedRpmRoot, 'etc/yum.repos.d/orca-ide.repo'))).toBe(false)
+      expect(existsSync(join(commentedRpmRoot, 'etc/pki/rpm-gpg/RPM-GPG-KEY-orca-ide'))).toBe(false)
+
+      // Both /etc/yum.repos.d and /etc/zypp/repos.d populated: erase removes only the managed one.
+      const dualRoot = createRepoTestRoot('rpm', { withZypper: true })
+      mkdirSync(join(dualRoot, 'etc/zypp/repos.d'), { recursive: true })
+      mkdirSync(join(dualRoot, 'etc/yum.repos.d'), { recursive: true })
+      const unmanagedYumRepo = join(dualRoot, 'etc/yum.repos.d/orca-ide.repo')
+      writeFileSync(unmanagedYumRepo, '[orca-admin]\nbaseurl=https://mirror.example/rpm\n')
+      execRelocated(scriptSource, 'after-install.sh', dualRoot, ['1'])
+      const zyppRepo = join(dualRoot, 'etc/zypp/repos.d/orca-ide.repo')
+      expect(readFileSync(zyppRepo, 'utf8')).toContain('# Managed by Orca\n')
       expect(readFileSync(zyppRepo, 'utf8')).toContain('type=rpm-md\n')
       expect(readFileSync(zyppRepo, 'utf8')).toContain('autorefresh=1\n')
-      execRelocated(removeScriptSource, 'after-remove.sh', zyppRoot, ['0'])
+      execRelocated(removeScriptSource, 'after-remove.sh', dualRoot, ['0'])
       expect(existsSync(zyppRepo)).toBe(false)
+      expect(existsSync(unmanagedYumRepo)).toBe(true)
+      expect(existsSync(join(dualRoot, 'etc/pki/rpm-gpg/RPM-GPG-KEY-orca-ide'))).toBe(false)
+
+      // Symlinked /etc/zypp ancestor must be refused during erase even if repos.d beneath it is real.
+      const symAncestorRoot = createRepoTestRoot('rpm', { withZypper: true })
+      mkdirSync(join(symAncestorRoot, 'victim-zypp/repos.d'), { recursive: true })
+      const victimRepo = join(symAncestorRoot, 'victim-zypp/repos.d/orca-ide.repo')
+      writeFileSync(
+        victimRepo,
+        '# Managed by Orca\n[orca-ide]\nbaseurl=https://downloads.orca.dev/rpm/stable\n'
+      )
+      symlinkSync(join(symAncestorRoot, 'victim-zypp'), join(symAncestorRoot, 'etc/zypp'))
+      execRelocated(removeScriptSource, 'after-remove.sh', symAncestorRoot, ['0'])
+      expect(existsSync(victimRepo)).toBe(true)
     })
   }
 )

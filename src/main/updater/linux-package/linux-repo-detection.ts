@@ -1,11 +1,14 @@
-import { open, readdir } from 'node:fs/promises'
+import { constants as fsConstants } from 'node:fs'
+import { open, opendir } from 'node:fs/promises'
 import path from 'node:path'
 import type { LinuxRootPackageType } from '#shared/updater/update-status-types'
 
 const MAX_REPO_FILE_BYTES = 64 * 1024
 const MAX_DIR_ENTRIES = 128
-const APT_REPO_URI_RE = /^https?:\/\/downloads\.orca\.dev\/apt(?:\/|$)/i
-const RPM_REPO_URI_RE = /^https?:\/\/downloads\.orca\.dev\/rpm(?:\/|$)/i
+const OPEN_FLAGS =
+  fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0) | (fsConstants.O_NOFOLLOW ?? 0)
+const APT_REPO_URI_RE = /^https:\/\/downloads\.orca\.dev\/apt\/?$/i
+const RPM_REPO_URI_RE = /^https:\/\/downloads\.orca\.dev\/rpm\/stable\/?$/i
 
 export type LinuxRepoDetectionPaths = {
   aptSourcesDir?: string
@@ -15,14 +18,28 @@ export type LinuxRepoDetectionPaths = {
 }
 
 async function readBoundedUtf8(filePath: string): Promise<string | null> {
-  const handle = await open(filePath, 'r').catch(() => null)
+  const handle = await open(filePath, OPEN_FLAGS).catch(() => null)
   if (!handle) {
     return null
   }
   try {
-    const buf = Buffer.allocUnsafe(MAX_REPO_FILE_BYTES)
-    const { bytesRead } = await handle.read(buf, 0, MAX_REPO_FILE_BYTES, 0)
-    return buf.subarray(0, bytesRead).toString('utf8')
+    const stats = await handle.stat()
+    if (!stats.isFile() || stats.size > MAX_REPO_FILE_BYTES) {
+      return null
+    }
+    const buf = Buffer.allocUnsafe(MAX_REPO_FILE_BYTES + 1)
+    let totalRead = 0
+    while (totalRead <= MAX_REPO_FILE_BYTES) {
+      const { bytesRead } = await handle.read(buf, totalRead, buf.length - totalRead, totalRead)
+      if (bytesRead === 0) {
+        break
+      }
+      totalRead += bytesRead
+    }
+    if (totalRead > MAX_REPO_FILE_BYTES) {
+      return null
+    }
+    return buf.subarray(0, totalRead).toString('utf8')
   } catch {
     return null
   } finally {
@@ -35,25 +52,37 @@ async function listRepoFiles(
   extensions: readonly string[],
   skipName?: string
 ): Promise<string[]> {
-  const entries = await readdir(dirPath, { withFileTypes: true }).catch(() => [])
+  const dir = await opendir(dirPath).catch(() => null)
+  if (!dir) {
+    return []
+  }
   const matched: string[] = []
-  for (const entry of entries) {
-    if (matched.length >= MAX_DIR_ENTRIES) {
-      break
+  let inspected = 0
+  try {
+    while (inspected < MAX_DIR_ENTRIES) {
+      const entry = await dir.read()
+      if (!entry) {
+        break
+      }
+      inspected += 1
+      if (
+        entry.name === skipName ||
+        !entry.isFile() ||
+        !extensions.some((ext) => entry.name.endsWith(ext))
+      ) {
+        continue
+      }
+      matched.push(path.join(dirPath, entry.name))
     }
-    if (
-      entry.name === skipName ||
-      (!entry.isFile() && !entry.isSymbolicLink()) ||
-      !extensions.some((ext) => entry.name.endsWith(ext))
-    ) {
-      continue
-    }
-    matched.push(path.join(dirPath, entry.name))
+  } catch {
+    return matched
+  } finally {
+    await dir.close().catch(() => undefined)
   }
   return matched
 }
 
-/** True if any active DEB822 stanza enables binary deb packages from downloads.orca.dev/apt. */
+/** True if any active DEB822 stanza enables stable/main binary deb packages from downloads.orca.dev/apt. */
 export function hasActiveDeb822OrcaRepo(raw: string): boolean {
   let fields: Map<string, string> | null = null
   let lastKey: string | null = null
@@ -64,11 +93,19 @@ export function hasActiveDeb822OrcaRepo(raw: string): boolean {
     }
     const enabled = fields.get('enabled')
     const active = enabled === undefined || /^(?:yes|true|1|on)$/i.test(enabled.trim())
-    const types = (fields.get('types') ?? '').toLowerCase().split(/\s+/)
-    const uris = (fields.get('uris') ?? '').split(/\s+/)
+    const types = (fields.get('types') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+    const uris = (fields.get('uris') ?? '').split(/\s+/).filter(Boolean)
+    const suites = (fields.get('suites') ?? '').split(/\s+/).filter(Boolean)
+    const components = (fields.get('components') ?? '').split(/\s+/).filter(Boolean)
     fields = null
     lastKey = null
-    return active && types.includes('deb') && uris.some((uri) => APT_REPO_URI_RE.test(uri))
+    return (
+      active &&
+      types.includes('deb') &&
+      uris.some((uri) => APT_REPO_URI_RE.test(uri)) &&
+      suites.includes('stable') &&
+      components.includes('main')
+    )
   }
 
   for (const rawLine of raw.split(/\r?\n/)) {
@@ -98,22 +135,27 @@ export function hasActiveDeb822OrcaRepo(raw: string): boolean {
   return flush()
 }
 
-/** True if any uncommented one-line APT entry enables binary deb packages from downloads.orca.dev/apt. */
+/** True if any uncommented one-line APT entry enables stable/main binary deb packages from downloads.orca.dev/apt. */
 export function hasActiveAptListOrcaRepo(raw: string): boolean {
   for (const rawLine of raw.split(/\r?\n/)) {
     const line = rawLine.replace(/#.*$/, '').trim()
     if (!line) {
       continue
     }
-    const match = /^deb\s+(?:\[[^\]]*\]\s+)?(\S+)/i.exec(line)
-    if (match?.[1] && APT_REPO_URI_RE.test(match[1])) {
+    const match = /^deb\s+(?:\[[^\]]*\]\s+)?(\S+)\s+(\S+)\s+(.+)$/i.exec(line)
+    if (!match) {
+      continue
+    }
+    const [, uri, suite, rest] = match
+    const components = rest.trim().split(/\s+/)
+    if (APT_REPO_URI_RE.test(uri) && suite === 'stable' && components.includes('main')) {
       return true
     }
   }
   return false
 }
 
-/** True if any enabled INI section in a yum/dnf/zypper .repo file points to downloads.orca.dev/rpm. */
+/** True if any enabled INI section in a yum/dnf/zypper .repo file points to downloads.orca.dev/rpm/stable. */
 export function hasActiveRpmOrcaRepo(raw: string): boolean {
   let inSection = false
   let enabled: string | undefined

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import type * as FsPromises from 'node:fs/promises'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -80,14 +81,60 @@ Suites: stable
 Components: main
 `)
     ).toBe(false)
+
+    // Exact endpoint, suite, and component matching (including multi-value fields).
+    expect(
+      hasActiveDeb822OrcaRepo(`
+Types: deb deb-src
+URIs: https://other.example/apt https://downloads.orca.dev/apt/
+Suites: testing stable
+Components: contrib main
+`)
+    ).toBe(true)
+
+    expect(
+      hasActiveDeb822OrcaRepo(`
+Types: deb
+URIs: https://downloads.orca.dev/apt
+Suites: testing
+Components: main
+`)
+    ).toBe(false)
+
+    expect(
+      hasActiveDeb822OrcaRepo(`
+Types: deb
+URIs: https://downloads.orca.dev/apt/testing
+Suites: stable
+Components: main
+`)
+    ).toBe(false)
+
+    expect(
+      hasActiveDeb822OrcaRepo(`
+Types: deb
+URIs: https://downloads.orca.dev/apt
+Suites: stable
+Components: contrib
+`)
+    ).toBe(false)
   })
 
-  it('detects active one-line APT entries and ignores comments, deb-src, and unrelated URLs', () => {
+  it('detects active one-line APT entries and ignores comments, deb-src, and unrelated or non-stable URLs', () => {
     expect(
       hasActiveAptListOrcaRepo(
         'deb [arch=amd64 signed-by=/usr/share/keyrings/orca-ide.gpg] https://downloads.orca.dev/apt stable main\n'
       )
     ).toBe(true)
+    expect(
+      hasActiveAptListOrcaRepo('deb https://downloads.orca.dev/apt/ stable contrib main\n')
+    ).toBe(true)
+    expect(hasActiveAptListOrcaRepo('deb https://downloads.orca.dev/apt testing main\n')).toBe(
+      false
+    )
+    expect(hasActiveAptListOrcaRepo('deb https://downloads.orca.dev/apt stable contrib\n')).toBe(
+      false
+    )
     expect(hasActiveAptListOrcaRepo('# deb https://downloads.orca.dev/apt stable main\n')).toBe(
       false
     )
@@ -101,7 +148,7 @@ Components: main
     )
   })
 
-  it('detects active RPM .repo sections and respects enabled=0 across multiple sections', () => {
+  it('detects active RPM .repo sections and requires the exact /rpm/stable endpoint', () => {
     expect(
       hasActiveRpmOrcaRepo(`
 [orca-ide]
@@ -111,6 +158,21 @@ enabled=1
 gpgcheck=1
 `)
     ).toBe(true)
+
+    expect(
+      hasActiveRpmOrcaRepo(`
+[orca-ide]
+baseurl=https://downloads.orca.dev/rpm/stable/
+`)
+    ).toBe(true)
+
+    expect(
+      hasActiveRpmOrcaRepo(`
+[orca-ide]
+baseurl=https://downloads.orca.dev/rpm/testing
+enabled=1
+`)
+    ).toBe(false)
 
     // Omitted enabled defaults to enabled in dnf/yum/zypper.
     expect(
@@ -159,6 +221,15 @@ describe('isLinuxRepoConfigured filesystem scan', () => {
       false
     )
 
+    // Commented custom source stays inactive in runtime detection.
+    writeFileSync(
+      join(aptSourcesDir, 'custom.list'),
+      '# deb https://downloads.orca.dev/apt stable main\n'
+    )
+    await expect(isLinuxRepoConfigured('deb', { aptSourcesDir, aptSourcesList })).resolves.toBe(
+      false
+    )
+
     const primary = join(aptSourcesDir, 'orca-ide.sources')
     writeFileSync(
       primary,
@@ -182,6 +253,47 @@ describe('isLinuxRepoConfigured filesystem scan', () => {
     await expect(isLinuxRepoConfigured('deb', { aptSourcesDir, aptSourcesList })).resolves.toBe(
       true
     )
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'returns false immediately without hanging when orca-ide.sources is a writerless FIFO',
+    async () => {
+      const root = makeTempDir()
+      const aptSourcesDir = join(root, 'sources.list.d')
+      const aptSourcesList = join(root, 'sources.list')
+      mkdirSync(aptSourcesDir, { recursive: true })
+      execFileSync('mkfifo', [join(aptSourcesDir, 'orca-ide.sources')])
+
+      await expect(isLinuxRepoConfigured('deb', { aptSourcesDir, aptSourcesList })).resolves.toBe(
+        false
+      )
+    },
+    5000
+  )
+
+  it('skips oversized (>64 KiB) files instead of treating a truncated prefix as enabled', async () => {
+    const root = makeTempDir()
+    const aptSourcesDir = join(root, 'sources.list.d')
+    const aptSourcesList = join(root, 'sources.list')
+    const yumReposDir = join(root, 'yum.repos.d')
+    const zyppReposDir = join(root, 'zypp.repos.d')
+    mkdirSync(aptSourcesDir, { recursive: true })
+    mkdirSync(yumReposDir, { recursive: true })
+
+    const padding = `${'# padding\n'.repeat(7000)}`
+    writeFileSync(
+      join(aptSourcesDir, 'orca-ide.sources'),
+      `Types: deb\nURIs: https://downloads.orca.dev/apt\nSuites: stable\nComponents: main\n${padding}Enabled: no\n`
+    )
+    await expect(isLinuxRepoConfigured('deb', { aptSourcesDir, aptSourcesList })).resolves.toBe(
+      false
+    )
+
+    writeFileSync(
+      join(yumReposDir, 'orca-ide.repo'),
+      `[orca-ide]\nbaseurl=https://downloads.orca.dev/rpm/stable\n${padding}enabled=0\n`
+    )
+    await expect(isLinuxRepoConfigured('rpm', { yumReposDir, zyppReposDir })).resolves.toBe(false)
   })
 
   it('reads yum and zypper .repo directories and handles missing directories cleanly', async () => {
