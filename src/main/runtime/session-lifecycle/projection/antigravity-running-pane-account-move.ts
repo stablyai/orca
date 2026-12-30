@@ -266,6 +266,9 @@ export class AntigravityRunningPaneMoves {
   }
 
   private async stillMoves(ptyId: string, session: AgentProviderSessionMetadata | null) {
+    if ((await this.isInFront(ptyId, 'initial')) !== true) {
+      return false
+    }
     const pty = this.panes.ptys.get(ptyId)
     const terminal = pty?.connected ? this.terminalOf(pty) : null
     const selected = AGY_HOST_SELECTION.current()
@@ -277,38 +280,37 @@ export class AntigravityRunningPaneMoves {
       selected &&
       noted &&
       noted.account !== selected &&
-      !(paneKey && (await agyTerminalIsForeign(paneKey))) &&
-      (await this.isInFront(ptyId)) === true
+      !(paneKey && (await agyTerminalIsForeign(paneKey)))
     )
   }
 
   /** The host's own terminals with agy in front, each with the account it runs on: the one noted at
-   *  an earlier switch its invocation outlived, else `unnoted` (the account selected as it started).
-   *  Read one at a time, since a fresh foreground read can scan the whole process table. */
+   *  an earlier switch its invocation outlived, else `unnoted` (the account selected as it started). */
   private async listTerminals(unnoted: string, keepRunning?: true): Promise<AgyTerminal[]> {
     this.terminalNotes.forEach((_, id) => !this.panes.ptys.get(id)?.connected && this.forget(id))
-    const listed: AgyTerminal[] = []
-    for (const pty of this.snapshotHostPtys()) {
-      const terminal = pty.connected ? this.terminalOf(pty) : null
-      const paneKey = terminal ? this.panes.paneKeyOf(pty) : null
-      const running =
-        terminal &&
-        !(paneKey && (await agyTerminalIsForeign(paneKey))) &&
-        (keepRunning
-          ? (pty.launchAgent ?? pty.foregroundAgent) === 'antigravity' || 'unchecked'
-          : await this.isInFront(pty.ptyId))
-      if (running === false) {
-        this.forget(pty.ptyId)
-      }
-      if (!terminal || running !== true) {
-        continue
-      }
-      const noted = this.terminalNotes.get(pty.ptyId)
-      const note = continueAgyTerminalNote(noted, terminal.session?.id ?? null, unnoted)
-      this.terminalNotes.set(pty.ptyId, note)
-      listed.push({ ...terminal, account: note.account })
-    }
-    return listed
+    const listed = await Promise.all(
+      this.snapshotHostPtys().map(async (pty) => {
+        const terminal = pty.connected ? this.terminalOf(pty) : null
+        const paneKey = terminal ? this.panes.paneKeyOf(pty) : null
+        const running =
+          terminal &&
+          !(paneKey && (await agyTerminalIsForeign(paneKey))) &&
+          (keepRunning
+            ? (pty.launchAgent ?? pty.foregroundAgent) === 'antigravity' || 'unchecked'
+            : await this.isInFront(pty.ptyId, 'initial'))
+        if (running === false) {
+          this.forget(pty.ptyId)
+        }
+        if (!terminal || running !== true) {
+          return null
+        }
+        const noted = this.terminalNotes.get(pty.ptyId)
+        const note = continueAgyTerminalNote(noted, terminal.session?.id ?? null, unnoted)
+        this.terminalNotes.set(pty.ptyId, note)
+        return { ...terminal, account: note.account }
+      })
+    )
+    return listed.filter((terminal) => terminal !== null)
   }
 
   async isInFront(

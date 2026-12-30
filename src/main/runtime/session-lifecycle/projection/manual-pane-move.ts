@@ -189,6 +189,7 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
       } catch {
         return failure('preflight_failed')
       }
+      let foregroundRefusal: string | undefined
       let submitted = false
       const manualMove = {
         current,
@@ -225,8 +226,11 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
           if (!current()) {
             return false
           }
-          const check = Promise.resolve(terminal.paneStillMoves?.(candidate))
+          const check = Promise.resolve(terminal.paneStillMoves?.(candidate, 'initial'))
           const foreground = await awaitWithinDeadline(check, deadline, Date.now)
+          if (foreground.ok && typeof foreground.value === 'string') {
+            foregroundRefusal = foreground.value
+          }
           return foreground.ok && foreground.value === true
         }
       )
@@ -246,7 +250,11 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
             }
           }
           return failure(
-            !current() ? (Date.now() >= deadline ? 'timeout' : 'superseded') : result.reason,
+            !current()
+              ? Date.now() >= deadline
+                ? 'timeout'
+                : 'superseded'
+              : (foregroundRefusal ?? result.reason),
             manualMove.stopBegan
           )
         }

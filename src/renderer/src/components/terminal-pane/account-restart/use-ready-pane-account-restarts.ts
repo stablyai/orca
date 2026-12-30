@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '../../../store'
 import {
+  confirmQueuedAccountRestart,
   onQueuedRestartPaneBound,
   selectReadyAccountRestartPtyIds
 } from './pane-account-restart-readiness'
@@ -42,14 +43,23 @@ export function useReadyPaneAccountRestarts({
     if (!manager || ready.length === 0) {
       return
     }
-    const tab = storeState.tabsByWorktree[worktreeId]?.find((candidate) => candidate.id === tabId)
-    for (const pane of manager.getPanes()) {
+    manager.getPanes().forEach(async (pane) => {
       const ptyId = paneTransportsRef.current.get(pane.id)?.getPtyId()
       if (!ptyId || !ready.includes(ptyId)) {
-        continue
+        return
+      }
+      if (
+        !(await confirmQueuedAccountRestart(ptyId)) ||
+        managerRef.current !== manager ||
+        paneTransportsRef.current.get(pane.id)?.getPtyId() !== ptyId
+      ) {
+        return
       }
       let focusOnRestart = true
       const currentState = useAppStore.getState()
+      const tab = currentState.tabsByWorktree[worktreeId]?.find(
+        (candidate) => candidate.id === tabId
+      )
       if (currentState.pendingPaneAccountRestarts[ptyId] === 'codex') {
         if (
           isCodexRestartHostAway(
@@ -60,7 +70,7 @@ export function useReadyPaneAccountRestarts({
           )
         ) {
           currentState.reopenCodexRestartPrompt(ptyId)
-          continue
+          return
         }
         const verification = verifyCodexBulkRestartConsentAtClaim(currentState, {
           ptyId,
@@ -72,16 +82,16 @@ export function useReadyPaneAccountRestarts({
         })
         if (!verification.allowed) {
           currentState.reopenCodexRestartPrompt(ptyId)
-          continue
+          return
         }
         if (recheckLateCodexRestart(ptyId)) {
-          continue
+          return
         }
         // The user may have moved on while the host answered.
         focusOnRestart = verification.focusOnRestart && isFocusInsideOrUnclaimed(pane.container)
       }
       if (callOffRestartTypedIn(ptyId, { worktreeId, tabId, leafId: pane.leafId })) {
-        continue
+        return
       }
       const agent = consumePendingPaneAccountRestart(ptyId)
       const startup = agent ? buildAccountRestartStartup(agent, pane.leafId) : null
@@ -89,7 +99,7 @@ export function useReadyPaneAccountRestarts({
         // Why: bulk/Claude switches restart many panes at once; only the clicked Codex pane steals focus.
         handleRestartPane(pane.id, startup, { focus: agent === 'codex' && focusOnRestart })
       }
-    }
+    })
   }, [
     buildAccountRestartStartup,
     consumePendingPaneAccountRestart,

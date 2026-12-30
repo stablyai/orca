@@ -1,3 +1,4 @@
+import { paneMoveForeground, readAgentPaneForeground } from './agent-pane-foreground-read'
 import { automaticAccountSwitchContinuedSchema } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { moveLimitedTerminalPane } from '../../terminal/recovery/terminal-usage-limit-onward'
 import { TerminalRunFactsRegister } from '../../terminal/lifecycle/terminal-run-facts'
@@ -367,7 +368,7 @@ it.each([
     const controller = {
       write: () => false,
       kill: () => false,
-      getForegroundProcess: async () => (sampled ? 'claude' : 'unrecognized'),
+      getForegroundProcess: async () => 'claude',
       confirmForegroundProcess: async () => {
         if (scenario === (sampled ? 'command during retry' : 'command during first read')) {
           facts.recordInput('p1', 'driving', '\x1asleep 30\r')
@@ -472,3 +473,53 @@ it('requires a closed reason for every missed terminal continuation', () => {
   expect(schema.safeParse(recovered).success).toBe(true)
   expect(schema.safeParse({ ...recovered, reason: 'foreground_other' }).success).toBe(false)
 })
+
+it.each(['claude', 'codex', 'antigravity'] as const)(
+  'only stops a confirmed %s terminal during automatic and selected moves',
+  async (agent) => {
+    const name = agent === 'antigravity' ? 'agy' : agent
+    for (const selected of [false, true]) {
+      const stopped: string[] = []
+      const mover = new AutomaticPaneMover({
+        isSwitchingEnabled: () => true,
+        phaseOf: () => 'rest',
+        restartRefusalBeforeStop: () => null,
+        restartAgentPaneInPlace: async (id, _session, current, beforeStop) => {
+          if (!(await current()) || !beforeStop(makePty(id))) {
+            return { ok: false, reason: 'busy' }
+          }
+          stopped.push(id)
+          return { ok: true, ptyId: 'replacement' }
+        }
+      })
+      for (const [id, fresh, reason] of [
+        ['prompt', 'bash', 'foreground_other'],
+        ['editor', 'nvim', 'foreground_other'],
+        ['unreadable', null, 'foreground_unknown'],
+        ['live', name, null]
+      ] as const) {
+        const pane = makePane(id, `tab:${id}`, id, { agent })
+        const controller = {
+          getForegroundProcess: async () => name,
+          confirmForegroundProcess: async () => fresh
+        }
+        const result = await mover.movePane(
+          agent,
+          {
+            agents: [agent],
+            resumes: true,
+            hostAccount: () => 'b',
+            paneAccount: () => 'a',
+            panes: async () => [pane],
+            paneStillMoves: async (_, mode) =>
+              paneMoveForeground(await readAgentPaneForeground(controller, id, agent, mode), mode)
+          },
+          pane,
+          { selected }
+        )
+        expect(result.moved ? null : result.reason).toBe(reason)
+      }
+      expect(stopped).toEqual(['live'])
+    }
+  }
+)

@@ -128,6 +128,7 @@ async function runtimeWithAgyTerminal(
       return true
     },
     getForegroundProcess: async () => 'agy',
+    confirmForegroundProcess: async () => 'agy',
     getSize: () => size
   })
   // The relaunch itself is the terminal service's; this records what it was asked to start.
@@ -252,4 +253,16 @@ it('rechecks Antigravity after an inconclusive read even when the cached name ha
   const moves = runtime.parts.usageLimits.antigravityPaneMoves
   expect(await moves.isInFront(AGY, 'initial')).toBe('unchecked')
   expect(await moves.isInFront(AGY, 'retry')).toBe(true)
+})
+
+it('excludes a saved agy conversation from the window restart list after suspension', async () => {
+  const { runtime } = await runtimeWithAgyTerminal()
+  runtime.parts.ptyHost.ptyController!.confirmForegroundProcess = async () => 'bash'
+  selectHostAccount('next')
+  const reply = await runtime.parts.usageLimits.onAntigravityAccountSwitched({
+    from: 'prev',
+    to: 'next',
+    movesRunningSessions: true
+  })
+  expect(reply.runningTerminals?.terminals).toEqual([])
 })

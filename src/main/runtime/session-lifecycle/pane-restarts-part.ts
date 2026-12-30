@@ -139,7 +139,13 @@ export class PaneRestartsPart implements PaneRestarts {
           sharing() &&
           readCodexSession()?.id === providerSession.id
         const session = { agent: 'codex', providerSession, pinDestination: true } as const
-        return this.inPlaceRestarts.restart(inspected, session, undefined, beforeStop)
+        return this.inPlaceRestarts.restart(
+          inspected,
+          session,
+          async () =>
+            (await this.runningAgentPanes.readForeground(ptyId, 'codex', 'initial')) === true,
+          beforeStop
+        )
       })
     }
     const running = pending?.result ?? start()

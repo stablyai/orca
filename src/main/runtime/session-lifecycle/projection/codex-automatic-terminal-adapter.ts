@@ -138,14 +138,17 @@ export function createCodexAutomaticTerminalAdapter(
       return record?.selectionKey === 'host' ? record.accountId : undefined
     },
     paneStillMoves: async (pane, move) => {
+      const running = await readAgentPaneForeground(
+        rt.ptyController(),
+        pane.pty.ptyId,
+        'codex',
+        move
+      )
       const pty = rt.ptysById.get(pane.pty.ptyId)
       const current = pty?.connected ? codexPaneOf(pty) : null
       return (
         Boolean(current && pane.session && current.session?.id === pane.session.id) &&
-        paneMoveForeground(
-          await readAgentPaneForeground(rt.ptyController(), pane.pty.ptyId, 'codex', move),
-          move
-        )
+        paneMoveForeground(running, move)
       )
     }
   }

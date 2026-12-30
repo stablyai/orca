@@ -240,6 +240,7 @@ async function setupPlatformPane(
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => 'codex',
+    confirmForegroundProcess: async () => 'codex',
     prepareCodexAccountRestart: controller.prepareCodexAccountRestart,
     stopAndWait: async (ptyId) => {
       stoppedAndWaited.push(ptyId)
