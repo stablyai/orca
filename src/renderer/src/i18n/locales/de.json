@@ -36297,9 +36297,9 @@
       },
       "update": {
         "button": "In Teams aktualisieren",
-        "old": "In Teams steht noch der alte Name oder das alte Bild von {{name}}.",
+        "old": "In Teams steht noch der alte Name von {{name}}.",
         "title": "{{name}} in Teams aktualisieren",
-        "how": "Teams zeigt noch den alten Namen und das alte Bild. Dein Teams-Admin aktualisiert sie mit dieser Datei.",
+        "how": "Teams zeigt noch den alten Namen. Dein Teams-Admin aktualisiert ihn mit dieser Datei.",
         "message": "Bitte aktualisiere den Assistenten {{name}} im Teams Admin Center: Öffne ihn unter „Apps verwalten“, wähle „Datei hochladen“ und dann die angehängte Datei.",
         "addAgain": "Entferne {{name}} nach der Aktualisierung aus jedem Team und füge ihn wieder hinzu. Sonst sieht er frühere Nachrichten in Threads womöglich nicht mehr."
       },

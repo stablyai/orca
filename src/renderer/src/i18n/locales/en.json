@@ -36393,9 +36393,9 @@
       },
       "update": {
         "button": "Update in Teams",
-        "old": "Teams still shows {{name}}’s old name or picture.",
+        "old": "Teams still shows {{name}}’s old name.",
         "title": "Update {{name}} in Teams",
-        "how": "Teams still shows the old name and picture. Your Teams admin updates them with this file.",
+        "how": "Teams still shows the old name. Your Teams admin updates it with this file.",
         "message": "Please update the assistant {{name}} in the Teams admin center: open it under Manage apps, choose Upload file, and pick the attached file.",
         "addAgain": "After the update, remove {{name}} from each team and add it again. Otherwise it may stop seeing earlier messages in threads."
       },

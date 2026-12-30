@@ -37002,9 +37002,9 @@
       },
       "update": {
         "button": "Atualizar no Teams",
-        "old": "O Teams ainda mostra o nome ou a imagem antiga de {{name}}.",
+        "old": "O Teams ainda mostra o nome antigo de {{name}}.",
         "title": "Atualizar {{name}} no Teams",
-        "how": "O Teams ainda mostra o nome e a imagem antigos. Seu administrador do Teams os atualiza com este arquivo.",
+        "how": "O Teams ainda mostra o nome antigo. Seu administrador do Teams o atualiza com este arquivo.",
         "message": "Atualize o assistente {{name}} no centro de administração do Teams: abra-o em Gerenciar aplicativos, escolha Carregar arquivo e selecione o arquivo anexado.",
         "addAgain": "Depois da atualização, remova {{name}} de cada equipe e adicione de novo. Caso contrário, ele pode deixar de ver mensagens anteriores nas conversas."
       },
