@@ -23739,6 +23739,19 @@
         "antigravitySystemNotSignedIn": "Antigravity’de oturum açık değil. Bu sohbetin çalıştığı bilgisayarda `agy` komutuyla oturum açıp mesajınızı tekrar gönderin.",
         "claudeEffortInvalid": "Claude'un çaba düzeyi geçersiz; low, medium, high, xhigh veya max seçip yeniden gönderin.",
         "unconfirmed": "Gönderilip gönderilmediği doğrulanamadı. Yeniden gönderilmedi.",
+        "startProgramMissing": "Gerekli bir program bu sohbetin çalıştığı bilgisayarda bulunamadı.",
+        "startProgramMissingStep": "{{agent}} uygulamasının orada bir terminalde başladığını kontrol edin, ardından mesajınızı tekrar gönderin.",
+        "startNotAllowed": "Orca, bu sohbetin çalıştığı bilgisayarda bir programı çalıştırma veya bir klasörü kullanma iznine sahip değil.",
+        "startNotAllowedStep": "Oradaki izinleri kontrol edin, ardından mesajınızı tekrar gönderin.",
+        "startStorageFull": "Bu sohbetin çalıştığı bilgisayarda Orca için depolama alanı kalmadı.",
+        "startStorageFullStep": "Biraz yer açın, ardından mesajınızı tekrar gönderin.",
+        "startFolderNotPrivate": "Orca veri klasöründeki {{folder}} klasörü özel değil.",
+        "startFolderNotPrivateStep": "Klasörün sahibi yalnızca Orca’yı çalıştıran kullanıcı olsun ve klasörü yalnızca o açabilsin, ardından mesajınızı tekrar gönderin.",
+        "startNoAnswer": "Bu sohbetin çalıştığı bilgisayarın yanıt vermesi çok uzun sürdü.",
+        "startNoAnswerStep": "Aşırı yük altında olup olmadığını kontrol edin, ardından mesajınızı tekrar gönderin.",
+        "startNoAnswerHint": "Linux’ta kullanıcı hizmeti (systemd) yanıt vermiyor olabilir.",
+        "startServiceRestarted": "Bu sohbet başlarken Orca’nın arka plan hizmeti yeniden başlatıldı.",
+        "startServerLog": "Sunucu günlüğünde daha fazla bilgi var: o bilgisayardaki Orca veri klasöründe logs/orcad.trace.ndjson.",
         "mcpServerFailed": "{{server}} MCP sunucusuna bağlanılamadı. Yeniden bağlayın veya kaldırın.",
         "codexSystemHomeMissing": "Bu sohbet başlatılmaya çalışıldığında Codex'in System Default klasörü yoktu. Bu sohbeti çalıştıran bilgisayarda aynı HOME değerine sahip bir terminal açıp aynı desteklenen Codex kurulumuyla `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` komutunu çalıştırın. Codex ~/.codex klasörünü oluşturduktan sonra bu komutu durdurup sohbeti yeniden deneyin.",
         "autoPermissionUnavailable": "{{agent}}, bu bilgisayarda veya hesapta Benim yerime onayla seçeneğini sunmuyor. Başka bir izin seçin, ardından mesajınızı yeniden deneyin.",
@@ -33061,6 +33074,7 @@
       "kindGithub": "GitHub konuşma dizisi",
       "kindAutomation": "Otomasyon çalıştırması",
       "kindSide": "Yan sohbet",
+      "kindPlugin": "Sohbet uygulaması",
       "waiting": "Sizi bekliyor",
       "closedOn": "kapanış: {{date}}",
       "sayHi": "{{name}} ile tanış",
@@ -33270,6 +33284,7 @@
       "reachDiscord": "Discord'da {{name}} olarak paylaşım yap",
       "reachTelegram": "Telegram'da {{name}} olarak paylaşım yap",
       "reachLark": "Feishu / Lark üzerinde {{name}} olarak paylaşım yap",
+      "reachChatApp": "Bu sohbet uygulamasında {{name}} olarak paylaşım yap",
       "reachTeams": "Microsoft Teams’te {{name}} olarak gönder"
     },
     "automations": {
@@ -35654,6 +35669,17 @@
       },
       "setupTitle": "Telegram'ı kur"
     },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "{{app}} uygulamasında {{name}} ile yazışan kişiler buraya eklenebilir."
+      },
+      "removeTitle": "{{app}} kaldırılsın mı?",
+      "removeNote": "Oturum bilgileri silinir ve artık kimse orada {{name}} ile iletişime geçemez. Eklenti yüklü kalır.",
+      "removeConfirm": "Kaldır",
+      "removeFailed": "{{app}} kaldırılamadı.",
+      "through": "{{plugin}} eklentisi üzerinden",
+      "removeAction": "{{app}} uygulamasını kaldır…"
+    },
     "lark": {
       "setup": {
         "isIn": "{{name}}, {{service}} üzerinde",
@@ -37369,6 +37395,14 @@
     "chatCopyNotOnHost": "Bu sohbet için bu ana makinede kullanılabilir kayıtlı bir konuşma yok.",
     "chatCopyAfterRewind": "Bu sohbeti geri sardıktan sonra bir mesaj gönderin, ardından onu bir terminalde açın.",
     "piDialogTooLarge": "Pi çok büyük veya açık iletişim kutusu sınırını aşan bir iletişim kutusu istedi, bu nedenle Orca bunu iptal etti.",
+    "branchNoLongerAvailable": "Bu dal artık kullanılamıyor. Dal listesini yenileyip başka bir dal seçin.",
+    "branchRemotesUnreadable": "Orca bu deponun remote'larını okuyamadı. Remote ayarlarını terminalde kontrol edip tekrar deneyin.",
+    "branchRemoteNotConfigured": "Bu remote artık yapılandırılmış değil. Yapılandırılmış bir remote'tan fetch yapıp tekrar deneyin.",
+    "branchAlreadyExists": "{{branch}} adlı bir yerel dal zaten var. Bunun yerine o dala geçin.",
+    "branchCheckedOutElsewhere": "Bu dal {{path}} konumunda açık. O çalışma alanını açın veya oradaki dalı terminalde değiştirip tekrar deneyin.",
+    "branchTrackingNotFetched": "Bu uzak dal, remote'un fetch ayarlarında yer almadığı için Orca {{branch}} dalının takibini ayarlayamadı. Remote'un fetch ayarlarını güncelleyin, dalı fetch edin ve tekrar deneyin.",
+    "branchTrackingBusy": "Başka bir Git eylemi bu depoyu güncellediği için Orca dal takibini ayarlayamadı. Bitmesini bekleyip tekrar deneyin.",
+    "branchSwitchFailed": "Orca dal değiştiremedi. Bu depoyu terminalde kontrol edip tekrar deneyin.",
     "workspacePortInvalidTarget": "Geçersiz süreç veya bağlantı noktası.",
     "workspacePortCannotStopSelf": "Orca kendi sürecini durduramaz.",
     "workspacePortOwnershipTimeout": "Bağlantı noktası sahipliği doğrulaması zaman aşımına uğradı. Yeniden tarayıp tekrar deneyin.",

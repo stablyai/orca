@@ -22313,6 +22313,19 @@
         "claudeEffortInvalid": "Claude 推理强度无效，请选择 low、medium、high、xhigh 或 max，然后重新发送",
         "unconfirmed": "无法确认是否已发送，也没有重新发送",
         "claudeBackgroundSessionOwned": "Claude 已在后台会话中运行此对话；要在这里继续，请使用 `claude agents` 找到并停止该会话，这会中断它的工作。",
+        "startProgramMissing": "在运行此聊天的计算机上找不到所需的程序。",
+        "startProgramMissingStep": "请检查 {{agent}} 能否在该计算机的终端中启动，然后重新发送你的消息。",
+        "startNotAllowed": "在运行此聊天的计算机上，Orca 没有权限运行某个程序或使用某个文件夹。",
+        "startNotAllowedStep": "请检查该计算机上的权限，然后重新发送你的消息。",
+        "startStorageFull": "在运行此聊天的计算机上，Orca 没有剩余的存储空间。",
+        "startStorageFullStep": "请释放一些空间，然后重新发送你的消息。",
+        "startFolderNotPrivate": "Orca 数据文件夹中的 {{folder}} 文件夹不是私有的。",
+        "startFolderNotPrivateStep": "请设置为仅运行 Orca 的用户拥有并可打开，然后重新发送你的消息。",
+        "startNoAnswer": "运行此聊天的计算机响应时间过长。",
+        "startNoAnswerStep": "请检查它是否负载过重，然后重新发送你的消息。",
+        "startNoAnswerHint": "如果是 Linux，可能是其用户服务 (systemd) 没有响应。",
+        "startServiceRestarted": "此聊天启动时，Orca 的后台服务重启了。",
+        "startServerLog": "更多信息请查看该计算机上 Orca 数据文件夹中的服务器日志 logs/orcad.trace.ndjson。",
         "mcpServerFailed": "无法连接到 {{server}} MCP 服务器。请重新连接或将其移除。",
         "codexSystemHomeMissing": "启动此聊天时，找不到 Codex 的系统默认文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
         "autoPermissionUnavailable": "{{agent}} 在这台电脑或此账户上不提供“替我批准”。请选择其他权限，然后重新发送消息。",
@@ -33077,6 +33090,7 @@
       "kindGithub": "GitHub 话题",
       "kindAutomation": "自动化运行",
       "kindSide": "支线聊天",
+      "kindPlugin": "聊天应用",
       "waiting": "等待你处理",
       "closedOn": "关闭于 {{date}}",
       "sayHi": "跟 {{name}} 打个招呼",
@@ -34815,6 +34829,7 @@
       "reachDiscord": "以 {{name}} 的身份在 Discord 中发送消息",
       "reachTelegram": "以 {{name}} 的身份在 Telegram 中发送消息",
       "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息",
+      "reachChatApp": "以 {{name}} 的身份在此聊天应用中发送消息",
       "reachTeams": "以 {{name}} 的身份在 Microsoft Teams 中发帖"
     },
     "import": {
@@ -35807,6 +35822,17 @@
         "notYet": "重新连接 Telegram 以添加用户。"
       },
       "setupTitle": "设置 Telegram"
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "成员在 {{app}} 中给 {{name}} 发过消息后，即可在此添加。"
+      },
+      "removeTitle": "移除 {{app}}？",
+      "removeNote": "其登录信息将被删除，之后任何人都无法在那里向 {{name}} 提问。插件仍保持安装。",
+      "removeConfirm": "移除",
+      "removeFailed": "无法移除 {{app}}。",
+      "through": "通过插件 {{plugin}}",
+      "removeAction": "移除 {{app}}…"
     },
     "lark": {
       "setup": {
@@ -37366,6 +37392,14 @@
     "chatCopyNotOnHost": "此聊天在此主机上没有可用的已保存对话。",
     "chatCopyAfterRewind": "回溯此聊天后，请先发送一条消息，再在终端中打开副本。",
     "piDialogTooLarge": "Pi 请求的对话框过大或超出了可同时打开的对话框上限，因此 Orca 已将其取消。",
+    "branchNoLongerAvailable": "此分支已不可用。请刷新分支列表并选择其他分支。",
+    "branchRemotesUnreadable": "Orca 无法读取此仓库的远程。请在终端中检查其远程设置，然后重试。",
+    "branchRemoteNotConfigured": "此远程已不再配置。请从已配置的远程获取，然后重试。",
+    "branchAlreadyExists": "名为 {{branch}} 的本地分支已存在。请改为切换到该分支。",
+    "branchCheckedOutElsewhere": "已在 {{path}} 中检出。请打开该工作区，或在终端中切换其分支，然后重试。",
+    "branchTrackingNotFetched": "Orca 无法为 {{branch}} 设置跟踪，因为此远程分支不在该远程的获取设置中。请更新该远程的获取设置并获取此分支，然后重试。",
+    "branchTrackingBusy": "Orca 无法设置跟踪，因为另一个 Git 操作正在更新此仓库。请等待其完成，然后重试。",
+    "branchSwitchFailed": "Orca 无法切换分支。请在终端中检查此仓库，然后重试。",
     "workspacePortInvalidTarget": "进程或端口无效。",
     "workspacePortCannotStopSelf": "Orca 无法停止自己的进程。",
     "workspacePortOwnershipTimeout": "端口所有权验证超时。请重新扫描后再试。",

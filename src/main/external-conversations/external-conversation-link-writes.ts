@@ -228,7 +228,8 @@ export function writeChatLink(
   key: ConversationKey,
   chat: LinkableChat,
   /** The text that started the conversation; a relink keeps the title it already had. */
-  text?: string
+  text?: string,
+  appName?: string
 ): LinkedConversation | null {
   const { worktreeId, sessionId } = chat
   const found = findLink(store, key)
@@ -254,9 +255,11 @@ export function writeChatLink(
     key.source === 'slack' && parseSlackPlace(key.externalId) === null
       ? (kept?.slackPlace ?? base.slackPlace ?? found?.link.slackPlace)
       : undefined
+  const named = appName ?? found?.link.appName
   const link: ExternalConversationLink = {
     ...base,
     ...earlierChatsOf(kept, chat),
+    ...(named ? { appName: named } : {}),
     ...(slackPlace ? { slackPlace } : kept?.slackPlaceChecked ? { slackPlaceChecked: true } : {}),
     ...(found?.link.teamsChannel ? { teamsChannel: true } : {}),
     // A rebind changes the recipient, never custody of the running turn's private opener.

@@ -138,18 +138,18 @@ export function fenceWindowSessionStateSave(
   }
   const splitShare = shareOf ? { senderWindowKey, partition, shareOf } : undefined
   const next: WorkspaceSessionState = { ...incoming }
-  mergeOwnedWorkspaceMaps(
+  mergeOwnedWorkspaceMaps({
     stored,
     incoming,
     next,
     ownsWorkspace,
     ownsTab,
-    false,
-    markRejected,
+    requireOwn: false,
+    onForeignRejected: markRejected,
     splitShare,
     canDropWorkspace,
     canDropTab
-  )
+  })
   fenceSharedGlobalAndRuntimeFields({
     stored,
     incoming,
@@ -236,18 +236,18 @@ export function fenceWindowSessionPatch(
   }
   const splitShare = shareOf ? { senderWindowKey, partition, shareOf } : undefined
   const next: WorkspaceSessionPatch = { ...incoming }
-  mergeOwnedWorkspaceMaps(
+  mergeOwnedWorkspaceMaps({
     stored,
     incoming,
     next,
     ownsWorkspace,
     ownsTab,
-    true,
-    markRejected,
+    requireOwn: true,
+    onForeignRejected: markRejected,
     splitShare,
     canDropWorkspace,
     canDropTab
-  )
+  })
   fenceSharedGlobalAndRuntimeFields({
     stored,
     incoming,

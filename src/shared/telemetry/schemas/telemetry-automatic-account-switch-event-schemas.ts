@@ -440,6 +440,10 @@ export const automaticAccountSwitchEventSchemas = {
     })
   ),
   account_sign_in_result: accountSignInResultSchema,
+  // Committed saved local starts, excluding account moves. Automatic means switching was enabled.
+  codex_account_restore: lazyZodSchema(() =>
+    z.object({ outcome: z.enum(['same', 'automatic', 'changed']) }).strict()
+  ),
   codex_restart_result: codexRestartResultSchema,
   antigravity_unreadable_usage_result: lazyZodSchema(() =>
     z.strictObject({
