@@ -19,7 +19,10 @@ import {
   BotPluginSignIn,
   BotPluginSignInRef
 } from '#shared/rpc-contract/bots-connector-setup-params'
-import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
+import {
+  botShareScopeOf,
+  endSignInWithAccess
+} from '../../../../../bots/team-share/bot-share-chats'
 import {
   botShareLocalConnectorAnswer,
   viewedAnswer
@@ -156,8 +159,17 @@ export const BOT_PLUGIN_METHODS = [
           return { ok: true, value: { status: 'refused', reason: 'gone' } }
         }
         const before = accountId === undefined ? undefined : running?.loginOf(botId, accountId)
-        const value = beginSignIn(ctx, input, before)
-        return { ok: true, value: value ?? (await connectAccount(ctx, running, recovery, input)) }
+        const started = beginSignIn(ctx, input, before)
+        if (started) {
+          const { signIn } = started
+          const { signIns } = ctx.runtime.parts.bots.chatAppHostLifecycle!
+          endSignInWithAccess(ctx, () => signIns.stop({ botId, signIn, by: byOf(ctx) }))
+          return { ok: true, value: started }
+        }
+        const ended = new AbortController()
+        endSignInWithAccess(ctx, () => ended.abort())
+        const { signal } = ended
+        return { ok: true, value: await connectAccount(ctx, running, recovery, input, { signal }) }
       })
   }),
   defineMethod({
