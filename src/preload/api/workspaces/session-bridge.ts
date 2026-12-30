@@ -44,6 +44,7 @@ function enqueue(waiting: OverlayChange[], id: string, patch: BackendDesktopOver
       'browserPagesSet',
       'browserTabMetaSet',
       'tabSelectionSet',
+      'browserAnnotationsSet',
       'draftsRecovered'
     ] as const) {
       const values = older[field]
@@ -71,6 +72,7 @@ function enqueue(waiting: OverlayChange[], id: string, patch: BackendDesktopOver
       'draftsRemovedHere',
       'browserPagesRemove',
       'browserTabMetaRemove',
+      'browserAnnotationsRemove',
       'workspacesRemoved'
     ] as const) {
       const draft =
@@ -118,10 +120,11 @@ export function queueOverlayChanges(
     if (!active && !waiting.length) {
       return true
     }
-    if (!connected || !sending) {
+    if (!connected) {
       return false
     }
     const result = (completion ??= Promise.withResolvers<void>())
+    void drain()
     return result.promise.then(
       () => true,
       () => false
