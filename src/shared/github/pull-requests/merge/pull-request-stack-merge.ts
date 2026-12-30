@@ -74,7 +74,7 @@ export function getGitHubPRStackMergeBlocker(
   return null
 }
 
-export type GitHubPRStackMergeDecision = {
+type GitHubPRStackMergeDecision = {
   scope: GitHubPRStackMergeScope
   blocker: GitHubPRStackMergeBlocker | null
   usesMergeQueue: boolean

@@ -8,6 +8,7 @@ import {
   type PanZoomGeometry,
   type PanZoomViewport,
   fittedPanZoomView,
+  panManualView,
   settleView,
   usePanZoomAltHeld,
   usePanZoomViewportSize,
@@ -25,9 +26,8 @@ import {
   getPanZoomFitScale,
   getPanZoomViewOffset,
   isPointOnPanZoomContent,
-  panView,
   zoomViewAt
-} from '../../../../../shared/document-preview/pan-zoom-view'
+} from '#shared/document-preview/pan-zoom-view'
 
 type ZoomStep = (zoom: number, fitScale: number) => number
 
@@ -255,17 +255,7 @@ export function usePanZoomViewport({
         gesture.last = { x: event.clientX, y: event.clientY }
         const delta = { x: event.clientX - last.x, y: event.clientY - last.y }
         // Compose every pointer move even when several arrive before React renders.
-        setManualView((current) => {
-          const from = current ? settleView(current, geometry) : fittedPanZoomView(geometry)
-          return panView(
-            from,
-            delta,
-            geometry.fitScale * from.zoom,
-            geometry.content,
-            geometry.contain ? geometry.viewport : null,
-            geometry.insets
-          )
-        })
+        setManualView((current) => panManualView(current, delta, geometry))
       },
       onPointerUp: (event) => {
         const gesture = ownGesture(event)

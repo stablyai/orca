@@ -194,7 +194,7 @@ export async function phoneOutcome(relayHostId: string, credential: string) {
 // Local only: the edge's second accepted director key (ADMIN_SIGNING_KEY_NEXT), for rotation.
 export const NEXT_SIGNING_KEY = randomBytes(36).toString('base64url')
 // `jti: null` signs without one (directors before single-use tokens); default: a fresh one.
-export type AdminOpts = {
+type AdminOpts = {
   key?: string
   issuer?: string
   tokenOp?: string

@@ -13,7 +13,7 @@ import {
 import type { LayoutCommand } from '../workspace-layout-command-types'
 import type { LayoutTerminalTab, WorkspaceLayout } from '../workspace-layout-model'
 
-export type PaneLayoutTranslation = {
+type PaneLayoutTranslation = {
   /** In apply order; the runtime applies them as one change, so one update is published. */
   commands: LayoutCommand[]
   /** Refused pane changes/multiple moves produce updated:false; metadata commands still apply. */
@@ -21,7 +21,7 @@ export type PaneLayoutTranslation = {
 }
 
 /** The parsed `UpdatePaneLayout` params this translation reads. */
-export type SentPaneLayout = {
+type SentPaneLayout = {
   root: TerminalPaneLayoutNode | null
   chatLeafId?: string | null
   titlesByLeafId?: Record<string, string>
