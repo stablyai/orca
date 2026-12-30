@@ -18,6 +18,9 @@ const CONTROL_IN_ESCAPE = /[\x00-\x17\x19\x1c-\x1f\x7f]/
 // An 8-bit control ends everything; most start something new.
 const C1 = /[\x80-\x9f]/
 const STRING_END = /[\x07\x18\x1a\x1b\x80-\x9f]/g
+const MAY_END_STRING = /[\x07\x18\x1a\x1b\x80-\x9f]/
+// By then its number is known.
+const LONG_OSC_CHARS = 256
 // The app reads titles and status records itself, and there an 8-bit control is part of the text.
 const TEXT_OSC = /^0*(?:[0-2]|9999);/
 const IGNORED_IN_OSC = /[\x00-\x06\x08-\x17\x19\x1c-\x1f]/g
@@ -39,29 +42,70 @@ export class CoveredOutputSignals {
   /** @param pending the unfinished sequence that the output before this ended in */
   constructor(private pending = '') {}
 
+  // The rest of a long string that is still open. Joining it for every block would take quadratic time.
+  private more: string[] = []
+  private moreChars = 0
+
+  /** Reads on from the same place, apart from this one. */
+  fork(): CoveredOutputSignals {
+    return new CoveredOutputSignals(this.joinPending())
+  }
+
+  private joinPending(): string {
+    if (this.more.length > 0) {
+      this.pending += this.more.join('')
+      this.more = []
+      this.moreChars = 0
+    }
+    return this.pending
+  }
+
+  private continuesLongString(data: string): boolean {
+    const { pending } = this
+    if (
+      pending.length < LONG_OSC_CHARS ||
+      !pending.startsWith('\x1b]') ||
+      (this.more.length === 0 && pending.endsWith('\x1b')) ||
+      MAY_END_STRING.test(data)
+    ) {
+      return false
+    }
+    this.moreChars += data.length
+    if (pending.length + this.moreChars > MAX_PENDING_CHARS) {
+      this.pending = IGNORED_OSC
+      this.more = []
+      this.moreChars = 0
+    } else {
+      this.more.push(ownRetainedString(data))
+    }
+    return true
+  }
+
   get isInSequence(): boolean {
     return this.pending !== ''
   }
 
   /** The unfinished sequence that the output read so far ends in, or '' when only a part of it is known. */
   get openSequence(): string {
-    return this.pending.startsWith(IGNORED_OSC) || /^\x1b[PX^_]|[\x80-\x9f]/.test(this.pending)
-      ? ''
-      : this.pending
+    const pending = this.joinPending()
+    return pending.startsWith(IGNORED_OSC) || /^\x1b[PX^_]|[\x80-\x9f]/.test(pending) ? '' : pending
   }
 
   /** Like `openSequence`; what is not known is replaced by a string that swallows the rest of it. */
   get resumeSequence(): string {
-    const end = this.pending.endsWith('\x1b') ? '\x1b' : ''
-    if (/^\x1b[PX^_]/.test(this.pending)) {
-      return `\x1b^${end}`
+    const pending = this.joinPending()
+    if (/^\x1b[PX^_]/.test(pending)) {
+      return `\x1b^${pending.endsWith('\x1b') ? '\x1b' : ''}`
     }
-    return C1.test(this.pending) ? '' : this.pending
+    return C1.test(pending) ? '' : pending
   }
 
   /** Returns the signals in `data`, as whole sequences that draw nothing. The app rings once for a block, so one bell does. */
   read(data: string): string {
-    const input = this.pending + data
+    if (this.continuesLongString(data)) {
+      return ''
+    }
+    const input = this.joinPending() + data
     this.pending = ''
     let signals = ''
     let hasBell = false
