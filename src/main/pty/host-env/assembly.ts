@@ -45,6 +45,7 @@ import { applyManagedDataAccountEnvironment } from '../../managed-data-accounts/
 import { applyOpenCodeStatusPluginEnv, captureOpenCodeSourceConfig } from './opencode-config'
 import { applyRemoteViewerClipboardEnv } from './remote-viewer-clipboard-env'
 import { applyCustomCliHookPresetEnv } from './custom-cli-hook-env'
+import { pinKiroHomeForShellStartup } from '#shared/agent-launch/environment/kiro-home-shell-pin'
 
 function ensureMuseManagedHooksForPty(
   museConfigHome: string | undefined,
@@ -375,5 +376,7 @@ export function buildPtyHostEnv(
   if (!opts.isWsl) {
     ensureOpenCodeStartupPromptForLaunch(baseEnv)
   }
+  // Startup files may re-export KIRO_HOME; wrappers restore the home chats launch with.
+  pinKiroHomeForShellStartup(baseEnv, { isWsl: opts.isWsl === true })
   return baseEnv
 }

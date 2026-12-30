@@ -16,14 +16,16 @@ function mobileTerminalShellRefusal(
   store: LaunchScopeRuntimeStore | null | undefined,
   workspace: TerminalWorkspaceLaunchScope,
   shellOverride: string,
-  cwd: string | undefined
+  cwd: string | undefined,
+  forceHostRuntime: boolean
 ): Error | null {
   return terminalShellOverrideRefusal({
     shellOverride,
     connectionId: workspace.connectionId,
     platform: process.platform,
-    // Why the launch scope: a folder workspace's runtime comes from its project, not a repo id.
-    projectRuntime: store ? resolveLocalLaunchScopeRuntime(store, workspace) : undefined,
+    // A host-runtime pin leaves the project runtime, including a WSL one, out of the shell check.
+    projectRuntime:
+      forceHostRuntime || !store ? undefined : resolveLocalLaunchScopeRuntime(store, workspace),
     cwd: cwd ?? workspace.path,
     workspacePath: workspace.path
   })
@@ -34,10 +36,11 @@ export function assertMobileTerminalShellSupported(
   store: LaunchScopeRuntimeStore | null | undefined,
   workspace: TerminalWorkspaceLaunchScope,
   shellOverride: string | undefined,
-  cwd: string | undefined
+  cwd: string | undefined,
+  forceHostRuntime = false
 ): void {
   const refusal = shellOverride
-    ? mobileTerminalShellRefusal(store, workspace, shellOverride, cwd)
+    ? mobileTerminalShellRefusal(store, workspace, shellOverride, cwd, forceHostRuntime)
     : null
   if (refusal) {
     throw refusal
@@ -81,5 +84,5 @@ export async function listMobileTerminalShellChoices(
     gitBashAvailable,
     wslAvailable,
     includeHostShells: runtime?.status !== 'repair-required'
-  }).filter((shell) => !mobileTerminalShellRefusal(store, workspace, shell, undefined))
+  }).filter((shell) => !mobileTerminalShellRefusal(store, workspace, shell, undefined, false))
 }

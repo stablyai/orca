@@ -76,6 +76,7 @@ ${FISH_CWD_REPORT_BLOCK}
         functions -e __orca_define_codex
 ${indentBlock(ORCA_CLI_FISH_PATH_RESTORE, '        ')}
 ${MANAGED_DATA_ACCOUNT_FISH_RESTORE}
+        test -n "$ORCA_KIRO_HOME"; and set -gx KIRO_HOME "$ORCA_KIRO_HOME"
 ${getFishCodexShellLaunchPreflight()}${getFishClaudeShellFunction()}
     end
 end

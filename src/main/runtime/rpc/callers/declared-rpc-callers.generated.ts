@@ -152,6 +152,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'accounts.hostSignInStart': CALLERS_2,
   'accounts.hostSignInSubmitCode': CALLERS_2,
   'accounts.hostSignInWait': CALLERS_2,
+  'accounts.kiroStatus': CALLERS_0,
   'accounts.list': CALLERS_2,
   'accounts.listData': CALLERS_0,
   'accounts.minimaxClearApiKey': CALLERS_0,

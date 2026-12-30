@@ -172,6 +172,7 @@ export type RuntimePtySpawnArgs = {
   leafId?: string
   sessionId?: string
   shellOverride?: string
+  forceHostRuntime?: boolean
   /** Planned command quoting determines the PTY runtime shell. */
   launchRuntime?: AgentLaunchRuntime
   isNewSession?: boolean

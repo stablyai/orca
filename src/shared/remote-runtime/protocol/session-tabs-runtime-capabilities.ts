@@ -18,6 +18,9 @@ export const SESSION_TABS_PLACEHOLDER_SETTLES_RUNTIME_CAPABILITY =
 // Gate shell picks because older hosts strip shell and spawn their default.
 export const SESSION_TABS_CREATE_TERMINAL_SHELL_RUNTIME_CAPABILITY =
   'session-tabs.create-terminal-shell.v1' as const
+// A Windows shell can stay on the host even when the project runtime is WSL. Older hosts drop the flag and refuse that shell.
+export const SESSION_TABS_CREATE_TERMINAL_FORCE_HOST_RUNTIME_CAPABILITY =
+  'session-tabs.create-terminal-force-host-runtime.v1' as const
 
 // Why: a host with this answers session.tabs.terminalShellChoices with the Windows shells it would
 // start for a workspace; older hosts lack the method, so clients keep their single Terminal action.
@@ -84,6 +87,7 @@ export const SESSION_TABS_RUNTIME_CAPABILITIES = [
   SESSION_TABS_EMPTY_WORKTREE_ANSWER_RUNTIME_CAPABILITY,
   SESSION_TABS_PLACEHOLDER_SETTLES_RUNTIME_CAPABILITY,
   SESSION_TABS_CREATE_TERMINAL_SHELL_RUNTIME_CAPABILITY,
+  SESSION_TABS_CREATE_TERMINAL_FORCE_HOST_RUNTIME_CAPABILITY,
   SESSION_TABS_TERMINAL_SHELL_CHOICES_RUNTIME_CAPABILITY,
   SESSION_TABS_MOVE_PANE_TO_NEW_TAB_RUNTIME_CAPABILITY,
   TERMINAL_AGENT_ID_RUNTIME_CAPABILITY,

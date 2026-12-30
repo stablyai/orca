@@ -6,6 +6,7 @@ import type {
   AntigravityChatSignInState
 } from '../../agent-accounts/antigravity/antigravity-account-types'
 import type { AntigravityChatAuthConfig } from '../../agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { KiroAccountStatus } from '../../agent-accounts/kiro-account-status'
 import type { HostAccountSignInStatus } from '../../agent-accounts/host-account-sign-in-types'
 import type { DeepSeekCredentialsStatus } from '../../agent-accounts/usage-credentials/deepseek-credentials-status'
 import type { MiniMaxCredentialsStatus } from '../../agent-accounts/usage-credentials/minimax-credentials-status'
@@ -72,6 +73,7 @@ export type AccountRpcResults = {
   'accounts.hostSignInStart': HostAccountSignInStatus
   'accounts.hostSignInSubmitCode': HostAccountSignInStatus
   'accounts.hostSignInWait': HostAccountSignInStatus
+  'accounts.kiroStatus': KiroAccountStatus
   'accounts.list': AccountsSnapshot
   'accounts.listData': Pick<AccountsSnapshot, 'opencode' | 'devin' | 'muse'>
   'accounts.minimaxClearApiKey': MiniMaxCredentialsStatus

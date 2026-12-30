@@ -99,6 +99,7 @@ export function registerTerminalRequestIpcBridge(unsubs: (() => void)[]): void {
           ...tabOptions,
           ...(pendingStartup ? { pendingStartup } : {}),
           ...(data.afterTabId ? { afterTabId: data.afterTabId } : {}),
+          ...(data.forceHostRuntime ? { forceHostRuntime: true } : {}),
           // IPC request callers synchronously apply title, reveal, or background mount right after createTab.
           drawLocally: true
         }

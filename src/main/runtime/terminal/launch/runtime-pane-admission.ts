@@ -85,14 +85,19 @@ function admissionFor(args: AdmittedSpawnArgs, equalize?: boolean): TerminalPane
     ...(args.index !== undefined ? { index: args.index } : {}),
     ...(row?.viewMode ? { viewMode: row.viewMode } : {}),
     ...(row?.customTitle ? { title: row.customTitle } : {}),
-    ...(args.cwd || args.launchAgent || args.launchRuntime?.pty.shellOverride
+    ...(args.cwd ||
+    args.launchAgent ||
+    args.launchRuntime?.pty.shellOverride ||
+    args.shellOverride ||
+    args.forceHostRuntime
       ? {
           creation: {
             ...(args.cwd ? { startupCwd: args.cwd } : {}),
             ...(args.launchAgent ? { launchAgent: args.launchAgent } : {}),
-            ...(args.launchRuntime?.pty.shellOverride
-              ? { shellOverride: args.launchRuntime.pty.shellOverride }
-              : {})
+            ...(args.launchRuntime?.pty.shellOverride || args.shellOverride
+              ? { shellOverride: args.launchRuntime?.pty.shellOverride ?? args.shellOverride }
+              : {}),
+            ...(args.forceHostRuntime ? { forceHostRuntime: true } : {})
           }
         }
       : {})

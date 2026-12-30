@@ -102,6 +102,7 @@ export function getFishShellReadyInitCommand(
     set -l __orca_command "\$${POSIX_SHELL_STARTUP_COMMAND_ENV}"
     set -e ${POSIX_SHELL_STARTUP_COMMAND_ENV}
     builtin printf '%s\\n' "$__orca_command"
+    test -n "$ORCA_KIRO_HOME"; and set -gx KIRO_HOME "$ORCA_KIRO_HOME"
     eval "$__orca_command"
     return $status
   end\n`

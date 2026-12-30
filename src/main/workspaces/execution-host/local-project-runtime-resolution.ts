@@ -274,17 +274,20 @@ export function resolvePlainTerminalPtyOptions(
   worktreeId: string | undefined,
   requestedShellOverride: string | undefined,
   workspace?: TerminalWorkspaceLaunchScope,
-  tabId?: string
+  tabId?: string,
+  forceHostRuntime = false
 ): LocalWindowsTerminalRuntimeOptions {
   return resolveLocalPtyOptions(
     settings,
-    resolvePlainTerminalProjectRuntime(
-      store,
-      worktreeId,
-      workspace,
-      tabId,
-      workspace?.connectionId
-    ),
+    forceHostRuntime
+      ? undefined
+      : resolvePlainTerminalProjectRuntime(
+          store,
+          worktreeId,
+          workspace,
+          tabId,
+          workspace?.connectionId
+        ),
     requestedShellOverride
   )
 }
