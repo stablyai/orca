@@ -1,6 +1,6 @@
 import { open, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { CHECKPOINT_REFS_PREFIX } from '../../native-chat/checkpoints/git-checkpoint-env'
+import { CHECKPOINT_REFS_PREFIX } from '../../native-chat/checkpoints/git/git-checkpoint-env'
 import { errorMessage } from '#shared/errors/error-message'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
