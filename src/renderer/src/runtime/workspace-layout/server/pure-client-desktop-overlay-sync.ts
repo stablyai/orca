@@ -100,6 +100,7 @@ export function createPureClientDesktopOverlaySync(
   const startedDrafts = new Set<string>()
   const workspacesGone = new Set<string>()
   let arrivals = Promise.resolve(true)
+  const newestSend = new Map<string, number>()
   const sentPages = new Map<string, TrackedPages>()
   const sentMeta = new Map<string, PureClientDesktopBrowserTabMeta>()
   const sentAnnotations = new Map<string, TrackedAnnotations>()
@@ -123,7 +124,7 @@ export function createPureClientDesktopOverlaySync(
     for (const [tabKey, file] of Object.entries(patch.draftsSet ?? {})) {
       sentDrafts.delete(tabKey)
       // Failures can arrive out of order; the newest text stays.
-      if (held && !held.has(tabKey) && (options?.leftTexts?.get(tabKey)?.sent ?? 0) < sent) {
+      if (held && !held.has(tabKey) && newestSend.get(tabKey) === sent) {
         options?.leftTexts?.set(tabKey, { file, sent })
       }
     }
@@ -237,6 +238,7 @@ export function createPureClientDesktopOverlaySync(
   ): void => {
     const earlier = arrivals
     const sent = options?.leftTexts ? ++sends : 0
+    Object.keys(patch.draftsSet ?? {}).forEach((key) => newestSend.set(key, sent))
     arrivals = Promise.resolve(sendPatch(environmentId, patch)).then(
       () => earlier,
       () => {
