@@ -80,7 +80,7 @@ async function pass(contributes: object, wentBack = false) {
 
 // New code that runs unasked could write and approve in the owner's name.
 it('never installs an update of a chat app plugin on its own, also when it wants nothing new', async () => {
-  const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 'trial-1' }]
+  const chatApps = [{ id: 'chat', name: 'Chat', chatApi: 'trial-2' }]
   expect(await pass({ chatApps })).toEqual({
     version: '1.0.0',
     held: { [KEY]: { version: '1.1.0', reason: 'chat-app' } }
