@@ -23644,6 +23644,9 @@
         "providerSafetyStopped": "{{agent}} hat diese Antwort nach einer Sicherheitsprüfung gestoppt. Überprüfe deine Anfrage und sende sie erneut.",
         "providerSafetyStoppedInChat": "{{agent}} hat diese Antwort nach einer Sicherheitsprüfung gestoppt. Formuliere deine Nachricht um. Wenn es wiederholt auftritt, sende /clear, um neu zu beginnen.",
         "providerSafetyStoppedInGroup": "{{agent}} hat diese Antwort nach einer Sicherheitsprüfung gestoppt. Formuliere deine Nachricht um. Wenn es wiederholt auftritt, starte einen neuen Thread.",
+        "replyDeclined": "Der Agent hat abgelehnt, fortzufahren.",
+        "replyOutputLimit": "Der Agent hat sein Ausgabelimit erreicht. Das Modell hat seine maximale Ausgabelänge erreicht, bevor diese Antwort fertig war.",
+        "replyContextCompacts": "{{agent}} komprimiert die Unterhaltung, wenn du fortfährst.",
         "providerResponseFailed": "{{agent}} konnte diese Antwort nicht abschließen. Öffne die Details für weitere Informationen.",
         "providerResponseFailedQuoted": "{{agent}} konnte diese Antwort nicht abschließen: {{detail}}.",
         "modelUnavailable": "{{agent}} konnte {{detail}} nicht verwenden. Ein anderes Modell auswählen und erneut senden.",
@@ -24859,7 +24862,8 @@
         "continue": "Fortfahren",
         "failed": "Dieser Chat konnte nicht fortgesetzt werden. Erneut versuchen oder eine Nachricht senden.",
         "explanation": "Beim Fortfahren prüft der Agent zuerst, ob sein letzter Schritt abgeschlossen wurde.",
-        "usageLimitExplanation": "Fordert den Agenten auf, dort weiterzumachen, wo er aufgehört hat. Nach dem Zurücksetzen des Limits verwenden."
+        "usageLimitExplanation": "Fordert den Agenten auf, dort weiterzumachen, wo er aufgehört hat. Nach dem Zurücksetzen des Limits verwenden.",
+        "replyExplanation": "Bittet den Agenten, dort weiterzumachen, wo er aufgehört hat."
       },
       "signIn": {
         "title": "Bei {{agent}} anmelden, um zu chatten"

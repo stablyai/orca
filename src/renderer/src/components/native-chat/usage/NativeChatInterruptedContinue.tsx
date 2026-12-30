@@ -1,3 +1,4 @@
+import { useNativeChatContinueReply } from './use-native-chat-continue-reply'
 import { useNativeChatUsageLimitAutoContinue } from '@/components/native-chat/usage/use-native-chat-usage-limit-auto-continue'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Play } from 'lucide-react'
@@ -28,7 +29,7 @@ import { queueUsageLimitApplies } from '../queue/structured-agent-session-queue-
 import { latestNativeChatOrcaStopCut } from '../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
 import { rowsBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
-  latestNativeChatTurnItemIdSinceSend,
+  latestNativeChatTurnSinceSend,
   latestNativeChatUsageLimitCut,
   latestUnresolvedNativeChatUsageLimitCut,
   NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
@@ -113,10 +114,11 @@ export function useNativeChatInterruptedContinuation(input: {
     [structureRows, submissions, latestTurn]
   )
   // The transcript keeps this turn's usage-limit notice when the dock's card is not saying it.
-  const currentTurnItemId = useMemo(
-    () => latestNativeChatTurnItemIdSinceSend(structureRows, submissions, latestTurn),
+  const currentTurn = useMemo(
+    () => latestNativeChatTurnSinceSend(structureRows, submissions, latestTurn),
     [structureRows, submissions, latestTurn]
   )
+  const currentTurnItemId = currentTurn?.turnItem.itemId ?? null
   const {
     auto: usageLimitAutoContinue,
     unavailable: usageLimitAutoContinueUnavailable,
@@ -157,15 +159,23 @@ export function useNativeChatInterruptedContinuation(input: {
     resuming,
     attempt
   })
-  const usageLimitTurnItemId =
-    usageLimitCut &&
+  const free =
     !input.isWorking &&
     !resuming &&
     !input.pending.some((entry) => entry.phase === 'sending') &&
     !transport.sendOut &&
     transport.sendBlockedReason === undefined
-      ? usageLimitCut.turnItemId
-      : null
+  const usageLimitTurnItemId = usageLimitCut && free ? usageLimitCut.turnItemId : null
+  const { continuableReply, continueReplyRefused, dismissContinueReplyRefusal } =
+    useNativeChatContinueReply({
+      rows: structureRows,
+      failedTurnItemId: free && currentTurn?.verdict === 'failure' ? currentTurnItemId : null,
+      sessionId,
+      agent,
+      latestTransport,
+      reportComposerError,
+      focusComposer
+    })
   const continueUsageLimit = useCallback(
     (hadFocus = false): void => {
       if (
@@ -245,7 +255,8 @@ export function useNativeChatInterruptedContinuation(input: {
       queueUsageLimitContinueAt,
       usageLimitLimitedAccount,
       usageLimitContinueDisabled: usageCapability === 'unknown',
-      continueUsageLimit
+      continueUsageLimit,
+      continuableReply
     }),
     [
       hostLabel,
@@ -265,7 +276,8 @@ export function useNativeChatInterruptedContinuation(input: {
       queueUsageLimitContinueAt,
       usageLimitLimitedAccount,
       usageCapability,
-      continueUsageLimit
+      continueUsageLimit,
+      continuableReply
     ]
   )
   const failedText = t(
@@ -277,12 +289,14 @@ export function useNativeChatInterruptedContinuation(input: {
     view,
     continueError: usageFailedHere
       ? { text: failedText, onDismiss: () => setUsageFailure(null) }
-      : failedHere
-        ? {
-            text: failedText,
-            onDismiss: () => setAttempt((current) => ({ ...current, failedOn: null }))
-          }
-        : null
+      : continueReplyRefused
+        ? { text: failedText, onDismiss: dismissContinueReplyRefusal }
+        : failedHere
+          ? {
+              text: failedText,
+              onDismiss: () => setAttempt((current) => ({ ...current, failedOn: null }))
+            }
+          : null
   }
 }
 

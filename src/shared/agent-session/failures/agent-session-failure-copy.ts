@@ -160,6 +160,10 @@ export const AGENT_SESSION_FAILURE_COPY = {
     '{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear to start fresh.',
   providerSafetyStoppedInGroup:
     '{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, start a new thread.',
+  replyDeclined: 'The agent declined to continue.',
+  replyOutputLimit:
+    'The agent stopped at its output limit. The model reached its maximum output length before finishing this turn.',
+  replyContextCompacts: '{{agent}} compacts the conversation when you continue.',
   providerResponseFailed:
     "{{agent}} couldn't finish this response. Open Details for more information.",
   providerResponseFailedQuoted: "{{agent}} couldn't finish this response: {{detail}}.",

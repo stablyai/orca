@@ -22569,6 +22569,9 @@
         "providerSafetyStopped": "{{agent}} detuvo esta respuesta tras una comprobación de seguridad. Revisa tu solicitud y vuelve a enviarla.",
         "providerSafetyStoppedInChat": "{{agent}} detuvo esta respuesta tras una comprobación de seguridad. Reformula tu mensaje. Si sigue ocurriendo, envía /clear para empezar de cero.",
         "providerSafetyStoppedInGroup": "{{agent}} detuvo esta respuesta tras una comprobación de seguridad. Reformula tu mensaje. Si sigue ocurriendo, inicia un hilo nuevo.",
+        "replyDeclined": "El agente se negó a continuar.",
+        "replyOutputLimit": "El agente se detuvo en su límite de salida. El modelo alcanzó su longitud máxima de salida antes de terminar esta respuesta.",
+        "replyContextCompacts": "{{agent}} compacta la conversación cuando continúas.",
         "providerResponseFailed": "{{agent}} no pudo terminar esta respuesta. Abre los detalles para obtener más información.",
         "providerResponseFailedQuoted": "{{agent}} no pudo terminar esta respuesta: {{detail}}.",
         "modelUnavailable": "{{agent}} no pudo usar {{detail}}. Elige otro modelo y vuelve a enviar el mensaje.",
@@ -23754,7 +23757,8 @@
         "continue": "Continuar",
         "failed": "No se pudo continuar este chat. Inténtalo de nuevo o envía un mensaje.",
         "explanation": "Continúa y el agente comprobará primero si su último paso terminó.",
-        "usageLimitExplanation": "Pide al agente que continúe donde lo dejó. Úsalo cuando se restablezca el límite."
+        "usageLimitExplanation": "Pide al agente que continúe donde lo dejó. Úsalo cuando se restablezca el límite.",
+        "replyExplanation": "Pide al agente que continúe donde lo dejó."
       },
       "signIn": {
         "title": "Inicia sesión en {{agent}} para empezar a chatear"

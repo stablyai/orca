@@ -23681,6 +23681,9 @@
         "providerSafetyStopped": "{{agent}} stopped this response after a safety check. Review your request and send again.",
         "providerSafetyStoppedInChat": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear to start fresh.",
         "providerSafetyStoppedInGroup": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, start a new thread.",
+        "replyDeclined": "The agent declined to continue.",
+        "replyOutputLimit": "The agent stopped at its output limit. The model reached its maximum output length before finishing this turn.",
+        "replyContextCompacts": "{{agent}} compacts the conversation when you continue.",
         "providerResponseFailed": "{{agent}} couldn't finish this response. Open Details for more information.",
         "providerResponseFailedQuoted": "{{agent}} couldn't finish this response: {{detail}}.",
         "selectedModel": "the selected model",
@@ -24873,7 +24876,8 @@
         "continue": "Continue",
         "failed": "Couldn't continue this chat. Try again, or send a message.",
         "explanation": "Continue, and the agent first checks whether its last step finished.",
-        "usageLimitExplanation": "Asks the agent to continue where it left off. Use it once the limit resets."
+        "usageLimitExplanation": "Asks the agent to continue where it left off. Use it once the limit resets.",
+        "replyExplanation": "Asks the agent to continue where it left off."
       },
       "signIn": {
         "title": "Sign in to {{agent}} to start chatting"

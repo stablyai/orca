@@ -119,6 +119,8 @@ export const SendParams = lazyZodSchema(() =>
       targetSelection: PickedAgent.extend({ options: AgentSessionOptions.optional() }).optional(),
       // Strict payload: only hosts advertising the bound usage-limit send capability accept this.
       usageLimitContinuationOfTurnItemId: Identifier('Invalid source turn item id').optional(),
+      // Strict payload: named only for a failure whose `replyEnd` this host wrote.
+      failedTurnContinuationOfTurnItemId: Identifier('Invalid source turn item id').optional(),
       usageLimitContinuation: z
         .object({
           turnItemId: Identifier('Invalid source turn item id'),

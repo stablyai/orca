@@ -68,7 +68,14 @@ const providerErrorDataSchema = lazyZodSchema(() =>
   })
 )
 
+const outputLimitDataSchema = lazyZodSchema(() =>
+  z.object({ errorName: z.literal('output-limit') })
+)
+
 function promptFailure(error: AcpAgentError, at: number) {
+  if (outputLimitDataSchema.safeParse(error.data).success) {
+    return { stopReason: 'max_tokens' }
+  }
   const parsed = promptFailureDataSchema.safeParse(error.data)
   if (!parsed.success || parsed.data.status === 402 || isProviderBillingRefusal(error.message)) {
     // Billing refusals and other provider errors have no reset, but stay the provider's.

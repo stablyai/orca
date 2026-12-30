@@ -234,17 +234,15 @@ export function nativeChatUsageLimitCutNeedsOlderRows(
 
 /** The latest root turn, a conversation command's included, when nothing was sent since: its
  *  usage-limit notice is still current even when no cut takes it (a command, or a Stop's verdict). */
-export function latestNativeChatTurnItemIdSinceSend(
+export function latestNativeChatTurnSinceSend(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalCardSubmission[],
   latestTurn?: AgentSessionLatestTurn | null
-): string | null {
-  return (
-    latestNativeChatTurnSinceRequest(items, submissions, undefined, undefined, {
-      countCommandTurns: true,
-      latestTurn
-    })?.turnItem.itemId ?? null
-  )
+): ReturnType<typeof latestNativeChatTurnSinceRequest> {
+  return latestNativeChatTurnSinceRequest(items, submissions, undefined, undefined, {
+    countCommandTurns: true,
+    latestTurn
+  })
 }
 
 /** What a Stop withdraws: the cut's automatic continue, or, with an unknown reset, the one an

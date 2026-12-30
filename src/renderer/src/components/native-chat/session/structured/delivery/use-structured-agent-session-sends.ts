@@ -151,6 +151,9 @@ export function useStructuredAgentSessionSends(args: {
         ...(request?.usageLimitContinuationOfTurnItemId
           ? { usageLimitContinuationOfTurnItemId: request.usageLimitContinuationOfTurnItemId }
           : {}),
+        ...(request?.failedTurnContinuationOfTurnItemId
+          ? { failedTurnContinuationOfTurnItemId: request.failedTurnContinuationOfTurnItemId }
+          : {}),
         ...wire,
         ...captured,
         ...(takesSkills && request?.skills?.length ? { skills: request.skills } : {}),

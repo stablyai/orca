@@ -341,7 +341,9 @@ export function NativeChatNoticeRow({
     return <NativeChatPastLimitNotice block={block} agentName={agentName} />
   }
   const detail = failureDetail?.trim() !== text.trim() ? failureDetail : undefined
-  const shownDetail = detail && nativeChatHostDetailText(detail, t)
+  // These two sentences are the whole reason; a full context's report says more.
+  const explained = failure?.replyEnd === 'outputLimit' || failure?.replyEnd === 'declined'
+  const shownDetail = detail && !explained ? nativeChatHostDetailText(detail, t) : undefined
   const tone = stopWords ? 'notice' : look.kind === 'line' ? look.tone : null
   if (tone === 'notice' && block.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE) {
     return (
@@ -364,9 +366,19 @@ export function NativeChatNoticeRow({
   // A usage-limit notice copies its error through the transcript's Copy message.
   const copyId =
     failure?.kind === 'usageLimitReached' && orcaStop === undefined ? messageId : undefined
-  const continueButton = continueOffered ? (
-    <NativeChatInterruptedContinueButton size="toolbar" onContinue={orcaStopView.continueNow} />
-  ) : null
+  const continueButton =
+    messageId !== undefined && messageId === orcaStopView.continuableReply?.rowId ? (
+      <NativeChatInterruptedContinueButton
+        size="toolbar"
+        onContinue={orcaStopView.continuableReply.onContinue}
+        explanation={t(
+          'components.native-chat.interruptedContinue.replyExplanation',
+          'Asks the agent to continue where it left off.'
+        )}
+      />
+    ) : continueOffered ? (
+      <NativeChatInterruptedContinueButton size="toolbar" onContinue={orcaStopView.continueNow} />
+    ) : null
   const setupButton = (
     <NativeChatSetupButton failureKind={block.failure?.kind} rowId={messageId} compact />
   )
@@ -388,7 +400,7 @@ export function NativeChatNoticeRow({
       plainRow
     ) : (
       <NativeChatProblemNotice
-        block={block}
+        block={explained ? { ...block, providerFrame: undefined } : block}
         agentName={agentName}
         tone={tone}
         words={stopWords ?? text}

@@ -23636,6 +23636,9 @@
         "providerSafetyStopped": "{{agent}}, bir güvenlik kontrolünden sonra bu yanıtı durdurdu. İsteğinizi gözden geçirip yeniden gönderin.",
         "providerSafetyStoppedInChat": "{{agent}}, bir güvenlik kontrolünden sonra bu yanıtı durdurdu. Mesajınızı farklı şekilde yazın. Bu durum tekrarlanırsa sıfırdan başlamak için /clear gönderin.",
         "providerSafetyStoppedInGroup": "{{agent}}, bir güvenlik kontrolünden sonra bu yanıtı durdurdu. Mesajınızı farklı şekilde yazın. Bu durum tekrarlanırsa yeni bir ileti dizisi başlatın.",
+        "replyDeclined": "Ajan devam etmeyi reddetti.",
+        "replyOutputLimit": "Ajan çıktı sınırında durdu. Model bu yanıtı bitirmeden azami çıktı uzunluğuna ulaştı.",
+        "replyContextCompacts": "Devam ettiğinizde {{agent}} konuşmayı sıkıştırır.",
         "providerResponseFailed": "{{agent}} bu yanıtı tamamlayamadı. Daha fazla bilgi için ayrıntıları açın.",
         "providerResponseFailedQuoted": "{{agent}} bu yanıtı tamamlayamadı: {{detail}}.",
         "modelUnavailable": "{{agent}} şu modeli kullanamadı: {{detail}}. Başka bir model seçip yeniden gönderin.",
@@ -24852,7 +24855,8 @@
         "continue": "Devam et",
         "failed": "Bu sohbete devam edilemedi. Yeniden deneyin veya bir mesaj gönderin.",
         "explanation": "Devam ettiğinizde ajan önce son adımının tamamlanıp tamamlanmadığını kontrol eder.",
-        "usageLimitExplanation": "Ajandan kaldığı yerden devam etmesini ister. Kullanım sınırı sıfırlandıktan sonra kullanın."
+        "usageLimitExplanation": "Ajandan kaldığı yerden devam etmesini ister. Kullanım sınırı sıfırlandıktan sonra kullanın.",
+        "replyExplanation": "Ajandan kaldığı yerden devam etmesini ister."
       },
       "claudeSignIn": {
         "signingIn": "Oturum açılıyor…"

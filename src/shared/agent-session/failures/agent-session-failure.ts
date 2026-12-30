@@ -223,7 +223,13 @@ export type AgentSessionFailureFact = AgentSessionWslOfflineField & {
   predictionPermissionDenied?: true
   /** On `providerResponseFailed`: the login works, but its account has no plan the agent may use. */
   noSubscription?: true
+  /** On `providerResponseFailed`: why the agent ended the reply, when it says so. */
+  replyEnd?: AgentSessionReplyEnd
 }
+
+/** `contextCompacts`: no room left, and the agent makes some before the next message. */
+const REPLY_ENDS = ['declined', 'outputLimit', 'contextCompacts'] as const
+export type AgentSessionReplyEnd = (typeof REPLY_ENDS)[number]
 
 type AgentSessionBackgroundStop = 'task' | 'all'
 
@@ -281,7 +287,8 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
       : {}),
     ...(kind === 'providerResponseFailed' && extra.noSubscription === true
       ? { noSubscription: true as const }
-      : {})
+      : {}),
+    ...(kind === 'providerResponseFailed' && extra.replyEnd ? { replyEnd: extra.replyEnd } : {})
   }
 }
 
@@ -337,6 +344,7 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
   const argumentProblem = readAgentSessionArgumentProblem(value.argumentProblem)
   const requestTimeout = readAgentSessionRequestTimeout(value.requestTimeout)
   const agentSwitch = readAgentSwitchFailure(value.agentSwitch)
+  const replyEnd = REPLY_ENDS.find((end) => end === value.replyEnd)
   return agentSessionFailureFact(value.kind, {
     ...(value.account === 'managed' || value.account === 'system'
       ? { account: value.account }
@@ -361,7 +369,8 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
     ...(value.kind === 'providerRejected' && value.predictionPermissionDenied === true
       ? { predictionPermissionDenied: true as const }
       : {}),
-    ...(value.noSubscription === true ? { noSubscription: true as const } : {})
+    ...(value.noSubscription === true ? { noSubscription: true as const } : {}),
+    ...(replyEnd ? { replyEnd } : {})
   })
 }
 
