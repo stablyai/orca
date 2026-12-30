@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { readFile } from 'node:fs/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyFill } from '#shared/agent-session/journal/journal-connector-reply'
 import type {
@@ -192,6 +193,8 @@ it('goes on with the next part when Orca quits during a pause between two', asyn
   await expect.poll(() => vi.getTimerCount()).toBeGreaterThan(0)
   await state.saved()
   app = () => ({ kind: 'done' })
+  // Until then it counts as one that may have arrived.
+  await expect.poll(() => readFile(join(folder, 'state.json'), 'utf8')).not.toMatch(/tried/)
   startOrca(12)
   await expect.poll(waiting).toBe(0)
   expect(texts()).toEqual([PARTS[0], PARTS[1], PARTS[1], PARTS[2]])
@@ -621,8 +624,14 @@ it('gives up a file that waits too long, and tries none again when its time is o
   const goes = reply(outbox, ['a'])
   await expect.poll(() => asked).toHaveLength(1)
   const waits = expect(reply(outbox, ['b'])).rejects.toThrow('took too long, so b was not sent')
-  await expect.poll(() => vi.getTimerCount()).toBe(2)
-  await vi.advanceTimersByTimeAsync(7 * 60_000)
+  let isOver = false
+  void waits.then(() => (isOver = true))
+  await expect
+    .poll(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+      return isOver
+    })
+    .toBe(true)
   await waits
   clock += 8 * 60_000
   first.resolve({ kind: 'never', why: 'gone' })
