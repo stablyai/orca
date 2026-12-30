@@ -2,6 +2,8 @@ import type { StructuredAgentListedSelection } from '../../native-chat/agent-ses
 import type { AcpDialect, AcpListedChatModel } from './acp-dialect'
 import { acpErrorDataWords, type AcpAgentError } from '../transport/acp-errors'
 import { parseDshModelTuple } from '#shared/agent-session/options/model-catalog/dsh-model-id'
+import { dshBackgroundTaskNotification, dshToolBackgroundTasks } from './dsh-background-tasks'
+import { dshBackgroundTaskStop } from './dsh-background-task-stop'
 
 const DSH_PROVIDER_DEFAULT_EFFORT = 'default'
 
@@ -125,6 +127,13 @@ function dshErrorDetail(error: AcpAgentError): string {
 
 export const DSH_ACP_DIALECT: AcpDialect = {
   clientCapabilities: { elicitation: { form: {} } },
+  backgroundTaskStop: dshBackgroundTaskStop,
+  // DSH wakes idle sessions unprompted when background jobs settle; only explicit background jobs become tasks.
+  reactiveWakeups: true,
+  wakesOnBackgroundExit: true,
+  canOutliveTurn: () => false,
+  toolBackgroundTasks: dshToolBackgroundTasks,
+  notification: dshBackgroundTaskNotification,
   // DSH advertises model-specific reasoning_effort options and uses '' for Provider default.
   probesModelEfforts: 'eager',
   wireEffortValue: {

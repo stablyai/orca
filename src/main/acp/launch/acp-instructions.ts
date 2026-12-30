@@ -22,6 +22,16 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import type { AgentSessionHostStatusPresentation } from '#shared/agent-session/view/agent-session-host-status-rows'
 
+/** Host-side background task stop bridge for agents without an ACP task-kill RPC route. */
+export type AcpBackgroundTaskStopBridge = {
+  probe(): Promise<boolean>
+  stop(input: {
+    sessionId: string
+    taskId: string
+    signal?: AbortSignal
+  }): Promise<'killed' | 'gone' | 'refused'>
+}
+
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
   /** After the agent's own arguments. */
@@ -39,6 +49,8 @@ export type AcpInstructionsLaunch = {
   aroundSessionOpen?: (cwd: string) => Promise<() => Promise<void>>
   /** What the agent's saved session kept stricter than this launch asked for, read once it reopens. */
   reopenNotice?: () => Promise<AgentSessionHostStatusPresentation | null>
+  /** Optional host-side stop bridge bound to this launch's runtime plugin. */
+  backgroundTaskStop?: AcpBackgroundTaskStopBridge
   /** Removes what this launch wrote once its child has exited or the launch is abandoned. */
   release?: () => Promise<void>
 }

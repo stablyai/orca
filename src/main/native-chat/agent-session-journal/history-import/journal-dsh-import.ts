@@ -5,6 +5,7 @@ import {
   parseDshSessionHeader,
   type DshSessionHeader
 } from '../../../dsh/dsh-session-transcript'
+import { createDshTranscriptBackgroundTaskTracker } from '../../../dsh/dsh-transcript-background-tasks'
 import { dshSessionIdFromFilePath } from '#shared/dsh-session-log'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { isZstdTranscriptPath } from '../../transcript-streaming/transcript-zstd-decompression'
@@ -36,11 +37,15 @@ export async function prepareDshImport(
     }
   }
   let header: DshSessionHeader | null = null
+  const backgroundJobs = createDshTranscriptBackgroundTaskTracker(sessionId)
   const prepared = await prepareRecordIdTranscriptImport({
     agent: 'dsh',
     sessionId,
     filePath,
-    decode: (line, fallbackId) => decodeDshTranscriptLine(line, fallbackId),
+    decode: (line, fallbackId) => {
+      backgroundJobs.observeLine(line, fallbackId)
+      return decodeDshTranscriptLine(line, fallbackId)
+    },
     observe: (line) => {
       const parsed = parseJsonObject(line)
       if (!parsed || parsed.type !== 'session') {
@@ -76,6 +81,10 @@ export async function prepareDshImport(
   })
   if (prepared.ok) {
     reconcileDshTaskFailures(prepared.items)
+    const jobItems = backgroundJobs.buildItems()
+    if (jobItems.length > 0) {
+      prepared.items.push(...jobItems)
+    }
   }
   return prepared
 }

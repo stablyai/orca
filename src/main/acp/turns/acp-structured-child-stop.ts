@@ -5,6 +5,7 @@ import {
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpChildStops, AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpBackgroundTaskStopBridge } from '../launch/acp-instructions'
 import { AcpAgentError, AcpRequestTimeoutError } from '../transport/acp-errors'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
 import type {
@@ -37,8 +38,19 @@ export function acpChildStopCapabilities(
     : undefined
 }
 
+type ChildStopConnection = Pick<AcpStructuredConnection, 'kept' | 'requestExtension'>
+type ChildStopSession = Pick<
+  AcpStructuredSession,
+  'fence' | 'spec' | 'childStops' | 'backgroundTaskStop' | 'lane'
+> & {
+  connection: Pick<
+    AcpStructuredConnection,
+    'exited' | 'closed' | 'requestExtension' | 'closeSession'
+  >
+}
+
 async function probeAcpSubagentStop(
-  connection: AcpStructuredConnection,
+  connection: ChildStopConnection,
   dialect: AcpDialect
 ): Promise<boolean> {
   const control = dialect.subagentStop
@@ -56,7 +68,7 @@ async function probeAcpSubagentStop(
 
 /** Only an explicit unknown-route response hides Stop. */
 async function probeAcpBackgroundTaskStop(
-  connection: AcpStructuredConnection,
+  connection: ChildStopConnection,
   dialect: AcpDialect
 ): Promise<boolean> {
   const control = dialect.backgroundTaskStop
@@ -72,27 +84,34 @@ async function probeAcpBackgroundTaskStop(
 }
 
 export async function probeAcpChildStops(
-  connection: AcpStructuredConnection,
+  connection: ChildStopConnection,
   dialect: AcpDialect,
   initialized: InitializeResponse,
-  flowing = false
+  flowing = false,
+  bridgeStop?: AcpBackgroundTaskStopBridge
 ): Promise<AcpChildStops> {
   // A kept agent is probed once its output flows (the daemon may hold it paused till then), and
   // never once it ended: a write would close the connection its output arrives on.
   if (connection.kept && (!flowing || connection.kept.agentExited)) {
     return { subagents: false, backgroundTasks: false }
   }
-  const [subagents, backgroundTasks] = await Promise.all([
+  const [subagents, rpcBackgroundTasks] = await Promise.all([
     dialect.childSessionStop?.supported(initialized) === true ||
       probeAcpSubagentStop(connection, dialect),
     probeAcpBackgroundTaskStop(connection, dialect)
   ])
-  return { subagents, backgroundTasks }
+  if (rpcBackgroundTasks) {
+    return { subagents, backgroundTasks: true }
+  }
+  if (!connection.kept && bridgeStop && (await bridgeStop.probe().catch(() => false))) {
+    return { subagents, backgroundTasks: true, backgroundTaskBridge: true }
+  }
+  return { subagents, backgroundTasks: false }
 }
 
 /** Acknowledging `session/close` provisionally settles a started child; a later report refines it. */
 async function closeAcpChildSession(
-  session: AcpStructuredSession,
+  session: ChildStopSession,
   id: string
 ): Promise<ChildStopResult> {
   const { children, subagents } = session.lane.translator
@@ -132,7 +151,7 @@ export function closeAcpChildSessions(session: AcpStructuredSession): void {
 }
 
 async function stopAcpSubagent(
-  session: AcpStructuredSession,
+  session: ChildStopSession,
   control: SubagentStop,
   id: string
 ): Promise<ChildStopResult> {
@@ -162,10 +181,13 @@ async function stopAcpSubagent(
 }
 
 async function stopAcpBackgroundTask(
-  session: AcpStructuredSession,
+  session: ChildStopSession,
   control: BackgroundTaskStop,
   taskId: string
 ): Promise<ChildStopResult> {
+  if (session.connection.exited || session.connection.closed) {
+    throw new Error('ACP session is no longer running')
+  }
   const request = control.request(session.lane.translator.providerSessionId, taskId)
   let value: unknown
   try {
@@ -188,9 +210,40 @@ async function stopAcpBackgroundTask(
   return { cancelled: true }
 }
 
+async function stopAcpBackgroundTaskViaBridge(
+  session: ChildStopSession,
+  bridge: AcpBackgroundTaskStopBridge,
+  taskId: string,
+  childHandleId: string
+): Promise<ChildStopResult> {
+  if (session.connection.exited || session.connection.closed) {
+    throw new Error('ACP session is no longer running')
+  }
+  const outcome = await bridge.stop({
+    sessionId: session.lane.translator.providerSessionId,
+    taskId
+  })
+  if (outcome === 'refused') {
+    return { cancelled: false, stillRunning: true }
+  }
+  if (outcome === 'gone') {
+    session.lane.apply(session.lane.translator.reconcileBackgroundTask(taskId))
+    return { cancelled: true }
+  }
+  const now = Date.now()
+  session.lane.apply(
+    session.lane.translator.backgroundTasks.translate(
+      [{ taskId, state: 'idle', settledAt: now, error: '' }],
+      { thread: session.lane.translator.providerSessionId },
+      now
+    )
+  )
+  return { cancelled: true, acknowledged: { taskId: childHandleId, outcome: 'cancelled' } }
+}
+
 /** Handles come from the host's authoritative stoppable-child records. */
 export async function stopAcpChildren(
-  session: AcpStructuredSession,
+  session: ChildStopSession,
   fence: number,
   taskIds: readonly string[],
   acknowledge: (acknowledgement: AgentChildWorkStopAcknowledgement) => void = () => {}
@@ -198,16 +251,22 @@ export async function stopAcpChildren(
   const childSessions =
     session.childStops?.subagents === true && !!session.spec.dialect.childSessionStop
   const subagentStop = session.childStops?.subagents ? session.spec.dialect.subagentStop : undefined
-  const taskStop = session.childStops?.backgroundTasks
-    ? session.spec.dialect.backgroundTaskStop
-    : undefined
+  const bridgeStop =
+    session.childStops?.backgroundTasks && session.childStops.backgroundTaskBridge
+      ? session.backgroundTaskStop
+      : undefined
+  const taskStop =
+    session.childStops?.backgroundTasks && !bridgeStop
+      ? session.spec.dialect.backgroundTaskStop
+      : undefined
+  const hasTaskStop = taskStop !== undefined || bridgeStop !== undefined
   const routed = (id: string) =>
     acpBackgroundTaskStopId(id) === undefined
       ? subagentStop !== undefined || childSessions
-      : taskStop !== undefined
+      : hasTaskStop
   if (
     session.fence !== fence ||
-    (!subagentStop && !childSessions && !taskStop) ||
+    (!subagentStop && !childSessions && !hasTaskStop) ||
     !taskIds.every(routed)
   ) {
     throw new Error('ACP child cancellation is unavailable')
@@ -217,13 +276,15 @@ export async function stopAcpChildren(
   for (const id of taskIds) {
     const taskId = acpBackgroundTaskStopId(id)
     const result: ChildStopResult =
-      taskId !== undefined && taskStop
-        ? await stopAcpBackgroundTask(session, taskStop, taskId)
-        : childSessions
-          ? await closeAcpChildSession(session, id)
-          : subagentStop
-            ? await stopAcpSubagent(session, subagentStop, id)
-            : { cancelled: false }
+      taskId !== undefined && bridgeStop
+        ? await stopAcpBackgroundTaskViaBridge(session, bridgeStop, taskId, id)
+        : taskId !== undefined && taskStop
+          ? await stopAcpBackgroundTask(session, taskStop, taskId)
+          : childSessions
+            ? await closeAcpChildSession(session, id)
+            : subagentStop
+              ? await stopAcpSubagent(session, subagentStop, id)
+              : { cancelled: false }
     cancelled ||= result.cancelled
     stillRunning ||= result.stillRunning === true
     if (result.acknowledged) {

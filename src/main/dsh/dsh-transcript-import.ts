@@ -60,41 +60,50 @@ async function canonicalDshLogInDir(sessionDir: string): Promise<string | null> 
   return selectDshCanonicalGenerationFiles(candidates)[0]?.path ?? null
 }
 
+/** Finds DSH's canonical `session(.vN)?.jsonl(.zstd)?` log under `<dshHome>/sessions`. */
+export async function findDshCanonicalSessionLog(input: {
+  providerSessionId: string
+  store: string
+  workspaceCwd?: string
+}): Promise<string | null> {
+  const { providerSessionId, store, workspaceCwd } = input
+  if (!SESSION_ID.test(providerSessionId)) {
+    return null
+  }
+  const directBucket = workspaceCwd ? dshEncodedCwdBucket(workspaceCwd) : null
+  if (directBucket) {
+    const directMatch = await canonicalDshLogInDir(join(store, directBucket, providerSessionId))
+    if (directMatch) {
+      return directMatch
+    }
+  }
+  let cwdDirs
+  try {
+    cwdDirs = await readdir(store, { withFileTypes: true })
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return null
+    }
+    throw error
+  }
+  for (const dir of cwdDirs) {
+    if (!dir.isDirectory() || dir.name === directBucket) {
+      continue
+    }
+    const match = await canonicalDshLogInDir(join(store, dir.name, providerSessionId))
+    if (match) {
+      return match
+    }
+  }
+  return null
+}
+
 /** DSH persists `<dshHome>/sessions/<encoded-cwd>/<session-id>/session(.vN)?.jsonl(.zstd)?`. */
 export const DSH_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: ({ accountHomePath }) => join(accountHomePath, 'sessions'),
   accountHomeCandidates: ({ selectedAccountHomePath }) => [
     ...new Set([selectedAccountHomePath, join(homedir(), '.dsh')])
   ],
-  findTranscript: async ({ providerSessionId, store, workspaceCwd }) => {
-    if (!SESSION_ID.test(providerSessionId)) {
-      return null
-    }
-    const directBucket = workspaceCwd ? dshEncodedCwdBucket(workspaceCwd) : null
-    if (directBucket) {
-      const directMatch = await canonicalDshLogInDir(join(store, directBucket, providerSessionId))
-      if (directMatch) {
-        return directMatch
-      }
-    }
-    let cwdDirs
-    try {
-      cwdDirs = await readdir(store, { withFileTypes: true })
-    } catch (error) {
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-        return null
-      }
-      throw error
-    }
-    for (const dir of cwdDirs) {
-      if (!dir.isDirectory() || dir.name === directBucket) {
-        continue
-      }
-      const match = await canonicalDshLogInDir(join(store, dir.name, providerSessionId))
-      if (match) {
-        return match
-      }
-    }
-    return null
-  }
+  findTranscript: ({ providerSessionId, store, workspaceCwd }) =>
+    findDshCanonicalSessionLog({ providerSessionId, store, workspaceCwd })
 })

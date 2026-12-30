@@ -246,7 +246,13 @@ export async function initializeAcpStructuredSession(
     )
     assertStarting()
   }
-  const childStops = await probeAcpChildStops(connection, spec.dialect, initialized)
+  const childStops = await probeAcpChildStops(
+    connection,
+    spec.dialect,
+    initialized,
+    false,
+    child.backgroundTaskStop
+  )
   // `asked` is not awaited: a slow answer must not hold the chat's start.
   const { announced: steering, asked } = startAcpSteering(child, initialized)
   assertStarting()

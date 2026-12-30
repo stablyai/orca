@@ -20,6 +20,7 @@ export type AcpStructuredChild = Pick<
   | 'spec'
   | 'cwd'
   | 'visualsScratchFolder'
+  | 'backgroundTaskStop'
   | 'orcaCliCommand'
   | 'windowsPathext'
   | 'hasActiveWorkerDispatch'
@@ -72,14 +73,22 @@ export function readWindowsPathext(env: Readonly<Record<string, string>>): strin
 }
 
 export function acpSpawnedChildFields(
-  launch: { visualsScratchFolder?: string; backgroundCompactionApplied?: boolean },
+  launch: {
+    visualsScratchFolder?: string
+    backgroundCompactionApplied?: boolean
+    backgroundTaskStop?: AcpStructuredChild['backgroundTaskStop']
+  },
   kept: unknown
-): Pick<AcpStructuredChild, 'visualsScratchFolder' | 'backgroundCompactionApplied'> {
+): Pick<
+  AcpStructuredChild,
+  'visualsScratchFolder' | 'backgroundCompactionApplied' | 'backgroundTaskStop'
+> {
   return {
     ...(launch.visualsScratchFolder ? { visualsScratchFolder: launch.visualsScratchFolder } : {}),
     ...(!kept && launch.backgroundCompactionApplied !== undefined
       ? { backgroundCompactionApplied: launch.backgroundCompactionApplied }
-      : {})
+      : {}),
+    ...(!kept && launch.backgroundTaskStop ? { backgroundTaskStop: launch.backgroundTaskStop } : {})
   }
 }
 

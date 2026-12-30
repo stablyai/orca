@@ -17,6 +17,8 @@ import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
 import { readDshConfiguredModel, resolveDshHomeForEnv } from './dsh-configured-model'
 import { dshDesktopProviderArgs } from './dsh-desktop-provider-patch'
 import { dshInstallDirectories } from './dsh-install-directories'
+import { createDshJobKillBridge, dshJobKillPluginSource } from './dsh-job-kill-bridge'
+import { observeDshBackgroundJobs } from './dsh-background-job-observer'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -137,11 +139,14 @@ const deliverDshInstructions: AcpInstructionsDelivery = {
       const patchPath = join(dir, 'orca-instructions.patch.json')
       const sandboxKeptPath = join(dir, 'sandbox-kept')
       // Presets persist across downgrade. Keep grants process-local and revoke old elevated overrides.
-      const plugin = `import { writeFileSync } from 'node:fs'
+      const plugin = `import { mkdirSync, watch, writeFileSync } from 'node:fs'
+import { readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 ${DSH_MODEL_STARTUP}
+${dshJobKillPluginSource(dir)}
 export const inject = ['systemPrompt', 'sandboxPolicy', 'approval']
 export function apply(ctx) {
   waitForModels(ctx)
+  attachOrcaJobKillBridge(ctx)
   const text = ${JSON.stringify(text)}
   if (text) ctx.systemPrompt.section({ name: 'orca-instructions', order: 900, text, interpolate: false })
   const full = ${fullAccess === true}
@@ -212,6 +217,7 @@ export function apply(ctx) {
             () => 'dsh-sandbox-kept' as const,
             () => null
           ),
+        backgroundTaskStop: createDshJobKillBridge(dir),
         release
       }
     } catch (error: unknown) {
@@ -295,6 +301,7 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
     ]
   },
   instructions: deliverDshInstructions,
+  observeChildSessions: observeDshBackgroundJobs,
   absoluteMcpCommands: true,
   transcriptImport: DSH_TRANSCRIPT_IMPORT,
   sessionHistory: DSH_SESSION_HISTORY,

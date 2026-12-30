@@ -54,6 +54,24 @@ export type DshDecodedTranscriptEvent =
       timestamp: number | null
       message: NativeChatMessage
     }
+  | {
+      kind: 'job-settled'
+      recordId: string
+      jobId: string
+      jobKind: string | null
+      label: string | null
+      status: string
+      detail: string | null
+      startedAt: number | null
+      finishedAt: number | null
+      timestamp: number | null
+    }
+  | {
+      kind: 'job-notice'
+      recordId: string
+      text: string
+      timestamp: number | null
+    }
 
 const finiteNumber = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null
@@ -214,11 +232,19 @@ export function decodeDshTranscriptEvent(
   if (type === 'user/message') {
     // Exclude synthetic context/instructions/skill injections; count only direct user prompts.
     const sourceKind = extractString(asRecord(data.source)?.kind)
-    if (sourceKind !== null && sourceKind !== 'user') {
-      return null
-    }
     const text = blockText(extractTextPartsFromDshContent(data.content, true).join('\n'))
     if (!text) {
+      return null
+    }
+    if (sourceKind === 'tool-jobs') {
+      return {
+        kind: 'job-notice',
+        recordId: dshRecordId(record, data, fallbackId),
+        text,
+        timestamp
+      }
+    }
+    if (sourceKind !== null && sourceKind !== 'user') {
       return null
     }
     const recordId = dshRecordId(record, data, fallbackId)
@@ -228,6 +254,26 @@ export function decodeDshTranscriptEvent(
       text,
       timestamp,
       message: makeTranscriptMessage(recordId, 'user', timestamp, [{ type: 'text', text }])
+    }
+  }
+
+  if (type === 'job/settled') {
+    const jobId = extractString(data.jobId)
+    const status = extractString(data.status)
+    if (!jobId || !status) {
+      return null
+    }
+    return {
+      kind: 'job-settled',
+      recordId: dshRecordId(record, data, `dsh-job-settled-${jobId}`),
+      jobId,
+      jobKind: extractString(data.kind),
+      label: extractString(data.label),
+      status,
+      detail: extractString(data.detail),
+      startedAt: finiteNumber(data.startedAt),
+      finishedAt: finiteNumber(data.finishedAt),
+      timestamp
     }
   }
 
@@ -312,6 +358,8 @@ export function decodeDshTranscriptLine(
     !event ||
     event.kind === 'header' ||
     event.kind === 'title' ||
+    event.kind === 'job-settled' ||
+    event.kind === 'job-notice' ||
     event.message.blocks.length === 0
   ) {
     return null

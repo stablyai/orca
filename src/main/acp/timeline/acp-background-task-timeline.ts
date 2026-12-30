@@ -285,6 +285,8 @@ export class AcpBackgroundTaskTimeline {
       }
       const settled = isSettledBackgroundTaskState(update.state)
       const keepOrigin = !settled && wakePinned === true && this.running.has(taskId)
+      const keepStartedAt =
+        !settled && this.running.has(taskId) && previous?.startedAt !== undefined
       const block: NativeChatBackgroundTaskBlock = {
         type: 'background-task',
         ...previous,
@@ -293,9 +295,7 @@ export class AcpBackgroundTaskTimeline {
         ...(keepOrigin && previous?.parentToolUseId !== undefined
           ? { parentToolUseId: previous.parentToolUseId }
           : {}),
-        ...(keepOrigin && previous?.startedAt !== undefined
-          ? { startedAt: previous.startedAt }
-          : {}),
+        ...(keepStartedAt ? { startedAt: previous.startedAt } : {}),
         kind: update.kind ?? previous?.kind ?? fallbackKind ?? 'unknown',
         label:
           update.label ??

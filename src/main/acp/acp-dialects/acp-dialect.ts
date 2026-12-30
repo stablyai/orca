@@ -476,7 +476,12 @@ export type AcpDialect = AcpDialectBase & {
   structuredPlanTasks?: true
 }
 
-export type AcpChildStops = { subagents: boolean; backgroundTasks: boolean }
+export type AcpChildStops = {
+  subagents: boolean
+  backgroundTasks: boolean
+  /** Stop reaches background tasks through a per-launch host bridge rather than an ACP RPC route. */
+  backgroundTaskBridge?: true
+}
 
 export const GENERIC_ACP_DIALECT: AcpDialect = {
   clientCapabilities: {
