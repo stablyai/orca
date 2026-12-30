@@ -64,16 +64,18 @@ async function unsavedCliLogin(
 ): Promise<InactiveAntigravityCandidatesSnapshot['accounts']> {
   const none = { ...vault, selectedAccountId: null }
   const { login } = await resolvePromptFreeLogin(deps, none, false, signal)
-  if (login?.kind !== 'credential' || login.accountId !== null) {
+  const credential =
+    login?.kind === 'keychain' ? deps.logins.heldLogin(login.fingerprint) : login?.credential
+  if (!login || !credential || login.accountId !== null) {
     return []
   }
-  const readBefore = (login.credential.accessTokenExpiresAt ?? 0) - CLI_LOGIN_MIN_TOKEN_LEFT_MS
+  const readBefore = (credential.accessTokenExpiresAt ?? 0) - CLI_LOGIN_MIN_TOKEN_LEFT_MS
   return Date.now() < readBefore
     ? [
         {
           id: ANTIGRAVITY_CLI_LOGIN_ID,
           email: login.email,
-          credentials: login.credential.contents,
+          credentials: credential.contents,
           storedReadingUpdatedAt: null,
           readBefore
         }

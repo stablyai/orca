@@ -48,6 +48,8 @@ export class AntigravityLoginReader {
     createdAt?: string
     current: AntigravityNativeCredential
   } | null = null
+  // What an allowed read found, so a usage read of the same keychain item needs no second question.
+  private held: AntigravityLoginReader['lastRead'] = null
   // Why the latest read under a fingerprint failed, so launches don't raise the dialog again.
   private refused: { fingerprint: string; error: unknown } | null = null
   /** A brief access (a chat start's) failed; a read that may wait on the dialog clears it. */
@@ -146,6 +148,11 @@ export class AntigravityLoginReader {
     createdAt?: string
   ): void {
     this.lastRead = fingerprint && current ? { fingerprint, createdAt, current } : null
+    this.held = this.lastRead
+  }
+
+  heldLogin(fingerprint: string): AntigravityNativeCredential | null {
+    return this.held?.fingerprint === fingerprint ? this.held.current : null
   }
 
   /** Attaches the last verified read to `vault` without discarding it until the caller's write succeeds. */
@@ -257,6 +264,7 @@ export class AntigravityLoginReader {
    *  earlier read may name the login that follows. */
   async forget(): Promise<void> {
     this.lastRead = null
+    this.held = null
     this.rewrites += 1
     await this.withVaultWrite(async () => {
       const vault = await this.store.read()

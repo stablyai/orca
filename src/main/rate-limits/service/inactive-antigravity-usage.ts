@@ -6,6 +6,7 @@ import type { FetchCycles } from './fetch-cycles'
 import { publishedInactiveAntigravityReads } from './inactive-antigravity-read-status'
 import type { ProviderUsageGate } from './provider-usage-gate'
 import {
+  readCliLoginUsage,
   startInactiveAntigravityFetch,
   type InactiveAntigravityQueueHost
 } from './service-inactive-antigravity'
@@ -39,6 +40,10 @@ export class InactiveAntigravityUsage {
 
   fetch(force: boolean): Promise<void> {
     return startInactiveAntigravityFetch(this.host(), force)
+  }
+
+  readCliLogin(): Promise<void> {
+    return readCliLoginUsage(this.host())
   }
 
   publishedReads(): InactiveAntigravityRead[] {

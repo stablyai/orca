@@ -321,6 +321,10 @@ export class RateLimitService {
     return this.parts.antigravity.inactive.fetch(force)
   }
 
+  readAntigravityCliLoginUsage(): Promise<void> {
+    return this.parts.antigravity.inactive.readCliLogin()
+  }
+
   followAntigravityChatBilling(...args: Args<Antigravity['billing'], 'follow'>) {
     this.parts.antigravity.billing.follow(...args)
   }
