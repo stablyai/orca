@@ -117,6 +117,7 @@ describe('report turn continuation keeps its connector thread link', () => {
     'keeps the Slack reply when the second $provider account fails ($reason)',
     async ({ provider, reason }) => {
       const r = rig!
+      const scheduled = provider === 'antigravity' && reason === 'quota'
       const spent = reason === 'all spent'
       const signedOut = reason !== 'quota' && !spent
       const last = reason === 'signed-out last'
@@ -142,6 +143,9 @@ describe('report turn continuation keeps its connector thread link', () => {
         sessions: new Map([[SESSION_ID, {}]]),
         readLoadedCut: async () => cut,
         host: {
+          adapter: {
+            usageLimitWork: () => (scheduled ? 'schedule-or-workflow' : undefined)
+          },
           store: {
             hostId: 'local',
             getRecord: () => ({
@@ -154,7 +158,10 @@ describe('report turn continuation keeps its connector thread link', () => {
           usageLimitAutoContinue: {
             isEnabled: () => true,
             isWorkspaceAsleep: () => false,
-            launchAccountId: () => 'b'
+            launchAccountId: () => 'b',
+            automaticSwitchAdapters: new Map([
+              ['antigravity', { isSignedOutContinueBlocked: () => scheduled }]
+            ])
           }
         },
         accountSwitch: {
@@ -181,6 +188,10 @@ describe('report turn continuation keeps its connector thread link', () => {
         const first = await usageLimitContinue('a', NOW + 1100)
         const b = r.admitMessage(first.envelope.clientOperationId, first.body)
         r.startTurn(b, NOW + 1200)
+        if (scheduled) {
+          expect(limit.switchHoldsEnd(SESSION_ID, cut)).toBe(false)
+          expect(await limit.disposition(SESSION_ID, 'a')).toBe('pending')
+        }
         const pending = await limit.pendingReplyTurn(SESSION_ID, 'b')
         expect(pending).toBe(cut.turnItemId)
         r.setDisposition('pending', pending)
