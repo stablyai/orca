@@ -150,8 +150,8 @@ export function botMemoryTopicCount(names: readonly string[]): number {
   return names.filter((name) => name !== BOT_MEMORY_ARCHIVE).length
 }
 
-/** The Memory page's topic files and archive, each with its line count once read. The route's next
- *  read (reconnect, foreground) reads only the files still without one. */
+/** The Memory page's topic files and archive, each with its line count once read (once per
+ *  listing). The route's next read sends again only those refused while the computer was away. */
 export function useBotMemoryTopics(
   client: RpcClient | null,
   folderWorkspaceId: string,
@@ -168,17 +168,21 @@ export function useBotMemoryTopics(
     if (!client) {
       return
     }
-    // Another listing replaces the set; a route read alone keeps answers still on their way.
+    // Not asked yet, or refused while the computer was away; another listing replaces the set.
     const listed = unread.current
     for (const name of listed) {
+      listed.delete(name)
       void readText(client, folderWorkspaceId, `memory/${name}`).then(
         (text) => {
           if (listed === unread.current) {
-            listed.delete(name)
             setLines((current) => new Map(current).set(name, lineCount(text)))
           }
         },
-        () => undefined
+        (error: unknown) => {
+          if (isHostNotConnectedError(error)) {
+            listed.add(name)
+          }
+        }
       )
     }
   }, [client, folderWorkspaceId, key, routeReads])
