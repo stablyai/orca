@@ -99,12 +99,15 @@ export function applyRestoredTerminalTailSeedToTargets(
 export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTailSeed | null {
   let bounded = text
   let sliced = false
+  let cutPartialStart = false
   if (bounded.length > MAX_RESTORE_TAIL_SEED_CHARS) {
     bounded = sliceTailAtCodeUnitLimit(bounded, MAX_RESTORE_TAIL_SEED_CHARS)
     // A sliced suffix may start mid-escape; restart after a whole line ending (CRs then LF) to avoid a phantom blank row.
     const anchor = /\r+\n?|\n/.exec(bounded)
     if (anchor) {
       bounded = bounded.slice(anchor.index + anchor[0].length)
+    } else {
+      cutPartialStart = true
     }
     sliced = true
   }
@@ -137,7 +140,9 @@ export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTai
     truncated: sliced || tail.truncated || transcript.truncated,
     cutLineNumbers: [
       ...(tail.firstCompletedLineCut ? [0] : []),
-      ...(tail.partialLineCut ? [tail.newCompleteLines] : [])
+      ...(tail.partialLineCut || (cutPartialStart && tail.partialLine.length > 0)
+        ? [tail.newCompleteLines]
+        : [])
     ],
     linesTotal: tail.newCompleteLines,
     preview: null

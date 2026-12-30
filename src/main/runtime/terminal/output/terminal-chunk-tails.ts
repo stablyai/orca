@@ -193,7 +193,9 @@ function appendToTail(
   record.tailPartialLine = tail.partialLine
   record.tailRedrawCursor = tail.redrawCursor
   record.tailTruncated = record.tailTruncated || tail.truncated || transcript.truncated
-  let cutLineNumbers = record.tailCutLineNumbers
+  let cutLineNumbers = record.tailCutLineNumbers.filter(
+    (lineNumber) => lineNumber !== record.tailLinesTotal
+  )
   if (tail.firstCompletedLineCut && cutLineNumbers.at(-1) !== record.tailLinesTotal) {
     cutLineNumbers = [...cutLineNumbers, record.tailLinesTotal]
   }

@@ -22,6 +22,40 @@ import {
   type RetainedTailRedrawCursor
 } from './terminal-tail-redraw-buffer'
 
+function partialLineCutLength(
+  previousPartialWasCut: boolean,
+  newCompleteLines: number,
+  previousPartialLength: number
+): number {
+  return previousPartialWasCut && newCompleteLines === 0 ? previousPartialLength : 0
+}
+
+function firstCompletedLineCutSurvived(
+  previousPartialWasCut: boolean,
+  newCompleteLines: number,
+  omittedNewCompleteLines: number,
+  firstCompletedRaw: string | undefined,
+  previousPartialLength: number
+): boolean {
+  if (
+    !previousPartialWasCut ||
+    newCompleteLines === 0 ||
+    omittedNewCompleteLines > 0 ||
+    firstCompletedRaw === undefined
+  ) {
+    return false
+  }
+  return applyTerminalLineControls(firstCompletedRaw, previousPartialLength).cutContentSurvived
+}
+
+function partialLineCutSurvived(
+  previousPartialWasCut: boolean,
+  newCompleteLines: number,
+  partialResult: { cutContentSurvived: boolean }
+): boolean {
+  return previousPartialWasCut && newCompleteLines === 0 && partialResult.cutContentSurvived
+}
+
 /**
  * Append a normalized chunk into `previousLines`, mutating the ring in place unless it is the
  * shared readonly empty ring (in which case a fresh mutable ring is returned).
@@ -109,6 +143,7 @@ export function appendNormalizedToTailBuffer(
 
   // Why: status UIs redraw one line via CR/backspace/erase; retain the latest redraw segment instead of appending every spinner frame.
   const segments = splitRetainedTerminalTailSegments(combinedChunk)
+  const firstCompletedRaw = segments.completeSegments[0]
   const newlyCompletedLines = consumeTerminalTailCompleteSegments(
     segments.completeSegments,
     combinedChunk
@@ -120,16 +155,29 @@ export function appendNormalizedToTailBuffer(
       trimTerminalLineRight(newlyCompletedLines[index]!)
     )
   }
-  const partialResult = applyTerminalLineControls(segments.partialSegment)
+  const partialResult = applyTerminalLineControls(
+    segments.partialSegment,
+    partialLineCutLength(
+      previousPartialWasCut,
+      segments.completeLineCount,
+      boundedPreviousPartialLine.length
+    )
+  )
   const nextPartialLine = retainPartialLineBlanks(partialResult.text)
   const boundedNextPartial = sliceTailAtCodeUnitLimit(nextPartialLine, MAX_TAIL_PARTIAL_CHARS)
   const retainedPartialLine = ownRetainedString(boundedNextPartial)
   const newCompleteLines = segments.completeLineCount
   const omittedNewCompleteLines = newCompleteLines - newlyCompletedLines.length
-  const firstCompletedLineCut = previousPartialWasCut && newCompleteLines > 0
+  const firstCompletedLineCut = firstCompletedLineCutSurvived(
+    previousPartialWasCut,
+    newCompleteLines,
+    omittedNewCompleteLines,
+    firstCompletedRaw,
+    boundedPreviousPartialLine.length
+  )
   const partialLineCut =
     nextPartialLine.length > MAX_TAIL_PARTIAL_CHARS ||
-    (newCompleteLines === 0 && previousPartialWasCut)
+    partialLineCutSurvived(previousPartialWasCut, newCompleteLines, partialResult)
 
   // The plain path only ever appends, so the whole previous tail carries unless it was discarded.
   const carriesPreviousLines = newCompleteLines === 0 || omittedNewCompleteLines === 0

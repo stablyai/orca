@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { committingSpawn } from '../layout/bind-first-pane.test-fixture'
 import { setupTerminals, WORKTREE_ID } from '../layout/orca-runtime-layout-owner-start-fixture'
+import { TerminalLineCursors } from './terminal-line-cursors'
+import { buildRestoredTerminalTailSeed } from './tail/terminal-tail-restore-seed'
 
 async function terminalThatPrinted(output: string) {
   const { runtime, terminals } = await setupTerminals(1)
@@ -128,7 +130,7 @@ it('reports cursor truncation only for the page that contains a cut line', async
 })
 
 it('keeps the end of an oversized completed line and marks it truncated after exit', async () => {
-  const line = 'z'.repeat(60_000)
+  const line = 'a'.repeat(27_232) + 'z'.repeat(32_768)
   const { runtime, handle } = await terminalThatPrinted(`${line}\n`)
 
   expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
@@ -147,6 +149,114 @@ it('keeps the end of an oversized completed line and marks it truncated after ex
     truncated: false,
     nextCursor: '1'
   })
+})
+
+it('clears truncation when carriage return and erase replace a cut line', async () => {
+  const { runtime, handle } = await terminalThatPrinted('')
+  runtime.parts.ingestion.onPtyData('pty-1', 'x'.repeat(5_000), 2)
+  runtime.parts.ingestion.onPtyData('pty-1', '\r\x1b[Kdone\n', 3)
+
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
+    tail: ['done'],
+    truncated: false
+  })
+
+  runtime.parts.ingestion.onPtyData('pty-1', 'y'.repeat(5_000), 4)
+  runtime.parts.ingestion.onPtyData('pty-1', '\r\x1b[K', 5)
+  runtime.parts.ingestion.onPtyData('pty-1', 'next\n', 6)
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject({
+    tail: ['next'],
+    truncated: false
+  })
+})
+
+it('keeps truncation when a redraw overwrites part of a cut line and clears it on full erase', async () => {
+  const { runtime, handle } = await terminalThatPrinted('')
+  runtime.parts.ingestion.onPtyData('pty-1', 'x'.repeat(5_000), 2)
+  runtime.parts.ingestion.onPtyData('pty-1', '\b', 3)
+  runtime.parts.ingestion.onPtyData('pty-1', '\rZ\n', 4)
+
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
+    tail: [`Z${'x'.repeat(3_999)}`],
+    truncated: true
+  })
+
+  const second = await terminalThatPrinted('')
+  second.runtime.parts.ingestion.onPtyData('pty-1', 'x'.repeat(5_000), 2)
+  second.runtime.parts.ingestion.onPtyData('pty-1', '\b', 3)
+  second.runtime.parts.ingestion.onPtyData('pty-1', '\r\x1b[Kdone\n', 4)
+  expect(
+    await second.runtime.parts.queries.readTerminal(second.handle, { cursor: 0 })
+  ).toMatchObject({
+    tail: ['done'],
+    truncated: false
+  })
+})
+
+it('clears truncation when cursor up discards a cut partial line', async () => {
+  const { runtime, handle } = await terminalThatPrinted(`before\n${'x'.repeat(5_000)}`)
+  runtime.parts.ingestion.onPtyData('pty-1', '\x1b[A\r\x1b[Kdone\n', 3)
+
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject({
+    tail: ['done'],
+    truncated: false
+  })
+})
+
+it('shifts cut line markers when a continued pane or handle raises its line count', () => {
+  const pty = {
+    tailLinesTotal: 0,
+    tailCutLineNumbers: [0]
+  }
+  const leaf = { ptyId: null, tailLinesTotal: 100 }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake identity exposes only the maps read by TerminalLineCursors.
+  const savedPaneIdentity = {
+    ptys: new Map([['pty-new', pty]]),
+    leaves: new Map([['tab::leaf', leaf]])
+  } as never
+  const savedPaneCursors = new TerminalLineCursors(savedPaneIdentity)
+
+  expect(savedPaneCursors.continueSavedPane('pty-new', 'tab', 'leaf')).toBe(100)
+  expect(pty.tailLinesTotal).toBe(100)
+  expect(pty.tailCutLineNumbers).toEqual([100])
+
+  const stopped = {
+    connected: false,
+    tailBuffer: [],
+    tailPartialLine: '',
+    tailPreview: '',
+    releasedLinesTotal: 50,
+    tailLinesTotal: 0
+  }
+  const next = {
+    tailLinesTotal: 0,
+    tailCutLineNumbers: [0],
+    linesContinuedFrom: null
+  }
+  const handle = { handle: 'handle-1', ptyId: 'pty-stopped', tabId: 'tab', leafId: 'leaf' }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake identity exposes only the maps read by TerminalLineCursors.
+  const handleIdentity = {
+    handles: new Map([['handle-1', handle]]),
+    ptys: new Map<string, unknown>([
+      ['pty-stopped', stopped],
+      ['pty-next', next]
+    ]),
+    leaves: new Map()
+  } as never
+  const handleCursors = new TerminalLineCursors(handleIdentity)
+
+  handleCursors.continueHandle('handle-1', 'pty-next')
+  expect(next.linesContinuedFrom).toBe('pty-stopped')
+  expect(next.tailLinesTotal).toBe(50)
+  expect(next.tailCutLineNumbers).toEqual([50])
+})
+
+it('marks a partial line whose start the restore size limit cut', () => {
+  const seed = buildRestoredTerminalTailSeed(`PREFIX${'\x1b[31m'.repeat(53_000)}VISIBLE`)
+
+  expect(seed).not.toBeNull()
+  expect(seed!.truncated).toBe(true)
+  expect(seed!.cutLineNumbers).toContain(seed!.linesTotal)
 })
 
 it.each(['is closed', 'loses its workspace'])(

@@ -13,9 +13,11 @@ export type RetainedTerminalRow = {
   /** Upper bound on the backing string `text` may slice; 0 when `text` owns its storage. */
   backing: number
   completed: boolean
+  /** Some surviving content came from a line whose start was cut. */
+  cut: boolean
 }
 
-export function retainedRow(text: string, completed: boolean): RetainedTerminalRow {
+export function retainedRow(text: string, completed: boolean, cut = false): RetainedTerminalRow {
   // A carried row may be a snapshot that slices up to twice its length.
   return {
     text,
@@ -23,7 +25,8 @@ export function retainedRow(text: string, completed: boolean): RetainedTerminalR
     contentEnd: -1,
     blankPrefix: 0,
     backing: 2 * text.length,
-    completed
+    completed,
+    cut
   }
 }
 
@@ -41,6 +44,7 @@ export function writeRetainedRow(
 ): void {
   const text = row.text
   const runLength = end - start
+  const replacesWholeRow = column === 0 && runLength >= text.length
   const overlap = Math.max(0, Math.min(text.length - column, runLength))
   let offset = 0
   while (
@@ -50,14 +54,18 @@ export function writeRetainedRow(
     offset += 1
   }
   if (offset === runLength) {
+    if (replacesWholeRow) {
+      row.cut = false
+    }
     return
   }
   let writeStart = column
   let writeEnd = column + runLength
   // Why own: the row can outlive this chunk as a tail line, and a long run is a slice of it.
-  if (column === 0 && runLength >= text.length) {
+  if (replacesWholeRow) {
     row.text = ownRetainedString(source.slice(start, end))
     row.backing = 0
+    row.cut = false
   } else if (column >= text.length) {
     const gap = column - text.length
     const run = ownRetainedString(source.slice(start, end))
@@ -131,6 +139,9 @@ export function eraseRetainedRow(row: RetainedTerminalRow, mode: number, column:
     if (keep > 0 && isLowSurrogate(text.charCodeAt(keep))) {
       keep -= 1
     }
+    if (keep === 0) {
+      row.cut = false
+    }
     if (keep >= text.length) {
       return
     }
@@ -158,6 +169,9 @@ export function eraseRetainedRow(row: RetainedTerminalRow, mode: number, column:
   row.blankPrefix = Math.max(row.blankPrefix, blankCount)
   if (firstNonBlank >= blankCount) {
     return
+  }
+  if (blankCount >= text.length) {
+    row.cut = false
   }
   row.text = `${' '.repeat(blankCount)}${text.slice(blankCount)}`
   row.backing = Math.max(row.backing, text.length)
