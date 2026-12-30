@@ -1,0 +1,198 @@
+import { join } from 'node:path'
+import { z } from 'zod'
+import { pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
+import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { connectorStateFolder } from '../../bots/core/profile-state-root'
+import { ConnectorStateFile } from '../../local-connectors/connector-state-file'
+
+const SEEN_MS = 7 * 24 * 60 * 60 * 1_000
+/** For each account, so that a loud room of one pushes nothing out of another. */
+const MAX_SEEN = 10_000
+const MAX_CHAINED = 10_000
+const MAX_PEOPLE = 5_000
+const MAX_GROUPS = 5_000
+/** What must be safe is flushed; the rest may wait, as each write is the whole file. */
+const WRITE_AFTER_MS = 2_000
+
+const personSchema = lazyZodSchema(() =>
+  z.object({ id: z.string(), name: z.string().optional(), bot: z.boolean().optional() })
+)
+const accountSchema = lazyZodSchema(() =>
+  z.object({
+    seen: z.array(z.tuple([z.string(), z.number()])),
+    chained: z.array(z.tuple([z.string(), z.string()])),
+    people: z.array(personSchema),
+    groups: z.array(z.string())
+  })
+)
+const stateSchema = lazyZodSchema(() =>
+  z.object({ version: z.literal(1), accounts: z.record(z.string(), accountSchema) })
+)
+type Person = ChatIncoming['sender']
+
+/** What Orca knows of one account. The key of a message is its chat and its id. */
+class AccountState {
+  /** Messages of the last 7 days, and when Orca took them. */
+  readonly seen: Map<string, number>
+  /** Messages of a chain of replies, and its conversation. Kept for longer: people answer old posts. */
+  readonly chained: Map<string, string>
+  readonly people: Map<string, Person>
+  readonly groups: Set<string>
+
+  constructor(saved?: z.infer<typeof accountSchema>) {
+    this.seen = new Map(saved?.seen)
+    this.chained = new Map(saved?.chained)
+    this.people = new Map(saved?.people.map((person) => [person.id, person]))
+    this.groups = new Set(saved?.groups)
+  }
+
+  toJSON(): z.infer<typeof accountSchema> {
+    return {
+      seen: [...this.seen],
+      chained: [...this.chained],
+      people: [...this.people.values()],
+      groups: [...this.groups]
+    }
+  }
+}
+
+export const chatAppStatePath = (userDataPath?: string): string =>
+  join(connectorStateFolder('chat-apps', userDataPath), 'state.json')
+
+const messageKey = (chat: string, message: string): string =>
+  [chat, message].map(pluginIdPart).join(':')
+
+/** Puts it last and drops the first ones that are too many. */
+function keep<T>(map: Map<string, T>, key: string, value: T, max: number): void {
+  map.delete(key)
+  map.set(key, value)
+  while (map.size > max) {
+    map.delete(map.keys().next().value!)
+  }
+}
+
+/** What Orca remembers of the chats of plugin accounts: ids and names, never a text. */
+export class ChatAppStateStore {
+  private readonly file: ConnectorStateFile
+  private closed = false
+  private accounts = new Map<string, AccountState>()
+
+  constructor(path: string) {
+    this.file = new ConnectorStateFile({
+      path,
+      tag: 'chat-apps',
+      debounceMs: WRITE_AFTER_MS,
+      read: (raw) => this.read(raw),
+      serialize: () => JSON.stringify({ version: 1, accounts: Object.fromEntries(this.accounts) })
+    })
+  }
+
+  /** Rejects while the file cannot be read: without it a message could be answered twice. */
+  async ready(): Promise<void> {
+    await this.file.load()
+    if (!this.file.loaded) {
+      throw new Error('the state of the chat apps could not be read')
+    }
+  }
+
+  /** Resolves once everything so far is on the disk. */
+  async saved(): Promise<void> {
+    if (this.closed) {
+      throw new Error('Orca is quitting')
+    }
+    await this.file.flush({ throwOnError: true })
+  }
+
+  close(): void {
+    this.closed = true
+    this.file.close()
+  }
+
+  /** The kind of a chat never changes, so once a group it stays one, whatever is said later. */
+  isGroup(account: string, chat: ChatIncoming['chat']): boolean {
+    const groups = this.accounts.get(account)?.groups
+    if (groups?.has(chat.id)) {
+      return true
+    }
+    if (chat.kind !== 'group') {
+      return false
+    }
+    const known = this.of(account).groups.add(chat.id)
+    if (known.size > MAX_GROUPS) {
+      known.delete(known.values().next().value!)
+    }
+    this.file.changed()
+    return true
+  }
+
+  wasTaken(account: string, chat: string, message: string): boolean {
+    const state = this.accounts.get(account)
+    const key = messageKey(chat, message)
+    return Boolean(state?.seen.has(key) || state?.chained.has(key))
+  }
+
+  chainOf(account: string, chat: string, message: string): string | undefined {
+    return this.accounts.get(account)?.chained.get(messageKey(chat, message))
+  }
+
+  take(account: string, chat: string, message: string, chain: string | null, now: number): void {
+    const { seen, chained } = this.of(account)
+    const key = messageKey(chat, message)
+    if (chain) {
+      keep(chained, key, chain, MAX_CHAINED)
+    } else {
+      keep(seen, key, now, MAX_SEEN)
+    }
+    for (const [old, at] of seen) {
+      if (now - at < SEEN_MS) {
+        break
+      }
+      seen.delete(old)
+    }
+    this.file.changed()
+  }
+
+  met(account: string, { id, name, bot }: Person): void {
+    const { people } = this.of(account)
+    const known = people.get(id)
+    keep(people, id, { id, name: name ?? known?.name, bot }, MAX_PEOPLE)
+    if (!known || (name && known.name !== name) || known.bot !== bot) {
+      this.file.changed()
+    }
+  }
+
+  /** Whoever wrote last comes first. */
+  people(account: string): Person[] {
+    return [...(this.accounts.get(account)?.people.values() ?? [])].toReversed()
+  }
+
+  forget(account: string): void {
+    this.accounts.delete(account)
+    this.file.changed()
+  }
+
+  private of(account: string): AccountState {
+    const state = this.accounts.get(account) ?? new AccountState()
+    this.accounts.set(account, state)
+    return state
+  }
+
+  private read(raw: string): 'ok' | 'corrupt' | 'newer' {
+    let json: unknown
+    try {
+      json = JSON.parse(raw)
+    } catch {
+      return 'corrupt'
+    }
+    const { data } = stateSchema.safeParse(json)
+    if (!data) {
+      const { data: other } = z.object({ version: z.number() }).safeParse(json)
+      return other && other.version > 1 ? 'newer' : 'corrupt'
+    }
+    this.accounts = new Map(
+      Object.entries(data.accounts).map(([id, saved]) => [id, new AccountState(saved)])
+    )
+    return 'ok'
+  }
+}

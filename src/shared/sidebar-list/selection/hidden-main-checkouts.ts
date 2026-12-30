@@ -38,6 +38,9 @@ export function getHiddenMainCheckouts({
   botListed: ReadonlySet<string> | undefined
   isDefaultBranch?: (worktree: Worktree, repo: Repo) => boolean
 }): Worktree[] {
+  if (repos.length === 0) {
+    return []
+  }
   // Host-qualified: the same id can be shown on one host and hidden on another.
   const visible = new Set(visibleWorktrees.map(getWorktreeHostIdentity))
   return repos.flatMap((repo) => {

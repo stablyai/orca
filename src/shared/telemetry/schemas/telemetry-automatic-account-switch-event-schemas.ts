@@ -192,7 +192,18 @@ const terminalHolds = {
     'launch_unready',
     'launch_binding'
   ],
-  delivery: ['new_input', 'submit_withheld', 'send_failed']
+  delivery: [
+    'new_input',
+    'submit_withheld',
+    'send_permission',
+    'send_permission_title',
+    'send_permission_hook',
+    'send_permission_screen',
+    'send_plugin_denied',
+    'send_not_writable',
+    'send_after_enter',
+    'send_failed'
+  ]
 } as const
 const terminalHoldReasons = Object.values(terminalHolds).flat()
 export type TerminalHoldReason = (typeof terminalHoldReasons)[number]
@@ -219,6 +230,7 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
         ])
         .optional(),
       result: automaticAccountSwitchContinuedResultSchema,
+      commands_running: z.boolean().optional(),
       recover_ms_bucket: automaticAccountSwitchRecoverMsBucketSchema.optional()
     })
     .strict()
@@ -349,9 +361,44 @@ export const accountSignInResultSchema = lazyZodSchema(() =>
       kind: z.enum(['add', 'sign_in_again']),
       way: z.enum(['browser', 'copy_link', 'device', 'pasted_code']),
       result: z.enum(RES),
+      reason: z
+        .enum([
+          'cli_missing',
+          'cli_unrunnable',
+          'unsupported_cli',
+          'config_blocked',
+          'wsl_setup',
+          'callback_busy',
+          'link_failed',
+          'network',
+          'process_exit',
+          'taken_over',
+          'identity_missing',
+          'storage',
+          'plan_multiple',
+          'plan_unrecognized',
+          'no_plan',
+          'subscription_required',
+          'verification_required',
+          'ineligible',
+          'invalid_grant',
+          'oauth_denied',
+          'save_failed',
+          'launch_failed',
+          'unknown'
+        ])
+        .optional(),
+      plan_single_answered: z.literal(true).optional(),
       runtime: z.enum(['local', 'wsl'])
     })
     .strict()
+    .refine(
+      ({ provider, result, reason, plan_single_answered }) =>
+        (plan_single_answered === undefined || provider === 'antigravity') &&
+        (reason === undefined ||
+          result === 'error' ||
+          (provider === 'antigravity' && result === 'refused'))
+    )
 )
 export type AccountSignInResultProps = z.infer<typeof accountSignInResultSchema>
 
@@ -405,10 +452,15 @@ export const automaticAccountSwitchEventSchemas = {
     z.strictObject({
       outcome: z.enum(['saved', 'gave_up', 'exited', 'limit', 'unverified']),
       wait: z.enum(['<1s', '1-10s', '10-30s', '30s+']),
-      moment: z.enum(['starting', 'renewing'])
+      moment: z.enum(['starting', 'renewing']),
+      placement: z.enum(['direct', 'relayed'])
     })
   ),
   account_sign_in_result: accountSignInResultSchema,
+  // Committed saved local starts, excluding account moves. Automatic means switching was enabled.
+  codex_account_restore: lazyZodSchema(() =>
+    z.object({ outcome: z.enum(['same', 'automatic', 'changed']) }).strict()
+  ),
   codex_restart_result: codexRestartResultSchema,
   antigravity_unreadable_usage_result: lazyZodSchema(() =>
     z.strictObject({

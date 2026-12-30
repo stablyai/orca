@@ -128,4 +128,19 @@ export class PluginKvStore {
       this.file.write(JSON.stringify(settings, null, 2))
     }
   }
+
+  /** Throws when the store is unreadable: the caller promises that nothing is left. */
+  deleteWithPrefix(prefix: string): void {
+    const settings = this.requireReadable()
+    let changed = false
+    for (const key in settings) {
+      if (Object.hasOwn(settings, key) && key.startsWith(prefix)) {
+        delete settings[key]
+        changed = true
+      }
+    }
+    if (changed) {
+      this.file.write(JSON.stringify(settings, null, 2))
+    }
+  }
 }

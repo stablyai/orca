@@ -128,6 +128,7 @@ describe('PluginKvStore', () => {
       error: 'storage file exists but could not be read; refusing to overwrite it'
     })
     expect(() => store.delete('token')).toThrow('refusing to overwrite it')
+    expect(() => store.deleteWithPrefix('token')).toThrow('could not be read')
     expect((await readFile(storePath)).equals(original)).toBe(true)
   })
 })
@@ -156,6 +157,7 @@ describe.each([
     })
     expect(() => store.delete('token')).toThrow('refusing to overwrite it')
     if (store instanceof PluginKvStore) {
+      expect(() => store.deleteWithPrefix('token')).toThrow('refusing to overwrite it')
       expect(() => store.get('token')).toThrow('refusing to overwrite it')
       expect(() => store.keys()).toThrow('refusing to overwrite it')
     } else {
