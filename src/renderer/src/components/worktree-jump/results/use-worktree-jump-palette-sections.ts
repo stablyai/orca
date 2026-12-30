@@ -93,14 +93,34 @@ export function useWorktreeJumpPaletteSections({
     [openTabItems, worktreeItems]
   )
 
+  const extraSectionLeads = useCallback(
+    ({ source, items }: (typeof extraSections)[number]) =>
+      hasQuery &&
+      shouldExtraSectionLeadPaletteSections({
+        bestEntityQualityRank: bestWorkspaceOrTabQualityRank,
+        bestExtraQualityRank: bestPaletteQualityRank(items.map((item) => item.result.qualityClass)),
+        leadsOnTie: source.leadsOnTie
+      }),
+    [bestWorkspaceOrTabQualityRank, hasQuery]
+  )
+  const hasSectionBelowChats =
+    openTabsMatchBetter &&
+    (worktreeItems.length > 0 ||
+      extraSections.some(
+        (section) =>
+          section.source.typedPlacement === 'before-workspaces' &&
+          section.items.length > 0 &&
+          !extraSectionLeads(section)
+      ))
   const liveSections = Number(worktreeItems.length > 0) + Number(openTabItems.length > 0)
   const chatPlacement = useMemo(
     () =>
       placeChatHistory(chatHistory, {
         sections: liveSections,
-        bestQualityRank: bestWorkspaceOrTabQualityRank
+        bestQualityRank: bestWorkspaceOrTabQualityRank,
+        hasSectionBelow: hasSectionBelowChats
       }),
-    [bestWorkspaceOrTabQualityRank, chatHistory, liveSections]
+    [bestWorkspaceOrTabQualityRank, chatHistory, hasSectionBelowChats, liveSections]
   )
   // Open Tabs and Chat history stay neighbors, also when chats lead the list.
   const openTabsLeadSections =
@@ -228,7 +248,8 @@ export function useWorktreeJumpPaletteSections({
       openTabOverflowCount: openTabs.overflowCount,
       multiPrimaryFirstScreen,
       multiPrimaryLayout,
-      visibleExtraSections: extraSections.map(({ source, items }): VisiblePaletteExtraSection => {
+      visibleExtraSections: extraSections.map((section): VisiblePaletteExtraSection => {
+        const { source, items } = section
         const expanded = expandedSectionCaps[`extra:${source.id}`] ?? 0
         const capped = capPaletteSection(
           items,
@@ -239,22 +260,14 @@ export function useWorktreeJumpPaletteSections({
           source,
           visible: capped.visible,
           overflowCount: capped.overflowCount,
-          leads:
-            hasQuery &&
-            shouldExtraSectionLeadPaletteSections({
-              bestEntityQualityRank: bestWorkspaceOrTabQualityRank,
-              bestExtraQualityRank: bestPaletteQualityRank(
-                items.map((item) => item.result.qualityClass)
-              ),
-              leadsOnTie: source.leadsOnTie
-            })
+          leads: extraSectionLeads(section)
         }
       })
     }
   }, [
-    bestWorkspaceOrTabQualityRank,
     chatPlacement,
     expandedSectionCaps,
+    extraSectionLeads,
     extraSections,
     hasQuery,
     middleCap,

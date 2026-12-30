@@ -28,15 +28,15 @@ const chat = (id: string): ExtraPaletteItem => ({
   }
 })
 /** Paints `first` for one search, then lists `next` for the same search. */
-const arrive = (first: string[], next: string[], slotIsBelowSelection: boolean) => {
+const arrive = (first: string[], next: string[], slotMayGrow: boolean) => {
   const paint = createChatHistoryPaint()
   const search = {}
   const place = (ids: string[]) =>
     placeChatHistory(
       { search, paint, items: ids.map(chat), count: ids.length, expanded: 0 },
-      { sections: 2, bestQualityRank: 2 }
+      { sections: 2, bestQualityRank: 2, hasSectionBelow: false }
     )
-  paint.record({ ...place(first), search, expanded: 0, slotIsBelowSelection })
+  paint.record({ ...place(first), search, expanded: 0, slotMayGrow })
   const late = place(next)
   return { ...late, rows: [late.slot, late.end].map((part) => part.visible.map((row) => row.id)) }
 }

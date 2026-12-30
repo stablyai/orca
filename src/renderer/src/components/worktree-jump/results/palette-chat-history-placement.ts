@@ -27,14 +27,16 @@ export type ChatHistoryPlacement = {
   /** How the first painted chats rank among the other sections. Later ones never move a section. */
   qualityRank: number
   hasExactName: boolean
+  /** Workspaces, Open Tabs or Bots start below the slot, so late rows would push them down. */
+  isAboveSections: boolean
 }
 
 /** What a search has painted, so later names never move the selected row or one above it. */
 export type PaintedChatHistory = ChatHistoryPlacement & {
   search: object
   expanded: number
-  /** A row added after the slot's last one lands below the selection. */
-  slotIsBelowSelection: boolean
+  /** A late row may join the slot without moving the selection or a section that starts below. */
+  slotMayGrow: boolean
 }
 
 /** Remembers one palette's last painted list, and whether an opening showed and used past chats. */
@@ -76,8 +78,8 @@ export type ChatHistoryResults = {
 /** Places new chats around what is painted, or freely when nothing is. */
 export function placeChatHistory(
   { search, paint, items, count, expanded }: ChatHistoryResults,
-  /** How many of Workspaces and Open Tabs match, and how well. */
-  live: { sections: number; bestQualityRank: number }
+  /** How many of Workspaces and Open Tabs match, how well, and if a section follows chats that do not lead. */
+  live: { sections: number; bestQualityRank: number; hasSectionBelow: boolean }
 ): ChatHistoryPlacement {
   const painted = paint.read(search)
   const inSlot = new Set(painted?.slot.visible.map((item) => item.id))
@@ -88,7 +90,7 @@ export function placeChatHistory(
   const slotTakesMore =
     !painted ||
     (atEnd.size + painted.end.overflowCount === 0 &&
-      (painted.slotIsBelowSelection || expanded > painted.expanded))
+      (painted.slotMayGrow || expanded > painted.expanded))
   const slotKeepsHint = !slotTakesMore && painted.slot.overflowCount > 0
   const visible = slotKeepsHint ? held : items.slice(0, Math.max(cap, held.length))
   const overflow = count - visible.length
@@ -96,23 +98,25 @@ export function placeChatHistory(
   const slotRows = slotTakesMore ? visible : visible.filter((item) => inSlot.has(item.id))
   const qualityRank =
     painted?.qualityRank ?? bestPaletteQualityRank(visible.map((item) => item.result.qualityClass))
-  const leads =
+  const ranksFirst =
     live.sections > 0 &&
     shouldExtraSectionLeadPaletteSections({
       bestEntityQualityRank: live.bestQualityRank,
       bestExtraQualityRank: qualityRank,
       leadsOnTie: false
     })
+  const leads = painted ? painted.slot.leads : ranksFirst
   const makesRoom = slotRows.length > 0 && live.sections > 1
   return {
     qualityRank,
+    isAboveSections: leads || live.hasSectionBelow,
     hasExactName:
       painted?.hasExactName ?? visible.some((item) => (item.result.rank?.destination ?? 3) <= 1),
     slot: {
       source,
       visible: slotRows,
       overflowCount: hintInSlot ? overflow : 0,
-      leads: painted ? painted.slot.leads : leads
+      leads
     },
     end: {
       source,
