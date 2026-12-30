@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from 'react'
-import type { AutomationRowMark } from '../../../../../shared/automations/automation-chat-row'
+import type { AutomationRowMark } from '#shared/automations/automation-chat-row'
 import { NativeChatEventRow } from '../messages/events/NativeChatEventRow'
 import {
   NATIVE_CHAT_INLINE_NAME,

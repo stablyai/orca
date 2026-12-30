@@ -5,7 +5,7 @@ import { JiraIcon } from '@/components/icons/JiraIcon'
 import { CommandItem } from '@/components/ui/command'
 import { CREATE_WORKTREE_ITEM_ID } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import type { CmdJTaskUrlCreatePreview } from '@/lib/workspace/search/worktrees/worktree-palette-task-url-match'
-import type { LinearIssue } from '../../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import { useTranslate } from '@/i18n/use-translate'
 
 function TaskUrlProviderIcon({

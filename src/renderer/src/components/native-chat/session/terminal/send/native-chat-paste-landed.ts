@@ -1,4 +1,4 @@
-import { sanitizeBracketedPasteText } from '../../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
+import { sanitizeBracketedPasteText } from '#shared/terminal/input/terminal-bracketed-paste-text'
 
 /** How often Enter re-reads the input line while the paste is still arriving. */
 export const NATIVE_CHAT_PASTE_LANDED_POLL_MS = 100

@@ -67,7 +67,7 @@ export class ChatAppPresses {
 
   private async answer(account: ChatAppInboxAccount, press: ChatPress): Promise<ChatPressed> {
     const { sender } = press
-    const { bot: botOf, outbox, questions, working } = this.deps
+    const { state, bot: botOf, outbox, questions, working } = this.deps
     const seam = this.deps.seam()
     if (!botOf(account.botId) || !seam) {
       return isStop(press) ? NOT_STOPPED : { note: UNSURE }
@@ -76,7 +76,7 @@ export class ChatAppPresses {
     const roleNow = () => {
       const bot = botOf(account.botId)
       const isOpen = outbox.connectionOf(account.id) === live
-      return bot && isOpen && !sender.bot
+      return bot && isOpen && !sender.bot && !state.isClosed(account.id, press.at.chat)
         ? localSenderRole(bot, 'plugin', account.id, account.owner, sender.id)
         : null
     }
