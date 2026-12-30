@@ -276,6 +276,7 @@ export function projectOrchestrationFleetWorker(
         worker.terminationReason === 'signaled',
       neverAttached: worker.neverAttached,
       liveness
-    })
+    }),
+    ...(worker.pendingQuestionId ? { pendingQuestionId: worker.pendingQuestionId } : {})
   }
 }
