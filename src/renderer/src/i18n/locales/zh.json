@@ -22049,8 +22049,7 @@
       },
       "errors": {
         "hostChangedInFlight": "执行 {{method}} 期间主机发生了变化；请刷新查看是否已执行。",
-        "linearFilterUpdateRequired": "需要更新此远程运行时才能筛选 Linear 议题。",
-        "remoteDownloadUpdateRequired": "远程文件下载需要更新版本的 Orca 服务器。请更新无头服务器后重试。"
+        "linearFilterUpdateRequired": "需要更新此远程运行时才能筛选 Linear 议题。"
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} 及另外 {{count}} 处",
@@ -26240,6 +26239,7 @@
       "redoDeleteKeptChanges": "“{{name}}”在撤销恢复后已发生更改，因此重做时已将其保留"
     },
     "agentNotes": {
+      "customCliUnavailable": "备注仍可编辑。如可用，请选择内置智能体",
       "targetSelected": "所选",
       "targetActive": "当前",
       "empty": "没有可发送的备注",
@@ -36999,6 +36999,8 @@
     "usage": {
       "blockedUntilReset": "已阻止，{{window}} 限额将在 {{duration}} 后重置",
       "blockedUntilResetUnknown": "已阻止，直到 {{window}} 限额重置",
+      "limitReached": "已达到 {{limit}} 上限 · {{usage}}",
+      "modelWeekly": "{{model}} 每周",
       "cursorModelsPool": "Cursor 模型"
     }
   },
