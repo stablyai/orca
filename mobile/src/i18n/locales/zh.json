@@ -2813,6 +2813,7 @@
       "connected": "已连接",
       "hostDataFailed": "无法读取主机数据",
       "hostTestFailed": "无法测试",
+      "hosts": "电脑",
       "internet": "互联网",
       "noConnection": "未连接",
       "noPairedHosts": "尚未配对，扫描二维码即可配对",

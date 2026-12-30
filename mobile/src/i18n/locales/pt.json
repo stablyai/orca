@@ -2964,6 +2964,7 @@
       "connected": "Conectado",
       "hostDataFailed": "Não foi possível ler os dados dos hosts",
       "hostTestFailed": "Não foi possível testar",
+      "hosts": "Computadores",
       "internet": "Internet",
       "noConnection": "Sem conexão",
       "noPairedHosts": "Nenhum — escaneie um código QR para parear",

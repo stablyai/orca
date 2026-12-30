@@ -2889,6 +2889,7 @@
       "connected": "Verbunden",
       "hostDataFailed": "Host-Daten konnten nicht gelesen werden",
       "hostTestFailed": "Test nicht möglich",
+      "hosts": "Computer",
       "internet": "Internet",
       "noConnection": "Keine Verbindung",
       "noPairedHosts": "Keine – zum Koppeln einen QR-Code scannen",

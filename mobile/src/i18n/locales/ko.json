@@ -2882,6 +2882,7 @@
       "connected": "연결됨",
       "hostDataFailed": "호스트 데이터를 읽지 못했습니다.",
       "hostTestFailed": "테스트하지 못했습니다.",
+      "hosts": "컴퓨터",
       "internet": "인터넷",
       "noConnection": "연결 안 됨",
       "noPairedHosts": "없음 — QR 코드를 스캔해 페어링하세요.",

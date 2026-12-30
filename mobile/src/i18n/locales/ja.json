@@ -2882,6 +2882,7 @@
       "connected": "接続済み",
       "hostDataFailed": "ホストデータを読み取れませんでした。",
       "hostTestFailed": "テストできませんでした。",
+      "hosts": "コンピュータ",
       "internet": "インターネット",
       "noConnection": "接続なし",
       "noPairedHosts": "なし（QR をスキャンしてペアリング）",

@@ -811,6 +811,7 @@
       "connected": "Connected",
       "unexpectedResponse": "Unexpected response",
       "noConnection": "No connection",
+      "hosts": "Computers",
       "hostTestFailed": "Could not test",
       "platform": "Platform"
     },

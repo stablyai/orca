@@ -2817,6 +2817,7 @@
       "connected": "Bağlı",
       "hostDataFailed": "Sunucu verileri okunamadı",
       "hostTestFailed": "Test edilemedi",
+      "hosts": "Bilgisayarlar",
       "internet": "İnternet",
       "noConnection": "Bağlantı yok",
       "noPairedHosts": "Yok — eşleştirmek için bir QR kodu tarayın",

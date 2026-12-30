@@ -2813,6 +2813,7 @@
       "connected": "已連線",
       "hostDataFailed": "無法讀取主機資料",
       "hostTestFailed": "無法測試",
+      "hosts": "電腦",
       "internet": "網際網路",
       "noConnection": "未連線",
       "noPairedHosts": "尚無主機，請掃描 QR Code 配對",
