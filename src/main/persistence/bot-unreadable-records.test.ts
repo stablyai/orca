@@ -152,15 +152,24 @@ describe('unreadable bot records', () => {
     }
   )
 
-  it.each(overLimits)('prefers a copy within the limits to one over: %o', (long) => {
-    const old = { ...makeTestBot({ name: 'Old' }), ...long }
-    for (const bots of [
-      [old, makeTestBot({ name: 'Now' })],
-      [makeTestBot({ name: 'Now' }), old]
-    ]) {
-      expect(partitionPersistedBots(bots, []).bots.map((bot) => bot.name)).toEqual(['Now'])
+  it.each(overLimits)(
+    'picks the copy older builds had live when a bot is saved twice: %o',
+    (long) => {
+      const refused = ['members', 'slackApps', 'linearWorkspaces', 'github', 'skillProjects']
+      const [over, within] = [
+        { ...makeTestBot({ name: 'Over' }), ...long },
+        makeTestBot({ name: 'Within' })
+      ]
+      // Older builds never had a refused copy live; one with a cut list was live when it came first.
+      const winner = refused.includes(Object.keys(long)[0]!) ? 'Within' : 'Over'
+      expect(partitionPersistedBots([over, within], []).bots.map((bot) => bot.name)).toEqual([
+        winner
+      ])
+      expect(partitionPersistedBots([within, over], []).bots.map((bot) => bot.name)).toEqual([
+        'Within'
+      ])
     }
-  })
+  )
 
   it('saves a bot apart while its list is over the limit, in its place in the order', async () => {
     seed({ bots: ['a', 'b', 'c'].map((id) => makeTestBot({ id, folder: id })) })
