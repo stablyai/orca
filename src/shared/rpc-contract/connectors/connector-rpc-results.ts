@@ -142,6 +142,7 @@ export type ConnectorRpcResults = {
   'bots.slack.setPostAs': BotSlackResult<ConnectorBotSlackPostAsResponse | undefined>
   'bots.slack.setUpApp': BotSlackResult<ConnectorBotSlackViaOrcaResponse>
   'bots.slack.state': BotSlackResult<ConnectorBotSlackStateResponse>
+  'bots.plugin.disconnect': BotSlackResult<undefined>
   'bots.telegram.cancelPairing': BotSlackResult<undefined>
   'bots.telegram.checkPrivacy': BotSlackResult<ConnectorTelegramCheckPrivacyResult>
   'bots.telegram.claimState': BotSlackResult<ConnectorTelegramClaimResult>
@@ -168,7 +169,7 @@ export type ConnectorRpcResults = {
   'connector.leaveThread': { ok: true; already?: true }
   'connector.postOwner': {
     status: 'queued'
-    source: 'lark' | 'telegram' | 'imessage'
+    source: 'lark' | 'telegram' | 'imessage' | 'plugin'
     place: string
   }
   'connector.react': { ok: true }

@@ -57,7 +57,8 @@ import {
   isNativeChatSetupFailureKind,
   useNativeChatHostSetupView
 } from '../../host-access/native-chat-host-setup'
-import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
+import { agentSessionFailureDetails } from '../../../../../../shared/agent-session/failures/agent-session-start-problem-words'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { NativeChatBotAnswerContext } from '../rows/native-chat-bot-answer-context'
 import { nativeChatFailureNoticeText } from './native-chat-failure-notice-text'
@@ -326,7 +327,7 @@ export function NativeChatNoticeRow({
         wslDistro,
         t
       }))
-  const failureDetail = agentSessionFailureDetailText(failure)
+  const failureDetail = agentSessionFailureDetails(failure, sayAgentSessionFailureTranslated)
   // The dock's card says the chat's current stop, and a past one leaves only Antigravity's sign-in
   // offer; a current notice the card is not saying (e.g. a /compact's) keeps its full row.
   // Mixed-block system messages and subagent sheets (no dock card) keep their full text and details.

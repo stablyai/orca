@@ -58,6 +58,8 @@ const LOCAL_PLACES_LIMIT_MS = 12_000
 
 type ResultPlace = Extract<AutomationBotResultsTo, object>
 type ChannelResult = Extract<ResultPlace, { channel: string }>
+// Results go to no chat app of a plugin yet.
+type LocalResultApp = ChatAppSource & LocalChatAppSource
 
 // Any other failure leaves open whether the app has the place.
 const NO_SUCH_PLACE = [ConnectorRefNotFoundError, ConnectorRefInexactError, NoSuchLocalPlaceError]
@@ -187,7 +189,7 @@ export async function botResultPlaces(
     return localGroupConversation(bot, ref.replace(/^feishu:/i, 'lark:'))?.externalId ?? null
   }
 
-  async function listLocal(app: LocalChatAppSource) {
+  async function listLocal(app: LocalResultApp) {
     const listing = getLocalChatActions(app)?.resultPlaces(runtime, bot)
     const list = listing && (await withTimeout(listing, LOCAL_PLACES_LIMIT_MS, null))
     return { app, places: [], state: 'failed' as const, ...list }
@@ -308,7 +310,7 @@ async function cloudPlace(
 
 async function localPlace(
   runtime: LocalChatActionRuntime,
-  app: LocalChatAppSource,
+  app: LocalResultApp,
   bot: Bot,
   written: string,
   askers: PlaceAskers | undefined
