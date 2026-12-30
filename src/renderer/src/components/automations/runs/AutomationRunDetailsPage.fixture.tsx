@@ -1,10 +1,10 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/execution-host/execution-host'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '@/store/index'
 import { mergeFetchedWorktrees } from '@/store/slices/worktrees/listing/fetched-worktree-merge'
 import { workspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalog/workspace-catalog-absence'

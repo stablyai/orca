@@ -98,6 +98,7 @@ export type BotsListAnswer = {
   githubEvents2?: boolean
   githubWorkflows?: boolean
   githubCiFinished?: boolean
+  teamsEvents?: true
   /** The host's name when it is a headless Orca server; null with a window; absent from an older host. */
   signInServer?: string | null
   // Read loosely: a paired host of another version may send anything.
@@ -110,6 +111,7 @@ type BotItemWriteAnswer = {
   created?: boolean
   unchanged?: boolean
   advice?: { codes: string[]; tip: string }
+  slackQuestion?: string
   intro?: string
 }
 
@@ -255,7 +257,7 @@ export type BotRpcResults = {
     clients?: BotRosterClient[]
   }
   'bots.sendRunAgain': { sessionId: string }
-  'bots.session.start': { sessionId: string }
+  'bots.session.start': { sessionId: string; tabGroupId?: string }
   'bots.share.prepare': { candidate: BotShareCandidateSummary; last?: BotSharePicks }
   'bots.share.publish': SkillCloudOperation<BotSharePublished>
   'bots.share.review': { review: BotShareReview | null }

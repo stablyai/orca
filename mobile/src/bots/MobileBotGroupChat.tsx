@@ -12,10 +12,13 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
-import { MobileOfflineState, MobileStateView } from '../components/feedback/MobileStateView'
+import { MobileStateView } from '../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import { groupStylesSheet } from './mobile-bot-group-styles'
-import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
-import { classifyConnection } from '../transport/connection/connection-health'
+import {
+  useHostScreenConnection,
+  useHostConnectionInputs
+} from '../transport/connection/client-context-connection-metrics'
 import { useHostProfile } from '../host-catalog/use-host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { useSettledMobileNativeChatInputLock } from '../session/native-chat/composer/field/use-mobile-native-chat-input-lease'
@@ -98,7 +101,13 @@ export function MobileBotGroupChat() {
   const roomClient = opened?.room === room ? (hostClient ?? opened.client) : null
   // The chat's outage line, after the same settle, so a self-healing blip never shows.
   const locked = useSettledMobileNativeChatInputLock(connected ? null : 'disconnected') !== null
-  const connectionInputs = useHostConnectionInputs(params.hostId)
+  const { verdict, recovering, waiting, onReconnect } = useHostScreenConnection(
+    state,
+    useHostConnectionInputs(params.hostId),
+    t,
+    roomClient ? undefined : params.hostId,
+    pairedHostState !== 'connected' ? () => void forceReconnect(params.hostId) : null
+  )
   const pairedHostName = useHostDisplay(useHostProfile(params.hostId)).title
   const computerKey = hostBotsKey(params.hostId, executionHost)
   const kept = useSyncExternalStore(
@@ -114,13 +123,14 @@ export function MobileBotGroupChat() {
   const hostName = executionHost
     ? workspaceServer?.name || keptServerLabel || pairedHostName
     : pairedHostName
-  const outage = locked
+  const showOutage = locked && !recovering
+  const outage = showOutage
     ? mobileNativeChatHostOutage(
         {
           pairedHostState,
-          pairedVerdict: classifyConnection({ state: pairedHostState, ...connectionInputs }, t),
+          pairedVerdict: verdict,
           hostName: pairedHostName,
-          reconnect: forceReconnect ? () => void forceReconnect(params.hostId) : null,
+          reconnect: () => void forceReconnect(params.hostId),
           server: workspaceServer
             ? {
                 ...workspaceServer,
@@ -141,6 +151,9 @@ export function MobileBotGroupChat() {
         client={roomClient}
         pairedHostClient={pairedHostClient ?? roomClient}
         connected={connected}
+        waitingForHost={
+          !showOutage && (state === 'connected' || waiting) && !workspaceServer?.desktopReach
+        }
         outage={outage}
         place={place}
         initialThreadId={params.threadId}
@@ -161,17 +174,10 @@ export function MobileBotGroupChat() {
         }
         title={keptName ?? t('bots.groups.group', 'Group')}
       />
-      {state === 'connecting' || state === 'handshaking' ? (
+      {waiting ? (
         <MobileStateView loading title={t('common.connectingToHost', 'Connecting to host…')} />
       ) : (
-        <MobileOfflineState
-          hostName={hostName}
-          onReconnect={
-            pairedHostState !== 'connected' && forceReconnect
-              ? () => void forceReconnect(params.hostId)
-              : null
-          }
-        />
+        <MobileOfflineState hostName={hostName} onReconnect={onReconnect} />
       )}
     </View>
   )

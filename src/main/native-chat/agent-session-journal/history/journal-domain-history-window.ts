@@ -1,7 +1,7 @@
 import {
   AGENT_SESSION_HYDRATE_MAX_OWN_ROWS,
   AGENT_SESSION_HYDRATE_TARGET_TURNS
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import { MAX_JOURNAL_LIFECYCLE_BATCH_MUTATIONS } from '../durable-rows/journal-row-schema'
@@ -13,7 +13,7 @@ import {
 } from '../../agent-session-wire/publication/history/agent-session-history-page-bounds'
 import { BOUNDED_FRAME_ROW_BYTES } from '../../agent-session-wire/publication/history/agent-session-bounded-frame-item'
 import { AGENT_SESSION_WIRE_PAYLOAD_HEAD_BYTES } from '../../agent-session-wire/publication/history/agent-session-item-wire-form'
-import { isStructuredAgentSessionStopNote } from '../../../../shared/agent-session/view/structured-agent-session-stop-note-identity'
+import { isStructuredAgentSessionStopNote } from '#shared/agent-session/view/structured-agent-session-stop-note-identity'
 import {
   possibleShortenedDshSql,
   readJournalDomainClientForms
@@ -71,7 +71,7 @@ export function selectJournalDomainHistoryWindow(
     (source) => source.sequence >= from && source.sequence < end
   )
   const headers = [
-    ...selectJournalDomainHistoryHeaders(
+    ...selectJournalDomainHistoryHeaders({
       db,
       where,
       prefix,
@@ -79,8 +79,8 @@ export function selectJournalDomainHistoryWindow(
       end,
       limit,
       maxOwnRows,
-      inRangeSources.length === 0 ? turnTarget : undefined
-    ),
+      hydrateTarget: inRangeSources.length === 0 ? turnTarget : undefined
+    }),
     ...inRangeSources
   ].sort(
     (a, b) => b.sequence - a.sequence || b.sequenceIndex - a.sequenceIndex || b.ordinal - a.ordinal
@@ -104,18 +104,29 @@ function windowTargetReached(
     : own >= limit
 }
 
+type HistoryHeadersQuery = {
+  db: Database.Database
+  where: string
+  prefix: readonly [string, string]
+  from: number
+  end: number
+  limit: number
+  maxOwnRows: number
+  hydrateTarget?: JournalDomainHistoryTurnTarget
+}
+
 /** Newest-first keyset over every scoped row: the existing 2×limit reach also caps sparse-root chats.
  *  An epoch+sequence cursor cannot split a sequence, so the boundary sequence is completed whole. */
-function selectJournalDomainHistoryHeaders(
-  db: Database.Database,
-  where: string,
-  prefix: readonly [string, string],
-  from: number,
-  end: number,
-  limit: number,
-  maxOwnRows: number,
-  hydrateTarget?: JournalDomainHistoryTurnTarget
-): JournalDomainHistoryHeader[] {
+function selectJournalDomainHistoryHeaders({
+  db,
+  where,
+  prefix,
+  from,
+  end,
+  limit,
+  maxOwnRows,
+  hydrateTarget
+}: HistoryHeadersQuery): JournalDomainHistoryHeader[] {
   const columns = `item_id, sequence, sequence_index, ordinal, root, subagent_row, subagent_group_key, turn_marker,
     CASE WHEN ${JOURNAL_DOMAIN_KNOWN_WIRE_SIZE_SQL} THEN 0 ELSE ${JOURNAL_DOMAIN_HISTORY_SUBMISSION_BYTES} END AS submission_bytes,
     COALESCE(CASE WHEN ${JOURNAL_DOMAIN_KNOWN_WIRE_SIZE_SQL} THEN item.wire_bytes END, octet_length(item.payload_json)) AS item_bytes,

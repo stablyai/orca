@@ -190,6 +190,7 @@ export function ChangeFileRow({
             disabled={ioBusy}
             onPress={guard(() => void resolveConflict(item, resolution))}
             hitSlop={4}
+            accessibilityRole="button"
             accessibilityLabel={t(
               'sourceControl.conflictActions.resolveFile',
               '{{action}}: {{path}}',
@@ -221,6 +222,7 @@ export function ChangeFileRow({
         disabled={ioBusy}
         onPress={guard(item.canUnstage ? unstage : stage)}
         hitSlop={8}
+        accessibilityRole="button"
         accessibilityLabel={
           item.canUnstage
             ? t('sourceControl.fileRows.unstageFile', 'Unstage {{path}}', { path: item.path })
@@ -336,7 +338,8 @@ export function GitFileRow({
   dimmed = false,
   onPage = false,
   onPress,
-  accessibilityLabel
+  accessibilityLabel,
+  trailing
 }: {
   status: GitFileStatus
   path: string
@@ -350,6 +353,8 @@ export function GitFileRow({
   /** Omitted for a drawing that can't be pressed. */
   onPress?: () => void
   accessibilityLabel: string
+  /** After the row's stats, e.g. a viewed tick. */
+  trailing?: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -379,6 +384,7 @@ export function GitFileRow({
             }
             added={added}
             removed={removed}
+            trailing={trailing}
           />
         </>
       )}

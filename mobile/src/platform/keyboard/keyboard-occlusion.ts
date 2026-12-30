@@ -3,9 +3,10 @@ import { Dimensions, Keyboard, type KeyboardMetrics } from 'react-native'
 import { subscribeKeyboardInset } from '../../layout/reserved-regions'
 import { hostOs } from '../host-os'
 
-export type SoftKeyboardState = { readonly height: number; readonly visible: boolean }
+type SoftKeyboardState = { readonly height: number; readonly visible: boolean }
 
 const CLOSED: SoftKeyboardState = { height: 0, visible: false }
+const IOS_KEYBOARD_MOTION_MS = 250
 
 // iOS frames are window-relative, and a resized iPad window can leave some or all of the keyboard outside it.
 function keyboardWindowOverlap({ screenX, screenY, width, height }: KeyboardMetrics): number {
@@ -155,4 +156,9 @@ export function measuredSoftKeyboardHeight(): number | null {
 
 export function useKeyboardOcclusion(): number {
   return useSoftKeyboard().height
+}
+
+// Android's did-events come once the keyboard has stopped.
+export function keyboardMotionMs(): number {
+  return hostOs() === 'ios' ? IOS_KEYBOARD_MOTION_MS : 0
 }

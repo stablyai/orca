@@ -1,6 +1,11 @@
+import {
+  isAutomaticSwitchingOn,
+  type AutomaticSwitchPreferences
+} from './automatic-account-switching'
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { resolveAutomaticUpdateMode } from '../updater/automatic-update-mode'
 import { HOST_OWNED_INTEGRATIONS, type HostOwnedIntegration } from './host-owned-integrations'
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../agent-accounts/automatic-switch-providers'
 import {
@@ -28,7 +33,6 @@ import { customCliAgentsSchema } from '../agent-launch/custom-cli-agents'
 /** Where a setting is saved: on the host the Settings picker names, or on the computer showing Settings. */
 export type SettingScope = 'host' | 'this-computer'
 
-export type AutomaticAccountSwitching = boolean
 export { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS }
 export type AutomaticAccountSwitchProvider = (typeof AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS)[number]
 export type AccountCooldowns = Partial<
@@ -38,8 +42,7 @@ export type AutomaticAccountSwitchHandledCuts = Partial<
   Record<AutomaticAccountSwitchProvider, string[]>
 >
 export type AutomaticAccountSwitchFloors = Partial<Record<AutomaticAccountSwitchProvider, number>>
-export type AutomaticAccountSwitchSettings = {
-  automaticAccountSwitching?: AutomaticAccountSwitching
+export type AutomaticAccountSwitchSettings = AutomaticSwitchPreferences & {
   accountCooldowns?: AccountCooldowns
   // Refusal time + 5h. Older versions treat equality with the end as a guess, so offset exact provider matches by 1ms.
   accountFallbackCooldowns?: AccountCooldowns
@@ -57,7 +60,7 @@ export function automaticAccountSwitchAfter(
   settings: AutomaticAccountSwitchSettings,
   provider?: AutomaticAccountSwitchProvider
 ): number {
-  if (settings.automaticAccountSwitching !== true) {
+  if (!isAutomaticSwitchingOn(settings, provider)) {
     return Infinity
   }
   if (!provider) {
@@ -163,6 +166,10 @@ const HOST_OWNED_SETTINGS = {
   codexTerminalServerIsolation: hostSwitch(true),
   providerAccountOrder: hostSetting(() => ProviderAccountOrderSchema, {}),
   automaticAccountSwitching: hostSwitch(false),
+  automaticAccountSwitchingByProvider: hostSetting(
+    () => z.partialRecord(z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS), z.boolean()),
+    {}
+  ),
   pausedAccounts: hostSetting(() => PausedAccountsSchema, {}),
   deleteChatHistoryWithWorkspace: hostSwitch(false),
   deleteOrcaChatsWithWorkspace: hostSwitch(false),
@@ -207,7 +214,7 @@ const HOST_OWNED_SETTINGS = {
   orchestrationWorkerAutoReleaseEnabled: hostSwitch(true),
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: hostSwitch(false),
-  experimentalSlackQuestionCards: hostSwitch(false),
+  serverAutomaticUpdates: hostSwitch(true),
   // The host that owns the clone does the repacking.
   experimentalShallowCloneRepack: hostSwitch(false),
   giteaApiBaseUrl: hostSetting(() => z.string().nullable(), null),
@@ -241,7 +248,12 @@ export const HOST_OWNED_SETTING_KEYS = HostOwnedSettingsSchema.keyof().options
 /** A host without the service behind one of these leaves it out of its reply. */
 export type WithholdableHostOwnedSettingKey = 'artifactSharingEnabled' | 'agentSkillSharingEnabled'
 
-type HostWriteKey = HostOwnedSettingKey | HostOwnedIntegration | 'experimentalAccountSwitching'
+type HostWriteKey =
+  | HostOwnedSettingKey
+  | HostOwnedIntegration
+  | 'experimentalAccountSwitching'
+  // COMPAT: hosts from before Slack question cards were on for everyone still list it.
+  | 'experimentalSlackQuestionCards'
 
 /** What a host reports: every key it has, each one it also accepts listed in `hostSettingWrites`. */
 export type ReportedHostOwnedSettings = Omit<HostOwnedSettings, WithholdableHostOwnedSettingKey> &
@@ -316,6 +328,15 @@ export function resolveHostOwnedSetting<K extends HostOwnedSettingKey>(
   return readHostOwnedSetting(settings, key) ?? declared[key].fallback
 }
 
+/** Whether a server with no window installs updates by itself: the switch once someone set it, else
+ *  the update mode of the profile it shares with a desktop. */
+export function serverUpdatesItself(settings: Readonly<Record<string, unknown>>): boolean {
+  return (
+    readHostOwnedSetting(settings, 'serverAutomaticUpdates') ??
+    resolveAutomaticUpdateMode(settings) === 'auto'
+  )
+}
+
 /** Every key the host has, so a client can show its value; `withheld` names the ones it has no service for. */
 export function projectHostOwnedSettings(
   settings: Readonly<Record<string, unknown>>,
@@ -329,6 +350,7 @@ export function projectHostOwnedSettings(
     ...(Object.fromEntries(
       reported.map((key) => [key, resolveHostOwnedSetting(settings, key)])
     ) as Omit<HostOwnedSettings, WithholdableHostOwnedSettingKey>),
+    serverAutomaticUpdates: serverUpdatesItself(settings),
     experimentalAccountSwitching: automaticAccountSwitching,
     hostSettingWrites: [
       ...reported,

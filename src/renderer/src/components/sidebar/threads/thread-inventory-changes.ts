@@ -1,3 +1,4 @@
+import { parseAgentStatusPaneIdentity } from '#shared/agent-status/identity/agent-status-worktree-attribution'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
@@ -16,6 +17,26 @@ export function runtimeWorkerKeys(runtime: Store['runtimeAgentOrchestrationByPan
     memberships.set(runtime, keys)
   }
   return keys
+}
+
+const workerTabs = new WeakMap<Store['runtimeAgentOrchestrationByPaneKey'], ReadonlySet<string>>()
+
+export function runtimeWorkerTabIds(
+  runtime: Store['runtimeAgentOrchestrationByPaneKey']
+): ReadonlySet<string> {
+  const cached = workerTabs.get(runtime)
+  if (cached) {
+    return cached
+  }
+  const tabs = new Set<string>()
+  for (const key of runtimeWorkerKeys(runtime)) {
+    const pane = parseAgentStatusPaneIdentity(key)
+    if (pane) {
+      tabs.add(pane.tabId)
+    }
+  }
+  workerTabs.set(runtime, tabs)
+  return tabs
 }
 
 function sameWorkers(before: Store, after: Store) {

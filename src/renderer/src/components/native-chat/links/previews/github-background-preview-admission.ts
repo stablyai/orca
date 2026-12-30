@@ -1,4 +1,4 @@
-import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 
 const backgroundSlots = new PrioritySemaphore(2)
 

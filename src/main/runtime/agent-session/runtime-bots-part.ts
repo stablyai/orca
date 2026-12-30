@@ -32,6 +32,7 @@ import type { ConnectorGitHubInstallations } from '../../connector-cloud/connect
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
 import type { SlackMirror } from '../../external-conversations/slack-mirror'
 import type { IMessageHost } from '../../imessage/imessage-host'
+import type { InstalledChatAppHost } from '../../plugins/chat-apps/chat-app-host-install'
 import type { InstalledLarkHost, LarkHostService } from '../../lark/lark-host-install'
 import type { AdmittedMessage } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -78,6 +79,8 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   larkHost: LarkHostService | null = null
   larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null = null
   imessageHost: IMessageHost | null = null
+  /** Accounts of chat app plugins; null where no connector is installed. */
+  chatAppHostLifecycle: InstalledChatAppHost | null = null
 
   readonly records: BotController
   readonly unsettledBotSessions = new UnsettledBotSessions()
@@ -117,6 +120,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
       },
       leaveGroups: (botId) => leaveBotGroups(deps, botId),
       forget: (botId) => this.forgetBot(botId),
+      forgetLogins: async (botId) => this.chatAppHostLifecycle?.forgetBot(botId),
       servedProfileId: () => this.servedOrcaProfileId
     })
     this.announcements = new BotAnnouncements(deps, this.records, () =>
@@ -323,7 +327,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
 
   /** A Slack conversation link was dropped or reassigned: retire open Slack cards by original cycle. */
   onConversationUnlinked(dropped: { source: string; externalId: string; botId?: string }): void {
-    void this.botItems.slackDrain?.onUnlinked(dropped)
+    this.botItems.eachCardDrain((drain) => void drain.onUnlinked(dropped))
   }
 
   /** Null in `orca serve` and in builds without cloud auth. */
@@ -337,7 +341,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
 
   serveOrcaProfile(profileId: string): void {
     if (this.servedOrcaProfileId && this.servedOrcaProfileId !== profileId) {
-      this.botItems.slackDrain?.resetForSwitch()
+      this.botItems.eachCardDrain((drain) => drain.resetForSwitch())
     }
     this.servedOrcaProfileId = profileId
   }

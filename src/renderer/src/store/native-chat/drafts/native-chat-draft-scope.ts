@@ -1,5 +1,5 @@
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type { NativeChatComposerDraftOwner } from './native-chat-composer-draft-storage'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {

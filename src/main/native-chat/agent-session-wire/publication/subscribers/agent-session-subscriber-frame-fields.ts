@@ -116,10 +116,10 @@ async function buildSubscriberFrame(
     : queuePublication
       ? queuePublication.value
       : ((await hooks.readQueuePublication?.(subscriber.sessionId)) ?? undefined)
-  // Changed cards may owe corrected rows, which only a journal frame can project.
+  // Changed cards may owe journal submissions or projected rows that only a captured frame delivers together.
   const queued =
-    subscriber.projectJournalEvent &&
     !journal &&
+    (!queuePublication || subscriber.projectJournalEvent) &&
     readQueued?.queuedMessages !== subscriber.queuePublication?.queuedMessages
       ? undefined
       : readQueued

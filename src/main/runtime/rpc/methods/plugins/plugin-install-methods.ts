@@ -7,12 +7,9 @@ import {
   PluginInstallParams,
   PluginUninstallParams,
   PluginUpdateParams
-} from '../../../../../shared/rpc-contract/plugins/plugins-params'
-import {
-  PLUGIN_NOT_FOUND_CODE,
-  PluginCliError
-} from '../../../../../shared/plugins/approval/plugin-cli-approval'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+} from '#shared/rpc-contract/plugins/plugins-params'
+import { PLUGIN_NOT_FOUND_CODE, PluginCliError } from '#shared/plugins/approval/plugin-cli-approval'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import { listPluginsForClients } from '../../../../plugins/discovery/plugin-client-list'
 import type { PluginService } from '../../../../plugins/plugin-service'
 import {

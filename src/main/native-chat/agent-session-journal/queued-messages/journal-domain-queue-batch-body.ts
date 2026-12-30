@@ -3,22 +3,22 @@ import { typedOnAnotherDevice } from '../../../bots/turns/bot-typed-in-orca'
 import {
   personTypistOf,
   typistOtherThanViewer
-} from '../../../../shared/agent-session/journal/agent-journal-typed-by'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-journal-typed-by'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   AgentSessionRefusalError,
   refuseUnclassified
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import {
   MAX_PROMPT_BYTES,
   SendBodyStructure
-} from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { offsetSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import type { QueuedMessageRow } from './queued-message-table'
 import {
   QUEUE_BATCH_BLOCK_COPY,
   type AgentSessionQueueBatchBlock
-} from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+} from '#shared/agent-session/requests/agent-session-queued-message-wire'
 
 export function refuseBatch(block: AgentSessionQueueBatchBlock): never {
   throw new AgentSessionRefusalError(

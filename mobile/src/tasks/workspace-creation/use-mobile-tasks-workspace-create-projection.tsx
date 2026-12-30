@@ -27,6 +27,7 @@ import {
   getTaskRepoDetail
 } from '../repositories/mobile-tasks-repository-presentation'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { taskItemResultKey } from '../item-detail/github-task-identity'
 import { taskWorkspaceSuggestedName } from '../task-list/mobile-tasks-options'
 
 const NO_BASE_BRANCH = {
@@ -47,6 +48,7 @@ export function useMobileTasksWorkspaceCreateProjection(
     repos,
     runtimeTaskSettings,
     setError,
+    clearItemFailure,
     setOrcaYamlTrustPrompt,
     setWorkspaceRepoPickerItem,
     updateForm,
@@ -155,17 +157,22 @@ export function useMobileTasksWorkspaceCreateProjection(
       })),
     [repoHostLabels, workspaceRepos, styles]
   )
-  const openWorkspaceCreate = useCallback((item: ActionableTaskItem, repoIdOverride?: string) => {
-    const suggestedName = taskWorkspaceSuggestedName(item)
-    updateForm({
-      ...CLOSED_WORKSPACE_FORM,
-      target: { item, ...(repoIdOverride ? { repoIdOverride } : {}) },
-      name: suggestedName,
-      lastAutoName: suggestedName
-    })
-    setOrcaYamlTrustPrompt(null)
-    setError('')
-  }, [])
+  const { jiraIssueKeyCasing } = runtimeTaskSettings
+  const openWorkspaceCreate = useCallback(
+    (item: ActionableTaskItem, repoIdOverride?: string) => {
+      const suggestedName = taskWorkspaceSuggestedName(item, jiraIssueKeyCasing)
+      updateForm({
+        ...CLOSED_WORKSPACE_FORM,
+        target: { item, ...(repoIdOverride ? { repoIdOverride } : {}) },
+        name: suggestedName,
+        lastAutoName: suggestedName
+      })
+      setOrcaYamlTrustPrompt(null)
+      setError('')
+      clearItemFailure(taskItemResultKey(item), 'create')
+    },
+    [clearItemFailure, jiraIssueKeyCasing]
+  )
   const startWorkspaceFor = useCallback(
     (item: ActionableTaskItem): void => {
       // Jira and Linear are not repo-scoped; ask for the target repo instead of choosing the first.

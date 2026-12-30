@@ -2,7 +2,7 @@ import { translate } from '@/i18n/i18n'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { browserCreateFailureCode } from '@/runtime/browser/creation/web-runtime-browser-create-failure-code'
 import type { WebRuntimeBrowserCreationFailureInfo } from '@/runtime/browser/creation/web-runtime-browser-creation-context'
-import { SEARCH_ENGINE_LABELS } from '../../../../../shared/browser/navigation/browser-url'
+import { SEARCH_ENGINE_LABELS } from '#shared/browser/navigation/browser-url'
 import type { WorkspaceBrowserTabIntent } from './workspace-browser-tab-open'
 
 // Differentiate concurrent URL tabs before titles load; omit queries so persisted labels cannot retain credentials/tokens.

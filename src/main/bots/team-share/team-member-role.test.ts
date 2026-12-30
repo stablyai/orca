@@ -423,6 +423,43 @@ describe('a team Member', () => {
     expect(saveApp).not.toHaveBeenCalled()
   })
 
+  it('saves no login of a plugin’s chat app once made one while signing in or connecting', async () => {
+    const r = await rig()
+    await saveTeam(r, team('admin'))
+    const mate = await matesComputer(r)
+    const { botId } = TEAMMATE
+    const login = { botId, pluginKey: 'acme.my-app', app: 'my-app', login: { token: 't' } }
+    const stop = vi.fn()
+    const signals: (AbortSignal | undefined)[] = []
+    const gone = Promise.withResolvers<{ status: 'refused'; reason: 'gone' }>()
+    let started: { status: 'signing-in'; signIn: string } | null = null
+    Reflect.set(r.runtime.parts.bots, 'chatAppHostLifecycle', {
+      ensureStarted: async () => ({
+        status: 'ready',
+        host: {
+          connectListed: (_input: unknown, _id: unknown, more: { signal?: AbortSignal }) => {
+            signals.push(more.signal)
+            return gone.promise
+          }
+        }
+      }),
+      signIns: { begin: () => started, isOpen: () => true, stop }
+    })
+    cleanups.push(() => void Reflect.set(r.runtime.parts.bots, 'chatAppHostLifecycle', null))
+
+    const connecting = mate.call('bots.plugin.connect', login).catch(() => null)
+    await vi.waitFor(() => expect(signals).toHaveLength(1))
+    started = { status: 'signing-in', signIn: 's-1' }
+    await mate.call('bots.plugin.connect', login)
+    expect([signals[0]?.aborted, stop.mock.calls]).toEqual([false, []])
+
+    await saveTeam(r, team('member'))
+    expect(signals[0]?.aborted).toBe(true)
+    expect(stop.mock.calls).toEqual([[{ botId, signIn: 's-1', by: TEAMMATE.accountId }]])
+    gone.resolve({ status: 'refused', reason: 'gone' })
+    await connecting
+  })
+
   it('reads no image a chat names by a path on the computer', async () => {
     const r = await rig()
     await saveTeam(r, team('admin'))
@@ -698,11 +735,15 @@ describe('where a share’s role is kept', () => {
 
   it('ends a sign-in whose person is made a Member while it is still starting', async () => {
     const r = await rig()
+    await saveTeam(r, team('admin'))
     const ended = vi.fn()
-    rolesOf(r).endWithAccess(TEAMMATE, ended)
+    const signIn = { id: 'flow-1', isOpen: () => true, end: ended }
+    rolesOf(r).endWithAccess(TEAMMATE, signIn)
+    // The same attempt, started again.
+    rolesOf(r).endWithAccess(TEAMMATE, signIn)
     await saveTeam(r, team('member'))
     await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(1))
-    rolesOf(r).endWithAccess(TEAMMATE, ended)
+    rolesOf(r).endWithAccess(TEAMMATE, signIn)
     await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(2))
   })
 })
@@ -713,7 +754,7 @@ it('marks no method for Members that writes files, git or settings, or drives a 
   )
   expect(
     marked.filter((name) =>
-      /^(git|terminal|browser|emulator|webhooks|network|orchestration\.(?!(workerDock(Read|Subscribe|Result)|peerMail(Deliver|Pull|Ack|Return))$)|google\.(?!status)|bots\.update|bots\.(composio|tools|slack|lark|telegram|teams)\.(?!state|status|offered|list|problems|cancelProblems|connections|eventsStatus))/.test(
+      /^(git|terminal|browser|emulator|webhooks|network|orchestration\.(?!(workerDock(Read|Subscribe|Result)|peerMail(Deliver|Pull|Ack|Return))$)|google\.(?!status)|bots\.update|bots\.(composio|tools|slack|lark|telegram|teams|plugin)\.(?!state|status|offered|list|problems|cancelProblems|connections|eventsStatus))/.test(
         name
       )
     )

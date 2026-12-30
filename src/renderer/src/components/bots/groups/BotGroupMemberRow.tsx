@@ -1,11 +1,11 @@
 import { useId } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { BotPickRow } from './BotPickList'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'

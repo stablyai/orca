@@ -2,14 +2,14 @@ import type { AppState } from '../../types'
 import type {
   WorkspaceCleanupBlocker,
   WorkspaceCleanupCandidate
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+} from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateHostId,
   getWorkspaceCleanupCandidateIdentity
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
-import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
-import { withCleanupVisitEvidence } from '../../../../../shared/workspace-cleanup/workspace-last-active'
+import { withCleanupVisitEvidence } from '#shared/workspace-cleanup/workspace-last-active'
 import {
   probeTerminalLiveness,
   shouldPreserveCleanupInspection
@@ -26,7 +26,7 @@ import {
   getWorkspaceCleanupDismissal
 } from './workspace-cleanup-dismissal'
 
-export type WorkspaceCleanupEnrichOptions = {
+type WorkspaceCleanupEnrichOptions = {
   applyDismissals?: boolean
 }
 
@@ -42,7 +42,7 @@ type WorkspaceCleanupEnrichmentProjection = {
   agentEvidence: ReturnType<typeof getWorkspaceCleanupAgentEvidence>
 }
 
-export const WORKSPACE_CLEANUP_ENRICHMENT_CONCURRENCY = 8
+const WORKSPACE_CLEANUP_ENRICHMENT_CONCURRENCY = 8
 const RECENT_VISIBLE_CONTEXT_MS = 24 * 60 * 60 * 1000
 const LOCAL_ENRICHMENT_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'dismissed',

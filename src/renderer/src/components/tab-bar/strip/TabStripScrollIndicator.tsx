@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { computeTabStripThumbLayout } from './tab-strip-scroll-metrics'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 
-export type TabStripScrollIndicatorProps = {
+type TabStripScrollIndicatorProps = {
   hasOverflow: boolean
   scrollContainerRef?: React.RefObject<HTMLElement | null>
   /** Called when tabs change the strip's size without a scroll event; returns an unsubscribe. */

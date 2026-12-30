@@ -1,4 +1,4 @@
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Track streaming separately from driving: passive viewers hold no presence lock but still need painting to keep Chromium producing frames.
 

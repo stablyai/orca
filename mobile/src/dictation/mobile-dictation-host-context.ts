@@ -76,7 +76,7 @@ export type MobileDictationHost = {
 }
 
 // The floating pill's own state, apart from the host's so a bar height or toast re-renders only the pill.
-export type MobileDictationPill = {
+type MobileDictationPill = {
   // Shown while the dictation's own screen is not.
   readonly away: boolean
   readonly title: string
