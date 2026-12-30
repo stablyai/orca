@@ -54,6 +54,23 @@ function readAhead(src: string): Promise<void> {
   })
 }
 
+/** Keeps `fingers` at how many are on the glass. */
+function trackFingers(fingers: { current: number }): () => void {
+  const count = (event: Event) => {
+    if (event instanceof TouchEvent) {
+      fingers.current = event.touches.length
+    }
+  }
+  const start = (event: Event) => {
+    count(event)
+    // On what was touched: once that is gone, as a slide's tap shield is, its lift does not reach the document.
+    event.target?.addEventListener('touchend', count, { passive: true })
+    event.target?.addEventListener('touchcancel', count, { passive: true })
+  }
+  document.addEventListener('touchstart', start, { capture: true, passive: true })
+  return () => document.removeEventListener('touchstart', start, { capture: true })
+}
+
 // Running a script blocks the page, so they run one at a time, each only once no finger is down and nothing has
 // scrolled, been typed or changed on screen for a while. A terminal's canvas changes nothing this can see.
 async function runWhileQuiet(
@@ -110,21 +127,8 @@ async function runWhileQuiet(
 /** While the page rests on `routeName`, loads the code of the screens it leads to, so they open the moment they are tapped. */
 export function useNextScreenPreload(routeName: string | undefined): void {
   const fingers = useRef(0)
-  // Counted for as long as the stack is up: a finger can stay down while a slide ends and the wait starts again.
-  useEffect(() => {
-    const count = (event: TouchEvent) => {
-      fingers.current = event.touches.length
-    }
-    const start = (event: TouchEvent) => {
-      count(event)
-      // A lift reaches only what was touched once that is gone, as a slide's tap shield is.
-      const touched = event.target as HTMLElement
-      touched.addEventListener('touchend', count, { passive: true })
-      touched.addEventListener('touchcancel', count, { passive: true })
-    }
-    document.addEventListener('touchstart', start, { capture: true, passive: true })
-    return () => document.removeEventListener('touchstart', start, { capture: true })
-  }, [])
+  // For as long as the stack is up: a finger can stay down while a slide ends and the wait starts again.
+  useEffect(() => trackFingers(fingers), [])
   useEffect(() => {
     const next = unloadedScreens(NEXT_SCREENS[routeName ?? ''] ?? [])
     if (next.length === 0) {
