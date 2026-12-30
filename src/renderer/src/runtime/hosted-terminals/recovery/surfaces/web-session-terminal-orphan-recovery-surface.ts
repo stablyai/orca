@@ -29,8 +29,6 @@ export type TerminalOrphanRecoveryState = WebTerminalOrphanTopologyState & {
   tabsByWorktree: Record<string, TerminalTab[]>
 }
 
-export type RecoveryDisposition = 'claim' | 'retain' | 'remove'
-
 type RecoverySurfaceCoordinates = {
   tabId: string
   leafId: string

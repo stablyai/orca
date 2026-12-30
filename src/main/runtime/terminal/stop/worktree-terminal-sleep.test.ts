@@ -277,3 +277,44 @@ it('reopens a pane of a workspace the lookup misses on a click, unless an SSH ho
   expect(startedIn).toEqual([path])
   rmdirSync(path)
 })
+
+const HOST_STOP = { kind: 'operator_close' as const }
+const OWN_EXIT = { kind: 'exited' as const, exitCode: 0 }
+
+it.each([
+  { ending: 'the given-up sleep, late', cause: HOST_STOP, kept: true },
+  { ending: 'its own exit', cause: OWN_EXIT, kept: false },
+  { ending: 'a close after the given-up sleep', cause: HOST_STOP, closed: true, kept: false },
+  { ending: 'its own exit as a later process', cause: OWN_EXIT, later: true, kept: false }
+])('keeps a tab asleep ($kept) whose shell ends by $ending', async (end) => {
+  const { runtime, store, terminals } = await setupTerminals(1)
+  const { ptyId, tabId, paneKey } = terminals[0]!
+  const { exits, ptyHost, records, stops } = runtime.parts
+  const runs = (incarnationId: string) =>
+    Object.assign(records.ptysById.get(ptyId!)!, { incarnationId })
+  runs('first')
+  ptyHost.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    listProcesses: async () => [{ id: ptyId!, worktreeId: WORKTREE_ID, cwd: '', title: '' }],
+    stopAndWait: async () => false
+  })
+  await expect(stops.sleepTerminalsForWorktree(`id:${WORKTREE_ID}`)).rejects.toThrow(
+    'terminal_worktree_sleep_failed'
+  )
+  if (end.closed) {
+    ptyHost.markPtyStopRequested(ptyId!)
+  }
+  const { incarnationId } = runs(end.later ? 'second' : 'first')
+  await exits.onPtyExit(ptyId!, 0, incarnationId, {
+    providerExitObserved: true,
+    cause: end.cause
+  })
+
+  const tabIds = (store.getWorkspaceSession().tabsByWorktree[WORKTREE_ID] ?? []).map(({ id }) => id)
+  expect(tabIds).toEqual(end.kept ? [tabId] : [])
+  expect(records.paneStarts.startStatuses.peek(paneKey!)?.status).toBe(
+    end.kept ? 'sleeping' : undefined
+  )
+})

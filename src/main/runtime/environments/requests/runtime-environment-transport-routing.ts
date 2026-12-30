@@ -51,6 +51,8 @@ export type CallOptions = {
   preparation?: ManagedRuntimeCallPreparation
   /** Support-routed reply budget once the host is reachable; timeoutMs still bounds connect and handshake. */
   responseTimeoutMs?: number
+  /** A chat picture: it waits in places of its own. */
+  chatImage?: boolean
   /** A preflight read that must not leave a control connection or status retries behind. */
   observeOnly?: true
   /** A poll, not the user: it is no use of an idle host. */
@@ -302,6 +304,8 @@ async function callPairedRuntimeEnvironmentInner({
               userDataPath,
               environment: currentEnvironment,
               ...call,
+              // Polled for every machine at once; each stamp would rewrite the saved servers.
+              ...(method === 'diagnostics.hostLoad' ? { recordUsage: false as const } : {}),
               responseTimeoutMs: options?.responseTimeoutMs,
               expectedPairingRevision: expected.pairingRevision,
               expectedRuntimeId: expected.runtimeId,
@@ -325,7 +329,8 @@ async function callPairedRuntimeEnvironmentInner({
           return response
         }, options?.wake === true),
       options?.signal,
-      rawParams
+      rawParams,
+      options?.chatImage
     )
   } catch (error) {
     if (error instanceof Error && error.name !== 'AbortError') {
