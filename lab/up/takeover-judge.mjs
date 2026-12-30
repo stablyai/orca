@@ -2,12 +2,15 @@
 import * as fs from 'node:fs'
 import { join } from 'node:path'
 const trial = +(/^--trial=(\d+)$/.exec(process.argv[2])?.[1] ?? 0)
-const all = process.argv.slice(trial ? 3 : 2).flatMap((d) =>
+const read = process.argv.slice(trial ? 3 : 2).flatMap((d) =>
   fs
     .readdirSync(d, { recursive: true })
-    .filter((f) => /\d+-(main|copy|fix|same)-\d+(-nolook)?(-fit)?\.json$/.test(f))
+    .filter((f) => /\d+-(main|copy|fix|same)-\d+(-nolook)?(-fit|-closed)?\.json$/.test(f))
     .map((f) => JSON.parse(fs.readFileSync(join(d, f), 'utf8')))
 )
+/** Sessions that end before the update; they count for memory only. */
+const short = read.filter((r) => r.closedOnly),
+  all = read.filter((r) => !r.closedOnly)
 const med = (a) => {
   const s = a.toSorted((x, y) => x - y),
     m = s.length >> 1
@@ -111,7 +114,8 @@ export const judgeReopening = (pairs, limit) => {
     text
   ]
 }
-const ABOVE = 165
+/** Between the two states of each system with 20 terminals, in MiB. */
+const ABOVE = { darwin: 165, linux: 200 }
 /** Chance that the fix has at least `a` of its `n` in the higher state if it is no likelier there than main (b of m). */
 export const chance = (a, n, b, m) => {
   const choose = (x, y) =>
@@ -124,10 +128,10 @@ export const chance = (a, n, b, m) => {
   }
   return p
 }
-/** Memory of the Mac before the update: compared within each of its two states, and how often each occurs. */
-export const judgeStates = (fix, main, limit) => {
-  const [fh, mh] = [fix, main].map((l) => l.filter((v) => v > ABOVE)),
-    [fl, ml] = [fix, main].map((l) => l.filter((v) => v <= ABOVE))
+/** Memory before the update on the Mac and on Linux, 20 terminals: compared within each of its two states, and how often each occurs. */
+export const judgeStates = (fix, main, limit, above = ABOVE.darwin) => {
+  const [fh, mh] = [fix, main].map((l) => l.filter((v) => v > above)),
+    [fl, ml] = [fix, main].map((l) => l.filter((v) => v <= above))
   const p = chance(fh.length, fix.length, mh.length, main.length)
   const apart = [
     [fl, ml],
@@ -330,22 +334,38 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
         const [verdict, why] = judgeReopening(pairs, LIMIT.drawnMs[size])
         if (fit) {
           const i = interval(pairs.map(([a, b]) => a.allMs - b.allMs))
+          const verdict = !i
+            ? 'UNDECIDED'
+            : i[0] > 300
+              ? 'FAIL'
+              : i[1] <= 300
+                ? 'PASS'
+                : 'UNDECIDED'
           console.log(
-            `NOT SLOWER ${other}, output that fits: ${!i ? 'UNDECIDED, fewer than 6 pairs' : i[0] > 0 ? 'FAIL' : 'not shown slower'}, all terminals ${i?.join(' to ')}`
+            `NOT SLOWER ${other}, output that fits, all terminals, limit 300: ${verdict}, ${i?.join(' to ') ?? 'fewer than 6 pairs'}${i && i[0] > 0 ? '; slower than main beyond chance' : ''}`
           )
         }
         console.log(`REOPENING ${other}, limit ${LIMIT.drawnMs[size]}: ${verdict}, ${why}`)
       }
     }
-    const byState = os.startsWith('darwin') && size === 20
+    const byState = !fit && size === 20 && /^(darwin|linux)/.test(os)
     if (byState) {
-      for (const other of ['fix', 'copy']) {
-        const before = (side) => whole(side, plain).map((r) => r.closedBefore)
-        if (before(other).length) {
-          console.log(
-            `MEMORY before the update, by state, ${other}: ${judgeStates(before(other), before('main'), LIMIT.closedBefore[size]).join(', ')}`
-          )
-        }
+      const mac = os.startsWith('darwin'),
+        before = (sides) =>
+          (mac
+            ? sides.flatMap((side) => whole(side, plain))
+            : short.filter((r) => r.os === os && r.done && sides.includes(r.side))
+          ).map((r) => r.closedBefore)
+      // On Linux main and its copy, the same build, are the baseline together: the low state is rare there.
+      for (const [other, base] of mac
+        ? [
+            ['fix', ['main']],
+            ['copy', ['main']]
+          ]
+        : [['fix', ['main', 'copy']]]) {
+        console.log(
+          `MEMORY before the update, by state, ${other}: ${judgeStates(before([other]), before(base), LIMIT.closedBefore[size], ABOVE[mac ? 'darwin' : 'linux']).join(', ')}`
+        )
       }
     }
     for (const k of byState
@@ -382,7 +402,9 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
 }
 if (trial) {
   // Only whether every value was measured; not whether the fix works.
-  const broken = all.filter((r) => lacks(r).length)
-  console.log(`trial: ${all.length} sessions, ${broken.length} unusable ${broken.map((r) => r.id)}`)
-  process.exit(all.length === trial && !broken.length ? 0 : 1)
+  const broken = [...all.filter((r) => lacks(r).length), ...short.filter((r) => !r.done)]
+  console.log(
+    `trial: ${read.length} sessions, ${broken.length} unusable ${broken.map((r) => r.id)}`
+  )
+  process.exit(read.length === trial && !broken.length ? 0 : 1)
 }

@@ -438,3 +438,14 @@ New case, 20 terminals of 40,000 lines (1.4 MB) each, which main's service keeps
 interval that includes 0 says only that no slowdown was shown, so it is given with its width.
 
 New row, several: twelve hidden terminals are opened one after another, 300 ms apart, right after the first drawing. In all rows on the fix the app's log must hold no restore that ran out of its 5 s.
+
+For the counted run, set by the lead and written while the trial 52738515849 was still building; the head is the one measured there or a later one named before the run.
+
+- Output that fits (20 terminals of 1.4 MB): PASS only if the upper end of the interval of all terminals is at most 300 ms, FAIL if the lower end is above 300, else undecided, which blocks. The
+  terminal on screen keeps its own limit. If the trial shows that this needs too many pairs, the number goes to the lead; the limit stays.
+- Memory before the update, Linux, 20 terminals, is compared by state like on the Mac, split at 200 MiB. Reason: of 27 sessions so far 2 of 18 of main and its copy held 175 or 176 MiB and all others 221 to
+  233, so a rare low one decides the interval. Seen before this was written; none of those sessions counts. Both states: medians at most 40 MiB apart, and the fix not in the high one more often by more than
+  chance (one-sided exact test, 5%). 36 rounds of main, copy and fix that end before the update (closed); main and copy are the same build and form the baseline together. If main is low in 1 of 6, a
+  fix that never is fails 93 times in 100; if main is low in only 1 of 9, clearly less often.
+- Memory before the update, Windows, 1 terminal: the old rule with 15 pairs. With the 40 sessions seen so far an identical copy passes 98 times in 100 with 15 pairs, 61 with 6.
+- Memory while the app is open gets a row of its own; its limit is written here before the counted run, from the same terminals without a takeover.

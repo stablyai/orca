@@ -1,4 +1,4 @@
-// LAB ONLY. node takeover.mjs <round> <main|copy|fix|same>:<terminals>[:nolook[:fit]] ...  See "Output kept through a takeover" in RULE.md.
+// LAB ONLY. node takeover.mjs <round> <main|copy|fix|same>:<terminals>[:nolook[:fit|closed]] ...  See "Output kept through a takeover" in RULE.md.
 import * as fs from 'node:fs'
 import { join } from 'node:path'
 import * as L from './lib.mjs'
@@ -33,20 +33,22 @@ export const mib = (pid) => {
   return Math.round(v * 10) / 10
 }
 async function session(spec) {
-  const [side, size, nolook, fit] = spec.split(':'),
+  const [side, size, nolook, what] = spec.split(':'),
+    fit = what === 'fit',
     // 40,000 lines are 1.4 MB: the service keeps all of it, in main too.
     burst = fit ? 40000 : 90000,
     build = side === 'fix' ? 'fix' : 'main'
   const from = `1.4.327-lab.${build}`,
     to = side === 'same' ? from : `${from}2`
-  const id = [round, side, size, nolook, fit].filter(Boolean).join('-'),
+  const id = [round, side, size, nolook, what].filter(Boolean).join('-'),
     r = {
       id,
       round: +round,
       side,
       size: +size,
       look: !nolook,
-      fit: Boolean(fit),
+      fit,
+      closedOnly: what === 'closed',
       os: `${process.platform}-${process.arch}`
     }
   const o = new L.Orca(L.newProfile(id)),
@@ -82,6 +84,10 @@ async function session(spec) {
     r.writeMs = Date.now() - t0
     await sleep(10000)
     r.closedBefore = mib(r.old.pid)
+    if (r.closedOnly) {
+      r.done = true
+      return
+    }
     // After the measurement, because looking collects garbage; before the second version starts, because its first read clears the flag.
     if (r.look) {
       r.held = await serviceState(r.old.pid)
