@@ -31595,6 +31595,7 @@
       "counts": "Projets : {{projects}} · Espaces de travail : {{workspaces}} · Terminaux : {{terminals}} · Chats : {{chats}}",
       "whatHappens": "Vos fichiers restent où ils sont. Les terminaux redémarrent dans le même dossier ; leur sortie, l'historique du shell et les conversations des agents sont conservés.",
       "whyHost": "Le travail s’exécute alors dans Linux, à côté de vos fichiers : les terminaux, Git et les modifications de fichiers sont plus rapides et plus fiables. Vos projets ne changent pas.",
+      "staysUsable": "En attendant, vous pouvez continuer à utiliser ces projets depuis Windows.",
       "projects": "Projets dans {{distro}}",
       "folderBadge": "Dossier",
       "notMoving": "Non déplacé",

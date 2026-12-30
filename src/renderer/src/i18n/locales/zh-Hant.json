@@ -30945,6 +30945,7 @@
       "counts": "專案：{{projects}} · 工作區：{{workspaces}} · 終端機：{{terminals}} · 聊天：{{chats}}",
       "whatHappens": "你的檔案會留在原處。終端機會在同一個資料夾中重新啟動；其輸出、殼層歷程記錄和代理程式對話都會保留。",
       "whyHost": "工作將在 Linux 中、緊鄰你的檔案執行，因此終端機、Git 和檔案變更會更快、更可靠。你的專案不會改變。",
+      "staysUsable": "在此期間，你可以繼續從 Windows 使用這些專案。",
       "projects": "{{distro}} 中的專案",
       "folderBadge": "資料夾",
       "notMoving": "不移動",
