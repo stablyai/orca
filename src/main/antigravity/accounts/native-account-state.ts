@@ -219,6 +219,7 @@ export function assertRemovable(
   ) {
     throw new Error('Switch agy to another account before removing the one it is signed in to.')
   }
+  return account
 }
 
 export async function removeAntigravityVaultAccount(
