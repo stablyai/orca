@@ -2,13 +2,15 @@ import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { closedThreadDoneAt, threadKey, type ThreadRecord } from '#shared/threads/thread-record'
 import type { ClosedThread } from '#shared/threads/thread-wire'
+import type { ThreadSnoozeState } from '../push/notifications/thread-notification-snoozes'
+import { returnFields } from './open-thread-states'
 
-function canReopen({ chat, provider, agent }: ThreadRecord): boolean {
+export function canReopen({ chat, provider, agent }: ThreadRecord): boolean {
   return Boolean(chat || (provider && isAiVaultAgent(agent)))
 }
 
 /** Bots' chats and archived workspaces keep their threads to themselves. */
-function listsThreads(summary: RuntimeWorktreePsSummary | undefined): boolean {
+export function listsThreads(summary: RuntimeWorktreePsSummary | undefined): boolean {
   return (
     !!summary &&
     !summary.isArchived &&
@@ -24,27 +26,36 @@ export function closedThreads(
     summaryOf,
     isOpen,
     titleOf,
+    snoozeOf,
     now
   }: {
     summaryOf: (workspace: string) => RuntimeWorktreePsSummary | undefined
     isOpen: (record: ThreadRecord) => boolean
     titleOf: (record: ThreadRecord) => string
+    snoozeOf: (record: ThreadRecord) => ThreadSnoozeState
     now: number
   }
 ): ClosedThread[] {
   return records
     .flatMap((record): ClosedThread[] => {
-      const { last, workspace, chat, provider, agent } = record
+      const { choice, last, workspace, chat, provider, agent } = record
       const summary = last && summaryOf(workspace)
       if (!summary || !listsThreads(summary) || !canReopen(record) || isOpen(record)) {
         return []
       }
-      const doneAt = closedThreadDoneAt(record, now)
+      const snooze = snoozeOf(record)
+      const {
+        state,
+        returnedAt = 0,
+        ...back
+      } = returnFields(snooze, choice, Math.max(last.at, last.turn ?? 0), now)
+      const doneAt = state ? undefined : closedThreadDoneAt(record, now, returnedAt)
       return [
         {
           id: threadKey(record),
-          state: doneAt === undefined ? 'closed' : 'done',
-          ...(doneAt === undefined ? {} : { doneAt }),
+          ...back,
+          state: state ?? (doneAt === undefined ? 'closed' : 'done'),
+          ...(doneAt === undefined ? (returnedAt ? { returnedAt } : {}) : { doneAt }),
           worktreeId: summary.worktreeId,
           workspaceName: summary.displayName,
           ...(summary.repo ? { projectName: summary.repo } : {}),
