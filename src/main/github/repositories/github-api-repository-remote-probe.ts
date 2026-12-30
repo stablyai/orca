@@ -91,7 +91,8 @@ export async function getGitHubApiRepositoryForRemote(
     )
     const now = Date.now()
     pruneOriginRepoCache(now)
-    const cached = originRepoCache.get(cacheKey)
+    // A verified issue-source lookup must see a changed remote even within the identity TTL.
+    const cached = verification === 'all' ? undefined : originRepoCache.get(cacheKey)
     if (cached && cached.expiresAt > now) {
       return cached.value
     }
@@ -118,7 +119,7 @@ export async function getGitHubApiRepositoryForRemote(
               ...verifiedIdentityArgs
             )
       // Undefined means auth inventory was unreadable; do not cache transient probe failures.
-      if (slug !== undefined) {
+      if (verification !== 'all' && slug !== undefined) {
         originRepoCache.set(cacheKey, {
           value: slug,
           expiresAt: Date.now() + ORIGIN_REPO_CACHE_TTL_MS

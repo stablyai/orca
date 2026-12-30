@@ -200,7 +200,10 @@ export async function getOwnerRepoForRemote(
   const cacheKey = `${runtimeKey}\0${context.repoPath}\0${remoteName}`
   const now = Date.now()
   pruneOwnerRepoCache(now)
-  const cached = ownerRepoCache.get(cacheKey)
+  // The URL cache checks the Git config signature and does not reuse unsigned results.
+  const cachedIdentity = () =>
+    probeOptions.requireVerifiedProbe ? undefined : ownerRepoCache.get(cacheKey)
+  const cached = cachedIdentity()
   if (cached && cached.expiresAt > now) {
     // Revalidate signed hits so remote changes are immediately visible.
     if (cached.configSignature !== undefined) {
@@ -220,7 +223,7 @@ export async function getOwnerRepoForRemote(
 
   const nextConfigSignature = await readLocalGitConfigSignature(context)
   const refreshedNow = Date.now()
-  const refreshedCached = ownerRepoCache.get(cacheKey)
+  const refreshedCached = cachedIdentity()
   if (refreshedCached && refreshedCached.expiresAt > refreshedNow) {
     return refreshedCached.value
   }
