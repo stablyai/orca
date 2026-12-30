@@ -232,6 +232,7 @@
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "hooksReviewBlocked": "The agent is waiting for someone to review new or changed hooks (\"Hooks need review\"). Open this run and trust them, or remove them. Scheduled runs keep going and succeed once nothing needs review.",
       "legacyTwinHosts": "This automation was saved before Orca tracked which host it runs on, and its project is on more than one host. Open the automation and pick the host it should run on.",
+      "mailSenderNotConfirmed": "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
       "managedHostServer": "Needs migration to {{host}}",
       "missedGraceWindow": "This run was past its missed-run grace window when Orca next checked.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
@@ -300,18 +301,13 @@
       "fixGoogleAction": "Turn off",
       "fixGoogleDetail": "For everyone, you included, from its next Google request.",
       "fixGoogleDone": "Google is off for {{name}}.",
-      "fixOnlyMe": "Keep {{name}} to yourself",
-      "fixOnlyMeAction": "Keep only me",
-      "fixOnlyMeConfirm": "Keep {{name}} to yourself?",
-      "fixOnlyMeConfirmDetail": "{{people}} can no longer ask {{name}}. Giving them access again asks you first.",
-      "fixOnlyMeDetail": "Removes the people you added here.",
-      "fixOnlyMeFailed": "Couldn’t remove {{names}}. Try again.",
       "full": "Remove someone before adding {{person}}.",
       "heading": "Asking for access",
       "here": "here",
       "newBot": "New bot…",
       "permissionFellBack": "{{agent}} has no {{mode}} mode, so {{name}} uses Ask for approval.",
       "place": "{{connector}} ({{workspace}})",
+      "reachChatApp": "Post in this chat app as {{name}}",
       "reachComputer": "Your files, commands and accounts on {{computer}}",
       "reachComputerDetail": "As you, as far as the permission below allows.",
       "reachDiscord": "Post in Discord as {{name}}",
@@ -411,6 +407,8 @@
       "showMoreWorkers_other": "Show {{count}} more workers"
     },
     "failures": {
+      "agentDisabledNoAlternatives": "Bot agent \"{{agent}}\" is turned off in Agent settings on this host. No runnable bot agents are currently available on this host.",
+      "agentDisabledWithAlternatives": "Bot agent \"{{agent}}\" is turned off in Agent settings on this host. Available agents on this host: {{agents}}.",
       "attachmentExpired": "{{names}}: this attachment expired. Attach it again.",
       "attachmentTooLarge": "{{name}} is over {{maxMb}} MB.",
       "attachmentUnreadable": "{{name}} can't be read.",
@@ -777,12 +775,6 @@
     "receipt": {
       "answeredCount_one": "You answered <answer>{{count}} question</answer>",
       "answeredCount_other": "You answered <answer>{{count}} questions</answer>"
-    },
-    "restartNote": {
-      "continued": "Orca asked the agent to continue after the restart.",
-      "notConnected": "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue.",
-      "refused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
-      "unconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message."
     },
     "subagentGroup": {
       "ran_one": "Ran {{count}} subagent",
@@ -1215,6 +1207,7 @@
       "uncommittedFiles_other": "{{count}} uncommitted"
     },
     "failure": {
+      "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
       "agentSwitchDropsApprovals": "{{targetAgent}} can't ask before it acts, so this chat stays on {{agent}} while it asks for approval.",
       "agentSwitchFailed": "Couldn't switch agents, so this chat stays on {{agent}}.",
       "agentSwitchNoAccount": "Couldn't switch to {{targetAgent}}: it isn't signed in here. Sign in to {{targetAgent}}, then send this message again. This chat is still on {{agent}}.",
@@ -1240,8 +1233,23 @@
       "providerResponseFailed": "{{agent}} couldn't finish this response. Open Details for more information.",
       "providerResponseFailedQuoted": "{{agent}} couldn't finish this response: {{detail}}.",
       "providerSafetyStopped": "{{agent}} stopped this response after a safety check. Review your request and send again.",
+      "providerSafetyStoppedInChat": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear to start fresh.",
+      "providerSafetyStoppedInGroup": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, start a new thread.",
       "providerUnavailable": "{{agent}} couldn't respond because the service is busy. Pick another model, or wait a little and send again.",
-      "selectedModel": "the selected model"
+      "selectedModel": "the selected model",
+      "startFolderNotPrivate": "The {{folder}} folder in Orca's data folder isn't private.",
+      "startFolderNotPrivateStep": "Let only the user who runs Orca own and open it, then send your message again.",
+      "startNoAnswer": "The computer running this chat took too long.",
+      "startNoAnswerHint": "On Linux, its user service (systemd) may not be answering.",
+      "startNoAnswerStep": "Check whether it is overloaded, then send your message again.",
+      "startNotAllowed": "Orca wasn't allowed to run a program or use a folder on the computer running this chat.",
+      "startNotAllowedStep": "Check the permissions there, then send your message again.",
+      "startProgramMissing": "A program it needs wasn't found on the computer running this chat.",
+      "startProgramMissingStep": "Check that {{agent}} starts in a terminal there, then send your message again.",
+      "startServerLog": "The server's log has more: logs/orcad.trace.ndjson in Orca's data folder on that computer.",
+      "startServiceRestarted": "Orca's background service restarted while this chat was starting.",
+      "startStorageFull": "Orca has no storage space left on the computer running this chat.",
+      "startStorageFullStep": "Free some up, then send your message again."
     },
     "fileReader": {
       "reviewNotes_one": "{{count}} review note",

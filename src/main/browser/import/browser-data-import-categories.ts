@@ -143,10 +143,17 @@ export async function importCookiesCategory(
     }
   }
 
+  return cookieCategoryResult(result, browser.label)
+}
+
+export function cookieCategoryResult(
+  result: BrowserCookieImportResult,
+  browserLabel: string
+): BrowserCookiesImportCategoryResult {
   if (!result.ok) {
     const error =
       result.reasonCode === 'databaseCopyFailed' || result.reasonCode === 'importFailedTryClosing'
-        ? closeBrowserFirstError(browser.label)
+        ? closeBrowserFirstError(browserLabel)
         : result.reason
     return {
       status: 'error',
