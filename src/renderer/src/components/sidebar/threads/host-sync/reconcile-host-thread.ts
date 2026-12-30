@@ -25,6 +25,8 @@ export type ThreadReport = NonNullable<ThreadsReport[number]>
 const MAX_TITLE_CHARS = 200
 /** Two computers never agree on a snooze to the millisecond: each counts what was left when it heard. */
 const SAME_SNOOZE_MS = 5000
+/** Far more than two clocks can seem to differ from one answer to the next. */
+const RENEWED_MS = 60 * 60 * 1000
 
 type HostIdentity = { key: string; thread: ThreadIdentity }
 const identities = new WeakMap<SavedThread, HostIdentity | null>()
@@ -50,28 +52,29 @@ export function hostIdentity(row: SavedThread): HostIdentity | undefined {
 
 /** Whether a closed row is done only because nobody touched it for a week, as every computer decides alike. */
 function settledItself(row: SavedThread): boolean {
+  if (row.restedAt !== undefined) {
+    return row.restedAt === row.completionAt
+  }
+  // Older versions did not mark it.
   const usedAt = Math.max(row.at, row.reopenedAt ?? 0, row.resumedAt ?? 0)
   return row.completionAt === usedAt + WEEK
 }
 
-/** A time of the row's turn on its host's clock. */
-const onHost = (at: number, row: SavedThread, behind: number): number =>
-  row.turnSeenHere ? at - behind : at
+/** When the person last chose for it. Nobody chose a week of rest: that began with its last use. */
+const chosenAt = (row: SavedThread): number =>
+  (row.completionAt ?? 0) - (settledItself(row) ? WEEK : 0)
 
 /** What the host chose, unless a newer turn began here. */
-const hostChoice = (host: SyncedThread | undefined, row: SavedThread, behind: number) =>
-  choiceStands(host?.choice, row.turn ? onHost(row.turn, row, behind) : undefined)
-    ? host?.choice
-    : undefined
+const hostChoice = (host: SyncedThread | undefined, row: SavedThread) =>
+  choiceStands(host?.choice, row.turn || undefined) ? host?.choice : undefined
 
-const isNewTurn = (turn: number, row: SavedThread, behind: number): boolean =>
-  turn > onHost(row.turn || row.at, row, behind) + SAME_TURN_MS
+const isNewTurn = (turn: number, row: SavedThread): boolean =>
+  turn > (row.turn || row.at) + SAME_TURN_MS
 
 function ownChoice(row: SavedThread, behind: number): ThreadChoice | undefined {
-  // The host has its own time of a turn that this window dated.
-  const turn = row.turnSeenHere ? undefined : row.turn || undefined
+  const turn = row.turn || undefined
   // Older versions kept no time of some choices.
-  const usedAt = onHost(row.at, row, behind) + behind
+  const usedAt = row.at + behind
   if (row.deleted) {
     return { state: 'deleted', at: Math.max(row.completionAt ?? 0, usedAt), turn }
   }
@@ -108,7 +111,7 @@ function backSinceDelete(
 ): SavedThread | undefined {
   // The delete covers a turn that this window had not heard of yet.
   const turn = last?.turn ?? 0
-  const isUsed = isNewTurn(turn, row, behind) && turn + behind > choiceRevision(row)
+  const isUsed = isNewTurn(turn, row) && turn + behind > choiceRevision(row)
   const isReopened = reopenedAt !== undefined && reopenedAt + behind > choiceRevision(row)
   return last && choice?.state !== 'deleted' && (isUsed || isReopened)
     ? {
@@ -120,8 +123,7 @@ function backSinceDelete(
         completionAt: undefined,
         title: last.title,
         at: last.at,
-        turn: last.turn ?? row.turn,
-        turnSeenHere: undefined
+        turn: last.turn ?? row.turn
       }
     : undefined
 }
@@ -132,17 +134,16 @@ function withHostLook(
   { last, snooze }: SyncedThread,
   behind: number
 ): SavedThread {
-  if (!last?.turn || !isNewTurn(last.turn, row, behind)) {
+  if (!last?.turn || !isNewTurn(last.turn, row)) {
     return row
   }
   const { title, at, turn } = last
-  const isOver = turn + behind > (row.completionAt ?? 0)
+  const isOver = turn + behind > chosenAt(row)
   return {
     ...row,
     title,
     at,
     turn,
-    turnSeenHere: undefined,
     ...(isOver
       ? { done: false, archived: undefined, completionAt: undefined, reopenedAt: undefined }
       : {}),
@@ -170,7 +171,8 @@ function takeSnooze(
     ...row,
     archived: undefined,
     done: false,
-    completionAt: changedAt,
+    // Snoozing a thread that is not done chooses nothing else, and this window has nothing to say of it.
+    ...(row.done || row.archived ? { completionAt: changedAt } : {}),
     ...snoozeOf({ snoozedUntil: until, snoozeChangedAt: changedAt, snoozeFromHost: true })
   }
 }
@@ -225,10 +227,9 @@ export function takeHostThread(
     return backSinceDelete(saved, host, behind)
   }
   const row = isOpen ? saved : withHostLook(saved, host, behind)
-  // A snooze that ended by itself since is nobody's choice.
-  const chosenAt = row.completionAt ?? 0
+  const lastChosenAt = chosenAt(row)
   const { snooze } = host
-  const choice = hostChoice(host, row, behind)
+  const choice = hostChoice(host, row)
   const at = (choice?.at ?? 0) + behind
   if (choice?.state === 'deleted') {
     return isOpen || (reopenedAt !== undefined && reopenedAt > at)
@@ -237,7 +238,7 @@ export function takeHostThread(
   }
   let next = row
   const isDone = !!(row.done || row.archived)
-  if (choice && isDone !== (choice.state === 'done') && at > chosenAt) {
+  if (choice && isDone !== (choice.state === 'done') && at > lastChosenAt) {
     next = {
       ...row,
       ...(isDone ? {} : snoozeOf()),
@@ -251,7 +252,7 @@ export function takeHostThread(
     next = takeSnooze(next, snooze, behind, {
       now,
       heldSnooze,
-      chosenAt: next === row ? chosenAt : 0
+      chosenAt: next === row ? lastChosenAt : 0
     })
   } else if (snooze?.returnedAt !== undefined) {
     // Marked done here before the person woke it elsewhere, while the host was away.
@@ -261,7 +262,7 @@ export function takeHostThread(
       { ...snooze, returnedAt: snooze.returnedAt },
       behind,
       now,
-      isBack ? chosenAt : undefined
+      isBack ? lastChosenAt : undefined
     )
   }
   return next === saved ? undefined : next
@@ -301,6 +302,26 @@ function reportedSnooze(
     : undefined
 }
 
+type OwnChoice = ThreadChoice & { reopened?: true }
+
+function isNewChoice(
+  own: OwnChoice,
+  known: ThreadChoice | undefined,
+  behind: number,
+  { isOpen, now }: Context
+): boolean {
+  if (!known) {
+    // A closed thread settles after a week on the host too, unless it hears that this one was reopened.
+    return own.state !== 'open' || !isOpen
+  }
+  const newerBy = own.at - known.at - behind
+  if (own.state === known.state) {
+    // The host counts a week of rest from its own, older time of the same choice. It takes no time from the future.
+    return own.state === 'open' && !isOpen && newerBy - Math.max(0, own.at - now) > RENEWED_MS
+  }
+  return own.state === 'deleted' || !!own.reopened || (known.state !== 'deleted' && newerBy > 0)
+}
+
 /** What the host lacks of the row, or has older, on the host's clock. */
 export function reportToHost(
   row: SavedThread,
@@ -310,26 +331,18 @@ export function reportToHost(
 ): ThreadReport | undefined {
   const { isOpen, now, reopenedAt } = context
   const thread = hostIdentity(row)?.thread
-  const usedAt = onHost(row.at, row, behind)
   // The host dropped it to make room, or would.
   const isTooOld =
-    (isOpen && row.completionAt !== undefined ? row.completionAt - behind : usedAt) <= floor
+    (isOpen && row.completionAt !== undefined ? row.completionAt - behind : row.at) <= floor
   if (!thread || row.pendingClose || (!host && isTooOld)) {
     return undefined
   }
-  const known = hostChoice(host, row, behind)
-  const own =
+  const known = hostChoice(host, row)
+  const own: OwnChoice | undefined =
     reopenedAt !== undefined && known?.state === 'deleted'
-      ? { state: 'open' as const, at: reopenedAt, reopened: true as const }
+      ? { state: 'open', at: reopenedAt, reopened: true }
       : ownChoice(row, behind)
-  const isNewer = !!own && !!known && own.at > known.at + behind
-  const isNews =
-    own &&
-    own.state !== known?.state &&
-    (known
-      ? own.state === 'deleted' || 'reopened' in own || (known.state !== 'deleted' && isNewer)
-      : // A closed thread settles after a week on the host too, unless it hears that this one was reopened.
-        own.state !== 'open' || !isOpen)
+  const isNews = !!own && isNewChoice(own, known, behind, context)
   const isGone = row.deleted || known?.state === 'deleted'
   // Its host lists a chosen thread by this when its agent did not outlive a restart.
   const isChosen =
@@ -339,8 +352,8 @@ export function reportToHost(
       ? undefined
       : {
           title: row.title.slice(0, MAX_TITLE_CHARS),
-          at: usedAt,
-          ...(row.turnSeenHere || !row.turn ? {} : { turn: row.turn })
+          at: row.at,
+          ...(row.turn ? { turn: row.turn } : {})
         }
   const snooze = isGone ? undefined : reportedSnooze(row, host, behind, context)
   return isNews || last || snooze

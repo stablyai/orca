@@ -45,9 +45,9 @@ export type SavedThread = {
   archived?: boolean
   done?: boolean
   completionAt?: number
+  /** The `completionAt` of a Done that a week without activity made, and no person. */
+  restedAt?: number
   turn?: number
-  /** This window dated that turn, from what the terminal printed: its host has its own time for it. */
-  turnSeenHere?: boolean
   /** When a person last sent it a message; its host may not say. */
   sentAt?: number
   /** Links prompts observed locally to later host status updates. */
@@ -125,16 +125,15 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
 }
 
 function threadActivity(thread: SidebarThread, entry?: AgentStatusEntry) {
-  const seenHere =
-    isClientAuthoritativeAgentStatusPane(thread.paneKey) &&
-    entry?.mirroredEvidenceReceivedAt === undefined
   return {
     turn: threadTurn(entry),
-    turnSeenHere: seenHere || undefined,
     ...(entry?.mirroredSubmission ??
       threadMessageIdentity(
         entry,
-        seenHere ? undefined : (entry?.updatedAt ?? thread.latestTimestamp)
+        isClientAuthoritativeAgentStatusPane(thread.paneKey) &&
+          entry?.mirroredEvidenceReceivedAt === undefined
+          ? undefined
+          : (entry?.updatedAt ?? thread.latestTimestamp)
       ))
   }
 }
@@ -291,10 +290,9 @@ export function closedDeadline(row: SavedThread) {
   return deadline(row, !!row.pendingClose && row.protectedFromCompletion)
 }
 
-/** Done by a week without activity. A snooze that ran out in it stays as when the thread came back, which the week began with. */
+/** Done by a week without activity. */
 export function settled(row: SavedThread, completionAt: number): SavedThread {
-  const reopenedAt = Math.max(row.reopenedAt ?? 0, row.snoozedUntil ?? 0) || undefined
-  return { ...row, ...snoozeOf(), done: true, completionAt, reopenedAt }
+  return { ...row, ...snoozeOf(), done: true, completionAt, restedAt: completionAt }
 }
 
 export function settleInactive(row: SavedThread, now: number): SavedThread {
@@ -327,6 +325,7 @@ function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread 
     turn: Math.max(row.turn ?? 0, other.turn ?? 0),
     ...messageFields(latest, latest === row ? other : row),
     completionAt: choice.completionAt,
+    restedAt: choice.restedAt,
     done: choice.done,
     archived: choice.archived,
     reopenedAt: choice.reopenedAt
@@ -411,6 +410,7 @@ export function transferTabChoice(
       ...snoozeAfterMessage(baseline, record),
       done: saved.done,
       completionAt: at,
+      restedAt: saved.restedAt,
       reopenedAt: saved.reopenedAt,
       archived: undefined
     }
@@ -434,8 +434,8 @@ const MERGED_FIELDS = [
   'agent',
   'done',
   'completionAt',
+  'restedAt',
   'turn',
-  'turnSeenHere',
   'sentAt',
   'promptId',
   'promptAt',
@@ -493,10 +493,8 @@ export function mergeThread(
     archived: undefined,
     done,
     completionAt,
+    restedAt: prior?.restedAt,
     turn,
-    turnSeenHere:
-      (turn === row.turn && row.turnSeenHere) ||
-      (turn === prior?.turn ? prior.turnSeenHere : undefined),
     ...messageFields(row, prior),
     reopenedAt
   }

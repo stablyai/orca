@@ -81,6 +81,28 @@ describe('a saved thread and its host', () => {
     expect(same).toMatchObject({ snoozedUntil: undefined, wokeAt: NOW - MINUTE })
   })
 
+  it('takes back a Done that only a week of rest made, once', () => {
+    const week = 7 * 24 * 60 * MINUTE
+    const at = NOW - 8 * 24 * 60 * MINUTE
+    const rested = { ...row, at, turn: at, done: true, completionAt: at + week }
+    const last = { title: 'Fix it', at, turn: at }
+    const undone = { last, choice: { state: 'open' as const, at: NOW - 2 * week, turn: at } }
+    expect(take(rested, undone)).toBeUndefined()
+    undone.choice.at = NOW - MINUTE - BEHIND
+    const open = take(rested, undone)
+    expect(open).toMatchObject({ done: false, reopenedAt: NOW - MINUTE })
+    const again = { ...rested, reopenedAt: NOW - MINUTE, completionAt: NOW - MINUTE + week }
+    expect(take(again, undone)).toBeUndefined()
+    // Used elsewhere since: the old copy's rest must not make it done for everyone.
+    const used = { title: 'More', at: NOW - 24 * 60 * MINUTE, turn: NOW - 24 * 60 * MINUTE }
+    expect(take(rested, { last: used })).toMatchObject({ title: 'More', done: false })
+    // Taken back here: its host still counts the week from an older choice.
+    const mine = { ...rested, done: false, completionAt: NOW, reopenedAt: NOW }
+    const old = hostThread({ last, choice: { state: 'open', at, turn: at } })
+    const sent = reportToHost(mine, old, { behind: 0, floor: 0 }, context)
+    expect(sent?.choice).toMatchObject({ state: 'open', at: NOW })
+  })
+
   it('takes a delete for a closed thread, and leaves an open one to its host', () => {
     const choice = { state: 'deleted' as const, at: TURN + MINUTE, turn: TURN }
     expect(take(row, { choice })).toMatchObject({ deleted: true, title: '' })
