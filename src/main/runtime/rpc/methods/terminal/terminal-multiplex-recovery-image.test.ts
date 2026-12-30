@@ -1,12 +1,20 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { LEAVE_SEQUENCE } from '#shared/terminal/output/terminal-covered-output-signals'
 import {
   TerminalStreamOpcode,
   decodeTerminalStreamText
 } from '#shared/terminal/stream/terminal-stream-protocol'
+import {
+  _resetHiddenRendererPtyDeliveryGateForTest,
+  markHiddenRendererPty
+} from '../../../../ipc/pty/delivery/pty-hidden-delivery-gate'
 import { connectionWithSixBytesOfCredit } from './terminal-multiplex-connection-fixture'
+import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'
 import { continueBehindImage } from './terminal-multiplex-recovery-image'
 
 const NOW = 1_000
+
+afterEach(_resetHiddenRendererPtyDeliveryGateForTest)
 
 it.each([
   ['a repaint', {}, 1],
@@ -415,3 +423,105 @@ it.each([
     expect(events).toContainEqual([1, `\x18\x1b^\x1b\\${CLIPBOARD}`])
   }
 )
+
+const FULL_WINDOW = 'abcdef'
+const SIGNALS = `\x07${CLIPBOARD}`
+
+/** The image shows `shown`, which is still queued when it comes. */
+async function replaceQueuedOutput(kind: string, shown: string, blocks: readonly string[]) {
+  const connection = connectionWithSixBytesOfCredit()
+  const { state, events, runtime, open, receive } = connection
+  const stream = await open(1)
+  const { ingestion, records, queries, screens } = runtime.parts
+  vi.spyOn(records, 'resolveLiveLeafForHandle').mockReturnValue({ ptyId: stream.ptyId })
+  vi.spyOn(queries, 'readTerminal').mockResolvedValue({
+    handle: stream.terminal,
+    status: 'running',
+    tail: [],
+    truncated: false,
+    nextCursor: null
+  })
+  if (kind !== 'first') {
+    ingestion.onPtyData(stream.ptyId, FULL_WINDOW, NOW)
+    stream.outputBatcher.flush()
+  }
+  markHiddenRendererPty(stream.ptyId)
+  stream.buffering = kind === 'first'
+  const image = {
+    data: 'IMAGE',
+    cols: 80,
+    rows: 24,
+    seq: (kind === 'first' ? 0 : FULL_WINDOW.length) + shown.length,
+    source: 'headless'
+  } as const
+  const captured = Promise.withResolvers<void>()
+  for (const method of [
+    'serializeTerminalBuffer',
+    'serializeAuthoritativeTerminalBuffer'
+  ] as const) {
+    vi.spyOn(screens, method).mockImplementation(async () => {
+      await captured.promise
+      return image
+    })
+  }
+  stream.ackPendingOutputOverflowed = kind === 'pushed'
+  const published =
+    kind === 'first'
+      ? publishMultiplexInitialSnapshot(state, { streamId: 1, terminal: stream.terminal }, stream)
+      : kind === 'pushed'
+        ? state.sendAckRecoverySnapshot(stream)
+        : state.sendRequestedSnapshot(stream, {})
+  for (const block of blocks) {
+    ingestion.onPtyData(stream.ptyId, block, NOW)
+    if (kind !== 'first') {
+      stream.outputBatcher.flush()
+    }
+  }
+  events.length = 0
+  captured.resolve()
+  await published
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
+  const sent = events.map((event) => (Array.isArray(event) ? event[1] : '')).join('')
+  return sent.slice(sent.indexOf('IMAGE') + 5).replaceAll(LEAVE_SEQUENCE, '')
+}
+
+describe.each(['first', 'pushed', 'requested'])('behind a %s image', (kind) => {
+  it('puts no later escape in front of the queued output it still sends', async () => {
+    const [shown, rest] = ['shown\x1b[c', 'hello world\r\n\x1b]52;c;aG']
+    expect(await replaceQueuedOutput(kind, shown, [shown, rest])).toBe(`\x1b[c${rest}`)
+  })
+
+  it('sends the signals and the split query of the output it replaces, each once', async () => {
+    const shown = `text${SIGNALS}\x1b[`
+    expect(await replaceQueuedOutput(kind, shown, [`text${SIGNALS}`, '\x1b[', 'cafter'])).toBe(
+      `${SIGNALS}\x1b[cafter`
+    )
+  })
+})
+
+it('sends the signals of output that a full queue dropped', async () => {
+  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+  const stream = await open(1)
+  const { ingestion, output, screens } = runtime.parts
+  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockImplementation(async () => ({
+    data: 'IMAGE',
+    cols: 80,
+    rows: 24,
+    seq: output.outputSequences.of(stream.ptyId),
+    source: 'headless'
+  }))
+  for (const block of [
+    FULL_WINDOW,
+    SIGNALS,
+    ...Array.from({ length: 60 }, () => 'y'.repeat(50_000))
+  ]) {
+    ingestion.onPtyData(stream.ptyId, block, NOW)
+    stream.outputBatcher.flush()
+  }
+  expect(stream.ackPendingOutputOverflowed).toBe(true)
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  await state.sendAckRecoverySnapshot(stream)
+
+  expect(JSON.stringify(events).split(JSON.stringify(SIGNALS).slice(1, -1))).toHaveLength(2)
+})
