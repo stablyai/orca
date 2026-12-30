@@ -36,6 +36,7 @@ export function NativeChatInlineVisualsSetting({
       >
         <SettingsSwitchRow
           label={entry.title}
+          setting="nativeChatInlineVisuals"
           description={entry.description}
           checked={enabled}
           ariaLabel={t(
