@@ -21,7 +21,7 @@ function makeHarness(status: UpdateStatus, last = 0) {
   const st: { nudge: string | null; last: number } = { nudge: null, last }
   const mode = () => 'auto' as const
   const s1 = { getAutomaticUpdateMode: mode, getLastUpdateCheckAt: () => st.last }
-  u.settings.connect({ ...s1, setLastUpdateCheckAt: (ts) => void (st.last = ts) })
+  u.settings.connect({ ...s1, setLastUpdateCheckAt: (ts) => void (st.last = ts ?? 0) })
   const n1 = { getPendingUpdateNudgeId: () => st.nudge, getDismissedUpdateNudgeId: () => null }
   const setN = (id: string | null) => void (st.nudge = id)
   u.nudges.connectStore({ ...n1, setPendingUpdateNudgeId: setN, setDismissedUpdateNudgeId: noop })
