@@ -74,7 +74,7 @@ export async function sendNotificationSettingsTestNotification(
           volume: volumeDraft
         })
       : null
-    if (soundResult && !soundResult.played) {
+    if (soundResult && !soundResult.played && soundResult.reason !== 'deduped') {
       toast.error(
         translate(
           'auto.components.settings.NotificationsPane.98d70fb261',

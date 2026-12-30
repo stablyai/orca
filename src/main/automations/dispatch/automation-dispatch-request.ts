@@ -37,6 +37,7 @@ import {
   isOrcadFencedAutomation,
   ORCAD_FENCED_AUTOMATION
 } from '../ownership/orcad-fenced-automation'
+import { earlierRunWaitsInChat } from './earlier-run-waits'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
 import { NEW_WORK_PAUSED_REASON, isNewWorkPaused } from '#shared/settings/new-work-pause'
 
@@ -202,6 +203,13 @@ export async function requestAutomationDispatch(
       dispatcher: async (request) => {
         // Resolve lazy launch modules before the final synchronous admission check so a pause/edit/stop cannot slip in across the import.
         await dispatcher.prepare?.()
+        // The chat can hit a limit or a card while the precheck runs.
+        if (
+          run.trigger === 'scheduled' &&
+          (await earlierRunWaitsInChat(ctx.store, automation, launchTarget))
+        ) {
+          throw new AutomationDispatchRefusedError(automationRunFailure('earlierRunQueued'))
+        }
         if (readRun().status !== 'dispatching') {
           throw new AutomationDispatchCancelledError(
             'The run changed before its agent could launch.'

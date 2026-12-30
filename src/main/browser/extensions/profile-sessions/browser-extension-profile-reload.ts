@@ -1,11 +1,15 @@
 import type { InstalledBrowserExtension } from '#shared/browser/extensions/browser-extension-types'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
+import { getBrowserExtensionSupportGeneration } from '../browser-extension-support'
 import { prepareBrowserExtensionDirectory } from '../installation/browser-extension-load-directory'
 import {
   noteBrowserExtensionReloadedWhileIdle,
   noteBrowserExtensionReloadPendingInIdleProfile
 } from './browser-extension-idle-kept-state'
-import { recordBrowserExtensionLoadFailure } from './browser-extension-load-errors'
+import {
+  clearBrowserExtensionLoadFailure,
+  recordBrowserExtensionLoadFailure
+} from './browser-extension-load-errors'
 import { getBrowserExtensionDnrStore } from '../declarative-net-request/session/browser-extension-dnr-store'
 import {
   getBrowserExtensionSessionForProfile,
@@ -38,30 +42,37 @@ export async function reloadBrowserExtensionWhereEnabled(
     ...browserSessionRegistry.listProfiles().map((profile) => profile.id),
     ...listBrowserExtensionRouteProfileIds()
   ]
-  const profileIds = everyProfileId.filter(
-    (profileId) =>
-      isEnabledIn(profileId, extension.id) && getBrowserExtensionSessionForProfile(profileId)
+  const enabledProfileIds = everyProfileId.filter((profileId) =>
+    isEnabledIn(profileId, extension.id)
+  )
+  const profileIds = enabledProfileIds.filter(
+    (profileId) => getBrowserExtensionSessionForProfile(profileId) !== null
   )
   for (const profileId of profileIds) {
     unloadBrowserExtensionFromProfile(profileId, extension.id)
   }
   const attached = new Set(profileIds)
+  const idleProfileIds = enabledProfileIds.filter((profileId) => !attached.has(profileId))
+  // Why: an idle profile keeps its last load failure until a reload or a successful load replaces it.
+  for (const profileId of idleProfileIds) {
+    clearBrowserExtensionLoadFailure(profileId, extension.id)
+  }
   getBrowserExtensionDnrStore().forgetSessionRulesOfOtherVersions(extension)
   // Profiles idle or going idle load the new copy, as a reload, when they reopen.
-  noteBrowserExtensionReloadedWhileIdle(
-    extension.id,
-    everyProfileId.filter(
-      (profileId) => isEnabledIn(profileId, extension.id) && !attached.has(profileId)
-    )
-  )
+  noteBrowserExtensionReloadedWhileIdle(extension.id, idleProfileIds)
   // Why go on after a failure on refresh: every profile is already unloaded and nothing rolls an
   // unpacked reload back. A Web Store replace stops at the first failure, since its caller then
   // reloads the previous version.
   let prepareError: unknown
   if (options.refresh) {
+    const generation = getBrowserExtensionSupportGeneration()
     try {
       await prepareBrowserExtensionDirectory(extension, { refresh: true })
     } catch (error) {
+      // Turning extensions off clears failures even if they are back on before the copy finishes.
+      if (generation === null || generation !== getBrowserExtensionSupportGeneration()) {
+        throw error
+      }
       prepareError = error
     }
   }
@@ -79,7 +90,6 @@ export async function reloadBrowserExtensionWhereEnabled(
       continue
     }
     if (prepareError !== undefined) {
-      recordBrowserExtensionLoadFailure(profileId, extension.id, prepareError)
       continue
     }
     try {
@@ -99,6 +109,11 @@ export async function reloadBrowserExtensionWhereEnabled(
     }
   }
   if (prepareError !== undefined) {
+    for (const profileId of enabledProfileIds) {
+      if (isEnabledIn(profileId, extension.id)) {
+        recordBrowserExtensionLoadFailure(profileId, extension.id, prepareError)
+      }
+    }
     throw prepareError
   }
   if (firstLoadError !== undefined) {

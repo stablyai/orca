@@ -47,8 +47,7 @@ export const LAZY_HOST_RPC_METHOD_GROUPS = [
         'workspaceCleanup.scan',
         'workspaceCleanup.scanStream',
         'workspaceCleanup.getCachedScan'
-      ],
-      streamingNames: ['workspaceCleanup.scanStream']
+      ]
     }
   ),
   prefixRpcMethodGroup(
@@ -61,8 +60,7 @@ export const LAZY_HOST_RPC_METHOD_GROUPS = [
         'workspaceSpace.cancel',
         'workspaceSpace.getCachedAnalysis',
         'workspaceSpace.getAnalysisPage'
-      ],
-      streamingNames: ['workspaceSpace.analyzeStream']
+      ]
     }
   )
 ] as const satisfies readonly LazyRpcMethodGroup[]

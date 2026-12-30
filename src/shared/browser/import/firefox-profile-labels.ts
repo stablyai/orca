@@ -8,11 +8,24 @@ const labelKey = (value: string) =>
     .replace(/\s+/gu, ' ')
     .trim()
 
+export function isFirefoxCustomProfileId(id: string): boolean {
+  return /^custom-[0-9a-f]{16}$/.test(id)
+}
+
 export function firefoxRegisteredName(value: string): string | undefined {
   // Names are shown in both the picker and a terminal.
   return value.length <= 1024 && value.replace(INVALID_LABEL_CHAR, '') === value && labelKey(value)
     ? value
     : undefined
+}
+
+export function firefoxFolderLabels(leaves: string[]): (string | undefined)[] {
+  const labels = new Map<string, string | undefined>()
+  for (const leaf of leaves) {
+    const key = labelKey(leaf)
+    labels.set(key, labels.has(key) ? undefined : firefoxRegisteredName(leaf))
+  }
+  return leaves.map((leaf) => labels.get(labelKey(leaf)))
 }
 
 export function firefoxSourceLabel(first: string, second: string | undefined): string {

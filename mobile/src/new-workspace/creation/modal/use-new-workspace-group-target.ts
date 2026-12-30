@@ -23,6 +23,7 @@ import { phoneNativeChatDefault } from '../../../session/agent-launch/phone-nati
 import { getNewWorkspaceRunTarget } from '../../source-selection/presentation/new-workspace-project-targets'
 import { keepUnsentPrompt } from '../unsent-prompt'
 import { createGroupWorkspace } from '../group-workspace-create'
+import { AMBIGUOUS_RECONNECT_WAIT_MS } from '../replay-on-ambiguous-delivery'
 import {
   isNoProject,
   NO_PROJECT_NEEDS_NEWER_HOST,
@@ -203,7 +204,9 @@ export function useGroupWorkspaceCreate(args: {
         ? await startThreadWithoutProject({
             ...launch,
             hostId: args.hostId,
-            hostSettings: args.hostSettings
+            hostSettings: args.hostSettings,
+            // Without a sent card the launcher stays busy until this finishes.
+            reconnectWaitMs: sent ? undefined : AMBIGUOUS_RECONNECT_WAIT_MS
           })
         : await createGroupWorkspace({
             ...launch,
