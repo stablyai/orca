@@ -80,6 +80,13 @@ export function runPageMotion(
   return { animation, stop }
 }
 
+/** A finger takes `node` over: drop any motion on it, and where an earlier one stopped. */
+export function takeOverPageMotion(node: HTMLElement): void {
+  running.get(node)?.cancel()
+  running.delete(node)
+  stoppedAt.delete(node)
+}
+
 function frameOf(state: MotionState, reduceMotion: boolean): PageMotionFrame {
   const frame: PageMotionFrame = { opacity: state.opacity ?? 1 }
   if (!reduceMotion) {

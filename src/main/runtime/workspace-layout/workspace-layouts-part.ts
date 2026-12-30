@@ -31,7 +31,12 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
   )
 
   constructor(private readonly deps: WorkspaceLayoutsDeps) {
-    this.commandWrites = new LayoutCommandWrites(deps, this.answerLayoutWrite)
+    this.commandWrites = new LayoutCommandWrites(deps, this.answerLayoutWrite, {
+      tabOf: (key, tabId) =>
+        this.savedPartitionOf(key)?.layout.workspaces[key]?.tabs.find((tab) => tab.id === tabId),
+      activeGroupOf: (key) =>
+        this.savedPartitionOf(key)?.desktopView?.activeGroupIdByWorktree?.[key]
+    })
     this.splitWorkspaces = new RuntimeSplitWorkspaces({
       ownership: deps.window.windowOwnership,
       sessionHostOf: (key) => deps.sessions.findSessionHostId(key),
@@ -129,6 +134,11 @@ export class WorkspaceLayoutsPart implements WorkspaceLayouts {
 
   noteWindowLayoutSubscriptionClosed(windowKey: string): void {
     this.windowReadiness.noteClosed(windowKey)
+  }
+
+  private savedPartitionOf(key: string) {
+    const hostId = this.deps.sessions.findSessionHostId(key)
+    return hostId ? this.workspaceLayoutStream.readPartition(hostId) : null
   }
 
   private applySplitWorkspaceCommand(

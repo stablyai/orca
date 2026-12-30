@@ -12,6 +12,7 @@ export async function commitCheckpointTree(input: {
   tree: string
   parent: string | undefined
   lfsFilters: readonly string[]
+  unopenedFolders: readonly string[]
   env: NodeJS.ProcessEnv
 }): Promise<string> {
   const commit = await runCheckpointGit(
@@ -19,7 +20,7 @@ export async function commitCheckpointTree(input: {
     ['commit-tree', input.tree, ...(input.parent ? ['-p', input.parent] : [])],
     {
       env: input.env,
-      stdin: `${formatCheckpointCommitMessage(input.checkpointRef, input.lfsFilters)}\n`
+      stdin: `${formatCheckpointCommitMessage(input.checkpointRef, input.lfsFilters, input.unopenedFolders)}\n`
     }
   )
   const commitOid = commit.stdout.trim()

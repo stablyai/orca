@@ -41,7 +41,7 @@ type Check = {
 export type ToolList = { pending: Promise<BotTools>; ready?: BotTools }
 
 function fetchToolList(bot: BotRef): ToolList {
-  const pending = callBotRpc<BotTools>(bot, 'bots.tools.list', { botId: bot.id })
+  const pending = callBotRpc(bot, 'bots.tools.list', { botId: bot.id })
   const list: ToolList = { pending }
   void pending.then(
     (tools) => {
@@ -253,7 +253,7 @@ export function holdCheck(
     const order = ++checksStarted
     const started: Check = {
       own,
-      problems: callBotRpc<{ problems: Problems }>(
+      problems: callBotRpc(
         read.bot,
         'bots.tools.problems',
         { botId: read.bot.id, scope },
