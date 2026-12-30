@@ -370,6 +370,7 @@ async function savedCodexChat(
   const session = {
     params: { provider: 'codex' },
     journal: {
+      physicalCursor: () => ({ epoch: 'saved', sequence: 0 }),
       reads: {
         cursor: async () => null,
         usageLimitCut: async () => null,
