@@ -26874,7 +26874,8 @@
         "installCanceled": "安装已取消",
         "manifestV2Unsupported": "已不再支持 Manifest V2 扩展",
         "onlyChromeWebStore": "仅支持导入 Chrome Web Store 扩展",
-        "turnedOff": "浏览器扩展已在设置中关闭。"
+        "turnedOff": "浏览器扩展已在设置中关闭。",
+        "alreadyDisabled": "已安装。请在“扩展”中启用。"
       },
       "historyNotFound": "未在 {{browser}} 中找到浏览记录。",
       "historyPermissionDenied": "macOS 拒绝访问 {{browser}} 浏览记录。请在“系统设置”中为 Orca 授予“完全磁盘访问权限”。",

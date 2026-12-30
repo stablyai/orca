@@ -2164,7 +2164,8 @@
         "installCanceled": "A instalação foi cancelada",
         "manifestV2Unsupported": "Extensões Manifest V2 não são mais suportadas",
         "onlyChromeWebStore": "Apenas extensões da Chrome Web Store podem ser importadas",
-        "turnedOff": "As extensões do navegador estão desativadas em Configurações."
+        "turnedOff": "As extensões do navegador estão desativadas em Configurações.",
+        "alreadyDisabled": "Já instalada. Ative-a em Extensões."
       },
       "historyNotFound": "Nenhum histórico de navegação encontrado em {{browser}}.",
       "historyPermissionDenied": "O macOS negou acesso ao histórico de {{browser}}. Conceda Acesso Total ao Disco ao Orca nos Ajustes do Sistema.",

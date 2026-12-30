@@ -1024,7 +1024,8 @@
         "installCanceled": "Kurulum iptal edildi",
         "manifestV2Unsupported": "Manifest V2 uzantıları artık desteklenmiyor",
         "onlyChromeWebStore": "Yalnızca Chrome Web Store uzantıları içe aktarılabilir",
-        "turnedOff": "Tarayıcı uzantıları Ayarlar bölümünde kapalı."
+        "turnedOff": "Tarayıcı uzantıları Ayarlar bölümünde kapalı.",
+        "alreadyDisabled": "Zaten yüklü. Uzantılar bölümünden etkinleştirin."
       },
       "historyNotFound": "{{browser}} içinde tarama geçmişi bulunamadı.",
       "historyPermissionDenied": "macOS, {{browser}} geçmişine erişimi reddetti. Sistem Ayarları bölümünden Orca’ya Tam Disk Erişimi verin.",

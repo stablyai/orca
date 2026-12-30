@@ -1005,7 +1005,8 @@
         "installCanceled": "安裝已取消",
         "manifestV2Unsupported": "已不再支援 Manifest V2 擴充功能",
         "onlyChromeWebStore": "僅能匯入 Chrome Web Store 的擴充功能",
-        "turnedOff": "瀏覽器擴充功能已在「設定」中關閉。"
+        "turnedOff": "瀏覽器擴充功能已在「設定」中關閉。",
+        "alreadyDisabled": "已安裝。請在「擴充功能」中啟用。"
       },
       "historyNotFound": "在 {{browser}} 中找不到瀏覽紀錄。",
       "historyPermissionDenied": "macOS 拒絕存取 {{browser}} 的瀏覽紀錄。請在「系統設定」中授予 Orca「完全取用磁碟」權限。",
