@@ -78,12 +78,14 @@ type LocalCaller = { verifiedSessionId: string | undefined; turn?: BotActingTurn
 
 type ReadIsFor = Awaited<ReturnType<typeof whomReadIsFor>>
 
-/** A refused read, with why it wasn't made as the person it is for. */
+/** A refused read, with why it wasn't made as the person it is for. In a conversation the app's own
+ *  record says who asked, so there the refusal is about them. */
 export function withWhyNotAsThem(
   answer: ConnectorActionResponse,
-  notAlone: ReadIsFor['notAlone']
+  notAlone: ReadIsFor['notAlone'],
+  answersConversation: boolean
 ): ConnectorActionResponse {
-  return !answer.ok && answer.refusal === 'not_reachable' && notAlone
+  return !answer.ok && answer.refusal === 'not_reachable' && notAlone && !answersConversation
     ? { ...answer, message: `${answer.message} ${whyNotAsThem(notAlone)}` }
     : answer
 }
@@ -93,7 +95,8 @@ function localReadIsFor(
   { turnFor, whom, person, turn }: ReadIsFor,
   answersConversation: boolean
 ): BotRequestAsker {
-  if (whom.kind === 'person' && !person) {
+  // Outside a conversation nothing but the turn's writers says it is theirs.
+  if (whom.kind === 'person' && !person && !answersConversation) {
     return { kind: 'unknown', notOwner: true }
   }
   if (turnFor || !turn) {
@@ -162,5 +165,5 @@ export async function dispatchLocalConnectorAction(
       console.warn('[bots] could not note a post for a bot request', error)
     )
   }
-  return withWhyNotAsThem(answer, read?.notAlone)
+  return withWhyNotAsThem(answer, read?.notAlone, target !== null)
 }

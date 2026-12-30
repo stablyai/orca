@@ -238,7 +238,8 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
   const readsAsThem = reads && app !== null && isChatAppSource(app)
   const scoped = withWhyNotAsThem(
     scopeCloudResponse(source, answer.value),
-    readsAsThem ? notAlone : undefined
+    readsAsThem ? notAlone : undefined,
+    conversation !== null
   )
   if (verb === 'post' && !scheduled && scoped.ok) {
     // Before the bot's next command, so a reply right after it knows the answer is already posted.

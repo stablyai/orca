@@ -80,10 +80,10 @@ function limitedTo(
     : (limited ?? whomByAccess(runtime, botId, people))
 }
 
-/** What a person is told when their own access couldn't be used; it says nothing about any place. */
+/** What a person is told where their own access couldn't be used; it says nothing about any place. */
 export function whyNotAsThem({ name }: BotRequestPerson): string {
-  const who = inlineUntrusted(name ?? '', 120)
-  return `Orca can't use ${who ? `${who}'s` : "the person's"} own access for this: others wrote in the request, a card was answered, or another assistant passed it on. ${who || 'They'} can ask for it again in one message of their own.`
+  const who = inlineUntrusted(name ?? '', 120) || 'the person asking'
+  return `No channel can be read for ${who} here, not even one they are in: others wrote in the request, a card was answered, or another assistant passed it on. They can ask for it again in one message of their own.`
 }
 
 const NOT_THE_OWNER = { kind: 'unknown', notOwner: true } as const

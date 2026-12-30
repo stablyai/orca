@@ -297,7 +297,7 @@ describe('a card’s answer', () => {
 
   it('says why a refused read isn’t the person’s own, when it is saved and when it runs', async () => {
     const why =
-      "Orca can't use Dana's own access for this: others wrote in the request, a card was answered, or another assistant passed it on. Dana can ask for it again in one message of their own."
+      'No channel can be read for Dana here, not even one they are in: others wrote in the request, a card was answered, or another assistant passed it on. They can ask for it again in one message of their own.'
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an action reaches the cloud reading only these.
     const cloud = { cloudFeatures: () => new Set(['actions']), status: () => 'ready' } as never
     vi.spyOn(mail.runtime.parts.bots, 'getConnectorCloud').mockReturnValue(cloud)
@@ -341,10 +341,18 @@ describe('a card’s answer', () => {
     const afterCard = await madeNow()
     expect(await saved(alone)).toBeUndefined()
     expect(await saved(afterCard)).toBe(why)
-    for (const [made, message] of [
-      [alone, 'No.'],
-      [afterCard, `No. ${why}`]
+    expect(await saved({ ...afterCard, runsIn: 'chat' })).toBeUndefined()
+    const { replyTarget } = mail.runtime.parts.bots.getExternalConversationSeam()!
+    const target = replyTarget('')
+    for (const [made, inThread, message] of [
+      [alone, false, 'No.'],
+      [afterCard, false, `No. ${why}`],
+      // There the app's own record says who asked.
+      [afterCard, true, 'No.']
     ] as const) {
+      vi.mocked(mail.runtime.parts.bots.getExternalConversationSeam).mockReturnValue({
+        replyTarget: () => (inThread ? target : null)
+      } as never)
       turns(RANGER_THREAD, runOf(made))
       refusal = 'not_reachable'
       // Whether or not there is such a channel.

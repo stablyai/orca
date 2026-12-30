@@ -99,7 +99,9 @@ export async function hearingNotes(
       )
     : []
   const whom = target?.isFor
-  const passedOn = whom?.kind === 'person' && whom.relayed ? [whyNotAsThem(whom)] : []
+  // In a chat's own conversation its app may still know them.
+  const passedOn =
+    target?.runsIn === 'new' && whom?.kind === 'person' && whom.relayed ? [whyNotAsThem(whom)] : []
   const said = [...new Set([...passedOn, ...notes.flatMap((note) => note ?? [])])]
   return said.length
     ? ({ hearingNotes: { [id]: said.join('\n') } } satisfies AddedReplyField<

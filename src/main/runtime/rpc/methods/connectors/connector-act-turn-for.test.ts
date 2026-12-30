@@ -855,7 +855,7 @@ describe('the person a read names', () => {
 
   it('names a person to an app this computer reads as it does to the cloud', async () => {
     const whom: BotRequestAsker[] = []
-    onTestFinished(() => void (journal.request = null))
+    onTestFinished(() => void Object.assign(journal, { request: null, thread: SLACK_THREAD }))
     larkReads((asker) => whom.push(asker))
     journal.request = { askers: [DANA], askedBy: [DANA] }
     const isFor = { ...DANA, relayed: true }
@@ -868,10 +868,14 @@ describe('the person a read names', () => {
     ] as const) {
       runningTurn(opens, false, [...joins], typed)
       journal.actsFor = [OWNER]
-      await readsLark(CHAT)
+      for (const thread of [null, SLACK_THREAD]) {
+        journal.thread = thread
+        await readsLark(CHAT)
+      }
     }
-    const nobody = { kind: 'unknown', notOwner: true }
-    expect(whom).toEqual([expect.objectContaining({ userId: DANA.userId }), nobody, nobody, nobody])
+    // In a conversation the app knows who asked, as the cloud does.
+    const [known, not] = ['person', 'unknown']
+    expect(whom.map(({ kind }) => kind)).toEqual([known, known, not, known, not, known, not, known])
   })
 
   it('stays out of everything but reads, and of another session’s reads', async () => {
