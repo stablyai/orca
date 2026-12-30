@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react'
 import { useShallow } from '@/store/shallow'
+import { warnRunningSessionsUnchecked } from '@/lib/provider-accounts/account-switch-unchecked-toast'
 import { useAppStore } from '../../../store'
 import {
   confirmQueuedAccountRestart,
@@ -97,6 +98,8 @@ export function useReadyPaneAccountRestarts({
       if (agent && startup) {
         // Why: bulk/Claude switches restart many panes at once; only the clicked Codex pane steals focus.
         handleRestartPane(pane.id, startup, { focus: agent === 'codex' && focusOnRestart })
+      } else if (agent && agent !== 'codex') {
+        warnRunningSessionsUnchecked(agent)
       }
     })
   }, [

@@ -1,5 +1,6 @@
 /** Execute accepted Codex/Claude account restarts for unmounted local panes so input cannot stay blocked until reveal. */
 import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { warnRunningSessionsUnchecked } from '@/lib/provider-accounts/account-switch-unchecked-toast'
 import { useAppStore } from '@/store/index'
 import { singlePaneLayoutSnapshot } from '@/store/terminals/layout/terminal-single-pane-layout'
 import { hasRegisteredRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
@@ -182,6 +183,9 @@ async function executeDetachedCodexPaneRestart(
     shellOverride: tab.shellOverride
   })
   if (!startup) {
+    if (agent !== 'codex') {
+      warnRunningSessionsUnchecked(agent)
+    }
     return
   }
 
