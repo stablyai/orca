@@ -205,13 +205,13 @@ export function createPtyOutputProcessor({
     sideEffects.scheduleDrain()
   }
 
-  /** Returns whether output that starts at `startSeq` continues the image rather than the output before it. */
-  function continueBehindImage(data: string, startSeq: number): boolean {
+  /** Output that starts at `startSeq` continues either the image or the output before it. */
+  function continueBehindImage(data: string, startSeq: number): void {
     const before = outputBeforeImage
     outputBeforeImage = null
     const continuesImage = imageSeq === undefined || startSeq === imageSeq
     if (continuesImage && (partialEscapeTail || before?.seq !== startSeq)) {
-      return true
+      return
     }
     const continuesOutput = before?.seq === startSeq
     partialEscapeTail = continuesOutput ? before.partialEscapeTail : ''
@@ -226,7 +226,6 @@ export function createPtyOutputProcessor({
       processAgentStatusChunk = before.processAgentStatusChunk
       ignoresOpenStatusRecord = !continuesOutput
     }
-    return false
   }
 
   function processData(
@@ -237,14 +236,16 @@ export function createPtyOutputProcessor({
   ): void {
     const rawLength = meta?.rawLength ?? data.length
     const suppressAttentionEvents = options.suppressAttentionEvents === true
-    const continuesImage =
-      followsImage && (meta?.seq === undefined || continueBehindImage(data, meta.seq - rawLength))
+    const isBehindImage = followsImage
+    if (isBehindImage && meta?.seq !== undefined) {
+      continueBehindImage(data, meta.seq - rawLength)
+    }
     const escapeUnknown =
       typeof hiddenEscapeAt === 'number' &&
       meta?.seq !== undefined &&
       meta.seq - rawLength >= hiddenEscapeAt
     const escapeBefore = partialEscapeTail
-    const continuesImageEscape = continuesImage && escapeBefore !== ''
+    const continuesEscapeBehindImage = isBehindImage && escapeBefore !== ''
     followsImage =
       options.snapshotSeq !== undefined || (meta !== undefined && meta.seq === undefined)
     if (options.snapshotSeq !== undefined && outputSeq !== undefined) {
@@ -344,7 +345,7 @@ export function createPtyOutputProcessor({
       callbacks.onData?.(data, {
         ...meta,
         rawLength,
-        ...((data !== arrived || continuesImageEscape) && rawLength === arrived.length
+        ...((data !== arrived || continuesEscapeBehindImage) && rawLength === arrived.length
           ? { unstrippedData: escapeBefore + arrived }
           : {}),
         ...(escapeUnknown ? { escapeUnknown } : {})
