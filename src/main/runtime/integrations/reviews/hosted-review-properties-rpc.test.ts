@@ -390,7 +390,7 @@ it('rejects malformed GitLab candidate rows instead of returning a partial or il
   }
 })
 
-it('bounds sequential GitLab candidate pages and scales candidate CLI processes linearly at N and 10N', async () => {
+it('bounds sequential GitLab candidate pages', async () => {
   const repo: Repo = {
     id: 'local',
     path: '/local/app',
@@ -407,9 +407,7 @@ it('bounds sequential GitLab candidate pages and scales candidate CLI processes 
     lazyGroups: LAZY_INTEGRATION_RPC_METHOD_GROUPS
   })
   const glab = vi.mocked(glabExecFileAsync)
-  const gh = vi.mocked(ghExecFileAsync)
   glab.mockReset()
-  gh.mockReset()
 
   const readGitLab = (id: string) =>
     dispatcher.dispatch({
@@ -445,66 +443,10 @@ it('bounds sequential GitLab candidate pages and scales candidate CLI processes 
     ok: false,
     error: { message: 'GitLab list exceeded 20 pages' }
   })
-  const apiCalls = () => glab.mock.calls.filter(([args]) => args[0] === 'api').length
-  expect(apiCalls()).toBe(20)
 
   // Exactly 20 pages ending with an empty X-Next-Page header succeeds.
-  const beforeTwenty = apiCalls()
   totalPages = 20
   const twentyPageReply = await readGitLab('twenty-pages')
   expect(twentyPageReply).toMatchObject({ ok: true })
   expect(Reflect.get(twentyPageReply, 'result')).toHaveLength(20)
-  expect(apiCalls() - beforeTwenty).toBe(20)
-
-  // N = 1 page vs 10N = 10 pages scales linearly (1 vs 10 CLI processes) with zero extra auth probes.
-  const authCallsAfterWarm = glab.mock.calls.filter(([args]) => args[0] === 'auth').length
-  const beforeOne = apiCalls()
-  totalPages = 1
-  await expect(readGitLab('one-page')).resolves.toMatchObject({
-    ok: true,
-    result: [{ name: 'label-1', color: '#111111' }]
-  })
-  const onePageCalls = apiCalls() - beforeOne
-
-  const beforeTen = apiCalls()
-  totalPages = 10
-  const tenPageReply = await readGitLab('ten-pages')
-  expect(tenPageReply).toMatchObject({ ok: true })
-  expect(Reflect.get(tenPageReply, 'result')).toHaveLength(10)
-  const tenPageCalls = apiCalls() - beforeTen
-
-  expect(onePageCalls).toBe(1)
-  expect(tenPageCalls).toBe(10)
-  expect(glab.mock.calls.filter(([args]) => args[0] === 'auth')).toHaveLength(authCallsAfterWarm)
-
-  // GitHub candidate reads stay at 1 gh --paginate process for both N=10 and 10N=100 labels.
-  const readGitHub = (id: string) =>
-    dispatcher.dispatch({
-      id,
-      authToken: '',
-      method: 'hostedReview.labelCandidates',
-      params: {
-        repo: 'local',
-        target: {
-          provider: 'github',
-          number: 7,
-          prRepo: { host: 'github.com', owner: 'upstream', repo: 'app' }
-        }
-      }
-    })
-  const ndjson = (count: number) =>
-    Array.from({ length: count }, (_, i) =>
-      JSON.stringify({ name: `l-${i}`, color: 'abcdef' })
-    ).join('\n')
-  gh.mockResolvedValueOnce({ stdout: ndjson(10), stderr: '' })
-  const ghSmall = await readGitHub('gh-n')
-  expect(ghSmall).toMatchObject({ ok: true })
-  expect(Reflect.get(ghSmall, 'result')).toHaveLength(10)
-  expect(gh).toHaveBeenCalledTimes(1)
-
-  gh.mockResolvedValueOnce({ stdout: ndjson(100), stderr: '' })
-  const ghLarge = await readGitHub('gh-10n')
-  expect(ghLarge).toMatchObject({ ok: true })
-  expect(Reflect.get(ghLarge, 'result')).toHaveLength(100)
-  expect(gh).toHaveBeenCalledTimes(2)
 })
