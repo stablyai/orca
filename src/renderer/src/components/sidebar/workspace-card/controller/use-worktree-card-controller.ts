@@ -3,10 +3,7 @@ import type { CardThreads } from '../../threads/unified/unified-threads-store'
 import { useCallback, useState } from 'react'
 import { useWorkspaceReferenceDetails } from '../review/use-workspace-reference-details'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import {
-  isThreadHomeWorktree,
-  isThreadWorktree
-} from '#shared/folder-workspaces/thread-home-worktree'
+import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import { summarizeWorkspaceReviewChecks } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
 import { canShowWorkspaceDeleteQuickAction } from '../../workspace-actions/deletion/workspace-delete-quick-action'
 import { useWorktreeCardDetailsHoverControl } from '../details/worktree-card-details-hover-state'
@@ -20,7 +17,12 @@ import { useWorktreeCardSecondaryDetails } from '../details/use-worktree-card-se
 import { useWorktreeCardWorkspaceActions } from './use-worktree-card-workspace-actions'
 import { useAutoNameFailure } from '../identity/use-auto-name-failure'
 
-export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
+export function useWorktreeCardController(
+  props: ResolvedWorktreeCardProps & {
+    /** A standalone preview has no visible row metadata to refresh before the pointer settles. */
+    previewDetailsWanted?: boolean
+  }
+) {
   const { worktree, repo, compactLine, renameRowKey } = props
   const isWindowMarker = Boolean(props.windowMarkerOwnerKey || props.windowMarkerLabel)
   const effectiveIsActive = isWindowMarker ? false : props.isActive
@@ -68,7 +70,9 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     (open: boolean) => setOpenReferenceHovers((count) => Math.max(0, count + (open ? 1 : -1))),
     []
   )
-  const hoverDetailsOpen = detailsHoverControl.detailsWanted || openReferenceHovers > 0
+  const { previewDetailsWanted } = props
+  const hoverDetailsOpen =
+    previewDetailsWanted ?? (detailsHoverControl.detailsWanted || openReferenceHovers > 0)
   const { closeHover } = detailsHoverControl
   const { setTitleRenaming: setFoundationTitleRenaming } = foundation
   // The details hover stays mounted (held shut) while renaming; close it so it can't reopen when the rename ends.
@@ -109,13 +113,13 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     linkedGiteaPR: review.linkedGiteaPR,
     branch: review.branch,
     fetchHostedReviewForBranch: foundation.fetchHostedReviewForBranch,
-    shouldRefreshHostedReview,
-    newCardStyle: foundation.newCardStyle,
+    shouldRefreshHostedReview: previewDetailsWanted === undefined && shouldRefreshHostedReview,
+    newCardStyle: previewDetailsWanted !== undefined || foundation.newCardStyle,
     hoverDetailsOpen,
-    showIssue,
+    showIssue: previewDetailsWanted ?? showIssue,
     issueCacheKey: review.issueCacheKey,
     fetchIssue: foundation.fetchIssue,
-    showLinearIssue,
+    showLinearIssue: previewDetailsWanted ?? showLinearIssue,
     linearSourceContext: review.linearSourceContext,
     linearWorkspaceId: review.linearWorkspaceId,
     fetchLinearIssue: foundation.fetchLinearIssue
@@ -141,7 +145,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   // Why: delete is destructive, so it only appears while holding Option/Alt, not in the ordinary hover chrome.
   const showDeleteQuickAction =
     !props.affiliateListMode &&
-    (!isThreadHomeWorktree(worktree) || isThreadWorktree(worktree)) &&
+    (!isThreadHomeWorktree(worktree) || review.isThread) &&
     canShowWorkspaceDeleteQuickAction({
       deleteModifierPressed: linked.deleteModifierPressed,
       isDeleting: linked.isDeleting,

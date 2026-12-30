@@ -19,7 +19,7 @@ export type AntigravityAccountRename = {
   editingId: string | null
   pendingIds: ReadonlySet<string>
   start: (account: AntigravityAccountSummary) => void
-  save: (account: AntigravityAccountSummary, displayName: string) => void
+  save: (account: AntigravityAccountSummary, displayName: string) => Promise<void>
   cancel: (account: AntigravityAccountSummary) => void
 }
 
