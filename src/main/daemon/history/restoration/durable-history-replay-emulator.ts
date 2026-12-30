@@ -1,7 +1,15 @@
 import { HeadlessEmulator } from '../../emulation/headless-emulator'
+import { serializedRowBytes } from '../../emulation/reply-sized-snapshot'
 import { collectNormalBufferOscLinkRanges } from '../../emulation/headless-osc-link-ranges'
 import { NORMAL_BUFFER_SEAM } from './normal-buffer-seam'
+import { isDeepHistory } from './terminal-history-depth'
+import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '#shared/terminal/replay/terminal-scrollback-policy'
 import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
+
+// Such text is held, parsed, stored and sent as one string; ordinary 50,000 rows take 5-7 MB.
+const DEEP_HISTORY_MAX_BYTES = 16 * 1024 * 1024
+// Every step repeats a link that is still open, so few large ones.
+const DEEP_ROWS_PER_STEP = 512
 
 export type NormalBufferHead = {
   rowCount: number
@@ -11,6 +19,37 @@ export type NormalBufferHead = {
 }
 
 export class DurableHistoryReplayEmulator extends HeadlessEmulator {
+  /** Drops the oldest rows beyond the default depth when dense colors would make their text too big. */
+  async limitDeepHistory(replayedBytes: number): Promise<void> {
+    const rows = this.terminal.buffer.normal.length - this.terminal.rows
+    if (!isDeepHistory(rows) || replayedBytes * 2 <= DEEP_HISTORY_MAX_BYTES) {
+      return
+    }
+    let fitting = 0
+    let bytes = 0
+    while (fitting < rows) {
+      const next = Math.min(rows, fitting + DEEP_ROWS_PER_STEP)
+      bytes += serializedRowBytes(this.terminal, this.serializer, rows - next, rows - fitting)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      if (bytes > DEEP_HISTORY_MAX_BYTES) {
+        this.terminal.options.scrollback = Math.max(
+          DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
+          fitting
+        )
+        return
+      }
+      fitting = next
+    }
+  }
+
+  /** Rows on screen stay; returns how many went. */
+  dropOldestRows(count: number): number {
+    const { normal } = this.terminal.buffer
+    const before = normal.length
+    this.terminal.options.scrollback = Math.max(0, before - this.terminal.rows - count)
+    return before - normal.length
+  }
+
   /** Serialize older normal-buffer rows even while the alternate buffer is active. */
   serializeNormalBufferHead(keepRows: number): NormalBufferHead {
     const normal = this.terminal.buffer.normal
