@@ -156,7 +156,7 @@ export function DragReorderList<ItemT>({
   }, [positions, measurement])
   const activeKey = useSharedValue<string | null>(null)
   const listRef = useRef<HostInstance>(null)
-  const usesRowLift = liftFromRow && rowPresentation === 'plain'
+  const usesRowLift = liftFromRow
   useEffect(
     () =>
       usesRowLift

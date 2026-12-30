@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Bell, X } from 'lucide-react-native'
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { AccessibilityInfo, Platform, Pressable, Text, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 import { MotionView } from '../components/motion/css-transition'
@@ -10,7 +10,7 @@ import { EASE_OUT } from '../components/motion/sheet-motion-values'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { feedback, radii, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import { useMobileColors, useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { useSideRailStrip } from '../layout/side-rail'
 import { HOME_RAIL_MIN_HEIGHT, moreTabCenter } from './tabs/MobileHomeTabBar'
 
@@ -21,12 +21,25 @@ const SHOW_AFTER_MS = 1500
 
 /** Whether to say that Activity moved to More: once, to someone who had it in the bar before. */
 export function useActivityMovedNote(inMore: boolean, opened: boolean) {
+  const found = useRef(false)
   const [due, setDue] = useState(false)
+  const dismiss = useCallback(() => {
+    setDue(false)
+    void AsyncStorage.removeItem(KNEW_FEED_KEY).catch(() => undefined)
+  }, [])
   useEffect(() => {
     let stale = false
     const timer = setTimeout(() => {
       void AsyncStorage.getItem(KNEW_FEED_KEY).then(
-        (raw) => !stale && raw !== null && setDue(true),
+        (raw) => {
+          if (!stale && raw !== null) {
+            if (found.current) {
+              dismiss()
+            } else {
+              setDue(true)
+            }
+          }
+        },
         () => undefined
       )
     }, SHOW_AFTER_MS)
@@ -34,13 +47,12 @@ export function useActivityMovedNote(inMore: boolean, opened: boolean) {
       stale = true
       clearTimeout(timer)
     }
-  }, [])
-  const dismiss = useCallback(() => {
-    setDue(false)
-    void AsyncStorage.removeItem(KNEW_FEED_KEY).catch(() => undefined)
-  }, [])
+  }, [dismiss])
   // Whoever finds it needs no note.
   useEffect(() => {
+    if (opened) {
+      found.current = true
+    }
     if (due && opened) {
       dismiss()
     }
@@ -63,9 +75,11 @@ function calloutPath(width: number, height: number, tailX: number | null): strin
   return `M${r} 0.5H${w - r}Q${w} 0.5 ${w} ${r}V${h - r}Q${w} ${h} ${w - r} ${h}${tail}H${r}Q0.5 ${h} 0.5 ${h - r}V${r}Q0.5 0.5 ${r} 0.5Z`
 }
 
-/** The raised surface: lit from its top corner in the accent, with an edge that catches the same light. */
+/** The raised surface: a faint pink-to-gold wash, with an edge that catches the same light. */
 function CalloutSurface(props: { width: number; height: number; tailX: number | null }) {
   const colors = useMobileColors()
+  // On the dark surface any more turns it brown.
+  const wash = useMobileColorScheme() === 'dark' ? 0.08 : 0.16
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '')
   const path = calloutPath(props.width, props.height, props.tailX)
   return (
@@ -76,13 +90,13 @@ function CalloutSurface(props: { width: number; height: number; tailX: number | 
       pointerEvents="none"
     >
       <Defs>
-        <LinearGradient id={`light-${id}`} x1="0" y1="0" x2="0.55" y2="1">
-          <Stop offset="0" stopColor={colors.accentBlue} stopOpacity={0.22} />
-          <Stop offset="0.7" stopColor={colors.accentBlue} stopOpacity={0} />
+        <LinearGradient id={`light-${id}`} x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={colors.calloutPink} stopOpacity={wash} />
+          <Stop offset="1" stopColor={colors.calloutGold} stopOpacity={wash * 0.75} />
         </LinearGradient>
-        <LinearGradient id={`edge-${id}`} x1="0" y1="0" x2="0.4" y2="1">
-          <Stop offset="0" stopColor={colors.accentBlue} stopOpacity={0.75} />
-          <Stop offset="0.6" stopColor={colors.answerCardBorder} stopOpacity={1} />
+        <LinearGradient id={`edge-${id}`} x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor={colors.calloutPink} stopOpacity={0.42} />
+          <Stop offset="1" stopColor={colors.calloutGold} stopOpacity={0.36} />
         </LinearGradient>
       </Defs>
       <Path d={path} fill={colors.answerCardSurface} />
@@ -148,7 +162,7 @@ export function HomeActivityMovedCard(props: {
       >
         {size.width > 0 ? <CalloutSurface {...size} tailX={tailX} /> : null}
         <View style={styles.tile}>
-          <Bell size={20} color={colors.onAccent} strokeWidth={2.2} />
+          <Bell size={20} color={colors.textPrimary} strokeWidth={1.8} />
         </View>
         <View style={styles.words}>
           <Text style={styles.title}>{title}</Text>
@@ -193,8 +207,8 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     backgroundColor: colors.answerCardSurface,
     boxShadow:
       scheme === 'dark'
-        ? `0px 0px 28px ${colors.accentBlue}40, 0px -4px 32px rgba(0, 0, 0, 0.5)`
-        : `0px 0px 24px ${colors.accentBlue}26, 0px 2px 28px rgba(0, 0, 0, 0.14)`
+        ? `0px 0px 28px ${colors.calloutPink}14, 0px -4px 32px rgba(0, 0, 0, 0.5)`
+        : `0px 0px 24px ${colors.calloutPink}26, 0px 2px 28px rgba(0, 0, 0, 0.12)`
   },
   tile: {
     width: 38,
@@ -202,7 +216,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     borderRadius: radii.tile,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.accentBlue
+    backgroundColor: `${colors.calloutPink}${scheme === 'dark' ? '1f' : '2e'}`
   },
   words: { flex: 1, minWidth: 0 },
   // Clears the close button beside it.
@@ -212,7 +226,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     color: colors.textPrimary,
     paddingRight: spacing.lg
   },
-  body: { ...type.rowSubtitle, marginTop: spacing.xxs, color: colors.textSecondary },
+  body: { ...type.rowSubtitle, marginTop: spacing.xxs, color: colors.answerCardTextSecondary },
   open: {
     alignSelf: 'flex-start',
     minHeight: 36,

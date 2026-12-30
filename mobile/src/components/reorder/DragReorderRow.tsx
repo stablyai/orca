@@ -278,38 +278,43 @@ export function DragReorderRow({
     </Animated.View>
   )
   // Lifting from the whole row puts the one gesture there; the grip then only shows and moves by actions.
-  // Only the plain row carries the row gesture; a settings row keeps it on the grip.
-  const rowLifts = liftFromRow && movable && presentation === 'plain'
+  const rowLifts = liftFromRow && movable
   const handle = !movable ? null : rowLifts ? (
     grip
   ) : (
     <GestureDetector gesture={pan}>{grip}</GestureDetector>
   )
-  const plainContent = rowLifts ? (
+  const plain = presentation === 'plain'
+  const content = plain ? (
+    renderContent(handle)
+  ) : (
+    <>
+      <View style={styles.rowContent}>{renderContent(handle)}</View>
+      {handle}
+    </>
+  )
+  const liftable = rowLifts ? (
     <GestureDetector gesture={pan} touchAction="pan-y">
-      <View collapsable={false}>{renderContent(handle)}</View>
+      <View collapsable={false} style={plain ? undefined : styles.settingsRow}>
+        {content}
+      </View>
     </GestureDetector>
   ) : (
-    renderContent(handle)
+    content
   )
   return (
     <Animated.View
       onLayout={(event) => onMeasure(rowKey, event.nativeEvent.layout.height)}
       style={[
         styles.row,
-        presentation === 'plain' && { flexDirection: 'column', alignItems: 'stretch' },
+        plain && { flexDirection: 'column', alignItems: 'stretch' },
         { height: rowHeight },
         rowStyle
       ]}
     >
-      {presentation === 'plain' ? (
-        plainContent
-      ) : (
-        <>
-          <View style={styles.rowContent}>{renderContent(handle)}</View>
-          {handle}
-          <Animated.View style={[styles.rowSeparator, { left: separatorInset }, separatorStyle]} />
-        </>
+      {liftable}
+      {plain ? null : (
+        <Animated.View style={[styles.rowSeparator, { left: separatorInset }, separatorStyle]} />
       )}
     </Animated.View>
   )
@@ -326,6 +331,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 8
   },
+  settingsRow: { flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center' },
   rowContent: {
     flex: 1
   },

@@ -315,7 +315,7 @@ export function MobileHomeScreen() {
           onClose={() => setNewBotOpen(false)}
         />
       </SafeAreaView>
-      {activityNote.shown && !keyboardUp && data.hostCatalog.length > 0 ? (
+      {focused && activityNote.shown && !keyboardUp && data.hostCatalog.length > 0 ? (
         <HomeActivityMovedCard
           tabBarHeight={tabBarHeight}
           bottomCovered={bottomCovered}

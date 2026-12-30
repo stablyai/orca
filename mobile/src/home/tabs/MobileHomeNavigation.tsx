@@ -89,6 +89,10 @@ export function MobileHomeNavigation(props: {
 
   const open = (id: HomeDestinationId | 'settings') => {
     const request = ++navigationRequest.current
+    if (id === 'tasks' || id === 'artifacts') {
+      // Keep the current tab behind the picker and cancel a pending bot open.
+      onSelect(props.active)
+    }
     if (id === 'settings') {
       router.push('/settings')
     } else if (id === 'tasks') {
@@ -174,6 +178,9 @@ export function MobileHomeNavigation(props: {
           const next = afterMore.current
           afterMore.current = null
           setPreviewed(null)
+          if (!props.focused) {
+            return
+          }
           if (next && next.id !== 'settings' && next.hostIds !== hostIds) {
             Alert.alert(t('home.more.hostsChanged', 'Connected computers changed. Try again.'))
           } else if (next?.id === 'artifacts' && next.offer.hosts.length > 0) {

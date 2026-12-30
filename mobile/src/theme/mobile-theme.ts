@@ -77,6 +77,9 @@ const darkColors = {
   accentBlue: '#3276f2',
   // White text preserves contrast on saturated accent fills.
   onAccent: '#ffffff',
+  // A one-time callout's wash, always at low opacity.
+  calloutPink: '#f2b8c6',
+  calloutGold: '#ecd3a0',
 
   // --status-success, --status-warning, --destructive
   statusGreen: '#86efac',
@@ -198,6 +201,8 @@ const lightColors: MobilePalette = {
 
   accentBlue: '#225be3',
   onAccent: '#ffffff',
+  calloutPink: '#eda9ba',
+  calloutGold: '#e6c684',
 
   statusGreen: '#147638',
   statusAmber: '#ca8a04',

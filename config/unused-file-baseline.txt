@@ -33,6 +33,7 @@
 1 mobile/src/ui/components/use-sheet-drag.ts # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/icons/Icon.tsx # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/icons/icon-set.ts # new phone UI kit, no screen uses it yet
+1 mobile/src/ui/motion/loop-motion.ts # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/motion/press-motion.ts # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/theme/typography-fonts.ts # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/theme/typography.ts # new phone UI kit, no screen uses it yet
