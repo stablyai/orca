@@ -19,7 +19,9 @@ type Marks = {
   under: number
 }
 
-export type MobileNativeChatFollowGlide = {
+type MobileNativeChatFollowGlide = {
+  /** Before each layout: what still glides in another chat's rows ends. */
+  enter: (box: HTMLElement | null) => void
   /** After each layout: with `eases`, what grew since the last one starts from where it was drawn. */
   layout: (scroller: HTMLElement | null, marks: Marks | null, eases: boolean) => void
   /** A finger is down: the rows stay under it. */
@@ -113,7 +115,7 @@ function createSpring(onRest: () => void) {
   }
 }
 
-/** Where the rows are laid out; nothing may be moving meanwhile. */
+/** Where the rows are laid out, also while a glide draws them lower. */
 export function markMobileNativeChatRows(scroller: HTMLElement, box: HTMLElement): Marks | null {
   const { top, bottom } = box.getBoundingClientRect()
   const view = scroller.getBoundingClientRect()
@@ -127,7 +129,8 @@ export function markMobileNativeChatRows(scroller: HTMLElement, box: HTMLElement
     row = rowTop > view.top ? row.previousElementSibling : null
   }
   const end = box.parentElement?.getBoundingClientRect().bottom ?? bottom
-  return { box, rows, under: end - bottom }
+  const lowered = new DOMMatrixReadOnly(getComputedStyle(box).transform).m42
+  return { box, rows, under: end - bottom + lowered }
 }
 
 /** How much came in under the highest noted row still drawn. */
@@ -169,15 +172,21 @@ export function createMobileNativeChatFollowGlide(): MobileNativeChatFollowGlide
   const stop = (): void => springs.forEach((spring) => spring.stop())
 
   return {
+    enter: (box) => {
+      if (noted && noted.box !== box) {
+        noted = null
+        stop()
+      }
+    },
     layout: (scroller, marks, eases) => {
       const before = noted
       noted = marks
       const chatBox = marks?.box.parentElement
-      if (!scroller || !marks || !chatBox || before?.box !== marks.box) {
+      if (!scroller || !marks || !chatBox) {
         stop()
         return
       }
-      if (!eases || document.hidden || readReduceMotion()) {
+      if (!before || !eases || document.hidden || readReduceMotion()) {
         return
       }
       const { box } = marks
@@ -189,8 +198,8 @@ export function createMobileNativeChatFollowGlide(): MobileNativeChatFollowGlide
         return
       }
       if (Math.abs(grown) >= 0.5) {
-        rows.push(box, grown)
         cover(scroller, box)
+        rows.push(box, grown)
       }
       if (Math.abs(under) >= 0.5) {
         chat.push(chatBox, under)

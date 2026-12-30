@@ -168,8 +168,8 @@ function fadeOut(
 function createMobileNativeChatRowSlide(deps: {
   rowBox: () => HTMLElement | null
   scroller: () => HTMLElement | null
-  /** Another motion owns the scroll. */
-  busy: () => boolean
+  /** A sent message's own motion: `easing` while it owns the scroll, `placing` while it reads the rows. */
+  sendPin: { easing: () => boolean; placing: () => boolean }
   isFollowing: () => boolean
 }): MobileNativeChatRowSlide {
   const glide = createMobileNativeChatFollowGlide()
@@ -185,9 +185,9 @@ function createMobileNativeChatRowSlide(deps: {
     layers.clear()
   }
 
-  const still = <T>(read: () => T): T => {
+  const still = <T>(read: () => T, glides = glide.running()): T => {
     motions = motions.filter((motion) => motion.playState === 'running')
-    const running = [...motions, ...glide.running()].map((motion) => ({
+    const running = [...motions, ...glides].map((motion) => ({
       motion,
       at: motion.currentTime
     }))
@@ -246,7 +246,7 @@ function createMobileNativeChatRowSlide(deps: {
   return {
     mark: () => {
       const [box, scroller] = [deps.rowBox(), deps.scroller()]
-      if (!box || !scroller || deps.busy()) {
+      if (!box || !scroller || deps.sendPin.easing()) {
         return
       }
       const mark = { box, parts: readParts(box, scroller.getBoundingClientRect()) }
@@ -262,14 +262,18 @@ function createMobileNativeChatRowSlide(deps: {
     },
     layout: (settle) => {
       const [box, scroller] = [deps.rowBox(), deps.scroller()]
+      glide.enter(box)
+      // At the end nothing is placed by the rows, and WebKit starts a glide anew each time it is sought.
+      const glides = deps.isFollowing() && !deps.sendPin.placing() ? [] : glide.running()
       const marks = still(() => {
         settle()
         return box && scroller && markMobileNativeChatRows(scroller, box)
-      })
-      if (deps.busy() || box !== slidBox) {
+      }, glides)
+      const busy = deps.sendPin.easing()
+      if (busy || box !== slidBox) {
         stop()
       }
-      const slid = box !== null && scroller !== null && !deps.busy() && play(scroller, box)
+      const slid = box !== null && scroller !== null && !busy && play(scroller, box)
       glide.layout(scroller, marks, !slid && deps.isFollowing())
     },
     still,
@@ -284,7 +288,7 @@ function createMobileNativeChatRowSlide(deps: {
 export function useMobileNativeChatRowSlide(
   scroll: RefObject<ScrollViewInstance | null>,
   rowsBox: RefObject<HTMLElement | null>,
-  busy: () => boolean,
+  sendPin: { easing: () => boolean; placing: () => boolean },
   isFollowing: () => boolean
 ): MobileNativeChatRowSlide {
   const scroller = useCallback((): HTMLElement | null => {
@@ -292,7 +296,12 @@ export function useMobileNativeChatRowSlide(
     return node instanceof HTMLElement ? node : null
   }, [scroll])
   const [slide] = useState(() =>
-    createMobileNativeChatRowSlide({ rowBox: () => rowsBox.current, scroller, busy, isFollowing })
+    createMobileNativeChatRowSlide({
+      rowBox: () => rowsBox.current,
+      scroller,
+      sendPin,
+      isFollowing
+    })
   )
   useEffect(() => {
     const node = scroller()
