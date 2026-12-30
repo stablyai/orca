@@ -18,7 +18,9 @@ A collection's cost falls on whichever row is running, and allocating less moves
 - It is rebuilt on the main it will merge into. The head is frozen only after CI and the review threads are clean, and nothing is counted before that. The parts run used an older main and never counts.
 - The counted run uses the exact pushed head on Linux, Windows and macOS, Node and Bun, with `snapshot linkrow` and the Electron window included. This rule is committed before it. macOS is measured only there.
 - Run 52699313059 (parts on two Macs, a diagnosis) was cancelled by its author at 07:07 UTC, 2026-12-30, after the coordinator's first Mac decision. It has no result, none was read, and it isn't repeated.
-- **Gain** (proposal): on Node, the upper end of the interval of `open` must be at most -5% on Linux, macOS and Windows. Without that the PR is dropped, even if nothing got slower.
+- **Gain** (accepted by the coordinator): on Node, the upper end of the two-sided 95% interval of `open` must be at most -5% on each of Linux, macOS and Windows. A platform without an answer isn't a pass. Without this gain the PR is dropped, even if nothing got slower.
+- **Bun**: no row may be slower beyond the limits of `RULE.md`. `open` is published for Bun in the same way; if the gain is only on Node, the PR says so.
+- **Real time**: next to every percentage of `open` and of the `parse` rows stand main's own time and the difference, per terminal opened and per MB parsed. The coordinator decides go or drop on these before anything is pushed or counted.
 - **macOS**: every row against main, `snapshot linkrow` included, which failed in 028ed5d5352. That row can't end as NO ANSWER on macOS.
 - **Window**: its own check in the Electron window, all desktop rows of `RULE.md`, reading rows included, at the limits of `RULE.md` and `MERGE-DESKTOP.md`. It needs an answer on every platform.
 
