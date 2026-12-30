@@ -47,11 +47,11 @@ it('never reads a login only a keychain dialog could name when nobody asked for 
 
 const privateTest = it.skipIf(process.platform === 'win32')
 
-async function privateAccounts() {
+async function privateAccounts(initial = credential('a')) {
   const dir = await mkdtemp(join(tmpdir(), 'agy-private-'))
   onTestFinished(() => rm(dir, { recursive: true, force: true }))
-  const h = harness()
-  const a = (await h.service.addCurrentAccount()).activeAccountId!
+  const h = harness(initial)
+  const a = (await h.service.addCurrentAccount({ keepUnidentified: true })).activeAccountId!
   h.setNative(credential('b', 2))
   const b = (await h.service.addCurrentAccount()).activeAccountId!
   const reopen = (readForImport = h.backend.read) =>
@@ -93,6 +93,22 @@ privateTest(
     await again.removeAccount(a)
     await expect(reopen().prepareProfile(a)).rejects.toThrow('not found')
     expect(await h.service.readSelection()).toEqual({ selectedAccountId: null, accountIds: [b] })
+  }
+)
+
+privateTest.each(['named', 'unnamed'])(
+  'keeps %s accounts signed in when renewal drops both identity fields',
+  async (kind) => {
+    const initial =
+      kind === 'named' ? credential('a') : refreshedWithoutIdToken(1, 'refresh-1', null)
+    const { a, reopen, file, row } = await privateAccounts(initial)
+    const service = reopen()
+    await service.prepareProfile(a)
+    const renewed = refreshedWithoutIdToken(8, 'refresh-1', null)
+    await writeFile(file(a), renewed)
+    await service.prepareProfile(a)
+    expect(row().credentials).toBe(renewed)
+    expect(row().signedOutAt).toBeUndefined()
   }
 )
 
