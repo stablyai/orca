@@ -40,12 +40,15 @@ export function repositoryYamlHooksState({
 /** Which shared orca.yaml scripts exist, and how they combine with this repo's local scripts. */
 export function repositoryHookPolicyView({
   hookSettingsDraft,
+  storedScripts,
   yamlHooks,
   hooksInspectionReady,
   showArchive,
   t
 }: {
   hookSettingsDraft: RepoHookSettings
+  /** The notice says that local scripts are saved, so typed ones don't count. */
+  storedScripts: RepoHookSettings['scripts'] | undefined
   yamlHooks: OrcaHooks | null
   hooksInspectionReady: boolean
   showArchive: boolean
@@ -70,8 +73,8 @@ export function repositoryHookPolicyView({
       {
         hooksInspectionReady,
         currentPolicy: commandSourcePolicy,
-        setupScript: setup,
-        archiveScript: showArchive ? archive : undefined,
+        setupScript: storedScripts?.setup,
+        archiveScript: showArchive ? storedScripts?.archive : undefined,
         hasSharedScript
       },
       t

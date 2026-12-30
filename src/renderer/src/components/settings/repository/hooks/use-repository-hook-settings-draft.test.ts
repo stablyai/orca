@@ -14,16 +14,13 @@ vi.mock('@/app-shell/shutdown/use-save-before-window-close', () => ({
 it('sends a script again when an older save of the same text is confirmed after a newer one left', async () => {
   const sent: HookSettingsChange[] = []
   const answer: ((saved: boolean) => void)[] = []
-  const onUpdateHookSettings = (
-    _settings: unknown,
-    change: HookSettingsChange
-  ): Promise<boolean> => {
+  const onUpdateHookSettings = (change: HookSettingsChange): Promise<boolean> => {
     sent.push(change)
     return new Promise((resolve) => answer.push(resolve))
   }
   const repo = {}
   const { result } = renderHook(() =>
-    useRepositoryHookSettingsDraft({ repo, repoHostIdentity: 'local', onUpdateHookSettings })
+    useRepositoryHookSettingsDraft({ repo, onUpdateHookSettings })
   )
   const type = (script: string): void =>
     act(() => result.current.updateScriptDraft('setup', script))
@@ -50,18 +47,14 @@ it('keeps a script whose save failed until it is saved, then shows what others s
   })
   const sent: HookSettingsChange[] = []
   let answer = (_saved: boolean): void => {}
-  const onUpdateHookSettings = (
-    _settings: unknown,
-    change: HookSettingsChange
-  ): Promise<boolean> => {
+  const onUpdateHookSettings = (change: HookSettingsChange): Promise<boolean> => {
     sent.push(change)
     return new Promise((resolve) => {
       answer = resolve
     })
   }
   const { result, rerender } = renderHook(
-    ({ repo }) =>
-      useRepositoryHookSettingsDraft({ repo, repoHostIdentity: 'local', onUpdateHookSettings }),
+    ({ repo }) => useRepositoryHookSettingsDraft({ repo, onUpdateHookSettings }),
     { initialProps: { repo: storing('stored') } }
   )
   const blur = (): void => act(() => result.current.commitScriptDraft())
@@ -90,4 +83,39 @@ it('keeps a script whose save failed until it is saved, then shows what others s
   expect(shown()).toBe('typed again')
   await act(async () => answer(true))
   expect(shown()).toBe('stored during the save')
+})
+
+it('keeps a script confirmed when a later save of a policy fails', async () => {
+  const storing = (setup: string): { hookSettings: RepoHookSettings } => ({
+    hookSettings: {
+      mode: 'auto',
+      setupRunPolicy: 'run-by-default',
+      scripts: { setup, archive: '' }
+    }
+  })
+  const sent: HookSettingsChange[] = []
+  const answer: ((saved: boolean) => void)[] = []
+  const onUpdateHookSettings = (change: HookSettingsChange): Promise<boolean> => {
+    sent.push(change)
+    return new Promise((resolve) => answer.push(resolve))
+  }
+  const { result, rerender, unmount } = renderHook(
+    ({ repo }) => useRepositoryHookSettingsDraft({ repo, onUpdateHookSettings }),
+    { initialProps: { repo: storing('') } }
+  )
+  act(() => result.current.updateScriptDraft('setup', 'mine'))
+  act(() => result.current.commitScriptDraft())
+  act(() => result.current.updateHookSettingsPolicyDraft({ setupRunPolicy: 'ask' }))
+  rerender({ repo: storing('mine') })
+  await act(async () => answer[0](true))
+  await act(async () => answer[1](false))
+
+  rerender({ repo: storing('from elsewhere') })
+  expect(result.current.hookSettingsDraft).toMatchObject({
+    setupRunPolicy: 'run-by-default',
+    scripts: { setup: 'from elsewhere' }
+  })
+  // Leaving the page must not send the confirmed script over the newer one.
+  unmount()
+  expect(sent).toEqual([{ setupScript: 'mine' }, { setupRunPolicy: 'ask' }])
 })

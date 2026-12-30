@@ -53,7 +53,7 @@ type RepositoryPaneProps = {
     repoId: string,
     updates: RepositoryPaneRepoUpdate,
     options?: { hostId?: ExecutionHostId }
-  ) => void | Promise<boolean>
+  ) => Promise<boolean>
   removeProject: () => void
   project?: Project | null
   /** Every checkout the remove action takes out of Orca. */
@@ -144,7 +144,7 @@ export function RepositoryPane({
   // Project-name search navigates to the project; it must not hide child controls that omit the name.
   const forceFullPaneForRepoMatch = matchesRepositoryIdentitySearch(searchQuery, repo)
 
-  const updateSelectedRepoHookSettings: UpdateHookSettings = (_settings, change) =>
+  const updateSelectedRepoHookSettings: UpdateHookSettings = (change) =>
     updateSelectedRepo(repo.id, change)
 
   const refreshRepoWorktrees = useCallback(

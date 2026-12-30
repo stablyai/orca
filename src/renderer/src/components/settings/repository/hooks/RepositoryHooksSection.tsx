@@ -98,11 +98,9 @@ export function RepositoryHooksSection({
     scriptSaveStatus,
     updateScriptDraft,
     commitScriptDraft,
-    flushScriptDraftOnUnmount,
     updateHookSettingsPolicyDraft
   } = useRepositoryHookSettingsDraft({
     repo,
-    repoHostIdentity,
     onUpdateHookSettings,
     // A project group reports its own failures.
     onSaveFailed: gitRepo
@@ -125,6 +123,7 @@ export function RepositoryHooksSection({
     hookSettingsDraft.setupAgentStartupPolicy ?? 'start-immediately'
   const hookPolicy = repositoryHookPolicyView({
     hookSettingsDraft,
+    storedScripts: repo.hookSettings?.scripts,
     yamlHooks,
     hooksInspectionReady,
     showArchive,
@@ -135,7 +134,7 @@ export function RepositoryHooksSection({
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false)
 
   return (
-    <div ref={flushScriptDraftOnUnmount}>
+    <div>
       <SettingsGroup
         title={
           isFolder
