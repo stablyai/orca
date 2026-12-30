@@ -24914,9 +24914,39 @@
         "notThere": "El chat no está en {{computer}}.",
         "cannotReach": "No se puede acceder a {{computer}}. Es posible que el chat ya esté allí.",
         "movingTo": "Moviendo a {{computer}}…",
+        "pictureElsewhere": "La imagen está en {{computer}}",
         "unpaired": "Este chat está en {{computer}}, que ya no está emparejado.",
         "deleted": "Este chat se eliminó en {{computer}}.",
-        "pictureElsewhere": "La imagen está en {{computer}}"
+        "blocked": {
+          "noRemote": "Este chat no se puede mover: su proyecto no tiene un remoto de Git.",
+          "task": "Este chat no se puede mover mientras trabaja en una tarea de otro chat.",
+          "workers": "Este chat no se puede mover mientras sus workers estén en ejecución.",
+          "mail": "Este chat no se puede mover: hay un mensaje de otro agente en espera.",
+          "rewind": "Espera a que termine el retroceso.",
+          "command": "Espera a que termine /compact o /clear."
+        },
+        "failed": {
+          "offline": "No se pudo mover a {{computer}}: se quedó sin conexión.",
+          "updating": "No se pudo mover: {{computer}} se está actualizando.",
+          "needsUpdate": "No se pudo mover: {{computer}} necesita una actualización de Orca.",
+          "signedOut": "No se pudo mover: {{agent}} no tiene la sesión iniciada en {{computer}}.",
+          "notInstalled": "No se pudo mover: {{agent}} no está instalado en {{computer}}.",
+          "projectMissing": "No se pudo mover: no se encontró el proyecto en {{computer}}.",
+          "merge": "No se pudo mover: termina primero la fusión.",
+          "rebase": "No se pudo mover: termina primero el rebase.",
+          "largeFiles": "No se pudo mover: primero haz commit y push de los archivos grandes.",
+          "submodule": "No se pudo mover: primero haz commit y push de los cambios del submódulo.",
+          "detached": "No se pudo mover: primero cambia a una rama.",
+          "files": "No se pudo mover: algunos archivos no se pueden copiar.",
+          "size": "No se pudo mover: el chat o sus cambios son demasiado grandes.",
+          "disk": "No se pudo mover: no hay suficiente espacio en disco.",
+          "oldGit": "No se pudo mover: Git es demasiado antiguo.",
+          "changed": "No se pudo mover: el chat cambió mientras se copiaba.",
+          "chatChanged": "No se pudo mover: el chat ha cambiado.",
+          "agent": "No se pudo mover: {{agent}} no se detuvo.",
+          "commands": "No se pudo mover: puede que un comando siga en ejecución.",
+          "unknown": "No se pudo mover a {{computer}}."
+        }
       }
     },
     "tab": {

@@ -1,15 +1,19 @@
-import { ChatMoveStepReply } from '#shared/rpc-contract/chat-move/chat-move-start'
+import {
+  ChatMoveStepReply,
+  type ChatMoveResult
+} from '#shared/rpc-contract/chat-move/chat-move-start'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { connectRuntimeHostAndReloadProjects } from '@/runtime/hosts/connections/runtime-environment-explicit-connect'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import {
   clearChatMoveRun,
   readChatMoveRun,
   runChatMove,
-  subscribeChatMoveRuns
+  subscribeChatMoveRuns,
+  type ChatMoveRun
 } from '@/runtime/native-chat/chat-move-runs'
 import {
   EXECUTION_HOST_LABEL_FIELDS,
@@ -17,7 +21,6 @@ import {
 } from '@/runtime/hosts/display/execution-host-display-label'
 import { retainNativeChatHostOutage } from '@/runtime/native-chat/status/native-chat-host-outage-latch'
 import { COMPUTER_FIELDS, environmentOfComputer } from '@/runtime/native-chat/status/moved-chats'
-import { useAppStore } from '@/store'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useRuntimeHostConfirmedConnected } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
@@ -29,17 +32,8 @@ import type { NativeChatComposerNotice } from '../composer/controls/native-chat-
 import type { NativeChatStructuredViewProps } from '../native-chat-view-types'
 import { moveChatDraft } from '@/lib/agent-session/launch/structured-chat-moved-project'
 import { followMovedChat } from './follow-moved-chat'
-
-async function readComputerName(target: RuntimeClientTarget): Promise<string> {
-  const saved =
-    target.kind === 'local'
-      ? (await window.api.runtime.getStatus()).machineName
-      : selectExecutionHostDisplayLabel(
-          useAppStore.getState(),
-          executionHostIdForStructuredTarget(target)
-        )
-  return saved?.trim() || 'Orca'
-}
+import { chatMoveFailedWords } from './native-chat-move-words'
+import { readComputerName } from '@/runtime/hosts/display/computer-name'
 
 async function copyChat(target: RuntimeClientTarget, sessionId: string, targetSessionId: string) {
   const params = { action: 'copy', sessionId, targetSessionId }
@@ -51,6 +45,36 @@ async function copyChat(target: RuntimeClientTarget, sessionId: string, targetSe
   })
   const reply = ChatMoveStepReply.parse(await promise.finally(() => stream.unsubscribe()))
   return 'copyId' in reply ? reply.copyId : undefined
+}
+
+/** The chat stayed: why, with the same move to try again. */
+function failedMoveNotice(
+  { params }: ChatMoveRun,
+  { reason }: ChatMoveResult,
+  agent: string,
+  t: Translate
+): NativeChatComposerNotice {
+  return {
+    key: 'chat-move',
+    kind: 'error',
+    text: chatMoveFailedWords(reason, {
+      agent,
+      computer: params.targetLabel,
+      server: params.from ? params.sourceLabel : params.targetLabel,
+      t
+    }),
+    action: {
+      label: t('components.native-chat.move.tryAgain', 'Try again'),
+      onClick: () =>
+        void runChatMove({
+          ...params,
+          action: 'start',
+          // Seen once, going on is the person's own decision.
+          ...(reason === 'commands' ? { confirmCommands: true } : {})
+        })
+    },
+    onDismiss: () => clearChatMoveRun(params.sessionId)
+  }
 }
 
 const openingCopies = new Set<string>()
@@ -86,12 +110,16 @@ export function useNativeChatMovedPlace(
     sessionId,
     tabId,
     target,
-    isVisible
-  }: Pick<NativeChatStructuredViewProps, 'sessionId' | 'tabId' | 'target' | 'isVisible'>,
+    isVisible,
+    agentLabel
+  }: Pick<NativeChatStructuredViewProps, 'sessionId' | 'tabId' | 'target' | 'isVisible'> & {
+    agentLabel: string
+  },
   worktreeId: string | null
 ): {
   notices: NativeChatComposerNotice[]
-  sendBlockedReason: string
+  /** Absent while the chat is still this one's: after a failed move it goes on as before. */
+  sendBlockedReason?: string
 } | null {
   const t = useTranslate()
   const { feed, subscribe } = useSessionFeed(sessionId, target)
@@ -154,12 +182,10 @@ export function useNativeChatMovedPlace(
   const state = movedTo?.state
   const shown = isVisible && state !== undefined
   useEffect(() => {
-    if (!shown) {
-      return
+    // Opening it again asks again. Not on the way out: why a move failed can come before its lock goes.
+    if (shown) {
+      clearChatMoveRun(sessionId)
     }
-    // Opening it again asks again.
-    clearChatMoveRun(sessionId)
-    return () => clearChatMoveRun(sessionId)
   }, [sessionId, shown])
   useEffect(() => {
     if (!copying && shown && state === 'locked' && !run && reachable) {
@@ -192,7 +218,10 @@ export function useNativeChatMovedPlace(
   const asking = run && !run.result ? run.params.action : undefined
   const moving = asking === 'start' || asking === 'retry'
   if (!movedTo && !moving) {
-    return null
+    const failed = run?.result?.state === 'failed' && run.result.reason !== 'busy'
+    return failed && run.result
+      ? { notices: [failedMoveNotice(run, run.result, agentLabel, t)] }
+      : null
   }
   const computer = pairedAs || movedTo?.label || run?.params.targetLabel
   const say = (text: string, action?: NativeChatComposerNotice['action'], unsure = false) => ({

@@ -24509,9 +24509,39 @@
         "notThere": "聊天不在 {{computer}} 上。",
         "cannotReach": "无法连接到 {{computer}}。聊天可能已经在那里。",
         "movingTo": "正在移动到 {{computer}}…",
+        "pictureElsewhere": "图片在 {{computer}} 上",
         "unpaired": "此聊天位于 {{computer}}，但它已不再配对。",
         "deleted": "此聊天已在 {{computer}} 上删除。",
-        "pictureElsewhere": "图片在 {{computer}} 上"
+        "blocked": {
+          "noRemote": "无法移动此聊天：其项目没有 Git 远程仓库",
+          "task": "此聊天正在处理另一个聊天的任务，无法移动",
+          "workers": "此聊天的工作智能体仍在运行，无法移动",
+          "mail": "无法移动此聊天：有来自另一个智能体的消息在等待",
+          "rewind": "请等待回退完成",
+          "command": "请等待 /compact 或 /clear 完成"
+        },
+        "failed": {
+          "offline": "无法移动到 {{computer}}：连接已断开",
+          "updating": "无法移动：{{computer}} 正在更新",
+          "needsUpdate": "无法移动：{{computer}} 需要更新 Orca",
+          "signedOut": "无法移动：{{agent}} 在 {{computer}} 上已退出登录",
+          "notInstalled": "无法移动：{{computer}} 上未安装 {{agent}}",
+          "projectMissing": "无法移动：在 {{computer}} 上未找到项目",
+          "merge": "无法移动：请先完成合并",
+          "rebase": "无法移动：请先完成变基",
+          "largeFiles": "无法移动：请先提交并推送大文件",
+          "submodule": "无法移动：请先提交并推送子模块的更改",
+          "detached": "无法移动：请先检出一个分支",
+          "files": "无法移动：有些文件无法复制",
+          "size": "无法移动：聊天或其更改过大",
+          "disk": "无法移动：磁盘空间不足",
+          "oldGit": "无法移动：Git 版本过旧",
+          "changed": "无法移动：聊天在复制期间发生了变化",
+          "chatChanged": "无法移动：聊天已发生变化",
+          "agent": "无法移动：{{agent}} 没有停止",
+          "commands": "无法移动：可能仍有命令在运行",
+          "unknown": "无法移动到 {{computer}}"
+        }
       }
     },
     "tab": {

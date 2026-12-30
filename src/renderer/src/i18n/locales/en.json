@@ -26009,9 +26009,39 @@
         "notThere": "The chat isn’t on {{computer}}.",
         "cannotReach": "Can’t reach {{computer}}. The chat may already be there.",
         "movingTo": "Moving to {{computer}}…",
+        "pictureElsewhere": "Picture is on {{computer}}",
         "unpaired": "This chat is on {{computer}}, which is no longer paired.",
         "deleted": "This chat was deleted on {{computer}}.",
-        "pictureElsewhere": "Picture is on {{computer}}"
+        "blocked": {
+          "noRemote": "This chat can’t move: its project has no Git remote.",
+          "task": "This chat can’t move while it works on a task for another chat.",
+          "workers": "This chat can’t move while its workers are running.",
+          "mail": "This chat can’t move: a message from another agent is waiting.",
+          "rewind": "Wait for the rewind to finish.",
+          "command": "Wait for the /compact or /clear to finish."
+        },
+        "failed": {
+          "offline": "Couldn’t move to {{computer}}: it went offline.",
+          "updating": "Couldn’t move: {{computer}} is updating.",
+          "needsUpdate": "Couldn’t move: {{computer}} needs an Orca update.",
+          "signedOut": "Couldn’t move: {{agent}} is signed out on {{computer}}.",
+          "notInstalled": "Couldn’t move: {{agent}} isn’t installed on {{computer}}.",
+          "projectMissing": "Couldn’t move: the project wasn’t found on {{computer}}.",
+          "merge": "Couldn’t move: finish the merge first.",
+          "rebase": "Couldn’t move: finish the rebase first.",
+          "largeFiles": "Couldn’t move: commit and push the large files first.",
+          "submodule": "Couldn’t move: commit and push the submodule changes first.",
+          "detached": "Couldn’t move: check out a branch first.",
+          "files": "Couldn’t move: some files can’t be copied.",
+          "size": "Couldn’t move: the chat or its changes are too large.",
+          "disk": "Couldn’t move: not enough disk space.",
+          "oldGit": "Couldn’t move: Git is too old.",
+          "changed": "Couldn’t move: the chat changed while it was being copied.",
+          "chatChanged": "Couldn’t move: the chat has changed.",
+          "agent": "Couldn’t move: {{agent}} didn’t stop.",
+          "commands": "Couldn’t move: a command may still be running.",
+          "unknown": "Couldn’t move to {{computer}}."
+        }
       }
     },
     "tab": {

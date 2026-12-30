@@ -1,5 +1,5 @@
-import { MovedChatPicturesContext, useMovedChatPictures } from './move/moved-chat-pictures'
-import { useNativeChatMovedPlace } from './move/use-native-chat-moved-place'
+import { MovedChatPicturesContext } from './move/moved-chat-pictures'
+import { useNativeChatMove } from './move/use-native-chat-move'
 import { QueuedMessagesBlockedReason } from './queue/NativeChatQueuedMessageRowTools'
 import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
@@ -107,9 +107,13 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     activeAgent,
     hostOutage === null
   )
-  const movedPlace = useNativeChatMovedPlace(props, ownerWorktreeId)
-  const movedPictures = useMovedChatPictures(props.sessionId, props.target, controller.journalItems)
   const agentLabel = structuredAgentLabel(activeAgent)
+  const chatMove = useNativeChatMove({
+    pane: activeProps,
+    worktreeId: ownerWorktreeId,
+    agentLabel,
+    journalItems: controller.journalItems
+  })
   const startingActivity = useNativeChatStartingActivity(
     hostExecution.startingMcpServers,
     agentLabel
@@ -215,7 +219,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     onError: reportComposerError,
     reveal: submits,
     sendBlockedReason:
-      movedPlace?.sendBlockedReason ?? hostSendGate.sendBlockedReason ?? install.sendBlockedReason
+      chatMove.sendBlockedReason ?? hostSendGate.sendBlockedReason ?? install.sendBlockedReason
   })
   const continuation = useNativeChatInterruptedContinuation({
     ...controller,
@@ -223,7 +227,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     agent: activeAgent,
     sessionId: props.sessionId,
     // A chat on its way to another computer is not continued here.
-    isWorking: controller.sendsWait || hostHeld || movedPlace !== null,
+    isWorking: controller.sendsWait || hostHeld || chatMove.sendBlockedReason !== undefined,
     reportComposerError,
     focusComposer,
     transport
@@ -251,7 +255,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hostNotice,
     kickoffSignIn: bot.signInOwed
   })
-  const notices = movedPlace?.notices ?? paneNotices
+  const notices = chatMove.noticesBeside(paneNotices)
   const usageProviderProps = {
     recovery: controller,
     pane: activeProps,
@@ -279,7 +283,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
             <NativeChatSubagentSheetLayer {...subagents.layer}>
               {nativeChatPaneHeader(activeProps, ownerWorktreeId, surface.appearance.colorScheme)}
               <NativeChatWorkerAutoCloseBanner pane={activeProps} />
-              <MovedChatPicturesContext value={movedPictures}>
+              <MovedChatPicturesContext value={chatMove.pictures}>
                 <NativeChatDockTranscript>
                   <NativeChatWorkerChipHost chip={subagents.chip}>
                     <NativeChatContextClearFade

@@ -25826,9 +25826,39 @@
         "notThere": "Sohbet {{computer}} üzerinde değil.",
         "cannotReach": "{{computer}} bilgisayarına ulaşılamıyor. Sohbet zaten orada olabilir.",
         "movingTo": "{{computer}} bilgisayarına taşınıyor…",
+        "pictureElsewhere": "Resim {{computer}} üzerinde",
         "unpaired": "Bu sohbet, artık eşleştirilmemiş olan {{computer}} üzerinde.",
         "deleted": "Bu sohbet {{computer}} üzerinde silindi.",
-        "pictureElsewhere": "Resim {{computer}} üzerinde"
+        "blocked": {
+          "noRemote": "Bu sohbet taşınamıyor: projesinin Git uzak deposu yok.",
+          "task": "Bu sohbet, başka bir sohbetin görevi üzerinde çalışırken taşınamaz.",
+          "workers": "Bu sohbet, çalışanları etkinken taşınamaz.",
+          "mail": "Bu sohbet taşınamıyor: başka bir ajandan gelen mesaj bekliyor.",
+          "rewind": "Geri sarmanın bitmesini bekleyin.",
+          "command": "/compact veya /clear işleminin bitmesini bekleyin."
+        },
+        "failed": {
+          "offline": "{{computer}} bilgisayarına taşınamadı: bağlantı kesildi.",
+          "updating": "Taşınamadı: {{computer}} güncelleniyor.",
+          "needsUpdate": "Taşınamadı: {{computer}} için Orca güncellemesi gerekiyor.",
+          "signedOut": "Taşınamadı: {{computer}} üzerinde {{agent}} oturumu kapalı.",
+          "notInstalled": "Taşınamadı: {{computer}} üzerinde {{agent}} yüklü değil.",
+          "projectMissing": "Taşınamadı: proje {{computer}} üzerinde bulunamadı.",
+          "merge": "Taşınamadı: önce birleştirmeyi tamamlayın.",
+          "rebase": "Taşınamadı: önce rebase işlemini tamamlayın.",
+          "largeFiles": "Taşınamadı: önce büyük dosyaları commit edip push edin.",
+          "submodule": "Taşınamadı: önce alt modül değişikliklerini commit edip push edin.",
+          "detached": "Taşınamadı: önce bir dala geçin.",
+          "files": "Taşınamadı: bazı dosyalar kopyalanamıyor.",
+          "size": "Taşınamadı: sohbet veya değişiklikleri çok büyük.",
+          "disk": "Taşınamadı: yeterli disk alanı yok.",
+          "oldGit": "Taşınamadı: Git çok eski.",
+          "changed": "Taşınamadı: sohbet kopyalanırken değişti.",
+          "chatChanged": "Taşınamadı: sohbet değişti.",
+          "agent": "Taşınamadı: {{agent}} durmadı.",
+          "commands": "Taşınamadı: bir komut hâlâ çalışıyor olabilir.",
+          "unknown": "{{computer}} bilgisayarına taşınamadı."
+        }
       }
     },
     "tab": {

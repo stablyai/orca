@@ -27131,9 +27131,39 @@
         "notThere": "O chat não está em {{computer}}.",
         "cannotReach": "Não foi possível acessar {{computer}}. O chat talvez já esteja lá.",
         "movingTo": "Movendo para {{computer}}…",
+        "pictureElsewhere": "A imagem está em {{computer}}",
         "unpaired": "Este chat está em {{computer}}, que não está mais pareado.",
         "deleted": "Este chat foi excluído em {{computer}}.",
-        "pictureElsewhere": "A imagem está em {{computer}}"
+        "blocked": {
+          "noRemote": "Este chat não pode ser movido: o projeto dele não tem um remoto do Git.",
+          "task": "Este chat não pode ser movido enquanto trabalha em uma tarefa de outro chat.",
+          "workers": "Este chat não pode ser movido enquanto os workers dele estiverem em execução.",
+          "mail": "Este chat não pode ser movido: há uma mensagem de outro agente aguardando.",
+          "rewind": "Aguarde o término do retrocesso.",
+          "command": "Aguarde o término de /compact ou /clear."
+        },
+        "failed": {
+          "offline": "Não foi possível mover para {{computer}}: a conexão caiu.",
+          "updating": "Não foi possível mover: {{computer}} está atualizando.",
+          "needsUpdate": "Não foi possível mover: {{computer}} precisa de uma atualização do Orca.",
+          "signedOut": "Não foi possível mover: {{agent}} está desconectado da conta em {{computer}}.",
+          "notInstalled": "Não foi possível mover: {{agent}} não está instalado em {{computer}}.",
+          "projectMissing": "Não foi possível mover: o projeto não foi encontrado em {{computer}}.",
+          "merge": "Não foi possível mover: termine o merge primeiro.",
+          "rebase": "Não foi possível mover: termine o rebase primeiro.",
+          "largeFiles": "Não foi possível mover: primeiro faça commit e push dos arquivos grandes.",
+          "submodule": "Não foi possível mover: primeiro faça commit e push das alterações do submódulo.",
+          "detached": "Não foi possível mover: primeiro faça checkout de um branch.",
+          "files": "Não foi possível mover: alguns arquivos não podem ser copiados.",
+          "size": "Não foi possível mover: o chat ou as alterações dele são grandes demais.",
+          "disk": "Não foi possível mover: espaço em disco insuficiente.",
+          "oldGit": "Não foi possível mover: o Git é muito antigo.",
+          "changed": "Não foi possível mover: o chat mudou enquanto era copiado.",
+          "chatChanged": "Não foi possível mover: o chat mudou.",
+          "agent": "Não foi possível mover: {{agent}} não parou.",
+          "commands": "Não foi possível mover: um comando ainda pode estar em execução.",
+          "unknown": "Não foi possível mover para {{computer}}."
+        }
       }
     },
     "tab": {
