@@ -70,8 +70,8 @@ export class ThreadsPart implements Threads {
   private readonly store: ThreadRecordStore
   /** By pane: a tab takes its name with it when it closes, before its agent's row goes. */
   private readonly lastSeen = new Map<string, { title: string | null; worker: boolean }>()
-  /** Keys of the threads whose saved look was taken while they were open, since this server started. */
-  private readonly openLooks = new Set<string>()
+  /** By pane: the key of its thread, whose saved look was taken while it was open there. */
+  private readonly openLooks = new Map<string, string>()
   private readonly waiting = new Map<string, NodeJS.Timeout>()
   /** By pane: the questions and faults that have yet to stand, and since when. */
   private readonly news = new Map<string, ReadonlyMap<string, number>>()
@@ -232,9 +232,17 @@ export class ThreadsPart implements Threads {
 
   /** A listed thread must not look as it did when it was last chosen for, some turns ago. */
   private refreshLook(row: AgentStatusIpcPayload): void {
-    const thread = row.state === 'done' ? threadOfRow(row) : undefined
+    const thread = threadOfRow(row)
+    if (this.openLooks.has(row.paneKey) && !this.hasOpenLook(thread, row)) {
+      this.openLooks.delete(row.paneKey)
+    }
     const record = thread && findThreadRecord(this.store.records(), thread)
-    if (record?.last && record.last.at !== row.stateStartedAt && !this.closedLook(record, row)) {
+    if (
+      row.state === 'done' &&
+      record?.last &&
+      record.last.at !== row.stateStartedAt &&
+      !this.closedLook(record, row)
+    ) {
       this.captureOpen(row)
     }
   }
@@ -246,14 +254,19 @@ export class ThreadsPart implements Threads {
       this.noteSeen(row)
       this.capture(row)
       if (!closed) {
-        this.openLooks.add(threadKey(thread))
+        this.openLooks.set(row.paneKey, threadKey(thread))
       }
     }
   }
 
   /** How a reopened thread looked when it closed. What was saved of an agent that still runs is no such look. */
   private closedLook(record: ThreadRecord | undefined, row: LastRow): ThreadRecord['last'] {
-    return record && !this.openLooks.has(threadKey(record)) ? lastLook(record, row) : undefined
+    return this.hasOpenLook(record, row) ? undefined : lastLook(record, row)
+  }
+
+  private hasOpenLook(thread: ThreadIdentity | undefined, { paneKey }: LastRow): boolean {
+    const key = this.openLooks.get(paneKey)
+    return key !== undefined && !!thread && threadKey(thread) === key
   }
 
   /** Its row can outlive the tab, or go before this is told. */
@@ -280,8 +293,7 @@ export class ThreadsPart implements Threads {
     } else if (row.executionHost !== 'shared') {
       this.capture(row)
     }
-    const thread = threadOfRow(row)
-    this.openLooks.delete(thread ? threadKey(thread) : '')
+    this.openLooks.delete(row.paneKey)
     this.lastSeen.delete(row.paneKey)
     this.news.delete(row.paneKey)
   }
