@@ -15,7 +15,9 @@ export type HostBotsCap = {
 /** The first bots, plus any that need you, are working or hold the open row, then "Show {n} more"; null when all fit. */
 export function capHostBotEntries(
   entries: readonly { entry: DrawnBotEntry; items: WorkspaceListItem[] }[],
-  now: number
+  now: number,
+  /** Rows drawn last time, which stay until a live read says what each bot is doing. */
+  held?: ReadonlySet<string>
 ): HostBotsCap | null {
   const { visible: kept, hiddenCount: hidden } = visibleWithOverflow(
     entries,
@@ -25,6 +27,7 @@ export function capHostBotEntries(
       (entry.preview !== undefined &&
         mobileBotRowNeedsYou(entry.preview.needs.line, entry.preview.needs.agents, now) > 0) ||
       entry.live ||
+      held?.has(items[0]?.view.sectionListKey ?? '') ||
       items.some((item) => item.row.isActive === true)
   )
   if (hidden === 0) {

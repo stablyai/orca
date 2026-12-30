@@ -238,7 +238,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
           ...(pausedOpen ? withBotDividers(paused).flatMap(({ items }) => items) : [])
         ]
   // A search shows every match.
-  const cap = searching ? null : capHostBotEntries(entryRows, Date.now())
+  const cap = searching ? null : capHostBotEntries(entryRows, Date.now(), inputs.heldRows)
   const capped = cap ? { ...cap, data: [...cap.data, ...pausedItems] } : null
   return {
     sections: [

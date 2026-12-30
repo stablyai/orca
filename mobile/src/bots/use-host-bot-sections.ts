@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -15,10 +16,12 @@ import {
 } from './host-bot-sections'
 import { drawBotRow } from './host-bot-row-draw'
 import { useBotPurposes } from './create/use-bot-purposes'
+import { keptBotRowsFamily, keptBots, useKeepBots } from './hosts/kept-bot-lists'
 import { useHostBotChatListInputs } from './chat-tree/use-host-bot-chat-trees'
 import { usePublishedBotStatuses } from './use-published-bot-statuses'
 import { hostBotFoldKey } from './host-bot-fold-key'
 import { HOST_BOTS_PAUSED_OPEN_KEY, useHostBotListOpens } from './host-bot-list-opens-store'
+import { hasWorktreeAgentState } from '../worktree/workspace-list/workspace-list-ordering'
 import { useSlowPendingKeys } from '../host-screen/workspace-list/use-slow-pending-keys'
 
 const BOTS_LOADING_DELAY_MS = 200
@@ -94,6 +97,13 @@ export function useHostBotSections(args: {
     LOCAL_EXECUTION_HOST_ID,
     searchesOwnBots && args.connected && !paused
   )
+  const queryClient = useQueryClient()
+  const rowsLive = useMemo(() => rows.some(hasWorktreeAgentState), [rows])
+  const heldRows = useMemo(
+    () =>
+      rowsLive ? undefined : new Set(keptBots(queryClient, keptBotRowsFamily, args.hostId) ?? []),
+    [rowsLive, queryClient, args.hostId]
+  )
   const sections = useMemo(
     () =>
       buildHostBotSections({
@@ -107,6 +117,7 @@ export function useHostBotSections(args: {
         search,
         showPaused,
         pausedOpen,
+        heldRows,
         purposes,
         drawRow: drawBotRow(lastVisited),
         lineageStores: args.lineageStores,
@@ -125,6 +136,7 @@ export function useHostBotSections(args: {
       search,
       showPaused,
       pausedOpen,
+      heldRows,
       purposes,
       lastVisited,
       args.lineageStores,
@@ -132,6 +144,15 @@ export function useHostBotSections(args: {
       t
     ]
   )
+  const drawnRows = useMemo(() => {
+    const drawn = sections.capped?.data ?? sections.sections[0]?.data
+    return rowsLive && !searching && drawn
+      ? drawn.flatMap(({ view }) =>
+          (view.botFacts || view.botGroupFacts) && view.sectionListKey ? [view.sectionListKey] : []
+        )
+      : null
+  }, [sections, rowsLive, searching])
+  useKeepBots(keptBotRowsFamily, args.hostId, drawnRows)
   usePublishedBotStatuses(args.hostId, listings, sections.sections, paused)
   return sections
 }

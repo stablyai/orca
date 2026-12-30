@@ -7,6 +7,8 @@ export const hostScreenSecondaryStylesSheet = themedStyleSheet((colors) => ({
   list: {
     paddingBottom: spacing.lg
   },
+  listArrival: { flex: 1 },
+  listPlacing: { opacity: 0 },
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.borderSubtle,

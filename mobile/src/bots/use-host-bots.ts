@@ -13,6 +13,7 @@ import { hostBotsKey } from './core/host-bots-read'
 import type { ListingTarget } from './host-bot-listing-read'
 import { useQueries, useQueryClient } from '@tanstack/react-query'
 import * as botQueries from './host-bot-listing-query'
+import { keptBotListsFamily, keptBots, useKeepBots } from './hosts/kept-bot-lists'
 import { useKeptServerBotListings } from './hosts/use-kept-server-bot-listings'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 
@@ -48,11 +49,13 @@ export function useHostBots(args: {
   } = args
   const cache = useQueryClient()
   const relaysCreate = hostCapabilities.includes(BOTS_CREATE_RUNTIME_CAPABILITY)
-  const [listings, setListings] = useState<readonly HostBotListing[]>(NO_LISTINGS)
+  const keptListings = () => keptBots(cache, keptBotListsFamily, pairedHostId) ?? NO_LISTINGS
+  const [listings, setListings] = useState(keptListings)
   const [listedFor, setListedFor] = useState(pairedHostId)
   const retained = useMemo(
-    () => new Map((listedFor === pairedHostId ? listings : NO_LISTINGS).map((l) => [l.hostId, l])),
-    [listedFor, pairedHostId, listings]
+    () =>
+      new Map((listedFor === pairedHostId ? listings : keptListings()).map((l) => [l.hostId, l])),
+    [cache, listedFor, pairedHostId, listings]
   )
   const targets: ListingTarget[] = []
   if (client && pairedHostId) {
@@ -146,6 +149,21 @@ export function useHostBots(args: {
     [listings, serverHosts, t, confirmed, hydratedServerIds, failed, hostLabel, relaysCreate]
   )
 
+  const answered = !paused && live.length > 0
+  const toKeep = useMemo(
+    () =>
+      answered
+        ? shownListings.filter(({ kind }) => kind === 'listed' || kind === 'update-needed')
+        : null,
+    [answered, shownListings]
+  )
+  useKeepBots(keptBotListsFamily, pairedHostId, toKeep)
+  // The list opened with its Bots section in place, so nothing is left to announce as loading.
+  const [openedKept, setOpenedKept] = useState({ pairedHostId, kept: listings.length > 0 })
+  if (openedKept.pairedHostId !== pairedHostId) {
+    setOpenedKept({ pairedHostId, kept: retained.size > 0 })
+  }
+
   const localListing = live.find((listing) => listing.hostId === LOCAL_EXECUTION_HOST_ID)
   const botsOff = localListing?.kind === 'listed' && localListing.createRefusal === 'bots-off'
   const localConfirmedEmpty =
@@ -154,5 +172,11 @@ export function useHostBots(args: {
     Array.isArray(localListing.groups) &&
     localListing.groups.length === 0
 
-  return { listings: shownListings, pending, localConfirmedEmpty, botsOff }
+  return {
+    listings: shownListings,
+    pending,
+    localConfirmedEmpty,
+    botsOff,
+    openedKept: openedKept.kept
+  }
 }

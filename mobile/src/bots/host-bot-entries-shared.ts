@@ -41,6 +41,8 @@ export type HostBotSectionInputs = {
   showPaused?: boolean
   /** The Paused section lists its bots; folded, it is its header alone. */
   pausedOpen?: boolean
+  /** Rows a long list drew last time, kept until these rows are live. */
+  heldRows?: ReadonlySet<string>
   /** What this computer's bots are for, by id, read while searching; a bot also matches by it. */
   purposes?: ReadonlyMap<string, string>
   /** How the list draws a row, e.g. this phone's highlight. */

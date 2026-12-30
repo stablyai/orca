@@ -226,6 +226,7 @@ export function useHostScreenController({
     !hidden &&
     connState === 'connected' &&
     !hostBots.botsOff &&
+    !hostBots.openedKept &&
     (hostBots.pending ||
       catalog.relayDiscoveryPending ||
       (catalog.initialCatalogPending && !hostBots.localConfirmedEmpty))
@@ -273,6 +274,7 @@ export function useHostScreenController({
     activeFilterCount,
     showClearProjectFilter,
     bots,
+    botsLoading,
     catalog,
     collapsedGroups,
     feed,

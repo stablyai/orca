@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { normalizeExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import { accountsSnapshotFamily, accountsSnapshotKey } from '../accounts/accounts-snapshot-stream'
+import { keptBotListsFamily, keptBotRowsFamily, keptBotsKey } from '../bots/hosts/kept-bot-lists'
 import {
   HOST_LIST_TARGET,
   hostRepoCatalogQuery,
@@ -65,6 +66,8 @@ export function firstPaintQueryKeys(hostId: string, route: URL): PersistedHostQu
       ? [
           persistedHostQueryKey(hostWorktreeCatalogQuery, hostWorktreeCatalogKey(hostId)),
           persistedHostQueryKey(hostViewFamily, hostViewKey(hostId)),
+          persistedHostQueryKey(keptBotListsFamily, keptBotsKey(keptBotListsFamily, hostId)),
+          persistedHostQueryKey(keptBotRowsFamily, keptBotsKey(keptBotRowsFamily, hostId)),
           persistedHostQueryKey(
             hostServerWorkspacesQuery,
             hostQueryKey(
