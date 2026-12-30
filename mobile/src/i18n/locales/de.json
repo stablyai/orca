@@ -255,9 +255,7 @@
       "pairThisComputer": "Mit diesem Computer koppeln?",
       "onlyYourOwn": "Nur mit einem vertrauenswürdigen Computer koppeln.",
       "pairNamedServer": "{{server}} koppeln?",
-      "connecting": "Verbindung wird hergestellt…",
       "pairButton": "Koppeln",
-      "pairingFailed": "Kopplung fehlgeschlagen: {{error}}",
       "addressLabel": "Adresse",
       "keyFingerprintLabel": "Schlüssel-Fingerabdruck"
     },
@@ -279,7 +277,8 @@
       "allowCamera": "Kamera zulassen",
       "pointAtCode": "Kamera auf den Code in Orca auf dem Computer richten",
       "scanCode": "Code scannen",
-      "downloadCodeScanned": "Das ist der Download-Code. Den Kopplungscode auf dem Computer unter Einstellungen → Mobilgeräte scannen."
+      "downloadCodeScanned": "Das ist der Download-Code. Den Kopplungscode auf dem Computer unter Einstellungen → Mobilgeräte scannen.",
+      "nothingToPaste": "Nichts zum Einfügen. Kopiere zuerst den Code."
     },
     "terminalSettings": {
       "leaveAppHeading": "Beim Verlassen der App",
@@ -335,7 +334,10 @@
     },
     "pairing": {
       "connectTimedOut": "Dein Computer hat innerhalb von {{seconds}} Sekunden nicht geantwortet.",
-      "codeExpired": "Dieser Code ist abgelaufen oder wurde bereits verwendet. Auf dem Computer einen neuen Code anzeigen."
+      "codeExpired": "Dieser Code ist abgelaufen oder wurde bereits verwendet. Auf dem Computer einen neuen Code anzeigen.",
+      "noAnswer": "Dein Computer hat nicht geantwortet. Vergewissere dich, dass er nicht im Ruhezustand ist und Orca geöffnet ist, und versuche es erneut.",
+      "looking": "Dein Computer wird gesucht…",
+      "stillTrying": "Versuch läuft noch. Lass Orca auf deinem Computer geöffnet."
     }
   },
   "appMove": {

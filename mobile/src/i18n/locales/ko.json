@@ -255,9 +255,7 @@
       "pairThisComputer": "이 컴퓨터와 페어링할까요?",
       "onlyYourOwn": "신뢰하는 컴퓨터와만 페어링하세요.",
       "pairNamedServer": "{{server}}과(와) 페어링할까요?",
-      "connecting": "연결 중…",
       "pairButton": "페어링",
-      "pairingFailed": "페어링 실패: {{error}}",
       "addressLabel": "주소",
       "keyFingerprintLabel": "키 지문"
     },
@@ -279,7 +277,8 @@
       "allowCamera": "카메라 허용",
       "pointAtCode": "컴퓨터의 Orca에 표시된 코드를 비추세요",
       "scanCode": "코드 스캔",
-      "downloadCodeScanned": "다운로드용 코드입니다. 컴퓨터의 Orca에서 설정 → 모바일을 열고 페어링 코드를 스캔하세요."
+      "downloadCodeScanned": "다운로드용 코드입니다. 컴퓨터의 Orca에서 설정 → 모바일을 열고 페어링 코드를 스캔하세요.",
+      "nothingToPaste": "붙여넣을 내용이 없습니다. 먼저 코드를 복사하세요."
     },
     "terminalSettings": {
       "leaveAppHeading": "앱을 벗어날 때",
@@ -335,7 +334,10 @@
     },
     "pairing": {
       "connectTimedOut": "컴퓨터가 {{seconds}}초 안에 응답하지 않았습니다.",
-      "codeExpired": "이 코드는 만료되었거나 이미 사용되었습니다. 컴퓨터에 새 코드를 표시하세요."
+      "codeExpired": "이 코드는 만료되었거나 이미 사용되었습니다. 컴퓨터에 새 코드를 표시하세요.",
+      "noAnswer": "컴퓨터가 응답하지 않았습니다. 컴퓨터가 절전 상태가 아니고 Orca가 열려 있는지 확인한 후 다시 시도하세요.",
+      "looking": "컴퓨터를 찾는 중…",
+      "stillTrying": "계속 시도하고 있습니다. 컴퓨터에서 Orca를 열어 두세요."
     }
   },
   "appMove": {
