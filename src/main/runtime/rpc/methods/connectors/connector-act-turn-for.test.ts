@@ -734,6 +734,13 @@ describe('the person a read names', () => {
     expect(await says('read')).toEqual(['someone_else', undefined])
   })
 
+  it('is the Orca account of a Member whose automation runs', async () => {
+    const run = { runId: 'run-1', automation: { id: 'auto-1', name: 'Digest' }, home: SOL.userId }
+    runningTurn({ ...message, memorySource: 'Digest', automationRun: run }, false, [], typed)
+    journal.actsFor = [OWNER]
+    expect(await says('read')).toEqual(['someone_else', SOL_THERE])
+  })
+
   it('stays out of posts and of another session’s reads', async () => {
     runningTurn(fromDana, false, [], typed)
     expect(await says('post')).toEqual(['someone_else', undefined])
