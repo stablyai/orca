@@ -27,6 +27,7 @@ type OutputMeta = Parameters<RemoteRuntimeMultiplexedTerminalCallbacks['onData']
 type HeldChunk = { data: string; meta: OutputMeta; release: () => void }
 
 type PreviewSession = {
+  lifetime: AbortController
   stream: RemoteRuntimeMultiplexedTerminal | null
   /** The pending first connect; a refresh issued before it lands shares it. */
   opening: Promise<TerminalPreviewConnectResult> | null
@@ -144,6 +145,7 @@ function releaseCredits(session: PreviewSession): void {
 
 function closeSession(ptyId: string, session: PreviewSession): void {
   session.closed = true
+  session.lifetime.abort()
   releaseCredits(session)
   session.stream?.close()
   session.stream = null
@@ -154,6 +156,7 @@ function closeSession(ptyId: string, session: PreviewSession): void {
 
 function openSession(ptyId: string, environmentId: string, handle: string) {
   const session: PreviewSession = {
+    lifetime: new AbortController(),
     stream: null,
     opening: null,
     protectsPhoneFit: false,
@@ -190,6 +193,7 @@ function openSession(ptyId: string, environmentId: string, handle: string) {
     void getRemoteRuntimeTerminalMultiplexer(environmentId)
       .subscribeTerminal({
         terminal: handle,
+        signal: session.lifetime.signal,
         // Why a preview-only id: its viewport claim must release with this stream, not a pane's.
         client: { id: `${REMOTE_PREVIEW_CLIENT_PREFIX}${createBrowserUuid()}`, type: 'desktop' },
         callbacks: {
@@ -307,6 +311,8 @@ async function refreshSession(
 
 /** Reuse pane multiplexing: the owning paired host serializes snapshots and holds the live-output boundary. */
 export const remoteRuntimeTerminalPreviewApi: TerminalPreviewApi = {
+  onDeliveryChanged: (listener) =>
+    window.api.terminalPreview?.onDeliveryChanged?.(listener) ?? (() => {}),
   connect: (ptyId, opts) => {
     const parts = parseRemoteRuntimePtyId(ptyId)
     // Why: an id without its owner cannot be routed; guessing the active server could show another host's pane.
@@ -329,7 +335,7 @@ export const remoteRuntimeTerminalPreviewApi: TerminalPreviewApi = {
   input: (ptyId, data) => Promise.resolve(sessions.get(ptyId)?.stream?.sendInput(data) ?? false),
   fit: (ptyId, cols, rows) => {
     // Why: the host answers the claim with a fit-override event, which triggers the resync repaint.
-    const claimed = sessions.get(ptyId)?.stream?.claimViewport(cols, rows) ?? false
+    const claimed = sessions.get(ptyId)?.stream?.claimViewport(cols, rows)
     return Promise.resolve(claimed ? { cols, rows } : null)
   },
   // Why in order: the preview acknowledges chunks as xterm parses them, which is emit order.
