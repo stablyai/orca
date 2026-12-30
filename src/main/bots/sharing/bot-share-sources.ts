@@ -112,10 +112,12 @@ function readAutomations(
   automations: readonly Automation[],
   leftOut: BotShareable['leftOut']
 ): Pick<BotShareable, 'schedules' | 'eventSuggestions'> {
-  // One made for a teammate is theirs, not the sharer's to pass on. Those with no event come first, so
+  // One made for somebody else is theirs, not the sharer's to pass on. Those with no event come first, so
   // the limit drops the schedules whose event still goes out.
   const own = automations
-    .filter(({ bot: target, once }) => target?.botId === bot.id && !target.home && !once)
+    .filter(
+      ({ bot: target, once }) => target?.botId === bot.id && !target.home && !target.isFor && !once
+    )
     .sort((left, right) => Number(!!left.on?.length) - Number(!!right.on?.length))
   const schedules: BotShareable['schedules'] = []
   const eventSuggestions: BotShareable['eventSuggestions'] = []

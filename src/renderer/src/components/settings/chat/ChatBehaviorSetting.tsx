@@ -14,6 +14,7 @@ import { ChatPermissionSetting } from './ChatPermissionSetting'
 import { NativeChatShellEnvironmentSetting } from './NativeChatShellEnvironmentSetting'
 import { NativeChatIdleStopSetting } from './NativeChatIdleStopSetting'
 import { NativeChatSendShortcutSetting } from './NativeChatSendShortcutSetting'
+import { NativeChatEscapeStopSetting } from './NativeChatEscapeStopSetting'
 import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
@@ -78,6 +79,7 @@ export function ChatBehaviorSetting({
     entries.backgroundCompaction,
     entries.claudeArtifactTool,
     entries.sendShortcut,
+    entries.escapeToStop,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
     entries.markNewMessages,
@@ -240,6 +242,12 @@ export function ChatBehaviorSetting({
           description={entries.sendShortcut.description}
         />
       </SearchableSetting>
+      <NativeChatEscapeStopSetting
+        settings={settings}
+        updateSettings={updateSettings}
+        entry={entries.escapeToStop}
+        forceVisible={forceVisible}
+      />
       {hostQueuesMessages ? (
         <SearchableSetting
           {...entries.queueFollowUps}
