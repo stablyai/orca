@@ -117,7 +117,18 @@ function parseFileChunk(value: unknown): RuntimeFileReadChunkResult {
   ) {
     throw new Error('Remote file read returned an invalid chunk')
   }
-  return { contentBase64: value.contentBase64, bytesRead: value.bytesRead, eof: value.eof }
+  return {
+    contentBase64: value.contentBase64,
+    bytesRead: value.bytesRead,
+    eof: value.eof,
+    size: 'size' in value && typeof value.size === 'number' ? value.size : undefined,
+    mtime: 'mtime' in value && typeof value.mtime === 'number' ? value.mtime : undefined,
+    ctime: 'ctime' in value && typeof value.ctime === 'number' ? value.ctime : undefined,
+    fileIdentity:
+      'fileIdentity' in value && typeof value.fileIdentity === 'string'
+        ? value.fileIdentity
+        : undefined
+  }
 }
 
 /** A file past one reply's size cap, read in chunks the way the desktop client pages it. */
