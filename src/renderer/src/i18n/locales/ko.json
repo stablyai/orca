@@ -29686,6 +29686,7 @@
   },
   "jira": {
     "savedFilters": {
+      "loading": "로드 중…",
       "retry": "다시 시도",
       "find": "저장된 필터 검색",
       "noMatch": "일치하는 필터가 없습니다.",

@@ -29877,6 +29877,7 @@
       "actions": "Copy issue context"
     },
     "savedFilters": {
+      "loading": "Loading…",
       "retry": "Retry",
       "find": "Find a saved filter",
       "noMatch": "No matching filters.",

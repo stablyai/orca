@@ -29703,6 +29703,7 @@
   },
   "jira": {
     "savedFilters": {
+      "loading": "加载中…",
       "retry": "重试",
       "find": "查找已保存的筛选器",
       "noMatch": "没有匹配的筛选器",

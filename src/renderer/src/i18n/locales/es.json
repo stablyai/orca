@@ -30484,6 +30484,7 @@
   },
   "jira": {
     "savedFilters": {
+      "loading": "Cargando…",
       "retry": "Reintentar",
       "find": "Buscar un filtro guardado",
       "noMatch": "No hay filtros coincidentes.",
