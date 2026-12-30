@@ -13,6 +13,7 @@ let takenKeyCode: string | null = null
 
 /** A key an app owner took, held or not, must not also edit the file or reach the program under focus. */
 function endTakenKey(event: KeyboardEvent): void {
+  // A held key can become a shortcut when a modifier joins it, so an owner can take a repeat too.
   if (!event.repeat || event.defaultPrevented) {
     takenKeyCode = event.defaultPrevented ? event.code : null
   }
