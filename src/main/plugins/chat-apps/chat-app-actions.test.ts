@@ -4,7 +4,11 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
-import type { ChatDone, ChatOutgoing } from '#shared/plugins/workers/plugin-chat-protocol'
+import {
+  readChatSendResult,
+  type ChatDone,
+  type ChatOutgoing
+} from '#shared/plugins/workers/plugin-chat-protocol'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import type { LocalActionContext } from '../../local-connectors/chat-actions'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
@@ -26,6 +30,8 @@ let app: Pick<PluginChatConnection, 'can' | 'openDirect' | 'find' | 'isMember'>
 /** What one account of several finds. */
 let findOf: Record<string, () => ChatDone>
 let signedOut: string[]
+/** Runs while Orca looks who asked. */
+let onWhom: () => void
 let actions: ChatAppActions
 /** Who is in which group, as the app says it. */
 let inside: Record<string, string[]>
@@ -42,6 +48,7 @@ beforeEach(() => {
   inside = {}
   findOf = {}
   signedOut = []
+  onWhom = () => undefined
   whom = { kind: 'owner' }
   verified = true
   bot = makeTestBot({
@@ -89,7 +96,10 @@ beforeEach(() => {
         download: nothing,
         history: nothing,
         openDirect: (...asked) => app.openDirect(...asked),
-        find: async (...asked) => findOf[id]?.() ?? app.find(...asked),
+        find: async (...asked) => {
+          const said = readChatSendResult(findOf[id]?.() ?? (await app.find(...asked)))
+          return said.kind === 'moved' ? { kind: 'unknown' } : said
+        },
         isMember: (...asked) => app.isMember(...asked),
         gone: new AbortController().signal,
         close: async () => undefined,
@@ -131,7 +141,16 @@ async function answerTo(
     : null
   return actions.act(
     { verb, ref, args: verb === 'post' ? { text } : {} },
-    { bot, runtime: { parts: { bots: {} } }, wakingTarget, readIsFor: async () => whom, verified }
+    {
+      bot,
+      runtime: { parts: { bots: {} } },
+      wakingTarget,
+      readIsFor: async () => {
+        onWhom()
+        return whom
+      },
+      verified
+    }
   )
 }
 async function act(...asked: Parameters<typeof answerTo>) {
@@ -280,6 +299,20 @@ it('does not post by name when more places have it than can be looked at', async
   app.find = async () => ({ kind: 'done', chats: Array.from({ length: 50 }, (_, n) => found(n)) })
   inside = { n1: ['noor'] }
   expect(await act('post', 'New 1')).toBe('ambiguous')
+  // One that Orca cannot read may be the other place.
+  app.find = async () => ({ kind: 'done', chats: [found(1), { ...found(2), id: '' }] })
+  expect(await act('post', 'New 1')).toBe('ambiguous')
+  expect(chats()).toEqual([])
+  app.find = async () => ({ kind: 'done', chats: [found(1), found(2)] })
+  expect(await act('post', 'New 1')).toMatchObject({ target: {} })
+})
+
+it('knows of an account that connects while Orca looks who asked', async () => {
+  inside = { new: ['noor'] }
+  const other = twoAccounts({ first: newGroup, second: newGroup })
+  disconnect(other)
+  onWhom = () => connect(other)
+  expect(await act('post', 'New')).toBe('ambiguous')
   expect(chats()).toEqual([])
 })
 

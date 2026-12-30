@@ -98,7 +98,11 @@ export class ChatAppActions {
     if (!text) {
       return fail('invalid_args', 'Pass message text to post.')
     }
-    const scope = { lives, away: this.reach.away(context.bot, args.workspace) }
+    // Together, and after the wait above: an account that connects in between would be in neither.
+    const scope = {
+      lives: this.reach.lives(context.bot, args.workspace),
+      away: this.reach.away(context.bot, args.workspace)
+    }
     const target = await this.resolve(scope, ref?.trim() ?? '', whom, context.wakingTarget, signal)
     return 'ok' in target
       ? target
@@ -168,7 +172,7 @@ export class ChatAppActions {
     return {
       chats,
       isSilent: said?.kind === 'unknown' || said?.kind === 'later',
-      isCut: chats.length >= MOST_GROUPS
+      isCut: said?.kind === 'done' && said.isCut === true
     }
   }
 
