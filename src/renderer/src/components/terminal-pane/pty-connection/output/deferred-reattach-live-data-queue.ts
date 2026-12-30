@@ -25,7 +25,7 @@ export type DeferredReattachLiveDataChunk = {
 }
 
 function heldChars({ data, meta }: DeferredReattachLiveDataChunk): number {
-  return (meta?.unstrippedData ?? data).length
+  return (meta?.unstrippedData ?? data).length + (meta?.escapeBefore?.length ?? 0)
 }
 
 export class DeferredReattachLiveDataQueue {

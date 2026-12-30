@@ -163,7 +163,8 @@ export function bindHiddenStartupRendererQueryWrite(
     }
     return {
       ...meta,
-      rawLength: Math.max(0, meta.rawLength - consumedCurrentChars)
+      rawLength: Math.max(0, meta.rawLength - consumedCurrentChars),
+      escapeBefore: undefined
     }
   }
 

@@ -4,8 +4,12 @@ import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-re
 // Making room in steps keeps a flood of tiny chunks from shifting the whole queue for each one.
 const KEPT_CHARS_WHEN_FULL = HIDDEN_OUTPUT_RESTORE_PENDING_CHARS * 0.875
 
-function heldChars({ data, unstrippedData }: PendingHiddenOutputRestoreChunk): number {
-  return (unstrippedData ?? data).length
+function heldChars({
+  data,
+  unstrippedData,
+  escapeBefore = ''
+}: PendingHiddenOutputRestoreChunk): number {
+  return (unstrippedData ?? data).length + escapeBefore.length
 }
 
 /** Live output held back while a restore repaints the pane, bounded by a character cap. */

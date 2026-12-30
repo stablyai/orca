@@ -146,9 +146,9 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (coveredEndSeq <= coveredQueryHighWater) {
       return
     }
-    if (chunk.unstrippedData && startSeq !== coveredQueryHighWater) {
-      // The start of an escape that the reader held back belongs to no earlier chunk seen here.
-      const heldBefore = chunk.unstrippedData.slice(0, -rawLength)
+    const heldBefore = chunk.unstrippedData?.slice(0, -rawLength) ?? chunk.escapeBefore
+    if (heldBefore !== undefined && startSeq !== coveredQueryHighWater) {
+      // The start of an escape that the reader held back, or the pane wrote, belongs to no earlier chunk seen here.
       coveredQueryScan = scanTerminalReplyQuerySequences(
         heldBefore,
         startSeq - heldBefore.length,
@@ -246,6 +246,9 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (meta?.unstrippedData) {
       pending.unstrippedData = meta.unstrippedData
     }
+    if (meta?.escapeBefore) {
+      pending.escapeBefore = meta.escapeBefore
+    }
     pushToRestoreQueue(pending)
     session.armHiddenOutputRestoreForegroundDeadline()
   }
@@ -318,7 +321,8 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
             data,
             seq: meta?.seq,
             rawLength: meta?.rawLength,
-            unstrippedData: meta?.unstrippedData
+            unstrippedData: meta?.unstrippedData,
+            escapeBefore: meta?.escapeBefore
           },
           snapshotSeq
         )

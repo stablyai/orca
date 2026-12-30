@@ -244,7 +244,8 @@ export function keptSuffixMeta(
   const next: PtyDataMeta = {
     ...meta,
     droppedOutput: true,
-    midEscape: 'unknown'
+    midEscape: 'unknown',
+    escapeBefore: undefined
   }
   if ((meta?.rawLength ?? originalLength) === originalLength) {
     next.rawLength = keptLength

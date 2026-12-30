@@ -250,7 +250,7 @@ export class RestoredSnapshotBaseline {
       action: 'write',
       data: sliced,
       // Why: keep seq metadata consistent with the sliced payload so a later queue drain slices against accurate offsets.
-      meta: { ...meta, rawLength: sliced.length }
+      meta: { ...meta, rawLength: sliced.length, escapeBefore: undefined }
     }
   }
 

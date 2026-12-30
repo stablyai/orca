@@ -248,6 +248,7 @@ export function createPtyOutputProcessor({
       meta?.seq !== undefined &&
       meta.seq - rawLength >= hiddenEscapeAt
     const escapeBefore = partialEscapeTail
+    const followsOutput = meta?.seq !== undefined && meta.seq - rawLength === outputSeq
     const continuesEscapeBehindImage = isBehindImage && escapeBefore !== ''
     followsImage =
       options.snapshotSeq !== undefined || (meta !== undefined && meta.seq === undefined)
@@ -346,7 +347,9 @@ export function createPtyOutputProcessor({
         rawLength,
         ...((data !== arrived || continuesEscapeBehindImage) && rawLength === arrived.length
           ? { unstrippedData: escapeBefore + arrived }
-          : {}),
+          : followsOutput && escapeBefore
+            ? { escapeBefore }
+            : {}),
         ...(escapeUnknown ? { escapeUnknown } : {})
       })
     } else {

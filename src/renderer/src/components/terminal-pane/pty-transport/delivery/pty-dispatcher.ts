@@ -50,6 +50,8 @@ export type PtyDataMeta = {
    * The unfinished escape that the output before them ended in comes first.
    */
   unstrippedData?: string
+  /** Without `unstrippedData`: the unfinished escape that the output before this ended in. */
+  escapeBefore?: string
   /** An older host's image comes before this, and nothing tells which unfinished escape that image ends in. */
   escapeUnknown?: true
 }

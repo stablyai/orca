@@ -54,7 +54,7 @@ export function createImageSignalWriter(
     }
     const rawLength = chunk.seq - startSeq
     const text = chunk.unstrippedData?.slice(-rawLength) ?? chunk.data
-    const heldBefore = chunk.unstrippedData?.slice(0, -rawLength) ?? ''
+    const heldBefore = chunk.unstrippedData?.slice(0, -rawLength) ?? chunk.escapeBefore ?? ''
     if (startSeq > pushedImage.readThrough) {
       // Output between the two never came here, so what was read before does not go on.
       pushedImageSignals = new CoveredOutputSignals()
