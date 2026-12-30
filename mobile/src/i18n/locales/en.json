@@ -182,10 +182,7 @@
       "deleteFailed": "Delete failed",
       "noneSelected": "None selected",
       "title": "Voice",
-      "connectDesktop": "Connect to a desktop to manage voice settings.",
-      "loadFailedMessage": "Failed to load voice settings.",
       "autoMode": "Auto",
-      "loading": "Loading voice settings…",
       "toggleModeHint": "Tap to start, tap again to stop",
       "holdModeHint": "Talk while you hold",
       "autoModeHint": "Tap to start and stop; hold the shortcut on the computer",
@@ -209,7 +206,9 @@
       "download": "Download for this phone",
       "downloadSize": "About {{size}} MB",
       "phoneChecking": "Checking…",
-      "footer": "Automatic uses this phone when it can."
+      "footer": "Automatic uses this phone when it can.",
+      "saveFailed": "Your choice wasn’t saved. Try again.",
+      "downloadFailed": "The language didn’t download. Check your connection and try again."
     },
     "bots": {
       "slackStatus": {
@@ -1931,7 +1930,8 @@
       "recommended": "Recommended",
       "deleteModel": "Delete {{label}}",
       "downloadModel": "Download {{label}}",
-      "delete": "Delete"
+      "delete": "Delete",
+      "needsKey": "Needs an OpenAI key. Add it in Orca on your computer."
     },
     "workspaceDetailPlaceholder": {
       "title": "No workspace open",
@@ -6414,7 +6414,6 @@
       "linearCreatedDescription": "Issues created by you",
       "completedState": "Completed",
       "linearCompletedDescription": "Recently completed issues",
-      "noGrouping": "No grouping",
       "status": "Status",
       "assignee": "Assignee",
       "priority": "Priority",
@@ -6472,8 +6471,7 @@
       "originSource": "Origin · {{slug}}"
     },
     "reviewerLinear": {
-      "unassigned": "Unassigned",
-      "issues": "Issues"
+      "unassigned": "Unassigned"
     },
     "screenChrome": {
       "title": "Tasks"
@@ -6766,23 +6764,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "Urgent",
-      "closePullRequestTitle": "Close Pull Request",
-      "closePrConfirm": "Close PR #{{number}}?",
-      "closePrLabel": "Close PR",
-      "reopenPullRequestTitle": "Reopen Pull Request",
-      "reopenPrConfirm": "Reopen PR #{{number}}?",
-      "reopenPrLabel": "Reopen PR",
-      "closeMergeRequestTitle": "Close Merge Request",
-      "closeMrConfirm": "Close MR #{{number}}?",
-      "closeMrLabel": "Close MR",
-      "reopenMergeRequestTitle": "Reopen Merge Request",
-      "reopenMrConfirm": "Reopen MR #{{number}}?",
-      "reopenMrLabel": "Reopen MR",
-      "closeIssueTitle": "Close Issue",
-      "closeIssueConfirm": "Close Issue #{{number}}?",
-      "reopenIssueTitle": "Reopen Issue",
-      "reopenIssueConfirm": "Reopen Issue #{{number}}?",
-      "detailsNotLoaded": "Details haven't loaded yet."
+      "detailsNotLoaded": "Details haven't loaded yet.",
+      "closeConfirm": "Close {{item}}?",
+      "reopenConfirm": "Reopen {{item}}?"
     },
     "repositories": {
       "count_one": "{{count}} repository",
@@ -6819,10 +6803,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "Install glab on your computer and sign in there."
+      "gitlabHint": "Install glab on your computer and sign in there.",
+      "githubHint": "Install gh on your computer and sign in there."
     },
     "tabs": {
       "forYou": "For you"
+    },
+    "setUpGitHub": {
+      "title": "Set up GitHub on {{computer}}",
+      "steps": "Install the GitHub CLI there, then run gh auth login."
     }
   },
   "terminal": {
@@ -8017,7 +8006,7 @@
         "done": "Done",
         "changeStatus": "Change status",
         "openChat": "Open {{chat}}",
-        "cancelShort": "Cancel"
+        "cancelItem": "Cancel item"
       },
       "stale": {
         "confirm_one": "Cancel {{count}} stale item?",
@@ -9732,7 +9721,6 @@
       "actionFailed": "Could not complete this action on the host. Refresh and try again.",
       "pending": "Pending",
       "starting": "Starting",
-      "dispatched": "Dispatched",
       "skippedPrecheck": "Skipped · precheck",
       "skippedHostUnavailable": "Skipped · host unavailable",
       "skippedSignInNeeded": "Skipped · sign-in needed",

@@ -2,17 +2,17 @@
 // sequence checks, PublishedPane.terminalHandle reads, and desktop runtime:* write spies.
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
-import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '../../../src/shared/orca-profiles/orca-profiles'
-import { pairedRuntimeConnectionFromOffer } from '../../../src/shared/remote-runtime/pairing/paired-runtime-connection'
-import { decodePairingOffer } from '../../../src/shared/remote-runtime/pairing/pairing'
-import '../../../src/shared/remote-runtime/requests/remote-runtime-request-socket'
-import { subscribeRemoteRuntimeTransport } from '../../../src/shared/remote-runtime/requests/remote-runtime-subscription-transport'
+import { DEFAULT_LOCAL_ORCA_PROFILE_ID } from '#shared/orca-profiles/orca-profiles'
+import { pairedRuntimeConnectionFromOffer } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { decodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import '#shared/remote-runtime/requests/remote-runtime-request-socket'
+import { subscribeRemoteRuntimeTransport } from '#shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import type {
   PublishedPane,
   PublishedTab,
   PublishedTerminal,
   PublishedWorkspaceLayout
-} from '../../../src/shared/workspace-layout/published-layout/workspace-layout-published'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import { acquireProfileStateRuntimeAdmission } from '../../../src/main/persistence/profile-state/access/profile-state-access'
 import { openProfileStateDatabaseReadOnly } from '../../../src/main/persistence/profile-state/database/profile-state-database'
 import { PROFILE_STATE_DOCUMENT_PARTS_TABLE } from '../../../src/main/persistence/profile-state/database/profile-state-database-schema'
