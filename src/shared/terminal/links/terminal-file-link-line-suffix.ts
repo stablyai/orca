@@ -294,6 +294,8 @@ function withFortranLine(link: ParsedTerminalFileLink, lineText: string): Parsed
 // `path:12.5-10` (before 2.8, `path:12,5-10`), Vala, Bison and SML/NJ only `path:12.5-14`. All count from 1; the
 // path scanner already read the line. Why the comma is Agda's alone: elsewhere `a.ts:12,15` names two lines.
 const TRAILING_COLUMN_SUFFIX_REGEX = /(?:: characters? | char:)(\d+)(?!\w)/y
+// Simplified Chinese Windows PowerShell prints `所在位置 path:12 字符: 5`. Match both labels to avoid prose.
+const ZH_CN_POWERSHELL_COLUMN_SUFFIX_REGEX = / 字符: (\d+)(?=\s|$)/y
 const AGDA_COLUMN_SUFFIX_REGEX = /[.,](\d+)(?!\w)/y
 const AGDA_PATH_REGEX = /\.(?:agda|lagda(?:\.(?:md|tex|rst|org|tree|typ))?)$/
 const DOT_COLUMN_SUFFIX_REGEX = /\.(\d+)(?!\w)/y
@@ -351,7 +353,11 @@ function withTrailingColumnSuffix(
   if (link.line === null || link.column !== null) {
     return link
   }
-  const column = readPathColumnSuffix(link.pathText, lineText, link.endIndex)
+  const column =
+    readPathColumnSuffix(link.pathText, lineText, link.endIndex) ??
+    (lineText.endsWith('所在位置 ', link.startIndex)
+      ? readColumnSuffix(ZH_CN_POWERSHELL_COLUMN_SUFFIX_REGEX, lineText, link.endIndex)
+      : null)
   return column === null ? link : { ...link, column }
 }
 

@@ -5,6 +5,13 @@ import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status
 import { parseAskFromStatus } from '../../../../../../src/shared/native-chat/input/native-chat-ask'
 import { nativeChatAskDismissKey } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-dismiss-key'
 import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
+import {
+  loadDurableDraftFields,
+  readDurableDraftFields,
+  updateDurableDraftField,
+  useDurableDraftField
+} from '../../../../drafts/durable-draft-fields'
+import { durableDraftRowKey } from '../../../../drafts/durable-draft-rows'
 import { actionableStructuredPrompts } from './mobile-structured-actionable-prompt'
 import type { MobileNativeChatAskDrafts } from './use-mobile-native-chat-ask-answers'
 
@@ -131,14 +138,30 @@ function save(
   setBoundedScopeCacheEntry(drafts, key, next)
 }
 
-export function readMobileNativeChatDeclineWords(key: string | undefined): string {
-  return (key !== undefined && drafts.get(key)?.words) || ''
-}
+const approvalWordsRow = (chat: string): string => durableDraftRowKey('approvalWords', '', chat)
 
-export function saveMobileNativeChatDeclineWords(key: string | undefined, words: string): void {
-  if (key !== undefined) {
-    save(key, { words })
+export function useMobileNativeChatDeclineWords(key: string | undefined) {
+  const row = key === undefined ? null : approvalWordsRow(key.slice(0, key.lastIndexOf('\0')))
+  const [saved, setSaved] = useDurableDraftField(row, 'words')
+  const [kept, setKept] = useState(() => (key && drafts.get(key)?.words) || '')
+  const prefix = `${key}\0`
+  const restored = saved.startsWith(prefix) ? saved.slice(prefix.length) : null
+  // The chat has one saved note, which typing on another request replaces.
+  useEffect(() => {
+    if (key !== undefined && restored !== null) {
+      setKept(restored)
+      save(key, { words: restored })
+    }
+  }, [key, restored])
+  const words = restored ?? kept
+  const change = (text: string): void => {
+    setKept(text)
+    if (key !== undefined) {
+      save(key, { words: text })
+    }
+    setSaved((current) => (text ? prefix + text : current.startsWith(prefix) ? '' : current))
   }
+  return [words, change] as const
 }
 
 /** An ask card's picks, typed words and step under `key`, read when the card mounts. */
@@ -290,13 +313,29 @@ export function useRetireStructuredPromptDrafts(
   state: StructuredAgentSessionState,
   savedAt: number | null
 ): void {
+  const settled =
+    state.status === 'ready' && savedAt === null && !awaitingCurrentRequestsAuthority(state)
   useEffect(() => {
-    if (state.status === 'ready' && savedAt === null && !awaitingCurrentRequestsAuthority(state)) {
-      retireMobileNativeChatPromptDrafts(sessionKey, () =>
-        actionableStructuredPrompts(state).map((prompt) =>
-          mobileNativeChatPromptDraftKey(sessionKey, prompt.itemId, prompt.revision)
-        )
-      )
+    if (!settled) {
+      return
     }
-  }, [sessionKey, state, savedAt])
+    let open: string[] | undefined
+    const openKeys = () =>
+      (open ??= actionableStructuredPrompts(state).map((prompt) =>
+        mobileNativeChatPromptDraftKey(sessionKey, prompt.itemId, prompt.revision)
+      ))
+    retireMobileNativeChatPromptDrafts(sessionKey, openKeys)
+    // Not subscribed: this hook runs in the session screen, which must not render on every key press.
+    const row = approvalWordsRow(sessionKey)
+    let current = true
+    void loadDurableDraftFields(row).then(() => {
+      const { words } = readDurableDraftFields(row)
+      if (current && words && !openKeys().some((key) => words.startsWith(`${key}\0`))) {
+        updateDurableDraftField(row, 'words', '')
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [sessionKey, state, settled])
 }

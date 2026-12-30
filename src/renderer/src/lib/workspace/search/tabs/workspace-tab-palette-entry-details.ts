@@ -178,7 +178,9 @@ function describeChatTab(
     }),
     agentMetadata: [],
     // Why: a chat records its provider, as the tab strip's icon does.
-    occupantAgent: agentTypeToIconAgent(tab.agentSessionAgent)
+    occupantAgent:
+      agentTypeToIconAgent(tab.agentSessionAgent) ??
+      (tab.agentSessionAgent && tab.agentSessionAgent !== 'unknown' ? tab.agentSessionAgent : null)
   }
 }
 

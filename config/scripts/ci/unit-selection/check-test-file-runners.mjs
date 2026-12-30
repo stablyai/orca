@@ -8,13 +8,16 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { defaultExclude } from 'vitest/config'
 import { analysisSignature } from '../../static-analysis/clone-result-cache/analysis-signature.mjs'
 import { openCloneResultCache } from '../../static-analysis/clone-result-cache/clone-result-cache.mjs'
 import { nodeServerTestPaths } from '../../node-server/qualification/node-server-test-paths.mjs'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 import { WINDOWS_BOUNDARY_TESTS } from '../../workflow/source-routing/pr-package-test-paths.mjs'
-import { UNIT_EXCLUDE, UNIT_INCLUDE } from './dependency-graph/ci-unit-files.mjs'
+import {
+  DEDICATED_UNIT_FILES,
+  UNIT_EXCLUDE,
+  UNIT_INCLUDE
+} from './dependency-graph/ci-unit-files.mjs'
 
 const VITEST_DEFAULT_INCLUDE = '**/*.{test,spec}.?(c|m)[jt]s?(x)'
 
@@ -103,8 +106,6 @@ const NON_UNIT_TEST_RUNNERS = [
     mirrors: ['vitest run']
   }))
 ]
-
-const DEDICATED_UNIT_FILES = UNIT_EXCLUDE.filter((glob) => !defaultExclude.includes(glob))
 
 export const TEST_RUNNERS = [
   { name: 'unit (config/vitest.config.ts)', include: UNIT_INCLUDE, exclude: UNIT_EXCLUDE },

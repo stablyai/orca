@@ -1,3 +1,4 @@
+import { loginSaveResults } from '../../telemetry/claude-login-save'
 import type { Socket } from 'node:net'
 import type { ConnectedDaemonClient } from '../server/daemon-client-connections'
 import { NOTIFY_PREFIX, type DaemonRequest } from '../protocol/daemon-rpc-contract'
@@ -84,6 +85,9 @@ export function answerProviderRelayRequest(
       if (request.id.startsWith(NOTIFY_PREFIX)) {
         return Promise.reject(new Error('relayWrite must be a request'))
       }
+      if (payload.captureBeforeDelete === true && payload.data === '') {
+        return relays.captureBeforeDelete(clientId, relayId).then(() => ({}))
+      }
       relays.write(clientId, relayId, payload.data)
       return Promise.resolve({})
     case 'relayAck':
@@ -99,7 +103,9 @@ export function answerProviderRelayRequest(
           .close(relayId, payload.grace, true)
           .then((closed) => ({ closed, relayId, ...instance }))
       }
-      return relays.close(relayId, payload.grace).then((closed) => ({ closed }))
+      return relays
+        .close(relayId, payload.grace, false, payload.waitForLogin === true)
+        .then((closed) => ({ closed }))
     case 'relayList':
       return Promise.resolve({
         ...relays.list(
@@ -109,6 +115,8 @@ export function answerProviderRelayRequest(
           clientId
         ),
         ...instance,
+        ...(payload.saves === true &&
+          loginSaveResults.length && { loginSaves: loginSaveResults.splice(0) }),
         listsChats: true,
         closesFinishedRelays: true
       })

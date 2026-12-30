@@ -8,9 +8,11 @@ import { registerPty } from '../../../memory/pty-registry'
 import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { peekCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { publishSpawnAccount } from './spawn-account'
 import {
+  codexAccountOfSpawn,
+  codexHomeOfSpawn,
+  codexHomePathsEqual,
   codexReattachedHomeRouteField,
   recordCodexPaneAccountForSpawn
 } from '../../../pty/host-env/codex-home'
@@ -52,20 +54,12 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     reattach: result.isReattach ?? false
   })
   const settings = deps.getSettings?.()
-  recordCodexPaneAccountForSpawn({
-    ptyId: result.id,
-    isDaemonHostSpawn: state.isDaemonHostSpawn,
-    isReattach: result.isReattach === true,
-    pinnedByResume: state.codexResumeHomeSelected,
-    launchCodexHomePath: state.selectedCodexHomePath,
-    target: state.codexSelectionTarget,
-    settings
-  })
+  const account = publishCodexLaunch(input)
   publishSpawnAccount(
     state,
     input.paneKey,
     input.resumeArgvDropped,
-    state.isDaemonHostSpawn ? peekCodexPaneAccount(result.id) : null,
+    account,
     input.registration.rendererLaunchAuthority?.launchToken ??
       result.launchNote?.launchToken ??
       input.codexLaunchEnv?.ORCA_AGENT_LAUNCH_TOKEN
@@ -207,6 +201,50 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     runtime?.parts.usageLimits.reconcileHydratedTerminalLimit(input.paneKey)
   }
   return { kind: 'committed', result: input.response }
+}
+
+function publishCodexLaunch(input: PtySpawnCommitInput) {
+  const { state } = input
+  const { result, args } = state
+  const account = state.isDaemonHostSpawn
+    ? codexAccountOfSpawn({
+        spawn: state.spawnOptions,
+        preparedCodexHomePath: state.selectedCodexHomePath,
+        preparedAccount: state.codexLaunchAccount,
+        target: state.codexSelectionTarget
+      })
+    : null
+  recordCodexPaneAccountForSpawn({
+    ptyId: result.id,
+    isDaemonHostSpawn: state.isDaemonHostSpawn,
+    isReattach: result.isReattach === true,
+    account
+  })
+  const launch = state.codexResumeLaunch
+  const home = launch?.codexResumeHome
+  const session = launch?.providerSession
+  if (
+    !result.isReattach &&
+    !input.resumeArgvDropped &&
+    home?.transcriptPath &&
+    session?.transcriptPath === home.transcriptPath
+  ) {
+    // Local providers receive a direct home override. The daemon gets the final environment.
+    const confirmed =
+      codexHomePathsEqual(state.selectedCodexHomePath, home.codexHomePath) &&
+      (!state.isDaemonHostSpawn ||
+        (account && account.homeRoute === state.codexLaunchAccount?.homeRoute) ||
+        (home.reconcileSharedRuntimeAuth &&
+          codexHomePathsEqual(codexHomeOfSpawn(state.spawnOptions) ?? null, home.codexHomePath)))
+    args.resumeProviderSession = confirmed ? session : { ...session, transcriptPath: undefined }
+    if (confirmed && input.paneKey && args.launchAgent === 'codex' && !args.connectionId) {
+      state.deps.runtime?.parts.resume.recordCodexLaunch(input.paneKey, result, session)
+    }
+    if (input.response.resumeProviderSession) {
+      input.response.resumeProviderSession = args.resumeProviderSession
+    }
+  }
+  return account
 }
 
 function markRendererScopedHiddenAtCommit(state: PtySpawnCommitState): void {
