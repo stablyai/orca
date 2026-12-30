@@ -70,7 +70,7 @@ export function MobileFilePreviewHeader({
 }: Props) {
   const styles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
-  const previewSwitch = previewSourceSwitchLabels(preview, editing, t)
+  const previewSwitch = previewSourceSwitchLabels(preview, editing, t, displayPath)
 
   return (
     <>

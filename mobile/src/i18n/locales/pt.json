@@ -96,7 +96,6 @@
       "antigravitySwitched": "Conta alterada para {{account}}. Os novos chats já usam essa conta. Os chats com um turno em andamento mudam na próxima mensagem.",
       "antigravitySwitchFailed": "Falha ao atualizar a conta do Antigravity.",
       "weeklyWindow": "7d",
-      "pairingInvalidMessage": "Emparelhe novamente este telefone com seu desktop para ver suas contas.",
       "signedOut": "Desconectado",
       "addAccount": "Adicionar conta",
       "signIn": "Entrar"
@@ -315,11 +314,13 @@
       "systemMono": "Monoespaçada do sistema",
       "defaultFont": "Padrão",
       "resetFont": "Restaurar configurações de fonte",
-      "phoneSize": "Tamanho do celular",
+      "fontReset": "Configurações de fonte restauradas",
+      "phoneSize": "Nunca",
       "offline": "Offline",
       "fontAndSize": "Fonte e tamanho",
       "keyRow": "Fileira de teclas",
-      "leaveAppFooter": "O timer restaura o tamanho do desktop.",
+      "leaveAppFooter": "Quando os terminais voltam ao tamanho do computador. “Nunca” mantém o tamanho do celular.",
+      "leaveAppSaveFailed": "Sua escolha para {{name}} não foi salva. Tente novamente.",
       "noComputers": "Nenhum computador pareado ainda.",
       "pinchFooter": "Use o gesto de pinça em um terminal para alterar o tamanho.",
       "reorderKeys": "Reordenar teclas",
@@ -410,12 +411,13 @@
     "stream": {
       "updateApp": "Atualize o aplicativo Orca para transmitir as guias do navegador aqui.",
       "hostCannotStream": "Este host não pode transmitir abas do navegador aqui.",
-      "checking": "Verificando o suporte de streaming do navegador de desktop.",
       "pageUnavailable": "A página do navegador ainda não está disponível.",
       "timedOut": "A transmissão do navegador expirou.",
       "stopped": "Transmissão interrompida",
       "dialogTitle": "Caixa de diálogo do navegador",
-      "failed": "Falha no streaming do navegador."
+      "failed": "Falha no streaming do navegador.",
+      "noPictureFrom": "Nenhuma imagem de {{host}}. A tela pode estar desligada.",
+      "noPicture": "Nenhuma imagem do seu computador. A tela pode estar desligada."
     },
     "loadFailure": {
       "retry": "Tentar novamente",
@@ -2001,6 +2003,7 @@
   },
   "common": {
     "details": "Detalhes",
+    "undo": "Desfazer",
     "hideDetails": "Ocultar detalhes",
     "back": "Voltar",
     "cancel": "Cancelar",
@@ -2023,12 +2026,15 @@
     "loadError": {
       "title": "Não foi possível carregar",
       "generic": "Algo deu errado. Tente novamente.",
-      "unreachable": "Não foi possível conectar ao computador. Tente novamente."
+      "unreachable": "Não foi possível conectar ao seu computador. Tente novamente.",
+      "denied": "Seu computador não deu permissão ao Orca para isso.",
+      "exists": "Já existe algo com este nome.",
+      "missing": "Isso não está mais no seu computador.",
+      "diskFull": "O disco do seu computador está cheio."
     },
     "offline": {
       "waitingFor": "Esperando por {{host}}",
-      "waiting": "Aguardando host",
-      "message": "Verifique se o host está ativado e se o Orca está em execução.",
+      "waiting": "Aguardando seu computador",
       "reconnect": "Reconectar"
     },
     "noMatch": {
@@ -2040,7 +2046,8 @@
     "loading": "Carregando…",
     "listSeparator": ", ",
     "listAnd": "{{head}} e {{last}}",
-    "listOr": "{{head}} ou {{last}}"
+    "listOr": "{{head}} ou {{last}}",
+    "slowWait": "Está demorando mais que o normal"
   },
   "components": {
     "accountsSnapshot": {
@@ -2454,7 +2461,9 @@
       "delete": "Excluir",
       "deleteKey": "Excluir {{label}}",
       "yourKeys": "Suas teclas",
-      "resetKeys": "Restaurar teclas"
+      "resetKeys": "Restaurar teclas",
+      "resetTitle": "Restaurar a fileira de teclas?",
+      "resetMessage": "A barra, as teclas e a ordem voltam ao padrão. Suas próprias teclas ficam."
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "Usar uma redefinição de limite de taxa?",
@@ -2477,7 +2486,8 @@
       "modelExtracting": "{{size}} · extraindo…",
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
-      "recommended": "Recomendado"
+      "recommended": "Recomendado",
+      "needsKey": "Requer uma chave da OpenAI. Adicione-a no Orca do seu computador."
     },
     "workspaceDetailPlaceholder": {
       "description": "Selecione um espaço de trabalho na barra lateral para abrir seu terminal aqui.",
@@ -2500,6 +2510,10 @@
       "title": "Algo deu errado",
       "tryAgain": "Tentar novamente",
       "home": "Início"
+    },
+    "rowBoundary": {
+      "item": "Não é possível mostrar este item",
+      "message": "Não é possível mostrar esta mensagem"
     },
     "svgPreview": {
       "drawFailed": "Não foi possível desenhar este SVG",
@@ -2866,8 +2880,8 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "Copiar relatório",
-      "noEvents": "Ainda não há eventos de conexão. Os eventos aparecem à medida que o app tenta se conectar a este host.",
-      "noHosts": "Nenhum host pareado.",
+      "noEvents": "Ainda não há eventos de conexão. Eles aparecem quando o app tenta se conectar a este computador.",
+      "noHosts": "Nenhum computador pareado ainda.",
       "status": {
         "connecting": "Conectando",
         "handshaking": "Protegendo a conexão",
@@ -2896,15 +2910,15 @@
       "elapsedMilliseconds": "{{elapsedMs}} ms",
       "fetchBundle": "Obter pacote web para celular",
       "fetching": "Obtendo pacote…",
-      "host": "Host",
-      "unknownHost": "host desconhecido"
+      "host": "Computador",
+      "unknownHost": "computador desconhecido"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "Atualizações de espaços de trabalho"
     },
     "troubleshootCommonIssues": {
       "allowNotifications": "Verifique se as configurações do sistema permitem notificações do Orca e se o modo Foco ou Não Perturbe está desativado.",
-      "checkTailnet": "Verifique se o desktop está fora do modo de suspensão e aparece como conectado na sua tailnet.",
+      "checkTailnet": "Verifique se o computador está fora do modo de suspensão e aparece como conectado na sua tailnet.",
       "disableVpn": "Desative essa VPN ou ative o tunelamento dividido / \"Permitir LAN\".",
       "notificationsIssue": "As notificações não chegam",
       "wifiIssue": "Fora da mesma rede Wi-Fi",
@@ -2914,17 +2928,17 @@
       "vpnIssue": "Outra VPN está ativada",
       "firewallIssue": "A porta {{port}} está bloqueada",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
-      "keepTailscaleOn": "Hosts com endereços como 100.x.x.x ou *.ts.net se conectam via Tailscale — mantenha-o ATIVADO.",
+      "keepTailscaleOn": "Endereços como 100.x.x.x ou *.ts.net se conectam via Tailscale. Mantenha-o ativado.",
       "macosFirewall": "macOS: Ajustes do Sistema → Rede → Firewall — permita o Orca.",
       "notificationNetwork": "Tente usar os dados móveis ou outra rede Wi-Fi. Se os alertas chegarem após a troca, sua rede pode estar atrasando a entrega.",
-      "openDesktop": "O Orca precisa estar aberto no seu desktop para aceitar conexões.",
+      "openDesktop": "O Orca precisa estar aberto no seu computador para aceitar conexões.",
       "pairAfterUpdate": "Após uma atualização, pode ser necessário parear novamente usando um código QR.",
       "reconnectWifi": "Tente reconectar o Wi-Fi nos dois dispositivos.",
       "restartBothApps": "Reinicie os dois apps se os erros de tempo limite persistirem.",
       "restartDesktop": "Tente reiniciar o Orca — o servidor de conexão com o celular inicia junto com o app.",
       "restartTailscale": "O iOS e o Android podem travar o túnel sem aviso: desative e reative o Tailscale no app Tailscale.",
       "restrictedNetwork": "Redes corporativas ou escolares podem bloquear P2P — tente usar um ponto de acesso pessoal.",
-      "retryHost": "Volte à lista de hosts e toque no seu host para tentar novamente.",
+      "retryHost": "Volte aos seus computadores e toque em um para tentar novamente.",
       "sameNetwork": "Os dois dispositivos devem estar na mesma LAN (a menos que estejam conectados via Tailscale).",
       "sameSubnet": "Ethernet e Wi-Fi devem estar na mesma sub-rede.",
       "updateTailscale": "Atualize o app Tailscale — as versões recentes corrigem falhas de reconexão.",
@@ -2945,14 +2959,14 @@
     },
     "useTroubleshootDiagnostics": {
       "connected": "Conectado",
-      "hostDataFailed": "Não foi possível ler os dados dos hosts",
+      "hostDataFailed": "Não foi possível ler os dados dos seus computadores",
       "hostTestFailed": "Não foi possível testar",
       "hosts": "Computadores",
       "internet": "Internet",
       "noConnection": "Sem conexão",
       "noPairedHosts": "Nenhum — escaneie um código QR para parear",
       "pairedCount": "Pareados: {{count}}",
-      "pairedHosts": "Hosts pareados",
+      "pairedHosts": "Computadores pareados",
       "platform": "Plataforma",
       "reachable": "Acessível em {{endpoint}}",
       "unexpectedResponse": "Resposta inesperada"
@@ -3510,6 +3524,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Nada precisa de você",
+      "nothingWasWaiting": "Última leitura, {{time}}: nada pendente",
       "moreInSessions": "Mais {{count}} em Threads",
       "ask": {
         "plan": "Plano pronto para sua revisão",
@@ -4506,7 +4521,10 @@
       "titleOthers_other": "Fechar outras {{count}} abas?",
       "confirm_many": "Fechar {{count}} abas",
       "confirm_one": "Fechar {{count}} aba",
-      "confirm_other": "Fechar {{count}} abas"
+      "confirm_other": "Fechar {{count}} abas",
+      "stops_many": "{{count}} agentes ainda não terminaram. Fechar interrompe a execução.",
+      "stops_one": "{{count}} agente ainda não terminou. Fechar interrompe a execução.",
+      "stops_other": "{{count}} agentes ainda não terminaram. Fechar interrompe a execução."
     },
     "commandDock": {
       "liveInputHint": "O texto digitado é enviado diretamente ao terminal ativo.",
@@ -4761,7 +4779,6 @@
     "header": {
       "backToChat": "Voltar ao chat",
       "moreActions": "Mais ações da sessão",
-      "reconnectToDesktop": "Reconectar ao desktop",
       "showSidebar": "Mostrar barra lateral",
       "terminalTitle": "Terminal",
       "terminalLayout": "Layout do terminal",
@@ -5313,7 +5330,6 @@
     "contentState": {
       "connectingTo": "Conectando-se a {{host}}…",
       "connecting": "Conectando…",
-      "tabsStalled": "As guias estão demorando mais que o esperado",
       "tabsAsOf": "Abas de {{time}}"
     },
     "presentation": {
@@ -5473,6 +5489,9 @@
     },
     "terminalSelection": {
       "selectAll": "Selecionar tudo"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "Não enviado, reconectando"
     }
   },
   "settings": {
@@ -5580,7 +5599,9 @@
       "spacingCompact": "Compacto",
       "spacingDefault": "Padrão",
       "spacingRelaxed": "Amplo",
-      "reset": "Restaurar configurações de texto"
+      "reset": "Restaurar configurações de texto",
+      "resetDone": "Configurações de texto restauradas",
+      "sample": "O teste falhava porque lia a resposta **cedo demais**. Agora ele espera.\n\n- Todos os 42 testes passam\n- Confira com `pnpm test resume`"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Não foi possível carregar as configurações de entrega. Reabra esta tela para tentar novamente.",
@@ -5637,19 +5658,16 @@
       "pseudoLanguage": "Pseudoidioma (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "Conecte-se a um desktop para gerenciar as configurações de voz.",
       "deleteFailed": "Falha ao excluir",
       "autoMode": "Automático",
       "downloadFailed": "Falha no download",
       "holdMode": "Manter Pressionado",
       "loadFailed": "Falha ao carregar as configurações de voz",
-      "loadFailedMessage": "Falha ao carregar as configurações de voz.",
       "noneSelected": "Nenhum selecionado",
       "selectModelFailed": "Não foi possível selecionar o modelo",
       "title": "Voz",
       "toggleMode": "Alternar",
       "updateFailed": "Não foi possível atualizar",
-      "loading": "Carregando configurações de voz…",
       "toggleModeHint": "Toque para iniciar e toque novamente para parar",
       "holdModeHint": "Fale enquanto mantém pressionado",
       "autoModeHint": "Toque para iniciar e parar; mantenha o atalho pressionado no computador",
@@ -5673,7 +5691,9 @@
       "download": "Baixar para este celular",
       "downloadSize": "Cerca de {{size}} MB",
       "phoneChecking": "Verificando…",
-      "footer": "O modo Automático usa este celular quando possível."
+      "footer": "O modo Automático usa este celular quando possível.",
+      "saveFailed": "Sua escolha não foi salva. Tente novamente.",
+      "downloadFailed": "O idioma não foi baixado. Verifique sua conexão e tente novamente."
     },
     "bots": {
       "memoryAlreadySaved": "Essa informação já está na memória.",
@@ -6310,13 +6330,25 @@
       "conflictsMayRemain": "Nem todos os arquivos estão listados, portanto, os conflitos podem permanecer. Verifique no seu computador.",
       "pausedToResolve": "{{operation}} · {{count}} a resolver",
       "continueOnComputerShort": "Continue no seu computador para concluir.",
-      "commits_many": "{{count}} commits"
+      "commits_many": "{{count}} commits",
+      "fetching": "Fazendo fetch…",
+      "pulling": "Fazendo pull…",
+      "pushing": "Fazendo push…",
+      "syncing": "Sincronizando…",
+      "switchingTo": "Mudando para {{branch}}"
+    },
+    "staging": {
+      "branchChanged": "O branch mudou no seu computador.",
+      "stageFailed": "Não foi possível adicionar {{name}} ao stage.",
+      "stageSomeFailed": "Não foi possível adicionar alguns arquivos ao stage.",
+      "unstageFailed": "Não foi possível remover {{name}} do stage.",
+      "unstageSomeFailed": "Não foi possível remover alguns arquivos do stage."
     },
     "fileList": {
       "stageAll": "Adicionar tudo ao stage",
       "mergedCleanly": "Mesclado de forma limpa",
       "unstageAll": "Remover tudo do stage",
-      "onThisBranch": "Nesta branch: {{count}}",
+      "onThisBranchHeading": "Nesta branch",
       "versusBase": "versus {{base}}"
     },
     "diff": {
@@ -6354,7 +6386,6 @@
     "filterPickers": {
       "allTeams": "Todas as equipes",
       "changeStatus": "Alterar status",
-      "linearIssue": "Issue do Linear",
       "loadingStates": "Carregando estados…",
       "noStates": "Nenhum estado disponível",
       "switchWorkspaceFailed": "Falha ao trocar de espaço de trabalho",
@@ -6418,14 +6449,16 @@
       "startWorkspace": "Iniciar espaço de trabalho",
       "moreActions": "Mais ações",
       "addCommentFailed": "Falha ao adicionar comentário",
-      "addLinearCommentFailed": "Falha ao adicionar comentário no Linear",
       "copyLinkFailed": "Falha ao copiar link",
       "copyTextFailed": "Falha ao copiar texto",
       "githubMergeConflicts": "O GitHub informa conflitos de merge. Abra no GitHub para continuar.",
       "mergeFailed": "Falha ao fazer merge",
-      "updateGitLabItemFailed": "Falha ao atualizar item do GitLab",
       "updateLinearIssueFailed": "Falha ao atualizar issue do Linear",
-      "openWorkspace": "Abrir espaço de trabalho"
+      "openWorkspace": "Abrir espaço de trabalho",
+      "closed": "{{item}} fechado",
+      "reopened": "{{item}} reaberto",
+      "merged": "{{item}} mergeado",
+      "mergeScheduled": "O merge de {{item}} será feito quando estiver pronto"
     },
     "itemDetailContent": {
       "checks": "Verificações",
@@ -6485,7 +6518,6 @@
       "linearCreatedDescription": "Issues criadas por você",
       "mergedState": "Mergeados",
       "myIssues": "Minhas issues",
-      "noGrouping": "Sem agrupamento",
       "openState": "Em aberto",
       "priority": "Prioridade",
       "repository": "Repositório",
@@ -6572,7 +6604,6 @@
       "workspace": "Espaço de trabalho"
     },
     "reviewerLinear": {
-      "issues": "Issues",
       "unassigned": "Não atribuído"
     },
     "screenChrome": {
@@ -6853,7 +6884,6 @@
       "noSupportedViews": "Este projeto não possui visualizações suportadas.",
       "selectProjectFailed": "Falha ao selecionar projeto",
       "updateGitHubItemFailed": "Falha ao atualizar item do GitHub",
-      "updateGitHubStatusFailed": "Falha ao atualizar status do GitHub",
       "updateItemFailed": "Falha ao atualizar item",
       "updateStatusFailed": "Falha ao atualizar status"
     },
@@ -6864,23 +6894,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "Urgente",
-      "closePullRequestTitle": "Fechar Pull Request",
-      "closePrConfirm": "Fechar PR #{{number}}?",
-      "closePrLabel": "Fechar PR",
-      "reopenPullRequestTitle": "Reabrir Pull Request",
-      "reopenPrConfirm": "Reabrir PR #{{number}}?",
-      "reopenPrLabel": "Reabrir PR",
-      "closeMergeRequestTitle": "Fechar Merge Request",
-      "closeMrConfirm": "Fechar MR #{{number}}?",
-      "closeMrLabel": "Fechar MR",
-      "reopenMergeRequestTitle": "Reabrir Merge Request",
-      "reopenMrConfirm": "Reabrir MR #{{number}}?",
-      "reopenMrLabel": "Reabrir MR",
-      "closeIssueTitle": "Fechar Issue",
-      "closeIssueConfirm": "Fechar Issue #{{number}}?",
-      "reopenIssueTitle": "Reabrir Issue",
-      "reopenIssueConfirm": "Reabrir Issue #{{number}}?",
-      "detailsNotLoaded": "Os detalhes ainda não foram carregados."
+      "detailsNotLoaded": "Os detalhes ainda não foram carregados.",
+      "closeConfirm": "Fechar {{item}}?",
+      "reopenConfirm": "Reabrir {{item}}?"
     },
     "repositories": {
       "count_one": "{{count}} repositório",
@@ -6919,10 +6935,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "Instale o glab no seu computador e entre por lá."
+      "gitlabHint": "Instale o glab no seu computador e entre por lá.",
+      "githubHint": "Instale o gh no seu computador e entre por lá."
     },
     "tabs": {
       "forYou": "Para você"
+    },
+    "setUpGitHub": {
+      "title": "Configure o GitHub em {{computer}}",
+      "steps": "Instale lá a GitHub CLI e depois execute gh auth login."
     }
   },
   "terminal": {
@@ -7196,7 +7217,6 @@
       "hostUnavailable": "As automações estão indisponíveis neste host. Atualize o Orca nesse host e reconecte.",
       "hostUnreachable": "Não foi possível acessar este host. Reconecte e atualize para verificar o estado atual.",
       "actionFailed": "Não foi possível concluir esta ação no host. Atualize e tente novamente.",
-      "dispatched": "Enviada",
       "skippedPrecheck": "Ignorada · pré-verificação",
       "skippedHostUnavailable": "Ignorada · host indisponível",
       "skippedSignInNeeded": "Ignorada · login necessário",
@@ -8020,7 +8040,6 @@
       "replyToValue": "Responder a {{value0}}",
       "create": "Criar",
       "removingDefault": "Remover {{name}} muda Respostas para Somente quando mencionado.",
-      "loadEarlierMessages": "Carregar mensagens anteriores",
       "memberRemoved": "Membro removido",
       "composerPlaceholder": "Envie mensagem ao grupo; use @ para mencionar um bot",
       "repliesValue": "Respostas: {{value0}}",
@@ -8778,7 +8797,7 @@
         "done": "Concluir",
         "changeStatus": "Alterar status",
         "openChat": "Abrir {{chat}}",
-        "cancelShort": "Cancelar"
+        "cancelItem": "Cancelar item"
       },
       "stale": {
         "confirm_many": "Cancelar {{count}} itens parados?",

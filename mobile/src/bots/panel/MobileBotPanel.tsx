@@ -2,8 +2,8 @@
 // on a host that serves items to phones. Tabs Items · Chats · Files, Items first; the gear pushes the bot's
 // settings, and an item, an access request or an automation opens as a page pushed over it, with Back
 // returning one page at a time. Its toast sits just above the bottom, or above an item page's comment box.
-import { useEffect, useState, type ReactNode } from 'react'
-import { Animated as ScrollAnimated, View } from 'react-native'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Animated as ScrollAnimated, View, type HostInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import {
@@ -46,10 +46,11 @@ import { useBotItemsSeenAtOpen } from '../items/use-bot-items-seen-at-open'
 import type { BotItemFileOpener, BotPanelOpenFile } from '../items/bot-item-file-open'
 import { MobileBotItemPage } from '../items/MobileBotItemPage'
 import { MobileBotItemSheets, type BotItemSheet } from '../items/MobileBotItemSheets'
-import { MobileBotItemSelectionBar } from '../items/MobileBotItemRow'
+import { MobileBotItemSelectionBar } from '../items/MobileBotItemSelectionBar'
 import { MobileBotItemsTab } from '../items/MobileBotItemsTab'
 import { MobileBotPanelHeader, type PanelTab } from './MobileBotPanelHeader'
 import { useBotItemMoves } from '../items/use-bot-item-moves'
+import { useNeedsYouAnswersOwner } from '../items/needs-you-held-answers'
 import { usePhoneBotItems } from '../items/use-phone-bot-items'
 import { usePhoneBotItemWalk } from '../items/use-phone-bot-item-walk'
 import { openBotItemWorker } from '../items/bot-item-worker-open'
@@ -104,7 +105,8 @@ export function MobileBotPanel(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
-  const keyboardLift = useMobileSessionKeyboardLift(insets.bottom)
+  const panelRef = useRef<HostInstance>(null)
+  const keyboardLift = useMobileSessionKeyboardLift(insets.bottom, panelRef)
   const { bot } = props.routeBot
   const [tab, setTab] = useState<PanelTab>('items')
   const scrollDivider = useNavBarScrollDivider()
@@ -114,6 +116,8 @@ export function MobileBotPanel(props: {
   const listShown = props.shown && !direct
   const pager = useBotPanelPager(direct, props.onClose)
   const { message, action, showToast } = useTransientToast()
+  // Behind an item opened alone there is no list to own them.
+  useNeedsYouAnswersOwner(props.shown && direct, showToast)
   const automations = useBotPanelAutomations(props, pager, showToast)
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -198,7 +202,7 @@ export function MobileBotPanel(props: {
     refresh: props.routeBot.refresh,
     online: props.online
   })
-  const moves = useBotItemMoves({ client: props.client, hostName: props.hostName, showToast })
+  const moves = useBotItemMoves({ ...props, showToast })
   // A write the host took ends the selection it came from.
   const clearOnWrite = (ok: boolean): boolean => {
     if (ok) {
@@ -285,6 +289,7 @@ export function MobileBotPanel(props: {
             connector: showSettings
           }}
           client={props.client}
+          panelShown={props.shown}
           listVisible={props.shown && pager.page === null}
           showToast={showToast}
         />
@@ -336,7 +341,7 @@ export function MobileBotPanel(props: {
       />
       <View style={styles.inset}>
         {body}
-        {tab === 'items' && selectedItems.length > 0 ? (
+        {tab === 'items' ? (
           <MobileBotItemSelectionBar
             count={selectedItems.length}
             onMove={() => setSheet({ kind: 'move', items: selectedItems })}
@@ -403,6 +408,7 @@ export function MobileBotPanel(props: {
         onOpenWorker={openWorker}
         onOpenFile={fileOpener}
         onCommentBoxHeight={setBoxHeight}
+        roomBelow={insets.bottom}
       />
     ) : null
 
@@ -415,6 +421,7 @@ export function MobileBotPanel(props: {
   return (
     <>
       <View
+        ref={panelRef}
         style={[
           styles.root,
           styles.screen,

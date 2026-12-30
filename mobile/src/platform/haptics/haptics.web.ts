@@ -10,12 +10,21 @@ export function publishHapticsNotifier(notify: HapticsNotifier): void {
   post = notify
 }
 
+// A destructive confirm often starts a send that ticks in the same press; the press buzzes once.
+let pressBuzzed = false
+
 export function triggerMediumImpact(): void {
   post('mediumImpact')
+  pressBuzzed = true
+  queueMicrotask(() => {
+    pressBuzzed = false
+  })
 }
 
 export function triggerSelection(): void {
-  post('selection')
+  if (!pressBuzzed) {
+    post('selection')
+  }
 }
 
 export function triggerSuccess(): void {
