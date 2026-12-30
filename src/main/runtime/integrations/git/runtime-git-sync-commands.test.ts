@@ -187,14 +187,27 @@ describe('RuntimeGitSyncCommands default pushTarget (real Git)', () => {
     expect(await s.sync.getRuntimeGitUpstreamStatus(s.sel)).toMatchObject({ ahead: 1 })
 
     s.git(s.wt, 'checkout', '-q', 'two')
-    const result = await s.sync
-      .pushRuntimeGit(s.sel, false, undefined, false, expectedBranch)
-      .catch((error: unknown) => error)
+    await expect(
+      s.sync.pushRuntimeGit(s.sel, false, undefined, false, expectedBranch)
+    ).rejects.toThrow(/branch changed/i)
     expect(s.git(s.origin, 'log', '-1', '--format=%s', 'refs/heads/two').trim()).toBe('init')
-    expect(result).toMatchObject({ data: { hostCopy: { code: 'gitSyncBranchChanged' } } })
 
     s.git(s.wt, 'checkout', '-q', 'one')
     await s.sync.pushRuntimeGit(s.sel, false, undefined, false, expectedBranch)
+    expect(s.git(s.origin, 'log', '-1', '--format=%s', 'refs/heads/one').trim()).toBe(
+      'unpublished on one'
+    )
+  })
+
+  it('publishes the selected branch without advancing its tracked base', async () => {
+    const s = setupForkPrWorktree()
+    s.git(s.wt, 'checkout', '-q', '--track', '-b', 'one', 'origin/main')
+    s.git(s.wt, 'config', 'push.default', 'upstream')
+    s.commit(s.wt, 'unpublished on one')
+
+    await s.sync.pushRuntimeGit(s.sel, true, undefined, false, 'refs/heads/one')
+
+    expect(s.git(s.origin, 'log', '-1', '--format=%s', 'refs/heads/main').trim()).toBe('init')
     expect(s.git(s.origin, 'log', '-1', '--format=%s', 'refs/heads/one').trim()).toBe(
       'unpublished on one'
     )

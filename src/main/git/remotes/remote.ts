@@ -5,7 +5,6 @@ import {
   runPullWithDivergenceFallback
 } from '../../../shared/git/remotes/git-remote-error'
 import type { GitPullResult } from '../../../shared/git/status/git-status-types'
-import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import {
   getGitCurrentBranchName,
   getGitCurrentBranchNameStrict
@@ -70,7 +69,7 @@ export async function assertGitSyncBranch(
 ): Promise<void> {
   const branch = await getGitCurrentBranchNameStrict(runGit)
   if (!branch || `refs/heads/${branch}` !== expectedBranch) {
-    throw new HostCopyError('gitSyncBranchChanged')
+    throw new Error('The branch changed. Refresh before pushing.')
   }
 }
 
@@ -118,9 +117,14 @@ export async function gitPush(
         ? `=refs/heads/${resolution.requireAbsentRemoteBranch}:`
         : ''
     const remoteName = resolution.remote ?? (await resolveGitDefaultPushRemote(runGit))
-    const headRefspec = resolution.kind === 'target' ? resolution.refspec : 'HEAD'
-    // Git may start after another checkout. A named source keeps that branch's HEAD out of the push.
-    const refspec = expectedBranch ? expectedBranch + headRefspec.slice('HEAD'.length) : headRefspec
+    let refspec = resolution.kind === 'target' ? resolution.refspec : 'HEAD'
+    if (expectedBranch) {
+      // A named source avoids checkout races, and an explicit destination bypasses push.default.
+      refspec =
+        refspec === 'HEAD'
+          ? `${expectedBranch}:${expectedBranch}`
+          : expectedBranch + refspec.slice('HEAD'.length)
+    }
     const unmapped = await readUnmappedPushBranch(runGit, worktreePath, remoteName, refspec)
     const args = [
       ...(unmapped ? unmappedBranchPushConfigArgs(unmapped) : []),
@@ -139,9 +143,6 @@ export async function gitPush(
       await rememberRecordedBranch(runGit, unmapped)
     }
   } catch (error) {
-    if (error instanceof HostCopyError) {
-      throw error
-    }
     throw new Error(normalizeGitErrorMessage(error, 'push'))
   } finally {
     invalidateGitUpstreamStatusReads()
@@ -277,9 +278,6 @@ async function gitPullWithArgs(
     // Why stderr only: stdout's diffstat lists file names that could match the message.
     return { autostashConflict: AUTOSTASH_REAPPLY_CONFLICT.test(pullStderr) }
   } catch (error) {
-    if (error instanceof HostCopyError) {
-      throw error
-    }
     throw new Error(normalizeGitErrorMessage(error, 'pull'))
   } finally {
     gitDiffReadDedupe.clear()

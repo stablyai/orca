@@ -11,7 +11,6 @@ import type { GitPushTarget } from '../../../../src/shared/worktree/types'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcResponse, RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { hostRpcErrorText } from '../../transport/rpc/rpc-refusal-message'
 import { translate } from '../../i18n/mobile-i18n'
 import { hostCopyCodedText } from '../../session/native-chat/host-copy-text'
 import type { MobileGitReply, SendMobileGitRequest } from './mobile-git-request'
@@ -39,7 +38,7 @@ function waitingForHost(): Error {
 function acceptGitReply<T>(response: RpcResponse): T {
   if (!response.ok) {
     const error: GitRequestError = new Error(
-      (response.error?.message && hostRpcErrorText(response.error, translate)) ||
+      response.error?.message ||
         translate('sourceControl.useMobileGitRequests.actionFailed', 'Source control action failed')
     )
     error.code = response.error?.code

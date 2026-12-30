@@ -29,8 +29,6 @@ export function hostCopyCodeText(
     return null
   }
   switch (code) {
-    case 'gitSyncBranchChanged':
-      return t('hostCopy.gitSyncBranchChanged', HOST_COPY.gitSyncBranchChanged)
     case 'antigravitySigningInSelectLater':
       return t(
         'hostCopy.antigravitySigningInSelectLater',

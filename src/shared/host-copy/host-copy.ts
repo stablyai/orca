@@ -38,7 +38,6 @@ export const HOST_COPY = {
     'You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.',
   claudeAccountAlreadyAdded: 'This Claude account is already added.',
   gitAmInProgress: 'Finish or abort the git am in progress before committing.',
-  gitSyncBranchChanged: 'The checked-out branch changed. Refresh and try Sync again.',
   noMergeInProgress: 'There is no merge in progress.',
   rebaseStateChanged: 'Rebase state changed while checking.',
   workspacePortInvalidTarget: 'Invalid process or port.',
