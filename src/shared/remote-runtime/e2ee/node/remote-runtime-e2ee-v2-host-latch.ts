@@ -120,7 +120,8 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
       const had = add ? v2.has(k) : v2.delete(k)
       void (add ? (v2.add(k), t.delete(k)) : off && t.add(k))
       void (diskCnt !== null && (diskCnt = Math.max(0, diskCnt + (add ? +!had : -+had))))
-      void (add && (diskCnt === null || diskCnt >= MAX_LATCHED_HOSTS || ++writes >= 32) && trim(k))
+      const due = trimP !== null || diskCnt === null || diskCnt >= MAX_LATCHED_HOSTS
+      void (add && (due || ++writes >= 32) && trim(k))
     }
     const err = (e: unknown) =>
       void (warn('save', e), ops.get(k)?.p === p && (fail.set(k, op), retry(k, left)))
