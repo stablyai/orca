@@ -10,6 +10,8 @@ import { folderWorkspaceRemove } from '../../host-screen/host-screen-operations'
 import type { HostProjectGroup } from '../../project-admission/use-host-project-groups'
 import type { ProjectAdmissionHost } from '../../project-admission/use-project-admission-hosts'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { isWriteUnconfirmed, sendRememberedWrite } from '../../transport/rpc/remembered-write'
+import { RpcIncompatibleReplyError } from '../../transport/rpc/rpc-incompatible-reply-error'
 import { draftGroup, type DraftGroup } from '../launcher/launcher-draft-project'
 import { startLauncherThread, THREAD_NEEDS_NEWER_HOST } from '../launcher/start-launcher-thread'
 import { folderWorkspaceCreateRun, type GroupWorkspaceCreateResult } from './group-workspace-create'
@@ -63,17 +65,22 @@ export async function startThreadWithoutProject(args: {
   const { client } = args
   let workspace: { id: string; name: string; projectGroupId?: unknown; folderPath?: unknown }
   try {
-    const created = folderWorkspaceCreateRun.interpret(
-      await folderWorkspaceCreateRun.request(
-        client,
-        { projectGroupId: THREAD_HOME_REQUEST, agentLaunchMode: 'structured' },
-        { timeoutMs: WORKTREE_CREATE_TIMEOUT_MS }
-      )
+    const { reply } = await sendRememberedWrite(
+      client,
+      { method: folderWorkspaceCreateRun.operation.method },
+      (host, clientWriteId) =>
+        folderWorkspaceCreateRun.request(
+          host,
+          { projectGroupId: THREAD_HOME_REQUEST, agentLaunchMode: 'structured', clientWriteId },
+          { timeoutMs: WORKTREE_CREATE_TIMEOUT_MS }
+        )
     )
-    workspace = created.folderWorkspace
+    workspace = folderWorkspaceCreateRun.interpret(reply).folderWorkspace
   } catch (error) {
-    // Nothing runs in the folder yet, so trying again can't start the task twice.
-    return { error: errorMessage(error), uncertain: false }
+    return {
+      error: errorMessage(error),
+      uncertain: isWriteUnconfirmed(error) || error instanceof RpcIncompatibleReplyError
+    }
   }
   // Never start in the one folder older threads share.
   if (
