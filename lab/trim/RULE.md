@@ -32,3 +32,5 @@ No process is left out for being slow. A process that ends without a result make
 
 A dry run on the shared computer (not CI, not judged) tested the script. There the 4 ms often ran out in a fresh process, even for plain output. The budget stays at 4 ms for this run: 20 checks
 that lead nowhere may take 100 ms together, so 5 each, less what the last step before a look at the clock takes. If the run shows that too few terminals are trimmed, that is the result.
+
+Run 52704967773: the build failed before anything was measured (a package was not built). Only the install step changed.

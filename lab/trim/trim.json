@@ -1,5 +1,6 @@
 {
   "main": "24766cdf74bf9053488cb6b3eb2c9d88f9e22ca2",
   "pr": "788c251f6eced90cd6e8c0d78ec9a4e5220131dc",
-  "machines": [1, 2, 3]
+  "machines": [1, 2, 3],
+  "try": 2
 }

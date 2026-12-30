@@ -30,7 +30,7 @@ jobs:
         run: |
           set -euo pipefail
           L=$PWD/lab/lab/trim; mkdir -p out rec; cd app
-          pnpm install --frozen-lockfile --ignore-scripts > ../install.log 2>&1 || { tail -40 ../install.log; exit 1; }
+          bash .github/scripts/install-desktop-dependencies.sh > ../install.log 2>&1 || { tail -40 ../install.log; exit 1; }
           git fetch -q --depth 1 origin "$MAIN"; S=src/main/daemon/sessions
           for v in main pr free; do
             git checkout -q -f "$([ $v = main ] && echo "$MAIN" || echo "$PR")"; git rev-parse HEAD | sed "s/^/$v is /" | tee -a ../out/commits.txt
