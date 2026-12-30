@@ -360,14 +360,21 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
       consumeKeyboardEvent(event)
       commit()
     }
+    const onPointerDown = (): void => {
+      if (pendingRef.current?.released) {
+        settleReleasedLookup()
+      } else if (switcherRef.current || pendingRef.current) {
+        cancel()
+      }
+    }
     addAppKeyListener('keydown', onKeyDown)
     addAppKeyListener('keyup', onKeyUp)
-    window.addEventListener('pointerdown', settleReleasedLookup, { capture: true })
+    window.addEventListener('pointerdown', onPointerDown, { capture: true })
     window.addEventListener('blur', cancel)
     return () => {
       removeAppKeyListener('keydown', onKeyDown)
       removeAppKeyListener('keyup', onKeyUp)
-      window.removeEventListener('pointerdown', settleReleasedLookup, { capture: true })
+      window.removeEventListener('pointerdown', onPointerDown, { capture: true })
       window.removeEventListener('blur', cancel)
     }
   }, [cancel, commit, openOrAdvance, settleReleasedLookup])
