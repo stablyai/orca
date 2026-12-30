@@ -2,12 +2,9 @@ import type { WebglAddon } from '@xterm/addon-webgl'
 import type { ManagedPaneInternal } from '../pane-manager-types'
 import type { PaneCellMeasurement } from '../terminal-fit/read-terminal-stable-cell-size'
 import { recordTerminalWebglDiagnostic } from '../../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
-import { forEachVisibleInternalPane, getLivePaneCensus } from '../pane-manager-registry'
+import { getLivePaneCensus } from '../pane-manager-registry'
 import {
-  ensureWindowsDisplayChangeWatcher,
   getTerminalWebglAutoDecision,
-  noteLiveTerminalWebglContext,
-  peekTerminalWebglAutoDecision,
   resetTerminalWebglAutoDecision
 } from './terminal-webgl-auto-policy'
 import { safeFit, safeFitAndThen } from '../terminal-fit/pane-fit'
@@ -98,35 +95,13 @@ export function clearTerminalWebglAttachBackoff(pane: ManagedPaneInternal): void
   pane.webglAttachFailedSinceRecovery = false
 }
 
-function handleWindowsDisplayChange(): void {
-  const panes: ManagedPaneInternal[] = []
-  forEachVisibleInternalPane((pane) => {
-    if (pane.webglAddon && pane.terminalGpuAcceleration === 'auto') {
-      panes.push(pane)
-    }
-  })
-  if (panes.length === 0 || getTerminalWebglAutoDecision().allowWebgl) {
-    return
-  }
-  for (const pane of panes) {
-    disposeWebgl(pane, { refreshDimensions: true })
-  }
-}
-
-export function shouldUseTerminalWebgl(
-  pane: ManagedPaneInternal,
-  options?: { allowProbe?: boolean; unknownFallback?: boolean }
-): boolean {
+export function shouldUseTerminalWebgl(pane: ManagedPaneInternal): boolean {
   if (pane.terminalGpuAcceleration === 'on') {
     return true
   }
   if (pane.terminalGpuAcceleration !== 'auto' || suggestedRendererType === 'dom') {
     return false
   }
-  if (options?.allowProbe === false) {
-    return peekTerminalWebglAutoDecision()?.allowWebgl ?? options.unknownFallback ?? false
-  }
-  ensureWindowsDisplayChangeWatcher(handleWindowsDisplayChange)
   return getTerminalWebglAutoDecision().allowWebgl
 }
 
@@ -167,7 +142,6 @@ export function disposeWebgl(
   untrackTerminalWebglAtlasPane(pane)
   const hadWebgl = Boolean(pane.webglAddon)
   if (pane.webglAddon) {
-    noteLiveTerminalWebglContext(pane.webglAddon, false)
     setPaneHiddenDomPreserved(pane, false)
     releaseXtermWebglContext(pane.webglAddon, stopReleasingWebglCanvasBacking)
     try {
@@ -253,7 +227,7 @@ function canAttachPaneWebgl(pane: ManagedPaneInternal): boolean {
     pane.gpuRenderingEnabled &&
     !pane.webglDisabledAfterContextLoss &&
     !pane.webglAttachFailedSinceRecovery &&
-    shouldUseTerminalWebgl(pane, { allowProbe: false })
+    shouldUseTerminalWebgl(pane)
   )
 }
 
@@ -291,10 +265,10 @@ export function attachWebgl(pane: ManagedPaneInternal, reservation?: 'prewarm'):
   if (
     !ENABLE_WEBGL_RENDERER ||
     !pane.gpuRenderingEnabled ||
+    !shouldUseTerminalWebgl(pane) ||
     (pane.webglAttachmentDeferred && !reservation) ||
     pane.webglDisabledAfterContextLoss ||
-    pane.webglAttachFailedSinceRecovery ||
-    !shouldUseTerminalWebgl(pane)
+    pane.webglAttachFailedSinceRecovery
   ) {
     // Dispose before nulling; leaked addons paint stale frames while atlas recovery/reattach/diagnostics incorrectly treat them as DOM.
     disposeWebgl(pane, { refreshDimensions: true })
@@ -383,9 +357,6 @@ export function attachWebgl(pane: ManagedPaneInternal, reservation?: 'prewarm'):
     } catch {}
     pane.webglAddon = null
     return
-  }
-  if (pane.webglAddon === webglAddon && webglAddon) {
-    noteLiveTerminalWebglContext(webglAddon, true)
   }
   // Outside the try: a new renderer uploads the whole shared atlas, and a failed check must not latch DOM.
   verifyPaneWebglAtlasIntegrity(pane, 'attach')

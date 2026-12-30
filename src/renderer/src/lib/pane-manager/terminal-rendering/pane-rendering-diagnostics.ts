@@ -1,5 +1,5 @@
 import type { ManagedPaneInternal, PaneRenderingDiagnostics } from '../pane-manager-types'
-import { peekTerminalWebglAutoDecision } from './terminal-webgl-auto-policy'
+import { getTerminalWebglAutoDecision } from './terminal-webgl-auto-policy'
 import { countPaneWebglContextLosses } from './pane-webgl-context-loss-policy'
 
 export function collectPaneRenderingDiagnostics(
@@ -14,7 +14,7 @@ export function collectPaneRenderingDiagnostics(
     webglContextLossesInWindow: countPaneWebglContextLosses(pane),
     webglAttachFailedSinceRecovery: pane.webglAttachFailedSinceRecovery === true,
     hasComplexScriptOutput: pane.hasComplexScriptOutput,
-    terminalWebglAutoDecision: peekTerminalWebglAutoDecision(),
+    terminalWebglAutoDecision: getTerminalWebglAutoDecision(),
     hasWebgl: Boolean(pane.webglAddon)
   }))
 }
