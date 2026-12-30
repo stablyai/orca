@@ -113,15 +113,18 @@ export async function importCookieFileContent(
   ) {
     return browserCookieImportFailure('profileNotFound')
   }
+  if (options.signal?.aborted) {
+    return { ok: false, reason: 'Import was canceled.' }
+  }
   const result = await importValidatedCookies(
     parsed.validated,
     parsed.total,
     cookieImportTarget(targetPartition),
     {
+      signal: options.signal,
       shouldWrite: () =>
-        !options.signal?.aborted &&
-        (targetProfileId === null ||
-          browserSessionRegistry.profileIdForPartition?.(targetPartition) === targetProfileId)
+        targetProfileId === null ||
+        browserSessionRegistry.profileIdForPartition?.(targetPartition) === targetProfileId
     }
   )
   if (result.ok && result.summary.importedCookies > 0 && options.saveSessionCookies !== false) {
