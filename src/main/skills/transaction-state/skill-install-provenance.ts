@@ -10,6 +10,7 @@ import type { SkillInstalledFileMode } from '../filesystem/skill-install-filesys
 import { nativeSkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
 import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 import { stablePathId } from '../discovery/skill-discovery-classification'
+import { isWslBackedPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 
 export type SkillInstallReceiptV1 = {
   schemaVersion: 1
@@ -126,7 +127,11 @@ async function discoveredSkillIds(receipt: SkillInstallReceiptV1): Promise<strin
   const ids = await Promise.all(
     directories.map(async (directory) => {
       const skillFilePath = join(directory, 'SKILL.md')
-      return stablePathId(await realpath(skillFilePath).catch(() => skillFilePath))
+      // Resolving a path on a WSL share would start its stopped distro.
+      const canonicalPath = isWslBackedPath(directory)
+        ? skillFilePath
+        : await realpath(skillFilePath).catch(() => skillFilePath)
+      return stablePathId(canonicalPath)
     })
   )
   return [...new Set(ids)].slice(0, 64)
