@@ -25,7 +25,13 @@ export function collectMoveReferences(root: string, body: Body, refs: MoveRefere
   }
 }
 
-export type MovePaths = { root: string; windows: boolean; names: Map<string, string[]> }
+export type MovePaths = {
+  root: string
+  windows: boolean
+  names: Map<string, string[]>
+  /** Uploads that got another id here. */
+  ids?: Map<string, string>
+}
 
 const CLOSING: Record<string, string> = { '"': '"', "'": "'", '`': '`', '<': '>' }
 
@@ -45,7 +51,7 @@ export function moveText(text: string, source: MovePaths, target: string, raw = 
     const named = /[\\/]/.test(text.charAt(idEnd))
     const name = named && names.find((n) => text.startsWith(n, idEnd + 1))
     const end = name ? idEnd + 1 + name.length : idEnd
-    const path = [target, uploadId, ...(name ? [name] : [])].join(sep)
+    const path = [target, source.ids?.get(uploadId) ?? uploadId, ...(name ? [name] : [])].join(sep)
     const before = text.charAt(rootStart - 1)
     const plain = raw || !name || CLOSING[before] === text.charAt(end) || !/[\s@]/.test(path)
     const link = text.startsWith('](', rootStart - 2)

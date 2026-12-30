@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { lstat, mkdir, open, readdir, readFile, rm, utimes } from 'node:fs/promises'
 import { dirname, join, relative, sep } from 'node:path'
@@ -11,6 +11,7 @@ import {
 } from '#shared/agent-session/agent-session-attachments'
 import { isNativeChatVisualFileName } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import { isLocalNativeChatVisualImagePath } from '#shared/native-chat/visuals/native-chat-visual-images'
+import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { readFileHandleBytes } from '../../../filesystem/local-file-io/local-regular-file-read'
 import {
   agentSessionAttachmentStoreRoot,
@@ -63,6 +64,19 @@ async function directory(path: string) {
     }
   })
   check((await lstat(path)).isDirectory())
+}
+
+/** Whether these bytes can lie here without replacing anything. */
+async function isFreeOrSame(path: string, bytes: Buffer) {
+  try {
+    return (
+      (await lstat(dirname(path))).isDirectory() &&
+      (await lstat(path)).isFile() &&
+      (await readFile(path)).equals(bytes)
+    )
+  } catch (error) {
+    return isENOENT(error)
+  }
 }
 
 async function hashFile(path: string) {
@@ -189,18 +203,26 @@ export async function receiveAssets(
       }
       const at = offset
       offset += entry.size
-      return {
-        ...entry,
-        offset: at,
-        path: join(uploadId ? join(uploads, uploadId) : visuals, name)
-      }
+      return { ...entry, offset: at }
     })
     check(offset === end - size)
     for (const list of names.values()) {
       list.sort((a, b) => b.length - a.length)
     }
+    // An agent may have changed its copy. The one here stays, for whoever else shows it.
+    const ids = new Map<string, string>()
+    for (const { uploadId, name, size, offset } of places) {
+      if (uploadId && !ids.has(uploadId)) {
+        const bytes = await readFileHandleBytes(input, offset, size)
+        if (!(await isFreeOrSame(join(uploads, uploadId, name), bytes))) {
+          ids.set(uploadId, randomUUID())
+        }
+      }
+    }
     const files: IncomingAssets['files'] = []
-    for (const { path, uploadId, size, offset } of places) {
+    for (const { uploadId: sentId, name, size, offset } of places) {
+      const uploadId = sentId && (ids.get(sentId) ?? sentId)
+      const path = join(uploadId ? join(uploads, uploadId) : visuals, name)
       const folder = dirname(path)
       let dir = state
       for (const part of relative(state, folder).split(sep)) {
@@ -211,8 +233,7 @@ export async function receiveAssets(
       await writeContent(folder, path, bytes)
       check((await lstat(path)).isFile())
       const same = (await readFile(path)).equals(bytes)
-      // Chart pictures whose names differ only in case are one file on some computers.
-      check(same || !uploadId)
+      // Names that differ only in case are one file on some computers; the first one stays.
       if (uploadId) {
         // Counts as new again, so the clean-up leaves it alone until the chat holds it.
         await utimes(folder, new Date(), new Date())
@@ -221,7 +242,7 @@ export async function receiveAssets(
         files.push({ path, uploadId, size })
       }
     }
-    return { rowBytes, paths: { root, windows, names }, files }
+    return { rowBytes, paths: { root, windows, names, ids }, files }
   } catch (cause) {
     throw new Error('chat_move_invalid_file', { cause })
   } finally {

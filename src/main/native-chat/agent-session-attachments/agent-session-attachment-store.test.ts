@@ -284,7 +284,7 @@ it('keeps quoted upload paths intact across Windows, Linux and a Mac with spaces
   expect(moveText(beside, { root: linux, windows: false, names }, mac)).toBe(there)
 })
 
-it('refuses an upload escaping its folder even with a matching transfer checksum', async () => {
+it('puts a changed upload beside the one here and refuses one that escapes its folder', async () => {
   const state = await mkdtemp(join(tmpdir(), 'move-files-'))
   roots.push(state)
   const store = new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(state), {
@@ -298,6 +298,13 @@ it('refuses an upload escaping its folder even with a matching transfer checksum
     uploads: new Set([id]),
     visuals: new Set()
   })
+  await writeFile(path, 'theirs')
+  const { files, paths } = await receiveAssets(state, 'target', move, { ...file, id })
+  const arrived = files[0].path
+  expect(await readFile(path, 'utf8')).toBe('theirs')
+  expect(await readFile(arrived, 'utf8')).toBe('pixels')
+  expect(moveText(path, paths, store.rootDir)).toBe(arrived)
+  await rm(dirname(arrived), { recursive: true })
   const bytes = await readFile(move)
   bytes.write('../escape', bytes.lastIndexOf('image.png'))
   await writeFile(move, bytes)
