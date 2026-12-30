@@ -73,7 +73,6 @@ const DANA: BotRequestAsker = {
   placeKind: 'public_channel'
 }
 const NOT_OWNER = { kind: 'unknown', notOwner: true } as const
-const UNNAMED = [{ kind: 'unknown' }, { ...NOT_OWNER, aside: true }]
 const typed = { typedBy: { by: 'host' } }
 const fromDana = askedBy('U_DANA', 'Dana')
 const fromOwner = askedBy('U_OWNER', 'Maya', 'owner')
@@ -189,8 +188,13 @@ describe('work a turn starts', () => {
     ['the owner in Slack, in an asker’s chat', [DANA], fromOwner, [ownerInSlack]],
     ['an asker in the owner’s chat', [OWNER], fromDana, [DANA]],
     ['an asker in their chat', [DANA], fromDana, [DANA]],
-    ['another account', [OWNER], onAnotherAccount, UNNAMED],
-    ['an unplaced one', [OWNER], { typedBy: { by: 'device', deviceId: 'd' } }, UNNAMED.slice(0, 1)]
+    ['another account', [OWNER], onAnotherAccount, [NOT_OWNER]],
+    [
+      'an unplaced one',
+      [OWNER],
+      { typedBy: { by: 'device', deviceId: 'd' } },
+      [{ kind: 'unknown' }]
+    ]
   ])('is for %s', async (_who, chat, opens, stamp) => {
     chatOf(RANGER_THREAD, ...chat)
     turns(RANGER_THREAD, opens)
@@ -342,10 +346,10 @@ describe('work a turn starts', () => {
     // Orca lists the worker's chat as the owner's.
     chatOf(WORKER, OWNER)
     chatOf(RANGER_THREAD, OWNER)
-    for (const [opens, person, said, started = [person]] of [
+    for (const [opens, person, said] of [
       [typed, OWNER, 'owner'],
       [fromDana, { userId: 'U_DANA' }, 'someone_else'],
-      [onAnotherAccount, NOT_OWNER, 'someone_else', UNNAMED],
+      [onAnotherAccount, NOT_OWNER, 'someone_else'],
       [typed, OWNER, 'owner']
     ] as const) {
       turns(RANGER_THREAD, opens)
@@ -354,7 +358,7 @@ describe('work a turn starts', () => {
       expect(await whom(WORKER)).toMatchObject(person)
       expect(await says(WORKER)).toBe(said)
       // Its own worker is for them too.
-      expect(await startedWorkIsFor(mail.runtime, WORKER)).toMatchObject(started)
+      expect(await startedWorkIsFor(mail.runtime, WORKER)).toMatchObject([person])
     }
   })
 

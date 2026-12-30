@@ -59,7 +59,7 @@ export function botItemChangeMail(
   changes: readonly Change[],
   /** How the item's bot asks its owner. */
   { questions }: Pick<BotWorkChoiceTexts, 'questions'>,
-  /** Whom an answered card's work is for, when they may only ask. */
+  /** Whom the work is for, when they may only ask. */
   worksFor?: string
 ): { subject: string; body: string } | null {
   const lead =
@@ -141,7 +141,7 @@ export function botItemChangeMail(
     answered
       ? `${who} answered your question, and the item is In progress again: carry on with that answer. ${questions.reask}`
       : null,
-    answered && worksFor
+    worksFor
       ? `This work is still for ${inlineUntrusted(worksFor, 120)}: it can never read or change more than they may. For more, your owner asks for it in a message of their own.`
       : null,
     replied ? `${who} replied on the item, so it moved to In progress. ${questions.reask}` : null,

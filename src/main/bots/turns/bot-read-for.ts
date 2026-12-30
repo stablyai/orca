@@ -2,6 +2,7 @@
 // owner (`botTurnFor`), and a teammate with full access gets what the owner gets.
 import {
   actsForOwner,
+  askedBy,
   distinctAskers,
   whoAsked,
   OWNER_ACTS_FOR,
@@ -23,10 +24,14 @@ import { botOfSession } from '../chats/bot-session-tabs'
 import { readNewestBotActingTurn } from './bot-acting-turn-read'
 import {
   botTurnFor,
+  openerOf,
   peopleTurnIsFor,
+  relayedUnlessAlone,
   runningTurnOf,
   sameSession,
-  whomPeopleAreFor
+  turnsWorkIsFor,
+  whomPeopleAreFor,
+  wroteAlone
 } from './bot-turn-for'
 
 type RosterRuntime = { parts: { bots: Pick<OrcaRuntimeService['parts']['bots'], 'records'> } }
@@ -54,26 +59,14 @@ export const whomBotTurnIsFor = (
   turn: BotActingTurn
 ): BotRequestAsker => whomByAccess(runtime, botId, peopleTurnIsFor(turn))
 
-/** Whether `whom` alone wrote the turn, by Orca's record of each message. */
-function wroteAlone(turn: BotActingTurn, whom: BotRequestPerson): boolean {
-  const [writer, another] = distinctAskers([...(turn.wrote ?? []), whom])
-  return (
-    Boolean(turn.wrote?.length) && !another && writer?.kind === 'person' && writer.relayed !== true
-  )
-}
-
-/** What a turn others wrote in too starts for `whom` brings no permission of theirs. */
-const relayedUnlessAlone = (turn: BotActingTurn, whom: BotRequestAsker): BotRequestAsker =>
-  whom.kind === 'person' && !wroteAlone(turn, whom) ? { ...whom, relayed: true } : whom
-
 /** Whose limits work for these people keeps to: the first who may only ask, with no permission of theirs
  *  once anybody else has a part in it. */
 function limitedTo(
   runtime: RosterRuntime,
   botId: string,
-  all: readonly BotRequestAsker[]
+  asked: readonly BotRequestAsker[]
 ): BotRequestAsker {
-  const people = distinctAskers(whoAsked(all))
+  const people = distinctAskers(asked)
   const limited = people
     .map((asker) => whomByAccess(runtime, botId, [asker]))
     .find((whom) => whom.kind === 'person')
@@ -147,8 +140,8 @@ export function turnPersonOf(whom?: BotRequestPerson): ConnectorTurnPerson | und
   return workspaceId ? { source, workspaceId, userId } : undefined
 }
 
-/** Everyone the work a bot chat's running turn starts, or a question it asks, is for, as its record keeps
- *  them, whoever asked first; undefined for any other caller. */
+/** `turnsWorkIsFor` a bot chat's running turn, by who has full access to that bot; undefined for any
+ *  other caller. */
 export async function startedWorkIsFor(
   runtime: OrcaRuntimeService,
   sessionId: string | undefined
@@ -166,22 +159,17 @@ export async function startedWorkIsFor(
     const whom = whomByAccess(runtime, bot.id, people)
     if (isAnother(whom)) {
       const asked = limitedTo(runtime, bot.id, openerOf(turn))
-      const all = [asked, { ...whom, aside: true as const }]
-      return distinctAskers(all.map((one) => relayedUnlessAlone(turn, one)))
+      return distinctAskers([...whoAsked([askedBy(asked)]).map(askedBy), whom]).map((one) =>
+        relayedUnlessAlone(turn, one)
+      )
     }
     // A teammate with full access in the owner's chat starts and goes on with work as the owner does.
     const asOwner = whom.kind === 'owner' && turn.askers.some(({ kind }) => kind === 'owner')
-    return asOwner && !actsForOwner(people) ? [...OWNER_ACTS_FOR] : whoAsked(people)
+    return asOwner && !actsForOwner(people) ? [...OWNER_ACTS_FOR] : turnsWorkIsFor(turn)
   } catch (error) {
     console.warn('[bots] could not read whom a turn starts work for', error)
     return [{ kind: 'unknown', notOwner: true }]
   }
-}
-
-/** Whoever opened a turn, or everyone the work behind the mail that did is for. */
-function openerOf(turn: BotActingTurn): readonly BotRequestAsker[] {
-  const { reportFor, isFor } = turn.goesOn ?? turn
-  return reportFor ?? isFor?.asked ?? peopleTurnIsFor(turn)
 }
 
 /** Whether the owner opened the newest turn of a chat outside any bot's home. */
@@ -233,7 +221,7 @@ export async function whomCallerWorksFor(
     db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey) ??
     (over && (await agents.isTerminalRunningAgent(handle)) ? over : undefined)
   const people = stamp ? stampedActsFor(stamp) : task && db.dispatchBriefs.workersActedFor(task.id)
-  return people && limitedTo(runtime, judgedBy, people)
+  return people && limitedTo(runtime, judgedBy, whoAsked(people))
 }
 
 /** `answers`: a question's answer, which a worker that finished still takes, at its newest Dispatch. */

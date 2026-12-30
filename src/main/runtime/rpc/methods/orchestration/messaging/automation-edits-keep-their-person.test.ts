@@ -328,10 +328,7 @@ describe('an automation a turn changes', () => {
   it('keeps a helper of several people from doing what only the owner may', async () => {
     turn({ ...fromDana, carriedAskers: [askedBy('U_ELI', 'Eli').asker] })
     const people = await startedWorkIsFor(mail.runtime, RANGER_THREAD)
-    expect(people).toMatchObject([
-      { userId: 'U_DANA', relayed: true },
-      { ...NOT_OWNER, aside: true }
-    ])
+    expect(people).toMatchObject([{ userId: 'U_DANA', relayed: true, asked: true }, NOT_OWNER])
     helperOf(people!)
     const made = (precheck?: typeof command) =>
       withWhomItIsFor({ runtime: mail.runtime }, WORKER, digest, precheck)

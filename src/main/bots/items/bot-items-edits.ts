@@ -99,7 +99,8 @@ export class BotItemsEdits {
         ...(input.links.length > 0 ? { links: input.links.map(linkWords) } : {}),
         ...(input.startedIn ? { startedIn: input.startedIn } : {}),
         ...(input.slackOrigin ? { slackOrigin: input.slackOrigin } : {}),
-        ...(input.actsFor ? { actsFor: input.actsFor } : {})
+        ...(input.actsFor ? { actsFor: input.actsFor } : {}),
+        ...(input.workIsFor ? { workIsFor: input.workIsFor } : {})
       },
       false,
       now

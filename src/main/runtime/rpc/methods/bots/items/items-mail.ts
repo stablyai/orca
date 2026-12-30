@@ -45,7 +45,10 @@ import { noteQuestionEdge } from '../../../../orchestration/db/messages/question
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import {
   actsForOwner,
+  askedBy,
   distinctAskers,
+  passedOn,
+  whoAsked,
   type BotRequestAsker
 } from '#shared/bots/access/bot-acts-for'
 import { botChatTakingMail } from '../chats/chat-reach'
@@ -137,27 +140,37 @@ function answerAskedIn(owed: BotItemMail): string | null {
 }
 
 /** Whom the work this write wakes is for: whom an answered question was asked for, else the teammate who
- *  wrote unasked. Undefined for the owner's own, and for a question from before Orca kept it. */
+ *  wrote unasked, else whom the item was made for. Undefined where Orca kept nobody. */
 function mailIsFor({ changes }: BotItemMail): BotRequestAsker[] | undefined {
   const teammates = changes.flatMap(({ event: { actor } }): BotRequestAsker[] => {
     const { accountId: userId, name } = (actor.kind === 'owner' && actor.person) || {}
     return userId
-      ? [{ kind: 'person', source: 'orca', userId, name, workspaceId: null, role: 'member' }]
+      ? [
+          askedBy({
+            kind: 'person',
+            source: 'orca',
+            userId,
+            name,
+            workspaceId: null,
+            role: 'member'
+          })
+        ]
       : []
   })
   const answers = changes.filter(({ event }) => typeof event.data.answers === 'string')
-  const kept = answers.map(({ event }) => event.data.askedFor)
-  if (!kept.every(Array.isArray) || kept.length + teammates.length === 0) {
+  const kept =
+    answers.length > 0
+      ? answers.map(({ event }) => event.data.askedFor)
+      : teammates.length > 0
+        ? [teammates]
+        : changes.map(({ workIsFor }) => workIsFor)
+  if (!kept.every(Array.isArray)) {
     return undefined
   }
   // The card says whose work it is, not that they wrote this.
-  const people = distinctAskers(kept.length > 0 ? kept.flat() : teammates).map((asker) =>
-    asker.kind === 'person' ? { ...asker, relayed: true as const } : asker
-  )
+  const people = passedOn(distinctAskers(kept.flat()))
   // A teammate's words never act as the owner's own, though the work stays the owner's.
-  return teammates.length > 0 && actsForOwner(people)
-    ? [...people, { kind: 'unknown', aside: true }]
-    : people
+  return teammates.length > 0 && actsForOwner(people) ? [...people, { kind: 'unknown' }] : people
 }
 
 /** Someone who may only ask, as the mail names them. Whoever opened the asking turn is kept first: the
@@ -167,7 +180,7 @@ function askerNamed(
   botId: string,
   isFor: readonly BotRequestAsker[]
 ): string | undefined {
-  const whom = whomByAccess(runtime, botId, isFor.slice(0, 1))
+  const whom = whomByAccess(runtime, botId, whoAsked(isFor).slice(0, 1))
   const name = whom.kind === 'person' && whom.name
   return isAnother(whom) ? name || 'somebody who may only ask' : undefined
 }

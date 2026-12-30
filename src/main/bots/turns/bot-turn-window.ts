@@ -6,6 +6,8 @@ import type {
 import {
   actsForOwner,
   distinctAskers,
+  passedOn,
+  whoAsked,
   OWNER_ACTS_FOR,
   type AutomationTriggeredBy,
   type BotRequestAsker
@@ -136,7 +138,7 @@ function turnIsFor(
   }
   // The host's stamp is enough here: a message queued while a turn runs keeps it, not who sent it.
   if (asking.every(({ item }) => typedAtHostAsStamped(item))) {
-    return { isFor: { people: OWNER_ACTS_FOR } }
+    return { isFor: { people: OWNER_ACTS_FOR, asked: OWNER_ACTS_FOR } }
   }
   const { item, reading } = opening
   const { body } = item
@@ -146,7 +148,7 @@ function turnIsFor(
   const records =
     reading.kind === 'request' ? reading.messageIds.map((id) => lookups.botRequestActsFor(id)) : []
   const carried = carriedAskersOf(body, lookups.conversationWorkspaceId)
-  const asked: readonly BotRequestAsker[] =
+  const from: readonly BotRequestAsker[] =
     reading.kind === 'asker'
       ? [reading.asker]
       : reading.kind === 'request'
@@ -166,26 +168,26 @@ function turnIsFor(
   const notOwner =
     carried.some(unnamed) ||
     (reading.kind === 'asker' && unnamed(reading.asker)) ||
-    (asked.every(unnamed) && typedBy !== undefined && 'own' in typedBy && typedBy.own === false) ||
+    (from.every(unnamed) && typedBy !== undefined && 'own' in typedBy && typedBy.own === false) ||
     records.some((record) => !record?.askers.length)
   // A person the connector named asks for themself, and an automation's run is for whom it was made,
   // in whichever chat either lands.
   const chatIsFor = run || reading.kind === 'asker' || actsForOwner(chat) ? [] : chat
   return {
     isFor: {
-      people: distinctAskers([...chatIsFor, ...asked, ...carried]),
-      asked: [...asked, ...carried],
+      people: distinctAskers([...chatIsFor, ...from, ...carried]),
+      asked: [...(reading.kind === 'request' ? whoAsked(from) : from), ...carried],
       ...(notOwner ? { notOwner: true as const } : {})
     }
   }
 }
 
-/** `BotActingTurn.reportFor` of a turn agent mail alone opened: none when Orca can't tell whom any of it
- *  is for. */
+/** `BotActingTurn.reportFor` of a turn agent mail alone opened, or that Orca can't tell whom any of it is
+ *  for. */
 export function reportIsFor(
   window: readonly AgentJournalRenderItem[],
   lookups: BotActingTurnLookups
-): Pick<BotActingTurn, 'reportFor'> {
+): Pick<BotActingTurn, 'reportFor' | 'nobodysMail'> {
   const workers = window
     .filter(({ body }) => body.kind === 'message')
     .flatMap(({ body }) => {
@@ -197,13 +199,13 @@ export function reportIsFor(
   const known = workers.filter((people) => people !== null)
   const people = distinctAskers(known.flat())
   if (people.length === 0 || (known.length < workers.length && actsForOwner(people))) {
-    return {}
+    return { nobodysMail: true }
   }
   // Mail nobody is known for, delivered together with someone else's, never makes it the owner's.
   const others = people.some((one) =>
     one.kind === 'person' ? one.role !== 'owner' : one.kind === 'unknown' && one.notOwner
   )
-  const beside = { kind: 'unknown', notOwner: true, aside: true } as const
+  const beside = { kind: 'unknown', notOwner: true } as const
   return { reportFor: known.length < workers.length && others ? [...people, beside] : people }
 }
 
@@ -235,9 +237,7 @@ export function turnWriters(
         // Another assistant wrote it, for whoever asked there.
         return reading.messageIds.flatMap((id) => {
           const record = lookups.botRequestActsFor(id)
-          return (record?.askedBy ?? record?.askers ?? nobodyKnown).map((asker) =>
-            asker.kind === 'person' ? { ...asker, relayed: true as const } : asker
-          )
+          return passedOn(record?.askedBy ?? record?.askers ?? nobodyKnown)
         })
       case 'agent':
         return reportIsFor([item], lookups).reportFor ?? nobodyKnown

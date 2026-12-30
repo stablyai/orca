@@ -17,7 +17,8 @@ const CarriedPerson = lazyZodSchema(() =>
     role: z.enum(['owner', 'member']).nullable().catch(null),
     placeKind: z.enum(CONNECTOR_ASKER_PLACE_KINDS).optional().catch(undefined),
     // One it can't read still brings no permission of theirs.
-    relayed: z.literal(true).optional().catch(true)
+    relayed: z.literal(true).optional().catch(true),
+    asked: z.literal(true).optional().catch(undefined)
   })
 )
 
@@ -38,7 +39,7 @@ function readAsker(carried: unknown): BotRequestAsker[] {
   if (!person) {
     return []
   }
-  const { name, placeKind, relayed, ...identity } = person
+  const { name, placeKind, relayed, asked, ...identity } = person
   return [
     {
       ...identity,
@@ -47,7 +48,8 @@ function readAsker(carried: unknown): BotRequestAsker[] {
       source: identity.source as ConnectorSource,
       ...(name ? { name } : {}),
       ...(placeKind ? { placeKind } : {}),
-      ...(relayed ? { relayed } : {})
+      ...(relayed ? { relayed } : {}),
+      ...(asked ? { asked } : {})
     }
   ]
 }

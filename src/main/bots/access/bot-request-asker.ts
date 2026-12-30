@@ -53,11 +53,11 @@ export type BotActingTurn = {
   askedBy: BotRequestAsker[]
   /** Whom the turn is for (`whomTurnIsFor`): the person who opened it, or everyone its opening
    *  request or message acts for and its chat's people; whoever joins later changes nothing. `notOwner`: one of them is
-   *  not the owner, though Orca can't name them. `asked`: whom the opening alone is for, unless it is
-   *  the owner's at the host. */
+   *  not the owner, though Orca can't name them. `asked`: whom the opening alone is for, nobody
+   *  where Orca keeps no record of who asked. */
   isFor?: {
     people: readonly BotRequestAsker[]
-    asked?: readonly BotRequestAsker[]
+    asked: readonly BotRequestAsker[]
     notOwner?: true
   }
   /** The turn Orca's continue goes on with after a restart or a usage limit: this one is for the same.
@@ -96,6 +96,8 @@ export type BotActingTurn = {
   /** Whom the work whose mail opened the newest turn is for, by Orca's record of each: a task handed to
    *  this chat, or its workers' reports. */
   reportFor?: BotRequestAsker[]
+  /** Mail Orca can't tell whom it is for opened the newest turn. */
+  nobodysMail?: true
   /** Who did the event behind the automation prompt that opened the turn, for the record only. */
   triggeredBy?: AutomationTriggeredBy
   /** The event this turn acts on, as the host recorded it: its automation prompt's, or the one the
@@ -135,7 +137,7 @@ export type BotActingTurnLookups = {
 export type BotRequestActsFor = {
   askers: BotRequestAsker[]
   askedBy?: BotRequestAsker[]
-  /** Whom the sending turn is for (`peopleTurnIsFor`); absent on requests from before it. */
+  /** Whom the sending turn's work is for (`turnsWorkIsFor`); absent on requests from before it. */
   isFor?: BotRequestAsker[]
   origin?: AutomationTriggeredBy
   /** A handoff's place only. */
@@ -195,7 +197,7 @@ export function readBotActingTurnWithin(
   let newest: BotActingTurn | undefined
   let continues = true
   let reported = false
-  let reportFor: Pick<BotActingTurn, 'reportFor'> | undefined
+  let reportFor: Pick<BotActingTurn, 'reportFor' | 'nobodysMail'> | undefined
   const wrote: BotRequestAsker[] = []
   let goesBack = true
   for (const [index, window] of turnWindows(items, submissions, newestTurns).entries()) {

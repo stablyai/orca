@@ -20,20 +20,33 @@ export type BotRequestPerson = {
   /** Orca doesn't know that they wrote it themself, such as a request another assistant passed on: no
    *  permission of theirs comes with it. */
   relayed?: true
-  /** `BotRequestAsker`'s. */
-  aside?: true
+  /** The work is theirs. Without it, as in any list from before the mark, they count only for what it may
+   *  read and say, as the chat's own people do. */
+  asked?: true
 }
 
-/** `notOwner`: Orca can't name them, but knows they aren't the owner. `aside`: they didn't ask, such as the
- *  chat's own people: they count for what the work may read and say, not for whose it is. */
+/** `notOwner`: Orca can't name them, but knows they aren't the owner. */
 export type BotRequestAsker =
   | { kind: 'owner' }
   | BotRequestPerson
-  | { kind: 'unknown'; notOwner?: true; aside?: true }
+  | { kind: 'unknown'; notOwner?: true }
 
-/** The people of a list who asked. */
+/** The people of a list who asked, without the mark; the owner needs none. */
 export const whoAsked = (people: readonly BotRequestAsker[]): BotRequestAsker[] =>
-  people.filter((one) => one.kind === 'owner' || !one.aside)
+  people.flatMap((one): BotRequestAsker[] => {
+    if (one.kind !== 'person') {
+      return one.kind === 'owner' ? [one] : []
+    }
+    const { asked, ...person } = one
+    return asked ? [person] : []
+  })
+
+export const askedBy = (one: BotRequestAsker): BotRequestAsker =>
+  one.kind === 'person' ? { ...one, asked: true } : one
+
+/** The same people, none of whom wrote what now comes for them: no permission of theirs comes with it. */
+export const passedOn = (people: readonly BotRequestAsker[]): BotRequestAsker[] =>
+  people.map((one) => (one.kind === 'person' ? { ...one, relayed: true } : one))
 
 export const OWNER_ACTS_FOR: readonly BotRequestAsker[] = [{ kind: 'owner' }]
 
@@ -104,14 +117,9 @@ export function distinctAskers(askers: readonly BotRequestAsker[]): BotRequestAs
         : `${asker.kind}${asker.kind === 'unknown' && asker.notOwner ? ':not-owner' : ''}`
     const known = seen.get(key)
     const relayed = known?.kind === 'person' && asker.kind === 'person' && asker.relayed
-    if (!known || relayed) {
-      seen.set(key, known ? { ...known, ...(relayed ? { relayed } : {}) } : asker)
-    }
-    const now = seen.get(key)
-    if (now && now.kind !== 'owner' && now.aside && whoAsked([asker]).length > 0) {
-      const { aside: _asked, ...one } = now
-      seen.set(key, one)
-    }
+    const one: BotRequestAsker =
+      known?.kind === 'person' && relayed ? { ...known, relayed } : (known ?? asker)
+    seen.set(key, asker.kind === 'person' && asker.asked ? askedBy(one) : one)
   }
   return [...seen.values()]
 }

@@ -121,6 +121,8 @@ export type BotItemAddInput = {
   slackOrigin?: BotItemSlackOrigin
   /** Whom the adding turn acted for, when its read was firm; a close keeps it (see `madeActsFor`). */
   actsFor?: readonly BotRequestAsker[]
+  /** Whom the adding turn's work is for (`startedWorkIsFor`): mail about the item keeps to it. */
+  workIsFor?: readonly BotRequestAsker[]
 }
 
 /** A chat's async question (its journal row) that a bot's item ask carries. */

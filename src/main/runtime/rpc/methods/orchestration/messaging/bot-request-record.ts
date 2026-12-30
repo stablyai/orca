@@ -5,7 +5,7 @@ import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-
 import type { BotRequestActsFor } from '../../../../../bots/access/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
-import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { passedOn, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
 import { stampedActsFor } from '../../../../../bots/access/bot-stamped-askers'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
@@ -59,8 +59,9 @@ export function requestIdsOfMail(db: OrchestrationDb, messageId: string): readon
 }
 
 /** Whom the worker that sent a mail was started for, by its Dispatch's stamp; null for mail of anyone
- *  else, of a worker on another computer, or of one whose stamp names nobody. Orca's own mail of a card's
- *  changes says itself whom it is for, or adds nobody (items-mail.ts): no caller can send as its sender. */
+ *  else, of a worker on another computer, or of one whose stamp names nobody. An answer is for whom this
+ *  chat's request was. Orca's own mail of an item says itself whom it is for, or adds nobody
+ *  (items-mail.ts): no caller can send as its sender. */
 export function workerMailIsFor(db: OrchestrationDb, messageId: string): BotRequestAsker[] | null {
   const mail = db.inbox.getMessageById(messageId)
   if (!mail) {
@@ -69,6 +70,13 @@ export function workerMailIsFor(db: OrchestrationDb, messageId: string): BotRequ
   if (mail.from_handle === BOT_ITEM_MAIL_SENDER) {
     const isFor = parsePayload(mail.payload)?.isFor
     return Array.isArray(isFor) ? isFor : []
+  }
+  const { botAnswer, requestId } = parsePayload(mail.payload) ?? {}
+  if (botAnswer && typeof requestId === 'string') {
+    const request = db.inbox.getMessageById(requestId)
+    const theirs = request?.to_handle === mail.from_handle && request.from_handle === mail.to_handle
+    const isFor = theirs && botRequestActsFor(db, requestId)?.isFor
+    return isFor ? passedOn(isFor) : null
   }
   const sender = resolveOrchestrationParty(mail.from_handle, db)
   const named =

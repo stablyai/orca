@@ -5,7 +5,7 @@ import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import type { AutomationUpdateInput } from '#shared/automations/automation-definition'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
-import { whomReadIsFor } from '../../../../../bots/turns/bot-read-for'
+import { startedWorkIsFor, whomReadIsFor } from '../../../../../bots/turns/bot-read-for'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { editedFor, withWhomItIsFor } from '../../automations/runs-in-caller-chat'
 import { sendBotItemMail } from '../../bots/items/items-mail'
@@ -14,10 +14,12 @@ import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import {
   askedBy,
   caller,
+  DOCS_CHAT,
   journals,
   memoryBotItemsRemote,
   message,
   RANGER_THREAD,
+  runOf,
   serveLiveChats,
   setupBotMail,
   WORKER
@@ -61,6 +63,7 @@ const atComputer = { typedBy: { by: 'host' } }
 const ownPhone = typedOn({ own: true })
 const unplaced = typedOn({})
 const otherAccount = typedOn({ accountId: 'a2', own: false })
+const teammate = typedOn({ accountId: 'acct-sol', own: false })
 const inSlack = askedBy('U_OWNER', 'Maya', 'owner')
 const dana = askedBy('U_DANA', 'Dana')
 const eli = askedBy('U_ELI', 'Eli')
@@ -77,6 +80,8 @@ const all = (cell: string) => Array.from({ length: 5 }, () => cell)
 const ofOwner = [OWNERS, OWNERS, UNSAID, OWNERS, OWNERS]
 const ofDana = [DANAS, ...all(PASSED_ON).slice(1)]
 
+const ofSol = ['Sol -- Sol', ...all('Sol* -- nobody').slice(1)]
+
 const WAYS = ['plain', 'owner answers', 'Dana answers', 'since', 'and a comment'] as const
 
 describe('whose work a turn is', () => {
@@ -87,6 +92,17 @@ describe('whose work a turn is', () => {
 
   beforeEach(() => {
     mail = setupBotMail(harness)
+    mail.bots[0]!.shares = [
+      {
+        kind: 'account',
+        shareId: 's1',
+        accountId: 'acct-sol',
+        name: 'Sol',
+        email: 'sol@example.com',
+        addedAt: 1
+      }
+    ]
+    vi.spyOn(mail.runtime.parts.bots.records.shareRoles, 'accessOf').mockReturnValue('none')
     serveLiveChats()
     items = BotItemsStore.open(':memory:')
     mailedTo = 0
@@ -131,9 +147,10 @@ describe('whose work a turn is', () => {
     mail.db.db.prepare('DELETE FROM bot_conversation_acts_for').run()
     mail.db.botConversationActsFor.recordBotConversationActsFor(RANGER_THREAD, { actsFor: [asker] })
   }
-  const card = () =>
+  const card = (workIsFor?: BotRequestAsker[]) =>
     items.add(
       {
+        workIsFor,
         ownerBotId: 'ranger',
         chatId: RANGER_THREAD,
         source: { kind: 'thread', title: null },
@@ -195,7 +212,8 @@ describe('whose work a turn is', () => {
   }
   /** Whom a new automation is saved for, whether the owner's and Dana's may be changed, and whom a read
    *  is for. */
-  const cell = async (from = RANGER_THREAD) => {
+  const cell = async (from = RANGER_THREAD, botId = 'ranger') => {
+    const own = { ...digest, botId }
     const nameOf = (one?: BotRequestAsker) =>
       !one || one.kind === 'owner'
         ? 'owner'
@@ -207,12 +225,12 @@ describe('whose work a turn is', () => {
         () => '+',
         () => '-'
       )
-    const { isFor } = await withWhomItIsFor({ runtime: mail.runtime }, from, digest)
-    const saved = `${nameOf(isFor)} ${await may(digest)}${await may(danas)}`
-    if (from !== RANGER_THREAD) {
+    const { isFor } = await withWhomItIsFor({ runtime: mail.runtime }, from, own)
+    const saved = `${nameOf(isFor)} ${await may(own)}${await may({ ...own, isFor: DANA })}`
+    if (from === WORKER) {
       return saved
     }
-    const { turnFor, person } = await whomReadIsFor(mail.runtime, 'ranger', from, from)
+    const { turnFor, person } = await whomReadIsFor(mail.runtime, botId, from, from)
     return `${saved} ${turnFor === 'someone_else' ? (person?.name ?? 'nobody') : (turnFor ?? 'unsaid')}`
   }
   const row = async (opens: readonly Body[], chat: BotRequestAsker) => {
@@ -248,6 +266,7 @@ describe('whose work a turn is', () => {
     ['owner in Slack, in Dana’s chat', [inSlack], DANA, [UNSAID, ...ofOwner.slice(1)]],
     ['Dana, in the owner’s chat', [dana], OWNER, ofDana],
     ['Dana, in Dana’s chat', [dana], DANA, ofDana],
+    ['a teammate from their Orca, in the owner’s chat', [teammate], OWNER, ofSol],
     ['Dana joins the owner', [atComputer, dana], OWNER, [UNSAID, ...ofOwner.slice(1)]],
     ['the owner joins Dana', [dana, atComputer], OWNER, all(PASSED_ON)],
     ['Eli joins Dana', [dana, eli], OWNER, all(PASSED_ON)],
@@ -334,6 +353,13 @@ describe('whose work a turn is', () => {
     ['owner in Slack, in Dana’s chat', inSlack, undefined, DANA, ['owner ++', ...ofOwner]],
     ['Dana, in the owner’s chat', dana, undefined, OWNER, ['Dana -+', ...ofDana]],
     ['Dana, in Dana’s chat', dana, undefined, DANA, ['Dana -+', ...ofDana]],
+    [
+      'a teammate from their Orca, in the owner’s chat',
+      teammate,
+      undefined,
+      OWNER,
+      ['Sol --', ...ofSol]
+    ],
     ['the owner, Dana adds to it', atComputer, dana, OWNER, ['Dana* -+', ...all(PASSED_ON)]],
     ['Dana, the owner adds to it', dana, atComputer, OWNER, ['Dana -+', ...ofDana]],
     ['Dana, Eli adds to it', dana, eli, OWNER, ['Dana* -+', ...all(PASSED_ON)]]
@@ -344,6 +370,160 @@ describe('whose work a turn is', () => {
     const own = await cell(WORKER)
     turns([atComputer], [report])
     expect([own, await cell(), ...(await row([report], chat)).slice(1)]).toEqual(expected)
+  })
+
+  /** What each thing that takes work into another turn makes of it. `older`: as saved before the mark. */
+  const carriers = async (opens: readonly Body[], chat: BotRequestAsker, older = false) => {
+    const cells: string[] = []
+    const { db } = mail.db
+    const age = () => {
+      if (older) {
+        db.prepare(`UPDATE bot_requests SET record = replace(record, ',"asked":true', '')`).run()
+      }
+    }
+    // The owner comments unasked: at once, after Dana wrote, and after the owner wrote.
+    for (const since of [[], [[dana]], [[atComputer]]]) {
+      chatIs(chat)
+      turns(opens)
+      const workIsFor = older ? undefined : await startedWorkIsFor(mail.runtime, RANGER_THREAD)
+      items.ownerComment(card(workIsFor), 'Go on', { kind: 'owner' })
+      turns(opens, ...since, [await cardsTurn()])
+      cells.push(await cell())
+    }
+    // Another assistant is asked, and its answer comes back after Dana wrote.
+    chatIs(chat)
+    turns(opens)
+    const { message: request } = await mail.sent(RANGER_THREAD, {
+      to: 'bot:Docs',
+      type: 'question'
+    })
+    age()
+    const asked = {
+      from: {
+        sessionId: RANGER_THREAD,
+        orchestration: { message: 'mail-notice', messages: [{ messageId: request.id }] }
+      }
+    }
+    journals[DOCS_CHAT] = [
+      message('d', asked),
+      message('dt', { kind: 'turn', turnId: 'd', state: 'running', userItemId: 'd' })
+    ]
+    cells.push(await cell(DOCS_CHAT, 'docs'))
+    await mail.reply(DOCS_CHAT, { id: request.id, body: 'Done' })
+    const answer = mail.db.inbox
+      .getUnreadMessages(`orca_session_id:${RANGER_THREAD}`)
+      .find(({ payload }) => payload?.includes(request.id))!
+    turns(opens, [dana], [mailOf([{ messageId: answer.id }])])
+    cells.push(await cell())
+    return cells
+  }
+
+  it.each<[string, readonly Body[], BotRequestAsker, string[], string[]]>([
+    [
+      'owner at the computer, in the owner’s chat',
+      [atComputer],
+      OWNER,
+      all(OWNERS),
+      [OWNERS, NOBODY, OWNERS, OWNERS, OWNERS]
+    ],
+    [
+      'owner at the computer, in Dana’s chat',
+      [atComputer],
+      DANA,
+      [OWNERS, OWNERS, OWNERS, NOBODY, OWNERS],
+      [NOBODY, NOBODY, NOBODY, NOBODY, OWNERS]
+    ],
+    [
+      'owner on their phone, in the owner’s chat',
+      [ownPhone],
+      OWNER,
+      all(OWNERS),
+      [OWNERS, NOBODY, OWNERS, OWNERS, OWNERS]
+    ],
+    ['owner on their phone, in Dana’s chat', [ownPhone], DANA, all(NOBODY), all(NOBODY)],
+    [
+      'owner on an unplaced device, in the owner’s chat',
+      [unplaced],
+      OWNER,
+      all(UNSAID),
+      [UNSAID, NOBODY, OWNERS, UNSAID, UNSAID]
+    ],
+    ['owner on an unplaced device, in Dana’s chat', [unplaced], DANA, all(NOBODY), all(NOBODY)],
+    [
+      'device of another account, in the owner’s chat',
+      [otherAccount],
+      OWNER,
+      all(NOBODY),
+      [NOBODY, NOBODY, OWNERS, NOBODY, NOBODY]
+    ],
+    ['device of another account, in Dana’s chat', [otherAccount], DANA, all(NOBODY), all(NOBODY)],
+    [
+      'owner in Slack, in the owner’s chat',
+      [inSlack],
+      OWNER,
+      all(OWNERS),
+      [OWNERS, NOBODY, OWNERS, OWNERS, OWNERS]
+    ],
+    [
+      'owner in Slack, in Dana’s chat',
+      [inSlack],
+      DANA,
+      [OWNERS, OWNERS, OWNERS, NOBODY, OWNERS],
+      [NOBODY, NOBODY, NOBODY, NOBODY, OWNERS]
+    ],
+    [
+      'Dana, in the owner’s chat',
+      [dana],
+      OWNER,
+      all(PASSED_ON),
+      [NOBODY, NOBODY, OWNERS, NOBODY, NOBODY]
+    ],
+    ['Dana, in Dana’s chat', [dana], DANA, all(PASSED_ON), all(NOBODY)],
+    [
+      'a teammate from their Orca, in the owner’s chat',
+      [teammate],
+      OWNER,
+      all('Sol* -- nobody'),
+      [NOBODY, NOBODY, OWNERS, NOBODY, NOBODY]
+    ],
+    [
+      'Dana joins the owner',
+      [atComputer, dana],
+      OWNER,
+      [OWNERS, OWNERS, OWNERS, NOBODY, OWNERS],
+      [NOBODY, NOBODY, OWNERS, NOBODY, OWNERS]
+    ],
+    [
+      'the owner joins Dana',
+      [dana, atComputer],
+      OWNER,
+      all(PASSED_ON),
+      [NOBODY, NOBODY, OWNERS, NOBODY, NOBODY]
+    ],
+    [
+      'Eli joins Dana',
+      [dana, eli],
+      OWNER,
+      all(PASSED_ON),
+      [NOBODY, NOBODY, OWNERS, NOBODY, NOBODY]
+    ],
+    [
+      'an automation made for Dana',
+      [runOf(danas)],
+      OWNER,
+      all(PASSED_ON),
+      [NOBODY, NOBODY, OWNERS, NOBODY, NOBODY]
+    ],
+    [
+      'the owner’s automation, in Dana’s chat',
+      [runOf(digest)],
+      DANA,
+      all(OWNERS),
+      [OWNERS, NOBODY, NOBODY, OWNERS, OWNERS]
+    ]
+  ])('stays of whoever asked, whatever carries it: %s', async (_who, opens, chat, now, before) => {
+    expect(await carriers(opens, chat)).toEqual(now)
+    expect(await carriers(opens, chat, true)).toEqual(before)
   })
 
   it('marks Dana’s own once others had a part in a change of it, until Dana alone words it anew', async () => {
