@@ -1,5 +1,5 @@
 import type { AppState } from '../../../types'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
 
 export type TerminalLeafAgentTypes = Readonly<Record<string, AgentType>>

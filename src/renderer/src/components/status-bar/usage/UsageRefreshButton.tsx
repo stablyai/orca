@@ -5,7 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { runWithFinally } from '@/lib/run-with-finally'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { OwnerUsageRateLimits } from './use-owner-usage-rate-limits'
 import { canRefreshProviderUsage } from './usage-row-actions'
 
@@ -105,12 +105,15 @@ export function UsageRefreshButton({
   providerName,
   isRefreshing,
   onRefresh,
-  stopRowEvents = false
+  stopRowEvents = false,
+  detail
 }: {
   providerName: string
   isRefreshing: boolean
   onRefresh: () => void
   stopRowEvents?: boolean
+  /** A second tooltip line, e.g. the reading's age. */
+  detail?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const label = t(
@@ -149,6 +152,7 @@ export function UsageRefreshButton({
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={6}>
         {tooltip}
+        {detail ? <div>{detail}</div> : null}
       </TooltipContent>
     </Tooltip>
   )

@@ -7,6 +7,7 @@ import {
 import { discoverSkillsOnTarget } from '../../../../skills/discovery/skill-discovery-target'
 import { runAsWslUserAct, wslDistroForPath } from '../../../../wsl/filesystem/wsl-unc-access-gate'
 import { resolveDiscoveryTarget } from './skills-discovery-target'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const SKILLS_SHARE_METHOD = defineMethod({
   name: 'skills.share',
@@ -14,7 +15,10 @@ export const SKILLS_SHARE_METHOD = defineMethod({
   share: 'not-shared',
   callers: { phone: 'refused', teammate: 'refused' },
   params: AgentSkillShareRequestSchema,
-  handler: async (params, { runtime, signal, clientKind }) => {
+  handler: async (
+    params,
+    { runtime, signal, clientKind }
+  ): Promise<RpcResultByMethod['skills.share']> => {
     runtime.assertAgentSkillSharingAllowed()
     if (clientKind !== undefined) {
       throw new AgentSkillSharingError(

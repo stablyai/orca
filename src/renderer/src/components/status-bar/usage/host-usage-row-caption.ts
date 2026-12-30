@@ -32,6 +32,7 @@ export function hostUsageRowCaption(
   const credits = row.limits.rateLimitResetCredits?.availableCount ?? 0
   return (
     [
+      row.nativeSnapshot ? 'Windows' : null,
       row.accountLabel ??
         (row.limits.provider === 'claude' || row.limits.provider === 'codex'
           ? t('usage.allHosts.unknownAccount', 'Unknown account')

@@ -6,11 +6,11 @@ import {
   isAutomationRunUnflushed,
   markAutomationRunUnflushed
 } from '../../persistence/scheduling-automations/automation-run-ignored-results'
-import type { PublishAutomationsChanged } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { PublishAutomationsChanged } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type {
   AutomationDispatchResult,
   AutomationRun
-} from '../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 
 type DurableWrite<T extends (...args: never[]) => unknown> = (
   ...args: Parameters<T>

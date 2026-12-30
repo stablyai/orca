@@ -35,4 +35,30 @@ it('ages a saved login even when the active provider observations have stopped a
   }
   expect(needsSavedClaudeRefresh(snapshot, cachedAt)).toBe(false)
   expect(needsSavedClaudeRefresh(snapshot, now)).toBe(true)
+
+  const wsl = {
+    ...snapshot,
+    claude: { accounts: [saved], activeAccountId: saved.id },
+    rateLimits: {
+      ...snapshot.rateLimits,
+      claudeTarget: { runtime: 'wsl' as const, wslDistro: 'Ubuntu' },
+      inactiveClaudeAccounts: [
+        {
+          accountId: 'claude-system-default',
+          rateLimits: { ...cached, updatedAt: now },
+          updatedAt: now,
+          isFetching: false
+        }
+      ]
+    }
+  }
+  expect(needsSavedClaudeRefresh(wsl, now)).toBe(true)
+  const systemOnly = { ...wsl, claude: { accounts: [], activeAccountId: null } }
+  expect(needsSavedClaudeRefresh(systemOnly, now)).toBe(false)
+  expect(
+    needsSavedClaudeRefresh(
+      { ...systemOnly, rateLimits: { ...wsl.rateLimits, inactiveClaudeAccounts: [] } },
+      now
+    )
+  ).toBe(true)
 })

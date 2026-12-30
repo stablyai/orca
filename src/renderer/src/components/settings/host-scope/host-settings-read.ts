@@ -1,8 +1,8 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import type { HostSettingsReply } from './use-host-setting'
 
-export type HostSettings = { settings: HostSettingsReply }
+export type HostSettings = RpcResultByMethod['settings.get']
 
 export const HOST_SETTINGS_TIMEOUT_MS = 15_000
 type SharedHostSettingsRead = {
@@ -29,7 +29,7 @@ function joinHostSettingsRead(environmentId: string, connectionEpoch?: string): 
       readers: 0,
       sent: false
     }
-    started.result = callRuntimeRpc<HostSettings>(
+    started.result = callRuntimeRpc(
       { kind: 'environment', environmentId },
       'settings.get',
       undefined,

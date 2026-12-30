@@ -1,4 +1,4 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 
 /** The view painted `ptyId`'s cold restore; the terminal service may drop its copy. */

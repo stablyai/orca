@@ -28,6 +28,7 @@ import type {
   ShellReadyState,
   TakePendingOutputResult
 } from '../protocol/daemon-rpc-contract'
+import type { ReplySnapshotOptions } from '../emulation/reply-sized-snapshot'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 
@@ -220,7 +221,7 @@ export class Session extends SessionProcessInspection {
     this.producerPause.release({ resume: true, reason: 'released' })
   }
 
-  getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
+  getSnapshot(opts: ReplySnapshotOptions = {}): TerminalSnapshot | null {
     this.startupIngress.snapshotBarrier()
     return this.output.getSnapshot(opts)
   }
@@ -232,14 +233,15 @@ export class Session extends SessionProcessInspection {
   getAppliedSize = (): { cols: number; rows: number } | null => this.output.getAppliedSize()
   takePendingOutput = (
     includeSnapshot: boolean,
-    opts: { teardownSnapshot?: boolean } = {}
+    opts: { teardownSnapshot?: boolean; overflowTail?: boolean } = {}
   ): TakePendingOutputResult | null =>
     this._disposed
       ? null
       : this.output.takePendingOutput(
           includeSnapshot,
           includeSnapshot && opts.teardownSnapshot === true ? this.prepareForFinalSnapshot() : '',
-          () => this.getSnapshot()
+          (besideBytes) => this.getSnapshot({ besideBytes }),
+          opts.overflowTail
         )
   getCwd = (): string | null => this.output.getCwd()
   getEmulatorDiagnostics = () => this.output.getEmulatorDiagnostics()

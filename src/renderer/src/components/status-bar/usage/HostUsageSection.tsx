@@ -29,6 +29,7 @@ import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-p
 import type { StatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
 import { hasUsageData } from '#shared/agent-usage/display/usage-provider-windows'
 import { getOwnerAccountRows } from '../accounts/owner-account-rows'
+import { isStatusBarItemAvailable } from '../composition/status-bar-agent-gating'
 import { buildStatusBarUsageSettings } from '../composition/status-bar-provider-visibility'
 import { selectRosterProviders } from '../composition/status-bar-roster-providers'
 import {
@@ -40,7 +41,7 @@ import { useProviderUsageRefresh } from './UsageRefreshButton'
 import { needsUsageRefresh } from './usage-row-actions'
 import { needsSavedClaudeRefresh } from './saved-claude-refresh'
 import { UsageRow } from './UsageRosterPanel'
-import { hostUsageClockTimes, hostUsageRows } from './host-usage-rows'
+import { hostUsageClockTimes, hostUsageRows, pairedNativeUsageRows } from './host-usage-rows'
 import { hostUsageRowCaption } from './host-usage-row-caption'
 import { describeUnverifiableOwner, isOwnerNotSetUpPlaceholder } from './owner-usage-rate-limits'
 import { getUsageRosterRowState } from './usage-roster-row-state'
@@ -158,6 +159,7 @@ export function HostUsageSection({
   }, [distro, environmentId, refreshRemote, refreshers, statusBarItems])
   const remote = usage.remoteOwner !== null
   const hostDetectedAgentIds = remote ? null : detectedAgentIds
+  const disabledTuiAgents = remote ? undefined : settings?.disabledTuiAgents
   // A local distro reuses only the providers the desktop is already reading there.
   const items = localDistro
     ? statusBarItems.filter(
@@ -176,7 +178,8 @@ export function HostUsageSection({
       detectedAgentIds: hostDetectedAgentIds
     }),
     items,
-    hostDetectedAgentIds
+    hostDetectedAgentIds,
+    disabledTuiAgents
   )
   const accountRows = <P extends 'claude' | 'codex'>(provider: P) => {
     const rows = getOwnerAccountRows(
@@ -213,17 +216,18 @@ export function HostUsageSection({
     ...cached.flatMap((entry) => (entry.rateLimits ? [entry.rateLimits] : []))
   ]
   const now = useResetCountdownClock(hostUsageClockTimes(clockReadings), true, true)
-  // An unreachable or still-connecting host has no readings it can vouch for yet.
-  const rows = status
-    ? []
-    : hostUsageRows(
-        providers,
-        {
-          ...(items.includes('claude') ? { claude } : {}),
-          ...(items.includes('codex') ? { codex } : {})
-        },
-        now
-      )
+  // Saved logins can have readings without a CLI on PATH, but still respect disabled agents.
+  const showAccounts = (id: 'claude' | 'codex') =>
+    items.includes(id) && isStatusBarItemAvailable(id, null, null, disabledTuiAgents)
+  const visibleAccounts = {
+    ...(showAccounts('claude') ? { claude } : {}),
+    ...(showAccounts('codex') ? { codex } : {})
+  }
+  // Only a paired desktop owns both caches. A paired distro uses this computer's WSL rows.
+  const rows = status ? [] : hostUsageRows(providers, visibleAccounts, now)
+  if (!status && remote && !distro) {
+    rows.push(...pairedNativeUsageRows(visibleAccounts, now))
+  }
   if (rows.length === 0 && !status) {
     return null
   }
@@ -256,6 +260,7 @@ export function HostUsageSection({
         // Why: refresh and reset act on the live reading's account, so only a row it backs offers them.
         const ownReading =
           !row.inactive &&
+          !row.nativeSnapshot &&
           !isOwnerNotSetUpPlaceholder(row.limits) &&
           account?.liveTarget?.runtime !== 'wsl'
         const buildRow = (action?: React.ReactNode): React.ReactNode => (

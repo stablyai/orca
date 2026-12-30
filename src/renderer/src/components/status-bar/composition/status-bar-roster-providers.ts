@@ -21,7 +21,8 @@ export function selectRosterProviders(
   usageSettings: Partial<UsageProviderSettings>,
   statusBarItems: StatusBarItem[],
   // Why: PATH detection describes this viewer, so remote hosts pass null.
-  detectedAgentIds: TuiAgent[] | null
+  detectedAgentIds: TuiAgent[] | null,
+  disabledTuiAgents: readonly TuiAgent[] | undefined
 ): { availableUsageProviders: ProviderRateLimits[]; rosterProviders: ProviderRateLimits[] } {
   const visibleUsage = (
     id: ProviderRateLimits['provider'],
@@ -31,7 +32,9 @@ export function selectRosterProviders(
     id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
     limits: ProviderRateLimits | null | undefined
   ): ProviderRateLimits | null =>
-    isStatusBarItemAvailable(id, detectedAgentIds) ? visibleUsage(id, limits) : null
+    isStatusBarItemAvailable(id, detectedAgentIds, limits, disabledTuiAgents)
+      ? visibleUsage(id, limits)
+      : null
   const visibleAntigravity = visibleUsage('antigravity', rateLimits.antigravity)
   const antigravityAvailable = isAntigravityStatusBarItemAvailable(
     detectedAgentIds,

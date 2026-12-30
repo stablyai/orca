@@ -10,9 +10,9 @@ import {
 } from '../accounts/status-bar-claude-accounts'
 import {
   getCodexStatusAccountsForTarget,
-  getCodexStatusActiveId,
+  getCodexStatusSelection,
   normalizeCodexStatusRuntimeTarget
-} from './all-hosts-codex-accounts'
+} from '../accounts/status-bar-codex-accounts'
 import { toCodexStatusRuntimeTarget } from '../accounts/status-bar-runtime-targets'
 import { matchesRuntime, stampedUsageDistro } from './host-usage-runtime-match'
 import type { ProviderAccountRows } from './host-usage-rows'
@@ -82,7 +82,7 @@ export function scopeAccountRows(
         ? (wslSelection?.__default__ ?? null)
         : own.provider === 'claude'
           ? getClaudeStatusActiveId(own.roster, target)
-          : getCodexStatusActiveId(own.roster, target)
+          : getCodexStatusSelection(own.roster, target)
   const scopedIds = new Set(scopedAccounts.map((account) => account.id))
   const allIds = new Set(own.roster.accounts.map((account) => account.id))
   const inactiveAccounts = own.inactiveAccounts.filter((entry) => {
@@ -92,21 +92,25 @@ export function scopeAccountRows(
     ) {
       return false
     }
-    const reading = entry.rateLimits?.usageMetadata?.readingAccount
-    if (target.runtime === 'wsl' && entry.rateLimits && !reading?.wslDistro) {
+    const metadata = entry.rateLimits?.usageMetadata
+    if (metadata?.unverifiableOwner) {
+      return false
+    }
+    const reading = metadata?.readingAccount
+    const needsStamp = target.runtime === 'wsl' || own.liveTarget?.runtime === 'wsl'
+    if (needsStamp && entry.rateLimits && !reading) {
       const attempt = entry.rateLimits.usageMetadata?.attemptedAccount
       if (
-        reading ||
         !(entry.rateLimits.status === 'error' || entry.rateLimits.error) ||
-        !attempt?.wslDistro ||
-        attempt.accountId !== entry.accountId ||
-        !matchesRuntime(own.provider, target, attempt)
+        !attempt ||
+        (attempt.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS[own.provider]) !== entry.accountId ||
+        !matchesRuntime(target, attempt)
       ) {
         return false
       }
     }
     if (reading && own.usageTarget) {
-      if (!matchesRuntime(own.provider, target, reading)) {
+      if (!matchesRuntime(target, reading)) {
         return false
       }
       if (

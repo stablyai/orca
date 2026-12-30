@@ -1,9 +1,9 @@
 // What the owner ticked or cleared, item by item: a pick lists its whole part as the dialog showed it,
 // so putting that list over what a link was last published with would undo older exclusions.
-import type { BotShareCandidateSummary } from '../../../../../shared/bots/sharing/bot-package'
-import { pickedOf } from '../../../../../shared/bots/sharing/bot-share-pick-lists'
-import { toggledOutside } from '../../../../../shared/bots/sharing/bot-share-skill-picks'
-import { BOT_SHARE_MAX_PICKS } from '../../../../../shared/rpc-contract/bots-share-params'
+import type { BotShareCandidateSummary } from '#shared/bots/sharing/bot-package'
+import { pickedOf } from '#shared/bots/sharing/bot-share-pick-lists'
+import { toggledOutside } from '#shared/bots/sharing/bot-share-skill-picks'
+import { BOT_SHARE_MAX_PICKS } from '#shared/rpc-contract/bots-share-params'
 import { pickedSkills } from './bot-share-pages'
 import type { BotShareSelection } from './bot-share-rpc'
 

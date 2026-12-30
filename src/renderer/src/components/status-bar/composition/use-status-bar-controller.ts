@@ -108,11 +108,14 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     isWslOwner: remoteOwner?.wslDistro !== undefined,
     detectedAgentIds
   })
+  // Why: like detection, the switches describe this viewer, not a remote usage owner.
+  const disabledTuiAgents = remoteOwned ? undefined : settings?.disabledTuiAgents
   const { availableUsageProviders, rosterProviders } = selectRosterProviders(
     rateLimits,
     usageSettings,
     statusBarItems,
-    detectedAgentIds
+    detectedAgentIds,
+    disabledTuiAgents
   )
   const showSsh = statusBarItems.includes('ssh')
   const showResourceUsage = statusBarItems.includes('resource-usage')
@@ -134,7 +137,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const expectedUsageProviders = pendingUsageProviders.filter(
     (id) =>
       rosterProviders.some((p) => p.provider === id) ||
-      ((id === 'claude' || id === 'codex') && isStatusBarItemAvailable(id, detectedAgentIds))
+      ((id === 'claude' || id === 'codex') &&
+        isStatusBarItemAvailable(id, detectedAgentIds, null, disabledTuiAgents))
   )
   const usageLoading = pendingUsageProviders.length > 0
   const empty = isUsageEmptyState(rateLimits, usageSettings)
@@ -225,6 +229,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     availableUsageProviders,
     canSignInFromUsageRow,
     detectedAgentIds,
+    disabledTuiAgents,
     expectedUsageProviders,
     floatingTerminalActionLabel,
     floatingTerminalShortcut,
@@ -234,7 +239,6 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     handleRefreshProvider,
     handleUsageDetails,
     handleUsageMenuOpenChange,
-    hasVisibleUsageMeters,
     isEmptyUsageState: usageSurface === 'empty',
     isProviderRefreshing,
     isRefreshing,

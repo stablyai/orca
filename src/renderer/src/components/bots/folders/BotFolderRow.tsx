@@ -37,6 +37,7 @@ import { saveBotPins } from '../sidebar/ordering/bot-pins'
 import { SectionHeaderCollapseAffordance } from '@/components/sidebar/worktree-list/rows/SectionHeaderCollapseAffordance'
 import type { useBotSidebarList } from '../sidebar/use-bot-sidebar-list'
 import { BotFolderNeedsYou } from '../needs-you/BotFolderNeedsYou'
+import type { ReviewScope } from '../sharing/use-review-folder'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from '../sidebar/rows/BotRowText'
 import { BOT_SIDEBAR_ROW_CLASS_NAME } from '../sidebar/rows/BotSidebarRow'
 import type { BotSidebarSelectionEntry as Entry } from '../sidebar/ordering/use-bot-sidebar-selection'
@@ -126,7 +127,7 @@ function PinnedNeedsYou({
 }: {
   members: Entry[]
   permissions: BotAskPanes
-  onReview: (review: FolderReview, pinned?: boolean) => void
+  onReview: (review: FolderReview, scope?: ReviewScope) => void
 }) {
   const t = useTranslate()
   const { count, waiting } = useFolderAttention(members, permissions, true)
@@ -134,7 +135,7 @@ function PinnedNeedsYou({
     <BotFolderNeedsYou
       name={t('auto.components.sidebar.worktree.list.groups.4aeefc5996', 'Pinned')}
       count={count}
-      onPress={() => onReview(waiting(), true)}
+      onPress={() => onReview(waiting(), 'pinned')}
     />
   ) : null
 }
@@ -145,7 +146,7 @@ export function BotPinnedHeader({
   onReview
 }: {
   list: ReturnType<typeof useBotSidebarList>
-  onReview: (review: FolderReview, pinned?: boolean) => void
+  onReview: (review: FolderReview, scope?: ReviewScope) => void
 }) {
   const t = useTranslate()
   const { pinned, permissions } = list

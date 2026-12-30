@@ -7,7 +7,7 @@ import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-d
 import {
   createOrcaSessionId,
   type OrcaSessionId
-} from '../../../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { StructuredWorkerIdentity } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import type { ProviderDetachedJobs } from '../../../../../../provider-process/provider-detached-jobs'
@@ -137,10 +137,9 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     forgetMail = vi.fn()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the release reads only these members.
     runtime = {
-      bots: { list: () => [] },
-      forgetStructuredSessionMail: forgetMail,
-      notifyMessageArrived: vi.fn(),
       parts: {
+        bots: { records: { list: () => [] } },
+        mail: { forgetStructuredSessionMail: forgetMail, notifyMessageArrived: vi.fn() },
         workers: { isWorkerAgentInTurn: () => false },
         tabs: { listMobileSessionTabs: async () => ({ ...snapshot, tabs }) },
         workspaces: { savedTabsForWorktree: () => savedTabs, sleepWorkspaces }

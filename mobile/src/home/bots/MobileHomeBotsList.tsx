@@ -1,7 +1,9 @@
-import { type ComponentProps, Fragment, memo, useCallback, useMemo, useState } from 'react'
-import { Text, View } from 'react-native'
+import { Fragment, memo, useCallback, useMemo, useState } from 'react'
+import type { ComponentProps, Ref } from 'react'
+import { Text, View, type HostInstance } from 'react-native'
 import { arrangeByFolders } from '../../../../src/shared/bots/folders/bot-folder-mirror'
 import { botSearchTextMatcher } from '../../../../src/shared/bots/sidebar/bot-sidebar-search'
+import { MobileBotRowView } from '../../bots/MobileBotRowView'
 import { CountBadge } from '../../components/feedback/CountBadge'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { Presence } from '../../components/motion/AutoHeight'
@@ -11,11 +13,12 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { homeBotFolderSummary, type HomeBotFolder } from './home-bot-folders'
 import type { HomeBotRow } from './home-bot-rows'
-import { botFaceState } from './MobileHomeBotFace'
+import { botFaceState, MobileHomeBotFace } from './MobileHomeBotFace'
 import { MobileHomeBotFolderRow } from './MobileHomeBotFolderRow'
 import { MobileHomeBotListRow, NESTED_INSET, type HomeBotAskLine } from './MobileHomeBotListRow'
 import { sameNameKeys } from './MobileHomeBotRow'
 import type { HomeBotPlaces } from './home-bot-pins'
+import { needsYouCountLabels, needsYouPreviewRows } from './needs-you-preview'
 import { type ListOrderHold, useHeldListOrder } from '../tabs/use-list-order-hold'
 import type { HomeBotPinHandlers } from './use-home-bot-pins'
 
@@ -57,6 +60,11 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   underInvites: boolean
   holdOrder: ListOrderHold
   onOpen: (row: HomeBotRow, paneKey?: string) => void
+  onViewAllNeedsYou?: () => void
+  needsYouCovered?: boolean
+  viewAllRef?: Ref<HostInstance>
+  needsYouHeadingRef?: Ref<HostInstance>
+  allBotsHeadingRef?: Ref<HostInstance>
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
@@ -201,25 +209,43 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   const elsewhereLine = (names: readonly string[]) =>
     t('home.bots.listedElsewhere', 'Listed separately: {{names}}', { names: names.join(', ') })
   const pinnedTitle = t('worktree.workspaceListSections.pinned', 'Pinned')
+  const needsYouPreview = needsYouPreviewRows(asking)
+  const canViewAll = needsYouPreview.hasMore && props.onViewAllNeedsYou !== undefined
+  const needsYouCopy = needsYouCountLabels(askCount, asking.length, t)
   const needsYou = (
     <>
       {asking.length > 0 ? (
         <>
           <MobileHomeSectionHeading
             prominent
-            title={t('agents.sections.needsYou', 'Needs you')}
-            badge={{
-              count: askCount,
-              label:
-                askCount === 1
-                  ? t('agents.sections.needYouCount_one', '{{count}} needs you', { count: 1 })
-                  : t('agents.sections.needYouCount_other', '{{count}} need you', {
-                      count: askCount
-                    })
-            }}
+            title={needsYouCopy.title}
+            badge={{ count: askCount, label: needsYouCopy.summary }}
+            badgeInline={canViewAll}
+            aside={canViewAll ? t('home.bots.viewAll', 'View all') : undefined}
+            onAsidePress={canViewAll ? props.onViewAllNeedsYou : undefined}
+            asideAccessibilityLabel={
+              canViewAll
+                ? t(
+                    'home.bots.viewAllNeedsYou',
+                    'View all {{title}}, {{asks}}, {{bots}}',
+                    needsYouCopy
+                  )
+                : undefined
+            }
+            asideRef={props.viewAllRef}
+            headingRef={props.needsYouHeadingRef}
             first={!props.underInvites && pinned.length === 0}
           />
-          {asking.map((row) => botRow(row))}
+          {props.needsYouCovered ? (
+            <CoveredNeedsYouPreview
+              rows={needsYouPreview.visible}
+              asks={asks}
+              askingBotIds={props.askingBotIds}
+              named={named}
+            />
+          ) : (
+            needsYouPreview.visible.map(botRow)
+          )}
         </>
       ) : null}
       {(asking.length + pinned.length > 0 || props.underInvites) && entries.length > 0 ? (
@@ -227,6 +253,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
         <MobileHomeSectionHeading
           prominent
           title={t('home.bots.allBots', 'All bots')}
+          headingRef={props.allBotsHeadingRef}
           first={false}
         />
       ) : null}
@@ -371,6 +398,40 @@ function FolderMembersComponent({ items, holdOrder, onPin, onOpen }: FolderMembe
 }
 
 const FolderMembers = memo(FolderMembersComponent, sameFolderMembers)
+
+const NOOP = () => {}
+
+function CoveredNeedsYouPreview(props: {
+  rows: readonly HomeBotRow[]
+  asks: ReadonlyMap<string, HomeBotAskLine>
+  askingBotIds: ReadonlySet<string>
+  named: ReadonlySet<string>
+}) {
+  return props.rows.map((row) => {
+    const ask = props.asks.get(row.key)
+    const state = botFaceState(row, props.askingBotIds)
+    const said = ask?.text ?? row.preview
+    const line =
+      (props.named.has(row.key) || row.offline) && row.kind !== 'shared'
+        ? [row.hostLabel, said].filter(Boolean).join(' · ')
+        : said
+    return (
+      <MobileBotRowView
+        key={row.key}
+        avatar={<MobileHomeBotFace row={row} state={state} size="row" />}
+        title={row.title}
+        unread={row.unread}
+        strong={state === 'ask' || state === 'new'}
+        preview={line}
+        more={ask && ask.more > 0 ? `+${ask.more}` : null}
+        age={ask?.age ?? row.age}
+        dimmed={state === 'asleep'}
+        disabled
+        onPress={NOOP}
+      />
+    )
+  })
+}
 
 const stylesSheet = themedStyleSheet((colors) => ({
   unread: { width: 9, height: 9, borderRadius: radii.pill, backgroundColor: colors.agentDone },

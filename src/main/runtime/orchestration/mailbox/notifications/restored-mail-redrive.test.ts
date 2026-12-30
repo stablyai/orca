@@ -65,7 +65,7 @@ it('settles cold chat structured mail sends when the chat host installs after no
   const { crew, mail } = runtime.parts
   onTestFinished(async () => {
     mail.mailPointerRepointScheduler.clear()
-    runtime.stopRestoredMailRedrive()
+    mail.stopRestoredMailRedrive()
     offerMailToAnyAgent(MAILBOX)
     setStructuredAgentSessionHost(null)
     await rig.dispose()
@@ -90,7 +90,7 @@ it('settles cold chat structured mail sends when the chat host installs after no
   expect(mail.restoredMailRedrive.pending).toBe(0)
 
   setStructuredAgentSessionHost(rig.host)
-  runtime.redriveRestoredStructuredMail()
+  mail.redriveRestoredStructuredMail()
   vi.advanceTimersByTime(2_500)
   vi.useRealTimers()
   await mail.orchestrationStructuredMailboxPointerDelivery.afterPass(MAILBOX, async () => {})

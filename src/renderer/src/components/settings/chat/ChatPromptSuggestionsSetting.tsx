@@ -18,7 +18,7 @@ import {
   readHostOwnedSetting,
   resolveHostOwnedSetting
 } from '../../../../../shared/settings/host-owned-settings'
-import { getCommitMessageAgentSpec } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
@@ -56,13 +56,7 @@ function readRemotePromptSuggestionPredictor(
 }
 
 function predictorOptionLabel(agentId: TuiAgent): string {
-  if (agentId === 'claude') {
-    return 'Claude (Haiku)'
-  }
-  if (agentId === 'antigravity') {
-    return 'Antigravity'
-  }
-  return getCommitMessageAgentSpec(agentId)?.label ?? agentId
+  return agentId === 'claude' ? 'Claude (Haiku)' : TUI_AGENT_DISPLAY_NAMES[agentId]
 }
 
 type ChatPromptSuggestionsSettingProps = {

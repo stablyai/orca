@@ -9,7 +9,6 @@ import type {
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
 import { matchesRuntime } from './host-usage-runtime-match'
 import { scopeAccountRows } from './host-usage-account-scope'
-import { getCodexStatusActiveId as getSwitcherCodexActiveId } from '../accounts/status-bar-codex-accounts'
 
 type AccountProvider = 'claude' | 'codex'
 type Roster = ProviderAccountsSnapshot[AccountProvider]
@@ -40,6 +39,8 @@ export type HostUsageRow = {
   snapshotState?: 'stale' | 'error' | 'unavailable' | 'reset' | null
   /** The selected account's usage is read from another runtime, so this host has no reading for it. */
   usageElsewhere?: boolean
+  /** A paired Windows desktop's native cache alongside its live WSL rows. */
+  nativeSnapshot?: boolean
 }
 
 function accountLabel(
@@ -63,9 +64,28 @@ function accountLabel(
     : (('systemDefault' in roster ? roster.systemDefault?.email : null) ?? null)
 }
 
+type HostAccounts = { claude?: ProviderAccountRows<'claude'>; codex?: ProviderAccountRows<'codex'> }
+
+export function pairedNativeUsageRows(accounts: HostAccounts, now: number): HostUsageRow[] {
+  const native: HostAccounts = {}
+  const usageTarget = { runtime: 'host' as const, wslDistro: null }
+  if (accounts.claude?.usageTarget?.runtime === 'wsl' && accounts.claude.rosterKnown) {
+    native.claude = { ...accounts.claude, usageTarget }
+  }
+  if (accounts.codex?.usageTarget?.runtime === 'wsl' && accounts.codex.rosterKnown) {
+    native.codex = { ...accounts.codex, usageTarget }
+  }
+  if (!native.claude && !native.codex) {
+    return []
+  }
+  return hostUsageRows([], native, now)
+    .filter((row) => row.limits.usageMetadata?.readingAccount?.runtime === 'host')
+    .map((row) => ({ ...row, key: `host:${row.key}`, nativeSnapshot: true }))
+}
+
 export function hostUsageRows(
   providers: ProviderRateLimits[],
-  accounts: { claude?: ProviderAccountRows<'claude'>; codex?: ProviderAccountRows<'codex'> },
+  accounts: HostAccounts,
   now = Date.now()
 ): HostUsageRow[] {
   const result: HostUsageRow[] = []
@@ -84,11 +104,7 @@ export function hostUsageRows(
       limits.provider === 'claude' || limits.provider === 'codex' ? limits.provider : null
     const own = provider ? scoped[provider] : undefined
     // Why: a reading fetched for another runtime belongs to that runtime's section, not this one.
-    if (
-      provider &&
-      own?.liveTarget &&
-      !matchesRuntime(provider, own.target, { ...own.liveTarget, accountId: null })
-    ) {
+    if (provider && own?.liveTarget && !matchesRuntime(own.target, own.liveTarget)) {
       liveElsewhere.add(provider)
       continue
     }
@@ -102,7 +118,7 @@ export function hostUsageRows(
       attempt.accountId === own?.activeId &&
       provider &&
       own &&
-      matchesRuntime(provider, own.target, attempt)
+      matchesRuntime(own.target, attempt)
         ? attempt
         : undefined
     const reading = readingAccount ?? failedAttempt
@@ -120,7 +136,7 @@ export function hostUsageRows(
       !limits.usageMetadata?.ownerNotSetUp &&
       !limits.usageMetadata?.unverifiableOwner &&
       ((own.usageTarget.runtime === 'wsl' && !reading?.wslDistro) ||
-        (reading && (!matchesRuntime(provider, own.target, reading) || knownOtherOwner)))
+        (reading && (!matchesRuntime(own.target, reading) || knownOtherOwner)))
     )
     const accountId = reading && !mismatched ? reading.accountId : null
     if (provider && reading && !mismatched) {
@@ -141,8 +157,7 @@ export function hostUsageRows(
         own.usageTarget.wslDistro?.trim() &&
         reading &&
         !mismatched &&
-        (provider !== 'codex' ||
-          getSwitcherCodexActiveId(own.roster, own.usageTarget) === accountId)
+        own.activeId === accountId
           ? own.usageTarget.wslDistro
           : undefined,
       accountLabel:

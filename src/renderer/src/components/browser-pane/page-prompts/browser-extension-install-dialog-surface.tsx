@@ -14,8 +14,8 @@ import {
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
-import { browserExtensionHostWarning } from '../../../../../shared/browser/extensions/browser-extension-permission-warnings'
-import type { BrowserExtensionInstallPromptRequest } from '../../../../../shared/browser/extensions/browser-extension-webstore'
+import { browserExtensionHostWarning } from '#shared/browser/extensions/browser-extension-permission-warnings'
+import type { BrowserExtensionInstallPromptRequest } from '#shared/browser/extensions/browser-extension-webstore'
 import {
   browserExtensionUnsupportedFeatureLabels,
   describeBrowserExtensionAccess
@@ -211,7 +211,7 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
         </div>
       ) : null}
 
-      <Collapse open={detailsOpen} className="!mt-0">
+      <Collapse open={detailsOpen} className="-mt-3 flow-root">
         <div className="scrollbar-sleek flex max-h-60 flex-col gap-3 overflow-y-auto pt-3 text-[13px] wrap-anywhere">
           {access.length > 0 ? (
             <DetailsSection label={t('browserExtensions.install.accessLabel', 'Access')}>
@@ -281,7 +281,9 @@ export function BrowserExtensionInstallDialogSurface({
       <DialogContent
         surface="security"
         size="form"
-        className="max-h-[calc(100vh-3rem)] grid-rows-[minmax(0,1fr)_auto] sm:max-w-md"
+        // Opens by itself with its action focused, so it must never sit behind a z-80 close question.
+        className="z-[80] max-h-[calc(100vh-3rem)] grid-rows-[minmax(0,1fr)_auto] sm:max-w-md"
+        overlayClassName="z-[80]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           confirmRef.current?.focus()

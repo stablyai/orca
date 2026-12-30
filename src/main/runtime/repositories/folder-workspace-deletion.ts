@@ -36,7 +36,6 @@ export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   confirmedDrafts?: readonly ConfirmedDraft[]
   /** Internal-only: bot and bot-group teardown may remove their own home folder workspace. */
   allowBotHome?: boolean
-  assertNoLiveChildWorker?: (targetId: string) => void
   /** Replies to a caller inside the target after every refusal, just before the PTY teardown. */
   beforeCallerStop?: BeforeCallerStop
 }
@@ -127,7 +126,7 @@ export async function deleteFolderWorkspaceRow(
     if (workspace) {
       const worktreeId = folderWorkspaceKey(folderWorkspaceId)
       if (!options.allowBotHome) {
-        options.assertNoLiveChildWorker?.(worktreeId)
+        deps.assertNoLiveChildWorker(worktreeId)
       }
       const group = store.getProjectGroups().find((entry) => entry.id === workspace.projectGroupId)
       const owner = group && projectGroupHookOwner(group)

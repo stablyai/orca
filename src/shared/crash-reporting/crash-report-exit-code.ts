@@ -1,6 +1,6 @@
 import { decodePosixWaitStatus, describePosixWaitStatus } from './posix-wait-status'
 
-export const WINDOWS_STATUS_COMMITMENT_LIMIT = 0xc000012d
+const WINDOWS_STATUS_COMMITMENT_LIMIT = 0xc000012d
 
 const WINDOWS_EXCEPTION_NAMES: Record<number, string> = {
   0x80000003: 'STATUS_BREAKPOINT',

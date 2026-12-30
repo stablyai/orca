@@ -8,9 +8,9 @@ import type {
   MobileCommitFailureRecovery,
   RecordMobileCommitFailure
 } from './mobile-commit-failure-recovery'
+import type { SendMobileGitRequest } from '../git/mobile-git-request'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
-type SendGitRequest = <T>(method: string, params?: Record<string, unknown>) => Promise<T>
 type RunGitWorkflow = (
   actionId: string,
   runner: () => Promise<void>,
@@ -21,7 +21,7 @@ type RunGitWorkflow = (
 type Params = {
   commitMessage: string
   stagedEntries: MobileCommitFailureRecovery['stagedEntries']
-  sendGitRequest: SendGitRequest
+  sendGitRequest: SendMobileGitRequest
   sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
   cancelGenerateCommitMessage: () => void
   runGitSyncSteps: (pushTarget?: GitPushTarget) => Promise<void>
@@ -166,7 +166,7 @@ export function useMobileSourceControlCommitRunners(params: Params) {
     async (actionId: string, afterCommit: GitStep[]) => {
       return await runCommitFollowUps(actionId, async () => {
         for (const step of afterCommit) {
-          await sendGitRequest<unknown>(step.method, step.params)
+          await sendGitRequest(step.method, step.params)
         }
       })
     },

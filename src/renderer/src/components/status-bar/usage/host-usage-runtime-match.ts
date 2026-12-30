@@ -1,35 +1,29 @@
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget,
-  RateLimitState,
-  UsageReadingAccount
+  RateLimitState
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
-import { claudeAccountDistroKey } from '#shared/claude-account-identity'
-import { getCodexStatusWslKey } from '../accounts/status-bar-runtime-targets'
+import { accountDistroKey } from '#shared/agent-accounts/runtime-selection'
 
 type AccountProvider = 'claude' | 'codex'
 
 export function matchesRuntime(
-  provider: AccountProvider,
   target: RateLimitRuntimeTarget,
-  reading: UsageReadingAccount
+  reading: RateLimitRuntimeTarget
 ): boolean {
   if (reading.runtime !== target.runtime) {
     return false
   }
   if (target.runtime === 'host') {
-    return true
+    return !reading.wslDistro
   }
-  if (!reading.wslDistro) {
+  if (!reading.wslDistro?.trim()) {
     return false
   }
   if (!target.wslDistro) {
     return true
   }
-  return provider === 'claude'
-    ? claudeAccountDistroKey(reading.wslDistro) === claudeAccountDistroKey(target.wslDistro)
-    : getCodexStatusWslKey(reading.wslDistro).toLowerCase() ===
-        getCodexStatusWslKey(target.wslDistro).toLowerCase()
+  return accountDistroKey(reading.wslDistro) === accountDistroKey(target.wslDistro)
 }
 
 export function stampedUsageDistro(limits: ProviderRateLimits | null | undefined): string | null {
@@ -51,12 +45,12 @@ export function unpairedUsageDistros(
   local: RateLimitState,
   paired: readonly (string | null)[]
 ): string[] {
-  const seen = new Set(paired.map(claudeAccountDistroKey))
+  const seen = new Set(paired.map(accountDistroKey))
   const result: string[] = []
   for (const provider of ['claude', 'codex'] as const) {
     const distro = localUsageDistro(local, provider)
-    if (distro && !seen.has(claudeAccountDistroKey(distro))) {
-      seen.add(claudeAccountDistroKey(distro))
+    if (distro && !seen.has(accountDistroKey(distro))) {
+      seen.add(accountDistroKey(distro))
       result.push(distro)
     }
   }

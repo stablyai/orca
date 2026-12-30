@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { unpairedUsageDistros } from './host-usage-runtime-match'
-import { hostUsageRows } from './host-usage-rows'
+import { hostUsageRows, pairedNativeUsageRows } from './host-usage-rows'
 
 const reading = (
   provider: ProviderRateLimits['provider'],
@@ -241,7 +241,7 @@ it.each(['claude', 'codex'] as const)(
       { ...account('saved', 'saved@example.com'), managedAuthRuntime: 'host', wslDistro: null },
       { ...account('ubuntu', 'ubuntu@example.com'), managedAuthRuntime: 'wsl', wslDistro: 'Ubuntu' }
     ].map((entry) => ({ ...entry, managedHomeRuntime: entry.managedAuthRuntime }))
-    const stamped = (accountId: string, runtime: typeof host | typeof ubuntu) => ({
+    const stamped = (accountId: string | null, runtime: typeof host | typeof ubuntu) => ({
       ...reading(provider),
       updatedAt: now,
       session: {
@@ -252,38 +252,44 @@ it.each(['claude', 'codex'] as const)(
       },
       usageMetadata: { readingAccount: { accountId, ...runtime } }
     })
-    const rowsFor = (hostSelection: string | null) =>
-      hostUsageRows(
-        [stamped('ubuntu', ubuntu)],
-        {
-          [provider]: {
-            roster: {
-              accounts,
-              activeAccountId: hostSelection,
-              activeAccountIdsByRuntime: { host: hostSelection, wsl: { Ubuntu: 'ubuntu' } }
-            },
-            inactiveAccounts: [
-              {
-                accountId: 'saved',
-                rateLimits: stamped('saved', host),
-                updatedAt: now,
-                isFetching: false
-              }
-            ],
-            usageTarget: host,
-            liveTarget: ubuntu
-          }
-        },
-        now
-      ).map((row) => [row.accountId, row.inactive, row.limits.session?.usedPercent ?? null])
-    expect(rowsFor('host')).toEqual([
-      ['host', false, null],
-      ['saved', true, 40]
+    const cache = (id: string | null, usedPercent: number) => {
+      const limits = stamped(id, host)
+      return {
+        accountId: id ?? `${provider}-system-default`,
+        rateLimits: { ...limits, session: { ...limits.session, usedPercent } },
+        updatedAt: now,
+        isFetching: false
+      }
+    }
+    const rowsFor = (hostSelection: string | null) => ({
+      roster: {
+        accounts,
+        activeAccountId: hostSelection,
+        activeAccountIdsByRuntime: { host: hostSelection, wsl: { Ubuntu: 'ubuntu' } }
+      },
+      rosterKnown: true,
+      inactiveAccounts: [cache('host', 12), cache('saved', 23), cache(null, 34)]
+    })
+    const local = hostUsageRows(
+      [stamped('ubuntu', ubuntu)],
+      { [provider]: { ...rowsFor('host'), usageTarget: host, liveTarget: ubuntu } },
+      now
+    )
+    const paired = pairedNativeUsageRows(
+      { [provider]: { ...rowsFor(null), usageTarget: ubuntu } },
+      now
+    )
+    const quotas = (rows: typeof local) =>
+      rows.map((row) => [row.accountId, row.inactive, row.limits.session?.usedPercent])
+    expect(quotas(local)).toEqual([
+      ['host', false, 12],
+      ['saved', true, 23],
+      [null, true, 34]
     ])
-    expect(rowsFor(null)).toEqual([
-      ['host', true, null],
-      ['saved', true, 40],
-      [null, false, null]
+    expect(quotas(paired)).toEqual([
+      ['host', true, 12],
+      ['saved', true, 23],
+      [null, false, 34]
     ])
   }
 )

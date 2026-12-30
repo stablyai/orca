@@ -7,6 +7,7 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, getPublicFileUrlClient, isAuthError } from '../accounts/linear-account-client'
+import { readCommentAuthor } from './linear-comment-author'
 import {
   ATTACHMENT_BY_UUID_QUERY,
   COMMENT_BY_UUID_QUERY,
@@ -278,15 +279,13 @@ export async function getIssueComments(
         )
         const connection = result.data?.issue?.comments
         for (const node of connection?.nodes ?? []) {
+          const author = readCommentAuthor(node)
           comments.push({
             id: node.id,
             body: node.body ?? '',
             createdAt: node.createdAt ?? '',
-            user: node.user
-              ? {
-                  displayName: node.user.displayName ?? '',
-                  avatarUrl: node.user.avatarUrl ?? undefined
-                }
+            user: author
+              ? { displayName: author.displayName ?? '', avatarUrl: author.avatarUrl ?? undefined }
               : undefined
           })
         }

@@ -2,8 +2,8 @@ import type { KeyboardEvent, RefObject } from 'react'
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { Button } from '../../ui/button'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { cn } from '@/lib/class-names'
 import type { SettingsSetupGuideProgress } from '../setup-guide/settings-setup-guide-progress'
 
@@ -175,7 +175,6 @@ export function SettingsSidebar({
     setSelectedResultKey(results[nextIndex].key)
   }
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
-  // Hiding the app-sidebar prompt must not remove Settings’ stable checklist entry.
   const showSetupGuide =
     setupGuideProgress?.ready && setupGuideProgress.doneCount < setupGuideProgress.total
   const resolvedActiveCheckout =

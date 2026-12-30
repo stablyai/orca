@@ -86,10 +86,20 @@ function stringEnd(body: string, start: number, quote: string): number | null {
 }
 
 function cleanDocstring(text: string): string | null {
-  const all = text.trim().split('\n')
-  const [first, ...rest] = all.slice(0, MAX_DOC_COMMENT_LINES).map((line) => line.trimEnd())
-  const indent = Math.min(...rest.filter(Boolean).map((line) => line.search(/\S/)))
-  const lines = [first, ...rest.map((line) => line.slice(indent))]
+  const startsBelowQuotes = /^\s*\n/.test(text)
+  const all = (startsBelowQuotes ? text.replace(/^\s*\n/, '') : text.trimStart())
+    .trimEnd()
+    .split('\n')
+  const shown = all.slice(0, MAX_DOC_COMMENT_LINES).map((line) => line.trimEnd())
+  // Text beside the opening quotes has no indentation of its own to compare.
+  const firstIndented = startsBelowQuotes ? 0 : 1
+  const indent = Math.min(
+    ...shown
+      .slice(firstIndented)
+      .filter(Boolean)
+      .map((line) => line.search(/\S/))
+  )
+  const lines = shown.map((line, index) => (index < firstIndented ? line : line.slice(indent)))
   if (all.length > MAX_DOC_COMMENT_LINES) {
     lines.push('…')
   }

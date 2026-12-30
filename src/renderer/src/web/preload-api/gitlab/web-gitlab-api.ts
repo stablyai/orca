@@ -1,5 +1,8 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
+import type { WebGitLabRuntimeMethod } from './web-gitlab-routes'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   createRuntimeGitLabApi,
   RuntimeCapabilityMissingError
@@ -8,8 +11,7 @@ import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
   assertEnvironmentPairing,
   callEnvironmentEnvelope,
-  callRuntimeResult,
-  getRemoteRuntimeStatus
+  callRuntimeResult
 } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironment } from '../../runtime/client/web-runtime-session'
 
@@ -24,7 +26,7 @@ export function createGitLabApi(): WebGitLabApi {
     if (existing) {
       return existing
     }
-    const status = callEnvironmentEnvelope<RuntimeStatus>(
+    const status = callEnvironmentEnvelope<Extract<RpcResultByMethod['status.get'], RuntimeStatus>>(
       environmentId,
       'status.get',
       undefined,
@@ -36,9 +38,13 @@ export function createGitLabApi(): WebGitLabApi {
     return status
   }
   return createRuntimeGitLabApi({
-    call: async (method, params, options) => {
+    call: async <Method extends WebGitLabRuntimeMethod>(
+      method: Method,
+      params?: unknown,
+      options?: { requiredCapability?: RuntimeCapability }
+    ) => {
       if (!options?.requiredCapability) {
-        return callRuntimeResult(method, params)
+        return callRuntimeResult<RpcResultByMethod[Method]>(method, params)
       }
       const environment = requireActiveEnvironment()
       const pairingRevision = environment.pairingRevision ?? environment.createdAt
@@ -50,7 +56,7 @@ export function createGitLabApi(): WebGitLabApi {
       }
       // Pinned to the runtime that answered, so a reconnect can't serve the call unchecked.
       return unwrapRuntimeRpcResult(
-        await callEnvironmentEnvelope(
+        await callEnvironmentEnvelope<RpcResultByMethod[Method]>(
           environment.id,
           method,
           params,
@@ -59,10 +65,6 @@ export function createGitLabApi(): WebGitLabApi {
           status.runtimeId
         )
       )
-    },
-    supportsCapability: async (capability) => {
-      const status = await getRemoteRuntimeStatus()
-      return status.capabilities?.includes(capability) === true
     }
   })
 }

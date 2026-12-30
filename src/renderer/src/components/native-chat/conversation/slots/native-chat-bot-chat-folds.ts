@@ -33,6 +33,8 @@ export type BotChatSlotFields = {
   updates?: readonly NativeChatMessage[]
   /** The items this note asked the owner about, drawn as Needs you cards. */
   needsYou?: readonly NativeChatBotAskedItem[]
+  /** The owner needs Copy URL, so the saved automation draws as a card. */
+  webhookSetupCard?: boolean
   botUpdateKey?: string
   /** A fold taking the place of its lone first row, which fades out over it. */
   replacesRow?: boolean
@@ -64,6 +66,7 @@ export function nativeChatSlotIsBotUpdate(
     slot.openedPullRequests !== undefined ||
     slot.workRun !== undefined ||
     slot.itemNotes !== undefined ||
+    slot.webhookSetupCard ||
     slot.needsYou !== undefined
   ) {
     return false

@@ -16,7 +16,7 @@ import type {
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from '../../../runtime/terminal/surface/layout-cache-oracle-gate'
+} from '../layout-cache-oracle-gate'
 
 function bindingsOf(
   layouts: WorkspaceSessionState['terminalLayoutsByTabId'],

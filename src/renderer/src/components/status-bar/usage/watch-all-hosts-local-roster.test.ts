@@ -20,7 +20,7 @@ it('publishes the healthy provider at the deadline and accepts a late result', a
     onSnapshot: (snapshot) => snapshots.push(snapshot),
     onUnavailable: () => {}
   })
-  await vi.advanceTimersByTimeAsync(15_000)
+  await vi.runOnlyPendingTimersAsync()
   expect(snapshots.map((s) => [s.claude.activeAccountId, s.failedProviders])).toEqual([
     ['claude-id', ['codex']]
   ])

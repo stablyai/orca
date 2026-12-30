@@ -20,9 +20,15 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
   backdropPressable: {
     ...StyleSheet.absoluteFill
   },
+  frame: {
+    flex: 1
+  },
   anchor: {
     flex: 1,
     justifyContent: 'flex-end'
+  },
+  anchorClipped: {
+    overflow: 'hidden'
   },
   anchorWide: {
     alignItems: 'center'
@@ -70,7 +76,6 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors) => ({
   staticContentFill: {
     flex: 1
   },
-  footer: { marginHorizontal: -layout.groupInset },
   // Lets the drag wrapper give up height to the sheet's max, so its ScrollView scrolls.
   scrollFrame: {
     flexShrink: 1,

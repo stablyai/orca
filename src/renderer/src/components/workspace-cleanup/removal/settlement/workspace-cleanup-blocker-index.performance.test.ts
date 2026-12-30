@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import * as crossPlatformPath from '../../../../../../shared/file-access/cross-platform-path'
-import * as hostIdentity from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import * as crossPlatformPath from '#shared/file-access/cross-platform-path'
+import * as hostIdentity from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import type { WorkspaceCleanupRemoveResult } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { makeFacetCandidate as makeCandidate } from '../../query/workspace-cleanup-facet.test.fixture'
 import { startWorkspaceCleanupBackgroundRemoval } from './workspace-cleanup-background-removal'
