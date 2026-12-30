@@ -4,7 +4,7 @@ import { Transform, Writable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { createGunzip } from 'node:zlib'
 import { extract, Parser, zlibCodecs, type EntryData, type ParserOptions } from 'tar'
-import { writeAll } from '../../../shared/archives/archive-file-write'
+import { writeAll } from '#shared/archives/archive-file-write'
 
 const TAR_BLOCK_BYTES = 512
 const TAR_TIMEOUT_MS = 120_000

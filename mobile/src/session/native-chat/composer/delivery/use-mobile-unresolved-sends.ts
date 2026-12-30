@@ -41,15 +41,32 @@ export function useMobileUnresolvedSends(
         { owner: string; id: string; draftKey: string | null; sessionId: string | null }
       >()
   )
+  const [asking] = useState(
+    () =>
+      new Map<
+        string,
+        { owner: string; id: string; draftKey: string | null; sessionId: string | null }
+      >()
+  )
   useLayoutEffect(() => holds.setConnected(connected), [holds, connected])
   const inFlightIds = useCallback(
     (ids: ReadonlySet<string>) => mobileNativeChatInFlightSendIds(draftKey, sessionId, ids),
     [draftKey, sessionId]
   )
-  const heldIds = useCallback(
-    () => [...waiting.values()].filter((entry) => entry.owner === owner).map((entry) => entry.id),
-    [owner, waiting]
-  )
+  const heldIds = useCallback(() => {
+    const ids = new Set<string>()
+    for (const entry of waiting.values()) {
+      if (entry.owner === owner) {
+        ids.add(entry.id)
+      }
+    }
+    for (const entry of asking.values()) {
+      if (entry.owner === owner) {
+        ids.add(entry.id)
+      }
+    }
+    return [...ids]
+  }, [asking, owner, waiting])
   const [unresolved, setUnresolved] = useState<Unresolved>(() => ({
     ids: new Map(),
     chats: new Map()
@@ -69,18 +86,30 @@ export function useMobileUnresolvedSends(
   useEffect(
     () => () => {
       echoed.clear()
-      const pending = holds.keys().flatMap((key) => {
-        const entry = waiting.get(key)
-        return entry
-          ? mobileNativeChatInFlightSendIds(entry.draftKey, entry.sessionId, new Set([entry.id]))
-          : []
-      })
+      const entries = [
+        ...holds.keys().flatMap((key) => {
+          const entry = waiting.get(key)
+          return entry ? [entry] : []
+        }),
+        ...asking.values()
+      ]
+      const pending = entries.flatMap((entry) =>
+        mobileNativeChatInFlightSendIds(entry.draftKey, entry.sessionId, new Set([entry.id]))
+      )
       holds.clear()
       waiting.clear()
+      asking.clear()
       releaseMobileNativeChatInFlightSends(pending)
     },
-    [echoed, holds, waiting]
+    [asking, echoed, holds, waiting]
   )
+  const ask = useCallback(
+    (raw: string) => {
+      asking.set(token(raw), { owner, id: raw, draftKey, sessionId })
+    },
+    [asking, draftKey, owner, sessionId, token]
+  )
+  const finishAsk = useCallback((raw: string) => asking.delete(token(raw)), [asking, token])
   const resolve = useCallback(
     (ids: Iterable<string>) => {
       const previous = latest.current
@@ -152,6 +181,8 @@ export function useMobileUnresolvedSends(
   const replied = useCallback((id: string) => echoed.delete(token(id)), [echoed, token])
   const hasChat = useCallback((chat: string) => latest.current.chats.has(chat), [latest])
   return {
+    ask,
+    finishAsk,
     hold,
     heldIds,
     inFlightIds,

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 
 import type { Store } from '../../persistence/loading-store/store'
-import { resolveLocalFileRequestPath } from '../../ipc/filesystem/access/local-file-access-resolution'
+import { resolveLocalFileRequestPath } from '../../filesystem/access/local-file-access-resolution'
 import { readLocalFileContent } from '../../filesystem/local-file-io/filesystem-file-content-inspection'
 import { restoreNativeChatPastes } from './native-chat-paste-files'
 

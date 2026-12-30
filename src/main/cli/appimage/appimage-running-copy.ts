@@ -1,11 +1,12 @@
 import type { Stats } from 'node:fs'
 import { lstat, realpath } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { errorMessage } from '#shared/errors/error-message'
 import { findGroupWriteRisk, tightenGroupWritableCache } from './appimage-group-write-risk'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
 import { leaseAppImageGenerationForCurrentProcess } from './appimage-generation-lease'
+import { setRunningAppImageGenerationRoot } from './appimage-running-generation'
 
 export const APPIMAGE_COPY_DAEMON_WAIT_MS = 8_000
 
@@ -102,6 +103,7 @@ export function rememberRunningAppImageCopy(
   root: string,
   extraction?: Promise<boolean>
 ): Promise<string | undefined> {
+  setRunningAppImageGenerationRoot(root)
   registration = {
     ready: register(root, extraction).catch(() => undefined),
     deadline: performance.now() + APPIMAGE_COPY_DAEMON_WAIT_MS

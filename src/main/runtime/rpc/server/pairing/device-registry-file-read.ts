@@ -7,6 +7,7 @@ import {
 } from '../../../../../shared/secure-storage/secure-file'
 import { corruptRegistryCopyExists } from './device-registry-corruption'
 import { isPairedRemoteClientDevice, type DeviceEntry } from './device-entry'
+import { withoutEphemeralRows } from './ephemeral-device-rows'
 import { normalizeLoadedDeviceRow } from './device-registry-row-validation'
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 import { isFileMissing } from '../../../../../shared/errors/errno-code'
@@ -67,20 +68,30 @@ export function readDeviceRegistryFile(registryPath: string): DeviceRegistryFile
   }
 }
 
-/** Async read-only check before DeviceRegistry boots so startup PTYs see existing paired remote clients (#74772). */
-export async function hasPersistedPairedRemoteClients(userDataPath: string): Promise<boolean> {
+/** The saved list before DeviceRegistry boots, read-only; `readable` as in `DeviceRegistry.isReadable`. */
+export async function readPersistedPairedDevices(
+  userDataPath: string
+): Promise<{ devices: DeviceEntry[]; readable: boolean }> {
   try {
     const parsed: unknown = JSON.parse(
       await readFile(join(userDataPath, DEVICE_REGISTRY_FILENAME), 'utf-8')
     )
     if (!Array.isArray(parsed)) {
-      return false
+      return { devices: [], readable: false }
     }
-    return parsed.some((raw) => {
-      const device = normalizeLoadedDeviceRow(raw)
-      return device !== null && device.ephemeral !== true && isPairedRemoteClientDevice(device)
-    })
-  } catch {
-    return false
+    const devices = parsed
+      .map(normalizeLoadedDeviceRow)
+      .filter((device): device is DeviceEntry => device !== null)
+    return {
+      devices: withoutEphemeralRows(devices),
+      readable: devices.length === parsed.length
+    }
+  } catch (error) {
+    return { devices: [], readable: isFileMissing(error) }
   }
+}
+
+/** Async read-only check before DeviceRegistry boots so startup PTYs see existing paired remote clients (#74772). */
+export async function hasPersistedPairedRemoteClients(userDataPath: string): Promise<boolean> {
+  return (await readPersistedPairedDevices(userDataPath)).devices.some(isPairedRemoteClientDevice)
 }

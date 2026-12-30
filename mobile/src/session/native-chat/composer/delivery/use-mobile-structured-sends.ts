@@ -23,12 +23,22 @@ import {
   useMobileNativeChatSavedInFlightVersion
 } from './mobile-native-chat-in-flight-sends'
 import { useMobileUnresolvedSends } from './use-mobile-unresolved-sends'
+import { inFlightKey } from './mobile-native-chat-send-key'
+import { settleMobileNativeChatOfflineSend } from './mobile-native-chat-offline-sends'
 // Ordinary in-memory input outlives its request; exact host IDs retire it, and a lost reply hands it back at the deadline.
 
 type MobileStructuredSend = StructuredAgentSessionOptimisticMessage
 
 const NO_SENDS: readonly MobileStructuredSend[] = []
 const NO_IMAGE_PREVIEWS: Record<string, string[]> = {}
+
+function settleRecordedSend(key: string): void {
+  const entry = readMobileNativeChatInFlightSend(key)
+  if (entry) {
+    settleMobileNativeChatOfflineSend(entry.scope, entry.send.id, true)
+  }
+  settleMobileNativeChatInFlightSend(key, 'sent')
+}
 
 export type MobileStructuredSends = {
   optimistic: readonly StructuredAgentSessionOptimisticMessage[]
@@ -68,8 +78,19 @@ export function useMobileStructuredSends(args: {
   useLayoutEffect(() => {
     sendsBySessionRef.current = sendsBySession
   }, [sendsBySession])
-  const { hold, settle, resolve, noteEchoes, replied, hasChat, unconfirmed, heldIds, inFlightIds } =
-    useMobileUnresolvedSends(sessionKey, draftKey, sessionId, connected)
+  const {
+    ask,
+    finishAsk,
+    hold,
+    settle,
+    resolve,
+    noteEchoes,
+    replied,
+    hasChat,
+    unconfirmed,
+    heldIds,
+    inFlightIds
+  } = useMobileUnresolvedSends(sessionKey, draftKey, sessionId, connected)
   const savedInFlightVersion = useMobileNativeChatSavedInFlightVersion()
 
   // Capture chat ownership before asynchronous replies can cross a tab switch.
@@ -175,20 +196,30 @@ export function useMobileStructuredSends(args: {
         handBack()
         return
       }
+      ask(clientMessageId)
       void asked.then((onHost) => {
+        const owned = finishAsk(clientMessageId)
         resolve([clientMessageId])
+        const ids = inFlightIds()
         if (onHost) {
-          for (const id of inFlightIds()) {
-            settleMobileNativeChatInFlightSend(id, 'sent')
+          for (const id of ids) {
+            settleRecordedSend(id)
           }
           forget(new Set([clientMessageId]))
-        } else {
-          // Even after the chat closed: the hand-back it captured keeps a queued send's place.
+          return
+        }
+        // After the chat closed, hand back only a send no reopened chat has claimed.
+        if (
+          owned ||
+          claimMobileNativeChatInFlightSends((scope, send) =>
+            ids.includes(inFlightKey(scope, send))
+          ).length
+        ) {
           handBack()
         }
       })
     },
-    [forget, resolve]
+    [ask, finishAsk, forget, resolve]
   )
 
   const isHeld = useCallback(
@@ -234,7 +265,7 @@ export function useMobileStructuredSends(args: {
     )) {
       const clientMessageId = send.clientMessageId ?? send.id
       if (recorded([clientMessageId]).has(clientMessageId)) {
-        settleMobileNativeChatInFlightSend(send.key, 'sent')
+        settleRecordedSend(send.key)
         continue
       }
       hold(clientMessageId, () =>
@@ -283,7 +314,7 @@ export function useMobileStructuredSends(args: {
     noteEchoes(sends, settled)
     settle(settled)
     for (const id of inFlightIds(settled)) {
-      settleMobileNativeChatInFlightSend(id, 'sent')
+      settleRecordedSend(id)
     }
     forget(settled)
   }, [heldIds, inFlightIds, cursor, forget, noteEchoes, recorded, sends, settle])

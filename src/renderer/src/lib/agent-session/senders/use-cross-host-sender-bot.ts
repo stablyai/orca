@@ -20,6 +20,7 @@ import {
   resolveCrossHostSenderBotWithIndex,
   type CrossHostIndex
 } from './resolve-cross-host-sender-bot'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const NO_ENVIRONMENTS: readonly { id: string; name?: string | null }[] = []
 const NO_REMOVED_IDS: ReadonlySet<string> = new Set()
@@ -69,7 +70,6 @@ function readCachedCrossHostIndex(): CrossHostIndex {
   return index
 }
 
-const subscribeToNothing = (): (() => void) => () => {}
 const readNoBot = (): Bot | null => null
 const hubListeners = new Set<() => void>()
 let stopHub: (() => void) | null = null

@@ -20,6 +20,7 @@ import { usePromptCacheCountdownStartedAt } from '../activity/CacheTimer'
 import { useIsWorktreePickingSendTarget } from '../activity/use-worktree-agent-send-targets'
 import { useWorktreeAgentExpansionState } from '../activity/worktree-card-agents-expansion-state'
 import { useWorktreeAgentRows } from '../activity/useWorktreeAgentRows'
+import { useUnarchivedAgentRows } from '../../threads/unified/unarchived-agent-rows'
 import type { WorktreeCardSecondaryDetailsInputs } from './worktree-card-secondary-details-inputs'
 import { useWorktreeBot } from '@/components/bots/workspaces/use-worktree-bot'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
@@ -84,10 +85,9 @@ export function useWorktreeCardSecondaryDetails({
   )
   const metaComment = showComment ? hoverComment : null
   const showInlineAgentList = cardDetails.inlineAgents
-  const inlineAgentRows = useWorktreeAgentRows(
+  const inlineAgentRows = useUnarchivedAgentRows(
     worktree.id,
-    newCardStyle || showInlineAgentList,
-    worktree.hostId
+    useWorktreeAgentRows(worktree.id, newCardStyle || showInlineAgentList, worktree.hostId)
   )
   const canFoldInV2 =
     newCardStyleV2 &&
@@ -154,10 +154,12 @@ export function useWorktreeCardSecondaryDetails({
     },
     [hoverReview, openTaskPage, repo]
   )
-  const handleOpenIssueInBrowser = useCallback(
+  const openLinkedUrlInBrowser = useCallback(
     (url: string): void => void openLinkedUrlInWorkspaceBrowser(worktree.id, url),
     [worktree.id]
   )
+  const handleOpenIssueInBrowser = openLinkedUrlInBrowser
+  const handleOpenReviewInBrowser = openLinkedUrlInBrowser
   const hoverReviewProvider = hoverReview?.provider
   const canUnlinkReview =
     hoverReviewProvider === 'github' ||
@@ -272,6 +274,7 @@ export function useWorktreeCardSecondaryDetails({
     handleOpenIssueInBrowser,
     handleOpenReviewInOrca,
     canUnlinkReview,
+    handleOpenReviewInBrowser,
     hasExplicitLinkedReview,
     handleUnlinkReview,
     handleOpenLinearIssueInOrca,

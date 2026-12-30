@@ -313,8 +313,8 @@ export function resumeSleepingAgentSessionsForWorktree(
       settleSweptRecord(record)
       continue
     }
+    // Main keeps the record until the fresh tab's start is answered.
     if (launchSleepingAgentSession(record, options)) {
-      settleSweptRecord(record)
       launched += 1
       freshlyLaunchedClaimKeys.add(claimKey)
       clearPassiveCompletedRecordsForClaimKey(worktreeRecords, claimKey, record.paneKey)

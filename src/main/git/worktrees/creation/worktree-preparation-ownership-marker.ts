@@ -1,18 +1,18 @@
 import { dirname, posix, win32 } from 'node:path'
 import { writeFile } from 'node:fs/promises'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 import {
   resolveWorktreeHostPath,
   type GitMetadataPathOptions
-} from '../../../../shared/git/metadata/git-metadata-path'
+} from '#shared/git/metadata/git-metadata-path'
 import {
   parseWorktreePreparationIdOwnerPid,
   parseWorktreePreparationOwnerMachine,
   parseWorktreePreparationOwnerPid,
   WORKTREE_CREATE_PREPARATION_DIRECTORY,
   WORKTREE_CREATE_PREPARATION_MARKER_SUFFIX
-} from '../../../../shared/worktree/creation/create-preparation'
+} from '#shared/worktree/creation/create-preparation'
 import {
   lstatBigInt,
   readUtf8File,

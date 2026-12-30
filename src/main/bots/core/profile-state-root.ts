@@ -1,8 +1,8 @@
 // Shared profile state root: standard setups share `~/.orca`, isolated profiles stay under `<userData>`.
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 
 export type ProfileStatePaths = {

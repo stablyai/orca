@@ -1,5 +1,5 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 import { advertisedUrlWatcher } from '../../ports/advertised-url-watcher'
 import { localhostWorktreeLabelProxy } from '../../ports/workspace-labels/localhost-worktree-label-proxy'
 import { deleteWorktreeHistoryDir } from '../../pty/history/terminal-history-deletion'

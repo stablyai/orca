@@ -1,6 +1,6 @@
 import {
-  isWslDistroRunning,
   noteWslDistrosRunning,
+  readWslDistroRunningState,
   wasWslDistroMayHaveStoppedSince
 } from './wsl-background-distro-gate'
 
@@ -11,7 +11,11 @@ import {
  */
 export function releaseWslDistroWorkAfterAct(distro: string, actStartedAt: number): void {
   if (wasWslDistroMayHaveStoppedSince(distro, actStartedAt)) {
-    void isWslDistroRunning(distro, { startedAfter: performance.now() })
+    // One failed list must not leave the work waiting for the next start.
+    void readWslDistroRunningState(distro, {
+      startedAfter: performance.now(),
+      retryUnverifiable: true
+    })
     return
   }
   noteWslDistrosRunning([distro])

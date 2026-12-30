@@ -1,15 +1,16 @@
+import { countCookieImportSites } from '#shared/browser/cookies/cookie-import-sites'
 import { summarizePartitionSkips } from '../browser-cookie-partition-summary'
 import type {
   BrowserCookieImportResult,
   BrowserCookieImportSummary
-} from '../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import {
   isGoogleSourceBoundCookie,
   isNonTransplantableCookieDomain
 } from '../policy/cookie-import-exclusions'
 import { normalizeCookieImportDomain } from '../policy/cookie-domain'
 import { cookieImportSiteFilter } from '../policy/cookie-import-site-filter'
-import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import { acquireCookieMutationLock } from '../mutation/cookie-mutation-lock'
 import { isTeamBrowserCookieImportBlocked } from '../../browser-team-policy'
 import {
@@ -27,20 +28,7 @@ import {
 } from '../sources/browser-cookie-validation'
 import type { CookieImportTarget, CookieImportOptions } from './cookie-import-contracts'
 
-export async function importValidatedCookies(
-  sourceCookies: ValidatedCookie[],
-  sourceTotal: number,
-  target: CookieImportTarget,
-  options: CookieImportOptions = {}
-): Promise<BrowserCookieImportResult> {
-  const targetPartition = target.partition
-  const inSites = cookieImportSiteFilter(options.sites)
-  const cookies = inSites ? sourceCookies.filter((cookie) => inSites(cookie.domain)) : sourceCookies
-  // Out-of-scope cookies are neither imported nor skipped.
-  const totalInput = sourceTotal - (sourceCookies.length - cookies.length)
-  if (options.sites && cookies.length === 0) {
-    return browserCookieImportFailure('noCookiesForSites', { sites: options.sites.join(', ') })
-  }
+function planValidatedCookies(cookies: ValidatedCookie[]) {
   const importDomainCache = new Map<string, boolean>()
   const validDomainCookies = cookies.filter((cookie) => {
     let valid = importDomainCache.get(cookie.domain)
@@ -59,14 +47,48 @@ export async function importValidatedCookies(
   )
   const integritySkipped = validDomainCookies.length - sourceBoundFiltered.length
   const nonTransplantableSkipped = sourceBoundFiltered.length - importableCookies.length
-  const googleCookiesSkipped = nonTransplantableSkipped
   const invalidDomainSkipped = cookies.length - validDomainCookies.length
+  return {
+    plan: planImportWrites(importableCookies),
+    invalidDomainSkipped,
+    integritySkipped,
+    nonTransplantableSkipped
+  }
+}
+
+export function previewCookieFile(cookies: ValidatedCookie[]) {
+  const { plan } = planValidatedCookies(cookies)
+  const domains: string[] = []
+  let lastExpiry = 0
+  for (const cookie of plan.writes) {
+    if (!isExpiredImportRow(cookie) && !chromiumRejectsCookiePair(cookie.name, cookie.value)) {
+      domains.push(cookie.domain)
+      lastExpiry = Math.max(lastExpiry, cookie.expirationDate ?? Infinity)
+    }
+  }
+  return { count: countCookieImportSites(domains), cookiesExpireAt: lastExpiry * 1000 }
+}
+
+export async function importValidatedCookies(
+  sourceCookies: ValidatedCookie[],
+  sourceTotal: number,
+  target: CookieImportTarget,
+  options: CookieImportOptions = {}
+): Promise<BrowserCookieImportResult> {
+  const targetPartition = target.partition
+  const inSites = cookieImportSiteFilter(options.sites)
+  const cookies = inSites ? sourceCookies.filter((cookie) => inSites(cookie.domain)) : sourceCookies
+  // Out-of-scope cookies are neither imported nor skipped.
+  const totalInput = sourceTotal - (sourceCookies.length - cookies.length)
+  if (options.sites && cookies.length === 0) {
+    return browserCookieImportFailure('noCookiesForSites', { sites: options.sites.join(', ') })
+  }
+  const { plan, invalidDomainSkipped, integritySkipped, nonTransplantableSkipped } =
+    planValidatedCookies(cookies)
+  const googleCookiesSkipped = nonTransplantableSkipped
   diag(
     `importValidatedCookies: ${cookies.length} validated, ${invalidDomainSkipped} unsafe-domain skipped, ${integritySkipped} source-bound skipped, ${nonTransplantableSkipped} non-transplantable skipped of ${totalInput} total, partition="${targetPartition}"`
   )
-  // Refuse unsupported reporting before opening the jar.
-  const plan = planImportWrites(importableCookies)
-
   // Refuse before mutation when an older client cannot report partition skips.
   if (options.canReportPartitionSkippedCookies === false && plan.skips.length > 0) {
     return {
@@ -77,7 +99,7 @@ export async function importValidatedCookies(
   }
   // Partition skips are already part of skippedCookies; count them only once.
   const partitionSkipped = plan.skips.length
-  let skipped = totalInput - importableCookies.length + partitionSkipped
+  let skipped = totalInput - plan.writes.length
   // Rewriting a value would import a different cookie; refuse what Chromium itself refuses.
   const writable: ValidatedCookie[] = []
   const protectedSlots: ProtectedCookieSlot[] = []
@@ -105,6 +127,9 @@ export async function importValidatedCookies(
     try {
       if (isTeamBrowserCookieImportBlocked()) {
         return browserCookieImportFailure('blockedByTeamPolicy')
+      }
+      if (options.signal?.aborted) {
+        return { ok: false, reason: 'Import was canceled.' }
       }
       if (options.shouldWrite && !options.shouldWrite()) {
         return browserCookieImportFailure('noRefreshSource')

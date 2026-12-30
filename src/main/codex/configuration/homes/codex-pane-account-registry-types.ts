@@ -7,6 +7,8 @@ export type CodexPaneAccountRecord = {
   accountId: string | null
   /** Older records lack route provenance. */
   homeRoute?: CodexPaneHomeRoute
+  /** Read from the environment handed to the terminal; older builds guessed from the selection. */
+  fromLaunchEnv?: true
 }
 
 export type CodexPaneAccountRegistryFile = {

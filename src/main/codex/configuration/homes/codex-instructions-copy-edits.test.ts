@@ -65,3 +65,14 @@ it('backs up a differing copy whose marker predates content hashes', () => {
   expect(readFileSync(copy, 'utf-8')).toBe('global v1\n')
   expect(readFileSync(backup, 'utf-8')).toBe('edited before the update\n')
 })
+
+it('keeps a folder that replaced the copy', () => {
+  rmSync(copy)
+  mkdirSync(copy)
+  writeFileSync(join(copy, 'mine.md'), 'my rules\n')
+  sync()
+  rmSync(source)
+  sync()
+
+  expect(readFileSync(join(copy, 'mine.md'), 'utf-8')).toBe('my rules\n')
+})

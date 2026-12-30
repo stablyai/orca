@@ -1,8 +1,8 @@
 import { access } from 'node:fs/promises'
 import * as path from 'node:path'
-import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { InFlightPromiseDedupe } from '#shared/concurrency/in-flight-promise-dedupe'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
 
 import {
   type GitRuntimeOptions,
@@ -12,7 +12,7 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { isQuietGitControlFlowExit } from '../../command-runner/host-routing/git-command-resolution'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
-import { iterateNulDelimitedFields } from '../../../../shared/git/commands/nul-delimited-fields'
+import { iterateNulDelimitedFields } from '#shared/git/commands/nul-delimited-fields'
 import { bulkPathspecCommands, gitReportedPath } from '../git-pathspec'
 
 const SUBMODULE_PATHS_CACHE_TTL_MS = 5_000

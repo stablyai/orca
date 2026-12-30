@@ -1,3 +1,4 @@
+import { MainSurfacesPart } from '../terminal/surface/main-surfaces-part'
 import { RuntimeWindowPart } from '../window-ownership/runtime-window-part'
 import { RuntimeHostPart } from '../construction/runtime-host-part'
 import { RuntimeOrchestrationPart } from '../orchestration/runtime-orchestration-part'
@@ -16,8 +17,10 @@ export function createGroundParts(
   inputs: RuntimeInputs,
   later: LateParts
 ) {
+  const mainSurfaces = new MainSurfacesPart({ tabs: later.tabs })
   const window = new RuntimeWindowPart({
-    service,
+    mainSurfaces,
+    key: service,
     records: later.records,
     browser: later.browser,
     layout: later.layout,
@@ -40,6 +43,7 @@ export function createGroundParts(
     projects: later.projects
   })
   const orchestration = new RuntimeOrchestrationPart({
+    mainSurfaces,
     host,
     records: later.records,
     ptyHost: later.ptyHost,
@@ -53,6 +57,7 @@ export function createGroundParts(
     crew: later.crew
   })
   const records = new TerminalRecordsPart({
+    mainSurfaces,
     window,
     host,
     orchestration,
@@ -62,7 +67,6 @@ export function createGroundParts(
     input: later.input,
     mail: later.mail,
     layout: later.layout,
-    tabs: later.tabs,
     queries: later.queries,
     chatHost: later.chatHost,
     resume: later.resume,
@@ -73,6 +77,7 @@ export function createGroundParts(
     host,
     orchestration,
     records,
+    events: later.events,
     sessions: later.sessions,
     tabs: later.tabs,
     commands: later.commands
@@ -84,5 +89,5 @@ export function createGroundParts(
     output: later.output,
     bots: later.bots
   })
-  return { window, host, orchestration, records, catalog, events }
+  return { mainSurfaces, window, host, orchestration, records, catalog, events }
 }

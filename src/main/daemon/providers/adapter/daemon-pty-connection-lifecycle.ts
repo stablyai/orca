@@ -4,12 +4,18 @@ import type { DaemonPtyIdentityAudit } from './daemon-pty-identity-audit'
 import type { DaemonPtyProducers } from './daemon-pty-producers'
 import { supportsColorQueryReplyColors } from '../../protocol/daemon-protocol-version'
 import type { DaemonClient } from '../../transport/client/daemon-client'
+import { getPtyOwnerDeviceThemes } from '../../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 
 type ConnectionLifecycleParts = {
   client: Pick<
     DaemonClient,
-    'protocolVersion' | 'ensureConnected' | 'ensureConnectedWithin' | 'notify' | 'onEvent'
+    | 'protocolVersion'
+    | 'ensureConnected'
+    | 'ensureConnectedWithin'
+    | 'getLastAuthenticatedConnectionGeneration'
+    | 'notify'
+    | 'onEvent'
   >
   producers: Pick<DaemonPtyProducers, 'flushOwedResumes' | 'resyncBackgrounded'>
   respawn: Pick<DaemonPtyDaemonRespawn, 'releasePendingRespawnAdoptionLease'>
@@ -21,6 +27,7 @@ type ConnectionLifecycleParts = {
 /** Connects to the daemon, and restores on each new connection what only the old one knew. */
 export class DaemonPtyConnectionLifecycle {
   private colorQueryReplyColors: TerminalOscColorQueryReplyColors | null = null
+  private colorConnectionGeneration = 0
   private removeEventListener: (() => void) | null = null
   private routesEvents = true
 
@@ -29,6 +36,20 @@ export class DaemonPtyConnectionLifecycle {
   setColorQueryReplyColors(colors: TerminalOscColorQueryReplyColors): void {
     this.colorQueryReplyColors = colors
     this.syncColorQueryReplyColors()
+  }
+
+  /** One device's changed theme, or every device's: each new connection must also drop those that left meanwhile. */
+  syncDeviceThemes(deviceId?: string): void {
+    if (!supportsColorQueryReplyColors(this.parts.client.protocolVersion)) {
+      return
+    }
+    const themes = getPtyOwnerDeviceThemes()
+    this.parts.client.notify(
+      'setColorQueryReplyColors',
+      deviceId === undefined
+        ? { deviceThemes: Object.fromEntries(themes), replaceDeviceThemes: true }
+        : { deviceThemes: { [deviceId]: themes.get(deviceId) ?? null } }
+    )
   }
 
   async ensureConnected(deadlineMs?: number): Promise<void> {
@@ -49,8 +70,13 @@ export class DaemonPtyConnectionLifecycle {
     this.parts.producers.flushOwedResumes()
     if (isFreshConnection) {
       this.parts.producers.resyncBackgrounded()
+    }
+    const generation = this.parts.client.getLastAuthenticatedConnectionGeneration()
+    if (generation !== this.colorConnectionGeneration) {
+      this.colorConnectionGeneration = generation
       // Replacement daemons lack colors; pushes sent while disconnected were dropped.
       this.syncColorQueryReplyColors()
+      this.syncDeviceThemes()
     }
   }
 

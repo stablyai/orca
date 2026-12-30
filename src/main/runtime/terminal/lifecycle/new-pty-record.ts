@@ -1,10 +1,28 @@
 import { cloneAgentSessionOwnerBinding } from '#shared/agent-session/lifecycle/leases/claimed-agent-pty-owner-snapshot'
 import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
-import type { withoutPaneClaim } from '../surface/main-terminal-surfaces'
 import type { PtyRegistry } from './pty-registry-contract'
 
 type ClaimedPtyState = NonNullable<Parameters<PtyRegistry['recordPtyWorktree']>[2]>
+
+type PaneClaim = {
+  tabId?: string | null
+  paneKey?: string | null
+  surfaceRecordedAtGraphSequence?: number
+}
+
+/** A terminal record's update with no pane claim: main's layout answers for the pane. */
+export function withoutPaneClaim<State extends PaneClaim>(
+  state: State
+): Omit<State, keyof PaneClaim> {
+  const {
+    tabId: _tabId,
+    paneKey: _paneKey,
+    surfaceRecordedAtGraphSequence: _stamp,
+    ...rest
+  } = state
+  return rest
+}
 
 /** What a spawn, inventory or restore saw of a terminal; the pane it claims is left out. */
 export type ObservedPtyState = ReturnType<typeof withoutPaneClaim<ClaimedPtyState>>

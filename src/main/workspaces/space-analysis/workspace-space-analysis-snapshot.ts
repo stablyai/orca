@@ -1,12 +1,12 @@
-import { filterHostOwnedWorkspaceSpaceAnalysis } from '../../../shared/workspace-disk-space/workspace-space-host-scope'
-import type { WorkspaceSpaceAnalysis } from '../../../shared/workspace-disk-space/workspace-space-types'
+import { filterHostOwnedWorkspaceSpaceAnalysis } from '#shared/workspace-disk-space/workspace-space-host-scope'
+import type { WorkspaceSpaceAnalysis } from '#shared/workspace-disk-space/workspace-space-types'
 import {
   readSidecarSnapshot,
   sidecarSnapshotFile,
   withSidecarSnapshotQueue,
   writeSidecarSnapshot
 } from '../../filesystem/sidecar-snapshot-file'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   activeWorkspaceSnapshotPruneKeys,
   registerWorkspaceSnapshotPrunesForFile,

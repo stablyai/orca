@@ -15,6 +15,8 @@ import {
 export const WSL_MOVE_REWRITE_RETRY_DELAYS_MS = [30_000, 2 * 60_000, 10 * 60_000]
 
 let timer: ReturnType<typeof setTimeout> | null = null
+/** Hosts that connected while a timed pass runs, which may have asked them too early. */
+let connectedDuringPass: Set<string> | null = null
 let restoreHostAutomations: WslMoveHostAutomationRetryHost | null = null
 
 /** How a retry turns back on host automations a refused undo left off (main wires the host). */
@@ -52,7 +54,11 @@ export async function retryWslMoveRewriteOnHostReady(
   userDataPath: string,
   environmentId: string
 ): Promise<void> {
-  // No retry waits: startup recovery or a pass still runs, or nothing is left.
+  if (connectedDuringPass) {
+    connectedDuringPass.add(environmentId)
+    return
+  }
+  // No retry waits: startup recovery still runs, or nothing is left.
   if (timer && wslHostsServing() && hasUnfinishedMove(userDataPath, environmentId)) {
     await retryUnfinishedMoves(userDataPath, environmentId)
   }
@@ -70,9 +76,17 @@ export function scheduleWslMoveRewriteRetry(
   const delay = delaysMs[Math.min(attempt, delaysMs.length - 1)] ?? 0
   timer = setTimeout(() => {
     timer = null
+    const connected = new Set<string>()
+    connectedDuringPass = connected
     void retryUnfinishedMoves(userDataPath)
       .catch(() => {})
-      .then(() => scheduleWslMoveRewriteRetry(userDataPath, delaysMs, attempt + 1))
+      .then(async () => {
+        connectedDuringPass = null
+        scheduleWslMoveRewriteRetry(userDataPath, delaysMs, attempt + 1)
+        for (const environmentId of connected) {
+          await retryWslMoveRewriteOnHostReady(userDataPath, environmentId).catch(() => {})
+        }
+      })
   }, delay)
   timer.unref?.()
 }

@@ -13,7 +13,7 @@ import {
   projectSessionTabs,
   type ProjectedSessionTabs
 } from '../../../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
-import type { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
+import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type {
   CommandOf,
@@ -24,7 +24,7 @@ import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-a
 import { selectMobileSessionTab } from './mobile-session-tab-selection'
 
 export type MainLayoutTabMovesHost = {
-  mainSurfaces(): ReturnType<typeof startedMainTerminalSurfaces>
+  mainSurfaces(): MainSurfaces['started']
   readWorkspace(worktreeId: string): WorkspaceLayout | undefined
   toClientTabs(snapshot: RuntimeMobileSessionTabsSnapshot): RuntimeMobileSessionTabsResult
   applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>

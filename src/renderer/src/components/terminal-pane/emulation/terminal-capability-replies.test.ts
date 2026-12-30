@@ -48,6 +48,31 @@ describe('installTerminalCapabilityReplyHandlers', () => {
       '\x1b[0n'
     ])
   })
+
+  it('reports mode 2031 as the program left it at each query, even within one chunk', async () => {
+    const terminal = createPixelTerminal()
+    const replies = installReplyCollector(terminal)
+    terminal.onData((reply) => void replies.push(reply))
+    const query = '\x1b[?2031$p'
+
+    await writeToTerminal(
+      terminal,
+      `${query}\x1b[?2031h${query}\x1b[?2031l${query}` +
+        `\x1b[?25;2031h${query}\x1b[!p${query}\x1b[?2031h${query}\x1bc${query}\x1b[?1$p`
+    )
+
+    expect(replies).toEqual([
+      '\x1b[?2031;2$y',
+      '\x1b[?2031;1$y',
+      '\x1b[?2031;2$y',
+      '\x1b[?2031;1$y',
+      '\x1b[?2031;2$y',
+      '\x1b[?2031;1$y',
+      '\x1b[?2031;2$y',
+      '\x1b[?1;2$y'
+    ])
+    terminal.dispose()
+  })
 })
 
 describe('rescalePixelMouseReport', () => {

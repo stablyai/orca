@@ -17,10 +17,10 @@ import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-en
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   RUNTIME_MANUALLY_DISCONNECTED_MESSAGE
-} from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
-import { onRuntimeEnvironmentTransportGenerationRetired } from '../runtime-environments/connections/runtime-environment-transport-generation'
-import { runtimeEnvironmentRevisionFailure } from '../runtime-environments/requests/runtime-environment-revision-guard'
-import { subscribeRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
+} from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
+import { onRuntimeEnvironmentTransportGenerationRetired } from '../../runtime/environments/connections/runtime-environment-transport-generation'
+import { socketProvenRevisionFailure } from '../../runtime/environments/requests/runtime-environment-revision-guard'
+import { subscribeRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 
 type WriteSlice = (bytes: Buffer, offset: number) => Promise<void>
 export type AttachmentUploadBody = (
@@ -82,7 +82,7 @@ export async function streamAgentSessionAttachmentUpload(
   try {
     const environment = await resolveEnvironment(userDataPath, environmentId)
     checkCurrent()
-    const changed = runtimeEnvironmentRevisionFailure(
+    const changed = socketProvenRevisionFailure(
       environment,
       context.expectedEnvironmentPairingRevision,
       AGENT_SESSION_ATTACHMENT_STREAM_METHOD,

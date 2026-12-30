@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { projectionMutationTriggers } from '../orchestration/db/projection-mutation-triggers'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import {

@@ -8,17 +8,18 @@ import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { AcpRpcError } from '../transport/acp-errors'
 import { MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS } from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
+import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import {
   pendingAcpResolution,
   type AcpDialect,
-  type AcpListedChatModel,
   type AcpRequestPresentation,
   type AcpRequestSettlement
 } from './acp-dialect'
 import { acpReplyNoticeFailure } from './acp-reply-notice-failure'
 import {
   CURSOR_CHAT_EFFORT_IDS,
-  CURSOR_CLI_MODEL_SUFFIX
+  cursorListedEffort,
+  unlistedCursorChatModel
 } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-gemini-cursor'
 
 const ASK_QUESTION = 'cursor/ask_question'
@@ -49,6 +50,7 @@ const questionRequestSchema = lazyZodSchema(() =>
       .min(1)
   })
 )
+const backgroundTaskOutputSchema = lazyZodSchema(() => z.object({ isBackground: z.literal(true) }))
 const planRequestSchema = lazyZodSchema(() =>
   z.object({ plan: z.string().nullish(), overview: z.string().nullish() })
 )
@@ -159,49 +161,38 @@ function settleRequest(method: string, params: unknown): AcpRequestSettlement | 
   }
 }
 
-// Older Claude ids lead with the version: claude-4.6-opus-high-thinking-fast.
-const LEGACY_CLAUDE_ID = /^claude-(\d+(?:\.\d+)?)-([a-z]+)(-[a-z-]+?)??(-thinking)?(-fast)?$/
+// The CLI's `--model auto` is the chat server's `default`.
+const CURSOR_CHAT_MODEL_IDS: ReadonlyMap<string, string> = new Map([['auto', 'default']])
 
-function cliModelChoices(value: string, listed: readonly string[]): AcpListedChatModel | null {
-  const id = value.replace(/^cursor-/, '')
-  let named: AcpListedChatModel | null = null
-  let matchedLength = 0
-  // The longest listed id wins, so a model whose own id ends in an effort or Fast word keeps it.
-  for (const model of listed) {
-    const suffix =
-      model.length > matchedLength && id.startsWith(model)
-        ? CURSOR_CLI_MODEL_SUFFIX.exec(id.slice(model.length))
-        : null
-    if (suffix) {
-      const [, thinking, effort, fast] = suffix
-      matchedLength = model.length
-      named = {
-        model,
-        ...(effort ? { effort } : {}),
-        fastMode: fast ? 'true' : 'false',
-        thinking: thinking ? 'true' : 'false'
-      }
-    }
+const listedSelection: StructuredAgentListedSelection = (saved, listed) => {
+  if (!saved.model || listed.length === 0) {
+    return null
   }
-  return named
-}
-
-function unlistedChatModel(
-  value: string,
-  models: readonly { id: string }[]
-): AcpListedChatModel | null {
-  const listed = models.map((model) => model.id)
-  const [, version, name, effort = '', thinking = '', fast = ''] =
-    LEGACY_CLAUDE_ID.exec(value) ?? []
-  return (
-    cliModelChoices(value, listed) ??
-    (version && name
-      ? cliModelChoices(
-          `claude-${name}-${version.replace('.', '-')}${thinking}${effort}${fast}`,
-          listed
-        )
-      : null)
-  )
+  const exact = listed.find(({ id }) => id === saved.model)
+  if (exact) {
+    const effort = cursorListedEffort(saved.effort, exact)
+    return effort !== saved.effort && effort !== undefined ? { ...saved, effort } : null
+  }
+  const aliasedId = CURSOR_CHAT_MODEL_IDS.get(saved.model)
+  const aliased = aliasedId ? listed.find(({ id }) => id === aliasedId) : undefined
+  if (aliased) {
+    const effort = cursorListedEffort(saved.effort, aliased)
+    return { ...saved, model: aliased.id, ...(effort !== undefined ? { effort } : {}) }
+  }
+  const named = unlistedCursorChatModel(saved.model, listed)
+  const row = named ? listed.find(({ id }) => id === named.model) : undefined
+  // A row cannot say thinking, and Cursor reopens a model with the parameters it last ran.
+  if (!named || !row || named.thinking === 'true' || row.id.startsWith('claude-')) {
+    return null
+  }
+  const effort = cursorListedEffort(saved.effort ?? named.effort, row)
+  const fastMode = saved.fastMode ?? (row.supportsFastMode === false ? undefined : named.fastMode)
+  return {
+    ...saved,
+    model: row.id,
+    ...(effort !== undefined ? { effort } : {}),
+    ...(fastMode !== undefined ? { fastMode } : {})
+  }
 }
 
 const NEW_FILE_OLD_TEXT = '-- /dev/null'
@@ -230,9 +221,9 @@ export const CURSOR_ACP_DIALECT: AcpDialect = {
   clientCapabilities: { _meta: { parameterizedModelPicker: true } },
   fastConfigId: 'fast',
   thinkingConfigId: 'thinking',
-  // The CLI's `--model auto` is the chat server's `default`.
-  chatModelIds: new Map([['auto', 'default']]),
-  unlistedChatModel,
+  chatModelIds: CURSOR_CHAT_MODEL_IDS,
+  unlistedChatModel: unlistedCursorChatModel,
+  listedSelection,
   chatEffortIds: CURSOR_CHAT_EFFORT_IDS,
   sessionlessRequests: [ASK_QUESTION, CREATE_PLAN, ...REPORTS],
   request: (method, params) =>
@@ -245,6 +236,11 @@ export const CURSOR_ACP_DIALECT: AcpDialect = {
   detachedReplies: Object.fromEntries(REPORTS.map((method) => [method, {}])),
   normalizeToolUpdate,
   diffNullOldTextIsNewFile: true,
+  // Without a `subagents` capability, Cursor ends the prompt while background Tasks run and never reports their end.
+  toolIdleWork: (update) =>
+    update.status === 'completed' && backgroundTaskOutputSchema.safeParse(update.rawOutput).success
+      ? { endsUnreported: true }
+      : undefined,
   notification: (method, params) =>
     acpReplyNoticeFailure(method, params, BILLING_NOTICE) ??
     acpReplyNoticeFailure(

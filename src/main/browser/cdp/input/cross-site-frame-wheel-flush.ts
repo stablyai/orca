@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { hasActiveScreencastDebuggerLease } from '../debugger/electron-debugger-lease'
 import type { FrameMapping, Point } from './cross-site-frame-geometry'
 import {

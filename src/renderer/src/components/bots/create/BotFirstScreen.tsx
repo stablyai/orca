@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Check, Copy, RotateCcw, X } from 'lucide-react'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
+import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { botTarget } from '@/lib/bot-hosts'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -43,7 +44,7 @@ function RowMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Element
     case 'done':
       return <Check className="size-3.5" />
     case 'running':
-      return <LoadingSpinner className="size-3.5" />
+      return <AgentWorkingSpinner size={14} classic={<LoadingSpinner className="size-3.5" />} />
     case 'stopped':
       return <X className="size-3.5" />
   }

@@ -28,7 +28,8 @@ export function agentDotState(
     return 'done'
   }
   // Decay stale active states like desktop: a live terminal can't prove the agent ended, so it reads unverifiable.
-  if (!isAgentStatusFresh(row, now)) {
+  // A cached row can outlive its host, so the host's shell watch does not count here.
+  if (!isAgentStatusFresh({ ...row, mainAgent: undefined }, now)) {
     return resolveDecayedAgentRowState(row, row.hasLivePty === true)
   }
   if (row.state === 'working') {

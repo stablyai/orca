@@ -3,9 +3,9 @@ import type { Session } from 'electron'
 import type {
   ProviderRateLimits,
   UsageRateLimitSource
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { getMainHttpClient } from '../../../network/http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { parseUsageRetryAfterMs } from '../usage-retry-after'

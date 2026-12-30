@@ -1,10 +1,10 @@
 import { BrowserError } from '../../browser-error'
 import type { WebContents } from 'electron'
-import type { BrowserReadImageResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserReadImageResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import {
   CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
   CLIPBOARD_IMAGE_TOO_LARGE_ERROR
-} from '../../../../shared/clipboard/clipboard-image'
+} from '#shared/clipboard/clipboard-image'
 import { readGuestImageContent } from '../../cdp/commands/cdp-page-image-content'
 import {
   type UnqueuedTargetExecutor,

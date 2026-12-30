@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import * as viewModule from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import * as viewModule from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { AgentSessionRecordStore } from './agent-session-record-store'
 import { openTestAgentSessionDatabase } from './agent-session-record-store-test-harness'
 import { savedChatFleet, scaleDirectory, scaleRecord } from './agent-session-scale.test-fixture'

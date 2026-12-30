@@ -6,6 +6,7 @@ import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-na
 import { MobileNativeChatMessage } from './MobileNativeChatMessage'
 
 vi.mock('react-native', () => ({
+  Easing: { bezier: () => (t: number) => t },
   Image: 'Image',
   Platform: { OS: 'web', select: (opts: Record<string, unknown>) => opts.web ?? opts.default },
   Pressable: 'Pressable',

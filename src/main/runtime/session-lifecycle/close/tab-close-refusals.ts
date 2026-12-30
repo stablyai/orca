@@ -143,7 +143,7 @@ export class TabCloseRefusals {
       }
       return refusedMobileSessionTabClose('live-host-pty', { snapshotRepublished: !namesDeadPane })
     }
-    return !closesTab || this.deps.records.tabs.has(tab.parentTabId)
+    return !closesTab || this.deps.records.windowTabs.has(tab.parentTabId)
       ? refusedMobileSessionTabClose('retirement-owner')
       : null
   }
@@ -164,7 +164,7 @@ export class TabCloseRefusals {
   private livenessReads(): MobileSessionLifecycleCloseHost {
     const { records, tabs } = this.deps
     return {
-      tabs: records.tabs,
+      tabs: records.windowTabs,
       leaves: records.leaves,
       ptysById: records.ptysById,
       findPtyForMobileTerminalTab: (...row) => tabs.findPtyForMobileTerminalTab(...row),

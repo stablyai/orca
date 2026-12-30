@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 
-import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '../../../../shared/browser/site-settings/browser-site-permission'
+import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '#shared/browser/site-settings/browser-site-permission'
 import type { BrowserSitePermissionMemory } from '../../site-settings/permissions/browser-site-permission-memory'
 import { trackBrowserGuestInputGesture } from '../input/browser-guest-input-gesture'
 import { isStartedByTopDocument } from '../manager/navigation/browser-main-frame-navigation'

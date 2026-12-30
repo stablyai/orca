@@ -9,6 +9,8 @@ import { X } from 'lucide-react-native'
 import { pressedStyle } from '../../../theme/mobile-theme'
 import { paddedIconButton } from '../../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { useNativeChatFontScale } from '../preferences/native-chat-text-settings'
+import { chatMetaType } from '../transcript/messages/mobile-native-chat-message-styles'
 import { stylesSheet } from '../mobile-native-chat-view-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../theme/themed-styles'
@@ -26,6 +28,7 @@ export function MobileNativeChatSendErrorBanner({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const fontScale = useNativeChatFontScale()
   const unsaved = useSyncExternalStore(subscribeChatSaveFailures, () => chatSaveFailed(draftKey))
   if (!message && !unsaved) {
     return null
@@ -39,7 +42,7 @@ export function MobileNativeChatSendErrorBanner({
           onPress={() => void flushMobileNativeChatDraftSave(draftKey)}
           style={({ pressed }) => [styles.sendErrorRow, pressed && pressedStyle]}
         >
-          <Text style={styles.sendErrorText}>
+          <Text style={[styles.sendErrorText, chatMetaType(fontScale)]}>
             {t(
               'chat.annotations.saveFailed',
               'Some chat changes could not be saved. Keep this chat open and tap to retry saving.'
@@ -49,7 +52,7 @@ export function MobileNativeChatSendErrorBanner({
       ) : null}
       {message ? (
         <View style={styles.sendErrorRow}>
-          <Text style={styles.sendErrorText}>{message}</Text>
+          <Text style={[styles.sendErrorText, chatMetaType(fontScale)]}>{message}</Text>
           {onDismiss ? (
             <Pressable
               accessibilityRole="button"

@@ -2,19 +2,24 @@ import { useEffect, useRef, useState } from 'react'
 import { Layers } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { GroupHookCheckResult } from '../../../../../../shared/project/groups/project-group-hooks'
-import { projectGroupHookOwner } from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { GroupHookCheckResult } from '#shared/project/groups/project-group-hooks'
+import type {
+  HookSettingsChange,
+  RepoHookSettings
+} from '#shared/workspace-setup/orca-yaml-hook-types'
+import { projectGroupMatchesOwnerHost } from '@/store/project-groups/project-group-owner-routing'
+import { projectGroupHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   PROJECT_GROUP_FOLDER_SETUP_RUNTIME_CAPABILITY,
   PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY
-} from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { getFolderSourceRepos } from '../../../../../../shared/folder-workspaces/folder-workspace-source-repos'
-import { projectGroupSetupExample } from '../../../../../../shared/project/groups/project-group-setup-example'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { getFolderSourceRepos } from '#shared/folder-workspaces/folder-workspace-source-repos'
+import { projectGroupSetupExample } from '#shared/project/groups/project-group-setup-example'
 import { useFolderSetupSupport } from '@/lib/workspace/creation/setup/folder-setup-support'
 import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { applyMultiRepoProjectUpgradeResult } from '@/lib/workspace/project-group-upgrade'
@@ -69,7 +74,8 @@ function GroupHooksEditor({
   const t = useTranslate()
   const [inspection, setInspection] = useState<GroupHookCheckResult | null>(null)
   const confirmedInspection = useRef<GroupHookCheckResult | null>(null)
-  const pendingSave = useRef<Promise<void> | null>(null)
+  const pendingSave = useRef<Promise<boolean> | null>(null)
+  const failedChange = useRef<HookSettingsChange>({})
   const [saving, setSaving] = useState(false)
   const [upgrading, setUpgrading] = useState(false)
   const fieldset = useRef<HTMLFieldSetElement>(null)
@@ -109,32 +115,43 @@ function GroupHooksEditor({
   const example = platform
     ? projectGroupSetupExample(getFolderSourceRepos(repos, groups, group), platform)
     : undefined
-  const updateHookSettings = (hookSettings: NonNullable<ProjectGroup['hookSettings']>): void => {
+  const updateHookSettings = (
+    hookSettings: RepoHookSettings,
+    change: HookSettingsChange
+  ): Promise<boolean> => {
     if (!inspection || inspection.unavailable || inspection.status === 'error') {
-      return
+      return Promise.resolve(false)
     }
     if (fieldset.current) {
       setInspection({ ...inspection, hookSettings })
       setSaving(true)
     }
     // A blur/autosave may already be accepted before the pending fieldset renders.
-    const save: Promise<void> = (pendingSave.current ?? Promise.resolve()).then(async () => {
+    const save: Promise<boolean> = (pendingSave.current ?? Promise.resolve()).then(async () => {
       const previous = confirmedInspection.current
       if (!previous) {
-        return
+        return false
       }
       const ownsInspection = (): boolean =>
         Boolean(fieldset.current) && pendingSave.current === save
+      const unsaved = { ...failedChange.current, ...change }
+      failedChange.current = {}
       let saved = false
       try {
-        saved = await useAppStore
-          .getState()
-          .updateProjectGroup(group.id, { hookSettings }, { hostId })
+        saved = await useAppStore.getState().updateProjectGroup(group.id, unsaved, { hostId })
       } catch {
         // A rejected endpoint reply still needs the same owner reconciliation as false.
       }
       if (saved) {
-        confirmedInspection.current = { ...previous, hookSettings, status: 'ok' }
+        // The host's answer, which also holds what others saved while this page was open.
+        const row = useAppStore
+          .getState()
+          .projectGroups.find((entry) => projectGroupMatchesOwnerHost(entry, group.id, hostId))
+        confirmedInspection.current = {
+          ...previous,
+          hookSettings: row?.hookSettings ?? hookSettings,
+          status: 'ok'
+        }
       } else {
         confirmedInspection.current = previous
         if (ownsInspection()) {
@@ -151,11 +168,16 @@ function GroupHooksEditor({
             confirmedInspection.current = { ...previous, status: 'error' }
           }
         }
+        if (pendingSave.current !== save) {
+          // The save already queued behind this one takes its change along.
+          failedChange.current = unsaved
+        }
         toast.error(t('sessionHistory.settings.saveError', 'Could not save. Try again.'))
       }
       if (ownsInspection()) {
         setInspection(confirmedInspection.current)
       }
+      return saved
     })
     pendingSave.current = save
     void save.finally(() => {
@@ -166,6 +188,7 @@ function GroupHooksEditor({
         }
       }
     })
+    return save
   }
   const yamlPresentation = groupHookYamlPresentation(support.archive)
   const inspectionReady =

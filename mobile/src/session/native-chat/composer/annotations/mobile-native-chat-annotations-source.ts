@@ -5,6 +5,7 @@ import {
 } from '../drafts/mobile-native-chat-draft-inputs'
 import type { MobileNativeChatInFlightSend } from '../drafts/mobile-native-chat-saved-drafts'
 import { composeAnnotatedMessageText } from './mobile-native-chat-annotations'
+import { shouldRestoreMobileNativeChatSendToOfflineQueue } from '../delivery/mobile-native-chat-in-flight-sends'
 import { returnMobileNativeChatInFlightToOfflineQueue } from '../delivery/mobile-native-chat-offline-sends'
 import {
   hydrateSavedMobileNativeChatInFlightAnnotations,
@@ -27,10 +28,8 @@ export function returnPausedInFlightSend(
   send: MobileNativeChatInFlightSend
 ): boolean {
   if (
-    !send.targetSelection &&
+    !shouldRestoreMobileNativeChatSendToOfflineQueue(send) &&
     !send.targetUnavailable &&
-    !send.alternate &&
-    !send.goal &&
     !(send.queuedDuringWork && send.omitFromHistory)
   ) {
     return false

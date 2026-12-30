@@ -1,6 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import { ManagedRuntimeStartError } from './managed-runtime-release'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const VALIDATE_TIMEOUT_MS = 60_000
 

@@ -11,7 +11,7 @@ export type FileExplorerOperationOwner =
       kind: 'runtime'
       environmentId: string
       executionHostId: ExecutionHostId
-      /** An agent's folder shared with this account: read here, changed only by its owner. */
+      /** A Member's view of a shared bot's computer: read here, changed only by its Admins. */
       readOnly?: true
     }
   | { kind: 'unresolved' }
@@ -27,6 +27,8 @@ export type TreeNode = {
   relativePath: string
   isDirectory: boolean
   isSymlink?: boolean
+  /** Shared by row copies until a new host listing replaces the target. */
+  symlinkTarget?: { path: string }
   /** Inferred from an opened link, not the parent's latest host listing. */
   isDirectoryFromOpenedLink?: boolean
   depth: number
@@ -89,12 +91,15 @@ export type UseFileExplorerTreeResult = {
   refreshTree: (options?: FileExplorerTreeRefreshOptions) => Promise<FileExplorerTreeRefreshOutcome>
   /** `wakeWslDistro` only for a user act: it may start a stopped WSL distro. */
   refreshDir: (dirPath: string, options?: { wakeWslDistro?: boolean }) => Promise<void>
+  /** Rereads folders with shared cache commits; `canStartRead` is checked before every read. */
+  refreshDirGroup: (dirPaths: readonly string[], canStartRead: () => boolean) => Promise<void>
   /** Rereads open folders a reopened parent shows again, capped and never as a user act. */
   refreshReopenedDirs: (dirPaths: readonly string[], startAfter: Promise<unknown>) => Promise<void>
   /** Reads the next page of a folder a remote server listed only in part. */
   loadMoreDir: (dirPath: string) => Promise<void>
   /** True while a dir's cached listing predates the last full refresh that skipped it. */
   isDirStale: (dirPath: string) => boolean
+  markDirsStale: (paths: string[]) => void
   resetAndLoad: (options?: { wakeWslDistro?: boolean }) => void
   /** The workspace and policy dirCache was listed for; kept across root failures. */
   getCacheOwner: () => FileExplorerTreeOwner | null
@@ -104,8 +109,15 @@ export type UseFileExplorerTreeResult = {
   hasUnverifiedRestore: () => boolean
   /** Whether a read of this dir (compared as the platform does) is still outstanding. */
   isDirLoadOutstanding: (dirPath: string) => boolean
-  /** Supersedes reads under these dirs and clears their loading marks; returns those dirs. */
-  invalidateDirLoads: (roots: ReadonlySet<string>) => readonly string[]
+  /** Supersedes subtree reads (or just the named listings) and returns the dirs whose loading marks were cleared. */
+  invalidateDirLoads: (roots: ReadonlySet<string>, scope?: 'subtree' | 'exact') => readonly string[]
   /** Called when a restored snapshot's recheck settles unverified, so its owner can recover at once. */
   subscribeRestoreSettled: (listener: () => void) => () => void
+}
+
+/** Whether this person may change the file: menus and keys ask here. */
+export function canWriteFileExplorerNode(
+  node: Pick<TreeNode, 'outsideProject' | 'operationOwner'>
+): boolean {
+  return !node.outsideProject && !fileExplorerOwnerReadOnly(node.operationOwner)
 }

@@ -27,8 +27,16 @@ export function getAgentPaneExecutionHost(
     entry?.terminalHandle ??
     fallbackPtyId ??
     (parsed ? state.ptyIdsByTabId[parsed.tabId]?.[0] : undefined)
+  const ptyHost = getPtyExecutionHost(ptyId)
+  if (ptyHost !== null) {
+    return ptyHost
+  }
+  // A mirrored row's connectionId is its server's own, so it names no host here.
+  if (entry?.mirroredFromHostId) {
+    return entry.mirroredFromHostId
+  }
   if (!ptyId && entry?.connectionId === undefined && fallbackHostId) {
     return fallbackHostId
   }
-  return getPtyExecutionHost(ptyId) ?? getConnectionExecutionHostId(entry?.connectionId)
+  return getConnectionExecutionHostId(entry?.connectionId)
 }

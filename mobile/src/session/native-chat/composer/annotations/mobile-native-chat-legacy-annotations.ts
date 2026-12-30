@@ -1,3 +1,4 @@
+// COMPAT(mobile-annotations-legacy-slot): older shells without the device store keep annotations in page storage; remove once shells before v1.4.214 are refused.
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { readLegacyChatRow, removeLegacyRecovery } from '../drafts/mobile-native-chat-recovery-row'
 import type {

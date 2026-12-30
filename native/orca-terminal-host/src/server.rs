@@ -284,6 +284,7 @@ enum HubInner {
     Stdio(Mutex<BufWriter<Stdout>>),
     Server {
         state: Box<Mutex<ServerHubState>>,
+        data_writers: Mutex<()>,
         shutdown_flag: Arc<AtomicBool>,
         shutdown_cvar: Arc<(Mutex<bool>, Condvar)>,
         shutdown_wake: Arc<dyn Fn() + Send + Sync>,
@@ -429,6 +430,7 @@ impl OutboundHub {
         shutdown_wake: Arc<dyn Fn() + Send + Sync>,
     ) -> Arc<Self> {
         Arc::new(Self(HubInner::Server {
+            data_writers: Mutex::new(()),
             state: Box::new(Mutex::new(ServerHubState {
                 controller_epoch: 0,
                 handover: HandoverWindow::Closed,
@@ -467,7 +469,13 @@ impl OutboundHub {
                 let mut guard = out.lock().unwrap_or_else(|e| e.into_inner());
                 let _ = wire::write_data_frame(&mut *guard, pty_id, fg_pgid, bytes);
             }
-            HubInner::Server { state, .. } => {
+            HubInner::Server {
+                state,
+                data_writers,
+                ..
+            } => {
+                // Only one PTY writer competes with controller commands for state at a time.
+                let _writer = data_writers.lock().unwrap_or_else(|e| e.into_inner());
                 let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
                 if !bytes.is_empty() {
                     guard.replay_buffers.entry(pty_id).or_default().push(bytes);
@@ -920,6 +928,7 @@ impl OutboundHub {
             shutdown_flag,
             shutdown_cvar,
             shutdown_wake,
+            ..
         } = &self.0
         else {
             return false;
@@ -977,6 +986,7 @@ impl OutboundHub {
             shutdown_flag,
             shutdown_cvar,
             shutdown_wake,
+            ..
         } = &self.0
         else {
             return false;
@@ -1035,6 +1045,7 @@ impl OutboundHub {
             shutdown_flag,
             shutdown_cvar,
             shutdown_wake,
+            ..
         } = &self.0
         {
             let evicted = {

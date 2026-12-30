@@ -1,3 +1,4 @@
+import { stripJiraTableCode } from '#shared/jira/jira-table-code'
 import { adfChildren, adfRecord, adfString, type AdfRecord } from './adf-nodes'
 
 const PHRASE_MARKS = new Map([
@@ -14,7 +15,8 @@ const CODE_LANGUAGES = new Set(
 const WIKI_SYNTAX = new RegExp(
   [
     '[{[\\]|]',
-    '(?<![\\p{L}\\p{N}])(?:[*_+^~!-]|\\?(?=\\?))(?=\\S)', // phrases, images
+    '(?<![\\p{L}\\p{N}])(?:[*_+!-]|\\?(?=\\?))(?=\\S)', // phrases, images
+    '[~^](?=\\S)', // Jira opens super/subscript beside letters and digits too, as in `10^6^`
     '[#*-](?<=^\\s*.)(?=[#*-]*\\s)', // lists
     '\\((?=(?:[-+/!?ixyn]|\\*[rgby]?|on|off)\\))', // icons
     '[:;](?=-?[()DPp](?![\\p{L}\\p{N}]))',
@@ -24,10 +26,12 @@ const WIKI_SYNTAX = new RegExp(
   ].join('|'),
   'gu'
 )
-const USER_MENTION = /\\?(\[~[^\s~[\]|][^[\]|\n]*\])(?!\((?:https?|mailto):)/g
+const USER_MENTION = /(\\?)(\[~[^\s~[\]|][^[\]|\n]*\])(?!\((?:https?|mailto):)/g
 // Private-use characters keep Markdown from reading a mention, such as one with an email address.
 const MENTION_OFFSET = 0xfff00
 const HIDDEN_MENTION = /[\u{fff21}-\u{fff7e}]/gu
+// A backslash before a mention: code keeps it, prose drops it.
+const HIDDEN_ESCAPE = '\u{fff01}'
 const CODE_SPAN =
   /(?<!`)(`{3,})(?!`)[\s\S]*?\1|(?<!`)(``?)(?!`)(?:[^\n]|\n(?![ \t]*\n))*?(?<!`)\2(?!`)/g
 const CODE_MACRO = /(\{(?:code|noformat)(?::[^{}\n]*)?\})/
@@ -58,15 +62,25 @@ const MARKDOWN_SOURCE =
   /^ {0,3}(?:```|~~~)|\[[^[\]\\\n]+\]\((?:https?|mailto):|(?<![\p{L}\p{N}*])\*\*[^\s*](?:[^*\n]*[^\s*])?\*\*(?![\p{L}\p{N}*])/mu
 
 function hideMentions(text: string): string {
-  return text.replace(USER_MENTION, (_match, mention: string) =>
-    mention.replace(/[!-~]/g, (char) => String.fromCodePoint(MENTION_OFFSET + char.charCodeAt(0)))
+  return text.replace(
+    USER_MENTION,
+    (_match, escape: string, mention: string) =>
+      (escape && HIDDEN_ESCAPE) +
+      mention.replace(/[!-~]/g, (char) => String.fromCodePoint(MENTION_OFFSET + char.charCodeAt(0)))
   )
 }
 
 function showMentions(text: string): string {
-  return text.replace(HIDDEN_MENTION, (char) =>
-    String.fromCodePoint((char.codePointAt(0) ?? 0) - MENTION_OFFSET)
-  )
+  return text
+    .replaceAll(HIDDEN_ESCAPE, '')
+    .replace(HIDDEN_MENTION, (char) =>
+      String.fromCodePoint((char.codePointAt(0) ?? 0) - MENTION_OFFSET)
+    )
+}
+
+/** Code as typed, where a mention is no mention. */
+function codeText(node: unknown): string {
+  return showMentions(adfString(adfRecord(node).text).replaceAll(HIDDEN_ESCAPE, '\\'))
 }
 
 /** Text as Jira shows it verbatim. */
@@ -85,10 +99,10 @@ function linkHref(node: AdfRecord | undefined): string {
 }
 
 function styledText(node: AdfRecord, before: string, after: string): string {
-  const text = adfString(node.text)
-  const core = text.trim()
   const types = adfChildren(node.marks).map((mark) => adfString(adfRecord(mark).type))
   const isCode = types.includes('code')
+  const text = isCode ? codeText(node) : adfString(node.text)
+  const core = text.trim()
   const styles = isCode
     ? [['{{', '}}']]
     : types.flatMap((type) => {
@@ -146,9 +160,7 @@ function inlineMarkup(content: unknown, lineBreak: string): string {
 }
 
 function codeMarkup(node: AdfRecord): string {
-  const text = adfChildren(node.content)
-    .map((child) => adfString(adfRecord(child).text))
-    .join('')
+  const text = adfChildren(node.content).map(codeText).join('')
   const language = adfString(adfRecord(node.attrs).language).toLowerCase()
   const highlighted = CODE_LANGUAGES.has(language) && !text.includes('{code}')
   const plain = text.includes('{noformat}') ? 'code' : 'noformat'
@@ -235,7 +247,7 @@ function collapseCodeBlocks(text: string): string {
 }
 
 function wikiProse(text: string): string {
-  return collapseCodeBlocks(text.replace(CODE_SPAN, ''))
+  return collapseCodeBlocks(stripJiraTableCode(text).replace(CODE_SPAN, ''))
 }
 
 function isWikiSource(prose: string): boolean {

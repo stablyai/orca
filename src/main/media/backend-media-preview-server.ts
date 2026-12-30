@@ -5,10 +5,12 @@ import {
 import { guardWslUncPathAccess } from '../wsl/filesystem/wsl-unc-access-gate'
 import {
   BackendRuntimeMediaPreviewParamsSchema,
+  type BackendRuntimeMediaPreviewParams,
   type BackendRuntimeMediaPreviewResult
 } from './backend-media-preview-reader'
 import { openLocalPreviewGrantFile } from './local-preview-grant-file'
 import {
+  clearMintedPreviewRevision,
   grants,
   remotePreviewReader,
   remotePreviewVersion,
@@ -32,15 +34,27 @@ export async function readBackendMediaPreviewRange(
   params: unknown,
   signal: AbortSignal
 ): Promise<BackendRuntimeMediaPreviewResult> {
-  const { token, offset, length, expectedVersion } =
-    BackendRuntimeMediaPreviewParamsSchema.parse(params)
+  const range = BackendRuntimeMediaPreviewParamsSchema.parse(params)
   if (signal.aborted) {
     throw signal.reason instanceof Error ? signal.reason : new Error('Media request cancelled')
   }
-  const grant = grants.get(token)
+  const grant = grants.get(range.token)
   if (!grant) {
     return { status: 'not-found' }
   }
+  const revision = grant.minted?.revision
+  const result = await readGrantRange(grant, range, signal)
+  if (result.status !== 'ok' && !signal.aborted) {
+    clearMintedPreviewRevision(grant, revision)
+  }
+  return result
+}
+
+async function readGrantRange(
+  grant: PreviewGrant,
+  { token, offset, length, expectedVersion }: BackendRuntimeMediaPreviewParams,
+  signal: AbortSignal
+): Promise<BackendRuntimeMediaPreviewResult> {
   const { target, store, mimeType } = grant
   if ('remote' in target) {
     try {

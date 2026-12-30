@@ -7,12 +7,13 @@ import {
   resolveReadyDesktopBunAotRuntimePath
 } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
-import { registerBunAotHelperProbe } from '../../runtime/bun-aot-helper-session-health'
+import { isScannerHeldOnNode } from '../../bun-runtime/bun-aot-scanner-slow-start'
+import { registerBunAotHelperProbe } from '../../bun-runtime/bun-aot-helper-session-health'
 import {
   recordBunAotStartupFailure,
   registerBunAotStartupChild,
   startBunAotHelperHealthProbe
-} from '../../runtime/bun-aot-runtime-health'
+} from '../../bun-runtime/bun-aot-runtime-health'
 import { existsSync } from 'node:fs'
 import { totalmem } from 'node:os'
 import { dirname } from 'node:path'
@@ -86,7 +87,10 @@ export function aiVaultServiceExecArgv(options: {
 }
 
 function resolveAiVaultServiceBunRuntimePath(): string | null {
-  return isBunAotExecutable() ? process.execPath : resolveReadyDesktopBunAotRuntimePath()
+  if (isBunAotExecutable()) {
+    return process.execPath
+  }
+  return isScannerHeldOnNode() ? null : resolveReadyDesktopBunAotRuntimePath()
 }
 
 /** Windows shows its app-starting cursor whenever fork() launches the GUI Electron executable. */

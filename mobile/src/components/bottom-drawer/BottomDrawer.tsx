@@ -20,6 +20,7 @@ import { RouteShownContext, useRouteShown } from '../../navigation/route-shown'
 import { REDUCED_MOTION_FADE_MS } from '../motion/sheet-motion-values'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { KeyedBottomDrawer } from './keyed-bottom-drawer'
+import type { MountedBottomDrawerProps } from './mounted-bottom-drawer'
 
 type Props = {
   visible: boolean
@@ -38,8 +39,9 @@ type Props = {
   zIndex?: number
   scrollResetKey?: string | null
   dismissKeyboardOnHide?: boolean
-  /** Docked edge to edge under the content, at the sheet's bottom; it pads the safe area itself. */
+  /** Docked full-width below the sheet (within horizontal safe areas); it pads the bottom safe area itself. */
   footer?: ReactNode
+  position?: MountedBottomDrawerProps['position']
 }
 
 const SHOWN = 'shown'

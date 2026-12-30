@@ -12,10 +12,11 @@ export type TerminalParts = ReturnType<typeof createTerminalParts>
 
 /** What runs in a terminal, what it shows, and who may write to it. */
 export function createTerminalParts(
-  { window, host, orchestration, records, catalog, events }: GroundParts,
+  { mainSurfaces, window, host, orchestration, records, catalog, events }: GroundParts,
   later: LateParts
 ) {
   const ptyHost = new PtyHostPart({
+    mainSurfaces,
     host,
     orchestration,
     records,
@@ -33,6 +34,7 @@ export function createTerminalParts(
     registry: later.registry
   })
   const sessions = new SavedSessionsPart({
+    mainSurfaces,
     host,
     orchestration,
     records,
@@ -67,6 +69,7 @@ export function createTerminalParts(
     registry: later.registry
   })
   const agents = new PaneAgentsPart({
+    mainSurfaces,
     window,
     host,
     orchestration,
@@ -95,6 +98,7 @@ export function createTerminalParts(
     commands: later.commands
   })
   const input = new TerminalInputPart({
+    mainSurfaces,
     host,
     orchestration,
     records,

@@ -4,13 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { AppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import type { AppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { LocalPtyLaunchPlan } from '../../providers/local-pty/local-pty-launch-plan'
 import {
   createFakeWindowsSecurity,
   FAKE_USER_SID
-} from '../../../shared/secure-storage/windows-security-addon.test-fixture'
-import { hardenedDaclSddl } from '../../../shared/secure-storage/windows-secure-dacl'
+} from '#shared/secure-storage/windows-security-addon.test-fixture'
+import { hardenedDaclSddl } from '#shared/secure-storage/windows-secure-dacl'
 import { AgyAccountSelection } from './agy-account-selection'
 import { credential } from './native-account-test-fixtures'
 
@@ -77,9 +77,9 @@ describe('Antigravity terminal launch perf contract (#59319)', () => {
       { configureLocalPtyProvider },
       { localProvider }
     ] = await Promise.all([
-      import('../../../shared/app-lifecycle/app-environment'),
-      import('../../../shared/secure-storage/secret-store'),
-      import('../../../shared/secure-storage/windows-security-addon'),
+      import('#shared/app-lifecycle/app-environment'),
+      import('#shared/secure-storage/secret-store'),
+      import('#shared/secure-storage/windows-security-addon'),
       import('../credentials/agy-launch-credential-authority'),
       import('./native-account-host'),
       import('./native-account-launch'),

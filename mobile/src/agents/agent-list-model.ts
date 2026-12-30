@@ -1,9 +1,13 @@
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
+import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
+import { splitWorktreeId } from '../../../src/shared/worktree/id'
 import { agentListEntryMatches } from './agent-list-row-text'
 import {
   agentStatusGroup,
   asTopLevel,
+  byLaneThenLastMessage,
+  byLastMessage,
   byStatusThenRecent,
   compareText,
   everyRow,
@@ -87,13 +91,18 @@ function groupRows(
   return [...groups.values()]
 }
 
-// Groups with something that needs the user lead, then the most recently active; ties by computer, then key.
+// Two projects can share a name; a folder workspace's id names no project, so its group's name stands in.
+function agentRowProjectKey({ hostId, entry }: AgentListRow): string {
+  return `${hostId}:${splitWorktreeId(entry.worktreeId)?.repoId ?? entry.repo}`
+}
+
+// Groups with something that needs the user lead, then the last one written to; ties by computer, then key.
 function sortByUrgencyThenRecent(drafts: readonly GroupDraft[]): GroupDraft[] {
   return drafts
     .map((group) => ({
       group,
       urgent: group.rows.some(rowNeedsYou) ? 0 : 1,
-      latest: group.rows.reduce((latest, row) => Math.max(latest, row.timeAt), -Infinity)
+      latest: group.rows.reduce((latest, row) => Math.max(latest, row.placedAt), -Infinity)
     }))
     .sort(
       (a, b) =>
@@ -113,6 +122,25 @@ const STATUS_SECTIONS: readonly AgentStatusGroup[] = [
   'idle'
 ]
 
+// Workers are in tree order. A hidden parent must not leave its children under the previous sibling.
+function filterWorkers(row: AgentListRow, shown: (worker: AgentListRow) => boolean): AgentListRow {
+  if (!row.workers.length) {
+    return row
+  }
+  const visibleDepth = [0]
+  const workers: AgentListRow[] = []
+  for (const worker of row.workers) {
+    const parentDepth = visibleDepth[worker.depth - 1] ?? 0
+    const keep = shown(worker)
+    const depth = keep ? parentDepth + 1 : parentDepth
+    visibleDepth[worker.depth] = depth
+    if (keep) {
+      workers.push(depth === worker.depth ? worker : { ...worker, depth })
+    }
+  }
+  return { ...row, workers }
+}
+
 export function buildAgentList(
   input: AgentListInput,
   options: Readonly<{ view: AgentListView; hostFilter: string | null; query: string }>
@@ -130,7 +158,7 @@ export function buildAgentList(
   const anyLive = hosts.some((host) => host.live)
   // Paired isn't enough: with one computer's agents listed, its name on every row says nothing.
   const nameDesktop = hosts.filter((host) => host.roots.length > 0).length > 1
-  const query = toComposedSearchQuery(options.query.trim())
+  const query = toComposedSearchQuery(foldSearchText(options.query.trim()))
 
   // Unread is the desktop's verdict, or a relayed host's own. Rows with neither stay: hiding them
   // would claim they were read. A coordinator stays for its unread worker.
@@ -165,7 +193,11 @@ export function buildAgentList(
     }
     // A worker that needs the user can't hide inside a folded coordinator.
     const surfaced = host.roots.flatMap((root) => root.workers.filter(rowNeedsYou).map(asTopLevel))
-    return [...host.roots, ...surfaced].filter(shown)
+    const rows = [...host.roots, ...surfaced]
+    if (!view.unreadOnly) {
+      return rows
+    }
+    return rows.filter(shown).map((row) => filterWorkers(row, shown))
   }
 
   const section = (
@@ -176,7 +208,13 @@ export function buildAgentList(
   ): AgentListSection => ({
     ...draft,
     kind,
-    rows: [...draft.rows].sort(byStatusThenRecent),
+    rows: [...draft.rows].sort(
+      kind === 'search'
+        ? byStatusThenRecent
+        : view.groupBy === 'status'
+          ? byLaneThenLastMessage
+          : byLastMessage
+    ),
     footer,
     nameDesktop: names
   })
@@ -254,7 +292,7 @@ export function buildAgentList(
         }))
       : view.groupBy === 'project'
         ? groupRows(rows, (row) => ({
-            key: `${row.hostId}:${row.entry.repo}`,
+            key: agentRowProjectKey(row),
             title: row.entry.repo,
             hostId: row.hostId
           }))

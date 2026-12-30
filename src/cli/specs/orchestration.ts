@@ -72,7 +72,9 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     rootHelp: { section: 'Orchestration', order: -2, summary: 'Check the bound Run mailbox' },
     usage:
       'orca orchestration check [--terminal <handle>] [--run <run_id>] [--dispatch <dispatch_id>] [--ack <delivery_id>] [--unread | --peek | --all] [--types <type,...>] [--format] [--wait] [--timeout-ms <n>] [--retry-request <id>] [--json]\n' +
-      "  default: return the bound Run's oldest unread FIFO batch and mark it handled.\n" +
+      "  default: return the bound Run's next batch of unread mail and mark it handled.\n" +
+      '           Urgent mail fills the batch first, then high, then normal, oldest first\n' +
+      '           within each; the batch is listed in arrival order.\n' +
       '  --ack: optional; acknowledges a batch from an older Orca that does not mark it.\n' +
       '  --peek: return only unread messages without marking them read.\n' +
       '  --all: return recent messages for the handle; does not mark read.\n' +
@@ -101,9 +103,9 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Valid --types values: status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question, heartbeat.',
       'On Windows PowerShell, quote comma-separated type filters, e.g. --types "worker_done,escalation".',
-      '--types is the wake condition for --wait; a returned Delivery is always the whole FIFO batch, so it is never filtered by type. Without --wait it has no effect on consuming checks. Only --peek and --all filter their rows.',
+      '--types is the wake condition for --wait; a returned Delivery is always the whole batch, so it is never filtered by type. Without --wait it has no effect on consuming checks. Only --peek and --all filter their rows.',
       '--format renders the returned rows as local text only; it never writes to another terminal.',
-      "A consuming check marks the batch it returns as handled, so the next check returns newer mail; no --ack is needed. Several --wait calls may wait on one inbox; waiting reserves nothing, listeners woken by the same arrival get the same Delivery, and --ack of a handled Delivery is a no-op. Consuming checks belong to the agent itself. A script that only watches the inbox must use --peek (including --peek --wait) and must never --ack, or it takes mail the agent never sees. If a check response was lost, rerun it with the --retry-request it printed to get the same batch. To find mail after losing context, run orca orchestration inbox --terminal <mailbox> --limit <n> --full and name the mailbox: run:<run_id> for a coordinator's bound Run, or dispatch:<dispatch_id> for a worker, including mail it read before it bound a helper Run.",
+      "A consuming check marks the batch it returns as handled, so the next check returns mail still unread; no --ack is needed. That mail can be older than the last batch: with 50 normal messages and then one urgent in a Run or Dispatch mailbox, the first check returns normal 1-49 and the urgent one, and the next returns normal 50. Several --wait calls may wait on one inbox; waiting reserves nothing, listeners woken by the same arrival get the same Delivery, and --ack of a handled Delivery is a no-op. Consuming checks belong to the agent itself. A script that only watches the inbox must use --peek (including --peek --wait) and must never --ack, or it takes mail the agent never sees. If a check response was lost, rerun it with the --retry-request it printed to get the same batch. To find mail after losing context, run orca orchestration inbox --terminal <mailbox> --limit <n> --full and name the mailbox: run:<run_id> for a coordinator's bound Run, or dispatch:<dispatch_id> for a worker, including mail it read before it bound a helper Run.",
       'A worker that bound a helper Run still reads its live parent Dispatch with --dispatch <dispatch_id>. --dispatch and --run together are rejected. Do not pass dispatch:<id> as --terminal; that replaces the caller handle.'
     ]
   },

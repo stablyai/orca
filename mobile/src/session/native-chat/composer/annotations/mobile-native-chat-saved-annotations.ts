@@ -97,7 +97,7 @@ export function legacyAnnotationsState(value: unknown): LegacyAnnotationsState |
     : undefined
 }
 
-export function isSavedTabAnnotationsKept(entry: MobileNativeChatSavedTabAnnotations): boolean {
+function isSavedTabAnnotationsKept(entry: MobileNativeChatSavedTabAnnotations): boolean {
   return entry.annotations.length > 0 || (entry.inFlight?.length ?? 0) > 0
 }
 

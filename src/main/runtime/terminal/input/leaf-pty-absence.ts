@@ -1,6 +1,24 @@
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
-import { PROVEN_ABSENT_LEAF_PTY_TTL_MS } from './proven-absent-leaf-pty'
-import { pruneExpiredProvenAbsentLeafPtyVerdicts } from './proven-absent-leaf-pty-verdicts'
+
+// Cache proven absence across keystroke bursts, but let recreated session ids recover promptly.
+const PROVEN_ABSENT_LEAF_PTY_TTL_MS = 15_000
+
+/** Drop cache entries whose TTL has elapsed without requiring a re-probe of that ptyId. */
+function pruneExpiredProvenAbsentLeafPtyVerdicts(
+  verdicts: Map<string, number>,
+  nowMs: number,
+  ttlMs: number
+): void {
+  if (ttlMs <= 0) {
+    verdicts.clear()
+    return
+  }
+  for (const [ptyId, verdictAt] of verdicts) {
+    if (nowMs - verdictAt >= ttlMs) {
+      verdicts.delete(ptyId)
+    }
+  }
+}
 
 /** Which graph-mirrored PTYs the controller has proven gone, so a write to them can be refused. */
 export class LeafPtyAbsence {

@@ -10,6 +10,8 @@ const XTERM_COMPOSITION_TRANSACTION_SETTLED_EVENT = 'xterm-composition-transacti
 export type TerminalImeCompositionTransaction = {
   /** True from xterm accepting a composition until its finalizer settles it; xterm owns commits meanwhile. */
   isPending: () => boolean
+  /** Text of the ended composition xterm has yet to send; empty once settled or when it ended without text. */
+  pendingText: () => string
   /** Sends a commit that landed after its composition settled; returns true when it consumed the event. */
   claimLateCommit: (event: InputEvent) => boolean
   dispose: () => void
@@ -31,6 +33,7 @@ export function installTerminalImeCompositionTransaction(args: {
   let composing = false
   let startValue = ''
   let preedit = ''
+  let acceptedText = ''
   // Backspace or xterm's own Escape cancel drops the preedit; ibus-hangul's Esc flushes it as Process.
   let endedByCancelKey = false
   let awaitingLateCommit = false
@@ -67,6 +70,8 @@ export function installTerminalImeCompositionTransaction(args: {
   }
   const onCompositionEnd = (event: Event): void => {
     const endData = event instanceof CompositionEvent ? event.data : ''
+    // xterm still sends a preedit left in the field when the end event carries no data.
+    acceptedText = endData || (textareaValue(event) === startValue + preedit ? preedit : '')
     // The preedit left the field without committing anything, so its text is still owed.
     awaitingLateCommit =
       composing &&
@@ -128,6 +133,7 @@ export function installTerminalImeCompositionTransaction(args: {
 
   return {
     isPending: () => pending,
+    pendingText: () => (pending ? acceptedText : ''),
     claimLateCommit,
     dispose: () => {
       reset()

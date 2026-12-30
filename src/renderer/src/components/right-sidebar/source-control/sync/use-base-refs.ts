@@ -4,7 +4,8 @@ import type { SourceControlWorktreeContext } from '../listing/use-worktree-conte
 import {
   reviewSetsSourceControlBaseRef,
   resolveSourceControlBaseRefs,
-  resolveSourceControlPickerBaseRef
+  resolveSourceControlPickerBaseRef,
+  worktreeBaseRefForBranch
 } from '../../../../../../shared/source-control/decisions/source-control-base-ref-resolution'
 import type { ReviewCompareBase } from './read-branch-compare'
 import { useSourceControlBaseRefDefault } from './use-base-ref-default'
@@ -16,6 +17,7 @@ export function useSourceControlBaseRefs({
   activeRepoWorktreeBaseRef,
   activeWorktreeBaseRef,
   activeWorktreeId,
+  branchName,
   hostedReview,
   isBranchVisible,
   isFolder,
@@ -28,6 +30,7 @@ export function useSourceControlBaseRefs({
   activeRepoWorktreeBaseRef: string | undefined
   activeWorktreeBaseRef: string | undefined
   activeWorktreeId: string | null
+  branchName: string
   hostedReview: HostedReviewInfo | null
   isBranchVisible: boolean
   isFolder: boolean
@@ -42,9 +45,10 @@ export function useSourceControlBaseRefs({
     isFolder
   })
 
-  const normalizedWorktreeBaseRef = activeWorktreeBaseRef?.trim() || null
+  const normalizedWorktreeBaseRef = worktreeBaseRefForBranch(activeWorktreeBaseRef, branchName)
   const normalizedRepoBaseRef = activeRepoWorktreeBaseRef?.trim() || null
-  const baseRefOwnedByWorktree = normalizedWorktreeBaseRef !== null
+  // A saved base that is skipped still keeps a new pick on this worktree, not on the whole project.
+  const baseRefOwnedByWorktree = Boolean(activeWorktreeBaseRef?.trim())
   // The review outranks the repo base, so a base picked here must be saved on the worktree to win.
   const reviewOutranksRepoBase = reviewSetsSourceControlBaseRef({
     worktreeBaseRef: null,
@@ -65,7 +69,7 @@ export function useSourceControlBaseRefs({
     repoBaseRef: normalizedRepoBaseRef,
     defaultBaseRef,
     compareAgainstUpstream: settings?.sourceControlCompareAgainstUpstream ?? false,
-    upstreamName: remoteStatus?.upstreamName ?? null
+    upstreamName: remoteStatus?.hasUpstream ? (remoteStatus.upstreamName ?? null) : null
   })
   // Above the memo below: React Compiler treats a later call as able to change the memo's deps.
   const pickerBaseRef = resolveSourceControlPickerBaseRef({
@@ -75,7 +79,7 @@ export function useSourceControlBaseRefs({
   })
   // Set only where the review moves the compare off a saved or default base it can fall back to.
   const reviewCompareBaseRef =
-    !baseRefOwnedByWorktree && preferredCompareBaseRef !== savedCompareBaseRef
+    normalizedWorktreeBaseRef === null && preferredCompareBaseRef !== savedCompareBaseRef
       ? preferredCompareBaseRef
       : null
   const reviewBaseKey = `${activeWorktreeId}\0${reviewCompareBaseRef}`

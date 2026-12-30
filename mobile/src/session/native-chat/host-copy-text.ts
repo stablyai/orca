@@ -1,6 +1,8 @@
 import { HOST_COPY, hostCopyStatusRowCode } from '../../../../src/shared/host-copy/host-copy'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
-import { googleHostCopyText } from '../../../../src/shared/host-copy/google-host-copy-text'
+import { googleHostCopyText } from '../../../../src/shared/google/google-host-copy-text'
+import { toolInputHostCopyText } from '../../../../src/shared/host-copy/tool-input-host-copy'
+import { accountSignInHostCopyText } from './account-sign-in-host-copy-text'
 
 /** A host's fixed sentence in the phone's language; any other text is shown as the host sent it. */
 export function hostCopyMessageText(message: string, t: Translate = translate): string {
@@ -51,8 +53,32 @@ export function hostCopyCodeText(
         : null
     case 'orcaAccountOrgNotApproved':
       return t('hostCopy.orcaAccountOrgNotApproved', HOST_COPY.orcaAccountOrgNotApproved)
+    case 'claudeLoginAlreadyUsed':
+      return typeof params?.login === 'string' && typeof params.account === 'string'
+        ? t('hostCopy.claudeLoginAlreadyUsed', HOST_COPY.claudeLoginAlreadyUsed, {
+            login: params.login,
+            account: params.account
+          })
+        : null
+    case 'claudeLoginMismatch':
+      return typeof params?.login === 'string' && typeof params.account === 'string'
+        ? t('hostCopy.claudeLoginMismatch', HOST_COPY.claudeLoginMismatch, {
+            login: params.login,
+            account: params.account
+          })
+        : null
+    case 'folderInaccessible':
+      return typeof params?.path === 'string'
+        ? t('hostCopy.folderInaccessible', HOST_COPY.folderInaccessible, { path: params.path })
+        : null
+    case 'claudeAccountAlreadyAdded':
+      return t('hostCopy.claudeAccountAlreadyAdded', HOST_COPY.claudeAccountAlreadyAdded)
     default:
-      return googleHostCopyText(code, t)
+      return (
+        accountSignInHostCopyText(code, t, params) ??
+        googleHostCopyText(code, t) ??
+        toolInputHostCopyText(code, t)
+      )
   }
 }
 

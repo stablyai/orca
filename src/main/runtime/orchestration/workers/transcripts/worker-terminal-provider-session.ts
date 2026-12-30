@@ -1,6 +1,6 @@
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { ExactWorkerProviderSession } from '../../../../../shared/orchestration/workers/orchestration-worker-output'
-import { heldLaunchConfig } from '../../../terminal/launch/launch-evidence'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { ExactWorkerProviderSession } from '#shared/orchestration/workers/orchestration-worker-output'
+import type { PaneLaunchConfigOf } from '../../../terminal/stop/hook-status-resume-records'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
 import { selectExactWorkerProviderSession } from './worker-provider-session'
 
@@ -11,6 +11,7 @@ export type WorkerTerminalProviderSessionHost = {
   getPtyId(handle: string): string
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getWslDistro(ptyId: string): string | undefined
+  getLaunchStatement: PaneLaunchConfigOf
   getPaneStatuses(paneKey: string): readonly AgentStatusIpcPayload[]
 }
 
@@ -49,7 +50,12 @@ export class WorkerTerminalProviderSession {
       observedAfter,
       statuses: this.host.getPaneStatuses(paneKey)
     })
-    const launchConfig = session ? heldLaunchConfig(pty, session.agent) : undefined
+    const launchConfig =
+      session &&
+      this.host.getLaunchStatement(paneKey, {
+        agentType: session.agent,
+        providerSession: session.providerSession
+      })
     return session && launchConfig ? { ...session, launchConfig } : session
   }
 }

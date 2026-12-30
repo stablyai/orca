@@ -12,8 +12,8 @@ import {
   type BunAotHelper,
   type BunAotHelperHealthProbe,
   type HelperExit
-} from '../../runtime/bun-aot-helper-session-health'
-import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
+} from '../../bun-runtime/bun-aot-helper-session-health'
+import { startBunAotHelperHealthProbe } from '../../bun-runtime/bun-aot-runtime-health'
 import { readWindowsProcessTable } from '../../windows/windows-process-table'
 import { readProcessCommandLine } from '../endpoint/identity/daemon-process-inspection'
 import { isNodeXtermFastPathOn } from '../emulation/xterm-fast-path-switch'

@@ -3,10 +3,8 @@ import { foldComparableGitLabHost } from '../../../shared/git/remotes/git-remote
 import { parseGitLabIssueOrMRLink } from '../../../shared/new-workspace/gitlab-links'
 import type { WorkspaceAttachment } from '../../../shared/worktree/types'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
-import {
-  getProjectRefForRemote,
-  resolveGitLabRemoteProjectPath
-} from '../projects/gitlab-project-ref-resolution'
+import { getProjectRefForRemote } from '../projects/gitlab-project-ref-resolution'
+import { resolveGitLabRemoteProjectPath } from '../projects/glab-remote-web-origin'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { getIssue } from './gitlab-issue-queries'
 
@@ -45,7 +43,7 @@ export async function getLinkedGitLabIssue(
   const projectOf = (url: string | undefined): ProjectRef | null => {
     const link = url ? parseGitLabIssueOrMRLink(url) : null
     return url && link?.type === 'issue' && link.number === number
-      ? resolveGitLabRemoteProjectPath(link.slug, url, connectionId, localGitOptions)
+      ? resolveGitLabRemoteProjectPath(link.slug, url, repoPath, connectionId, localGitOptions)
       : null
   }
   const read = (project?: ProjectRef): Promise<GitLabIssueInfo | null> =>

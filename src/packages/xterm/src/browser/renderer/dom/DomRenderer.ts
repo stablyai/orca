@@ -5,9 +5,10 @@
 
 import { DomRendererRowFactory, RowCss } from './DomRendererRowFactory';
 import { WidthCache } from './WidthCache';
-import { INVERTED_DEFAULT_COLOR, RendererConstants } from '../shared/Constants';
+import { INVERTED_DEFAULT_COLOR } from '../shared/Constants';
 import { createRenderDimensions } from '../shared/RendererUtils';
 import { createSelectionRenderModel } from '../shared/SelectionRenderModel';
+import { CursorBlinkStateManager } from '../shared/CursorBlinkStateManager';
 import { TextBlinkStateManager } from '../shared/TextBlinkStateManager';
 import { IRenderDimensions, IRenderer, IRequestRedrawEvent, ISelectionRenderModel } from '../shared/Types';
 import { ICharSizeService, ICoreBrowserService, IThemeService } from '../../services/Services';
@@ -16,7 +17,6 @@ import { color } from '../../../common/Color';
 import { Disposable, toDisposable } from '../../../common/Lifecycle';
 import { IBufferService, ICoreService, IInstantiationService, IOptionsService } from '../../../common/services/Services';
 import { Emitter } from '../../../common/Event';
-import { addDisposableListener } from '../../Dom';
 
 
 const enum Constants {
@@ -26,7 +26,7 @@ const enum Constants {
   BG_CLASS_PREFIX = 'xterm-bg-',
   FOCUS_CLASS = 'xterm-focus',
   SELECTION_CLASS = 'xterm-selection',
-  CURSOR_BLINK_IDLE_CLASS = 'xterm-cursor-blink-idle'
+  CURSOR_OFF_CLASS = 'xterm-cursor-off'
 }
 
 let nextTerminalId = 1;
@@ -104,9 +104,13 @@ export class DomRenderer extends Disposable implements IRenderer {
     this._register(this._linkifier2.onShowLinkUnderline(e => this._handleLinkHover(e)));
     this._register(this._linkifier2.onHideLinkUnderline(e => this._handleLinkLeave(e)));
 
-    this._cursorBlinkStateManager = new CursorBlinkStateManager(this._rowContainer, this._coreBrowserService);
-    this._register(addDisposableListener(this._document, 'mousedown', () => this._cursorBlinkStateManager.restartBlinkAnimation()));
-    this._register(toDisposable(() => this._cursorBlinkStateManager.dispose()));
+    this._cursorBlinkStateManager = this._register(new CursorBlinkStateManager(
+      visible => this._rowContainer.classList.toggle(Constants.CURSOR_OFF_CLASS, !visible),
+      500,
+      this._coreBrowserService,
+      this._coreService,
+      this._element
+    ));
     this._textBlinkStateManager = this._register(new TextBlinkStateManager(
       () => this._onRequestRedraw.fire({ start: 0, end: this._bufferService.rows - 1 }),
       this._coreBrowserService,
@@ -218,50 +222,10 @@ export class DomRenderer extends Disposable implements IRenderer {
       `${this._terminalSelector} span.${RowCss.BLINK_HIDDEN_CLASS} {` +
       ` visibility: hidden;` +
       `}`;
-    // Blink animation
-    const blinkAnimationUnderlineId = `blink_underline_${this._terminalClass}`;
-    const blinkAnimationBarId = `blink_bar_${this._terminalClass}`;
-    const blinkAnimationBlockId = `blink_block_${this._terminalClass}`;
+    // Orca: toggle only at phase changes. Removing the block rule reveals the cell's own RGB colors.
+    const visibleCursor = `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS}:not(.${Constants.CURSOR_OFF_CLASS}) .${RowCss.CURSOR_CLASS}`;
     styles +=
-      `@keyframes ${blinkAnimationUnderlineId} {` +
-      ` 50% {` +
-      `  border-bottom-style: hidden;` +
-      ` }` +
-      `}`;
-    styles +=
-      `@keyframes ${blinkAnimationBarId} {` +
-      ` 50% {` +
-      `  box-shadow: none;` +
-      ` }` +
-      `}`;
-    styles +=
-      `@keyframes ${blinkAnimationBlockId} {` +
-      ` 0%, 50% {` +
-      `  background-color: ${colors.cursor.css};` +
-      `  color: ${colors.cursorAccent.css};` +
-      ` }` +
-      `}`;
-    // Cursor
-    styles +=
-      `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS}.${Constants.FOCUS_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_BLINK_CLASS}.${RowCss.CURSOR_STYLE_UNDERLINE_CLASS} {` +
-      ` animation: ${blinkAnimationUnderlineId} 1s step-end infinite;` +
-      `}` +
-      `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS}.${Constants.FOCUS_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_BLINK_CLASS}.${RowCss.CURSOR_STYLE_BAR_CLASS} {` +
-      ` animation: ${blinkAnimationBarId} 1s step-end infinite;` +
-      `}` +
-      // Orca: step-start makes the off half jump to the implicit 100% keyframe: the cell's own colours.
-      `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS}.${Constants.FOCUS_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_BLINK_CLASS}.${RowCss.CURSOR_STYLE_BLOCK_CLASS} {` +
-      ` animation: ${blinkAnimationBlockId} 1s step-start infinite;` +
-      `}` +
-      // Disable cursor blinking when idle
-      `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS}.${Constants.CURSOR_BLINK_IDLE_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_BLINK_CLASS} {` +
-      ` animation: none !important;` +
-      `}` +
-      // Orca: every block cursor that is not animating; !important beats inline cell colours (RGB
-      // bg, selection). A blinking one can't use it, as it would also beat the animation.
-      `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_STYLE_BLOCK_CLASS}:not(.${RowCss.CURSOR_BLINK_CLASS}),` +
-      `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS}:not(.${Constants.FOCUS_CLASS}) .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_STYLE_BLOCK_CLASS},` +
-      `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS}.${Constants.CURSOR_BLINK_IDLE_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_STYLE_BLOCK_CLASS} {` +
+      `${visibleCursor}.${RowCss.CURSOR_STYLE_BLOCK_CLASS} {` +
       ` background-color: ${colors.cursor.css} !important;` +
       ` color: ${colors.cursorAccent.css} !important;` +
       `}` +
@@ -269,13 +233,15 @@ export class DomRenderer extends Disposable implements IRenderer {
       ` outline: 1px solid ${colors.cursor.css};` +
       ` outline-offset: -1px;` +
       `}` +
-      `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_STYLE_BAR_CLASS} {` +
+      `${visibleCursor}.${RowCss.CURSOR_STYLE_BAR_CLASS} {` +
       ` box-shadow: ${this._optionsService.rawOptions.cursorWidth}px 0 0 ${colors.cursor.css} inset;` +
       `}` +
       `${this._terminalSelector} .${Constants.ROW_CONTAINER_CLASS} .${RowCss.CURSOR_CLASS}.${RowCss.CURSOR_STYLE_UNDERLINE_CLASS} {` +
       ` border-bottom: 1px ${colors.cursor.css};` +
-      ` border-bottom-style: solid;` +
       ` height: calc(100% - 1px);` +
+      `}` +
+      `${visibleCursor}.${RowCss.CURSOR_STYLE_UNDERLINE_CLASS} {` +
+      ` border-bottom-style: solid;` +
       `}`;
     // Selection
     styles +=
@@ -361,17 +327,22 @@ export class DomRenderer extends Disposable implements IRenderer {
 
   public handleBlur(): void {
     this._rowContainer.classList.remove(Constants.FOCUS_CLASS);
-    this._cursorBlinkStateManager.pause();
+    this._cursorBlinkStateManager.setFocused(false);
     this.renderRows(0, this._bufferService.rows - 1);
   }
 
   public handleFocus(): void {
     this._rowContainer.classList.add(Constants.FOCUS_CLASS);
-    this._cursorBlinkStateManager.resume();
-    this.renderRows(this._bufferService.buffer.y, this._bufferService.buffer.y);
+    this._cursorBlinkStateManager.setFocused(true);
+    const buffer = this._bufferService.buffer;
+    const row = buffer.ybase + buffer.y - buffer.ydisp;
+    if (row >= 0 && row < this._bufferService.rows) {
+      this.renderRows(row, row);
+    }
   }
 
   public handleViewportVisibilityChange(isVisible: boolean): void {
+    this._cursorBlinkStateManager.setViewportVisible(isVisible);
     this._textBlinkStateManager.setViewportVisible(isVisible);
   }
 
@@ -501,6 +472,7 @@ export class DomRenderer extends Disposable implements IRenderer {
   }
 
   public clear(): void {
+    this._cursorBlinkStateManager.setBlinking(false);
     for (const e of this._rowElements) {
       /**
        * NOTE: This used to be `e.innerText = '';` but that doesn't work when using `jsdom` and
@@ -528,6 +500,10 @@ export class DomRenderer extends Disposable implements IRenderer {
     const cursorInactiveStyle = this._optionsService.rawOptions.cursorInactiveStyle;
     const rowInfo = { hasBlinkingCells: false };
 
+    this._cursorBlinkStateManager.setBlinking(
+      cursorBlink && this._coreService.isCursorInitialized && !this._coreService.isCursorHidden &&
+      cursorAbsoluteY >= buffer.ydisp && cursorAbsoluteY < buffer.ydisp + this._bufferService.rows
+    );
     for (let y = start; y <= end; y++) {
       const row = y + buffer.ydisp;
       const rowElement = this._rowElements[y];
@@ -567,11 +543,18 @@ export class DomRenderer extends Disposable implements IRenderer {
   }
 
   private _handleLinkHover(e: ILinkifierEvent): void {
-    this._setCellUnderline(e.x1, e.x2, e.y1, e.y2, e.cols, true);
+    this._setLinkUnderline(e, true);
   }
 
   private _handleLinkLeave(e: ILinkifierEvent): void {
-    this._setCellUnderline(e.x1, e.x2, e.y1, e.y2, e.cols, false);
+    this._setLinkUnderline(e, false);
+  }
+
+  private _setLinkUnderline(e: ILinkifierEvent, enabled: boolean): void {
+    this._setCellUnderline(e.x1, e.x2, e.y1, e.y2, e.cols, enabled);
+    for (const { y, x1, x2 } of e.siblings ?? []) {
+      this._setCellUnderline(x1, x2, y, y, e.cols, enabled);
+    }
   }
 
   private _setCellUnderline(x: number, x2: number, y: number, y2: number, cols: number, enabled: boolean): void {
@@ -601,8 +584,8 @@ export class DomRenderer extends Disposable implements IRenderer {
     const buffer = this._bufferService.buffer;
     const cursorAbsoluteY = buffer.ybase + buffer.y;
     const cursorX = Math.min(buffer.x, cols - 1);
-    const cursorBlink = this._optionsService.rawOptions.cursorBlink;
-    const cursorStyle = this._optionsService.rawOptions.cursorStyle;
+    const cursorBlink = this._coreService.decPrivateModes.cursorBlink ?? this._optionsService.rawOptions.cursorBlink;
+    const cursorStyle = this._coreService.decPrivateModes.cursorStyle ?? this._optionsService.rawOptions.cursorStyle;
     const cursorInactiveStyle = this._optionsService.rawOptions.cursorInactiveStyle;
     const rowInfo = { hasBlinkingCells: false };
 
@@ -652,62 +635,5 @@ export class DomRenderer extends Disposable implements IRenderer {
 
   private _updateTextBlinkState(): void {
     this._textBlinkStateManager.setNeedsBlinkInViewport(this._rowHasBlinkingCellsCount > 0);
-  }
-}
-
-class CursorBlinkStateManager {
-  private _idleTimeout: number | undefined;
-  private _isIdlePaused: boolean = false;
-
-  constructor(
-    private readonly _rowContainer: HTMLElement,
-    private readonly _coreBrowserService: ICoreBrowserService
-  ) {
-    if (this._coreBrowserService.isFocused) {
-      this._resetIdleTimer();
-    }
-  }
-
-  public dispose(): void {
-    this._clearIdleTimer();
-  }
-
-  public restartBlinkAnimation(): void {
-    if (this._isIdlePaused) {
-      this._rowContainer.classList.remove(Constants.CURSOR_BLINK_IDLE_CLASS);
-    }
-    this._resetIdleTimer();
-  }
-
-  public pause(): void {
-    this._isIdlePaused = false;
-    this._clearIdleTimer();
-  }
-
-  public resume(): void {
-    this._isIdlePaused = false;
-    this._rowContainer.classList.remove(Constants.CURSOR_BLINK_IDLE_CLASS);
-    this._resetIdleTimer();
-  }
-
-  private _resetIdleTimer(): void {
-    this._isIdlePaused = false;
-    this._clearIdleTimer();
-    this._idleTimeout = this._coreBrowserService.window.setTimeout(() => {
-      this._stopBlinkingDueToIdle();
-    }, RendererConstants.CURSOR_BLINK_IDLE_TIMEOUT);
-  }
-
-  private _clearIdleTimer(): void {
-    if (this._idleTimeout !== undefined) {
-      this._coreBrowserService.window.clearTimeout(this._idleTimeout);
-      this._idleTimeout = undefined;
-    }
-  }
-
-  private _stopBlinkingDueToIdle(): void {
-    this._rowContainer.classList.add(Constants.CURSOR_BLINK_IDLE_CLASS);
-    this._isIdlePaused = true;
-    this._idleTimeout = undefined;
   }
 }

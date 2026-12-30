@@ -72,6 +72,7 @@ const Dispatch = lazyZodSchema(() =>
     run_id: z.string(),
     contract_version: z.number(),
     status: z.string(),
+    capability_revoked_at: nullable,
     follow_up_of_dispatch_id: nullable,
     next_dispatch_id: nullable,
     creator_handle: nullable,
@@ -117,7 +118,7 @@ export type CrewRecipientRun = z.infer<typeof Run>
 const runColumns = `r.id, r.legacy, r.home_database, r.coordinator_pane_key, r.coordinator_orca_session_id,
   r.coordinator_orca_session_id_generation, r.consumer_generation`
 
-const dispatchColumns = `d.id, d.run_id, d.contract_version, d.status, d.follow_up_of_dispatch_id,
+const dispatchColumns = `d.id, d.run_id, d.contract_version, d.status, d.capability_revoked_at, d.follow_up_of_dispatch_id,
       (SELECT next.id FROM dispatch_contexts next WHERE next.follow_up_of_dispatch_id = d.id) AS next_dispatch_id, d.creator_handle, d.creator_pane_key, d.assignee_handle, d.assignee_pane_key,
       d.assignee_orca_session_id, d.process_incarnation, f.protocol_version, w.state AS worker_state, s.id AS sender_run_id, s.legacy AS sender_run_legacy, ${resource('h')} AS nested_resource`
 

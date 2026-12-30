@@ -4,7 +4,7 @@ import { compareCodePoints, createSidebarTextComparator } from '../sidebar-list/
 export type WorkspaceSortBy = PersistedUIState['sortBy']
 
 /** New workspaces get a createdAt + CREATE_GRACE_MS floor so ambient terminal activity cannot immediately bury them in Recent. */
-export const CREATE_GRACE_MS = 5 * 60 * 1000
+const CREATE_GRACE_MS = 5 * 60 * 1000
 
 /** Apply the grace floor during its time window; non-finite timestamps receive none. */
 export function recentActivityWithCreateGrace(
@@ -56,7 +56,7 @@ export function compareRecentActivityWithCreateGrace(
 }
 
 /** How one surface reads the sort keys from its own rows. */
-export type WorkspaceRowSortReader<Row> = {
+type WorkspaceRowSortReader<Row> = {
   label: (row: Row) => string
   /** Host-qualified id; breaks ties between rows whose labels are equal. */
   identity: (row: Row) => string

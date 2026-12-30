@@ -12,6 +12,7 @@ import {
 } from '../../bots/team-share/teammate-view-caller'
 import { collectMemorySnapshot } from '../../memory/collector'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
+import { checkOpenCodeTerminals } from '../../pty/opencode-terminal-profile'
 import { RuntimeAccountController } from '../agent-session/environment/runtime-account-controller'
 import { recoverStructuredSessionQuestions } from '../agent-session/lifecycle/structured-session-question-recovery'
 import {
@@ -35,17 +36,29 @@ import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-ent
 import { createAgentLaunchRecordWarmupGate } from './agent-launch-record-warmup-gate'
 import type { RuntimeHost, RuntimeHostDeps } from './runtime-host-contract'
 import { readRuntimeStatus } from './runtime-status-read'
+import type { RuntimeKey } from './runtime-key'
 import type { RuntimeStore } from './runtime-store-contract'
 
 export class RuntimeHostPart implements RuntimeHost {
   readonly runtimeId = randomUUID()
   readonly startedAt = Date.now()
+  readonly key: RuntimeKey
   readonly service: OrcaRuntimeService
   readonly inputs: RuntimeInputs
   readonly store: RuntimeStore | null
   readonly agentSessionClaimSigner: AgentSessionClaimSigner
-  readonly accounts = new RuntimeAccountController((change) =>
-    this.deps.usageLimits().onClaudeAccountSelected(change)
+  readonly accounts = new RuntimeAccountController(
+    (change) => this.deps.usageLimits().onClaudeAccountSelected(change),
+    async (accountId) => {
+      await checkOpenCodeTerminals(this.getLocalProvider(), accountId, (id) => {
+        const { leaves, windowTabs } = this.deps.records()
+        const leaf = Array.from(leaves.values()).find((entry) => entry.ptyId === id)
+        return (
+          leaf &&
+          (leaf.paneTitle || windowTabs.get(leaf.tabId)?.title || leaf.title || leaf.lastOscTitle)
+        )
+      })
+    }
   )
   readonly machineName = new RuntimeMachineName(() => this.store?.getSettings?.().machineName)
   botShareDevices: BotShareDevices | null = null
@@ -66,6 +79,7 @@ export class RuntimeHostPart implements RuntimeHost {
 
   constructor(private readonly deps: RuntimeHostDeps) {
     const { service, inputs } = deps
+    this.key = service
     this.service = service
     this.inputs = inputs
     this.store = inputs.store
@@ -143,10 +157,6 @@ export class RuntimeHostPart implements RuntimeHost {
     return isTeammateViewDevice(deviceId) && !viewerDeviceOfView(deviceId)
       ? this.readMachineName()
       : this.inputs.getPairedDeviceName(deviceId)
-  }
-
-  readPairedDeviceName(deviceId: string): string | null {
-    return this.pairedDeviceName(deviceId)
   }
 
   /** The Orca account a paired device says it is signed in to; null when it named none. */

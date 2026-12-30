@@ -42,12 +42,13 @@ import {
 } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { WslHostPhoneGate } from '../../wsl/host-lifecycle/wsl-host-phone-reach'
 import { readWslHostRecordsQuietly } from '../../wsl/host-lifecycle/wsl-host-connection-record'
-import { retireRemovedRuntimeEnvironment } from '../runtime-environments/catalog/runtime-environment-removal-cleanup'
-import { getRuntimeEnvironmentStatus } from '../runtime-environments/status/runtime-environment-status-probe'
+import { retireRemovedRuntimeEnvironment } from '../../runtime/environments/catalog/runtime-environment-removal-cleanup'
+import { getRuntimeEnvironmentStatus } from '../../runtime/environments/status/runtime-environment-status-probe'
 import { reconcileWslHostBridgePorts } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { changesWslHostAccounts } from '../../wsl/orcad/wsl-orcad-host-account-push'
 import {
   addWslHostThenSeedPermission,
+  forgetPushesOfRemovedHosts,
   pushHostAccounts,
   pushHostChatAutoName,
   seedHostPermission
@@ -166,6 +167,7 @@ async function startService(args: WslHostHandlerArgs): Promise<WslHostService | 
   ) {
     wireWslNodeRuntimePrefetch({ store: args.store, userDataPath: args.getUserDataPath() })
   }
+  forgetPushesOfRemovedHosts()
   args.store.onSettingsChanged((updates, settings) => {
     const ready = (): ReturnType<typeof created.getStatuses> =>
       created.getStatuses().filter((status) => status.state === 'ready')

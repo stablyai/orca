@@ -1,13 +1,13 @@
 // Composio's answers as Orca reads them: the shapes it checks, and how each becomes Orca's own type.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   ComposioApp,
   ComposioAppSignIn,
   ComposioConnection,
   ComposioConnectionStatus
-} from '../../shared/composio/composio-apps'
-import { composioAppLine } from '../../shared/composio/composio-curated-apps'
+} from '#shared/composio/composio-apps'
+import { composioAppLine } from '#shared/composio/composio-curated-apps'
 
 export const TRIGGER_EVENT = 'composio.trigger.message'
 export const EXPIRED_EVENT = 'composio.connected_account.expired'
@@ -151,7 +151,7 @@ export function statusOf(
   reason: string | null | undefined
 ): ComposioConnectionStatus {
   // A link nobody finished expires too; it never was a sign-in, so it reads as abandoned.
-  if (/before authorization/i.test(reason ?? '')) {
+  if (/before authorization|authorization was started but not completed/i.test(reason ?? '')) {
     return 'failed'
   }
   switch (status.toUpperCase()) {

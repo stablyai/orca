@@ -6,6 +6,7 @@ export const BROWSER_CLIENT_FILE_CHANNEL_HOST_CAPABILITY = 'file-channel-v1' as 
 
 // Why: base64 inflates 4/3, so a raw chunk this size stays well inside the runtime RPC envelope.
 export const BROWSER_CLIENT_FILE_CHANNEL_CHUNK_MAX_BYTES = 128 * 1024
+export const BROWSER_CLIENT_FILE_CHANNEL_FILENAME_MAX_LENGTH = 255
 export const BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES = 64 * 1024 * 1024
 export const BROWSER_CLIENT_FILE_CHANNEL_MAX_FILES_PER_COMMAND = 16
 export const BROWSER_CLIENT_FILE_CHANNEL_MAX_ACTIVE_DOWNLOADS = 8
@@ -71,10 +72,11 @@ export type BrowserClientFileChannelReadResult = z.infer<typeof BrowserClientFil
 export const BrowserClientFileChannelWriteParams = lazyZodSchema(() =>
   FileChannelPageAuthority.extend({
     transferId: Identity,
-    filename: z.string().min(1).max(255),
+    filename: z.string().min(1).max(BROWSER_CLIENT_FILE_CHANNEL_FILENAME_MAX_LENGTH),
     contentBase64: Base64Chunk,
     offset: z.number().int().nonnegative().max(BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES),
-    final: z.boolean()
+    final: z.boolean(),
+    confirmOnly: z.literal(true).optional()
   })
 )
 
@@ -85,6 +87,10 @@ export type BrowserClientFileChannelWriteParams = z.infer<
 export const BrowserClientFileChannelWriteResult = lazyZodSchema(() =>
   z.object({
     accepted: z.literal(true),
+    // A slow destination owns the bytes but cannot confirm a save on this request.
+    confirmationPending: z.literal(true).optional(),
+    canCheckConfirmation: z.literal(true).optional(),
+    canceled: z.literal(true).optional(),
     // Why: only the final chunk knows the committed destination, so earlier acks carry no path.
     workspaceRelativePath: z.string().max(4096).optional()
   })
@@ -99,9 +105,10 @@ export type BrowserClientFileChannelWriteResult = z.infer<
 export const BrowserClientFileChannelBeginParams = lazyZodSchema(() =>
   FileChannelPageAuthority.extend({
     transferId: Identity,
-    filename: z.string().min(1).max(255),
+    filename: z.string().min(1).max(BROWSER_CLIENT_FILE_CHANNEL_FILENAME_MAX_LENGTH),
     /** The address of the page that started the download, as the desktop's browser has it. */
     documentUrl: z.string().max(8192),
+    canCheckConfirmation: z.literal(true).optional(),
     /** An agent's path-free `download` on this page asked for it; only the host sends those. */
     agentDownload: z.literal(true).optional()
   })

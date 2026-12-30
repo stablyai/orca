@@ -1,10 +1,10 @@
 import type { IpcMainInvokeEvent, WebContents } from 'electron'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type {
   PrepareDroppedPathsRequest,
   PreparedDroppedPaths,
   StoreLocalChatImageResult
-} from '../../../shared/file-import/native-file-drop-preparation'
+} from '#shared/file-import/native-file-drop-preparation'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { abortWhenRendererGone } from '../../ipc/renderer-requests/renderer-lifetime-abort'
 import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
@@ -92,7 +92,7 @@ export function registerDroppedPathPreparationOn(options: {
         throw new Error('Invalid dropped paths request')
       }
       const { createRejectedNativeFileDropPayload, validateNativeFileDropPaths } =
-        await import('../../../shared/file-import/native-file-drop')
+        await import('#shared/file-import/native-file-drop')
       const validation = validateNativeFileDropPaths(args.paths)
       if (validation.status === 'rejected') {
         return {
@@ -101,7 +101,7 @@ export function registerDroppedPathPreparationOn(options: {
         }
       }
       const { approveUncPathsForSession } =
-        await import('../../ipc/filesystem/access/unc-host-approval')
+        await import('../../filesystem/access/unc-host-approval')
       approveUncPathsForSession(args.paths)
       const { createQueueForSender } = await getModules()
       return createQueueForSender(event.sender, getActive().load)(args)

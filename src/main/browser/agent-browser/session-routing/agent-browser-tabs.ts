@@ -1,9 +1,9 @@
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
 import type {
   BrowserTabInfo,
   BrowserTabListResult,
   BrowserTabSwitchResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../../browser-error'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 import type { AgentPageCommands } from '../command-queue/agent-page-commands'

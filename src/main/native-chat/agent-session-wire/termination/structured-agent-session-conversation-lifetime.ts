@@ -39,6 +39,7 @@ import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-s
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { stopClosedChat } from './structured-agent-session-closed-chat-stop'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { confirmStructuredAgentSessionIdle } from './structured-agent-session-detached-jobs'
 import {
   stopWorkspaceSleepChat,
   workspaceSleepStartAborts,
@@ -128,6 +129,7 @@ export function createStructuredAgentSessionConversationLifetime(
       if (!matches()) {
         return null
       }
+      // Sleep keeps the restart offer, so an open one does not refuse it.
       await (admit && admitClosingStructuredAgentSession(host, sessionId, admit))
       readRefusals.forget(sessionId)
       const record = deps().store.getConversation(sessionId)
@@ -184,17 +186,22 @@ export function createStructuredAgentSessionConversationLifetime(
       getConversation: (sessionId) => deps().store.getConversation(sessionId),
       replacedRuntime: (sessionId) => deps().store.replacedRuntime(sessionId)
     },
-    hasOpenDispatch: (id) => {
+    hasOpenDispatch: (id, pastDecidedRests) => {
       const record = deps().store.getConversation(id)
       return (
-        !!record && !!deps().hasOpenDispatch?.(record, sessions.get(id)?.lastProviderTurnCommit)
+        !!record &&
+        !!deps().hasOpenDispatch?.(
+          record,
+          sessions.get(id)?.lastProviderTurnCommit,
+          pastDecidedRests
+        )
       )
     },
     providerHoldsDispatch: (id) => deps().adapter.holdsDispatch?.(id) === true,
-    confirmIdle: (sessionId) => deps().adapter.confirmIdle?.(sessionId),
-    awaitsSchedule: (id, now) => deps().adapter.awaitsSchedule?.(id, now) === true,
-    reconcileStaleChildWork: (sessionId) =>
-      deps().adapter.reconcileStaleChildWork?.(sessionId) ?? false,
+    confirmIdle: (id, agentOnly) => confirmStructuredAgentSessionIdle(deps(), id, agentOnly),
+    awaitsSchedule: (id, now, anyTime) =>
+      deps().adapter.awaitsSchedule?.(id, now, anyTime) === true,
+    reconcileStaleChildWork: (id) => deps().adapter.reconcileStaleChildWork?.(id) ?? false,
     drainProviderEvidence: (sessionId) =>
       drainStructuredAgentSessionProviderEvidence(host.context().runtimeState, sessionId),
     // Host eviction is reportable interruption, not personal cancellation.
@@ -210,6 +217,7 @@ export function createStructuredAgentSessionConversationLifetime(
 
   const stopStartingChild = createStructuredAgentSessionStopStartingChild(host)
   return {
+    closeConversation,
     closeForWorkspaceSleep,
     idleSweep,
     stopAgent,
@@ -309,14 +317,17 @@ export function createStructuredAgentSessionConversationLifetime(
       }
       return serialize(sessionId, async () => {
         if (admit) {
-          await admitClosingStructuredAgentSession(host, sessionId, admit, keepPersonInputAfter)
+          await admitClosingStructuredAgentSession(host, sessionId, admit, {
+            keepPersonInputAfter,
+            keepRestartWork: true
+          })
         }
         readRefusals.forget(sessionId)
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {
           host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
         }
         await holdStopClose(sessionId, () =>
-          stopClosedChat(host.context(), sessionId, cause, evictedBy)
+          stopClosedChat(host.context(), serialize, sessionId, cause, evictedBy)
         )
       })
     }

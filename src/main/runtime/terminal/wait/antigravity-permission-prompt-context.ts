@@ -1,7 +1,7 @@
 /** Extracts redacted tool, detail, reason, and wrap/clipping signals from an Antigravity prompt body. */
-import { isAntigravityComposerRule } from '../../../../shared/terminal/input/antigravity-composer'
-import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { ellipsizeCodeUnits } from '../../../../shared/text/surrogate-safe-text-slice'
+import { isAntigravityComposerRule } from '#shared/terminal/input/antigravity-composer'
+import type { RuntimeTerminalRowMetadata } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import {
   buildSoftWrappedLogicalLines,
   replaceWrappedDispatchCapabilities

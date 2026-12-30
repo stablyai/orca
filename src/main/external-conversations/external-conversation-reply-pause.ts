@@ -1,4 +1,4 @@
-import type { JournalConnectorReplyCut } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { JournalConnectorReplyCut } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
 import type { UsageLimitPause } from './external-conversation-reply-fill'
 

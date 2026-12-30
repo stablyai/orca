@@ -1,27 +1,27 @@
 import {
   isOrcadMigrationLocalWslSource,
   requireOrcadMigrationSshSource
-} from '../../../../../shared/orcad-migration/orcad-migration-source-kind'
+} from '#shared/orcad-migration/orcad-migration-source-kind'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   OrcadMigrationCatalogPayload,
   OrcadMigrationManifestSource
-} from '../../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/orcad-migration/orcad-migration-manifest'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
-import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/workspace/identity/workspace-scope'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
-} from '../../../../../shared/worktree/host-qualified-identity'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+} from '#shared/worktree/host-qualified-identity'
+import type { Repo } from '#shared/repository/repo-types'
 import { ownerKeyBelongsToRepo } from '../../../../orca-profiles/project-transfer/profile-project-worktree-identity'
 import { repoBelongsToOrcadSource } from './orcad-source-ownership'
 

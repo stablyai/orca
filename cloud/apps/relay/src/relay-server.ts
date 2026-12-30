@@ -21,7 +21,7 @@ import {
   startCellReserveModeWatch
 } from './cell/reservations/cell-reserve-mode.js'
 import { ShadowDirectoryCompare } from './cell/seats/shadow-directory-compare.js'
-import { type ShadowSeatPoller, startShadowSeatPoller } from './cell/seats/shadow-seat-directory.js'
+import { type ShadowSeatPoller, startShadowSeatPoller } from './cell/seats/shadow-seat-poller.js'
 import type { RelayConfig } from './config.js'
 import { HostSessionRegistry } from './connections/host-session-registry.js'
 import { RelayConnectionLedger } from './connections/relay-connection-ledger.js'

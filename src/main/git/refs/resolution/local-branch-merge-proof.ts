@@ -1,15 +1,16 @@
-import { GIT_MERGE_PREVIEW_TIMEOUT_MS } from '../../../../shared/git/commands/git-command-timeout'
+import { findGitSubcommandIndex } from '#shared/git/commands/git-command-classification'
+import { GIT_MERGE_PREVIEW_TIMEOUT_MS } from '#shared/git/commands/git-command-timeout'
 import {
   branchHasNoUnmergedChangesOnAnyTarget,
   branchHasNoUnmergedChangesWithLazyTargetRefresh,
   getBranchCleanupTargetRefs,
   isLocalTargetRef,
   type GitBranchCleanupExecOptions
-} from '../../../../shared/git/branches/git-branch-cleanup'
+} from '#shared/git/branches/git-branch-cleanup'
 import {
   createUnlandedProofMemo,
   UnlandedBranchProofs
-} from '../../../../shared/git/branches/git-branch-unlanded-memo'
+} from '#shared/git/branches/git-branch-unlanded-memo'
 import { readCommitPairScope } from '../../source-control/comparisons/commit-pair-cache'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
@@ -53,7 +54,7 @@ export async function localBranchHasNoUnmergedChanges(args: {
       const execOptionsForCwd = gitExecOptions(cwd, options)
       if (
         options.backgroundBranchProof &&
-        (argv[0] === 'merge-tree' || execOptions?.discardWrittenObjects)
+        (argv[findGitSubcommandIndex(argv)] === 'merge-tree' || execOptions?.discardWrittenObjects)
       ) {
         execOptionsForCwd.timeout = Math.min(
           execOptionsForCwd.timeout ?? Infinity,

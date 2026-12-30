@@ -220,6 +220,8 @@ export type IPtyProvider = {
   closeStartupQueryAuthority?: (id: string) => Promise<number> | number
   /** Host-wide viewer colours the PTY owner answers OSC 10/11 from. */
   setColorQueryReplyColors?: (colors: TerminalOscColorQueryReplyColors) => void
+  /** Sends an owner in another process one paired device's changed theme, or without an id every device's. */
+  syncDeviceThemes?: (deviceId?: string) => void
   acknowledgeDataEvent(id: string, charCount: number): void
   hasChildProcesses(id: string): Promise<boolean>
   supportsForegroundObservation?(id: string): boolean
@@ -228,6 +230,8 @@ export type IPtyProvider = {
   confirmForegroundProcess?: (id: string) => Promise<string | null>
   /** Fresh execution-host proof that the spawned shell owns the PTY foreground. */
   confirmShellForeground?: (id: string) => Promise<boolean>
+  /** Proof that armed mouse tracking was left by a dead program; hosts that cannot tell leave it out. */
+  confirmMouseTrackingStale?: (id: string) => Promise<boolean>
   /** Persist main's live launch where the PTY outlives main; only the daemon keeps one. */
   setLaunchNote?: (id: string, change: DaemonLaunchNoteChange) => void
   serialize(ids: string[]): Promise<string>

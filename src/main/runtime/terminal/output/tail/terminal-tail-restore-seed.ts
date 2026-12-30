@@ -1,4 +1,5 @@
-import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { MAX_RESTORE_TAIL_SEED_CHARS } from '#shared/terminal/replay/terminal-scrollback-limits'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { normalizeTerminalChunk } from '../terminal-ansi-normalization'
 import {
   EMPTY_TAIL_LINE_RING,
@@ -8,9 +9,6 @@ import {
 import { appendNormalizedToTailBuffer } from './terminal-tail-buffer'
 import { appendCompletedTerminalTranscript } from './terminal-tail-state'
 import type { RetainedTailRedrawCursor } from './terminal-tail-redraw-buffer'
-
-// Multi-MB restore payloads retain only a tail; cap spawn-path parsing to the relevant suffix.
-export const MAX_RESTORE_TAIL_SEED_CHARS = 256 * 1024
 
 export type RestoredTerminalTailSeed = {
   lines: TerminalLineRing

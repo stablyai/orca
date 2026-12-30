@@ -4,10 +4,10 @@ import type {
   NativeChatImageRefBlock,
   NativeChatMessage,
   NativeChatTextBlock
-} from '../../../../shared/native-chat/native-chat-types'
-import { agentSessionHostStatusBody } from '../../../../shared/agent-session/view/agent-session-host-status-rows'
+} from '#shared/native-chat/native-chat-types'
+import { agentSessionHostStatusBody } from '#shared/agent-session/view/agent-session-host-status-rows'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { blockText } from '../../transcript-decoding/transcript-record-blocks'
 // Electron-free: imported by the OpenCode SQLite worker.

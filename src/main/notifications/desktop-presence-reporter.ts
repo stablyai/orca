@@ -2,11 +2,11 @@ import {
   DESKTOP_PRESENCE_REPORT_INTERVAL_MS,
   NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY
 } from '../../shared/app-lifecycle/presence/desktop-client-presence'
-import { getRuntimeEnvironmentStatusSnapshots } from '../ipc/runtime-environments/connections/runtime-environment-request-connections'
+import { getRuntimeEnvironmentStatusSnapshots } from '../runtime/environments/connections/runtime-environment-request-connections'
 import {
   listReadySharedControlSockets,
   type ReadySharedControlSocket
-} from '../ipc/runtime-environments/connections/runtime-environment-shared-control-answers'
+} from '../runtime/environments/connections/runtime-environment-shared-control-answers'
 import { getSystemPowerState } from '../power/system-power-lifecycle'
 
 const SAMPLE_INTERVAL_MS = 5_000

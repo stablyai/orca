@@ -1,16 +1,16 @@
 import * as fs from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import type { AntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import { redactString } from '../../../shared/observability/redactor'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { redactString } from '#shared/observability/redactor'
 import {
   stripAnsiEscapeSequences,
   TERMINAL_CONTROL_CHARACTER_PATTERN
-} from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { ACP_AUTH_REQUIRED_CODE } from '../../acp/launch/acp-auth-error-classifier'
 import type { AcpAgentError } from '../../acp/transport/acp-errors'
 import {

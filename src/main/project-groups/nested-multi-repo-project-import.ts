@@ -44,6 +44,8 @@ export async function importNestedAsMultiRepoProject(args: {
   selectedPaths: readonly string[]
   rejectedPaths: readonly string[]
   connectionId?: string
+  /** See ProjectFolderAdmission. */
+  savedThroughWsl?: (windowsPath: string) => Repo | undefined
 }): Promise<{
   result: ProjectGroupImportResult
   addedRepos: Repo[]
@@ -108,15 +110,16 @@ export async function importNestedAsMultiRepoProject(args: {
       const realPathKey = await realpath(resolvedPath)
         .then(normalizeRuntimePathForComparison)
         .catch(() => null)
-      const existingRepo = store
-        .getRepos()
-        .find(
-          (candidate) =>
-            getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID &&
-            (normalizeRuntimePathForComparison(candidate.path) === normalizedPath ||
-              (realPathKey !== null &&
-                normalizeRuntimePathForComparison(candidate.path) === realPathKey))
-        )
+      const existingRepo =
+        store
+          .getRepos()
+          .find(
+            (candidate) =>
+              getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID &&
+              (normalizeRuntimePathForComparison(candidate.path) === normalizedPath ||
+                (realPathKey !== null &&
+                  normalizeRuntimePathForComparison(candidate.path) === realPathKey))
+          ) ?? args.savedThroughWsl?.(resolvedPath)
       const gitRemoteIdentity =
         existingRepo?.gitRemoteIdentity ?? (await readOriginIdentity(resolvedPath))
       validatedMembers.push({
@@ -148,13 +151,14 @@ export async function importNestedAsMultiRepoProject(args: {
   }
 
   const normalizedParent = normalizeRuntimePathForComparison(parentPath)
-  const existingAnchor = store
-    .getRepos()
-    .find(
-      (candidate) =>
-        getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID &&
-        normalizeRuntimePathForComparison(candidate.path) === normalizedParent
-    )
+  const existingAnchor =
+    store
+      .getRepos()
+      .find(
+        (candidate) =>
+          getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID &&
+          normalizeRuntimePathForComparison(candidate.path) === normalizedParent
+      ) ?? args.savedThroughWsl?.(parentPath)
   const addedRepos: Repo[] = []
   let anchorRepo = existingAnchor
   if (!anchorRepo) {

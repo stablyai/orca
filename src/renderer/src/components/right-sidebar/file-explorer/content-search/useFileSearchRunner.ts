@@ -20,7 +20,7 @@ import {
 } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
 import type { FileSearchTarget } from './useFileSearchScope'
-import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
+import type { SearchResult } from '#shared/file-search/code-search-types'
 import {
   isFileSearchRequestSnapshotCurrent,
   takeFileSearchRequestSnapshot
@@ -263,6 +263,7 @@ export function useFileSearchRunner({
                   useRegex: activeSearchState?.useRegex ?? false,
                   includePattern: activeSearchState?.includePattern || undefined,
                   excludePattern: activeSearchState?.excludePattern || undefined,
+                  includeSkipsIgnored: true,
                   maxResults: SEARCH_MAX_RESULTS
                 },
                 controller.signal

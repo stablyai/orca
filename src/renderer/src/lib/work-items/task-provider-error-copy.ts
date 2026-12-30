@@ -193,7 +193,7 @@ export function taskProviderErrorText(error: unknown, errorCode?: unknown, t?: T
     : Object.hasOwn(LEGACY_CODES, message)
       ? LEGACY_CODES[message]
       : undefined
-  return code === undefined ? raw : COPY[code]()
+  return code === undefined ? message : COPY[code]()
 }
 
 export function taskProviderErrorMessage(result: { error?: unknown; errorCode?: unknown }): string {

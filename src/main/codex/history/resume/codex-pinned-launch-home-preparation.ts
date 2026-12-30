@@ -6,8 +6,35 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
+import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
+import type { CodexLaunchConfigPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
 import { codexHookService } from '../../hooks/installation/hook-service'
 import { reconcileCodexHooksForLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
+
+/** One settings copy: later runs return its first result or rethrow its error. */
+function createCodexConfigMirrorOnce(
+  homes: CodexSettingsPromotionHomes
+): CodexLaunchConfigPreparation {
+  let result: { value: boolean } | { error: unknown } | undefined
+  return {
+    pendingMirror: () => (result ? null : homes),
+    settle: (settled) => (result ??= settled),
+    run: () => {
+      if (!result) {
+        try {
+          result = { value: syncSystemConfigIntoManagedCodexHome(homes) }
+        } catch (error) {
+          result = { error }
+        }
+      }
+      if ('error' in result) {
+        throw result.error
+      }
+      return result.value
+    },
+    complete: () => {}
+  }
+}
 
 type PinnedHomeDeps = {
   getRuntimeHome: () => Pick<CodexRuntimeHomeService, 'prepareAccountHistoryForPinnedHome'> | null
@@ -36,24 +63,12 @@ export async function prepareCodexPinnedLaunchHome(
     } else if (enabled) {
       await codexHookService.installForLaunchPrep(home, true, isHooksEnabled)
     } else {
-      const homes = { runtimeHomePath: home, systemHomePath }
-      let mirrored: boolean | undefined
       await codexHookService.prepareRuntimeHomeForLaunch(
         home,
         undefined,
         isHooksEnabled,
         true,
-        {
-          pendingMirror: () => (mirrored === undefined ? homes : null),
-          settle(result) {
-            if ('error' in result) {
-              throw result.error
-            }
-            mirrored = result.value
-          },
-          run: () => (mirrored ??= syncSystemConfigIntoManagedCodexHome(homes)),
-          complete: () => {}
-        },
+        createCodexConfigMirrorOnce({ runtimeHomePath: home, systemHomePath }),
         readAgentHookAdmissionPhase(settings) === 'waiting'
       )
     }

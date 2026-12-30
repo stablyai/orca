@@ -28,11 +28,11 @@ import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-
 import {
   advanceLoadGeneration,
   getLoadGeneration,
+  ptyEndings,
   ptyIncarnations,
   ptyLoadGeneration,
   ptyProcesses,
   ptyShutdownOperations,
-  ptyTerminationMode,
   ptyWslDistroById,
   type DataCallback,
   type ExitCallback
@@ -55,7 +55,7 @@ import {
   writeLocalPty
 } from './local-pty-session-operations'
 import { spawnLocalPty } from './local-pty-spawn'
-import { killAllLocalPtys, killOrphanedLocalPtys, shutdownLocalPty } from './local-pty-termination'
+import { killOrphanedLocalPtys, shutdownLocalPty } from './local-pty-termination'
 
 export class LocalPtyProvider implements IPtyProvider {
   private readonly foregroundAuthority = randomUUID()
@@ -84,7 +84,7 @@ export class LocalPtyProvider implements IPtyProvider {
   }
 
   private refreshLoadGeneration(id: string): void {
-    if (this.hasPty(id) && !ptyShutdownOperations.has(id) && !ptyTerminationMode.has(id)) {
+    if (this.hasPty(id) && !ptyShutdownOperations.has(id) && !ptyEndings.get(id)?.terminationMode) {
       ptyLoadGeneration.set(id, getLoadGeneration())
     }
   }
@@ -283,9 +283,5 @@ export class LocalPtyProvider implements IPtyProvider {
 
   getPtyProcess(id: string): pty.IPty | undefined {
     return getLocalPtyProcess(id)
-  }
-
-  killAll(): void {
-    killAllLocalPtys()
   }
 }

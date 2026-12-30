@@ -160,7 +160,8 @@ export function recoverableChatRow(
   part: Part,
   primary: DurableDraftRowBackend,
   store: PageDeviceStore | null,
-  fit: (value: unknown, fits: (candidate: unknown) => boolean) => unknown
+  fit: (value: unknown, fits: (candidate: unknown) => boolean) => unknown,
+  fitsPrimary?: (value: unknown) => boolean
 ): DurableDraftRowBackend {
   const { hostId, worktreeId } = workspace
   const key = [hostId, worktreeId, part].join('\0')
@@ -169,9 +170,11 @@ export function recoverableChatRow(
       ? deviceStoreDraftBackend(store, chatRecoveryDeviceKey(hostId, worktreeId, part))
       : null
     : legacyRecovery(recoveryKey(workspace, part))
-  const fits = store
-    ? fitsDeviceStore
-    : (value: unknown) => JSON.stringify(value).length <= PAGE_STORAGE_MAX_VALUE_CHARS
+  const fits =
+    fitsPrimary ??
+    (store
+      ? fitsDeviceStore
+      : (value: unknown) => JSON.stringify(value).length <= PAGE_STORAGE_MAX_VALUE_CHARS)
   const fitsRecovery = store
     ? fitsDeviceStore
     : (value: unknown) => encodeDeviceStoreValue(value).length <= PAGE_STORAGE_MAX_VALUE_CHARS

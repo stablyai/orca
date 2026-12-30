@@ -157,20 +157,15 @@ export function projectQueuedMessageCards(
   let agent = session.chatAgent
   const cards = ordered.map((message) => {
     const resumeEligible = message.state === 'waiting' && !message.paused
-    const targetsOtherAgent =
-      message.targetAgent !== undefined &&
-      session.chatAgent !== undefined &&
-      message.targetAgent !== session.chatAgent
-    let switchesTo: string | undefined
-    if (message.targetAgent) {
-      // Returned/paused cards will not auto-drain ahead of waiting cards, so compare them against chatAgent without advancing the cursor.
-      const priorAgent = resumeEligible ? agent : session.chatAgent
-      if (priorAgent !== undefined && message.targetAgent !== priorAgent) {
-        switchesTo = message.targetAgent
-      }
-      if (resumeEligible) {
-        agent = message.targetAgent
-      }
+    const target = message.targetAgent
+    const switching =
+      target !== undefined && session.chatAgent !== undefined && target !== session.chatAgent
+    // Returned and paused cards do not advance the queue's agent.
+    const priorAgent = resumeEligible ? agent : session.chatAgent
+    const switchesTo =
+      target && priorAgent !== undefined && target !== priorAgent ? target : undefined
+    if (target && resumeEligible) {
+      agent = target
     }
     const hold: QueuedMessageCardHold =
       message.state === 'returned'
@@ -180,7 +175,8 @@ export function projectQueuedMessageCards(
           : queuedMessageShowsQueuePause(message, session.queuePaused)
             ? 'queue-paused'
             : 'turn'
-    const taskWait = targetsOtherAgent && session.nextWhileMonitoring === message.messageId
+    const taskWait =
+      hold === 'turn' && switching && session.nextWhileMonitoring === message.messageId
     const from = readAgentMessageSource(message.body.from)
     const rawOwner = message.itemOwner ?? message.body.itemOwner
     const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
@@ -203,15 +199,16 @@ export function projectQueuedMessageCards(
       ...(resumeEligible ? { resumeEligible: true as const } : {}),
       ...(queuedMessageEditableText(message.body) === null ? { notEditable: true as const } : {}),
       ...(message.body.command !== undefined ? { command: true as const } : {}),
-      ...((message.body.command !== undefined && session.agentWorking) ||
-      (targetsOtherAgent &&
+      ...(taskWait ||
+      (message.body.command !== undefined && session.agentWorking) ||
+      (switching &&
         (session.agentWorking || session.nextWhileMonitoring != null) &&
         (message.messageId !== leading || !TURN_INTERRUPT_AGENTS.has(session.chatAgent ?? '')))
         ? { waitsForAgent: true as const }
         : {}),
       ...(switchesTo !== undefined ? { switchesTo } : {}),
-      ...(hold === 'turn' && taskWait ? { waitsForBackgroundTasks: true as const } : {}),
-      ...(targetsOtherAgent ? { targetsOtherAgent: true as const } : {}),
+      ...(taskWait ? { waitsForBackgroundTasks: true as const } : {}),
+      ...(switching ? { targetsOtherAgent: true as const } : {}),
       ...(message.pausedReason !== undefined ? { pausedReason: message.pausedReason } : {}),
       ...(message.returnedReason !== undefined ? { returnedReason: message.returnedReason } : {}),
       ...(message.returnedRejection !== undefined

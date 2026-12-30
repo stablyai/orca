@@ -5,7 +5,7 @@ src/main/ipc/pty/runtime/kill.ts
 src/main/ipc/runtime-environments/managed-orcad/orcad-delta-move-handlers.ts
 src/main/ipc/ssh/ssh-connect-flow.ts
 src/main/ipc/ssh/ssh-host-server-on-connect-wiring.ts
-src/main/ipc/ssh/ssh-session-teardown.ts
+src/main/ssh/application/ssh-session-teardown.ts
 src/main/ipc/ssh/ssh.ts
 src/main/managed-server/install/remote-install-model.ts
 src/main/managed-server/lifecycle/orcad-runtime-conversion-wiring.ts

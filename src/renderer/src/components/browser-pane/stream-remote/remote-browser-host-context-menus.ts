@@ -1,4 +1,4 @@
-import type { BrowserContextMenuTarget } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
+import type { BrowserContextMenuTarget } from '#shared/browser/guest-lifecycle/browser-guest-events'
 
 // The host reports the menu right after the forwarded press reaches the page; past this it opened none.
 const RIGHT_PRESS_MENU_WAIT_MS = 3_000
@@ -42,8 +42,10 @@ export class RemoteBrowserHostContextMenus {
     return press !== null && (press.sentAt === null || !this.waitEnded(press.sentAt))
   }
 
-  clearPress(): void {
-    this.press = null
+  clearPress(press?: RemoteBrowserHostMenuPress): void {
+    if (!press || this.press === press) {
+      this.press = null
+    }
   }
 
   setListener(listener: RemoteBrowserHostContextMenuListener | null): void {

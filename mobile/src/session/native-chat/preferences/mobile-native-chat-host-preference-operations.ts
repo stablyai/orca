@@ -1,3 +1,4 @@
+import type { GlobalSettings } from '../../../../../src/shared/settings/global-settings-types'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import type { RpcCompatibleReader } from '../../../transport/rpc/rpc-operation-contract'
 import { connectionHostSettingsRead } from '../../../query/host-settings-query'
@@ -41,40 +42,41 @@ export const botQueueFollowUpsRead = connectionHostSettingsRead(
   )
 )
 
-const rawQueueFollowUpsRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'settings.native-chat-follow-up-behavior-or-skip',
-    method: 'settings.get',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: reportedBooleanSettingReader('nativeChatQueueFollowUps', 'follow-up-behavior')
-  })
-)
-export const nativeChatQueueFollowUpsRead = connectionHostSettingsRead(rawQueueFollowUpsRead)
-
-const rawCiResultLinesRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'settings.native-chat-ci-result-lines-or-skip',
-    method: 'settings.get',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: reportedBooleanSettingReader('nativeChatCiResultLines', 'ci-result-lines')
-  })
-)
-export const nativeChatCiResultLinesRead = connectionHostSettingsRead(rawCiResultLinesRead)
-
-const rawBareGitHubReferencesRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'settings.native-chat-bare-github-references-or-skip',
-    method: 'settings.get',
-    acceptance: 'success-result-or-skip',
-    barrier: 'after-caller-barrier',
-    read: reportedBooleanSettingReader(
-      'nativeChatLinkBareGitHubReferences',
-      'bare-github-references'
+function reportedSwitchRead<Variant extends string>(
+  name: string,
+  key: keyof GlobalSettings,
+  variant: Variant
+) {
+  return connectionHostSettingsRead(
+    bindDeferredRpcOperation(
+      defineRpcOperation({
+        name,
+        method: 'settings.get',
+        acceptance: 'success-result-or-skip',
+        barrier: 'after-caller-barrier',
+        read: reportedBooleanSettingReader(key, variant)
+      })
     )
-  })
+  )
+}
+
+export const nativeChatQueueFollowUpsRead = reportedSwitchRead(
+  'settings.native-chat-follow-up-behavior-or-skip',
+  'nativeChatQueueFollowUps',
+  'follow-up-behavior'
 )
-export const nativeChatBareGitHubReferencesRead = connectionHostSettingsRead(
-  rawBareGitHubReferencesRead
+export const nativeChatCiResultLinesRead = reportedSwitchRead(
+  'settings.native-chat-ci-result-lines-or-skip',
+  'nativeChatCiResultLines',
+  'ci-result-lines'
+)
+export const nativeChatBareGitHubReferencesRead = reportedSwitchRead(
+  'settings.native-chat-bare-github-references-or-skip',
+  'nativeChatLinkBareGitHubReferences',
+  'bare-github-references'
+)
+export const nativeChatTurnDiffsRead = reportedSwitchRead(
+  'settings.native-chat-turn-diffs-or-skip',
+  'nativeChatTurnDiffSummary',
+  'turn-diffs'
 )

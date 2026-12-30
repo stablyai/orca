@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from 'react'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
@@ -6,6 +6,7 @@ import { useSettledMobileNativeChatInputLock } from '../field/use-mobile-native-
 import { readMobileNativeChatBoxQuestion } from '../drafts/mobile-native-chat-draft-table'
 import {
   mobileNativeChatDraftDestination,
+  type MobileNativeChatDraftDestination,
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
@@ -30,6 +31,7 @@ import {
   type MobileNativeChatOfflineSend
 } from './mobile-native-chat-offline-sends'
 import { useMobileOfflineQueuedEdit } from './use-mobile-offline-queued-edit'
+import { hasStructuredMobileNativeChatInFlightSend } from './mobile-native-chat-in-flight-sends'
 
 type Send = (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
 
@@ -75,12 +77,18 @@ export function useMobileNativeChatOfflineQueue(args: {
   useLayoutEffect(() => {
     active.current = args
   }, [args])
-  const [draining, setDraining] = useState(false)
-  const drainingRef = useRef(false)
+
+  // A journal echo can remove the sending row before its request returns.
+  const draining = useRef<MobileNativeChatDraftDestination[]>([])
+  const [drained, finishDrain] = useReducer((count: number) => count + 1, 0)
+  const isDraining = useCallback(
+    (target: string) => draining.current.some((entry) => entry.active && entry.scope === target),
+    []
+  )
 
   const dispatch = useCallback(
     async (target: string, id: string, manual = false): Promise<boolean> => {
-      if (target !== active.current.scope) {
+      if (target !== active.current.scope || isDraining(target)) {
         return false
       }
       const queued = beginMobileNativeChatOfflineSend(target, id, manual)
@@ -95,10 +103,9 @@ export function useMobileNativeChatOfflineQueue(args: {
         settleMobileNativeChatOfflineSend(target, id, false)
         return false
       }
-      drainingRef.current = true
-      setDraining(true)
       // A tab closed meanwhile took its queue with it; a late answer must not bring one back. A reopened one moved it.
       const destination = mobileNativeChatDraftDestination(target)
+      draining.current.push(destination)
       let handedBack = false
       const putBack = () => {
         handedBack = true
@@ -113,26 +120,33 @@ export function useMobileNativeChatOfflineQueue(args: {
           ...(queued.goal ? { goal: true } : {}),
           ...(queued.targetSelection ? { targetSelection: queued.targetSelection } : {}),
           queued,
+          fromOfflineQueue: true,
           omitFromHistory: queued.omitFromHistory,
           onHandBack: putBack
         })
       } finally {
-        // A hand-back during the send (a lost command reply) already returned it paused; keep it.
-        settleMobileNativeChatOfflineSend(destination.scope, queued.id, sent && !handedBack)
-        drainingRef.current = false
-        setDraining(false)
+        // An unresolved structured send still owns its queue position until the journal or hand-back settles it.
+        const structuredInFlight = hasStructuredMobileNativeChatInFlightSend(
+          destination.scope,
+          queued.id
+        )
+        if (!sent || handedBack || !structuredInFlight) {
+          settleMobileNativeChatOfflineSend(destination.scope, queued.id, sent && !handedBack)
+        }
+        draining.current = draining.current.filter((entry) => entry !== destination)
+        finishDrain()
       }
       return sent
     },
-    []
+    [isDraining]
   )
 
-  const head = sends[0]
   useEffect(() => {
-    if (ready && scope && !draining && head && !head.paused && !head.sending && !head.editKey) {
+    const head = sends[0]
+    if (ready && scope && head && !head.paused && !head.sending && !head.editKey) {
       void dispatch(scope, head.id)
     }
-  }, [dispatch, draining, head, ready, scope])
+  }, [dispatch, drained, ready, scope, sends])
 
   const queueSend = useCallback<Send>(
     async (text, intent) => {
@@ -148,7 +162,7 @@ export function useMobileNativeChatOfflineQueue(args: {
         omitFromHistory && !intent?.queued
           ? (intent?.targetSelection ?? readTargetSelection?.())
           : undefined
-      if (!scope || !(offline || waiting || drainingRef.current)) {
+      if (!scope || (!offline && !waiting && !isDraining(scope))) {
         const accepted = await send(
           text,
           omitFromHistory
@@ -226,12 +240,12 @@ export function useMobileNativeChatOfflineQueue(args: {
       }
       return true
     },
-    [offline, readTargetSelection, scope, send, args.structuredSessionId]
+    [isDraining, offline, readTargetSelection, scope, send, args.structuredSessionId]
   )
 
   const sendNow = useCallback(
     async (id: string) => {
-      if (!scope || !ready || drainingRef.current) {
+      if (!scope || !ready) {
         return false
       }
       return dispatch(scope, id, true)

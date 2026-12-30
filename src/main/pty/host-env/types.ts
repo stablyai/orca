@@ -67,12 +67,14 @@ export type PrepareCodexSessionResume = (args: {
   providerSession: AgentProviderSessionMetadata
   target: CodexAccountSelectionTarget
   launchEnv?: NodeJS.ProcessEnv
+  savedCodexAccountId?: string
   useSelectedAccount?: boolean
   accountRestart?: {
     ptyId: string
     homeRoute?: CodexPaneHomeRoute
+    pinDestination?: boolean
     allowIdlePreStopCheck?: boolean
-    stop: () => Promise<void>
+    stop: (fallbackPath?: string, canMove?: () => boolean) => Promise<void>
   }
 }) => Promise<CodexSessionResumePreparation | null>
 

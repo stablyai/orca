@@ -111,12 +111,12 @@ function readScopedLineage(
   reads?: ScopedWorktreeReads
 ): ScopedLineageSnapshot {
   if (!reads) {
-    const lineageById = store.getAllWorktreeLineage?.() ?? {}
+    const lineageById = store.getAllWorktreeLineage()
     return { lineageById, childrenByParentId: buildWorktreeLineageChildrenIndex(lineageById) }
   }
   const state = batchStateFor(reads)
   if (!state.lineage) {
-    const lineageById = store.getAllWorktreeLineage?.() ?? {}
+    const lineageById = store.getAllWorktreeLineage()
     state.lineage = {
       lineageById,
       childrenByParentId: buildWorktreeLineageChildrenIndex(lineageById)
@@ -296,7 +296,7 @@ export function lineageConnectedRepos(
   store: Pick<RuntimeStore, 'getRepos' | 'getAllWorktreeLineage'>,
   repo: Repo
 ): Repo[] {
-  const lineageById = store.getAllWorktreeLineage?.() ?? {}
+  const lineageById = store.getAllWorktreeLineage()
   const repoIdOf = (id: string): string | undefined => splitWorktreeIdForFilesystem(id)?.repoId
   const seeds = Object.entries(lineageById)
     .flatMap(([childId, lineage]) => [childId, lineage.parentWorktreeId])

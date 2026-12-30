@@ -5,24 +5,26 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   installPluginFromLocalPath,
   readPluginLockfile,
-  removeInstalledPlugin
+  removeInstalledPlugin,
+  rollbackInstalledPlugin
 } from './plugin-install'
 import { PluginService } from '../plugin-service'
 import { PluginMarketplaceInstaller } from '../catalog/plugin-marketplace-installer'
 import { PluginMarketplaceService } from '../catalog/plugin-marketplace-service'
 import { updatePluginFromCli } from '../cli/plugin-cli-update'
 import { readPluginCurrentPointer } from './plugin-current-pointer'
+import { readPluginRollbackVersion } from './plugin-rollback-candidate'
 import { installStagedPluginTree } from './plugin-install-staging'
 import { stagePluginLocalInstall } from './plugin-staged-install'
 import { getRequiredTeamPlugins } from './plugin-team-install-policy'
 import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
 import { initializeActiveTeamProfile } from '../../orca-profiles/cloud-auth/active-team-capabilities'
-import type * as ParcelWatcherProcess from '../../ipc/filesystem/watcher-process/parcel-watcher-process'
+import type * as ParcelWatcherProcess from '../../filesystem/watcher-process/parcel-watcher-process'
 
 // Why: a dev folder would load native @parcel/watcher in this worker; on Linux its in-process
 // fallback drops `mode: 'shallow'` and recursively watches the shared temp root, where Bun aborted.
 const watchedDevRoots = vi.hoisted((): string[] => [])
-vi.mock('../../ipc/filesystem/watcher-process/parcel-watcher-process', async (importOriginal) => ({
+vi.mock('../../filesystem/watcher-process/parcel-watcher-process', async (importOriginal) => ({
   ...(await importOriginal<typeof ParcelWatcherProcess>()),
   subscribeViaWatcherProcess: async (dir: string) => {
     watchedDevRoots.push(dir)
@@ -40,7 +42,7 @@ async function tempRoot(prefix: string): Promise<string> {
 
 async function writePluginSource(
   root: string,
-  options: { id?: string; panelEntry?: string; includePanel?: boolean } = {}
+  options: { id?: string; version?: string; panelEntry?: string; includePanel?: boolean } = {}
 ): Promise<void> {
   const panelEntry = options.panelEntry ?? 'panel.html'
   await writeFile(
@@ -50,7 +52,7 @@ async function writePluginSource(
       id: options.id ?? 'demo',
       publisher: 'samples',
       name: 'Demo',
-      version: '1.0.0',
+      version: options.version ?? '1.0.0',
       engines: { orca: '>=1.0.0' },
       pluginApi: 1,
       contributes: {
@@ -74,7 +76,7 @@ afterEach(async () => {
 })
 
 describe('installPluginFromLocalPath', () => {
-  it('restores the previous current pointer when lockfile publication fails', async () => {
+  it('keeps the current plugin and never offers a failed update as a rollback', async () => {
     const sourcePath = await tempRoot('orca-plugin-source-')
     const pluginsDir = await tempRoot('orca-plugin-installs-')
     await writePluginSource(sourcePath)
@@ -83,7 +85,7 @@ describe('installPluginFromLocalPath', () => {
     if (!first.ok) {
       return
     }
-    await writeFile(join(sourcePath, 'panel.html'), '<h1>Updated</h1>')
+    await writePluginSource(sourcePath, { version: '2.0.0' })
     await rm(join(pluginsDir, 'plugins.lock.json'))
     await mkdir(join(pluginsDir, 'plugins.lock.json'))
 
@@ -97,6 +99,63 @@ describe('installPluginFromLocalPath', () => {
     await expect(readPluginCurrentPointer(join(pluginsDir, first.pluginKey))).resolves.toBe(
       first.contentHash
     )
+    await expect(readPluginRollbackVersion(join(pluginsDir, first.pluginKey))).resolves.toBeNull()
+  })
+
+  it('can still roll back after a team policy change rejects a staged update', async () => {
+    const userDataPath = await tempRoot('orca-plugin-rollback-')
+    const pluginsDir = join(userDataPath, 'plugins')
+    const sourcePath = await tempRoot('orca-plugin-source-')
+    const hostVersion = '1.4.0'
+    const pluginKey = 'samples.demo'
+    const pluginDir = join(pluginsDir, pluginKey)
+    const stage = async (version: string) => {
+      await writePluginSource(sourcePath, { version })
+      return stagePluginLocalInstall({ pluginsDir, path: sourcePath, hostVersion })
+    }
+    for (const version of ['1.0.0', '2.0.0']) {
+      const staged = await stage(version)
+      await expect(staged.install()).resolves.toMatchObject({ ok: true, version })
+    }
+    const update = await stage('3.0.0')
+    const localProfile = createDefaultLocalOrcaProfile(1)
+    const cloud = {
+      userId: 'member',
+      cloudProfileId: 'member-profile',
+      email: 'member@example.test',
+      linkedAt: 1
+    }
+    try {
+      initializeActiveTeamProfile(userDataPath, { ...localProfile, cloud })({
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        expiresAt: 2,
+        identity: cloud,
+        capabilities: {
+          refreshedAt: 1,
+          flags: { team_settings: true },
+          teamPolicy: { orgIds: ['acme'], blockedPlugins: [pluginKey] }
+        }
+      })
+      await expect(update.install()).resolves.toMatchObject({
+        ok: false,
+        error: expect.stringMatching(/blocked/i)
+      })
+      const previous = await stage('1.0.0')
+      await expect(previous.install()).resolves.toMatchObject({ ok: false })
+    } finally {
+      initializeActiveTeamProfile(userDataPath, localProfile)(undefined)
+    }
+
+    expect((await readPluginLockfile(pluginsDir)).plugins[pluginKey]?.version).toBe('2.0.0')
+    await expect(readPluginRollbackVersion(pluginDir)).resolves.toBe('1.0.0')
+    await expect(
+      rollbackInstalledPlugin({ pluginsDir, pluginKey, hostVersion })
+    ).resolves.toMatchObject({
+      ok: true,
+      version: '1.0.0'
+    })
+    await expect(readPluginRollbackVersion(pluginDir)).resolves.toBe('2.0.0')
   })
 
   it('refuses a local staged install modified after staging without publishing or pruning rollback', async () => {

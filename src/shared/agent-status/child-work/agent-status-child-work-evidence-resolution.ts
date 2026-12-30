@@ -20,7 +20,7 @@ import {
 } from '../contracts/agent-status-subject'
 
 /** Scope aliases by producer/parent/provider segment; provider handles need not be globally unique. */
-export const STRUCTURED_CHILD_WORK_PRODUCER_ID = 'structured-session-child-work'
+const STRUCTURED_CHILD_WORK_PRODUCER_ID = 'structured-session-child-work'
 const SEGMENT_ID = STRUCTURED_CHILD_WORK_PRODUCER_ID
 /** Keep spawn-call and thread-turn run handles distinct so a turn ID cannot impersonate a spawn. */
 const RUN_ALIAS_KIND_BY_ID_KIND = {
@@ -42,7 +42,7 @@ export type AgentChildWorkEvidenceScope = {
   provider: string
 }
 
-export type AgentChildWorkHandleResolution = {
+type AgentChildWorkHandleResolution = {
   child: AgentChildWorkRecord | null
   ambiguous: boolean
   /** Retain the highest binding generation after record removal to fence late evidence while permitting future provider-ID reuse. */
@@ -50,7 +50,7 @@ export type AgentChildWorkHandleResolution = {
 }
 
 /** Only this producer's records are its to change; another producer's rows are not. */
-export function isOwnedStructuredChildWork(
+function isOwnedStructuredChildWork(
   scope: AgentChildWorkEvidenceScope,
   child: AgentChildWorkRecord
 ): boolean {

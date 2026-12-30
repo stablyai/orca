@@ -1,6 +1,6 @@
 import { browserManager } from '../guest-lifecycle/manager/browser-manager'
-import type { BrowserSetGrabModeResult } from '../../../shared/browser/element-grab/browser-grab-types'
-import type { BrowserCleanPageCapture } from '../../../shared/browser/element-grab/browser-grab-clean-capture'
+import type { BrowserSetGrabModeResult } from '#shared/browser/element-grab/browser-grab-types'
+import type { BrowserCleanPageCapture } from '#shared/browser/element-grab/browser-grab-clean-capture'
 import { grabDocumentScope, retireGrabOverlay } from './grab-guest-execution'
 import {
   grabModeIntents as intents,

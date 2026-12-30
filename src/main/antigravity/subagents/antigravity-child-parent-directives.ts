@@ -25,6 +25,8 @@ export type ParentTranscriptDirective =
   | { kind: 'idle'; id: string }
   | { kind: 'failed'; id: string; error?: string }
   | { kind: 'stop-all'; endOffset?: number }
+  | { kind: 'server-restart'; endOffset?: number }
+  | { kind: 'stop-commands'; stoppedAt: number }
   | { kind: 'stop-ids'; ids: ReadonlySet<string> }
 
 const stopAllDirective = (endOffset?: number): ParentTranscriptDirective =>
@@ -38,7 +40,11 @@ function stripSystemMessageClose(body: string): string {
 }
 
 // agy prefixes the envelope with a preamble line, so the header is found per line, not at content start.
-function parseSystemMessageEnvelope(content: string): { sender?: string; body: string } {
+function parseSystemMessageEnvelope(content: string): {
+  sender?: string
+  body: string
+  timestamp?: string
+} {
   const headerStart = MESSAGE_HEADER_LINE.exec(content)?.index
   if (headerStart === undefined) {
     return { body: content }
@@ -52,7 +58,7 @@ function parseSystemMessageEnvelope(content: string): { sender?: string; body: s
     contentIndex === -1
       ? ''
       : stripSystemMessageClose(content.slice(headerStart + contentIndex + ' content='.length))
-  return { sender, body }
+  return { sender, body, timestamp: /\btimestamp=(\S+)/.exec(header)?.[1] }
 }
 
 export function recordPendingInvokeLabel(
@@ -99,7 +105,8 @@ export function takePendingInvokeLabel(
 
 export function parseParentTranscriptEntry(
   entry: TranscriptLine,
-  lineEndOffset?: number
+  lineEndOffset?: number,
+  caughtUpAt?: number
 ): ParentTranscriptDirective[] {
   const directives: ParentTranscriptDirective[] = []
   const content = entry.content ?? ''
@@ -166,7 +173,23 @@ export function parseParentTranscriptEntry(
       })
     }
   } else if (entry.type === 'SYSTEM_MESSAGE' && content) {
-    return parseParentMessage(parseSystemMessageEnvelope(content), lineEndOffset)
+    const message = parseSystemMessageEnvelope(content)
+    const notices = parseParentMessage(message, lineEndOffset)
+    // Only an explicit system notice covers commands. manage_subagents kill_all stops the roster.
+    if (
+      (notices[0]?.kind === 'server-restart' || notices[0]?.kind === 'stop-all') &&
+      /^(?:\[Notice\]\s*)?All your subagents and background tasks have been stopped\b/.test(
+        message.body.trimStart()
+      )
+    ) {
+      const stamp = Date.parse(message.timestamp ?? '')
+      const at = Number.isFinite(stamp) ? stamp : Date.parse(entry.created_at ?? '')
+      const stoppedAt = Number.isFinite(at) ? at : caughtUpAt
+      if (stoppedAt !== undefined) {
+        notices.push({ kind: 'stop-commands', stoppedAt })
+      }
+    }
+    return notices
   }
   return directives
 }
@@ -183,10 +206,11 @@ export function parseParentMessage(
       const idleId = /Subagent\s+([A-Za-z0-9-]+)\s+has gone idle\./i.exec(body)?.[1]
       if (idleId) {
         directives.push({ kind: 'idle', id: idleId })
+      } else if (body.includes('stopped due to server restart')) {
+        directives.push({ kind: 'server-restart', endOffset: lineEndOffset })
       } else if (
         body.includes('All your subagents and background tasks have been stopped') ||
-        body.includes('stopped due to user force cancellation') ||
-        body.includes('stopped due to server restart')
+        body.includes('stopped due to user force cancellation')
       ) {
         directives.push(stopAllDirective(lineEndOffset))
       } else if (sender?.toLowerCase() === 'system') {

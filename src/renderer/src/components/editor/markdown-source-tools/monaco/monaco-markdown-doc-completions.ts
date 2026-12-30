@@ -1,5 +1,5 @@
 import type { OnMount } from '@monaco-editor/react'
-import type { IDisposable, editor } from 'monaco-editor'
+import type { IDisposable, Position, editor } from 'monaco-editor'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import {
   getMarkdownDocCompletionContext,
@@ -35,7 +35,7 @@ export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
 
   provider = monaco.languages.registerCompletionItemProvider('markdown', {
     triggerCharacters: ['['],
-    async provideCompletionItems(model, position) {
+    async provideCompletionItems(model: editor.ITextModel, position: Position) {
       const line = model.getLineContent(position.lineNumber)
       const context = getMarkdownDocCompletionContext(line.slice(0, position.column - 1))
       if (!context) {

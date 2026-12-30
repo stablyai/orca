@@ -77,7 +77,7 @@ export function dictationSetupErrorMessage(message: string, t: Translate): strin
     case 'voice_dictation_unavailable':
       return t('dictation.setup.dictationUnavailable', 'Voice dictation is unavailable right now.')
     default:
-      return message
+      return hostDictationErrorMessage(message) ?? message
   }
 }
 

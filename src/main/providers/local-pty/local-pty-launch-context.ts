@@ -1,11 +1,11 @@
 import { basename, win32 as pathWin32 } from 'node:path'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { resolveSafePtyDefaultCwd } from '../working-directory/default-cwd'
 import { FIGTERM_SESSION_ENV_KEYS } from '../../pty/shell-startup/figterm-session-env'
-import { REMOTE_VIEWER_CLIPBOARD_ENV } from '../../../shared/clipboard/remote-viewer-clipboard-env'
-import { ORCAD_SERVER_LAUNCH_ENV_KEYS } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
-import { isLocalCounterPtyId } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { REMOTE_VIEWER_CLIPBOARD_ENV } from '#shared/clipboard/remote-viewer-clipboard-env'
+import { ORCAD_SERVER_LAUNCH_ENV_KEYS } from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
+import { isLocalCounterPtyId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 
 const PANE_IDENTITY_ENV_KEYS = [
   'ORCA_PANE_KEY',

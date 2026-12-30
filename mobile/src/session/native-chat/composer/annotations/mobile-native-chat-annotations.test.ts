@@ -11,9 +11,9 @@ import {
   updateMobileNativeChatAnnotation,
   type MobileNativeChatDraftAnnotation
 } from './mobile-native-chat-annotations'
+import { fitSavedDrafts } from '../drafts/mobile-native-chat-saved-draft-fit'
 import {
   buildMobileNativeChatSavedDraft,
-  fitSavedDrafts,
   isSavedDraftKept,
   parseSavedDrafts,
   savedDraftsValue,
@@ -342,7 +342,7 @@ describe('saved draft parsing, persistence retention, and command exemption', ()
         other: { text: 'plain'.repeat(100) }
       }
     }
-    const fitted = fitSavedDrafts(value, JSON.stringify, (body) => body.length <= 1100, new Set())
+    const fitted = fitSavedDrafts(value, JSON.stringify, (body) => body.length <= 1100).encoded
     expect(parseSavedDrafts(JSON.parse(fitted)).get('other')?.text).toBe('plain'.repeat(100))
   })
 

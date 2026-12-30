@@ -2,19 +2,16 @@ import { githubBodyMediaHeaders } from '../../attachments/body-image-urls'
 import type {
   GitHubCommentResult,
   GitHubPRReviewCommentInput
-} from '../../../../shared/github/comments/comment-types'
+} from '#shared/github/comments/comment-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
 import { classifyGhError } from '../../api/gh-error-classification'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { mapReviewCommentResponse } from './../map/review-comment-response'
-import {
-  codeHostFailure,
-  classifiedFailure
-} from '../../../../shared/source-control/code-host-failure-copy'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { codeHostFailure, classifiedFailure } from '#shared/source-control/code-host-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 export async function addPRReviewComment(
   args: GitHubPRReviewCommentInput & {
     connectionId?: string | null
@@ -77,18 +74,29 @@ export async function addPRReviewComment(
   }
 }
 
-export async function addPRReviewCommentReply(
-  repoPath: string,
-  prNumber: number,
-  commentId: number,
-  body: string,
-  threadId?: string,
-  path?: string,
-  line?: number,
-  connectionId?: string | null,
-  prRepo?: GitHubApiRepository | null,
-  localGitOptions: LocalGitExecOptions = {}
-): Promise<GitHubCommentResult> {
+export async function addPRReviewCommentReply({
+  repoPath,
+  prNumber,
+  commentId,
+  body,
+  threadId,
+  path,
+  line,
+  connectionId,
+  prRepo,
+  localGitOptions = {}
+}: {
+  repoPath: string
+  prNumber: number
+  commentId: number
+  body: string
+  threadId?: string
+  path?: string
+  line?: number
+  connectionId?: string | null
+  prRepo?: GitHubApiRepository | null
+  localGitOptions?: LocalGitExecOptions
+}): Promise<GitHubCommentResult> {
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
     repoPath,
     prRepo,

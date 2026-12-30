@@ -87,7 +87,6 @@ export class ClaudeUsageCycle {
               networkProxySettings: this.deps.networkProxySettings(),
               explicit,
               requestedAt: options?.requestedAt,
-              previousReading: previousState.claude,
               ...this.deps.claude.bindOutcome(explicit, claudeTarget, claudeGeneration),
               signal: claudeSignal
             })

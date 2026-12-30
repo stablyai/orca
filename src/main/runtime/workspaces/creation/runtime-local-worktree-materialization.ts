@@ -1,3 +1,4 @@
+import { composeWorktreeId } from '#shared/worktree/id'
 import type { LocalGitExecOptions } from '../../../git/refs/resolution/repo-default-base-ref'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { GitWorktreeInfo, GitPushTarget, Worktree } from '../../../../shared/worktree/types'
@@ -71,7 +72,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     localWorktreeGitOptions,
     timing
   } = args
-  const worktreeId = `${repo.id}::${created.path}`
+  const worktreeId = composeWorktreeId(repo.id, created.path)
   const anchorCheckout = {
     repoPath: repo.path,
     checkoutPath: created.path,
@@ -107,7 +108,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
           pushTarget: configuredPushTarget,
           sparseDirectories,
           sparsePresetId: attributedSparsePresetId(
-            () => store.parts?.sparsePresets?.getSparsePresets?.(repo.id) ?? [],
+            () => store.parts.sparsePresets.getSparsePresets(repo.id),
             repo.id,
             request.sparseCheckout?.presetId,
             sparseDirectories

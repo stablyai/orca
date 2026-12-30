@@ -7,6 +7,7 @@ import {
 } from '../external-conversations/external-conversation-link-writes'
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
+import type { LocalGroupChatSource } from '#shared/connectors/external-conversation-link'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { profileStateWriterFailureOutcome } from '../persistence/profile-state/writer/profile-state-writer-errors'
 
@@ -63,7 +64,7 @@ export function threadMuteSaves(
     // in memory): nothing new to write, but it is answered only once a flush says it is on disk.
     if (!writeLinkFact(store, key, { muted: muted ? true : undefined, leaveLine })) {
       try {
-        await store.flushPendingOrThrowAsync?.({
+        await store.flushPendingOrThrowAsync({
           drainToStableGeneration: false,
           trackedOnly: true
         })
@@ -73,7 +74,7 @@ export function threadMuteSaves(
       return
     }
     const id = idOf(key)
-    const flushed = store.flushPendingOrThrowAsync?.({
+    const flushed = store.flushPendingOrThrowAsync({
       drainToStableGeneration: false,
       trackedOnly: true
     })
@@ -99,7 +100,7 @@ export function threadMuteSaves(
 }
 
 /** Link-backed mute reader and unmute writer for a local connector source. */
-export function localLinkThreadMute(store: MuteSaveStore, source: 'telegram' | 'lark') {
+export function localLinkThreadMute(store: MuteSaveStore, source: LocalGroupChatSource) {
   const save = threadMuteSaves(store)
   return {
     isMuted: (externalId: string) => {

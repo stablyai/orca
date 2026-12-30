@@ -12,10 +12,15 @@ import type { TerminalSurfaceRetirements } from '../../session-tabs/terminal-ret
 import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
 import type { TerminalStops } from '../../terminal/stop/terminal-stops-contract'
+import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
 import type { RuntimeWindow } from '../../window-ownership/runtime-window-contract'
 import type { WorkspaceLayouts } from '../../workspace-layout/workspace-layouts-contract'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import type { SavedSessions } from '../../workspaces/session-hosts/saved-sessions-contract'
+import type {
+  MobileSessionTabCloseOptions,
+  MobileSessionTabCloseOutcome
+} from './mobile-session-tab-close-outcome'
 
 /** Closes tabs and panes, and retires the surfaces they leave. */
 export type SessionTabClosing = {
@@ -23,9 +28,15 @@ export type SessionTabClosing = {
   readonly explicitTabClose: ExplicitTabClose
 
   closeTerminal(handle: string): Promise<RuntimeTerminalClose>
+  closeMobileSessionTab(
+    worktreeSelector: string,
+    tabId: string,
+    options: MobileSessionTabCloseOptions
+  ): Promise<MobileSessionTabCloseOutcome>
 }
 
 export type SessionTabClosingDeps = {
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   orchestration: RuntimeOrchestration
@@ -42,14 +53,3 @@ export type SessionTabClosingDeps = {
   stops: Late<TerminalStops, 'coordinatorPanes'>
   workers: Late<AgentWorkers, 'workerExitProof'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const SESSION_TAB_CLOSING_API = [
-  'canSaveMainLayout',
-  'closeChatTabs',
-  'closeMobileSessionTab',
-  'closeTerminal',
-  'closeTerminalSurfaceFromRenderer',
-  'closeTerminalTab',
-  'refuseUnattributedMobileSessionTabClose'
-] as const

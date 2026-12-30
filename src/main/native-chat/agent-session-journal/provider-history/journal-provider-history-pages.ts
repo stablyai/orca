@@ -4,7 +4,7 @@ import type {
   JournalSqlReaderResult
 } from '../journal-sql-reader-protocol'
 import { JOURNAL_READER_REPLY_BYTE_LIMIT } from '../sql-reader/journal-sql-reader-reply-limit'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type History = Extract<JournalSqlPointReadResult, { kind: 'pi-history' | 'codex-history' }>
 type Value = string | null | { id: string; label: string | null }[]

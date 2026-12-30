@@ -3,10 +3,10 @@
 import type {
   RuntimeSyncedTab,
   RuntimeSyncWindowGraph
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { BoundTerminal, MainTerminalSurfaces } from './terminal-surface-index'
 import { surfaceLeafCount } from './terminal-surface-assembled'
-import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import { verifyIncrementalComposedGraph } from './graph-sync-cache-oracle'
 import { surfaceDeltaBetween, type MainSurfacesDelta } from './terminal-surface-splice'
 import {

@@ -109,6 +109,13 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     members: ['share-skills', 'mcp-servers']
   },
   {
+    id: 'usage',
+    group: 'agents',
+    titleKey: 'auto.hooks.useSettingsNavigationMetadata.d72a58b5b9',
+    titleDefault: 'Stats & Usage',
+    members: ['stats']
+  },
+  {
     id: 'remote-hosts',
     group: 'connections',
     titleKey: 'settings.pages.remoteHosts',
@@ -186,11 +193,11 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     members: ['experimental']
   },
   {
-    id: 'usage-accounts',
+    id: 'orca-account',
     group: 'pinned',
-    titleKey: 'settings.pages.usageAccounts',
-    titleDefault: 'Usage & accounts',
-    members: ['orca-account', 'stats']
+    titleKey: 'auto.components.settings.orcaAccount.title',
+    titleDefault: 'Orca Account',
+    members: ['orca-account']
   }
 ]
 

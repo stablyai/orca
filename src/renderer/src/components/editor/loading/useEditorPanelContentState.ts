@@ -13,6 +13,8 @@ import {
   usePruneClosedEditorContent
 } from '../external-changes/useEditorPanelExternalContentEvents'
 import { useEditorPanelFileLoadRetry } from './useEditorPanelFileLoadRetry'
+import { useRefusedContentReload } from './useRefusedContentReload'
+import { useRefusedReadRepoll } from './useRefusedReadRepoll'
 import { useReadOfChosenFile } from './useReadOfChosenFile'
 import { useLocalLogTail } from './log-tail/useLocalLogTail'
 import { useEditorPanelFileContentLoader } from './useEditorPanelFileContentLoader'
@@ -159,21 +161,33 @@ export function useEditorPanelContentState({
   })
 
   // Route explicit reloads by mode so diff banners refresh diff bodies instead of plain-file caches.
+  const reloadDiff = useCallback(
+    (file: OpenFile, options?: ReloadContentOptions): void => {
+      setDiffContents((prev) => {
+        if (!prev[file.id]) {
+          return prev
+        }
+        const next = { ...prev }
+        delete next[file.id]
+        return next
+      })
+      void loadDiffContent(file, {
+        force: true,
+        ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
+      })
+    },
+    [loadDiffContent]
+  )
   const reloadContent = useCallback(
     (file: OpenFile, options?: ReloadContentOptions): void => {
+      if (options?.retryChanges) {
+        if (diffContentsRef.current[file.id]?.loadError) {
+          reloadDiff(file, options)
+        }
+        return
+      }
       if (file.mode === 'diff') {
-        setDiffContents((prev) => {
-          if (!prev[file.id]) {
-            return prev
-          }
-          const next = { ...prev }
-          delete next[file.id]
-          return next
-        })
-        void loadDiffContent(file, {
-          force: true,
-          ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
-        })
+        reloadDiff(file, options)
         return
       }
       // Why: the WSL retry may already have reloaded it when the host turned ready; a second read would flash.
@@ -194,12 +208,19 @@ export function useEditorPanelContentState({
         ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
       })
     },
-    [loadDiffContent, loadFileContent]
+    [loadFileContent, reloadDiff]
   )
 
   useLocalLogTail({ openFiles, fileContents, setFileContents, reloadContent })
 
+  const refusalsForgotten = useRefusedContentReload({
+    fileLoadRetryAttemptsRef,
+    setFileContents,
+    setDiffContents
+  })
+
   useEditorPanelActiveTabContentLoad({
+    refusalsForgotten,
     activeFile,
     selectedConflictReviewFile,
     isVisible,
@@ -216,7 +237,8 @@ export function useEditorPanelContentState({
   })
 
   useEditorPanelFileLoadRetry({
-    activeFile: isVisible ? activeFile : null,
+    activeFile,
+    isVisible,
     fileContents,
     fileLoadRetryAttemptsRef,
     loadFileContent,
@@ -224,14 +246,25 @@ export function useEditorPanelContentState({
     setFileContents
   })
 
+  useRefusedReadRepoll({
+    shownFile: selectedConflictReviewFile ?? activeFile,
+    isVisible,
+    fileContents,
+    diffContents,
+    loadFileContent,
+    loadDiffContent
+  })
+
   useReadOfChosenFile({
     activeContentFileIdRef,
+    diffContentsRef,
     fileContentsRef,
     fileReadGenerationRef,
     isVisibleRef,
     openFilesRef,
     outstandingFileReadsRef,
-    reloadContent
+    reloadContent,
+    reloadDiff
   })
 
   useEditorPanelContentReloadTriggers({

@@ -31,6 +31,8 @@ export type ClaudeDispatchWaiter = {
   settledUuid?: string
   /** Sent as a steer: the open turn carries on with this send. */
   steers?: true
+  /** The turn already open when this was sent, which it therefore cannot have opened. */
+  openTurnIdAtSend?: string | null
   /** Settled with no echo (failed write, child exit, doubt after start); a replay may name it. */
   retired?: boolean
   /** The CLI's last non-terminal `command_lifecycle` state for this send; in memory only. */

@@ -13,7 +13,7 @@ The catalog lives at `src/renderer/src/i18n/locales/zh-Hant.json` and is maintai
 | repository                     | 存放庫                              |
 | issue / pull request           | 議題 / PR                           |
 | commit / branch / merge        | 提交 / 分支 / 合併                  |
-| rebase / checkout              | 重定基底 / 檢出                     |
+| rebase / checkout              | 重定基底 / 簽出                     |
 | session                        | 工作階段                            |
 | terminal / tab / pane / window | 終端機 / 分頁 / 窗格 / 視窗         |
 | file / folder / directory      | 檔案 / 資料夾 / 目錄                |
@@ -31,7 +31,7 @@ The catalog lives at `src/renderer/src/i18n/locales/zh-Hant.json` and is maintai
 | run / launch / detect / build  | 執行 / 啟動 / 偵測 / 建置           |
 | row / column / cell            | 列 / 欄 / 儲存格                    |
 | skill / automation / workflow  | 技能 / 自動化 / 工作流程            |
-| review / diff / stash          | 審查 / 差異 / 儲藏                  |
+| review / diff / stash          | 審查 / 差異 / 貯存                  |
 | sidebar / browser / preview    | 側邊欄 / 瀏覽器 / 預覽              |
 | usage / quota / dictation      | 用量 / 配額 / 聽寫                  |
 | credits / remaining usage      | 額度；已用掉的 usage 用「用量」     |
@@ -41,7 +41,7 @@ The catalog lives at `src/renderer/src/i18n/locales/zh-Hant.json` and is maintai
 | signing secret (webhooks)      | 簽名金鑰                            |
 | thread / schedule / emulator   | 討論串 / 排程 / 模擬器              |
 | comment / daemon               | 留言 / 常駐程式                     |
-| hook                           | 鉤子                                |
+| hook                           | 掛鉤                                |
 | sleep (computer / workspace)   | 睡眠 / 休眠（含代理程式、終端機）   |
 | identity / open (verb)         | 身分 / 開啟                         |
 | collapse / fold (code, diff)   | 收合 / 摺疊                         |

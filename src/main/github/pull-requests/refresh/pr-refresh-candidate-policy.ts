@@ -61,11 +61,7 @@ export function hostedReviewOptionArgs(
     // A watch knows its PR's repository; probing another remote by number could read another PR.
     const pr = requestOptions.watchPRKey ? parsePRKey(requestOptions.watchPRKey) : null
     if (pr) {
-      options.exactRepository = {
-        owner: pr.owner,
-        repo: pr.repo,
-        ...(pr.host === 'github.com' ? {} : { host: pr.host })
-      }
+      options.exactRepository = { owner: pr.owner, repo: pr.repo, host: pr.host }
     }
   }
   if (typeof candidate.currentHeadOid === 'string' && candidate.currentHeadOid.trim().length > 0) {

@@ -6,6 +6,7 @@ import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-h
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import { requestInlineImageRedraw } from './hidden-inline-image-redraw'
 import type {
   HiddenOutputRestore,
   PaneSessionBase,
@@ -27,7 +28,10 @@ export type HiddenOutputRestoreDrain = {
 type HiddenOutputRestoreDrainSession = PaneSessionBase &
   HiddenOutputRestore &
   PaneStreamAdmission &
-  Pick<ConnectPanePtySession, 'noteHiddenOutputRestoreFloodBackpressure'>
+  Pick<
+    ConnectPanePtySession,
+    'noteHiddenOutputRestoreFloodBackpressure' | 'requestRemoteProgramRedraw'
+  >
 
 export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSession): void {
   // 'drained' = painted all queued bytes; 'overflow' = queue blew its cap (stream outran fetch+replay); 'refetch' = offsets unmappable, need a fresher snapshot.
@@ -52,7 +56,10 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
           discardPendingLiveChunksSalvagingQueries()
           return 'refetch'
         }
-        session.answerSnapshotCoveredQueries(chunk, snapshotSeq)
+        session.answerSnapshotCoveredQueries(
+          chunk,
+          Math.max(snapshotSeq ?? 0, chunk.coveredThroughSeq ?? 0) || undefined
+        )
         // Why: advance the continuity point so reconciliation neither re-drops drained chunks as duplicates nor misreads the next live chunk as a gap.
         if (typeof chunk.seq === 'number') {
           session.restoredSnapshot.advanceTo(chunk.seq)
@@ -64,7 +71,7 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
           } else {
             session.writePtyOutputToXterm(admitted, true)
           }
-          session.recordRendererOrderedSeq(chunk)
+          session.rendererSequence.record(chunk)
         }
       }
       if (session.hiddenRestoreQueue.takeOverflow()) {
@@ -129,6 +136,7 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
         snapshotPending: replayed === null && session.hiddenRestore.inFlight !== null,
         preserveReplayState
       })
+      requestInlineImageRedraw(session)
     })
   }
 

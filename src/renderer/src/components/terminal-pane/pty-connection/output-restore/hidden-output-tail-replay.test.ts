@@ -70,7 +70,7 @@ function createRevealedPane({ painted = true } = {}) {
     unregisterModelRestoreNeeded: null,
     hiddenRendererStateDirty: false,
     hiddenStartupRendererQueryPending: '',
-    deferredReattachLiveData: null,
+    reattachDeferral: { active: false },
     pendingReplayData: null,
     isHiddenDeliveryGateManagedPty: () => true,
     canUseHiddenOutputSnapshot: () => true,
@@ -83,7 +83,7 @@ function createRevealedPane({ painted = true } = {}) {
         data
       ),
     writePtyOutputToXterm: (data: string) => terminal.write(data),
-    recordRendererOrderedSeq: () => {},
+    rendererSequence: { record: () => {} },
     requestHiddenOutputRestoreIfNeeded: requestSnapshotRestore,
     ackHiddenOutputRestoreApplied: ackRestoreApplied
   })

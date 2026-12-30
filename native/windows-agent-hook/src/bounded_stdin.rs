@@ -8,6 +8,8 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+const UTF8_BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
+
 /// How long to wait before and between chunks, and for the whole read.
 pub struct Limits {
     pub first_byte: Duration,
@@ -20,11 +22,14 @@ pub struct StdinPayload {
     pub bytes: Vec<u8>,
     /// False when a time limit passed before the value completed or stdin ended.
     pub complete: bool,
+    /// True when input exceeded `max_bytes`; retained bytes were dropped while draining to EOF.
+    pub oversized: bool,
 }
 
-/// What arrived when the value completed, stdin ended or a time limit passed; None past `max_bytes`.
-pub fn read_json_payload(limits: &Limits) -> Option<StdinPayload> {
-    let (sender, receiver) = mpsc::channel::<Vec<u8>>();
+/// What arrived when the value completed, stdin ended or a time limit passed.
+/// Input past `max_bytes` drops retained bytes and keeps draining until EOF or timeout.
+pub fn read_json_payload(limits: &Limits) -> StdinPayload {
+    let (sender, receiver) = mpsc::sync_channel::<Vec<u8>>(4);
     thread::spawn(move || {
         let mut stdin = io::stdin().lock();
         let mut buffer = [0u8; 64 * 1024];
@@ -37,29 +42,26 @@ pub fn read_json_payload(limits: &Limits) -> Option<StdinPayload> {
     collect_json_payload(&receiver, limits)
 }
 
-fn collect_json_payload(receiver: &Receiver<Vec<u8>>, limits: &Limits) -> Option<StdinPayload> {
+fn collect_json_payload(receiver: &Receiver<Vec<u8>>, limits: &Limits) -> StdinPayload {
     let deadline = Instant::now() + limits.total;
-    let mut bytes = Vec::new();
-    let mut scanner = JsonScanner::default();
-    let mut wait = limits.first_byte;
+    let (mut bytes, mut scanner, mut wait, mut oversized) =
+        (Vec::new(), JsonScanner::default(), limits.first_byte, false);
     loop {
         let timeout = wait.min(deadline.saturating_duration_since(Instant::now()));
         let chunk = match receiver.recv_timeout(timeout) {
             Ok(chunk) => chunk,
-            Err(end) => {
-                let complete = end == RecvTimeoutError::Disconnected;
-                return Some(StdinPayload { bytes, complete });
-            }
+            Err(end) => return StdinPayload { bytes, complete: end == RecvTimeoutError::Disconnected, oversized },
         };
-        if bytes.len() + chunk.len() > limits.max_bytes {
-            return None;
-        }
-        bytes.extend_from_slice(&chunk);
-        if scanner.feed(&chunk) {
-            return Some(StdinPayload {
-                bytes,
-                complete: true,
-            });
+        if !oversized {
+            if chunk.len() > limits.max_bytes.saturating_sub(bytes.len()) {
+                oversized = true;
+                bytes = Vec::new();
+            } else {
+                bytes.extend_from_slice(&chunk);
+                if scanner.feed(&chunk) {
+                    return StdinPayload { bytes, complete: true, oversized: false };
+                }
+            }
         }
         wait = limits.idle;
     }
@@ -68,6 +70,7 @@ fn collect_json_payload(receiver: &Receiver<Vec<u8>>, limits: &Limits) -> Option
 /// Tracks brackets outside strings to find where the first top-level JSON value ends.
 #[derive(Default)]
 struct JsonScanner {
+    bom_pos: u8,
     started: bool,
     in_string: bool,
     escaped: bool,
@@ -98,8 +101,22 @@ impl JsonScanner {
                 }
                 continue;
             }
-            if !self.started && byte.is_ascii_whitespace() {
-                continue;
+            if !self.started {
+                if self.bom_pos > 0 {
+                    if byte == UTF8_BOM[usize::from(self.bom_pos)] {
+                        self.bom_pos = (self.bom_pos + 1) % 3;
+                        continue;
+                    }
+                    self.invalid = true;
+                    return false;
+                }
+                if byte == UTF8_BOM[0] {
+                    self.bom_pos = 1;
+                    continue;
+                }
+                if byte.is_ascii_whitespace() {
+                    continue;
+                }
             }
             match byte {
                 b'{' | b'[' => self.depth += 1,
@@ -134,12 +151,12 @@ mod tests {
         };
         let (held_open, receiver) = mpsc::channel();
         held_open.send(b"{\"rate_limits\":".to_vec()).unwrap();
-        let timed_out = collect_json_payload(&receiver, &limits).unwrap();
+        let timed_out = collect_json_payload(&receiver, &limits);
         assert_eq!(timed_out.bytes, b"{\"rate_limits\":");
         assert!(!timed_out.complete);
 
         held_open.send(b"{\"rate_limits\":".to_vec()).unwrap();
         drop(held_open);
-        assert!(collect_json_payload(&receiver, &limits).unwrap().complete);
+        assert!(collect_json_payload(&receiver, &limits).complete);
     }
 }

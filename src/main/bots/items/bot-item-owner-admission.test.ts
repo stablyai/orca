@@ -1,20 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import Database from '../../sqlite/sync-database'
-import { BOT_ITEM_MAIL_SENDER } from '../../../shared/bots/items/bot-item-mail-sender'
-import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../shared/bots/items/bot-item-note-runs'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_ID_PREFIX } from '#shared/bots/items/bot-item-note-runs'
 import {
   botItemMailOwner,
   normalizeBotItemOwner,
   parseBotItemMailOwner,
   readBotItemOwner
-} from '../../../shared/bots/items/bot-item-owner'
-import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { nativeChatMessageSenderFields } from '../../../shared/native-chat-message-sender-fields'
+} from '#shared/bots/items/bot-item-owner'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { nativeChatMessageSenderFields } from '#shared/native-chat-message-sender-fields'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   JOURNAL_DOMAIN_SCHEMA_VERSION,
   migrateJournalDomainSchema

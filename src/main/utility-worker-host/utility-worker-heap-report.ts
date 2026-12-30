@@ -1,4 +1,4 @@
-import type { CrashReportBreadcrumbData } from '../../shared/crash-reporting/crash-reporting'
+import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
 import { recordCoalescedDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import {
   WORKER_HEAP_BREADCRUMB_BYTES,
@@ -10,12 +10,14 @@ import {
   utilityWorkerHeapTotal
 } from './utility-worker-host-protocol'
 
+type ReportWorker = HostedWorker | { id: number; name: string }
+
 const MB = 2 ** 20
 
 /** Each worker's heap beside its replies; matched by spawn id, since every reader has one role. */
 export function utilityWorkerHeapData(
   report: UtilityWorkerHeapReport | undefined,
-  workers: readonly HostedWorker[]
+  workers: readonly ReportWorker[]
 ): CrashReportBreadcrumbData {
   if (!report) {
     return { heapReportAgeS: null }
@@ -46,14 +48,18 @@ export function utilityWorkerHeapData(
 export function recordUtilityWorkerHeapPressure(
   serviceName: string,
   report: UtilityWorkerHeapReport,
-  workers: readonly HostedWorker[]
+  workers: readonly ReportWorker[]
 ): void {
   if (utilityWorkerHeapTotal(report) < WORKER_HEAP_BREADCRUMB_BYTES) {
     return
   }
   const data = utilityWorkerHeapData(report, workers)
   workers.forEach((worker, index) => {
-    data[`w${index}_lastReply`] = worker.lastReplyType
+    if ('spawn' in worker) {
+      data[`w${index}_lastReply`] = worker.lastReplyType
+    } else {
+      data[`w${index}_role`] = worker.name
+    }
   })
   recordCoalescedDurableCrashBreadcrumb({
     name: 'worker_heap_pressure',
@@ -84,7 +90,7 @@ export function utilityWorkerOutOfMemoryData(
 export function utilityWorkerHostExitData(
   serviceName: string,
   code: number,
-  workers: readonly HostedWorker[],
+  workers: readonly ReportWorker[],
   report: UtilityWorkerHeapReport | undefined
 ): CrashReportBreadcrumbData {
   const data: CrashReportBreadcrumbData = {
@@ -94,6 +100,10 @@ export function utilityWorkerHostExitData(
     ...utilityWorkerHeapData(report, workers)
   }
   workers.forEach((worker, index) => {
+    if (!('spawn' in worker)) {
+      data[`w${index}_role`] = worker.name
+      return
+    }
     data[`w${index}_role`] = worker.spawn.name
     data[`w${index}_lastReply`] = worker.lastReplyType
     data[`w${index}_receivedMB`] = Math.round(worker.receivedBytes / MB)
