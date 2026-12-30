@@ -3,6 +3,7 @@ import { RESTORED_BROWSER_CLIENT_HOST_ID } from '#shared/browser/client-hosting/
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import type { WebSessionTabsSyncState } from '../state'
+import { applyWebSessionTabsSnapshotWithContext } from '../snapshots/apply-snapshot'
 import { adoptFrameDrawnClientHostedBrowserHandles } from './frame-drawn-desktop-browser-handles'
 
 const mocks: { ownHostId: string | null; reclaimed: string[] } = vi.hoisted(() => ({
@@ -168,6 +169,34 @@ describe('adoptFrameDrawnClientHostedBrowserHandles', () => {
       WT
     )
     expect(patch).toEqual({})
+    expect(mocks.reclaimed).toEqual([])
+  })
+
+  it('legacy apply-browser-records sets placedHere only for own host, never infers ownership on foreign host, and reclaims on adoption', () => {
+    const empty = createTestStore().getState()
+    const ownPatch = applyWebSessionTabsSnapshotWithContext(
+      empty,
+      makeSnapshot('desktop-own', 1, 1),
+      ENV,
+      10
+    )
+    expect(ownPatch.remoteBrowserPageHandlesByPageId?.['page-dev']).toMatchObject({
+      environmentId: ENV,
+      remotePageId: 'page-dev',
+      placedHere: true
+    })
+    expect(mocks.reclaimed).toEqual([ENV])
+
+    mocks.reclaimed.length = 0
+    // Explicit foreign host ID must clear historical placedHere and never reclaim.
+    const withOwnPlaced: WebSessionTabsSyncState = { ...empty, ...ownPatch }
+    const foreignPatch = applyWebSessionTabsSnapshotWithContext(
+      withOwnPlaced,
+      makeSnapshot('desktop-other', 2, 2),
+      ENV,
+      20
+    )
+    expect(foreignPatch.remoteBrowserPageHandlesByPageId?.['page-dev']?.placedHere).toBeUndefined()
     expect(mocks.reclaimed).toEqual([])
   })
 })

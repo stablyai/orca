@@ -56,6 +56,7 @@ export type WakePlanDeps = {
   reopening: Map<string, Promise<void>>
   aborted: () => boolean
   signal: () => AbortSignal
+  waitDeferred: (id: string, signal: AbortSignal) => Promise<void>
   remake: (id: string, targetId: number | undefined) => Promise<void>
   recreate: (id: string, freed: FreedPage, entry: WakeEntry, targetId: number) => Promise<void>
 }
@@ -108,12 +109,102 @@ export function startTrackedWakeEntry(
   entry.promise = run(entry).finally(() => waking.get(id) === entry && waking.delete(id))
   return (waking.set(id, entry), entry)
 }
+function resolveExistingWake(
+  deps: WakePlanDeps,
+  existing: WakeEntry,
+  id: string,
+  targetId: number | undefined,
+  expectedGen: number | undefined,
+  retried: boolean,
+  freedOnly: boolean
+): Promise<boolean> | null {
+  const { host } = deps
+  const live = host.pages.get(id)
+  const freed = deps.freed.get(id)
+  const gen = live?.generation ?? freed?.inventory.pageHostGeneration
+  if (gen !== undefined && !matchesGen(gen, expectedGen)) {
+    return null
+  }
+  if (freedOnly) {
+    const assigned = existing.targetRendererWebContentsId ?? freed?.rendererWebContentsId
+    if (
+      gen === undefined ||
+      host.failedPages.has(id) ||
+      (live && targetId !== undefined && !onTarget(live, targetId)) ||
+      (targetId !== undefined && assigned !== undefined && assigned !== targetId)
+    ) {
+      return null
+    }
+    existing.needsReopen = true
+    return settleOk(existing.promise)
+  }
+  if (targetId === undefined || existing.targetRendererWebContentsId === targetId) {
+    existing.needsReopen = true
+    return settleOk(existing.promise)
+  }
+  const done = () =>
+    onTarget(host.pages.get(id), targetId) &&
+    matchesGen(host.pages.get(id)?.generation, expectedGen)
+  return retried
+    ? existing.promise.then(done, () => false)
+    : existing.promise
+        .catch(() => {})
+        .then(() =>
+          done() ? true : (resolveWakePlan(deps, id, targetId, expectedGen, true) ?? false)
+        )
+}
+
+function resolveFreedOrDeferredWake(
+  deps: WakePlanDeps,
+  id: string,
+  targetId: number | undefined,
+  expectedGen: number | undefined,
+  retried: boolean,
+  freedOnly: boolean
+): Promise<boolean> | null {
+  const { host } = deps
+  const freed = deps.freed.get(id)
+  if (freed) {
+    const foreignRenderer =
+      freedOnly &&
+      targetId !== undefined &&
+      freed.rendererWebContentsId !== undefined &&
+      freed.rendererWebContentsId !== targetId
+    if (
+      !matchesGen(freed.inventory.pageHostGeneration, expectedGen) ||
+      (targetId !== undefined && !canSelect(host, targetId)) ||
+      (freedOnly && host.failedPages.has(id)) ||
+      foreignRenderer
+    ) {
+      return null
+    }
+    return settleOk(deps.remake(id, targetId))
+  }
+  const deferred = host.deferredPages.get(id)
+  if (
+    !retried &&
+    deferred &&
+    matchesGen(deferred.pageHostGeneration, expectedGen) &&
+    (targetId === undefined || canSelect(host, targetId))
+  ) {
+    return (async () => {
+      const signal = deps.signal()
+      await deps.waitDeferred(id, signal)
+      return signal.aborted
+        ? false
+        : ((await resolveWakePlan(deps, id, targetId, expectedGen, true, freedOnly)) ?? false)
+    })().catch(() => false)
+  }
+  return null
+}
+
 export function resolveWakePlan(
   deps: WakePlanDeps,
   id: string,
   targetId?: number,
   expectedGen?: number,
-  retried = false
+  retried = false,
+  freedOnly = false
 ): Promise<boolean> | null {
   const { host } = deps
   try {
@@ -126,31 +217,18 @@ export function resolveWakePlan(
   }
   const existing = deps.waking.get(id)
   if (existing) {
-    const gen = host.pages.get(id)?.generation ?? deps.freed.get(id)?.inventory.pageHostGeneration
-    if (gen !== undefined && !matchesGen(gen, expectedGen)) {
-      return null
-    }
-    if (targetId === undefined || existing.targetRendererWebContentsId === targetId) {
-      existing.needsReopen = true
-      return settleOk(existing.promise)
-    }
-    const done = () =>
-      onTarget(host.pages.get(id), targetId) &&
-      matchesGen(host.pages.get(id)?.generation, expectedGen)
-    return retried
-      ? existing.promise.then(done, () => false)
-      : existing.promise
-          .catch(() => {})
-          .then(() =>
-            done() ? true : (resolveWakePlan(deps, id, targetId, expectedGen, true) ?? false)
-          )
+    return resolveExistingWake(deps, existing, id, targetId, expectedGen, retried, freedOnly)
   }
-  const freed = deps.freed.get(id)
-  if (freed) {
-    return !matchesGen(freed.inventory.pageHostGeneration, expectedGen) ||
-      (targetId !== undefined && !canSelect(host, targetId))
-      ? null
-      : settleOk(deps.remake(id, targetId))
+  const freedOrDeferred = resolveFreedOrDeferredWake(
+    deps,
+    id,
+    targetId,
+    expectedGen,
+    retried,
+    freedOnly
+  )
+  if (freedOrDeferred || freedOnly || deps.freed.has(id)) {
+    return freedOrDeferred
   }
   const live = host.pages.get(id)
   const creating = host.creatingPages.get(id)

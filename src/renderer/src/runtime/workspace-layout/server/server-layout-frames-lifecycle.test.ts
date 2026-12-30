@@ -18,7 +18,12 @@ import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { LAYOUT_EMPTY_GROUPS_CAPABILITY } from '#shared/workspace-layout/published-layout/layout-intents-capability'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
-import { VISIBILITY_INVENTORY_REMOVAL_EPOCH } from '../../web-session-tabs-sync/state'
+import {
+  latestSessionTabsSnapshotByWorktree,
+  replayableSessionTabsSnapshotByWorktree,
+  sessionTabsFreshnessKey,
+  VISIBILITY_INVENTORY_REMOVAL_EPOCH
+} from '../../web-session-tabs-sync/state'
 import { whileFrameDrawnCloseIsUnanswered } from '../../web-session-tabs-sync/closing/frame-drawn-user-close'
 import {
   holdWebSessionCloseForReplay,
@@ -52,13 +57,21 @@ type LifecycleMocks = {
   owners: Map<string, string>
   rpcCalls: { method: string; params: unknown }[]
   resyncCalls: { environmentId: string; worktreeId: string }[]
+  refreshCalls: { environmentId: string; worktreeId: string }[]
 }
 
 const mocks = vi.hoisted((): LifecycleMocks => ({
   streams: null,
   owners: new Map(),
   rpcCalls: [],
-  resyncCalls: []
+  resyncCalls: [],
+  refreshCalls: []
+}))
+
+vi.mock('../../web-session-tabs-sync/inventory/web-runtime-session-snapshot', () => ({
+  refreshWebRuntimeSessionTabsSnapshot: async (environmentId: string, worktreeId: string) => {
+    mocks.refreshCalls.push({ environmentId, worktreeId })
+  }
 }))
 
 vi.mock('../frames/runtime-layout-client', () => ({
@@ -96,6 +109,9 @@ describe('paired server layout frames lifecycle', () => {
     mocks.owners.clear()
     mocks.rpcCalls.length = 0
     mocks.resyncCalls.length = 0
+    mocks.refreshCalls.length = 0
+    latestSessionTabsSnapshotByWorktree.clear()
+    replayableSessionTabsSnapshotByWorktree.clear()
     setFrameDrawnServerWorkspaces(ENV, new Set())
     setPureClientServerEnvironment(ENV, null)
     resetMirroredTerminalTabsForTests()
@@ -499,5 +515,50 @@ describe('paired server layout frames lifecycle', () => {
     const [shown] = store.getState().openFiles
     expect(shown?.isDirty).toBe(true)
     expect(store.getState().editorDrafts[shown!.id]).toBe('stored')
+  })
+
+  it('replays and refreshes session.tabs once on frame flush when a desktop-hosted browser tab still lacks placement', async () => {
+    const store = harness.mirroredStore()
+    harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+    const freshnessKey = sessionTabsFreshnessKey(ENV, WT)
+    latestSessionTabsSnapshotByWorktree.set(freshnessKey, {
+      publicationEpoch: 'epoch-1',
+      snapshotVersion: 4
+    })
+    harness.install(store)
+    const stream = mocks.streams!.openTo(ENV)
+    const sender = mainLayoutFrameSender()
+    const browserTab: PublishedTab = {
+      id: 'browser-1',
+      kind: 'browser',
+      entityId: 'browser-1',
+      executionHostId: 'local',
+      createdAt: NOW,
+      customTitle: null,
+      color: null
+    }
+    const layout: PublishedWorkspaceLayout = {
+      ...serverLayout([browserTab]),
+      browserTabs: [
+        {
+          id: 'browser-1',
+          createdAt: NOW,
+          pageIds: ['page-1'],
+          clientHost: { browserHostClientId: 'desktop-own', savedAt: NOW }
+        }
+      ]
+    }
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: layout }, 1))
+    await settle()
+    expect(replayableSessionTabsSnapshotByWorktree.get(freshnessKey)).toEqual({
+      publicationEpoch: 'epoch-1',
+      snapshotVersion: 4
+    })
+    expect(mocks.refreshCalls).toEqual([{ environmentId: ENV, worktreeId: WT }])
+
+    // Subsequent frame flushes on the same stream must not refresh again.
+    mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: layout }, 2))
+    await settle()
+    expect(mocks.refreshCalls).toHaveLength(1)
   })
 })

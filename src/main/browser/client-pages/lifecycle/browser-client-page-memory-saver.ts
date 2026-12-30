@@ -46,6 +46,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
   private readonly waking = new Map<string, WakeEntry>()
   private readonly probing = new Map<string, ClientPageUnloadProbe>()
   private readonly reopening = new Map<string, Promise<void>>()
+  private readonly deferredWaiters = new Map<string, Set<() => void>>()
   private readonly busy = new Map<string, number>()
   private readonly execution = new ExecutionTracker()
   private readonly lifetime = new AbortController()
@@ -68,10 +69,21 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
 
   admitDeferred(browserPageId: string, entry: FreedPage): void {
     this.freed.set(browserPageId, entry)
+    this.settleDeferred(browserPageId)
+  }
+
+  settleDeferred(browserPageId: string): void {
+    const waiters = this.deferredWaiters.get(browserPageId)
+    if (!waiters) {
+      return
+    }
+    this.deferredWaiters.delete(browserPageId)
+    waiters.forEach((notify) => notify())
   }
 
   cancelWakes(): void {
     this.wakeEpoch.abort()
+    this.settleAllDeferred()
   }
 
   resumeWakes(): void {
@@ -124,7 +136,12 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     })
   }
 
-  wake(id: string, targetId?: number, expectedGen?: number): Promise<boolean> | null {
+  wake(
+    id: string,
+    targetId?: number,
+    expectedGen?: number,
+    freedOnly = false
+  ): Promise<boolean> | null {
     return resolveWakePlan(
       {
         waking: this.waking,
@@ -135,12 +152,15 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
         reopening: this.reopening,
         aborted: () => this.lifetime.signal.aborted || this.wakeEpoch.signal.aborted,
         signal: () => AbortSignal.any([this.lifetime.signal, this.wakeEpoch.signal]),
+        waitDeferred: (p, s) => this.waitDeferred(p, s),
         remake: (p, t) => this.remake(p, { targetId: t }).promise,
         recreate: (p, f, e, t) => this.recreate(p, f, e, t)
       },
       id,
       targetId,
-      expectedGen
+      expectedGen,
+      false,
+      freedOnly
     )
   }
 
@@ -229,6 +249,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
   async close(): Promise<void> {
     this.lifetime.abort()
     this.wakeEpoch.abort()
+    this.settleAllDeferred()
     const retirings = [...this.freed.values(), ...this.dropping.values()].map((f) => f.retiring)
     this.freed.clear()
     this.dropping.clear()
@@ -313,6 +334,36 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
       freed,
       freedPages: this.freed,
       reopening: this.reopening
+    })
+  }
+
+  private settleAllDeferred(): void {
+    for (const waiters of this.deferredWaiters.values()) {
+      waiters.forEach((notify) => notify())
+    }
+    this.deferredWaiters.clear()
+  }
+
+  private waitDeferred(id: string, signal: AbortSignal): Promise<void> {
+    if (signal.aborted || !this.host.deferredPages.has(id)) {
+      return Promise.resolve()
+    }
+    let notify: (() => void) | undefined
+    const waiters = this.deferredWaiters.get(id) ?? new Set<() => void>()
+    this.deferredWaiters.set(id, waiters)
+    return awaitWithSignal(
+      new Promise<void>((resolve) => {
+        notify = resolve
+        waiters.add(resolve)
+      }),
+      signal
+    ).finally(() => {
+      if (notify) {
+        waiters.delete(notify)
+        if (waiters.size === 0 && this.deferredWaiters.get(id) === waiters) {
+          this.deferredWaiters.delete(id)
+        }
+      }
     })
   }
 

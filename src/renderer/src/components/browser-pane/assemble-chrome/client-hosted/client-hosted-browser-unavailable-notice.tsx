@@ -56,6 +56,9 @@ export function ClientHostedBrowserUnavailableNotice({
     (entry) => entry !== undefined && !entry.status
   )
   const statusListed = useRuntimeHostStatusSelector(runtimeEnvironmentId, Boolean)
+  const statusReachable = useRuntimeHostStatusSelector(runtimeEnvironmentId, (entry) =>
+    Boolean(entry?.status)
+  )
   const ownHostClientId = readBrowserClientHostId()
   const onOtherDesktop = Boolean(
     placementHostClientId && ownHostClientId && placementHostClientId !== ownHostClientId
@@ -63,13 +66,17 @@ export function ClientHostedBrowserUnavailableNotice({
   // A restored page may be ours: hosting again brings it back, and leaves another desktop's alone.
   const restored = placementHostClientId === RESTORED_BROWSER_CLIENT_HOST_ID
   const mayHostHere = !onOtherDesktop || restored
-  // Reclaim on mount (a failed lease reconnect has no later contact edge) and on the host's first status, and when a restarted host restores the page (`restored`); the store reclaims on its later returns.
+  // Reclaim on mount (a failed lease reconnect has no later contact edge) and on the host's first reachable status, and when a restarted host restores the page (`restored`); the store reclaims on its later returns.
   useEffect(() => {
     const state = useAppStore.getState()
-    if (statusListed && mayHostHere && readRuntimeHostStatusEntry(runtimeEnvironmentId)?.status) {
+    if (
+      statusReachable &&
+      mayHostHere &&
+      readRuntimeHostStatusEntry(runtimeEnvironmentId)?.status
+    ) {
       void ensureBrowserClientHostOnRuntimeContact(state, runtimeEnvironmentId)
     }
-  }, [mayHostHere, restored, runtimeEnvironmentId, statusListed])
+  }, [mayHostHere, restored, runtimeEnvironmentId, statusReachable])
   const teammateName = useViewedTeammateName(worktreeId)
   // A restart replaces every desktop ID. Only this desktop remembers which pages it placed.
   const restoredHandle = useAppStoreEntry(

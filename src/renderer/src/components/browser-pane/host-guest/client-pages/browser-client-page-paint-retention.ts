@@ -139,7 +139,7 @@ function framedCardBottomRadii(container: HTMLElement, bounds: DOMRect): [string
 }
 
 /** The pane shows its page: sized, and not hidden by an ancestor's opacity or visibility. */
-function isBrowserClientPageContainerShown(
+export function isBrowserClientPageContainerShown(
   container: HTMLElement,
   bounds = container.getBoundingClientRect()
 ): boolean {

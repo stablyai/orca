@@ -11,6 +11,10 @@ import {
 } from './state-equality-tabs'
 import { writableWebSessionTabsRecord } from './state-equality-core'
 import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from '../state'
+import { RESTORED_BROWSER_CLIENT_HOST_ID } from '#shared/browser/client-hosting/runtime-browser-placement'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
+import { reclaimBrowserClientHostForAdoptedPage } from '../../browser/client-hosting/restored-client-hosted-browser-host-attach'
 import { markWebSessionBrowserPlacementAdopted } from '../../browser/placement/web-session-browser-placement'
 import {
   forgetBrowserAgentPage,
@@ -124,6 +128,50 @@ function dropRemovedWorkspaces(
   }
 }
 
+function resolveMirroredPageOwnership(
+  currentHandle: WebSessionTabsSyncState['remoteBrowserPageHandlesByPageId'][string] | undefined,
+  environmentId: string,
+  entry: BrowserRecordContext['mirroredBrowserTabs'][number]
+): { placedHere: boolean; shouldReclaim: boolean } {
+  const { remotePageId, placement } = entry
+  const relayedWsl = Boolean(parseRelayedWslHostEnvironmentId(environmentId))
+  const ownHostId = relayedWsl ? null : readBrowserClientHostId()
+  const placementHostId = placement?.kind === 'client' ? placement.browserHostClientId : null
+  const matchesOwnHost = Boolean(ownHostId && placementHostId === ownHostId)
+  // Never infer ownership from historical placedHere when placement carries an explicit foreign client ID.
+  const explicitForeignHost = Boolean(
+    placementHostId &&
+    placementHostId !== ownHostId &&
+    placementHostId !== RESTORED_BROWSER_CLIENT_HOST_ID
+  )
+  const placedHere =
+    matchesOwnHost ||
+    (!relayedWsl &&
+      !explicitForeignHost &&
+      placement?.kind !== 'server' &&
+      currentHandle?.placedHere === true &&
+      currentHandle.environmentId === environmentId &&
+      currentHandle.remotePageId === remotePageId)
+  const firstAdoption =
+    !currentHandle || !currentHandle.placement || currentHandle.restoredFromSession === true
+  const transferredHere =
+    matchesOwnHost &&
+    (currentHandle?.placement?.kind !== 'client' ||
+      currentHandle.placement.browserHostClientId !== ownHostId)
+  const restoredHere =
+    firstAdoption &&
+    ownHostId !== null &&
+    placementHostId === RESTORED_BROWSER_CLIENT_HOST_ID &&
+    (placedHere ||
+      !entry.workspace.clientHost?.browserHostClientId ||
+      entry.workspace.clientHost.browserHostClientId === ownHostId)
+  return {
+    placedHere,
+    shouldReclaim:
+      !relayedWsl && ((firstAdoption && matchesOwnHost) || transferredHere || restoredHere)
+  }
+}
+
 function applyMirroredPage(
   { environmentId, worktreeId }: BrowserRecordContext,
   { records, writable, setAudioFlag }: BrowserRecordDraft,
@@ -141,16 +189,18 @@ function applyMirroredPage(
     writable('browserPagesByWorkspace')[page.workspaceId] = [page]
   }
   const currentHandle = records.remoteBrowserPageHandlesByPageId[page.id]
-  if (!handleIsCurrent(currentHandle, environmentId, entry)) {
+  const { placedHere, shouldReclaim } = resolveMirroredPageOwnership(
+    currentHandle,
+    environmentId,
+    entry
+  )
+  if (!handleIsCurrent(currentHandle, environmentId, entry, placedHere)) {
     const { initializationPresentation, browserProfileId } = entry
     const handles = writable('remoteBrowserPageHandlesByPageId')
     annotateBrowserPageHandles(handles, [page.id])
-    // Re-placed on the server, it is no longer this desktop's to keep hosting.
-    const placedHere =
-      currentHandle?.placedHere === true &&
-      placement?.kind !== 'server' &&
-      currentHandle.environmentId === environmentId &&
-      currentHandle.remotePageId === remotePageId
+    if (shouldReclaim) {
+      reclaimBrowserClientHostForAdoptedPage(environmentId)
+    }
     handles[page.id] = {
       environmentId,
       remotePageId,
@@ -188,11 +238,13 @@ function applyMirroredPage(
 function handleIsCurrent(
   handle: WebSessionTabsSyncState['remoteBrowserPageHandlesByPageId'][string] | undefined,
   environmentId: string,
-  entry: BrowserRecordContext['mirroredBrowserTabs'][number]
+  entry: BrowserRecordContext['mirroredBrowserTabs'][number],
+  placedHere: boolean
 ): boolean {
   return (
     handle?.environmentId === environmentId &&
     handle.remotePageId === entry.remotePageId &&
+    Boolean(handle.placedHere) === placedHere &&
     handle.browserProfileId === entry.browserProfileId &&
     handle.initializationPresentation === entry.initializationPresentation &&
     // A host snapshot is the adoption boundary for a staged handle.

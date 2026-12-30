@@ -36,7 +36,8 @@ import {
 } from '@/runtime/web-session-tabs-sync/closing/web-session-close-replay'
 import {
   ensureBrowserClientHostOnRuntimeContact,
-  ensureBrowserClientHostsForRestoredPages
+  ensureBrowserClientHostsForRestoredPages,
+  reclaimBrowserClientHostOnFirstContact
 } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
 import { applyRuntimeHostStatusSnapshot, snapshotOutrunsCatalog } from './runtime-status-snapshot'
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
@@ -264,6 +265,7 @@ export const createRuntimeStatusSlice: (
     // An outage past the browser-host lease grace drops this desktop's hosting, so regained contact
     // must re-claim it just like a restart does.
     const contactRegained = previous?.status === null && status.status !== null
+    const firstContact = previous === undefined && status.status !== null
     // Reachable status clears offline compatibility failures before reuse-flagged refetches can pin them.
     if (status.status !== null) {
       clearRecentRuntimeCompatibilityFailure(environmentId, status.status)
@@ -324,6 +326,8 @@ export const createRuntimeStatusSlice: (
     })
     if (runtimeRestarted || contactRegained) {
       void ensureBrowserClientHostOnRuntimeContact(get(), environmentId)
+    } else if (firstContact) {
+      reclaimBrowserClientHostOnFirstContact(get(), environmentId)
     }
     if (options?.suppressDisconnectToast) {
       dismissRuntimeDisconnectedToast(environmentId)

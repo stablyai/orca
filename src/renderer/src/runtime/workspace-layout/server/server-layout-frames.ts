@@ -47,6 +47,43 @@ import {
   setFrameDrawnServerWorkspaces,
   setPureClientServerEnvironment
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
+import {
+  acceptReplayedWebSessionTabsSnapshot,
+  latestSessionTabsSnapshotByWorktree,
+  sessionTabsFreshnessKey
+} from '../../web-session-tabs-sync/state'
+import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
+
+function needsClientHostedPlacementRefresh(
+  state: AppState,
+  environmentId: string,
+  worktreeId: string
+): boolean {
+  for (const tab of state.browserTabsByWorktree[worktreeId] ?? []) {
+    if (tab.clientHost?.desktopOnly === true) {
+      continue
+    }
+    for (const page of state.browserPagesByWorkspace[tab.id] ?? []) {
+      if (page.browserRuntimeEnvironmentId === null) {
+        continue
+      }
+      const handle = state.remoteBrowserPageHandlesByPageId[page.id]
+      if (handle && handle.environmentId !== environmentId) {
+        continue
+      }
+      const isDesktopHosted = Boolean(
+        tab.clientHost ||
+        page.remoteBrowserPageClientHosted ||
+        (handle && isClientHostedBrowserPageHandle(handle))
+      )
+      if (isDesktopHosted && (!handle?.placement || handle.restoredFromSession === true)) {
+        return true
+      }
+    }
+  }
+  return false
+}
 
 /** Every workspace this window mirrors from this server, visited or not: its frames are the only source of its tabs. */
 function serverDraws(environmentId: string): (state: AppState) => (key: string) => boolean {
@@ -133,9 +170,11 @@ function openServerFrames(
   }
   // Bound once the sync exists: a stream refused while opening hands back before then.
   let releaseShown = (): void => {}
+  const replayedClientPlacementWorktrees = new Set<string>()
   const handBack = (notifyMainUnfreeze = false): void => {
     live = false
     selectForFrame = undefined
+    replayedClientPlacementWorktrees.clear()
     pureFreeze.unfreeze(notifyMainUnfreeze)
     handover.close()
     handover = startHandover()
@@ -195,6 +234,18 @@ function openServerFrames(
       orphanPruner.prune(keys)
       translator.markHydrated(keys)
       awaited.noteDrawn(keys)
+      const state = store.getState()
+      for (const key of keys) {
+        if (
+          !replayedClientPlacementWorktrees.has(key) &&
+          latestSessionTabsSnapshotByWorktree.has(sessionTabsFreshnessKey(environmentId, key)) &&
+          needsClientHostedPlacementRefresh(state, environmentId, key)
+        ) {
+          replayedClientPlacementWorktrees.add(key)
+          acceptReplayedWebSessionTabsSnapshot(environmentId, key)
+          void refreshWebRuntimeSessionTabsSnapshot(environmentId, key, { background: true })
+        }
+      }
     },
     arrivingFiles: translator.arrivingFiles,
     onStatus: (status) => {
@@ -268,6 +319,7 @@ function openServerFrames(
       stopControlWatch()
       viewReport.close()
       sync.close()
+      replayedClientPlacementWorktrees.clear()
       selectForFrame = undefined
       if (returnWorkspaces) {
         handBack()
