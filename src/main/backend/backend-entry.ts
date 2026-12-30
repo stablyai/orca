@@ -1,3 +1,4 @@
+import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '#shared/backend/backend-document-ipc'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
@@ -6,7 +7,10 @@ import {
   BACKEND_PUBLIC_USAGE_METHOD,
   UsageCallParams
 } from '../../shared/backend/backend-service-contract'
-import { BACKEND_RUNTIME_RPC_LIMITS } from '../../shared/backend/backend-runtime-contract'
+import {
+  BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
+  BACKEND_RUNTIME_RPC_LIMITS
+} from '../../shared/backend/backend-runtime-contract'
 import { setDesktopCoreOwnerForProcess } from '../../shared/backend/desktop-core-owner-switch'
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -52,6 +56,7 @@ if (!parent) {
 const incarnation = randomUUID()
 const lifetime = new BackendServiceLifetime()
 const abort = new AbortController()
+let acceptWorker: ((id: number, port?: BackendNativePort, error?: string) => void) | undefined
 let control: BackendPortRpc | undefined
 let usage: ReturnType<typeof createUsageService> | undefined
 let runtimeHost: DesktopBackendRuntimeHost | undefined
@@ -59,6 +64,13 @@ const documents = new BackendDocumentPeers(
   incarnation,
   async (binding, method, params, signal) => {
     if (runtimeHost) {
+      if (
+        (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD ||
+          method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) &&
+        process.parentPort
+      ) {
+        return runtimeHost.invokeControl(method, params, signal)
+      }
       return runtimeHost.invokeDocument(binding, method, params, signal)
     }
     await usage!.ready
@@ -223,6 +235,9 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
             incarnation,
             config,
             control: control!,
+            registerWorkerReceiver: (receive) => {
+              acceptWorker = receive
+            },
             abortSignal: abort.signal,
             progress,
             registerCleanup,
@@ -275,12 +290,18 @@ parent.on('message', (event) => {
   const message = event.data as {
     type?: unknown
     config?: unknown
+    id?: unknown
+    error?: unknown
     document?: unknown
     reason?: unknown
   }
   const [port, ...surplus] = event.ports
   for (const extra of surplus) {
     extra.close()
+  }
+  if (message?.type === 'heavy-worker' && typeof message.id === 'number' && acceptWorker) {
+    acceptWorker(message.id, port, typeof message.error === 'string' ? message.error : undefined)
+    return
   }
   if (message?.type === 'stop') {
     port?.close()

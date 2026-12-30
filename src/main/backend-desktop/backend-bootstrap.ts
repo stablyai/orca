@@ -15,6 +15,7 @@ import { hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { initializeDesktopCoreOwnerForStartup } from '../startup/desktop-core-owner-store'
+import { orcaRootTraceAtEntry } from '../agent-hooks/installation/orca-root-trace'
 import { mainProcessState } from '../startup/main-process-state'
 import { resolvedWslHostsGate } from '../wsl/host-lifecycle/wsl-host-gate'
 
@@ -53,12 +54,9 @@ export function sendBackendBootstrap(
   isCurrent: () => boolean,
   role: BackendSupervisorRole,
   readWindowRestore: BackendSupervisorOptions['readWindowRestore'],
-  onError: (error: unknown) => void
+  onFailure: () => void,
+  windowRestoresTerminals: boolean
 ): () => void {
-  const backendRestarted = role === 'runtime' && hasBootstrappedRuntime
-  if (role === 'runtime') {
-    hasBootstrappedRuntime = true
-  }
   let ownerWatch: DesktopOwnerWatchHandle | undefined
   let closed = false
   const bootstrap = Promise.all([
@@ -75,7 +73,7 @@ export function sendBackendBootstrap(
       desktopOwner && watchHandle
         ? { ...desktopOwner, socketPath: watchHandle.socketPath }
         : desktopOwner
-    const req = role ? backendBootstrapRequirements(role) : undefined
+    const req = backendBootstrapRequirements(role)
     const preferredSystemLanguages =
       role === 'runtime' && typeof app.getPreferredSystemLanguages === 'function'
         ? app.getPreferredSystemLanguages().slice(0, 32)
@@ -88,9 +86,15 @@ export function sendBackendBootstrap(
           ...req,
           desktopOwner: owner,
           ...(role === 'runtime'
-            ? { desktopLaunchId, desktopPid: process.pid, windowRestore: readWindowRestore?.() }
+            ? {
+                desktopLaunchId,
+                desktopPid: process.pid,
+                orcaRootTrace: orcaRootTraceAtEntry(),
+                windowRestore: readWindowRestore?.(),
+                windowRestoresTerminals
+              }
             : {}),
-          ...(role === 'runtime' && backendRestarted ? { backendRestarted: true } : {}),
+          ...(role === 'runtime' && hasBootstrappedRuntime ? { backendRestarted: true } : {}),
           ...(preferredSystemLanguages ? { preferredSystemLanguages } : {}),
           // Resolved by now: main awaits the gate before it starts any backend.
           ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})
@@ -98,13 +102,16 @@ export function sendBackendBootstrap(
       },
       [port]
     )
+    if (role === 'runtime') {
+      hasBootstrappedRuntime = true
+    }
   })
-  void bootstrap.catch((error) => {
+  void bootstrap.catch(() => {
     ownerWatch?.close()
     ownerWatch = undefined
     port.close()
     if (!closed && isCurrent()) {
-      onError(error)
+      onFailure()
     }
   })
   return () => ((closed = true), ownerWatch?.close(), (ownerWatch = undefined))

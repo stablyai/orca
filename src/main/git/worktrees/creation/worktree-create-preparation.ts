@@ -35,28 +35,39 @@ import {
 } from './worktree-preparation-lock'
 import { addLockedWorktreePreparation } from './worktree-preparation-add'
 
-export async function prepareWorktreeCreateCheckout(
-  repoPath: string,
-  worktreePath: string,
-  baseBranch: string,
-  lockReason: string,
-  options: GitWorktreeExecOptions = {},
-  beforeMaterialization?: Promise<void>,
-  operation?: WorktreePreparationOperation,
+type WorktreeCreateCheckout = {
+  repoPath: string
+  worktreePath: string
+  baseBranch: string
+  lockReason: string
+  options?: GitWorktreeExecOptions
+  beforeMaterialization?: Promise<void>
+  operation?: WorktreePreparationOperation
   onLockPathResolved?: (lockPath: string) => void
-): Promise<void> {
+}
+
+export async function prepareWorktreeCreateCheckout({
+  repoPath,
+  worktreePath,
+  baseBranch,
+  lockReason,
+  options = {},
+  beforeMaterialization,
+  operation,
+  onLockPathResolved
+}: WorktreeCreateCheckout): Promise<void> {
   if (!operation) {
     return runStandalonePreparation(options, (owned) =>
-      prepareWorktreeCreateCheckout(
+      prepareWorktreeCreateCheckout({
         repoPath,
         worktreePath,
         baseBranch,
         lockReason,
         options,
         beforeMaterialization,
-        owned,
+        operation: owned,
         onLockPathResolved
-      )
+      })
     )
   }
   options = operation.executionOptions()
@@ -161,18 +172,31 @@ export class PreparedWorktreeFinalizationPendingError extends Error {
   }
 }
 
-export async function finalizePreparedWorktree(
-  repoPath: string,
-  preparedPath: string,
-  worktreePath: string,
-  branch: string,
-  baseBranch: string,
-  refreshLocalBaseRef = false,
-  options: AddWorktreeOptions = {},
-  expectedLockReason: string,
-  operation?: WorktreePreparationOperation,
+type FinalizePreparedWorktreeArgs = {
+  repoPath: string
+  preparedPath: string
+  worktreePath: string
+  branch: string
+  baseBranch: string
+  refreshLocalBaseRef?: boolean
+  options?: AddWorktreeOptions
+  expectedLockReason: string
+  operation?: WorktreePreparationOperation
   knownLockPath?: string
-): Promise<FinalizedPreparedWorktree> {
+}
+
+export async function finalizePreparedWorktree({
+  repoPath,
+  preparedPath,
+  worktreePath,
+  branch,
+  baseBranch,
+  refreshLocalBaseRef = false,
+  options = {},
+  expectedLockReason,
+  operation,
+  knownLockPath
+}: FinalizePreparedWorktreeArgs): Promise<FinalizedPreparedWorktree> {
   const owner = operation ?? new WorktreePreparationOperation(options)
   let pendingTarget = false
   const captured: { lockPath?: string; targetWriter: boolean } = { targetWriter: false }
@@ -183,19 +207,19 @@ export async function finalizePreparedWorktree(
   }
   try {
     const result = await owner.supervise(options, (ownedOptions) =>
-      performPreparedWorktreeFinalization(
+      performPreparedWorktreeFinalization({
         repoPath,
         preparedPath,
         worktreePath,
         branch,
         baseBranch,
         refreshLocalBaseRef,
-        { ...options, ...ownedOptions },
+        options: { ...options, ...ownedOptions },
         expectedLockReason,
-        owner,
+        operation: owner,
         captured,
         knownLockPath
-      )
+      })
     )
     await owner.physicalSettlement()
     owner.finishFinalization('disposed')

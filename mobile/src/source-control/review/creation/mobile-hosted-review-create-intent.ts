@@ -249,9 +249,9 @@ export async function prepareMobileHostedReviewCreateIntent(
   worktreeId: string,
   input: PrepareInput
 ): Promise<MobileHostedReviewCreateIntentOutcome> {
-  const initialStatus = await readMobileHostedReviewGitStatus(client, worktreeId)
+  const initialStatus = await readMobileHostedReviewGitStatus(client, worktreeId, true)
   let currentStatus = initialStatus.ok ? initialStatus.status : input.status
-  if (!mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
+  if (!initialStatus.ok || !mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
     return {
       ok: false,
       error: initialStatus.ok
