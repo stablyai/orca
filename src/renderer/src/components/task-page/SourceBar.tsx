@@ -130,8 +130,11 @@ export function TaskPageSourceBar({
           />
           <Tooltip>
             <TooltipTrigger asChild>
-              {/* A disabled button gets no pointer events, so the span carries the tooltip. */}
-              <span className="inline-flex">
+              {/* A disabled button gets no pointer events or focus, so the span carries the tooltip. */}
+              <span
+                className="inline-flex"
+                tabIndex={selectedLinearTeamForExternalLink ? undefined : 0}
+              >
                 <Button
                   type="button"
                   variant="ghost"
