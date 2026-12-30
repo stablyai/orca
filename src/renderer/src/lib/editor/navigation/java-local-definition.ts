@@ -54,7 +54,8 @@ function isVariableName(user: Node): boolean {
     case 'field_access':
       return !isField('field')
     case 'method_reference':
-      return parent?.firstNamedChild?.id === user.id
+      // `opts::new` names a type.
+      return parent?.firstNamedChild?.id === user.id && parent.lastChild?.type !== 'new'
     case 'element_value_pair':
       return !isField('key')
     case 'variable_declarator':
@@ -186,6 +187,9 @@ function endsInJump(statement: Node | null): boolean {
     return endsInJump(
       statement.namedChildren.findLast((child) => !child?.type.endsWith('_comment')) ?? null
     )
+  }
+  if (statement?.type === 'synchronized_statement') {
+    return endsInJump(statement.childForFieldName('body'))
   }
   if (statement?.type === 'if_statement') {
     return (
