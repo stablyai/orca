@@ -8,6 +8,9 @@ import { pluginRuntimeFailure, type PluginRuntimeRpc } from './plugin-host-runti
 import type { PluginPairedRuntimeHosts } from './plugin-paired-runtime-hosts'
 import { pluginProjectListAnswer } from './plugin-project-listing'
 
+/** A mutating host request was written, but its reply was lost; repeating it could duplicate work. */
+export class PluginRuntimeMutationOutcomeUnknownError extends PluginRuntimeCallError {}
+
 export type PluginRuntimeProjectTarget = {
   id: string
   kind: 'git' | 'folder'
@@ -47,9 +50,9 @@ export function pluginPairedRuntimeRpc(
         error.code === 'remote_runtime_unavailable' &&
         !requestWasNotSent(error)
       ) {
-        throw new PluginRuntimeCallError(
+        throw new PluginRuntimeMutationOutcomeUnknownError(
           'action_failed',
-          'the host disconnected after creation was sent; check workspace.list before retrying',
+          'the host disconnected after the request was sent; its result is unknown. Do not repeat the operation; ask the operator to inspect the selected host directly',
           undefined,
           error.message,
           { cause: error }

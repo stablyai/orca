@@ -397,7 +397,6 @@ it('opens the exact WSL workspace after a cold host finishes connecting', async 
     }),
     audit: { record: async () => {} }
   })
-
   await firstRead.promise
   await subscribed.promise
   setTimeout(() => {
@@ -407,7 +406,6 @@ it('opens the exact WSL workspace after a cold host finishes connecting', async 
     }
   }, 8_000)
   await vi.advanceTimersByTimeAsync(8_000)
-
   await expect(opening).resolves.toEqual({ ok: true, value: { opened: true } })
   expect(opened).toEqual([workspaceId])
   expect(listReads).toBeGreaterThanOrEqual(2)
@@ -747,7 +745,7 @@ it('reports a host lost before creation dispatch as retryably unavailable', asyn
   expect(worktrees).toEqual([])
 })
 
-it('does not invite a duplicate after the host disconnects following creation dispatch', async () => {
+it('reports an uncertain result without inviting a duplicate after creation dispatch', async () => {
   const worktrees: {
     id: string
     instanceId: string
@@ -782,26 +780,21 @@ it('does not invite a duplicate after the host disconnects following creation di
       throw new Error(`unexpected ${method}`)
     }
   }
-  const create = () =>
-    executePluginHostCall({
-      pluginId: 'acme.issues',
-      method: 'workspace.create',
-      params: { projectId: 'project', hostId: 'runtime:unstable', name: 'issue' },
-      surface: 'worker',
-      grantedCapabilities: ['workspace:create'],
-      services: unusedServices({ pairedRuntimes: paired }),
-      audit: { record: async () => {} }
-    })
-
-  const first = await create()
-  if (!first.ok && first.code === 'unavailable') {
-    await create()
-  }
+  const first = await executePluginHostCall({
+    pluginId: 'acme.issues',
+    method: 'workspace.create',
+    params: { projectId: 'project', hostId: 'runtime:unstable', name: 'issue' },
+    surface: 'worker',
+    grantedCapabilities: ['workspace:create'],
+    services: unusedServices({ pairedRuntimes: paired }),
+    audit: { record: async () => {} }
+  })
 
   expect(worktrees).toHaveLength(1)
   expect(first).toEqual({
     ok: false,
     code: 'action_failed',
-    error: 'the host disconnected after creation was sent; check workspace.list before retrying'
+    error:
+      'the host disconnected after the request was sent; its result is unknown. Do not repeat the operation; ask the operator to inspect the selected host directly'
   })
 })

@@ -23,6 +23,7 @@ import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-ide
 import { pluginWslHostIdentityKey } from '#shared/plugins/workers/plugin-wsl-host-identity-key'
 import { isWslOrcadEnvironmentId } from '#shared/remote-runtime/wsl-hosts/wsl-host-environment-id'
 import {
+  PluginRuntimeMutationOutcomeUnknownError,
   pluginPairedRuntimeRpc,
   resolvePluginRuntimeProject,
   type PluginRuntimeProjectTarget
@@ -259,6 +260,12 @@ async function withCreatedWorkspace(
   name: string,
   error: unknown
 ): Promise<unknown> {
+  // A lost reply cannot be reconstructed from a catalogue: WSL may have only disk state, and
+  // another paired desktop does not list the worktree. Leave the operation non-repeatable and
+  // let the operator inspect the selected host directly.
+  if (error instanceof PluginRuntimeMutationOutcomeUnknownError) {
+    return error
+  }
   const known = new Set(before.map((worktree) => worktree.id))
   const { suggestionPathBasename } =
     await import('../../../../shared/worktree/naming/worktree-name-suggestion')
