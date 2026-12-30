@@ -20,12 +20,13 @@ export function isDesktopBound(message: BridgeClientMessage): message is Desktop
 export type BridgeVerdictHold = {
   // A connection whose verdict has not opened is still handshaking to the page.
   snapshot: (client: RpcClient, state?: ConnectionState) => BridgeConnectionSnapshot
-  // False when the frame waits for the verdict (or is refused over the cap), or cancels one that waits.
+  // False when the frame waits for the verdict (or is refused), or cancels one that waits.
   admit: (message: BridgeClientMessage) => boolean
   // True when a reconnect's re-send of an open page stream waits for the verdict.
   holdReplay: (id: string, resend: () => void) => boolean
   // On the verdict opening: re-send init if what the page last heard changed, then send what waited.
   publish: (resendInit: () => void, dispatch: (message: DesktopBound) => void) => void
+  connectionLost: () => void
   // Sends the waiting frames `bypassesVerdict` now names (it names more once it has loaded).
   releaseBypassing: (dispatch: (message: DesktopBound) => void) => void
   // The document ended; parked frames never left the phone, so a disposal fails them definitely.
@@ -34,10 +35,11 @@ export type BridgeVerdictHold = {
 }
 
 // Fail closed: nothing reaches the desktop before this connection's verdict opens the document's window.
-// Frames wait rather than fail, as they would in the native client during a reconnect.
+// Frames wait unless marked failWhenDisconnected, as they would in the native client during a reconnect.
 export function createBridgeVerdictHold(
   readHostStatus: (() => HostStatusReply | null) | undefined,
   sendError: (id: string, error: unknown) => void,
+  isConnected: () => boolean,
   // A frame bound for another host than this connection's, which its verdict says nothing about.
   bypassesVerdict: (message: DesktopBound) => boolean = () => false
 ): BridgeVerdictHold {
@@ -54,6 +56,10 @@ export function createBridgeVerdictHold(
     parked = []
     return taken
   }
+  const failsOffline = (message: DesktopBound): boolean =>
+    message.type === 'request' && message.options?.failWhenDisconnected === true
+  const refuse = (message: DesktopBound): void =>
+    sendError(message.id, new Error(`Not connected: ${message.method}`))
   return {
     snapshot: (client, state) => {
       const read = readBridgeConnectionSnapshot(client, state)
@@ -74,7 +80,9 @@ export function createBridgeVerdictHold(
       ) {
         return true
       }
-      if (parked.length >= bridgePendingRequestCap(false)) {
+      if (failsOffline(message) && !isConnected()) {
+        refuse(message)
+      } else if (parked.length >= bridgePendingRequestCap(false)) {
         sendError(message.id, new BridgeCapExceededError('handshaking'))
       } else {
         parked.push(message)
@@ -99,6 +107,11 @@ export function createBridgeVerdictHold(
         resends.forEach((resend) => resend())
         take().forEach(dispatch)
       }
+    },
+    connectionLost: () => {
+      const refused = parked.filter(failsOffline)
+      parked = parked.filter((message) => !failsOffline(message))
+      refused.forEach(refuse)
     },
     releaseBypassing: (dispatch) => {
       const leaving = parked.filter(bypassesVerdict)

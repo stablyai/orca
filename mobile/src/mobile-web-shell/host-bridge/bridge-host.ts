@@ -69,7 +69,12 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   })
   const { postJson, sendJson, send, sendError } = frames
 
-  const verdict = createBridgeVerdictHold(readHostStatus, sendError, bypassesVerdict)
+  const verdict = createBridgeVerdictHold(
+    readHostStatus,
+    sendError,
+    () => client.getState() === 'connected',
+    bypassesVerdict
+  )
   void options.bypassesVerdictSettled?.then(() => !closed && verdict.releaseBypassing(dispatch))
   const subscriptions = new BridgeHostSubscriptions({
     hostId: host.id,
@@ -284,6 +289,9 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   }
 
   const unsubscribeState = client.onStateChange((state) => {
+    if (state !== 'connected') {
+      verdict.connectionLost()
+    }
     if (deliverable()) {
       send({ v: BRIDGE_PROTOCOL_VERSION, type: 'state', connection: snapshot(state) })
     }
