@@ -6,7 +6,7 @@ import {
   botHomeOfSession,
   sameBotHome,
   type BotHomeOf
-} from '../../../../../../shared/bots/chats/bot-home-of'
+} from '#shared/bots/chats/bot-home-of'
 import { actingTeammateOf } from '../../../../../bots/team-share/bot-share-chats'
 import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-for'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
@@ -16,6 +16,7 @@ import { composioSetupHomes } from '../../../../../composio/composio-setup-homes
 import { googleSetupRuns } from '../../../../../google/google-setup-runs'
 import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
 
 export type SetupKind = 'google' | 'composio'
@@ -40,12 +41,14 @@ function setupHomesRead(kind: SetupKind, botId: string): Promise<void> {
 
 /** That Home's chat, once opened; none when the Home isn't known. */
 export function setupChatOf(
-  runtime: OrcaRuntimeService,
+  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } },
   kind: SetupKind,
   botId: string,
   home: BotHomeOf | null = setupHomeOf(kind, botId)
 ): string | undefined {
-  const bot = home ? runtime.bots.list().find((entry) => entry.id === botId) : undefined
+  const bot = home
+    ? runtime.parts.bots.records.list().find((entry) => entry.id === botId)
+    : undefined
   return (bot && home && botHome(bot, home)) ?? undefined
 }
 
@@ -92,11 +95,11 @@ export function callerSetupHome(
   if (!isAgentRpcCaller(context.caller)) {
     return 'owner'
   }
-  const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (
     !bot ||
     !callerSessionId ||
-    botOfSession(context.runtime.bots, callerSessionId)?.id !== bot.id
+    botOfSession(context.runtime.parts.bots.records, callerSessionId)?.id !== bot.id
   ) {
     return null
   }

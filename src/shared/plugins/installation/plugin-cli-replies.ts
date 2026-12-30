@@ -13,6 +13,8 @@ export type PluginCliInstallOutcome = {
   contentHash: string
   resolvedCommit: string | null
   approval: PluginCliInstallApproval
+  /** An approved development copy hid the installed one, so `approval` does not describe it. */
+  approvedDevCopy?: true
   source: PluginInstallSourceInfo
 }
 

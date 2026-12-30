@@ -52,6 +52,8 @@ export const peekHosts = (): HostProfile[] | null =>
   hostListLoads.peekSettledHostList()?.profiles ?? null
 export const loadHostCatalog = async (): Promise<HostCatalogEntry[]> =>
   (await loadHostListSnapshot()).catalog
+/** A page's own copy must ask the app first; here every load reads them. */
+export const rereadHostCatalog = loadHostCatalog
 
 async function loadHostListSnapshot(): Promise<hostListLoads.HostListSnapshot> {
   // Wait for full serialized mutations so loads cannot read half-written state.
@@ -286,6 +288,11 @@ export async function removeHost(hostId: string): Promise<void> {
   } catch {
     // Metadata is already committed; orphan-token recovery is best-effort.
   }
+}
+
+/** The paired list as last read, without waiting; null before the first read. */
+export function peekHostCatalog(): HostCatalogEntry[] | null {
+  return hostListLoads.peekSettledHostList()?.catalog ?? null
 }
 
 export async function retryPendingHostCredentialCleanup(): Promise<{

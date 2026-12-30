@@ -29,7 +29,7 @@ import { getBrowserIdentityModeStatus } from '../../browser/identity/mode/browse
 import { chatJournalHostServing } from './chat-journal-startup'
 import { e2eHeadlessServeWithoutBrowser } from '../serve-launch/e2e-headless-serve-without-browser'
 import { settleDesktopActivation } from './runtime-launch-activation'
-import { setRepoRemoteClientNotifier } from '../../ipc/repos/repos-changed-notification'
+import { setRepoRemoteClientNotifier } from '../../runtime/events/repos-changed-notification'
 import { startLazyFolderRepoGitUpgradeWatch } from '../../ipc/worktrees/listing/lazy-folder-repo-git-upgrade'
 
 type RuntimeService = NonNullable<typeof state.core.runtime>

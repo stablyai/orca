@@ -66,7 +66,7 @@ export function createBrowserNetworkTunnelMethods(
         ) {
           throw new Error('browser_tunnel_execution_hosts_capability_required')
         }
-        if (params.authorityRuntimeId !== runtime.getRuntimeId()) {
+        if (params.authorityRuntimeId !== runtime.parts.host.getRuntimeId()) {
           throw new Error('browser_tunnel_identity_mismatch')
         }
 
@@ -108,8 +108,8 @@ export function createBrowserNetworkTunnelMethods(
         try {
           executionRoute = await resolveExecutionRoute({
             executionHost: params.executionHost,
-            runtimeId: runtime.getRuntimeId(),
-            runtimeRevision: runtime.getStartedAt(),
+            runtimeId: runtime.parts.host.getRuntimeId(),
+            runtimeRevision: runtime.parts.host.getStartedAt(),
             signal: executionRouteAbort.signal
           })
           if (executionRoute.key !== tunnelIdentity.executionHostKey || !executionRoute.isValid()) {
@@ -216,7 +216,7 @@ export function createBrowserNetworkTunnelMethods(
           void route.whenFenced.then(() => session?.close())
           void executionRoute.whenInvalidated?.then(() => session?.close())
           unregisterBinary = registerBinaryMessageHandler((bytes) => session?.handleBinary(bytes))
-          runtime.registerSubscriptionCleanup(subscriptionId, cleanup, connectionId)
+          runtime.parts.events.subscriptions.register(subscriptionId, cleanup, connectionId)
           signal?.addEventListener('abort', cleanup, { once: true })
           if (signal?.aborted || !executionRoute.isValid()) {
             cleanup()

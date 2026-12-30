@@ -1,15 +1,11 @@
-import type {
-  BackendWindowRestore,
-  BackendStatusBarVisibilitySnapshot
-} from '#shared/backend/backend-window-host-contract'
 import { installBackendNotifications } from './backend-notifications'
+import type { BackendWindowRestore } from '#shared/backend/backend-window-host-contract'
 import type {
   BackendCoreIpcHostSendChannel,
   BackendRuntimeCoreIpcHostParams
 } from '#shared/backend/backend-runtime-contract'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { registerBackendAccountsIpcHandlers } from './backend-accounts-ipc-registration'
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
@@ -18,13 +14,8 @@ import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-
 import { installBackendDesktopSync } from './backend-desktop-sync'
 import { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
-import {
-  createBackendLimitsWindowSync,
-  registerBackendLimitsIpcHandlers
-} from './backend-limits-ipc-registration'
 import { registerBackendNativeChatIpcHandlers } from './backend-native-chat-ipc-registration'
 import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-registration'
-import { registerBackendMobileIpcHandlers } from './backend-mobile-ipc-registration'
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
 import { registerBackendOrcaProfilesIpcHandlers } from './backend-orca-profiles-ipc-registration'
 import { installBackendPowerSignals } from './backend-power-signals'
@@ -59,7 +50,6 @@ export type RegisterBackendIpcRowsOptions = {
   callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
   setWindowSurface: (surface: BackendDesktopWindowSurface | null) => void
-  applyStatusBarVisibility?: (next: BackendStatusBarVisibilitySnapshot) => void
   registerCleanup: (cleanup: BackendServiceCleanup) => void
   telemetry?: BackendTelemetryHost
   awaitAfterProfileSave?: (pending: Promise<void>) => void
@@ -80,7 +70,6 @@ export async function registerBackendIpcRows(
     callHost,
     notifyHost,
     setWindowSurface,
-    applyStatusBarVisibility,
     registerCleanup,
     telemetry,
     awaitAfterProfileSave
@@ -101,9 +90,7 @@ export async function registerBackendIpcRows(
   registerCleanup(installBackendTeamRulesFeed(notifyHost))
   registerCleanup(installBackendWindowBroadcast(hostSend))
   registerCleanup(installBackendPowerSignals(ipcOptions))
-  registerCleanup(installBackendWslReask(ipcOptions))
-  registerCleanup(registerBackendAccountsIpcHandlers({ ...ipcOptions, notifyHost }))
-  registerCleanup(registerBackendLimitsIpcHandlers(ipcOptions))
+  registerCleanup(installBackendWslReask({ ...ipcOptions, notifyHost }))
   registerCleanup(registerBackendLocalToolsIpcHandlers(ipcOptions))
   registerBackendCoreIpcHandlers({
     ...ipcOptions,
@@ -138,7 +125,6 @@ export async function registerBackendIpcRows(
     }
   })
   registerCleanup(registerBackendOrcaProfilesIpcHandlers(ipcOptions))
-  registerBackendMobileIpcHandlers(coreIpcHost.registrar, services.rpc)
   registerBackendSkillsIpcHandlers(ipcOptions)
   registerCleanup(registerBackendNativeChatIpcHandlers(ipcOptions))
   registerCleanup(registerBackendTerminalServiceIpcHandlers({ ...ipcOptions, desktopPid }))
@@ -147,11 +133,7 @@ export async function registerBackendIpcRows(
     coreIpcHost,
     callHost,
     notifyHost,
-    setWindowSurface,
-    applyStatusBarVisibility,
-    syncLimitsWindows: services.accountServices
-      ? createBackendLimitsWindowSync(services.accountServices.rateLimits, hostSend)
-      : undefined
+    setWindowSurface
   })
   senderCleanups.push(relays.onSenderCleanup)
   registerCleanup(relays.dispose)

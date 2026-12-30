@@ -1,7 +1,7 @@
 import {
   settleHeldPtyInput,
   type MainHeldPtyInputSegment
-} from '../../ipc/pty/delivery/pty-window-holder-bridge'
+} from '../terminal/pty/pty-window-holder-bridge'
 import type { WindowClaimMutationResult } from '../../../shared/window-ownership/window-claim-mutations'
 import {
   MAIN_WINDOW_KEY,
@@ -309,8 +309,7 @@ export function commitOwnershipTransferSync(params: {
   sendOwnershipMovedNotices({
     ports,
     batches: applicableBatches,
-    reason: params.reason,
-    removed: plan.removed
+    reason: params.reason
   })
 
   return { ok: true, appliedChanges: applicableChanges }

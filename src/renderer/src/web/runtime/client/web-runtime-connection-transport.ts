@@ -15,6 +15,7 @@ import {
   type WebRuntimeClientError
 } from './web-runtime-client-error'
 import type { WebRuntimeAuthPlan } from '../security/web-runtime-credential-source'
+import { onWebPageResume } from './web-page-resume'
 import { WebRuntimeConnectionTimers } from './web-runtime-connection-timers'
 import type { PairedE2EEClientHandshake } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import { withWebClientUpgradeMarker } from '../../../../../shared/remote-runtime/pairing/web-origin-security'
@@ -31,6 +32,8 @@ import { pairedRuntimeConnectionToken } from '../../../../../shared/remote-runti
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15_000]
+const RESUME_RECONNECT_JITTER_MS = 250
+const RESUME_BURST_MS = 1_000
 
 export class WebRuntimeConnectionTransport {
   ws: WebSocket | null = null
@@ -42,6 +45,8 @@ export class WebRuntimeConnectionTransport {
   private requestCounter = 0
   private reconnectAttempt = 0
   private intentionallyClosed = false
+  private readonly lastResumeAt = { online: -Infinity, offline: -Infinity }
+  private stopResumeWatch: (() => void) | null = null
   private readonly timers = new WebRuntimeConnectionTimers()
   private readonly subscriptionRegistry: WebRuntimeSubscriptionRegistry
   readonly requestRegistry: WebRuntimeRequestRegistry
@@ -80,6 +85,8 @@ export class WebRuntimeConnectionTransport {
       isDocumentVisible: clock.isDocumentVisible,
       isConnected: () => this.state === 'connected',
       getSocket: () => this.ws,
+      hasPendingRequests: () =>
+        this.requestRegistry.pending.size > 0 || this.subscriptionRegistry.hasUnansweredRequest(),
       sendProbe: () =>
         this.sendEncrypted({
           id: `web-heartbeat-${this.nextId()}`,
@@ -200,6 +207,8 @@ export class WebRuntimeConnectionTransport {
   setState(next: WebRuntimeConnectionState): void {
     this.state = next
     if (next === 'connected') {
+      this.lastResumeAt.online = -Infinity
+      this.lastResumeAt.offline = -Infinity
       this.requestRegistry.connectionOpened()
       this.subscriptionRegistry.replayInterrupted()
       this.heartbeat.start()
@@ -289,7 +298,36 @@ export class WebRuntimeConnectionTransport {
       RECONNECT_DELAYS_MS[Math.min(this.reconnectAttempt, RECONNECT_DELAYS_MS.length - 1)]
     )
     this.reconnectAttempt += 1
-    this.timers.arm('reconnect', delay, () => this.openConnection())
+    const retryAt = Date.now() + delay
+    this.armReconnect(delay)
+    this.stopResumeWatch = onWebPageResume(() => {
+      const now = Date.now()
+      const remaining = retryAt - now
+      const jitter = Math.random() * RESUME_RECONNECT_JITTER_MS
+      // A local server can be reachable offline. Trying it must not consume the next online wake.
+      const network = navigator.onLine === false ? 'offline' : 'online'
+      const elapsed = now - this.lastResumeAt[network]
+      this.lastResumeAt[network] = now
+      if (elapsed >= 0 && elapsed <= RESUME_BURST_MS) {
+        return
+      }
+      this.clearResumeWatch()
+      this.reconnectAttempt = 0
+      // A sleeping tab can still have the full timer left, even just before the wall-clock deadline.
+      this.armReconnect(remaining >= 0 ? Math.min(jitter, remaining) : jitter)
+    })
+  }
+
+  private armReconnect(delayMs: number): void {
+    this.timers.arm('reconnect', delayMs, () => {
+      this.clearResumeWatch()
+      this.openConnection()
+    })
+  }
+
+  private clearResumeWatch(): void {
+    this.stopResumeWatch?.()
+    this.stopResumeWatch = null
   }
 
   nextId(): string {
@@ -299,6 +337,7 @@ export class WebRuntimeConnectionTransport {
 
   private clearTimers(): void {
     this.timers.clearAll()
+    this.clearResumeWatch()
     this.heartbeat.clear()
   }
 }

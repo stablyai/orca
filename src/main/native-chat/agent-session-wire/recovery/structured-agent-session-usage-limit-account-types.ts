@@ -8,6 +8,8 @@ import type {
 
 export type UsageLimitAccountSwitching = {
   manualSwitchAt?: (provider: string) => number
+  /** Whether stopped chats may follow the host onto the saved account it is on now. */
+  followsPickedAccount?: (provider: string) => boolean
   automaticSwitchAdapters?: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>
   /** A turn succeeded on the account `record` launched under (`startedAt` lower-bounds its start); must not throw. */
   noteTurnSucceeded?: (record: AgentSessionRecord, startedAt: number) => void
@@ -36,6 +38,7 @@ export type UsageLimitAccountLabel = {
 }
 
 export type UsageLimitAccountVerdict = {
+  spentHost?: boolean
   resetsAt: number
   unknownReset: boolean
   awaitingReading: boolean

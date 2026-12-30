@@ -1,9 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ZcodePlanSite } from '#shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
-import { agentSessionAccountHomePath } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -11,12 +9,12 @@ import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { zcodeBotMcpServers, type ZcodeSessionMcpServer } from '../../../bots/tools/bot-tools-zcode'
 import { SessionMcpTools, withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
-import {
-  resolveZcodeRuntime,
-  zcodeInheritedEnvToDelete,
-  type ZcodeRuntimeKind
-} from './zcode-runtime-resolution'
-import { clearZcodeInstructions, writeZcodeInstructions } from './zcode-structured-instructions'
+import type { ZcodeAccount } from '../credentials/zcode-account-config-push'
+import type { ZcodeNewerPreference } from './zcode-runtime-preferences'
+import type { ZcodeRuntimeKind } from './zcode-runtime-resolution'
+import { zcodeSessionStorage } from './zcode-session-storage'
+import { resolveZcodeAppServer } from './zcode-app-server-launch'
+import { prepareZcodeInstructions } from './zcode-structured-instructions'
 
 type ZcodeLaunchBasis = {
   record: AgentSessionRecord
@@ -38,8 +36,10 @@ export type ZcodeStructuredResolvedLaunch = {
   command: string
   args: string[]
   runtimeKind: ZcodeRuntimeKind
-  appVersion?: string
-  preferredSite?: ZcodePlanSite
+  account?: ZcodeAccount
+  /** Preferences this build refuses, so Orca must not send them. */
+  unknownPreferences?: readonly ZcodeNewerPreference[]
+  instructions?: string
   cwd: string
   env: Record<string, string>
   envToDelete: string[]
@@ -59,12 +59,13 @@ export function zcodeStructuredLaunchPart() {
     const cwd = await basis.launchDirectory()
     const environment = await basis.environment()
     const commandSettings = basis.commandSettings()
-    const runtime = await resolveZcodeRuntime(environment, commandSettings)
+    const {
+      env: serverEnv,
+      envToDelete,
+      ...server
+    } = await resolveZcodeAppServer(environment, commandSettings)
 
-    // Standing instructions (e.g. Bot preamble) reach ZCode via AGENTS.md, re-read on start & compact.
-    const instructions = await basis.instructions()
-    await (instructions ? writeZcodeInstructions(cwd, instructions) : clearZcodeInstructions(cwd))
-
+    const instructions = await prepareZcodeInstructions(cwd, await basis.instructions())
     const tools = basis.readOnly ? SessionMcpTools.none : await basis.toolServers(false)
     const mcpServers = zcodeBotMcpServers(tools)
 
@@ -74,25 +75,15 @@ export function zcodeStructuredLaunchPart() {
       scratchStorageDir = await mkdtemp(join(tmpdir(), 'orca-zcode-toolfree-'))
     }
 
-    const accountHomePath = agentSessionAccountHomePath(basis.record.accountHome)
-    const explicitSessionDb =
-      environment.ZCODE_SESSION_DB_PATH?.trim() || environment.ZCODE_SESSION_DB?.trim()
-    const storageEnv: Record<string, string> = scratchStorageDir
+    const storageEnv = scratchStorageDir
       ? {
           ZCODE_STORAGE_DIR: scratchStorageDir,
           ZCODE_SESSION_DB_PATH: join(scratchStorageDir, 'db.sqlite')
         }
-      : accountHomePath
-        ? {
-            ZCODE_STORAGE_DIR: accountHomePath,
-            ZCODE_SESSION_DB_PATH:
-              explicitSessionDb || join(accountHomePath, 'cli', 'db', 'db.sqlite')
-          }
-        : {}
+      : zcodeSessionStorage(basis.record.accountHome, environment)
     const env = withSessionMcpToolsEnv(
       {
-        ...environment,
-        ...runtime.extraEnv,
+        ...serverEnv,
         ...storageEnv
       },
       tools
@@ -110,13 +101,10 @@ export function zcodeStructuredLaunchPart() {
 
     return {
       env,
-      inheritedEnvToDelete: zcodeInheritedEnvToDelete(environment),
+      inheritedEnvToDelete: envToDelete,
       launch: {
-        command: runtime.command,
-        args: [...runtime.prefixArgs, 'app-server', '--stdio'],
-        runtimeKind: runtime.kind,
-        ...(runtime.appVersion ? { appVersion: runtime.appVersion } : {}),
-        ...(commandSettings.zcodePlanSite ? { preferredSite: commandSettings.zcodePlanSite } : {}),
+        ...server,
+        instructions,
         resumeSessionId,
         forkedFromSessionId,
         ...(savedOptions.model ? { initialModel: savedOptions.model } : {}),

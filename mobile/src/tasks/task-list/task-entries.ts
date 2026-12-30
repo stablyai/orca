@@ -1,4 +1,5 @@
 import { LINEAR_CLOSED_STATE_TYPES } from '../../../../src/shared/linear/issue-types'
+import { foldSearchText } from '../../../../src/shared/locale-lowercase-index'
 import type { TaskItem, TaskListEntry } from '../mobile-tasks-project-workspace-types'
 import { taskTime } from '../item-detail/mobile-tasks-item-mapping'
 import { getHostedReviewSignalTone } from '../hosted-review/mobile-hosted-check-status'
@@ -73,7 +74,7 @@ const sectionOf = (stream: TaskStreamRows, item: TaskItem): TaskSection =>
 
 const matches = (item: TaskItem, section: TaskSection, words: readonly string[]): boolean => {
   const author = (section === 'review' && taskReviewAuthor(item)) || ''
-  const text = `${item.title} ${item.subtitle} ${author}`.toLowerCase()
+  const text = foldSearchText(`${item.title} ${item.subtitle} ${author}`)
   return words.every((word) => text.includes(word))
 }
 
@@ -82,7 +83,7 @@ export function forYouSections(
   streams: readonly TaskStreamRows[],
   searchText: string
 ): Record<TaskSection, TaskItem[]> {
-  const words = searchText.toLowerCase().split(/\s+/).filter(Boolean)
+  const words = foldSearchText(searchText).split(/\s+/).filter(Boolean)
   const rows: Record<TaskSection, TaskItem[]> = { review: [], mine: [], assigned: [] }
   // One merge request can carry several to-dos; it shows once, where it asks most of you.
   const seen = new Set<string>()

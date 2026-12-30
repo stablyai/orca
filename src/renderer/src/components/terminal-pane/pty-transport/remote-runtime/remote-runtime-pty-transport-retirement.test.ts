@@ -2,9 +2,12 @@ import {
   decodeTerminalStreamFrame,
   decodeTerminalStreamJson,
   TerminalStreamOpcode
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import { AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { SAVED_RESUME_ORIGIN_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/protocol-version'
+import { TERMINAL_SPAWN_INTENT_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
-import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   createRemoteRuntimeTransportMocks,
   readyHostSessionInventoryResponse
@@ -299,6 +302,88 @@ it.each([
     expect(transport.getRecoveryState?.().phase).toBe('disposed')
   }
 )
+
+it.each([
+  { refusal: 'unsent', data: { requestSent: false }, phase: 'disconnected', errors: 0, revived: 1 },
+  { refusal: 'possibly sent', data: undefined, phase: 'offline', errors: 1, revived: 0 }
+])(
+  'repeats a create refused by a manual disconnect only when $refusal, so no second shell starts',
+  async ({ data, phase, errors, revived }) => {
+    const { reviveRemoteRuntimePtyRecoveriesForEnvironment: revive } =
+      await import('./recovery/remote-runtime-pty-control-ready-revivers')
+    const { transport } = await createPane(host.id)
+    onTestFinished(() => transport.destroy?.())
+    const sent: unknown[] = []
+    let refused = true
+    bridge.runtimeCall.mockImplementation(async ({ method, params }) => {
+      if (method === 'terminal.create') {
+        sent.push(params.clientMutationId)
+      }
+      return refused || method !== 'terminal.create'
+        ? { ok: false, error: { code: 'runtime_manually_disconnected', message: 'off', data } }
+        : { ok: true, result: { terminal: { handle: 'terminal-1' } } }
+    })
+    const onError = vi.fn()
+    await transport.connect({ url: '', callbacks: { onError } })
+    expect(transport.getRecoveryState?.().phase).toBe(phase)
+    expect(onError).toHaveBeenCalledTimes(errors)
+    expect(sent).toHaveLength(1)
+
+    refused = false
+    expect(revive(host.id)).toBe(revived)
+    await vi.waitFor(() => expect(sent).toHaveLength(1 + revived))
+    expect(new Set(sent).size).toBe(1)
+  }
+)
+
+it('resumes a saved agent through the host after a refusal, so no second agent joins its session', async () => {
+  const { reviveRemoteRuntimePtyRecoveriesForEnvironment: revive } =
+    await import('./recovery/remote-runtime-pty-control-ready-revivers')
+  const { transport } = await createPane(host.id)
+  onTestFinished(() => transport.destroy?.())
+  const launches: unknown[] = []
+  let refused = true
+  bridge.runtimeCall.mockImplementation(async ({ method, params }) => {
+    if (refused) {
+      const data = { requestSent: false }
+      return { ok: false, error: { code: 'runtime_manually_disconnected', message: 'off', data } }
+    }
+    if (method === 'status.get') {
+      const capabilities = [
+        AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY,
+        TERMINAL_SPAWN_INTENT_RUNTIME_CAPABILITY,
+        SAVED_RESUME_ORIGIN_RUNTIME_CAPABILITY
+      ]
+      return { ok: true, result: { capabilities } }
+    }
+    if (method === 'terminal.create' || method === 'terminal.ensureAgentSession') {
+      const { resumeOrigin, spawnIntent } = params
+      launches.push({ method, resumeOrigin, spawnIntent })
+    }
+    return { ok: true, result: { terminal: { handle: 'terminal-1' } } }
+  })
+  await transport.connect({
+    url: '',
+    command: 'claude --resume abc',
+    launchAgent: 'claude',
+    resumeProviderSession: { key: 'session_id', id: 'abc' },
+    resumeOrigin: 'saved',
+    resumeSpawnIntent: 'automatic-restore',
+    callbacks: {}
+  })
+  expect(transport.getRecoveryState?.().phase).toBe('disconnected')
+
+  refused = false
+  expect(revive(host.id)).toBe(1)
+  await vi.waitFor(() => expect(transport.getPtyId()).not.toBeNull())
+  expect(launches).toEqual([
+    {
+      method: 'terminal.ensureAgentSession',
+      resumeOrigin: 'saved',
+      spawnIntent: 'automatic-restore'
+    }
+  ])
+})
 
 it('never adopts a host retired between hydration and the first connect', async () => {
   const { transport, publish, replaceParent } = await createPane(wsl, false)
