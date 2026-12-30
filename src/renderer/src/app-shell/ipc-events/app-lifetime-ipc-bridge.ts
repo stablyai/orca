@@ -241,7 +241,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerSessionTabIpcBridge(unsubs)
   registerMobileAndTerminalCloseIpcBridge(unsubs, backgroundWakeDispatcher.request)
   registerUpdaterStatusIpcBridge(unsubs)
-  registerBrowserStateIpcBridge(unsubs, isRuntimeEnvironmentActive)
+  registerBrowserStateIpcBridge(unsubs)
   registerContentCreationIpcBridge(unsubs, isRuntimeEnvironmentActive)
   registerBrowserRequestIpcBridge(unsubs)
   signalBrowserTabRequestsReadyAfterRestore(unsubs)
@@ -253,10 +253,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   const stopDirectSshStateBridge = registerDirectSshStateIpcBridge(unsubs)
   registerZoomIpcBridge(unsubs)
   const agentStatusBridge = registerAgentStatusIpcBridge(unsubs)
-  const disposeMobileDriverHydration = registerMobileDriverIpcBridge(
-    unsubs,
-    isRuntimeEnvironmentActive
-  )
+  const disposeMobileDriverHydration = registerMobileDriverIpcBridge(unsubs)
 
   return () => {
     agentStatusBridge.disposeAsyncState()

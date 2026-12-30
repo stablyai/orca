@@ -44,7 +44,8 @@ export class DaemonPtyAdapter implements IPtyProvider {
   readonly onWriteUnavailable: Parts['events']['onWriteUnavailable']
 
   constructor(opts: DaemonPtyAdapterOptions) {
-    this.parts = createDaemonPtyAdapterParts(opts, readDaemonPidRecord(opts.pidPath ?? null))
+    const { pidRecord = readDaemonPidRecord(opts.pidPath ?? null) } = opts
+    this.parts = createDaemonPtyAdapterParts(opts, pidRecord)
     this.client = this.parts.client
     this.protocolVersion = this.client.protocolVersion
     const { events } = this.parts
