@@ -293,7 +293,9 @@ export function ptyTuiIdleEvidence(
         agent,
         readScreen,
         record.lastOutputAt !== null,
-        (rowsAroundCursor) => source.readCursorLineContext?.(pty.ptyId, rowsAroundCursor) ?? null
+        (rowsAroundCursor) => source.readCursorLineContext?.(pty.ptyId, rowsAroundCursor) ?? null,
+        // Require the caught-up grid so queued writes or an active ?2026h redraw cannot settle on a stale suggestion.
+        () => readCaughtUp()?.hermesGhostSuggestionReady === true
       ) &&
         readScreenPainted()),
     readQuietReadyBodyEvidence: () =>

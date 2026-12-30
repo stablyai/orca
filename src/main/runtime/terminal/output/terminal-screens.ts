@@ -18,6 +18,7 @@ import { unwrapTerminalLines } from '../wait/claude-model-wait-screen'
 import type { RuledScreen } from '../wait/screen-input-veto'
 import { projectAnsiSnapshot } from './terminal-snapshot-projection'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { mayShowHermesGhostSuggestion } from '#shared/terminal/input/hermes-composer'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { ProviderTerminalBuffers } from './provider-terminal-buffers'
 
@@ -288,9 +289,14 @@ export class TerminalScreens {
     }
     // Why raw rows, not the read projection: it blanks a composer it takes for a draft, and Cline's
     // placeholder reads as one, so a typed draft and an empty composer would look the same.
+    const projected = projectTerminalRows(state.emulator.getVisibleRows())
+    const hermesGhostSuggestionReady =
+      mayShowHermesGhostSuggestion(projected.lines) &&
+      state.emulator.hasVerifiedHermesGhostSuggestion()
     return {
-      ...projectTerminalRows(state.emulator.getVisibleRows()),
-      alternateScreen: state.emulator.isAlternateScreen
+      ...projected,
+      alternateScreen: state.emulator.isAlternateScreen,
+      ...(hermesGhostSuggestionReady ? { hermesGhostSuggestionReady: true } : {})
     }
   }
 

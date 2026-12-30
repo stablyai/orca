@@ -38,6 +38,7 @@ import { installDeviceAttributesResponder } from './startup-device-attributes-re
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
 import { readTerminalCursorLineContext } from '../../../shared/terminal/input/terminal-cursor-line-context'
+import { hasVerifiedHermesGhostSuggestion } from '#shared/terminal/input/hermes-composer'
 import type { TerminalPaneColumns } from '#shared/terminal/input/terminal-composer-draft'
 import type { TerminalGridReadOptions } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
 import * as emulatorRows from './headless-terminal-rows'
@@ -383,6 +384,10 @@ export class HeadlessEmulator {
 
   isCursorOnEmptyPromptLine(): boolean {
     return !this.hasWriteGap && emulatorRows.isHeadlessCursorOnEmptyPromptLine(this.terminal)
+  }
+
+  hasVerifiedHermesGhostSuggestion(): boolean {
+    return !this.hasWriteGap && hasVerifiedHermesGhostSuggestion(this.terminal)
   }
 
   getVisibleLines(): string[] {

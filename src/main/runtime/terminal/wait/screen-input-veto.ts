@@ -10,6 +10,8 @@ export type RuledScreen = {
   lines: readonly string[]
   alternateScreen: boolean
   tailRows?: readonly RuntimeTerminalRowMetadata[]
+  /** Verified from live emulator cells when a Hermes idle composer shows an unaccepted ghost suggestion. */
+  hermesGhostSuggestionReady?: boolean
 }
 
 /** Screen vetoes override title, hook and quiet evidence when an overlay or startup splash owns input. */

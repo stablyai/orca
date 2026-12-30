@@ -26,6 +26,9 @@ function readReattachedReadyScreen(
   if (!screen) {
     return { kind: 'recheck', afterMs: TUI_IDLE_QUIESCENCE_MS }
   }
+  if (agent === 'hermes' && screen.hermesGhostSuggestionReady) {
+    return { kind: 'idle' }
+  }
   const verdict = evaluateAgentStateRules(agent, { readScreenLines: () => screen.lines })
   if (verdict?.state !== 'idle' || verdict.strength !== 'strong') {
     return null

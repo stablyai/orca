@@ -10,18 +10,22 @@ import type { RuledScreen } from './screen-input-veto'
 /** The live text of a caught-up screen that proves the tail's dialog is gone; null keeps the block (#24187, #55072). */
 export function liveTextClearingBlockedTail(
   agent: TuiAgent | null,
-  { lines: screenLines, alternateScreen }: RuledScreen,
+  { lines: screenLines, alternateScreen, hermesGhostSuggestionReady }: RuledScreen,
   tailText: string
 ): string | null {
-  const composerRow = findIdleComposerRow(agent, screenLines)
-  // A dialog takes the composer's place, so wording above a live composer is finished output (#56830).
-  const liveText = screenLines.slice(composerRow ?? 0).join('\n')
+  const footerStartRow =
+    findIdleComposerRow(agent, screenLines) ??
+    (agent === 'hermes' && hermesGhostSuggestionReady && screenLines.length >= 2
+      ? screenLines.length - 2
+      : null)
+  // A dialog takes the composer's place, so wording above a live idle composer/status footer is finished output (#56830).
+  const liveText = screenLines.slice(footerStartRow ?? 0).join('\n')
   const screen = liveText.toLowerCase()
   if (findTerminalWaitBlockedSignal(screen, { wholeText: true }) !== null) {
     return null
   }
   const dialogGone =
-    composerRow !== null ||
+    footerStartRow !== null ||
     evaluateAgentStateRules(agent, { readScreenLines: () => screenLines })?.state === 'idle' ||
     (!alternateScreen &&
       findTerminalWaitBlockedSignal(tailText.toLowerCase())?.alternateScreenOnly === true) ||

@@ -63,7 +63,8 @@ export function isKnownReadyPromptBody(
   agent: TuiAgent | null,
   readScreenLines: () => readonly string[] | null,
   hasOutputClock: boolean,
-  readCursor?: (rowsAroundCursor: number) => TerminalCursorContext | null
+  readCursor?: (rowsAroundCursor: number) => TerminalCursorContext | null,
+  readHermesGhostSuggestionReady?: () => boolean
 ): boolean {
   if (agent === 'qoder' || agent === 'qoder-cn') {
     return isQoderComposerReady(readScreenLines(), readCursor)
@@ -78,7 +79,10 @@ export function isKnownReadyPromptBody(
     hasOutputClock
   })
   if (ruled !== null) {
-    return isStrongIdle(ruled) && (!ruled.requiresQuiet || !hasOutputClock)
+    if (isStrongIdle(ruled) && (!ruled.requiresQuiet || !hasOutputClock)) {
+      return true
+    }
+    return agent === 'hermes' && readHermesGhostSuggestionReady?.() === true
   }
   return askText(showsSettledReadyPrompt)
 }
