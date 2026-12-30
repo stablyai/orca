@@ -1,5 +1,5 @@
-import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
-import type { GitPushTarget } from '../../../../../../shared/worktree/types'
+import { shouldForcePushWithLeaseForUpstream } from '#shared/git/remotes/git-upstream-status'
+import type { GitPushTarget } from '#shared/worktree/types'
 import type {
   ChecksPanelRefreshInput,
   ChecksPanelReviewState,

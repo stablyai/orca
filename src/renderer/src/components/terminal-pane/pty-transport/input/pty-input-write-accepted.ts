@@ -18,7 +18,7 @@ export type AcceptedWriteRunner = {
 
 // Use per-write cancellation; queue-lifetime promise reactions retain every acknowledged write until teardown.
 export function createAcceptedWriteRunner(
-  deps: Pick<PtyInputWriteQueueDeps, 'writeAccepted' | 'writeAcceptedBatch'>
+  deps: Pick<PtyInputWriteQueueDeps, 'writeAcceptedBatch'>
 ): AcceptedWriteRunner {
   const pendingCancels = new Set<() => void>()
 
@@ -46,20 +46,7 @@ export function createAcceptedWriteRunner(
     id: string,
     chunks: readonly string[],
     inputKind: TerminalInputKind
-  ): Promise<boolean> =>
-    run(() => {
-      if (deps.writeAcceptedBatch) {
-        return deps.writeAcceptedBatch(id, chunks, inputKind)
-      }
-      return (async () => {
-        for (const chunk of chunks) {
-          if (!(await (deps.writeAccepted?.(id, chunk, inputKind) ?? false))) {
-            return false
-          }
-        }
-        return true
-      })()
-    })
+  ): Promise<boolean> => run(() => deps.writeAcceptedBatch(id, chunks, inputKind))
 
   return {
     run,
@@ -110,14 +97,14 @@ export async function drainHeldMultiChunkItem(args: {
   readonly next: PendingPtyInputWrite
   readonly firstChunk: string
   readonly rest: Iterator<string>
-  readonly deps: Pick<PtyInputWriteQueueDeps, 'write' | 'writeAcceptedBatch'>
+  readonly deps: Pick<PtyInputWriteQueueDeps, 'write'>
   readonly removePending: (item: PendingPtyInputWrite, accepted?: boolean) => void
   readonly drainAcceptedBatch: (
     next: PendingPtyInputWrite,
     chunks: readonly string[]
   ) => Promise<'continue' | 'stop'>
   readonly yieldIfMorePending: () => Promise<void>
-}): Promise<'handled' | 'stop' | 'fallback'> {
+}): Promise<'handled' | 'stop'> {
   const { next, firstChunk, rest, deps, removePending, drainAcceptedBatch, yieldIfMorePending } =
     args
   const remaining = collectRemainingInputChunks(firstChunk, rest)
@@ -128,9 +115,6 @@ export async function drainHeldMultiChunkItem(args: {
     removePending(next)
     await yieldIfMorePending()
     return 'handled'
-  }
-  if (!deps.writeAcceptedBatch) {
-    return 'fallback'
   }
   return (await drainAcceptedBatch(next, remaining)) === 'stop' ? 'stop' : 'handled'
 }

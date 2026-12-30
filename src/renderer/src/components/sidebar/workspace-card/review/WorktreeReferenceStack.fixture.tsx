@@ -1,4 +1,4 @@
-import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
+import type { WorkspaceAttachment } from '#shared/worktree/types'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { WorktreeCardMetaBadges } from '../metadata/WorktreeCardMetaBadges'
 

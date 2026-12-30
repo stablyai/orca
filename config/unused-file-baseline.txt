@@ -55,7 +55,6 @@
 1 src/main/runtime/session-lifecycle/projection/manual-pane-move.ts # manual account switch; PRs #78052 and #84801 use it
 1 src/main/runtime/workspaces/task-folder/task-folder-materializer.ts # multi-repo projects (#58175), not wired yet
 1 src/main/skills/package-archive/skill-package-creation.ts # builds packages for the skill tests
-1 src/main/workspaces/chat-move/move-workspace.ts # chat move between hosts; PRs #94219 and #94296 use it
 1 src/renderer/src/components/browser-pane/import/BrowserDataImportFolder.tsx # browser import redesign; PR #94304 uses it
 1 src/renderer/src/components/browser-pane/import/BrowserDataImportReview.tsx # browser import redesign; PR #94304 uses it
 1 src/renderer/src/components/browser-pane/import/BrowserDataImportSourceSelect.tsx # browser import redesign; PR #94304 uses it

@@ -11,8 +11,8 @@ import type {
   WslMoveNoticeSkipped,
   WslMoveOrchestratorNotice,
   WslMoveOrchestratorRecord
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveVisibleNotice } from '#shared/wsl-move/wsl-move-orchestrator-notice'
 import { TRAILING_ACTIONS_CLASS_NAMES } from '@/components/ui/sonner'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { wslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'
@@ -93,20 +93,40 @@ function noticeText(
     const skipped = skippedText(distro, notice, nameOf)
     // The user's own later move took the rest.
     const allMoved = state.kind === 'done' && state.nextCheckAt === undefined
+    const nothingNext =
+      state.kind === 'idle' || state.kind === 'distro-gone' || state.kind === 'distro-replaced'
+    // Also once the rest was removed: Orca must not claim the user's own move.
+    const byUserTitle = notice.byUser
+      ? translate(
+          'wslMove.orchestrator.movedPartNotice',
+          'Some of your {{distro}} projects moved to its WSL host.',
+          { distro }
+        )
+      : null
     if (notice.later && !allMoved) {
       return {
-        title: translate(
-          'wslMove.orchestrator.autoMovedPartNotice',
-          'Orca moved some of your {{distro}} projects to its WSL host while you were away.',
-          { distro }
-        ),
+        title:
+          byUserTitle ??
+          translate(
+            'wslMove.orchestrator.autoMovedPartNotice',
+            'Orca moved some of your {{distro}} projects to its WSL host while you were away.',
+            { distro }
+          ),
         description: [
           translate(
             'wslMove.orchestrator.autoMovedPartNoticeDetail',
             'Together they hold too much for one move.'
           ),
           // Not once the user said Not now, or cancelled the next move.
-          state.kind === 'parked' ? null : nextMoveText(notice.later),
+          nothingNext || (state.kind === 'parked' && !notice.byUser)
+            ? null
+            : notice.byUser
+              ? translate(
+                  'wslMove.orchestrator.movedPartNoticeNext',
+                  'To move the others, use Move projects on the {{distro}} host in Settings.',
+                  { distro }
+                )
+              : nextMoveText(notice.later),
           keptChatsText(chats),
           skipped
         ]
@@ -115,11 +135,13 @@ function noticeText(
       }
     }
     return {
-      title: translate(
-        'wslMove.orchestrator.autoMovedNotice',
-        'Orca moved your {{distro}} projects to its WSL host while you were away.',
-        { distro }
-      ),
+      title:
+        byUserTitle ??
+        translate(
+          'wslMove.orchestrator.autoMovedNotice',
+          'Orca moved your {{distro}} projects to its WSL host while you were away.',
+          { distro }
+        ),
       description: [moved, keptChatsText(chats), skipped].filter(Boolean).join(' ')
     }
   }
