@@ -18,10 +18,11 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PanePtyExitSession, PanePtyExitStateSession } from './pane-pty-exit-session'
 import {
   isPtyExitHostLost,
+  isPtyExitSleptLate,
   isPtyExitHostStopping,
   isPtyExitReplacedByRestart
 } from '../../pty-transport/delivery/pty-exit-delivery'
-import { armRestartReplacement } from '../spawn/restart-replacement-on-show'
+import { armRestartReplacement, armSleptReplacement } from '../spawn/restart-replacement-on-show'
 import { noteHiddenAgentResumePtyEnded } from '../spawn/hidden-agent-resume-deferral'
 import { expectExitedSolePaneClose, expectExitedSplitPaneClose } from './exited-split-pane-close'
 import { noticeEndedShellUnlessHostStops } from './stopped-host-ended-notice'
@@ -207,7 +208,8 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
       session.manager.setPaneGpuRendering(session.pane.id, true)
       if (replacedByRestart) {
         // Nothing else will replace this process; the pane takes it back when shown.
-        armRestartReplacement(session, ptyId)
+        const arm = isPtyExitSleptLate(ptyId) ? armSleptReplacement : armRestartReplacement
+        arm(session, ptyId)
         return
       }
       const sleepingRecordEntry = session.getSleepingRecordForPane(useAppStore.getState())

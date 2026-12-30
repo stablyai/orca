@@ -1,4 +1,8 @@
 import { useAppStore } from '@/store/index'
+import {
+  clearPaneSpawnDeferral,
+  setPaneSpawnDeferral
+} from '@/lib/agent-session/resume/pane-spawn-deferral-registry'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 
@@ -22,6 +26,20 @@ export function armRestartReplacement(
   }
 }
 
+/** As above, but a pane in view offers its wake: nothing the user did asks for a new shell here. */
+export function armSleptReplacement(session: RestartReplacementOnShowSession, ptyId: string): void {
+  session.restartReplacementPtyId = ptyId
+  if (session.deps.isVisibleRef.current) {
+    setPaneSpawnDeferral(session.cacheKey, {
+      reason: 'workspace_slept',
+      resume: () => {
+        consumeRestartReplacement(session)
+        session.pane.terminal.focus()
+      }
+    })
+  }
+}
+
 /** Spawns the armed replacement, unless the pane closed or another flow already rebound it. */
 export function consumeRestartReplacement(session: RestartReplacementOnShowSession): void {
   const ptyId: string | null = session.restartReplacementPtyId ?? null
@@ -29,6 +47,7 @@ export function consumeRestartReplacement(session: RestartReplacementOnShowSessi
     return
   }
   session.restartReplacementPtyId = null
+  clearPaneSpawnDeferral(session.cacheKey)
   const currentPtyId = session.transport.getPtyId()
   const storedPtyId =
     useAppStore.getState().terminalLayoutsByTabId[session.deps.tabId]?.ptyIdsByLeafId?.[

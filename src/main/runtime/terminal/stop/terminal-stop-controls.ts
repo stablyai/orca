@@ -58,7 +58,8 @@ export function createTerminalStopControls(
     {
       getPtys: () => records.ptysById,
       getPtyController: () => ptyHost.ptyController,
-      assertAgentSleepAdmitted: (ptyId) => resume.assertAgentSleepAdmitted(ptyId)
+      assertAgentSleepAdmitted: (ptyId) => resume.assertAgentSleepAdmitted(ptyId),
+      commitLateSleep: (worktreeId, ptyId) => worktreeTerminalSleep.commitLate(worktreeId, ptyId)
     },
     readyGraphWorkspaces,
     terminalInventory,
