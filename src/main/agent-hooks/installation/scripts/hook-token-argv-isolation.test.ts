@@ -5,6 +5,7 @@ import {
   mkdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   statSync,
   writeFileSync
 } from 'node:fs'
@@ -29,6 +30,7 @@ import {
 } from '#shared/agent-hook-listener/transport/endpoint-publication'
 import { getManagedScript as getAntigravityScript } from '../../../antigravity/hooks/hook-script'
 import { getManagedScript as getClaudeScript } from '../../../claude/hooks/hook-script'
+import { HOOK_PARENT_CAPTURE } from './hook-process-capture'
 import { getManagedStatusLineScript } from '../../../claude/hooks/statusline-script'
 import { getManagedScript as getCodexScript } from '../../../codex/hooks/definitions/codex-hook-script'
 import { buildCommandCodeManagedScript } from '../../../command-code/command-code-managed-script'
@@ -466,6 +468,100 @@ describe('agent hook token auth and argv isolation', () => {
         expect(params.get('version')).toBe('1')
       }
     })
+
+    it.skipIf(process.platform !== 'darwin')(
+      'reports the Claude ancestor PID when a non-shell CLAUDE_CODE_SHELL_PREFIX wrapper hides it from $PPID',
+      async () => {
+        const scriptPath = join(workDir, 'claude-wrapper-hook.sh')
+        writeFileSync(scriptPath, getClaudeScript('posix', { source: 'claude' }), { mode: 0o700 })
+        expect(spawnSync('/bin/sh', ['-n', scriptPath], { encoding: 'utf8' }).status).toBe(0)
+
+        const claudeBin = join(workDir, 'claude')
+        symlinkSync(process.execPath, claudeBin)
+        const wrapperJs = join(workDir, 'wrapper.cjs')
+        const parentJs = join(workDir, 'parent.cjs')
+        const wrapperPidFile = join(workDir, 'wrapper.pid')
+        writeFileSync(
+          wrapperJs,
+          [
+            "const fs = require('node:fs')",
+            "const { spawnSync } = require('node:child_process')",
+            'fs.writeFileSync(process.env.WRAPPER_PID_FILE, String(process.pid))',
+            "const r = spawnSync('/bin/sh', ['-c', process.env.HOOK_CMD], { env: process.env, input: JSON.stringify({ hook_event_name: 'Stop' }), encoding: 'utf8' })",
+            'if (r.stderr) process.stderr.write(r.stderr)',
+            'process.exit(r.status ?? 1)'
+          ].join('\n')
+        )
+        writeFileSync(
+          parentJs,
+          [
+            "const { spawnSync } = require('node:child_process')",
+            "const r = spawnSync(process.env.REAL_NODE_BIN, [process.env.WRAPPER_JS], { env: process.env, encoding: 'utf8' })",
+            'if (r.stderr) process.stderr.write(r.stderr)',
+            'process.exit(r.status ?? 1)'
+          ].join('\n')
+        )
+
+        const hookEnv: Record<string, string> = {
+          PATH: '/usr/bin:/bin',
+          HOME: workDir,
+          TMPDIR: workDir,
+          ORCA_PANE_KEY: PANE_KEY,
+          ORCA_TAB_ID: 'tab-1',
+          ORCA_AGENT_LAUNCH_TOKEN: SECRET_LAUNCH,
+          ORCA_WORKTREE_ID: 'wt-1',
+          ORCA_AGENT_HOOK_PORT: String(port),
+          ORCA_AGENT_HOOK_TOKEN: SECRET_TOKEN,
+          ORCA_AGENT_HOOK_ENV: 'production',
+          ORCA_AGENT_HOOK_VERSION: '1',
+          HOOK_CMD: `${HOOK_PARENT_CAPTURE}exec /bin/sh "${scriptPath}"`,
+          WRAPPER_PID_FILE: wrapperPidFile,
+          WRAPPER_JS: wrapperJs,
+          REAL_NODE_BIN: process.execPath
+        }
+
+        const runChild = (cmd: string, args: string[]) =>
+          new Promise<{ code: number | null; stderr: string; pid: number | undefined }>(
+            (resolve) => {
+              const child = spawn(cmd, args, { env: hookEnv })
+              let stderr = ''
+              child.stderr.on('data', (d: Buffer) => {
+                stderr += d.toString()
+              })
+              child.on('close', (code) => resolve({ code, stderr, pid: child.pid }))
+            }
+          )
+
+        // Without a Claude ancestor, keep the original $PPID instead of attributing to an unrelated shell.
+        const beforeFallback = received.length
+        const fallbackRun = await runChild(process.execPath, [wrapperJs])
+        expect(fallbackRun.code).toBe(0)
+        expect(received.length).toBe(beforeFallback + 1)
+        const fallbackParams = new URLSearchParams(received.at(-1)?.body ?? '')
+        const fallbackAgent = JSON.parse(fallbackParams.get('agentProcess') ?? '{}')
+        const fallbackWrapperPid = Number(readFileSync(wrapperPidFile, 'utf8'))
+        expect(fallbackAgent.pid).toBe(fallbackWrapperPid)
+
+        for (const decidesPreToolUse of [false, true]) {
+          writeFileSync(
+            scriptPath,
+            getClaudeScript('posix', { source: 'claude', decidesPreToolUse }),
+            { mode: 0o700 }
+          )
+          const beforeWrapped = received.length
+          const wrappedRun = await runChild(claudeBin, [parentJs])
+          expect(wrappedRun.code).toBe(0)
+          expect(received.length).toBe(beforeWrapped + 1)
+          const params = new URLSearchParams(received.at(-1)?.body ?? '')
+          const agentProcess = JSON.parse(params.get('agentProcess') ?? '{}')
+          const wrapperPid = Number(readFileSync(wrapperPidFile, 'utf8'))
+          expect(wrapperPid).not.toBe(wrappedRun.pid)
+          expect(agentProcess.pid).toBe(wrappedRun.pid)
+          expect(typeof agentProcess.startTime).toBe('string')
+          expect(agentProcess.startTime.length).toBeGreaterThan(0)
+        }
+      }
+    )
 
     it('rejects FIFO transcript paths without blocking sync or async readers', async () => {
       const fifoPath = join(workDir, 'hook-transcript.fifo')
