@@ -1,0 +1,1 @@
+{ "os": ["ubuntu-24.04", "ubuntu-24.04-arm"], "machine": [1], "warm": 4, "cold": 2, "work": 2 }
