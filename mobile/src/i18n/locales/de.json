@@ -2797,7 +2797,7 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "Bericht kopieren",
-      "noEvents": "Noch keine Verbindungsereignisse. Sie erscheinen, wenn die App sich mit diesem Computer verbindet.",
+      "noEvents": "Noch keine Verbindungsereignisse. Sie erscheinen, wenn die App versucht, sich mit diesem Computer zu verbinden.",
       "noHosts": "Noch keine Computer gekoppelt.",
       "status": {
         "connecting": "Verbindung wird hergestellt",

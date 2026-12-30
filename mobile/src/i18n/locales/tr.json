@@ -2725,7 +2725,7 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "Raporu kopyala",
-      "noEvents": "Henüz bağlantı olayı yok. Uygulama bu bilgisayara bağlandıkça görünürler.",
+      "noEvents": "Henüz bağlantı olayı yok. Uygulama bu bilgisayara bağlanmaya çalıştıkça görünürler.",
       "noHosts": "Henüz eşleştirilmiş bilgisayar yok.",
       "retrySending": "Göndermeyi yeniden dene",
       "sending": "Gönderiliyor…",
@@ -2809,7 +2809,7 @@
       "internet": "İnternet",
       "noConnection": "Bağlantı yok",
       "noPairedHosts": "Yok — eşleştirmek için bir QR kodu tarayın",
-      "pairedCount": "{{count}} sunucu eşleştirildi",
+      "pairedCount": "{{count}} bilgisayar eşleştirildi",
       "pairedHosts": "Eşleştirilmiş bilgisayarlar",
       "platform": "Platform",
       "reachable": "{{endpoint}} adresinden erişilebiliyor",

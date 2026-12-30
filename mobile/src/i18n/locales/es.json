@@ -2871,7 +2871,7 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "Copiar informe",
-      "noEvents": "Aún no hay eventos de conexión. Aparecerán cuando la aplicación se conecte a este equipo.",
+      "noEvents": "Aún no hay eventos de conexión. Aparecerán cuando la aplicación intente conectarse a este equipo.",
       "noHosts": "Aún no hay equipos emparejados.",
       "status": {
         "connecting": "Conectando",

@@ -2721,7 +2721,7 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "复制报告",
-      "noEvents": "暂无连接事件。应用连接到这台电脑时会显示",
+      "noEvents": "暂无连接事件。应用尝试连接这台电脑时会显示",
       "noHosts": "尚未配对电脑",
       "status": {
         "connecting": "连接中",

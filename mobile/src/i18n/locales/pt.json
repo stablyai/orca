@@ -2871,7 +2871,7 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "Copiar relatório",
-      "noEvents": "Ainda não há eventos de conexão. Eles aparecem quando o app se conecta a este computador.",
+      "noEvents": "Ainda não há eventos de conexão. Eles aparecem quando o app tenta se conectar a este computador.",
       "noHosts": "Nenhum computador pareado ainda.",
       "status": {
         "connecting": "Conectando",

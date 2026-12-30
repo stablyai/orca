@@ -2721,7 +2721,7 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "複製報告",
-      "noEvents": "尚無連線事件。App 連線至這台電腦時就會顯示。",
+      "noEvents": "尚無連線事件。App 嘗試連線至這台電腦時就會顯示。",
       "noHosts": "尚未配對任何電腦。",
       "status": {
         "connecting": "連線中",
@@ -2804,7 +2804,7 @@
       "hosts": "電腦",
       "internet": "網際網路",
       "noConnection": "未連線",
-      "noPairedHosts": "尚無主機，請掃描 QR Code 配對",
+      "noPairedHosts": "尚無電腦，請掃描 QR Code 配對",
       "pairedCount": "已配對 {{count}} 台",
       "pairedHosts": "已配對的電腦",
       "platform": "平台",

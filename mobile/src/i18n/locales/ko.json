@@ -2790,7 +2790,7 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "보고서 복사",
-      "noEvents": "아직 연결 이벤트가 없습니다. 앱이 이 컴퓨터에 연결하면 표시됩니다.",
+      "noEvents": "아직 연결 이벤트가 없습니다. 앱이 이 컴퓨터에 연결을 시도하면 표시됩니다.",
       "noHosts": "아직 페어링된 컴퓨터가 없습니다.",
       "status": {
         "connecting": "연결 중",

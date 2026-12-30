@@ -722,7 +722,7 @@
       "sending": "Sending…",
       "sent": "Diagnostics sent",
       "retrySending": "Retry sending",
-      "noEvents": "No connection events yet. They appear as the app connects to this computer.",
+      "noEvents": "No connection events yet. They appear as the app tries to connect to this computer.",
       "noHosts": "No computers paired yet.",
       "status": {
         "connecting": "Connecting",

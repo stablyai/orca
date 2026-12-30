@@ -176,7 +176,7 @@ export function ConnectionDiagnosticsView({
                 <Text style={styles.emptyText}>
                   {t(
                     'diagnostics.connectionDiagnosticsView.noEvents',
-                    'No connection events yet. They appear as the app connects to this computer.'
+                    'No connection events yet. They appear as the app tries to connect to this computer.'
                   )}
                 </Text>
               )}
