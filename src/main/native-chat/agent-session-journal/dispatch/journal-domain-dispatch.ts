@@ -90,7 +90,7 @@ export function applyJournalDomainDispatch(
   if (!applies && (lateAccepted || (operation.kind === 'dispatch' && operation.onlyIfUnsettled))) {
     return result
   }
-  const input = journalDomainDispatchInput(operation, attempt?.submission)
+  const input = journalDomainDispatchInput(operation, attempt)
   assertJournalFence(input.fence, Number(head.highest_fence))
   const sequence = cursor.sequence + 1
   const nextCursor = { epoch: target.epoch, sequence }

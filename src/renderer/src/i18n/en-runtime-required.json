@@ -310,16 +310,6 @@
           "errorUnavailable": "Screenshot markup is not available on this page."
         }
       },
-      "browser": {
-        "pane": {
-          "BrowserToolbarMenu": {
-            "c5f0e4d3b2a1_one": "Imported {{value0}} cookie from {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_other": "Imported {{value0}} cookies from {{value1}} ({{value2}}).",
-            "d6a1f5e4c3b2_one": "Imported {{value0}} cookie from {{value1}}.",
-            "d6a1f5e4c3b2_other": "Imported {{value0}} cookies from {{value1}}."
-          }
-        }
-      },
       "dashboard": {
         "DashboardAgentChildDisclosure": {
           "hideChildAgents_one": "Hide {{count}} child agent",
@@ -1599,6 +1589,9 @@
         "slackChannel_other": "{{count}} Slack channels",
         "slackWorkspace_one": "a Slack workspace",
         "slackWorkspace_other": "{{count}} Slack workspaces",
+        "teamsChannel": "{{count}} Microsoft Teams channels",
+        "teamsChannel_one": "a Microsoft Teams channel",
+        "teamsChannel_other": "{{count}} Microsoft Teams channels",
         "telegramBot_one": "a Telegram bot",
         "telegramBot_other": "{{count}} Telegram bots",
         "telegramGroup_one": "a Telegram group",
@@ -1854,6 +1847,8 @@
       "needYou_other": "{{count}} need you"
     },
     "failures": {
+      "agentDisabledNoAlternatives": "Bot agent \"{{agent}}\" is turned off in Agent settings on this host. No runnable bot agents are currently available on this host.",
+      "agentDisabledWithAlternatives": "Bot agent \"{{agent}}\" is turned off in Agent settings on this host. Available agents on this host: {{agents}}.",
       "attachmentExpired": "{{names}}: this attachment expired. Attach it again.",
       "attachmentTooLarge": "{{name}} is over {{maxMb}} MB.",
       "attachmentUnreadable": "{{name}} can't be read.",
@@ -2238,18 +2233,36 @@
       "cookiesUndecryptable": "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
       "cookiesUndecryptable_one": "{{count}} cookie couldn't be decrypted. Make sure the browser is fully closed.",
       "cookiesUndecryptable_other": "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
+      "extensions": {
+        "available_one": "{{count}} available",
+        "available_other": "{{count}} available"
+      },
       "fileImported_one": "Imported {{count}} cookie from file.",
       "fileImported_other": "Imported {{count}} cookies from file.",
+      "folder": {
+        "extensionCount_one": "{{count}} extension",
+        "extensionCount_other": "{{count}} extensions",
+        "pages_one": "{{count, number}} recent page",
+        "pages_other": "{{count, number}} recent pages",
+        "profilesIn_one": "{{count}} profile in {{browser}}",
+        "profilesIn_other": "{{count}} profiles in {{browser}}"
+      },
       "passwordsUndecryptableCsvHint": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
       "passwordsUndecryptableCsvHint_one": "{{count}} saved password couldn't be decrypted. Export a CSV from {{browser}} to import it.",
       "passwordsUndecryptableCsvHint_other": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
+      "profilesCount_one": "{{count}} profile",
+      "profilesCount_other": "{{count}} profiles",
       "result": {
+        "added_one": "{{count, number}} added",
+        "added_other": "{{count, number}} added",
         "cookiesCount_one": "{{count}} cookie imported",
         "cookiesCount_other": "{{count}} cookies imported",
         "historyCount_one": "{{count}} page imported",
         "historyCount_other": "{{count}} pages imported",
-        "passwordsCount_one": "{{count}} password added",
-        "passwordsCount_other": "{{count}} passwords added"
+        "pagesAdded_one": "{{count, number}} page added",
+        "pagesAdded_other": "{{count, number}} pages added",
+        "sitesAdded_one": "{{count, number}} site added",
+        "sitesAdded_other": "{{count, number}} sites added"
       },
       "sites": {
         "cookieCount_one": "{{count}} cookie",
@@ -2493,6 +2506,7 @@
         "someMemberAccess": "Someone on Who can ask sent this when it ran.",
         "someoneWrote": "Someone wrote",
         "startError": "Error",
+        "teams": "Microsoft Teams",
         "telegram": "Telegram",
         "thenAt": "Runs once at {{time}}",
         "thenLine": "Then",
@@ -2548,6 +2562,10 @@
             "mentioned": "Mention",
             "message": "Message",
             "reaction": "Reaction"
+          },
+          "teams": {
+            "mentioned": "Mention",
+            "message": "Message"
           },
           "telegram": {
             "message": "Message"
@@ -3519,6 +3537,7 @@
     "commandNotStarted": "The command has not started yet.",
     "desktopClientSteps": "In Google Cloud Console, open Credentials ({{page}}), choose Create credentials › OAuth client ID › Desktop app, then click Download JSON in the \"OAuth client created\" dialog.",
     "gitAmInProgress": "Finish or abort the git am in progress before committing.",
+    "gitLabJobTraceHeadOmitted": "[Earlier log output omitted: this job log is too large to load in full.]",
     "googleClientFileDamaged": "This Desktop app client file is damaged. {{steps}}",
     "googleClientFileNoSecret": "This Desktop app client file has no client secret. Google includes it only in the file you download right after creating a client. {{steps}}",
     "googleClientFileNotClient": "This isn't a Google client file. {{steps}}",
@@ -4557,9 +4576,7 @@
       "openTerminals_other": "{{count}} open terminals in this project will be closed."
     },
     "offline": {
-      "driveProjectRefusal": "This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.",
-      "driveRefusal": "Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.",
-      "refusal": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it first: {{command}}"
+      "driveProjectRefusal": "This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal."
     },
     "orchestrator": {
       "autoMovedNoticeBlockedNamed_one": "{{count}} project stayed on this computer because Orca can’t move some of its saved data yet: {{names}}. Move projects on the {{distro}} host in Settings says why.",

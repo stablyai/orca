@@ -20,7 +20,8 @@ export { memorySaverIdleMs } from '../backends/offscreen-page-idle-freeing'
 export {
   browserSessionsInitialized,
   initializeBrowserSessionsForApp,
-  whenBrowserSessionsReadyForRestoredTabs
+  whenBrowserSessionsReadyForRestoredTabs,
+  whenBrowserSessionsReadyForRestoredTabsFromHints
 } from '../sessions/browser-session-startup'
 export { whenBrowserRoutePartitionsReady } from '../routing/partitions/browser-route-partition-retirement-gate'
 export { activeBrowserRoutePartitionOrcaProfileId } from '../routing/partitions/browser-route-partition-binding-runtime'
