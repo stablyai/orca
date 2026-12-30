@@ -376,16 +376,21 @@ it('keeps a clipboard write when a second image comes in the middle of its end',
 // The app asks for an image, and the output that arrives meanwhile waits until the answer is out.
 it.each([
   ['sent', 1024],
-  ['queued', 1]
+  ['queued', 1],
+  ['covered by the image before', 1024]
 ])(
   'keeps a clipboard write whose start was %s when its end waits behind a newer image',
-  async (_where, ackWindowBytes) => {
+  async (where, ackWindowBytes) => {
     const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
     state.ackTotalWindowBytes = 8 * 1024 * 1024
     const stream = await open(1)
-    const { ingestion, screens } = runtime.parts
+    const { ingestion, output, screens } = runtime.parts
     ingestion.onPtyData(stream.ptyId, 'one', NOW)
     stream.outputBatcher.flush()
+    if (where.startsWith('covered')) {
+      const numbering = output.outputSequences.numberingOf(stream.ptyId)
+      noteSentImage(state, stream, { seq: 2 + CLIPBOARD.length, numbering })
+    }
     stream.ackWindowBytes = ackWindowBytes
     ingestion.onPtyData(stream.ptyId, CLIPBOARD.slice(0, -1), NOW)
     stream.outputBatcher.flush()

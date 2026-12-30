@@ -35,11 +35,10 @@ export type SentRecoveryImage = {
   pendingEscapeTailAnsi?: string
   /** The numbering `seq` was taken in, read before the image was asked for. */
   numbering: number
-  signals: CoveredOutputSignals
+  /** Reads the output that the image shows, so far up to `seq`. Counts until output past the image goes out. */
+  covered: { seq: number; signals: CoveredOutputSignals }
   /** Something went out behind the image, so output past it needs the escape that the image ends in again. */
   needsResume?: boolean
-  /** Where the output starts that arrived before the image but has yet to be sent or queued, and what came before it. */
-  unsent?: { seq: number; signals: CoveredOutputSignals }
   /** The viewer itself skips output that a later image shows, but not what its first image shows. */
   isFirst?: boolean
 }
@@ -65,17 +64,24 @@ export async function takeImageNotBehind<T extends { seq?: number } | null | und
 export function noteSentImage(
   connection: TerminalMultiplexConnection,
   stream: TerminalMultiplexStream,
-  image: Omit<SentRecoveryImage, 'signals'>
+  image: Omit<SentRecoveryImage, 'covered'>
 ): void {
   if (!stream.readsCoveredOutput) {
     return
   }
   const received = receivedEscapeTail(connection, stream)
   const receivedSeq = connection.runtime.parts.output.outputSequences.of(stream.ptyId)
+  const { recoveryImage: before, outputBeforeQueue: sent } = stream
+  let covered = { seq: receivedSeq, signals: new CoveredOutputSignals(received) }
+  // Output that has arrived can still wait for an answer to be sent.
+  if (before?.numbering === image.numbering && (sent?.seq ?? 0) <= before.seq) {
+    covered = before.covered
+  } else if (sent && sent.seq < receivedSeq) {
+    covered = { seq: sent.seq, signals: new CoveredOutputSignals(sent.escapeTail) }
+  }
   stream.recoveryImage = {
     ...image,
-    signals: new CoveredOutputSignals(received),
-    unsent: stream.recoveryImage?.unsent,
+    covered,
     // The image makes the viewer drop the start of a string whose end it cuts in half.
     needsResume: image.seq === receivedSeq && isHalfEndedString(received)
   }
@@ -95,10 +101,6 @@ export function takeOutputAfterRecoveryImage(
     return frame
   }
   const startSeq = frame.seq - frame.displayLength
-  if (image.unsent?.seq === startSeq) {
-    image.signals = image.unsent.signals
-  }
-  image.unsent = undefined
   if (startSeq > image.seq || (startSeq === image.seq && !image.needsResume)) {
     return frame
   }
@@ -124,26 +126,31 @@ export function takeOutputAfterRecoveryImage(
     ? { covered: outputFrameText(frame), rest: null }
     : cutFrameAtSnapshot(stream, frame, image.seq)
   if (covered) {
+    if (image.covered.seq !== startSeq) {
+      // Output between the two was lost.
+      image.covered.signals = new CoveredOutputSignals()
+    }
+    image.covered.seq = Math.min(frame.seq, image.seq)
+    const { signals } = image.covered
     // The rest brings the text along; what the viewer would drop itself never reached its text detectors either.
     let coveredOutput = !rest && image.isFirst ? covered : ''
     let readTo = 0
     // Each answer depends on the modes and colors set before its query. The viewer has shown nothing past the image yet.
     for (const query of queries) {
       const end = frame.opcode === undefined ? query.seq - startSeq : covered.length
-      sendSignals(connection, stream, image.signals.read(covered.slice(readTo, end)), coveredOutput)
+      sendSignals(connection, stream, signals.read(covered.slice(readTo, end)), coveredOutput)
       coveredOutput = ''
       readTo = end
       for (const replay of queryReplayFrames(stream, [query], image.pendingEscapeTailAnsi, false)) {
         connection.queueOrSendOutput(stream, replay)
       }
     }
-    sendSignals(connection, stream, image.signals.read(covered.slice(readTo)), coveredOutput)
+    sendSignals(connection, stream, signals.read(covered.slice(readTo)), coveredOutput)
     image.needsResume = true
-    image.unsent = rest ? undefined : { seq: frame.seq, signals: image.signals }
   }
   if (rest && image.needsResume) {
     image.needsResume = false
-    const tail = image.signals.openSequence || image.pendingEscapeTailAnsi
+    const tail = image.covered.signals.openSequence || image.pendingEscapeTailAnsi
     if (tail) {
       connection.queueOrSendOutput(stream, escapeTailFrame(stream, tail, LEAVE_SEQUENCE))
     }
@@ -227,11 +234,10 @@ export function receivedEscapeTail(
   const seq = outputSequences.of(ptyId)
   // That image shows all output so far, so its scan read it.
   const isRead =
-    recoveryImage &&
-    recoveryImage.seq >= seq &&
+    recoveryImage?.covered.seq === seq &&
     recoveryImage.numbering === outputSequences.numberingOf(ptyId)
   return isRead && tail === '\x1b'
-    ? recoveryImage.signals.openSequence || tail
+    ? recoveryImage.covered.signals.openSequence || tail
     : withOpenString(stream, tail, seq)
 }
 
@@ -303,24 +309,15 @@ export function dropQueuedOutputShownBySnapshot(
       retained.push(rest)
     }
   }
-  const { outputSequences } = connection.runtime.parts.output
   const cutsString = !!before && isHalfEndedString(before)
   // Replayed queries have no position.
   const hasOutputNext = retained.some(({ seq }) => seq !== undefined)
   const isOutputNext = (lastCovered !== undefined || cutsString) && hasOutputNext
   const { isInSequence, openSequence } = scan
-  if (isOutputNext || lastCovered?.seq === outputSequences.of(stream.ptyId)) {
+  if (hasOutputNext || lastCovered) {
     // The output after the queue continues where this scan ends.
-    image.signals = scan
+    image.covered = { seq: Math.min(lastCovered?.seq ?? image.seq, image.seq), signals: scan }
     image.needsResume ||= !hasOutputNext && isHalfEndedString(openSequence)
-  }
-  if (hasOutputNext) {
-    image.unsent = undefined
-  } else if (lastCovered) {
-    image.unsent = { seq: lastCovered.seq!, signals: scan }
-  } else if (!image.unsent && stream.outputBeforeQueue) {
-    const { seq, escapeTail } = stream.outputBeforeQueue
-    image.unsent = { seq, signals: new CoveredOutputSignals(escapeTail) }
   }
   if (signals || (isOutputNext && (isInSequence || before))) {
     kept.push(...signalFrames(`${LEAVE_SEQUENCE}${signals}`))
