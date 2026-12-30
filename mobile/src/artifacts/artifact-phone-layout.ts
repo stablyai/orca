@@ -1,3 +1,7 @@
+// Comments and scripts are taken whole, so a tag written inside one doesn't count.
+const HEAD_PART =
+  /<!--[\s\S]*?(?:-->|$)|<(script|style|title)\b[\s\S]*?(?:<\/\1|$)|<meta\b[^>]*(?:>|$)|<body[\s>]/gi
+
 async function readPage(url: string, signal: AbortSignal): Promise<string> {
   const response = await fetch(url, { signal, credentials: 'omit' })
   if (!response.ok) {
@@ -13,8 +17,17 @@ export async function asksForPhoneWidth(previewUrl: string, signal: AbortSignal)
     return true
   }
   const page = await readPage(new URL(frame.replaceAll('&amp;', '&'), previewUrl).href, signal)
-  const [head = ''] = page.split(/<body[\s>]/i, 1)
-  return (head.match(/<meta\b[^>]*>/gi) ?? []).some(
-    (tag) => /\bviewport\b/i.test(tag) && /\bwidth\s*=\s*device-width\b/i.test(tag)
-  )
+  for (const [part] of page.matchAll(HEAD_PART)) {
+    if (/^<body/i.test(part)) {
+      return false
+    }
+    if (
+      /^<meta/i.test(part) &&
+      /\sname\s*=\s*["']?viewport\b/i.test(part) &&
+      /\bwidth\s*=\s*device-width\b/i.test(part)
+    ) {
+      return true
+    }
+  }
+  return false
 }

@@ -177,7 +177,12 @@ export function ArtifactViewer({
               request.isTopFrame === false || request.url.split('#')[0] === uri.split('#')[0]
             }
             onLoad={() => setState((current) => (current === 'loading' ? 'loaded' : current))}
-            onMessage={() => setState((current) => (current === 'loaded' ? 'ready' : current))}
+            onMessage={() => {
+              // On an old Android web view the artifact can send one too, before its width is known.
+              if (wide !== null) {
+                setState((current) => (current === 'loaded' ? 'ready' : current))
+              }
+            }}
             onError={() => setState('failed')}
             onHttpError={({ nativeEvent }) => {
               if (nativeEvent.url === uri) {

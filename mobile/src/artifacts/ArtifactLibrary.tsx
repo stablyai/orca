@@ -112,9 +112,9 @@ export function ArtifactLibrary({
     return sections.filter((section) => section.data.length > 0)
   }, [items, needle, t, today, weekStart])
   const retry = t('artifacts.retry', 'Try again')
-  const failed = query.isError && !query.isFetchNextPageError
   // What was already read stays up through a lost connection.
-  const offline = !connected && (!pages || failed)
+  const offline = !connected && !pages
+  const failed = connected && query.isError && !query.isFetchNextPageError
   return (
     <ArtifactClock.Provider value={now}>
       <NavBar
@@ -134,7 +134,7 @@ export function ArtifactLibrary({
             icon={RefreshCw}
             accessibilityLabel={t('artifacts.refresh', 'Refresh artifacts')}
             onPress={refresh}
-            disabled={query.isFetching}
+            disabled={query.isFetching || !connected}
           />
         }
         accessory={
