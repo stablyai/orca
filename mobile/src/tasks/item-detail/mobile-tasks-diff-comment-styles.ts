@@ -24,6 +24,7 @@ export const mobileTasksDiffCommentStylesSheet = themedStyleSheet((colors) => ({
   commentResolvedBlock: {
     opacity: 0.6
   },
+  commentSending: { opacity: 0.6 },
   resolvedCommentSummary: {
     flexDirection: 'row',
     alignItems: 'center',

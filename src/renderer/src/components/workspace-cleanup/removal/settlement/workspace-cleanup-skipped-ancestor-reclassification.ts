@@ -6,7 +6,7 @@ import {
   type WorkspaceCleanupBlockerIndex
 } from './workspace-cleanup-ancestor-skips'
 
-export type SkippedAncestorReclassification = {
+type SkippedAncestorReclassification = {
   unblocked: WorkspaceCleanupCandidate[]
   updatedFailures: WorkspaceCleanupFailure[]
 }

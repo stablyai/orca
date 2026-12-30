@@ -1,3 +1,7 @@
+import {
+  hasPendingElevatedTerminalRestart,
+  clearElevatedTerminalRestart
+} from '../windows/windows-terminal-restart-request'
 import { backendSshHolds } from './backend-ssh-holds'
 import type { BackendSupervisorOptions } from './backend-supervisor-state'
 import { randomUUID } from 'node:crypto'
@@ -58,6 +62,12 @@ export function sendBackendBootstrap(
   onFailure: () => void,
   windowRestoresTerminals: boolean
 ): () => void {
+  const restartElevatedTerminals =
+    role === 'runtime' && !hasBootstrappedRuntime && hasPendingElevatedTerminalRestart()
+  if (restartElevatedTerminals) {
+    // Consume before the asynchronous owner check, even if this child dies during bootstrap.
+    clearElevatedTerminalRestart()
+  }
   let ownerWatch: DesktopOwnerWatchHandle | undefined
   let closed = false
   const bootstrap = Promise.all([
@@ -89,6 +99,7 @@ export function sendBackendBootstrap(
           ...(role === 'runtime'
             ? {
                 desktopLaunchId,
+                ...(restartElevatedTerminals ? { restartElevatedTerminals } : {}),
                 desktopPid: process.pid,
                 orcaRootTrace: orcaRootTraceAtEntry(),
                 windowRestore: readWindowRestore?.(),
