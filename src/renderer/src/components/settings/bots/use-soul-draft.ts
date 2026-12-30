@@ -39,10 +39,11 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, editKey: stri
   const saving = edit?.saving ?? null
   const landed = edit !== undefined && !saving && disk === draft
   useEffect(() => {
-    if (landed) {
+    // Typing since this render has made another edit of it.
+    if (landed && soulEditAt(editKey) === edit) {
       dropSoulEdit(editKey)
     }
-  }, [landed, editKey])
+  }, [landed, edit, editKey])
   const changedOnDisk = edit !== undefined && !landed && disk !== edit.base && disk !== saving?.text
 
   useSaveOnClose(() => void leaveSoulEdit(editKey, write))

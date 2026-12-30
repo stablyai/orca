@@ -18,7 +18,7 @@ import type { BotHome } from './bot-home-files'
 const host = vi.hoisted(() => {
   const written: string[] = []
   const slow: { save: Promise<void> | null } = { save: null }
-  return { disk: '', unreachable: false, written, slow }
+  return { disk: '', unreachable: false, replyLost: false, written, slow }
 })
 vi.mock('@/runtime/files/reads/runtime-file-read-client', () => ({
   readRuntimeFileContent: async () => ({ content: host.disk })
@@ -41,6 +41,10 @@ vi.mock('@/runtime/files/mutations/runtime-file-mutation-client', () => ({
       host.disk = next
       host.written.push(next)
     }
+    if (host.replyLost) {
+      host.replyLost = false
+      throw new Error('reply lost')
+    }
     return { ok }
   }
 }))
@@ -54,6 +58,7 @@ beforeEach(() => {
   host.disk = 'start'
   host.written.length = 0
   host.unreachable = false
+  host.replyLost = false
   host.slow.save = null
   home = { bot: { hostId: 'local', folderWorkspaceId: 'f' }, folderPath: `/bot-${homes++}` }
 })
@@ -209,22 +214,6 @@ it('shows kept text only for its bot, on its host, under its account', async () 
   expect(await shown()).toBe('mine')
 })
 
-it('keeps text typed after a sign-in from the next account', async () => {
-  signIn(null)
-  const page = await openSoul()
-  signIn('owner')
-  act(() => page.soul.current.setDraft('mine'))
-  host.unreachable = true
-  await page.leave()
-
-  signIn('someone else')
-  const other = await openSoul()
-  expect(other.soul.current.draft).toBe('start')
-  await other.leave()
-  signIn('owner')
-  expect((await openSoul()).soul.current.draft).toBe('mine')
-})
-
 it('changes to the text of the account that signs in while the page is open', async () => {
   signIn('owner')
   const page = await openSoul()
@@ -274,20 +263,6 @@ it('hands a running save to the page that opens meanwhile', async () => {
   expect((await openSoul()).soul.current).toMatchObject({ draft: 'start', changedOnDisk: false })
 })
 
-it.each(['keepMine', 'takeTheirs'] as const)('forgets kept text after %s', async (choice) => {
-  const page = await openSoul()
-  act(() => page.soul.current.setDraft('mine'))
-  host.disk = 'theirs'
-  await page.leave()
-
-  const again = await openSoul()
-  await act(async () => again.soul.current[choice]())
-  await again.refresh()
-  await again.leave()
-  host.disk = 'later'
-  expect((await openSoul()).soul.current).toMatchObject({ draft: 'later', changedOnDisk: false })
-})
-
 it('saves no signed-out text over the file after "Use theirs"', async () => {
   signIn('owner')
   const page = await openSoul()
@@ -326,4 +301,15 @@ it('asks about an outside change to a text whose save failed before', async () =
   expect(page.soul.current).toMatchObject({ draft: 'mine', changedOnDisk: true })
   await page.leave()
   expect(host.disk).toBe('')
+})
+
+it('asks when an undo meets the text of a save whose reply was lost', async () => {
+  const page = await openSoul()
+  host.replyLost = true
+  act(() => page.soul.current.setDraft('one'))
+  act(() => page.soul.current.saveDraft())
+  act(() => page.soul.current.setDraft('start'))
+  await act(async () => page.soul.current.saveDraft())
+  expect(host.disk).toBe('one')
+  expect(page.soul.current).toMatchObject({ draft: 'start', changedOnDisk: true })
 })

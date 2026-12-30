@@ -40,19 +40,15 @@ export function dropSoulEdit(key: string): void {
   notify()
 }
 
-function change(key: string, entry: { edit: SoulEdit }, next: Partial<SoulEdit>): void {
+function change(entry: { edit: SoulEdit }, next: Partial<SoulEdit>): void {
   entry.edit = { ...entry.edit, ...next }
-  const { draft, base, saving } = entry.edit
-  if (held.get(key) === entry && draft === base && !saving) {
-    held.delete(key)
-  }
   notify()
 }
 
 export function typeSoul(key: string, draft: string, disk: string): void {
   const entry = held.get(key) ?? { edit: { draft, base: disk, saving: null } }
   held.set(key, entry)
-  change(key, entry, { draft })
+  change(entry, { draft })
 }
 
 /** Saves the draft after the saves that still run; `over` is someone else's text the owner chose to replace. */
@@ -72,14 +68,22 @@ export async function saveSoulEdit(
   const run = async (): Promise<BotHomeFileWrite> => {
     await saving?.done
     const outcome = await write(draft, over ?? entry.edit.base)
-    change(key, entry, {
+    change(entry, {
       ...(outcome === 'saved' && { base: draft }),
       ...(entry.edit.saving?.done === done && { saving: null })
     })
+    if (
+      outcome === 'saved' &&
+      !entry.edit.saving &&
+      entry.edit.draft === draft &&
+      held.get(key) === entry
+    ) {
+      dropSoulEdit(key)
+    }
     return outcome
   }
   const done = run()
-  change(key, entry, { saving: { text: draft, done } })
+  change(entry, { saving: { text: draft, done } })
   return done
 }
 
