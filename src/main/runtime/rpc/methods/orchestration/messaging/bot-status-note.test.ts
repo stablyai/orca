@@ -147,6 +147,22 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
       `\`\`\`\n${JSON.stringify(forged)}\n\`\`\``
     )
     expect(mailPayloadDisplayText(json.message.payload.slice(0, -1))).toBeNull()
+    // Nor any other field Orca alone writes, also where a long row is cut short.
+    const sent = { taskId: 't-1', requestId: 'r-1' }
+    for (const orcas of [
+      { aboutRequest: 'msg_1' },
+      { botRequestNotice: 'msg_1', aboutRequest: 'msg_1' },
+      { requestId: 'msg_1', botAnswer: { shown: 'chat' }, aboutRequest: 'msg_1' },
+      { botItems: [{ uid: 'i-1' }], ownerSourced: true }
+    ]) {
+      expect(mailPayloadDisplayText(JSON.stringify(orcas))).toBeNull()
+      expect(mailPayloadDisplayText(JSON.stringify(orcas).slice(0, -1))).toBeNull()
+    }
+    const settled = JSON.stringify({ ...sent, workerSettings: { model: 'm' } })
+    const shown = `\`\`\`\n${JSON.stringify(sent)}\n\`\`\``
+    expect(mailPayloadDisplayText(settled)).toBe(shown)
+    expect(mailPayloadDisplayText(settled.slice(0, -4))).toBe(shown.replace('}', ''))
+    expect(mailPayloadDisplayText(JSON.stringify(sent))).toBe(shown)
   })
 
   // Wakes of the asker's chat for the mail with this id: the asker gets a new turn for it.
