@@ -25,6 +25,7 @@ import {
   refreshRuntimeEnvironmentsAfterPairingChange,
   runtimeEnvironmentPairingChangedError
 } from '../../../rpc/environment-revisions/runtime-environment-pairing-refresh'
+import { serverTooOldError } from '@/runtime/rpc/compatibility/too-old-servers'
 import { translate } from '@/i18n/i18n'
 
 const remoteConnectionClosed = (): string =>
@@ -45,7 +46,7 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
   protected nextSnapshotRequestId = 1
 
   constructor(
-    protected readonly environmentId: string,
+    readonly environmentId: string,
     private readonly releaseIfCurrent: (
       environmentId: string,
       multiplexer: RemoteRuntimeTerminalMultiplexerBase
@@ -71,6 +72,16 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
 
   closeForEnvironmentReplacement(): void {
     this.handleClose('Runtime environment pairing changed.')
+  }
+
+  /** Recoverable: the panes stay and attach again once the updated server answers. */
+  closeForRefusedServer(): void {
+    // Why first: a pane still attaching parks on this error, but gives up on the translated close message.
+    const refusal = serverTooOldError(this.environmentId)
+    if (refusal) {
+      this.readyRejecter?.(refusal)
+    }
+    this.handleClose()
   }
 
   closeForEnvironmentRetirement(): void {
@@ -109,6 +120,10 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
       (this.pairingId !== this.environmentId && this.environmentRevision === undefined)
     ) {
       return Promise.reject(runtimeEnvironmentPairingChangedError())
+    }
+    const refusal = serverTooOldError(this.environmentId)
+    if (refusal) {
+      return Promise.reject(refusal)
     }
     if (this.ready && this.subscription) {
       return Promise.resolve()
