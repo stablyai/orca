@@ -259,21 +259,34 @@ export const browserPageInteractionAndSessionsApi = {
     ipcRenderer.invoke('browser:session:importCookiesForClientHost', args),
   sessionResolvePartition: (args: { profileId: string | null }): Promise<string | null> =>
     ipcRenderer.invoke('browser:session:resolvePartition', args),
-  sessionDetectBrowsers: (family?: 'firefox') =>
-    ipcRenderer.invoke('browser:session:detectBrowsers', family),
+  sessionDetectBrowsers: (family?: 'firefox', cookiesOnly?: boolean) =>
+    ipcRenderer.invoke('browser:session:detectBrowsers', family, cookiesOnly),
   sessionDetectBrowsersForClientHost: (args: { environmentId: string }) =>
     ipcRenderer.invoke('browser:session:detectBrowsersForClientHost', args),
   sessionImportDataFromBrowser: (args: BrowserDataImportRequest) =>
     ipcRenderer.invoke('browser:session:importDataFromBrowser', args),
   sessionImportSources: {
-    chooseFolder: (profileId: string, path?: string) =>
-      ipcRenderer.invoke('browser:session:chooseImportFolder', profileId, path),
+    canOfferPasswordFile: (profileId: string) =>
+      ipcRenderer.invoke('browser:session:canOfferPasswordFile', profileId),
+    chooseFolder: (profileId: string, path?: string, requestId?: string) =>
+      ipcRenderer.invoke('browser:session:chooseImportFolder', profileId, path, requestId),
     previewFolderCounts: (id: string) =>
       ipcRenderer.invoke('browser:session:previewImportFolder', id, 'counts'),
     previewFolder: (id: string, mode?: 'allow-pending') =>
       ipcRenderer.invoke('browser:session:previewImportFolder', id, mode),
-    previewBrowser: (family: string, directory: string, mode?: 'extensionNames') =>
-      ipcRenderer.invoke('browser:session:previewImportBrowser', family, directory, mode),
+    previewBrowser: (
+      family: string,
+      directory: string,
+      mode?: 'extensionNames',
+      requestId?: string
+    ) =>
+      ipcRenderer.invoke(
+        'browser:session:previewImportBrowser',
+        family,
+        directory,
+        mode,
+        requestId
+      ),
     chooseFile: (profileId: string, kinds: BrowserImportFileKind[]) =>
       ipcRenderer.invoke('browser:session:chooseImportFile', profileId, kinds),
     release: (id: string) => ipcRenderer.invoke('browser:session:releaseImportSource', id),
