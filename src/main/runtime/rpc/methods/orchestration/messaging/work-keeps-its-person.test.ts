@@ -2,7 +2,11 @@
 // follow-ups, and requests to other bots, whatever the chat was last asked.
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
-import { startedWorkIsFor, whomBotTurnIsFor } from '../../../../../bots/turns/bot-read-for'
+import {
+  startedWorkIsFor,
+  whomBotTurnIsFor,
+  whomReadIsFor
+} from '../../../../../bots/turns/bot-read-for'
 import { botTurnFor, runningTurnOf } from '../../../../../bots/turns/bot-turn-for'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { BOT_ITEMS_WRITE_METHODS } from '../../bots/items/write-methods'
@@ -292,6 +296,29 @@ describe('work a turn starts', () => {
         expect(await whom(RANGER_THREAD)).toMatchObject(person)
         expect(await says(RANGER_THREAD)).toBe(said)
       }
+    }
+  })
+
+  it('names an asker for a worker’s report only when they wrote what it works on', async () => {
+    chatOf(RANGER_THREAD, DANA)
+    const named = async () =>
+      (await whomReadIsFor(mail.runtime, 'ranger', RANGER_THREAD, RANGER_THREAD)).whom
+    const joined = async (opens: Record<string, unknown>) => {
+      turns(RANGER_THREAD, opens)
+      await mail.send(RANGER_THREAD, { to: `orca_session_id:${WORKER}`, subject: 'And the map' })
+    }
+    // The chat being theirs doesn't say who wrote this one.
+    const unsaid = {}
+    for (const [opens, joins, person] of [
+      [fromDana, fromDana, { userId: 'U_DANA' }],
+      [unsaid, fromDana, NOT_OWNER],
+      [fromDana, unsaid, NOT_OWNER]
+    ] as const) {
+      turns(RANGER_THREAD, opens)
+      const { id } = await start()
+      await joined(joins)
+      turns(RANGER_THREAD, fromDana, mailed(report(id)))
+      expect(await named()).toMatchObject(person)
     }
   })
 

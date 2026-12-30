@@ -17,7 +17,8 @@ export type BotRequestPerson = {
   placeKind?: ConnectorAskerPlaceKind
   /** The Orca account their connector login is linked to, as the cloud stamped it. */
   viaAccount?: string
-  /** Another assistant wrote the request for them: no permission of theirs came with it. */
+  /** Orca doesn't know that they wrote it themself, such as a request another assistant passed on: no
+   *  permission of theirs comes with it. */
   relayed?: true
 }
 
@@ -88,18 +89,19 @@ export function threadActsFor(
 
 /** Every asker once, the first kept: a list of people a request is held to, all of them at once. */
 export function distinctAskers(askers: readonly BotRequestAsker[]): BotRequestAsker[] {
-  const seen = new Set<string>()
-  return askers.filter((asker) => {
+  const seen = new Map<string, BotRequestAsker>()
+  for (const asker of askers) {
     const key =
       asker.kind === 'person'
         ? `person:${asker.source}:${asker.userId}:${asker.workspaceId ?? ''}:${asker.role ?? ''}`
         : `${asker.kind}${asker.kind === 'unknown' && asker.notOwner ? ':not-owner' : ''}`
-    if (seen.has(key)) {
-      return false
+    const known = seen.get(key)
+    const relayed = known?.kind === 'person' && asker.kind === 'person' && asker.relayed
+    if (!known || relayed) {
+      seen.set(key, known ? { ...known, ...(relayed ? { relayed } : {}) } : asker)
     }
-    seen.add(key)
-    return true
-  })
+  }
+  return [...seen.values()]
 }
 
 /** What started an automation run, as the host recorded it ("Slack message from Carol in #orca"):

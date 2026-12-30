@@ -18,6 +18,7 @@ import type {
 } from '../access/bot-request-asker'
 import { ownerTypedActsFor, requestTurnAskedBy } from '../access/bot-request-askers-of'
 import { originOf, requestsOriginPlace } from '../requests/bot-request-origin-place'
+import { isOrcasContinue } from './bot-orcas-continue'
 import { requestTextOf } from '../requests/bot-request-text'
 import { carriedAskersOf, stampedPerson } from '../access/bot-stamped-askers'
 import {
@@ -164,20 +165,9 @@ function turnIsFor(
   // A person the connector named asks for themself, and an automation's run is for whom it was made,
   // in whichever chat either lands.
   const chatIsFor = run || reading.kind === 'asker' || actsForOwner(chat) ? [] : chat
-  // Another assistant wrote the request for them, in whomever's chat it lands.
-  const people = [...chatIsFor, ...asked].map((asker) =>
-    reading.kind === 'request' &&
-    asker.kind === 'person' &&
-    asked.some(
-      (named) =>
-        named.kind === 'person' && named.source === asker.source && named.userId === asker.userId
-    )
-      ? { ...asker, relayed: true as const }
-      : asker
-  )
   return {
     isFor: {
-      people: distinctAskers([...people, ...carried]),
+      people: distinctAskers([...chatIsFor, ...asked, ...carried]),
       ...(notOwner ? { notOwner: true as const } : {})
     }
   }
@@ -201,6 +191,50 @@ export function reportIsFor(
   return known.length > 0 && known.length === workers.length
     ? { reportFor: distinctAskers(known.flat()) }
     : {}
+}
+
+/** Everyone who wrote in one turn (`BotActingTurn.wrote`), each message on its own word: the chat it is
+ *  in names nobody. */
+export function turnWriters(
+  window: readonly AgentJournalRenderItem[],
+  lookups: BotActingTurnLookups,
+  sends: PersonSends
+): readonly BotRequestAsker[] {
+  const nobodyKnown: readonly BotRequestAsker[] = [{ kind: 'unknown' }]
+  if (window.length === 0) {
+    return nobodyKnown
+  }
+  const writers = ({ body }: AgentJournalRenderItem): readonly BotRequestAsker[] => {
+    const reading = readItem(body, lookups)
+    switch (reading.kind) {
+      case 'asker':
+        return [reading.asker]
+      case 'request':
+        // Another assistant wrote it, for whoever asked there.
+        return reading.messageIds.flatMap((id) => {
+          const record = lookups.botRequestActsFor(id)
+          return (record?.askedBy ?? record?.askers ?? nobodyKnown).map((asker) =>
+            asker.kind === 'person' ? { ...asker, relayed: true as const } : asker
+          )
+        })
+      case 'agent':
+        return nobodyKnown
+      case 'conversation':
+        return reading.run
+          ? runActsFor(reading.run, lookups.personName ?? noName)
+          : body.kind === 'message' &&
+              !body.memorySource &&
+              botMessageTypist(null, body.typedBy) === 'owner'
+            ? OWNER_ACTS_FOR
+            : nobodyKnown
+    }
+  }
+  return window.flatMap((item) => [
+    ...(isOrcasContinue(item, sends)
+      ? []
+      : (reportIsFor([item], lookups).reportFor ?? writers(item))),
+    ...carriedAskersOf(item.body, lookups.conversationWorkspaceId)
+  ])
 }
 
 /** One turn's messages with `sends` over their submissions; `index` 0 is the newest turn. Null when

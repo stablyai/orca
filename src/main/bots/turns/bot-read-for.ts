@@ -2,14 +2,22 @@
 // owner (`botTurnFor`), and a teammate with full access gets what the owner gets.
 import {
   actsForOwner,
+  distinctAskers,
   OWNER_ACTS_FOR,
-  type BotRequestAsker
+  type BotRequestAsker,
+  type BotRequestPerson
 } from '#shared/bots/access/bot-acts-for'
 import type { ConnectorTurnPerson } from '../../connector-cloud/connector-actions'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotActingTurn } from '../access/bot-request-asker'
 import { botOfSession } from '../chats/bot-session-tabs'
-import { peopleTurnIsFor, runningTurnOf, sameSession, whomPeopleAreFor } from './bot-turn-for'
+import {
+  botTurnFor,
+  peopleTurnIsFor,
+  runningTurnOf,
+  sameSession,
+  whomPeopleAreFor
+} from './bot-turn-for'
 
 type RosterRuntime = { parts: { bots: Pick<OrcaRuntimeService['parts']['bots'], 'records'> } }
 
@@ -36,54 +44,60 @@ export const whomBotTurnIsFor = (
   turn: BotActingTurn
 ): BotRequestAsker => whomByAccess(runtime, botId, peopleTurnIsFor(turn))
 
-/** For a read `botTurnFor` doesn't call the owner's. `verifiedSessionId`: the chat Orca verified the
- *  read came from. */
-export async function readIsForAnother(
+/** Whether `whom` alone wrote the turn, by Orca's record of each message. */
+function wroteAlone(turn: BotActingTurn, whom: BotRequestPerson): boolean {
+  const [writer, another] = distinctAskers([...(turn.wrote ?? []), whom])
+  return (
+    Boolean(turn.wrote?.length) && !another && writer?.kind === 'person' && writer.relayed !== true
+  )
+}
+
+const NOT_THE_OWNER = { kind: 'unknown', notOwner: true } as const
+
+/** Whom a read is for. `turnFor`: as the cloud hears it, absent for a teammate with full access and
+ *  where nobody is named. `whom` is a person only when they alone wrote the turn, as the chat Orca
+ *  verified the read came from (`verifiedSessionId`) says. */
+export async function whomReadIsFor(
   runtime: OrcaRuntimeService,
   botId: string,
   sessionId: string,
   verifiedSessionId: string | undefined,
   known?: BotActingTurn
-): Promise<boolean> {
+): Promise<{ turnFor?: 'owner' | 'someone_else'; whom: BotRequestAsker; turn?: BotActingTurn }> {
+  const another = { turnFor: 'someone_else', whom: NOT_THE_OWNER } as const
   if (verifiedSessionId !== undefined && !sameSession(verifiedSessionId, sessionId)) {
-    return true
+    return another
   }
   try {
+    // One look, so whoever is named is who the turn was judged by.
     const turn = known ?? (await runningTurnOf(runtime, sessionId))
+    if ((await botTurnFor(runtime, sessionId, { verifiedSessionId }, turn)) === 'owner') {
+      return { turnFor: 'owner', whom: { kind: 'owner' } }
+    }
     const whom = whomBotTurnIsFor(runtime, botId, turn)
-    if (isAnother(whom)) {
-      return true
+    if (whom.kind === 'person' && verifiedSessionId !== undefined && wroteAlone(turn, whom)) {
+      return { ...another, whom }
     }
     // Only a chat from before Orca kept whom it acts for can't say: the turn's askers count its people.
-    return verifiedSessionId === undefined && turn.askers.some((asker) => asker.kind !== 'unknown')
+    return isAnother(whom) ||
+      (verifiedSessionId === undefined && turn.askers.some((asker) => asker.kind !== 'unknown'))
+      ? another
+      : { whom, turn }
   } catch (error) {
     console.warn('[bots] could not read whom a read is for', error)
-    return true
+    return another
   }
 }
 
-/** The one person a read by the chat itself is for: by their login in the app they asked in, or by
- *  their Orca account, whose linked login Orca Cloud looks up where it reads. It reads as them when no
- *  request of theirs started the turn. */
-export async function readPerson(
-  runtime: OrcaRuntimeService,
-  botId: string,
-  sessionId: string,
-  verifiedSessionId: string | undefined,
-  known?: BotActingTurn
-): Promise<{ turnPerson?: ConnectorTurnPerson }> {
-  if (verifiedSessionId === undefined || !sameSession(verifiedSessionId, sessionId)) {
-    return {}
+/** The person a read is for, as the cloud takes them: by their login in the app they asked in, or by
+ *  their Orca account, whose linked login it looks up where the read is. */
+export function turnPersonOf(whom: BotRequestAsker): ConnectorTurnPerson | undefined {
+  if (whom.kind !== 'person' || whom.role !== 'member') {
+    return undefined
   }
-  const turn = known ?? (await runningTurnOf(runtime, sessionId).catch(() => undefined))
-  const whom = turn && whomBotTurnIsFor(runtime, botId, turn)
-  // Another app is no person, and words another assistant passed on bring no permission of theirs.
-  if (whom?.kind !== 'person' || whom.role !== 'member' || whom.relayed) {
-    return {}
-  }
-  const { source, workspaceId, userId } = whom
-  const where = source === 'orca' ? source : workspaceId
-  return where ? { turnPerson: { source, workspaceId: where, userId } } : {}
+  const { source, userId } = whom
+  const workspaceId = source === 'orca' ? source : whom.workspaceId
+  return workspaceId ? { source, workspaceId, userId } : undefined
 }
 
 /** Everyone the work a bot chat's running turn starts is for, as its record keeps them; undefined for
@@ -104,7 +118,7 @@ export async function startedWorkIsFor(
     const people = peopleTurnIsFor(turn)
     const whom = whomByAccess(runtime, bot.id, people)
     if (isAnother(whom)) {
-      return [whom]
+      return [whom.kind === 'person' && !wroteAlone(turn, whom) ? { ...whom, relayed: true } : whom]
     }
     // A teammate with full access in the owner's chat starts and goes on with work as the owner does.
     const asOwner = whom.kind === 'owner' && turn.askers.some(({ kind }) => kind === 'owner')
