@@ -6,6 +6,7 @@ import type { editor as monacoEditor } from 'monaco-editor'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
+import { ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -332,6 +333,25 @@ export function useCombinedDiffSectionSave({
       shownCombinedDiffSaves.delete(saveSections)
     }
   }, [file, isVisible, saveSection, sectionsRef])
+
+  // Why: Revert Block leaves the focus outside the file, so the save shortcut reaches the tab instead of a section.
+  useEffect(() => {
+    if (!isVisible) {
+      return
+    }
+    const saveUnsavedSections = (event: Event): void => {
+      if (!(event instanceof CustomEvent) || event.detail?.fileId !== file.id) {
+        return
+      }
+      for (const [index, section] of sectionsRef.current.entries()) {
+        if (section.dirty) {
+          void saveSection(index)
+        }
+      }
+    }
+    window.addEventListener(ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT, saveUnsavedSections)
+    return () => window.removeEventListener(ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT, saveUnsavedSections)
+  }, [file.id, isVisible, saveSection, sectionsRef])
 
   useCombinedDiffAutoSave({ saveSection, sections, sectionsRef })
 
