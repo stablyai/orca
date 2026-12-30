@@ -5,7 +5,12 @@ import type { Bot } from '../../../../../shared/bot-types'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
 import { isRunningActivityState } from '../events/activity-event-state'
-import { activityInboxKind, isActivityInboxToDo, isChildWorkerThread } from './activity-inbox'
+import {
+  activityInboxKind,
+  isActivityInboxThreadRead,
+  isActivityInboxToDo,
+  isChildWorkerThread
+} from './activity-inbox'
 import { botOfWorkspace, isBotWorkspace } from './activity-inbox-bot-workspace'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 
@@ -50,8 +55,7 @@ function agentEntryOf(
       at: thread.latestTimestamp,
       thread,
       ask: kind === 'ask',
-      // An earlier turn's unread mark is not news while the next one runs.
-      read: running || !thread.unread,
+      read: isActivityInboxThreadRead(thread, running),
       ...(todo ? { todo: true as const } : {}),
       ...(running ? { running: true as const } : {}),
       ...(liveOnly ? { liveOnly: true as const } : {}),

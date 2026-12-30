@@ -57,7 +57,7 @@ export type ActivityInboxEntry =
       read: boolean
       /** Blocked on you: it stays until answered, opened or not. */
       todo?: true
-      /** A live turn, listed only by Show all chats: progress, with nothing to read or clear. */
+      /** A live turn, listed only by Show all chats: not cleared, and read unless an earlier reply is unread. */
       running?: true
       /** A stale turn with no finished one behind it, listed only by Show all chats: nothing to read or mark. */
       liveOnly?: true

@@ -235,10 +235,11 @@ export default function ActivityInbox({
   const pickedKeys = useActivityInboxPickedKeys(selection)
 
   const agentThreads = useMemo(() => agentEntries.map((entry) => entry.thread), [agentEntries])
-  // To-dos are left alone: an agent blocked on you stays unread until you open it or answer it. So is a running chat.
+  // To-dos are left alone: an agent blocked on you stays unread until you open it or answer it. So is a running chat
+  // with no unread reply: its own turn counts as unread from the start.
   const markAllReadThreads = useMemo(
     () => [
-      ...agentEntries.filter((entry) => !entry.todo && !entry.running).map((entry) => entry.thread),
+      ...agentEntries.filter(isActivityInboxEntryNews).map((entry) => entry.thread),
       ...hiddenUnread
     ],
     [agentEntries, hiddenUnread]
