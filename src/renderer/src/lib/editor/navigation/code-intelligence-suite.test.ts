@@ -106,6 +106,11 @@ describe('tsconfig-paths-resolver & path security', () => {
       '/repo/apps/cleared/reset.json': paths({}),
       '/repo/apps/broken/tsconfig.json': paths({ '@/*': ['./src/*'] }, { extends: './gone.json' }),
       '/repo/apps/broken/src/a.ts': '',
+      '/repo/apps/tsconfig.json': JSON.stringify({
+        extends: '../tsconfig.url.json',
+        compilerOptions: { baseUrl: null, paths: { '#root/*': ['./*'] } }
+      }),
+      '/repo/apps/a.ts': '',
       '/repo/src/a.ts': '',
       '/repo/apps/web/src/a.ts': '',
       '/repo/libs/a.ts': '',
@@ -148,6 +153,8 @@ describe('tsconfig-paths-resolver & path security', () => {
     files['/repo/apps/broken/gone.json'] = '{}'
     expect(await resolve('apps/broken/main.ts', '@/a')).toBe('apps/broken/src/a.ts')
     expect(await resolve('apps\\web\\main.ts', '@/a')).toBe('src/a.ts')
+    // A `baseUrl` removed with `null` is beyond this parser, so the root decides.
+    expect(await resolve('apps/main.ts', '#root/a')).toBe('src/a.ts')
     // Expected values from TypeScript 6.0: the last entry wins for `baseUrl` and for the whole `paths`.
     expect(await resolve('apps/list/main.ts', '@list/a')).toBe('apps/list/two/a.ts')
     expect(await resolve('apps/mixed/main.ts', '@mixed/a')).toBe('apps/list/one/a.ts')

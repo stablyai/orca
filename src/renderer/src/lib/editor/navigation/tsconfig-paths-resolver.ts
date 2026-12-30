@@ -31,7 +31,8 @@ export type TsconfigPathRule = {
 export type TsconfigPathsConfig = {
   baseUrl: string
   hasExplicitBaseUrl?: boolean
-  /** Even an empty `paths` map replaces an inherited one. */
+  /** Even `null` or an unusable `baseUrl` replaces an inherited one, as an empty `paths` map does. */
+  declaresBaseUrl?: boolean
   declaresPaths?: boolean
   rules: readonly TsconfigPathRule[]
 }
@@ -122,18 +123,22 @@ export function parseTsconfigPathsJson(
   const hasExplicitBaseUrl = typeof rawBaseUrl === 'string'
   let baseUrl = configDirRel
   if (hasExplicitBaseUrl) {
-    const normalized = resolveTsconfigBaseUrl(
-      rawBaseUrl.trim() || '.',
-      configDirRel,
-      templateConfigDirRel
-    )
+    const normalized = resolveTsconfigBaseUrl(rawBaseUrl || '.', configDirRel, templateConfigDirRel)
     if (normalized === null) {
-      return { config: EMPTY_CONFIG, extendsPaths, referencePaths, isUnderstood: false }
+      return {
+        config: { ...EMPTY_CONFIG, declaresBaseUrl: true },
+        extendsPaths,
+        referencePaths,
+        isUnderstood: false
+      }
     }
     baseUrl = normalized
   }
 
   const rawPaths: unknown = Reflect.get(compilerOptions, 'paths')
+  const isTruncated =
+    (Array.isArray(rawRefs) && rawRefs.length > MAX_REFERENCE_CONFIGS) ||
+    Object.keys(rawPaths ?? {}).length > MAX_RULES
   const rules: TsconfigPathRule[] = []
   if (typeof rawPaths === 'object' && rawPaths !== null) {
     for (const [pattern, targetList] of Object.entries(rawPaths)) {
@@ -168,11 +173,16 @@ export function parseTsconfigPathsJson(
 
   sortTsconfigRules(rules)
   return {
-    config: { baseUrl, hasExplicitBaseUrl, declaresPaths: rawPaths !== undefined, rules },
+    config: {
+      baseUrl,
+      hasExplicitBaseUrl,
+      declaresBaseUrl: rawBaseUrl !== undefined,
+      declaresPaths: rawPaths !== undefined,
+      rules
+    },
     extendsPaths,
     referencePaths,
-    // `null` removes an inherited `baseUrl`.
-    isUnderstood: rawBaseUrl !== null
+    isUnderstood: rawBaseUrl !== null && !isTruncated
   }
 }
 
@@ -219,9 +229,9 @@ function inheritTsconfigOptions(
   extended: readonly TsconfigPathsConfig[]
 ): TsconfigPathsConfig {
   const byPriority = [config, ...extended.toReversed()]
-  const base = byPriority.find((candidate) => candidate.hasExplicitBaseUrl)
+  const base = byPriority.find((candidate) => candidate.declaresBaseUrl)
   const rules = byPriority.find((candidate) => candidate.declaresPaths)?.rules ?? []
-  return base
+  return base?.hasExplicitBaseUrl
     ? { ...base, rules: rules.map((rule) => ({ ...rule, baseUrl: base.baseUrl })) }
     : { ...config, rules }
 }
@@ -466,5 +476,5 @@ async function loadTsconfigUncached(
     }
   }
 
-  return { config: EMPTY_CONFIG, isComplete: true, cacheable: !hasFailedRead }
+  return { config: EMPTY_CONFIG, isComplete: false, cacheable: !hasFailedRead }
 }
