@@ -1,7 +1,6 @@
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../messages/mailbox-routing-page'
-import { orcaSessionAddressSql, orcaSessionIdOfAddressSql } from '../orca-session-address-sql'
-import { currentRunCoordinatorSessionAddressSql } from '../runs/run-coordinator-orca-session'
 
 /** Another request or a person's turn can displace the handoff a worker was started on.
  *  Only the accepted report of its current attempt can recover that link for this chat. */
@@ -9,7 +8,13 @@ export function readWorkerHandoffs(
   db: OrchestrationDbConnection,
   { botId, handles, reports }: { botId: string; handles: string[]; reports: string[] }
 ): { ids: string[]; otherReports: string[] } | null {
+  if (!handles.every((handle) => handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX))) {
+    return null
+  }
   const chat = JSON.stringify(handles)
+  const sessions = JSON.stringify(
+    handles.map((handle) => handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length))
+  )
   const reported = db.db
     .prepare(
       `WITH chat AS (SELECT value FROM json_each(?))
@@ -29,15 +34,17 @@ export function readWorkerHandoffs(
          AND d.status = 'completed' AND t.status = 'completed'
          AND NOT EXISTS (SELECT 1 FROM dispatch_contexts newer
                           WHERE newer.task_id = d.task_id AND newer.rowid > d.rowid)
-         AND ${orcaSessionAddressSql('d.creator_orca_session_id')} IN chat
-         AND ${currentRunCoordinatorSessionAddressSql('r')} IN chat
+         AND d.creator_orca_session_id IN chat
+         AND r.coordinator_orca_session_id_generation = r.consumer_generation
+         AND r.coordinator_orca_session_id IN chat
          AND b.to_bot_id = ? AND b.purpose = 'handoff' AND h.read = 1
          AND NOT EXISTS (SELECT 1 FROM bot_request_outcomes o WHERE o.message_id = h.id)
-         AND (h.to_handle IN chat OR (h.to_handle = 'run:' || h.run_id AND EXISTS (
+         AND (h.to_handle IN (SELECT value FROM json_each(?)) OR (h.to_handle = 'run:' || h.run_id AND EXISTS (
            SELECT 1 FROM runs origin WHERE origin.id = h.run_id
-             AND ${currentRunCoordinatorSessionAddressSql('origin')} IN chat)))`
+             AND origin.coordinator_orca_session_id_generation = origin.consumer_generation
+             AND origin.coordinator_orca_session_id IN chat)))`
     )
-    .all(chat, JSON.stringify(reports), botId)
+    .all(sessions, JSON.stringify(reports), botId, chat)
   if (reported.length === 0) {
     return null
   }
@@ -48,8 +55,8 @@ export function readWorkerHandoffs(
       `WITH boxes AS (
          SELECT value FROM json_each(?1)
          UNION ALL
-         SELECT 'run:' || r.id FROM json_each(?1) a
-         CROSS JOIN runs r ON r.legacy = 0 AND unlikely(r.coordinator_orca_session_id = +${orcaSessionIdOfAddressSql('a.value')})
+         SELECT 'run:' || r.id FROM json_each(?3) a
+         CROSS JOIN runs r ON r.legacy = 0 AND unlikely(r.coordinator_orca_session_id = +a.value)
          WHERE r.coordinator_orca_session_id_generation = r.consumer_generation
        )
        SELECT m.id, m.type, p.dispatch_id, d.handoff_message_id, child.sequence AS child,
@@ -65,14 +72,14 @@ export function readWorkerHandoffs(
          AND m.type IN ('worker_done', 'escalation', 'status', 'merge_ready', 'handoff', 'decision_gate', 'question')
        UNION ALL
        SELECT NULL, 'active', d.id, d.handoff_message_id, NULL, NULL
-       FROM json_each(?1) a
+       FROM json_each(?3) a
        CROSS JOIN dispatch_contexts d INDEXED BY idx_dispatch_active_creator_orca_session
-         ON d.creator_orca_session_id = +${orcaSessionIdOfAddressSql('a.value')}
+         ON d.creator_orca_session_id = +a.value
        WHERE d.status IN ('pending', 'dispatched')
        UNION ALL
        SELECT NULL, 'active', d.id, d.handoff_message_id, NULL, NULL
-       FROM json_each(?1) a
-       CROSS JOIN runs r ON r.coordinator_orca_session_id = +${orcaSessionIdOfAddressSql('a.value')}
+       FROM json_each(?3) a
+       CROSS JOIN runs r ON r.coordinator_orca_session_id = +a.value
        CROSS JOIN dispatch_contexts d ON d.run_id = r.id
        WHERE d.status IN ('pending', 'dispatched')
          AND d.creator_orca_session_id IS NOT r.coordinator_orca_session_id
@@ -85,7 +92,7 @@ export function readWorkerHandoffs(
        WHERE c.purpose <> 'handoff' OR json_extract(c.record, '$.group') IS NULL
        LIMIT ?`
     )
-    .all(chat, botId, ORCHESTRATION_DELIVERY_BATCH_LIMIT + 1)
+    .all(chat, botId, sessions, ORCHESTRATION_DELIVERY_BATCH_LIMIT + 1)
   if (pending.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
     return null
   }

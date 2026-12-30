@@ -233,9 +233,31 @@ async function settleBotRequests(
     }
     const messages = toSettle.map((id) => db.inbox.getMessageById(id))
     await ensureSenderRecords(runtime, messages)
-    if (recovery) {
+    const notify = () => {
+      // Follow-up mail defers acting-turn parents only; a parent recovered via a child's wake has no
+      // child link on a later unrelated turn, so settle it now instead of deferring again.
+      const deferActing =
+        why === 'ended' &&
+        hasDeliverableFollowUpMail(db, sessionMailboxes(db, handles), [
+          ...requestIds,
+          ...noticeIds,
+          ...(recovery?.otherReports ?? [])
+        ])
+      for (const message of messages) {
+        if (message && (!deferActing || wokenParentIds.has(message.id))) {
+          tellSender(runtime, db, message, 'unanswered', why, reason)
+        }
+      }
+    }
+    if (!recovery) {
+      notify()
+      return
+    }
+    const { journal } = await host.conversation(sessionId)
+    // Keep a new submission from landing between the last journal read and the sender notice.
+    return journal.readInOrder(async (latest): Promise<'stale' | void> => {
       if (
-        !(await atLatestTurnEnd(reads, turnId)) ||
+        !(await atLatestTurnEnd(latest, turnId)) ||
         getStructuredAgentSessionHost() !== host ||
         botOfSession(runtime.parts.bots.records, sessionId)?.id !== bot.id
       ) {
@@ -244,21 +266,8 @@ async function settleBotRequests(
       if (!recovery.current()) {
         return 'stale'
       }
-    }
-    // Follow-up mail defers acting-turn parents only; a parent recovered via a child's wake has no
-    // child link on a later unrelated turn, so settle it now instead of deferring again.
-    const deferActing =
-      why === 'ended' &&
-      hasDeliverableFollowUpMail(db, sessionMailboxes(db, handles), [
-        ...requestIds,
-        ...noticeIds,
-        ...(recovery?.otherReports ?? [])
-      ])
-    for (const message of messages) {
-      if (message && (!deferActing || wokenParentIds.has(message.id))) {
-        tellSender(runtime, db, message, 'unanswered', why, reason)
-      }
-    }
+      notify()
+    })
   }
   if (ended?.outcome !== 'success' || ended.awaitingUser === true) {
     await settle(requestIds)
