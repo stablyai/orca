@@ -1,21 +1,21 @@
-import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
-import { AGENT_STATUS_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
-import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { ChatMailPlace } from '#shared/connectors/external-conversation-link'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
+import { AGENT_STATUS_RULE } from '#shared/orchestration/mailbox/agent-status-rule'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { MessageRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { SenderSnapshotResolver } from '../senders/agent-message-sender'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
-import type { ReportFollowUpAction } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
+import type { ReportFollowUpAction } from '#shared/orchestration/mailbox/orchestration-report-follow-up'
 import {
   formatMessageBannerWithContent,
   formatMessagePointer
 } from '../formatting/message-formatting'
-import { structuredAgentSessionBlocksTooLarge } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { structuredAgentSessionBlocksTooLarge } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { botItemMailImageBlocks } from './bot-item-mail-images'
-import type { BotItemReportFact } from '../../../../../shared/bots/items/bot-item-report-hint'
-import type { BotItemOwner } from '../../../../../shared/bots/items/bot-item-owner'
+import type { BotItemReportFact } from '#shared/bots/items/bot-item-report-hint'
+import type { BotItemOwner } from '#shared/bots/items/bot-item-owner'
 import {
   structuredMailBatchSource,
   structuredMailSource,

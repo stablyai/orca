@@ -2,8 +2,8 @@ import type {
   RuntimeOrchestrationEnvelope,
   RuntimeRequestSelection,
   RuntimeRpcFailure
-} from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { redactOrchestrationCompatibilitySecrets } from '../../../shared/orchestration/orchestration-compatibility-evidence'
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { redactOrchestrationCompatibilitySecrets } from '#shared/orchestration/orchestration-compatibility-evidence'
 
 export type OrchestrationContractProbe = {
   capabilities: readonly string[]

@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   MESSAGE_TYPES,
   type MessagePriority,

@@ -1,11 +1,11 @@
 import { AtRestCommandDemand } from './at-rest-command-demand'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   type AtRestCommandEntry as Entry,
   atRestCommandEntryReadable,
   withKnownAtRestCommands
 } from './at-rest-command-entry'
-import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionSlashCommand } from '#shared/agent-session/agent-session-wire'
 import { agentSessionPinnedLaunchDirectory } from '../../../runtime/agent-session/records/agent-session-record-launch-directory'
 import {
   ChatFolderAsleepError,
@@ -17,7 +17,7 @@ import type {
   StructuredAgentSessionAtRestCommands
 } from './structured-agent-session-at-rest-commands'
 import { atRestCommandContextReady } from './at-rest-command-context'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { runAsWslMovedChat } from '../../../wsl/host-lifecycle/wsl-moved-chat-scope'
 import { rescanIfStampChanged, stampBeforeScan } from './at-rest-command-stamp'
 import type { AtRestCommandScan, AtRestCommandSource } from './at-rest-command-source'

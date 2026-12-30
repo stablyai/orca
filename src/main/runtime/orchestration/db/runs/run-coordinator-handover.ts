@@ -3,7 +3,7 @@
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { OrchestrationDb } from '../orchestration-db'
 import {
   mailboxAddressOf,

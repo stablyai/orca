@@ -209,6 +209,7 @@ function isSavedJsFatal(entry: Record<string, unknown>, build: string | undefine
   // On iOS the fatal ends in an abort (signal 6) that MetricKit reports for a period, not a moment.
   return (
     Platform.OS === 'ios' &&
+    entry.jsError !== false &&
     /\bsignal 6\b/.test(text(entry.name) ?? '') &&
     typeof entry.from === 'number' &&
     typeof entry.to === 'number' &&

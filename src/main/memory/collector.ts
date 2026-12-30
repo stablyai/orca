@@ -1,12 +1,12 @@
 import os from 'node:os'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type {
   MemorySnapshot,
   SessionMemory,
   UsageValues,
   WorktreeMemory
-} from '../../shared/diagnostics/process-stats-types'
-import { ORPHAN_WORKTREE_ID } from '../../shared/terminal/pty/orphan-worktree-id'
+} from '#shared/diagnostics/process-stats-types'
+import { ORPHAN_WORKTREE_ID } from '#shared/terminal/pty/orphan-worktree-id'
 import { countPtysWithoutPid, partitionRegisteredPtys, type PtyRegistration } from './pty-registry'
 import { applyLinuxProcessCpu } from './linux-process-cpu-collector'
 import { getLocalDaemonPid } from './local-daemon-pid'

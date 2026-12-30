@@ -1,10 +1,10 @@
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { hostedReviewSshConnectionId } from '../source-control/hosted-review-execution-host'
 import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult
-} from '../../shared/source-control/hosted-review/hosted-review-contracts'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { errorMessage } from '#shared/errors/error-message'
 import { HostedReviewApiRequestError } from '../source-control/hosted-review-api-request'
 import {
   EXISTING_PULL_REQUEST,

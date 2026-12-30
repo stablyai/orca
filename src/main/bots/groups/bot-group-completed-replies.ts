@@ -6,9 +6,9 @@ import {
   botGroupTurnReplyText,
   type BotGroupMessage,
   type BotGroupTurn
-} from '../../../shared/bots/groups/bot-group'
-import type { BotGroupTurnStretch } from '../../../shared/bots/groups/bot-group-turn-takeovers'
-import { isQuietBotResult, stripQuietBotMarker } from '../../../shared/bot-quiet-result'
+} from '#shared/bots/groups/bot-group'
+import type { BotGroupTurnStretch } from '#shared/bots/groups/bot-group-turn-takeovers'
+import { isQuietBotResult, stripQuietBotMarker } from '#shared/bot-quiet-result'
 import { botChatReads } from '../chats/bot-chat-reads'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import type { BotGroupRuntime } from './bot-group-runtime'
