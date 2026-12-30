@@ -11,12 +11,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: ubuntu-24.04, n: 1, rt: node }
-          - { runner: ubuntu-24.04, n: 2, rt: node }
-          - { runner: windows-2025, n: 1, rt: node }
-          - { runner: windows-2025, n: 2, rt: node }
-          - { runner: ubuntu-24.04, n: 3, rt: bun }
-          - { runner: ubuntu-24.04-arm, n: 1, rt: bun }
+          - { runner: macos-15, n: 1, rt: node }
+          - { runner: macos-15, n: 2, rt: node }
     name: ${{ matrix.rt }} ${{ matrix.runner }} ${{ matrix.n }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 240
