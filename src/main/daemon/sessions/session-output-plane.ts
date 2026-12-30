@@ -1,3 +1,4 @@
+import type { ReplySnapshotOptions } from '../emulation/reply-sized-snapshot'
 import {
   resolveProcessExitCause,
   type TerminalExitCause
@@ -206,7 +207,7 @@ export class SessionOutputPlane {
     return this.disposed ? Promise.resolve() : this.emulatorSlot.flushParsedWrites()
   }
 
-  getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
+  getSnapshot(opts: ReplySnapshotOptions = {}): TerminalSnapshot | null {
     const base = this.disposed ? null : this.emulatorSlot.getSnapshot(opts)
     if (!base) {
       return null
@@ -293,7 +294,7 @@ export class SessionOutputPlane {
   takePendingOutput(
     includeSnapshot: boolean,
     releasedHeldBytes: string,
-    takeSnapshot: () => TerminalSnapshot | null,
+    takeSnapshot: (besideBytes: () => number) => TerminalSnapshot | null,
     wantsOverflowTail?: boolean
   ): TakePendingOutputResult {
     return this.pendingOutput.take(

@@ -1642,6 +1642,7 @@
     "bots.teams.problem.signInNext",
     "bots.teams.published.add",
     "bots.teams.published.cantAdd",
+    "bots.teams.published.wait",
     "bots.teams.review.message",
     "bots.teams.review.waiting",
     "bots.teams.setup.checking",

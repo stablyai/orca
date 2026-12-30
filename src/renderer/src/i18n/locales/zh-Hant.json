@@ -1035,7 +1035,10 @@
         "count_one": "已選擇 {{count}} 個網站。",
         "cookieCount_one": "{{count}} 個 Cookie"
       },
-      "detectFailed": "無法尋找已安裝的瀏覽器。"
+      "detectFailed": "無法尋找已安裝的瀏覽器。",
+      "folder": {
+        "expired": "請重新選取設定檔資料夾以繼續。"
+      }
     },
     "passkey": {
       "notice": {
@@ -10208,6 +10211,9 @@
               "legacy": {
                 "unverified": "舊版主機執行環境無法確認終端機已關閉。工作區已保持開啟；請更新主機後重試。"
               },
+              "output": {
+                "unsaved": "部分終端機輸出無法儲存到磁碟，因此工作區仍保持開啟。請檢查可用磁碟空間後再試一次。"
+              },
               "twin": {
                 "unattributed": "Orca 無法判斷此工作區的終端機在哪個主機上執行，因此工作區仍保持開啟。請重新連線至相關主機後再試一次。"
               },
@@ -14000,7 +14006,7 @@
             "search": {
               "2348045036": "選擇 Orca 預設開啟的模擬器裝置。",
               "2bb2e09225": "手機技能",
-              "bbe4267416": "模擬器類型",
+              "bbe4267416": "模擬器輸入",
               "64494f03c3": "模擬器附加",
               "6f728f1456": "模擬器點按",
               "f8b871d655": "代理程式 CLI",
@@ -14041,7 +14047,7 @@
               "dbccde3a60": "關閉",
               "9e16be01d6": "背景",
               "3a5e31e84b": "離開",
-              "8015fd9523": "按住",
+              "8015fd9523": "保留",
               "aa3f736042": "調整大小",
               "356c31d6dc": "寬度",
               "fadcbfdd99": "符合大小",
@@ -30563,7 +30569,8 @@
       "pickPet": "選擇寵物",
       "repoIconImages": "存放庫圖示圖片",
       "spaceTitle": "Orca 空間 Beta",
-      "warpThemeYaml": "Warp 主題 YAML"
+      "warpThemeYaml": "Warp 主題 YAML",
+      "browserProfileFolder": "選擇瀏覽器設定檔資料夾"
     },
     "pet": {
       "openOrca": "開啟 Orca",
@@ -36045,7 +36052,8 @@
       },
       "published": {
         "add": "{{name}} 已發佈。請將它加入團隊，或直接傳訊息給它。",
-        "cantAdd": "找不到或無法加入？你的 Teams 管理員需要向成員開放 {{name}}，而且在某些公司只有團隊擁有者可以加入應用程式。"
+        "cantAdd": "找不到或無法加入？你的 Teams 管理員需要向成員開放 {{name}}，而且在某些公司只有團隊擁有者可以加入應用程式。",
+        "wait": "{{name}} 可能不會馬上回覆。Teams 最多可能需要一天，才能讓新應用程式對所有人可用。"
       },
       "openInTeams": "在 Teams 中開啟",
       "unknown": "Orca 無法檢查 Teams 中的 {{name}}。",
