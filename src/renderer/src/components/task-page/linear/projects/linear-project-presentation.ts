@@ -10,11 +10,11 @@ export type LinearProjectPresentation = (LinearProjectDetail | LinearProjectSumm
   summary?: string
   health?: unknown
   lead?: unknown
-  members?: unknown[]
-  teams?: unknown[]
-  labels?: unknown[]
-  milestones?: unknown[]
-  resources?: unknown[]
+  members?: { id: string }[]
+  teams?: { id: string }[]
+  labels?: { id: string }[]
+  milestones?: { id: string }[]
+  resources?: { id: string }[]
   latestUpdate?: unknown
   lastUpdate?: unknown
 }
@@ -89,7 +89,7 @@ export function linearProjectProgressPercent(project: LinearProjectPresentation)
 
 export function linearProjectMetadataLabels(
   values: unknown[] | undefined,
-  limit?: number
+  limit: number
 ): string[] {
   if (!Array.isArray(values)) {
     return []
@@ -98,6 +98,17 @@ export function linearProjectMetadataLabels(
     .map((value) => linearProjectUnknownText(value))
     .filter((value): value is string => Boolean(value))
     .slice(0, limit)
+}
+
+export type LinearProjectMetadataItem = { id: string; label: string }
+
+export function linearProjectMetadataItems(
+  values: { id: string }[] | undefined
+): LinearProjectMetadataItem[] {
+  return (values ?? []).flatMap((value) => {
+    const label = linearProjectUnknownText(value)
+    return label ? [{ id: value.id, label }] : []
+  })
 }
 
 export function linearProjectWorkspaceLabel(

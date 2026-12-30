@@ -13,7 +13,7 @@ import {
   linearProjectBacklogLabel,
   linearProjectDateLabel,
   linearProjectNoneLabel,
-  linearProjectMetadataLabels,
+  linearProjectMetadataItems,
   linearProjectPriorityLabel,
   linearProjectProgressPercent,
   linearProjectUnknownText,
@@ -40,11 +40,11 @@ export function LinearProjectOverviewContent({
   const intlLocale = useIntlLocale()
   const presentation = project as LinearProjectPresentation | null
   const progress = presentation ? linearProjectProgressPercent(presentation) : null
-  const teams = linearProjectMetadataLabels(presentation?.teams)
-  const labels = linearProjectMetadataLabels(presentation?.labels)
-  const members = linearProjectMetadataLabels(presentation?.members)
-  const milestones = linearProjectMetadataLabels(presentation?.milestones)
-  const resources = linearProjectMetadataLabels(presentation?.resources)
+  const teams = linearProjectMetadataItems(presentation?.teams)
+  const labels = linearProjectMetadataItems(presentation?.labels)
+  const members = linearProjectMetadataItems(presentation?.members)
+  const milestones = linearProjectMetadataItems(presentation?.milestones)
+  const resources = linearProjectMetadataItems(presentation?.resources)
   const latestUpdate = linearProjectUnknownText(
     presentation?.latestUpdate ?? presentation?.lastUpdate
   )

@@ -2,6 +2,7 @@ import React from 'react'
 
 import { Badge } from '@/components/ui/badge'
 import { useTranslate } from '@/i18n/use-translate'
+import type { LinearProjectMetadataItem } from './linear-project-presentation'
 
 export function LinearProjectPropertyRow({
   label,
@@ -31,7 +32,7 @@ export function LinearProjectMetadataList({
 }: {
   icon?: React.ReactNode
   label: string
-  items?: string[]
+  items?: LinearProjectMetadataItem[]
   /** Text too long for the one-line badges of `items`. */
   children?: React.ReactNode
 }): React.JSX.Element {
@@ -46,9 +47,9 @@ export function LinearProjectMetadataList({
         children
       ) : items?.length ? (
         <div className="mt-2 flex flex-wrap gap-1.5">
-          {items.map((item, index) => (
-            <Badge key={index} variant="outline" className="max-w-full truncate">
-              {item}
+          {items.map((item) => (
+            <Badge key={item.id} variant="outline" className="max-w-full">
+              <span className="truncate">{item.label}</span>
             </Badge>
           ))}
         </div>
