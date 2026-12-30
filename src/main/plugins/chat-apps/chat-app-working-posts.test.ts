@@ -25,11 +25,13 @@ let folder: string
 let saved: ReturnType<typeof makeFakeJournal>
 /** What stands in the chat, by the id of the post. */
 let shown: Map<string, string>
+/** Questions with a sign on them. */
+let signs: Set<string>
 /** How many posts were taken away. */
 let gone: number
 let can: string[]
 /** Before the app takes a post, a change or a removal. */
-let app: (call: 'send' | 'edit' | 'remove') => Promise<ChatSendResult | void> | void
+let app: (call: 'send' | 'edit' | 'remove' | 'busy') => Promise<ChatSendResult | void> | void
 /** The same for a "working" post alone. */
 let asWorking: (message: ChatOutgoing) => Promise<ChatSendResult | void> | void
 let quit: () => void
@@ -47,6 +49,7 @@ beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'orca-chat-working-'))
   saved = makeFakeJournal()
   shown = new Map()
+  signs = new Set()
   gone = 0
   can = ['edit', 'remove']
   app = () => undefined
@@ -65,6 +68,7 @@ async function startOrca() {
   const state = new ChatAppStateStore(join(folder, 'state.json'))
   written = () => state.saved()
   await state.ready()
+  state.met(ID, { id: 'maya' })
   const journal = async () => saved.journal
   const outbox: ChatAppOutbox = new ChatAppOutbox({
     state,
@@ -100,6 +104,13 @@ async function startOrca() {
         shown.delete(message)
       }
       return said ?? { kind: 'done' }
+    },
+    busy: async ({ message }, on) => {
+      const said = await app('busy')
+      if (!said) {
+        signs[on ? 'add' : 'delete'](message)
+      }
+      return said ?? { kind: 'done' }
     }
   }
   const connect = () => outbox.connected(ACCOUNT, connection)
@@ -118,7 +129,7 @@ async function startOrca() {
       messageId: message,
       queued: false
     })
-    return working.begin(ID, ROOM, `room/${message}`, message)
+    return working.begin(ID, ROOM, `room/${message}`, { chat: 'room', message })
   }
   const answer = (...messages: string[]) => {
     for (const message of messages) {
@@ -181,17 +192,26 @@ it('leaves no post of a question that the chat did not take', async () => {
   expect(texts()).toEqual([])
 })
 
-it.each(['turn-ended', 'unlinked'])('leaves no post after %s without an answer', async (kind) => {
-  const { ask, working } = await startOrca()
+it.each([
+  ['turn-ended', ['edit', 'remove', 'busy']],
+  ['unlinked', ['edit', 'remove', 'busy']],
+  ['turn-ended', ['busy']],
+  ['unlinked', ['busy']]
+] as const)('leaves nothing after %s without an answer, with %s', async (kind, has) => {
+  can = [...has]
+  const { ask, state } = await startOrca()
   ask('q1')()
-  await expect.poll(texts).toEqual([WORKING])
+  await expect.poll(() => state.shown(ID)).toHaveLength(has.length === 1 ? 1 : 2)
+  await expect.poll(() => [...signs]).toEqual(['q1'])
+  await state.saved()
+  const { working } = await startOrca()
   if (kind === 'turn-ended') {
     saved.rows.length = 0
   }
   const conversation = { source: 'plugin', externalId: ROOM }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what is read of such an event.
   working.handle({ kind, conversation } as ConversationEvent)
-  await expect.poll(texts).toEqual([])
+  await expect.poll(() => [...signs, ...texts()]).toEqual([])
 })
 
 it('says what the assistant does as plain words that ring nobody', async () => {
@@ -210,7 +230,7 @@ it('takes away after a restart what the last run left, but not what is still wor
   const first = await startOrca()
   first.ask('q1')()
   await expect.poll(texts).toEqual([WORKING])
-  await expect.poll(() => first.state.workingPosts(ID)).toHaveLength(1)
+  await expect.poll(() => first.state.shown(ID)).toHaveLength(1)
   await first.state.saved()
   const second = await startOrca()
   await settled()
@@ -372,4 +392,50 @@ it('gives up after a few tries, until the app connects again', async () => {
   app = () => undefined
   outbox.connected(ACCOUNT, { ...connection })
   await expect.poll(texts).toEqual(['Answer to q1'])
+})
+
+it('takes the sign off each question with its own answer, also after a restart', async () => {
+  can = ['busy']
+  const { ask, answer, state } = await startOrca()
+  const slow = Promise.withResolvers<void>()
+  app = (call) => {
+    if (call !== 'busy') {
+      return undefined
+    }
+    app = () => undefined
+    return slow.promise
+  }
+  ask('q1')()
+  ask('q2')()
+  await expect.poll(() => [...signs]).toEqual(['q2'])
+  answer('q1')
+  await expect.poll(texts).toEqual(['Answer to q1'])
+  await settled()
+  slow.resolve()
+  await settled()
+  expect([...signs]).toEqual(['q2'])
+  await state.saved()
+  const second = await startOrca()
+  await settled()
+  expect([...signs]).toEqual(['q2'])
+  second.answer('q2')
+  await expect.poll(() => [...signs]).toEqual([])
+  expect(texts()).toEqual(['Answer to q1', 'Answer to q2'])
+})
+
+it('takes off a sign that is just being put on when the account goes', async () => {
+  can = ['busy']
+  const { ask, working, outbox } = await startOrca()
+  const slow = Promise.withResolvers<void>()
+  app = () => {
+    app = () => undefined
+    return slow.promise
+  }
+  ask('q1')()
+  const left = working.leave(ID)
+  outbox.disconnected(ID)
+  await settled()
+  slow.resolve()
+  await left
+  expect([...signs]).toEqual([])
 })
