@@ -257,6 +257,7 @@ async function readRefGitEvidence(
   const missingCheckout = local.missingCheckout === true
   const effectiveWorktree =
     local.branch !== undefined ? { ...worktree, branch: local.branch } : worktree
+  let headOid: string | undefined
   const merge = await readWorkspaceCleanupMergeEvidence(
     effectiveWorktree,
     repo,
@@ -264,7 +265,12 @@ async function readRefGitEvidence(
     repoRefs,
     signal,
     coordinatorBranch,
-    missingCheckout ? { missingCheckout: true } : undefined
+    {
+      ...(missingCheckout ? { missingCheckout: true } : {}),
+      onHeadOid: (oid) => {
+        headOid = oid
+      }
+    }
   )
   const mergeField = merge ? { merge } : {}
   // Commits already in the base, a merged review or the coordinator's branch are not at risk, even after a squash rewrote them.
@@ -279,11 +285,12 @@ async function readRefGitEvidence(
   }
   // A deleted remote branch still reads as an upstream 0 ahead; only `--remotes` proves the commits exist there.
   const unpushedCommitCount = await readWorkspaceCleanupUnpushedCommitCount(
-    worktree,
+    effectiveWorktree,
     repo,
     repoRefs,
     missingCheckout,
-    signal
+    signal,
+    headOid
   )
   return {
     ...mergeField,

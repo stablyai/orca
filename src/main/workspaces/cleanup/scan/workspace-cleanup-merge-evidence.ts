@@ -20,6 +20,10 @@ import {
   WorkspaceCleanupScanCancelledError,
   withWorkspaceCleanupTimeout
 } from './workspace-cleanup-scan-primitives'
+import {
+  readWorkspaceCleanupRemoteRefs,
+  type WorkspaceCleanupRemoteRefs
+} from './workspace-cleanup-remote-refs'
 
 type CleanupGit = (argv: string[]) => Promise<{ stdout: string }>
 
@@ -27,6 +31,7 @@ type CleanupGit = (argv: string[]) => Promise<{ stdout: string }>
 export type WorkspaceCleanupRepoRefs = {
   defaultBaseRef: () => Promise<string | null>
   commitOid: (qualifiedRef: string) => Promise<string | null>
+  remoteRefs: () => Promise<WorkspaceCleanupRemoteRefs | null>
 }
 
 function cleanupGit(cwd: string, signal: AbortSignal | undefined): CleanupGit {
@@ -47,6 +52,7 @@ export function createWorkspaceCleanupRepoRefs(
 ): WorkspaceCleanupRepoRefs {
   const git = cleanupGit(repo.path, signal)
   let defaultBaseRef: Promise<string | null> | undefined
+  let remoteRefs: Promise<WorkspaceCleanupRemoteRefs | null> | undefined
   const commitOids = new Map<string, Promise<string | null>>()
   return {
     defaultBaseRef: () => (defaultBaseRef ??= resolveDefaultBaseRefViaExec(git)),
@@ -57,7 +63,8 @@ export function createWorkspaceCleanupRepoRefs(
         commitOids.set(qualifiedRef, oid)
       }
       return oid
-    }
+    },
+    remoteRefs: () => (remoteRefs ??= readWorkspaceCleanupRemoteRefs(repo.path, signal))
   }
 }
 
@@ -69,20 +76,12 @@ export async function readWorkspaceCleanupMergeEvidence(
   repoRefs: WorkspaceCleanupRepoRefs,
   signal?: AbortSignal,
   coordinatorBranch?: string | null,
-  options?: { missingCheckout?: boolean }
+  options?: { missingCheckout?: boolean; onHeadOid?: (headOid: string) => void }
 ): Promise<WorkspaceCleanupMergeEvidence | undefined> {
   try {
     return await withWorkspaceCleanupTimeout(
       (signal) =>
-        readMergeEvidence(
-          worktree,
-          repoRefs,
-          repo,
-          prCache,
-          signal,
-          coordinatorBranch,
-          options?.missingCheckout === true
-        ),
+        readMergeEvidence(worktree, repoRefs, repo, prCache, signal, coordinatorBranch, options),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out reading merge evidence.',
       signal
@@ -121,8 +120,9 @@ async function readMergeEvidence(
   prCache: PRCacheView<PRInfo>,
   signal: AbortSignal,
   coordinatorBranch: string | null | undefined,
-  missingCheckout: boolean
+  options?: { missingCheckout?: boolean; onHeadOid?: (headOid: string) => void }
 ): Promise<WorkspaceCleanupMergeEvidence | undefined> {
+  const missingCheckout = options?.missingCheckout === true
   const gitCwd = missingCheckout ? repo.path : worktree.path
   const git = cleanupGit(gitCwd, signal)
   const baseOid = await resolveWorkspaceCleanupBaseOid(worktree, repo, repoRefs)
@@ -130,13 +130,19 @@ async function readMergeEvidence(
   const headOid = missingCheckout
     ? await resolveWorkspaceCleanupMissingCheckoutHeadOid(worktree, repoRefs)
     : await resolveCommitOid(git, 'HEAD')
+  if (headOid) {
+    options?.onHeadOid?.(headOid)
+  }
   if (!baseOid || !headOid) {
     return undefined
   }
-  const aheadOfDefault = Number.parseInt(
-    (await git(['rev-list', '--count', `${baseOid}..${headOid}`])).stdout.trim(),
-    10
-  )
+  const aheadOfDefault =
+    baseOid === headOid
+      ? 0
+      : Number.parseInt(
+          (await git(['rev-list', '--count', `${baseOid}..${headOid}`])).stdout.trim(),
+          10
+        )
   if (!Number.isFinite(aheadOfDefault)) {
     return undefined
   }
@@ -197,8 +203,10 @@ async function readMergeEvidence(
   const headInCoordinatorBranch =
     coordinatorOid === null
       ? undefined
-      : (await git(['rev-list', '--count', `${coordinatorOid}..${headOid}`])).stdout.trim() ===
-          '0' || (await headLandedIn(coordinatorOid))
+      : coordinatorOid === headOid ||
+        (await git(['rev-list', '--count', `${coordinatorOid}..${headOid}`])).stdout.trim() ===
+          '0' ||
+        (await headLandedIn(coordinatorOid))
   return {
     headInDefaultBranch,
     aheadOfDefault,
@@ -270,39 +278,68 @@ async function resolveCommitOid(git: CleanupGit, ref: string): Promise<string | 
   }
 }
 
+async function isCommitAncestor(
+  git: CleanupGit,
+  ancestorOid: string,
+  descendantOid: string,
+  signal: AbortSignal
+): Promise<boolean> {
+  try {
+    await git(['merge-base', '--is-ancestor', ancestorOid, descendantOid])
+    return true
+  } catch (error) {
+    if (signal.aborted) {
+      throw error
+    }
+    return false
+  }
+}
+
 export async function readWorkspaceCleanupUnpushedCommitCount(
   worktree: Worktree,
   repo: Repo,
   repoRefs: WorkspaceCleanupRepoRefs,
   missingCheckout: boolean,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  knownHeadOid?: string
 ): Promise<number | null> {
   try {
     const cwd = missingCheckout ? repo.path : worktree.path
-    const result = await withWorkspaceCleanupTimeout(
+    return await withWorkspaceCleanupTimeout(
       async (timeoutSignal) => {
-        const commitRef = missingCheckout
+        const git = cleanupGit(cwd, timeoutSignal)
+        const commitOid = missingCheckout
           ? await resolveWorkspaceCleanupMissingCheckoutHeadOid(worktree, repoRefs)
-          : 'HEAD'
-        if (!commitRef) {
+          : (knownHeadOid ?? (await resolveCommitOid(git, 'HEAD')))
+        if (!commitOid) {
           return null
         }
-        return gitExecFileAsync(['rev-list', '--count', commitRef, '--not', '--remotes'], {
-          cwd,
-          env: offlineGitEnv(),
-          admissionTier: 'background',
-          signal: timeoutSignal
-        })
+        // Avoid `--not --remotes` (which loads every remote ref in Git) when HEAD is a remote tip
+        // or an ancestor of its own same-named remote tracking branch.
+        const remotes = await repoRefs.remoteRefs()
+        if (remotes) {
+          const normalizedHead = commitOid.toLowerCase()
+          if (remotes.tipOids.has(normalizedHead)) {
+            return 0
+          }
+          const branchName = worktree.branch.replace(/^refs\/heads\//, '').trim()
+          const branchRemoteOids = branchName ? remotes.oidsByBranch.get(branchName) : undefined
+          if (branchRemoteOids && branchRemoteOids.length > 0) {
+            for (const remoteOid of new Set(branchRemoteOids)) {
+              if (await isCommitAncestor(git, commitOid, remoteOid, timeoutSignal)) {
+                return 0
+              }
+            }
+          }
+        }
+        const result = await git(['rev-list', '--count', commitOid, '--not', '--remotes'])
+        const count = Number.parseInt(result.stdout.trim(), 10)
+        return Number.isFinite(count) ? count : null
       },
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out checking unpushed commits.',
       signal
     )
-    if (!result) {
-      return null
-    }
-    const count = Number.parseInt(result.stdout.trim(), 10)
-    return Number.isFinite(count) ? count : null
   } catch (error) {
     if (error instanceof WorkspaceCleanupScanCancelledError) {
       throw error
