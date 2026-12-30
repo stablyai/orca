@@ -10,7 +10,7 @@ export type GitHubPRPrimaryReviewer = Pick<GitHubAssignableUser, 'login' | 'avat
 export type GitHubPRReviewerRow = GitHubPRPrimaryReviewer & {
   stateLabel: string
 }
-export const GITHUB_PR_REVIEWER_INPUT_MAX_BYTES = 2 * 1024
+const GITHUB_PR_REVIEWER_INPUT_MAX_BYTES = 2 * 1024
 
 function uniqueLogins(logins: readonly (string | null | undefined)[]): string[] {
   const seen = new Set<string>()

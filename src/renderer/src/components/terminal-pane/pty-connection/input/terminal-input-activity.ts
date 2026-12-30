@@ -13,7 +13,7 @@ import { recordTerminalUntypedInput } from '../../input/terminal-typed-input'
 import {
   isTerminalHoverOrWheelReportOnly,
   isTerminalPointerReportOnly
-} from '../../../../../../shared/terminal/input/terminal-untyped-input'
+} from '#shared/terminal/input/terminal-untyped-input'
 
 export type TerminalInputActivity = {
   lastTerminalInputAt: number

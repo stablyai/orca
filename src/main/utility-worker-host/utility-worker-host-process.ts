@@ -27,7 +27,12 @@ export type Host = {
   workers: Map<number, HostedWorker>
   remote: Map<
     number,
-    { id: number; name: UtilityWorkerSpawn['name']; fail: (error: Error) => void }
+    {
+      id: number
+      name: UtilityWorkerSpawn['name']
+      terminating?: boolean
+      fail: (error: Error) => void
+    }
   >
   lostRemote?: { id: number; name: UtilityWorkerSpawn['name'] }[]
   readyTimer: ReturnType<typeof setTimeout>
@@ -72,7 +77,12 @@ export function scheduleHostIdleExit(host: Host, onIdle: () => void): void {
 
 /** A detached host may never confirm a terminate, so workers already told to stop don't hold it. */
 export function scheduleDetachedHostExit(host: Host, onExit: () => void): void {
-  if (host.retired || host.idleTimer || ![...host.workers.values()].every((w) => w.terminating)) {
+  if (
+    host.retired ||
+    host.idleTimer ||
+    host.workers.values().some((w) => !w.terminating) ||
+    host.remote.values().some((w) => !w.terminating)
+  ) {
     return
   }
   host.idleTimer = setTimeout(onExit, DETACHED_HOST_EXIT_MS)

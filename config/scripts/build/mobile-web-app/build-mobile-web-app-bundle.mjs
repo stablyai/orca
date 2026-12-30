@@ -29,6 +29,7 @@ import { reactNativeSvgWebPlugin } from './react-native-svg-web-plugin.mjs'
 import { packageBuildPlugin } from './one-package-build-plugin.mjs'
 import {
   catalogKeyFilter,
+  englishRuntimeScopePlugin,
   localeCatalogScopePlugin,
   pageCatalogKeyEvidence,
   readLocaleCatalogs
@@ -56,6 +57,7 @@ import {
   chunksToAbsorb,
   entryStaticClosure,
   isScriptOutput,
+  routeScriptsInRunOrder,
   sharedModulesToMerge
 } from './mobile-web-app-chunk-grouping.mjs'
 
@@ -282,6 +284,7 @@ export function mobileWebAppBuildOptions(routes, catalogKeep = null) {
     },
     plugins: [
       ...(catalogKeep ? [localeCatalogScopePlugin(localeCatalogDir, catalogKeep)] : []),
+      englishRuntimeScopePlugin(mobileDir),
       routeManifestPlugin(renderMobileWebAppRouteManifest(routes), routes),
       lucideBarrelPlugin,
       expoTypeGlobalsPlugin,
@@ -457,6 +460,11 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
   const closure = entryStaticClosure(result.metafile, entryOutputPath)
   const catalogOutputs = localeCatalogOutputs(result.metafile)
   const appOutputs = appScreenOutputs(result.metafile, routes, entryOutputPath)
+  const scriptsOf = routeScriptsInRunOrder(result.metafile, entryOutputPath)
+  const pageRoutes = routes.filter(
+    ({ key }) => key.startsWith('./h/') && routePathnameFromKey(key) !== null
+  )
+  const aheadScripts = [...new Set(pageRoutes.flatMap(({ module }) => scriptsOf.get(module)))]
   return {
     script: entry.bytes,
     sourceMaps,
@@ -474,6 +482,17 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
     chunkCount: pageScriptCount(result.metafile),
     routeKeys: routes.map((route) => route.key),
     routeChunks: routeChunkNames(result.metafile, routes, renamed),
+    // The page loads a next screen's scripts ahead one at a time, so it needs their names. Each route lists positions
+    // in `names`, because most scripts are shared and the page has a size budget.
+    routeScripts: {
+      names: aheadScripts.map((path) => renamed.get(basename(path)).name),
+      routes: Object.fromEntries(
+        pageRoutes.map(({ key, module }) => [
+          routePathnameFromKey(key),
+          scriptsOf.get(module).map((path) => aheadScripts.indexOf(path))
+        ])
+      )
+    },
     catalogKeep: result.catalogKeep
   }
 }
@@ -523,6 +542,7 @@ export async function buildMobileWebAppBundle({
       appFiles,
       routeKeys,
       catalogKeep,
+      routeScripts,
       ...scriptFacts
     },
     scrollbarStyle
@@ -553,6 +573,7 @@ export async function buildMobileWebAppBundle({
     // Empty favicon prevents repeated unmanifested /favicon.ico requests/403s; WebView needs no tab icon asset.
     '<link rel="icon" href="data:," />\n' +
     `<title>Orca</title>\n${MOBILE_WEB_APP_ROOT_RESET}\n${MOBILE_WEB_APP_NATIVE_PARITY_STYLE}\n<style id="orca-scrollbars">${scrollbarStyle}</style>\n</head>\n<body>\n<div id="root"></div>\n` +
+    `<script type="application/json" id="orca-route-scripts">${JSON.stringify(routeScripts)}</script>\n` +
     `<script type="module" src="/${scriptAsset.path}"></script>\n</body>\n</html>\n`
   const indexBytes = Buffer.from(html, 'utf8')
   const indexAsset = {

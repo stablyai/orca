@@ -33,6 +33,23 @@ export function fitsReply(snapshot: TerminalSnapshot, maxBytes: number): boolean
   return chars * 6 <= maxBytes - 64 * 1024 || jsonBytes(snapshot) <= maxBytes
 }
 
+/** Bytes the normal-buffer rows from `start` up to `end` take in a reply or a file. */
+export function serializedRowBytes(
+  terminal: Terminal,
+  serializer: SerializeAddon,
+  start: number,
+  end: number
+): number {
+  return jsonBytes([
+    serializer.serialize({
+      range: { start, end: end - 1 },
+      excludeAltBuffer: true,
+      excludeModes: true
+    }),
+    collectOscLinkRangesInRows(terminal, terminal.buffer.normal, start, end)
+  ])
+}
+
 function countNewestRowsWithin(
   terminal: Terminal,
   serializer: SerializeAddon,
@@ -47,15 +64,7 @@ function countNewestRowsWithin(
     const next = Math.min(maxRows, rows + ROWS_PER_STEP)
     const start = scrollback - next
     const end = scrollback - rows
-    bytes += STEP_SEAM_BYTES
-    bytes += jsonBytes([
-      serializer.serialize({
-        range: { start, end: end - 1 },
-        excludeAltBuffer: true,
-        excludeModes: true
-      }),
-      collectOscLinkRangesInRows(terminal, buffer, start, end)
-    ])
+    bytes += STEP_SEAM_BYTES + serializedRowBytes(terminal, serializer, start, end)
     if (bytes > maxBytes) {
       break
     }

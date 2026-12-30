@@ -2,15 +2,15 @@ import {
   createMarkdownFenceRangeCursor,
   createMarkdownFenceTracker,
   getMarkdownFenceRanges
-} from '../../../../../../shared/markdown/markdown-fence-scanner'
+} from '#shared/markdown/markdown-fence-scanner'
 import {
   createMarkdownCodeSpanScanner,
   skipMarkdownBacktickRun
-} from '../../../../../../shared/markdown/markdown-code-span-scanner'
+} from '#shared/markdown/markdown-code-span-scanner'
 import { createInlineHtmlEndFinder } from './markdown-inline-html-scanner'
 import { encodeMarkdownSourceLinkDestination } from './markdown-link-destination'
 import { createMarkdownOpenParagraphReader } from './markdown-open-paragraph'
-import { isWhitespaceCode } from '../../../../../../shared/text/whitespace-code'
+import { isWhitespaceCode } from '#shared/text/whitespace-code'
 
 type ReferenceLinkDefinition = {
   label: string

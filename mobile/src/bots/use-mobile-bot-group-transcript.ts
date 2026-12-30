@@ -11,6 +11,7 @@ import { isBotAgent } from '../../../src/shared/bot-types'
 import { AppState } from 'react-native'
 import { groupedBy } from '../../../src/shared/collections/grouped-by'
 import { botGroupRoomTimeline } from '../../../src/shared/bots/groups/bot-group-room-order'
+import { withCurrentBotGroupLooks } from '../../../src/shared/bots/groups/bot-group-roster'
 import type { BotGroupTurn } from '../../../src/shared/bots/groups/bot-group-schema'
 import { isBotGroupPersonPost } from '../../../src/shared/bots/groups/bot-group-turn-takeovers'
 import {
@@ -107,7 +108,8 @@ export function useMobileBotGroupTranscript(
   place: BotGroupRoomPlace,
   threadId: string | undefined,
   visible: boolean,
-  setError: (message: string | null) => void
+  setError: (message: string | null) => void,
+  setTranscriptReadError: (message: string | null) => void
 ) {
   const { groupId } = place
   const hostKey = hostBotsKey(place.pairedHostId, place.executionHost)
@@ -180,6 +182,7 @@ export function useMobileBotGroupTranscript(
           if (closed) {
             return
           }
+          setTranscriptReadError(null)
           const pageJson = relayed ? JSON.stringify(page) : ''
           const changed = !relayed || pageJson !== lastPageJson
           if (!relayed || fetchRoster || changed) {
@@ -195,7 +198,7 @@ export function useMobileBotGroupTranscript(
             pendingRoster = true
           }
         })
-        .catch((error: unknown) => !closed && setError(String(error)))
+        .catch((error: unknown) => !closed && setTranscriptReadError(String(error)))
         .finally(() => {
           reading = false
           if (pendingRead && !closed) {
@@ -264,12 +267,26 @@ export function useMobileBotGroupTranscript(
       refreshRef.current = () => {}
       stop()
     }
-  }, [apply, client, groupId, threadId, hostKey, relayed, visible, setError])
+  }, [
+    apply,
+    client,
+    groupId,
+    threadId,
+    hostKey,
+    relayed,
+    visible,
+    setError,
+    setTranscriptReadError
+  ])
   const refresh = useCallback(() => refreshRef.current(), [])
   const loadEarlier = useCallback(() => earlier.current?.(data), [data])
-  const timeline = useMemo(
+  const saved = useMemo(
     () => botGroupRoomTimeline(data?.messages ?? [], data?.replies, data?.hasEarlier),
     [data?.messages, data?.replies, data?.hasEarlier]
+  )
+  const timeline = useMemo(
+    () => withCurrentBotGroupLooks(saved, data?.group.hostId, bots),
+    [saved, data?.group.hostId, bots]
   )
   // The members' sessions the room reads its turns from.
   const turns = useMemo(

@@ -1,8 +1,8 @@
 import { hash } from 'node:crypto'
+import { createRequire } from 'node:module'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { transformSync } from 'oxc-transform-react'
-import ts from 'typescript-api'
+import { getTypeScript } from '../../../tool-invocation/typescript-api.mjs'
 import { analysisSignature } from '../../clone-result-cache/analysis-signature.mjs'
 import { openCloneResultCache } from '../../clone-result-cache/clone-result-cache.mjs'
 import {
@@ -298,11 +298,19 @@ function discardedMobileHooks(sf) {
   return count
 }
 
+const require = createRequire(import.meta.url)
+let ts
+let transformSync
+function ensureTypeScript() {
+  ts ??= getTypeScript()
+}
+
 // A hook call the compiler caches runs on the first render only, so the next render crashes.
 function memoizedHookCalls(rel, text) {
   if (!/\buse[A-Z]/.test(text)) {
     return 0
   }
+  transformSync ??= require('oxc-transform-react').transformSync
   const { code } = transformSync(rel, text, { jsx: 'preserve', reactCompiler: { target: '19' } })
   return findMemoizedHookCalls(rel, code).length
 }
@@ -412,6 +420,7 @@ function countHazards(sources, keys, cache) {
     const key = keys.get(rel)
     let local = cache.get(key)
     if (!local) {
+      ensureTypeScript()
       sf = parseSource(rel, text)
       local = { imports: moduleImports(rel, sf), count: localHazards(rel, sf) }
       cache.set(key, local)
@@ -430,6 +439,7 @@ function countHazards(sources, keys, cache) {
     const context = hash('sha256', JSON.stringify([key, inputs]), 'base64url')
     let result = cache.get(context)
     if (!result) {
+      ensureTypeScript()
       result = importedHazards(rel, sf ?? parseSource(rel, text), wrappersByModule, callersByModule)
       cache.set(context, result)
     }

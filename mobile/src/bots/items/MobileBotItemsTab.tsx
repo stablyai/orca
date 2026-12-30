@@ -23,20 +23,21 @@ import { botItemGroupName } from '../../../../src/shared/bots/items/bot-item-sta
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
-  MobileOfflineState,
   MobileStateView
 } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import {
   ListGroup,
   ListRow,
   SectionHeader,
   LIST_LEADING_INSET
 } from '../../components/list/ListGroup'
+import { MovingRows, TouchedList, useMovingRows } from '../../components/list/moving-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { stylesSheet } from './MobileBotItemsTab.styles'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
-import { MobileBotSettingsOffline } from '../settings/MobileBotSettingsOffline'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { MobileBotItemsAllClear } from './MobileBotItemsAllClear'
 import { MobileBotItemRow } from './MobileBotItemRow'
@@ -47,6 +48,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   needsYouItemKey,
   openPhoneAsk,
+  unansweredNow,
   type PhoneAsk,
   type PhoneAskOpeners
 } from './phone-needs-you-asks'
@@ -117,39 +119,40 @@ export function MobileBotItemsTab({
     () => groupBotItems(shown, staleDays, now, seenEventId),
     [shown, staleDays, now, seenEventId]
   )
-  const unansweredNeedsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
-  const visibleGroups = useMemo(
-    () =>
-      unansweredNeedsYou === groups.needs_you
-        ? groups
-        : { ...groups, needs_you: [...unansweredNeedsYou] },
-    [groups, unansweredNeedsYou]
-  )
+  const needsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
+  const asking = asks.length + needsYou.length > 0
   const filtered = filter.needsYou
   const below = filtered ? null : after
   const workerApprovals = useMemo(() => createWorkerApprovalScope(client), [client])
   const heldStreams = <HeldWorkerApprovalStreams scope={workerApprovals} disabled={!online} />
-  const asksOnly = (
-    <MobileBotNeedsYouGroup
-      workerApprovals={workerApprovals}
-      botName={botName}
-      asks={asks}
-      items={[]}
-      now={now}
-      disabled={!online}
-      renderItem={() => null}
-      onOpenAsk={(ask) => openPhoneAsk(ask, askOpeners)}
-      onDeclineAccess={askOpeners.decline}
-      client={client}
-      hostName={hostName}
-      showToast={showToast}
-    />
-  )
+  const needsYouGroup = (
+    disabled: boolean,
+    renderItem: Parameters<typeof MobileBotNeedsYouGroup>[0]['renderItem']
+  ) =>
+    asking ? (
+      <MobileBotNeedsYouGroup
+        key="needs_you"
+        workerApprovals={workerApprovals}
+        botName={botName}
+        asks={asks}
+        items={needsYou}
+        now={now}
+        disabled={disabled}
+        renderItem={renderItem}
+        onOpenAsk={(ask) => openPhoneAsk(ask, askOpeners)}
+        onDeclineAccess={askOpeners.decline}
+        client={client}
+        hostName={hostName}
+        showToast={showToast}
+      />
+    ) : null
   if (!read) {
     return (
       <>
         {heldStreams}
-        {asksOnly}
+        <TouchedList>
+          <MovingRows>{needsYouGroup(!online, () => null)}</MovingRows>
+        </TouchedList>
         {!online ? (
           <MobileOfflineState hostName={hostName} />
         ) : failed ? (
@@ -182,114 +185,74 @@ export function MobileBotItemsTab({
     staleDays === null
       ? ''
       : t('bots.items.stale.reason', 'No activity for {{count}} days.', { count: staleDays })
-  let body: ReactNode
-  if (all.length === 0 && !filtered) {
-    body = (
-      <>
-        {asks.length > 0 ? asksOnly : null}
-        <MobileBotItemsEmpty
-          botName={botName}
-          onOpenHome={online && !failed && !bot.paused ? onOpenHome : undefined}
-        />
-      </>
-    )
-  } else if (shown.length === 0 && asks.length > 0) {
-    body = asksOnly
-  } else if (
-    shown.length === 0 ||
-    (filtered && asks.length === 0 && visibleGroups.needs_you.length === 0)
-  ) {
-    body = (
+  const state =
+    all.length === 0 && !filtered ? (
+      <MobileBotItemsEmpty
+        botName={botName}
+        onOpenHome={online && !failed && !bot.paused ? onOpenHome : undefined}
+      />
+    ) : !asking && (filtered || shown.length === 0) ? (
       <MobileNoMatchState
         message={t('bots.items.empty.needsYou', 'Nothing needs you.')}
         onClear={onClearFilter}
         clearLabel={t('bots.items.filter.clear', 'Clear filter')}
       />
-    )
-  } else {
-    const disabled = failed || !online
-    const row = (item: BotItem, id: BotItemGroupId, answers?: (open: () => void) => ReactNode) => (
-      <MobileBotItemRow
-        key={item.uid}
-        item={item}
-        stale={id === 'stale'}
-        snoozed={id === 'snoozed'}
-        unseen={isBotItemUnseen(item, seenEventId)}
-        checked={selecting ? selected.has(item.uid) : null}
-        now={now}
-        disabled={disabled}
-        onPress={() =>
-          selecting
-            ? toggle(item)
-            : onOpen(item, botItemWalkOf(visibleGroups, closedTotal, item.uid))
+    ) : null
+  const disabled = !online || (failed && shown.length > 0)
+  const row = (item: BotItem, id: BotItemGroupId, answers?: (open: () => void) => ReactNode) => (
+    <MobileBotItemRow
+      key={item.uid}
+      item={item}
+      stale={id === 'stale'}
+      snoozed={id === 'snoozed'}
+      unseen={isBotItemUnseen(item, seenEventId)}
+      checked={selecting ? selected.has(item.uid) : null}
+      now={now}
+      disabled={disabled}
+      onPress={() =>
+        selecting
+          ? toggle(item)
+          : onOpen(item, botItemWalkOf(unansweredNow(groups), closedTotal, item.uid))
+      }
+      onLongPress={(anchor) => (selecting ? toggle(item) : setSheet({ kind: 'row', item, anchor }))}
+      answers={selecting ? undefined : answers}
+      client={client}
+      listVisible={listVisible && !failed}
+    />
+  )
+  // Paused and offline say so elsewhere, as on the desktop.
+  const allClear =
+    !state && !filtered && !asking && online && !bot.paused && groups.working.length === 0
+  const totalOf = (id: BotItemGroupId) =>
+    id === 'closed' ? Math.max(closedTotal, groups.closed.length) : groups[id].length
+  const list = BOT_ITEM_GROUP_IDS.map((id) =>
+    id === 'needs_you' ? (
+      needsYouGroup(disabled, (item, answers) => row(item, id, answers))
+    ) : !state && totalOf(id) > 0 ? (
+      <ItemGroup
+        key={id}
+        id={id}
+        items={groups[id]}
+        total={totalOf(id)}
+        online={online}
+        onMoreClosed={id === 'closed' && !filter.needsYou ? items.loadMoreClosed : null}
+        isUnseen={(item) => isBotItemUnseen(item, seenEventId)}
+        renderItem={(item) => row(item, id)}
+        onCancelAll={
+          id === 'stale' && !failed && online
+            ? () => setSheet({ kind: 'stale', items: groups.stale, reason: staleReason })
+            : null
         }
-        onLongPress={(anchor) =>
-          selecting ? toggle(item) : setSheet({ kind: 'row', item, anchor })
-        }
-        answers={selecting ? undefined : answers}
-        client={client}
-        listVisible={listVisible && !failed}
       />
-    )
-    // Paused and offline say so elsewhere, as on the desktop.
-    const allClear =
-      !filtered &&
-      asks.length === 0 &&
-      online &&
-      !bot.paused &&
-      visibleGroups.needs_you.length + visibleGroups.working.length === 0
-    const list = BOT_ITEM_GROUP_IDS.map((id) =>
-      id === 'needs_you' ? (
-        <MobileBotNeedsYouGroup
-          workerApprovals={workerApprovals}
-          key={id}
-          botName={botName}
-          asks={asks}
-          items={visibleGroups.needs_you}
-          now={now}
-          disabled={disabled}
-          renderItem={(item, answers) => row(item, id, answers)}
-          onOpenAsk={(ask) => openPhoneAsk(ask, askOpeners)}
-          onDeclineAccess={askOpeners.decline}
-          client={client}
-          hostName={hostName}
-          showToast={showToast}
-        />
-      ) : (
-        <ItemGroup
-          key={id}
-          id={id}
-          items={groups[id]}
-          total={id === 'closed' ? Math.max(closedTotal, groups.closed.length) : groups[id].length}
-          online={online}
-          onMoreClosed={id === 'closed' && !filter.needsYou ? items.loadMoreClosed : null}
-          isUnseen={(item) => isBotItemUnseen(item, seenEventId)}
-          renderItem={(item) => row(item, id)}
-          onCancelAll={
-            id === 'stale' && groups.stale.length > 0 && !failed && online
-              ? () => setSheet({ kind: 'stale', items: groups.stale, reason: staleReason })
-              : null
-          }
-        />
-      )
-    )
-    body = (
-      <>
-        {allClear ? <MobileBotItemsAllClear /> : null}
-        {list}
-      </>
-    )
-  }
+    ) : null
+  )
   return (
     <>
       {heldStreams}
       {/* A kept list while the host is out: its rows are off, and this says why. */}
-      {!online ? (
-        <MobileBotSettingsOffline hostName={hostName} client={client} online={online} />
-      ) : failed ? (
-        <ReadFailed onRetry={items.retry} />
-      ) : null}
-      <View
+      <RouteOfflineBanner host={{ name: hostName, client, online }} />
+      {online && failed ? <ReadFailed onRetry={items.retry} /> : null}
+      <TouchedList
         style={
           failed || !online
             ? styles.dimmed
@@ -298,8 +261,12 @@ export function MobileBotItemsTab({
               : undefined
         }
       >
-        {body}
-      </View>
+        <MovingRows scope={String(filtered)}>
+          {allClear ? <MobileBotItemsAllClear key="all-clear" /> : null}
+          {list}
+        </MovingRows>
+        {state}
+      </TouchedList>
       {below}
     </>
   )
@@ -346,9 +313,6 @@ export function ItemGroup({
   const [folded, setFolded] = useState(BOT_ITEM_GROUPS_FOLDED_BY_DEFAULT.has(id))
   const [shown, setShown] = useState(BOT_ITEM_GROUP_ROWS)
   const [reading, setReading] = useState(false)
-  if (total === 0) {
-    return null
-  }
   const fresh = id === 'closed' ? items.filter(isUnseen) : []
   const listed = Math.min(items.length, shownRowCount(total, shown))
   const more = total - listed
@@ -366,6 +330,19 @@ export function ItemGroup({
     }
     setShown(next.shown)
   }
+  const rows = useMovingRows([
+    ...items.slice(0, listed).map(renderItem),
+    more > 0 ? (
+      <ListRow
+        key="more"
+        title={t('bots.items.group.showMore', 'Show {{count}} more', { count: more })}
+        busy={reading}
+        disabled={!online && listed === items.length}
+        leading={<View />}
+        onPress={() => void showMore()}
+      />
+    ) : null
+  ])
   return (
     <View>
       <SectionHeader
@@ -394,25 +371,13 @@ export function ItemGroup({
           ) : undefined
         }
       />
-      {folded ? null : (
-        <ListGroup separatorInset={LIST_LEADING_INSET}>
-          {[
-            ...items.slice(0, listed).map(renderItem),
-            ...(more > 0
-              ? [
-                  <ListRow
-                    key="more"
-                    title={t('bots.items.group.showMore', 'Show {{count}} more', { count: more })}
-                    busy={reading}
-                    disabled={!online && listed === items.length}
-                    leading={<View />}
-                    onPress={() => void showMore()}
-                  />
-                ]
-              : [])
-          ]}
-        </ListGroup>
-      )}
+      <MovingRows taps>
+        {folded ? null : (
+          <ListGroup key="rows" separatorInset={LIST_LEADING_INSET}>
+            {rows}
+          </ListGroup>
+        )}
+      </MovingRows>
     </View>
   )
 }

@@ -105,7 +105,8 @@ export async function withCheckoutLock<T>(worktreePath: string, run: () => Promi
 }
 
 function changedFilesReason(status: GitStatusResult): string {
-  const count = status.statusLength ?? status.entries.length
+  // Why: a partially staged file has a staged and an unstaged entry; count it once.
+  const count = status.statusLength ?? new Set(status.entries.map((entry) => entry.path)).size
   const first = status.entries[0]
   const submodule = status.entries.find((entry) => entry.submodule)
   if (submodule) {

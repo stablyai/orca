@@ -1,7 +1,7 @@
 import type {
   ContextualTour,
   ContextualTourStep
-} from '../../../../shared/feature-education/contextual-tours/contextual-tours'
+} from '#shared/feature-education/contextual-tours/contextual-tours'
 
 export type ContextualTourTarget = {
   element: Element

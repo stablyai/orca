@@ -3,7 +3,7 @@ import type { WebFrameMain } from 'electron'
 import type {
   BrowserReadPrintPdfResult,
   BrowserScreencastPrintResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../../browser-error'
 
 // Base64 grows a slice by a third; this keeps each reply well under the 4 MiB frame cap.

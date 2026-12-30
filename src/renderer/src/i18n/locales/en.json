@@ -190,6 +190,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} is already a host.",
         "distroStopped": "{{distro}} stopped since the list was read. Choose Start and add to start it.",
+        "setUpCommandFailed": "Orca couldn’t finish setting up {{distro}}. Try again.",
+        "setUpCommandUnanswered": "{{distro}} didn’t answer in time while Orca was setting it up. Try again.",
         "distroStoppedInSetUp": "{{distro}} stopped while Orca was setting it up. Add it again to start it.",
         "distroUnverifiable": "WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.",
         "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
@@ -207,6 +209,7 @@
         "orcadUnanswered": "Orca’s server in the distro didn’t answer.",
         "restartGaveUp_one": "Could not restart the Orca server in {{distro}} after {{count}} attempt",
         "restartGaveUp_other": "Could not restart the Orca server in {{distro}} after {{count}} attempts",
+        "distroStoppedMeanwhile": "{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.",
         "serviceUnconfirmed": "The WSL service did not confirm whether the distro runs.",
         "peerCheckFailed": "Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}",
         "removalUnrecorded": "Orca couldn’t record what this Remove left running: {{detail}}",
@@ -230,7 +233,9 @@
         "setAsideContainer": "Orca couldn’t check {{distro}}: Orca is also running in a container there. Nothing was changed. Close it in the container, then try again.",
         "setAsideUnanswered": "Orca couldn’t check {{distro}}: the earlier server didn’t give a clear answer. Nothing was changed. Close Orca anywhere else it’s connected to {{distro}}, then try again. If this keeps happening, run `wsl --shutdown` in Windows and connect again. That also stops every other distro and Docker Desktop.",
         "setAsideMoveFailed": "Orca couldn’t check {{distro}}: the old files couldn’t be moved. Nothing was changed. Make sure its disk isn’t full or read-only, then try again.",
-        "setAsideUnfinished": "Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again."
+        "setAsideUnfinished": "Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again.",
+        "unrecordedServer": "Another Orca server is running in {{distro}}, and Orca can’t confirm it’s safe to use. If Orca is connected to {{distro}} from somewhere else, close it there and try again. If that doesn’t help, save your work in {{distro}}, run `{{command}}` in PowerShell, then try again. This ends everything running in {{distro}}.",
+        "unrecordedServerBusy": "The Orca server in {{distro}} was changing while Orca tried to connect. Wait a moment, then try again."
       },
       "setAside": {
         "button": "Set aside old server files…",
@@ -493,6 +498,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Your answer didn't go through. Try again, or cancel and start over."
+    },
     "googleCookieClear": {
       "signInKeyword": "sign-in",
       "unavailable": "Unavailable for this profile on the selected host.",
@@ -987,11 +995,8 @@
       "retry": "Retry",
       "done": "Done",
       "title": "Import browsing data",
-      "subtitle": "Choose data to bring over to the built-in browser",
-      "fromLabel": "From",
       "noBrowsers": "No supported browsers found on this device.",
       "detectingBrowsers": "Looking for installed browsers…",
-      "fromFile": "Cookie file…",
       "cancel": "Cancel",
       "importing": "Importing…",
       "submit": "Import",
@@ -1029,8 +1034,6 @@
         "writeRejected_other": "{{count}} cookies couldn't be written to the session."
       },
       "actionShort": "Import",
-      "completeSubtitle": "Summary for {{browser}}",
-      "completeSubtitleGeneric": "Review the import results below",
       "cookiesHost": "Imports into {{host}}",
       "status": {
         "success": "Imported",
@@ -1159,6 +1162,7 @@
         "needJson": "{{browser}} cookies need a JSON file.",
         "another": "Choose another file",
         "add": "Add an exported file",
+        "cookiesExpired": "These cookies have expired. Export a new file and try again.",
         "expired": "Choose the exported file again to continue."
       },
       "historyShared": "Shared by all your Orca browser profiles",
@@ -1883,6 +1887,8 @@
         "unavailable": "Browser identity is unavailable."
       },
       "sitePermissions": {
+        "unsaved": "This change applies now but couldn't be saved. It may be lost when you quit Orca.",
+        "changeFailed": "Couldn't change this permission. Try again.",
         "allow": "Allow",
         "block": "Block",
         "ask": "Ask again",
@@ -2203,8 +2209,8 @@
     "followSymlinkedDirectories": "Follow symlinked directories",
     "followSymlinkedDirectoriesDescription": "Include linked folders in Quick Open and expand local links in File Explorer.",
     "accounts": {
-      "codexRemoveHome": "Orca deletes this account's Codex folder on {{host}}, including its sign-in and MCP logins. This cannot be undone. If it is selected, the next Codex you start uses System default.",
-      "claudeRemoveProfile": "Orca deletes this account's own Claude folder and the sign-in saved in it on {{host}}. Your System default login and chat history shared with it stay. If it is selected, the next Claude you start uses System default.",
+      "codexRemoveHome": "Orca deletes this account's Codex folder on {{host}}, including its sign-in and MCP logins. This cannot be undone. If it is selected, the next Codex you start uses the Codex CLI login.",
+      "claudeRemoveProfile": "Orca deletes this account's own Claude folder and the sign-in saved in it on {{host}}. Your Claude CLI login and chat history shared with it stay. If it is selected, the next Claude you start uses the Claude CLI login.",
       "search": {
         "region": "region",
         "group": "group"
@@ -2352,7 +2358,8 @@
         "title": "Confirmations",
         "running": "Closing a running chat or terminal",
         "chat": "Deleting a chat",
-        "phone": "Removing a phone"
+        "phone": "Removing a phone",
+        "thread": "Deleting a thread"
       },
       "pages": {
         "folder": "Workspace folder",
@@ -2400,7 +2407,8 @@
           "nonOrca": "non-Orca",
           "dotfiles": "dotfiles",
           "sync": "sync",
-          "backup": "backup"
+          "backup": "backup",
+          "thread": "thread"
         }
       },
       "cli": {
@@ -3137,6 +3145,8 @@
       }
     },
     "automaticUpdates": {
+      "serverTitle": "Update {{host}} automatically",
+      "serverDescription": "Orca installs new versions there and restarts only when nothing is running on it.",
       "saveFailed": "Could not save automatic updates.",
       "title": "Update behavior",
       "description": "Check for updates in the background, install eligible updates automatically or turn updates off.",
@@ -4845,7 +4855,6 @@
       "codex": {
         "session": {
           "restart": {
-            "4bd4a3a9c7": "System default",
             "9f0b1c2d3e": "Codex account"
           }
         }
@@ -5291,8 +5300,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Workspace ports are unavailable for this execution host.",
-        "managementUnsupported": "The connected runtime does not support workspace port management yet."
+        "targetUnavailable": "Workspace ports are unavailable for this execution host."
       }
     },
     "hooks": {
@@ -9293,9 +9301,7 @@
           "confirmHost": "On {{host}}.",
           "confirmPermanent": "This cannot be undone.",
           "failed": "Could not delete skills",
-          "hostUnavailable": "Could not reach the selected machine. Refresh and try again.",
           "hostUnresolved": "Still finding the machine that owns these skills.",
-          "hostUpdateRequired": "Update Orca on the selected machine to delete skills.",
           "nothingOne": "That skill cannot be deleted from here.",
           "placementSummaryParts": "Removes {{parts}} across {{roots}}.",
           "placementJoin": " and ",
@@ -11044,13 +11050,8 @@
           "973741a871": "Keep existing Gemini CLI sessions available. Gemini credentials do not sign you into Antigravity.",
           "0c64dc2a64": "Gemini CLI (legacy)",
           "3d245ef7d9": "Codex reported this sign-in is out of date",
-          "589eba1eee": "Needs re-auth",
-          "b4c9450319": "{{value0}} uses its default Codex login until you add an account here.",
-          "93c47b333a": "Needs sign-in",
-          "f2a265f8c7": "System default",
           "94d351af4a": "AI Accounts",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} uses its default Claude login until you add an account here.",
           "fcc4093fc1": "Use the Codex login on {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Claude account update failed.",
@@ -11064,10 +11065,7 @@
           "0b4591ff93": "Choose where to view and add Claude and Codex accounts.",
           "0c67a2a1aa": "WSL is not available on this machine.",
           "2cd197025c": "View and add accounts in {{value0}} or WSL.",
-          "fd62f37c24": "The Codex login on {{value0}} is out of date.",
           "e4a28e8894": "Sign in to Codex again on {{value0}} before starting new sessions.",
-          "75ca9b718e": "Codex reported that the active account needs a fresh sign-in. Re-authenticate it before starting new Codex sessions.",
-          "e05d0ff737": "Use the Claude login on {{value0}}.",
           "8e6f0cb1d8": "MiniMax cookie was not saved.",
           "8d61637a77": "MiniMax cookie saved.",
           "b43e761fe5": "MiniMax cookie update failed.",
@@ -11102,8 +11100,6 @@
           "remoteServerFallback": "the remote server",
           "loadAccountsFailed": "Could not load provider accounts.",
           "accountScopeRemoteServerUnnamed": "Remote server",
-          "remoteEmptyClaudeAccounts": "{{value0}} uses its default Claude login. Add accounts on that server.",
-          "remoteEmptyCodexAccounts": "{{value0}} uses its default Codex login. Add accounts on that server.",
           "codexSystemDefaultCustomProvider": "Custom provider — no usage tracked.",
           "codexSystemDefaultNeedsSignIn": "No Codex sign-in was found for {{value0}}.",
           "codexConfigSyncMissingSource": "Codex is still using the settings it last synced because {{value0}} is missing. Restore that file to resume syncing.",
@@ -12352,12 +12348,6 @@
           "ed3e3f069d": "This removes the saved server from Orca. It does not change the default host for new projects.",
           "d25f0688b1": "Remove",
           "4b5c6d7e8f": "No capabilities reported",
-          "hostModelCapabilityUnknown": "Host model support: checking server capabilities",
-          "hostModelCapabilitySupported": "Host model support: ready",
-          "hostModelCapabilityMissing": "Host model support: update server for {{value0}}",
-          "hostModelCapabilityProjectSetup": "project setup",
-          "hostModelCapabilityTaskSourceContext": "task source context",
-          "hostModelCapabilityWorkspaceRunContext": "workspace run context",
           "serverConnected": "Connected",
           "serverWorkspaceWindowClosed": "Workspace window closed",
           "serverRuntimeUnavailable": "Orca unavailable",
@@ -14763,7 +14753,6 @@
             "0acdc17891": "Default terminal font family for new panes and live updates.",
             "33031c1465": "text size",
             "0fe0073f0c": "Default terminal font size for new panes and live updates.",
-            "ask_before_closing_running_terminals_description": "Confirm before closing a terminal with an active command or agent.",
             "scrollSpeed": {
               "description": "Adjust normal, fast and full-screen terminal scrolling.",
               "dd481aaad2": "Scroll speed"
@@ -14780,11 +14769,6 @@
             "wheel": "wheel",
             "trackpad": "trackpad",
             "tui": "tui",
-            "a0c44061ee": "confirm",
-            "close_terminal": "close",
-            "running": "running",
-            "command": "command",
-            "agent": "agent",
             "process": "process",
             "prompt": "prompt",
             "stop": "stop",
@@ -17171,7 +17155,8 @@
           "uncompared": "Orca couldn’t compare this version with the one you approved. Check what it can access before you update.",
           "newInVersion": "New in this version:",
           "titleMany": "Review {{value0}} updates",
-          "history": "See its changes on {{value0}}"
+          "history": "See its changes on {{value0}}",
+          "chatApp": "Asks for nothing new. Orca asks before every update of a plugin that connects a chat app."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "its publisher",
@@ -17194,7 +17179,8 @@
           "failed": "Couldn’t update {{value0}}",
           "morePlugins": "and {{value0}} more plugins",
           "uncompared": "Orca couldn’t compare it with the version you approved.",
-          "held": "{{value0}} changed after you reviewed it, so it waits for your review in Settings → Plugins."
+          "held": "{{value0}} changed after you reviewed it, so it waits for your review in Settings → Plugins.",
+          "chatAppTitle": "{{value0}} {{value1}} needs your approval"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "Make sure you trust this folder",
@@ -19011,6 +18997,13 @@
             "createInProgress": "Create PR in progress...",
             "workspaceHostUnresolved": "The workspace host is unresolved. Refresh the workspace and retry.",
             "branchDiscoveryFailed": "Branch discovery failed."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Base branch, {{value0}}",
+            "pushAndCreateDraft": "Push & Create Draft {{value0}}",
+            "createDraft": "Create Draft {{value0}}",
+            "generate": "Generate title and description",
+            "stop": "Stop generating title and description"
           }
         }
       },
@@ -19890,7 +19883,6 @@
               "usage": {
                 "tracking": {
                   "b94ec70eda": "Tracking not set up",
-                  "cc39a87288": "Connected · System default",
                   "00087eecb2": "Connected · {{value0}}"
                 }
               }
@@ -20995,6 +20987,7 @@
           "stagedDiff": "{{name}} (staged diff)",
           "branchDiff": "{{name}} (branch diff)",
           "commitDiff": "{{name}} (commit diff)",
+          "pullRequestDiff": "{{name}} (PR #{{number}})",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (preview)",
           "allChanges": "All Changes",
@@ -22261,10 +22254,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Manage agents",
           "986f946354": "Blank Terminal",
           "579c768bde": "No agents match your search.",
-          "48c6a5a9b4": "Search agents...",
           "9c6b59fe58": "Set as default",
           "1b0d6965fa": "Current default"
         },
@@ -22594,7 +22585,6 @@
         "selectedProjectCount_other": "{{count}} selected projects",
         "currentAccount": "Current account",
         "statusCheckingCapabilities": "checking server capabilities",
-        "statusServerUpdateForTaskSources": "server update needed for task sources",
         "statusProviderAuthNeeded": "provider auth needed",
         "statusSourceToolUnavailable": "source tool unavailable",
         "statusProviderUnsupported": "provider unsupported on this host",
@@ -23025,7 +23015,7 @@
           },
           "accounts": {
             "signInHostOnly": "Adding or re-signing an account is only available in the desktop app on the computer running Orca.",
-            "claudeWslDefaultUnavailable": "Switching a WSL lane back to the system default is only available in the desktop app."
+            "claudeWslDefaultUnavailable": "Switching a WSL lane back to the Claude CLI login is only available in the desktop app."
           },
           "copilotAccounts": {
             "hostOnly": "Copilot CLI sign-in details are only readable on the computer running Orca."
@@ -23371,8 +23361,7 @@
       },
       "errors": {
         "hostChangedInFlight": "The host changed while {{method}} was in flight; refresh to see whether it ran.",
-        "linearFilterUpdateRequired": "This remote runtime must be updated to filter Linear issues.",
-        "remoteDownloadUpdateRequired": "Remote file download requires a newer Orca server. Update the headless server and try again."
+        "linearFilterUpdateRequired": "This remote runtime must be updated to filter Linear issues."
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} +{{count}} more",
@@ -23655,7 +23644,7 @@
         "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account to continue it.",
         "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
         "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
-        "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
+        "codexSystemHomeMissing": "The Codex CLI login’s folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
         "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
         "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
@@ -23906,6 +23895,7 @@
         "automaticSwitchMoved": "Moved to {{account}}",
         "automaticSwitchOnwardMoved": "{{from}} is signed out. Switched to {{to}}",
         "contextCleared": "Context cleared",
+        "hook": "Hook: {{reason}}",
         "compaction": "Context compacted",
         "idleCompaction": "Context compacted while idle",
         "details": "Details",
@@ -23954,6 +23944,10 @@
         "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
         "dshSandboxKept": "This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, requests to run outside it are approved automatically. To work without the sandbox, start a new chat.",
         "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
+        "modelRequiresCliVersion": "{{model}} requires {{cli}} {{minVersion}} or later.",
+        "modelRequiresNewerCli": "{{model}} requires a newer {{cli}}.",
+        "cliUpdatedSendAgain": "{{cli}} updated. Send again.",
+        "cliUpdatedNewChat": "{{cli}} updated. Start a new chat to use the new version.",
         "harnessSwitched": "Switched from {{from}} to {{to}}",
         "changedFromCli": "Changed from the command line · {{when}}",
         "changedInChat": "Changed in this chat · {{when}}",
@@ -26377,7 +26371,6 @@
       "handOffToAnotherAgent": "Hand Off to Agent",
       "untitledSession": "Current session",
       "agent": "Agent",
-      "selectAgent": "Select an Agent",
       "detectingAgents": "Detecting Agents on this workspace host…",
       "detectionFailed": "Could not detect Agents on this workspace host.",
       "noAgents": "No enabled agents were detected on this workspace host.",
@@ -27306,10 +27299,6 @@
       "runChatUnavailable": "Run chat is unavailable. Showing its workspace; any saved output remains in Run Details.",
       "runTerminalUnavailable": "Run terminal is unavailable."
     },
-    "agentCombobox": {
-      "clearSelection": "Clear agent selection",
-      "startInTerminal": "Start {{value0}} in a terminal"
-    },
     "newWorkspace": {
       "agentOptional": "Agent [Optional]",
       "createDescription": "Choose the project and workspace name. Select an agent if you want to start one.",
@@ -27435,6 +27424,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "Couldn't change auto-close. Try again.",
         "badgeTooltip": "Orchestration worker",
         "keepOpen": "Keep open",
         "badge": "Worker",
@@ -27747,6 +27737,10 @@
         "close": "Close",
         "closeAgent": "Close agent"
       }
+    },
+    "paneHeader": {
+      "split": "Split",
+      "buttons": "Header buttons"
     }
   },
   "dashboardPopout": {
@@ -28751,10 +28745,10 @@
       "draftsUnavailable": "This pane can only move once Orca has loaded saved chat drafts."
     },
     "claudeOldTerminalBanner": {
-      "title": "This terminal was opened before Orca's Claude account update, so claude here uses System default's login.",
+      "title": "This terminal was opened before Orca's Claude account update, so claude here uses the Claude CLI login.",
       "dialogTitle": "Why claude here doesn't use the selected account",
       "dialogDescription": "Orca now keeps each Claude account in its own folder, and claude in a new terminal follows the account you select.",
-      "dialogCause": "Terminals opened before this update don't, so claude here signs in with System default's login. Open a new terminal to use the selected account."
+      "dialogCause": "Terminals opened before this update don't, so claude here signs in with the Claude CLI login. Open a new terminal to use the selected account."
     },
     "claudeDiffPanelNotice": {
       "title": "Claude Code can open its own diff panel beside the chat in wide terminals. That panel is Claude's, not Orca's.",
@@ -28963,7 +28957,6 @@
       "search": "Search all providers and accounts",
       "refresh": "Refresh Claude and Codex usage",
       "more": "More providers",
-      "order": "Drag to set priority when Claude, Codex or Antigravity has two or more saved accounts. You can still switch to paused accounts manually.",
       "auto": "Try the next eligible account when a usage limit is reached.",
       "switch": "Switch",
       "details": "Details",
@@ -28973,7 +28966,6 @@
       "searchShort": "Search accounts",
       "settings": "{{provider}} settings",
       "codexSessions": "Only new Codex sessions use the selected account.",
-      "include": "Include in automatic switching",
       "done": "Done",
       "addProvider": "Add {{provider}} account",
       "signInClaude": "Sign in with Claude",
@@ -28989,8 +28981,7 @@
       "googleCode": "Enter the code from Google"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
-      "noOtherCodexAccount": "{{agent}} is out of usage, and there's no other saved {{agent}} account to switch to. Automatic switching only moves to accounts saved in Orca, not System default.",
+      "noOtherAccount": "{{agent}} is out of usage. Orca couldn't find another saved {{agent}} account to switch to.",
       "allCoolingDown": "All saved {{agent}} accounts are out of usage. This chat will continue once one resets.",
       "allCoolingDownModel": "All saved {{agent}} accounts are out of {{model}} usage. This chat will continue once one resets.",
       "allCoolingDownUnnamedModel": "All saved {{agent}} accounts are out of this model's usage. This chat will continue once one resets.",
@@ -29076,7 +29067,6 @@
       "adcTitle": "gcloud credentials",
       "environment": "Environment",
       "googleLogin": "Google login",
-      "expired": "Expired",
       "expiredUnused": "Expired {{date}} · not saved",
       "expiredOn": "Expired {{date}}",
       "signInAgain": "Sign in again",
@@ -29168,20 +29158,15 @@
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",
       "nextLaunch": "{{value0}} → {{value1}}. The next Claude terminal you start uses it. Running Claude terminals keep their account.",
-      "systemDefault": "System default",
       "unnamedAccount": "Claude account",
-      "systemDefaultNamed": "System default: {{value0}}",
       "systemDefaultMissingSignIn": "No Claude sign-in was found for {{value0}}.",
       "systemDefaultExpiredSignIn": "The Claude login for {{value0}} needs a fresh sign-in.",
-      "systemDefaultSignInHelp": "Run claude auth login in a new terminal on {{value0}}, then refresh usage.",
-      "systemDefaultIsSaved": "System default is signed in as {{value0}}, which is also a saved account. An earlier Orca version may have copied that login there. If it is not your own login, select System default and run claude /login.",
+      "systemDefaultIsSaved": "The Claude CLI login is signed in as {{value0}}, which is also a saved account. An earlier Orca version may have copied that login there. If it is not your own login, select Claude CLI login and run claude /login.",
       "systemDefaultIsSavedDismiss": "Dismiss",
       "signInRequired": "Sign in again to use this account",
-      "signInAgain": "Sign in again",
       "usageSignInLabel": "Sign in again",
       "usageSignInMessage": "This account needs you to sign in again.",
       "signIn": "Sign in",
-      "moreSignInOptions": "More sign-in options",
       "copySignInLink": "Copy sign-in link instead",
       "signInLinkCopyFailed": "Could not copy the link.",
       "switchSessions": {
@@ -29253,14 +29238,15 @@
       "organizationSuffix": "Organization ···{{suffix}}",
       "personalOrganization": "Personal",
       "signedInAsOther": "Signed in as {{value0}} instead. Sign in again to use this account",
-      "signedInAsOtherInfo": "Needs attention · Signed in as {{value0}} instead",
-      "signedInAsOtherShort": "Signed in as {{value0}} instead"
+      "signedInAsOtherShort": "Signed in as {{value0}} instead",
+      "systemDefaultSignInSteps": "Run this in a new terminal on {{value0}}, then refresh usage."
     },
     "codex": {
       "signInAgain": "Sign in again",
       "usageSignInLabel": "Signed out",
       "usageSignInMessage": "Sign in to see usage.",
-      "usageSignInSettingsMessage": "Open Settings → Accounts to sign in."
+      "usageSignInSettingsMessage": "Open Settings → Accounts to sign in.",
+      "signInBeforeSessions": "Sign in again before starting new Codex sessions."
     },
     "managedData": {
       "description": "Run this command on the Orca host. Your choice applies to new explicit launches there. Direct SSH relay and Windows-hosted WSL launches use their own credentials.",
@@ -29268,7 +29254,6 @@
       "add": "Copy setup command",
       "refresh": "Refresh accounts",
       "upgrade": "If accounts do not appear, update or restart the Orca host.",
-      "system": "System default",
       "remove": "Remove",
       "removeTitle": "Remove managed account?",
       "removeFilesInUse": "Another program is still using this account's files. Close it, then try again.",
@@ -29276,7 +29261,8 @@
       "removeOpenCodeTerminalHistory": "Conversations from OpenCode terminals on this account are deleted.",
       "systemHistory": "OpenCode then saves them in this computer's own history.",
       "removeDescription": "Stop agents using this profile first. Removal deletes its saved credentials and conversation data. Your system login stays unchanged.",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "system": "System default"
     },
     "hostSignIn": {
       "pasteCodeHelp": "After you sign in, the page shows a code. Paste it here.",
@@ -29299,7 +29285,7 @@
     },
     "remoteCodexAddFailed": "Could not add a Codex account on {{value0}}.",
     "selection": {
-      "claudeRemoteWslDefaultUnavailable": "Switching this host's WSL lane back to the system default isn't available from here yet.",
+      "claudeRemoteWslDefaultUnavailable": "Switching this host's WSL lane back to the Claude CLI login isn't available from here yet.",
       "claudeSwitchesHostOnly": "Switches the host only. WSL keeps its current Claude account.",
       "claudeWslLanesNotReset": "WSL Claude accounts can't be reset from here yet.",
       "codexSystemDefaultIncludingWsl": "Use the Codex login on {{value0}}, including WSL.",
@@ -29316,7 +29302,8 @@
       "handle": "Reorder {{account}}",
       "moveDown": "Move down",
       "moveUp": "Move up",
-      "saveFailed": "Could not save account order"
+      "saveFailed": "Could not save account order",
+      "drag": "Drag to set priority"
     },
     "search": {
       "noMatches": "No accounts match “{{value0}}”",
@@ -29327,18 +29314,24 @@
     "automaticSwitch": {
       "saveFailed": "Could not save automatic account switching",
       "title": "Switch accounts automatically",
-      "codexSystemDefaultNote": "Automatic switching only moves to accounts saved in Orca."
+      "offForOne": "Off for {{value0}}",
+      "offForTwo": "Off for {{value0}} and {{value1}}",
+      "offForMany": "Off for {{value0}} providers"
     },
     "pause": {
-      "pause": "Pause account from auto switching",
-      "resume": "Resume account for auto switching",
       "badge": "Paused",
-      "badgeTooltip": "Paused from automatic switching"
+      "badgeTooltip": "Paused from automatic switching",
+      "pauseSwitching": "Pause from automatic switching",
+      "resumeSwitching": "Resume automatic switching",
+      "inUse": "In use, paused from automatic switching"
     },
     "rowMenu": {
       "moreActions": "More actions",
       "moreActionsFor": "More actions for {{label}}",
       "remove": "Remove…"
+    },
+    "usage": {
+      "otherAccount": "Other account"
     },
     "usageRead": {
       "updatesOnRun": "Updates the next time {{agent}} runs.",
@@ -29372,6 +29365,20 @@
     },
     "switchSessions": {
       "notChecked": "Couldn't check for running {{agent}} sessions. Any still running stay on the previous account until you restart them."
+    },
+    "cliLogin": {
+      "add": "Add to Orca",
+      "addHint": "Sign in once more so automatic switching can use this account.",
+      "name": "{{agent}} CLI login",
+      "here": "This machine's login, not saved in Orca",
+      "hereSaved": "This machine's login, also saved in Orca",
+      "hereSignedOut": "This machine's login, signed out",
+      "onHost": "Login on {{host}}, not saved in Orca",
+      "onHostSaved": "Login on {{host}}, also saved in Orca",
+      "onHostSignedOut": "Login on {{host}}, signed out",
+      "signIn": "Sign in",
+      "hereOnly": "This machine's login",
+      "onHostOnly": "Login on {{host}}"
     }
   },
   "fileSearch": {
@@ -30150,8 +30157,10 @@
     "preview": {
       "counts": "Projects: {{projects}} · Workspaces: {{workspaces}} · Terminals: {{terminals}} · Chats: {{chats}}",
       "whyHost": "Work then runs inside Linux, next to your files, so terminals, Git and file changes are faster and more reliable. Your projects don’t change.",
+      "staysUsable": "You can keep using these projects from Windows in the meantime.",
       "whatHappens": "Your files stay where they are. Terminals restart in the same folder; their output, shell history and agent conversations are kept.",
       "projects": "Projects in {{distro}}",
+      "inParts": "Together these projects hold too much for one move. Move the checked ones first, then the others.",
       "folderBadge": "Folder",
       "notMoving": "Not moving",
       "checking": "Checking the selected projects…",
@@ -30372,6 +30381,12 @@
       "autoLeftBehindNotice": "Some {{distro}} projects stay on this computer.",
       "autoMovedNotice": "Orca moved your {{distro}} projects to its WSL host while you were away.",
       "autoMovedNoticeDetail": "They open from the host now. The sidebar lists them under Moved to WSL hosts.",
+      "autoMovedPartNotice": "Orca moved some of your {{distro}} projects to its WSL host while you were away.",
+      "autoMovedPartNoticeDetail": "Together they hold too much for one move.",
+      "autoMovedPartNoticeNext_one": "Orca tries the other one the next time you’re away.",
+      "autoMovedPartNoticeNext_other": "Orca tries the other {{count}} the next time you’re away.",
+      "movedPartNotice": "Some of your {{distro}} projects moved to its WSL host.",
+      "movedPartNoticeNext": "To move the others, use Move projects on the {{distro}} host in Settings.",
       "autoMovedNoticeSkipped_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeSkipped_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeSkippedNamed_one": "{{count}} project stayed on this computer because its folder is already a project on the WSL host: {{names}}. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
@@ -30419,8 +30434,10 @@
       "titleOne": "1 project in {{distro}} is opened from Windows",
       "titleMany": "{{n}} projects in {{distro}} are opened from Windows",
       "why": "A future update stops opening WSL projects from Windows. Your files stay where they are.",
-      "switchOff": "Turn on WSL hosts, then move them to the {{distro}} host.",
-      "declined": "Move them to the {{distro}} host to keep using them in Orca.",
+      "turnOnThenMoveOne": "Turn on WSL hosts, then move the project to the {{distro}} host.",
+      "turnOnThenMoveMany": "Turn on WSL hosts, then move the projects to the {{distro}} host.",
+      "moveOne": "Move the project to the {{distro}} host to keep using it in Orca.",
+      "moveMany": "Move the projects to the {{distro}} host to keep using them in Orca.",
       "copyCommand": "Copy command",
       "copied": "Command copied",
       "turnOn": "Turn on WSL hosts",
@@ -31163,7 +31180,8 @@
     "compat": {
       "compatible": "Runtime client and server are compatible.",
       "clientTooOld": "This Orca client is too old for the selected server. Update Orca on this machine. Client protocol {{clientProtocol}}, server requires client protocol {{requiredProtocol}}.",
-      "serverTooOld": "This app needs a newer Orca on {{host}}. On that computer, open orca.dev/download and install Orca over the old version. Until then, anything running there keeps running."
+      "serverTooOld": "This app needs Orca {{version}} or newer on {{host}}. On that computer, open orca.dev/download, install Orca over the old version and restart it. Until then, anything running there keeps running.",
+      "serverTooOldOpenUpdates": "This app needs Orca {{version}} or newer on {{host}}. Open Updates in the status bar to update it or see how. Until then, anything running there keeps running."
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Invalid pairing code. Expected an orca://pair?... URL or bare pairing payload.",
@@ -31492,6 +31510,7 @@
       "botPaused": "{{bot}} is paused, so Orca skipped this run.",
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "mailSenderNotConfirmed": "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
+      "chatMoveInProgress": "This chat is being moved. No message was sent.",
       "sessionBusy": "Session busy",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
@@ -31717,8 +31736,7 @@
         "jobProjectNotFound": "Could not find this job's GitLab project.",
         "jobLogFailed": "Failed to load the job log: {{detail}}",
         "issueSearchUpdateRequired": "Searching issues requires a newer Orca server. Update the server and try again.",
-        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again.",
-        "readyForReviewUpdateRequired": "Marking a merge request ready requires a newer Orca server. Update the server and try again."
+        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again."
       }
     },
     "startPoint": {
@@ -35579,6 +35597,8 @@
       "answerTooOld": "{{app}} did not take it within a day. The answer is in Orca.",
       "answerMayMiss": "Part of {{bot}}'s answer may be missing in {{app}}",
       "answerUnsure": "{{app}} did not confirm this part:",
+      "chatClosed": "Somebody joined it, so the bot no longer reads or writes there. To go on together, make a new group with the bot.",
+      "chatStopped": "{{bot}} stopped in a direct chat in {{app}}",
       "webhookNeedsLook": "{{bot}}'s webhook needs a look",
       "webhookRefusals": "\"{{automation}}\" refused {{refused}} calls in the last 10 minutes. If you don't expect them, pause it.",
       "webhookHourlyCap": "\"{{automation}}\" reached its {{limit}} runs an hour; more calls wait. To stop them, pause it."
@@ -35919,8 +35939,19 @@
       "removeNote": "Its login is deleted, and nobody can ask {{name}} there any more. The plugin stays installed.",
       "removeConfirm": "Remove",
       "removeFailed": "Could not remove {{app}}.",
+      "unreachable": "Can’t connect to {{app}} right now. Orca keeps trying.",
       "through": "Through the plugin {{plugin}}",
-      "removeAction": "Remove {{app}}…"
+      "removeAction": "Remove {{app}}…",
+      "notRunning": "The plugin {{plugin}} isn’t running.",
+      "loginRejected": "{{service}} didn’t accept that login.",
+      "otherAccount": "That login belongs to another account.",
+      "signedOut": "{{app}} signed {{name}} out. Reconnect to continue.",
+      "blocked": "{{app}} doesn’t let {{name}} in.",
+      "loginLost": "Its saved login is gone. Reconnect to continue.",
+      "credentialsUnreadable": "Couldn’t read the saved logins of plugins’ chat apps on {{host}}. They may have been saved by another copy of Orca. If you set it up again, all of them have to be entered again, for every agent on this computer.",
+      "howToAsk": "Direct message <code>{{handle}}</code>, or mention it in a group. Reply to its messages to continue.",
+      "says": "{{app}} says: {{text}}",
+      "codeExpired": "Code expired."
     },
     "lark": {
       "setup": {
@@ -36373,8 +36404,8 @@
         "unnamed": "{{name}} can’t read earlier messages in a team. A team owner can fix it: remove {{name}} from the team and add it again."
       },
       "itsMe": {
-        "which": "Sign in with the account you use in Teams at the company where you pressed It’s me. It is linked to your Orca account.",
-        "again": "Each It’s me works once and for ten minutes. Press it again in Teams.",
+        "which": "Sign in with the account you use in Teams at the company where you pressed Link Orca account. It will be linked to your Orca account.",
+        "again": "Each Link Orca account button works once and for ten minutes. Press it again in Teams.",
         "goBack": "Go back to Teams and ask again.",
         "done": "Your Microsoft account is connected",
         "why": "so your bots know you in Teams",
@@ -37333,7 +37364,7 @@
     "codexAppServerTimedOut": "codex app-server session exceeded {{limit}}",
     "codexNoSignInLink": "Codex did not return a sign-in link.",
     "codexLoginWithoutEmail": "Codex login completed, but Orca could not resolve the account email.",
-    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the system-default account for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
+    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the Codex CLI login for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
     "claudeCommandExited": "Claude command exited with code {{code}}.",
     "claudeCommandExitedWithoutCode": "Claude command exited with code unknown.",
     "claudeSignInDenied": "Claude sign-in was denied. Please try again.",
@@ -37442,8 +37473,8 @@
     "finishedUnread": "Agent finished · Unread",
     "delete": "Delete thread",
     "deleteTitle": "Delete thread “{{title}}”?",
-    "deleteClosed": "This removes the thread from the sidebar. Saved sessions and workspace files are kept.",
-    "deleteOpen": "This closes the pane, stops any running agent, and removes the thread from the sidebar. Saved sessions and workspace files are kept.",
+    "deleteClosed": "Removes it from the sidebar. Saved sessions and files stay.",
+    "deleteOpen": "Closes the pane and stops any running agent. Saved sessions and files stay.",
     "changed": "The thread changed. Try again.",
     "stopUnconfirmed": "Could not confirm the agent stopped. Retry Delete thread.",
     "closeError": "Could not close the thread.",
@@ -37452,8 +37483,9 @@
     "deleteCountMenu": "Delete {{count}} Threads",
     "deleteCount": "Delete {{count}} threads",
     "deleteCountTitle": "Delete {{count}} threads?",
-    "deleteWorkspace": "This closes all tabs, stops running tasks and discards unsent messages. Saved sessions are kept.",
-    "filesKept": "Files made here are kept.",
+    "deleteWorkspace": "Closes tabs and stops running tasks. Saved sessions stay.",
+    "deleteWorkspaceUnknownDrafts": "Closes tabs, stops running tasks, and discards unsent messages. Saved sessions stay.",
+    "filesKept": "Files are kept.",
     "showFiles": "Show files",
     "filesStayOnHost": "Files on {{hosts}} are kept.",
     "doneError": "Could not save the thread status.",
@@ -37570,6 +37602,11 @@
     "undo": "Undo"
   },
   "wslDriveWorktreeMove": {
+    "offlineGit": {
+      "where": "This workspace is offline, so run Git from a terminal in {{distro}}, such as one in this project’s main workspace. Go to the folder there with:",
+      "keepWorking": "You can keep working in it on the {{distro}} host: open this workspace and choose “{{button}}”. That deletes nothing. Its tabs and chats stay with the old entry.",
+      "removeToGoOn": "Remove this workspace to go on."
+    },
     "filesAndMore": "{{names}} and {{more}} more",
     "card": {
       "text": "{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them.",
@@ -37636,15 +37673,15 @@
       "unsavedCommits": "Its latest commit is on no branch. Create a branch for it first.",
       "noCommit": "Has no commit yet.",
       "locked": "Locked with git worktree lock. Unlock it first.",
-      "worktreeInside": "Another workspace is inside its folder: {{path}}.",
+      "worktreeInside": "Another workspace is inside its folder: {{path}}. Move it out with git worktree move first.",
       "folderMissing": "Its folder is gone.",
       "folderUnreadable": "Orca couldn’t read its folder.",
       "otherRepo": "Its folder belongs to another repository.",
-      "submodules": "Uses submodules, which Orca can’t move yet. Remove this workspace to go on.",
-      "lfs": "Uses Git LFS, which Orca can’t move yet. Remove this workspace to go on.",
-      "contentFilter": "Uses a Git content filter, which Orca can’t move yet. Remove this workspace to go on.",
-      "sparseCheckout": "Uses sparse checkout, which Orca can’t move yet. Remove this workspace to go on.",
-      "worktreeConfig": "Has its own Git settings, which Orca can’t move yet. Remove this workspace to go on.",
+      "submodules": "Uses submodules, which Orca can’t move yet. {{next}}",
+      "lfs": "Uses Git LFS, which Orca can’t move yet. {{next}}",
+      "contentFilter": "Uses a Git content filter, which Orca can’t move yet. {{next}}",
+      "sparseCheckout": "Uses sparse checkout, which Orca can’t move yet. {{next}}",
+      "worktreeConfig": "Has its own Git settings, which Orca can’t move yet. {{next}}",
       "nameNotAllowed": "Windows doesn’t allow this file name: {{path}}.",
       "namesDifferByCase": "Windows can’t keep both {{first}} and {{second}}: only upper and lower case differ.",
       "symlinks": "Git for Windows can’t create symbolic links on this computer: {{path}}.",
@@ -37834,5 +37871,12 @@
     "menuItem": "Move to Workspace…",
     "title": "Move Tab to Workspace",
     "description": "Choose a workspace on the same host."
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} passed",
+    "couldNotLoadChecks": "Couldn't load checks",
+    "loadingChecks": "Loading checks",
+    "noChecksYet": "No checks yet",
+    "openOnProvider": "Open on {{provider}}"
   }
 }

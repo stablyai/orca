@@ -17,7 +17,7 @@ import { errorMessage } from '../../../../src/shared/errors/error-message'
 export type NeedsYouSend = () => Promise<string | null>
 
 /** Identifies a specific worker approval so a second prompt at the same timestamp shows immediately. */
-export type HeldWorkerApproval = {
+type HeldWorkerApproval = {
   approvalId: string
   coordinatorSessionId: string
   dispatchId: string

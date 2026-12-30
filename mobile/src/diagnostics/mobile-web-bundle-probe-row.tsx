@@ -120,6 +120,7 @@ export function MobileWebBundleProbeRow() {
           state.status === 'running' && styles.diagnosticButtonDisabled
         ]}
         testID="mobile-web-bundle-probe"
+        accessibilityRole="button"
         onPress={run}
         disabled={state.status === 'running'}
       >

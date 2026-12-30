@@ -2,7 +2,7 @@
 // own card makes: an item's quick reply, a chat's approval or question response, an access decline, a
 // worker's approval answer (MobileBotWorkerApprovalAnswers).
 import { useRef } from 'react'
-import { Text, View } from 'react-native'
+import { Text } from 'react-native'
 import { isOpenBotItemStatus, type BotItem } from '../../../../src/shared/bots/items/bot-items'
 import {
   BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
@@ -20,6 +20,7 @@ import { isCommandToolName } from '../../../../src/shared/native-chat/tools/nati
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import type { ToastContent } from '../../components/feedback/toast-content'
+import { RisenSheetRows } from '../../components/bottom-drawer/second-tap-guard'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -80,7 +81,7 @@ type ChatProps = AskProps & {
 
 type ChatPick = { label: string; detail?: string; token: string }
 
-export type ResolvedChatAsk =
+type ResolvedChatAsk =
   | {
       kind: 'approval'
       fence: number
@@ -207,7 +208,15 @@ export function ItemAskAnswers({ item, hostName, client, disabled, answer, onOpe
     onPress: () => answer(sent(t, label), send(label, index))
   }))
   return (
-    <NeedsYouAnswerRows choices={choices} onOpen={onOpen} title={item.title} disabled={disabled} />
+    // Keyed, so a question that took this one's place can't be answered by a tap meant for it.
+    <RisenSheetRows key={ask.askId}>
+      <NeedsYouAnswerRows
+        choices={choices}
+        onOpen={onOpen}
+        title={item.title}
+        disabled={disabled}
+      />
+    </RisenSheetRows>
   )
 }
 
@@ -283,6 +292,7 @@ export function ChatAskAnswers({
         return (await respond()) ? null : (sendError.current ?? somethingWrong(t))
       })
   })
+  const promptKey = `${resolved.prompt.itemId}:${resolved.prompt.revision}`
   if (resolved.kind === 'approval') {
     const { permission } = resolved
     const roleOf = approvalRoles(permission)
@@ -300,21 +310,16 @@ export function ChatAskAnswers({
       }
     })
     return (
-      <View>
+      // Keyed, or a menu left open, or a tap on its way, would act on the next prompt.
+      <RisenSheetRows key={promptKey}>
         {!summaryShownInRow && resolved.line ? (
           <Text testID="needs-you-chat-prompt-line" style={styles.summary}>
             {resolved.line}
           </Text>
         ) : null}
         <NeedsYouApprovalContext consent={permission} />
-        {/* Keyed, or a menu left open would act on the next prompt. */}
-        <NeedsYouDecisionButtons
-          key={`${resolved.prompt.itemId}:${resolved.prompt.revision}`}
-          choices={choices}
-          title={title}
-          disabled={disabled}
-        />
-      </View>
+        <NeedsYouDecisionButtons choices={choices} title={title} disabled={disabled} />
+      </RisenSheetRows>
     )
   }
   const choices = resolved.picks.map(({ label, detail, token }, index) => ({
@@ -324,14 +329,14 @@ export function ChatAskAnswers({
     ...(detail ? { detail } : {})
   }))
   return (
-    <View>
+    <RisenSheetRows key={promptKey}>
       {!summaryShownInRow && resolved.line ? (
         <Text testID="needs-you-chat-prompt-line" style={styles.summary}>
           {resolved.line}
         </Text>
       ) : null}
       <NeedsYouAnswerRows choices={choices} onOpen={onOpen} title={title} disabled={disabled} />
-    </View>
+    </RisenSheetRows>
   )
 }
 

@@ -92,7 +92,7 @@ function writeSettledTree(key: string, root: Root, chars: number): void {
 /** Chat links drawn into the tree: host-confirmed file paths and `#123` refs; with
  *  `slackMentions`, a Slack message's mentions, code and bold; with `slackPeople`, Slack's mention
  *  tokens. */
-export type MobileMarkdownTreeLinks = {
+type MobileMarkdownTreeLinks = {
   fileLinkExists: FileLinkExists | undefined
   /** The folder name relative paths resolve from. */
   fileLinkRootName?: string

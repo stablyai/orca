@@ -3,10 +3,10 @@ import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { isLoopbackBrowserUrl } from '../../../../../shared/browser/navigation/loopback-browser-url'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { isLoopbackBrowserUrl } from '#shared/browser/navigation/loopback-browser-url'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   EmulatorPaneAttachResult,
   EmulatorStreamInfo,
@@ -16,9 +16,9 @@ import { scrcpyDeviceIdFromStreamUrl } from '@/lib/simulator/runtime/emulator-sc
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import { formatSimulatorTabLabel } from '../tabs/simulator-tab-label'
 import { emulatorRuntimeTarget } from './emulator-runtime-target'
-import { EMULATOR_ATTACH_RPC_TIMEOUT_MS } from '../../../../../shared/emulator/emulator-attach-timeouts'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { EMULATOR_ATTACH_RPC_TIMEOUT_MS } from '#shared/emulator/emulator-attach-timeouts'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 function serverLabel(environmentId: string): string {
   return selectExecutionHostDisplayLabel(
