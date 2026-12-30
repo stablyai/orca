@@ -1,7 +1,15 @@
 // LAB ONLY. Lays a build's JavaScript over a released server slot, starts it, and finds its processes.
 import { execFileSync, spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { delimiter, dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 
@@ -133,6 +141,8 @@ export async function startServe(build, data, extra = [], env = {}) {
 /** Starts the way a desktop does over SSH. `command` comes from the build's own launch code. */
 export async function startSsh(build, data) {
   mkdirSync(data, { recursive: true })
+  // The last start's ready line would name a closed port.
+  rmSync(join(build.slot, '.orcad-readiness'), { force: true })
   const command = execFileSync(
     process.execPath,
     [

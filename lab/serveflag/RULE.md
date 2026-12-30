@@ -19,8 +19,8 @@ A round starts all three side by side, each with its own files and profile, and 
 
 ## Numbers, server process only
 
-- `idle0`: 45 s after the last start. `idle1`: 75 s after all work. `peak`: highest value since the start. Linux: Pss, peak resident (`VmHWM`). macOS: physical footprint and its peak. Windows: private bytes and their peak.
-- `output`: time until a client has 30 MB (Windows 5 MB) of one terminal's output. `cpu`: the server's processor time for it.
+- `idle0`: 45 s after the last start. `idle1`: 240 s after all work. `peak`: highest value since the start. Linux: Pss, peak resident (`VmHWM`). macOS: physical footprint and its peak. Windows: private bytes and their peak.
+- `output`: time until a client has 100 MB of one terminal's output. `cpu`: the server's processor time for it.
 - `delay50`, `delay95`: median and 95th percentile of 200 key presses echoed in one terminal while another floods.
 
 One number per round: `on` against `off` as a difference of logarithms, in %. Mean and two-sided 95% t interval over all rounds.
@@ -46,4 +46,4 @@ Every job counts, except one that ends without a result file; it is repeated onc
 
 ## Trial
 
-First a run with `off` and `same` only, to test the harness. Its numbers don't count.
+First runs with `off` and `same` only, to test the harness. Their numbers don't count. They led to two changes before any counted run: `idle1` was 75 s, when the C library had returned freed memory in some copies and not yet in others (300 or 420 MB in identical ones), and `output` was 30 MB, which took only 1.4 s.

@@ -31,7 +31,7 @@ import { connect } from './client.mjs'
 
 const [kind, armList, roundsText, OUT] = process.argv.slice(2)
 const ARMS = armList.split(',')
-const MB = WINDOWS ? 5 : 30
+const MB = 100
 const put = (row) => {
   appendFileSync(OUT, `${JSON.stringify({ job: process.env.JOB_N ?? '0', ...row })}\n`)
 }
@@ -175,7 +175,7 @@ for (let r = -1; r < +roundsText; r++) {
     x.link = await connect(x.ready, x.data)
     x.t1 = await x.link.terminal()
     x.t2 = await x.link.terminal()
-    await output(x, MB / 5)
+    await output(x, 10)
   }
   for (let turn = 0; turn < (r < 0 ? 1 : 3); turn++) {
     for (const arm of order) {
@@ -196,7 +196,8 @@ for (let r = -1; r < +roundsText; r++) {
         await done
       }
     }
-    await sleep(75_000)
+    // Glibc gets freed memory back only after some idle minutes, and not at the same moment in each server.
+    await sleep(240_000)
     for (const arm of order) {
       put({ r, op: 'idle1', arm, ...memory(S[arm].pid) })
     }

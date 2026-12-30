@@ -1,9 +1,11 @@
 {
   "arms": "off,same",
+  "note": "trial 3 of the harness, and the starts",
   "rows": [
     { "name": "linux", "os": "ubuntu-24.04", "kind": "serve", "n": 1, "rounds": 3 },
-    { "name": "win-ssh", "os": "windows-2025", "kind": "ssh", "n": 1, "rounds": 3 }
+    { "name": "win-ssh", "os": "windows-2025", "kind": "ssh", "n": 1, "rounds": 2 },
+    { "name": "starts-linux", "os": "ubuntu-24.04", "kind": "starts", "n": 1 },
+    { "name": "starts-win", "os": "windows-2025", "kind": "starts", "n": 1 }
   ],
-  "note": "trial 2: harness only",
-  "bun": false
+  "bun": true
 }
