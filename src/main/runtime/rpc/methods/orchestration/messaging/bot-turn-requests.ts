@@ -2,7 +2,7 @@
 
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { botRequestsTurnAnswered } from '../../../../../bots/requests/bot-turn-answered-requests'
-import { botRequestRecord, requestIdsOfMail } from './bot-request-record'
+import { botRequestRecord, dispatchOfWorkerMail, requestIdsOfMail } from './bot-request-record'
 import { chatHandles } from './bot-status-waiting-ask'
 
 const STILL_MAILED_TO_SQL = `SELECT id FROM messages
@@ -20,6 +20,23 @@ function parentRequestOf(db: OrchestrationDb, botId: string, messageId: string):
         : null
   const child = childId ? botRequestRecord(db, childId) : null
   return child?.fromBotId === botId ? (child.answersRequest ?? null) : null
+}
+
+/** The handoff this chat started the reporting worker for, so a turn in between never strands it. */
+function handoffOfWorkerReport(
+  db: OrchestrationDb,
+  botId: string,
+  chat: readonly string[],
+  messageId: string
+): string | null {
+  const dispatch = dispatchOfWorkerMail(db, messageId)
+  const handoffId = dispatch?.handoff_message_id
+  const startedBy = dispatch?.creator_orca_session_id
+  if (!handoffId || !startedBy || !chat.includes(`orca_session_id:${startedBy}`)) {
+    return null
+  }
+  const handoff = db.botRequests.getBotRequest(handoffId)
+  return handoff?.to_bot_id === botId && handoff.purpose === 'handoff' ? handoffId : null
 }
 
 export async function readBotTurnRequests(
@@ -41,7 +58,8 @@ export async function readBotTurnRequests(
 }> {
   const wokenParentIds = new Set<string>()
   const turnMailIds = new Set<string>()
-  const handles = JSON.stringify(chatHandles(sessionId))
+  const chat = chatHandles(sessionId)
+  const handles = JSON.stringify(chat)
   const noticeIds = new Set<string>()
   /** A handover notice stands only for requests still this chat's: a later Home Chat settles the rest. */
   const requestIdsOf = (messageId: string): readonly string[] => {
@@ -65,8 +83,9 @@ export async function readBotTurnRequests(
       const parentId = parentRequestOf(db, botId, messageId)
       if (parentId) {
         wokenParentIds.add(parentId)
+        return parentId
       }
-      return parentId
+      return handoffOfWorkerReport(db, botId, chat, messageId)
     }
   })
   noticeIds.forEach((messageId) => turnMailIds.add(messageId))

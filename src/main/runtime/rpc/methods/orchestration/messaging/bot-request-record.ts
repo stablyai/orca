@@ -1,6 +1,7 @@
 // The record this host wrote beside a bot request when it admitted it.
 import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../../../orchestration/db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
 import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-view'
 import type { BotRequestActsFor } from '../../../../../bots/access/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -57,9 +58,12 @@ export function requestIdsOfMail(db: OrchestrationDb, messageId: string): readon
     .flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
 }
 
-/** Whom the worker that sent a mail was started for, by its Dispatch's stamp; null for mail of anyone
- *  else, of a worker on another computer, or of one whose stamp names nobody. */
-export function workerMailIsFor(db: OrchestrationDb, messageId: string): BotRequestAsker[] | null {
+/** The Dispatch whose own worker sent a mail; null for mail of anyone else or of a worker on
+ *  another computer. */
+export function dispatchOfWorkerMail(
+  db: OrchestrationDb,
+  messageId: string
+): DispatchContextRow | null {
   const mail = db.inbox.getMessageById(messageId)
   if (!mail) {
     return null
@@ -76,9 +80,14 @@ export function workerMailIsFor(db: OrchestrationDb, messageId: string): BotRequ
           mail.from_handle,
           sender.paneKey ?? undefined
         )
-  return dispatch?.acts_for && sendsAsDispatchWorker(db, dispatch, sender, mail.type)
-    ? stampedActsFor(dispatch.acts_for)
-    : null
+  return dispatch && sendsAsDispatchWorker(db, dispatch, sender, mail.type) ? dispatch : null
+}
+
+/** Whom the worker that sent a mail was started for, by its Dispatch's stamp; null for mail of anyone
+ *  else, of a worker on another computer, or of one whose stamp names nobody. */
+export function workerMailIsFor(db: OrchestrationDb, messageId: string): BotRequestAsker[] | null {
+  const actsFor = dispatchOfWorkerMail(db, messageId)?.acts_for
+  return actsFor ? stampedActsFor(actsFor) : null
 }
 
 /** Whom a request acts for, and the event that started its chain, as this host recorded it; null
