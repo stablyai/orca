@@ -137,17 +137,13 @@ export function useBotGroupComposerTransport(props: {
         text,
         ...(images.length > 0 ? { images } : {})
       }
-      const message = await sendBotGroupMessage(sendGroup, post, () =>
-        window.addEventListener('pagehide', handBack)
-      )
+      const message = await sendBotGroupMessage(sendGroup, post, handBack)
       onSent(message)
       onError(null)
       return message
     } catch (error) {
       onError(botErrorText(error))
       return null
-    } finally {
-      window.removeEventListener('pagehide', handBack)
     }
   }
 

@@ -24,6 +24,8 @@ it('asks for a post by its id once Orca is back when its answer was lost', async
       : { id: 'x', ok: false, error: { code: 'backend_unavailable', message: 'gone' } }
   }
   vi.stubGlobal('window', {
+    addEventListener: () => {},
+    removeEventListener: () => {},
     api: {
       runtime: { call },
       orcaAway: {
@@ -38,7 +40,8 @@ it('asks for a post by its id once Orca is back when its answer was lost', async
   const { sendBotGroupMessage } = await import('./bot-group-rpc')
   const sent = sendBotGroupMessage(
     { hostId: 'local' },
-    { groupId: 'g', revision: 1, messageId: 'm', text: 'Ship it' }
+    { groupId: 'g', revision: 1, messageId: 'm', text: 'Ship it' },
+    () => {}
   )
   // The window can hear of the lost answer before it hears that Orca is gone.
   await vi.advanceTimersByTimeAsync(200)

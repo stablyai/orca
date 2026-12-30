@@ -28,22 +28,27 @@ export async function callBotGroupRpc<Method extends BotGroupReplyMethod>(
 }
 
 /** Posts to a room. If Orca stops before answering, the message's id gets the answer once it is back:
- *  the room returns the post it already holds, or takes it then. */
+ *  the room returns the post it already holds, or takes it then. A window that leaves before that
+ *  runs `handBack`. */
 export async function sendBotGroupMessage(
   host: BotOnHost,
   params: RpcSendParams<'bots.groups.send'>,
-  onWait?: () => void
+  handBack: () => void
 ): Promise<BotGroupMessage> {
-  for (let returned = true; ;) {
-    try {
-      return (await callBotRpc(host, 'bots.groups.send', params)).message
-    } catch (error) {
-      if (!returned || !isBackendUnavailableError(error)) {
-        throw error
+  try {
+    for (let returned = true; ;) {
+      try {
+        return (await callBotRpc(host, 'bots.groups.send', params)).message
+      } catch (error) {
+        if (!returned || !isBackendUnavailableError(error)) {
+          throw error
+        }
+        window.addEventListener('pagehide', handBack)
+        returned = await waitForOrca()
       }
-      onWait?.()
-      returned = await waitForOrca()
     }
+  } finally {
+    window.removeEventListener('pagehide', handBack)
   }
 }
 
