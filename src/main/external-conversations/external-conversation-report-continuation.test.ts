@@ -1,3 +1,4 @@
+import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { continuationEnvelopeOf } from '../native-chat/agent-session-wire/recovery/structured-agent-session-restart-continuation-envelope'
@@ -58,6 +59,43 @@ describe('report turn continuation keeps its connector thread link', () => {
   afterEach(() => {
     rig?.cleanup()
     rig = null
+  })
+
+  it.each(['restart', 'read error'])('ends the Slack wait after a %s', async (mode) => {
+    const r = rig!
+    const decision = Promise.withResolvers<number>()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the deferred notice is read.
+    setStructuredAgentSessionHost({
+      usageLimitContinue: { noticeAt: () => decision.promise }
+    } as never)
+    try {
+      const opener = r.admitMessage('ask', slackDelivery('d1', 'hello'))
+      r.startTurn(opener, NOW)
+      await r.endTurn({
+        turnItemId: 't1',
+        opener,
+        outcome: 'failure',
+        at: NOW + 1000,
+        usageLimit: true
+      })
+      expect(r.postedThreadReplies().turnEndedEvents).toEqual([])
+      if (mode === 'restart') {
+        r.simulateRestartAfterCut()
+        await r.recover()
+        decision.resolve(RESETS_AT)
+      } else {
+        decision.reject(new Error('read failed'))
+      }
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(r.postedThreadReplies().turnEndedEvents).toEqual([
+        mode === 'restart'
+          ? expectUsageLimitPausedEnd()
+          : expect.objectContaining({ stateOnly: true, stopReason: 'failure' })
+      ])
+    } finally {
+      decision.resolve(RESETS_AT)
+      setStructuredAgentSessionHost(null)
+    }
   })
 
   it('case (c): Slack-message turn cut by usage limit or restart still posts once (no double post)', async () => {

@@ -70,20 +70,19 @@ export async function settleBotRequestFailure(
   }
   const limited = failure.kind === 'turn' && error?.kind === 'usageLimitReached'
   const notice = limited
-    ? await getStructuredAgentSessionHost()?.usageLimitContinue?.noticeAt(
-        failure.sessionId,
-        failure.id
-      )
+    ? await getStructuredAgentSessionHost()
+        ?.usageLimitContinue?.noticeAt(failure.sessionId, failure.id)
+        .catch(() => undefined)
     : undefined
   if (notice === 'moved') {
     return
   }
   const continues = limited
-    ? notice !== undefined
+    ? typeof notice === 'number'
     : await continuesAfterUsageLimit(failure.sessionId)
   const why = continues ? 'failed-continues' : 'failed'
   const text =
-    notice !== undefined
+    typeof notice === 'number'
       ? `Usage limit reached. Orca continues at ${formatUsageLimitResetClock(notice)}.`
       : await failureNamingHostCap(runtime.parts.orchestration.getOrchestrationDb(), failure, error)
   // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.

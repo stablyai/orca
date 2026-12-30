@@ -253,10 +253,11 @@ describe('a question a bot asked without waiting, before a tool', () => {
   })
 })
 
-it.each([true, false])(
+it.each([true, false, 'ended'])(
   'keeps a refused unwritten Continue for the next account (recovery first %s)',
   async (recover) => {
-    const p = start({ usageLimitDisposition: async () => 'pending' })
+    let disposition = 'pending'
+    const p = start({ usageLimitDisposition: async () => disposition })
     admit(p.db, 'm1', asked('d1'))
     const cut = { turnId: 'item:t1', kind: 'usage_limit' as const }
     p.show([p.message('m1'), ...p.turn(cut.turnId, 'm1', 'failed')])
@@ -269,6 +270,7 @@ it.each([true, false])(
     }
     admit(p.db, 'c1', { ...body, connectorClaim: first! })
     const refused = submissionOf('c1', {
+      rejection: { kind: 'notSignedIn' },
       origin: 'host',
       dispatchState: 'rejected',
       handoverRecorded: true
@@ -278,6 +280,14 @@ it.each([true, false])(
       await p.recovery.boot()
     }
     expect(p.outcomes()).toEqual({ d1: { outcome: null } })
+    if (recover === 'ended') {
+      disposition = 'ended'
+      await p.publish()
+      expect(p.outcomes()).toEqual({
+        d1: { outcome: 'failed', head: 'd1', category: 'signed_out' }
+      })
+      return
+    }
     const next = await p.recovery.claimFor('chat-1', cut)
     expect(next?.origin.map((s) => s.deliveryId)).toEqual(['d1'])
     admit(p.db, 'c2', { ...body, connectorClaim: next! })

@@ -145,6 +145,24 @@ export function readOnce<T>(read: () => Promise<T>): () => Promise<T> {
  *  posts it. */
 export type RepliedTurnEnd = 'told' | 'not-covered' | 'unsafe'
 
+export function replyEndState(
+  failure: EndedTurnReplies['failure'],
+  paused: boolean,
+  notice: number | 'moved' | 'superseded' | undefined
+) {
+  if (notice === 'moved' || notice === 'superseded') {
+    return { stopReason: null }
+  }
+  if (paused && failure && typeof notice === 'number') {
+    return {
+      paused: true as const,
+      resumes: true as const,
+      failure: { ...failure, usageLimit: { ...failure.usageLimit, resetsAt: notice } }
+    }
+  }
+  return { ...(paused ? { paused: true as const } : {}), ...(failure ? { failure } : {}) }
+}
+
 async function replyNotice(
   end: ChatTurnEnd,
   turnItemId: string,
@@ -153,14 +171,12 @@ async function replyNotice(
   filled: FilledTurn
 ) {
   const limit = getStructuredAgentSessionHost()?.usageLimitContinue
-  const notice =
+  const notice = await (
     link.source === 'slack' && failure?.category === 'usage_limit' && limit
-      ? await limit.noticeAt(end.news.sessionId, turnItemId)
-      : await filled.resumesAt?.()
-  return {
-    moved: notice === 'moved',
-    resumesAt: filled.paused && typeof notice === 'number' ? notice : undefined
-  }
+      ? limit.noticeAt(end.news.sessionId, turnItemId)
+      : filled.resumesAt?.()
+  )?.catch(() => undefined)
+  return replyEndState(failure, filled.paused, notice)
 }
 
 /**
@@ -228,7 +244,7 @@ export async function endRepliedTurn(
   // A turn whose stamps name this conversation answers it through the outbox only, even when its
   // rows were already sent and gone or the fill failed (recovery drains what is left): never also as
   // a full end.
-  const { covered, paused } = filled
+  const { covered } = filled
   const outboxed =
     reportUsageLimit ||
     covered.has(link.externalId) ||
@@ -239,7 +255,7 @@ export async function endRepliedTurn(
   if (!outboxed) {
     return threw ? 'unsafe' : 'not-covered'
   }
-  const { moved, resumesAt } = await replyNotice(end, turn.turnItemId, link, failure, filled)
+  const state = await replyNotice(end, turn.turnItemId, link, failure, filled)
   await end.workersChecked()
   const liveLink = reportCurrentLink?.()
   if (
@@ -256,17 +272,7 @@ export async function endRepliedTurn(
       ...end.ended,
       ...end.turnFor(turn),
       stateOnly: true,
-      ...(paused && !moved ? { paused } : {}),
-      ...(moved ? { stopReason: null } : failure),
-      ...(resumesAt !== undefined && failure.failure
-        ? {
-            resumes: true as const,
-            failure: {
-              ...failure.failure,
-              usageLimit: { ...failure.failure.usageLimit, resetsAt: resumesAt }
-            }
-          }
-        : {})
+      ...state
     })
     end.leave.settle('end')
     return 'told'
