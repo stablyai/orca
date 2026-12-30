@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { readyTerminalForChat, type TerminalChatMove } from './terminal-chat-move'
+import {
+  createTerminalCloseGate,
+  readyTerminalForChat,
+  type TerminalChatMove
+} from './terminal-chat-move'
 
 type Status = NonNullable<ReturnType<TerminalChatMove['status']>>
 type Read = Awaited<ReturnType<TerminalChatMove['read']>>
@@ -140,6 +144,70 @@ it('does not hold a terminal the host says another attempt holds', async () => {
   const ready = await move.settle()
   move.now.read = { ...line('half'), closing: { typed: 1, claimed: false } }
   expect(ready.kind === 'ready' && (await ready.holds('desk'))).toBe(false)
+  expect(ready.kind === 'ready' && (await ready.claimHold('desk'))).toBe('busy')
+})
+
+// A competing foreign hold on an unchanged revision used to spin ready() thousands of times.
+it('stops without spinning on a foreign hold, while still refreshing genuine late edits', async () => {
+  let busyReads = 0
+  let busyRefused = 0
+  const busyGate = createTerminalCloseGate(
+    async () => {
+      const settled = await readyTerminalForChat({
+        agent: 'codex',
+        conversationId: 'conversation',
+        read: async (closing) => {
+          busyReads += 1
+          return closing
+            ? { ...line('half', 1), closing: { typed: 1, claimed: false } }
+            : line('half', 1)
+        },
+        status: () => status('done'),
+        press: async () => {},
+        ask: async () => true,
+        keep: async () => true,
+        isCancelled: () => false
+      })
+      return settled.kind === 'ready' ? settled : null
+    },
+    () => {
+      busyRefused += 1
+    }
+  )
+  expect(await busyGate.prepare(true)).toBe(true)
+  const readsBeforeClaim = busyReads
+  expect(await busyGate.claim('desk')).toBeNull()
+  expect(busyReads - readsBeforeClaim).toBe(1)
+  expect(busyRefused).toBe(1)
+
+  // Genuine late edit to revision 4 must still re-read, save the late words, and claim revision 4.
+  let current = line('half', 1)
+  const kept: string[] = []
+  let readyCalls = 0
+  const editGate = createTerminalCloseGate(async () => {
+    readyCalls += 1
+    const settled = await readyTerminalForChat({
+      agent: 'codex',
+      conversationId: 'conversation',
+      read: async (closing) => {
+        const typed = current?.composer?.typed ?? 0
+        return closing
+          ? { ...current, closing: { typed, claimed: closing.typed === typed } }
+          : current
+      },
+      status: () => status('done'),
+      press: async () => {},
+      ask: async () => true,
+      keep: async (words) => kept.push(words) > 0,
+      isCancelled: () => false
+    })
+    return settled.kind === 'ready' ? settled : null
+  })
+  expect(await editGate.prepare(true)).toBe(true)
+  current = line('half, rev 4', 4)
+  expect(await editGate.claim('desk')).toEqual({ typed: 4 })
+  expect(readyCalls).toBe(2)
+  expect(kept).toContain('half, rev 4')
 })
 
 // The next picture can carry the same label as the one the person agreed to lose.

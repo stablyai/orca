@@ -308,6 +308,60 @@ describe('mobile terminal driver identity boundary', () => {
     }
   })
 
+  it('releases the close claim when a claimed stop fails, cannot be verified, or throws', async () => {
+    for (const mode of ['live', 'timeout', 'throw'] as const) {
+      const runtime = new OrcaRuntimeService()
+      const { records } = runtime.parts
+      const facts = records.terminalRunFacts
+      runtime.parts.ptyHost.setPtyController({
+        write: (ptyId, data) => {
+          const taken = !facts.refusesInput(ptyId, 'driving')
+          if (taken) {
+            facts.recordInput(ptyId, 'driving', data)
+          }
+          return taken
+        },
+        ...(mode === 'live' ? {} : { stopAndWait: async () => false }),
+        kill: () => {
+          if (mode === 'throw') {
+            throw new Error('failed kill')
+          }
+          return false
+        },
+        getForegroundProcess: async () => 'bash'
+      })
+      runtime.parts.registry.registerPty('pty-1', 'wt-1')
+      const terminal = records.issuePtyHandle(records.ptysById.get('pty-1')!)
+      const dispatcher = new RpcDispatcher({
+        runtime,
+        methods: [
+          ...TERMINAL_QUERY_METHODS,
+          ...TERMINAL_LIFECYCLE_METHODS,
+          ...TERMINAL_SEND_METHODS
+        ]
+      })
+      const call = (method: string, params: object) =>
+        dispatcher.dispatch({ id: 'r', authToken: '', method, params: { terminal, ...params } })
+      try {
+        expect(await call('terminal.read', { closing: { id: 'desk', typed: 0 } })).toMatchObject({
+          result: { terminal: { closing: { typed: 0, claimed: true } } }
+        })
+        const stopped = await call('terminal.close', { closing: { id: 'desk', typed: 0 } })
+        if (mode === 'throw') {
+          expect(stopped).toMatchObject({ ok: false })
+        } else {
+          expect(stopped).toMatchObject({ result: { close: { ptyKilled: false } } })
+        }
+        expect(facts.refusesInput('pty-1', 'driving', Date.now() + 60_000)).toBe(false)
+        expect(await call('terminal.send', { text: 'still writable' })).toMatchObject({
+          result: { send: { accepted: true } }
+        })
+      } finally {
+        await runtime.parts.exits.onPtyExit('pty-1', 0)
+      }
+    }
+  })
+
   it('presses Enter for a remembered send whose viewing phone disconnects after the text', async () => {
     const phone = await viewingPhone((data) => data === NOTES)
     try {
