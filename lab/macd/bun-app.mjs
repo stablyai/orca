@@ -72,7 +72,8 @@ async function serveOn(runtime, names, settings = {}, env = {}) {
   project()
   await m.term('first')
   await on('node', 'before the download')
-  await m.download()
+  // An adhoc build has no Bun file to fetch.
+  if (runtime === 'bun' || !NEW.includes('adhoc')) await m.download()
   if (runtime === 'node') {
     await m.quit()
     m.policy(1001, true)
@@ -458,6 +459,9 @@ async function panes() {
           verdict(second && alive(d.pid) && living() === `${shells().length} of ${shells().length}`, `${why}: a second question came and nothing had ended`, `${living()} ${alive(d.pid)}`)
           if (await issue()) await click(/^retry$/i)
           verdict((await typed('Retry')) === w2, `${why}: after Cancel, Retry brings back the same shell`)
+        } else {
+          say(`PANES ${why}: after Cancel the message is there: ${Boolean(await issue())}, service alive ${alive(d.pid)}, Retry pressed ${await click(/^retry$/i)}`)
+          await typed('Retry')
         }
       } else if (fix) {
         verdict(!second && !alive(d.pid), `${why}: one question, the silent service is gone`, `${questions} questions, ${settled} s`)

@@ -237,6 +237,10 @@ PANES   Added before any run. The same PR in a signed full build of it (FIX=1), 
           silent        FIX: the message says the service isn't responding and the terminal may still run, never "Quit and reopen"; one question; the frozen service gone;
                         the pane takes typing in a new shell without Retry and its message is gone; at most 25 s from "Restart service" (goal about 15 s).
           recovers      thawed at the question. FIX: a second question, nothing ended; after Cancel the pane has its SAME shell again.
+          Run 52688057049 (PR commit 014bf79a053): "silent" passed, 15.1 s. "recovers" FAILED at "after Cancel, Retry brings back the same shell": a fault of the PR. It
+          asked again without first connecting to the service that had answered, so nothing could reconnect until Orca was restarted. Fixed in the PR. Rules unchanged;
+          PANES and SILENT are rerun on the new commit. v1.4.327 now also presses Retry in "recovers" (recorded, not judged). Its two other FAILED are the script waiting
+          for a Bun file that such a build doesn't have; it no longer waits.
 
 KEPT    Added before any run, asked for by the coordinator. No pass or fail: "Restart terminals" said success while an old service went on. Published v1.4.327, whose old service
           is v1.4.326's with one chat and one terminal, or a chat only. Its address files removed, or left in place as the control; on Bun and on Node.
