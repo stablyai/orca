@@ -14,7 +14,7 @@
 1 src/main/browser/extensions/native-messaging/browser-extension-native-ports.ts
 1 src/main/browser/extensions/web-store/browser-extension-webstore-updater.ts
 1 src/main/cli/appimage/appimage-serve-preparation.ts
-1 src/main/codex-accounts/login/codex-login-session.ts
+1 src/main/codex-accounts/login/codex-login-auth-snapshot.ts
 1 src/main/codex/configuration/homes/codex-windows-sandbox-read-grant.ts
 1 src/main/composio/composio-upkeep.ts
 1 src/main/crash-reporting/memory/pre-gone-host-memory.ts
