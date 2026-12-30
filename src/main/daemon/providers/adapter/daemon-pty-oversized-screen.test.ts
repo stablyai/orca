@@ -59,3 +59,29 @@ it('attaches and saves without a gap when a colored screen exceeds one reply', a
     withoutHistory.dispose()
   }
 })
+
+it('attaches when a link on every cell exceeds one reply', async () => {
+  const { adapter } = harness
+  const { id } = await adapter.spawn({ cols: 160, rows: 24, sessionId: 'linked', cwd: '/tmp' })
+  for (let row = 0; row < 1_050; row += 1) {
+    let cells = ''
+    for (let column = 0; column < 160; column += 1) {
+      cells += `\x1b]8;;https://ci.example/r/${row * 400 + column}\x1b\\x`
+    }
+    harness.subprocess.emitData(`${cells}\x1b]8;;\x1b\\\r\n`)
+  }
+  harness.subprocess.emitData('LAST-ROW')
+  await vi.waitFor(async () =>
+    expect((await adapter.getBufferSnapshot(id, { scrollbackRows: 0 }))?.data).toContain('LAST-ROW')
+  )
+
+  const { socketPath, tokenPath } = harness.options
+  const withoutHistory = new DaemonPtyAdapter({ socketPath, tokenPath })
+  try {
+    const attached = await withoutHistory.spawn({ cols: 160, rows: 24, sessionId: id })
+    expect(attached.isReattach).toBe(true)
+    expect(attached.snapshot).toContain('LAST-ROW')
+  } finally {
+    withoutHistory.dispose()
+  }
+})

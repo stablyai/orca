@@ -81,7 +81,15 @@ export function readReplySizedSnapshot(
       return whole
     }
   }
-  const rows = countNewestRowsWithin(terminal, serializer, wanted, maxBytes - jsonBytes(read(0)))
+  let rows = countNewestRowsWithin(terminal, serializer, wanted, maxBytes - jsonBytes(read(0)))
   // Saved history is joined above the rows this counts, so it must not count the dropped ones.
-  return rows === wanted ? read(scrollbackRows) : { ...read(rows), scrollbackLines: rows }
+  const readRows = (): TerminalSnapshot =>
+    rows === wanted ? read(scrollbackRows) : { ...read(rows), scrollbackLines: rows }
+  let snapshot = readRows()
+  // Links carry their row number, which is longer in the whole reply than in a step.
+  while (rows > 0 && !fitsReply(snapshot, maxBytes)) {
+    rows = Math.max(0, rows - ROWS_PER_STEP)
+    snapshot = readRows()
+  }
+  return snapshot
 }
