@@ -1,4 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { DEVIN_LAUNCH_SPEC } from '../../devin/devin-acp-launch-spec'
+import { tick } from '../process/testing/acp-scripted-agent.test-support'
+import { isAcpReadySession } from '../session/children/acp-structured-child'
+import {
+  acquireScriptedAcpRun,
+  removeScriptedAcpRunFolders
+} from '../session/testing/acp-scripted-run.test-fixture'
 import { DEVIN_ACP_DIALECT } from './devin-dialect'
 
 // Captured from Devin CLI 3000.14.30821's ask_user_question (one single- and one multi-select).
@@ -52,3 +59,61 @@ describe('Devin ask_user_question', () => {
     }
   })
 })
+
+const emptyResponse = 'The model ended its turn without a response. Send a message to continue.'
+
+it.each([
+  { limit: undefined, replies: ['Do this once'], outcome: 'failure' },
+  { limit: '1', replies: ['Do this once', 'continue'], outcome: 'success' },
+  { limit: '2', replies: ['Do this once', 'continue', 'continue'], outcome: 'failure' }
+])(
+  'settles a thought-only Devin turn once with retry limit $limit',
+  async ({ limit, replies, outcome }) => {
+    vi.stubEnv('ORCA_DEVIN_EMPTY_RESPONSE_RETRIES', limit)
+    try {
+      const { session, agent, steps } = await acquireScriptedAcpRun({
+        toolFree: false,
+        spec: DEVIN_LAUNCH_SPEC
+      })
+      if (!isAcpReadySession(session)) {
+        throw new Error('expected ready Devin session')
+      }
+      const requests: unknown[] = []
+      agent.on('session/prompt', (frame) => {
+        requests.push(frame.params)
+        const answered = (limit === '1' && requests.length === 2) || requests.length > 3
+        agent.notify('session/update', {
+          sessionId: 'agent-1',
+          update: {
+            sessionUpdate: answered ? 'agent_message_chunk' : 'agent_thought_chunk',
+            content: { type: 'text', text: answered ? 'Finished' : 'Thinking' }
+          }
+        })
+        if (answered) {
+          agent.reply(frame, { stopReason: 'end_turn' })
+        } else {
+          agent.fail(frame, -32021, emptyResponse)
+        }
+      })
+      session.turns.dispatch(
+        {
+          clientMessageId: 'work',
+          prompt: [{ type: 'text', text: 'Do this once' }],
+          requestedAt: 1
+        },
+        'steer'
+      )
+      await tick()
+      expect(requests).toMatchObject(
+        replies.map((text) => ({ sessionId: 'agent-1', prompt: [{ type: 'text', text }] }))
+      )
+      expect(steps.filter((step) => step.kind === 'settlement')).toMatchObject([
+        { resolution: { ending: { end: { state: 'completed', outcome } } } }
+      ])
+      expect(session.turns.running).toBe(false)
+    } finally {
+      vi.unstubAllEnvs()
+      await removeScriptedAcpRunFolders()
+    }
+  }
+)

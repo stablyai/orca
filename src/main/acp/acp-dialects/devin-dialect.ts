@@ -42,5 +42,17 @@ export const DEVIN_ACP_DIALECT: AcpDialect = {
   // A spent model pool or usage quota fails the prompt with Devin's own refusal text.
   promptFailure: (error, at) =>
     devinRateLimitFailure([acpErrorDataWords(error.data), error.message].join('\n'), at),
+  emptyReply: {
+    matches: (error) =>
+      error.code === -32021 &&
+      (acpErrorDataWords(error.data) ?? error.message) ===
+        'The model ended its turn without a response. Send a message to continue.' &&
+      !devinRateLimitFailure(error.message, 0),
+    continuation: 'continue',
+    maxContinuations: () => {
+      const value = process.env.ORCA_DEVIN_EMPTY_RESPONSE_RETRIES
+      return value && /^[1-5]$/.test(value) ? Number(value) : 0
+    }
+  },
   withheldCommands: ['ask', 'plan', 'code', 'smart', 'bypass', 'login', 'logout']
 }
