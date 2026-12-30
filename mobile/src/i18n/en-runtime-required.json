@@ -818,6 +818,7 @@
     "codexSignInTimedOut": "Codex sign-in took too long to finish. Please try again.",
     "commandNotStarted": "The command has not started yet.",
     "desktopClientSteps": "In Google Cloud Console, open Credentials ({{page}}), choose Create credentials › OAuth client ID › Desktop app, then click Download JSON in the \"OAuth client created\" dialog.",
+    "folderInaccessible": "Cannot access folder: {{path}}. Check its permissions and try again.",
     "gitAmInProgress": "Finish or abort the git am in progress before committing.",
     "googleClientFileDamaged": "This Desktop app client file is damaged. {{steps}}",
     "googleClientFileNoSecret": "This Desktop app client file has no client secret. Google includes it only in the file you download right after creating a client. {{steps}}",
@@ -880,7 +881,15 @@
   },
   "newWorkspace": {
     "groupProjects_one": "Group · {{count}} project",
-    "groupProjects_other": "Group · {{count}} projects"
+    "groupProjects_other": "Group · {{count}} projects",
+    "sent": {
+      "allReady_one": "{{count}} workspace ready",
+      "allReady_other": "{{count}} workspaces ready",
+      "creatingSeveral_one": "Creating {{count}} workspace…",
+      "creatingSeveral_other": "Creating {{count}} workspaces…",
+      "needAttention_one": "{{count}} workspace needs attention",
+      "needAttention_other": "{{count}} workspaces need attention"
+    }
   },
   "pullRequest": {
     "checkStatus": {
