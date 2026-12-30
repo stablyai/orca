@@ -9,9 +9,10 @@ import {
   ipcOrRuntimeTargetForHostId,
   runtimeTargetEnvironmentId
 } from '@/runtime/rpc/targets/runtime-client-target'
+import { projectGroupMatchesOwnerHost } from '@/store/project-groups/project-group-owner-routing'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import { getHookSettingsDraft } from './repository-hook-settings-draft'
+import { areHookSettingsDraftsEqual, getHookSettingsDraft } from './repository-hook-settings-draft'
 import type { UpdateHookSettings } from './use-repository-hook-settings-draft'
 
 /** A new object per failed save, because only that takes the draft back to what is stored. */
@@ -20,6 +21,32 @@ function storedHookSettings(
   _failures: number
 ): RepoHookSettings {
   return getHookSettingsDraft(hookSettings)
+}
+
+/** Inspects the group once its row holds the settings the host reports; a row can lag seconds behind a paired host. */
+async function inspectCurrentGroup(
+  groupId: string,
+  hostId: ExecutionHostId
+): Promise<GroupHookCheckResult> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const result = await checkRuntimeGroupHooks(hostId, groupId, { background: true })
+    const { projectGroups, fetchProjectGroups } = useAppStore.getState()
+    const row = projectGroups.find((entry) => projectGroupMatchesOwnerHost(entry, groupId, hostId))
+    if (
+      areHookSettingsDraftsEqual(
+        getHookSettingsDraft(row?.hookSettings),
+        getHookSettingsDraft(result.hookSettings)
+      )
+    ) {
+      return result
+    }
+    const target = ipcOrRuntimeTargetForHostId(hostId)
+    await fetchProjectGroups({
+      runtimeEnvironmentId: target && runtimeTargetEnvironmentId(target),
+      throwOnError: true
+    })
+  }
+  throw new Error('The group kept changing while it was read.')
 }
 
 /** A group's stored hook settings, with saves sent one after another. The inspection only tells about its orca.yaml. */
@@ -47,7 +74,7 @@ export function useGroupHookSettings(
       return
     }
     let cancelled = false
-    void checkRuntimeGroupHooks(hostId, group.id, { background: true })
+    void inspectCurrentGroup(group.id, hostId)
       .then((result) => {
         if (!cancelled) {
           setInspection(result)
@@ -62,19 +89,24 @@ export function useGroupHookSettings(
   const updateHookSettings = useCallback<UpdateHookSettings>(
     (_settings, change) => {
       const save: Promise<boolean> = lastSave.current.then(async () => {
-        const { updateProjectGroup, fetchProjectGroups } = useAppStore.getState()
-        const saved = await updateProjectGroup(group.id, change, { hostId }).catch(() => false)
+        const saved = await useAppStore
+          .getState()
+          .updateProjectGroup(group.id, change, { hostId })
+          .catch(() => false)
         if (!saved) {
           toast.error(translate('sessionHistory.settings.saveError', 'Could not save. Try again.'))
+        }
+        // A save queued behind this one settles for both.
+        if (lastSave.current !== save) {
+          return saved
+        }
+        if (!saved) {
           // The host may have stored it although its answer was lost.
-          const target = ipcOrRuntimeTargetForHostId(hostId)
-          await (target &&
-            fetchProjectGroups({ runtimeEnvironmentId: runtimeTargetEnvironmentId(target) }))
+          const current = await inspectCurrentGroup(group.id, hostId).catch(() => null)
+          setInspection((shown) => current ?? (shown && { ...shown, status: 'error' }))
+          setFailures((count) => count + 1)
         }
-        if (lastSave.current === save) {
-          setSaving(false)
-          setFailures((count) => (saved ? count : count + 1))
-        }
+        setSaving(false)
         return saved
       })
       lastSave.current = save
