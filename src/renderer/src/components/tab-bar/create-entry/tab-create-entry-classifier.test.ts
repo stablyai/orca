@@ -238,4 +238,28 @@ describe('tab create entry file locations', () => {
       url: 'https://example.com:8080/'
     })
   })
+
+  it('opens an absolute path pasted with quotes as the same file', () => {
+    const optionsFor = (query: string) =>
+      getTabEntryOptions(query, EMPTY_FILES, 4, {
+        allowAbsolutePaths: true,
+        localPlatform: 'windows'
+      }).map(({ classification }) => classification)
+
+    expect(optionsFor('"C:\\repo\\src\\cart.ts"')).toEqual([
+      { kind: 'absolute-file', filePath: 'C:/repo/src/cart.ts' }
+    ])
+    expect(optionsFor('"C:\\repo\\my app\\cart.ts:12"')).toEqual([
+      {
+        kind: 'absolute-file',
+        filePath: 'C:/repo/my app/cart.ts',
+        location: { pathQuery: 'C:\\repo\\my app\\cart.ts', line: 12 }
+      }
+    ])
+    expect(optionsFor('"hello world"')[0]).toEqual({
+      kind: 'search',
+      engine: 'google',
+      query: '"hello world"'
+    })
+  })
 })
