@@ -371,9 +371,6 @@
       "offlineNamed": "{{device}} はオフラインです",
       "offline": "このページを表示しているコンピュータはオフラインです"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "ページに入力",
       "more": "その他",
@@ -5102,6 +5099,7 @@
       "waitForWorkerTask": "そのタスクが終わってからもう一度お試しください。"
     },
     "workerAutoClose": {
+      "changeFailed": "自動で閉じる設定を変更できませんでした。もう一度お試しください。",
       "badge": "ワーカー",
       "badgeTooltip": "オーケストレーションワーカー",
       "keepOpen": "閉じない",

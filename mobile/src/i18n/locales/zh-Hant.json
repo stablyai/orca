@@ -299,9 +299,6 @@
       "offlineNamed": "{{device}} 已離線",
       "offline": "顯示此頁面的電腦已離線"
     },
-    "addressField": {
-      "urlPlaceholder": "網址"
-    },
     "bottomBar": {
       "typeOnPage": "在網頁上輸入",
       "more": "更多",
@@ -5033,6 +5030,7 @@
       "waitForWorkerTask": "請在該任務結束後再試一次。"
     },
     "workerAutoClose": {
+      "changeFailed": "無法變更自動關閉設定。請再試一次。",
       "badge": "工作者",
       "badgeTooltip": "編排工作者",
       "keepOpen": "保持開啟",

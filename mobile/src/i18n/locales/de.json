@@ -371,9 +371,6 @@
       "offlineNamed": "{{device}} ist offline",
       "offline": "Der Computer, der diese Seite anzeigt, ist offline"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "Auf der Seite tippen",
       "more": "Mehr",
@@ -5109,6 +5106,7 @@
       "waitForWorkerTask": "Versuche es erneut, nachdem diese Aufgabe abgeschlossen ist."
     },
     "workerAutoClose": {
+      "changeFailed": "Automatisches Schließen konnte nicht geändert werden. Versuche es erneut.",
       "badge": "Worker",
       "badgeTooltip": "Orchestrierungs-Worker",
       "keepOpen": "Offen halten",

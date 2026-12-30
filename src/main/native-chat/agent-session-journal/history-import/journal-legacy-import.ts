@@ -1,12 +1,12 @@
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   validateAdoptedOpenCodeSource,
   type AdoptedTranscriptSource
 } from './adopted-transcript-source'
-import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type * as ids from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { resolveNativeChatTranscriptAgent } from '../../../../shared/native-chat/native-chat-agent-support'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type * as ids from '#shared/agent-session/journal/agent-session-journal-identity'
+import { resolveNativeChatTranscriptAgent } from '#shared/native-chat/native-chat-agent-support'
+import { errorMessage } from '#shared/errors/error-message'
 import { resolveSessionFilePath, type ResolveSessionFileOptions } from '../../session-file-resolver'
 import { readOpenCodeNativeChatTranscriptFull } from '../../transcript-history/opencode/transcript-opencode'
 import { prepareHermesImport } from './journal-hermes-import'

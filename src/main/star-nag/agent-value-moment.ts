@@ -1,8 +1,8 @@
 import { app } from 'electron'
 import { checkOrcaStarred } from '../github/client/fetch/orca-star'
 import type { Store } from '../persistence/loading-store/store'
-import type { StarNagPromptMode } from '../../shared/telemetry/star-nag-telemetry'
-import { STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS } from '../../shared/feature-education/star-nag/star-nag-threshold'
+import type { StarNagPromptMode } from '#shared/telemetry/star-nag-telemetry'
+import { STAR_NAG_VALUE_MOMENT_MIN_CLEAN_RUNS } from '#shared/feature-education/star-nag/star-nag-threshold'
 
 export type AgentValueMomentPreparation =
   | { status: 'ready'; mode: StarNagPromptMode }

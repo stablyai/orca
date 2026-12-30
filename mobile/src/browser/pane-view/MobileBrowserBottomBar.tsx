@@ -164,6 +164,7 @@ function AddressPill({
     }
   }, [focusWhenReady, controlsDisabled, inputRef])
   const label = mobileBrowserAddressLabel(url)
+  const placeholder = t('browser.bottomBar.addressPlaceholder', 'Search or enter address')
   const ReloadIcon = showStop ? X : RotateCw
   return (
     <View style={styles.pill}>
@@ -184,7 +185,7 @@ function AddressPill({
         inputMode={Platform.OS === 'web' && hostOs() !== 'android' ? 'url' : undefined}
         numberOfLines={1}
         returnKeyType="go"
-        placeholder={t('browser.addressField.urlPlaceholder', 'URL')}
+        placeholder={placeholder}
         accessibilityLabel={t('browser.bottomBar.address', 'Address')}
         editable={!controlsDisabled}
       />
@@ -197,7 +198,7 @@ function AddressPill({
               numberOfLines={1}
               ellipsizeMode={label?.file ? 'middle' : 'tail'}
             >
-              {label?.text ?? t('browser.bottomBar.addressPlaceholder', 'Search or enter address')}
+              {label?.text ?? placeholder}
             </Text>
           </View>
           <Pressable

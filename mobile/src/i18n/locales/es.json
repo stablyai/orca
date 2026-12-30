@@ -378,9 +378,6 @@
       "offlineNamed": "{{device}} está sin conexión",
       "offline": "El equipo que muestra esta página está sin conexión"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "Escribir en la página",
       "more": "Más",
@@ -5234,6 +5231,7 @@
       "waitForWorkerTask": "Inténtalo de nuevo cuando termine esa tarea."
     },
     "workerAutoClose": {
+      "changeFailed": "No se pudo cambiar el cierre automático. Vuelve a intentarlo.",
       "badge": "Worker",
       "badgeTooltip": "Worker de orquestación",
       "keepOpen": "Dejar abierto",
