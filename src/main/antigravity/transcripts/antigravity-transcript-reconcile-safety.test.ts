@@ -4,7 +4,7 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalRenderItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
-import { parseAntigravitySessionContent } from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-parser'
+import { createAntigravitySessionResumeState } from '../../ai-vault/scanners/antigravity/session-scanner-antigravity-parser'
 import {
   cleanupAntigravityReconcileHarnesses,
   seedCompletedNativeTurn,
@@ -426,21 +426,19 @@ it('tombstones a rewound user prompt admitted while a wakeup turn was open and p
 
   // Verify the session scanner's Antigravity extractor also handles literal </USER_REQUEST> tags.
   const promptWithTag = 'Keep </USER_REQUEST> and <USER_REQUEST>nested</USER_REQUEST> intact'
-  const scanned = await parseAntigravitySessionContent(
-    {
-      path: `/tmp/.gemini/antigravity-cli/brain/${PROVIDER_SESSION_ID}/.system_generated/logs/transcript_full.jsonl`,
-      mtimeMs: NOW,
-      modifiedAt: at(1)
-    },
-    [
-      agyUserLine(
-        0,
-        promptWithTag,
-        1,
-        `<USER_REQUEST>${promptWithTag}</USER_REQUEST>\n<ADDITIONAL_METADATA>os=linux</ADDITIONAL_METADATA>`
-      ),
-      agyReplyLine(1, 'Done.', 2)
-    ].join('\n')
+  const scanner = createAntigravitySessionResumeState({
+    path: `/tmp/.gemini/antigravity-cli/brain/${PROVIDER_SESSION_ID}/.system_generated/logs/transcript_full.jsonl`,
+    mtimeMs: NOW,
+    modifiedAt: at(1)
+  })
+  scanner.consumeLine(
+    agyUserLine(
+      0,
+      promptWithTag,
+      1,
+      `<USER_REQUEST>${promptWithTag}</USER_REQUEST>\n<ADDITIONAL_METADATA>os=linux</ADDITIONAL_METADATA>`
+    )
   )
-  expect(scanned?.title).toBe(promptWithTag)
+  scanner.consumeLine(agyReplyLine(1, 'Done.', 2))
+  expect((await scanner.finalize('linux'))?.title).toBe(promptWithTag)
 })
