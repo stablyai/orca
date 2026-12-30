@@ -260,6 +260,30 @@ it('keeps visible-row cut state separate from transcript markers on multi-row re
   })
 })
 
+it('keeps cut state when a split zsh marker changes the carried partial line', async () => {
+  const { runtime, handle } = await terminalThatPrinted('')
+  runtime.parts.ingestion.onPtyData('pty-1', 'x'.repeat(5_000), 2)
+  runtime.parts.ingestion.onPtyData('pty-1', `%${' '.repeat(40)}`, 3)
+  runtime.parts.ingestion.onPtyData('pty-1', `${' '.repeat(40)}\r \r% `, 4)
+
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 0 })).toMatchObject({
+    tail: ['x'.repeat(3_999)],
+    truncated: true
+  })
+})
+
+it('clears cut state when overwrite and erase together remove all cut content', async () => {
+  const { runtime, handle } = await terminalThatPrinted('')
+  runtime.parts.ingestion.onPtyData('pty-1', 'x'.repeat(5_000), 2)
+  runtime.parts.ingestion.onPtyData('pty-1', '\n', 3)
+  runtime.parts.ingestion.onPtyData('pty-1', '\x1b[A\rdone\x1b[K\n', 4)
+
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject({
+    tail: ['done'],
+    truncated: false
+  })
+})
+
 it('shifts cut line markers when a continued pane or handle raises its line count', () => {
   const pty = {
     tailLinesTotal: 0,

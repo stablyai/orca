@@ -2,6 +2,8 @@ import { ownRetainedString } from '#shared/text/own-retained-string'
 import { isHighSurrogate, isLowSurrogate } from '#shared/text/surrogate-safe-text-slice'
 
 // Splice strings once per run; unchanged/revisited rows reuse cached newline snapshots.
+export type RetainedCutRange = { start: number; end: number }
+
 export type RetainedTerminalRow = {
   text: string
   /** Right-trimmed snapshot; null after a content change. */
@@ -15,10 +17,13 @@ export type RetainedTerminalRow = {
   completed: boolean
   /** Some surviving content came from a line whose start was cut. */
   cut: boolean
+  cutRanges: RetainedCutRange[]
 }
 
 export function retainedRow(text: string, completed: boolean, cut = false): RetainedTerminalRow {
   // A carried row may be a snapshot that slices up to twice its length.
+  const cutRanges: RetainedCutRange[] =
+    cut && text.length > 0 ? [{ start: 0, end: text.length }] : []
   return {
     text,
     snapshot: null,
@@ -26,8 +31,35 @@ export function retainedRow(text: string, completed: boolean, cut = false): Reta
     blankPrefix: 0,
     backing: 2 * text.length,
     completed,
-    cut
+    cut: cutRanges.length > 0,
+    cutRanges
   }
+}
+
+function removeCutColumns(row: RetainedTerminalRow, start: number, end: number): void {
+  if (row.cutRanges.length === 0 || end <= start) {
+    return
+  }
+  const next: RetainedCutRange[] = []
+  for (const range of row.cutRanges) {
+    if (range.end <= start || range.start >= end) {
+      next.push(range)
+      continue
+    }
+    if (range.start < start) {
+      next.push({ start: range.start, end: start })
+    }
+    if (range.end > end) {
+      next.push({ start: end, end: range.end })
+    }
+  }
+  row.cutRanges = next
+  row.cut = next.length > 0
+}
+
+function clearCutState(row: RetainedTerminalRow): void {
+  row.cutRanges = []
+  row.cut = false
 }
 
 function isTrimmedWhitespace(code: number): boolean {
@@ -54,9 +86,7 @@ export function writeRetainedRow(
     offset += 1
   }
   if (offset === runLength) {
-    if (replacesWholeRow) {
-      row.cut = false
-    }
+    removeCutColumns(row, column, column + runLength)
     return
   }
   let writeStart = column
@@ -65,7 +95,7 @@ export function writeRetainedRow(
   if (replacesWholeRow) {
     row.text = ownRetainedString(source.slice(start, end))
     row.backing = 0
-    row.cut = false
+    clearCutState(row)
   } else if (column >= text.length) {
     const gap = column - text.length
     const run = ownRetainedString(source.slice(start, end))
@@ -97,6 +127,7 @@ export function writeRetainedRow(
     }
   }
   noteWrite(row, writeStart, writeEnd, writtenEnd(column, source, start, end))
+  removeCutColumns(row, writeStart, writeEnd)
 }
 
 function writtenEnd(column: number, source: string, start: number, end: number): number {
@@ -140,7 +171,9 @@ export function eraseRetainedRow(row: RetainedTerminalRow, mode: number, column:
       keep -= 1
     }
     if (keep === 0) {
-      row.cut = false
+      clearCutState(row)
+    } else {
+      removeCutColumns(row, keep, text.length)
     }
     if (keep >= text.length) {
       return
@@ -167,11 +200,9 @@ export function eraseRetainedRow(row: RetainedTerminalRow, mode: number, column:
     firstNonBlank += 1
   }
   row.blankPrefix = Math.max(row.blankPrefix, blankCount)
+  removeCutColumns(row, 0, blankCount)
   if (firstNonBlank >= blankCount) {
     return
-  }
-  if (blankCount >= text.length) {
-    row.cut = false
   }
   row.text = `${' '.repeat(blankCount)}${text.slice(blankCount)}`
   row.backing = Math.max(row.backing, text.length)

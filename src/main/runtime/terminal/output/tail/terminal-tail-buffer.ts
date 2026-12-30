@@ -58,6 +58,35 @@ function partialLineCutSurvived(
   return previousPartialWasCut && newCompleteLines === 0 && partialResult.cutContentSurvived
 }
 
+function sharedPrefixLength(left: string, right: string): number {
+  const limit = Math.min(left.length, right.length)
+  let index = 0
+  while (index < limit && left.charCodeAt(index) === right.charCodeAt(index)) {
+    index += 1
+  }
+  return index
+}
+
+function survivingPartialPrefixLength(
+  boundedPreviousPartialLine: string,
+  brokenChunk: string,
+  previousPartialWasCut: boolean,
+  keepsPartial: boolean
+): number {
+  if (!previousPartialWasCut) {
+    return keepsPartial ? boundedPreviousPartialLine.length : 0
+  }
+  return sharedPrefixLength(boundedPreviousPartialLine, brokenChunk)
+}
+
+function survivingPartialWasCut(
+  previousPartialWasCut: boolean,
+  keepsPartial: boolean,
+  survivingPrefixLength: number
+): boolean {
+  return previousPartialWasCut && (keepsPartial || survivingPrefixLength > 0)
+}
+
 function cutIndexesInCompletedLines(offsets: readonly number[], omittedLines: number): number[] {
   const indexes: number[] = []
   for (const offset of offsets) {
@@ -142,13 +171,19 @@ export function appendNormalizedToTailBuffer(
     const brokenChunk = breakZshUnfinishedLines(combinedChunk)
     if (brokenChunk !== combinedChunk) {
       const keepsPartial = brokenChunk.startsWith(boundedPreviousPartialLine)
+      const survivingPrefixLength = survivingPartialPrefixLength(
+        boundedPreviousPartialLine,
+        brokenChunk,
+        previousPartialWasCut,
+        keepsPartial
+      )
       return appendNormalizedToTailBuffer(
         targetLines,
-        keepsPartial ? boundedPreviousPartialLine : '',
-        keepsPartial ? brokenChunk.slice(boundedPreviousPartialLine.length) : brokenChunk,
+        boundedPreviousPartialLine.slice(0, survivingPrefixLength),
+        brokenChunk.slice(survivingPrefixLength),
         keepsPartial ? previousRedrawCursor : null,
         normalizedHasVerticalControl,
-        keepsPartial ? previousPartialWasCut : false,
+        survivingPartialWasCut(previousPartialWasCut, keepsPartial, survivingPrefixLength),
         owner
       )
     }
