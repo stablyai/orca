@@ -698,7 +698,7 @@ it('marks no method for Members that writes files, git or settings, or drives a 
   )
   expect(
     marked.filter((name) =>
-      /^(git|terminal|browser|emulator|webhooks|network|orchestration\.(?!(workerDock(Read|Subscribe|Result)|peerMail(Deliver|Pull|Ack|Return))$)|google\.(?!status)|bots\.update|bots\.(composio|tools|slack|lark|telegram|teams)\.(?!state|status|offered|list|problems|cancelProblems|connections|eventsStatus))/.test(
+      /^(git|terminal|browser|emulator|webhooks|network|orchestration\.(?!(workerDock(Read|Subscribe|Result)|peerMail(Deliver|Pull|Ack|Return))$)|google\.(?!status)|bots\.update|bots\.(composio|tools|slack|lark|telegram|teams|plugin)\.(?!state|status|offered|list|problems|cancelProblems|connections|eventsStatus))/.test(
         name
       )
     )

@@ -3621,6 +3621,10 @@
       "updateAnywayCounted": "Há terminais em execução neste host. Eles continuam em execução durante a atualização, e seus painéis se reconectam quando o servidor do Orca reiniciar.",
       "serverUpdatedTo": "{{server}} atualizado para {{version}}",
       "updateComputerFirst": "Atualize {{computer}} primeiro",
+      "requiresVersion": "Requer {{product}} {{version}}+",
+      "switchTo": "Alternar para {{target}}",
+      "channelLag": "Requer {{product}} {{version}}+ (canal v{{latest}})",
+      "runItOn": "Execute em {{host}}",
       "updateInstructions": "Instruções de atualização:",
       "failure": {
         "restartToInstallFailedMac": "Não foi possível reiniciar para instalar a atualização. Encerre e reabra o Orca e tente novamente.",
@@ -4337,7 +4341,11 @@
       "conflictFiles_many": "{{count}} arquivos"
     },
     "checkStatus": {
-      "cancelled": "Cancelado"
+      "cancelled": "Cancelado",
+      "actionRequired": "Ação necessária",
+      "checksNeedAction_one": "{{count}} verificação requer ação",
+      "checksNeedAction_other": "{{count}} verificações requerem ação",
+      "checksNeedAction_many": "{{count}} verificações requerem ação"
     },
     "gitlabMergeState": {
       "mergedHint": "Este merge request já foi mesclado",
@@ -10981,6 +10989,19 @@
       "resolved": "Comentário de {{author}} marcado como resolvido",
       "spam": "Comentário de {{author}} marcado como spam",
       "hidden": "Comentário oculto de {{author}}"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Conectando",
+      "disconnected": "Desconectado",
+      "error": "Precisa de atenção",
+      "provisioning": "Provisionando",
+      "resumeFailed": "Falha ao retomar",
+      "setupFailed": "Falha na configuração",
+      "suspended": "Suspenso",
+      "update": "Precisa de atualização",
+      "waking": "Despertando"
     }
   }
 }

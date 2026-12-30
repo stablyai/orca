@@ -387,6 +387,10 @@
       "serverUpdatedTo": "{{server}} updated to {{version}}",
       "sshTerminal": "SSH terminal",
       "updateComputerFirst": "Update {{computer}} first",
+      "requiresVersion": "Requires {{product}} {{version}}+",
+      "switchTo": "Switch to {{target}}",
+      "channelLag": "Requires {{product}} {{version}}+ (channel v{{latest}})",
+      "runItOn": "Run it on {{host}}",
       "updateInstructions": "Update instructions:",
       "failure": {
         "restartToInstallFailedMac": "Could not restart to install the update. Quit and reopen Orca, then try again.",
@@ -2647,7 +2651,10 @@
       "noConflicts": "No conflicts"
     },
     "checkStatus": {
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "actionRequired": "Action required",
+      "checksNeedAction_one": "{{count}} check needs action",
+      "checksNeedAction_other": "{{count}} checks need action"
     },
     "gitlabMergeState": {
       "mergedHint": "This merge request is already merged",
@@ -10765,6 +10772,19 @@
       "resolved": "Comment by {{author}} marked as resolved",
       "spam": "Comment by {{author}} marked as spam",
       "hidden": "Hidden comment by {{author}}"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Connecting",
+      "disconnected": "Disconnected",
+      "error": "Needs attention",
+      "provisioning": "Provisioning",
+      "resumeFailed": "Resume failed",
+      "setupFailed": "Setup failed",
+      "suspended": "Suspended",
+      "update": "Update needed",
+      "waking": "Waking"
     }
   }
 }

@@ -46,7 +46,7 @@ export function ReviewNotesSendMenuContent({
   prompt,
   placement,
   promptDelivery = 'submit-after-ready',
-  launchSource = 'notes_send',
+  launchSource: source,
   canSendPrompt,
   onPromptDelivered,
   onPromptHandedOff,
@@ -69,6 +69,7 @@ export function ReviewNotesSendMenuContent({
   onUnconfirmed?: (toastId?: string | number) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const launchSource = source ?? 'notes_send'
   const memberReason = useWorkspaceMemberReason(worktreeId)
   const hasPrompt = prompt.trim().length > 0
 
@@ -228,6 +229,7 @@ export function ReviewNotesSendMenuContent({
             prompt={prompt}
             promptDelivery={mode === 'add-to-chat' ? 'draft' : promptDelivery}
             launchSource={launchSource}
+            sendingReviewNotes={mode === 'send' && source === 'notes_send' && !!onPromptHandedOff}
             canSendPrompt={canSendPrompt}
             onPromptDelivered={onPromptDelivered}
             onPromptDeliveryUnconfirmed={onUnconfirmed}
