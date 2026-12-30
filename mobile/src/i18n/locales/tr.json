@@ -4153,7 +4153,10 @@
       "noConflicts": "Çakışma yok"
     },
     "checkStatus": {
-      "cancelled": "İptal edildi"
+      "cancelled": "İptal edildi",
+      "actionRequired": "Eylem gerekli",
+      "checksNeedAction_other": "{{count}} kontrol işlem gerektiriyor",
+      "checksNeedAction_one": "{{count}} kontrol işlem gerektiriyor"
     },
     "gitlabMergeState": {
       "mergedHint": "Bu merge request zaten merge edilmiş",
@@ -10769,6 +10772,19 @@
       "resolved": "{{author}} yorumu çözüldü olarak işaretlendi",
       "spam": "{{author}} yorumu spam olarak işaretlendi",
       "hidden": "{{author}} tarafından yazılan gizli yorum"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Bağlanıyor",
+      "disconnected": "Bağlantı kesildi",
+      "error": "Dikkat gerektiriyor",
+      "provisioning": "Hazırlanıyor",
+      "resumeFailed": "Devam edilemedi",
+      "setupFailed": "Kurulum başarısız oldu",
+      "suspended": "Askıya alındı",
+      "update": "Güncelleme gerekiyor",
+      "waking": "Uyandırılıyor"
     }
   }
 }

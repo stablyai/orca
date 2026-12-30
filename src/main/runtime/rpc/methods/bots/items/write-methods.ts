@@ -46,6 +46,7 @@ import { pendingAsyncQuestionPrompt } from '../../../../../external-conversation
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { localItemCards } from '../../../../../bots/items/bot-item-local-cards'
+import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
 import type { BotItemSlackOrigin } from '../../../../../bots/items/bot-item-slack-origin'
 import { closingChatActsFor } from './close-acts-for'
 import { checkBotItemCloseGuard } from './close-guard'
@@ -122,10 +123,8 @@ const SET = defineMethod({
     const chatQuestion = awaited
       ? { chatQuestion: { sessionId: writer.sessionId, itemId: awaited } }
       : {}
-    const question =
-      status === 'needs_you' && (ask !== undefined || Boolean(comment?.trim()))
-        ? await questionInItsChat(context, writer, item)
-        : null
+    const asks = status === 'needs_you' && (ask !== undefined || Boolean(comment?.trim()))
+    const question = asks ? await questionInItsChat(context, writer, item) : null
     const changes = {
       ...(closing ? { closedFor: await closingChatActsFor(context, writer, item.uid) } : {}),
       expectedVersion,
@@ -141,6 +140,7 @@ const SET = defineMethod({
       ask,
       images,
       ...asked,
+      ...(asks ? { askedFor: await startedWorkIsFor(context.runtime, writer.sessionId) } : {}),
       ...chatQuestion,
       suppressSlackOriginCard: question && question.state !== 'ask' ? true : undefined
     }

@@ -10317,7 +10317,7 @@
                 "unverified": "Eski host çalışma zamanı terminal kapanışını doğrulayamadı. Çalışma alanı açık tutuldu; host'u güncelleyip tekrar deneyin."
               },
               "output": {
-                "unsaved": "Bazı terminal çıktıları diske kaydedilemediğinden çalışma alanı açık tutuldu. Boş disk alanını kontrol edip tekrar deneyin."
+                "unsaved": "Bazı terminal çıktıları diske kaydedilemediğinden çalışma alanı açık tutuldu. Diskte boş alan olduğunu ve Orca'nın veri klasörüne erişebildiğini kontrol edip tekrar deneyin."
               },
               "twin": {
                 "unattributed": "Orca, bu çalışma alanının terminallerinin hangi ana makinede çalıştığını belirleyemediğinden çalışma alanı açık tutuldu. Ana makinelerini yeniden bağlayıp tekrar deneyin."
@@ -16847,7 +16847,8 @@
           "uncompared": "Orca bu sürümü onayladığınız sürümle karşılaştıramadı. Güncellemeden önce nelere erişebildiğini kontrol edin.",
           "newInVersion": "Bu sürümde yeni:",
           "titleMany": "{{value0}} güncellemeyi incele",
-          "history": "Değişiklikleri {{value0}}’da gör"
+          "history": "Değişiklikleri {{value0}}’da gör",
+          "chatApp": "Yeni bir şey istemiyor. Orca, sohbet uygulaması bağlayan bir eklentinin her güncellemesinden önce sorar."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "yayıncı",
@@ -17090,7 +17091,8 @@
           "failed": "{{value0}} güncellenemedi",
           "morePlugins": "ve {{value0}} eklenti daha",
           "uncompared": "Orca bunu onayladığınız sürümle karşılaştıramadı.",
-          "held": "{{value0}} incelemenizden sonra değişti, bu yüzden Ayarlar → Eklentiler bölümünde incelemenizi bekliyor."
+          "held": "{{value0}} incelemenizden sonra değişti, bu yüzden Ayarlar → Eklentiler bölümünde incelemenizi bekliyor.",
+          "chatAppTitle": "{{value0}} {{value1}} için onayın gerekiyor"
         },
         "PluginThemeUseNow": {
           "assignedLight": "{{value0}} açık temanız olarak ayarlandı",
@@ -22247,10 +22249,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Ajanları yönet",
           "986f946354": "Boş Terminal",
           "579c768bde": "Aramanızla eşleşen ajan yok.",
-          "48c6a5a9b4": "Ajanları ara...",
           "9c6b59fe58": "Varsayılan yap",
           "1b0d6965fa": "Mevcut varsayılan"
         },
@@ -23200,6 +23200,7 @@
         "close": "Kapat",
         "listLabel": "Ajanlar",
         "untitled": "Başlıksız ajan",
+        "dismiss": "Kaldır",
         "dismissAll": "Tümünü kaldır",
         "retry": "Yeniden dene",
         "stateStopped": "Durdu",
@@ -23961,6 +23962,7 @@
         "send": "Gönder",
         "sendShortcutHint": "Göndermek için {{shortcut}}",
         "alternateSteerHint": "Yönlendirmek için {{shortcut}}",
+        "escapeAgainToStop": "Durdurmak için Esc'ye tekrar basın",
         "alternateInterruptHint": "Kesip göndermek için {{shortcut}}",
         "previewQueue": "Sıraya al",
         "previewSteer": "Yönlendir",
@@ -26361,7 +26363,6 @@
       "handOffToAnotherAgent": "Ajana devret",
       "untitledSession": "Mevcut oturum",
       "agent": "Ajan",
-      "selectAgent": "Bir Ajan seçin",
       "detectingAgents": "Bu çalışma alanı ana makinesindeki Ajanlar tespit ediliyor…",
       "detectionFailed": "Bu çalışma alanı ana makinesinde Ajanlar tespit edilemedi.",
       "noAgents": "Bu çalışma alanı ana makinesinde etkinleştirilmiş ajan tespit edilmedi.",
@@ -26507,6 +26508,15 @@
         "sendShortcutCopy": "Enter ile yeni satır eklemek için {{shortcut}} veya {{shiftShortcut}} seçeneğini belirleyin.",
         "sendShortcutSearchNewLine": "yeni satır",
         "sendShortcutSearchShortcut": "klavye kısayolu",
+        "escapeToStopTitle": "Esc ile durdur",
+        "escapeToStopCopy": "Ajanı durdurmak için mesaj kutusunda Esc'ye kaç kez basılacağı. Durdur düğmesi her zaman tek tıklamayla çalışır.",
+        "escapeToStopOptionStop": "Bir kez bas",
+        "escapeToStopOptionConfirm": "İki kez bas",
+        "escapeToStopOptionIgnore": "Hiçbir şey yapma",
+        "escapeToStopSearchEscape": "escape",
+        "escapeToStopSearchStop": "durdur",
+        "escapeToStopSearchTwice": "iki kez bas",
+        "escapeToStopSearchNothing": "hiçbir şey yapma",
         "followUpBehaviorCopy": "Mesajları ve görselleri tur bitene kadar bekletin. Cmd/Ctrl+Enter, tek mesaj için bu davranışı tersine çevirir. Kutu boşsa sıradaki ilk mesajı hemen gönderir.",
         "behaviorTitle": "Davranış",
         "resumeSearchUpdate": "güncelle",
@@ -27280,10 +27290,6 @@
       "chat": "Sohbet",
       "terminal": "Terminal",
       "runChatUnavailable": "Çalıştırma sohbeti kullanılamıyor. Çalışma alanı gösteriliyor; kaydedilen çıktılar Çalıştırma Ayrıntıları’nda kalır."
-    },
-    "agentCombobox": {
-      "clearSelection": "Ajan seçimini temizle",
-      "startInTerminal": "{{value0}} ajanını bir terminalde başlat"
     },
     "newWorkspace": {
       "agentOptional": "Ajan [İsteğe bağlı]",
@@ -34403,6 +34409,12 @@
       "sessionRefused": "\"{{automation}}\" başlatılamadı.",
       "askedYou": "{{bot}} size bir soru sordu",
       "accessAsked": "{{person}}, {{bot}} kullanmak istedi",
+      "answerNotSent": "{{bot}} yanıtı {{app}} uygulamasına ulaşmadı",
+      "answerRefused": "{{app}} yanıtı reddetti. Yanıt Orca’da.",
+      "answerLate": "{{app}} yanıtı henüz kabul etmiyor. Orca bir gün boyunca denemeye devam eder.",
+      "answerTooOld": "{{app}} yanıtı bir gün içinde kabul etmedi. Yanıt Orca’da.",
+      "answerMayMiss": "{{bot}} yanıtının bir bölümü {{app}} uygulamasında eksik olabilir",
+      "answerUnsure": "{{app}} şu bölümü onaylamadı:",
       "webhookNeedsLook": "{{bot}} webhook’unun kontrol edilmesi gerekiyor",
       "webhookRefusals": "\"{{automation}}\" son 10 dakikada {{refused}} çağrıyı reddetti. Beklemiyorsanız duraklatın.",
       "webhookHourlyCap": "\"{{automation}}\" saatte {{limit}} çalıştırma sınırına ulaştı; diğer çağrılar bekliyor. Durdurmak için duraklatın.",
@@ -35649,8 +35661,18 @@
       "removeNote": "Oturum bilgileri silinir ve artık kimse orada {{name}} ile iletişime geçemez. Eklenti yüklü kalır.",
       "removeConfirm": "Kaldır",
       "removeFailed": "{{app}} kaldırılamadı.",
+      "unreachable": "Şu anda {{app}} uygulamasına bağlanılamıyor. Orca denemeye devam ediyor.",
       "through": "{{plugin}} eklentisi üzerinden",
-      "removeAction": "{{app}} uygulamasını kaldır…"
+      "removeAction": "{{app}} uygulamasını kaldır…",
+      "notRunning": "{{plugin}} eklentisi çalışmıyor.",
+      "loginRejected": "{{service}} bu oturum bilgilerini kabul etmedi.",
+      "otherAccount": "Bu oturum bilgileri başka bir hesaba ait.",
+      "signedOut": "{{app}}, {{name}} oturumunu kapattı. Devam etmek için yeniden bağlan.",
+      "blocked": "{{app}}, {{name}} erişimine izin vermiyor.",
+      "loginLost": "Kayıtlı oturum bilgileri artık yok. Devam etmek için yeniden bağlan.",
+      "credentialsUnreadable": "{{host}} üzerindeki eklenti sohbet uygulamalarının kayıtlı oturum bilgileri okunamadı. Başka bir Orca kopyası kaydetmiş olabilir. Yeniden kurarsan, bu bilgisayardaki her ajan için hepsinin yeniden girilmesi gerekir.",
+      "howToAsk": "<code>{{handle}}</code> botuna doğrudan mesaj gönderin veya bir grupta etiketleyin. Devam etmek için mesajlarını yanıtlayın.",
+      "says": "{{app}} diyor ki: {{text}}"
     },
     "lark": {
       "setup": {
@@ -36295,7 +36317,11 @@
     "bots": "Botlar",
     "models": "Modeller",
     "searchBotsAndModels": "Bot ve model ara",
-    "countMore": "{{count}} tane daha"
+    "countMore": "{{count}} tane daha",
+    "showFewer": "Daha az göster",
+    "jumpTo": "Şuraya git",
+    "runsOn": "Şununla çalışır",
+    "botOwnSettings": "Model ve akıl yürütme her botun ayarlarından belirlenir."
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} bir tarayıcı sekmesini kontrol ediyor",
