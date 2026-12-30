@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
@@ -370,6 +370,27 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     ).toEqual(['lfs', 'custom'])
   })
 
+  it('captures an edited file that Git tracks inside an ignored folder when LFS is installed', async () => {
+    const repo = await createTempRepo()
+    await installMockLfsFilter(repo)
+    await mkdir(path.join(repo, 'release'))
+    await writeFile(path.join(repo, 'release', 'steps.ts'), 'v1\n', 'utf8')
+    await git(repo, ['add', '.'])
+    await writeFile(path.join(repo, '.gitignore'), 'release/\n', 'utf8')
+    await git(repo, ['add', '.gitignore'])
+    await git(repo, ['commit', '-m', 'init'])
+    await writeFile(path.join(repo, 'release', 'steps.ts'), 'draft\n', 'utf8')
+    await writeFile(path.join(repo, 'release', 'app.zip'), 'ignored\n', 'utf8')
+    await writeFile(path.join(repo, 'notes.md'), 'new\n', 'utf8')
+
+    const ref = 'refs/orca/checkpoints/ignored/t1'
+    await captureGitCheckpoint({ cwd: repo }, ref)
+
+    expect(await git(repo, ['show', `${ref}:release/steps.ts`])).toBe('draft')
+    expect(await git(repo, ['show', `${ref}:notes.md`])).toBe('new')
+    expect(await git(repo, ['ls-tree', '--name-only', `${ref}:release`])).toBe('steps.ts')
+  })
+
   it('STA-23200: captures .gitattributes raw even under `* filter=lfs` so capture and restore agree', async () => {
     const repo = await createTempRepo()
     const { filterLogPath, lfsObjectsDir } = await installMockLfsFilter(repo)
@@ -650,6 +671,113 @@ describe('git-checkpoint safety invariants (STA-23197, STA-23199, STA-23200)', (
     expect(await readFile(path.join(repo, 'app.txt'), 'utf8')).toBe('v1\n')
     expect(await readFile(path.join(nested, 'app.txt'), 'utf8')).toBe('feature-edit\n')
     expect(await readFile(path.join(nested, 'draft.txt'), 'utf8')).toBe('feature-draft\n')
+  })
+
+  it('rewinds a workspace that holds a repository cloned into it, and leaves that repository untouched', async () => {
+    isolateProcessGitConfig()
+    const repo = await createTempRepo()
+    await writeFile(path.join(repo, 'app.txt'), 'v1\n', 'utf8')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'init'])
+    const nested = path.join(repo, 'vendor', 'tool')
+    await mkdir(nested, { recursive: true })
+    await git(nested, ['init', '-q', '-b', 'main'])
+    await writeFile(path.join(nested, 'lib.txt'), 'v1\n', 'utf8')
+    await git(nested, ['add', '.'])
+    await git(nested, ['commit', '-q', '-m', 'init'])
+
+    const ref = 'refs/orca/checkpoints/s1/nested-repository'
+    await captureGitCheckpoint({ cwd: repo }, ref)
+    expect(await git(repo, ['ls-tree', ref, 'vendor/tool'])).toMatch(/^160000 /)
+    await writeFile(path.join(repo, 'app.txt'), 'v2\n', 'utf8')
+    await writeFile(path.join(nested, 'lib.txt'), 'edited\n', 'utf8')
+    await writeFile(path.join(nested, 'draft.txt'), 'draft\n', 'utf8')
+
+    const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'nested-repository')
+    expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup })).toBe(true)
+    await backup.cleanup()
+
+    expect(await readFile(path.join(repo, 'app.txt'), 'utf8')).toBe('v1\n')
+    expect(await readFile(path.join(nested, 'lib.txt'), 'utf8')).toBe('edited\n')
+    expect(await readFile(path.join(nested, 'draft.txt'), 'utf8')).toBe('draft\n')
+  })
+
+  it('rewinds a submodule beside a cloned repository, and still refuses once the submodule has no checkpoint', async () => {
+    isolateProcessGitConfig()
+    const source = await createTempRepo()
+    await writeFile(path.join(source, 'lib.txt'), 'v1\n', 'utf8')
+    await git(source, ['add', '.'])
+    await git(source, ['commit', '-m', 'init'])
+    const repo = await createTempRepo()
+    await git(repo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'sub'])
+    await git(repo, ['commit', '-m', 'add submodule'])
+    const sub = path.join(repo, 'sub')
+    const nested = path.join(repo, 'cloned')
+    await git(repo, ['clone', '-q', source, nested])
+
+    const ref = 'refs/orca/checkpoints/s1/submodule-and-nested-repository'
+    await captureGitCheckpoint({ cwd: repo }, ref)
+    expect(await git(repo, ['ls-tree', ref, 'cloned'])).toMatch(/^160000 /)
+    await writeFile(path.join(sub, 'lib.txt'), 'v2\n', 'utf8')
+    await writeFile(path.join(nested, 'lib.txt'), 'edited\n', 'utf8')
+
+    const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'submodule-and-nested')
+    expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup })).toBe(true)
+    await backup.cleanup()
+    expect(await readFile(path.join(sub, 'lib.txt'), 'utf8')).toBe('v1\n')
+    expect(await readFile(path.join(nested, 'lib.txt'), 'utf8')).toBe('edited\n')
+
+    await git(sub, ['update-ref', '-d', ref])
+    await writeFile(path.join(sub, 'lib.txt'), 'v3\n', 'utf8')
+    const refused = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'submodule-no-ref')
+    await expect(restoreGitCheckpoint({ cwd: repo }, ref, { backup: refused })).rejects.toThrow(
+      /Missing submodule checkpoint ref/
+    )
+    await refused.cleanup()
+    expect(await readFile(path.join(sub, 'lib.txt'), 'utf8')).toBe('v3\n')
+  })
+
+  it('keeps the only copy of an uncommitted draft after a case-only folder rename', async () => {
+    isolateProcessGitConfig()
+    const repo = await createTempRepo()
+    await git(repo, ['config', 'core.ignorecase', 'false'])
+    const original = path.join(repo, 'état')
+    const renamed = path.join(repo, 'État')
+    await mkdir(original)
+    await writeFile(path.join(original, 'draft.md'), 'uncommitted')
+    const ref = 'refs/orca/checkpoints/s1/case-rename'
+    await captureGitCheckpoint({ cwd: repo }, ref)
+
+    await rename(original, renamed)
+    await writeFile(path.join(renamed, 'new.md'), 'agent')
+    const backup = await RawWorkspaceBackup.create(path.join(repo, '.git'), 'case-rename')
+    expect(await restoreGitCheckpoint({ cwd: repo }, ref, { backup, capturedAtMs: 0 })).toBe(true)
+    await backup.cleanup()
+
+    expect(await readFile(path.join(original, 'draft.md'), 'utf8')).toBe('uncommitted')
+    expect(await pathExists(path.join(renamed, 'new.md'))).toBe(false)
+    expect((await readdir(repo)).filter((name) => name !== '.git')).toHaveLength(1)
+  })
+
+  it("keeps the untracked cache in a dirty submodule's index", async () => {
+    isolateProcessGitConfig()
+    const source = await createTempRepo()
+    await writeFile(path.join(source, 'lib.txt'), 'v1\n', 'utf8')
+    await git(source, ['add', '.'])
+    await git(source, ['commit', '-m', 'init'])
+    const repo = await createTempRepo()
+    await git(repo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'sub'])
+    await git(repo, ['commit', '-m', 'add submodule'])
+    const sub = path.join(repo, 'sub')
+    await git(sub, ['update-index', '--untracked-cache'])
+    await writeFile(path.join(sub, 'lib.txt'), 'edited\n', 'utf8')
+    await git(sub, ['status'])
+    const indexPath = path.join(repo, '.git', 'modules', 'sub', 'index')
+    expect((await readFile(indexPath)).includes('UNTR')).toBe(true)
+
+    const ref = 'refs/orca/checkpoints/s1/submodule-index'
+    await captureGitCheckpoint({ cwd: repo }, ref)
+    expect((await readFile(indexPath)).includes('UNTR')).toBe(true)
   })
 
   it('captures a submodule checked out on a branch with parentheses in its name', async () => {

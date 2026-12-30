@@ -1,3 +1,4 @@
+import type { ChildWorkFilter } from './structured-agent-session-open-child-work'
 import { StructuredAgentSessionAcceptedSends } from './structured-agent-session-accepted-sends'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { createSavedStructuredStatusGroup } from './structured-agent-session-saved-status'
@@ -9,6 +10,7 @@ import { createStructuredAgentSessionStatusReader } from './structured-agent-ses
 import { StructuredAgentSessionStatusSubscriptions } from './structured-agent-session-status-subscriptions'
 import {
   structuredAgentSessionNamingSnapshot,
+  structuredAgentSessionNamingSnapshots,
   notifyStructuredStatusObservers,
   notifyStructuredStatusPublication,
   type StatusFeedSession,
@@ -41,6 +43,17 @@ import {
   type StatusProjectionObserver
 } from './structured-agent-session-status-publish-queue'
 
+// The current journal failure is independent of a queued continuation or an earlier switch.
+function statusWithTurnLimit(
+  held: AgentSessionStatusSummary,
+  limit: StructuredAgentSessionJournalProjection['usageLimitCut']
+): StructuredAgentSessionSinkStatus {
+  if (held.turnOutcome !== 'failure' || !limit || limit.switchOnly || limit.signedOut) {
+    return held
+  }
+  return { ...held, turnUsageLimitResetsAt: limit.resetsAt ?? null }
+}
+
 export class StructuredAgentSessionStatusFeed {
   private readonly ownership = new StructuredAgentSessionStatusOwnership(() => this.deps)
   private readonly subscriptions = new StructuredAgentSessionStatusSubscriptions()
@@ -69,7 +82,9 @@ export class StructuredAgentSessionStatusFeed {
   subscribe(subscriber: StructuredAgentSessionStatusSubscriber): () => void {
     // Naming completion must be observable even if a held journal cannot be read.
     if (!subscriber.rowsOnly && (this.deps.namingActiveSessionIds || this.deps.listConversations)) {
-      this.subscriptions.emit(subscriber, structuredAgentSessionNamingSnapshot(this.deps))
+      for (const snapshot of structuredAgentSessionNamingSnapshots(this.deps)) {
+        this.subscriptions.emit(subscriber, snapshot)
+      }
     }
     // Reproject before registering: existing readers get changes; the new reader gets one snapshot.
     for (const [sessionId] of this.deps.sessions) {
@@ -225,14 +240,8 @@ export class StructuredAgentSessionStatusFeed {
     })
     const cut = switchCut
     const { held, summary } = heldStatusSummaries(rawSummary, switchHeld, switchHold, cut)
-    // The current journal failure is independent of a queued continuation or an earlier switch.
-    const limit = projection.usageLimitCut
-    const turnUsageLimitResetsAt =
-      held.turnOutcome === 'failure' && limit && !limit.switchOnly && !limit.signedOut
-        ? (limit.resetsAt ?? null)
-        : undefined
-    const sinkStatus =
-      turnUsageLimitResetsAt === undefined ? held : { ...held, turnUsageLimitResetsAt }
+    const sinkStatus = statusWithTurnLimit(held, projection.usageLimitCut)
+    const { turnUsageLimitResetsAt } = sinkStatus
     notifyStructuredStatusPublication(this.deps, sinkStatus)
     const publication = this.published.get(sessionId)
     const previous = publication?.summary
@@ -240,7 +249,8 @@ export class StructuredAgentSessionStatusFeed {
     const summaryChanged = !previous || !structuredStatusSummariesEqual(previous, summary)
     const inputChanged = publication?.firstInputSubmissionKey !== projection.firstInputSubmissionKey
     const reportOnly = !inputChanged && permissionReportOnly(previous, summary)
-    if (publication && !summaryChanged && !inputChanged) {
+    const publicationChanged = summaryChanged || inputChanged
+    if (publication && !publicationChanged) {
       // Keep the journal clock current for explicit reads without broadcasting duplicate statuses.
       publication.summary = summary
       publication.turnUsageLimitResetsAt = turnUsageLimitResetsAt
@@ -261,7 +271,7 @@ export class StructuredAgentSessionStatusFeed {
     ) {
       this.sink(sinkStatus, this.deps.rowRetired?.(sessionId) ? undefined : session.params.location)
     }
-    if (!summaryChanged && !inputChanged) {
+    if (!publicationChanged) {
       return
     }
     if (summaryChanged) {
@@ -330,7 +340,7 @@ export class StructuredAgentSessionStatusFeed {
   }
   readChildWork = (sessionId: string): AgentChildWorkView[] | undefined =>
     this.readChildSafe(sessionId, () => this.ownership.readChildWork(sessionId), undefined)
-  childWorkOpen = (sessionId: string, filter?: 'non-agent'): boolean =>
+  childWorkOpen = (sessionId: string, filter?: ChildWorkFilter): boolean =>
     this.ownership.childWorkOpen(sessionId, filter)
   captureChildWorkStops = (sessionId: string, handleIds: readonly string[]) =>
     this.ownership.captureChildWorkStops(sessionId, handleIds)

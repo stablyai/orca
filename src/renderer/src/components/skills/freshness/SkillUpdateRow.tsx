@@ -54,7 +54,7 @@ function ChoiceLine({
       ) : null}
       {replace && location.replaceable ? (
         <div className="flex min-w-0 flex-col gap-0.5">
-          <label className="flex w-fit items-center gap-1.5 text-xs text-muted-foreground">
+          <label className="flex w-fit items-start gap-1.5 text-xs text-muted-foreground">
             <Checkbox
               aria-describedby={backupDescriptionId}
               checked={replace.isReplaced(location.path)}

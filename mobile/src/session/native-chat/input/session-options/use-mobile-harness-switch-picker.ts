@@ -1,10 +1,7 @@
 import { useCallback, useMemo } from 'react'
-import type { AgentSessionModelCatalogResult } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { listedModelDescribing } from '../../../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
-import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { keptSetupCatalog } from '../../../../../../src/shared/agent-launch/picker/agent-launch-kept-setup-catalog'
 import {
   agentPickerEntryOptions,
   agentPickerModels
@@ -25,9 +22,9 @@ import { newTabAgentOptionsFrom } from '../../../agent-launch/mobile-new-tab-age
 import { useMobileNewTabChatAvailability } from '../../../agent-launch/mobile-workspace-chat-availability-query'
 import { isFloatingWorkspaceWorktreeId } from '../../../floating-workspace'
 import type { MobileStructuredHarnessSwitch } from '../../agent-session/mobile-structured-agent-session-contract'
+import { buildTargetSessionOptions, TARGET_IDS, targetEntry } from './target-session-options'
 import { useMobileRegisteredAgentsState } from '../../agent-session/use-mobile-registered-agent'
 
-const TARGET_IDS = new Set(['effort', 'fastMode', 'serviceTier'])
 export type MobileHarnessSwitchAgentOption = { agent: string; label: string }
 export type MobileHarnessSwitchPickerContext = {
   client: RpcClient | null
@@ -54,110 +51,6 @@ export function harnessSwitchTargetWorktree(worktreeId: string): string | undefi
     return undefined
   }
   return worktreeId.startsWith('id:') ? worktreeId : `id:${worktreeId}`
-}
-
-const targetEntry = (agent: string, catalog: AgentSessionModelCatalogResult) =>
-  isTuiAgent(agent)
-    ? {
-        agent,
-        catalog: keptSetupCatalog(agent, catalog),
-        defaultSurface: 'chat' as const,
-        coherentCatalog: true,
-        terminal: {}
-      }
-    : null
-
-export function buildTargetSessionOptions(args: {
-  pendingSwitch: MobileStructuredHarnessSwitch['pendingSwitch']
-  host: HostModelChoices | null
-  disabled: boolean
-  modelRowLabel?: string
-}): { descriptors: SessionOptionDescriptor[]; modelLabel: string | undefined } {
-  const { pendingSwitch: p, host, disabled, modelRowLabel } = args
-  const entry = p && host ? targetEntry(p.agent, host.catalog) : null
-  if (!p || !entry) {
-    return { descriptors: [], modelLabel: p?.modelLabel }
-  }
-  const models = agentPickerModels(entry, 'chat')
-  const modelId = p.model ?? host?.seed?.model ?? models.find((m) => m.isDefault)?.id
-  const modelLabel =
-    (modelId ? listedModelDescribing(models, undefined, modelId)?.label : undefined) ?? p.modelLabel
-  const descriptors: SessionOptionDescriptor[] =
-    models.length > 0 || modelId
-      ? [
-          {
-            id: 'model',
-            label: modelRowLabel ?? '',
-            category: 'model',
-            transport: 'agent-session',
-            settable: models.length > 0 && !disabled,
-            valueSource: p.model ? 'applied' : modelId ? 'default' : 'unknown',
-            kind: {
-              type: 'select',
-              currentValue: modelId,
-              choices: models.map(({ id, label, description, isLegacy, hidden }) => ({
-                value: id,
-                label,
-                ...(description && { description }),
-                ...(isLegacy && { legacy: true as const }),
-                ...(hidden && { hidden: true as const })
-              }))
-            }
-          }
-        ]
-      : []
-  for (const opt of agentPickerEntryOptions(entry, modelId, 'chat')) {
-    if (!TARGET_IDS.has(opt.id)) {
-      continue
-    }
-    const seeded = !p.model ? host?.seed?.[opt.id] : undefined
-    const picked =
-      opt.id === 'fastMode' ? p.fastMode : opt.id === 'effort' ? p.effort : p.serviceTier
-    const base = {
-      id: opt.id,
-      label: opt.label,
-      ...(opt.description && { description: opt.description }),
-      category: opt.category,
-      transport: 'agent-session' as const,
-      settable: !disabled
-    }
-    if (opt.kind.type === 'boolean') {
-      const currentValue =
-        picked !== undefined
-          ? picked === 'true'
-          : seeded !== undefined
-            ? seeded === 'true'
-            : opt.kind.defaultValue
-      descriptors.push({
-        ...base,
-        kind: { type: 'boolean', currentValue },
-        valueSource: picked !== undefined ? 'applied' : 'default'
-      })
-    } else if (opt.kind.choices.length > 0) {
-      const { choices } = opt.kind
-      const validChoice = (candidate: string | undefined): string | undefined =>
-        candidate !== undefined && choices.some((choice) => choice.value === candidate)
-          ? candidate
-          : undefined
-      const validPicked = validChoice(picked)
-      const currentValue =
-        validPicked ?? validChoice(seeded) ?? (opt.kind.defaultValue || undefined)
-      descriptors.push({
-        ...base,
-        kind: {
-          type: 'select',
-          currentValue,
-          choices: opt.kind.choices.map(({ value, label, description }) => ({
-            value,
-            label,
-            ...(description && { description })
-          }))
-        },
-        valueSource: validPicked !== undefined ? 'applied' : currentValue ? 'default' : 'unknown'
-      })
-    }
-  }
-  return { descriptors, modelLabel }
 }
 
 export function buildTargetSwitchPatch(args: {
@@ -285,6 +178,8 @@ export function useMobileHarnessSwitchPicker(args: {
     worktree: harnessSwitchTargetWorktree(worktreeId),
     scopeKey: `${hostId}\n${worktreeId}\n${targetAgent ?? ''}`,
     pickedModel: pendingSwitch?.model,
+    // A model-less Codex switch uses the CLI default, not the new-chat seed.
+    catalogOnly: targetAgent === 'codex',
     supportsEffortDiscovery:
       hostCapabilities?.includes(AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY) === true
   })

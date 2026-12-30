@@ -54,7 +54,11 @@ export function savedStructuredAgentSessionStatus(
     runtimePermission: null,
     ...(reply ? { lastAssistantMessage: reply } : {}),
     ...(outcome ? { turnOutcome: outcome } : {}),
+    ...(outcome === 'interruption' && turn?.interruptedTurnKey
+      ? { interruptedTurnKey: turn.interruptedTurnKey }
+      : {}),
     ...(at !== undefined ? { statusStartedAt: at } : {}),
+    ...(turn?.attentionTurnAt !== undefined ? { attentionTurnAt: turn.attentionTurnAt } : {}),
     ...(model ? { model } : {}),
     ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
     ...(record.stagedTargetSelection
@@ -75,8 +79,15 @@ function savedTurnEdge(turn: AgentSessionLastTurn | undefined): string | null {
   if (!turn) {
     return null
   }
-  const { state, outcome, at, usageLimitResetsAt } = turn
-  return JSON.stringify({ state, outcome, at, usageLimitResetsAt })
+  // An absent limit and a limit with an unknown reset (null) must remain distinct.
+  return JSON.stringify({
+    state: turn.state,
+    outcome: turn.outcome,
+    at: turn.at,
+    interruptedTurnKey: turn.interruptedTurnKey,
+    attentionTurnAt: turn.attentionTurnAt,
+    usageLimitResetsAt: turn.usageLimitResetsAt
+  })
 }
 
 /** Only turn edges write; streamed prose and synthetic startup rows never reach this observer.
@@ -105,7 +116,13 @@ export class StructuredAgentSessionSavedStatus {
         : {
             state,
             at,
+            ...(summary.attentionTurnAt !== undefined
+              ? { attentionTurnAt: summary.attentionTurnAt }
+              : {}),
             ...(outcome ? { outcome } : {}),
+            ...(outcome === 'interruption' && summary.interruptedTurnKey
+              ? { interruptedTurnKey: summary.interruptedTurnKey }
+              : {}),
             ...(outcome === 'failure' && summary.turnUsageLimitResetsAt !== undefined
               ? { usageLimitResetsAt: summary.turnUsageLimitResetsAt }
               : {}),
