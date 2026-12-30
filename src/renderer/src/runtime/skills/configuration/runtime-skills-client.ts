@@ -7,6 +7,7 @@ import type {
   SkillDiscoveryResult,
   SkillDiscoveryTarget
 } from '../../../../../shared/skills/discovery/skills'
+import { withSkillSourceOwners } from '#shared/skills/discovery/skill-source-owner'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -37,11 +38,15 @@ export async function readSkillDiscovery(
   target: SkillDiscoveryTarget,
   timeoutMs: number
 ): Promise<SkillDiscoveryResult> {
-  return callRuntimeRpc<Extract<RpcResultByMethod['skills.discover'], { sources: unknown }>>(
-    runtimeTarget,
-    'skills.discover',
-    target,
-    { timeoutMs }
+  return withSkillSourceOwners(
+    await callRuntimeRpc<Extract<RpcResultByMethod['skills.discover'], { sources: unknown }>>(
+      runtimeTarget,
+      'skills.discover',
+      target,
+      {
+        timeoutMs
+      }
+    )
   )
 }
 

@@ -1,3 +1,4 @@
+import { withSkillSourceOwners } from '#shared/skills/discovery/skill-source-owner'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RefreshAgentsResult } from '../../../../../preload/api/preflight/preflight-api'
 import type { PreloadApi } from '../../../../../preload/api-types'
@@ -75,11 +76,11 @@ export function createComputerUsePermissionsApi(): NonNullable<
 
 export function createSkillsApi(): NonNullable<Partial<PreloadApi>['skills']> {
   return {
-    discover: (target) =>
-      callRuntimeResult<Extract<RpcResultByMethod['skills.discover'], { sources: unknown }>>(
-        'skills.discover',
-        target,
-        15_000
+    discover: async (target) =>
+      withSkillSourceOwners(
+        await callRuntimeResult<
+          Extract<RpcResultByMethod['skills.discover'], { sources: unknown }>
+        >('skills.discover', target, 15_000)
       ),
     // Why: browser clients have no local skill homes; remote hosts plan their own (not here).
     bundledPlan: () => Promise.reject(new Error('Updating Orca skills requires the desktop app.')),

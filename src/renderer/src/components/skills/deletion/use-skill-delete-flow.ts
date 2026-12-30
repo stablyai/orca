@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -73,6 +74,7 @@ export function useSkillDeleteFlow(
   hostLabel: string | null,
   onDeleted: (result: SkillDeleteResult) => void
 ): SkillDeleteFlow {
+  const t = useTranslate()
   const confirm = useConfirmationDialog()
   const mountedRef = useMountedRef()
   const [running, setRunning] = useState(false)
@@ -167,7 +169,7 @@ export function useSkillDeleteFlow(
     supported: runtimeTarget !== null,
     unsupportedReason: runtimeTarget
       ? null
-      : translate(
+      : t(
           'auto.components.skills.SkillDelete.hostUnresolved',
           'Still finding the machine that owns these skills.'
         ),
