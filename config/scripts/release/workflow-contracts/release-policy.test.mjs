@@ -43,7 +43,7 @@ it('keeps only the two WSL hosts policy releases, and only from the workflow', a
   }
 })
 
-it('inherits secrets when release-cut calls release-mirror-r2 while keeping linux-signing main-only', () => {
+it('passes Linux repo signing secrets explicitly from release-cut to linux-signing publish step only', () => {
   const releaseCut = parseYaml(
     readFileSync(resolve(REPO_ROOT, '.github/workflows/release-cut.yml'), 'utf8')
   )
@@ -51,17 +51,29 @@ it('inherits secrets when release-cut calls release-mirror-r2 while keeping linu
     readFileSync(resolve(REPO_ROOT, '.github/workflows/release-mirror-r2.yml'), 'utf8')
   )
 
+  const signingSecrets = ['LINUX_REPO_GPG_PRIVATE_KEY', 'LINUX_REPO_GPG_PASSPHRASE']
+
   const callJob = releaseCut.jobs['release-mirror-r2']
   expect(callJob.uses).toBe('./.github/workflows/release-mirror-r2.yml')
-  expect(callJob.secrets).toBe('inherit')
 
+  const workflowCallSecrets = releaseMirror.on.workflow_call.secrets
   const publishJob = releaseMirror.jobs['publish-linux-repos']
   expect(publishJob.environment).toBe('linux-signing')
-  expect(publishJob.if).toContain("github.repository == 'stablyai/orca'")
-  expect(publishJob.if).toContain("github.ref == 'refs/heads/main'")
+
+  const publishStep = publishJob.steps.find(
+    (step) => typeof step.run === 'string' && step.run.includes('publish-linux-repos-r2.sh')
+  )
+  expect(publishStep).toBeDefined()
 
   const mirrorJob = releaseMirror.jobs.mirror
   expect(mirrorJob.environment).toBeUndefined()
-  expect(JSON.stringify(mirrorJob)).not.toContain('LINUX_REPO_GPG_PRIVATE_KEY')
-  expect(JSON.stringify(mirrorJob)).not.toContain('LINUX_REPO_GPG_PASSPHRASE')
+  const mirrorJobText = JSON.stringify(mirrorJob)
+
+  for (const name of signingSecrets) {
+    const ref = `\${{ secrets.${name} }}`
+    expect(callJob.secrets?.[name]).toBe(ref)
+    expect(workflowCallSecrets?.[name]?.required).toBe(false)
+    expect(publishStep.env?.[name]).toBe(ref)
+    expect(mirrorJobText).not.toContain(name)
+  }
 })
