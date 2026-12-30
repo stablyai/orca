@@ -169,6 +169,7 @@ export function useFileExplorerInlineInput({
         depth: node.depth,
         existingName: node.name,
         existingPath: node.path,
+        existingIsDirectory: node.isDirectory,
         operationOwner: node.operationOwner
       }),
     []
