@@ -1,3 +1,14 @@
+import { createClaudeAutomaticTerminalAdapter } from '../../runtime/session-lifecycle/projection/automatic-terminal-adapters'
+import { recordFreshLaunch } from '../../runtime/terminal/launch/launch-evidence'
+import { TerminalUsageLimit } from '../../runtime/terminal/recovery/terminal-usage-limit'
+import { makeMoverTestDouble } from '../../runtime/terminal/recovery/terminal-usage-limit-gate.test-fixture'
+import {
+  makeMockRuntime,
+  makePty,
+  makeRow,
+  movedToDone,
+  PANE_KEY
+} from '../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
 import { UsageLimitAccountHolds } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-hold'
 import { resolveStructuredCodexAccountHomePath } from '../../runtime/agent-session/environment/structured-agent-account-home'
 import { eligibleAccountSwitchCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-switch-eligibility'
@@ -148,6 +159,69 @@ it.each([
       kind === 'shared'
         ? { active: 'b', cooldowns: { 'v1:m:a:all': NOW + HOUR } }
         : { active: 'a', cooldowns: {} }
+    )
+  }
+)
+
+it.each(['token', 'gateway', 'shared', 'standard'])(
+  'only charges the host for a Claude terminal using its login (%s)',
+  async (kind) => {
+    const t = await startLateChat('claude', ['a', 'b'], 'a', {})
+    t.readInactive('b', 5, UNTIL)
+    const home = t.launchHome().path
+    t.updateSettings({
+      claudeManagedAccounts: t
+        .settings()
+        .claudeManagedAccounts.map((a) => (a.id === 'a' ? { ...a, managedAuthPath: home } : a))
+    })
+    const pty = makePty()
+    const envs: Record<string, Record<string, string>> = {
+      token: { CLAUDE_CODE_OAUTH_TOKEN: 'fixture' },
+      gateway: { ANTHROPIC_BASE_URL: 'https://gateway.example' }
+    }
+    recordFreshLaunch(pty, {
+      agent: 'claude',
+      token: 'launch',
+      config: {
+        agentCopy: kind === 'standard' ? undefined : 'claude.work',
+        agentArgs: '',
+        agentEnv: envs[kind] ?? {}
+      }
+    })
+    const dir = kind === 'token' ? '/homes/default/.claude' : home
+    const session = {
+      key: 'session_id' as const,
+      id: 'session',
+      transcriptPath: join(dir, 'projects', 'work', 'session.jsonl')
+    }
+    const row = makeRow({ receivedAt: NOW, stateStartedAt: NOW, providerSession: session })
+    row.mainAgent!.stateStartedAt = NOW
+    t.adapter.terminal = createClaudeAutomaticTerminalAdapter(
+      makeMockRuntime(pty, {
+        store: () => ({ getSettings: t.settings, updateSettings: t.updateSettings }),
+        accounts: {
+          getClaudeAccountsSnapshot: () => ({ accounts: [], activeAccountId: t.active() })
+        },
+        claudePaneOf: () => ({ pty, session }),
+        getAgentStatusRowsForPane: () => [row]
+      })
+    )
+    const trigger = new TerminalUsageLimit({
+      isSwitchingEnabled: () => true,
+      phaseOf: () => 'done',
+      now: t.now,
+      adapters: () => new Map([['claude', t.adapter]]),
+      paneMover: () => makeMoverTestDouble(async () => ({ moved: false, reason: 'busy' })),
+      hostLaunchHome: async () => t.launchHome(),
+      readHookRow: () => row,
+      readCooldowns: t.marks
+    })
+    trigger.observe(movedToDone({ at: NOW }))
+    await trigger.awaitLimitSwitch(PANE_KEY, NOW)
+    expect({ selected: t.active(), cooldowns: Object.keys(t.marks() ?? {}) }).toEqual(
+      kind === 'standard' || kind === 'shared'
+        ? { selected: 'b', cooldowns: ['v1:m:a:all'] }
+        : { selected: 'a', cooldowns: [] }
     )
   }
 )

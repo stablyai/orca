@@ -1,9 +1,9 @@
 import { applyAgentCopyById, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import {
-  overlayEnvironmentVariables,
-  readEnvironmentVariable
-} from '#shared/shell/launch/environment-overlay'
-import { claudeCopyAccountEnv } from '../../../claude-accounts/profiles/routing/claude-copy-account-env'
+  claudeCopyHasOwnLogin,
+  claudeNonSubscriptionEnv
+} from '../../../providers/accounts/agent-copy-login'
 import {
   agentSessionAccountHomePath,
   isLegacyAgentSessionAccountHome
@@ -31,10 +31,6 @@ import {
 } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
-import {
-  CLAUDE_NON_SUBSCRIPTION_ENV,
-  isNonSubscriptionEnvInUse
-} from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { hostSelectionId } from '../../../providers/accounts/host-account-mutation-queue'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
@@ -44,10 +40,6 @@ import { restartIdleAgyChats } from '../../rpc/methods/accounts/antigravity-chat
 import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 
 type AutoContinue = NonNullable<StructuredAgentSessionHostDeps['usageLimitAutoContinue']>
-
-function nonSubscriptionEnv(env: NodeJS.ProcessEnv): boolean {
-  return CLAUDE_NON_SUBSCRIPTION_ENV.some((name) => isNonSubscriptionEnvInUse(name, env[name]))
-}
 
 /** Orca's managed account behind a reading; a different login in the same home changes it. Null
  *  for System Default, where nothing on main names the login a reading saw. */
@@ -151,10 +143,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
         return false
       }
       if (provider === 'claude') {
-        return (
-          !!claudeCopyAccountEnv(copy.env, undefined) ||
-          nonSubscriptionEnv(overlayEnvironmentVariables({}, copy.env, process.platform))
-        )
+        return claudeCopyHasOwnLogin(copy.env)
       }
       // Codex's managed launch can override the copy's configured home.
       if (!isLegacyAgentSessionAccountHome(home)) {
@@ -186,7 +175,7 @@ export function usageLimitAccountSources(deps: UsageLimitAccountSourceDeps): {
           ...(deps.processEnvironment ? { processEnvironment: deps.processEnvironment } : {})
         })
         const env = await environment.resolveAgentEnvironment('claude')
-        if (nonSubscriptionEnv(env)) {
+        if (claudeNonSubscriptionEnv(env)) {
           return { scope: JSON.stringify([home, 'non-subscription']), nonSubscription: true }
         }
       }
