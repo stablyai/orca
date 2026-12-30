@@ -9,7 +9,7 @@ import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { openBotItemInHome } from '@/components/bots/items/opening/bot-item-open'
-import { useBotNeedsYouItems } from '@/components/activity/inbox/use-bot-needs-you-items'
+import { useBotNeedsYouItems } from '@/components/bots/items/use-bot-needs-you-items'
 import { BotItemMarkdown } from '@/components/bots/items/BotItemMarkdown'
 import {
   BotItemAnswerLine,
@@ -36,7 +36,8 @@ import type { BotItem } from '#shared/bots/items/bot-items'
 import {
   botItemQuestionShape,
   botItemQuickReplyText,
-  type BotItemDecision
+  type BotItemDecision,
+  type BotItemQuestionShape
 } from '#shared/bots/items/bot-item-ask'
 import {
   botItemChatQuestions,
@@ -51,6 +52,8 @@ import { botItemAnswer } from '#shared/bots/items/bot-item-answer-lines'
 import { NativeChatCardFrame } from '../NativeChatCardFrame'
 
 const NO_CHECKS: ReadonlySet<string> = new Set()
+
+type LineDrafts = ReturnType<typeof useBotItemLineDrafts>
 
 function FreeAnswerField({
   value,
@@ -85,6 +88,98 @@ function FreeAnswerField({
       onSend={onSend}
       onSendToBox={onSend}
     />
+  )
+}
+
+function FreeAnswerBlock({
+  value,
+  onChange,
+  onSend,
+  disabled
+}: {
+  value: string
+  onChange: (words: string) => void
+  onSend: () => void
+  disabled: boolean
+}): React.JSX.Element {
+  return (
+    <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
+      <FreeAnswerField value={value} onChange={onChange} onSend={onSend} disabled={disabled} />
+    </div>
+  )
+}
+
+function SingleDecision({
+  shape,
+  decision,
+  answered,
+  sentAnswer,
+  blocked,
+  typed,
+  sendQuick
+}: {
+  shape: BotItemQuestionShape
+  decision: BotItemDecision
+  answered: string | null
+  sentAnswer: string | undefined
+  blocked: boolean
+  typed: LineDrafts
+  sendQuick: (words: string) => boolean
+}): React.JSX.Element {
+  return (
+    <div key={decision.question}>
+      <div className={BOT_ITEM_OPEN_QUESTION_TEXT}>
+        <BotItemMarkdown text={decision.question} />
+      </div>
+      {answered ? (
+        <BotItemAnswerLine question={decision.question} words={answered} />
+      ) : decision.replies.length > 0 ? (
+        <BotItemQuickReplyRows
+          question={decision.question}
+          quickReplies={decision.replies}
+          multi={decision.multi === true}
+          sendDisabled={blocked}
+          onPick={(reply, edit) => {
+            const text = botItemQuickReplyText(shape, decision, reply)
+            if (edit) {
+              typed.setDraft(0, text)
+            } else if (sendQuick(text)) {
+              typed.dropLine(0)
+            }
+          }}
+          onOther={(words) => {
+            const accepted = sendQuick(words)
+            if (accepted) {
+              typed.dropLine(0)
+            }
+            return accepted
+          }}
+          onAnswerInBox={(words) => typed.setDraft(0, words)}
+          current={sentAnswer}
+          checked={typed.checks[0] ?? NO_CHECKS}
+          onCheckedChange={(update) =>
+            typed.setChecks(0, (previous) => {
+              const next = update(previous ?? NO_CHECKS)
+              return next.size > 0 ? next : undefined
+            })
+          }
+          other={typed.drafts[0] ?? ''}
+          onOtherChange={(words) => typed.setDraft(0, words)}
+        />
+      ) : (
+        <FreeAnswerBlock
+          value={typed.drafts[0] ?? ''}
+          onChange={(words) => typed.setDraft(0, words)}
+          onSend={() => {
+            const words = (typed.drafts[0] ?? '').trim()
+            if (words && sendQuick(words)) {
+              typed.dropLine(0)
+            }
+          }}
+          disabled={blocked}
+        />
+      )}
+    </div>
   )
 }
 
@@ -180,58 +275,6 @@ function NeedsYouAskBody({
       typed.dropLine(0)
     }
   }
-  const renderSingleDecision = (decision: BotItemDecision): React.JSX.Element => (
-    <div key={decision.question}>
-      <div className={BOT_ITEM_OPEN_QUESTION_TEXT}>
-        <BotItemMarkdown text={decision.question} />
-      </div>
-      {answered[0] ? (
-        <BotItemAnswerLine question={decision.question} words={answered[0]} />
-      ) : decision.replies.length > 0 ? (
-        <BotItemQuickReplyRows
-          question={decision.question}
-          quickReplies={decision.replies}
-          multi={decision.multi === true}
-          sendDisabled={blocked}
-          onPick={(reply, edit) => {
-            const text = botItemQuickReplyText(shape, decision, reply)
-            if (edit) {
-              typed.setDraft(0, text)
-            } else if (sendQuick(text)) {
-              typed.dropLine(0)
-            }
-          }}
-          onOther={(words) => {
-            const accepted = sendQuick(words)
-            if (accepted) {
-              typed.dropLine(0)
-            }
-            return accepted
-          }}
-          onAnswerInBox={(words) => typed.setDraft(0, words)}
-          current={sentAnswers?.[0] ?? undefined}
-          checked={typed.checks[0] ?? NO_CHECKS}
-          onCheckedChange={(update) =>
-            typed.setChecks(0, (previous) => {
-              const next = update(previous ?? NO_CHECKS)
-              return next.size > 0 ? next : undefined
-            })
-          }
-          other={typed.drafts[0] ?? ''}
-          onOtherChange={(words) => typed.setDraft(0, words)}
-        />
-      ) : (
-        <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
-          <FreeAnswerField
-            value={typed.drafts[0] ?? ''}
-            onChange={(words) => typed.setDraft(0, words)}
-            onSend={sendFreeAnswer}
-            disabled={blocked}
-          />
-        </div>
-      )}
-    </div>
-  )
   return (
     <NativeChatCardFrame
       label={`${t('components.native-chat.needsYou.tag', 'Needs you')}: ${item.title}`}
@@ -258,16 +301,22 @@ function NeedsYouAskBody({
       <div className="mt-2 flex flex-col gap-2">
         {shape.body.trim() ? <BotItemMarkdown text={shape.body} /> : null}
         {decisions.length === 0 ? (
-          <div className={BOT_ITEM_OPEN_QUESTION_BLOCK}>
-            <FreeAnswerField
-              value={typed.drafts[0] ?? ''}
-              onChange={(words) => typed.setDraft(0, words)}
-              onSend={sendFreeAnswer}
-              disabled={blocked}
-            />
-          </div>
+          <FreeAnswerBlock
+            value={typed.drafts[0] ?? ''}
+            onChange={(words) => typed.setDraft(0, words)}
+            onSend={sendFreeAnswer}
+            disabled={blocked}
+          />
         ) : decisions.length === 1 ? (
-          renderSingleDecision(decisions[0]!)
+          <SingleDecision
+            shape={shape}
+            decision={decisions[0]!}
+            answered={answered[0] ?? null}
+            sentAnswer={sentAnswers?.[0] ?? undefined}
+            blocked={blocked}
+            typed={typed}
+            sendQuick={sendQuick}
+          />
         ) : decisions.length > 1 && steps ? (
           <div data-bot-item-question="waiting">
             <BotItemQuestionStep
