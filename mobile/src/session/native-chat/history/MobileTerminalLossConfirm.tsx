@@ -1,34 +1,32 @@
 import { useSyncExternalStore } from 'react'
 import { ConfirmModal } from '../../../components/sheets/ConfirmModal'
+import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { UnsentTerminalLoss } from '../../../../../src/shared/agent-session/view/unsent-terminal-input'
 
-type Question = {
-  title: string
-  message?: string
-  confirmLabel: string
-  answer: (agreed: boolean) => void
+type Question = { title: string; message?: string; confirmLabel: string }
+
+let question: Question & { visible: boolean; answer: (agreed: boolean) => void } = {
+  title: '',
+  confirmLabel: '',
+  visible: false,
+  answer: () => {}
 }
+const listeners = createListenerSet()
 
-let question: Question | null = null
-let shown = false
-const listeners = new Set<() => void>()
-const notify = (): void => listeners.forEach((listener) => listener())
-
-function ask(next: Omit<Question, 'answer'>): Promise<boolean> {
-  question?.answer(false)
-  return new Promise((resolve) => {
-    question = { ...next, answer: resolve }
-    shown = true
-    notify()
+function ask(next: Question): Promise<boolean> {
+  question.answer(false)
+  return new Promise((answer) => {
+    question = { ...next, visible: true, answer }
+    listeners.notify()
   })
 }
 
 function settle(agreed: boolean): void {
-  question?.answer(agreed)
+  question.answer(agreed)
   // The words stay while the sheet slides away.
-  shown = false
-  notify()
+  question = { ...question, visible: false }
+  listeners.notify()
 }
 
 /** Asked before a move to a chat stops the terminal's agent, or deletes unsent input. */
@@ -40,7 +38,7 @@ export function askMobileTerminalStop(args: {
   const { title, stops, loss } = args
   if (!stops && loss) {
     return ask({
-      title: discardTitle(loss),
+      title: lossWords(loss).title,
       confirmLabel: translate(
         'session.terminalChatContinuation.discardAndSwitch',
         'Discard and switch'
@@ -55,7 +53,7 @@ export function askMobileTerminalStop(args: {
         '{{title}} is still working. Switching stops it.',
         { title }
       ),
-      ...(loss ? [discardedText(loss)] : [])
+      ...(loss ? [lossWords(loss).gone] : [])
     ].join(' '),
     confirmLabel: translate('session.terminalChatContinuation.stopConfirm', 'Stop and switch')
   })
@@ -64,24 +62,22 @@ export function askMobileTerminalStop(args: {
 /** Asked before a chat message clears a picture or paste left in the terminal it goes to. */
 export function askMobileTerminalDiscard(loss: UnsentTerminalLoss): Promise<boolean> {
   return ask({
-    title: discardTitle(loss),
+    title: lossWords(loss).title,
     confirmLabel: translate('session.unsentTerminal.discardAndSend', 'Discard and send')
   })
 }
 
 export function MobileTerminalLossConfirm() {
-  const subscribe = (listener: () => void) => {
-    listeners.add(listener)
-    return () => void listeners.delete(listener)
-  }
-  const current = useSyncExternalStore(subscribe, () => question)
-  const visible = useSyncExternalStore(subscribe, () => shown)
+  const { title, message, confirmLabel, visible } = useSyncExternalStore(
+    listeners.subscribe,
+    () => question
+  )
   return (
     <ConfirmModal
       visible={visible}
-      title={current?.title ?? ''}
-      message={current?.message}
-      confirmLabel={current?.confirmLabel}
+      title={title}
+      message={message}
+      confirmLabel={confirmLabel}
       destructive
       onConfirm={() => settle(true)}
       onCancel={() => settle(false)}
@@ -89,40 +85,42 @@ export function MobileTerminalLossConfirm() {
   )
 }
 
-function discardTitle(loss: UnsentTerminalLoss): string {
+function lossWords(loss: UnsentTerminalLoss): { title: string; gone: string } {
   switch (loss) {
     case 'picture':
-      return translate('session.unsentTerminal.discardPicture', 'Discard unsent picture?')
+      return {
+        title: translate('session.unsentTerminal.discardPicture', 'Discard unsent picture?'),
+        gone: translate(
+          'session.unsentTerminal.pictureDiscarded',
+          'The unsent picture will be discarded.'
+        )
+      }
     case 'paste':
-      return translate('session.unsentTerminal.discardPaste', 'Discard unsent paste?')
+      return {
+        title: translate('session.unsentTerminal.discardPaste', 'Discard unsent paste?'),
+        gone: translate(
+          'session.unsentTerminal.pasteDiscarded',
+          'The unsent paste will be discarded.'
+        )
+      }
     case 'picture-and-paste':
-      return translate(
-        'session.unsentTerminal.discardPictureAndPaste',
-        'Discard unsent picture and paste?'
-      )
+      return {
+        title: translate(
+          'session.unsentTerminal.discardPictureAndPaste',
+          'Discard unsent picture and paste?'
+        ),
+        gone: translate(
+          'session.unsentTerminal.pictureAndPasteDiscarded',
+          'The unsent picture and paste will be discarded.'
+        )
+      }
     case 'text':
-      return translate('session.unsentTerminal.discardText', 'Discard unsent text?')
-  }
-}
-
-function discardedText(loss: UnsentTerminalLoss): string {
-  switch (loss) {
-    case 'picture':
-      return translate(
-        'session.unsentTerminal.pictureDiscarded',
-        'The unsent picture will be discarded.'
-      )
-    case 'paste':
-      return translate(
-        'session.unsentTerminal.pasteDiscarded',
-        'The unsent paste will be discarded.'
-      )
-    case 'picture-and-paste':
-      return translate(
-        'session.unsentTerminal.pictureAndPasteDiscarded',
-        'The unsent picture and paste will be discarded.'
-      )
-    case 'text':
-      return translate('session.unsentTerminal.textDiscarded', 'The unsent text will be discarded.')
+      return {
+        title: translate('session.unsentTerminal.discardText', 'Discard unsent text?'),
+        gone: translate(
+          'session.unsentTerminal.textDiscarded',
+          'The unsent text will be discarded.'
+        )
+      }
   }
 }

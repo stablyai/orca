@@ -10,7 +10,6 @@ import {
 } from './mobile-native-chat-draft-persistence'
 import { moveMobileNativeChatTabDraft } from './mobile-native-chat-draft-move'
 import {
-  closeMobileNativeChatTabDraft,
   readMobileNativeChatDraftText,
   setMobileNativeChatDraftText
 } from './mobile-native-chat-draft-store'
@@ -47,7 +46,7 @@ export type HeldTerminalWords = {
   /** The terminal closed: its words and its composer's draft wait for this chat, or for the one
    *  that shows its conversation. */
   leave: (sessionId?: string) => void
-  /** Nobody can say which: the words alone wait for the conversation's chat. */
+  /** Nobody can say which: only the words wait for the chat. */
   wait: () => void
 }
 
@@ -78,20 +77,13 @@ export function holdTerminalWords(
         noteKeptUnsentScope(scope)
         kept = words
       }
-      return (
-        !kept ||
-        flushMobileNativeChatDraftSave(scope, readMobileNativeChatDraftText(scope)).catch(
-          () => false
-        )
-      )
+      const text = readMobileNativeChatDraftText(scope)
+      return !kept || flushMobileNativeChatDraftSave(scope, text).catch(() => false)
     },
     stay: (line) => {
       held.delete(scope)
       if (kept && line?.includes(kept)) {
         setMobileNativeChatDraftText(scope, before)
-        if (!before) {
-          closeMobileNativeChatTabDraft(scope)
-        }
       }
       moveUnsent(scope, tabScope)
     },
@@ -102,9 +94,7 @@ export function holdTerminalWords(
         moveUnsent(scope, scopeOf(hostId, worktreeId, keptUnsentTabId(sessionId)))
       }
     },
-    wait: () => {
-      held.delete(scope)
-    }
+    wait: () => void held.delete(scope)
   }
 }
 
@@ -124,10 +114,8 @@ export async function deliverTerminalWords(
     return
   }
   for (const [scope, key] of keptUnsentKeys(hostId, worktreeId)) {
-    const tab = tabs.find((listed) =>
-      listed.type === 'agent-session'
-        ? listed.sessionId === key || listed.conversationId === key
-        : listed.type === 'terminal' && listed.id === key
+    const tab = tabs.find((shown) =>
+      [shown.type === 'terminal' ? shown.id : shown.sessionId, shown.conversationId].includes(key)
     )
     if (tab && !held.has(scope)) {
       moveUnsent(scope, scopeOf(hostId, worktreeId, tab.id))
@@ -136,10 +124,8 @@ export async function deliverTerminalWords(
 }
 
 /** Terminals with a draft that went, maybe because another device moved them to a chat. */
-const gone = new Map<
-  string,
-  { conversationId: string; until: number; otherTabs: ReadonlySet<string> }
->()
+type GoneTerminal = { conversationId: string; until: number; otherTabs: ReadonlySet<string> }
+const gone = new Map<string, GoneTerminal>()
 
 /** Hands a gone terminal's draft to the chat that opened in its place, never to a tab that was
  *  already there; returns the terminals still waiting for theirs. */
@@ -151,22 +137,17 @@ export function followMovedTerminalDrafts(
 ): string[] {
   const prefix = `${hostId}\0${worktreeId}\0`
   const listed = new Set(after.map((tab) => tab.id))
-  for (const tab of before) {
-    if (tab.type !== 'terminal' || listed.has(tab.id)) {
-      continue
-    }
+  for (const tab of before.filter(({ id, type }) => type === 'terminal' && !listed.has(id))) {
     const conversationId = tab.agentStatus?.providerSession?.id ?? tab.nativeChatIdentity?.sessionId
-    const scope = scopeOf(hostId, worktreeId, tab.id)
+    const scope = `${prefix}${tab.id}`
     if (conversationId && hasUnsent(scope)) {
       const otherTabs = new Set(before.map((other) => other.id))
       gone.set(scope, { conversationId, until: Date.now() + MOVED_TERMINAL_WAIT_MS, otherTabs })
     }
   }
   const waiting: string[] = []
-  for (const [scope, { conversationId, until, otherTabs }] of gone) {
-    if (!scope.startsWith(prefix)) {
-      continue
-    }
+  const ours = [...gone].filter(([scope]) => scope.startsWith(prefix))
+  for (const [scope, { conversationId, until, otherTabs }] of ours) {
     const tabId = scope.slice(prefix.length)
     const chat = after.find(
       (tab) =>

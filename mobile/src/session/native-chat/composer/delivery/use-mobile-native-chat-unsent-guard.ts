@@ -11,6 +11,7 @@ import { askMobileTerminalDiscard } from '../../history/MobileTerminalLossConfir
 import { holdTerminalWords } from '../drafts/mobile-unsent-terminal-words'
 import {
   readMobileTerminalDraft,
+  shownTerminalLine,
   unsentMobileTerminalInput,
   type MobileNativeChatSendIntent
 } from './mobile-native-chat-send'
@@ -29,8 +30,7 @@ async function admitMobileNativeChatUnsent(args: {
   refuse: () => void
 }): Promise<((accepted: boolean) => Promise<void>) | null> {
   const { client, terminal, scopeKey, heldText, status } = args
-  const read = (): ReturnType<typeof readMobileTerminalDraft> =>
-    readMobileTerminalDraft(client, terminal)
+  const read = () => readMobileTerminalDraft(client, terminal)
   const settled = await agreeToClearTerminalLine(
     read,
     askMobileTerminalDiscard,
@@ -42,10 +42,10 @@ async function admitMobileNativeChatUnsent(args: {
         : input
     }
   )
+  if (settled === 'unreadable') {
+    args.refuse()
+  }
   if (!settled || settled === 'unreadable') {
-    if (settled) {
-      args.refuse()
-    }
     return null
   }
   const { words } = settled
@@ -58,16 +58,12 @@ async function admitMobileNativeChatUnsent(args: {
   }
   const [hostId = '', worktreeId = '', tabId = ''] = scopeKey.split('\0')
   const kept = holdTerminalWords(hostId, worktreeId, tabId)
-  const line = async (): Promise<string | null> => {
-    const seen = await read()
-    return seen?.composer?.line ?? seen?.draft ?? null
-  }
   if (!(await kept.keep(words))) {
     kept.stay(words)
     args.refuse()
     return null
   }
-  return async (accepted) => kept.stay(accepted ? null : await line())
+  return async (accepted) => kept.stay(accepted ? null : shownTerminalLine(await read()))
 }
 
 type Send = (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>

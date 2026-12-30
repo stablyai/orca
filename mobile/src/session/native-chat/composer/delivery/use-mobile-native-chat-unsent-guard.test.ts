@@ -73,6 +73,9 @@ it('sends nothing over a line the host could not read, even after its own unfini
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the read only sends requests.
   const args = { client: client as unknown as RpcClient, terminal: 'unread', deadline: Infinity }
   expect(await readMobileNativeChatInputClear(args)).toBeNull()
+  // A command asks nothing, so it leaves a person's words alone.
+  line = { line: 'report', typed: 1 }
+  expect(await readMobileNativeChatInputClear({ ...args, keepsLine: true })).toBeNull()
 })
 
 it('saves words typed after its own unfinished send', async () => {

@@ -20,7 +20,10 @@ import {
   holdTerminalWords,
   type HeldTerminalWords
 } from './native-chat/composer/drafts/mobile-unsent-terminal-words'
-import { readMobileTerminalDraft } from './native-chat/composer/delivery/mobile-native-chat-send'
+import {
+  readMobileTerminalDraft,
+  shownTerminalLine
+} from './native-chat/composer/delivery/mobile-native-chat-send'
 import { getMobileSessionTabTitle } from './tabs/mobile-terminal-tab-agent'
 import { askMobileTerminalStop } from './native-chat/history/MobileTerminalLossConfirm'
 import type { TuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent'
@@ -104,18 +107,14 @@ export async function continueMobileTerminalInChat(
       return
     }
     if (closes) {
-      kept = holdTerminalWords(
-        scope.route.hostId,
-        scope.route.worktreeId,
-        source.tab.id,
-        source.providerSessionId
-      )
+      const { hostId, worktreeId } = scope.route
+      kept = holdTerminalWords(hostId, worktreeId, source.tab.id, source.providerSessionId)
       const ready = await readyTerminalForChat(terminalChatMove(client, scope, source, kept.keep))
       if (ready.kind !== 'ready') {
-        if (ready.kind !== 'declined') {
-          report(
-            ready.kind === 'unsaved' ? copy.failed(copy.tryAgain(), false) : copy.uncheckable()
-          )
+        if (ready.kind === 'unsaved') {
+          report(copy.failed(copy.tryAgain(), false))
+        } else if (ready.kind === 'unknown') {
+          report(copy.uncheckable())
         }
         return
       }
@@ -189,9 +188,7 @@ export async function continueMobileTerminalInChat(
       scope.selection.pendingSelectionRef.current = withLaunchReply(
         scope.selection.pendingSelectionRef.current,
         lock,
-        {
-          sessionId: result.sessionId
-        }
+        { sessionId: result.sessionId }
       )
       void scope.tabReconciliation.fetchSessionTabs()
     } else if (result.kind === 'unknown') {
@@ -213,8 +210,7 @@ export async function continueMobileTerminalInChat(
     } else if (closed === null) {
       kept?.wait()
     } else if (kept) {
-      const seen = await readTerminal(client, source)
-      kept.stay(seen?.composer?.line ?? seen?.draft ?? null)
+      kept.stay(shownTerminalLine(await readTerminal(client, source)))
     }
     scope.selection.pendingSelectionRef.current = withoutUnansweredLaunch(
       scope.selection.pendingSelectionRef.current,
@@ -300,30 +296,27 @@ function terminalChatMove(
   source: MobileTerminalChatContinuation,
   keep: HeldTerminalWords['keep']
 ): TerminalChatMove {
-  const { terminal } = source
+  const { terminal, agent, providerSessionId: conversationId } = source
   return {
-    agent: source.agent,
-    conversationId: source.providerSessionId,
+    agent,
+    conversationId,
     read: () => readTerminal(client, source),
     status: () => liveTerminalTab(scope, source)?.agentStatus,
     press: (text) => nativeChatTerminalWrite.request(client, { terminal, text }),
-    ask: (stake) =>
-      askMobileTerminalStop({
-        title:
-          getMobileSessionTabTitle(source.tab, translate, source.agent) ||
-          TUI_AGENT_DISPLAY_NAMES[source.agent],
-        ...stake
-      }),
+    ask: (stake) => {
+      const title = getMobileSessionTabTitle(source.tab, translate, agent)
+      return askMobileTerminalStop({ title: title || TUI_AGENT_DISPLAY_NAMES[agent], ...stake })
+    },
     keep,
     isCancelled: () => scope.connection.client !== client
   }
 }
 
 function liveTerminalTab(
-  scope: MobileTerminalChatContinuationScope,
+  { tabState }: MobileTerminalChatContinuationScope,
   source: MobileTerminalChatContinuation
 ) {
-  const tab = scope.tabState.sessionTabsRef.current.find(({ id }) => id === source.tab.id)
+  const tab = tabState.sessionTabsRef.current.find(({ id }) => id === source.tab.id)
   return tab?.type === 'terminal' ? tab : undefined
 }
 

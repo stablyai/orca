@@ -148,8 +148,7 @@ export type RuntimeMobileSessionAgentTab = {
   title: string
   sessionId: string
   replacesSessionId?: string
-  /** The agent's own id for the chat's conversation, by which a phone follows a terminal the
-   *  person moved to a chat elsewhere. Old hosts omit it. */
+  /** The agent's own id for the conversation, which a moved terminal had too. Old hosts omit it. */
   conversationId?: string
   /** Host-registered agent; gate names beyond Claude/Codex on client registered-agents capability. */
   agent: StructuredAgentId

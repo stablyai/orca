@@ -16,6 +16,7 @@ import {
 } from '../../../../../../src/shared/agent-launch/startup/agent-tui-input-clear'
 
 import {
+  isSameTerminalText,
   parseUnsentTerminalInput,
   readUnsentTerminalInput,
   type TerminalInputRead,
@@ -99,13 +100,15 @@ export function openMobileNativeChatSendBudget(): number {
 
 /** What the read proves is on the line; null when the host couldn't look. A host that predates
  *  `composer` names only a line it could read. */
-export function unsentMobileTerminalInput(
+export const unsentMobileTerminalInput = (
   read: TerminalInputRead | null | undefined
-): UnsentTerminalInput | null {
-  return read && !read.composer && read.source !== 'screen-unavailable'
+): UnsentTerminalInput | null =>
+  read && !read.composer && read.source !== 'screen-unavailable'
     ? parseUnsentTerminalInput(read.draft ?? '')
     : readUnsentTerminalInput(read)
-}
+
+export const shownTerminalLine = (read: TerminalInputRead | undefined): string | null =>
+  read?.composer?.line ?? read?.draft ?? null
 
 /** The agent's input line as its host reads it; undefined when the host can't say. */
 export async function readMobileTerminalDraft(
@@ -132,8 +135,8 @@ export async function readMobileNativeChatInputClear(args: {
   terminal: string
   deadline: number
   seededText?: string
-  /** For a write that asks nothing: null rather than a clear that deletes what can't be saved. */
-  keepsLoss?: boolean
+  /** For a write that asks nothing: null rather than a clear that deletes what a person left. */
+  keepsLine?: boolean
 }): Promise<string | null> {
   const timeoutMs = Math.min(MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS, args.deadline - Date.now())
   const read =
@@ -143,7 +146,7 @@ export async function readMobileNativeChatInputClear(args: {
   const draft = read?.composer?.line === null ? undefined : read?.draft
   if (
     !unsent ||
-    (args.keepsLoss && unsent.loss) ||
+    (args.keepsLine && (unsent.loss || !isSameTerminalText(unsent.words, args.seededText ?? ''))) ||
     [draft, args.seededText].some(
       (text) => text !== undefined && countAgentTuiInputLines(text) > AGENT_TUI_CLEAR_MAX_LINES
     )

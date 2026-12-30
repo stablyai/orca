@@ -23,11 +23,7 @@ export type PendingSessionSelection =
   | MovedTerminalSelection
 
 /** The terminal this phone showed went, maybe because another device moved it to a chat. */
-type MovedTerminalSelection = {
-  kind: 'moved-terminal'
-  conversationId: string
-  until: number
-}
+type MovedTerminalSelection = { kind: 'moved-terminal'; conversationId: string; until: number }
 
 // Outlasts the host's wait for the terminal's exit, which the chat's own start follows.
 export const MOVED_TERMINAL_WAIT_MS = 40_000
@@ -42,11 +38,7 @@ export function movedTerminalSelection(
   const conversationId =
     shown.agentStatus?.providerSession?.id ?? shown.nativeChatIdentity?.sessionId
   return conversationId
-    ? {
-        kind: 'moved-terminal',
-        conversationId,
-        until: Date.now() + MOVED_TERMINAL_WAIT_MS
-      }
+    ? { kind: 'moved-terminal', conversationId, until: Date.now() + MOVED_TERMINAL_WAIT_MS }
     : null
 }
 
