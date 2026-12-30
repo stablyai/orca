@@ -15,10 +15,8 @@ import {
 } from '../../../../shared/settings/host-chat-naming-settings'
 import type { RuntimeClientSettings } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import type { SettingsUpdate } from '../../../../shared/rpc-contract/client-ui/client-settings-params'
-import {
-  withoutSettingsLeftOutOfUpdateReply,
-  type SettingLeftOutOfUpdateReply
-} from './client-readable-settings'
+import type { SettingLeftOutOfUpdateReply } from '#shared/rpc-contract/client-ui/client-readable-setting-declarations'
+import { withoutSettingsLeftOutOfUpdateReply } from './client-readable-settings'
 
 /** Which Orca cloud services this host registered; hosts that predate them register none. */
 export type RuntimeSharingServicePresence = {

@@ -106,7 +106,7 @@ const REFERENCE_PATTERN = new RegExp(REFERENCE_SOURCE, 'g')
 const WINDOWS_REFERENCE_PATTERN = new RegExp(REFERENCE_SOURCE, 'gi')
 
 /** Match exact decoded store roots; quoting/spaces cannot hide references and Windows accepts either separator. */
-function* textReferences(
+export function* textReferences(
   root: string,
   text: string,
   platform: NodeJS.Platform
