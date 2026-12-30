@@ -1,6 +1,6 @@
 // What one of Orca's own sign-ins keeps, sealed whole in the bot's credential file.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 /** Everything a sign-in keeps; sealed whole, and never sent to a renderer, an agent or a log. */
 export const BotToolOAuthRecordSchema = lazyZodSchema(() =>

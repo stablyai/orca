@@ -2,8 +2,8 @@ import {
   SETUP_COMPLETE_MESSAGE,
   SETUP_FAILED_MESSAGE_PREFIX,
   SETUP_WAIT_TIMEOUT_MESSAGE
-} from '../../../../../../../../shared/agent-launch/startup/setup-agent-sequencing'
-import { stripAnsiEscapeSequences } from '../../../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+} from '#shared/agent-launch/startup/setup-agent-sequencing'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import type { TerminalOutputPart } from '../../../../../../terminal/output/terminal-output-part'
 import {
   waitWatchingForAgentExit,

@@ -1,5 +1,5 @@
 // What a tap on a Feishu/Lark card answers: a toast, and a grey card in place of one no longer open.
-import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
+import { unwrapLocalLinks } from '#shared/markdown/unwrap-local-links'
 import { larkCardText, type LarkCardText } from './lark-card-words'
 import { buildResolvedPromptCard, larkPlainWords } from './lark-cards'
 import { parseLarkConversationExternalId } from './lark-message-text'

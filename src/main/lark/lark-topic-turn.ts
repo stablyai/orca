@@ -1,6 +1,6 @@
 // Topic-turn context, log-once failure tracking, per-topic serialization, and container helpers.
-import { isThreadPost } from '../../shared/connector-asker-prompt'
-import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+import { isThreadPost } from '#shared/connector-asker-prompt'
+import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
 import { deliveryNote } from '../connector-cloud/connector-delivery-notes'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'

@@ -13,22 +13,22 @@ import type {
   LinearTeamMembersResult,
   LinearTeamStatesResult,
   LinearStatusSetResult
-} from '../../shared/linear/agent-result-types'
+} from '#shared/linear/agent-result-types'
 import type {
   LinearCommentDeleteResult,
   LinearCommentEditResult
-} from '../../shared/linear/agent-access'
-import type { LinearMcpIssueListResult } from '../../shared/linear/mcp-issue-list'
-import type { LinearIssueRelationWriteResult } from '../../shared/linear/issue-relation-write'
+} from '#shared/linear/agent-access'
+import type { LinearMcpIssueListResult } from '#shared/linear/mcp-issue-list'
+import type { LinearIssueRelationWriteResult } from '#shared/linear/issue-relation-write'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { appendLinearListTruncation } from '../../shared/linear/list-truncation-format'
-import { linearPriorityLabel } from '../../shared/linear/priority-label'
+import { appendLinearListTruncation } from '#shared/linear/list-truncation-format'
+import { linearPriorityLabel } from '#shared/linear/priority-label'
 import {
   formatLinearProjectListRows,
   linearProjectListWarningLines
-} from '../../shared/linear/project-list-format'
-import { padEndToTerminalWidth } from '../../shared/terminal/display-width/terminal-display-width'
-import { terminalSafeLine as safe } from '../../shared/terminal/output/terminal-safe-text'
+} from '#shared/linear/project-list-format'
+import { padEndToTerminalWidth } from '#shared/terminal/display-width/terminal-display-width'
+import { terminalSafeLine as safe } from '#shared/terminal/output/terminal-safe-text'
 
 type LinearIssueContextView = RpcResultByMethod['linear.issueContext']
 

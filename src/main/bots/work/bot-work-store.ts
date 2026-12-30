@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import SyncDatabase from '../../sqlite/sync-database'
 import { hardenSqliteDatabaseFiles } from '../../sqlite/harden-database-files'
-import type { ConnectorSource } from '../../../shared/connectors/external-conversation-link'
+import type { ConnectorSource } from '#shared/connectors/external-conversation-link'
 import {
   ADDED_COLUMNS,
   BOT_WORK_SCHEMA,

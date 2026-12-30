@@ -16,7 +16,7 @@ import type {
   AdvertisedUrlChangeEvent,
   AdvertisedUrlListenerObservation
 } from './advertised-url-watcher'
-import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 
 export type CachedAdvertisedUrl = AdvertisedUrl & {
   snapshotListenerPid?: number

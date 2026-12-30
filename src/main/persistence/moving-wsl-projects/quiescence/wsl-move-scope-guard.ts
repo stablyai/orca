@@ -1,12 +1,12 @@
 // Cache journal fences before handlers run and follow every write; exit proof catches already-admitted spawns.
 import { resolve } from 'node:path'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { mayBeInWsl } from './wsl-move-unread-journal-folders'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   onWslMoveFenceJournalChange,
   resolveWslMoveFence,
@@ -16,7 +16,7 @@ import { comparableWslPath, isAtOrUnder } from '../manifest-scope/wsl-move-compa
 import {
   findProjectHostSetup,
   type ProjectHostSetupTarget
-} from '../../../../shared/project/host-setup/project-host-setup-target'
+} from '#shared/project/host-setup/project-host-setup-target'
 
 export type WslMoveProjectRef = { repoId: string } | { folderWorkspaceId: string }
 
