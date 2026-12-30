@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitHubWorkItemDetails } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
 import type { useProjectItemBodyEdit } from './use-project-item-text-edit'
 
 export function ProjectItemDescription({

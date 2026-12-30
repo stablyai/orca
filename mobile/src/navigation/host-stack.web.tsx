@@ -1,18 +1,33 @@
-import { memo, useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  memo,
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { StyleSheet, View } from 'react-native'
 import { Navigator, usePathname } from 'expo-router'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { HOST_STACK_SCREENS, type HostStackAnimation } from './host-stack-screens'
 import { isOverlayPageRoute } from '../new-workspace/overlay-page-route'
-import { ITEM_ONLY_PARAM } from './host-stack-navigation'
+import { HOST_INDEX_ROUTE, ITEM_ONLY_PARAM } from './host-stack-navigation'
 import { endStackDrag, runStackMotion } from './host-stack-motion.web'
 import { useHostStackBackSwipe } from './use-host-stack-back-swipe.web'
 import { readReduceMotion } from '../platform/accessibility/use-reduced-motion.web'
 import { useShellOpenTarget } from './use-shell-open-target.web'
+import { useNextScreenPreload } from './next-screen-preload.web'
 import { useReportedPageLocation } from './use-reported-page-location.web'
 import { trailOf } from './restore/route-trail'
-import { BackClaimScopeContext, RouteBackActiveContext, RouteShownContext } from './route-shown'
+import { HostSidebarShownContext } from '../layout/host-sidebar-reveal'
+import {
+  BackClaimScopeContext,
+  RouteBackActiveContext,
+  RouteBesideHostListContext,
+  RouteShownContext
+} from './route-shown'
 import {
   RouteScreenPaintProvider,
   reportAfterFirstPaint,
@@ -91,6 +106,8 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
   const { routes } = state
   const [shown, setShown] = useState<Shown>({ routes, descriptors, transition: null })
   const nodes = useRef(new Map<string, HTMLElement>())
+  const sidebarShown = useContext(HostSidebarShownContext)
+  const paneRootKey = routes.find((route) => route.name !== HOST_INDEX_ROUTE)?.key
   // A stack that starts with routes beneath the top (the list under a shell-opened target, a rebuilt Back path) draws only the top until
   // a screen paints, so they don't compete. Then the next one down, and each further one as Back nears it.
   const [released, setReleased] = useState(routes.length === 1)
@@ -124,6 +141,8 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
     idle: transition === null && animation !== 'none',
     onFollowUnder: setSwipeUnderKey
   })
+  const atRest = released && transition === null && swipeUnderKey === null
+  useNextScreenPreload(atRest ? routes.at(-1)?.name : undefined)
   const underKey = transition?.kind === 'push' ? transition.underKey : swipeUnderKey
   // Keep one keyed sibling list so moving the leaving screen to the end preserves its mount.
   const slots = transition?.kind === 'pop' ? [...routes, transition.leaving] : routes
@@ -169,7 +188,9 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
             onPainted={released ? null : release}
           >
             <RouteBackActiveContext value={route.key === topKey}>
-              {descriptor?.render()}
+              <RouteBesideHostListContext value={sidebarShown && route.key === paneRootKey}>
+                {descriptor?.render()}
+              </RouteBesideHostListContext>
             </RouteBackActiveContext>
           </StackScreen>
         )

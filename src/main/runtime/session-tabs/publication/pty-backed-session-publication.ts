@@ -1,13 +1,13 @@
 import { normalizeMobileSessionTabSelection } from '../layout/mobile-session-tab-selection'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import { normalizeCompatibleAgentTitleForOwner } from '../../../../shared/agent-status/title/agent-title-owner'
+import { normalizeCompatibleAgentTitleForOwner } from '#shared/agent-status/title/agent-title-owner'
 import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import { placeTabBeforeSavedSibling } from '../../terminal/launch/awaited-agent-tab-placement'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeMobileSessionSnapshotTab,
   RuntimeMobileSessionTerminalTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
   buildMaterializedHeadlessParentLayout,
   getHeadlessMobileSessionGroupId
@@ -17,7 +17,7 @@ import {
   mergeMobileSessionSnapshotTabs,
   mergeMobileSessionTabGroups
 } from '../../session-lifecycle/projection/mobile-session-tab-merge'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
 export type PtyBackedSessionPublicationHost = {
   isSurfaceAllowed(worktreeId: string, tabId: string, leafId: string, ptyId: string): boolean

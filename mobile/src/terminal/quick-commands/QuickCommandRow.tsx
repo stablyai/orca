@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { View, Text, Pressable, StyleSheet } from 'react-native'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError } from '../../platform/haptics/haptics'
-import { Check, Copy, Pencil, Play, Trash2 } from 'lucide-react-native'
+import { Check, Copy, Pencil, Play } from 'lucide-react-native'
 import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
@@ -20,7 +20,6 @@ type QuickCommandRowProps = {
   first: boolean
   onLaunch: (command: TerminalQuickCommand) => void
   onEdit: (command: TerminalQuickCommand) => void
-  onDelete: (command: TerminalQuickCommand) => void
   disabled: boolean
 }
 
@@ -34,7 +33,6 @@ export function QuickCommandRow({
   first,
   onLaunch,
   onEdit,
-  onDelete,
   disabled
 }: QuickCommandRowProps) {
   const colors = useMobileColors()
@@ -165,21 +163,12 @@ export function QuickCommandRow({
         style={({ pressed }) => [styles.rowAction, pressed && !disabled && styles.pressed]}
         disabled={disabled}
         onPress={() => onEdit(command)}
+        accessibilityRole="button"
         accessibilityLabel={t('session.quickCommandRow.editCommand', 'Edit {{label}}', {
           label: command.label
         })}
       >
         <Pencil size={15} color={colors.textSecondary} />
-      </Pressable>
-      <Pressable
-        style={({ pressed }) => [styles.rowAction, pressed && !disabled && styles.pressed]}
-        disabled={disabled}
-        onPress={() => onDelete(command)}
-        accessibilityLabel={t('session.quickCommandRow.deleteCommand', 'Delete {{label}}', {
-          label: command.label
-        })}
-      >
-        <Trash2 size={15} color={colors.statusRed} />
       </Pressable>
     </View>
   )

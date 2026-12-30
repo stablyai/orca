@@ -52,26 +52,33 @@ export type MobileGitStatusEntryView = MobileGitStatusEntry & {
   conflictResolutions: ConflictResolution[]
   discardActionId: string
   resolveActionId: string
-  stageActionId: string
-  unstageActionId: string
 }
+
+// Kept per entry, so a row that did not change is not drawn again.
+const entryViews = new WeakMap<MobileGitStatusEntry, MobileGitStatusEntryView>()
 
 // File openers must use the same row canOpen rule as the list.
 export function buildMobileGitStatusEntryViews(
   entries: readonly MobileGitStatusEntry[]
 ): MobileGitStatusEntryView[] {
-  return entries.map((entry) => ({
-    ...entry,
-    canDiscard: isMobileGitDiscardableEntry(entry),
-    canOpen: canOpenMobileGitStatusEntry(entry),
-    canStage: isMobileGitStageableEntry(entry),
-    canUnstage: isMobileGitUnstageableEntry(entry),
-    conflictResolutions: getMobileConflictResolutions(entry),
-    discardActionId: `discard:${entry.path}`,
-    resolveActionId: `resolve:${entry.path}`,
-    stageActionId: `stage:${entry.path}`,
-    unstageActionId: `unstage:${entry.path}`
-  }))
+  return entries.map((entry) => {
+    const known = entryViews.get(entry)
+    if (known) {
+      return known
+    }
+    const view = {
+      ...entry,
+      canDiscard: isMobileGitDiscardableEntry(entry),
+      canOpen: canOpenMobileGitStatusEntry(entry),
+      canStage: isMobileGitStageableEntry(entry),
+      canUnstage: isMobileGitUnstageableEntry(entry),
+      conflictResolutions: getMobileConflictResolutions(entry),
+      discardActionId: `discard:${entry.path}`,
+      resolveActionId: `resolve:${entry.path}`
+    }
+    entryViews.set(entry, view)
+    return view
+  })
 }
 
 export type MobileBranchCompareState =

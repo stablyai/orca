@@ -3,11 +3,11 @@ import type { BrowserSlice } from '@/store/slices/browser/browser-slice-contract
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import type {
   BrowserLoadError,
   BrowserViewportPresetId
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import { ensureBrowserPageWebview } from './browser-page-webview'
 import { webviewRegistry } from '@/lib/browser/guest/webview-registry'
 import { isBrowserPageMountAdmitted } from '@/store/slices/browser/pages/browser-page-mount-admission'

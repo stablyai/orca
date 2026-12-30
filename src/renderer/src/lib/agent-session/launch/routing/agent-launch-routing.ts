@@ -1,12 +1,12 @@
-import type { ProjectExecutionRuntimeResolution } from '../../../../../../shared/execution-host/project-execution-runtime'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import {
   nativeChatPreferenceFor,
   resolveStructuredNativeChatSupport,
   type NativeChatDefaultSettings,
   type StructuredNativeChatBlocker
-} from '../../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+} from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import type { WorkspaceLaunchKind } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
+import type { WorkspaceLaunchKind } from '#shared/agent-launch/contracts/workspace-launch-kind'
 import type { NativeChatLaunchPromptDelivery } from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt-delivery'
 
 export type AgentLaunchRoute = 'structured-native-chat' | 'terminal-tui'

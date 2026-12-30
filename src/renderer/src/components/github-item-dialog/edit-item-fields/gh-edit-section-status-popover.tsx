@@ -2,7 +2,10 @@ import React, { useState } from 'react'
 import { Ban, Check, ChevronDown, ChevronRight, CircleDashed, CircleDot, Copy } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import {
+  getClosedIssueReason,
+  type GitHubWorkItem
+} from '#shared/github/work-items/work-item-types'
 import type { TaskPageGitHubCloseAction } from '@/components/task-page/github/issue-status/task-page-github-status-actions'
 import { getStateLabel } from '@/components/github/work-item-state-presentation'
 import { useTranslate } from '@/i18n/use-translate'
@@ -26,6 +29,7 @@ export function GHEditSectionStatusPopover({
 }): React.JSX.Element {
   const t = useTranslate()
   const isSidebar = variant === 'sidebar'
+  const closeReason = getClosedIssueReason({ ...item, state: localState })
   const [open, setOpen] = useState(false)
   const [duplicatePickerOpen, setDuplicatePickerOpen] = useState(false)
   const handleOpenChange = (nextOpen: boolean): void => {
@@ -99,7 +103,7 @@ export function GHEditSectionStatusPopover({
               }}
               className={cn(
                 'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent',
-                localState === 'closed' && 'bg-accent/50'
+                closeReason === 'completed' && 'bg-accent/50'
               )}
             >
               <Check className="size-4 text-muted-foreground" />
@@ -111,7 +115,10 @@ export function GHEditSectionStatusPopover({
                 onStateChange('closed', { stateReason: 'not_planned' })
                 handleOpenChange(false)
               }}
-              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent"
+              className={cn(
+                'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent',
+                closeReason === 'not_planned' && 'bg-accent/50'
+              )}
             >
               <Ban className="size-4 text-muted-foreground" />
               {t('auto.components.TaskPage.closeAsNotPlanned', 'Close as not planned')}
@@ -119,7 +126,10 @@ export function GHEditSectionStatusPopover({
             <button
               type="button"
               onClick={() => setDuplicatePickerOpen(true)}
-              className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent"
+              className={cn(
+                'flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent',
+                closeReason === 'duplicate' && 'bg-accent/50'
+              )}
             >
               <Copy className="size-4 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">
