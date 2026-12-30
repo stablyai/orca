@@ -232,6 +232,23 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
     expect(git('ls-remote', 'origin', 'refs/tags/feature')).toBe(`${tagTip}\trefs/tags/feature\n`)
   })
 
+  it('keeps the trailing no-break space when checking an existing push destination', async () => {
+    const { git, runGit } = createMultiRemoteRepo()
+    const branch = 'topic\u00a0'
+    git('switch', '-q', '-c', branch, 'origin/feature')
+    git('update-ref', 'refs/remotes/origin/topic\u00a0', 'HEAD')
+
+    // An existing origin branch rules out a first publish when tracking a different feature.
+    expect((await resolveConfiguredGitPushTarget(runGit)).kind).toBe('rejected')
+
+    git('branch', '--set-upstream-to=origin/topic\u00a0')
+    expect(await resolveConfiguredGitPushTarget(runGit)).toEqual({
+      kind: 'target',
+      remote: 'origin',
+      refspec: 'HEAD:refs/heads/topic\u00a0'
+    })
+  })
+
   it('does not create a missing remote branch from a detached HEAD', async () => {
     const { repoPath, git, commit, remoteBranchTip } = createMultiRemoteRepo()
     git('switch', '--quiet', '--detach')

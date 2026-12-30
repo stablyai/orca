@@ -1,3 +1,5 @@
+import { trimGitSpace } from '../refs/git-ref-text'
+
 export function splitRemoteBranchName(refName: string): {
   remoteName: string
   branchName: string
@@ -16,7 +18,7 @@ export function gitRefTargetsBranchName(
   refName: string | null | undefined,
   branchName: string
 ): boolean {
-  const trimmed = refName?.trim()
+  const trimmed = trimGitSpace(refName ?? '')
   if (!trimmed || !branchName) {
     return false
   }
@@ -36,7 +38,7 @@ export function gitRefTargetsBranchOnRemote(
   remoteName: string,
   branchName: string
 ): boolean {
-  const trimmed = refName?.trim()
+  const trimmed = trimGitSpace(refName ?? '')
   if (!trimmed || !remoteName || !branchName) {
     return false
   }
