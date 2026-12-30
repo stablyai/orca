@@ -27,6 +27,7 @@ export function useTaskPageSourceDisplay(
   const {
     taskSourceHostAvailability,
     accountBackedTaskSourceHostId,
+    matterTaskSourceHostId,
     accountBackedTaskSourceHostAvailability
   } = groups.sourceHosts
   const { githubMode } = groups.githubModeState
@@ -60,7 +61,8 @@ export function useTaskPageSourceDisplay(
         provider: taskSource,
         providerLabel,
         hostAvailability: accountBackedTaskSourceHostAvailability,
-        accountHostId: accountBackedTaskSourceHostId,
+        accountHostId:
+          taskSource === 'matter' ? matterTaskSourceHostId : accountBackedTaskSourceHostId,
         hostLabelById,
         linearWorkspaceName,
         jiraSiteName,
@@ -91,6 +93,7 @@ export function useTaskPageSourceDisplay(
     hostRegistryById,
     jiraSiteName,
     linearWorkspaceName,
+    matterTaskSourceHostId,
     matterStatus?.workspaceName,
     matterStatus?.viewer?.name,
     selectedRepos.length,

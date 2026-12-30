@@ -39,6 +39,7 @@ async function connectMatter(
 async function disconnectMatter(): Promise<MatterConnectOutcome> {
   try {
     await matterClear()
+    appStoreActions.invalidateMatterStatus()
     return { ok: true }
   } catch (caught) {
     return { ok: false, error: caught instanceof Error ? caught.message : 'Disconnect failed.' }

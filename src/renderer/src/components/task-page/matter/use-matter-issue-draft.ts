@@ -20,7 +20,7 @@ export const splitMatterList = (value: string): string[] =>
 
 const joinMatterList = (values: readonly string[] | undefined): string => (values ?? []).join(', ')
 
-// Callers key the editor on the issue revision so each server write remounts this draft.
+// Callers key the editor on issue.id only; each save reconciles just its own section so other drafts survive.
 export function useMatterIssueDraft(issue: MatterIssue) {
   const [title, setTitle] = useState(issue.title)
   const [issueType, setIssueType] = useState(issue.issueType)
@@ -48,6 +48,28 @@ export function useMatterIssueDraft(issue: MatterIssue) {
     setSelectedAssignees((current) =>
       current.includes(memberId) ? current.filter((id) => id !== memberId) : [...current, memberId]
     )
+  }
+
+  const reconcileFields = (saved: MatterIssue): void => {
+    setTitle(saved.title)
+    setIssueType(saved.issueType)
+    setPriority(saved.priority ?? 'none')
+    setLabels(joinMatterList(saved.labels))
+    setAreas(joinMatterList(saved.areas))
+    setStartDate(saved.startDate ?? '')
+    setDueDate(saved.dueDate ?? '')
+  }
+
+  const reconcileContent = (saved: MatterIssue): void => {
+    setMd(saved.md ?? '')
+  }
+
+  const reconcileStatus = (saved: MatterIssue): void => {
+    setStatus(saved.status)
+  }
+
+  const reconcileAssignees = (saved: MatterIssue): void => {
+    setSelectedAssignees(saved.assignees)
   }
 
   const buildFieldsPatch = (): MatterFieldPatch | null => {
@@ -90,7 +112,11 @@ export function useMatterIssueDraft(issue: MatterIssue) {
     statusDirty,
     assigneesDirty,
     toggleAssignee,
-    buildFieldsPatch
+    buildFieldsPatch,
+    reconcileFields,
+    reconcileContent,
+    reconcileStatus,
+    reconcileAssignees
   }
 }
 

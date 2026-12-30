@@ -5,4 +5,5 @@ export type MatterSlice = {
   matterStatusChecked: boolean
   matterStatusContextKey: string | null
   checkMatterConnection: (contextKey?: string | null, force?: boolean) => Promise<void>
+  invalidateMatterStatus: () => void
 }

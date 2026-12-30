@@ -8,6 +8,7 @@ import type {
   TaskSourceHostAvailability
 } from './source-selection/task-source-context-summary'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { getTaskSourceHostAvailabilityForHost } from './task-page-source-context'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
 import { getRepoBackedProviderAvailability } from '@/components/task-page/source-selection/task-source-provider-availability'
@@ -47,6 +48,7 @@ export function useTaskPageSourceSummary(
   const {
     taskSourceHostAvailability,
     accountBackedTaskSourceHostId,
+    matterTaskSourceHostId,
     accountBackedTaskSourceHostAvailability
   } = groups.sourceHosts
   const taskSourceAvailabilityNoticeByProvider = useMemo<
@@ -70,12 +72,15 @@ export function useTaskPageSourceSummary(
         runtimePreflightStatusByHostId
       })
     ]
-    const accountHost = hostRegistryById.get(accountBackedTaskSourceHostId)
-    const accountHostAvailability = getTaskSourceHostAvailabilityForHost(
-      accountHost,
-      accountBackedTaskSourceHostId
-    )
-    const accountAvailability = accountHostAvailability ? [accountHostAvailability] : []
+    const availabilityForAccountHost = (hostId: ExecutionHostId): TaskSourceHostAvailability[] => {
+      const availability = getTaskSourceHostAvailabilityForHost(
+        hostRegistryById.get(hostId),
+        hostId
+      )
+      return availability ? [availability] : []
+    }
+    const accountAvailability = availabilityForAccountHost(accountBackedTaskSourceHostId)
+    const matterAvailability = availabilityForAccountHost(matterTaskSourceHostId)
     const labelFor = (provider: TaskProvider): string =>
       sourceOptions.find((source) => source.id === provider)?.label ?? provider
     const noticeFor = (args: AvailabilityNoticeArgs): TaskSourceAvailabilityNotice | undefined =>
@@ -119,11 +124,12 @@ export function useTaskPageSourceSummary(
         providerLabel: labelFor('matter'),
         sourceCount: 1,
         hostLabelById,
-        hostAvailability: accountAvailability
+        hostAvailability: matterAvailability
       })
     }
   }, [
     accountBackedTaskSourceHostId,
+    matterTaskSourceHostId,
     hostRegistryById,
     hostLabelById,
     languageRevision,
@@ -138,6 +144,13 @@ export function useTaskPageSourceSummary(
   const taskSourceAvailabilityNotice = useMemo(() => {
     const providerLabel =
       sourceOptions.find((source) => source.id === taskSource)?.label ?? taskSource
+    const matterHostAvailability = (() => {
+      const availability = getTaskSourceHostAvailabilityForHost(
+        hostRegistryById.get(matterTaskSourceHostId),
+        matterTaskSourceHostId
+      )
+      return availability ? [availability] : []
+    })()
     return recomputeOn([languageRevision], () =>
       getTaskSourceAvailabilityNotice({
         providerLabel,
@@ -146,16 +159,20 @@ export function useTaskPageSourceSummary(
             ? 1
             : Math.max(1, taskSourceRepoContexts.length),
         hostAvailability:
-          taskSource === 'linear' || taskSource === 'jira' || taskSource === 'matter'
-            ? accountBackedTaskSourceHostAvailability
-            : taskSourceHostAvailability,
+          taskSource === 'matter'
+            ? matterHostAvailability
+            : taskSource === 'linear' || taskSource === 'jira'
+              ? accountBackedTaskSourceHostAvailability
+              : taskSourceHostAvailability,
         hostLabelById
       })
     )
   }, [
     accountBackedTaskSourceHostAvailability,
     hostLabelById,
+    hostRegistryById,
     languageRevision,
+    matterTaskSourceHostId,
     sourceOptions,
     taskSource,
     taskSourceHostAvailability,

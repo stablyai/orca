@@ -41,6 +41,7 @@ export function useTaskPageGlobalEffects(
     | 'newLinearIssue'
     | 'newJiraIssue'
     | 'githubListing'
+    | 'matterList'
   >
 ) {
   const { activeModal } = groups.taskPage
@@ -65,6 +66,8 @@ export function useTaskPageGlobalEffects(
   const { newLinearIssueOpen } = groups.newLinearIssue
   const { newJiraIssueOpen } = groups.newJiraIssue
   const { githubListPending } = groups.githubListing
+  const { selectedIssueId: selectedMatterIssueId, setSelectedIssueId: setSelectedMatterIssueId } =
+    groups.matterList
   const {
     closeTaskPage,
     checkLinearConnection,
@@ -73,10 +76,11 @@ export function useTaskPageGlobalEffects(
     checkMatterConnection
   } = appStoreActions
   const githubTasksBusy = githubListPending || tasksRefreshing || tasksFiltering
-  // GitHub and Linear details replace the list in-page; the Jira detail is a Sheet that owns Esc.
+  // GitHub, Linear and Matter details replace the list in-page; the Jira detail is a Sheet that owns Esc.
   const detailPageOpen =
     (taskSource === 'github' && Boolean(dialogWorkItem)) ||
-    (taskSource === 'linear' && Boolean(selectedLinearIssue))
+    (taskSource === 'linear' && Boolean(selectedLinearIssue)) ||
+    (taskSource === 'matter' && Boolean(selectedMatterIssueId))
   useEffect(() => {
     // Why: when a modal is open, let it own Esc dismissal.
     if (
@@ -105,7 +109,11 @@ export function useTaskPageGlobalEffects(
           return
         }
         event.preventDefault()
-        closeTaskDetailPage()
+        if (taskSource === 'matter') {
+          setSelectedMatterIssueId(null)
+        } else {
+          closeTaskDetailPage()
+        }
         return
       }
 
@@ -148,7 +156,10 @@ export function useTaskPageGlobalEffects(
     newIssueOpen,
     newLinearIssueOpen,
     newJiraIssueOpen,
-    selectedJiraIssue
+    selectedJiraIssue,
+    selectedMatterIssueId,
+    setSelectedMatterIssueId,
+    taskSource
   ])
   useEffect(() => {
     // The host owns freshness. Reopening Tasks can pick up an external install or sign-in.

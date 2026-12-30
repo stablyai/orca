@@ -63,6 +63,7 @@ export function useWorkItemSourcePresentation(
     branchesLoading,
     linearLoading,
     jiraLoading,
+    matterLoading,
     linearUrlLoadingFeedbackQuery,
     settledLinearUrlQuery
   } = foundation
@@ -274,6 +275,7 @@ export function useWorkItemSourcePresentation(
       branchesLoading ||
       visibleLinearLoading ||
       jiraLoading ||
+      matterLoading ||
       (mode === 'jira' && !foundation.disabled && !foundation.jiraConnection.loaded)
   // Why: only spin on first load, not refreshes with retained rows.
   const showSearchSpinner = loading && searchResultRows.length === 0

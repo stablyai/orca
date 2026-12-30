@@ -65,6 +65,7 @@ export function useTaskPageMatterListState(
   const [detailError, setDetailError] = useState<string | null>(null)
   const [members, setMembers] = useState<MatterMember[]>([])
   const mountedRef = useRef(true)
+  const pageRequestSeqRef = useRef(0)
   useEffect(() => {
     mountedRef.current = true
     return () => {
@@ -103,6 +104,7 @@ export function useTaskPageMatterListState(
       if (!active) {
         return
       }
+      const requestSeq = ++pageRequestSeqRef.current
       setLoading(true)
       setError(null)
       const outcome = await fetchMatterPage(matterTaskSourceContext, {
@@ -110,7 +112,7 @@ export function useTaskPageMatterListState(
         search: appliedSearch.trim() || null,
         cursor
       })
-      if (!mountedRef.current) {
+      if (!mountedRef.current || requestSeq !== pageRequestSeqRef.current) {
         return
       }
       setLoading(false)

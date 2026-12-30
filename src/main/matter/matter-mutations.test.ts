@@ -482,6 +482,54 @@ describe('Matter write-back RPC', () => {
     })
   })
 
+  it('keeps setAssignees successful when the detail read-back fails', async () => {
+    const state: FakeMatter = assignedState([])
+    const baseFetch = fakeFetch(state)
+    let failRead = false
+    vi.stubGlobal('fetch', async (url: string | URL | Request, init?: RequestInit) => {
+      const method = String(url).split('/api/')[1]
+      if (method === 'matterIssues/get' && failRead) {
+        return jsonResponse({ ok: false, error: { code: 'http/unreachable', message: 'offline' } })
+      }
+      if (method === 'matterIssues/setAssignees') {
+        failRead = true
+      }
+      return baseFetch(url, init)
+    })
+    const result = await setMatterIssueAssignees(settings, {
+      issueId: 'ISS-1',
+      memberIds: ['u1']
+    })
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.issue.id).toBe('ISS-1')
+      expect(result.issue.assignees).toEqual(['u1'])
+      expect(result.issue.assigneeNames).toEqual(['Ada'])
+    }
+  })
+
+  it('keeps the request timeout armed through the response body read', async () => {
+    vi.stubGlobal('fetch', async (_url: string | URL | Request, init?: RequestInit) => {
+      const signal = init?.signal
+      return {
+        status: 200,
+        json: () =>
+          new Promise((_resolve, reject) => {
+            signal?.addEventListener('abort', () => reject(new Error('aborted')))
+          })
+      }
+    })
+    const client = new MatterClient({
+      baseUrl: 'http://matter.local:3211',
+      token: 'pat-test',
+      timeoutMs: 10
+    })
+    await expect(client.whoami()).rejects.toMatchObject({
+      code: 'http/unreachable',
+      message: 'Matter request timed out.'
+    })
+  })
+
   it('forwards a conflict result through the RPC handler', async () => {
     const state: FakeMatter = newState([makeIssue()])
     withFake(state)

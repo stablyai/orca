@@ -58,12 +58,38 @@ export function MatterIssueEditor({
     contentDirty,
     assigneesDirty,
     toggleAssignee,
-    buildFieldsPatch
+    buildFieldsPatch,
+    reconcileFields,
+    reconcileContent,
+    reconcileStatus,
+    reconcileAssignees
   } = draft
   const saveFields = async (): Promise<void> => {
     const patch = buildFieldsPatch()
-    if (patch) {
-      await onSaveFields(patch)
+    if (!patch) {
+      return
+    }
+    const saved = await onSaveFields(patch)
+    if (saved) {
+      reconcileFields(saved)
+    }
+  }
+  const saveStatus = async (): Promise<void> => {
+    const saved = await onSaveStatus(draft.status)
+    if (saved) {
+      reconcileStatus(saved)
+    }
+  }
+  const saveAssignees = async (): Promise<void> => {
+    const saved = await onSaveAssignees(selectedAssignees)
+    if (saved) {
+      reconcileAssignees(saved)
+    }
+  }
+  const saveContent = async (): Promise<void> => {
+    const saved = await onSaveContent(md)
+    if (saved) {
+      reconcileContent(saved)
     }
   }
 
@@ -84,7 +110,7 @@ export function MatterIssueEditor({
         issueId={issue.id}
         draft={draft}
         saving={saving}
-        onSaveStatus={onSaveStatus}
+        onSaveStatus={() => void saveStatus()}
       />
       <MatterAssigneesField
         issueId={issue.id}
@@ -108,7 +134,7 @@ export function MatterIssueEditor({
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => void onSaveAssignees(selectedAssignees)}
+            onClick={() => void saveAssignees()}
             disabled={saving}
           >
             {t('taskProviders.matter.saveAssignees', 'Save assignees')}
@@ -132,7 +158,7 @@ export function MatterIssueEditor({
         saving={saving}
         dirty={contentDirty}
         onChange={setMd}
-        onSave={() => void onSaveContent(md)}
+        onSave={() => void saveContent()}
       />
     </div>
   )
@@ -234,7 +260,7 @@ function MatterFieldsGrid({
   issueId: string
   draft: MatterIssueDraft
   saving: boolean
-  onSaveStatus: (status: string) => Promise<MatterIssue | null>
+  onSaveStatus: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const {
@@ -285,7 +311,7 @@ function MatterFieldsGrid({
                 size="icon-sm"
                 variant="outline"
                 aria-label={t('taskProviders.matter.applyStatus', 'Save status')}
-                onClick={() => void onSaveStatus(status)}
+                onClick={onSaveStatus}
                 disabled={saving}
               >
                 <Check className="size-3.5" />

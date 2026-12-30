@@ -149,14 +149,14 @@ export class MatterClient {
         signal: controller.signal
       })
     } catch (error) {
+      clearTimeout(timer)
       throw new MatterRemoteError(
         'http/unreachable',
         error instanceof Error ? error.message : 'Could not reach the Matter service.'
       )
-    } finally {
-      clearTimeout(timer)
     }
     if (response.status === 401 || response.status === 403) {
+      clearTimeout(timer)
       throw new MatterRemoteError(
         'identity/unauthorized',
         'Matter rejected the personal access token.',
@@ -167,15 +167,20 @@ export class MatterClient {
     }
     let json: unknown
     try {
+      // Why: keep the timeout armed until the body is read, not only through headers.
       json = await response.json()
     } catch {
       throw new MatterRemoteError(
-        'http/invalid-response',
-        'Matter returned an unreadable response.',
+        controller.signal.aborted ? 'http/unreachable' : 'http/invalid-response',
+        controller.signal.aborted
+          ? 'Matter request timed out.'
+          : 'Matter returned an unreadable response.',
         {
           status: response.status
         }
       )
+    } finally {
+      clearTimeout(timer)
     }
     const envelope = parseEnvelope(json)
     if (!envelope) {

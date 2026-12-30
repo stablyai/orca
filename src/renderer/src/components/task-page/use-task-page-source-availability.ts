@@ -179,12 +179,14 @@ export function useTaskPageSourceAvailability(
   const jiraTaskSourceScopeKey = jiraTaskSourceContext
     ? getTaskSourceCacheScope(jiraTaskSourceContext)
     : providerRuntimeContextKey
+  // Matter status is read from the local host (checkMatterConnection), so its context/availability stay local too.
+  const matterTaskSourceHostId = 'local' as const
   const matterTaskSourceContext = useMemo(
     () =>
       normalizeTaskSourceContext({
         provider: 'matter',
         projectId: fallbackTaskSourceProjectId,
-        hostId: accountBackedTaskSourceHostId,
+        hostId: matterTaskSourceHostId,
         providerIdentity: {
           provider: 'matter',
           workspaceId: matterStatus?.workspaceId ?? null,
@@ -192,7 +194,7 @@ export function useTaskPageSourceAvailability(
         },
         accountLabel: matterStatus?.workspaceName ?? matterStatus?.viewer?.name ?? null
       }),
-    [accountBackedTaskSourceHostId, fallbackTaskSourceProjectId, matterStatus]
+    [fallbackTaskSourceProjectId, matterStatus]
   )
   const matterTaskSourceScopeKey = matterTaskSourceContext
     ? getTaskSourceCacheScope(matterTaskSourceContext)
@@ -201,10 +203,11 @@ export function useTaskPageSourceAvailability(
     if (taskSource !== 'linear' && taskSource !== 'jira' && taskSource !== 'matter') {
       return []
     }
-    const host = hostRegistryById.get(accountBackedTaskSourceHostId)
-    const availability = getTaskSourceHostAvailabilityForHost(host, accountBackedTaskSourceHostId)
+    const hostId = taskSource === 'matter' ? matterTaskSourceHostId : accountBackedTaskSourceHostId
+    const host = hostRegistryById.get(hostId)
+    const availability = getTaskSourceHostAvailabilityForHost(host, hostId)
     return availability ? [availability] : []
-  }, [accountBackedTaskSourceHostId, hostRegistryById, taskSource])
+  }, [accountBackedTaskSourceHostId, hostRegistryById, matterTaskSourceHostId, taskSource])
   return {
     getTaskPickerRepoHostLabel,
     taskSourceHostAvailability,
@@ -212,6 +215,7 @@ export function useTaskPageSourceAvailability(
     unreachableTaskSourceHostKey,
     recheckUnreachableTaskSourceHosts,
     accountBackedTaskSourceHostId,
+    matterTaskSourceHostId,
     linearTaskSourceContext,
     jiraTaskSourceContext,
     jiraTaskSourceScopeKey,

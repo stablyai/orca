@@ -281,7 +281,8 @@ function useTaskPageGroups(): TaskPageGroups {
     linearDetail,
     newLinearIssue,
     newJiraIssue,
-    githubListing
+    githubListing,
+    matterList
   })
   useTaskPageLinearEffects({
     ...source,

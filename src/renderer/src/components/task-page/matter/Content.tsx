@@ -100,7 +100,7 @@ function MatterDetail({
           </div>
           {editing ? (
             <MatterIssueEditor
-              key={`${issue.id}:${issue.rev}:${issue.contentRev}:${issue.assignees.join(',')}`}
+              key={issue.id}
               issue={issue}
               members={members}
               saving={saving}
