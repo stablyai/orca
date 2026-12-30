@@ -36,17 +36,20 @@ function TabCountGlyph({ color }: { color?: string }) {
 export function MobileSessionTabsButton({
   tabs,
   activeTabId,
+  opening,
   active,
   onPress
 }: {
   tabs: readonly MobileSessionTabSummary[]
   activeTabId: string | null
+  /** A new tab is on its way, and already counted. */
+  opening: boolean
   /** The docked sidebar is showing. */
   active: boolean
   onPress: () => void
 }) {
   const t = useMobileTranslation()
-  const count = countMobileSessionDesktopTabs(tabs)
+  const count = countMobileSessionDesktopTabs(tabs) + (opening ? 1 : 0)
   const needYou = countMobileSessionDesktopTabs(
     tabs.filter((row) => row.tab.id !== activeTabId && row.group === 'needs-you')
   )

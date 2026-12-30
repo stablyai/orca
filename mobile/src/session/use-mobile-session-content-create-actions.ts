@@ -1,6 +1,7 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { WorkspacePeerContext } from '../navigation/workspace-peer-route'
 import { useContext, useLayoutEffect, useRef } from 'react'
+import { Keyboard } from 'react-native'
 import { createNonSecureContextUuid as createBrowserPageId } from '../../../src/shared/identifiers/non-secure-context-uuid'
 import { isBlankBrowserUrl, normalizeBrowserUrl } from '../browser/pane-view/browser-url'
 import { markNewBrowserTabForAddressFocus } from '../browser/pane-view/new-browser-tab-address-focus'
@@ -18,6 +19,7 @@ import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-mes
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { isFileExistsErrorMessage } from '../files/mutation-ownership/file-exists-error'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
+import { dropPendingTab } from './tabs/pending-new-tab'
 
 const PENDING_BROWSER_FOCUS_TIMEOUT_MS = 15_000
 
@@ -77,9 +79,14 @@ export function useMobileSessionContentCreateActions(
   const { worktreeId } = scope.route
   const { client, workspaceServer } = scope.connection
   const currentBrowserRoute = useCurrentBrowserRoute(scope)
-  const { tabSwitchSeqRef, sessionTabsRef } = scope.tabState
-  const { setCreatingBrowser, creatingMarkdown, setCreatingMarkdown, setCreateError } =
-    scope.creation
+  const { tabSwitchSeqRef, sessionTabsRef, activeSessionTabIdRef } = scope.tabState
+  const {
+    setCreatingBrowser,
+    creatingMarkdown,
+    setCreatingMarkdown,
+    setCreateError,
+    setPendingTab
+  } = scope.creation
   const { pendingBrowserFocusPageIdRef, switchSessionTabRef, handleCreateBrowserRef, linkTabRef } =
     scope.selection
   const { browserScreencastSupportedRef } = scope.hostFeatures
@@ -191,6 +198,19 @@ export function useMobileSessionContentCreateActions(
     creatingPageIdRef.current = provisionalPageId
     setCreatingBrowser({ pageId: provisionalPageId, isLink })
     setCreateError('')
+    const dropPending = () => dropPendingTab(setPendingTab, provisionalPageId)
+    if (!tappedLink) {
+      Keyboard.dismiss()
+      setPendingTab({
+        key: provisionalPageId,
+        type: 'browser',
+        title: translate('session.sheets.browser', 'Browser'),
+        agentId: null,
+        fromTabId: activeSessionTabIdRef.current,
+        openTabIds: new Set(sessionTabsRef.current.map((tab) => tab.id))
+      })
+      scheduleDelayedAction(dropPending, PENDING_BROWSER_FOCUS_TIMEOUT_MS)
+    }
     let responseReceived = false
     try {
       const response = await sessionBrowserTabCreate.request(
@@ -273,6 +293,7 @@ export function useMobileSessionContentCreateActions(
       scheduleDelayedAction(() => void fetchPendingBrowserSessionTabs(), 1200)
       return true
     } catch (err) {
+      dropPending()
       // Clear provisional marks on known-unsent pre-send errors; keep them when delivery is ambiguous.
       if (!responseReceived && !isRpcDeliveryUnknown(err)) {
         unmarkPhoneOpenedBrowserPage(worktreeId, provisionalPageId)

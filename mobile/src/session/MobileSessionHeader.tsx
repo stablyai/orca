@@ -22,6 +22,7 @@ import {
 import { mobileSessionHeaderMenuScopeKey } from './mobile-header-menu-target'
 import { mobileAgentViewSwitch } from './native-chat/conversation/mobile-native-chat-toggle-action'
 import { MobileSessionTitleBlock, sessionTitleTabMark } from './MobileSessionTitleBlock'
+import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import { MobileSessionTabsButton } from './tabs/MobileSessionTabsButton'
 import { isForkedChatTab } from './tabs/mobile-session-tab-rows'
 import { useMobileWorkerLabelPlace } from './tabs/mobile-worker-auto-close'
@@ -152,7 +153,7 @@ export function MobileSessionHeader({
   const { worktreeName } = controller.workspace
   const { setHeaderMoreActionsTarget } = controller.sheets
   const { canReturnToChat, handleBack } = controller.fileActions
-  const { showConnectionRetry, terminalSummary, statusDot } = controller.presentation
+  const { showConnectionRetry, terminalSummary, statusDot, pendingTab } = controller.presentation
   const { routeBot, botStatus, itemsOnPhone, openBotPanel } = controller.bot
   const { activePanel } = controller.screenLayout
   const { handlePanelTap } = controller.panelRoutes
@@ -163,7 +164,9 @@ export function MobileSessionHeader({
   // A switched-back terminal shows its last screen at once; only a slow catch-up shows the refresh line.
   const catchingUp = useSyncExternalStore(terminalResume.subscribe, terminalResume.anyCatchingUp)
   // While offline the header already says so; a resume queued for the reconnect isn't a refresh.
-  const showRefreshLine = useRefreshHint(catchingUp && connState === 'connected')
+  const showRefreshLine = useRefreshHint(
+    (catchingUp || pendingTab !== null) && connState === 'connected'
+  )
   const moreRef = useRef<HostInstance>(null)
   const titleRef = useRef<HostInstance>(null)
   // A bot's home trades ⋯ for its Items; the title still opens the menu, centred under it.
@@ -234,11 +237,23 @@ export function MobileSessionHeader({
         icon={ChevronLeft}
         onPress={press(handleBack)}
       />
-      {!routeBot ? <AgentViewButton controller={controller} press={press} /> : null}
+      {!routeBot && !pendingTab ? <AgentViewButton controller={controller} press={press} /> : null}
     </>
   )
   // The tab is the title; with none open, the workspace is.
-  const title = active ? (
+  const title = pendingTab ? (
+    <MobileSessionTitleBlock
+      title={pendingTab.title}
+      leading={
+        <MobileSessionTabMark row={{ tab: pendingTab, agentId: pendingTab.agentId }} size={16} />
+      }
+      subtitle={tabStatus}
+      status={connectionIssue ? statusDot : null}
+      accessibilityLabel={pendingTab.title}
+      showConnectionRetry={showConnectionRetry}
+      onRetry={press(retry)}
+    />
+  ) : active ? (
     <MobileSessionTitleBlock
       ref={titleRef}
       title={active.title}
@@ -295,12 +310,14 @@ export function MobileSessionHeader({
           ref={moreRef}
           accessibilityLabel={t('session.header.moreActions', 'More session actions')}
           icon={MoreHorizontal}
+          disabled={pendingTab !== null}
           onPress={press(openMenu)}
         />
       )}
       <MobileSessionTabsButton
         tabs={tabs}
         activeTabId={activeSessionTabId}
+        opening={pendingTab !== null && tabs.every((row) => pendingTab.openTabIds.has(row.tab.id))}
         active={sidebar.docked && sidebar.open}
         onPress={press(sidebar.toggle)}
       />

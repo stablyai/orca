@@ -34,6 +34,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
   } = scope.tabState
   const { setSplitTerminalHandles, visibleTerminalHandlesRef } = scope.panes
   const { markdownDocs, fileDocs } = scope.documents
+  const { setPendingTab } = scope.creation
   const { orphanedMarkdownTabIdsRef } = scope.tabApplication
   const { terminalUnsubsRef, subscribingHandlesRef, terminalDiagnosticsRef } = scope.streams
   const {
@@ -187,6 +188,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionTabSwitchingSco
 
   const switchSessionTab = useCallback(
     (tab: MobileSessionTab, options?: SwitchSessionTabOptions) => {
+      setPendingTab(null)
       if (isCachedActiveDocumentRetap(tab, activeSessionTabId, { markdownDocs, fileDocs })) {
         keepReturnedFile(pendingSelectionRef, tab.id)
         return

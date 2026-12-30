@@ -10,6 +10,8 @@ import { pressedStyle } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-session-styles'
+import { DEFAULT_TERMINAL_THEME } from '../terminal/terminal-webview-html/theme'
+import type { PendingNewTab } from './tabs/pending-new-tab'
 import { SessionPageStage } from './motion/SessionPageStage'
 import type { SessionPageMotion } from './motion/use-session-page-motion'
 import { MobileSessionActiveContent } from './MobileSessionActiveContent'
@@ -34,6 +36,7 @@ export type MobileSessionContentRowController = Pick<
   | 'workspace'
   | 'screenLayout'
   | 'creation'
+  | 'presentation'
   | 'sheets'
   | 'selection'
   | 'feedback'
@@ -67,6 +70,8 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
     controller.screenLayout
   const { setCreateWarningState } = controller.creation
   const { createWarning } = controller.feedback
+  const { pendingTab, pendingTabCovers } = controller.presentation
+  const opening = pendingTabCovers ? pendingTab : null
   const { dictation, cancelDictation } = controller.dictationControls
   const { handleSessionContentRowLayout } = controller.panelRoutes
   // Read before the JSX so the docked panel re-renders for these two values, not for their whole groups.
@@ -128,8 +133,9 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
         <MobileDictationLiveContext.Provider value={dictationLive}>
           <SessionPageStage
             motion={motion}
-            tabId={controller.tabState.activeSessionTabId}
-            view={controller.nativeChat.showNativeChat ? 'chat' : 'tab'}
+            tabId={opening?.key ?? controller.tabState.activeSessionTabId}
+            view={!opening && controller.nativeChat.showNativeChat ? 'chat' : 'tab'}
+            opening={opening !== null}
           >
             <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
               <MobileSessionActiveContent
@@ -143,6 +149,9 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
               terminalHeight={terminalHeight}
               onOverlapChange={setDockOverlap}
             />
+            {opening ? (
+              <PendingTabPage tab={opening} terminals={controller.terminalState.terminals} />
+            ) : null}
           </SessionPageStage>
         </MobileDictationLiveContext.Provider>
         <MobileSessionConnectionBanner controller={controller} connectionIssue={connectionIssue} />
@@ -162,6 +171,27 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
     </View>
   )
 })
+
+// Keeps every touch from the tab under it, which is no longer the one in front.
+function PendingTabPage({
+  tab,
+  terminals
+}: {
+  tab: PendingNewTab
+  terminals: MobileSessionContentRowController['terminalState']['terminals']
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const theme = terminals[0]?.terminalTheme?.theme ?? DEFAULT_TERMINAL_THEME
+  return (
+    <View
+      style={[
+        styles.pendingTabPage,
+        tab.type === 'terminal' && !tab.agentId && { backgroundColor: theme.background }
+      ]}
+      accessibilityState={{ busy: true }}
+    />
+  )
+}
 
 function CreateWarningDismiss(props: { label: string; onPress: () => void }) {
   const colors = useMobileColors()
