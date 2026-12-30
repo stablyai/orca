@@ -1,4 +1,5 @@
 import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../../shared/terminal/replay/terminal-scrollback-limits'
+import { getUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 import { clampUtf8Tail } from '../delivery/pty-eager-buffer-clamp'
 import type { PtyDataMeta } from '../delivery/pty-dispatcher'
 
@@ -31,7 +32,7 @@ export class PtyShutdownOutputQueue {
     const tailOffset = tail.events.length
     tail.events.push({ ...event, data: clamped.data })
     const coveredOutput = event.kind === 'data' ? event.meta?.coveredOutput : undefined
-    const bytes = clamped.bytes + (coveredOutput?.length ?? 0)
+    const bytes = clamped.bytes + getUtf8ByteLength(coveredOutput ?? '')
     if (bytes !== clamped.data.length) {
       tail.eventBytes ??= new Uint32Array(EVENT_CHUNK_SIZE)
       tail.eventBytes[tailOffset] = bytes

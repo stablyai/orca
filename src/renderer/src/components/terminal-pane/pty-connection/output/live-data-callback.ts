@@ -74,8 +74,18 @@ type LiveDataCallbackSession = PaneSessionBase &
     | 'requestHiddenOutputRestoreIfNeeded'
   >
 
-function isOnlyForTextDetectors(meta: PtyDataMeta | undefined): boolean {
+function isStandIn(meta: PtyDataMeta | undefined): meta is PtyDataMeta {
   return meta?.coveredOutput !== undefined && meta.seq === undefined
+}
+
+/** Noted on arrival, as images can be painted before it is written. */
+function withStandInPlace(
+  session: LiveDataCallbackSession,
+  meta: PtyDataMeta | undefined
+): PtyDataMeta | undefined {
+  return isStandIn(meta) && meta.standInAfterImages === undefined
+    ? { ...meta, standInAfterImages: session.replayPayloadGeneration }
+    : meta
 }
 
 function newerImageShowsAll(meta: PtyDataMeta): boolean {
@@ -116,6 +126,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       return
     }
     const ptyId = session.transport.getPtyId()
+    meta = withStandInPlace(session, meta)
     let arrivedData = data
     let arrivedMeta = meta
     const admitLiveStreamBytes = (
@@ -210,7 +221,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     if (codexBackfillNotice) {
       session.reportError(codexBackfillNotice)
     }
-    if (!data && isOnlyForTextDetectors(meta)) {
+    if (!data && isStandIn(meta)) {
       session.schedulePendingStartupCommandDelivery()
       return
     }
@@ -269,7 +280,8 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
       data,
       seq: meta?.seq,
       rawLength: meta?.rawLength,
-      midEscape: boundaryUnknown ? ('unknown' as const) : arrivedMeta?.midEscape
+      midEscape: boundaryUnknown ? ('unknown' as const) : arrivedMeta?.midEscape,
+      standInAfterImages: meta?.standInAfterImages
     }
     // Why: a hidden Codex query can split just before visibility flips; hand xterm the completed query while other bytes still follow restore.
     const pendingForegroundQuery = foreground

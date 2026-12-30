@@ -50,6 +50,8 @@ export type PtyDataMeta = {
    * look for text read it: never the terminal, the history, or what acts on bells, titles and the like.
    */
   coveredOutput?: string
+  /** For text that the host sent in place of output which an image shows: how many images it had pushed by then. */
+  standInAfterImages?: number
 }
 
 /** Sidecar PTY-data observers, invoked AFTER the primary handler so a side-effect-only watcher can't delay xterm rendering. */

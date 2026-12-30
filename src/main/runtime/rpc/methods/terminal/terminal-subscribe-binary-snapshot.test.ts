@@ -43,6 +43,8 @@ type PhonePublication = {
   pendingOutput?: TerminalOutputChunk[]
   /** Output from this position on that reaches the server only once the stream is live. */
   lateFrom?: number
+  /** More queries came with it than the server keeps. */
+  lateQueriesOverflow?: boolean
   /** Arrives right before the other late output. */
   lateFirst?: { data: string; rawLength: number }
   /** Other clients of this subscription are not sent the escape their image ends in. */
@@ -75,6 +77,7 @@ async function publishToPhone({
   creditRecovery,
   pendingOutput = [],
   lateFrom,
+  lateQueriesOverflow = false,
   lateFirst,
   isMobile = true
 }: PhonePublication = {}): Promise<string[]> {
@@ -179,6 +182,7 @@ async function publishToPhone({
       const data = (beforeCut + afterCut).slice(lateFrom)
       const seq = beforeCut.length + afterCut.length
       state.pendingQuerySequences.push(...(pendingQuery ? [pendingQuery] : []))
+      state.pendingQueryOverflowed = lateQueriesOverflow
       const numbering = runtime.parts.output.outputSequences.numberingOf(args.ptyId)
       if (lateFirst) {
         const meta = { seq: lateFrom, rawLength: lateFirst.rawLength, transformed: true }
@@ -263,6 +267,19 @@ describe('phone terminal snapshot cut inside an escape', () => {
     )
     await expectPhoneMatchesDesktop(phone, 'one\r\ntwo\r\nthree')
     expect(cursorReplies).toBe(lateFirst.data ? 1 : 0)
+  })
+
+  it('replays the queries it kept of a burst that was too long', async () => {
+    const { cursorReplies } = await writePhone(
+      await publishToPhone({
+        beforeCut: 'one\r\ntwo\r\n',
+        afterCut: '',
+        lateFrom: 5,
+        pendingQuery: queryAt('\x1b[6n', 5),
+        lateQueriesOverflow: true
+      })
+    )
+    expect(cursorReplies).toBe(1)
   })
 
   it.each([

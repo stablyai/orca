@@ -18,6 +18,8 @@ import { getOutputAfterSnapshotSeq } from './terminal-stream-replay'
 const YIELDED_QUERY_MAX_AGE_MS = 5_000
 // Room for a full-screen program's whole start-up burst, so its mode queries cannot evict the fence it waits on.
 const YIELDED_QUERY_MAX_ENTRIES = 64
+// Behind an image each one is replayed at once, so this only bounds what one flood of them can hold.
+const QUERIES_BEHIND_IMAGE_MAX_ENTRIES = 4096
 
 /** `discarded`: main dropped the carrying output unsent, so the next covering snapshot owes the replay.
  * `stateful`: the reply depends on screen or mode state, so only the snapshot it was buffered behind can replay it. */
@@ -71,13 +73,17 @@ export function recordYieldedTerminalQueries(
       stream.yieldedQueries.push({ seq, data: query.data, at, stateful: true })
     }
   }
-  let excess = stream.yieldedQueries.length - YIELDED_QUERY_MAX_ENTRIES
-  if (excess > 0) {
+  if (stream.yieldedQueries.length > YIELDED_QUERY_MAX_ENTRIES) {
+    const imageSeq = stream.recoveryImage?.seq ?? 0
+    const behindImage = stream.yieldedQueries.filter((query) => query.seq <= imageSeq)
+    const others = stream.yieldedQueries.filter((query) => query.seq > imageSeq)
+    let excess = others.length - YIELDED_QUERY_MAX_ENTRIES
     // Stateful queries go first: the fence a program waits on is stateless.
-    stream.yieldedQueries = stream.yieldedQueries.filter(
-      (query) => !query.stateful || excess-- <= 0
-    )
-    stream.yieldedQueries.splice(0, stream.yieldedQueries.length - YIELDED_QUERY_MAX_ENTRIES)
+    const kept = others.filter((query) => !query.stateful || excess-- <= 0)
+    stream.yieldedQueries = [
+      ...behindImage.slice(-QUERIES_BEHIND_IMAGE_MAX_ENTRIES),
+      ...kept.slice(-YIELDED_QUERY_MAX_ENTRIES)
+    ]
   }
   return queries.length > 0
 }

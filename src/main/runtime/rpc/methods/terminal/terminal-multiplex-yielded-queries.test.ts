@@ -178,6 +178,21 @@ it.each([
   }
 )
 
+it('has the viewer answer a whole burst of queries that its initial snapshot covers', async () => {
+  const view = await attachToHiddenPty()
+  const output = '\x1b[c'.repeat(100)
+  vi.spyOn(view.runtime.parts.screens, 'serializeTerminalBuffer').mockResolvedValue({
+    data: '$ ',
+    cols: 80,
+    rows: 24,
+    seq: output.length,
+    source: 'headless'
+  })
+  await view.publishSnapshot()
+  view.runtime.parts.ingestion.onPtyData(PTY_ID, output, NOW)
+  expect(await view.viewerReplies()).toHaveLength(100)
+})
+
 it('hands back only the stateless queries when the view leaves before its snapshot', async () => {
   const view = await attachToHiddenPty()
   view.runtime.parts.ingestion.onPtyData(PTY_ID, '$ \x1b[6n\x1b[c', NOW)

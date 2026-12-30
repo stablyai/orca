@@ -156,6 +156,9 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (meta?.midEscape) {
       pending.midEscape = meta.midEscape
     }
+    if (meta?.standInAfterImages !== undefined) {
+      pending.standInAfterImages = meta.standInAfterImages
+    }
     if (!session.hiddenRestoreQueue.push(pending)) {
       for (const chunk of session.hiddenRestoreQueue.takeAllAsOverflow()) {
         session.salvageRendererQueriesFromDiscardedRestoreData(chunk.data)

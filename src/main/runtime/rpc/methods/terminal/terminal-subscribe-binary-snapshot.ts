@@ -83,7 +83,7 @@ export function pushLiveOutput(
     let output = ''
     let readTo = 0
     let queries = ''
-    for (const query of state.pendingQueryOverflowed ? [] : state.pendingQuerySequences) {
+    for (const query of state.pendingQuerySequences) {
       if (query.endSeq <= image.seq) {
         const end = Math.max(readTo, query.endSeq - startSeq)
         output += image.signals.read(covered.slice(readTo, end)) + query.data
