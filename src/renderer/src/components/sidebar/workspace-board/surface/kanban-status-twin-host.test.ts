@@ -47,4 +47,52 @@ describe('card menu status for a workspace id on two hosts', () => {
       }
     ])
   })
+
+  it('pins the host of the card that was dragged when two hosts share an id', () => {
+    const cards = [copy('local'), copy('runtime:box')]
+    const updateWorktreesMeta = vi.fn()
+    const { result } = renderHook(() =>
+      useWorkspaceKanbanWorktreeActions(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pinWorktreesByKey reads only these.
+        {
+          workspaceStatuses: statuses,
+          worktreeById: buildUnambiguousWorktreeIdIndex(cards),
+          worktreeByKey: new Map(cards.map((card) => [getWorktreeHostIdentity(card), card])),
+          updateWorktreesMeta,
+          maybeSyncTaskStatuses: vi.fn()
+        } as unknown as Parameters<typeof useWorkspaceKanbanWorktreeActions>[0]
+      )
+    )
+
+    result.current.pinWorktreesByKey([getWorktreeHostIdentity(cards[1])])
+
+    expect(updateWorktreesMeta).toHaveBeenCalledWith([
+      {
+        worktreeId: 'app::/src/fix',
+        updates: { isPinned: true },
+        executionHostId: 'runtime:box'
+      }
+    ])
+  })
+
+  it('ignores an ambiguous bare id on the native pin drop path', () => {
+    const cards = [copy('local'), copy('runtime:box')]
+    const updateWorktreesMeta = vi.fn()
+    const { result } = renderHook(() =>
+      useWorkspaceKanbanWorktreeActions(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pinWorktrees reads only these.
+        {
+          workspaceStatuses: statuses,
+          worktreeById: buildUnambiguousWorktreeIdIndex(cards),
+          worktreeByKey: new Map(cards.map((card) => [getWorktreeHostIdentity(card), card])),
+          updateWorktreesMeta,
+          maybeSyncTaskStatuses: vi.fn()
+        } as unknown as Parameters<typeof useWorkspaceKanbanWorktreeActions>[0]
+      )
+    )
+
+    result.current.pinWorktrees([cards[1].id])
+
+    expect(updateWorktreesMeta).not.toHaveBeenCalled()
+  })
 })

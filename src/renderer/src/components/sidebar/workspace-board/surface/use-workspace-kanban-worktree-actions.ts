@@ -234,14 +234,14 @@ export function useWorkspaceKanbanWorktreeActions(args: {
     },
     [args]
   )
-  const pinWorktrees = useCallback(
-    (worktreeIds: readonly string[]) => {
+  const pinWorktreesByKey = useCallback(
+    (worktreeKeys: readonly string[]) => {
       const updates: WorktreeMetaBatchUpdate[] = []
-      for (const worktreeId of worktreeIds) {
-        const current = args.worktreeById.get(worktreeId)
+      for (const key of worktreeKeys) {
+        const current = args.worktreeByKey.get(key)
         if (current && !current.isPinned) {
           updates.push({
-            worktreeId,
+            worktreeId: current.id,
             updates: { isPinned: true },
             executionHostId: current.hostId ?? 'local'
           })
@@ -254,6 +254,17 @@ export function useWorkspaceKanbanWorktreeActions(args: {
     },
     [args]
   )
+  const pinWorktrees = useCallback(
+    (worktreeIds: readonly string[]) => {
+      // These drops carry bare ids, so only an id one host owns can name its card.
+      const worktreeKeys = worktreeIds.flatMap((worktreeId) => {
+        const current = args.worktreeById.get(worktreeId)
+        return current ? [getWorktreeHostIdentity(current)] : []
+      })
+      pinWorktreesByKey(worktreeKeys)
+    },
+    [args.worktreeById, pinWorktreesByKey]
+  )
   return {
     dropPointerDraggedWorktreesInStatus,
     dropWorktreesAtEndOfStatus,
@@ -261,6 +272,7 @@ export function useWorkspaceKanbanWorktreeActions(args: {
     moveWorktreesToStatus,
     pinWorktree,
     pinWorktrees,
+    pinWorktreesByKey,
     shouldWriteDropManualOrder
   }
 }
