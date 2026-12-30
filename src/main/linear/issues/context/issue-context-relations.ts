@@ -16,8 +16,9 @@ import {
   type RawRelationsResponse
 } from './issue-context-graphql'
 
-// Estimated from Linear's docs, 50 issues with 8 links each way cost 5,900 to 12,100 points; the query limit is 10,000.
 const LISTED_RELATIONS_PER_DIRECTION = 8
+// By Linear's docs, 25 issues with these links cost 3,000 to 6,000 points and 50 could cost 12,100; the query limit is 10,000.
+export const LISTED_RELATIONS_ISSUE_PAGE_SIZE = 25
 
 export const LISTED_RELATION_FIELDS = `
   relations(first: ${LISTED_RELATIONS_PER_DIRECTION}) {

@@ -21,7 +21,11 @@ import {
   type RawIssue,
   type RawIssueRelations
 } from './context/issue-context-graphql'
-import { LISTED_RELATION_FIELDS, mapListedRelations } from './context/issue-context-relations'
+import {
+  LISTED_RELATION_FIELDS,
+  LISTED_RELATIONS_ISSUE_PAGE_SIZE,
+  mapListedRelations
+} from './context/issue-context-relations'
 import { linearConnectionHasNextPage } from './context/linear-connection-pages'
 import { resolveWorkspaceSelector } from './context/workspace-selector-resolution'
 import { encodeIssueListCursor, resolveIssueListCursor } from './mcp-issue-list-cursor'
@@ -180,16 +184,16 @@ async function readIssueListWorkspace(
 ): Promise<WorkspaceIssuePage> {
   const filter = buildIssueFilter(request)
   const query = listIssuesQuery(request.relations ? LISTED_RELATION_FIELDS : '')
+  // ISSUE_FIELDS includes labels(first: 50), multiplying the complexity of each issue page.
+  const pageSize = request.relations
+    ? LISTED_RELATIONS_ISSUE_PAGE_SIZE
+    : LINEAR_ISSUE_API_PAGE_SIZE_MAX
   const issues: WorkspaceIssuePage['issues'] = []
   let after = request.cursor
   let hasMore = false
   let nextCursor: string | undefined
   for (let page = 0; page < LIST_ISSUES_MAX_PAGES; page += 1) {
-    // ISSUE_FIELDS includes labels(first: 50), multiplying the complexity of each issue page.
-    const first =
-      limit === null
-        ? LINEAR_ISSUE_API_PAGE_SIZE_MAX
-        : Math.min(limit - issues.length, LINEAR_ISSUE_API_PAGE_SIZE_MAX)
+    const first = limit === null ? pageSize : Math.min(limit - issues.length, pageSize)
     // Each page takes its own concurrency slot so a long walk cannot starve other reads.
     const connection = await withLinearRead(entry, async () => {
       const raw = await entry.client.client.rawRequest<
