@@ -1,4 +1,3 @@
-import { hostedBrowserDisconnected, hostedBrowserReady } from './backend-hosted-browser-control'
 import { spawnProcess } from '@orca/process-host'
 import { dirname } from 'node:path'
 import { MessageChannelMain, session, utilityProcess, type UtilityProcess } from 'electron'
@@ -133,7 +132,6 @@ export function spawnBackendChild(args: {
   const msg = backendRoleMessages(args.role)
   const startedAt = performance.now()
   const { port1, port2 } = new MessageChannelMain()
-  let heavyWorkers: ReturnType<typeof createBackendHeavyWorkers> | undefined
   const control: BackendPortRpc = new BackendPortRpc(
     backendMessagePort(port1),
     'desktop',
@@ -146,7 +144,7 @@ export function spawnBackendChild(args: {
         : undefined,
       () => control
     ),
-    () => hostedBrowserDisconnected(control),
+    undefined,
     undefined,
     {
       limits:
@@ -170,9 +168,6 @@ export function spawnBackendChild(args: {
     throw error
   }
   const { child, bridge, healthProbe, runtimeSession } = processHandle
-  if (args.role === 'runtime') {
-    heavyWorkers = createBackendHeavyWorkers(child)
-  }
   if (runtimeSession) {
     child.on('login', (event, details, authInfo, callback) => {
       if (details.firstAuthAttempt && args.isCurrent(child)) {
@@ -180,6 +175,7 @@ export function spawnBackendChild(args: {
       }
     })
   }
+  const heavyWorkers = args.role === 'runtime' ? createBackendHeavyWorkers(child) : undefined
   let isReady = false,
     settled = false,
     disposed = false,
@@ -245,7 +241,6 @@ export function spawnBackendChild(args: {
       return
     }
     exitHandled = true
-    hostedBrowserDisconnected(control)
     heavyWorkers?.dispose()
     clearAll()
     const expected = disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
@@ -298,9 +293,6 @@ export function spawnBackendChild(args: {
         startupTimer.clear()
         healthProbe.markReady(childPid ?? child.pid, () => !exitHandled)
         control.notePeerActivity()
-        if (args.role === 'runtime') {
-          hostedBrowserReady(control)
-        }
         args.onReady(child, incarnation)
         resolve()
       } else if (message.type === 'failed') {
@@ -326,7 +318,6 @@ export function spawnBackendChild(args: {
   child.once('exit', (code) => finalizeExit(code))
   const bootstrapFailed = (): void => {
     if (!settled && args.isCurrent(child)) {
-      port2.close()
       failed(new Error(msg.startFailed))
       killAndWatch()
     }
@@ -340,7 +331,7 @@ export function spawnBackendChild(args: {
     port2,
     () => args.isCurrent(child),
     args.role,
-    args.options,
+    args.options?.readWindowRestore,
     bootstrapFailed,
     args.windowRestoresTerminals
   )

@@ -1,24 +1,22 @@
-import {
-  openServerSubscription,
-  serverSubscriptionDependencies
-} from './subscriptions/runtime-environment-subscription-handlers'
-import { serverSubscriptionControls } from './subscriptions/runtime-environment-binary-payload'
-import type {
-  RuntimeEnvironmentSubscribeArgs,
-  RuntimeEnvironmentSubscriptionHandlerDependencies
-} from '../../runtime/environments/subscriptions/runtime-environment-subscription-setup'
-import { electronDocumentEndpoint } from '../../backend-desktop/electron-document-endpoint'
+import { registerPairedRuntimeBrowserNextTabPlacement } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
+import { createAiVaultAssociationObserver } from '../ai-vault/ai-vault-projection-dependency'
+import { invalidateAiVaultHostLegCache } from '../ai-vault/ai-vault-host-leg-cache'
+import { registerRuntimeEnvironmentSubscriptionHandlers } from './subscriptions/runtime-environment-subscription-handlers'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { isHostWindowDocument } from './host-window-document'
 import { ipcMain } from 'electron'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import type { Store } from '../../persistence/loading-store/store'
+import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
 import { registerSavedServerCalls } from './connectivity/runtime-environment-connectivity-handlers'
 import { resetSharedControlSupport } from '../../runtime/environments/connections/runtime-environment-shared-control-support'
 import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-handler-channels'
 import { publishRuntimeEnvironmentCatalogChanged } from './catalog/runtime-environment-catalog-broadcast'
 import {
   closePendingSubscriptions,
+  invalidateRuntimeEnvironmentTransport,
+  pendingSubscriptions,
+  remoteRuntimeSubscriptions,
   savedRuntimeEnvironmentsStarted,
   startSavedRuntimeEnvironments
 } from '../../runtime/environments/saved-runtime-environments'
@@ -46,9 +44,20 @@ export async function registerRuntimeEnvironmentHandlers(
   ipcMain.removeAllListeners('runtimeEnvironments:subscriptionBinary')
   const host = { ipc: ipcMain, isHostWindowDocument }
   registerSavedServerCalls(store, host, readDesktopConnectorAccount, registerDesktopServerCalls)
-  registerRuntimeEnvironmentSubscriptionHandlers(
-    serverSubscriptionDependencies(store, shouldSkipRemoteLayoutFrame)
-  )
+  registerRuntimeEnvironmentSubscriptionHandlers({
+    createAssociationObserver: (environmentId, identity) =>
+      createAiVaultAssociationObserver(environmentId, identity, invalidateAiVaultHostLegCache),
+    getUserDataPath,
+    remoteRuntimeSubscriptions,
+    pendingSubscriptions,
+    recordLayoutFrame: (environmentId, method, response) => {
+      if (shouldSkipRemoteLayoutFrame?.(environmentId)) {
+        return
+      }
+      // COMPAT(paired-legacy-mirror): older servers without layout.remoteClient.v1 mirror remote frames into profile-state.db.
+      recordRemoteLayoutFrame(store.parts.remoteLayoutSnapshots, environmentId, method, response)
+    }
+  })
   await startSavedRuntimeEnvironments(
     store,
     publishRuntimeEnvironmentCatalogChanged,
@@ -57,6 +66,24 @@ export async function registerRuntimeEnvironmentHandlers(
 }
 
 function registerDesktopServerCalls(store: Store): void {
+  registerPairedRuntimeBrowserNextTabPlacement(async (environmentId) => {
+    const { prepareRuntimeEnvironmentBrowserPlacement, lastKnownServerCanStream } =
+      await import('../../runtime/environments/browser-hosting/runtime-environment-browser-placement')
+    const enabled = store.getSettings().browserClientHostedRemoteEnabled !== false
+    return prepareRuntimeEnvironmentBrowserPlacement(getUserDataPath(), {
+      selector: environmentId,
+      preference: 'auto',
+      enabled,
+      requireStatus: true
+    }).catch((error) => {
+      if (!enabled && lastKnownServerCanStream(environmentId)) {
+        return { kind: 'server' }
+      }
+      throw error
+    })
+  })
+
+  const invalidateTransport = invalidateRuntimeEnvironmentTransport
   registerLazyIpcHandleGroup(
     [
       'runtimeEnvironments:prepareBrowserClientHostPlacement',
@@ -81,31 +108,10 @@ function registerDesktopServerCalls(store: Store): void {
       await import('./connectivity/runtime-environment-recovery-handler')
     registerRuntimeEnvironmentRecoveryHandler(ipc)
   })
-}
 
-export function registerRuntimeEnvironmentSubscriptionHandlers(
-  args: RuntimeEnvironmentSubscriptionHandlerDependencies
-): void {
-  ipcMain.handle(
-    'runtimeEnvironments:subscribe',
-    (event, subscribe: RuntimeEnvironmentSubscribeArgs) => {
-      const document = electronDocumentEndpoint(event)
-      return openServerSubscription(args, document, subscribe, () => isHostWindowDocument(event))
-    }
-  )
-  const { unsubscribe, sendBinaryToOwnedSubscription } = serverSubscriptionControls(args)
-  ipcMain.handle('runtimeEnvironments:unsubscribe', (event, args: { subscriptionId: string }) =>
-    unsubscribe(event.sender.id, args.subscriptionId)
-  )
-  ipcMain.on(
-    'runtimeEnvironments:subscriptionBinary',
-    (event, args: { subscriptionId?: unknown; bytes?: unknown }) => {
-      sendBinaryToOwnedSubscription(event.sender.id, args)
-    }
-  )
-  ipcMain.handle(
-    'runtimeEnvironments:sendSubscriptionBinary',
-    (event, args: { subscriptionId?: unknown; bytes?: unknown }): boolean =>
-      sendBinaryToOwnedSubscription(event.sender.id, args)
-  )
+  registerLazyIpcHandleGroup(['runtimeEnvironments:repairFromPairingCode'], async (ipc) => {
+    const { registerRuntimeEnvironmentRepairHandler } =
+      await import('./pairing/runtime-environment-repair-handler')
+    registerRuntimeEnvironmentRepairHandler({ getUserDataPath, invalidateTransport }, ipc)
+  })
 }

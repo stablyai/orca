@@ -248,8 +248,8 @@ export const RichMarkdownSoftBreak = Extension.create({
         },
         props: {
           domParser,
-          // Paste falls back to domParser, and pasted HTML must keep collapsing its formatting whitespace.
-          clipboardParser: createPastedHtmlParser(schema)
+          // Paste falls back to domParser, and a web page must keep collapsing its formatting whitespace.
+          clipboardParser: createPastedHtmlParser(schema, domParser)
         },
         view(view) {
           editorView = view

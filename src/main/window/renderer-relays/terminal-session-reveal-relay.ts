@@ -9,7 +9,7 @@ import {
 } from '../workspace-window-owner'
 import type { RendererReplyEvent, RendererReplySource } from './renderer-reply-source'
 
-type RevealSessionOpts = Parameters<NonNullable<RuntimeNotifier['revealTerminalSession']>>[1]
+type RevealSessionOpts = Parameters<RuntimeNotifier['revealTerminalSession']>[1]
 type RevealSessionResult = {
   tabId: string
   title?: string | null

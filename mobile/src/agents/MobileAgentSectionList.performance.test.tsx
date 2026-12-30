@@ -1,6 +1,6 @@
 // Perf contract for the Agents tab's load order (#57198): the tab used to mount every row it
 // held, 3,070 at owner scale, and re-render each one on the 30 s clock. Reverting the tab to mapping every
-// row fails the 55 and 80 counts; handing rows `now` again fails the tick count.
+// row fails the 50 and 75 counts; handing rows `now` again fails the tick count.
 // A spoken age frozen at mount fails the label check.
 import { createElement, type ReactElement, type ReactNode } from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
@@ -12,14 +12,6 @@ import type { AgentListRowHandlers } from './MobileAgentListRows'
 import { largeAgentListInput, LARGE_LIST_NOW } from './test-support/large-agent-list-fixture'
 import type { MobileHomeData } from '../home/use-mobile-home-data'
 import { MobileHomeAgentsTab } from '../home/tabs/MobileHomeAgentsTab'
-
-vi.mock('../home/workspaces/MobileHomeWorkspaces', () => ({ MobileHomeWorkspaces: () => null }))
-vi.mock('../home/workspaces/use-home-workspace-sheets', () => ({
-  useHomeWorkspaceSheets: () => ({ sheets: null })
-}))
-vi.mock('../components/controls/MobileSegmentedControl', () => ({
-  MobileSegmentedControl: () => null
-}))
 
 vi.mock('react-native', async () => {
   // Hoisted above the file's imports, so the factory loads React itself.
@@ -179,8 +171,6 @@ const tab = (data: MobileHomeData, active = true) =>
       data,
       handlers,
       active,
-      segment: 'sessions',
-      onSegmentChange: () => {},
       onBarHeightChange: () => {}
     })
   )
@@ -202,21 +192,21 @@ const rowNodes = () =>
   )
 const spokenLabels = () => rowNodes().map((node) => String(node.props.accessibilityLabel))
 
-it('hands the list 55 rows, 25 more per tap, and redraws no row on clock ticks', () => {
+it('hands the list 50 rows and 25 with news, at least 25 more per tap, and redraws no row on clock ticks', () => {
   vi.useFakeTimers()
   vi.setSystemTime(LARGE_LIST_NOW)
   act(() => {
     renderer = create(tab(homeData(LARGE_LIST_NOW)))
   })
-  expect(rowNodes().length).toBe(55)
+  expect(rowNodes().length).toBe(75)
   // Idle unfolded rows must not attach FoldRow onLayout listeners while scrolling (#77479 / STA-32674).
   expect(root().findAll((node) => typeof node.props.onLayout === 'function').length).toBe(0)
 
-  const showMoreDone = root().find(
-    (node) => isPressable(node) && node.props.accessibilityLabel === 'Show 25 more, 734 remaining'
+  const showMoreRecent = root().find(
+    (node) => isPressable(node) && node.props.accessibilityLabel === 'Show 25 more, 2684 remaining'
   )
-  act(() => showMoreDone.props.onPress())
-  expect(rowNodes().length).toBe(80)
+  act(() => showMoreRecent.props.onPress())
+  expect(rowNodes().length).toBe(107)
   expect(root().findAll((node) => typeof node.props.onLayout === 'function').length).toBe(0)
 
   const rowRenders = vi.mocked(agentListPreview).mock.calls.length

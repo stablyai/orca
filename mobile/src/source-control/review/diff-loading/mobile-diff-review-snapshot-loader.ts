@@ -155,13 +155,3 @@ export function withMobileDiffReviewBranch(
     )
   }
 }
-
-export async function loadMobileDiffReviewSnapshot(
-  client: RpcClient,
-  worktreeId: string,
-  input: MobileDiffReviewSnapshotInput
-): Promise<ReviewScreenState> {
-  const { snapshot, branch } = startMobileDiffReviewSnapshot(client, worktreeId, input)
-  const [state, loaded] = await Promise.all([snapshot, branch])
-  return withMobileDiffReviewBranch(state, loaded, worktreeId)
-}

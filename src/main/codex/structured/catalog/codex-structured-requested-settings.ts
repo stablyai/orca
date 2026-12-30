@@ -5,10 +5,15 @@ import type { CodexSession } from '../session-lifecycle/codex-structured-session
 import type { CodexAppliedSettings } from './codex-structured-applied-settings'
 import { codexTurnRequestOptions } from './codex-structured-service-tier'
 
-/** Work that starts without turn/start must install the picked model and effort itself. */
+/** Work that starts without turn/start must install the picked model, effort and mode itself. */
 export async function installCodexRequestedSettings(
   session: CodexSession,
-  input: { fence: number; executionOptions?: AgentSessionExecutionOptions; signal?: AbortSignal },
+  input: {
+    fence: number
+    executionOptions?: AgentSessionExecutionOptions
+    interactionMode?: AgentSessionExecutionOptions['interactionMode']
+    signal?: AbortSignal
+  },
   timeoutMs: number | undefined,
   current: () => boolean,
   awaitEcho = true
@@ -34,7 +39,14 @@ export async function installCodexRequestedSettings(
     const installed = await session.appliedSettings?.install(
       session.connection,
       session.threadId,
-      requested,
+      {
+        ...(effort !== undefined ? { effort: undefined } : {}),
+        ...requested,
+        // Not recorded as applied here: a running turn keeps its mode, and the next one records its own.
+        ...(input.interactionMode && session.appliedSettings.interactionModeKnown
+          ? { interactionMode: input.interactionMode }
+          : {})
+      },
       timeoutMs,
       input.signal,
       () => {

@@ -82,7 +82,8 @@ export function resolveBatchOutcomeTokens(
 
 function singleCommandFrameEffect(tokens: readonly string[]): 'child' | 'main' | 'unchanged' {
   if (tokens[0] === 'frame') {
-    return tokens[1] === 'main' ? 'main' : 'child'
+    const target = tokens[1] === '--' ? tokens[2] : tokens[1]
+    return target === 'main' ? 'main' : 'child'
   }
   // Only navigation with an explicit URL resets agent-browser's frame scope; bare `open` reuses the active frame.
   if (

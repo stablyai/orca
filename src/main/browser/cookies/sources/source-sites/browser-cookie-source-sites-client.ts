@@ -10,6 +10,7 @@ import {
   resolveWorkerThreadEntryPath
 } from '../../../../worker-threads/worker-thread-entry-path'
 import type {
+  CookieSiteSource,
   CookieSourceSitesWorkerRequest,
   CookieSourceSitesWorkerResponse
 } from './browser-cookie-source-sites-protocol'
@@ -77,15 +78,54 @@ export async function replayStagedCookiesInWorker(replay: StagedCookieReplay): P
   }
 }
 
-const inFlight = new Map<string, Promise<BrowserCookieSourceSitesResult>>()
+export async function countProfilePasswordsInWorker(
+  directory: string
+): Promise<number | undefined> {
+  const result = await queue.dispatch(
+    (id) => ({ id, kind: 'profile-count', directory }),
+    WORKER_TIMEOUT_MS
+  )
+  return result.kind === 'profile-count' ? result.count : undefined
+}
+
+const pendingLists = new Map<string, Promise<BrowserCookieSourceSitesResult>>()
+const pendingCounts = new Map<string, Promise<number | undefined>>()
+
+function siteListKey(family: string, profile?: string): string {
+  return JSON.stringify([family, profile ?? ''])
+}
+
+export function countCookieImportSourceSitesInWorker({
+  family,
+  selectedProfile,
+  cookiesPath
+}: CookieSiteSource & { selectedProfile: string }): Promise<number | undefined> {
+  const list = pendingLists.get(siteListKey(family, selectedProfile))
+  if (list) {
+    return list.then((result) => (result.ok ? result.sites.length : undefined))
+  }
+  const key = JSON.stringify([family, cookiesPath])
+  const pending = pendingCounts.get(key)
+  if (pending) {
+    return pending
+  }
+  const run = queue
+    .dispatch((id) => ({ id, kind: 'site-count', family, cookiesPath }), WORKER_TIMEOUT_MS)
+    .then((response) => (response.kind === 'site-count' ? response.count : undefined))
+    .finally(() => {
+      pendingCounts.delete(key)
+    })
+  pendingCounts.set(key, run)
+  return run
+}
 
 /** A source profile's sites for the chosen-sites import, read by a worker thread. */
 export function listCookieImportSourceSitesInWorker(request: {
   browserFamily: string
   browserProfile?: string
 }): Promise<BrowserCookieSourceSitesResult> {
-  const key = `${request.browserFamily}\0${request.browserProfile ?? ''}`
-  const existing = inFlight.get(key)
+  const key = siteListKey(request.browserFamily, request.browserProfile)
+  const existing = pendingLists.get(key)
   if (existing) {
     return existing
   }
@@ -102,8 +142,8 @@ export function listCookieImportSourceSitesInWorker(request: {
       })
     )
     .finally(() => {
-      inFlight.delete(key)
+      pendingLists.delete(key)
     })
-  inFlight.set(key, run)
+  pendingLists.set(key, run)
   return run
 }

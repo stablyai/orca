@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router'
+import { useRouteHandoff } from '../navigation/route-handoff'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   replaceEqualDeep,
@@ -6,7 +6,7 @@ import {
   useQueryClient,
   type QueryObserverResult
 } from '@tanstack/react-query'
-import { warmUpWebShell } from '../../modules/orca-mobile-web-shell/src/index'
+import { warmUpWebShell } from './warm-up-web-shell'
 import {
   countAgentsNeedingYouByHost,
   selectAgentsNeedingYou,
@@ -19,10 +19,8 @@ import { accountsSnapshotOptions } from '../accounts/accounts-snapshot-stream'
 import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
 import { useNow } from '../hooks/use-now'
-import {
-  loadMobileOnboardingSteps,
-  mobileOnboardingDestination
-} from '../onboarding/mobile-onboarding-plan'
+import { loadHomeOnboardingSteps } from '../onboarding/home-onboarding'
+import { mobileOnboardingDestination } from '../onboarding/mobile-onboarding-plan'
 import {
   selectConnectableHostProfiles,
   sortHostsByLastConnected
@@ -41,6 +39,8 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { homeStatsQuery } from '../stats/home-stats-summary-read'
 import { totalHomeStats, type HomeStatsRow } from '../stats/home-stats-total'
 import { useHomeBots } from './bots/use-home-bots'
+import { useSettledBotsList } from './bots/use-settled-bots-list'
+import { useAppInForeground } from './use-app-in-foreground'
 import { botAskCount, feedAskRows } from './feed-ask-rows'
 import { useFeedAsks } from './use-feed-asks'
 import { clearFeedPreviewLayout, recordFeedPreviewLayout } from './feed-preview-layout'
@@ -69,7 +69,7 @@ const homeQueryOptions = <TData>(
 const EMPTY_HOST_CATALOG: HostCatalogEntry[] = []
 
 export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
-  const router = useRouter()
+  const router = useRouteHandoff()
   const queryClient = useQueryClient()
   // Null until a catalog read succeeds so callers can tell an unauthoritative empty list from zero paired desktops.
   const [loadedHostCatalog, setLoadedHostCatalog] = useState<HostCatalogEntry[] | null>(null)
@@ -200,7 +200,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
           }
           onboardingCheckedRef.current = true
           readingSteps = true
-          const steps = await loadMobileOnboardingSteps()
+          const steps = await loadHomeOnboardingSteps()
           readingSteps = false
           if (!stale && steps.length > 0) {
             router.replace(mobileOnboardingDestination(steps))
@@ -294,14 +294,30 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   )
   const activityNeedsYou =
     agentsNeedingYou.length + useActivityBotCount(bots.rows, allClients, homeFocused, now)
+  const watching = useAppInForeground(homeFocused)
+  const { asks, askingBotIds, unfetchedItemsByBot } = needsYou
+  const liveBotsList = useMemo(
+    () => ({ bots, asks, askingBotIds, unfetchedItemsByBot, now, botAsks, activityNeedsYou }),
+    [bots, asks, askingBotIds, unfetchedItemsByBot, now, botAsks, activityNeedsYou]
+  )
+  const settledBotsList = useSettledBotsList({
+    current: liveBotsList,
+    scope: bots.scope,
+    settled: hostCatalogLoaded && bots.settled,
+    loading: needsYou.loading,
+    watching
+  })
 
   return {
     ...connections,
     hostStates,
-    activityNeedsYou,
+    activityNeedsYou: settledBotsList?.activityNeedsYou ?? 0,
     needsYou,
     /** The Bots tab's badge: the asks its Needs you lists. */
-    botAsks,
+    botAsks: settledBotsList?.botAsks ?? 0,
+    /** What the Bots tab lists; `bots` itself is always the live answer. */
+    botsList: settledBotsList ?? liveBotsList,
+    botsListReady: settledBotsList !== null,
     accountsByHost,
     applyAgentActivity: agentActivity.apply,
     activeAgents,

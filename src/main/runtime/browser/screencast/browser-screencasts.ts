@@ -88,7 +88,6 @@ export class RuntimeBrowserScreencasts {
   async browserScreencast(
     params: BrowserScreencastParams,
     stream: {
-      signal?: AbortSignal
       sendBinary: RpcBinarySender
       registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       emit?: (event: BrowserScreencastResult) => void
@@ -303,6 +302,7 @@ export class RuntimeBrowserScreencasts {
         format: active.format,
         tab: this.catalog.describeBrowserTab(browserPageId, target.worktreeId),
         ...(subscriber.frameCredit ? { frameAck: true as const } : {}),
+        ...(params.positionedWheel === 1 ? { positionedWheel: true as const } : {}),
         ...(binaryControlRegistered ? { binaryControl: true as const } : {}),
         ...(subscriber.pointerEvents ? { pointer: active.pointer() } : {}),
         ...(subscriber.contextMenus ? { contextMenus: true as const } : {})

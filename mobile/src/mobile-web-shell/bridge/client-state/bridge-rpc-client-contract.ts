@@ -11,11 +11,16 @@ import type { BridgeClearableRouteParam } from '../page-lifecycle/bridge-route-u
 import type { createBridgeClientTerminalKeys } from './bridge-client-terminal-keys'
 import type { ConnectorLinkSource } from '../../../../../src/shared/connectors/connector-return-link-url'
 import type { BridgeChatDismissZone } from '../page-geometry/bridge-chat-dismiss-zone'
+import type { BridgeBackSwipe } from '../native-capabilities/bridge-back-swipe'
 
 export type BridgeRpcClientOptions = {
   send: (json: string) => void
   onMessage: (handler: (json: string) => void) => () => void
   onDiagnostic?: (diagnostic: BridgeRpcClientDiagnostic) => void
+  /** Bytes `send` adds to every frame, which the app counts against its limit. */
+  frameOverheadBytes?: number
+  /** This document was loaded ahead of its screen, which will show `pathname`. */
+  onParked?: (pathname: string) => void
 }
 
 export type BridgeRpcClient = RpcClient &
@@ -27,6 +32,10 @@ export type BridgeRpcClient = RpcClient &
      * dispose is called; `listener` takes each press. Nothing is sent to a shell without the grant.
      */
     claimTerminalKeyRail: ReturnType<typeof createBridgeClientTerminalKeys>['claim']
+    /** Each step of the iOS edge swipe, for the page's stack to follow; only a shell granted `backSwipeProgress` sends them. */
+    followBackSwipe: (follower: (swipe: BridgeBackSwipe) => void) => () => void
+    /** Whether that swipe's Back would only pop the page's stack, so the stack may follow the finger. */
+    backSwipePopsStack: () => boolean
     getShellSession: () => BridgeShellSession | null
     // False without navigate lets tap handlers fall back safely instead of throwing into uncaught UI callbacks.
     notifyNavigate: (href: string, replace?: boolean) => boolean

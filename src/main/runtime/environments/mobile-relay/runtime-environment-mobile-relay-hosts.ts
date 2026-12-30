@@ -5,6 +5,7 @@ import {
   pairedRuntimeBrowserClientHostsPage
 } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { prepareRuntimeEnvironmentBrowserPlacement } from '../browser-hosting/runtime-environment-browser-placement'
 import {
   getPreferredPairingOffer,
   isWslHostRuntimeEnvironment,
@@ -67,8 +68,7 @@ function desktopWslHostFlags(reach: WslHostPhoneReach | null): {
 
 /** Relay requests use exact saved environment IDs. */
 export function createRuntimeEnvironmentMobileRelayHosts(
-  getSettingsReader: () => RemoteServerPolicySettingsReader | null | undefined,
-  prepareBrowserHost?: MobileDesktopRelayHosts['prepareBrowserHost']
+  getSettingsReader?: () => RemoteServerPolicySettingsReader | null | undefined
 ): MobileDesktopRelayHosts {
   const userDataPath = getRuntimeEnvironmentRegistryRoot()
   return {
@@ -183,6 +183,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         options?.expected?.pairingRevision,
         undefined,
         {
+          relayed: true,
           preparation: relayedCallPreparation({ audience: options?.audience }),
           ...(options?.background ? { background: true } : {}),
           ...(options?.signal ? { signal: options.signal } : {}),
@@ -201,7 +202,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
         expectedPairingRevision: host.pairingRevision,
         method,
         params,
-        settingsReader: getSettingsReader(),
+        settingsReader: getSettingsReader?.(),
         signal
       })
     },
@@ -225,7 +226,14 @@ export function createRuntimeEnvironmentMobileRelayHosts(
     userDisconnects: runtimeEnvironmentManualDisconnectCount,
     hostsBrowserPage: pairedRuntimeBrowserClientHostsPage,
     browserHostClientId: pairedRuntimeBrowserClientHostId,
-    prepareBrowserHost,
+    prepareBrowserHost: (host, enabled) =>
+      prepareRuntimeEnvironmentBrowserPlacement(userDataPath, {
+        selector: host.environmentId,
+        expectedPairingRevision: host.pairingRevision,
+        preference: 'auto',
+        requireStatus: true,
+        enabled
+      }),
     onEnvironmentRetired: (listener) => {
       retirementListeners.add(listener)
       return () => retirementListeners.delete(listener)

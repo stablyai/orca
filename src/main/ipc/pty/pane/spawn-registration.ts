@@ -1,9 +1,10 @@
-import { classifyTerminalCreationFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
+import { classifyTerminalCreationFailure } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/runtime-terminal-state-records'
-import { PaneOwnerContentionError } from './pane-spawn-operation'
+import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyHostPart } from '../../../runtime/terminal/lifecycle/pty-host-part'
+import type { TerminalRecordsPart } from '../../../runtime/terminal/records/terminal-records-part'
 import type { PtyRegistry } from '../../../runtime/terminal/lifecycle/pty-registry-contract'
 import type { PtyRegistryPart } from '../../../runtime/terminal/lifecycle/pty-registry-part'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -15,10 +16,10 @@ import {
   setAdoptedPtyOwnership,
   setPtyOwnership
 } from '../../../providers/pty/ownership-state'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { finishPtyShutdown, isPtyAlreadyGoneError } from '../provider/liveness'
 import { PtyExitProof } from '../../../pty/process-retirement/pty-exit-proof'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { retirePersistedStablePaneOwner } from './stable-owner'
 
 /** Track before saving; failed save/stop must not make a potentially live process disappear from ownership. */
@@ -61,9 +62,12 @@ export async function discardUnpersistedPtySpawn(
   provider: IPtyProvider,
   result: PtySpawnResult,
   runtime:
-    | (Partial<Pick<OrcaRuntimeService, 'intentionalPtyStops'>> & {
-        parts: { ptyHost: Pick<PtyHostPart, 'markPtyLivenessUnverifiable'> }
-      })
+    | {
+        parts: {
+          ptyHost: Pick<PtyHostPart, 'markPtyLivenessUnverifiable'>
+          records: Pick<TerminalRecordsPart, 'intentionalPtyStops'>
+        }
+      }
     | undefined
 ): Promise<void> {
   if (
@@ -74,7 +78,7 @@ export async function discardUnpersistedPtySpawn(
     return
   }
   // Discard cleanup is intentional stop, not agent completion; preserve the pane tab.
-  const settleStop = runtime?.intentionalPtyStops?.mark(
+  const settleStop = runtime?.parts.records.intentionalPtyStops.mark(
     result.id,
     'replaced',
     result.incarnationId ?? null

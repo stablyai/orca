@@ -23,6 +23,7 @@ import {
   type OrcadDeployResult
 } from '../install/orcad-remote-deploy'
 import { installOrcadBundle } from '../install/orcad-remote-install'
+import type { InstallOrcadBundleOptions } from '../install/orcad-remote-stage-reuse'
 import { preflightInstalledOrcad } from '../install/orcad-remote-preflight'
 import { ORCAD_INSTALL_MODEL } from '../install/remote-install-model'
 import { computeRemoteInstallDir } from '../install/remote-versioned-install'
@@ -37,7 +38,8 @@ type OrcadSlotInstallInput = Pick<
   DeployInput,
   'conn' | 'host' | 'remoteHome' | 'target' | 'localOrcadDir'
 > &
-  Partial<DeployInput>
+  Partial<DeployInput> &
+  Pick<InstallOrcadBundleOptions, 'replaceInstalled'>
 
 /** The result, with the bundle the host was left on or offered last. */
 type RuntimeDeploy = { result: OrcadDeployResult; localOrcadDir: string }

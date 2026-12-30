@@ -1,5 +1,12 @@
 import { replaceEqualDeep } from '@tanstack/react-query'
-import { memo, useCallback, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { botTaskAttachment } from '../../../../src/shared/bots/bot-task-handoff'
 import { BOT_TAKE_OVER_GOAL_MAX } from '../../../../src/shared/bots/work/bot-take-over'
@@ -63,14 +70,20 @@ type SheetProps = Pick<Picker, 'heading' | 'hostKeys'> & {
   target: SendTaskTarget
   busy: boolean
   setBusy: (busy: boolean) => void
+  setHasNote: (hasNote: boolean) => void
   onSent: (host: TaskBotHost, bot: PhoneBot, sessionId: string) => void
   onClose: () => void
 }
 export const SendTaskToBotSheet = memo(function SendTaskToBotSheet(props: SheetProps) {
-  const { target, hostKeys, heading, busy, onClose } = props
+  const { target, hostKeys, heading, busy, setHasNote, onClose } = props
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [note, setNote] = useState('')
+  const hasNote = note.trim() !== ''
+  useEffect(() => {
+    setHasNote(hasNote)
+    return () => setHasNote(false)
+  }, [hasNote, setHasNote])
   const [failure, fail] = useState<string | null>(null)
   const [selection] = useState(() => createSelection(heading, () => fail(null)))
   useLayoutEffect(selection.follow, [selection])

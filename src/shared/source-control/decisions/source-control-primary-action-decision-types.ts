@@ -98,6 +98,8 @@ export type SourceControlPrimaryActionDecisionInputs = {
   hostedReviewCreation?: HostedReviewCreationEligibility | null
   branchCommitsAhead?: number
   hasCurrentBranch?: boolean
+  // False only before a repository's first commit, when there is nothing to push or publish.
+  hasCommits?: boolean
   canPushLinkedReviewWithoutUpstream?: boolean
   isPrIntentInFlight?: boolean
   isHostedReviewCreationLoading?: boolean

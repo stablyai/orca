@@ -12,7 +12,7 @@ import {
   journalDatabaseHoldsAgentSessions
 } from '../../../native-chat/agent-session-journal/database/journal-database-saved-chats'
 import { JOURNAL_READ_SNAPSHOT_SLOW_MS } from '../../../native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span'
-import { tableExists } from '../../../opencode-usage/schema-helpers'
+import { tableExists } from '../../../sqlite/sqlite-schema-probes'
 import Database from '../../../sqlite/sync-database'
 import { asRecord } from '../../parsing/session-record-fields'
 import {

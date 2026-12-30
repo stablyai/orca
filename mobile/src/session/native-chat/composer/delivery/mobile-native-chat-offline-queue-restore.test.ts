@@ -237,23 +237,30 @@ describe('restoring the offline queue after a restart', () => {
     ])
   })
 
-  it.each([{ alternate: true }, { goal: true }] as const)(
-    'returns a queued send cut off mid-send to the queue as %o',
-    async (mode) => {
-      const worktreeId = `in-flight-${Object.keys(mode)[0]}`
-      const id = `queued-${worktreeId}`
-      const saved = cutOffMidSend(worktreeId, { ...mode, queued: { ...queuedSend('review'), id } })
-      await seedQueue(worktreeId, ['later'], [saved])
-      await loadMobileNativeChatDrafts('host', worktreeId)
+  it.each<{ label: string; mode: Pick<MobileNativeChatSendIntent, 'alternate' | 'goal'> }>([
+    { label: 'plain', mode: {} },
+    { label: 'alternate', mode: { alternate: true } },
+    { label: 'goal', mode: { goal: true } }
+  ])('returns a $label queued send cut off mid-send to the queue', async ({ label, mode }) => {
+    const worktreeId = `in-flight-${label}`
+    const scope = `host\0${worktreeId}\0${TAB}`
+    const id = `queued-${label}`
+    const saved = cutOffMidSend(worktreeId, {
+      ...mode,
+      fromOfflineQueue: true,
+      queued: { ...queuedSend('review'), id }
+    })
+    await seedQueue(worktreeId, ['later'], [saved])
+    await loadMobileNativeChatDrafts('host', worktreeId)
 
-      expect(returnMobileNativeChatInFlightSend(id)).toBe(false)
+    expect(returnMobileNativeChatInFlightSend(id)).toBe(false)
 
-      expect(readMobileNativeChatOfflineSends(`host\0${worktreeId}\0${TAB}`)).toMatchObject([
-        { text: 'review', paused: 'failed', ...mode },
-        { text: 'later', paused: 'closed' }
-      ])
-    }
-  )
+    expect(readMobileNativeChatOfflineSends(scope)).toMatchObject([
+      { text: 'review', paused: 'failed', ...mode },
+      { text: 'later', paused: 'closed' }
+    ])
+    expect(readMobileNativeChatDraftText(scope)).toBe('')
+  })
 
   it('returns a composer send cut off mid-send to the box, not the queue', async () => {
     const saved = cutOffMidSend('composer', { alternate: true })

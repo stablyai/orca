@@ -1,5 +1,5 @@
-import { buildJiraCreateTextAdf } from '../../../../../../shared/jira/jira-create-adf'
-import type { JiraCreateField } from '../../../../../../shared/jira/jira-types'
+import { buildJiraCreateTextAdf } from '#shared/jira/jira-create-adf'
+import type { JiraCreateField } from '#shared/jira/jira-types'
 
 // 'assignee' is system here because the dialog renders a dedicated picker for it.
 const JIRA_CREATE_SYSTEM_FIELD_KEYS = new Set([
@@ -49,6 +49,35 @@ export function findJiraCreateAllowedValue(field: JiraCreateField, draftValue: s
   return field.allowedValues?.find((value) => {
     return value.id === draftValue || value.value === draftValue || value.name === draftValue
   })
+}
+
+/** Values of fields the new type does not show are dropped too: a user picker forgets the name when it unmounts. */
+export function keepOfferedJiraChoices(
+  fields: readonly JiraCreateField[],
+  values: Record<string, string>
+): Record<string, string> {
+  const kept: Record<string, string> = {}
+  for (const field of fields.filter(isVisibleJiraCreateField)) {
+    const value = values[field.key]
+    if (!value) {
+      continue
+    }
+    if (!field.allowedValues?.length) {
+      kept[field.key] = value
+      continue
+    }
+    if (field.schema?.type === 'array') {
+      const parts = value.split(',')
+      kept[field.key] = parts
+        .filter((part) => findJiraCreateAllowedValue(field, part.trim()))
+        .join(',')
+        .trim()
+    } else {
+      const choice = findJiraCreateAllowedValue(field, value.trim())
+      kept[field.key] = choice?.id ?? choice?.value ?? choice?.name ?? ''
+    }
+  }
+  return kept
 }
 
 export function getJiraCreateOptionPayload(

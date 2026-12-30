@@ -13,6 +13,7 @@ import {
   isContainerMemberDeclarator,
   isCppLocalDeclarator,
   isEnumMember,
+  isEnumVariantField,
   resolveDeclarationNode
 } from './tree-sitter-document-symbol-kinds'
 
@@ -73,6 +74,8 @@ export async function findAllDefinitionsInText(
       const secondary: DocumentSymbolItem[] = []
       // Enum members fill only what is left after fields.
       const enumMembers: DocumentSymbolItem[] = []
+      // Fields of Rust enum variants come last so they never displace the variants.
+      const enumVariantFields: DocumentSymbolItem[] = []
       // Not `captures()`: it is quadratic when many matches share a node, as in a large `module.exports = {...}`.
       for (const capture of grammar.query
         .matches(tree.rootNode)
@@ -102,15 +105,17 @@ export async function findAllDefinitionsInText(
         const isCommonJsExport = isCommonJsExportName(capture.node)
         const overflow = isEnumMember(declNode)
           ? enumMembers
-          : isCommonJsExport ||
-              isContainerMemberDeclarator(declNode) ||
-              declNode.type === 'variable_assignment' ||
-              declNode.type === 'declaration'
-            ? secondary
-            : null
+          : isEnumVariantField(declNode)
+            ? enumVariantFields
+            : isCommonJsExport ||
+                isContainerMemberDeclarator(declNode) ||
+                declNode.type === 'variable_assignment' ||
+                declNode.type === 'declaration'
+              ? secondary
+              : null
         if (
           overflow
-            ? overflow.length >= MAX_DOCUMENT_SYMBOLS
+            ? overflow.length >= MAX_DOCUMENT_SYMBOLS || isOverloadSignature(declNode)
             : !shouldIncludeDocumentSymbol(declNode)
         ) {
           continue
@@ -143,7 +148,7 @@ export async function findAllDefinitionsInText(
           break
         }
       }
-      return [...items, ...secondary, ...enumMembers]
+      return [...items, ...secondary, ...enumMembers, ...enumVariantFields]
         .slice(0, MAX_DOCUMENT_SYMBOLS)
         .sort((a, b) => a.line - b.line || a.column - b.column)
     },

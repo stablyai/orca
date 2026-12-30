@@ -16,10 +16,7 @@ import {
   SkillPackageIdentitySchema
 } from '#shared/skills/installation/skill-install-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import {
-  supportsSkillRuntimeBundleInstall,
-  supportsSkillRuntimeManagement
-} from '../../skills/runtime-transfer/skill-runtime-capability'
+import { isSkillRuntimeTooOld } from '../../skills/runtime-transfer/skill-runtime-capability'
 import { withKnownSkillDigests } from '../../skills/host-takeover/known-skill-digests'
 import { SkillKeptForWslHostError } from '../../skills/host-takeover/wsl-host-skill-takeover'
 import { listWslDistrosAsync } from '../../wsl/discovery/distro-catalog'
@@ -28,6 +25,8 @@ import { wakeHostForSkillInstall } from './skill-install-host-wake'
 import { handleMainWindowSkillIpc } from './skill-ipc-main-window'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 
+// Outlasts the host's 60 s wait for a stopped WSL distro.
+const SKILL_PREVIEW_TIMEOUT_MS = 90_000
 const environmentIdSchema = lazyZodSchema(() => z.string().min(1).max(128))
 const skillNameSchema = lazyZodSchema(() => z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/))
 const installPreviewSchema = lazyZodSchema(() =>
@@ -98,7 +97,7 @@ async function previewBundleInstall(runtime: OrcaRuntimeService, input: BundlePr
             environmentId,
             'skills.previewInstall',
             request,
-            30_000
+            SKILL_PREVIEW_TIMEOUT_MS
           )
           if (response.ok !== true) {
             throw new Error(`skill-bundle-preview-remote-${response.error.code}`)
@@ -148,7 +147,7 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
     }
     await wakeHostForSkillInstall(input.environmentId)
     const userDataPath = getAppEnvironment().getPath('userData')
-    if (!(await supportsSkillRuntimeManagement(userDataPath, input.environmentId))) {
+    if (await isSkillRuntimeTooOld(userDataPath, input.environmentId)) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
     const response = await callRuntimeEnvironment(
@@ -164,7 +163,7 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
         },
         request
       ),
-      30_000
+      SKILL_PREVIEW_TIMEOUT_MS
     )
     if (response.ok !== true) {
       throw new Error(`skill-preview-remote-${response.error.code}`)
@@ -184,14 +183,7 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
     await wakeHostForSkillInstall(parsed.environmentId)
     if (
       parsed.environmentId &&
-      (!(await supportsSkillRuntimeManagement(
-        getRuntimeEnvironmentRegistryRoot(),
-        parsed.environmentId
-      )) ||
-        !(await supportsSkillRuntimeBundleInstall(
-          getRuntimeEnvironmentRegistryRoot(),
-          parsed.environmentId
-        )))
+      (await isSkillRuntimeTooOld(getRuntimeEnvironmentRegistryRoot(), parsed.environmentId))
     ) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
@@ -220,7 +212,7 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
       }
     }
     const userDataPath = getAppEnvironment().getPath('userData')
-    if (!(await supportsSkillRuntimeManagement(userDataPath, input.environmentId))) {
+    if (await isSkillRuntimeTooOld(userDataPath, input.environmentId)) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
     const response = await callRuntimeEnvironment(
@@ -247,7 +239,7 @@ export function registerSkillInstallManagementIpcHandlers(runtime: OrcaRuntimeSe
         return { status: 'ok' as const, value }
       }
       const userDataPath = getAppEnvironment().getPath('userData')
-      if (!(await supportsSkillRuntimeManagement(userDataPath, environmentId))) {
+      if (await isSkillRuntimeTooOld(userDataPath, environmentId)) {
         return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
       }
       const response = await callRuntimeEnvironment(

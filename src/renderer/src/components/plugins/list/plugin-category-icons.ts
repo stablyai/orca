@@ -14,7 +14,7 @@ import {
   Terminal,
   type LucideIcon
 } from 'lucide-react'
-import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/plugin-catalog-types'
+import type { PluginCatalogType } from '#shared/plugins/catalog/plugin-catalog-types'
 import type { PluginListEntry } from './plugin-list-entries'
 import { pluginFilterKinds } from './plugin-list-filter'
 

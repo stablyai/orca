@@ -1,4 +1,4 @@
-import { flattenRetainedSlice } from '../../../../../../shared/text/flatten-retained-slice'
+import { flattenRetainedSlice } from '#shared/text/flatten-retained-slice'
 
 export const CODEX_BACKFILL_TIMEOUT_SIGNATURE = 'timed out waiting for state db backfill'
 

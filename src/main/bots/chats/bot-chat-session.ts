@@ -4,10 +4,8 @@ import { opensHostTab } from '../../../shared/bots/access/bot-acts-for'
 import { actsForTabPerson } from '../team-share/teammate-rules'
 import type { BotSessionStart } from './bot-session-start'
 import { randomUUID } from 'node:crypto'
-import {
-  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
-  newChatPermissionMode
-} from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { resolveBotPermissionMode } from '../bot-permission-mode'
 import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from '../workspaces/bot-home-chat-name'
@@ -262,9 +260,9 @@ export async function startBotSession(
     const { botConversationActsFor } = runtime.parts.orchestration.getOrchestrationDb()
     botConversationActsFor.recordBotConversationActsFor(sessionId, input.actsFor)
   }
-  const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
+  const settings = () => runtime.parts.host.requireStore().getSettings()
+  const permissionMode = resolveBotPermissionMode(settings(), bot)
   // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
-  const settings = () => runtime.requireStore().getSettings()
   const saved = botStartOptions(settings, bot, input.background === true)
   const launch = supportedStructuredSeedOptions(bot.agent, saved)
   const dropped = Object.keys(saved).filter((key) => !(key in launch))
@@ -279,12 +277,13 @@ export async function startBotSession(
   }
   const host = botStructuredHost(runtime, input.refuseDuringShutdown)
   // A chat the owner made in a teammate's workspace is listed there, as theirs are: no host tab.
-  const create =
-    input.background ||
-    input.actsFor?.listHolder !== undefined ||
-    !opensHostTab(input.actsFor?.actsFor)
-      ? createBackgroundStructuredAgentSession
-      : createStructuredAgentSessionForWorktreeLazily
+  const opensTab =
+    !input.background &&
+    input.actsFor.listHolder === undefined &&
+    opensHostTab(input.actsFor.actsFor)
+  const create = opensTab
+    ? createStructuredAgentSessionForWorktreeLazily
+    : createBackgroundStructuredAgentSession
   const created = await create({
     runtime,
     ensureHost: host,
@@ -297,6 +296,7 @@ export async function startBotSession(
     },
     worktree: botWorkspaceSelector(bot),
     agent: bot.agent,
+    ...(opensTab && input.tabGroupId ? { tabPlacement: { groupId: input.tabGroupId } } : {}),
     // Whom it acts for names its tab's person; background work has none.
     person: input.background ? 'no-one' : actsForTabPerson(bot, input.actsFor.actsFor),
     // A picked model replaces the default selection, so a default effort for another model never rides along.
@@ -329,9 +329,9 @@ export async function startBotSession(
 
 export function runtimeBotChats(runtime: OrcaRuntimeService) {
   return botChatSessions({
-    bots: runtime.bots,
+    bots: runtime.parts.bots.records,
     host: () => requireStructuredHost(runtime),
-    moveRunChat: (run, from, to) => runtime.moveAutomationRunChat(run, from, to),
+    moveRunChat: (run, from, to) => runtime.parts.commands.automations.moveRunChat(run, from, to),
     createChat: async (bot, sessionId, of) => {
       await startBotSession(runtime, bot, {
         sessionId,
@@ -356,7 +356,7 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
     syncVisibleTab: (host, bot, sessionId) =>
       syncBotSessionTabSnapshot(runtime.parts, host, bot, sessionId),
     closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
-    holdQuestions: (sessionId) => runtime.holdQuestionSession?.(sessionId) ?? (() => {}),
+    holdQuestions: (sessionId) => runtime.parts.bots.holdQuestionSession(sessionId),
     handOverRuns: (bot, of, replaced, next) =>
       handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
     dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced),

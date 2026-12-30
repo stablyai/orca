@@ -5,12 +5,12 @@ import {
   useAppViewExternalStore
 } from '@/store/retained-views/app-state-view'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isAgentSessionConversationName } from '../../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { isAgentSessionConversationName } from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type {
   AgentSessionNamingError,
   AgentSessionConversationName
-} from '../../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import {
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionTargetForHost
@@ -19,15 +19,16 @@ import {
   getStructuredAgentSessionStatusFeed,
   type StructuredAgentSessionStatusFeedOwner
 } from '../status/structured-agent-session-status-feed'
-import { agentSessionShownName } from '../../../../../shared/agent-session/conversation-naming/agent-session-fork-name'
+import { agentSessionShownName } from '#shared/agent-session/conversation-naming/agent-session-fork-name'
 import {
   structuredChatForkSourceId,
   structuredChatForkSourceSavedName,
   structuredChatNameReadsSource
 } from './structured-chat-shown-name'
-import { resolvePreWorkChatTabPresentation } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
+import { resolvePreWorkChatTabPresentation } from '#shared/agent-session/conversation-naming/agent-session-chat-label'
 import {
   readNativeChatComposerDraft,
+  readNativeChatComposerTargetSelection,
   setNativeChatComposerTargetSelection,
   subscribeToNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
@@ -189,7 +190,7 @@ export function useStructuredChatTabPreWorkStagedAgent(
     subscribeDraft,
     () =>
       scopeKey && hostState !== null
-        ? readNativeChatComposerDraft(scopeKey).targetSelection
+        ? readNativeChatComposerTargetSelection(scopeKey, owner)
         : undefined,
     () => undefined
   )

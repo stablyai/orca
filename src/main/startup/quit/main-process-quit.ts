@@ -108,18 +108,6 @@ function stopNativeObserversAndTray(updateQuitInProgress: boolean): void {
   disposeUnreadDockBadge()
 }
 
-function retireBrowserClientHosts(hub: Promise<BrowserHub> | null): NamedQuitTeardown {
-  return {
-    name: 'browser-client-hosts',
-    promise:
-      hub?.then(async () => {
-        const { shutdownPairedRuntimeBrowserClientHosts } =
-          await import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
-        await shutdownPairedRuntimeBrowserClientHosts()
-      }) ?? Promise.resolve()
-  }
-}
-
 function retireBrowsers(hub: Promise<BrowserHub> | null): NamedQuitTeardown[] {
   if (!hub) {
     return []
@@ -226,7 +214,15 @@ function installWillQuitHandler(): void {
               retireBrowserClientHosts: () => {
                 browserBridgeMod?.disposeDesktopBrowserBridgeControl()
                 return [
-                  retireBrowserClientHosts(hub),
+                  {
+                    name: 'browser-client-hosts',
+                    promise:
+                      hub?.then(async () => {
+                        const { shutdownPairedRuntimeBrowserClientHosts } =
+                          await import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
+                        await shutdownPairedRuntimeBrowserClientHosts()
+                      }) ?? Promise.resolve()
+                  },
                   {
                     name: 'paired-port-forwards',
                     promise: import('../../ports/paired-forwards/paired-port-forwards').then(
@@ -257,11 +253,7 @@ function installWillQuitHandler(): void {
             )
             await state.backend?.stop()
           })()
-          coreTeardowns = [
-            { name: 'backend', promise: backendStop },
-            retireBrowserClientHosts(hub),
-            ...retireBrowsers(hub)
-          ]
+          coreTeardowns = [{ name: 'backend', promise: backendStop }, ...retireBrowsers(hub)]
         }
         // Bound unsettled transports so quit cannot hang (#9447); atomic swaps preserve old files if a debounce is lost.
         const { teardownsFulfilled } = await finishQuitTeardown({

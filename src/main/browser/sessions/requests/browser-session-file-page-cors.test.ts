@@ -12,6 +12,19 @@ describe('browser-session-file-page-cors', () => {
     )
     expect(sanitized).toEqual({ Accept: 'application/json', Origin: 'null' })
 
+    expect(
+      sanitizeFilePageCorsRequestHeaders(
+        { url: 'wss://api.example.com/ws', resourceType: 'webSocket', initiatorOrigin: 'file://' },
+        { Cookie: 'session=secret', Origin: 'file://' }
+      )
+    ).toEqual({ Origin: 'null' })
+    expect(
+      sanitizeFilePageCorsRequestHeaders(
+        { url: 'https://api.example.com/beacon', resourceType: 'ping', initiatorOrigin: 'file://' },
+        { Cookie: 'session=secret', Origin: 'file://' }
+      )
+    ).toEqual({ Origin: 'null' })
+
     const webHeaders = { Cookie: 'session=ok', Origin: 'https://app.example.com' }
     expect(
       sanitizeFilePageCorsRequestHeaders(

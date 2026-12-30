@@ -230,7 +230,7 @@ export function installPtyIpc(args: InstallPtyIpcArgs = {}): PtyIpcSession {
   installPtyResizeVisibilityIpc(session)
   installPtyInspectIpcHandlers({
     getLocalPtyProviderStartupPromise,
-    ptyRecordOf: (ptyId) => runtime?.ptyRecordOf(ptyId)
+    ptyRecordOf: (ptyId) => runtime?.parts.records.ptyRecordOf(ptyId)
   })
   installPtyCodexSharedServerIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyClaudeOldTerminalIpcHandler({ getLocalPtyProviderStartupPromise })

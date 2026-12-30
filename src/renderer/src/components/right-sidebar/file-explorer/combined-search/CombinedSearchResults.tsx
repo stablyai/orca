@@ -96,7 +96,7 @@ export function CombinedSearchResults({
     <>
       <div
         ref={scrollRef}
-        className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek"
+        className="min-h-0 flex-1 overflow-y-auto worktree-sidebar-scrollbar"
         data-combined-search-results=""
       >
         <div
@@ -117,7 +117,7 @@ export function CombinedSearchResults({
                 // A wrapped error must push later rows down, so rows are measured, not only estimated.
                 ref={virtualizer.measureElement}
                 data-index={item.index}
-                className="absolute left-2 right-2 top-0"
+                className="absolute left-2 right-0 top-0"
                 style={{ transform: `translateY(${item.start}px)` }}
               >
                 <CombinedSearchRowView

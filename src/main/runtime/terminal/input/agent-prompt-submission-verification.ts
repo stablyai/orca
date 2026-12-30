@@ -15,6 +15,7 @@ export const AGENT_PROMPT_STALLED_ERROR = 'agent_prompt_stalled'
 
 export type AgentPromptActivity = Readonly<{
   generation: number
+  permissionSource?: 'title' | 'hook' | 'screen'
   permissionSequence: number
   workingSequence: number
   /** Hook turn start, pinned across same-state pings and available without a window/title. */

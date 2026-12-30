@@ -15,7 +15,7 @@ import {
 } from './service-types'
 import type { UsageReadingHistory } from './usage-reading-history'
 
-/** Usage of the saved Codex accounts that are not selected. */
+/** Usage of the saved Codex accounts other than the one the poll reads. */
 export class InactiveCodexUsage {
   readonly cache = new Map<string, ProviderRateLimits>()
   readonly fetching = new Set<string>()

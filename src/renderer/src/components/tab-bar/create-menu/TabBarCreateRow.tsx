@@ -69,7 +69,8 @@ export function TabBarCreateRow({
   // A turned-off feature is never in the row; it waits under Hidden until shown again.
   const visible = arranged.visible.filter((item) => !item.enable)
   const hidden = [...arranged.hidden, ...arranged.visible.filter((item) => item.enable)]
-  const [activeIndex, setActiveIndex] = useState(0)
+  // Why: the gear sits after the last icon, so it is tracked by name; an index would slide onto a newly restored icon.
+  const [activeIndex, setActiveIndex] = useState<number | 'customize'>(0)
   const [rowFocused, setRowFocused] = useState(false)
   // Why: the active-icon highlight is a keyboard cursor; pointer users get plain hover.
   const [keyboardNav, setKeyboardNav] = useState(false)
@@ -79,7 +80,8 @@ export function TabBarCreateRow({
   const { scrollerRef, scroller, attachScroller, overflow, revealIcon } = useCreateRowScroller()
   const [recordingActionId, setRecordingActionId] = useState<KeybindingActionId | null>(null)
   const customizeIndex = visible.length
-  const active = Math.min(activeIndex, customizeIndex)
+  const active =
+    activeIndex === 'customize' ? customizeIndex : Math.min(activeIndex, customizeIndex)
   const keyboardActive = rowFocused && keyboardNav
   const visibleIds = visible.map((item) => item.id)
   const below = renderBelow?.(new Set(visibleIds), { scroller, order: visibleIds.join(' ') })
@@ -173,7 +175,7 @@ export function TabBarCreateRow({
               revealIcon(Math.max(0, active - 1))
             } else if (event.key === 'ArrowRight' && active < customizeIndex) {
               event.preventDefault()
-              setActiveIndex(active + 1)
+              setActiveIndex(active + 1 === customizeIndex ? 'customize' : active + 1)
               revealIcon(active + 1)
             } else if ((event.key === 'Enter' || event.key === ' ') && activeItem) {
               event.preventDefault()

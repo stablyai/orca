@@ -28,11 +28,11 @@ import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-
 import {
   advanceLoadGeneration,
   getLoadGeneration,
+  ptyEndings,
   ptyIncarnations,
   ptyLoadGeneration,
   ptyProcesses,
   ptyShutdownOperations,
-  ptyTerminationMode,
   ptyWslDistroById,
   type DataCallback,
   type ExitCallback
@@ -84,7 +84,7 @@ export class LocalPtyProvider implements IPtyProvider {
   }
 
   private refreshLoadGeneration(id: string): void {
-    if (this.hasPty(id) && !ptyShutdownOperations.has(id) && !ptyTerminationMode.has(id)) {
+    if (this.hasPty(id) && !ptyShutdownOperations.has(id) && !ptyEndings.get(id)?.terminationMode) {
       ptyLoadGeneration.set(id, getLoadGeneration())
     }
   }

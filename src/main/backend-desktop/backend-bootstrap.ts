@@ -1,10 +1,5 @@
-import { peekBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
-import type { BackendSupervisorOptions } from './backend-supervisor-state'
-import {
-  hasPendingElevatedTerminalRestart,
-  clearElevatedTerminalRestart
-} from '../windows/windows-terminal-restart-request'
 import { backendSshHolds } from './backend-ssh-holds'
+import type { BackendSupervisorOptions } from './backend-supervisor-state'
 import { randomUUID } from 'node:crypto'
 import { app, type MessagePortMain, type UtilityProcess } from 'electron'
 import {
@@ -59,20 +54,10 @@ export function sendBackendBootstrap(
   port: MessagePortMain,
   isCurrent: () => boolean,
   role: BackendSupervisorRole,
-  options: BackendSupervisorOptions | undefined,
+  readWindowRestore: BackendSupervisorOptions['readWindowRestore'],
   onFailure: () => void,
   windowRestoresTerminals: boolean
 ): () => void {
-  const backendRestarted = role === 'runtime' && hasBootstrappedRuntime
-  const restartElevatedTerminals =
-    role === 'runtime' && !backendRestarted && hasPendingElevatedTerminalRestart()
-  if (restartElevatedTerminals) {
-    // Consume before the asynchronous owner check, even if this child dies during bootstrap.
-    clearElevatedTerminalRestart()
-  }
-  if (role === 'runtime') {
-    hasBootstrappedRuntime = true
-  }
   let ownerWatch: DesktopOwnerWatchHandle | undefined
   let closed = false
   const bootstrap = Promise.all([
@@ -104,17 +89,14 @@ export function sendBackendBootstrap(
           ...(role === 'runtime'
             ? {
                 desktopLaunchId,
-                ...(restartElevatedTerminals ? { restartElevatedTerminals } : {}),
-                browserHostClientId: peekBrowserClientHostId() ?? undefined,
-                sshHolds: backendSshHolds,
-                orcaRootTrace: orcaRootTraceAtEntry(),
                 desktopPid: process.pid,
+                orcaRootTrace: orcaRootTraceAtEntry(),
+                windowRestore: readWindowRestore?.(),
                 windowRestoresTerminals,
-                windowRestore: options?.readWindowRestore?.(),
-                pluginShortcuts: options?.readPluginShortcuts?.()
+                sshHolds: backendSshHolds
               }
             : {}),
-          ...(role === 'runtime' && backendRestarted ? { backendRestarted: true } : {}),
+          ...(role === 'runtime' && hasBootstrappedRuntime ? { backendRestarted: true } : {}),
           ...(preferredSystemLanguages ? { preferredSystemLanguages } : {}),
           // Resolved by now: main awaits the gate before it starts any backend.
           ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})
@@ -122,6 +104,9 @@ export function sendBackendBootstrap(
       },
       [port]
     )
+    if (role === 'runtime') {
+      hasBootstrappedRuntime = true
+    }
   })
   void bootstrap.catch(() => {
     ownerWatch?.close()

@@ -20,6 +20,10 @@ import * as staleReplacement from './daemon-stale-replacement'
 export const reclaimPreviousBootDaemonPid = staleReplacement.reclaimPreviousBootDaemonPid
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
+import {
+  DaemonConnectTimeoutError,
+  DaemonHelloTimeoutError
+} from '../protocol/daemon-connection-error'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
@@ -218,6 +222,15 @@ export async function prepareDaemonReplacement(
   }
 
   // Health checks can time out on live daemons; ask for sessions before replacing.
+  let isSilent: boolean | undefined
+  const noteCountFailure = (error: unknown): void => {
+    // A connect timeout means silence only until a real verdict: the last attempt may have had no time left to connect.
+    if (error instanceof DaemonConnectTimeoutError) {
+      isSilent ??= true
+    } else {
+      isSilent = error instanceof DaemonHelloTimeoutError
+    }
+  }
   const { liveSessionCount, graceRetry } = await preflightGuard.countDaemonSessionsWithGrace({
     countSessions: () =>
       launchPaths.getAliveDaemonSessionCount(
@@ -225,7 +238,8 @@ export async function prepareDaemonReplacement(
         tokenPath,
         recoveryDeadlineMs,
         undefined,
-        noteProbeOwner
+        noteProbeOwner,
+        noteCountFailure
       ),
     probeSocket: (timeoutMs) => launchPaths.probeDaemonSocket(socketPath, timeoutMs),
     probeTimeoutMs: launchPaths.DAEMON_SOCKET_PROBE_TIMEOUT_MS,
@@ -247,7 +261,7 @@ export async function prepareDaemonReplacement(
   }
   if (liveSessionCount !== null || graceRetry > 0 || health === 'rejected') {
     console.warn(
-      `[daemon] Replacing daemon that failed the health check (health=${health}, liveSessions=${liveSessionCount ?? 'unverifiable'}, graceRetries=${graceRetry})`
+      `[daemon] Daemon failed the health check (health=${health}, liveSessions=${liveSessionCount ?? 'unverifiable'}, graceRetries=${graceRetry})`
     )
   }
   if (liveSessionCount === 0) {
@@ -300,6 +314,9 @@ export async function prepareDaemonReplacement(
           options.restartOwner,
           expectedOwner
         ),
+        // Keep only a daemon that accepts no connection or never answers: it may just be slow, and a confirmed Restart can stop no other kind.
+        preserveHostedWork:
+          options.preserveUnresponsiveWork === true && !options.restartOwner && isSilent === true,
         onOwnerConfirmedAbsent
       }),
     reprobeOwner,

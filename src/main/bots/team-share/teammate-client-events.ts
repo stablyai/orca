@@ -77,6 +77,11 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
     const wired = { ...event, worktreeId: toWireWorkspaceId(event.worktreeId) }
     return hasEither(sets, wired.worktreeId) ? wired : null
   },
+  // Current set alone: it announces no removal, so a workspace that left is no longer theirs to hear of.
+  agentHeldForUnsentText: (event, { now }) => {
+    const wired = { ...event, worktreeId: toWireWorkspaceId(event.worktreeId) }
+    return agentHasWorkspace(now, wired.worktreeId) ? wired : null
+  },
   terminalSideEffects: (event, sets) => {
     const filed = event.batch.worktreeId ?? ptyWorkspaceOf(event.batch.ptyId)
     const wired = filed

@@ -1,7 +1,8 @@
 import { Pin, Users } from 'lucide-react-native'
 import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -46,12 +47,13 @@ function HomeBotListRowComponent(props: {
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const t = useMobileTranslation()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const { row, state, ask } = props
-  const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
+  const { limitText, previewPaneKey } = useHomeBotRowLimit(row, intlLocale)
   // Asks it can't word stay off this list's lines: it says what it last did, not a count.
-  const said = ask?.text ?? limitText ?? homeBotPreview(row, t)
+  const said = ask?.text ?? limitText ?? homeBotPreview(row, t, intlLocale)
   // A shared agent runs on its owner's computer, so its line names none.
   const line =
     (props.nameComputer || row.offline) && row.kind !== 'shared'
@@ -60,6 +62,7 @@ function HomeBotListRowComponent(props: {
   const more = ask && ask.more > 0 ? `+${ask.more}` : null
   const age = ask?.age ?? row.age
   const asleep = state === 'asleep'
+  const pending = row.pending === true && line === ''
   return (
     <View style={styles.cell}>
       {props.nested ? (
@@ -70,7 +73,7 @@ function HomeBotListRowComponent(props: {
         accessibilityRole="button"
         accessibilityLabel={[
           row.title,
-          line,
+          pending ? t('common.loading', 'Loading…') : line,
           more,
           age,
           state === 'new' ? t('bots.chats.unread', 'Unread') : null,
@@ -107,6 +110,7 @@ function HomeBotListRowComponent(props: {
             <Text numberOfLines={1} style={styles.sub}>
               {line}
             </Text>
+            {pending ? <View style={styles.pendingLine} /> : null}
             {more ? <Text style={styles.more}>{more}</Text> : null}
             <View style={styles.fill} />
             {age ? <Text style={styles.age}>{age}</Text> : null}
@@ -145,6 +149,17 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginTop: spacing.xxs
   },
   sub: { ...type.rowSubtitle, flexShrink: 1, maxWidth: '80%', color: colors.textMuted },
+  // The skeleton's line, over the empty text that keeps the row's height at any text size.
+  pendingLine: {
+    position: 'absolute',
+    top: '50%',
+    left: 0,
+    width: '40%',
+    height: 10,
+    marginTop: -5,
+    borderRadius: 6,
+    backgroundColor: colors.translucentFill
+  },
   more: { ...type.rowSubtitle, flexShrink: 0, color: colors.textMuted },
   fill: { flex: 1 },
   age: { ...type.meta, flexShrink: 0, color: colors.textMuted, fontVariant: ['tabular-nums'] }

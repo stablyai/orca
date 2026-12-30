@@ -108,7 +108,7 @@ describe('existing-profile default cohorts', () => {
         dataFile(),
         JSON.stringify({
           ...legacyProfile(saved),
-          ui: { worktreeCardsIntroNoticeSeen: true, worktreeCardsUpdateNoticeSeen: false }
+          ui: { worktreeCardsIntroNoticeSeen: true }
         })
       )
       const location = offlineLocation()

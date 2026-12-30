@@ -10,10 +10,10 @@ import {
   readRuntimeStatuses,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import type { AgentMessageSender } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { SharedBotHostView } from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
+import type { Bot } from '#shared/bot-types'
+import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   buildCrossHostIndex,
   readCachedBotIndex,

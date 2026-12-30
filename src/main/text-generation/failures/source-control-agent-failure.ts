@@ -19,6 +19,7 @@ import {
   parseKimiGenerationOutput
 } from '../../../shared/text-generation/output/kimi-generation-output'
 import { formatKimiGenerationFailure } from './kimi-generation-failure'
+import { exitCodeLogValue, operationLogName } from './text-generation-log-fields'
 import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
 import {
   textGenerationFailure,
@@ -143,6 +144,21 @@ export function emptyResultFailure(
     : textGenerationFailure(plain, { label })
 }
 
+// Streams, label and paths can hold the user's words; logs keep only fixed metadata.
+function generatorFailureLogFields(args: {
+  code: number | null
+  stdout: string
+  stderr: string
+  operation: TextGenerationOperation
+}): { operation: string; exitCode: number | null; stdoutLength: number; stderrLength: number } {
+  return {
+    operation: operationLogName(args.operation),
+    exitCode: exitCodeLogValue(args.code),
+    stdoutLength: args.stdout.length,
+    stderrLength: args.stderr.length
+  }
+}
+
 export function finalizeFromAgentOutput(args: {
   code: number | null
   stdout: string
@@ -168,12 +184,7 @@ export function finalizeFromAgentOutput(args: {
           ? parseKimiGenerationOutput(stdout)
           : null
   if (code !== 0) {
-    console.error('[commit-message] Generator failed:', {
-      label,
-      exitCode: code,
-      stdout,
-      stderr
-    })
+    console.error('[commit-message] Generator failed:', generatorFailureLogFields(args))
     return {
       success: false,
       ...(args.outputFormat === 'kimi-stream-json'
@@ -207,12 +218,10 @@ export function finalizeFromAgentOutput(args: {
   }
   const detail = sanitizeAgentFailureDetail(excerptAgentFailureOutput('', stderr))
   if (detail) {
-    console.error('[commit-message] Generator returned no stdout but wrote to stderr:', {
-      label,
-      exitCode: code,
-      stdout,
-      stderr
-    })
+    console.error(
+      '[commit-message] Generator returned no stdout but wrote to stderr:',
+      generatorFailureLogFields(args)
+    )
   }
   return {
     success: false,

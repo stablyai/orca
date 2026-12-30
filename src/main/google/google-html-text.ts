@@ -24,7 +24,11 @@ const MARKUP = new RegExp(
 )
 
 // Elements whose contents are never shown as message text.
-const HIDDEN = new Set(['script', 'style', 'head'])
+const HIDDEN_CLOSERS: Readonly<Record<string, RegExp>> = {
+  script: /<\/script\s*>/gi,
+  style: /<\/style\s*>/gi,
+  head: /<\/head\s*>/gi
+}
 
 const BLOCK_END = /^(?:p|div|li|tr|h[1-6]|blockquote)$/
 
@@ -158,8 +162,17 @@ function readTextRuns(html: string): TextRun[] {
       text = ''
       href = slash ? '' : (parseHtmlAttributes(match[0].slice('<a'.length, -1)).get('href') ?? '')
     }
-    if (!slash && HIDDEN.has(tagName) && !unclosed.has(tagName)) {
-      const endTag = new RegExp(`<\\/${tagName}\\s*>`, 'gi')
+    const endTag =
+      !slash && !unclosed.has(tagName)
+        ? tagName === 'script'
+          ? HIDDEN_CLOSERS.script
+          : tagName === 'style'
+            ? HIDDEN_CLOSERS.style
+            : tagName === 'head'
+              ? HIDDEN_CLOSERS.head
+              : undefined
+        : undefined
+    if (endTag) {
       endTag.lastIndex = last
       if (endTag.test(html)) {
         last = markup.lastIndex = endTag.lastIndex

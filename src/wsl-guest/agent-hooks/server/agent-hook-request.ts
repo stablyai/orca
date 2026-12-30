@@ -2,12 +2,16 @@ import { checkHookOwnerPresence } from '../../../shared/agent-hook-listener/pres
 import type { HookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { HOOK_REQUEST_SLOWLORIS_MS } from '../../../shared/agent-hook-listener/listener-limits'
+import { translateCustomStatusHookBody } from '#shared/agent-hook-listener/custom-status-hook'
 import { mergeAgentHookRequestHeaders } from '../../../shared/agent-hook-listener/hook-envelope'
 import {
   isHookRequestPayloadTooLargeError,
   readRequestBody
 } from '../../../shared/agent-hook-listener/request-body'
-import { resolveHookSource } from '../../../shared/agent-hook-listener/source-routing'
+import {
+  resolveCustomHookRoute,
+  resolveHookSource
+} from '../../../shared/agent-hook-listener/source-routing'
 import { isMatchingAgentHookToken } from '../../../shared/agent-hook-listener/transport/agent-hook-token-check'
 import type { createHookTransportInterferenceTracker } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
 import { isHookRequestTruncatedError } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
@@ -78,7 +82,8 @@ export async function handleRelayHookRequest(
       res.end(JSON.stringify(reply ?? {}))
       return
     }
-    const source = resolveHookSource(pathname)
+    const customRoute = resolveCustomHookRoute(pathname)
+    const source = resolveHookSource(pathname) ?? customRoute?.source ?? null
     if (!source) {
       res.writeHead(404)
       res.end()
@@ -90,7 +95,15 @@ export async function handleRelayHookRequest(
       res.end()
       return
     }
-    const hookBody = mergeAgentHookRequestHeaders(body, req.headers)
+    const mergedBody = mergeAgentHookRequestHeaders(body, req.headers)
+    const hookBody = customRoute?.translateStatusPayload
+      ? translateCustomStatusHookBody(mergedBody, {
+          isTurnActive: (paneKey) => {
+            const state = options.state.lastStatusByPaneKey.get(paneKey)?.payload.state
+            return state === 'working' || state === 'waiting'
+          }
+        })
+      : mergedBody
     if (await options.ingestTmuxHook?.(source, hookBody)) {
       res.writeHead(204)
       res.end()
@@ -106,7 +119,8 @@ export async function handleRelayHookRequest(
         options.applyEvent(event, source, hookBodyEnv(hookBody), hookBodyVersion(hookBody), {
           checkPresence: false
         })
-      )
+      ),
+      customRoute?.agentId
     )
     const antigravityPrefetch =
       source === 'antigravity'
@@ -128,6 +142,7 @@ export async function handleRelayHookRequest(
         options.providerNormalization.normalize(options.state, source, hookBody, options.env, {
           deferCompactOwnershipToClient: true,
           deferRowRestatementToClient: true,
+          ...(customRoute ? { agentTypeOverride: customRoute.agentId } : {}),
           admitOpenCodeTui: (identity) => {
             const admission = admitRelayOpenCodeTui(options, identity)
             admittedOpenCodeTuiOwner = admission === true

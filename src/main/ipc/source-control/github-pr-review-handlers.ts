@@ -98,18 +98,18 @@ export function registerGitHubPRReviewHandlers(
       if (!args.body?.trim()) {
         return { ok: false, error: 'Comment body required' }
       }
-      const result = await addPRReviewCommentReply(
-        repo.path,
-        args.prNumber,
-        args.commentId,
-        args.body.trim(),
-        args.threadId,
-        args.path,
-        args.line,
-        getGitHubRepoConnectionId(repo),
-        args.prRepo ?? null,
-        ...getGitHubLocalGitOptionArgs(store, repo)
-      )
+      const result = await addPRReviewCommentReply({
+        repoPath: repo.path,
+        prNumber: args.prNumber,
+        commentId: args.commentId,
+        body: args.body.trim(),
+        threadId: args.threadId,
+        path: args.path,
+        line: args.line,
+        connectionId: getGitHubRepoConnectionId(repo),
+        prRepo: args.prRepo ?? null,
+        localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0]
+      })
       if (result.ok) {
         broadcastGitHubWorkItemMutation(
           { repoPath: repo.path, repoId: repo.id, type: 'pr', number: args.prNumber },

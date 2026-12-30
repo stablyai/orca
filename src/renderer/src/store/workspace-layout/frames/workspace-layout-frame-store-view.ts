@@ -1,18 +1,18 @@
 // Read frame view/facts directly from scoped store records instead of serializing the session; reuse save trimming for editor, group, browser and scrollback state.
 
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 import {
   BROWSER_TAB_LAYOUT_FIELDS,
   BROWSER_TAB_WORKSPACE_FIELDS,
   type DesktopLayoutView,
   type LayoutContentFacts
-} from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import {
   childRecord,
   omitStoredFields,
   pickStoredFields
-} from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
-import { pruneLocalTerminalScrollbackBuffers } from '../../../../../shared/workspace-session/workspace-session-terminal-buffers'
+} from '#shared/workspace-layout/persistence/stored-record-fields'
+import { pruneLocalTerminalScrollbackBuffers } from '#shared/workspace-session/workspace-session-terminal-buffers'
 import {
   buildPersistedBrowserPagesByWorkspace,
   buildPersistedBrowserTabsByWorktree

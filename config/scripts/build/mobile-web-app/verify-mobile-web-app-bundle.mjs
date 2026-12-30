@@ -29,16 +29,25 @@ import {
 const projectDir = fileURLToPath(new URL('../../../..', import.meta.url))
 
 // Derive asset ceiling as chunks+images+document so chunk overflow reports splitting cause before generic count; flat ceiling drifts as routes grow.
-export function mobileWebAppBundleMaxAssets(routeCount, imageCount, catalogChunkCount = 0) {
-  return mobileWebAppBundleMaxChunks(routeCount) + catalogChunkCount + imageCount + 1
+// The scripts only the app's own screens load are listed apart, so they are not among what a released phone counts.
+export function mobileWebAppBundleMaxAssets(
+  routeCount,
+  imageCount,
+  catalogChunkCount = 0,
+  appScriptCount = 0
+) {
+  return (
+    mobileWebAppBundleMaxChunks(routeCount) - appScriptCount + catalogChunkCount + imageCount + 1
+  )
 }
 
 // UI-language catalogs have their own allowance, like the font: one chunk per non-English locale,
 // fetched only for the active language, never before the first route. Code keeps its own fence.
 // 4.5 MiB covers the 10 translated locale chunks: ~4.11 MiB as of 2026-12-11, ~3.73 MiB once each was
 // scoped to the keys the page's own modules name (mobile-web-locale-catalog-scope.mjs).
+// +0.25 MiB for the words of the app's own screens (Home, Settings), at 4,807,360 bytes (2026-12-28).
 export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_CHUNKS = 10
-export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES = 4.5 * 1024 * 1024
+export const MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES = 4.75 * 1024 * 1024
 // A budget, not a frame limit: the host sends a catalog as plain JSON in one reply (gzipped when the phone
 // reads compressed frames) under the 4 MiB REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES. This keeps the first-paint
 // read short and the page's gzipped stored copy under DEVICE_STORE_MAX_VALUE_LENGTH.
@@ -58,7 +67,10 @@ export const MOBILE_WEB_APP_HOST_CATALOG_MAX_BYTES = 1024 * 1024
 // +240 KiB of room at 12,700,609 while the compiler's memo-cache cost is trimmed (2026-11-28);
 // +32 KiB when main reached 12,960,875 after message replies (#42650) crossed the 12,959,744 fence (2026-12-04);
 // +128 KiB for the teammate shared-agent screens (~70 KB) on top of that.
-export const MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES = 12 * 1024 * 1024 + 528 * 1024
+// +64 KiB when main reached 13,137,419, ~20 KB more than two hours before (2026-12-30).
+export const MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES = 12 * 1024 * 1024 + 592 * 1024
+// What only the app's own screens (Home, Settings) load; phones fetch it once per page update.
+export const MOBILE_WEB_APP_BUNDLE_MAX_APP_BYTES = 1024 * 1024
 export const MOBILE_WEB_APP_BUNDLE_MAX_ON_DEMAND_BYTES = 1024 * 1024
 export const MOBILE_WEB_APP_BUNDLE_MAX_ON_DEMAND_FILE_BYTES = 128 * 1024
 
@@ -136,27 +148,39 @@ export function mobileWebAppBundleBudgetBytes(manifest) {
 // Re-measure table with measure-mobile-web-app-chunk-sweep.mjs when routes change; it is envelope’s only input, and pins must fail rather than permit arbitrary ceiling bumps.
 export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./_layout.tsx', 4],
-  ['./h/[hostId]/[...page].tsx', 6],
-  ['./h/[hostId]/accounts.tsx', 8],
-  ['./h/[hostId]/agent-history/[worktreeId].tsx', 11],
-  ['./h/[hostId]/automations.tsx', 14],
-  ['./h/[hostId]/edit.tsx', 16],
-  ['./h/[hostId]/files/[worktreeId].tsx', 26],
-  ['./h/[hostId]/files/preview/[worktreeId].tsx', 35],
-  ['./h/[hostId]/group/[groupId].tsx', 44],
-  ['./h/[hostId]/history/[worktreeId].tsx', 45],
-  ['./h/[hostId]/index.tsx', 57],
-  ['./h/[hostId]/items/[worktreeId].tsx', 58],
-  ['./h/[hostId]/mcp.tsx', 64],
-  ['./h/[hostId]/new-workspace.tsx', 68],
-  ['./h/[hostId]/pr/[worktreeId].tsx', 68],
-  ['./h/[hostId]/review/[worktreeId].tsx', 81],
-  ['./h/[hostId]/session/[worktreeId].tsx', 75],
-  ['./h/[hostId]/shared/[environmentId]/[sessionId].tsx', 83],
-  ['./h/[hostId]/shared/[environmentId]/index.tsx', 89],
-  ['./h/[hostId]/source-control/[worktreeId].tsx', 91],
-  ['./h/[hostId]/tasks.tsx', 98],
-  ['./h/_layout.tsx', 101]
+  ['./about.tsx', 6],
+  ['./appearance-settings.tsx', 8],
+  ['./browser-settings.tsx', 10],
+  ['./h/[hostId]/[...page].tsx', 12],
+  ['./h/[hostId]/accounts.tsx', 14],
+  ['./h/[hostId]/agent-history/[worktreeId].tsx', 19],
+  ['./h/[hostId]/automations.tsx', 22],
+  ['./h/[hostId]/edit.tsx', 23],
+  ['./h/[hostId]/files/[worktreeId].tsx', 32],
+  ['./h/[hostId]/files/preview/[worktreeId].tsx', 42],
+  ['./h/[hostId]/group/[groupId].tsx', 51],
+  ['./h/[hostId]/history/[worktreeId].tsx', 52],
+  ['./h/[hostId]/index.tsx', 63],
+  ['./h/[hostId]/items/[worktreeId].tsx', 64],
+  ['./h/[hostId]/mcp.tsx', 66],
+  ['./h/[hostId]/new-workspace.tsx', 74],
+  ['./h/[hostId]/pr/[worktreeId].tsx', 75],
+  ['./h/[hostId]/review/[worktreeId].tsx', 85],
+  ['./h/[hostId]/session/[worktreeId].tsx', 83],
+  ['./h/[hostId]/shared/[environmentId]/[sessionId].tsx', 91],
+  ['./h/[hostId]/shared/[environmentId]/index.tsx', 98],
+  ['./h/[hostId]/source-control/[worktreeId].tsx', 101],
+  ['./h/[hostId]/tasks.tsx', 110],
+  ['./h/_layout.tsx', 112],
+  ['./host-settings.tsx', 113],
+  ['./index.tsx', 120],
+  ['./native-chat-settings.tsx', 121],
+  ['./notifications.tsx', 123],
+  ['./settings.tsx', 125],
+  ['./terminal-font-settings.tsx', 129],
+  ['./terminal-keys.tsx', 131],
+  ['./terminal-settings.tsx', 133],
+  ['./voice-settings.tsx', 133]
 ]
 
 const sweptScripts = MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.map(([, scripts]) => scripts)
@@ -199,27 +223,11 @@ function fail(message) {
 
 // Load phone’s manifest asset ceiling from contract through esbuild, which resolves extensionless TS imports; never copy native shell count.
 export async function readMobileWebBundleMaxAssets() {
-  const { MOBILE_WEB_BUNDLE_MAX_ASSETS: ceiling } = await loadMobileWebManifestContract()
+  const { MOBILE_WEB_BUNDLE_RELEASED_SHELL_MAX_ASSETS: ceiling } =
+    await loadMobileWebManifestContract()
   if (typeof ceiling !== 'number') {
     fail(
-      `${MOBILE_WEB_MANIFEST_CONTRACT} exports no MOBILE_WEB_BUNDLE_MAX_ASSETS to bound the build with`
-    )
-  }
-  return ceiling
-}
-
-// Reject derived asset allowance beyond phone’s map limit: shells reject whole oversized manifest, not just extras; re-sweep shared routes to tighten envelope.
-export function assertAssetCeilingFitsShell(
-  routeCount,
-  imageCount,
-  shellMaxAssets,
-  catalogChunkCount = 0
-) {
-  const ceiling = mobileWebAppBundleMaxAssets(routeCount, imageCount, catalogChunkCount)
-  if (ceiling > shellMaxAssets) {
-    fail(
-      `the ceiling derived for ${String(routeCount)} route(s) and ${String(imageCount)} image(s) ` +
-        `is ${String(ceiling)} assets, over the ${String(shellMaxAssets)} the shell will load`
+      `${MOBILE_WEB_MANIFEST_CONTRACT} exports no MOBILE_WEB_BUNDLE_RELEASED_SHELL_MAX_ASSETS to bound the build with`
     )
   }
   return ceiling
@@ -230,7 +238,9 @@ async function assertWithinIosMinimum(bundleDir, manifest, entryStaticAssets) {
   const minimum = readMobileIosMinimum()
   const entryMinimum = entryIosMinimum(minimum)
   const entry = new Set(entryStaticAssets)
-  const scripts = manifest.assets.filter((asset) => asset.contentType.startsWith('text/javascript'))
+  const scripts = [...manifest.assets, ...(manifest.app?.assets ?? [])].filter((asset) =>
+    asset.contentType.startsWith('text/javascript')
+  )
   const found = []
   for (const asset of scripts) {
     // Shipped builds keep only the .br copy of compressed scripts; inflate when declared.
@@ -297,6 +307,12 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
   }
   // buildId leaves the host's JSON catalogs out, so a stale copy shows only here.
   const hostCatalogsOf = (built) => JSON.stringify(built.catalogs ?? [])
+  // Neither is in the build id, and a release signs what the screens may ask the phone for.
+  const screensOf = ({ routes, app }) =>
+    JSON.stringify([routes, app?.routes, app?.assets.map(({ path, sha256 }) => [path, sha256])])
+  if (screensOf(fresh.manifest) !== screensOf(manifest)) {
+    fail(`${bundleDir} is stale: its screens or their grants differ from a fresh build's`)
+  }
   if (hostCatalogsOf(fresh.manifest) !== hostCatalogsOf(manifest)) {
     fail(
       `${bundleDir} is stale or the build is not reproducible: its host language catalogs differ from a fresh build's`
@@ -319,12 +335,29 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
         `over the Phase C eager budget of ${String(MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES)}`
     )
   }
+  const appBytes = (manifest.app?.assets ?? []).reduce(
+    (total, asset) => total + asset.byteLength,
+    0
+  )
+  if (appBytes > MOBILE_WEB_APP_BUNDLE_MAX_APP_BYTES) {
+    fail(
+      `the app's own screens add ${String(appBytes)} bytes, over their budget of ` +
+        `${String(MOBILE_WEB_APP_BUNDLE_MAX_APP_BYTES)}`
+    )
+  }
   // Read chunk/entry bounds and image count from fresh verified build: they are not manifest fields, while buildId binds on-disk bytes.
-  const maxAssets = assertAssetCeilingFitsShell(
+  const releasedMaxAssets = await readMobileWebBundleMaxAssets()
+  if (manifest.assets.length > releasedMaxAssets) {
+    fail(
+      `phones already released load at most ${String(releasedMaxAssets)} files and refuse a longer list whole; this build ` +
+        `lists ${String(manifest.assets.length)}. Files only an app screen (MOBILE_WEB_APP_SCREENS) loads are not counted`
+    )
+  }
+  const maxAssets = mobileWebAppBundleMaxAssets(
     fresh.routeKeys.length,
     fresh.imageCount,
-    await readMobileWebBundleMaxAssets(),
-    fresh.catalogChunkCount
+    fresh.catalogChunkCount,
+    fresh.appScriptCount
   )
   if (manifest.assets.length > maxAssets) {
     fail(
@@ -347,7 +380,7 @@ export async function verifyMobileWebAppBundle({ bundleDir = defaultBundleDir } 
         `budget of ${String(MOBILE_WEB_APP_BUNDLE_MAX_ENTRY_BYTES)}`
     )
   }
-  return { ...manifest, catalogBytes: fresh.catalogBytes, eagerBytes, onDemandBytes }
+  return { ...manifest, catalogBytes: fresh.catalogBytes, eagerBytes, onDemandBytes, appBytes }
 }
 
 if (isDirectInvocation(import.meta.url, process.argv[1])) {
@@ -356,6 +389,7 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
     console.log(
       `[verify-mobile-web-app-bundle] OK — ${String(manifest.assets.length)} asset(s), ` +
         `${String(manifest.totalBytes)} total bytes, ` +
+        `${String(manifest.app?.assets.length ?? 0)} file(s) and ${String(manifest.appBytes)}/${String(MOBILE_WEB_APP_BUNDLE_MAX_APP_BYTES)} bytes for the app's own screens, ` +
         `${String(manifest.eagerBytes)}/${String(MOBILE_WEB_APP_BUNDLE_MAX_EAGER_BYTES)} eager bytes excluding the approved fonts, ` +
         `${String(manifest.onDemandBytes)}/${String(MOBILE_WEB_APP_BUNDLE_MAX_ON_DEMAND_BYTES)} on-demand bytes, ` +
         `${String(manifest.catalogBytes)}/${String(MOBILE_WEB_APP_BUNDLE_MAX_CATALOG_BYTES)} bytes of language catalogs, ` +

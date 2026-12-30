@@ -42,9 +42,11 @@ import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton, NavBarButtonOnSheetContext } from '../components/nav-bar/NavBarButton'
 import { ListGroup, SectionHeader, ListRow } from '../components/list/ListGroup'
 import { useRouteHandoff } from '../navigation/route-handoff'
+import { accountPlace, accountPlaceNames, systemDefaultPlace } from './account-place'
 import { useMobileAccountsSnapshot } from './use-mobile-accounts-snapshot'
 import { ProviderAccountSections } from './provider-account-sections'
 import { requestProviderAccountSelect } from './provider-account-select'
+import { cliLoginLabel } from '../../../src/shared/agent-accounts/cli-login-label'
 import {
   getManagedAccountInlineLabel,
   getManagedAccountPrimaryLabel
@@ -209,6 +211,11 @@ export function MobileAccountsScreen() {
     const sel = activeAcct ? readingFor(activeAcct) : sysUsage.limits
     const resetCredit = provider === 'codex' ? getCodexResetCreditSummary(sel, now, t) : null
     const Icon = provider === 'claude' ? ClaudeIcon : OpenAIIcon
+    const placeName = accountPlaceNames(state.accounts)
+    const defaultPlace = systemDefaultPlace(snapshot, provider)
+    // Without a named place, a null account doesn't prove the host uses System default.
+    const defaultInUse =
+      activeAccountId === null && (defaultPlace?.runtime === 'host' || !!defaultPlace?.wslDistro)
     // Stored rows may name a selection or Codex target the desktop has since changed.
     const switchBlocked = busyAccountId !== null || resettingCodex || !live
     const spinner = <ActivityIndicator size="small" color={colors.textSecondary} />
@@ -223,8 +230,13 @@ export function MobileAccountsScreen() {
           {/* A blocked row drops its press instead of dimming, so the picked one keeps full contrast. */}
           <ListRow
             key="default"
-            title={t('accounts.screen.default', 'System default')}
-            subtitle={t('accounts.screen.agentLogin', "Use the agent's own login")}
+            title={cliLoginLabel(provider, t)}
+            subtitle={[
+              t('accounts.screen.agentLogin', "Use the agent's own login"),
+              defaultPlace && placeName(defaultPlace)
+            ]
+              .filter(Boolean)
+              .join(' · ')}
             detail={
               hasActiveProviderUsage(sysUsage.limits) ? (
                 <ProviderUsageWindows
@@ -237,7 +249,16 @@ export function MobileAccountsScreen() {
             }
             accessory={busyAccountId === `${provider}:default` ? spinner : undefined}
             selected={activeAccountId === null}
-            onPress={switchBlocked ? undefined : () => void selectAccount(provider, null)}
+            onPress={
+              switchBlocked
+                ? undefined
+                : () => {
+                    // The picked row keeps its press so screen readers still hear it as selected.
+                    if (!defaultInUse) {
+                      void selectAccount(provider, null)
+                    }
+                  }
+            }
           />
           {accounts.orderedAccounts[provider].map((account) => {
             const isActive = activeAccountId === account.id
@@ -250,9 +271,19 @@ export function MobileAccountsScreen() {
               (!isActive && inactiveEntry?.isFetching === true)
             const title = getManagedAccountPrimaryLabel(account)
             // Codex logins can share an email across workspaces; desktop tells them apart the same way.
-            const detail =
-              provider === 'codex' ? getCodexAccountDisplayDetail(account, state.accounts) : null
-            const signedOutRow = signIn.rowFor(provider, account, activeAccountId, snapshot)
+            const place = placeName(accountPlace(account))
+            const detail = [
+              provider === 'codex' ? getCodexAccountDisplayDetail(account, state.accounts) : null,
+              place
+            ]
+              .filter(Boolean)
+              .join(' · ')
+            const row = signIn.rowFor(provider, account, activeAccountId, snapshot)
+            const signedOutRow = {
+              ...row,
+              label: (...[name, ...rest]: Parameters<typeof row.label>) =>
+                row.label(place ? `${name}, ${place}` : name, ...rest)
+            }
             const { signedOut, offerSignIn } = signedOutRow
             return (
               <ListRow

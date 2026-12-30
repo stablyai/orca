@@ -1,0 +1,83 @@
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native'
+import { runPageMotion } from '../../components/motion/page-motion.web'
+import { EASE_OUT_CSS } from '../../components/motion/sheet-motion-values'
+
+export const SECTION_MOVE_MS = 220
+export const SECTION_FADE_MS = 180
+
+const MOVE = { duration: SECTION_MOVE_MS, easing: EASE_OUT_CSS }
+const FADE = { duration: SECTION_FADE_MS, easing: EASE_OUT_CSS }
+
+/**
+ * As the app's own: a section fades in when it arrives and glides when the ones above it change height.
+ * Reanimated's web layout animation scales the section to its old size, which squashes its text; this only
+ * slides it.
+ */
+export function GlidingSection(props: {
+  fades: boolean
+  glides: boolean
+  style: StyleProp<ViewStyle>
+  onLayout: (event: LayoutChangeEvent) => void
+  children: ReactNode
+}) {
+  const nodeRef = useRef<HTMLElement | null>(null)
+  const latest = useRef(props)
+  useLayoutEffect(() => {
+    latest.current = props
+  })
+
+  useLayoutEffect(() => {
+    const node = nodeRef.current
+    const list = node?.parentElement
+    if (!node || !list) {
+      return
+    }
+    if (latest.current.fades) {
+      const fade = runPageMotion(node, {
+        from: { opacity: 0 },
+        to: { opacity: 1 },
+        timing: FADE,
+        onSettled: () => fade.stop()
+      })
+    }
+    let top = node.offsetTop
+    // Runs between layout and paint, for a change in this section or any above it, so none is seen to jump.
+    const observer = new ResizeObserver(() => {
+      const next = node.offsetTop
+      const moved = top - next
+      top = next
+      if (moved === 0 || !latest.current.glides || list.offsetHeight === 0) {
+        return
+      }
+      const { m42 } = new DOMMatrixReadOnly(getComputedStyle(node).transform)
+      const glide = node.animate(
+        [{ transform: `translateY(${String(moved + m42)}px)` }, { transform: 'translateY(0)' }],
+        MOVE
+      )
+      gliding?.cancel()
+      gliding = glide
+    })
+    let gliding: Animation | null = null
+    observer.observe(list)
+    for (const section of list.children) {
+      observer.observe(section)
+    }
+    return () => {
+      observer.disconnect()
+      gliding?.cancel()
+    }
+  }, [])
+
+  return (
+    <View
+      ref={(view: unknown) => {
+        nodeRef.current = view instanceof HTMLElement ? view : null
+      }}
+      style={props.style}
+      onLayout={props.onLayout}
+    >
+      {props.children}
+    </View>
+  )
+}

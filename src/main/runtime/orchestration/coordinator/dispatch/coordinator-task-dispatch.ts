@@ -24,7 +24,7 @@ function assigneeAuthority(runtime: CoordinatorRuntime, handle: string) {
   const dispatchAuthority = runtime.parts.orchestration.getOrchestrationDispatchAuthority(handle)
   return {
     assigneePaneKey:
-      dispatchAuthority?.paneKey ?? runtime.getTerminalPaneKey?.(handle) ?? undefined,
+      dispatchAuthority?.paneKey ?? runtime.parts.records?.getTerminalPaneKey(handle) ?? undefined,
     launchTokenHash: dispatchAuthority?.launchTokenHash ?? undefined,
     processIncarnation:
       dispatchAuthority?.paneKey && dispatchAuthority.processIncarnation
@@ -151,7 +151,7 @@ export async function dispatchTaskToWorker(params: {
               dispatch.id,
               cliTarget,
               devMode,
-              runtime
+              runtime.parts.host
             ),
             operationId: dispatch.id
           }

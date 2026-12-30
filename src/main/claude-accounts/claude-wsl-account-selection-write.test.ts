@@ -297,7 +297,12 @@ describe.skipIf(platform === 'win32')('a Claude account selected for a WSL distr
     const settings = getDefaultSettings(wsl.home)
     settings.claudeManagedAccounts = [account('a'), account('b')]
     return new ClaudeAccountService(
-      { getSettings: () => settings, updateSettings: (patch) => Object.assign(settings, patch) },
+      {
+        getSettings: () => settings,
+        updateSettings: (patch) => Object.assign(settings, patch),
+        updateSettingsAndFlush: async (patch, options) =>
+          Object.assign(settings, patch, options?.deriveUpdates?.(settings))
+      },
       {
         evictInactiveClaudeCache: vi.fn(),
         refreshForClaudeAccountChange: async () => createEmptyRateLimitState()

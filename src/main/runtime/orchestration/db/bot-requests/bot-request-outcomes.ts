@@ -195,14 +195,15 @@ export function retireBotRequestNotice(
   const notice = db.db
     .prepare(`SELECT m.id, m.read FROM messages m INDEXED BY idx_thread
     LEFT JOIN peer_mail_messages peer ON peer.message_id=m.id
-    WHERE m.thread_id=? AND m.reply_to=? AND m.type='status' AND m.payload=?
+    WHERE m.thread_id=? AND m.reply_to=? AND m.type='status'
+      AND CASE WHEN json_valid(m.payload) THEN json_extract(m.payload, '$.botRequestNotice') END=?
       AND m.to_handle=? AND m.run_id=?
       AND peer.conversation_id IS ? AND (peer.conversation_id IS NOT NULL OR m.from_handle=?)
     ORDER BY m.rowid DESC LIMIT 1`)
     .get(
       threadId,
       requestId,
-      botRequestNoticePayload(requestId),
+      requestId,
       route.to,
       route.runId ?? ORCHESTRATION_UNBOUND_RUN_ID,
       'conversationId' in route ? route.conversationId : null,
@@ -211,7 +212,9 @@ export function retireBotRequestNotice(
   if (typeof notice?.id !== 'string') {
     return false
   }
-  db.db.prepare('UPDATE messages SET payload=NULL WHERE id=?').run(notice.id)
+  // It stays the request's, for the turn it may have opened.
+  const retired = `UPDATE messages SET payload=NULLIF(json_remove(payload, '$.botRequestNotice'), '{}') WHERE id=?`
+  db.db.prepare(retired).run(notice.id)
   db.inbox.markAsReadAndDelivered([notice.id], { kind: 'reply' })
   return notice.read === 1
 }

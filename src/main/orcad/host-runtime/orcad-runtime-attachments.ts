@@ -1,5 +1,7 @@
 import type { OpenAccountBrowser } from '../../orca-profiles/cloud-console/cloud-console-link'
 import { loadStoredBotGroups } from '../../bots/groups/bot-group-runtime-registry'
+import { startRemoteServerUpdaterBackgroundChecks } from '../../runtime/hosts/management/remote-server-updater'
+import { resolveAutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { Store } from '../../persistence/loading-store/store'
@@ -49,8 +51,12 @@ export async function attachOrcadRuntimeServices(args: {
   registerCleanup(installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime)))
 
   args.attachAccounts()
+  startRemoteServerUpdaterBackgroundChecks(
+    () => resolveAutomaticUpdateMode(store.getSettings()) !== 'off'
+  )
   // Desktop starts these with its window; without them Folder projects with a .git never upgrade here (#59360).
-  const { setRepoRemoteClientNotifier } = await import('../../ipc/repos/repos-changed-notification')
+  const { setRepoRemoteClientNotifier } =
+    await import('../../runtime/events/repos-changed-notification')
   setRepoRemoteClientNotifier(runtime)
   const { startLazyFolderRepoGitUpgradeWatch, stopLazyFolderRepoGitUpgradeWatch } =
     await import('../../ipc/worktrees/listing/lazy-folder-repo-git-upgrade')
@@ -183,7 +189,7 @@ export function registerOrcadRuntimeShutdownSteps(
   // Run after RPC stops and before final profile flush; capture live agent resume records for restarts.
   registerCleanup(() => persistLocalQuitResumeRecords(runtime.parts.resume, store))
   // Run after RPC stops; later dismissal records save synchronously until exit.
-  registerCleanup(() => runtime.closeNotificationDismissals())
+  registerCleanup(() => runtime.parts.events.mobileNotifications.closeDismissals())
   // Stop recovery retries before final profile flush.
   registerCleanup(() => runtime.parts.mail.stopRestoredMailRedrive())
   registerCleanup(() => runtime.parts.workers.stopLegacyWorkerTerminalRecovery())

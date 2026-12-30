@@ -22,8 +22,8 @@ import {
   writeJiraBoardIssueDragData
 } from '@/lib/work-items/jira/jira-board-drag-payload'
 import type { JiraBoardIssueDragRef } from '@/lib/work-items/jira/jira-board-drag-payload'
-import type { JiraIssue, JiraProjectStatusOrder } from '../../../../../../shared/jira/jira-types'
-import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
+import type { JiraIssue, JiraProjectStatusOrder } from '#shared/jira/jira-types'
+import { avatarInitialFor } from '#shared/text/avatar-initial'
 import {
   buildJiraBoardSections,
   type TaskPageJiraBoardSection

@@ -3,7 +3,10 @@
 // desktop's runtime-host-account-sign-in-client, on the same shared run, which keeps asking while the
 // phone is away on that page.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { HostAccountSignInRun } from '../../../../src/shared/agent-accounts/host-account-sign-in-run'
+import {
+  HostAccountSignInQueue,
+  HostAccountSignInRun
+} from '../../../../src/shared/agent-accounts/host-account-sign-in-run'
 import type { HostAccountSignInProvider } from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -30,6 +33,18 @@ export type HostAccountSignInView =
 export type SignedInAccount = { email: string; displayName?: string }
 
 type Run = HostAccountSignInRun<PhoneHostAccountSignInStatus>
+
+// Per client, not per hook: a cancel left running by a closed screen must not end the next screen's sign-in.
+const queues = new WeakMap<RpcClient, HostAccountSignInQueue>()
+
+function queueFor(client: RpcClient): HostAccountSignInQueue {
+  let queue = queues.get(client)
+  if (!queue) {
+    queue = new HostAccountSignInQueue()
+    queues.set(client, queue)
+  }
+  return queue
+}
 
 /** The account the finished sign-in saved: the one asked for, else the one an Add made. */
 function signedInAccount(
@@ -67,13 +82,15 @@ export function useHostAccountSignIn(
       if (!client || !mounted.current) {
         return
       }
+      const queue = queueFor(client)
       const previous = runRef.current
-      // Try again joins the same flow on the host; a different sign-in replaces the one before it.
-      if (
-        previous &&
-        (previous.provider !== next.provider || previous.accountId !== next.accountId)
-      ) {
-        void previous.cancel().catch(() => undefined)
+      if (previous) {
+        if (previous.provider !== next.provider || previous.accountId !== next.accountId) {
+          void previous.cancel().catch(() => undefined)
+        } else if (queue.isUnsettled(previous)) {
+          // A second run would leave this one hidden, where the sheet's Cancel can't reach it.
+          return
+        }
       }
       const run: Run = new HostAccountSignInRun(
         next.provider,
@@ -89,7 +106,7 @@ export function useHostAccountSignIn(
       setTarget(next)
       setOpen(true)
       setView({ kind: 'running', status: null })
-      run.run().then(
+      queue.start(run).then(
         (status) => {
           // A sign-in the host finished after Cancel still saved the account, so it is still named.
           if (runRef.current === run) {

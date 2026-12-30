@@ -1,13 +1,14 @@
-import type { BrowserHistoryEntry } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserHistoryEntry } from '#shared/browser/workspaces/browser-workspace-types'
 import { isWildcardBindHost } from '#shared/browser/navigation/browser-url'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { isLoopbackAddress } from '#shared/network/loopback-address'
-import { normalizeBrowserHistoryUrl } from '../../../../../shared/workspace-session/workspace-session-browser-history'
+import { normalizeBrowserHistoryUrl } from '#shared/workspace-session/workspace-session-browser-history'
 import { formatBrowserPaletteUrl } from '../palette/browser-palette-search'
 import {
   composeQuickOpenText,
   toComposedSearchQuery,
   type ComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 /** Compared before frecency, so "the site you meant" always beats "appears somewhere". */
 export type BrowserHistoryMatchTier = 'host-prefix' | 'host-substring' | 'title' | 'url-tail'
@@ -85,12 +86,12 @@ export function prepareBrowserHistoryEntries(
   const prepared = entries.map((entry) => {
     const parsed = parseHistoryUrl(entry.url)
     const lowerRawHost = parsed?.host.toLowerCase() ?? ''
-    const lowerUrl = entry.url.toLowerCase()
+    const lowerUrl = foldSearchText(entry.url)
     const lowerSchemeLessUrl = lowerUrl.replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
     return {
       entry,
       lowerUrl,
-      lowerTitle: entry.title.toLowerCase(),
+      lowerTitle: foldSearchText(entry.title),
       lowerHost: stripWww(lowerRawHost),
       lowerRawHost,
       webHostname:
@@ -219,7 +220,7 @@ export function matchBrowserHistory({
   prepared: readonly PreparedBrowserHistoryEntry[]
   query: string
 }): readonly BrowserHistoryMatch[] {
-  const foldedQuery = toComposedSearchQuery(query.trim())
+  const foldedQuery = toComposedSearchQuery(foldSearchText(query.trim()))
   if (foldedQuery.lower === '' || limit <= 0 || prepared.length === 0) {
     return NO_MATCHES
   }

@@ -244,6 +244,7 @@ export async function admitStructuredMailCard<TWaiter extends OrchestrationMessa
     operationId,
     expectedRuntimeFence: fence,
     mailboxHandle,
+    distroRunning: () => (ctx.recheck ?? ctx.redeliver)(mailboxHandle),
     body,
     stillOwed: () => {
       // Every message of the card, one by one: a check that took one makes the card obsolete.

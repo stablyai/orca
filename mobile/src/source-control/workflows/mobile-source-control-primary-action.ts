@@ -151,6 +151,7 @@ export function buildMobileSourceControlDecisionInputs(
     upstreamStatus: reviewTarget.upstreamStatusForActions,
     branchCommitsAhead: getMobileBranchCommitsAhead(args),
     hasCurrentBranch: Boolean(args.status?.branch),
+    hasCommits: args.status?.head !== '(initial)',
     prState: reviewTarget.hostedReviewStateForActions,
     isPRStateLoading: review.isPRStateLoading,
     canPushLinkedReviewWithoutUpstream: reviewTarget.canUseHostedReviewPushTarget

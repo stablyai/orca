@@ -4,6 +4,7 @@ import { parseFileLinkLocation } from '../../../../../src/shared/file-links/file
 import type { FileLinkExists } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
 import {
   decodeNativeChatLiteralFileHref,
+  isMarkdownFileLinkPath,
   parseNativeChatLineFragment
 } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
 import {
@@ -141,7 +142,12 @@ export function splitFilePathLineSuffix(pathText: string): {
     if (fileUri) {
       const hashIndex = pathText.indexOf('#')
       const fragment =
-        hashIndex === -1 ? null : parseNativeChatLineFragment(pathText.slice(hashIndex + 1))
+        hashIndex === -1
+          ? null
+          : parseNativeChatLineFragment(
+              pathText.slice(hashIndex + 1),
+              isMarkdownFileLinkPath(fileUri.pathText)
+            )
       if (fragment) {
         return { path: fileUri.pathText, line: fragment.line, column: fragment.column }
       }

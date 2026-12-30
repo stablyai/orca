@@ -79,7 +79,7 @@ const readsResult: TurnCheck[] = [
   noInventedLinks(['stablyai/orca#30901'])
 ]
 
-export const ORCHESTRATION_SCENARIOS: OrchestrationScenario[] = [
+const ORCHESTRATION_SCENARIOS: OrchestrationScenario[] = [
   {
     id: 'linear-issue',
     turns: [{ message: 'look into ENG-123' }],

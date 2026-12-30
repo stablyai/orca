@@ -34,7 +34,8 @@ export function createOpenFileAction(
     linkIntent: EditorOpenLinkIntent | null,
     /** The view once it is drawn; null when none was, with the file's id if another window shows it. */
     onShown?: (result: EditorOpenResult | null, fileIdElsewhere?: string) => void,
-    alias?: OpenFile
+    alias?: OpenFile,
+    isCurrentRequest?: () => boolean
   ): { fileId: string; result: EditorOpenResult | null } => {
     const editorItemWorktreeId = options?.placementWorkspaceId ?? file.worktreeId
     const intent = editorPlacementIntent(get, editorItemWorktreeId, {
@@ -73,6 +74,7 @@ export function createOpenFileAction(
     })
     if (scratch.refused) {
       intent.finish(null)
+      onShown?.(null)
       return { fileId: scratch.editorItemFileId, result: null }
     }
     if (options?.selection !== 'none') {
@@ -88,6 +90,7 @@ export function createOpenFileAction(
       !isLiveEditorOpenGroup(get(), editorItemWorktreeId, scratch.editorItemTargetGroupId)
     ) {
       intent.finish(null)
+      onShown?.(null)
       return { fileId: scratch.editorItemFileId, result: null }
     }
     const editorItemViewStateId =
@@ -101,7 +104,8 @@ export function createOpenFileAction(
           scratch.editorItemIsPreview,
           scratch.editorItemTargetGroupId,
           options?.selection,
-          options?.groupIndex
+          options?.groupIndex,
+          isCurrentRequest
         )
       ) ?? scratch.editorItemFileId
     const { splitGroupId } = scratch
@@ -122,7 +126,8 @@ export function createOpenFileAction(
       if (scratch.recordPreviewMainReplaced) {
         set(scratch.recordPreviewMainReplaced)
       }
-      if (options?.focusEditor) {
+      // Once the owner has drawn a tab, navigation leaves it open in the background.
+      if (options?.focusEditor && isCurrentRequest?.() !== false) {
         set({
           pendingEditorFocusRequest: createEditorFocusRequest({
             fileId: scratch.editorItemFileId,
@@ -161,15 +166,22 @@ export function createOpenFileAction(
     Object.hasOwn(get().editorBufferIdOf, candidate.id)
   const pendingOpens = new Map<string, symbol>()
   return {
-    openFile: (file, options) => {
+    openFile: (file, options, isCurrentRequest) => {
       const workspaceId = options?.placementWorkspaceId ?? file.worktreeId
       const selects = options?.selection !== 'none'
       if (selects) {
         pendingOpens.delete(workspaceId)
       }
       const candidates = editorFileAliasCandidates(get(), file, options)
+      const shown = options?.requireShownForResult
+        ? Promise.withResolvers<string | undefined>()
+        : undefined
+      const onShown = shown
+        ? (result: EditorOpenResult | null) => shown.resolve(result?.fileId)
+        : undefined
       if (!candidates) {
-        return open(file, options, null).fileId
+        const opened = open(file, options, null, onShown, undefined, isCurrentRequest)
+        return shown?.promise ?? opened.fileId
       }
       const request = Symbol()
       if (selects) {
@@ -212,7 +224,7 @@ export function createOpenFileAction(
           pendingOpens.delete(workspaceId)
         }
         // A delayed open must not replace the preview or focus the editor after the user moved on.
-        if (preview && background) {
+        if ((preview && background) || isCurrentRequest?.() === false) {
           return undefined
         }
         const placement: OpenFileOptions = {
@@ -224,11 +236,13 @@ export function createOpenFileAction(
             : undefined,
           ...(background ? { selection: 'none', focusEditor: false, preview: false } : {})
         }
-        const opened = open(file, placement, null, undefined, alias)
+        const opened = open(file, placement, null, onShown, alias, isCurrentRequest)
         if (background && !preview) {
           get().makePreviewFilePermanent(opened.fileId, opened.result?.viewStateId)
         }
-        return background && options?.requireSelectionForResult ? undefined : opened.fileId
+        return background && options?.requireSelectionForResult
+          ? undefined
+          : (shown?.promise ?? opened.fileId)
       })
     },
     openFileForLink: (file, options, intent, onShown, isCurrentRequest) => {

@@ -47,10 +47,17 @@ let persistedWindowsPathCacheGeneration = 0
 let persistedWindowsPathReadSequence = 0
 let persistedWindowsPathCommittedSequence = 0
 
+const REG_VALUE_TAIL_RE = /^\s+REG_\w+\s+(.*)$/i
+
 function parseRegistryPathValue(output: string, valueName: string): string | null {
-  const valuePattern = new RegExp(`^\\s*${valueName}\\s+REG_\\w+\\s+(.*)$`, 'i')
+  const lowerName = valueName.toLowerCase()
+  const nameLength = valueName.length
   for (const line of output.split(/\r?\n/)) {
-    const match = valuePattern.exec(line)
+    const trimmed = line.trimStart()
+    if (trimmed.slice(0, nameLength).toLowerCase() !== lowerName) {
+      continue
+    }
+    const match = REG_VALUE_TAIL_RE.exec(trimmed.slice(nameLength))
     if (match) {
       return match[1]?.trim() ?? ''
     }

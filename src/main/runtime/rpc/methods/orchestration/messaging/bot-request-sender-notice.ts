@@ -222,6 +222,7 @@ function deliverNotice(
       ...(notice.ends
         ? { threadId, replyTo: request.id, payload: botRequestNoticePayload(request.id) }
         : {}),
+      aboutRequest: request.id,
       runId: sender.runId
     })
   })

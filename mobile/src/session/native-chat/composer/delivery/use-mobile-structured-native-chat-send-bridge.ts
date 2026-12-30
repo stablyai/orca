@@ -18,6 +18,7 @@ import {
 } from '../drafts/mobile-native-chat-draft-store'
 import {
   beginMobileNativeChatInFlightSend,
+  readMobileNativeChatInFlightSend,
   settleMobileNativeChatInFlightSend
 } from './mobile-native-chat-in-flight-sends'
 import type { MobileStructuredSends } from './use-mobile-structured-sends'
@@ -125,8 +126,11 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               restoreMobileNativeChatPickedSkills(origin.draftDestination, skills)
             }
             if (outcome === 'unknown' && created.clientMessageId) {
-              // Uncertain input stays an ordinary bubble until the journal records its id, else it returns to the composer.
+              // A journal echo can settle the send while the confirmation read is out.
               holdUnconfirmed(created.clientMessageId, () => {
+                if (queued && !readMobileNativeChatInFlightSend(queued.id)) {
+                  return
+                }
                 handBack()
                 intent?.onHandBack?.()
                 onSendError(unconfirmedSendRestoredMessage())

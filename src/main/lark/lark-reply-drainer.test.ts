@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { larkReplyAccount } from './lark-message-text'

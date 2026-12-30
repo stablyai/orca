@@ -1,3 +1,4 @@
+// @orca-isolated-worker -- It ends with terminal starts held until exit, which nothing takes back.
 import { randomUUID } from 'node:crypto'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'

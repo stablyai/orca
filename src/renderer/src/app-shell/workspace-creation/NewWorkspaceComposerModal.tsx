@@ -1,5 +1,5 @@
 import type { ComposerModalData } from '@/components/new-workspace/composer/composer-modal-data'
-import React, { Suspense, useCallback, useRef } from 'react'
+import React, { Suspense, useCallback, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { DirectWorkItemSetupDialog } from '@/components/new-workspace/composer/composer-lazy-dialogs'
 import { NewWorkspaceComposerDialog } from '@/components/new-workspace/composer/NewWorkspaceComposerDialog'
@@ -44,6 +44,7 @@ function ComposerModalBody({
   onClose: () => void
 }): React.JSX.Element {
   const submitCancelledRef = useRef(false)
+  const [hasUnsavedDraft, setHasUnsavedDraft] = useState(false)
   const handleDismiss = useCallback(() => {
     submitCancelledRef.current = true
     onClose()
@@ -53,6 +54,7 @@ function ComposerModalBody({
   return (
     <NewWorkspaceComposerDialog
       opener={opener}
+      hasUnsavedDraft={hasUnsavedDraft}
       onDismiss={handleDismiss}
       wasDismissed={isSubmissionCancelled}
     >
@@ -60,6 +62,7 @@ function ComposerModalBody({
         modalData={modalData}
         onClose={onClose}
         isSubmissionCancelled={isSubmissionCancelled}
+        onUnsavedDraftChange={setHasUnsavedDraft}
       />
     </NewWorkspaceComposerDialog>
   )

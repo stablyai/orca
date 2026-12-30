@@ -1,3 +1,4 @@
+import { liveCodexRolloutPath } from '../../../../../../codex/history/resume/codex-rollout-layout'
 import { wslHookRelayConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type {
   OrchestrationWorkerReadResult,
@@ -97,7 +98,7 @@ async function readReleasedTranscript(
     reference.processIncarnation ?? '',
     agent,
     sessionId,
-    transcript.filePath,
+    liveCodexRolloutPath(transcript.filePath),
     transcript.sourceFingerprint
   ])
   if (cursor && cursor.sourceIdentity !== sourceIdentity) {

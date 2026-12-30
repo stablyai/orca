@@ -69,7 +69,7 @@ export const GITHUB_REPO_WORK_ITEM_METHODS = [
         params.query,
         params.page,
         params.noCache,
-        { wakeWslDistro: params.wakeWslDistro }
+        { wakeWslDistro: params.wakeWslDistro, skipExhausted: params.skipExhausted }
       )
   }),
   defineMethod({

@@ -12,6 +12,7 @@ import {
   CreateAgentSessionParams,
   EnsureAgentSessionParams
 } from '../../../../../shared/rpc-contract/terminal/agent-session-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 async function callerContext(
   context: RpcContext,
@@ -62,7 +63,7 @@ export const AGENT_SESSION_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'none', homeTabs: 'ownWorkspace' }
     },
     params: EnsureAgentSessionParams,
-    handler: async (params, context) =>
+    handler: async (params, context): Promise<RpcResultByMethod['terminal.ensureAgentSession']> =>
       context.runtime.parts.launches.ensureAgentSession(
         withExecutionHostAgentPresentation(params, context.clientKind),
         await callerContext(context, 'worktree' in params ? params.worktree : undefined)

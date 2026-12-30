@@ -101,7 +101,7 @@ export function nativeWorkspaceChats(
  */
 export function listHostNativeChats(): AgentSessionRecord[] {
   const store = getStructuredAgentSessionHost()?.deps.store
-  return store && !store.readOnly ? store.listRecords() : []
+  return store && !store.readOnly ? store.listRecords('deletion') : []
 }
 
 export type OrcaChatDeletionObserver = {

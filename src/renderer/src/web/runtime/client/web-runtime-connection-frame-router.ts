@@ -1,12 +1,13 @@
 import {
   type RuntimeRpcResponse,
   isKeepaliveFrame
-} from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type {
   PairedE2EEAuthReply,
   PairedE2EEClientHandshake
-} from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
-import { WEB_RUNTIME_CLIENT_CAPABILITIES } from '../../../../../shared/remote-runtime/protocol/web-runtime-client-capabilities'
+} from '#shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
+import { WEB_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/web-runtime-client-capabilities'
+import { isTerminalStreamEnd } from '#shared/terminal/stream/terminal-stream-end-verdict'
 import type { WebRuntimeAuthPlan } from '../security/web-runtime-credential-source'
 import type { WebRuntimeTransportSubscription } from './web-runtime-subscription-contract'
 
@@ -149,12 +150,18 @@ export async function routeWebRuntimeConnectionFrame(
 
   const subscription = context.subscriptions.get(response.id)
   if (subscription) {
+    subscription.awaitingFirstResponse = false
     const subscriptionResponse = response as RuntimeRpcResponse<unknown>
     if (subscriptionResponse.ok === false) {
       context.subscriptions.delete(response.id)
     }
     subscription.callbacks.onResponse(subscriptionResponse)
-    if (subscriptionResponse.ok && isEndResult(subscriptionResponse.result)) {
+    if (
+      subscriptionResponse.ok &&
+      isEndResult(subscriptionResponse.result) &&
+      (subscription.method !== 'terminal.multiplex' ||
+        !isTerminalStreamEnd(subscriptionResponse.result))
+    ) {
       context.subscriptions.delete(response.id)
       subscription.callbacks.onClose?.()
     }

@@ -58,7 +58,9 @@ type Change = { event: BotItemEventRecord; item: BotItemRecord }
 export function botItemChangeMail(
   changes: readonly Change[],
   /** How the item's bot asks its owner. */
-  { questions }: Pick<BotWorkChoiceTexts, 'questions'>
+  { questions }: Pick<BotWorkChoiceTexts, 'questions'>,
+  /** Whom the work is for, when they may only ask. */
+  worksFor?: string
 ): { subject: string; body: string } | null {
   const lead =
     changes.find(({ event }) => event.actor.kind === 'owner') ??
@@ -138,6 +140,9 @@ export function botItemChangeMail(
       : null,
     answered
       ? `${who} answered your question, and the item is In progress again: carry on with that answer. ${questions.reask}`
+      : null,
+    worksFor
+      ? `This work is still for ${inlineUntrusted(worksFor, 120)}: it can never read or change more than they may. For more, your owner asks for it in a message of their own.`
       : null,
     replied ? `${who} replied on the item, so it moved to In progress. ${questions.reask}` : null,
     tos.some(isClosed)

@@ -1,14 +1,9 @@
-import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { setUnreadableRecord } from './agent-session-store-state'
 import { agentSessionLeaseMayBeHeld } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 // Load session/ledger rows once and persist only changed rows inside the journal transaction.
 // Unreadable records remain present and immutable; every mutation of their ids is refused.
 
-import {
-  AGENT_SESSION_RECORD_SCHEMA_VERSION,
-  isPersistedAgentSessionRecord,
-  isPersistedAgentSessionObservationRecord,
-  type AgentSessionLease
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionLease } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { decodePersistedAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
@@ -73,19 +68,6 @@ function parseJson(json: string | null): { ok: true; value: unknown } | { ok: fa
   }
 }
 
-function unreadableRecordReason(value: unknown): string {
-  if (isPersistedAgentSessionRecord(value)) {
-    return 'record_key_session_id_mismatch'
-  }
-  const schemaVersion =
-    typeof value === 'object' && value !== null && 'schemaVersion' in value
-      ? value.schemaVersion
-      : undefined
-  return schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION
-    ? 'current_shape_invalid'
-    : 'unsupported_schema'
-}
-
 export function loadAgentSessionStoreRecordRow(
   state: AgentSessionStoreState,
   sessionId: string,
@@ -108,22 +90,7 @@ export function loadAgentSessionStoreRecordRow(
     })
     return
   }
-  const decoded =
-    isPersistedAgentSessionObservationRecord(value) && value.sessionId === sessionId
-      ? decodePersistedAgentSessionRecord(structuredClone(value)).record
-      : undefined
-  const conversation = decoded
-    ? agentSessionConversationView({
-        ...decoded,
-        ...(pastConversations && { pastConversations }),
-        lease: { ...decoded.lease, unreconciled: true }
-      })
-    : undefined
-  state.unreadableRecords.set(sessionId, {
-    reason: unreadableRecordReason(value),
-    raw: value,
-    ...(conversation ? { conversation: Object.freeze(conversation) } : {})
-  })
+  setUnreadableRecord(state, sessionId, value, pastConversations)
 }
 
 /** Observers read writer state; read-only or failed installations conservatively invalidate authority.

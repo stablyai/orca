@@ -31,12 +31,16 @@ export function ManageSessionsSection(): React.JSX.Element {
   const [sessions, setSessions] = useState<PtyManagementSession[]>([])
   const [olderHosts, setOlderHosts] = useState<PtyManagementOlderHost[]>([])
   const [degraded, setDegraded] = useState(false)
+  const [listingIncomplete, setListingIncomplete] = useState(false)
   const [isRefreshing, setIsRefreshing] = useState(true)
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false)
   const [pendingKill, setPendingKill] = useState<PendingSessionKill | null>(null)
   const [isKilling, setIsKilling] = useState(false)
   const [attributionRefreshRevision, setAttributionRefreshRevision] = useState(0)
-  const optimisticRollback = useRef<PtyManagementSession[] | null>(null)
+  const optimisticRollback = useRef<{
+    sessions: PtyManagementSession[]
+    listingIncomplete: boolean
+  } | null>(null)
   const isMounted = useRef(true)
   const mutationInFlight = useRef(false)
   const notifyingOwnInvalidation = useRef(false)
@@ -96,10 +100,12 @@ export function ManageSessionsSection(): React.JSX.Element {
       setSessions(result.sessions)
       setOlderHosts(result.olderHosts)
       setDegraded(result.degraded)
+      setListingIncomplete(result.listingIncomplete === true)
       return result.sessions
     } catch (err) {
       console.error('[manage-sessions] listSessions failed', err)
       if (isMounted.current && !mutationInFlight.current) {
+        setListingIncomplete(true)
         toast.error(
           translate(
             'auto.components.settings.ManageSessionsSection.c535cbdd09',
@@ -149,12 +155,14 @@ export function ManageSessionsSection(): React.JSX.Element {
   const daemonActions = useDaemonActions({
     onKillAllStart: () => {
       mutationInFlight.current = true
-      optimisticRollback.current = sessions
+      optimisticRollback.current = { sessions, listingIncomplete }
       setSessions([])
+      setListingIncomplete(false)
     },
     onKillAllError: () => {
       if (isMounted.current && optimisticRollback.current) {
-        setSessions(optimisticRollback.current)
+        setSessions(optimisticRollback.current.sessions)
+        setListingIncomplete(optimisticRollback.current.listingIncomplete)
       }
     },
     onKillAllSettled: () => {
@@ -242,6 +250,7 @@ export function ManageSessionsSection(): React.JSX.Element {
           sessions={sessions}
           olderHosts={olderHosts}
           hasLoadedOnce={hasLoadedOnce}
+          listingIncomplete={listingIncomplete}
           sessionCount={sessionCount}
           isBusy={isBusy}
           isRefreshing={isRefreshing}

@@ -71,7 +71,7 @@ export function MobileHomeAgentsBottomBar({
           onNewWorkspace
             ? {
                 icon: Plus,
-                accessibilityLabel: t('home.bottomBar.newWorkspace', 'New workspace'),
+                accessibilityLabel: t('home.bottomBar.new', 'New'),
                 onPress: onNewWorkspace
               }
             : undefined
@@ -93,9 +93,11 @@ function AgentsFilterSheet({
 }: FilterProps & { visible: boolean; onClose: () => void }) {
   const t = useMobileTranslation()
   const groupByLabels: Record<AgentListGroupBy, string> = {
-    status: t('agents.groupBy.status', 'Status'),
-    workspace: t('agents.groupBy.workspace', 'Workspace'),
+    none: t('agents.groupBy.none', 'None'),
     project: t('agents.groupBy.project', 'Project'),
+    workspace: t('agents.groupBy.workspace', 'Workspace'),
+    status: t('agents.groupBy.status', 'Status'),
+    'pull-request': t('agents.groupBy.pullRequest', 'Pull request'),
     agent: t('agents.groupBy.agent', 'Agent'),
     desktop: t('agents.groupBy.computer', 'Computer')
   }

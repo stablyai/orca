@@ -15,9 +15,9 @@ import { orcadBoundPort } from '../../managed-server/lifecycle/orcad-managed-bou
 import { computeLocalOrcadBuildHash } from '../../managed-server/install/orcad-local-build-hash'
 import { resolveOrcadSlotIdentity } from '../../managed-server/activation/orcad-recovery-slot'
 import { managedOrcadSlot } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
-import { isWaitingOrcadUpdateDeferral } from '../../managed-server/lifecycle/orcad-managed-auto-update'
-import { clearOrcadUpdateFailedThisLaunch } from '../../managed-server/lifecycle/orcad-managed-update-failure-memory'
-import type { OrcadUpdateIntent } from '../../managed-server/lifecycle/orcad-managed-update-decision'
+import { isWaitingOrcadUpdateDeferral } from '../../managed-server/lifecycle/updates/orcad-managed-auto-update'
+import { clearOrcadUpdateFailedThisLaunch } from '../../managed-server/lifecycle/updates/orcad-managed-update-failure-memory'
+import type { OrcadUpdateIntent } from '../../managed-server/lifecycle/updates/orcad-managed-update-decision'
 import type { OrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { pruneWslOrcadVersionsUntilClean } from './wsl-orcad-version-gc-memo'
@@ -41,7 +41,7 @@ import { deployWslOrcadWithOneFence } from './wsl-orcad-one-fence-deploy'
 import { removeFailedFreshWslOrcadInstall } from './wsl-orcad-failed-install-removal'
 import { probeWslActiveOrcad, readWslOrcadPid } from './wsl-orcad-active-probe'
 import { relaunchUnlessMoveReady } from './wsl-orcad-host-relaunch'
-import { wslOrcadConnectStateHints } from './wsl-orcad-connect-state-snapshot'
+import { wslOrcadConnectStateHints } from './connection/wsl-orcad-connect-state-snapshot'
 import { readWslOrcadIncumbent, type WslOrcadIncumbent } from './wsl-orcad-incumbent'
 import { adoptUnrecordedWslOrcad } from './wsl-orcad-instance-adoption'
 import {
@@ -128,6 +128,7 @@ async function launchOverTransport(
   // Adopt unrecorded orcad before deploy/wake or its instance lock blocks launch.
   const adoption = await adoptUnrecordedWslOrcad(
     slot,
+    name,
     context.activationRecord,
     undefined,
     hints.instanceLock(context.activationRecord)

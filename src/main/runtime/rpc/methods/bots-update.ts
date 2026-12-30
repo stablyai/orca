@@ -1,8 +1,9 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import { BOT_WORK_CHOICES_REFUSAL } from '#shared/bots/settings/bot-work-choices'
 import { ownersRequestOnly } from './bots/access/owner-turn'
-import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
+import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
 import { ownerOnly } from './bots/access/caller-gates'
+import { withoutOlderAppPeople } from './bots/connectors/older-app-disconnect'
 import { prepareBotAgentSetupUpdate } from '../../../bots/settings/bot-agent-setup-validation'
 import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
@@ -42,7 +43,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (u.codeWork !== undefined || u.questions !== undefined) {
     await ownersRequestOnly(context, BOT_WORK_CHOICES_REFUSAL, {
       botToken: params.botToken,
-      shared: context.runtime.bots.list().find(({ id }) => id === params.botId) ?? null
+      shared:
+        context.runtime.parts.bots.records.list().find(({ id }) => id === params.botId) ?? null
     })
   }
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
@@ -55,7 +57,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.removeMembers !== undefined ||
     u.permissionMode !== undefined ||
     u.projectId !== undefined ||
-    u.projectSecretGrants !== undefined
+    u.projectSecretGrants !== undefined ||
+    u.skillProjects !== undefined
   ) {
     const refusal = 'Only your owner changes your Who can ask or permissions, in Orca.'
     ownerOnly(context, refusal)
@@ -104,7 +107,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   )
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
-  const updatePromise = context.runtime.bots.update(params.botId, (current) => {
+  const updatePromise = context.runtime.parts.bots.records.update(params.botId, (current) => {
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
     if (
@@ -113,10 +116,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     ) {
       return null
     }
-    const nextUpdates: BotHostUpdates = {
-      ...persistedUpdates,
-      ...setupFields
-    }
+    const nextUpdates = withoutOlderAppPeople({ ...persistedUpdates, ...setupFields })
     const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
     projectChanged =
       nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId

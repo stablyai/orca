@@ -82,25 +82,34 @@ export class CodexResetCreditCoordinator {
     if (attemptKey === idempotencyKey && existing.scopeKey !== resetScopeKey(expectedScope)) {
       return Promise.reject(new Error('That idempotency key belongs to a different reset scope.'))
     }
+    // Preserve the recorded offer and spend key, but answer each caller with its target spelling.
+    const replayScope = { ...existing.expectedScope, target: expectedScope.target }
     if (existing.state === 'settled' && existing.settledOutcome) {
       const outcome = existing.settledOutcome
       return this.dependencies.serializeMutation(async () => {
-        const { rateLimits } = await this.validateScope(existing.expectedScope, {
+        const { rateLimits } = await this.validateScope(replayScope, {
           kind: 'settledReplay'
         })
         return {
           outcome,
-          scope: existing.expectedScope,
+          scope: replayScope,
           codex: await this.dependencies.getSnapshot(),
           rateLimits
         }
       })
     }
     if (existing.promise) {
-      return existing.promise as Promise<CodexResetCreditConsumeResult>
+      const pending = existing.promise as Promise<CodexResetCreditConsumeResult>
+      return pending.then((result) => ({
+        ...result,
+        scope: replayScope,
+        rateLimits:
+          'outcome' in result
+            ? { ...result.rateLimits, codexTarget: replayScope.target }
+            : result.rateLimits
+      }))
     }
-    // Keep the original key and scope so the provider sees one operation.
-    return this.startAttempt(attemptKey, existing.expectedScope, existing)
+    return this.startAttempt(attemptKey, replayScope, existing)
   }
 
   async consumeCurrent(): Promise<CodexRateLimitResetResult> {
@@ -209,7 +218,7 @@ export class CodexResetCreditCoordinator {
         const { outcome, state } =
           await this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
             idempotencyKey,
-            target: expectedScope.target,
+            target: validation.rateLimits.codexTarget,
             codexHomePath: validation.managedHomePath
           })
         // Capture selection and usage before releasing the queue to the next account mutation.

@@ -165,10 +165,7 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     path: ['orchestration', 'worker-release'],
     destructive: true,
     summary: 'Release the terminal of one settled supervised worker',
-    rootHelp: {
-      section: 'Orchestration',
-      summary: "Release a settled worker's terminal after archiving its output"
-    },
+    rootHelp: { section: 'Orchestration' },
     usage:
       'orca orchestration worker-release --dispatch <dispatch_id> [--retry-request <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'retry-request'],

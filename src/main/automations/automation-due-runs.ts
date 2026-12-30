@@ -11,6 +11,7 @@ import {
 import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
+import { isAutomationMovingToWsl } from '../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import {
   retryScheduledStart,
   runScheduledOccurrence,
@@ -36,6 +37,10 @@ export async function runDueAutomations(input: {
   for (const automation of tracked) {
     if (!input.isActive()) {
       break
+    }
+    // Stays due: it runs here if the move stops, else on the WSL host.
+    if (isAutomationMovingToWsl(automation)) {
+      continue
     }
     const runs = runsByAutomation
       ? (runsByAutomation.get(automation.id) ?? [])
@@ -195,9 +200,12 @@ export async function runOnceDue(
       return null
     }
     const target = ctx.resolveTarget(automation)
-    const refusal = await ctx.describeRefusal(target)
     const scheduledFor = retry.kind === 'retry' ? retry.scheduledFor : dueAt
     const trigger = retry.kind === 'retry' ? retry.trigger : 'scheduled'
+    const refusal = await ctx.describeRefusal(target, automation, trigger)
+    if (isAutomationMovingToWsl(automation)) {
+      return null
+    }
     const event = retry.kind === 'retry' ? retry.event : undefined
     // A refused once run claims nothing, so the next tick tries again; an unchanged refusal
     // short-circuits here without rescanning history or re-publishing.

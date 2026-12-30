@@ -192,6 +192,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
   result: AutomaticAccountSwitchContinuedResult
   reason?: AutomaticAccountSwitchContinuedReason
   recoverMs?: number
+  commandsRunning?: boolean
 }): void {
   const provider = toAutomaticSwitchTelemetryProvider(args.provider)
   if (!provider) {
@@ -205,6 +206,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
       hop: clampAutomaticSwitchHop(args.hop),
       ...(args.onwardCause && { onward_cause: args.onwardCause }),
       result: args.result,
+      ...(args.commandsRunning !== undefined && { commands_running: args.commandsRunning }),
       ...(args.reason && { reason: args.reason }),
       ...(needsRecover
         ? { recover_ms_bucket: bucketAutomaticSwitchRecoverMs(args.recoverMs ?? 0) }
@@ -233,6 +235,7 @@ export function trackTerminalSwitchContinued(
 }
 
 type PendingContinuation = {
+  commandsRunning?: boolean
   provider: string | undefined
   hop: number
   onwardCause?: AutomaticAccountSwitchAttemptProps['onward_cause']
@@ -273,10 +276,11 @@ export class AutomaticSwitchContinuationTracker {
   ): void {
     if (!this.pending.has(key)) {
       this.pending.set(key, {
+        commandsRunning: cut.commandsRunning,
         provider: cut.record?.provider ?? moved?.record?.provider,
         hop: moved?.hop ?? 0,
         onwardCause: cut.cut.signedOut ? (cut.cut.signedOut.cause ?? 'signed-out') : undefined,
-        resetAt: effectiveCutCooldownResetAt(cut.cut, this.now()),
+        resetAt: cut.spentHost ? Infinity : effectiveCutCooldownResetAt(cut.cut, this.now()),
         turnEndedAt: cut.cut.turnEndedAt
       })
     }
@@ -284,7 +288,11 @@ export class AutomaticSwitchContinuationTracker {
 
   has = (key: string) => this.pending.has(key)
 
-  emit(key: string, result: AutomaticAccountSwitchContinuedResult | 'waiting'): void {
+  emit(
+    key: string,
+    result: AutomaticAccountSwitchContinuedResult | 'waiting',
+    commandsRunning?: boolean
+  ): void {
     if (result === 'waiting') {
       return
     }
@@ -301,6 +309,8 @@ export class AutomaticSwitchContinuationTracker {
       provider: meta.provider,
       surface: 'chat',
       hop: meta.hop,
+      commandsRunning:
+        result === 'turn_started' ? (meta.commandsRunning ?? commandsRunning) : commandsRunning,
       ...(meta.onwardCause && { onwardCause: meta.onwardCause }),
       result,
       ...(result === 'failed_other' && { reason: 'continue_failed' }),

@@ -1,16 +1,26 @@
-import type { IUnicodeHandling } from '@xterm/xterm'
+import type { IParser, IUnicodeHandling } from '@xterm/xterm'
 import type { XtermUnicodeServiceCore } from '../../../../src/shared/terminal/appearance/terminal-unicode-provider'
 
 // Describe only xterm members the document consumes; native globals and embedded imports satisfy the same seam.
 
 export type TerminalOscLinkService = { getLinkData?: (id: number) => { uri?: string } | undefined }
 
+type BufferMargins = {
+  scrollTop: number
+  scrollBottom: number
+  x: number
+  savedX: number
+  tabs: Record<number, boolean | undefined>
+}
+
 type TerminalRowChange = { index: number; amount: number }
 
 export type TerminalDocumentCore = XtermUnicodeServiceCore & {
   _renderService?: { dimensions?: { css: { cell: { height: number; width: number } } } }
-  _writeBuffer?: { flushSyncAttempt?: () => void }
+  _writeBuffer?: { flushSyncAttempt?: () => void; _pendingData?: number }
   buffers?: {
+    normal?: BufferMargins
+    alt?: BufferMargins
     active: {
       lines: {
         onTrim: (listener: (count: number) => void) => TerminalDocumentDisposable
@@ -21,7 +31,7 @@ export type TerminalDocumentCore = XtermUnicodeServiceCore & {
     onBufferActivate: (listener: () => void) => TerminalDocumentDisposable
   }
   _oscLinkService?: TerminalOscLinkService
-  _inputHandler?: { _oscLinkService?: TerminalOscLinkService }
+  _inputHandler?: { _oscLinkService?: TerminalOscLinkService; getAttrData?: () => { fg: number } }
   coreService?: {
     decPrivateModes?: {
       cursorStyle?: 'block' | 'underline' | 'bar'
@@ -41,12 +51,24 @@ export type TerminalDocumentCore = XtermUnicodeServiceCore & {
   }
 }
 
-export type TerminalInitialOscLink = {
-  uri?: string
-  row: number
+export type LegacyLink = {
+  uri: string
+  label: string
+  width: number
   startCol: number
-  endCol: number
-  text?: string
+}
+
+type LegacyLinkCell = {
+  legacyLink: LegacyLink
+  offset: number
+  next?: LegacyLinkCell
+}
+
+type TerminalCellExtended = {
+  urlId?: number
+  urlData?: { uri: string }
+  clone?: () => TerminalCellExtended
+  payload?: LegacyLinkCell
 }
 
 // xterm attribute getters return numbers, so consumers test truthiness rather than boolean equality.
@@ -61,7 +83,8 @@ export type TerminalDocumentCell = {
   isBgRGB?: () => boolean
   isBgPalette?: () => boolean
   getBgColor?: () => number
-  extended?: { urlId?: number }
+  extended?: TerminalCellExtended
+  updateExtended?: () => void
   isInverse: () => number
   isInvisible?: () => number
   isBold?: () => number
@@ -78,6 +101,7 @@ export type TerminalDocumentLine = {
   readonly isWrapped: boolean
   translateToString: (trimRight: boolean, startColumn?: number, endColumn?: number) => string
   getCell?: (x: number, cell?: TerminalDocumentCell) => TerminalDocumentCell | undefined
+  setCell?: (x: number, cell: TerminalDocumentCell) => void
 }
 
 export type TerminalDocumentBuffer = {
@@ -125,12 +149,10 @@ export type TerminalDocumentTerminal = {
   readonly unicode: IUnicodeHandling
   attachCustomKeyEventHandler: (handler: () => boolean) => void
   onData: (listener: (data: string) => void) => TerminalDocumentDisposable
-  readonly parser?: {
-    registerOscHandler: (
-      ident: number,
-      callback: (data: string) => boolean
-    ) => { dispose: () => void }
-  }
+  readonly parser?: Pick<
+    IParser,
+    'registerOscHandler' | 'registerCsiHandler' | 'registerEscHandler'
+  >
   readonly textarea?: {
     readOnly: boolean
     tabIndex: number

@@ -1,22 +1,23 @@
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { TerminalRecordsPart } from '../../terminal/records/terminal-records-part'
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { workerDockSession } from './worker-dock-source'
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   isAgentStatusFresh
-} from '../../../../shared/agent-status/contracts/agent-status-freshness'
+} from '#shared/agent-status/contracts/agent-status-freshness'
 import {
   createSessionWorkerLivenessReader,
   structuredWorkerSessionIdOf
 } from '../workers/lifecycle/session-worker-liveness'
 import { chatAssigneeSessionId } from '../workers/lifecycle/chat-assignee'
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { mintFleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
-import type { WorkerDockEntry } from '../../../../shared/orchestration/dock/worker-dock'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { agentBackgroundWait } from '../../../../shared/agent-status/lifecycle/agent-background-wait'
-import { sessionWorkerActivityBadge } from '../../../../shared/orchestration/workers/worker-activity-badge'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { mintFleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
+import type { WorkerDockEntry } from '#shared/orchestration/dock/worker-dock'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentBackgroundWait } from '#shared/agent-status/lifecycle/agent-background-wait'
+import { sessionWorkerActivityBadge } from '#shared/orchestration/workers/worker-activity-badge'
 
 export type WorkerDockActivity = {
   episode: string
@@ -62,11 +63,10 @@ export function workerDockActivityRevision(db: OrchestrationDb): number {
   return stores.get(db)?.revision ?? 0
 }
 
-export type ActivityRuntime = Pick<
-  OrcaRuntimeService,
-  'readObservedAgentStatusPaneIdentityFn' | 'getTerminalProcessIncarnation'
-> & {
+export type ActivityRuntime = {
   parts: {
+    records: Pick<TerminalRecordsPart, 'getTerminalProcessIncarnation'>
+    host: Pick<RuntimeHostPart, 'readObservedAgentStatusPaneIdentityFn'>
     agents: Pick<
       PaneAgentsPart,
       'readAgentStatusOfPanes' | 'getAgentStatusTerminalHandleForPaneKey'
@@ -119,7 +119,9 @@ export function paneSignature(rows: readonly AgentStatusIpcPayload[], now: numbe
 export function workerDockActivitySource(
   db: OrchestrationDb,
   party: string,
-  runtime: ActivityRuntime & Pick<OrcaRuntimeService, 'subscribeAgentStatusRowChanges'>
+  runtime: ActivityRuntime & {
+    parts: { host: Pick<RuntimeHostPart, 'subscribeAgentStatusRowChanges'> }
+  }
 ): { refresh: () => number | null; subscribe: (wake: () => void) => () => void } {
   const panes = new Set<string>()
   const seen = new Map<string, string>()
@@ -138,7 +140,7 @@ export function workerDockActivitySource(
       return expiresAt
     },
     subscribe: (wake) =>
-      runtime.subscribeAgentStatusRowChanges((pane) => {
+      runtime.parts.host.subscribeAgentStatusRowChanges((pane) => {
         if (!panes.has(pane)) {
           return
         }
@@ -235,7 +237,7 @@ export function deriveActivity(
         : typeof row.assignee_pane_key === 'string'
           ? row.assignee_pane_key
           : null
-    const observed = pane ? runtime.readObservedAgentStatusPaneIdentityFn(pane) : null
+    const observed = pane ? runtime.parts.host.readObservedAgentStatusPaneIdentityFn(pane) : null
     const status = pane ? statusOf(pane) : undefined
     const bound =
       observed?.kind === 'observed' &&
@@ -243,7 +245,7 @@ export function deriveActivity(
       observed.terminalHandle === row.assignee_handle &&
       runtime.parts.agents.getAgentStatusTerminalHandleForPaneKey(pane!) ===
         observed.terminalHandle &&
-      runtime.getTerminalProcessIncarnation(observed.terminalHandle) ===
+      runtime.parts.records.getTerminalProcessIncarnation(observed.terminalHandle) ===
         observed.processIncarnation &&
       (!row.process_incarnation || row.process_incarnation === observed.processIncarnation)
     const fresh =

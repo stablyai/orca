@@ -11,6 +11,7 @@ import * as launchedChild from './daemon-launched-child'
 import { getDaemonEntryPath, probeDaemonSocket as probeSocket } from './daemon-launch-paths'
 import { materializeRelocatedDaemonHost } from '../executable-host/windows/daemon-host-relocation'
 import { pruneDaemonHostStaging } from '../executable-host/windows/daemon-host-prune'
+import { noteDaemonStartStage } from '../observability/daemon-start-failure-event'
 import { watchBunDaemonCrashes } from './bun-daemon-crash'
 import * as serverHost from '../executable-host/linux/orcad-bun-daemon'
 import * as appImageLaunch from '../executable-host/linux/daemon-appimage-launch'
@@ -82,6 +83,7 @@ export function createOutOfProcessLauncher(
         )
       try {
         const isTerminalDaemon = policy.entryFileName !== 'daemon-relay-entry.js'
+        const noteStage = isTerminalDaemon ? noteDaemonStartStage : () => {}
         const crashes = isTerminalDaemon
           ? await watchBunDaemonCrashes(
               runtimeDir,
@@ -122,6 +124,7 @@ export function createOutOfProcessLauncher(
             macLabelSuffix?: string
             stagedMacHandover?: boolean
             incumbentIsMacLaunchd?: boolean
+            macDeadlineMs: number
             gen: typeof extractedGeneration
             pruneStaging?: boolean
             checkLiveGuard?: boolean
@@ -153,7 +156,6 @@ export function createOutOfProcessLauncher(
             {
               ...targetParams,
               recovery: macRecovery,
-              onProgress: policy.onMacDaemonProgress,
               runtimeDir,
               macLaunchdLabelSuffix: overrides.macLabelSuffix,
               stagedMacHandover: overrides.stagedMacHandover,
@@ -162,14 +164,8 @@ export function createOutOfProcessLauncher(
               beforeSpawn: overrides.checkLiveGuard ? guard.assertNoLive : undefined,
               onLiveOwnerObserved: overrides.stagedMacHandover ? undefined : onLiveOwnerObserved
             },
-            // A desktop profile gate precedes the signed launch, including staged handovers.
-            policy.beforeDaemonSpawn
-              ? undefined
-              : launchStartedAtMs + macLaunch.MAC_STABLE_LAUNCH_HANDOFF_MS,
+            overrides.macDeadlineMs,
             signal
-          )
-          policy.onMacDaemonProgress?.(
-            macResult.kind === 'launched' ? 'daemon-ready' : 'daemon-fallback'
           )
           if (macResult.kind === 'launched') {
             noteMacStart('launchd')
@@ -231,9 +227,6 @@ export function createOutOfProcessLauncher(
                 pidPath,
                 leaseHandle,
                 launchStaged: async (sPath, tPath, pPath, launchOpts) => {
-                  if (policy.beforeDaemonSpawn) {
-                    await policy.beforeDaemonSpawn()
-                  }
                   const staged = await spawnDaemonProcess({
                     socketPath: sPath,
                     tokenPath: tPath,
@@ -245,6 +238,7 @@ export function createOutOfProcessLauncher(
                       launchOpts?.incumbentIdentity,
                       launchParams.userDataPath
                     ),
+                    macDeadlineMs: launchStartedAtMs + macLaunch.MAC_STABLE_LAUNCH_HANDOFF_MS,
                     gen: await refreshAppImageGeneration()
                   })
                   if (staged.kind === 'declined') {
@@ -263,6 +257,7 @@ export function createOutOfProcessLauncher(
           replaceReason,
           crashes?.onIncumbentReplaced ?? onIncumbentReplaced
         )
+        noteStage('check_running')
         const preservedHandle = await prepareDaemonReplacement({
           runtimeDir,
           socketPath,
@@ -279,6 +274,7 @@ export function createOutOfProcessLauncher(
           restartOwnerStopped,
           isRestartCanceled,
           isRestartInFlight: policy.isRestartInFlight,
+          preserveUnresponsiveWork: policy.preserveUnresponsiveWork,
           adoptionIdentity,
           releaseAdoptionClient,
           takeAdoptionClient,
@@ -291,15 +287,12 @@ export function createOutOfProcessLauncher(
         if (preservedHandle) {
           return preservedHandle
         }
-        if (policy.beforeDaemonSpawn) {
-          await policy.beforeDaemonSpawn()
-          signal.throwIfAborted()
-        }
         await guard.settle()
         if (await crashes?.beforeSpawn(initialOwner)) {
           generation = resolveGeneration()
         }
 
+        noteStage('launch')
         const launchGeneration = await refreshAppImageGeneration()
         generationLaunch.warnAppImageGenerationFallback(generation, appImage !== null)
         let launched: launchedChild.LaunchedDaemonChild
@@ -307,6 +300,7 @@ export function createOutOfProcessLauncher(
           const spawned = await spawnDaemonProcess({
             ...(await hang.nodeHost()),
             macLabelSuffix: policy.macLaunchdLabelSuffix,
+            macDeadlineMs: launchStartedAtMs + macLaunch.MAC_STABLE_LAUNCH_HANDOFF_MS,
             gen: launchGeneration,
             pruneStaging: true,
             checkLiveGuard: true

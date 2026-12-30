@@ -22,6 +22,9 @@ type BrowserTabCreatePlace = {
   afterTabId?: string
   hostId?: ExecutionHostId
   ownerPageId?: string
+  onThisDevice?: boolean
+  thisDeviceSelector?: string
+  thisDeviceWslFolder?: string
   signal?: AbortSignal
 }
 
@@ -83,6 +86,9 @@ export async function createBrowserTabInRenderer(
     ...(fallbackWorktreeId ? { fallbackWorktreeId } : {}),
     ...(clientHostedSourcePageId ? { clientHostedSourcePageId } : {}),
     ...(split ? { split: split.direction, splitFromTabId: split.fromTabId } : {}),
+    ...(place?.onThisDevice ? { onThisDevice: true } : {}),
+    ...(place?.thisDeviceSelector ? { thisDeviceSelector: place.thisDeviceSelector } : {}),
+    ...(place?.thisDeviceWslFolder ? { thisDeviceWslFolder: place.thisDeviceWslFolder } : {}),
     ...(place?.browserTabId ? { browserTabId: place.browserTabId } : {}),
     ...(place?.targetGroupId ? { targetGroupId: place.targetGroupId } : {}),
     ...(place?.afterTabId ? { afterTabId: place.afterTabId } : {})

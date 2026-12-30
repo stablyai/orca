@@ -35,16 +35,27 @@ function formatPartialErrors(
   }
 }
 
-export async function listWorkItems(
-  repoPath: string,
+export async function listWorkItems({
+  repoPath,
   limit = 24,
-  query?: string,
-  page?: number,
-  preference?: IssueSourcePreference,
-  connectionId?: string | null,
-  noCache?: boolean,
-  localGitOptions: LocalGitExecOptions = {}
-): Promise<ListWorkItemsResult<MainWorkItem>> {
+  query,
+  page,
+  preference,
+  connectionId,
+  noCache,
+  skipExhausted,
+  localGitOptions = {}
+}: {
+  repoPath: string
+  limit?: number
+  query?: string
+  page?: number
+  preference?: IssueSourcePreference
+  connectionId?: string | null
+  noCache?: boolean
+  skipExhausted?: boolean
+  localGitOptions?: LocalGitExecOptions
+}): Promise<ListWorkItemsResult<MainWorkItem>> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
     const trimmedQuery = query?.trim() ?? ''
     const requestedPage = normalizeWorkItemPage(page)
@@ -72,28 +83,23 @@ export async function listWorkItems(
     await acquire()
     try {
       // Preserve fetch failures for IPC; an empty fallback would hide per-repo outages.
+      const pageRequest = {
+        repoPath,
+        issueOwnerRepo,
+        prOwnerRepo,
+        limit,
+        page: requestedPage,
+        connectionId,
+        noCache,
+        localGitOptions
+      }
       const partial = !trimmedQuery
-        ? await listRecentWorkItems(
-            repoPath,
-            issueOwnerRepo,
-            prOwnerRepo,
-            limit,
-            requestedPage,
-            connectionId,
-            noCache,
-            localGitOptions
-          )
-        : await listQueriedWorkItems(
-            repoPath,
-            issueOwnerRepo,
-            prOwnerRepo,
-            parseTaskQuery(trimmedQuery),
-            limit,
-            requestedPage,
-            connectionId,
-            localGitOptions,
-            noCache
-          )
+        ? await listRecentWorkItems(pageRequest)
+        : await listQueriedWorkItems({
+            ...pageRequest,
+            query: parseTaskQuery(trimmedQuery),
+            skipExhausted
+          })
 
       const errors = formatPartialErrors(partial)
       return {
@@ -126,16 +132,25 @@ function createSerialGate(): WorkItemRestGate {
   }
 }
 
-export async function listWorkItemQueries(
-  repoPath: string,
-  queries: readonly string[],
+export async function listWorkItemQueries({
+  repoPath,
+  queries,
   limit = 24,
-  page?: number,
-  preference?: IssueSourcePreference,
-  connectionId?: string | null,
-  noCache?: boolean,
-  localGitOptions: LocalGitExecOptions = {}
-): Promise<ListWorkItemsBatchResult<MainWorkItem>> {
+  page,
+  preference,
+  connectionId,
+  noCache,
+  localGitOptions = {}
+}: {
+  repoPath: string
+  queries: readonly string[]
+  limit?: number
+  page?: number
+  preference?: IssueSourcePreference
+  connectionId?: string | null
+  noCache?: boolean
+  localGitOptions?: LocalGitExecOptions
+}): Promise<ListWorkItemsBatchResult<MainWorkItem>> {
   return withGitHubRepoExecution(repoPath, connectionId, localGitOptions, async () => {
     const requestedPage = normalizeWorkItemPage(page)
     const trimmedQueries = queries.map((query) => query.trim())
@@ -169,30 +184,20 @@ export async function listWorkItemQueries(
           if (isGitHubWorkItemsQueryTooLarge(trimmedQuery)) {
             return { items: [] }
           }
+          const pageRequest = {
+            repoPath,
+            issueOwnerRepo,
+            prOwnerRepo,
+            limit,
+            page: requestedPage,
+            connectionId,
+            noCache,
+            localGitOptions,
+            runRest
+          }
           const partial = !trimmedQuery
-            ? await listRecentWorkItems(
-                repoPath,
-                issueOwnerRepo,
-                prOwnerRepo,
-                limit,
-                requestedPage,
-                connectionId,
-                noCache,
-                localGitOptions,
-                runRest
-              )
-            : await listQueriedWorkItems(
-                repoPath,
-                issueOwnerRepo,
-                prOwnerRepo,
-                parseTaskQuery(trimmedQuery),
-                limit,
-                requestedPage,
-                connectionId,
-                localGitOptions,
-                noCache,
-                runRest
-              )
+            ? await listRecentWorkItems(pageRequest)
+            : await listQueriedWorkItems({ ...pageRequest, query: parseTaskQuery(trimmedQuery) })
           const errors = formatPartialErrors(partial)
           return {
             items: partial.items,

@@ -1,13 +1,10 @@
 import type {
   FileChangedPayload,
   FileWatchSnapshot as Snapshot
-} from '../../../../../../shared/file-watch/file-watch-types'
-import type {
-  FsChangedPayload,
-  FsChangeEvent
-} from '../../../../../../shared/file-watch/filesystem-change-event'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+} from '#shared/file-watch/file-watch-types'
+import type { FsChangedPayload, FsChangeEvent } from '#shared/file-watch/filesystem-change-event'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
@@ -97,9 +94,9 @@ export class VisibleFileWatches {
     }
   }
 
-  reacquire(previousBackendAlive = false): void {
+  reacquire(): void {
     const r = [...this.held].filter(([, h]) => !h.snapshotOnly && !h.stopHostWatch)
-    r.forEach(([k, h]) => this.release(k, h, previousBackendAlive))
+    r.forEach(([k, h]) => this.release(k, h, false))
     r.map(([k]) => [k, this.desired.get(k)] as const).forEach(([k, t]) => t && this.acquire(k, t))
   }
 

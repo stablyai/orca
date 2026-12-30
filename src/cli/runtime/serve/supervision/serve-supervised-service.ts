@@ -281,7 +281,7 @@ export async function superviseServeService(options: SupervisedServeOptions): Pr
         // Desktop update parks do not count against the crash brake.
         continue
       }
-      if (orcad === 'stop') {
+      if (orcad === 'stop' || orcad === 'failed') {
         return 0
       }
       if (orcad !== 'none') {

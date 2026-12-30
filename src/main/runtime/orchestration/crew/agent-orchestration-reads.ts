@@ -123,8 +123,8 @@ export class AgentOrchestrationReads {
       mintAgentStatusFleetEvidence(
         entry,
         {
-          getTerminalProcessIncarnation: terminalReads.getTerminalProcessIncarnation,
           parts: {
+            records: { getTerminalProcessIncarnation: terminalReads.getTerminalProcessIncarnation },
             agents: {
               getAgentStatusTerminalHandleForPaneKey:
                 terminalReads.getAgentStatusTerminalHandleForPaneKey,

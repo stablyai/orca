@@ -23,8 +23,8 @@ export function startOrcadAutomations(
     runtime,
     ...usage,
     allowRemoteHostScheduling: true,
-    isHostQuitting: () => isHostShuttingDown() || runtime.parts.window.isFrozenForQuit(),
-    ...(onTelemetryTick ? { onTelemetryTick } : {})
+    ...(onTelemetryTick ? { onTelemetryTick } : {}),
+    isHostQuitting: () => isHostShuttingDown() || runtime.parts.window.isFrozenForQuit()
   })
   stopScheduler = () => service.stop()
   // Stop before final profile flush so runs cannot persist afterward.

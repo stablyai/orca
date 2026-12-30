@@ -4,12 +4,12 @@ import { ExternalLink, RotateCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { Button } from '@/components/ui/button'
-import type { GitHubProjectViewError } from '../../../../../shared/github/projects/project-result-types'
-import type { GhAuthDiagnostic } from '../../../../../shared/github/accounts/auth-types'
+import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
+import type { GhAuthDiagnostic } from '#shared/github/accounts/auth-types'
 import {
   ghAuthLoginCommand,
   ghAuthRefreshCommand
-} from '../../../../../shared/github/projects/project-gh-auth-commands'
+} from '#shared/github/projects/project-gh-auth-commands'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { projectViewErrorMessage } from './project-view-error-copy'

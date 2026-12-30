@@ -38,6 +38,8 @@ export function isCoalescablePointRead(operation: JournalSqlPointRead['operation
   return (
     operation.kind !== 'codex-replies' &&
     operation.kind !== 'conversation-outline' &&
+    operation.kind !== 'continuation-transcript' &&
+    operation.kind !== 'continuation-spill' &&
     operation.kind !== 'continuation-context'
   )
 }

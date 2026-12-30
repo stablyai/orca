@@ -323,7 +323,6 @@ export function handleMockNativeChatRequest(
       respond(success(request.id, { ok: true }))
       return true
     case 'clipboard.commitImageUpload':
-    case 'clipboard.saveImageAsTempFile':
       respond(success(request.id, MOCK_IMAGE_PATH))
       return true
     default:

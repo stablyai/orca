@@ -37,7 +37,6 @@ export function useMobileBrowserRequest(args: BrowserRequestArgs) {
 
   // Generic reply type preserves reader’s checked value; refused/failed commands stay caller-checked null.
   const sendBrowserRequest = useCallback(
-    // Use named generic function: recorder transpiles with JSX runtime, where generic arrow <Value> parses as element.
     async function sendBrowserCommand<Value>(
       send: BrowserPageCommandSend<Value>,
       opts: { showBusy?: boolean; suppressError?: boolean; timeoutMs?: number } = {}

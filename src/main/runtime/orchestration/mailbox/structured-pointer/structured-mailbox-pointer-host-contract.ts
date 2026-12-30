@@ -43,6 +43,8 @@ export type StructuredMailboxPointerHost = {
     stillOwed: () => boolean
     /** Restored mail to it is refused at admission unless an agent is attached and answering. */
     mailboxHandle?: string
+    /** Called once mail refused for a stopped distro may go. */
+    distroRunning?: () => void
     /** The chat's journal has it: called as admission returns, before any wait for the agent. */
     admitted?: () => void
   }) => Promise<StructuredPointerSendOutcome>
@@ -66,7 +68,12 @@ export type StructuredMailboxPointerHost = {
   /** The session owner may narrow selected mail before it is sent, to mail one turn can carry;
    *  `ended` is mail it will never carry, retired so selection moves past it. */
   narrowBatch?: StructuredMailOwner['narrowBatch']
+  /** Its owner holds the chat's mail, or the chat's distro is stopped. */
   mailHeld?: StructuredMailOwner['mailHeld']
+  /** The owner's part alone: a person may still send a card that waits for a distro. */
+  ownerHoldsMail?: StructuredMailOwner['mailHeld']
+  /** Holds the chat's mail while its distro is stopped; `run` is called once it may go. */
+  checkDistro?: (sessionId: string, mailboxHandle: string, run: () => void) => Promise<void>
   /** The chat's agent is running, not still starting. */
   agentReady?: (sessionId: string) => boolean
   /** The operation id of the send its running agent was started for. */

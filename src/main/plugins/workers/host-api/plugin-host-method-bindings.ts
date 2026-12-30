@@ -39,6 +39,7 @@ import {
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 import { PluginHostCallError } from './plugin-host-call-scope'
+import type { PluginWslHosts } from './plugin-wsl-hosts'
 import type {
   PluginActionConfirmation,
   PluginConfirmationSubject
@@ -73,8 +74,6 @@ export type PluginDesktopFrameServices = {
   ): Promise<boolean>
 }
 
-type MaybePromise<T> = T | Promise<T>
-
 export type PluginHostServices = {
   appearance?: PluginAppearanceService | null
   /** This Orca's own editor settings; absent where no profile is loaded (relay conformance). */
@@ -107,16 +106,10 @@ export type PluginHostServices = {
   secrets: {
     get(
       pluginId: string,
-      key: string,
-      scope: PluginHostCallScope
-    ): MaybePromise<{ ok: true; value: string | null } | { ok: false; error: string }>
-    set(
-      pluginId: string,
-      key: string,
-      value: string,
-      scope: PluginHostCallScope
-    ): MaybePromise<{ ok: true } | { ok: false; error: string }>
-    delete(pluginId: string, key: string, scope: PluginHostCallScope): MaybePromise<void>
+      key: string
+    ): { ok: true; value: string | null } | { ok: false; error: string }
+    set(pluginId: string, key: string, value: string): { ok: true } | { ok: false; error: string }
+    delete(pluginId: string, key: string): void
     protection(): 'os-keyring' | 'unavailable'
   }
   desktop?: PluginDesktopFrameServices | null
@@ -128,6 +121,8 @@ export type PluginHostServices = {
   runtimeRpc?: PluginRuntimeRpc | null
   /** Orca's window, for actions only it can take; absent in headless serve. */
   renderer?: PluginHostRendererActions | null
+  /** This computer's WSL hosts, which `workspace.list` also reads; absent outside the desktop app. */
+  wslHosts?: PluginWslHosts | null
   /** Asks the person before the plugin acts; absent where nobody can be asked (headless serve).
    *  Re-checks the plugin's approval once the person answers. */
   confirm?: PluginDesktopFrameServices['confirm'] | null
@@ -241,19 +236,18 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
   'storage.keys': bind(api['storage.keys'], async (_params, { pluginId, services }) => ({
     keys: services.storage.keys(pluginId)
   })),
-  'secrets.get': bind(api['secrets.get'], async ({ key }, { pluginId, services, scope }) => {
-    const result = await services.secrets.get(pluginId, key, scope)
-    scope.assertActive()
+  'secrets.get': bind(api['secrets.get'], async ({ key }, { pluginId, services }) => {
+    const result = services.secrets.get(pluginId, key)
     if (!result.ok) {
       throw new Error(result.error)
     }
     return { value: result.value }
   }),
-  'secrets.set': bind(api['secrets.set'], async ({ key, value }, { pluginId, services, scope }) =>
-    okOrThrow(await services.secrets.set(pluginId, key, value, scope))
+  'secrets.set': bind(api['secrets.set'], async ({ key, value }, { pluginId, services }) =>
+    okOrThrow(services.secrets.set(pluginId, key, value))
   ),
-  'secrets.delete': bind(api['secrets.delete'], async ({ key }, { pluginId, services, scope }) => {
-    await services.secrets.delete(pluginId, key, scope)
+  'secrets.delete': bind(api['secrets.delete'], async ({ key }, { pluginId, services }) => {
+    services.secrets.delete(pluginId, key)
     return OK
   }),
   'secrets.protection': bind(api['secrets.protection'], async (_params, { services }) => ({

@@ -2,7 +2,7 @@ import {
   findTextMatchRanges,
   isTextSearchQueryTooLarge,
   type TextMatchOptions
-} from '../../../../shared/text-search/text-match-ranges'
+} from '#shared/text-search/text-match-ranges'
 
 // Paint CSS Highlight Ranges without splitting React-owned text nodes, which would leave stale child pointers and cause commit-time NotFoundError.
 

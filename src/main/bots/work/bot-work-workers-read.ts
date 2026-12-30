@@ -8,23 +8,33 @@ import type { BotWorkWorker } from './bot-work-types'
 import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { structuredWorkerIdentities } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 
+function throwIfAborted(signal?: AbortSignal): void {
+  signal?.throwIfAborted()
+}
+
 /** Each Dispatch's worker as its lineage's newest Dispatch, read in one batch; a server-owned one from
  *  this Orca's record of it. Null when its records are gone; left out when it can't be read. */
 export async function readWorkers(
   runtime: BotWorkRuntime,
   dispatchIds: readonly string[],
   /** Filled with each read Dispatch's lineage (its newest Dispatch and resource). */
-  lineageOf?: Map<string, WorkerLineage>
+  lineageOf?: Map<string, WorkerLineage>,
+  signal?: AbortSignal
 ): Promise<Map<string, BotWorkWorker | null>> {
   if (dispatchIds.length === 0) {
     return new Map()
   }
+  throwIfAborted(signal)
   const db = runtime.parts.orchestration.getOrchestrationDb()
   // Every lineage and its Tasks/WorkerDispatches/FederatedDispatches in one batch on the reader thread:
   // no per-dispatch N+1 queries, and none of them on the runtime's thread.
-  const { lineages, rows: prefetched } = await orchestrationReader().read(db, 'workerLineageRows', {
-    dispatchIds
-  })
+  const { lineages, rows: prefetched } = await orchestrationReader().read(
+    db,
+    'workerLineageRows',
+    { dispatchIds },
+    signal
+  )
+  throwIfAborted(signal)
   for (const [id, lineage] of lineages) {
     lineageOf?.set(id, lineage)
   }
@@ -37,10 +47,13 @@ export async function readWorkers(
   const readable = [...new Set([...latestOf.values()].flatMap((latest) => latest?.id ?? []))]
   const { readDispatchWorkers } =
     await import('../../runtime/rpc/methods/orchestration/worker/session-workers-method')
+  throwIfAborted(signal)
   const workerReads = await readDispatchWorkers(runtime, readable, {
     lostTerminalsEnded: true,
-    prefetched
+    prefetched,
+    signal
   })
+  throwIfAborted(signal)
   function linkedPhaseKey(read: (typeof workerReads)[number] | undefined): string | undefined {
     if (!lineageOf || read?.state !== 'working' || read.host !== 'local') {
       return undefined
@@ -97,9 +110,16 @@ export async function readWorkers(
     })
   }
   if (remoteCandidateIds.length > 0) {
-    const remoteWorkers = await readServerOwnedWorkers(runtime, remoteCandidateIds).catch(
-      () => undefined
+    throwIfAborted(signal)
+    const remoteWorkers = await readServerOwnedWorkers(runtime, remoteCandidateIds, signal).catch(
+      (error) => {
+        if (signal?.aborted) {
+          throw error
+        }
+        return undefined
+      }
     )
+    throwIfAborted(signal)
     if (remoteWorkers) {
       for (const [id, worker] of remoteWorkers) {
         workers.set(id, worker)

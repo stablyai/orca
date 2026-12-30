@@ -32,6 +32,7 @@ import type { SessionTabsApplyOutcome } from './mobile-session-tabs-stream-healt
 import { getActiveTabIdForHandle } from './terminal-tab-selection'
 import { rememberClosingTerminalHandles } from './closing-terminal-tab-handles'
 import { resolveActiveSessionTab } from './active-session-tab'
+import { storedTabIsGone } from './notification-pane-tab'
 import { withSessionTabStatusReceipts } from './mobile-session-tab-status-clock'
 import { withRememberedNativeChatIdentity } from '../native-chat/conversation/mobile-native-chat-eligibility'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
@@ -81,6 +82,7 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
       listFence?: number
     ): SessionTabsApplyOutcome<MobileSessionTab> => {
       const s = scopeRef.current
+      const awaitedFirstSnapshot = s.tabState.appliedSnapshotMarkerRef.current.version === -1
       const recovering = isRecoveringChatReturn(pendingSelectionRef.current, result)
       if (!acceptSessionSnapshot(result, s.tabState.appliedSnapshotMarkerRef.current, recovering)) {
         applySenderResult(result, source === 'list' ? 'superseded-list' : source, listFence)
@@ -205,6 +207,12 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
       s.terminalState.setTerminalsLoaded(true)
       const outcome = { accepted: true as const, effectiveTabs: nextTabs, applicationRevision }
 
+      if (
+        awaitedFirstSnapshot &&
+        storedTabIsGone(selectedSessionTabIdRef.current, currentSessionTabs, nextTabs)
+      ) {
+        selectedSessionTabIdRef.current = null
+      }
       const pending = pendingSelectionRef.current
       if (followsHost) {
         s.tabState.tabSwitchSeqRef.current += 1

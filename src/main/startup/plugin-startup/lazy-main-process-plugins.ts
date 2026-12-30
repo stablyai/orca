@@ -1,7 +1,6 @@
-import type { PluginStartupState } from './plugin-startup-state'
+import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginService } from '../../plugins/plugin-service'
-import type { PluginStartupHost } from './main-process-plugins'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { onTeamCapabilitiesInvalidated } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import {
@@ -33,11 +32,7 @@ function shouldInitializePluginsAtStartup(store: Store): boolean {
  * Defers loading the plugin runtime (~425 KB) until plugins are enabled, configured, required by
  * team policy, or requested over IPC/RPC.
  */
-export async function setupMainProcessPlugins(
-  core: PluginStartupState,
-  store: Store,
-  loadPluginStartupHost: () => Promise<{ pluginStartupHost: PluginStartupHost }>
-): Promise<void> {
+export async function setupMainProcessPlugins(core: DesktopCore, store: Store): Promise<void> {
   let disposed = false
   let inFlight: Promise<PluginService | null> | null = null
   let unsubscribeSettings: (() => void) | null = null
@@ -122,14 +117,11 @@ export async function setupMainProcessPlugins(
     tracked = (async (): Promise<PluginService | null> => {
       let succeeded = false
       try {
-        const [{ initializeMainProcessPlugins }, { pluginStartupHost }] = await Promise.all([
-          import('./main-process-plugins'),
-          loadPluginStartupHost()
-        ])
+        const { initializeMainProcessPlugins } = await import('./main-process-plugins')
         if (disposed) {
           return null
         }
-        await initializeMainProcessPlugins(core, store, pluginStartupHost, {
+        await initializeMainProcessPlugins(core, store, {
           activatedAtRuntime: options?.activatedAtRuntime,
           reconcileTeamPolicyImmediately: options?.reconcileTeamPolicyImmediately,
           consumeRuntimeActivation: () => {

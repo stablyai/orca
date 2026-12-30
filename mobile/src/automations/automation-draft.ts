@@ -92,7 +92,6 @@ function assertKnownExtraAgentArgs(draft: AutomationDraft): void {
 
 export function validateAutomationDraft(
   draft: AutomationDraft,
-  step: number,
   saved?: MobileAutomation
 ): string | null {
   if (!draft.name.trim() || !draft.prompt.trim() || !draft.agentId) {
@@ -123,9 +122,6 @@ export function validateAutomationDraft(
             'Check the extra agent arguments.'
           )
     }
-  }
-  if (step < 2) {
-    return null
   }
   if (
     !acceptsAutomationDraftSchedule({
@@ -178,7 +174,7 @@ export function validateAutomationDraft(
 function editableFields(draft: AutomationDraft): UpdateFields {
   return {
     name: draft.name.trim(),
-    prompt: draft.prompt.trim(),
+    prompt: draft.prompt,
     // A saved agent this build doesn't know is never written back.
     ...(isTuiAgent(draft.agentId) ? { agentId: draft.agentId } : {}),
     rrule: draft.rrule,
@@ -276,7 +272,7 @@ export function automationCreateParams(
     ...automationCreateLaunchFields(draft.surface, editableFields(draft)),
     baseBranch: draft.baseBranch || undefined,
     name: draft.name.trim(),
-    prompt: draft.prompt.trim(),
+    prompt: draft.prompt,
     agentId: draft.agentId,
     creationKey,
     ...target,

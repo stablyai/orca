@@ -23,8 +23,11 @@ import {
   MCP_APP_MODEL_CONTEXT_MAX_BYTES,
   setMcpAppModelContext
 } from '../../../../../native-chat/mcp-apps/mcp-app-model-context'
+import { AGENT_SESSION_MCP_APP_TOOL_TARGET_CLIENT_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { isPersonRpcCaller, rpcCallerOperationKey } from '../../../callers/rpc-caller-identity'
 import { defineMethod, type RpcContext } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 async function appOfRow(
   ctx: RpcContext,
@@ -56,7 +59,11 @@ async function answer<T>(
     return { ok: true, value: await run() }
   } catch (error) {
     if (error instanceof McpAppConfirmationRequired) {
-      return { ok: false, message: error.message, confirm: { tool: error.tool } }
+      return {
+        ok: false,
+        message: error.message,
+        confirm: { tool: error.tool, ...(error.target ? { target: error.target } : {}) }
+      }
     }
     return { ok: false, message: errorMessage(error) }
   }
@@ -92,10 +99,20 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AgentSessionMcpAppCallToolParams,
-    handler: ({ sessionId, itemId, name, arguments: args, confirmed }, ctx) =>
+    handler: (
+      { sessionId, itemId, name, arguments: args, confirmed },
+      ctx
+    ): Promise<RpcResultByMethod['agentSession.mcpAppCallTool']> =>
       answer(async () => {
         const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
+        const person =
+          isPersonRpcCaller(ctx) && ctx.orchestrationCaller === undefined ? ctx.caller : undefined
+        const canConfirmTarget =
+          person?.kind === 'desktop' ||
+          ctx.clientCapabilities?.includes(AGENT_SESSION_MCP_APP_TOOL_TARGET_CLIENT_CAPABILITY)
+        const confirmationOwner = person && canConfirmTarget ? rpcCallerOperationKey(person) : null
         return (await agentOf(ctx, sessionId)).callTool(sessionId, {
+          ...(person ? { source: { app, itemId, confirmationOwner } } : {}),
           server: app.server,
           tool: name,
           arguments: args,
@@ -109,7 +126,10 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AgentSessionMcpAppModelContextParams,
-    handler: ({ sessionId, itemId, content, structuredContent }, ctx) =>
+    handler: (
+      { sessionId, itemId, content, structuredContent },
+      ctx
+    ): Promise<RpcResultByMethod['agentSession.mcpAppSetModelContext']> =>
       answer(async () => {
         const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
         const text = [
@@ -131,7 +151,10 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AgentSessionMcpAppReadResourceParams,
-    handler: ({ sessionId, itemId, uri }, ctx) =>
+    handler: (
+      { sessionId, itemId, uri },
+      ctx
+    ): Promise<RpcResultByMethod['agentSession.mcpAppReadResource']> =>
       answer(async () => {
         const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
         const agent = await agentOf(ctx, sessionId)
