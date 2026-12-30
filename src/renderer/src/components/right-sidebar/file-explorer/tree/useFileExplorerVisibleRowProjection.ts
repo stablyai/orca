@@ -16,6 +16,11 @@ import {
   useFileExplorerIgnoredPaths
 } from './use-file-explorer-ignored-paths'
 import { appStoreActions } from '@/store/actions'
+import {
+  normalizeFileExplorerSortMode,
+  orderDirEntriesForSortMode,
+  type FileExplorerSortMode
+} from '#shared/file-listing/file-name-sort'
 
 const EMPTY_RELATIVE_PATHS: string[] = []
 const MAX_COMPACT_FOLDERS = 3
@@ -27,6 +32,7 @@ type VisibleFileExplorerRowProjectionOptions = {
   ignoredSet: Set<string>
   showDotfiles: boolean
   showGitIgnoredFiles: boolean
+  sortMode: FileExplorerSortMode
 }
 
 type VisibleFileExplorerRowProjectionInput = {
@@ -111,7 +117,10 @@ export function createVisibleFileExplorerRowProjection(
     if (!cached?.children) {
       return
     }
-    for (const row of listedChildren(cached.children, options.showGitIgnoredFiles)) {
+    for (const row of orderDirEntriesForSortMode(
+      listedChildren(cached.children, options.showGitIgnoredFiles),
+      options.sortMode
+    )) {
       if (shouldHideRow(row)) {
         continue
       }
@@ -208,6 +217,9 @@ export function useFileExplorerVisibleRowProjection(
     'settings',
     (settings) => settings?.showGitIgnoredFiles ?? true
   )
+  const sortMode = useAppStoreKey('settings', (settings) =>
+    normalizeFileExplorerSortMode(settings?.fileExplorerSortMode)
+  )
   const updateSettings = appStoreActions.updateSettings
   const rebuiltRelativePaths = useMemo(
     () =>
@@ -254,7 +266,8 @@ export function useFileExplorerVisibleRowProjection(
           editingPath,
           ignoredSet,
           showDotfiles,
-          showGitIgnoredFiles
+          showGitIgnoredFiles,
+          sortMode
         }
       ),
     [
@@ -265,6 +278,7 @@ export function useFileExplorerVisibleRowProjection(
       editingPath,
       showDotfiles,
       showGitIgnoredFiles,
+      sortMode,
       worktreePath,
       displayRootPath
     ]
