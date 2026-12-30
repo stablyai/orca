@@ -4,6 +4,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from './automation-service'
+import { runScheduledOccurrence } from './automation-trigger-runs'
+import { resolveAutomationRunTarget } from './ownership/run-target-resolution'
+import { updatedAutomationSchedule } from '../persistence/scheduling-automations/automation-schedule-operations'
 import { bot, storeWith } from './automation-launch.test-fixture'
 import type { AutomationCreateInput } from '#shared/automations/automation-definition'
 import { isFinalAutomationRunStatus } from '#shared/automations/history/automation-run'
@@ -261,5 +264,50 @@ describe('a recurring run whose agent fails to start', () => {
     const updated = store.updateAutomation(automation.id, { enabled: true, keepDueRun: true })
     expect(updated.nextRunAt).toBe(slot)
     expect(updated).not.toHaveProperty('keepDueRun')
+  })
+
+  it('reads a slot that is not due anew in the zone of the host', async () => {
+    const { automation } = await storeWith({ rrule: DAILY, timezone: 'America/New_York' })
+    const elsewhere = { ...automation, enabled: false, nextRunAt: Date.parse('2026-11-02T08:00Z') }
+    const { nextRunAt } = updatedAutomationSchedule(
+      elsewhere,
+      { enabled: true, keepDueRun: true },
+      'runtime',
+      Date.parse('2026-11-02T07:00Z')
+    )
+    expect(new Date(nextRunAt).toISOString()).toBe('2026-11-02T14:00:00.000Z')
+  })
+
+  it('writes nothing when the move locks the project during the check before a run', async () => {
+    const { store, automation } = await storeWith({ rrule: '*/15 * * * *', timezoneExplicit: true })
+    vi.setSystemTime(automation.nextRunAt + 5 * MINUTE)
+    const runs = new AutomationService(store)['runs']
+    const launch = vi.fn()
+    await runScheduledOccurrence(
+      {
+        store,
+        runs,
+        wakeGateDelayMs: 0,
+        once: null,
+        inLane: (_id, operation) => operation(),
+        resolveTarget: (row) => resolveAutomationRunTarget(store, row),
+        describeRefusal: async () => {
+          seedWslMoveCutover(
+            testState.dir,
+            wslMoveCutoverFixture('move-1', 'quiesced', {}, { repoIds: ['r1'] })
+          )
+          loadWslMoveFence(testState.dir)
+          return null
+        },
+        dispatch: vi.fn(),
+        launch
+      },
+      automation,
+      Date.now()
+    )
+    removeUncommittedWslMoveCutover(testState.dir, 'move-1')
+    expect(launch).not.toHaveBeenCalled()
+    expect(store.listAutomationRuns(automation.id)).toEqual([])
+    expect(store.listAutomations()[0].nextRunAt).toBe(automation.nextRunAt)
   })
 })

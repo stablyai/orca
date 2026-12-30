@@ -18,7 +18,7 @@ export function useMobileNativeChatComposerCatalog(input: {
   hostSetsGoals?: boolean
 }): {
   catalog: MobileComposerCatalog
-  commandAvailable: ((name: string) => boolean) | undefined
+  acceptsCommandText: ((text: string) => boolean) | undefined
 } {
   const { agent, structuredCatalog, skillDiscovery } = input
   const t = useMobileTranslation()
@@ -40,10 +40,6 @@ export function useMobileNativeChatComposerCatalog(input: {
       structuredCatalog?.mcpPanel
     ]
   )
-  const commandAvailable = useMemo(
-    () => (input.editing ? (name: string) => acceptsText(`/${name}`) : undefined),
-    [input.editing, acceptsText]
-  )
   const catalog = useMemo(
     () =>
       mobileComposerCatalog({
@@ -55,5 +51,5 @@ export function useMobileNativeChatComposerCatalog(input: {
       }),
     [agent, skillDiscovery, structuredCatalog, input.interactionModeSupported, t]
   )
-  return { catalog, commandAvailable }
+  return { catalog, acceptsCommandText: input.editing ? acceptsText : undefined }
 }
