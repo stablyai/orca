@@ -21,18 +21,16 @@ import { markdownPreviewLine } from '../components/markdown/parsing/markdown-pre
 /** A Simple session row's text: the name with the agent's mark, then where and when, then its workers. */
 export function MobileAgentSimpleRowContent(props: {
   row: AgentListRow
-  footer: AgentListSection['footer']
+  lines: SimpleSessionLines
+  project: string | null
   /** Undefined when the row has no workers to show. */
   workersOpen?: boolean
   onToggleWorkers: () => void
-  /** The row's computer when the list names computers; a bot with no request shows it. */
-  computer: string | null
-  feedLead?: FeedRowLead
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const { row } = props
+  const { row, lines, project } = props
   const count = row.workers.length
   const workers =
     props.workersOpen === undefined
@@ -48,8 +46,12 @@ export function MobileAgentSimpleRowContent(props: {
   const { agent } = row.entry
   const age = useAgentAge(row.timeAt)
   // The age sits under the mark, so the right edge scans for recency.
-  const lines = simpleSessionLines(row, props.footer, props.computer, props.feedLead)
   const where = lines.detail || lines.place
+  const projectLine = project ? (
+    <Text style={styles.project} numberOfLines={1}>
+      {project}
+    </Text>
+  ) : null
   const mark = row.entry.bot ? (
     <MobileBotAvatar
       avatar={mobileBotAvatarSource(
@@ -80,7 +82,7 @@ export function MobileAgentSimpleRowContent(props: {
     </Text>
   )
   // Nothing to say under the name: it sits in the middle, the mark and age stacked beside it.
-  if (!where && !workers) {
+  if (!where && !project && !workers) {
     return (
       <View style={[styles.text, styles.lone, row.stale && styles.stale]}>
         {title}
@@ -97,7 +99,7 @@ export function MobileAgentSimpleRowContent(props: {
         {title}
         {mark}
       </View>
-      {where || age ? (
+      {where || project || age ? (
         <View style={styles.whereLine}>
           {lines.detail ? (
             <Text style={[styles.where, styles.whereCapped]} numberOfLines={1}>
@@ -109,9 +111,11 @@ export function MobileAgentSimpleRowContent(props: {
               {lines.detail ? ` · ${lines.place}` : lines.place}
             </Text>
           ) : null}
+          {!where ? projectLine : null}
           {age ? <Text style={styles.age}>{age}</Text> : null}
         </View>
       ) : null}
+      {where ? projectLine : null}
       {workers ? (
         <Pressable
           accessibilityRole="button"
@@ -169,6 +173,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   side: { alignItems: 'flex-end', gap: 1 },
   whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
   where: { ...type.rowSubtitle, flexShrink: 1, minWidth: 0, color: colors.textMuted },
+  project: { ...type.meta, flexShrink: 1, minWidth: 0, color: colors.textMuted },
   // A chat or request stops well short of the age, so long ones don't run the width of the row.
   whereCapped: { maxWidth: '80%' },
   age: {
