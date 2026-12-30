@@ -487,6 +487,39 @@ it('writes the clipboard once when the write goes on behind the next image', asy
   expect(written).toBe(`\x18\x1b^\x1b\\${CLIPBOARD}`)
 })
 
+it('shows no part of a status report that an older host cut across its image', async () => {
+  const { session } = createRemotePane(async () => null)
+  let written = ''
+  session.writePtyOutputToXterm = (data) => {
+    written += data
+  }
+  session.serializeHiddenOutputSnapshot = () => new Promise(() => {})
+  session.markHiddenOutputRestoreNeeded()
+  const processor = createPtyOutputProcessor({})
+  let seq = 0
+  const deliver = (block: string): void => {
+    seq += block.length
+    processor.processData(block, { onData: session.dataCallback }, undefined, {
+      seq,
+      rawLength: block.length
+    })
+  }
+  deliver('one\x1b]9999;{"st')
+  deliver('ate"')
+  processor.processData(
+    'one',
+    { onReplayData: session.replayDataCallback },
+    { replayingBufferedData: true, snapshotSeq: seq + 3 }
+  )
+  deliver(':"working"}\x07text')
+  const ptyId = session.transport.getPtyId()
+  session.transport.getPtyId = () => null
+  session.handledExitPtyId = ptyId
+  session.writeHeldOutputOfEndedPty(ptyId ?? '')
+  await vi.advanceTimersByTimeAsync(100)
+  expect(written).toBe('\x1b]9999;{"state":"working"}\x07text')
+})
+
 it('makes no clipboard write from output on both sides of a gap', async () => {
   const { session } = createRemotePane(async () => null)
   let written = ''
