@@ -15,6 +15,8 @@ export type BrowserDataImportSelection = Record<BrowserImportCategory, boolean>
 export type BrowserImportProfile = {
   name: string
   directory: string
+  /** Display-only folder name when directory is an opaque Firefox ID. */
+  directoryLabel?: string
   account?: string
   /** Local desktop discovery reports which files are present per profile. */
   available?: BrowserDataImportSelection
