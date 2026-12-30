@@ -39,6 +39,16 @@ export const usageLimitContinueTag = (
   cut: Pick<NativeChatUsageLimitCut, 'turnItemId' | 'resetsAt'>
 ) => createHash('sha256').update(usageLimitContinueIdentity(cut)).digest('hex').slice(0, 16)
 
+export const hostUsageLimitContinueTag = (
+  input?: Pick<AgentJournalSubmission, 'origin' | 'clientMessageId'>
+) =>
+  input?.origin === 'host'
+    ? /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(input.clientMessageId)?.[1]
+    : undefined
+
+export const atQuota = (cut: Pick<HostUsageLimitCut, 'signedOut' | 'switchOnly'>) =>
+  cut.signedOut ? cut.signedOut.cause === 'quota' : !cut.switchOnly
+
 /** `<13-digit time>-<tag><16 random hex>`, as the sweep writes it. */
 export function usageLimitContinueMessageId(at: number, tag: string, random: string): string {
   return `${Math.trunc(at).toString().padStart(13, '0')}-${tag}${random}`

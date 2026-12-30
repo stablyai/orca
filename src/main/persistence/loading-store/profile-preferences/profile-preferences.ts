@@ -91,6 +91,16 @@ export class ProfilePreferences {
     updates: Partial<GlobalSettings>,
     options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
   ): GlobalSettings {
+    return this.applySettings(updates, options, (changed, origin) =>
+      this.notifySettingsChanged(changed, origin)
+    )
+  }
+
+  private applySettings(
+    updates: Partial<GlobalSettings>,
+    options: { notifyListeners?: boolean; originWebContentsId?: number },
+    notifySettingsChanged: (changed: Partial<GlobalSettings>, origin?: number) => void
+  ): GlobalSettings {
     const { runtime, scheduling } = this
     const ui = runtime.state.ui
     const previous = runtime.state.settings
@@ -103,8 +113,7 @@ export class ProfilePreferences {
           this.settingsFlush.recordWrite(updates)
           scheduling.scheduleSave(ui === runtime.state.ui ? ['settings'] : ['settings', 'ui'])
         },
-        notifySettingsChanged: (changed, originWebContentsId) =>
-          this.notifySettingsChanged(changed, originWebContentsId)
+        notifySettingsChanged
       },
       updates,
       options
@@ -120,7 +129,7 @@ export class ProfilePreferences {
     return this.settingsFlush.flush(
       updates,
       options,
-      (changes) => this.updateSettings(changes),
+      (changes, capture) => this.applySettings(changes, { notifyListeners: true }, capture),
       (changed, origin) => this.notifySettingsChanged(changed, origin)
     )
   }
