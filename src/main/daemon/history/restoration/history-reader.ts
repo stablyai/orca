@@ -139,6 +139,9 @@ export class HistoryReader {
       logRestore.couldNotRead
         ? { couldNotRead: true as const }
         : {}
+    if (opts?.throwIfLocked && couldNotRead.couldNotRead) {
+      throw new TerminalHistoryLockedError()
+    }
     if (logRestore.continued) {
       return { status: 'none' }
     }

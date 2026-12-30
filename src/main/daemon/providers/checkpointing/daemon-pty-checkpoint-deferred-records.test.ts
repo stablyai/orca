@@ -12,12 +12,31 @@ const MIB_OF_OUTPUT = LINE.repeat(Math.ceil((1024 * 1024) / LINE.length))
 
 afterEach(() => vi.restoreAllMocks())
 
-const markedRows = (tag: string, count: number): string =>
-  Array.from({ length: count }, (_, row) => `${tag}-${row}-\r\n`).join('')
+const rowMarks = (tag: string, count: number): string[] =>
+  Array.from({ length: count }, (_, row) => `${tag}-${row}-`)
 
-async function savedRows(id: string, tag: string): Promise<string[]> {
+const markedRows = (tag: string, count: number, padding = ''): string =>
+  rowMarks(tag, count)
+    .map((mark) => `${mark}${padding}\r\n`)
+    .join('')
+
+async function savedRows(id: string): Promise<string[]> {
   const saved = await new HistoryReader(harness.options.historyPath!).detectColdRestore(id)
-  return saved?.snapshotAnsi.match(new RegExp(`${tag}-\\d+-`, 'g')) ?? []
+  return saved?.snapshotAnsi.match(/[A-Z]+-\d+-/g) ?? []
+}
+
+/** Refuses until restored: Windows tries a locked file several times per save. */
+function refuseAppends(): () => void {
+  const realAppend = fsPromises.appendFile
+  let isFirst = true
+  const append = vi.spyOn(fsPromises, 'appendFile').mockImplementation(async (path, data) => {
+    if (isFirst) {
+      isFirst = false
+      await realAppend(path, String(data).slice(0, 40))
+    }
+    throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' })
+  })
+  return () => append.mockRestore()
 }
 
 async function spawnCoolingDownSession(cols = 80): Promise<{
@@ -112,45 +131,45 @@ it('keeps output drained into a full incremental log during checkpoint cooldown 
 
 it('saves output again after the disk refused two appends, one of them half written', async () => {
   const session = await spawnCoolingDownSession()
-  const realAppend = fsPromises.appendFile
-  const locked = Object.assign(new Error('EBUSY'), { code: 'EBUSY' })
-  vi.spyOn(fsPromises, 'appendFile')
-    .mockImplementationOnce(async (path, data) => {
-      await realAppend(path, String(data).slice(0, 40))
-      throw locked
-    })
-    .mockRejectedValueOnce(locked)
+  const allowAppends = refuseAppends()
 
   // More rows than the daemon keeps, so its screen alone could not repair the files.
   await session.emitSettled(markedRows('FIRST', 1500), 'AFTER_FIRST')
   expect(await session.writeSessionCheckpoint()).toBe('deferred')
   await session.emitSettled(markedRows('SECOND', 1500), 'AFTER_SECOND')
   expect(await session.writeSessionCheckpoint()).toBe('deferred')
+  allowAppends()
   expect(await session.writeSessionCheckpoint()).toBe('done')
 
-  expect(await savedRows(session.id, 'FIRST')).toHaveLength(1500)
-  expect(await savedRows(session.id, 'SECOND')).toHaveLength(1500)
+  expect(await savedRows(session.id)).toEqual([
+    ...rowMarks('FIRST', 1500),
+    ...rowMarks('SECOND', 1500)
+  ])
 })
 
 it('keeps the older rows when output the disk refused no longer fits the log', async () => {
   const session = await spawnCoolingDownSession(900)
-  const wideRows = (tag: string, count: number): string =>
-    markedRows(tag, count).replaceAll('\r\n', `${'x'.repeat(870)}\r\n`)
-  for (const tag of ['OLD', 'MORE']) {
-    await session.emitSettled(wideRows(tag, 1300), `AFTER_${tag}`)
+  const wide = 'x'.repeat(870)
+  for (const [tag, marker] of [
+    ['OLD', 'AFTER_OLD'],
+    ['MORE', 'AFTER_MORE']
+  ]) {
+    await session.emitSettled(markedRows(tag, 1300, wide), marker)
     expect(await session.writeSessionCheckpoint()).toBe('done')
   }
-  const locked = Object.assign(new Error('EBUSY'), { code: 'EBUSY' })
-  vi.spyOn(fsPromises, 'appendFile').mockRejectedValueOnce(locked)
-  await session.emitSettled(wideRows('REFUSED', 2000), 'AFTER_REFUSED')
+  const allowAppends = refuseAppends()
+  await session.emitSettled(markedRows('REFUSED', 2000, wide), 'AFTER_REFUSED')
   expect(await session.writeSessionCheckpoint()).toBe('deferred')
-  await session.emitSettled(wideRows('NEW', 1500), 'AFTER_NEW')
+  allowAppends()
+  await session.emitSettled(markedRows('NEW', 1500, wide), 'AFTER_NEW')
   await session.writeSessionCheckpoint()
   await harness.adapter.getBufferSnapshot(session.id, { scrollbackRows: 5000 })
 
-  expect(await savedRows(session.id, 'MORE')).toHaveLength(1300)
-  expect(await savedRows(session.id, 'REFUSED')).toHaveLength(2000)
-  expect(await savedRows(session.id, 'NEW')).toHaveLength(1500)
+  expect((await savedRows(session.id)).slice(-4800)).toEqual([
+    ...rowMarks('MORE', 1300),
+    ...rowMarks('REFUSED', 2000),
+    ...rowMarks('NEW', 1500)
+  ])
 })
 
 it('saves output again after the disk refused a full save', async () => {
@@ -169,6 +188,8 @@ it('saves output again after the disk refused a full save', async () => {
   await session.emitSettled(markedRows('SECOND', 1500), 'AFTER_SECOND')
   expect(await session.writeSessionCheckpoint()).toBe('done')
 
-  expect(await savedRows(session.id, 'FIRST')).toHaveLength(1500)
-  expect(await savedRows(session.id, 'SECOND')).toHaveLength(1500)
+  expect(await savedRows(session.id)).toEqual([
+    ...rowMarks('FIRST', 1500),
+    ...rowMarks('SECOND', 1500)
+  ])
 })
