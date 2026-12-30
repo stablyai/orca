@@ -242,7 +242,7 @@ function useNativeChatSignIn(
         : null
   // The host's shell setting can name a Windows shell while the workspace's terminals run in WSL.
   const customLoginRunsInWsl = useAppStoreWithHostStatusesWhen(
-    customLoginTokens !== null,
+    customLoginTokens !== null && shell !== 'posix',
     (s, statuses) =>
       input.worktreeId !== null &&
       nativeChatSignInRunsInWsl(s, statuses, input.target, input.worktreeId),
