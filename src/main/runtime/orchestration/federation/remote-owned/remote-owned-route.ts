@@ -17,7 +17,8 @@ import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transacti
 import {
   getRemoteDispatch,
   getRemoteOwnedQuestion,
-  recordRemoteAskAnswered
+  recordRemoteAskState,
+  type RemoteOwnedQuestionRow
 } from '../../db/remote-owned/remote-dispatch-records'
 import { isPersonCaller } from '../../../rpc/methods/orchestration/access/worker-approval-access'
 import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
@@ -54,7 +55,7 @@ import {
   withQuestionLink
 } from '../../../rpc/methods/orchestration/worker/start/worker-question-link'
 import { abandonRemoteWorker, stopRemoteWorker } from './remote-owned-stop'
-import { noteForwardedRemoteAskHold } from '../../../rpc/methods/orchestration/messaging/remote-ask-notices'
+import { forwardedRemoteAskHold } from '../../../rpc/methods/orchestration/messaging/remote-ask-notices'
 
 type Routed = { handled: false } | { handled: true; result: unknown }
 
@@ -134,13 +135,18 @@ export async function routeRemoteOwnedCall(
   }
   const person = request.method === 'orchestration.approvalAnswer' && isPersonCaller(ctx)
   const res = await forwardToLink(runtime, subject, request.method, access, values, forward, person)
-  if (request.method === 'orchestration.send') {
-    // The paired computer took the mail; a coordinator's thread message holds its ask here too.
-    noteForwardedRemoteAskHold(db, values)
-  }
-  if (request.method === 'orchestration.reply' && subject.questionId) {
-    // The answer never runs this Orca's reply, so its question's ending is recorded here.
-    recordRemoteAskAnswered(db, subject.questionId)
+  const answered = request.method === 'orchestration.reply' ? subject.questionId : undefined
+  const held =
+    request.method === 'orchestration.send' && subject.question
+      ? forwardedRemoteAskHold(values, subject.question)
+      : undefined
+  if (answered || held) {
+    // The answer or the coordinator's forwarded mail never runs here; record its effect on the question.
+    recordRemoteAskState(
+      db,
+      answered ?? held!.messageId,
+      answered ? { kind: 'answered' } : { kind: 'held', by: held!.heldBy }
+    )
   }
   const forQuestion =
     request.method === 'orchestration.send' ? stringField(values, 'forQuestion') : undefined
@@ -257,7 +263,12 @@ async function routeServerCall(
   return { handled: true, result: inServerTerms(answer, { server: server.name, forward }) }
 }
 
-type RemoteSubject = { link: RemoteRunLinkRow; dispatchId?: string; questionId?: string }
+type RemoteSubject = {
+  link: RemoteRunLinkRow
+  dispatchId?: string
+  questionId?: string
+  question?: RemoteOwnedQuestionRow
+}
 
 /** The worker or question a call names, when a paired server owns it. Tasks stay in this Orca's graph. */
 function remoteSubject(
@@ -265,6 +276,7 @@ function remoteSubject(
   access: OrchestrationMethodAccessDeclaration,
   values: Values
 ): RemoteSubject | undefined {
+  let found: RemoteSubject | undefined
   for (const [field, kind] of Object.entries(access.targets)) {
     const value = stringField(values, field)
     const dispatchId =
@@ -277,11 +289,19 @@ function remoteSubject(
     const question = kind === 'message' && value ? getRemoteOwnedQuestion(db, value) : undefined
     const conversationId = record?.conversation_id ?? question?.conversation_id
     const link = conversationId ? getRemoteRunLink(db, conversationId) : undefined
-    if (link) {
-      return { link, dispatchId: record?.dispatch_id, questionId: question?.message_id }
+    if (!link) {
+      continue
+    }
+    found ??= { link, dispatchId: record?.dispatch_id, questionId: question?.message_id }
+    if (question && question.conversation_id === found.link.conversation_id) {
+      found.questionId ??= question.message_id
+      found.question ??= question
+    }
+    if (!found.dispatchId && record) {
+      found.dispatchId = record.dispatch_id
     }
   }
-  return undefined
+  return found
 }
 
 async function forwardToLink(

@@ -2,12 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { openRemoteRunLink } from '../../../../orchestration/db/remote-owned/remote-run-links'
-import { getRemoteOwnedQuestion } from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
+import {
+  getRemoteOwnedQuestion,
+  recordRemoteAskState
+} from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { startRestingQuestionReconciler } from '../../../../orchestration/mailbox/questions/question-reconciler.test-fixture'
 import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { formatOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import {
-  noteForwardedRemoteAskHold,
+  forwardedRemoteAskHold,
   remoteAskNotices,
   retryRemoteAskNotices
 } from './remote-ask-notices'
@@ -95,28 +98,31 @@ describe("a paired worker's question its coordinator here stopped on", () => {
       .prepare('SELECT run_id FROM remote_owned_questions WHERE message_id = ?')
       .get(id)!.run_id as string
     const coordinator = formatOrcaSessionAddress(COORDINATOR)
-    // A question or a non-coordinator does not hold this ask.
-    noteForwardedRemoteAskHold(db, {
-      to: 'dispatch:ctx_box',
-      threadId: id,
-      from: 'term_other',
-      type: 'status'
+    const question = getRemoteOwnedQuestion(db, id)!
+    // A question, another Dispatch, or no sender does not hold this ask.
+    expect(
+      forwardedRemoteAskHold(
+        { to: 'dispatch:ctx_box', threadId: id, from: coordinator, type: 'question' },
+        question
+      )
+    ).toBeUndefined()
+    expect(
+      forwardedRemoteAskHold(
+        { to: 'dispatch:ctx_other', threadId: id, from: coordinator, type: 'status' },
+        question
+      )
+    ).toBeUndefined()
+    expect(
+      forwardedRemoteAskHold(
+        { to: 'dispatch:ctx_box', threadId: id, from: coordinator, type: 'status' },
+        question
+      )
+    ).toEqual({ messageId: id, heldBy: coordinator })
+    recordRemoteAskState(db, id, { kind: 'held', by: coordinator })
+    expect(getRemoteOwnedQuestion(db, id)).toMatchObject({
+      held_by: coordinator,
+      held_by_current: 1
     })
-    noteForwardedRemoteAskHold(db, {
-      to: 'dispatch:ctx_box',
-      threadId: id,
-      from: coordinator,
-      type: 'question'
-    })
-    expect(getRemoteOwnedQuestion(db, id)?.held_by).toBeNull()
-    noteForwardedRemoteAskHold(db, {
-      to: 'dispatch:ctx_box',
-      threadId: id,
-      from: coordinator,
-      type: 'status',
-      subject: 'Asking the user'
-    })
-    expect(getRemoteOwnedQuestion(db, id)?.held_by).toBe(coordinator)
     db.inbox.markAsRead([id], { kind: 'session', sessionId: COORDINATOR })
     await decided(reconciler)
     expect(call.send).not.toHaveBeenCalled()
@@ -127,6 +133,7 @@ describe("a paired worker's question its coordinator here stopped on", () => {
         'UPDATE runs SET coordinator_handle = ?, coordinator_orca_session_id = NULL WHERE id = ?'
       )
       .run('term_next', runId)
+    expect(getRemoteOwnedQuestion(db, id)?.held_by_current).toBe(0)
     reconciler.decideAll()
     await decided(reconciler)
     expect(call.send).toHaveBeenCalledTimes(1)

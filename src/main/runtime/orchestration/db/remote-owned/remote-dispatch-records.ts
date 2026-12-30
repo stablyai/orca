@@ -325,54 +325,30 @@ export type RemoteOwnedQuestionRow = {
 export function getRemoteOwnedQuestion(
   db: OrchestrationDb,
   messageId: string
-): RemoteOwnedQuestionRow | undefined {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteOwnedQuestionRow.
+): (RemoteOwnedQuestionRow & { held_by_current: 0 | 1 }) | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit projection plus the derived held_by_current flag.
   return db.db
     .prepare(
-      `SELECT ${REMOTE_OWNED_QUESTION_COLUMNS} FROM remote_owned_questions WHERE message_id = ?`
+      `SELECT ${REMOTE_OWNED_QUESTION_COLUMNS},
+         (CASE WHEN remote_owned_questions.held_by IS NOT NULL AND EXISTS (
+            SELECT 1 FROM runs r WHERE r.id = remote_owned_questions.run_id
+              AND remote_owned_questions.held_by IN ${currentRunCoordinatorAddressesSql('r')}
+          ) THEN 1 ELSE 0 END) AS held_by_current
+       FROM remote_owned_questions WHERE message_id = ?`
     )
-    .get(messageId) as RemoteOwnedQuestionRow | undefined
+    .get(messageId) as (RemoteOwnedQuestionRow & { held_by_current: 0 | 1 }) | undefined
 }
 
 /** Its answer reached the worker's computer: no notice is owed, even after one went. */
-export function recordRemoteAskAnswered(db: OrchestrationDb, messageId: string): void {
-  db.db
-    .prepare(
-      `UPDATE remote_owned_questions SET ended = 'answered', awaiting = NULL WHERE message_id = ?`
-    )
-    .run(messageId)
-}
-
-/** Whether `address` is the current coordinator of `runId` (its handle or stamped Orca session). */
-export function isCurrentRunCoordinator(
-  db: OrchestrationDb,
-  runId: string,
-  address: string
-): boolean {
-  return (
-    db.db
-      .prepare(`SELECT 1 FROM runs r WHERE r.id = ? AND ? IN ${currentRunCoordinatorAddressesSql('r')}`)
-      .get(runId, address) !== undefined
-  )
-}
-
-/** The current coordinator's mail to the worker still holds its ask, as it does on this computer. */
-export function remoteAskHeldByCurrentCoordinator(
-  db: OrchestrationDb,
-  question: RemoteOwnedQuestionRow
-): boolean {
-  return (
-    question.held_by !== null && isCurrentRunCoordinator(db, question.run_id, question.held_by)
-  )
-}
-
-/** A hold this Orca forwarded to the worker's computer; later coordinator mail or an answer ends it. */
-export function recordRemoteAskHeld(
+export function recordRemoteAskState(
   db: OrchestrationDb,
   messageId: string,
-  heldBy: string
+  state: { kind: 'answered' } | { kind: 'held'; by: string }
 ): void {
-  db.db
-    .prepare('UPDATE remote_owned_questions SET held_by = ? WHERE message_id = ?')
-    .run(heldBy, messageId)
+  const held = state.kind === 'held'
+  const sql = held
+    ? 'UPDATE remote_owned_questions SET held_by = ? WHERE message_id = ?'
+    : "UPDATE remote_owned_questions SET ended = 'answered', awaiting = NULL WHERE message_id = ?"
+  const args = held ? [state.by, messageId] : [messageId]
+  db.db.prepare(sql).run(...args)
 }
