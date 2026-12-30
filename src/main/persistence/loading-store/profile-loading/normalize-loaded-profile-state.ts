@@ -11,16 +11,13 @@ import { normalizeWorkspaceLineageByChildKey } from '../../applying-settings/ui-
 import { dropInferredParentsOverFolderParents } from '../workspace-lineage/folder-parent-lineage-persistence'
 import { normalizeCrossStoreLineageByChildKey } from '../../../../shared/worktree/lineage/cross-store-lineage-records'
 import { partitionPersistedBots } from '../../../../shared/bot-types'
-import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/sharing/bot-older-build-support'
 import {
   moveRecordSharesToStore,
   sharesLiveInStore,
   withoutRecordShareFields
 } from '../../../../shared/bots/sharing/bot-share-store'
-import {
-  markImmutableBotSnapshot,
-  orderBotsBySavedOrder
-} from '../../../../shared/bots/core/bot-lookup-index'
+import { orderBotsBySavedOrder } from '../../../../shared/bots/core/bot-lookup-index'
+import { splitLoadedBots } from './split-loaded-bots'
 import { withBotAutomationAgents } from '../../../bots/automations/bot-automation-agent-sync'
 import {
   normalizeSshRemotePtyLease,
@@ -98,30 +95,7 @@ export function normalizeLoadedProfileState(
       ? orderBotsBySavedOrder(normalizedBots, parsedBotOrder)
       : normalizedBots
   )?.map((bot) => (sharesLiveInStore(botShares, bot.id) ? withoutRecordShareFields(bot) : bot))
-  const {
-    readable: bots,
-    newer: botsNewerAgents,
-    overLimits: botsOverLimits
-  } = allBots
-    ? splitBotsByOlderBuildSupport(allBots)
-    : { readable: undefined, newer: [], overLimits: [] }
-  const keptApart = botsNewerAgents.length + botsOverLimits.length
-  if (bots) {
-    markImmutableBotSnapshot(bots)
-  }
-  const hasStaleNewerBotState =
-    keptApart === 0 &&
-    (parsed.botsNewerAgents !== undefined ||
-      parsed.botsOverLimits !== undefined ||
-      parsed.botOrder !== undefined)
-  if (
-    hasStaleNewerBotState ||
-    (keptApart > 0 &&
-      (parsed.bots?.length !== bots?.length ||
-        (parsed.botsOverLimits?.length ?? 0) !== botsOverLimits.length))
-  ) {
-    markNeedsSave()
-  }
+  const savedBotLists = splitLoadedBots(parsed, allBots, parsedBotOrder, markNeedsSave)
   if (allBots !== undefined && parsed.botsPermissionDefaultMigrated !== true) {
     // Old bots were created with Ask; later explicit Ask overrides must survive reloads.
     for (const bot of allBots) {
@@ -247,25 +221,7 @@ export function normalizeLoadedProfileState(
     automationRuns: normalizeLoadedAutomationRuns(parsed, markNeedsSave),
     ...(botShares !== undefined ? { botShares } : {}),
     ...(unreadable.length > 0 ? { botsUnreadable: unreadable } : {}),
-    ...(bots === undefined
-      ? {}
-      : {
-          bots,
-          botsPermissionDefaultMigrated: true as const,
-          ...(botsNewerAgents.length > 0
-            ? { botsNewerAgents: markImmutableBotSnapshot(botsNewerAgents) }
-            : {}),
-          ...(botsOverLimits.length > 0
-            ? { botsOverLimits: markImmutableBotSnapshot(botsOverLimits) }
-            : {}),
-          ...(keptApart > 0
-            ? {
-                botOrder: markImmutableBotSnapshot(
-                  parsedBotOrder ?? (allBots ?? []).map((bot) => bot.id)
-                )
-              }
-            : {})
-        }),
+    ...savedBotLists,
     orcadMigrationImportReceipts: normalizeOrcadMigrationImportReceipts(
       parsed.orcadMigrationImportReceipts
     ),
