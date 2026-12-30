@@ -90,6 +90,12 @@ export function RepositoryFormatterSection({
             event.preventDefault()
             void save()
           }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && changed) {
+              // Settings closes on an Escape nothing has handled.
+              event.preventDefault()
+            }
+          }}
         >
           <div className="space-y-2">
             <Label htmlFor={commandId}>

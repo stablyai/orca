@@ -7,6 +7,7 @@ import {
 } from '../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { isBotAgent, type Bot } from '../../../shared/bot-types'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { botHomeSwitchKey } from '#shared/bots/settings/bot-agent-setup'
 import { botHomeOfSession } from '../../../shared/bots/chats/bot-home-of'
 import { botLaunchFromChoices, BotLaunchSchema } from '../../../shared/bots/chats/bot-launch'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -88,15 +89,17 @@ export function createBotProviderSwitchSync(
       console.warn("[bots] the bot's own skills could not be linked", updated.id, error)
     })
   }
-  sync.isOwnerHomeSwitch = (r, t, tb) => {
+  const ownerKey: NonNullable<ProviderSwitchedHook['ownerHomeSwitchKey']> = (r, t, tb) => {
     const b = deps.botOfRecord(r)
     const rootOf = deps.rootOfSession ?? ((id: string) => id)
     const other =
       tb && tb.by !== 'host' && (tb.own === false || (tb.own !== true && !!b?.shares?.length))
-    return Boolean(
-      b && isBotAgent(t) && !other && botHomeOfSession(b, r.sessionId, rootOf) === 'owner'
-    )
+    return b && isBotAgent(t) && !other && botHomeOfSession(b, r.sessionId, rootOf) === 'owner'
+      ? botHomeSwitchKey(b, t)
+      : undefined
   }
+  sync.isOwnerHomeSwitch = (...args) => ownerKey(...args) !== undefined
+  sync.ownerHomeSwitchKey = ownerKey
   return sync
 }
 

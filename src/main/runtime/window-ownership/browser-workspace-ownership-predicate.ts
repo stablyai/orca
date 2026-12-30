@@ -7,7 +7,7 @@ import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '#shared/workspace-session/workspace-session-state-types'
-import type { WorkspaceShareLookup } from './window-view-split-fence'
+import type { WorkspaceShareLookup } from './window-view/window-view-split-fence'
 
 export type SplitWorkspaceShareContext = {
   readonly senderWindowKey: string

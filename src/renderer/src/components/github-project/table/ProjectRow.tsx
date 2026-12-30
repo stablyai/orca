@@ -127,7 +127,7 @@ export default function ProjectRow({
       })}
       <div
         className={cn(
-          'flex items-center justify-end gap-1 can-hover:opacity-0 transition group-hover:opacity-100',
+          'flex items-center justify-end gap-1 can-hover:opacity-0 transition group-hover:opacity-100 has-[:focus-visible]:opacity-100',
           // The pointer leaves the row for the menu; its control stays drawn above it.
           sendTarget && 'has-[[data-state=open]]:opacity-100'
         )}

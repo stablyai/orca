@@ -92,7 +92,10 @@ export function hasInstalledAgentSkillNamed(
 ): boolean {
   const expected = new Set(skillNames.map(normalizeSkillName))
   return skills.some((skill) => {
-    if (options.agent && !agentReadsSkill(options.agent, skill, options.sources ?? [])) {
+    if (
+      options.agent &&
+      !agentReadsSkill(options.agent, skill, options.sources ?? [], { exact: true })
+    ) {
       return false
     }
     if (!skill.installed || isClaudeDesktopSyncedSkill(skill)) {

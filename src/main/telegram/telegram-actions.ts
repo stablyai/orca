@@ -3,22 +3,36 @@ import { botMembersFrom, botTelegramBots, type Bot } from '../../shared/bot-type
 import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import { normalizeTelegramUsername } from '../../shared/connector-bot-telegram-contract'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
 import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
-import { abortedLocalAction, type LocalChatActions } from '../local-connectors/chat-actions'
+import {
+  abortedLocalAction,
+  type LocalChatActionRuntime,
+  type LocalChatActions,
+  type LocalResultPlace,
+  type LocalResultPlaces
+} from '../local-connectors/chat-actions'
 import { localLinksState } from '../local-connectors/local-links-state'
 import { isPrivateTelegramChatId } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { handleTelegramRead } from './telegram-action-read-download'
-import { isInGroup, telegramHearingNote, telegramTriggerRef } from './telegram-message-triggers'
+import {
+  isGroupMember,
+  isInGroup,
+  telegramHearingNote,
+  telegramTriggerRef
+} from './telegram-message-triggers'
 import { telegramConnectorOn } from './telegram-switch'
 import {
   formatTelegramChatRef,
   formatTelegramWorkspaceRef,
+  TELEGRAM_REPLY_GONE,
   mapTelegramActionError,
   parseTelegramRef,
+  readTelegramRef,
   resolveTelegramHost,
   sendTelegramActionPost,
   telegramGroupLeft,
@@ -35,6 +49,8 @@ type Dest = {
   kind: 'owner' | 'member' | 'group'
   name: string
   username?: string
+  /** A group's name on Who can ask. */
+  listedName?: string
   label: string
   seen: boolean
   lastSeenAt: number
@@ -145,7 +161,11 @@ const knownGroups = (host: TelegramActionHost, bot: Bot, links: readonly Link[])
       [...new Set(host.stateStore.listGroupChats(botId))].map((chatId): Dest => {
         const label = `${chatId} (Telegram group${tag ? ` · ${tag}` : ''})`
         const at = { botId, client, ownerUserId, chatId, label }
-        return { ...at, kind: 'group', name: String(chatId), seen: true, lastSeenAt: 0 }
+        const listed = botMembersFrom(bot.members, 'telegram').find(
+          (m) => m.kind === 'group' && m.workspaceId === botId && m.id === String(chatId)
+        )
+        const listedName = listed && inlineUntrusted(listed.name, 64)
+        return { ...at, kind: 'group', name: String(chatId), listedName, seen: true, lastSeenAt: 0 }
       })
     )
     .toSorted((a, b) => Number(isListed(bot, b)) - Number(isListed(bot, a)))
@@ -194,6 +214,25 @@ async function checkGroup(bot: Bot, group: Dest, signal: AbortSignal): Promise<D
   }
 }
 
+/** The first of these groups that take a post, and what kept Telegram from saying so of others. */
+async function checkGroups(
+  bot: Bot,
+  known: readonly Dest[],
+  signal: AbortSignal
+): Promise<{ groups: Dest[]; errors: unknown[] }> {
+  const checked = await mapSettledWithConcurrency(
+    known.slice(0, MAX_GROUPS),
+    LOOKUPS_AT_ONCE,
+    (group) => checkGroup(bot, group, signal)
+  )
+  return {
+    groups: checked.flatMap((each) =>
+      each.status === 'fulfilled' && !('ok' in each.value) ? [each.value] : []
+    ),
+    errors: checked.flatMap((each) => (each.status === 'rejected' ? [each.reason] : []))
+  }
+}
+
 function uncheckedGroup(error: unknown): Failure {
   const mapped = mapTelegramActionError(error, 'that Telegram group')
   return mapped.refusal === 'post_uncertain'
@@ -204,20 +243,27 @@ function uncheckedGroup(error: unknown): Failure {
 function matchDestinations(entries: readonly Dest[], rawQuery?: string, seenOnly = false) {
   const q = (rawQuery ?? '').trim()
   const personOnly = q.startsWith('@')
-  const needle = (personOnly ? normalizeTelegramUsername(q) : q).toLowerCase()
+  // Cleaned like the listed names, but never cut: the rest of a long name may tell two apart.
+  const query = personOnly ? normalizeTelegramUsername(q) : inlineUntrusted(q, q.length)
+  const needle = foldSearchText(query)
+  // Not folded: an exact match decides who gets a post, and Ali and Alı are different people.
+  const exactNeedle = query.toLowerCase()
   const isExact = (e: Dest) =>
-    Boolean(needle) &&
-    (e.username?.toLowerCase() === needle ||
-      (!personOnly && (e.name.toLowerCase() === needle || String(e.chatId) === needle)))
+    Boolean(exactNeedle) &&
+    (e.username?.toLowerCase() === exactNeedle ||
+      (!personOnly &&
+        (e.name.toLowerCase() === exactNeedle ||
+          e.listedName?.toLowerCase() === exactNeedle ||
+          String(e.chatId) === exactNeedle)))
   return entries
     .filter(
       (e) =>
         (!seenOnly || e.seen) &&
         (!personOnly || e.kind !== 'group') &&
         (!needle ||
-          `${e.label} ${e.name} ${e.username ?? ''} ${e.chatId} telegram:${e.botId}:${e.chatId}`
-            .toLowerCase()
-            .includes(needle))
+          foldSearchText(
+            `${e.label} ${e.name} ${e.listedName ?? ''} ${e.username ?? ''} ${e.chatId} telegram:${e.botId}:${e.chatId}`
+          ).includes(needle))
     )
     .map((entry) => ({
       entry,
@@ -228,6 +274,7 @@ function matchDestinations(entries: readonly Dest[], rawQuery?: string, seenOnly
 }
 
 function resolveTarget(
+  host: TelegramActionHost,
   entries: readonly Dest[],
   rawRef: string | undefined
 ): { entry: Dest; dest: PostableTelegramRef } | Failure {
@@ -247,19 +294,26 @@ function resolveTarget(
       .filter((e) => e.kind === 'owner')
       .reduce((a, b) => (b.lastSeenAt > a.lastSeenAt ? b : a))
   } else if (lowered.startsWith('telegram:')) {
-    const parsed = parseTelegramRef(trimmed)
+    const parsed = readTelegramRef(host, trimmed)
     if (!parsed || parsed.kind === 'workspace') {
       return fail(
         'invalid_args',
         `${shown} isn't a Telegram chat or message ref. Use a ref from \`orca telegram find\` or \`post\`. Nothing sent.`
       )
     }
+    if (parsed.kind === 'left') {
+      return fail('not_found', TELEGRAM_REPLY_GONE)
+    }
     entry = entries.find((e) => e.botId === parsed.telegramBotId && e.chatId === parsed.chatId)
     dest = parsed
   } else {
     const numeric = /^-?[1-9]\d{0,15}$/.test(trimmed)
-    const exact = matchDestinations(entries, trimmed).filter(
-      (m) => m.exact && (!numeric || String(m.entry.chatId) === trimmed)
+    const idNow = ({ botId }: Dest) => host.stateStore.chatIdNow(botId, Number(trimmed))
+    // A bare id of before leads to the group as well.
+    const known = numeric ? entries.find((e) => idNow(e) === e.chatId) : undefined
+    const typed = known ? String(known.chatId) : trimmed
+    const exact = matchDestinations(entries, typed).filter(
+      (m) => m.exact && (!numeric || String(m.entry.chatId) === typed)
     )
     if (exact.length > 1) {
       const list = exact
@@ -291,9 +345,63 @@ function resolveTarget(
   }
 }
 
+/** A group by name or ref, checked as `post` checks it: the bot is in it, and its owner is or chose it. */
+async function telegramResultPlace(
+  runtime: LocalChatActionRuntime,
+  savedBot: Bot,
+  written: string
+): Promise<LocalResultPlace> {
+  const { value: ref } = await telegramTriggerRef(runtime, savedBot, 'place', written)
+  const host = await resolveTelegramHost(runtime)
+  const links = host ? activeLinks(host, savedBot) : 'Telegram is not running on this host.'
+  if (!host || typeof links === 'string') {
+    throw new Error(String(links))
+  }
+  const bot = host.stateStore.withGroupsNow(savedBot)
+  const known = resolveTarget(host, knownGroups(host, bot, links), ref)
+  const signal = AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
+  const group = 'ok' in known ? known : await checkGroup(bot, known.entry, signal)
+  if ('ok' in group) {
+    throw new Error(group.message.replace(' Nothing sent.', ''))
+  }
+  const { chatId, client, label } = group
+  // Telegram's user ids are the same in every connection.
+  return { ref, label, hasPerson: ({ userId }) => isGroupMember(client, chatId, userId) }
+}
+
+/** Every group the bot has seen a message in, checked as one alone is. */
+async function telegramResultPlaces(
+  runtime: LocalChatActionRuntime,
+  savedBot: Bot
+): Promise<LocalResultPlaces> {
+  const host = await resolveTelegramHost(runtime)
+  const links = host ? activeLinks(host, savedBot) : ''
+  if (!host || typeof links === 'string') {
+    return { places: [], state: 'failed' }
+  }
+  const bot = host.stateStore.withGroupsNow(savedBot)
+  const known = knownGroups(host, bot, links)
+  const { groups, errors } = await checkGroups(bot, known, AbortSignal.timeout(LOOKUP_TIMEOUT_MS))
+  return {
+    places: groups.map(({ botId, chatId, name }) => ({
+      ref: formatTelegramChatRef(botId, chatId),
+      name,
+      workspace: links.find((link) => link.botId === botId)?.tag || undefined
+    })),
+    state:
+      errors.length > 0 || links.length < botTelegramBots(bot).length
+        ? 'failed'
+        : known.length > MAX_GROUPS
+          ? 'more'
+          : 'complete'
+  }
+}
+
 export const telegramChatActions: LocalChatActions = {
   source: 'telegram',
   triggerRef: telegramTriggerRef,
+  resultPlace: telegramResultPlace,
+  resultPlaces: telegramResultPlaces,
   hearingNote: telegramHearingNote,
   async places(bot) {
     return botTelegramBots(bot).map((tb) => ({
@@ -345,32 +453,26 @@ export const telegramChatActions: LocalChatActions = {
         ? fail('not_connected', 'Telegram is not running on this host. Nothing sent.')
         : fail('unsupported', `Telegram does not support \`${verb}\`. Nothing sent.`)
     }
-    const links = activeLinks(host, context.bot, args.workspace)
+    const bot = host.stateStore.withGroupsNow(context.bot)
+    const links = activeLinks(host, bot, args.workspace)
     if (typeof links === 'string') {
       return fail('not_connected', verb === 'post' ? `${links} Nothing sent.` : links)
     }
-    const people = listPeople(host, context.bot, links)
-    const known = knownGroups(host, context.bot, links)
+    const people = listPeople(host, bot, links)
+    const known = knownGroups(host, bot, links)
     const signal = AbortSignal.any([
       AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
       ...(context.signal ? [context.signal] : [])
     ])
     if (verb === 'find') {
-      const wanted = ref?.trim().startsWith('@') ? [] : known.slice(0, MAX_GROUPS)
-      const checked = await mapSettledWithConcurrency(wanted, LOOKUPS_AT_ONCE, (group) =>
-        checkGroup(context.bot, group, signal)
-      )
-      const groups = checked.flatMap((each) =>
-        each.status === 'fulfilled' && !('ok' in each.value) ? [each.value] : []
-      )
+      const wanted = ref?.trim().startsWith('@') ? [] : known
+      const { groups, errors } = await checkGroups(bot, wanted, signal)
       const stopped = abortedLocalAction(context.signal)
       if (stopped) {
         return stopped
       }
-      const missed = checked.flatMap((each) =>
-        each.status === 'rejected'
-          ? [uncheckedGroup(each.reason).message.replace(' Nothing sent.', '')]
-          : []
+      const missed = errors.map((error) =>
+        uncheckedGroup(error).message.replace(' Nothing sent.', '')
       )
       const missing = missed.length
         ? ` Some groups are left out: ${[...new Set(missed)].join(' ')}`
@@ -381,15 +483,13 @@ export const telegramChatActions: LocalChatActions = {
       }))
       return { ok: true, result: { matches, note: FIND_NOTE + missing } }
     }
-    const resolved = resolveTarget([...people, ...known], ref)
+    const resolved = resolveTarget(host, [...people, ...known], ref)
     if ('ok' in resolved) {
       return resolved
     }
     const { entry, dest } = resolved
     const target =
-      entry.kind === 'group'
-        ? await checkGroup(context.bot, entry, signal).catch(uncheckedGroup)
-        : entry
+      entry.kind === 'group' ? await checkGroup(bot, entry, signal).catch(uncheckedGroup) : entry
     if ('ok' in target) {
       return abortedLocalAction(context.signal) ?? target
     }

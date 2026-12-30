@@ -30,10 +30,19 @@ function messageOf(error: unknown): string {
   return ''
 }
 
+const REACT_RENDER_LOOP =
+  /Minified React error #301(?!\d)|errors\/301(?!\d)|invariant=301(?!\d)|Too many re-renders/
+
+export function reactLoopCode(error: unknown): 185 | 301 | undefined {
+  const message = messageOf(error)
+  if (REACT_UPDATE_DEPTH_ERROR.test(message)) {
+    return 185
+  }
+  return REACT_RENDER_LOOP.test(message) ? 301 : undefined
+}
+
 export function getReactErrorBoundaryAttribution(
   error: unknown
 ): CrashReportAttribution | undefined {
-  return REACT_UPDATE_DEPTH_ERROR.test(messageOf(error))
-    ? UNRELIABLE_BOUNDARY_ATTRIBUTION
-    : undefined
+  return reactLoopCode(error) === 185 ? UNRELIABLE_BOUNDARY_ATTRIBUTION : undefined
 }

@@ -38,9 +38,13 @@ let params: {
 
 /** Through the real dispatcher and gate; the runtime records any attempt to install a host. */
 function read(client: Parameters<typeof call>[2] = STRUCTURED_CLIENT, input: unknown = params) {
-  return call(METHOD, input, client, { ensureStructuredAgentSessionHost: install }, [
-    ...STRUCTURED_AGENT_SESSION_BACKGROUND_COMMAND_METHODS
-  ])
+  return call(
+    METHOD,
+    input,
+    client,
+    { parts: { chatHost: { ensureStructuredAgentSessionHost: install } } },
+    [...STRUCTURED_AGENT_SESSION_BACKGROUND_COMMAND_METHODS]
+  )
 }
 
 function installWarmHost(): void {

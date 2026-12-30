@@ -85,7 +85,8 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
   )
   // Agent Sleep asks before capturing anything; the kill itself still enforces it.
   getPtyIpc().handle('pty:sleepAdmitted', (_event, args: { id: string; paneKey: string }) => {
-    const terminalHandle = deps.runtime?.getTerminalHandleForPaneKey(args.paneKey) ?? null
+    const terminalHandle =
+      deps.runtime?.parts.records.getTerminalHandleForPaneKey(args.paneKey) ?? null
     try {
       deps.runtime?.parts.resume.assertAgentSleepAdmitted(args.id)
       return { admitted: true, terminalHandle }
@@ -143,7 +144,7 @@ async function stopRendererOwnedPtyAs(
     throw new Error('Invalid PTY provider id')
   }
   const settleStop = intentionalStop
-    ? deps.runtime?.intentionalPtyStops?.mark(
+    ? deps.runtime?.parts.records.intentionalPtyStops.mark(
         args.id,
         intentionalStop,
         ptyIncarnationById.get(args.id) ?? null

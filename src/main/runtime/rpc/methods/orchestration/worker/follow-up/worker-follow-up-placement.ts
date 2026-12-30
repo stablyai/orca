@@ -1,5 +1,5 @@
 import type { AgentLaunchPreferences } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { ChatHostRuntime } from '../../../../../session-tabs/chat/structured-chat-host-contract'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type { OrchestrationPartyIdentity as OrchestrationParty } from '../../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
@@ -134,15 +134,13 @@ export function placedWorkerParty(
 /** Bring a closed worker's chat back as a background tab in its own conversation; its next turn starts the agent at rest.
  *  Its custody identity comes from the worker when its row was released or stays external. */
 export async function reopenWorkerChat(
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'> & {
-    parts: { chats: ChatTabPublishing }
-  },
+  runtime: ChatHostRuntime & { parts: { chats: ChatTabPublishing } },
   db: OrchestrationDb,
   handle: string,
   externalCustody = false
 ): Promise<ReopenedWorker> {
   const identity = resolveStructuredWorkerIdentity(handle, db)
-  await runtime.ensureStructuredAgentSessionHost()
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
   if (!identity || !host) {
     throw new OrchestrationError(

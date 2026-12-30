@@ -113,7 +113,13 @@ function makeFakeClient(handler: (method: string, params: unknown) => Promise<Rp
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implementing only the methods used by reads and event subscription
-  const client = { sendRequest, subscribe } as unknown as RpcClient
+  const client = {
+    sendRequest,
+    subscribe,
+    getState: () => 'connected',
+    getLastConnectedAt: () => 1,
+    onStateChange: () => () => {}
+  } as unknown as RpcClient
   return {
     client,
     emit: (payload: unknown) => listener?.(payload)

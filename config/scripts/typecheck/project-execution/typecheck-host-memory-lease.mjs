@@ -116,7 +116,7 @@ function finalizeTerminationSignal(signal) {
     return
   }
   if (process.platform === 'win32') {
-    process.exit(signal === 'SIGINT' ? 130 : 143)
+    process.exit({ SIGHUP: 129, SIGINT: 130, SIGTERM: 143 }[signal])
   }
   process.kill(process.pid, signal)
 }
@@ -152,6 +152,9 @@ async function handleTerminationSignal(signal) {
   finalizeTerminationSignal(signal)
 }
 
+const onSighup = () => {
+  void handleTerminationSignal('SIGHUP')
+}
 const onSigint = () => {
   void handleTerminationSignal('SIGINT')
 }
@@ -165,6 +168,7 @@ function attachCleanupHandlers() {
   }
   cleanupHandlersRegistered = true
   process.once('exit', onExit)
+  process.on('SIGHUP', onSighup)
   process.on('SIGINT', onSigint)
   process.on('SIGTERM', onSigterm)
 }
@@ -175,6 +179,7 @@ function detachCleanupHandlers() {
   }
   cleanupHandlersRegistered = false
   process.off('exit', onExit)
+  process.off('SIGHUP', onSighup)
   process.off('SIGINT', onSigint)
   process.off('SIGTERM', onSigterm)
 }

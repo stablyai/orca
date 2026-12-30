@@ -56,7 +56,7 @@ it('lists a worktree an agent step made, without a window and before the scan ca
   cleanup.push(bindSharedRuntimeAgentHooks(runtime, hooks, new AgentStatusObservedPaneIdentities()))
   const announced: string[] = []
   cleanup.push(
-    runtime.onClientEvent((event) => {
+    runtime.parts.events.clientEvents.on((event) => {
       if (event.type === 'worktreesChanged') {
         announced.push(event.repoId)
       }

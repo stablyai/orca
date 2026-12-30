@@ -13,6 +13,13 @@ import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protoco
 import type { MacDaemonBundle } from './macos-daemon-bundle'
 import type { MacRecoveryApproval } from './macos-retired-daemon-recovery'
 
+/** Filled in during a launch, for telemetry. */
+export type MacDaemonStartTrace = {
+  runtime: 'node' | 'bun' | 'node_after_bun'
+  /** Whether Node's checked copy was there before the launch; absent when only Bun ran. */
+  nodeCopy?: 'ready' | 'made' | 'unfinished'
+}
+
 export type MacDaemonLaunchOptions = Omit<
   DaemonChildSpawnOptions,
   'forkEntryPath' | 'relocatedExecPath'
@@ -23,6 +30,7 @@ export type MacDaemonLaunchOptions = Omit<
   stagedMacHandover?: boolean
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
   onLiveOwnerObserved?: (owner: DaemonEndpointIdentity) => void
+  trace?: MacDaemonStartTrace
 }
 
 export function buildMacDaemonLaunchJob(

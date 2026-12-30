@@ -29,6 +29,7 @@ import {
   prepareAgentCliConsent,
   readAgentCliConsent
 } from '../../../../agent-cli-update/agent-cli-consent'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 function consentOwner(context: RpcContext) {
   if (!isConsentDesktop(context)) {
@@ -52,17 +53,19 @@ export const AGENT_CLI_UPDATE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: AgentCliConsentGetParams,
-    handler: (_params, context) =>
-      readAgentCliConsent(consentOwner(context)).then(async (consent) => {
-        if (context.caller?.kind !== 'desktop') {
-          return consent
+    handler: (_params, context): Promise<RpcResultByMethod['agentCliUpdate.consentGet']> =>
+      readAgentCliConsent(consentOwner(context)).then(
+        async (consent): Promise<RpcResultByMethod['agentCliUpdate.consentGet']> => {
+          if (context.caller?.kind !== 'desktop') {
+            return consent
+          }
+          const { runtime } = context
+          const installationId =
+            getPublishedHostDescriptor(runtime.parts.host.getRuntimeId())?.installationId ??
+            (await runtime.parts.host.readStoreInstallationId())
+          return { ...consent, installationId }
         }
-        const { runtime } = context
-        const installationId =
-          getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId ??
-          (await runtime.readStoreInstallationId())
-        return { ...consent, installationId }
-      })
+      )
   }),
   defineMethod({
     name: 'agentCliUpdate.consentSet',
@@ -70,7 +73,10 @@ export const AGENT_CLI_UPDATE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: AgentCliConsentSetParams,
-    handler: async ({ mode, expectedRevision }, context) => {
+    handler: async (
+      { mode, expectedRevision },
+      context
+    ): Promise<RpcResultByMethod['agentCliUpdate.consentSet']> => {
       const owner = consentOwner(context)
       const save = prepareAgentCliConsent(
         owner.store,
@@ -130,7 +136,10 @@ export const AGENT_CLI_UPDATE_METHODS = [
     // Phones gate their agent CLI rows on agent-cli-update.mobile.v1. A run joins one already going.
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentCliUpdateCheckParams,
-    handler: ({ agents, refreshModelList }, context) => {
+    handler: (
+      { agents, refreshModelList },
+      context
+    ): Promise<RpcResultByMethod['agentCliUpdate.check']> => {
       const { runtime, clientKind, pairedDeviceParentId, clientCapabilities } = context
       const { capabilitySource, signal } = context
       const hasFinishEvent = (capabilities: readonly string[] | undefined) =>
@@ -159,7 +168,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
         }
       }
       const check = checkAgentCliUpdates(
-        runtime.requireStore().getSettings(),
+        runtime.parts.host.requireStore().getSettings(),
         agents,
         refreshModelList || waitForRunningUpdatesMs !== undefined
           ? {
@@ -169,7 +178,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
                 : {})
             }
           : undefined
-      ).then(async (answer) => {
+      ).then(async (answer): Promise<RpcResultByMethod['agentCliUpdate.check']> => {
         // Only a client that can choose Auto-update in Settings is told to.
         const owner =
           answer.updates.length > 0 && isConsentDesktop(context)
@@ -191,8 +200,11 @@ export const AGENT_CLI_UPDATE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentCliUpdateRunParams,
-    handler: ({ agent, sessionId, retryMessageId }, ctx) => {
-      const settings = ctx.runtime.requireStore().getSettings()
+    handler: (
+      { agent, sessionId, retryMessageId },
+      ctx
+    ): Promise<RpcResultByMethod['agentCliUpdate.run']> => {
+      const settings = ctx.runtime.parts.host.requireStore().getSettings()
       const host = sessionId ? requireStructuredSessionHost(ctx, sessionId) : null
       const update = retryMessageId
         ? findOwnAgentCli(agent, settings).then(async (cli) => {

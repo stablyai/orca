@@ -9,7 +9,9 @@ import type { LinearWorkspace } from '../../../../../../shared/linear/workspace-
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   getLinearOrganizationUrlKeyFromIssueUrl,
-  parseLinearIssueInput
+  isLinearIssueUrlResolutionMatch,
+  parseLinearIssueInput,
+  parseLinearIssueUrlIntent
 } from '../../../../../../shared/linear/links'
 import {
   getTaskSourceCacheScope,
@@ -20,6 +22,7 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../../../../shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { linearIssueKey } from './task-page-linear-cache-selectors'
 
 export type LinkedLinearIssueRef = {
@@ -188,11 +191,14 @@ export function filterLinearIssuesBySearchQuery(
   if (!trimmed) {
     return [...issues]
   }
-  const searchQuery = toComposedSearchQuery(trimmed)
-  return issues.filter((issue) =>
-    [issue.identifier, issue.title, issue.team.name, issue.assignee?.displayName ?? ''].some(
-      (value) => includesComposedSearchText(value.toLowerCase(), searchQuery)
-    )
+  const searchQuery = toComposedSearchQuery(foldSearchText(trimmed))
+  const intent = parseLinearIssueUrlIntent(trimmed)
+  return issues.filter(
+    (issue) =>
+      (intent && isLinearIssueUrlResolutionMatch(intent, issue)) ||
+      [issue.identifier, issue.title, issue.team.name, issue.assignee?.displayName ?? ''].some(
+        (value) => includesComposedSearchText(foldSearchText(value), searchQuery)
+      )
   )
 }
 

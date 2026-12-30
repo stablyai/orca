@@ -154,7 +154,7 @@ export async function beginPaneAgentLaunch(args: {
 
 function finish(launch: PaneAgentLaunch, verdict: AgentLaunchPaneVerdict): void {
   launch.running.finish(verdict)
-  launch.runtime.reportAgentLaunchPaneVerdict(launch.address, verdict)
+  launch.runtime.parts.window.reportAgentLaunchPaneVerdict(launch.address, verdict)
 }
 
 /** Ends the pane's launch once; returns the error its start throws, if it failed. */
@@ -210,7 +210,7 @@ function stopClosed(launch: PaneAgentLaunch, started?: StartedPane): void {
     (current.ptyId !== ptyId ||
       (current.incarnationId && incarnationId && current.incarnationId !== incarnationId))
   if (!replaced && launch.running.ownsPane()) {
-    const handle = runtime.getTerminalHandleForPaneKey(paneKey)
+    const handle = runtime.parts.records.getTerminalHandleForPaneKey(paneKey)
     if (handle) {
       void runtime.parts.tabClose.closeTerminal(handle).catch(() => {})
     }

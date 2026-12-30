@@ -5,10 +5,8 @@ import type {
   OrcadMigrationManifest
 } from '#shared/orcad-migration/orcad-migration-manifest'
 import type { OrcadMigrationSourceCutover } from '#shared/orcad-migration/orcad-migration-source-cutover'
-import type {
-  OrcadMigrationExportedBlob,
-  OrcadMigrationManifestExportOptions
-} from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-migration-manifest-export'
+import type { OrcadMigrationExportedBlob } from '../../../persistence/migrating-orcad-catalog/source/automations/orcad-automation-run-history-export'
+import type { OrcadMigrationManifestExportOptions } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-migration-manifest-export'
 import type {
   OrcadMigrationFenceResult,
   OrcadMigrationFenceState

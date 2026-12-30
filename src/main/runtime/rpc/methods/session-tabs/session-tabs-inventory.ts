@@ -42,7 +42,7 @@ export async function subscribeSessionTabsInventory(
   const observation = Symbol('session-tabs-stream')
   const inventoryController = new AbortController()
   // For the stream's whole life, not just the census: a desktop unsubscribe arrives as this abort.
-  const onTransportAbort = (): void => runtime.cleanupSubscription(subscriptionId)
+  const onTransportAbort = (): void => runtime.parts.events.subscriptions.cleanup(subscriptionId)
   context.signal?.addEventListener('abort', onTransportAbort, { once: true })
   let initialized = false
   let closed = false
@@ -201,7 +201,7 @@ export async function subscribeSessionTabsInventory(
       publishedContentByWorktree.set(snapshot.worktree, content)
     }
   })
-  runtime.registerSubscriptionCleanup(
+  runtime.parts.events.subscriptions.register(
     subscriptionId,
     () => {
       if (closed) {
@@ -257,7 +257,7 @@ export async function subscribeSessionTabsInventory(
       }
     }
   } catch (error) {
-    runtime.cleanupSubscription(subscriptionId)
+    runtime.parts.events.subscriptions.cleanup(subscriptionId)
     throw error
   }
   if (closed) {

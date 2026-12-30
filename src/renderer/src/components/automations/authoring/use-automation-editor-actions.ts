@@ -182,12 +182,18 @@ export function useAutomationEditorActions({
           setEditingHostStableKey(target.entry.stableKey)
         }
       }
-      setDraft((current) => ({
-        ...current,
-        projectId,
-        workspaceId: currentDefaultWorktree?.id ?? '',
-        baseBranch: ''
-      }))
+      setDraft((current) =>
+        current.projectId === projectId
+          ? current
+          : {
+              ...current,
+              projectId,
+              workspaceId: currentDefaultWorktree?.id ?? '',
+              baseBranch: '',
+              // Undefined lets the new project's own setup default apply.
+              setupDecision: editingAutomationId === null ? undefined : current.setupDecision
+            }
+      )
       void fetchWorktrees(projectId, worktreeFetchOptions).then(() => {
         const latestWorktrees = selectWorktreesByRepo(useAppStore.getState())[projectId] ?? []
         const latestWorktree = getDefaultWorktree(latestWorktrees)

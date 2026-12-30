@@ -231,7 +231,8 @@ function recordsEqual(
   return (
     left?.selectionKey === right.selectionKey &&
     left.accountId === right.accountId &&
-    left.homeRoute === right.homeRoute
+    left.homeRoute === right.homeRoute &&
+    left.fromLaunchEnv === right.fromLaunchEnv
   )
 }
 

@@ -29,7 +29,7 @@ import {
   onBotDocumentVisibilityChange,
   onBotSystemResumed,
   onBotWindowFocus
-} from '../core/bot-visibility-listener'
+} from '@/lib/bot-visibility-listener'
 
 export {
   createBotHostRead,
@@ -202,7 +202,7 @@ export function useBotHostRead<T, S = T>(
       if (environmentId) {
         noteRelayedHostCatchUp(environmentId)
       }
-      read.request({ hostId, id: botId })
+      read.request({ hostId, id: botId }, 'poll')
     }
   }, [read, botId, hostId])
   usePairedActivityRefresh(rereadHeld && (bot?.handedPairedWorkspaces?.length ?? 0) > 0, refresh)
@@ -214,7 +214,7 @@ export function watchBotHostRead<T>(
   read: BotHostRead<T>,
   ref: BotRef,
   observedKinds: readonly BotChangeKind[] = read.kinds,
-  revalidateOnReturnMs?: number
+  revalidateOnReturn?: number | 'failed'
 ): () => void {
   const { id: botId, hostId } = ref
   const entryKey = botRefKey(ref)
@@ -226,7 +226,9 @@ export function watchBotHostRead<T>(
       read.noteMissed(ref, parts)
     }
   }
-  const watchReturn = hostId !== LOCAL_EXECUTION_HOST_ID && revalidateOnReturnMs !== undefined
+  const watchReturn =
+    revalidateOnReturn === 'failed' ||
+    (hostId !== LOCAL_EXECUTION_HOST_ID && revalidateOnReturn !== undefined)
   const onReturn = (): void => {
     if (document.visibilityState !== 'visible') {
       return
@@ -237,7 +239,10 @@ export function watchBotHostRead<T>(
       (watchReturn &&
         readBotHostState(hostId) === 'live' &&
         !read.reading(entryKey) &&
-        (read.refreshFailed(entryKey) || age < 0 || age >= revalidateOnReturnMs))
+        (read.refreshFailed(entryKey) ||
+          (revalidateOnReturn === 'failed'
+            ? read.state(entryKey) === 'failed'
+            : age < 0 || age >= revalidateOnReturn)))
     ) {
       read.request(ref, 'background')
     }
