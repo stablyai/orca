@@ -13,7 +13,7 @@ import { agentTypeToIconAgent } from '../presentation/agent-type-icon-agent'
 /**
  * Resolves wrapper-compatible signal identity against the pane owner.
  */
-export function resolveSignalAgentForLaunchOwner(
+function resolveSignalAgentForLaunchOwner(
   signalAgent: TerminalAgent | null | undefined,
   ownerAgent: TerminalAgent | null,
   ownerIsLaunch = false

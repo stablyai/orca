@@ -10,6 +10,7 @@ import {
   limitSkillsAcrossScopes
 } from './native-chat-picker-skill-selection'
 import { getMatchRank } from './native-chat-picker-match-rank'
+import { foldSearchText } from '../../../locale-lowercase-index'
 import { toComposedSearchQuery } from '../../../quick-open/quick-open-path-search'
 
 export type NativeChatPickerItem =
@@ -103,9 +104,9 @@ export function buildNativeChatPickerItems(
   limit?: number,
   /** `$` matches skill names only, so a shell word like `$CODEX_HOME` never hits a description. */
   trigger: '/' | '$' = '/',
-  options?: { commandAvailable?: (name: string) => boolean; slashSkillPicker?: true }
+  acceptsCommandText?: (text: string) => boolean,
+  slashSkillPicker?: true
 ): NativeChatPickerItem[] {
-  const { commandAvailable, slashSkillPicker } = options ?? {}
   // Only shared sigils collide: /review and $review remain separate.
   const sharedSigil = skillSigil === '/'
   // Before Claude classifies its catalog, a skill arrives as an unclassified command carrying its hint.
@@ -114,8 +115,8 @@ export function buildNativeChatPickerItems(
   )
   const mergedSkills = mergeNativeChatSkills(skills, sessionSkills, unclassified, skillSigil)
   const skillNames = new Set(mergedSkills.map((skill) => skill.name))
-  const available = commandAvailable
-    ? commands.filter(({ name }) => commandAvailable(name))
+  const available = acceptsCommandText
+    ? commands.filter(({ name }) => acceptsCommandText(`/${name}`))
     : commands
   const orcaNames = new Set(available.filter((c) => c.orcaOwned).map((command) => command.name))
   const resolvedCommands = available.filter(
@@ -273,7 +274,7 @@ function rankItems<T extends NativeChatPickerItem>(
   if (!query) {
     return entries.map((entry) => entry.item)
   }
-  const searchQuery = toComposedSearchQuery(query)
+  const searchQuery = toComposedSearchQuery(foldSearchText(query))
   return entries
     .map((entry) => ({ ...entry, rank: getMatchRank(entry.item, searchQuery, matchDescriptions) }))
     .filter((entry) => entry.rank !== null)
@@ -287,7 +288,7 @@ export function preferredNativeChatPickerIndex(
   items: readonly NativeChatPickerItem[],
   query: string
 ): number {
-  const searchQuery = toComposedSearchQuery(query)
+  const searchQuery = toComposedSearchQuery(foldSearchText(query))
   let bestIndex = 0
   let bestRank = Number.POSITIVE_INFINITY
   for (let index = 0; index < items.length; index += 1) {

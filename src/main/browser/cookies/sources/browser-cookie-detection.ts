@@ -1,11 +1,14 @@
 import { access, stat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { firefoxFolderLabels } from '#shared/browser/import/firefox-profile-labels'
 import {
   CHROMIUM_BROWSERS,
   browserRootPath,
   discoverChromiumProfiles,
   discoverFirefoxProfiles,
   isSafeBrowserProfileDirectory,
+  type BrowserProfile,
   type DetectedBrowser,
   type FirefoxProfileFolder
 } from './browser-cookie-source-profiles'
@@ -83,15 +86,17 @@ export async function scanFirefox(): Promise<FirefoxScan> {
     return null
   }
 
+  const labels = firefoxFolderLabels(eligible.map(({ profile }) => basename(profile.folder)))
   return {
     hasCookies: withCookies !== undefined,
     browser: {
       family: 'firefox',
       label: 'Firefox',
       cookiesPath: selected.cookiesPath ?? join(selected.profile.folder, 'cookies.sqlite'),
-      profiles: eligible.map(({ profile: { name, directory }, cookiesPath, hasHistory }) => ({
+      profiles: eligible.map(({ profile: { name, directory }, cookiesPath, hasHistory }, i) => ({
         name,
         directory,
+        ...(labels[i] && labels[i] !== directory ? { directoryLabel: labels[i] } : {}),
         available: {
           passwords: false,
           cookies: Boolean(cookiesPath),
@@ -194,9 +199,15 @@ function pickPreferredEntry<T extends { profile: { directory: string } }>(
   return entries[0]
 }
 
+export type BrowserDetectionOptions = {
+  requireCookies?: boolean
+  profileDirectory?: string
+  allowProfileFallback?: boolean
+}
+
 export async function detectChromiumBrowser(
   browser: (typeof CHROMIUM_BROWSERS)[number],
-  options?: { requireCookies?: boolean }
+  options?: BrowserDetectionOptions
 ): Promise<DetectedBrowser | null> {
   const root = await browserRootPath(browser)
   if (!root) {
@@ -208,19 +219,34 @@ export async function detectChromiumBrowser(
     preferredDirectories,
     privacyDenied
   } = await discoverChromiumProfiles(root)
-  const probed = await Promise.all(
-    candidates.map(async (profile) => {
-      const profileDir = join(root, profile.directory)
-      const [cookiesPath, passwords, history, extensions] = await Promise.all([
-        resolveChromiumCookiesPathAsync(profileDir),
-        hasAnyFileAsync(profileDir, ['Login Data', 'Login Data For Account']),
-        !requireCookies && hasRegularFile(join(profileDir, 'History')),
-        !requireCookies && hasAnyFileAsync(profileDir, ['Preferences', 'Secure Preferences'])
-      ])
-      const available = { cookies: Boolean(cookiesPath), passwords, history, extensions }
-      return { profile, cookiesPath, available }
-    })
-  )
+  const probe = async (profile: BrowserProfile) => {
+    const profileDir = join(root, profile.directory)
+    const [cookiesPath, passwords, history, extensions] = await Promise.all([
+      resolveChromiumCookiesPathAsync(profileDir),
+      hasAnyFileAsync(profileDir, ['Login Data', 'Login Data For Account']),
+      !requireCookies && hasRegularFile(join(profileDir, 'History')),
+      !requireCookies && hasAnyFileAsync(profileDir, ['Preferences', 'Secure Preferences'])
+    ])
+    const available = { cookies: Boolean(cookiesPath), passwords, history, extensions }
+    return { profile, cookiesPath, available }
+  }
+
+  // Preview needs only the requested profile. Imports still distinguish missing profiles and browsers.
+  const requested = options?.profileDirectory
+    ? candidates.find((profile) => profile.directory === options.profileDirectory)
+    : undefined
+  const selected = requested ? await probe(requested) : null
+  const eligible =
+    selected &&
+    (requireCookies ? selected.available.cookies : Object.values(selected.available).some(Boolean))
+  if (!eligible && options?.allowProfileFallback === false) {
+    return null
+  }
+  const probed = eligible
+    ? [selected]
+    : await mapWithConcurrency(candidates, 8, (profile) =>
+        profile === selected?.profile ? Promise.resolve(selected) : probe(profile)
+      )
   const withCookies = probed.filter((entry) => entry.available.cookies)
   const eligibleEntries = probed.filter((entry) => Object.values(entry.available).some(Boolean))
   if (requireCookies ? withCookies.length === 0 : eligibleEntries.length === 0) {

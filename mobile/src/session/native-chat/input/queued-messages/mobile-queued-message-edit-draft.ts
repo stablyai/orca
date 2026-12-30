@@ -155,9 +155,7 @@ export function serializeMobileQueuedEdit(
   const inputs = readMobileNativeChatDraftInputs(edit.scopeKey)
   return {
     text: nativeChatTextWithFileReferences(
-      chatAgent === 'codex' && !skillsCapable
-        ? codexPickedSkillText(edit.text, inputs.skills)
-        : edit.text,
+      chatAgent === 'codex' ? codexPickedSkillText(edit.text, inputs.skills) : edit.text,
       inputs.files.flatMap(({ path }) => (path ? [{ path }] : []))
     ),
     ...(imagesCapable

@@ -36,6 +36,7 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
     isCurrentGeneration,
     adoptModeTracker: (ptyId, tracker) => output.adoptModeTracker(ptyId, tracker),
     translateSequence: (ptyId, value) => output.outputSequences.translateSnapshot(ptyId, { value }),
+    getOutputSequence,
     preferTrackedLastTitle: (ptyId, snapshot) =>
       records.terminalTitles.preferForSnapshot(ptyId, snapshot)
   })

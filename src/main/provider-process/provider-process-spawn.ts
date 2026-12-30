@@ -14,8 +14,8 @@ import { DirectProviderChild } from './direct-provider-child'
 import { LegacyProviderChild } from './legacy-provider-child'
 import { providerOwnershipBootId } from './provider-ownership-journal'
 import { DeferredProviderOwner } from './deferred-provider-owner'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   HOST_COLD_START_BUDGET_MS,
   launchProviderOwner,
@@ -83,11 +83,11 @@ export function spawnProviderProcess(
   spec: ProviderSpawnSpec,
   spawnImpl: ProviderProcessSpawner = spawnProcess,
   allowHost = true,
-  useOwnerScope = true
+  relayScope?: boolean
 ): ProviderChild {
   assertProviderSpawnAllowed()
   const bootId = spec.supervised && !spec.scriptOwner ? providerOwnershipBootId() : null
-  const child = spawnChild(spec, spawnImpl, allowHost, bootId, useOwnerScope)
+  const child = spawnChild(spec, spawnImpl, allowHost, bootId, relayScope)
   bindClaudeRefreshWait(child, spec)
   return child
 }
@@ -97,7 +97,7 @@ function spawnChild(
   spawnImpl: ProviderProcessSpawner,
   allowHost: boolean,
   bootId: string | null,
-  useOwnerScope: boolean
+  relayScope: boolean | undefined
 ): ProviderChild {
   if (bootId !== null) {
     const spawnScoped = (ownerSpec: ProviderSpawnSpec): ChildProcess =>
@@ -143,8 +143,9 @@ function spawnChild(
         )
       return Object.assign(child, { ownerScopeReady: ready })
     }
-    const ownerSpec = useOwnerScope ? scopedOwnerSpec(spec) : spec
-    const scoped = ownerSpec !== spec
+    const ownerSpec = relayScope === false ? spec : scopedOwnerSpec(spec)
+    // Only a relay can retry a timed-out scope. Direct launches retain the full startup budget.
+    const scoped = relayScope === true && ownerSpec !== spec
     const spawnOwner = (): ChildProcess => spawnScoped(ownerSpec)
     // One-shot probes have tight caller budgets (e.g. 10s OpenCode model preflight); avoid
     // spending their budget cold-starting a deferred macOS daemon when direct supervision works.

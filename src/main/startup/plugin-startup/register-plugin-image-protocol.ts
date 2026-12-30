@@ -8,6 +8,7 @@ import type { PluginImageCache } from '../../plugins/media/plugin-image-cache'
 import { PLUGIN_IMAGE_SCHEME } from '../../../shared/plugins/images/plugin-image-url'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { setAgentToolHookTerminalResolver } from '../../agent-hooks/tool-events/agent-tool-call-reader'
+import { bindChatAppPlugins } from '../../plugins/chat-apps/chat-app-plugin-slot'
 import { projectPluginAgentStatusChangedPayload } from '../../plugins/events/plugin-agent-status-event'
 import { setPluginHookRunner } from '../../plugins/hooks/plugin-hook-dispatch'
 import { setPluginFrameGuestLogSink } from '../../plugins/panels/guest-isolation/plugin-frame-guest-diagnostics'
@@ -122,4 +123,6 @@ export function bindMainProcessPluginRuntimeAndEvents(input: {
   )
   registerRollback(runtime.parts.events.onWorktreeLifecycle(emitPluginWorktreeLifecycle))
   bindDesktopPluginNotices(pluginService, store)
+  bindChatAppPlugins(pluginService)
+  registerRollback(() => bindChatAppPlugins(null))
 }

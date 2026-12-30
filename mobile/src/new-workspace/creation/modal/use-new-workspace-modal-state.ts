@@ -20,6 +20,7 @@ import {
   type WorkspaceSend,
   type WorkspaceSendResult
 } from '../../sent/sent-workspaces'
+import type { JiraIssueKeyCasing } from '../../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { MobileWorkspaceRepo, NewWorktreeModalProps } from '../forms/new-worktree-modal-types'
 import { formHostRepos, type resolveFormHost } from './new-workspace-form-host'
 import type { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
@@ -34,6 +35,7 @@ export function useNewWorkspaceComposerState(args: {
   folderLaunch: NewWorktreeModalProps['folderLaunch']
   /** From a create that failed after its launcher closed. */
   restoredSource: ComposerSourceState | null
+  jiraIssueKeyCasing: JiraIssueKeyCasing | undefined
   lockAutoSelection: () => void
   onError: (error: string) => void
 }) {
@@ -48,6 +50,7 @@ export function useNewWorkspaceComposerState(args: {
     client,
     selectedRepoId: selectedRepo?.id ?? null,
     worktreeBranches: selectedRepoWorktreeBranches,
+    jiraIssueKeyCasing: args.jiraIssueKeyCasing,
     onError: args.onError
   })
   const { movable } = composer
@@ -193,7 +196,7 @@ export function useModalLifecycle(
     }
     leave()
   }
-  // Closes at once: a card shows the workspace being made, and the draft keeps its text until then.
+  // Closes at once: a tray shows the workspace being made, and the draft keeps its text until then.
   const send = props.closesOnSend
     ? (
         withPrompt: boolean,

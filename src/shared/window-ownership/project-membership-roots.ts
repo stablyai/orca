@@ -24,7 +24,7 @@ import {
   type WorkspaceWindowClaim
 } from './window-claims'
 
-export type ProjectRef = {
+type ProjectRef = {
   readonly hostId: ExecutionHostId
   readonly repoId: string
 }
@@ -49,7 +49,7 @@ export function isNonProjectWorkspaceRow(row: {
 }
 
 /** The project a workspace row belongs to directly, or null for folders, floating terminal, or unhosted rows. */
-export function projectOfWorkspaceRow(
+function projectOfWorkspaceRow(
   row: Pick<Worktree, 'id' | 'hostId'> & { readonly repoId?: string }
 ): ProjectRef | null {
   if (!row.repoId || isNonProjectWorkspaceRow(row)) {
@@ -60,6 +60,7 @@ export function projectOfWorkspaceRow(
 }
 
 export type WorkspaceMembershipRoots = {
+  readonly rootRowByIdentity?: ReadonlyMap<WorkspaceIdentity, Worktree>
   readonly projectByIdentity: ReadonlyMap<WorkspaceIdentity, ProjectRef | null>
   /** Nearest claimed bot home on a workspace's ancestor path (including the home itself); sparse. */
   readonly botHomeByIdentity: ReadonlyMap<WorkspaceIdentity, WorkspaceIdentity>
@@ -335,7 +336,12 @@ export function resolveWorkspaceMembershipRoots(
   for (const [identity, rootRow] of roots) {
     projectByIdentity.set(identity, projectOfWorkspaceRow(rootRow))
   }
-  return { projectByIdentity, botHomeByIdentity, enclosingClaimAnchorByIdentity }
+  return {
+    rootRowByIdentity: roots,
+    projectByIdentity,
+    botHomeByIdentity,
+    enclosingClaimAnchorByIdentity
+  }
 }
 
 /** Resolve lineage membership roots for all bot, workspace, and project claims in `windows`. */
