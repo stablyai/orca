@@ -38,6 +38,10 @@ The grouped main-process blocking checks share parsed file facts under
 `orca-cache/event-loop-facts-shards/`. Each run resolves imports and traces callers again.
 Set `ORCA_EVENT_LOOP_FACTS_CACHE=0` to bypass it. CI and standalone checks always parse the sources.
 
+The local `render-write` check shares passing results under `orca-cache/render-write-passes/` only
+when the check read a single file. Any lookup of an imported helper makes it recheck that file
+on every run, even if the helper was missing. CI and `ORCA_RENDER_WRITE_CACHE=0` bypass the cache.
+
 The local unused-export check shares file facts under `orca-cache/module-export-facts-v4-shards/`.
 Set `ORCA_MODULE_EXPORT_FACTS_CACHE=0` to bypass it. CI always reads the sources directly.
 Once no worktree uses the previous format, you can remove the old `orca-cache/module-export-facts-v4/`
