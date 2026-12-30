@@ -24,7 +24,7 @@ import { notPendingMessage } from '../../../../../../shared/git/branches/preserv
 import {
   preservedBranchFailureDescription,
   preservedBranchFailureTitleNode
-} from '@/components/sidebar/workspace-actions/deletion/preserved-branch-failure-rows'
+} from '@/components/sidebar/workspace-actions/deletion/preserved-branches/preserved-branch-failure-rows'
 import {
   hostMultiplePendingMessage,
   PreservedBranchRendererRefusal,

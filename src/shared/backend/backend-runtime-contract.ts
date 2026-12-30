@@ -1,4 +1,9 @@
-import { NOTIFICATION_FACTS, NotificationEventSchema } from './backend-notifications'
+import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from './backend-telemetry-ipc-channels'
+import {
+  DesktopNoticeSchema,
+  NOTIFICATION_FACTS,
+  NotificationEventSchema
+} from './backend-notifications'
 import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -40,6 +45,7 @@ export const BACKEND_RUNTIME_STREAM_EVENT_METHOD = 'runtime-stream.event'
 export const BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD = 'runtime-cleanup.connection'
 export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
+export const BACKEND_BROWSER_HOST = 'runtime-browser.host'
 export const BACKEND_BROWSER_COMMAND = 'runtime-browser.command'
 export const BACKEND_BROWSER_ANSWER = 'runtime-browser-answer.command'
 export const BACKEND_RUNTIME_CORE_IPC_HOST_METHOD = 'runtime-ipc.host'
@@ -89,7 +95,8 @@ export const BACKEND_CONTROL_IPC_INVOKE_CHANNELS = [
   NOTIFICATION_FACTS,
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   BACKEND_DESKTOP_CORE_CHANNEL,
-  BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
+  BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL,
+  BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL
 ] as const
 
 export { BACKEND_RENDERER_NOTIFY_CHANNELS }
@@ -105,6 +112,7 @@ export function isCatalogBroadcast(
 }
 
 export {
+  BACKEND_BROWSER_ROWS,
   BACKEND_DOCUMENT_RPC_LIMITS,
   BACKEND_RUNTIME_RPC_LIMITS
 } from './backend-service-constants'
@@ -227,12 +235,24 @@ export type BackendRuntimeJiraImageResult = z.infer<typeof BackendRuntimeJiraIma
 export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
     NotificationEventSchema,
+    DesktopNoticeSchema,
+    z.object({
+      op: z.literal('removeNotices'),
+      paneKey: z.string(),
+      ids: z.array(z.string()).readonly().optional()
+    }),
+    z.object({ op: z.literal('desktopAway') }),
     z.object({
       op: z.literal('send'),
       documentId: z.string().optional(),
       senderId: z.number().int().nonnegative().nullable(),
       channel: z.enum(BACKEND_CORE_IPC_HOST_SEND_CHANNELS),
       args: z.array(z.unknown()).max(4)
+    }),
+    z.object({
+      op: z.literal('openExternal'),
+      url: z.string(),
+      consoleOrigin: z.string().optional()
     }),
     z.object({ op: z.literal('trash'), path: z.string().min(1) }),
     z.object({

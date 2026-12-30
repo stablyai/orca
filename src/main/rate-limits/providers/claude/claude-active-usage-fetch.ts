@@ -192,7 +192,7 @@ async function readActiveClaudeRateLimits(
   }
   if (bRes.kind !== 'ok') {
     emitOutcome(bRes.outcome, bRes.retryAtMs)
-    return usageErrorResult(bRes.error, credentials, metadata, bRes.retryAtMs)
+    return usageErrorResult(bRes.error, credentials, metadata, bRes.retryAtMs, bRes.refusedAt)
   }
   const usage = bRes.value
   if (usage.status === 'ok' && sig?.aborted) {
@@ -213,7 +213,8 @@ function usageErrorResult(
   error: unknown,
   credentials: ClaudeOAuthCredentialReadResult,
   metadata: UsageRateLimitMetadata,
-  explicitRetryAtMs?: number
+  explicitRetryAtMs?: number,
+  refusedAt?: number
 ): ProviderRateLimits {
   const { failureKind } = classifyClaudeOAuthUsageError(error)
   if (failureKind === 'stale-token' && !canClaudeRenewLogin(credentials, error)) {
@@ -238,7 +239,10 @@ function usageErrorResult(
       ...metadata,
       failureKind,
       attemptedSources: ['oauth'],
-      ...(retryAtMs !== undefined ? { retryAtMs } : {})
+      ...(retryAtMs !== undefined ? { retryAtMs } : {}),
+      ...(failureKind === 'no-subscription' && refusedAt !== undefined
+        ? { planRefusedAt: refusedAt }
+        : {})
     }
   )
 }

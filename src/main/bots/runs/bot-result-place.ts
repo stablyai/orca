@@ -1,4 +1,5 @@
 // The one owner of a place in a chat app that a bot automation's results go to: its app, who may choose it, the post.
+import { z } from 'zod'
 import {
   CHAT_APPS,
   botResultApps,
@@ -12,6 +13,16 @@ import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation
 import type { AutomationBotResultsTo } from '#shared/automation-bot-target'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { Bot } from '#shared/bot-types'
+import type {
+  BotResultPlace,
+  BotResultPlaces,
+  SavedResultPlace
+} from '#shared/bots/connectors/bot-result-places'
+import { CONNECTOR_CLOUD_RESULT_PLACES_FEATURE } from '#shared/connector-cloud-features'
+import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { ConnectorCloud } from '../../connector-cloud/connector-cloud'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   ConnectorRefInexactError,
@@ -24,7 +35,8 @@ import {
   getLocalChatActions,
   NoSuchLocalPlaceError,
   type LocalChatActionRuntime,
-  type LocalResultPlace
+  type LocalResultPlace,
+  type LocalResultPlaces
 } from '../../local-connectors/chat-actions'
 import {
   localGroupConversation,
@@ -38,8 +50,16 @@ import {
   type PostToOwnerRuntime
 } from '../../local-connectors/post-to-owner'
 
+// Together under the 30 seconds a caller waits: the connection, then the list. Apps on this computer stop
+// after 10 seconds themselves, with what they have by then.
+const CLOUD_CONNECT_LIMIT_MS = 10_000
+const CLOUD_PLACES_LIMIT_MS = 15_000
+const LOCAL_PLACES_LIMIT_MS = 12_000
+
 type ResultPlace = Extract<AutomationBotResultsTo, object>
 type ChannelResult = Extract<ResultPlace, { channel: string }>
+// Results go to no chat app of a plugin yet.
+type LocalResultApp = ChatAppSource & LocalChatAppSource
 
 // Any other failure leaves open whether the app has the place.
 const NO_SUCH_PLACE = [ConnectorRefNotFoundError, ConnectorRefInexactError, NoSuchLocalPlaceError]
@@ -54,9 +74,12 @@ export type ResultPlaceLookup = (
   ...asked: Parameters<ChannelLookup>
 ) => ReturnType<ChannelLookup>
 
+const resultRefSource = (written: string) =>
+  /^feishu:/i.test(written) ? 'lark' : explicitRefSourceOf(written)
+
 /** The app a saved result place is in. */
 export function resultPlaceApp(place: ChannelResult): ChatAppSource {
-  const source = explicitRefSourceOf(place.ref ?? place.channel)
+  const source = resultRefSource(place.ref ?? place.channel)
   return source && isChatAppSource(source) ? source : 'slack'
 }
 
@@ -73,7 +96,7 @@ export function resultPlaceLookup(
         : await cloudPlace(cloud(), cloudFeatures(), app, bot, written, askers)
       return { channel: ref, ref, label }
     }
-    const named = /^feishu:/i.test(written) ? 'lark' : explicitRefSourceOf(written)
+    const named = resultRefSource(written)
     const others = connected.filter((app) => app !== 'slack')
     if (named === 'slack' || (!named && others.length === 0)) {
       return await inSlack()
@@ -114,6 +137,127 @@ export function resultPlaceLookup(
           ].join('\n')
     )
   }
+}
+
+/** What the list needs of Orca Cloud. */
+export type ResultPlacesCloud = Pick<ConnectorCloud, 'call' | 'cloudFeatures' | 'withConnection'>
+
+/** Where a bot's results can go, for its owner to pick from. With `query`, only what Orca Cloud finds by it:
+ *  the whole list has every other app's. Whether the saved place still works is asked by itself. */
+export async function botResultPlaces(
+  runtime: LocalChatActionRuntime,
+  cloud: ResultPlacesCloud | null,
+  bot: Bot,
+  { query, saved }: { query?: string; saved?: string }
+): Promise<BotResultPlaces> {
+  const connected = botResultApps(bot)
+  // Orca Cloud lists no Teams channels yet.
+  const apps = connected.filter((app) => app !== 'teams')
+  const inCloud = apps.filter((app) => !isLocalChatAppSource(app))
+  const savedApp = saved ? resultRefSource(saved) : null
+  const savedAt = savedApp && isLocalChatAppSource(savedApp) ? groupOf(saved!) : undefined
+  // Only our own records say so: a list says nothing of a place it lacks.
+  const isGone =
+    savedAt === null ||
+    (savedApp !== null && isChatAppSource(savedApp) && !connected.includes(savedApp))
+  const [clouds, locals] = await Promise.all([
+    cloudPlaces(cloud, bot, inCloud, {
+      query,
+      saved: inCloud.some((app) => app === savedApp) ? saved : undefined
+    }),
+    query ? [] : Promise.all(apps.filter(isLocalChatAppSource).map(listLocal))
+  ])
+  const listed =
+    savedAt && locals.flatMap(({ places }) => places).find(({ ref }) => groupOf(ref) === savedAt)
+  const now = isGone ? { gone: true as const } : listed ? { name: listed.name } : clouds?.saved
+  const lists = clouds && [...clouds.lists, ...locals]
+  const inState = (state: LocalResultPlaces['state']) =>
+    (lists ?? []).filter((list) => list.state === state).map(({ app }) => app)
+  return {
+    places:
+      lists?.flatMap(({ app, places }) =>
+        places
+          .toSorted((a, b) => a.name.localeCompare(b.name))
+          .map((place): BotResultPlace => ({ ...place, app }))
+      ) ?? null,
+    failed: inState('failed'),
+    more: inState('more'),
+    ...(now ? { saved: now } : {})
+  }
+
+  function groupOf(ref: string): string | null {
+    return localGroupConversation(bot, ref.replace(/^feishu:/i, 'lark:'))?.externalId ?? null
+  }
+
+  async function listLocal(app: LocalResultApp) {
+    const listing = getLocalChatActions(app)?.resultPlaces(runtime, bot)
+    const list = listing && (await withTimeout(listing, LOCAL_PLACES_LIMIT_MS, null))
+    return { app, places: [], state: 'failed' as const, ...list }
+  }
+}
+
+const CloudPlaces = lazyZodSchema(() =>
+  z.object({
+    saved: z
+      .union([z.object({ gone: z.literal(true) }), z.object({ name: z.string().optional() })])
+      .optional(),
+    apps: z.array(
+      z.object({
+        source: z.string(),
+        places: z.array(
+          z.object({
+            ref: z.string(),
+            name: z.string(),
+            workspace: z.string().optional(),
+            joins: z.literal(true).optional()
+          })
+        ),
+        state: z.enum(['complete', 'more', 'failed'])
+      })
+    )
+  })
+)
+
+/** Null: this cloud can't list one of these apps, so there is no whole list to pick from. */
+async function cloudPlaces(
+  cloud: ResultPlacesCloud | null,
+  bot: Bot,
+  apps: readonly ChatAppSource[],
+  asked: { query?: string; saved?: string }
+): Promise<{
+  lists: ({ app: ChatAppSource } & LocalResultPlaces)[]
+  saved?: SavedResultPlace
+} | null> {
+  if (apps.length === 0) {
+    return { lists: [] }
+  }
+  const failed = (which: readonly ChatAppSource[]) => ({
+    lists: which.map((app) => ({ app, places: [], state: 'failed' as const }))
+  })
+  const connection = cloud?.withConnection(async () => cloud.cloudFeatures())
+  const features = connection && (await withTimeout(connection, CLOUD_CONNECT_LIMIT_MS, null))
+  if (!cloud || !features) {
+    return failed(apps)
+  }
+  if (!features.has(CONNECTOR_CLOUD_RESULT_PLACES_FEATURE)) {
+    return null
+  }
+  const taken = apps.filter((app) => !notTakenByCloud(app, features))
+  const call = cloud.call(
+    `${CONNECTOR_PATHS.bots}/${encodeURIComponent(bot.id)}/result-places`,
+    { search: asked.query, saved: asked.saved },
+    CloudPlaces,
+    { timeoutMs: CLOUD_PLACES_LIMIT_MS }
+  )
+  const answer = await withTimeout(call, CLOUD_PLACES_LIMIT_MS, null)
+  if (!answer?.ok) {
+    return failed(taken)
+  }
+  const lists = taken.flatMap((app) => {
+    const list = answer.value.apps.find(({ source }) => source === app)
+    return list ? [{ app, places: list.places, state: list.state }] : []
+  })
+  return lists.length < taken.length ? null : { lists, saved: answer.value.saved }
 }
 
 function notAPlaceOf(bot: Bot, source: keyof typeof CONNECTOR_SOURCE_NAMES): string {
@@ -166,7 +310,7 @@ async function cloudPlace(
 
 async function localPlace(
   runtime: LocalChatActionRuntime,
-  app: LocalChatAppSource,
+  app: LocalResultApp,
   bot: Bot,
   written: string,
   askers: PlaceAskers | undefined
