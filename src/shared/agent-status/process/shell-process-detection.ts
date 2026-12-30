@@ -25,7 +25,7 @@ export function isShellProcess(processName: string): boolean {
 }
 
 // Git Bash has no command marks; MSYSTEM:PWD prompt repaint is its agent-to-shell signal.
-const MSYS_PROMPT_TITLE_RE = /^(?:MINGW(?:32|64)|MSYS|UCRT64|CLANG(?:32|64|ARM64)):\//
+export const MSYS_PROMPT_TITLE_RE = /^(?:MINGW(?:32|64)|MSYS|UCRT64|CLANG(?:32|64|ARM64)):\//
 
 /** A shell name, a Git Bash prompt title, or the tab's neutral default title; blank is no evidence. */
 export function titleShowsNoAgent(title: string, defaultTitle?: string): boolean {

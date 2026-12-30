@@ -5,11 +5,15 @@ import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { describeServerTooOld } from '@/runtime/hosts/display/runtime-host-copy'
 import { runtimeServerLabel } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { EXECUTION_HOST_LABEL_FIELDS } from '@/runtime/hosts/display/execution-host-display-label'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { isRuntimeServerTooOld } from '#shared/execution-host/runtime-execution-host-health'
+import {
+  isOldServerUpdatableFromHere,
+  isRuntimeServerTooOld
+} from '#shared/execution-host/runtime-execution-host-health'
 import { isListedRemoteServer } from '#shared/remote-runtime/host-catalog/runtime-environments'
 
-type OutdatedServer = readonly [id: string, name: string]
+export type OutdatedServer = readonly [id: string, name: string, updatableFromHere: boolean]
 
 export function useOutdatedServers(): readonly OutdatedServer[] {
   // As text, so an unchanged list never wakes its readers.
@@ -18,35 +22,57 @@ export function useOutdatedServers(): readonly OutdatedServer[] {
       state.runtimeEnvironments
         .filter(isListedRemoteServer)
         .filter(({ id }) => isRuntimeServerTooOld(state.runtimeStatusByEnvironmentId.get(id)))
-        .map(({ id }): OutdatedServer => [id, runtimeServerLabel(id)])
+        .map(({ id }): OutdatedServer => [
+          id,
+          runtimeServerLabel(id),
+          isOldServerUpdatableFromHere(state.runtimeStatusByEnvironmentId.get(id))
+        ])
     )
   )
   return useMemo(() => JSON.parse(servers), [servers])
 }
 
-const announced = new Set<string>()
+/** Each server announced, and whether its notice offered the update window. */
+const announced = new Map<string, boolean>()
 const toastId = (environmentId: string): string => `outdated-server-${environmentId}`
 
-export function showOutdatedServerNotice(id: string, name: string, t: Translate): void {
-  announced.add(id)
+/** The update window updates the server, or shows how where this app can't. */
+export function updateOldServerAction(t: Translate): { label: string; onClick: () => void } {
+  return {
+    label: t('auto.components.settings.PluginManagerRows.reviewUpdate', 'Review update'),
+    onClick: () => appStoreActions.setRemoteServerUpdateDialogOpen(true)
+  }
+}
+
+export function showOutdatedServerNotice(
+  [id, name, updatableFromHere]: OutdatedServer,
+  t: Translate
+): void {
+  announced.set(id, updatableFromHere)
   toast.warning(
     t('resourceManager.serverNeedsUpdateTitle', '{{host}} needs an update', { host: name }),
-    { id: toastId(id), description: describeServerTooOld(name, t), duration: Infinity }
+    {
+      id: toastId(id),
+      description: describeServerTooOld(name, t, updatableFromHere),
+      duration: Infinity,
+      action: updatableFromHere ? updateOldServerAction(t) : undefined
+    }
   )
 }
 
-/** Says it once per server and app start; the status bar keeps saying it. */
+/** The main window says it once per server and app start; every window closes the warnings it shows. */
 export function useOutdatedServerNotice(): void {
   const t = useTranslate()
   const servers = useOutdatedServers()
   useEffect(() => {
-    if (!isMainWindow()) {
-      return
+    for (const server of isMainWindow() ? servers : []) {
+      const [id, , updatableFromHere] = server
+      // Its updater can start after the first notice.
+      if (!announced.has(id) || (updatableFromHere && !announced.get(id))) {
+        showOutdatedServerNotice(server, t)
+      }
     }
-    for (const [id, name] of servers.filter(([outdated]) => !announced.has(outdated))) {
-      showOutdatedServerNotice(id, name, t)
-    }
-    for (const id of announced) {
+    for (const id of announced.keys()) {
       if (!servers.some(([outdated]) => outdated === id)) {
         toast.dismiss(toastId(id))
       }

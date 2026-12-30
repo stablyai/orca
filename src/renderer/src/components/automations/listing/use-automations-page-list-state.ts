@@ -49,7 +49,6 @@ export function useAutomationsPageListState({
     | 'selectedExternalKey'
     | 'selectedAutomationRuns'
     | 'workspaceNameCacheRef'
-    | 'selectExternalKey'
     | 'setSelectedAutomationRunPageId'
     | 'setSelectedRowKey'
     | 'setRunHistoryAcquisitionToken'
@@ -67,7 +66,6 @@ export function useAutomationsPageListState({
     selectedExternalKey,
     selectedAutomationRuns,
     workspaceNameCacheRef,
-    selectExternalKey,
     setSelectedAutomationRunPageId,
     setSelectedRowKey,
     setRunHistoryAcquisitionToken
@@ -147,11 +145,7 @@ export function useAutomationsPageListState({
     rows: visibleRows,
     externalAutomationEntries,
     repoMap,
-    worktreeMap,
-    selectedRowKey: selectedRow?.key ?? null,
-    selectedExternalKey,
-    selectAutomationRow,
-    selectExternalKey
+    worktreeMap
   })
   const runTargetFor = useCallback(
     (run: AutomationRun) => {

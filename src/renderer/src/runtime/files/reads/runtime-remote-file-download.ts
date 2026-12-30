@@ -208,8 +208,7 @@ function isUnsupportedRemotePreviewDownload(error: unknown): boolean {
     return false
   }
   return (
-    isMethodMissing(error, HOSTS_BEFORE.v1_4_3) ||
-    (error.code === 'runtime_error' &&
-      (error.message === 'file_too_large' || error.message === 'binary_file'))
+    error.code === 'runtime_error' &&
+    (error.message === 'file_too_large' || error.message === 'binary_file')
   )
 }

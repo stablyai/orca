@@ -248,13 +248,14 @@ export function useOnboardingFlow(
     })
   }, [refreshDetectedAgents])
 
-  const closeWith = useCloseWith({
+  const { closeWith, closedRef } = useCloseWith({
     onOnboardingChange,
     startTimeRef,
     setError
   })
 
   const persistCurrentStep = usePersistCurrentStep({
+    closedRef,
     currentStepId: currentStep.id,
     agentSurface,
     selectedAgent,
@@ -290,6 +291,8 @@ export function useOnboardingFlow(
     setStepIndex,
     selectedAgent,
     agentSurface,
+    yoloPermissions,
+    yoloPermissionsChosen,
     themeLookBaseline,
     setTheme,
     updateSettings: updateSettingsOrThrow,

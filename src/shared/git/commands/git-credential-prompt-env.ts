@@ -1,3 +1,4 @@
+import { overlayEnvironmentKeepingNames } from '../../shell/launch/environment-overlay'
 import { addWslEnvKeys } from '../../shell/wsl/wsl-env'
 
 const GIT_CONFIG_WSLENV_KEY_RE = /^GIT_CONFIG_(?:COUNT|KEY_\d+|VALUE_\d+)$/
@@ -8,7 +9,7 @@ export function mergeGitConfigEnvProtocol(
   baseEnv: NodeJS.ProcessEnv,
   overrideEnv: NodeJS.ProcessEnv | undefined
 ): NodeJS.ProcessEnv {
-  const next = { ...baseEnv, ...overrideEnv }
+  const next = overlayEnvironmentKeepingNames(baseEnv, overrideEnv)
   if (!overrideEnv || !Object.keys(overrideEnv).some((key) => GIT_CONFIG_WSLENV_KEY_RE.test(key))) {
     return next
   }

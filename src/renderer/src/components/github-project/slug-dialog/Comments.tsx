@@ -1,6 +1,6 @@
 import { useCommentField } from '@/components/diff-comments/use-comment-field'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import React, { useState } from 'react'
+import React, { useState, type RefObject } from 'react'
 import { Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -17,6 +17,7 @@ import type { GitHubWorkItemProjectOrigin } from '@/components/github/github-wor
 import { useTranslate } from '@/i18n/use-translate'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import { useCountUnsavedEdit } from './use-count-unsaved-edit'
 
 export function CommentsList({
   owner,
@@ -24,6 +25,7 @@ export function CommentsList({
   host,
   comments,
   sourceTarget,
+  unsavedEditsRef,
   onChange
 }: {
   owner: string
@@ -31,6 +33,7 @@ export function CommentsList({
   host?: string
   comments: PRComment[]
   sourceTarget: RuntimeClientTarget
+  unsavedEditsRef: RefObject<number>
   onChange: (update: (current: PRComment[]) => PRComment[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -47,6 +50,7 @@ export function CommentsList({
             owner={owner}
             repo={repo}
             comment={c}
+            unsavedEditsRef={unsavedEditsRef}
             onDelete={async () => {
               const res = await gitHubSlugApiForTarget(sourceTarget).deleteIssueCommentBySlug({
                 owner,
@@ -94,12 +98,14 @@ export function CommentsList({
 
 function CommentRow({
   comment,
+  unsavedEditsRef,
   onDelete,
   onEdit
 }: {
   owner: string
   repo: string
   comment: PRComment
+  unsavedEditsRef: RefObject<number>
   onDelete: () => void | Promise<void>
   onEdit: (next: string) => Promise<boolean>
 }): React.JSX.Element {
@@ -107,6 +113,7 @@ function CommentRow({
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [draft, setDraft] = useState(comment.body)
+  useCountUnsavedEdit(editing && draft !== comment.body, unsavedEditsRef)
   const card = (
     <div className="rounded border border-border/50 bg-muted/20 p-3">
       <div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">

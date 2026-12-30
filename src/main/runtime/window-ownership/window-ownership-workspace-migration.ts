@@ -67,6 +67,7 @@ function remappedIdentities(
   const barrier = state.runtimeRehydration.snapshot()
   const known = new Set([
     ...state.applied.keys(),
+    ...state.reservedOwners.keys(),
     ...state.appliedGroups.keys(),
     ...state.ptysByWorkspace.keys(),
     ...[...barrier.pendingByWindow.values()].flatMap((pending) => [...pending.keys()]),
@@ -150,15 +151,18 @@ export function runRemapWindowItems(
       return !item || !staleItems.has(item)
     })
   )
-  const appliedChanged = remapIdentityMapEntries(
-    state.applied,
-    movedOldToNew,
-    (existing, incoming, ws) => {
-      const holder = holders.get(workspaceClaimItem(ws))
-      return holder === undefined || holder === incoming ? incoming : existing
-    },
-    changedWorkspaces
-  )
+  const remapOwners = (owners: Map<WorkspaceIdentity, string>) =>
+    remapIdentityMapEntries(
+      owners,
+      movedOldToNew,
+      (existing, incoming, ws) => {
+        const holder = holders.get(workspaceClaimItem(ws))
+        return holder === undefined || holder === incoming ? incoming : existing
+      },
+      changedWorkspaces
+    )
+  const appliedChanged = remapOwners(state.applied)
+  const reservationsChanged = state.reservedOwners.size > 0 && remapOwners(state.reservedOwners)
 
   for (const [ws, groups] of staleGroups) {
     const applied = state.appliedGroups.get(ws)
@@ -246,6 +250,7 @@ export function runRemapWindowItems(
     !viewsChanged &&
     !restoredChanged &&
     !appliedChanged &&
+    !reservationsChanged &&
     !groupsChanged &&
     !ptysChanged &&
     !rehydrationChanged
