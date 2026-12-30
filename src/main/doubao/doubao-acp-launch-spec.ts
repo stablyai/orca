@@ -10,7 +10,15 @@ export const DOUBAO_LAUNCH_SPEC: AcpLaunchSpec = {
   command: 'doubao',
   args: () => ['acp', 'serve'],
   env: {},
-  dialect: GENERIC_ACP_DIALECT,
+  dialect: {
+    ...GENERIC_ACP_DIALECT,
+    // Doubao reports a select by id without a category, separate from its interaction mode.
+    permissionConfig: { category: '_permissions', defaultId: '_permissions' }
+  },
+  permissionModeConfig: {
+    values: { ask: 'ask_always', auto: 'ask_risky', 'full-access': 'always_allow' },
+    checkAutoOffered: true
+  },
   loginCommand: agentSessionSetupFor('doubao')?.loginCommand ?? [],
   account: directoryAccountBinding(
     process.platform === 'win32' ? 'USERPROFILE' : 'HOME',
