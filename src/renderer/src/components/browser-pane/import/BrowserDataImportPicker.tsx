@@ -218,10 +218,7 @@ export function DetectedProfiles({
       <ImportBody>
         <div
           ref={fadeRef}
-          className={cn(
-            'scrollbar-sleek -mr-2.5 max-h-76 overflow-y-auto overscroll-contain pr-2.5',
-            fadeClassName
-          )}
+          className={cn('scrollbar-sleek -mr-2.5 max-h-76 overflow-y-auto pr-2.5', fadeClassName)}
         >
           <ul ref={list} aria-label={t('browser.import.profiles', 'Profiles')}>
             {profiles.map((profile, i) => (
