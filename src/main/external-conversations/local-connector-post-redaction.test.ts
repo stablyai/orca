@@ -189,6 +189,7 @@ it('takes a token out of command line posts and edits, and out of file names', a
       source: 'lark',
       places: async () => [],
       capabilities: async () => null,
+      resultPlaces: async () => ({ places: [], state: 'complete' as const }),
       resultPlace: async () => ({ ref: '', label: '', hasPerson: async () => false }),
       act: async ({ args }) => {
         acted.push(args)
