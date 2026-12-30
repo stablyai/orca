@@ -13,7 +13,6 @@ import { formatAutomationRuns, formatAutomationRunsPage } from './automation-run
 import { printResult } from '../output/command-result-output'
 import {
   getOptionalNonNegativeIntegerFlag,
-  getOptionalPromptFlag,
   getOptionalStringFlag,
   getPresentStringFlag,
   getPromptFlag,
@@ -37,6 +36,7 @@ import { getExplicitTarget } from './automation-target-flags'
 import {
   getBaseBranchFlag,
   getEnabledFlag,
+  getOptionalPromptOrFileFlag,
   getOptionalProviderFlag,
   getProviderFlag,
   getReuseSessionFlag,
@@ -184,7 +184,6 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
     const precheckFlags = readPrecheckFlags(flags)
     const updates = {
       name: getOptionalStringFlag(flags, 'name'),
-      prompt: getOptionalPromptFlag(flags),
       agentId: getOptionalProviderFlag(flags),
       extraAgentArgs: getExtraAgentArgsFlag(flags),
       ...(setupDecision !== undefined ? { setupDecision } : {}),
@@ -200,7 +199,8 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       missedRunGraceMinutes: getOptionalNonNegativeIntegerFlag(flags, 'missed-run-grace-minutes'),
       ...(on ? { on } : {}),
       ...(once ? { once } : {}),
-      ...schedule
+      ...schedule,
+      prompt: await getOptionalPromptOrFileFlag(flags, cwd)
     } satisfies AutomationUpdateParams
     await assertAutomationFieldsSupported(client, updates)
     const { owner: expectedOwner, automation: current } = await resolveAutomationMutationState(

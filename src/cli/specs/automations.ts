@@ -137,12 +137,13 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Edit an Orca automation',
     rootHelp: { section: 'Automations' },
     usage:
-      'orca automations edit <id> [--name <name>] [--trigger <preset|cron|rrule|none>] [--on "<source>.<event> ..."|none]... [--setup run|skip] [--agent <agent>|bot] [--model <id>] [--effort <level>] [--runs-in new|chat|chat:<id>] [--results-to chat|thread|owner|none|channel:<channel>|linear:<issue>] [--once [--by <time>]] [--json]',
+      'orca automations edit <id> [--name <name>] [--prompt <text> | --prompt-file <path|->] [--enabled | --disabled] [--trigger <preset|cron|rrule|none>] [--on "<source>.<event> ..."|none]... [--setup run|skip] [--agent <agent>|bot] [--model <id>] [--effort <level>] [--runs-in new|chat|chat:<id>] [--results-to chat|thread|owner|none|channel:<channel>|linear:<issue>] [--once [--by <time>]] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'id',
       'name',
       'prompt',
+      'prompt-file',
       'provider',
       'extra-agent-args',
       'on',
@@ -174,6 +175,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     ],
     examples: [
       'orca automations edit 2f9e... --disabled',
+      'orca automations edit 2f9e... --prompt-file prompt.md',
       'orca automations edit --id 2f9e... --trigger "30 * * * *" --json',
       'orca automations edit 2f9e... --extra-agent-args=',
       'orca automations edit 2f9e... --on "slack.mentioned in=C0123ABCD" --on "slack.reaction in=C0123ABCD contains=:rocket:"',
