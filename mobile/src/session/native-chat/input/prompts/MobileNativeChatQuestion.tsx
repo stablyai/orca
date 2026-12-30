@@ -1,4 +1,5 @@
 import { MobileNativeChatStructuredAsk } from './MobileNativeChatStructuredAsk'
+import type { AskDictation } from './MobileNativeChatAskOtherInput'
 import { useState } from 'react'
 import {
   useMobileNativeChatAskAttachments,
@@ -14,7 +15,8 @@ export function MobileNativeChatQuestion({
   onCollapse,
   notice,
   autoFocus,
-  attachTo
+  attachTo,
+  dictation
 }: {
   question: MobileChatQuestion
   /** The answer is the shared encoding, sent with the prompt it was picked on. */
@@ -25,6 +27,7 @@ export function MobileNativeChatQuestion({
   notice?: string | null
   autoFocus?: boolean
   attachTo?: Omit<MobileNativeChatAskAttachTo, 'scope'> | null
+  dictation?: AskDictation | null
 }): React.JSX.Element {
   const cancel = onCancel && (() => onCancel(question.prompt))
   // Picks and step belong to one question: a caller that keeps the card mounted for the next starts fresh.
@@ -47,6 +50,7 @@ export function MobileNativeChatQuestion({
       notice={notice}
       autoFocus={autoFocus}
       files={files}
+      dictation={dictation}
       onStepChange={setStep}
       draftKey={question.draftKey}
     />

@@ -5,6 +5,7 @@ import {
   structuredQuestionCard
 } from '../../../../../../src/shared/native-chat/input/questions/structured-agent-question-card'
 import { MobileNativeChatAsk } from './MobileNativeChatAsk'
+import type { AskDictation } from './MobileNativeChatAskOtherInput'
 import {
   dropMobileNativeChatPromptDraft,
   mobileNativeChatAskDrafts
@@ -20,6 +21,7 @@ export function MobileNativeChatStructuredAsk({
   notice,
   autoFocus,
   files,
+  dictation,
   onStepChange,
   draftKey
 }: {
@@ -31,6 +33,7 @@ export function MobileNativeChatStructuredAsk({
   notice?: string | null
   autoFocus?: boolean
   files?: MobileNativeChatAskFiles | null
+  dictation?: AskDictation | null
   onStepChange?: (index: number) => void
   /** Where the unsent answer is kept while the card is away. */
   draftKey?: string
@@ -56,6 +59,7 @@ export function MobileNativeChatStructuredAsk({
       notice={notice}
       autoFocus={autoFocus}
       files={files}
+      dictation={dictation}
       onStepChange={onStepChange}
     />
   )

@@ -9,6 +9,7 @@ import { useMobileNativeChatDraftHasText } from '../../composer/drafts/mobile-na
 import type { MobileChatPermission } from './mobile-native-chat-permission'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'
 import type { MobileChatQuestion } from './mobile-native-chat-question'
+import type { AskDictation } from './MobileNativeChatAskOtherInput'
 import { useMobileNativeChatPromptInputOwner } from './use-mobile-native-chat-prompt-input-owner'
 import {
   activeMobileNativeChatPrompt,
@@ -27,6 +28,7 @@ export function useMobileNativeChatPromptSlot(
     hasAttachments: boolean
     micActive?: boolean
     micProcessing?: boolean
+    askDictation?: AskDictation | null
   },
   prompt: {
     ask?: AskPrompt | null
@@ -46,12 +48,13 @@ export function useMobileNativeChatPromptSlot(
 ) {
   const focused = useMobileComposerFocused(composer.composerScopeKey)
   const hasDraft = useMobileNativeChatDraftHasText(composer.draftKey)
+  // Dictating into the card's own answer leaves the card up instead of handing the input back.
+  const cardDictates = composer.askDictation?.activeQuestionKey != null
   const composerActive =
     focused ||
     hasDraft ||
     composer.hasAttachments ||
-    composer.micActive === true ||
-    composer.micProcessing === true
+    (!cardDictates && (composer.micActive === true || composer.micProcessing === true))
   const active = activeMobileNativeChatPrompt({ surfaceId: composer.sendSurfaceId, ...prompt })
   const deferral = useMobilePromptTypingDeferral(
     active?.id ?? null,
@@ -98,8 +101,9 @@ export function useMobileNativeChatPromptSlot(
       ask: prompt.ask,
       askRequiresTerminal: prompt.askRequiresTerminal,
       permission: prompt.permission,
-      micActive: composer.micActive,
-      micProcessing: composer.micProcessing
+      // A folded card has no mic on screen, so the composer shows the one that is running.
+      micActive: composer.micActive && (!cardDictates || collapsed !== null),
+      micProcessing: composer.micProcessing && (!cardDictates || collapsed !== null)
     },
     inputRef
   )

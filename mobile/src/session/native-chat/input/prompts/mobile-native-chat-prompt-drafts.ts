@@ -3,7 +3,14 @@ import { awaitingCurrentRequestsAuthority } from '../../../../../../src/shared/a
 import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import { parseAskFromStatus } from '../../../../../../src/shared/native-chat/input/native-chat-ask'
+import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { nativeChatAskDismissKey } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-dismiss-key'
+import { stripHiddenCharactersFromEdit } from '../../../../../../src/shared/text/prompt-hidden-characters'
+import type { MobileDictationDraftWriter } from '../../../../dictation/mobile-dictation-away-insert'
+import {
+  insertDictationText,
+  type MobileDictationAnchor
+} from '../../../../dictation/mobile-dictation-text-insertion'
 import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
 import {
   loadDurableDraftFields,
@@ -13,7 +20,7 @@ import {
 } from '../../../../drafts/durable-draft-fields'
 import { durableDraftRowKey } from '../../../../drafts/durable-draft-rows'
 import { actionableStructuredPrompts } from './mobile-structured-actionable-prompt'
-import type { MobileNativeChatAskDrafts } from './use-mobile-native-chat-ask-answers'
+import { openAskCards, type MobileNativeChatAskDrafts } from './use-mobile-native-chat-ask-answers'
 
 export type TerminalAskWait = {
   startedAt: number
@@ -32,6 +39,8 @@ type PromptDraft = Pick<MobileNativeChatAskDrafts, 'saved' | 'step'> & {
   discards?: number
   /** Only questions edited while the wait was unknown can move to a different wait. */
   pending?: MobileNativeChatAskDrafts['saved']
+  /** The dictation under way for this prompt; an answered or repeated prompt no longer holds it. */
+  recording?: symbol
 }
 
 // In memory for this app session, as an item's answer card is kept.
@@ -43,6 +52,16 @@ export function mobileNativeChatPromptDraftKey(
   ...occurrence: readonly (string | number | null)[]
 ): string {
   return `${chat}\0${JSON.stringify(occurrence)}`
+}
+
+export function mobileNativeChatAskDraftKey(
+  chat: string | undefined,
+  sessionId: string | null,
+  ask: AskPrompt | null | undefined
+): string | undefined {
+  return ask && chat
+    ? mobileNativeChatPromptDraftKey(chat, sessionId, nativeChatAskDismissKey(ask))
+    : undefined
 }
 
 function earlierWait(
@@ -172,6 +191,11 @@ export function mobileNativeChatAskDrafts(
   return key === undefined
     ? undefined
     : {
+        cardKey: key,
+        // An edit made while the wait is unknown can move to a repeat, where late words don't belong.
+        get takesDictation() {
+          return wait !== null || drafts.get(key)?.wait == null
+        },
         get saved() {
           return held(key, wait)?.saved
         },
@@ -181,6 +205,47 @@ export function mobileNativeChatAskDrafts(
         onChange: (saved, editedKey) => save(key, { saved }, wait, editedKey),
         onStep: (step) => save(key, { step }, wait)
       }
+}
+
+/** Where words dictated on a question card land while it is off screen: a card still open, else its
+ *  draft. Refused when the prompt was answered, asked again or edited while its wait was unknown, so
+ *  they go to the clipboard. */
+export function captureMobileNativeChatAskAnswer(
+  key: string,
+  question: string,
+  anchor: MobileDictationAnchor | null,
+  typed: string,
+  wait: TerminalAskWait | null
+): MobileDictationDraftWriter {
+  const recording = Symbol()
+  save(key, { recording }, wait)
+  return {
+    insert(text) {
+      const draft = drafts.get(key)
+      // Typing while the wait was unknown can move to a repeat; adding words here would split the two.
+      if (draft?.recording !== recording || draft.pending) {
+        return false
+      }
+      const insert = (current: string) =>
+        stripHiddenCharactersFromEdit(current, insertDictationText(current, text, anchor).text).text
+      const [card, ...others] = openAskCards(key)
+      if (card) {
+        return others.length === 0 && card(question, insert)
+      }
+      const before = draft.saved?.[question] ?? { picks: [], other: typed }
+      const answer = { ...before, other: insert(before.other) }
+      setBoundedScopeCacheEntry(drafts, key, {
+        ...draft,
+        saved: { ...draft.saved, [question]: answer }
+      })
+      return true
+    },
+    release() {
+      if (drafts.get(key)?.recording === recording) {
+        save(key, { recording: undefined })
+      }
+    }
+  }
 }
 
 /** Remount a repeated question only when the card would keep answers from the previous wait. */

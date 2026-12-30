@@ -39,6 +39,8 @@ import { MobileNativeChatDraftComposer } from './composer/MobileNativeChatDraftC
 import { MobileNativeChatComposerSlot } from './composer/MobileNativeChatComposerSlot'
 import { liveKeyboardBottomPadStyle } from './composer/use-chat-dismiss-zone'
 import { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
+import { mobileNativeChatAskDraftKey } from './input/prompts/mobile-native-chat-prompt-drafts'
+import { useMobileNativeChatAskDictation } from './input/prompts/use-mobile-native-chat-ask-dictation'
 import {
   MobileWorkerApprovalReceiptsContext,
   useMobileWorkerApprovalReceiptPlacement
@@ -177,6 +179,23 @@ export function MobileNativeChatView({
   })
   const { jumpToTail, sendWithPin, recordScrollMetrics, scrollMayLoadEarlier } = tail
 
+  const askDictation = useMobileNativeChatAskDictation(
+    ask
+      ? mobileNativeChatAskDraftKey(sendSurfaceId, sessionId, ask)
+      : permission
+        ? undefined
+        : question?.draftKey,
+    {
+      onMicPress,
+      micActive,
+      micStarting,
+      micProcessing,
+      dictationMode,
+      onMicPressIn,
+      onMicPressOut
+    },
+    ask ? (askWait ?? null) : null
+  )
   const hasAttachments = Boolean(attachments?.length || structured?.files.length || isAttaching)
   const {
     collapsed,
@@ -189,7 +208,15 @@ export function MobileNativeChatView({
     notice,
     banner
   } = useMobileNativeChatPromptSlot(
-    { sendSurfaceId, composerScopeKey, draftKey, hasAttachments, micActive, micProcessing },
+    {
+      sendSurfaceId,
+      composerScopeKey,
+      draftKey,
+      hasAttachments,
+      micActive,
+      micProcessing,
+      askDictation
+    },
     { ask, askKey, askRequiresTerminal, permission, promptKey, question, collapsedPrompt },
     { workerApprovals, sendErrorMessage, onDismissSendError },
     inputRef
@@ -375,6 +402,7 @@ export function MobileNativeChatView({
         {...{ sendSurfaceId, sessionId, askWait, onCancelAsk, onCancelPrompt, onCollapseAsk }}
         requiresTerminal={askRequiresTerminal}
         {...{ permission, onRespondPermission, question, onAnswerQuestion, onCollapsePrompt }}
+        dictation={askDictation}
         {...{ questionAttachTo, onAnswerInTerminal, notice, collapsedPrompt: collapsed }}
       />
       <MobileNativeChatComposerSlot

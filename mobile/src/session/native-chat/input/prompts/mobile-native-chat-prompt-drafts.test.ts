@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import {
   type TerminalAskWait,
+  captureMobileNativeChatAskAnswer,
   claimMobileNativeChatPromptDraft,
   dropMobileNativeChatPromptDraft,
   mobileNativeChatAskDrafts,
@@ -30,6 +31,40 @@ it('carries only the answers edited during a handoff to a confirmed repeat', () 
     claimMobileNativeChatPromptDraft(key, next)
     expect(draft(null).saved).toEqual({ '1': edited })
     expect(draft({ ...next, startedAt: 300 }).saved).toBeUndefined()
+  } finally {
+    dropMobileNativeChatPromptDraft(key)
+  }
+})
+
+it('keeps late dictation out of a repeat of the question it was spoken for', () => {
+  const key = mobileNativeChatPromptDraftKey('chat', 'session', 'dictated question')
+  const asked: TerminalAskWait = { source: 'lead', startedAt: 100 }
+  const repeated: TerminalAskWait = { source: 'lead', startedAt: 200 }
+  const saved = (wait: TerminalAskWait) => mobileNativeChatAskDrafts(key, wait)!.saved
+  try {
+    const early = captureMobileNativeChatAskAnswer(key, '0', null, 'Use ', asked)
+    expect(early.insert('staging')).toBe(true)
+    expect(saved(asked)?.['0']?.other).toBe('Use staging')
+    expect(saved(repeated)).toBeUndefined()
+
+    const during = captureMobileNativeChatAskAnswer(key, '0', null, '', asked)
+    const typed = { '0': { picks: [-1], other: 'Typed later ' } }
+    mobileNativeChatAskDrafts(key)!.onChange(typed, '0')
+    expect(during.insert('staging')).toBe(false)
+    expect(saved(asked)).toEqual(typed)
+    expect(saved(repeated)).toEqual(typed)
+
+    // A card on screen takes the words again once its wait is confirmed.
+    expect(mobileNativeChatAskDrafts(key)!.takesDictation).toBe(false)
+    claimMobileNativeChatPromptDraft(key, asked)
+    expect(mobileNativeChatAskDrafts(key, asked)!.takesDictation).toBe(true)
+    expect(during.insert('staging')).toBe(true)
+    expect(saved(asked)?.['0']?.other).toBe('Typed later staging')
+
+    const late = captureMobileNativeChatAskAnswer(key, '0', null, 'Use ', asked)
+    claimMobileNativeChatPromptDraft(key, repeated)
+    expect(late.insert('production')).toBe(false)
+    expect(saved(repeated)).toBeUndefined()
   } finally {
     dropMobileNativeChatPromptDraft(key)
   }
