@@ -90,27 +90,36 @@ export async function startedWorkIsFor(
   }
 }
 
+/** `answers`: a question's answer, which a worker that finished still takes, at its newest Dispatch. */
+type WorkerMail = { to: string; redirectedDispatchId?: string; answers?: boolean }
+
 /** Adds a bot chat's running turn to whom a worker it writes to works for, when the turn is for someone
  *  who may only ask; the owner's own mail changes nothing. Undefined for any other sender. */
 export function joinsWorkersItMails(
   runtime: OrcaRuntimeService,
   sessionId: string | undefined
-): Promise<(mail: { to: string; redirectedDispatchId?: string }) => void> | undefined {
+): Promise<(mail: WorkerMail) => void> | undefined {
   const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
   return bot
-    ? startedWorkIsFor(runtime, sessionId).then((people = []) => ({ to, redirectedDispatchId }) => {
-        if (!isAnother(whomByAccess(runtime, bot.id, people))) {
-          return
-        }
-        const db = runtime.parts.orchestration.getOrchestrationDb()
-        const id =
-          redirectedDispatchId ??
-          (to.startsWith('dispatch:')
-            ? to.slice('dispatch:'.length)
-            : db.dispatchLookup.getActiveDispatchForIdentity(to)?.id)
-        if (id) {
-          db.dispatchBriefs.joinDispatchActsFor(id, people)
-        }
-      })
+    ? startedWorkIsFor(runtime, sessionId).then(
+        (people = []) =>
+          ({ to, redirectedDispatchId, answers }) => {
+            if (!isAnother(whomByAccess(runtime, bot.id, people))) {
+              return
+            }
+            const db = runtime.parts.orchestration.getOrchestrationDb()
+            const id =
+              redirectedDispatchId ??
+              (to.startsWith('dispatch:')
+                ? to.slice('dispatch:'.length)
+                : (
+                    db.dispatchLookup.getActiveDispatchForIdentity(to) ??
+                    (answers ? db.dispatchLookup.getLatestDispatchForTerminal(to) : undefined)
+                  )?.id)
+            if (id) {
+              db.dispatchBriefs.joinDispatchActsFor(id, people, answers)
+            }
+          }
+      )
     : undefined
 }

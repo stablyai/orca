@@ -14,6 +14,7 @@ import {
   readWorkspaceSetupInspection
 } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useAppStore } from '@/store/index'
 import { getRepoRowIdentity } from '@/store/repos/repo-host-identity'
 import { isSameRepoOnHost, type RepoOnHost } from '../workspace-target/use-is-restored-target'
@@ -61,6 +62,7 @@ export function useSetupScript({
   const pendingCheckRef = useRef<{ key: string; promise: Promise<HookCheckResult> } | null>(null)
 
   const repoKey = enabled && executionHostId ? JSON.stringify([executionHostId, repoId]) : null
+  const readSelectedKey = useLatestHandler(() => repoKey)
   const isChecked = answer?.repoKey === repoKey
   const hooks = isChecked ? answer.hooks : null
   const isCheckPending = repoKey !== null && !isChecked
@@ -183,8 +185,10 @@ export function useSetupScript({
       if (!commit) {
         return null
       }
-      // Stored even if another repo is selected by now: coming back uses it.
-      setAnswer({ repoKey, hooks: commit.hooks })
+      // Another repo selected by now keeps its own answer and choice; coming back checks again.
+      if (readSelectedKey() === repoKey) {
+        setAnswer({ repoKey, hooks: commit.hooks })
+      }
       const setup = deriveWorkspaceSetupState(
         selectedRepo,
         getSetupConfig(selectedRepo, commit.hooks),
@@ -195,7 +199,7 @@ export function useSetupScript({
         needsChoice: setup.requiresExplicitSetupChoice && !decision
       }
     },
-    [decision, loadHooks, repoKey, selectedRepo]
+    [decision, loadHooks, readSelectedKey, repoKey, selectedRepo]
   )
 
   /** Whether the project's saved script or run policy is no longer the one this render shows. */

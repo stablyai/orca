@@ -302,7 +302,7 @@ export class RuntimeSplitWorkspaces {
   }
 
   /** `layout.apply` from a window or client: its share of a split workspace. */
-  applyClient(
+  async applyClient(
     command: WindowLayoutCommand,
     windowKey: string | undefined,
     base: LayoutClientVisibility | undefined,
@@ -310,10 +310,11 @@ export class RuntimeSplitWorkspaces {
     remote = false
   ): Promise<LayoutApplyReply> {
     if (remote) {
+      await this.deps.ownership.claimsReady
       base = remoteLayoutVisibility(this.deps, command, base)
       const refusal = command.type !== 'renameTabs' && base.validate?.(command)
       if (refusal) {
-        return Promise.resolve({ ok: false, code: refusal })
+        return { ok: false, code: refusal }
       }
     }
     return applyClientLayoutCommand(this.deps, command, windowKey, base, durable)
