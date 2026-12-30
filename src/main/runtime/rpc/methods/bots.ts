@@ -37,6 +37,7 @@ import { BOT_CONNECTION_SET } from './bots/connectors/bots-connection'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots/roster/agent-choices'
 import { botChatsSummary, readBotChatsNow } from './bots/chats/chat-list'
 import { BOT_CHATS_METHODS } from './bots-chats'
+import { BOT_ASK_METHOD } from './bots-ask'
 import { BOT_ASKS_METHOD } from './bots/chats/bots-asks'
 import { BOT_CHAT_TREE_METHODS } from './bots/chats/chat-tree'
 import { BOT_MEMORY_METHODS } from './bots/soul-memory/bots-memory'
@@ -144,6 +145,7 @@ export const BOT_METHODS = [
   BOT_CREATE_METHOD,
   BOT_AGENT_CHOICES_METHOD,
   ...BOT_CHATS_METHODS,
+  BOT_ASK_METHOD,
   BOT_ASKS_METHOD,
   ...BOT_CHAT_TREE_METHODS,
   ...BOT_MEMORY_METHODS,

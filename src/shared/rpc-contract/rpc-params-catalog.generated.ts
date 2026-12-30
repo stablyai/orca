@@ -316,6 +316,7 @@ import {
 } from './bots-look-around-params'
 import {
   BotActivityRead,
+  BotAsk,
   BotAsks,
   BotChat,
   BotChatAdoptContinuedHome,
@@ -1578,6 +1579,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.access.redeem': BotAccessRedeem,
   'bots.activity': BotActivityRead,
   'bots.agentChoices': BotAgentChoices,
+  'bots.ask': BotAsk,
   'bots.asks': BotAsks,
   'bots.avatar.read': BotAvatarRead,
   'bots.avatar.slackIcon.upload': BotSlackIconUpload,
