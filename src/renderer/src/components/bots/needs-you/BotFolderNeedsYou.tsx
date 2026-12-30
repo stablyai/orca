@@ -7,31 +7,40 @@ import { needsYouLabel } from './needs-you-label'
 export function BotFolderNeedsYou({
   name,
   count,
+  tooltip = true,
   onPress
 }: {
-  /** The folder, or Pinned, for the button's spoken name. */
+  /** The folder, bot or Pinned, for the button's spoken name. */
   name: string
   count: number
+  /** Off in a row whose hover card already says it. */
+  tooltip?: boolean
   onPress: () => void
 }) {
   const t = useTranslate()
   const label = needsYouLabel(t, count)
+  const button = (
+    <button
+      type="button"
+      aria-label={`${name} · ${label}`}
+      className="group/needs-you -my-0.5 -mr-1 flex h-6 shrink-0 cursor-pointer items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset *:mr-0"
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation()
+        onPress()
+      }}
+    >
+      <BotNeedsYouBadge count={count} />
+    </button>
+  )
+  if (!tooltip) {
+    return button
+  }
   return (
     <Tooltip>
       {/* Its name already says it. */}
       <TooltipTrigger asChild aria-describedby={undefined}>
-        <button
-          type="button"
-          aria-label={`${name} · ${label}`}
-          className="group/needs-you -my-0.5 flex h-6 shrink-0 cursor-pointer items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={(event) => {
-            event.stopPropagation()
-            onPress()
-          }}
-        >
-          <BotNeedsYouBadge count={count} />
-        </button>
+        {button}
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
         {label}

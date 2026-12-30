@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { NativeChatDefaultSettings } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import type { NativeChatDefaultSettings } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStoreKey } from '@/store/use-app-store-keys'

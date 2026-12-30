@@ -9,11 +9,11 @@ import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '../../../../src/shared/worktree/
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botAvatarUpload, botDelete, botUpdate } from '../core/bot-sheet-operations'
-import { MobileBotSettingsOffline } from './MobileBotSettingsOffline'
 import { phoneAccessHost } from '../access/bot-access-request-copy'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import type { RouteBot } from '../panel/use-route-bot'
@@ -39,6 +39,7 @@ import { useBotSoulMemorySkills } from '../soul-memory/use-bot-soul-memory-skill
 import { useMobileBotSharingSettings } from '../sharing/MobileBotSharing'
 import { useBotSharedFromSettings } from '../sharing/MobileBotSharedFrom'
 import { botSaveErrorMessage } from '../core/mobile-bot-sheet-copy'
+import { botFailureMessage } from '../core/bot-failure-message'
 import { useBotScheduleSettings } from './MobileBotScheduleSettings'
 import { whoCanAskLine } from './bot-settings-lines'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
@@ -79,7 +80,11 @@ export function MobileBotSettingsTab(props: {
   const accessBot = { ...bot, accessHost: phoneAccessHost(status, props.hostName) }
   const [saving, setSaving] = useState(false)
   const locked = saving || !props.online
-  const offlineBanner = <MobileBotSettingsOffline hostName={props.hostName} client={props.client} />
+  const offlineBanner = (
+    <RouteOfflineBanner
+      host={{ name: props.hostName, client: props.client, online: props.online }}
+    />
+  )
   const [deleting, setDeleting] = useState(false)
   const [page, setPage] = useState(typeof props.initialPage === 'string' ? props.initialPage : null)
   const target = typeof props.initialPage === 'object' ? props.initialPage : undefined
@@ -122,7 +127,8 @@ export function MobileBotSettingsTab(props: {
       applyBot(reply.bot)
       return true
     } catch (error) {
-      props.showToast(errorMessage(error), 1800)
+      const refusal = updates.agent !== undefined ? botFailureMessage(error) : null
+      props.showToast(refusal ?? errorMessage(error), 1800)
       return false
     } finally {
       setSaving(false)

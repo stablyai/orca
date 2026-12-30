@@ -1,22 +1,22 @@
 import { homedir } from 'node:os'
-import type { TextGenerationFailureFields } from '../../shared/text-generation/text-generation-failure-copy'
-import type { BranchNameWorkContext } from '../../shared/source-control/ai/naming/branch-name-from-work'
-import type { ConversationNameContext } from '../../shared/source-control/ai/generation/conversation-name-generation'
-import type { CommitMessageDraftContext } from '../../shared/source-control/ai/generation/commit-message-generation'
-import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '../../shared/source-control/ai/generation/commit-message-host-key'
+import type { TextGenerationFailureFields } from '#shared/text-generation/text-generation-failure-copy'
+import type { BranchNameWorkContext } from '#shared/source-control/ai/naming/branch-name-from-work'
+import type { ConversationNameContext } from '#shared/source-control/ai/generation/conversation-name-generation'
+import type { CommitMessageDraftContext } from '#shared/source-control/ai/generation/commit-message-generation'
+import { LOCAL_COMMIT_MESSAGE_HOST_KEY } from '#shared/source-control/ai/generation/commit-message-host-key'
 
 import type {
   GeneratedPullRequestFields,
   PullRequestDraftContext
-} from '../../shared/source-control/ai/generation/pull-request-generation'
-import type { Repo } from '../../shared/repository/repo-types'
+} from '#shared/source-control/ai/generation/pull-request-generation'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   resolveSourceControlAiForOperation,
   type ResolvedSourceControlAiGenerationParams
-} from '../../shared/source-control/ai/source-control-ai-operation-resolution'
-import type { AiTextOperation } from '../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/source-control/ai/source-control-ai-operation-resolution'
+import type { AiTextOperation } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   discoverModelsLocal,
   type CommitMessageModelDiscoveryLocalOptions

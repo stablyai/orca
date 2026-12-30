@@ -9,14 +9,14 @@ import {
   NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS,
   type PushCoverageRequest,
   type PushCoverageResult
-} from '../../../shared/rpc-contract/notifications/notifications-params'
+} from '#shared/rpc-contract/notifications/notifications-params'
 import {
   MAX_PUSH_DELIVERIES,
   phoneQuestion,
   type PhoneQuestion
 } from './mobile-push-delivery-policy'
 import { livePushTargets, type PushDispatcherRegistry } from './push-target-registry'
-import { allowsMobilePushDelivery } from '../../../shared/notifications/mobile-push-alert'
+import { allowsMobilePushDelivery } from '#shared/notifications/mobile-push-alert'
 import type { MobileNotificationDispatchEvent } from '#shared/notifications/mobile-notification-events'
 
 // Keyed news is announced once by its producer, so only its own repeat may collapse it.

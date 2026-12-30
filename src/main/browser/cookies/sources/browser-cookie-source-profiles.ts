@@ -206,7 +206,7 @@ function readPreferredProfileDirectories(profileSection: Record<string, unknown>
   return preferred
 }
 
-function parseChromiumProfileMetadata(localState: unknown): DiscoveredChromiumProfiles {
+export function parseChromiumProfileMetadata(localState: unknown): DiscoveredChromiumProfiles {
   const profileSection =
     isPlainRecord(localState) && isPlainRecord(localState.profile) ? localState.profile : null
   if (!profileSection || !isPlainRecord(profileSection.info_cache)) {

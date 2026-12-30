@@ -1,16 +1,16 @@
 // Follows the open workspace of a converted SSH host to the host's Orca server.
 
-import type { SshManagedServerLinkedProject } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
-import { splitWorktreeId } from '../../../../../shared/worktree/id'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { SshManagedServerLinkedProject } from '#shared/remote-runtime/ssh/ssh-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { splitWorktreeId } from '#shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   type ExecutionHostId,
   getRepoExecutionHostId,
   toRuntimeExecutionHostId,
   toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import {

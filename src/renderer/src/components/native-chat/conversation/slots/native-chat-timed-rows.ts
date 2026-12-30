@@ -1,9 +1,9 @@
 /** Timed rows on the desktop's transcript slots: each draws after the newest message before it. */
 import { useMemo } from 'react'
-import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { stageBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { timedSlotMessages } from './native-chat-timed-slot-messages'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
-import { anchorNativeChatTimedRows } from '../../../../../../shared/native-chat/transcript/native-chat-timed-row-anchors'
+import { anchorNativeChatTimedRows } from '#shared/native-chat/transcript/native-chat-timed-row-anchors'
 
 export type NativeChatTimedRow = {
   key: string
@@ -13,7 +13,7 @@ export type NativeChatTimedRow = {
   node: React.ReactNode
 }
 
-export type NativeChatTimedRowPlacement = {
+type NativeChatTimedRowPlacement = {
   /** Keyed by message id: the rows drawn after that message, oldest first. */
   afterMessage: ReadonlyMap<string, readonly NativeChatTimedRow[]>
   /** Rows in a conversation with no dated message, drawn at its end. */

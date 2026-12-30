@@ -5,14 +5,14 @@ import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import { runtimeHostsPagesOnThisDesktop } from '../../workspace/creation/surface-policy/client-creation-action-policy'
 import type { AppState } from '@/store/types'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { ORCA_BROWSER_PARTITION } from '../../../../../shared/browser/browser-session-partition'
-import { getOrcaProfileBrowserDefaultPartition } from '../../../../../shared/orca-profiles/orca-profiles'
+} from '#shared/execution-host/execution-host'
+import { ORCA_BROWSER_PARTITION } from '#shared/browser/browser-session-partition'
+import { getOrcaProfileBrowserDefaultPartition } from '#shared/orca-profiles/orca-profiles'
 import {
   getRepoBrowserProfileId,
   resolveNewBrowserTabProfile

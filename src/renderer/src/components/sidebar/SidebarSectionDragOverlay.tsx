@@ -13,7 +13,7 @@ import {
 } from '@dnd-kit/core'
 import { ArrowDownUp } from 'lucide-react'
 import { appStoreActions } from '@/store/actions'
-import type { SidebarSection } from '../../../../shared/sidebar-section-order'
+import type { SidebarSection } from '#shared/sidebar-section-order'
 import { cloneSidebarDragSource } from '@/lib/dom/worktree-sidebar-pointer-drag-dom'
 
 const HEADER_PREVIEW_Z_INDEX = 999

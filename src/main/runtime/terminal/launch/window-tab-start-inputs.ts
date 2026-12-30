@@ -4,29 +4,29 @@ import {
   endPaneAgentLaunch,
   type PaneAgentLaunch
 } from '../../../agent-launch/pane-agent-launch-lifecycle'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { AGENT_LAUNCH_PANE_REFUSED_CODE } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { AGENT_LAUNCH_PANE_REFUSED_CODE } from '#shared/agent-launch/contracts/agent-launch-pane-verdict'
 import {
   readTerminalStartFailure,
   terminalStartError
-} from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import { AgentLaunchTabClosedError } from '../../../../shared/agent-launch/contracts/agent-launch-tab-closed'
+} from '#shared/terminal/pty/lifecycle/terminal-start-failure'
+import { AgentLaunchTabClosedError } from '#shared/agent-launch/contracts/agent-launch-tab-closed'
 import { agentLaunchFailureCode } from '../../rpc/methods/agent-launch/agent-launch-failure-code'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import type {
   CommandOf,
   LayoutApplyReply
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import { readLaunchSessionOptions } from '../../../../shared/agent-launch/startup/launch-session-options'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import { readLaunchSessionOptions } from '#shared/agent-launch/startup/launch-session-options'
 import type {
   WindowTabCreateRefusal,
   WindowTabCreateReply
-} from '../../../../shared/rpc-contract/terminal/window-tab-start-params'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/rpc-contract/terminal/window-tab-start-params'
+import { errorMessage } from '#shared/errors/error-message'
 import { toError } from '#shared/errors/to-error'
 
 export type WindowTabStartInputs = {

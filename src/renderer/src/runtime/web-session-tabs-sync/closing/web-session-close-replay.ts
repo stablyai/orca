@@ -1,12 +1,12 @@
 // Persist undelivered closes across disconnect/reload; replay once reachable or authoritative snapshots resurrect optimistically removed tabs.
 
 import type { SessionTabCloseConsent } from '#shared/workspace-layout/client-views/session-tab-close'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   PAIRED_TERMINAL_TAB_CLOSE_INTENT_MAX_AGE_MS,
   pairedTerminalTabCloseIntentKey,
   type PairedTerminalTabCloseIntent
-} from '../../../../../shared/workspace-layout/terminal-surfaces/paired-terminal-tab-close-intent'
+} from '#shared/workspace-layout/terminal-surfaces/paired-terminal-tab-close-intent'
 import {
   isCloseHostAmong,
   type PairedTerminalTabCloseIntentsByEnvironment
@@ -15,6 +15,7 @@ import {
   getRuntimeEnvironmentRevision,
   isRuntimeEnvironmentContinuationPending
 } from '../../rpc/environment-revisions/runtime-environment-revision'
+import { isServerTooOld } from '../../rpc/compatibility/too-old-servers'
 import {
   clearWebSessionCloseIntent,
   makeWebSessionCloseIntentDurable,
@@ -197,7 +198,8 @@ export function takeDueWebSessionCloseReplays(
     // Rehide in-flight closes too: reload/subscription reinstall clears intent while snapshots still list the tab.
     hideHeldClose(owner, intent.worktreeId, intent.hostTabIds)
     const attempt = attemptsByIntent.get(key) ?? { attempts: 0, inFlight: false }
-    if (attempt.inFlight) {
+    // A refused server gets the close after its update; until then it must not use up the attempts.
+    if (attempt.inFlight || isServerTooOld(environmentId)) {
       continue
     }
     attempt.inFlight = true

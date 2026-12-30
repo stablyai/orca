@@ -2,12 +2,12 @@ import { useCallback, useMemo, useState } from 'react'
 import type {
   NativeChatBlock,
   NativeChatToolCallBlock
-} from '../../../../../../shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { NativeChatDiffCard } from '../diffs/NativeChatDiffCard'
 import { NativeChatTaskList } from '../tasks/NativeChatTaskList'
 import { NativeChatModToolSite } from '../../mod-panes/NativeChatModToolSite'
 import { NativeChatToolLine } from '../lines/NativeChatToolLine'
-import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
+import type { NativeChatDiffReveal } from '#shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatToolRunAsides } from './NativeChatToolRun'
 import { buildNativeChatToolRunRows, type NativeChatToolRunRow } from './native-chat-tool-run-rows'
 import { NativeChatToolRunMembers } from './NativeChatToolRunMembers'

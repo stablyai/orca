@@ -1,17 +1,21 @@
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   PUSH_SUMMARY_ERROR_LINE_PREFIX,
   REMOTE_READ_FAILURE_CAUSE_PATTERN
-} from '../../../../../shared/git/remotes/git-remote-error'
+} from '#shared/git/remotes/git-remote-error'
 
 const REMOTE_OPERATION_DETAIL_MAX_LENGTH = 200
+const MISSING_REF_REASON = "' from the remote, but no such ref was fetched."
 
 // Cap toast details from unbounded git stderr; callers retain the rethrown full error for logs.
 export function truncateDetail(detail: string): string {
   if (detail.length <= REMOTE_OPERATION_DETAIL_MAX_LENGTH) {
     return detail
   }
-  return `${sliceAtCodeUnitLimit(detail, REMOTE_OPERATION_DETAIL_MAX_LENGTH).trimEnd()}...`
+  // A long branch name comes before the reason, so shorten the name instead.
+  const reason = detail.endsWith(MISSING_REF_REASON) ? MISSING_REF_REASON : ''
+  const headLength = REMOTE_OPERATION_DETAIL_MAX_LENGTH - reason.length
+  return `${sliceAtCodeUnitLimit(detail, headLength).trimEnd()}...${reason}`
 }
 
 // Why: main's normalized message can be Git's `error:` cause line; it ranks below fatal: and remote: lines in raw stderr.

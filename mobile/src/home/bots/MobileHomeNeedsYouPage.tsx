@@ -16,6 +16,7 @@ import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileHomeBotsBottomBar } from '../tabs/MobileHomeBotsBottomBar'
+import { useHeldListOrder, useOrderHold } from '../tabs/use-list-order-hold'
 import type { HomeBotFolder } from './home-bot-folders'
 import type { HomeBotPlaces } from './home-bot-pins'
 import type { HomeBotRow } from './home-bot-rows'
@@ -215,6 +216,8 @@ function NeedsYouFullPage({
     () => filterNeedsYouRows(asking, asks, query, folders),
     [asking, asks, query, folders]
   )
+  const orderHold = useOrderHold(screenActive && filtered.length > 0)
+  const rows = useHeldListOrder(filtered, rowKey, orderHold.holding)
   const duplicateNames = useMemo(() => sameNameKeys(listedRows), [listedRows])
   const unpinnedAskCount = askCount - pinnedAsks
   const fullSearchable = active && asking.length > 0
@@ -321,7 +324,8 @@ function NeedsYouFullPage({
           />
         ) : (
           <FlatList<HomeBotRow>
-            data={filtered}
+            {...orderHold.scrollProps}
+            data={rows}
             keyExtractor={rowKey}
             renderItem={renderRow}
             contentContainerStyle={listStyle}

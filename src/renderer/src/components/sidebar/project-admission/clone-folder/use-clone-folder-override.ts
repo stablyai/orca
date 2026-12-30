@@ -1,10 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  CloneTargetArgs,
-  CloneTargetCheck
-} from '../../../../../../shared/git/clone/clone-target-check'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { CloneTargetArgs, CloneTargetCheck } from '#shared/git/clone/clone-target-check'
 
 /** Shown only after the default clone folder turned out to be taken. */
 export type CloneFolderOverride = {

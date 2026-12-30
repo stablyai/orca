@@ -272,6 +272,36 @@ function retryCause(
 const pauseWords = ({ earlier = [], markdown }: NativeChatLiveReasoning): string =>
   [...earlier, markdown].join('\n\n')
 
+const LINE_BOX = 'min-h-6 text-sm leading-relaxed'
+const THINKING_BOX = 'py-0.5'
+const joinsRowAbove = (above: NativeChatTranscriptSlot | undefined): boolean =>
+  above?.kind === 'message' && (above.status !== undefined || above.message.role !== 'user')
+
+/** Keeps the page from shortening, which drops every row, when text or a call takes the line's place. */
+export function NativeChatLiveLineSpace({
+  above,
+  thinking = true
+}: {
+  above?: NativeChatTranscriptSlot
+  /** Whether the line it stands for is a thinking one, whose box differs. */
+  thinking?: boolean
+}): React.JSX.Element {
+  return (
+    <div
+      aria-hidden
+      data-native-chat-find-skip
+      className={cn(
+        'select-none',
+        LINE_BOX,
+        thinking && THINKING_BOX,
+        thinking && joinsRowAbove(above) && '-mt-2'
+      )}
+    >
+      {'\u00a0'}
+    </div>
+  )
+}
+
 /** Keep the clock in the turn bar; this tail shows activity or discloses open reasoning. */
 export function NativeChatTurnActivityLine({
   line,
@@ -283,7 +313,7 @@ export function NativeChatTurnActivityLine({
   context?: Pick<NativeChatTranscriptRowContext, 'heldTextSession' | 'savesAsRepliesGrow'>
   /** Thinking sits the small gap below its own turn's rows, the full one below a person's message. */
   above?: NativeChatTranscriptSlot
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const t = useTranslate()
   const textsAppearing = useContext(NativeChatTextsAppearingContext)
   const resolved = describeNativeChatActiveTurnLabel(line)
@@ -323,13 +353,12 @@ export function NativeChatTurnActivityLine({
   const headline =
     resolved.source === 'activity' && isNativeChatThoughtHeadline(line.thinking, resolved.text)
   const thinking = headline || (resolved.source === 'status' && resolved.key !== 'stopping')
-  const joinsAbove =
-    above?.kind === 'message' && (above.status !== undefined || above.message.role !== 'user')
+  const joinsAbove = joinsRowAbove(above)
   const waits = line.waitingFor === null && (thinking || resolved.source === 'activity')
   // Nothing stands below text still appearing, except what stops or holds up the turn. An open
   // thought's own words count too, but they are the line's.
-  if (textsAppearing > 0 && waits && !open) {
-    return null
+  if (line.space || (textsAppearing > 0 && waits && !open)) {
+    return <NativeChatLiveLineSpace above={above} thinking={thinking} />
   }
   const clock = thinking ? (
     <NativeChatThinkingLabel
@@ -363,9 +392,10 @@ export function NativeChatTurnActivityLine({
         <div
           // In a narrow named bot's bar (`/turn`), as small as the clock it stands for.
           className={cn(
-            'group/timeline-row relative flex min-h-6 items-center gap-1.5 text-sm leading-relaxed text-chat-foreground-faint @max-[18em]/turn:min-h-0 @max-[18em]/turn:text-xs',
+            'group/timeline-row relative flex items-center gap-1.5 text-chat-foreground-faint @max-[18em]/turn:min-h-0 @max-[18em]/turn:text-xs',
+            LINE_BOX,
             // Stands where its finished "Thought for" row will.
-            thinking && 'py-0.5',
+            thinking && THINKING_BOX,
             thinking && joinsAbove && '-mt-2'
           )}
           data-native-chat-turn-activity="true"

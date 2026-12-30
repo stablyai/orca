@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useLocalSearchParams, usePathname } from 'expo-router'
-import { useRouteHandoff } from '../navigation/route-handoff'
+import { useLocalSearchParams, useNavigation, usePathname } from 'expo-router'
+import { useLeaveHostList, useRouteHandoff } from '../navigation/route-handoff'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { visibleHostRouteNotice } from '../host-route-notice'
@@ -61,7 +61,19 @@ export function useHostScreenController({
   const params = useLocalSearchParams<{ hostId: string; notice?: string }>()
   const hostId = hostIdProp ?? params.hostId
   const [dismissedNotice, setDismissedNotice] = useState<string | null>(null)
+  const navigation = useNavigation<{ setParams: (params: { notice: string }) => void }>()
   const noticeParam = params.notice?.trim()
+  // This list stays mounted when a session returns to it, so a notice shown before must be able to show again.
+  if (!noticeParam && dismissedNotice !== null) {
+    setDismissedNotice(null)
+  }
+  const dismissRouteNotice = useCallback(
+    (notice: string) => {
+      setDismissedNotice(notice)
+      navigation.setParams({ notice: '' })
+    },
+    [navigation]
+  )
   const routeNotice = visibleHostRouteNotice(t, embedded, noticeParam, dismissedNotice)
   // Use route handoff so the shell opens routes absent from the page instead of pushing them into this document.
   const router = useRouteHandoff()
@@ -179,6 +191,7 @@ export function useHostScreenController({
     forgetHostClient,
     hostCapabilities,
     hostId,
+    leaveHostList: useLeaveHostList(embedded),
     onRowTaken,
     pathname,
     router,
@@ -247,13 +260,7 @@ export function useHostScreenController({
       ),
     [state.view.filters, uniqueRepos, hiddenProjects]
   )
-  // Rebuilds the connection where this document owns it; a page in the app shell can only nudge it.
-  const reconnect =
-    hostId && forceReconnectHost
-      ? () => void forceReconnectHost(hostId)
-      : client
-        ? () => client.notifyForeground('app-resume')
-        : null
+  const reconnect = () => void forceReconnectHost(hostId)
 
   return {
     actions,
@@ -271,7 +278,6 @@ export function useHostScreenController({
     displayWorktrees,
     embedded,
     floatingWorkspaceEnabled,
-    forceReconnectHost,
     hostCapabilities,
     hostDisplay,
     hostId,
@@ -286,7 +292,7 @@ export function useHostScreenController({
     routeNotice,
     router,
     sectionsResult,
-    setDismissedNotice,
+    dismissRouteNotice,
     settings,
     state,
     newBot: {

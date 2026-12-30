@@ -12,17 +12,21 @@ import { firstCodexAppFallback } from './codex-app-launcher'
 import {
   absoluteOverrideCandidates,
   getExecutableNames,
+  isAntigravityIdeLauncher,
   isSpawnableCommand,
   isVsCodeCopilotShim,
-  isWindowsExtensionlessPath
+  isWindowsExtensionlessPath,
+  mayBeAntigravityIde
 } from './executable-names'
 
 export {
   cliInstallDirectories,
   getExecutableNames,
+  isAntigravityIdeLauncher,
   isSpawnableCommand,
   isVsCodeCopilotShim,
-  isWindowsExtensionlessPath
+  isWindowsExtensionlessPath,
+  mayBeAntigravityIde
 }
 
 export type ResolveCommandOptions = {
@@ -122,11 +126,18 @@ export function* firstRunnable(
     for (const executableName of executableNames) {
       const path = join(directory, executableName)
       if (
-        !isVsCodeCopilotShim(platform, path) &&
-        (yield { kind: 'runnable', platform, path }) === true
+        isVsCodeCopilotShim(platform, path) ||
+        (yield { kind: 'runnable', platform, path }) !== true
       ) {
-        return path
+        continue
       }
+      if (mayBeAntigravityIde(platform, executableName)) {
+        const target = yield { kind: 'realpath', path }
+        if (typeof target === 'string' && isAntigravityIdeLauncher(target)) {
+          continue
+        }
+      }
+      return path
     }
   }
   return null

@@ -1,9 +1,11 @@
 import type { MobileSessionGroups } from '../../session/mobile-session-groups'
-import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Keyboard } from 'react-native'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useLeaveHostList } from '../../navigation/route-handoff'
+import { RouteBesideHostListContext } from '../../navigation/route-shown'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { keepReturnedFile } from '../../session/tabs/pending-session-selection'
 import { useSessionLeaveGuard } from '../../session/session-leave-guard'
@@ -12,6 +14,9 @@ import { dropMarkdownTabDraft } from '../../drafts/document-edit-draft-rows'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import type { DirtyMarkdownDraft } from './session-document-state'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
+
+// Longer than a screen takes to close, so only a Back the app ignored gets this far.
+const IGNORED_BACK_MS = 1000
 
 function markdownSaveErrorMessage(error: unknown): string {
   if (!(error instanceof Error)) {
@@ -117,15 +122,35 @@ export function useMobileSessionMarkdownActions(
     return drafts
   }, [markdownDocs, sessionTabs, t])
 
+  const ignoredBack = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(ignoredBack.current), [])
+  const besideHostList = useContext(RouteBesideHostListContext)
+  const leaveHost = useLeaveHostList(true)
+  // Read when a save finishes, which can be after a rotation.
+  const leaveHostRef = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    leaveHostRef.current = besideHostList ? leaveHost : null
+  })
   const leaveSession = useCallback(() => {
-    const s = scopeRef.current
-    // A standalone session has no list beneath; the page's Back hands the exit to the shell.
-    if (s.route.router.canGoBack() || s.route.standalone) {
-      s.route.router.back()
+    // Going back would only empty this side: the list is on screen already.
+    if (leaveHostRef.current) {
+      leaveHostRef.current()
       return
     }
-    // Why: Android back can fire at the root route; replace avoids React Navigation's dev-only GO_BACK warning.
-    s.route.router.replace(`/h/${s.route.hostId}`)
+    const { router: leaving } = scopeRef.current.route
+    const alone = !leaving.canGoBack()
+    leaving.back()
+    if (!alone) {
+      return
+    }
+    // The page's Back hands the exit to the app, and older apps ignore it when nothing is beneath the page.
+    clearTimeout(ignoredBack.current)
+    ignoredBack.current = setTimeout(() => {
+      const { hostId, router } = scopeRef.current.route
+      if (!router.canGoBack()) {
+        router.replace(`/h/${encodeURIComponent(hostId)}`)
+      }
+    }, IGNORED_BACK_MS)
   }, [])
 
   // The sheet's Copy and Discard both settle the phone's drafts, so none is offered back next time.
@@ -138,6 +163,12 @@ export function useMobileSessionMarkdownActions(
       leaveSession()
     },
     [draftScope, leaveSession]
+  )
+
+  /** Whether Back would leave at once, with nothing unsaved to ask about first. */
+  const canLeaveSession = useCallback(
+    () => !dictationHoldsLeave && getDirtyMarkdownDrafts().length === 0,
+    [dictationHoldsLeave, getDirtyMarkdownDrafts]
   )
 
   const requestLeaveSession = useCallback(
@@ -293,6 +324,7 @@ export function useMobileSessionMarkdownActions(
     updateMarkdownLocalContent,
     copyMarkdownText,
     getDirtyMarkdownDrafts,
+    canLeaveSession,
     leaveSession,
     leaveSessionDroppingDrafts,
     requestLeaveSession,

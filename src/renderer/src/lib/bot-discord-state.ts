@@ -1,13 +1,10 @@
 // Each host account's Discord links and servers as Orca Cloud reports them, read on demand and
 // shared by every Discord surface for that host (createConnectorHostState).
 import { useEffect, useState } from 'react'
-import {
-  BOT_DISCORD_OFF,
-  type ConnectorDiscordState
-} from '../../../shared/connector-bot-discord-contract'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { botDiscordServers } from '../../../shared/bot-types'
+import { BOT_DISCORD_OFF, type ConnectorDiscordState } from '#shared/connector-bot-discord-contract'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { botDiscordServers } from '#shared/bot-types'
 import { botsExpect } from './bot-catalog-snapshot'
 import { botDiscordCalls } from './bot-connector-host-calls'
 import { connectorReturnUrl } from './browser-return-watch'

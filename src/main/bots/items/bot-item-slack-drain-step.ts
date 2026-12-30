@@ -1,9 +1,11 @@
 // Single-intent open and terminal sync execution for BotItemSlackDrain.
 import * as ask from '#shared/connector-item-ask-contract'
 import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '#shared/connector-cloud-features'
+import type { ConnectorFailure } from '../../connector-cloud/connector-cloud-request'
 import { slackAnswerGiven } from './bot-item-answer-format'
 import { slackQuestionCardsOffered } from './bot-item-question-origin-card'
 import {
+  botWantsNoCards,
   cancelConfirm,
   cycleKey,
   noteOnce,
@@ -50,6 +52,41 @@ async function cardsOff(ctx: DrainPassCtx, i: Intent, num: number): Promise<bool
   return retired
 }
 
+async function sendFailed(
+  ctx: DrainPassCtx,
+  i: Intent,
+  req: ask.ConnectorItemAskSyncRequest,
+  res: ConnectorFailure,
+  num?: number
+): Promise<boolean> {
+  const { rt, store } = ctx
+  const rKey = revKey(i.itemUid, i.cycle, i.revision)
+  if (res.status === 401) {
+    rt.retries.delete(rKey)
+    ctx.postPass?.failIf(req.state === 'open', rKey, 'unauthorized')
+    return false
+  }
+  const perm = res.status !== null && PERMANENT_HTTP.has(res.status)
+  const done = recordRetry(rt, rKey, res.retryAfterMs, perm)
+  if (done && num !== undefined) {
+    await noteOnce(
+      rt,
+      i,
+      num,
+      perm
+        ? (res.error ?? `${rt.deps.local?.name ?? 'Slack'} refused it`)
+        : `${rt.deps.local?.name ?? 'Orca Cloud'} couldn't post it`
+    )
+  }
+  const r = bo.slackPostFailureReasonForHttpStatus(res.status)
+  ctx.postPass?.failIf(done && req.state === 'open', rKey, r)
+  // A local card that can't be closed is given up, so the item's next question still goes out.
+  if (done && rt.deps.local && req.state === 'terminal') {
+    return await store.ackSlackIntent(i.itemUid, i.cycle, i.revision)
+  }
+  return false
+}
+
 async function sendAndSettle(
   ctx: DrainPassCtx,
   i: Intent,
@@ -61,29 +98,12 @@ async function sendAndSettle(
   if (rt.stale(epoch, signal) || rt.deps.accountId() !== accountId) {
     return false
   }
-  const res = await rt.deps.sync(req, signal)
+  const res = await rt.deps.sync(req, signal, i)
   if (rt.stale(epoch, signal)) {
     return false
   }
   if (!res.ok) {
-    if (res.status === 401) {
-      rt.retries.delete(rKey)
-      ctx.postPass?.failIf(req.state === 'open', rKey, 'unauthorized')
-      return false
-    }
-    const perm = res.status !== null && PERMANENT_HTTP.has(res.status)
-    const done = recordRetry(rt, rKey, res.retryAfterMs, perm)
-    if (done && num !== undefined) {
-      await noteOnce(
-        rt,
-        i,
-        num,
-        perm ? (res.error ?? 'Slack refused it') : "Orca Cloud couldn't post it"
-      )
-    }
-    const r = bo.slackPostFailureReasonForHttpStatus(res.status)
-    ctx.postPass?.failIf(done && req.state === 'open', rKey, r)
-    return false
+    return await sendFailed(ctx, i, req, res, num)
   }
   const { status, receiptId, error } = res.value
   const openOk = req.state === 'open' && (status === 'posted' || status === 'queued')
@@ -115,6 +135,10 @@ async function sendAndSettle(
   }
   if (!openOk) {
     return (rt.receipts.delete(cKey), cancelConfirm(rt, cKey), true)
+  }
+  // Silenced while the post was on its way: nothing later would close it.
+  if (botWantsNoCards(rt.deps.bot(i.botId))) {
+    return await retire(ctx, i, 'continue_in_orca')
   }
   if (receiptId) {
     setBounded(rt.receipts, cKey, receiptId)
@@ -234,9 +258,9 @@ export const drainDirtyPages = (ctx: DrainPassCtx, hostId: string, active: Set<s
     acctOk &&
     !rt.stale(epoch, signal) &&
     (!rt.deps.knownAccountId || rt.deps.knownAccountId() === accountId)
-  return bo.runSlackQuestionCardPostPass(ok, (postPass) =>
+  const run = (postPass?: DrainPassCtx['postPass']) =>
     drainLoop({ ...ctx, postPass }, hostId, active, () => (acctOk = false))
-  )
+  return rt.deps.local ? run() : bo.runSlackQuestionCardPostPass(ok, run)
 }
 
 async function drainLoop(ctx: DrainPassCtx, hostId: string, active: Set<string>, off: () => void) {

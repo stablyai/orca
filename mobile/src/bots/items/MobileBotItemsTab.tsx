@@ -23,9 +23,10 @@ import { botItemGroupName } from '../../../../src/shared/bots/items/bot-item-sta
 import {
   MobileLoadErrorState,
   MobileNoMatchState,
-  MobileOfflineState,
   MobileStateView
 } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import {
   ListGroup,
   ListRow,
@@ -36,7 +37,6 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { stylesSheet } from './MobileBotItemsTab.styles'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
-import { MobileBotSettingsOffline } from '../settings/MobileBotSettingsOffline'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { MobileBotItemsAllClear } from './MobileBotItemsAllClear'
 import { MobileBotItemRow } from './MobileBotItemRow'
@@ -261,6 +261,7 @@ export function MobileBotItemsTab({
           id={id}
           items={groups[id]}
           total={id === 'closed' ? Math.max(closedTotal, groups.closed.length) : groups[id].length}
+          online={online}
           onMoreClosed={id === 'closed' && !filter.needsYou ? items.loadMoreClosed : null}
           isUnseen={(item) => isBotItemUnseen(item, seenEventId)}
           renderItem={(item) => row(item, id)}
@@ -283,11 +284,8 @@ export function MobileBotItemsTab({
     <>
       {heldStreams}
       {/* A kept list while the host is out: its rows are off, and this says why. */}
-      {!online ? (
-        <MobileBotSettingsOffline hostName={hostName} client={client} online={online} />
-      ) : failed ? (
-        <ReadFailed onRetry={items.retry} />
-      ) : null}
+      <RouteOfflineBanner host={{ name: hostName, client, online }} />
+      {online && failed ? <ReadFailed onRetry={items.retry} /> : null}
       <View
         style={
           failed || !online
@@ -324,6 +322,7 @@ export function ItemGroup({
   id,
   items,
   total,
+  online,
   onMoreClosed,
   isUnseen,
   renderItem,
@@ -332,6 +331,7 @@ export function ItemGroup({
   id: BotItemGroupId
   items: BotItem[]
   total: number
+  online: boolean
   onMoreClosed: (() => Promise<unknown>) | null
   /** Changed since its bot's Items were last opened. */
   isUnseen: (item: BotItem) => boolean
@@ -356,7 +356,7 @@ export function ItemGroup({
       loaded: items.length,
       total
     })
-    if (next.read && onMoreClosed) {
+    if (next.read && online && onMoreClosed) {
       setReading(true)
       await onMoreClosed().catch(() => {})
       setReading(false)
@@ -401,6 +401,7 @@ export function ItemGroup({
                     key="more"
                     title={t('bots.items.group.showMore', 'Show {{count}} more', { count: more })}
                     busy={reading}
+                    disabled={!online && listed === items.length}
                     leading={<View />}
                     onPress={() => void showMore()}
                   />

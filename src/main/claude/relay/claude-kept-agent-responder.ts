@@ -7,8 +7,8 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk'
 import type { ClaudeUiHost } from '../sdk-transport/claude-ui-control-request'
 import { CLAUDE_AGENT_ENDED_ABORT } from '../claude-agent-ended-abort'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { errorMessage } from '#shared/errors/error-message'
 
 type ControlRequest = { request_id: string; request: Record<string, unknown> }
 

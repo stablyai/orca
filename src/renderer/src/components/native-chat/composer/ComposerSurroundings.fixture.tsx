@@ -42,6 +42,8 @@ type Scene = {
   prompt?: 'approval' | 'folded'
   /** The composer stays below the card, as while an IME message is being typed. */
   held?: boolean
+  /** Escape was pressed once in a running turn, so its toast floats above the composer. */
+  escapeToast?: boolean
   /** Chinese copy, whose times read in 24-hour form. */
   zh?: boolean | 'zh-Hant'
   /** A mod draws its band above the tray stack and its line under the composer. */
@@ -170,6 +172,7 @@ function scene(
     stopped = true,
     prompt,
     held = false,
+    escapeToast = false,
     zh = false,
     mods = false,
     trayRows
@@ -212,7 +215,10 @@ function scene(
                       promptReplacesComposer: !held,
                       band: mods ? <NativeChatModBand isWorking={false} /> : undefined,
                       composer: (
-                        <RealComposer footer={mods ? <NativeChatModFooter /> : undefined} />
+                        <RealComposer
+                          escapeStopArmed={escapeToast}
+                          footer={mods ? <NativeChatModFooter /> : undefined}
+                        />
                       ),
                       promptCard: prompt ? <PromptCard kind={prompt} /> : undefined
                     }
@@ -272,6 +278,10 @@ export const heldApproval320 = scene(320, { prompt: 'approval', held: true, usag
 export const heldApproval390 = scene(390, { prompt: 'approval', held: true, usage: limitHit })
 export const heldApproval720 = scene(720, { prompt: 'approval', held: true, usage: limitHit })
 export const heldApproval900 = scene(900, { prompt: 'approval', held: true, usage: limitHit })
+export const escapeToast320 = scene(320, { escapeToast: true, usage: back })
+export const escapeToast390 = scene(390, { escapeToast: true, usage: back })
+export const escapeToast720 = scene(720, { escapeToast: true, usage: back })
+export const escapeToastLimit390 = scene(390, { escapeToast: true, usage: limitHit })
 export const zhLimit320 = scene(320, { usage: limitHit, zh: true })
 export const zhAuto390 = scene(390, { usage: autoOn, zh: true })
 export const zhBack720 = scene(720, { usage: back, zh: true })
