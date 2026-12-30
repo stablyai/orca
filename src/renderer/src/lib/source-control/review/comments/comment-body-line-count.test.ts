@@ -29,6 +29,12 @@ describe('getCommentBodyLayoutLineCount', () => {
     )
   })
 
+  it('returns the cap once the 80th line starts, without scanning the rest of the body', () => {
+    expect(getCommentBodyLayoutLineCount(`${'\n'.repeat(79)}${'x'.repeat(2_000_000)}`)).toBe(
+      COMMENT_BODY_LAYOUT_MAX_LINES
+    )
+  })
+
   it('counts lines that follow a first line longer than the old 64K scan window', () => {
     expect(getCommentBodyLayoutLineCount(`${LONG_FIRST_LINE}\nline2\nline3`)).toBe(3)
   })
