@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import os from 'node:os'
-import type { HostLoad } from '../../shared/diagnostics/host-load'
+import type { HostLoad } from '#shared/diagnostics/host-load'
 import { readHostMemoryUse } from './host-memory'
 
 const REUSE_MS = 1_000

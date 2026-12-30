@@ -68,7 +68,7 @@ export function useMachineLoad(environmentId: string | null, active: boolean): M
           setLoad(null)
           return
         }
-        misses++
+        misses += 1
         // One slow answer keeps the shown reading.
         if (misses > 1 || previous === null) {
           previous = null

@@ -265,6 +265,7 @@ export function useResourceUsageStatusController() {
     projectGroups,
     allWorktrees,
     ...shown,
+    machineListShown: selectedTab === 'resources' && shown.showsMachineList,
     refreshResources: () => {
       if (serverEnvironmentId) {
         shown.refreshServer()

@@ -67,7 +67,7 @@ export function ResourceUsagePopoverPanel({
     endingOrphans,
     openSpaceResults
   } = controller
-  const listShown = controller.selectedTab === 'resources' && controller.showsMachineList
+  const listShown = controller.machineListShown
   // Focus follows a move between the list and a machine, but never the popover's opening.
   const [navigated, setNavigated] = useState(false)
   const showMachine = (opened: boolean): void => {

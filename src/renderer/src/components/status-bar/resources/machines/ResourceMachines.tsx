@@ -6,9 +6,16 @@ import { useTranslate } from '@/i18n/use-translate'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { appStoreActions } from '@/store/actions'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
 import { runtimeStatusForOverall } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { HostListOverflowNote } from '../../../host-picker/HostListOverflowNote'
+import { HostListSearchField } from '../../../host-picker/HostListSearchField'
+import { useBoundedHostRows } from '../../../host-picker/use-bounded-host-rows'
 import { useMachineLabels, type MachineLabel } from '../../usage/use-usage-host-options'
 import { formatMemoryCompact } from '../popover/resource-memory-format'
 import { RESOURCE_LIST_CLS } from '../popover/resource-usage-metrics'
@@ -55,24 +62,33 @@ export function ResourceMachines({
           }
         ]
       : paired
+  // Only drawn rows are asked for their load, so the cap bounds the requests too.
+  const rows = useBoundedHostRows(
+    machines.map((machine) => ({ ...machine, id: machine.hostId })),
+    new Set<string>([LOCAL_EXECUTION_HOST_ID, shownHostId ?? LOCAL_EXECUTION_HOST_ID])
+  )
   return (
-    <div className={cn(RESOURCE_LIST_CLS, 'min-h-0 flex-1')}>
-      {machines.map((machine) => (
-        <MachineRow
-          key={machine.hostId}
-          machine={machine}
-          active={active}
-          autoFocus={focusShown && machine.hostId === shownHostId}
-          onOpen={() => {
-            // Opening the active workspace's machine keeps following it instead of pinning it.
-            appStoreActions.setUsageMachine(
-              machine.hostId === followedHostId ? null : machine.hostId
-            )
-            onOpenMachine()
-          }}
-        />
-      ))}
-    </div>
+    <>
+      {rows.searchable && <HostListSearchField value={rows.query} onChange={rows.setQuery} />}
+      <div className={cn(RESOURCE_LIST_CLS, 'max-h-[33rem] min-h-0')}>
+        {rows.shown.map((machine) => (
+          <MachineRow
+            key={machine.hostId}
+            machine={machine}
+            active={active}
+            autoFocus={focusShown && machine.hostId === shownHostId}
+            onOpen={() => {
+              // Opening the active workspace's machine keeps following it instead of pinning it.
+              appStoreActions.setUsageMachine(
+                machine.hostId === followedHostId ? null : machine.hostId
+              )
+              onOpenMachine()
+            }}
+          />
+        ))}
+      </div>
+      <HostListOverflowNote hiddenCount={rows.hiddenCount} />
+    </>
   )
 }
 

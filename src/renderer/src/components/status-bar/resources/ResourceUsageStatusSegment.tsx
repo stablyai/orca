@@ -3,6 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { Popover, PopoverContent } from '@/components/ui/popover'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ResourcePtyEndAllConfirmation } from './pty/ResourcePtyPanel'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
@@ -85,7 +86,12 @@ export const ResourceUsageStatusSegment = React.memo(
           align="end"
           sideOffset={8}
           {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
-          className="flex h-[min(40rem,var(--radix-popover-content-available-height))] w-[26rem] max-w-[calc(100vw-2rem)] flex-col"
+          className={cn(
+            'flex w-[26rem] max-w-[calc(100vw-2rem)] flex-col',
+            // A short machine list would leave most of the full height empty.
+            !controller.machineListShown &&
+              'h-[min(40rem,var(--radix-popover-content-available-height))]'
+          )}
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => {
             if (takeChatOpenedClose()) {
