@@ -49,6 +49,19 @@ type WorkerShowFields = {
 export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerShowFields> = {
   fields: (value) => {
     const wait = value.observation?.agentWait
+    const remoteReady =
+      value.server?.asOf &&
+      value.worker.stage === 'server_record' &&
+      value.worker.state === 'ready' &&
+      value.dispatch?.status === 'dispatched' &&
+      !value.projection
+    const readNext =
+      remoteReady &&
+      !value.server?.repaired &&
+      value.server?.reachable !== false &&
+      value.dispatch?.id
+        ? renderOrchestrationArgv(['orchestration', 'worker-read', '--dispatch', value.dispatch.id])
+        : undefined
     // A handed-on terminal's row is its follow-up's; its release state is not this worker's.
     const ownTerminal = value.handedOnTo ? null : value.terminalResource
     return {
@@ -60,7 +73,9 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
       state: value.worker.state,
       stage: value.worker.stage,
       settings: workerSettings(value.worker.startOptions),
-      liveness: livenessField(value.projection),
+      liveness: remoteReady
+        ? 'unverifiable (a ready worker may still be working on its server)'
+        : livenessField(value.projection),
       activity: knownActivity(value.projection),
       lastActivity: lastActivity(value.projection),
       progress: value.dispatch?.progressNote ?? undefined,
@@ -99,7 +114,7 @@ export const WORKER_SHOW_VIEW: OrchestrationAgentView<WorkerShowResult, WorkerSh
           : (value.worker.lastError ?? undefined),
       autoReleaseAt: value.autoReleaseAt ?? undefined,
       coordinatedFrom: value.coordinatedFrom ?? undefined,
-      next: value.projection ? renderOrchestrationArgv(value.projection.nextAction.argv) : undefined
+      next: value.projection ? renderOrchestrationArgv(value.projection.nextAction.argv) : readNext
     }
   }
 }
