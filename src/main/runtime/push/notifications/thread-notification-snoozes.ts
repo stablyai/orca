@@ -182,12 +182,9 @@ export function isPhoneFinishSnoozed(
   if (isQuietThreadFinish(snooze, news)) {
     return true
   }
-  if (news.provider && snooze.provider && news.provider !== snooze.provider) {
-    // The session before this one in the pane is still snoozed.
-    return false
-  }
   const { revision } = snooze
-  const returnedAt = hasNewThreadMessage(snooze, news) ? undefined : now
+  const otherSession = !!news.provider && !!snooze.provider && news.provider !== snooze.provider
+  const returnedAt = otherSession || hasNewThreadMessage(snooze, news) ? undefined : now
   setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, { returnedAt })
   return false
 }
