@@ -1,4 +1,4 @@
-import type { ChatMoveCut } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import type { ChatMoveCut } from '#shared/native-chat/chat-move-reason'
 import * as usageLimit from '../recovery/structured-agent-session-host-background'
 import { createStructuredAgentSessionConversationReads } from './structured-agent-session-conversation-reads'
 import { createStructuredAgentSessionHostContexts } from './structured-agent-session-host-contexts'
