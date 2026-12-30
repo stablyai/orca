@@ -23,6 +23,7 @@ import { getLocalChatActions } from '../../../../local-connectors/chat-actions'
 import { actsForOwner, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { BotActingTurn } from '../../../../bots/access/bot-request-asker'
 import { whomReadIsFor, whyNotAsThem } from '../../../../bots/turns/bot-read-for'
+import { sameSession } from '../../../../bots/turns/bot-turn-for'
 import type { RpcContext } from '../../core'
 import { ConnectorActError } from './connector-act-error'
 import { noteBotRequestPost } from '../orchestration/messaging/bot-request-outcome'
@@ -166,6 +167,9 @@ export async function dispatchLocalConnectorAction(
         read = await whomReadIsFor(runtime, input.bot.id, input.sessionId, verifiedSessionId, turn)
         return localReadIsFor(read, target !== null)
       },
+      verified:
+        caller.verifiedSessionId !== undefined &&
+        sameSession(caller.verifiedSessionId, input.sessionId),
       ...(context.signal ? { signal: context.signal } : {})
     }
   )

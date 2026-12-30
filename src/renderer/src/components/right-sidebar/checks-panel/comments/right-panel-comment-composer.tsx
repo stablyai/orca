@@ -11,6 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { cn } from '@/lib/class-names'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { replaceTextareaText } from '@/lib/text-input/replace-textarea-text'
 import {
   getCommentBodySubmitState,
   hasBoundedCommentBodyText
@@ -186,13 +187,11 @@ export function RightPanelCommentComposer({
       if (!textarea) {
         return
       }
-      const next = applyMarkdownAction(
-        imageDisplayValue,
-        textarea.selectionStart,
-        textarea.selectionEnd,
-        action
-      )
-      changeImageBody(next.value)
+      const { selectionStart, selectionEnd, value } = textarea
+      const next = applyMarkdownAction(value, selectionStart, selectionEnd, action)
+      if (!replaceTextareaText(textarea, next.value, selectionStart, selectionEnd)) {
+        changeImageBody(next.value)
+      }
       scheduleRightPanelCommentFocusTimer(selectionTimerRef, () => {
         if (!textarea.isConnected) {
           return
@@ -201,7 +200,7 @@ export function RightPanelCommentComposer({
         textarea.setSelectionRange(next.selectionStart, next.selectionEnd)
       })
     },
-    [imageDisplayValue, changeImageBody]
+    [changeImageBody]
   )
 
   const submit = useCallback(async () => {
