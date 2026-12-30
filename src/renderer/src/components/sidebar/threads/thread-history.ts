@@ -1,6 +1,6 @@
 import { settledThreadKey } from './thread-keys'
 import { ClosedChoices, noClosedChoices, memoizeOpenProjection } from './snooze/closed-choices'
-import { syncPhoneSnooze } from './snooze/thread-notification-sync'
+import { noteWakeChosen, syncPhoneSnooze } from './snooze/thread-notification-sync'
 import { registerThreadChats } from '@/lib/workspace/tabs/close/listed-thread-chats'
 import { useTabsSentToOtherWindows } from '@/lib/workspace/tab-moves/tabs-sent-to-other-windows'
 import { useThreadSnapshots } from './use-thread-snapshots'
@@ -390,6 +390,8 @@ function useHistoryWrites(
 ) {
   const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set())
   async function replace(record: SavedThread, marker: SavedThread | null) {
+    const wakes = record.snoozedUntil && (!marker || marker.deleted)
+    const forgetWake = wakes ? noteWakeChosen(record, directHosts) : undefined
     setHistory((previous) => {
       if (previous.profile !== profile) {
         return previous
@@ -406,6 +408,7 @@ function useHistoryWrites(
       try {
         await writer.replace(record, marker)
       } catch (error) {
+        forgetWake?.()
         setHistory((previous) => {
           if (previous.profile !== profile) {
             return previous
@@ -417,7 +420,7 @@ function useHistoryWrites(
         throw error
       }
     }
-    if (record.snoozedUntil && (!marker || marker.deleted)) {
+    if (wakes) {
       syncPhoneSnooze(profile, record, false, directHosts)
     }
   }
@@ -431,8 +434,11 @@ function useHistoryWrites(
       return
     }
     const row = { ...record, ...change }
+    const wakes = record.snoozedUntil && !row.snoozedUntil
+    const forgetWake = wakes ? noteWakeChosen(record, directHosts) : undefined
     setHistory((previous) => updateChoices(previous, profile, [row], visible))
-    const rollBack = () =>
+    const rollBack = () => {
+      forgetWake?.()
       setHistory((previous) => {
         const latest =
           previous.live?.get(row.key) ??
@@ -444,10 +450,11 @@ function useHistoryWrites(
         // Roll back the base too, before releasing a pending provider-key migration.
         return updateChoices(previous, profile, [restoreCompletion(latest, record)])
       })
+    }
     if (writer) {
       await saveChoice(() => writer.choose(row, record), rollBack, row.key, setSaving)
     }
-    if (record.snoozedUntil && !row.snoozedUntil) {
+    if (wakes) {
       // The pane may have disappeared while the wake was saving.
       syncPhoneSnooze(profile, record, false, directHosts)
     } else if (record.chat && closed && row.snoozedUntil) {

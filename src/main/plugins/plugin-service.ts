@@ -11,6 +11,7 @@ import {
   discoverPlugins,
   getPluginsDataDir,
   getUserPluginsDir,
+  isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
   type ValidDiscoveredPlugin
 } from './discovery/plugin-discovery'
@@ -25,12 +26,15 @@ import {
 } from './runtime/plugin-service-host-call'
 import { LazyPluginPanelBridge } from './panels/lazy-plugin-panel-bridge'
 import { LazyPluginPanelController } from './panels/lazy-plugin-panel-controller'
+import { pluginNeedsResidentWorker } from './workers/worker-admission/plugin-resident-worker'
 import { LazyPluginWorkerController } from './workers/lazy-plugin-worker-controller'
 import { PluginServiceHousekeeping } from './development/plugin-service-housekeeping'
 import {
   collectApprovedWorkerSpecs,
   isApprovedWorkerSpec
 } from './workers/worker-admission/plugin-worker-reconciliation'
+import { pluginHoldsConnection } from './workers/worker-admission/plugin-chat-app-connection'
+import type { PluginWorkerHandle } from './workers/parent-process/plugin-host-process-types'
 import type { PluginRunState } from './workers/worker-supervision/plugin-supervisor'
 import {
   isPluginApproved,
@@ -268,6 +272,11 @@ export class PluginService {
   readonly workerState = (pluginKey: string): { state: PluginRunState; restarts: number } =>
     this.workerController.state(pluginKey)
 
+  /** Its live process, without starting one. */
+  runningWorker(pluginKey: string): PluginWorkerHandle | null {
+    return this.workerController.runningHandle(pluginKey)
+  }
+
   activationError(pluginKey: string): string | null {
     return (
       pluginPolicyBlockError(this.options, pluginKey) ??
@@ -322,6 +331,15 @@ export class PluginService {
     this.notifyChanged(false)
   }
 
+  async restartPlugin(pluginKey: string): Promise<void> {
+    await this.deactivatePlugin(pluginKey)
+    const plugin = this.findApprovedPlugin(pluginKey)
+    if (plugin && pluginNeedsResidentWorker(plugin.manifest)) {
+      // Why not awaited: a worker that never becomes ready would hold the restart; ensure records its error.
+      void this.workerController.ensure(plugin).catch(() => undefined)
+    }
+  }
+
   /** Reconcile consent/enablement without rereading files or starting workers. */
   readonly reconcileActivationState = (): Promise<void> =>
     this.enqueue(() => this.performActivationStateReconciliation())
@@ -338,13 +356,27 @@ export class PluginService {
     this.notifyChanged(true)
   }
 
-  async dispose(): Promise<void> {
+  /** For an exit that skips the quit teardown: a plugin's connection must not outlive this app. */
+  async closeConnections(): Promise<void> {
+    const holdsConnection = this.installed.discovered.some(
+      (plugin) => !isInvalidDiscoveredPlugin(plugin) && pluginHoldsConnection(plugin.manifest)
+    )
+    if (holdsConnection) {
+      await this.dispose()
+    }
+  }
+
+  /** `closeWithinMs` shortens the time each worker gets to close. */
+  async dispose(closeWithinMs?: number): Promise<void> {
     this.disposed = true
     this.housekeeping.dispose()
     this.panels.dispose()
     this.panelBridge.dispose()
     // Why stop workers first: a refresh may be waiting on a worker slot only shutdown releases.
-    await Promise.all([this.workerController.dispose(), this.refreshChain.catch(() => undefined)])
+    await Promise.all([
+      this.workerController.dispose(closeWithinMs),
+      this.refreshChain.catch(() => undefined)
+    ])
     await this.audit.flush()
   }
 }

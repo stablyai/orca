@@ -3,19 +3,20 @@ import {
   isMcpConfigInspectionNameWithinLimit,
   MCP_CONFIG_INSPECTION_MAX_ENV_FIELDS
 } from './mcp-config-inspection-limits'
+import { holdsSecretKey } from '../../observability/secret-key-shapes'
 import type { McpServerIssueCode, McpServerSummary, McpServerTransport } from './mcp-config'
 
 const SENSITIVE_ENV_KEY_PATTERN =
   /(api[_-]?key|auth|bearer|cookie|credential|password|private[_-]?key|secret|session|token)/i
+// Looser than the shared key list, which is asked too.
 const SENSITIVE_ENV_VALUE_PATTERN = new RegExp(
   [
     'sk-[A-Za-z0-9_-]{12,}',
     'gh[pousr]_[A-Za-z0-9_]{12,}',
     '\\bgithub_pat_[A-Za-z0-9_]{20,}\\b',
     '\\bglpat-[A-Za-z0-9_-]{20,}',
-    '(?<![A-Za-z0-9_-])AIza[0-9A-Za-z_-]{35}(?![A-Za-z0-9_-])',
-    '(?<![A-Za-z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}(?![A-Za-z0-9])',
     'xox[baprse]-[A-Za-z0-9-]{12,}',
+    '(?<![A-Za-z0-9_-])xai-[A-Za-z0-9]{40,}(?![A-Za-z0-9_-])',
     '(?<![A-Za-z0-9])xapp-\\d-[A-Za-z0-9-]{10,}'
   ].join('|')
 )
@@ -96,7 +97,9 @@ function inspectMcpEnv(env: unknown): BoundedEnv {
       return { oversized: true }
     }
     masked[key] =
-      SENSITIVE_ENV_KEY_PATTERN.test(key) || SENSITIVE_ENV_VALUE_PATTERN.test(value)
+      SENSITIVE_ENV_KEY_PATTERN.test(key) ||
+      SENSITIVE_ENV_VALUE_PATTERN.test(value) ||
+      holdsSecretKey(value)
         ? '••••••••'
         : value
   }

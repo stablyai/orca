@@ -11,7 +11,6 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import type { RelayedWslCopies } from '../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
-import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import {
   choiceRevision,
   messageFields,
@@ -20,6 +19,7 @@ import {
 } from './snooze/snooze-history'
 import { isClientAuthoritativeAgentStatusPane } from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
 import { threadMessageIdentity } from '#shared/notifications/thread-snooze'
+import { threadTurn } from '#shared/threads/thread-record'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 
 export type PendingClose = { revision?: number } & (
@@ -122,13 +122,7 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
 
 function threadActivity(thread: SidebarThread, entry?: AgentStatusEntry) {
   return {
-    turn:
-      entry?.turnStartedAt ??
-      // A conversation command or background child work keeps the row working without a request turn.
-      (entry?.state === 'working' && !entry.commandOnly && !isAgentStatusHeldOpenByChildWork(entry)
-        ? ((entry.mainAgent?.state === 'working' ? entry.mainAgent.stateStartedAt : undefined) ??
-          entry.stateStartedAt)
-        : undefined),
+    turn: threadTurn(entry),
     ...(entry?.mirroredSubmission ??
       threadMessageIdentity(
         entry,
@@ -140,12 +134,18 @@ function threadActivity(thread: SidebarThread, entry?: AgentStatusEntry) {
   }
 }
 
+export const launchPaneKey = (tabId: string) => `launch-${tabId}`
+
+/** A launched tab whose agent has not reported a turn. */
+export const isLaunchRow = ({ tabPaneKey, paneKey, tab }: SidebarThread) =>
+  (tabPaneKey ?? paneKey) === launchPaneKey(tab.id)
+
 export function describe(thread: SidebarThread, reported: string | undefined): SavedThread | null {
   const { agentType: agent, worktree, tab } = thread
   const pane = thread.tabPaneKey ?? thread.paneKey
   const chat = chatPaneKeySessionId(pane)
   const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
-  const tabOnly = thread.plainTerminal || pane === `launch-${tab.id}` || undefined
+  const tabOnly = thread.plainTerminal || isLaunchRow(thread) || undefined
   if (!chat && !entry && !tabOnly) {
     return null
   }
@@ -179,6 +179,18 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
 
     at: thread.latestTimestamp || tab.createdAt
   }
+}
+
+/** A launched tab's row once it stands for the session it resumes. */
+export function resumedRow(row: SavedThread, paneKey: string, session: string): SavedThread {
+  const resumed = {
+    ...row,
+    provider: session,
+    pane: paneKey,
+    tabOnly: undefined,
+    boundPane: undefined
+  }
+  return { ...resumed, key: settledThreadKey(resumed) }
 }
 
 export function tabRecord(row: SavedThread, saved: SavedThread | undefined): SavedThread | null {
@@ -262,7 +274,7 @@ const WEEK = 7 * 24 * 60 * 60 * 1000
 function deadline(row: SavedThread, protectedFromCompletion: boolean | undefined) {
   return row.done || row.archived || protectedFromCompletion || row.at <= 0
     ? Infinity
-    : Math.max(row.at, row.reopenedAt ?? 0, row.snoozedUntil ?? 0) + WEEK
+    : Math.max(row.at, row.reopenedAt ?? 0, row.resumedAt ?? 0, row.snoozedUntil ?? 0) + WEEK
 }
 
 export function completionDeadline(row: SavedThread) {

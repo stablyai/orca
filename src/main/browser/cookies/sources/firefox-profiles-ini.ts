@@ -4,8 +4,6 @@ import { join, posix, win32 } from 'node:path'
 
 export const MAX_PROFILES_INI_BYTES = 1024 * 1024
 
-const CUSTOM_PROFILE_ID_RE = /^custom-[0-9a-f]{16}$/
-
 export type FirefoxInstallLocation = {
   iniDir: string
   profilesRoot: string
@@ -202,10 +200,6 @@ export function firefoxProfileFolderKey(
   const isWin32 = isWin32Platform(platform)
   const resolved = (isWin32 ? win32 : posix).resolve(folder)
   return isWin32 ? resolved.toLowerCase() : resolved
-}
-
-export function isFirefoxCustomProfileId(id: string): boolean {
-  return CUSTOM_PROFILE_ID_RE.test(id)
 }
 
 export function firefoxCustomProfileId(

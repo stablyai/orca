@@ -731,6 +731,17 @@ describe('KittyKeyboard', () => {
         const result = kitty.evaluate(createEvent({ key: '%', shiftKey: true, code: 'Digit5' }), flags);
         assert.strictEqual(result.key, '\x1b[53;2;37u');
       });
+
+      // Orca: repeat events must still include :2 when associated text is reported.
+      it('reports an unmodified repeat with its text', () => {
+        const event = createEvent({ key: 'a', code: 'KeyA' });
+        assert.strictEqual(kitty.evaluate(event, 27, KittyKeyboardEventType.REPEAT).key, '\x1b[97;1:2;97u');
+      });
+
+      it('keeps the shifted key and text on repeat', () => {
+        const event = createEvent({ key: 'A', code: 'KeyA', shiftKey: true });
+        assert.strictEqual(kitty.evaluate(event, 31, KittyKeyboardEventType.REPEAT).key, '\x1b[97:65;2:2;65u');
+      });
     });
 
     describe('REPORT_ALTERNATE_KEYS flag', () => {

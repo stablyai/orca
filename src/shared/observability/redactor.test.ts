@@ -288,8 +288,30 @@ describe('redactor — server-mode path redaction', () => {
         'keep //wsl.localhost.example.com/share, //wslfoo/x, https://wsl.localhost.example.com/a and https://github.com/stablyai/orca',
       expected:
         'keep //wsl.localhost.example.com/share, //wslfoo/x, https://wsl.localhost.example.com/a and https://github.com/stablyai/orca'
+    },
+    {
+      name: 'spaced stack frames, keeping web frames and prose',
+      input:
+        'Error: x\r\n    at async f (C:\\Users\\Alice Smith\\a.js:1:2)\r\n    at eval (eval at g (/Users/alice/Client Projects/a.js:1:2), <anonymous>:1:1)\r\n    at h (https://example.com/a.js:1:2)\r\nread C:\\a.txt at noon',
+      expected:
+        'Error: x\r\n    at async f ([redacted:path])\r\n    at eval (eval at g ([redacted:path])\r\n    at h (https://example.com/a.js:1:2)\r\nread [redacted:path] at noon'
+    },
+    {
+      name: 'a spaced last stack frame cut off before its line number',
+      input: 'Error: x\n    at f (C:\\Users\\Alice Smith\\Client X\\ind',
+      expected: 'Error: x\n    at f ([redacted:path]'
+    },
+    {
+      name: 'two spaced stack frames on one line',
+      input: 'at f (/Users/alice/Client Projects/a.js:1:2) at g (/Users/bob smith/b.js:3:4)',
+      expected: 'at f ([redacted:path]) at g ([redacted:path])'
+    },
+    {
+      name: 'a quoted path with a space before a separator in a stack frame',
+      input: 'at open "/Users/alice/Client Secret /x/a.js":1:2',
+      expected: 'at open [redacted:path]:1:2'
     }
-  ])('redacts forward-slash WSL paths in server mode: $name', ({ input, expected }) => {
+  ])('redacts paths in server mode: $name', ({ input, expected }) => {
     const once = redactString(input, 'server')
     expect(once).toBe(expected)
     expect(redactString(once, 'server')).toBe(once)
@@ -523,6 +545,36 @@ describe('redactor - xAI API keys', () => {
     [prose, prose]
   ])(
     'redacts xAI/Grok API keys without touching placeholders or lookalikes %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
+})
+
+describe('redactor - Linear API keys', () => {
+  const key40 = ['lin_api', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0'].join('_')
+  const key48 = ['lin_api', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0a1B2c3D4'].join('_')
+  const lowerDigit = ['lin_api', 'abcdefghijklmnopqrst12345678901234567890'].join('_')
+  const repeatedLower = ['lin_api', 'x'.repeat(40)].join('_')
+  const repeatedDigit = ['lin_api', '0'.repeat(40)].join('_')
+  const prose = [
+    'lin_api_key',
+    'lin_api_short123',
+    `my${key40}`,
+    `${key40}-suffix`,
+    repeatedLower,
+    repeatedDigit
+  ].join(' ')
+
+  it.each([
+    [`linear sync failed with ${key40}`, 'linear sync failed with [redacted:linear-api-key]'],
+    [`linear sync failed with ${key48}.`, 'linear sync failed with [redacted:linear-api-key].'],
+    [`lower+digit ${lowerDigit}`, 'lower+digit [redacted:linear-api-key]'],
+    [prose, prose]
+  ])(
+    'redacts Linear API keys without touching placeholders or lookalikes %#',
     (input, expected) => {
       expect(redactString(input)).toBe(expected)
       expect(redactString(expected)).toBe(expected)

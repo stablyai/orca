@@ -19,7 +19,9 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { launcherStylesSheet } from './launcher-styles'
+import { useLauncherFrame } from './launcher-frame'
 import type { LauncherDictation } from './launcher-dictation'
+import { LauncherMachineMenu } from './LauncherMachineMenu'
 import { LauncherMentionedBots } from './LauncherMentionedBots'
 import { LauncherSetupAsk } from './LauncherSetupAsk'
 import { LauncherTags } from './LauncherTags'
@@ -53,7 +55,22 @@ export type LauncherBoxModel = {
     menu: (() => ActionSheetAction[][]) | null
   } | null
   /** Named only when it isn't obvious: another computer, or a choice of them. */
-  runTarget: { label: string; icon: ReactNode; onPress: (() => void) | undefined } | null
+  runTarget: {
+    label: string
+    icon: ReactNode
+    onPress: (() => void) | undefined
+    /** Not the paired computer itself. */
+    remote: boolean
+    /** Every host the project can run on from this computer. */
+    choices: readonly {
+      hostId: string
+      label: string
+      local: boolean
+      checked: boolean
+      installationId?: string
+      onPick: () => void
+    }[]
+  } | null
   details: { changed: boolean; onPress: () => void } | null
   tags: readonly { key: string; label: string; onPress?: () => void; onRemove?: () => void }[]
   setupAsk: {
@@ -120,6 +137,7 @@ export function LauncherBox({
   const inputRef = useRef<TextInputInstance>(null)
   const keepsKeyboard = useKeyboardPersistingTaps('handled')
   const { project, place, details, submit, agent, setupAsk } = model
+  const machine = useLauncherFrame()?.machine
   const locked = submit.busy
   const [aboveText, setAboveText] = useState<number>(WHERE_ROW_HEIGHT)
   const [tagsHeight, setTagsHeight] = useState(0)
@@ -152,7 +170,7 @@ export function LauncherBox({
   return (
     <View ref={keepsKeyboard}>
       <View onLayout={(event) => setAboveText(event.nativeEvent.layout.height)}>
-        {project || place || details ? (
+        {machine || project || place || details ? (
           <LauncherWhereRow model={model} anchors={anchors} leaving={leaving} />
         ) : null}
         {setupAsk ? <LauncherSetupAsk ask={setupAsk} locked={locked} /> : null}
@@ -250,7 +268,7 @@ export function LauncherBox({
 
 /** The box's short menus, drawn beside the sheets so the keyboard stays up under them. */
 export function LauncherMenus({
-  model: { menu, onMenuChange, project, place, attach },
+  model: { menu, onMenuChange, project, place, attach, runTarget },
   anchors
 }: {
   model: LauncherBoxModel
@@ -260,6 +278,7 @@ export function LauncherMenus({
   const onClose = () => onMenuChange(null)
   return (
     <>
+      <LauncherMachineMenu runTarget={runTarget} />
       <PullDownMenu
         visible={menu === 'attach' && !!attach}
         anchorRef={anchors.attach}

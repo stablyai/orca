@@ -3,6 +3,7 @@ import { revokeDeletedBotShareDevices } from '../../../bots/team-share/bot-share
 import type { BotController } from '../../../bots/core/bot-controller'
 import type { UnsettledBotSessions } from '../../../bots/chats/bot-unsettled-sessions'
 import type { BotLookAroundStore } from '../../../bots/look-around/bot-look-around-store'
+import type { InstalledChatAppHost } from '../../../plugins/chat-apps/chat-app-host-install'
 import type { InstalledLarkHost, LarkHostService } from '../../../lark/lark-host-install'
 import type { InstalledWeComHost, WeComHostService } from '../../../wecom/wecom-host-install'
 import type {
@@ -22,6 +23,7 @@ export type BotMessagingHosts = {
   larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null
   wecomHost: WeComHostService | null
   wecomHostLifecycle: Omit<InstalledWeComHost, 'stop'> | null
+  chatAppHostLifecycle: InstalledChatAppHost | null
 }
 
 /** Everything the runtime keeps for a bot outside its record. */

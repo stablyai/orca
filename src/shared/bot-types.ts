@@ -1,6 +1,6 @@
 import {
-  BOT_AGENTS,
   BotSchema,
+  isValidBotAgent,
   type Bot,
   type BotAgent,
   type BotDiscordLink,
@@ -18,6 +18,7 @@ export {
   BOT_HELD_BACK_AGENTS,
   BOT_AGENTS,
   BOT_NEW_AGENT_PRIORITY,
+  BotAgentSchema,
   BOT_NAME_MAX_LENGTH,
   BOT_HANDED_PAIRED_WORKSPACES_MAX,
   BOT_MAX_MEMBERS,
@@ -56,7 +57,7 @@ export {
 } from './bots/core/bot-record-schemas'
 
 export function isBotAgent(agent: string): agent is BotAgent {
-  return BOT_AGENTS.some((entry) => entry === agent)
+  return isValidBotAgent(agent)
 }
 
 /** Memory upkeep runs tool-free, so every bot agent runs it; Look around is `lookAroundSupported`. */
@@ -227,6 +228,14 @@ export function botMembersFrom(members: readonly BotMember[], source: string): B
 
 /** One person on a connector's service, as Who can ask names them for removal. */
 type BotMemberKey = Pick<BotMember, 'id' | 'workspaceId'> & { source: string }
+
+export function botMemberKey(member: BotMember): BotMemberKey {
+  return {
+    id: member.id,
+    source: botMemberSource(member),
+    ...(member.workspaceId ? { workspaceId: member.workspaceId } : {})
+  }
+}
 
 /** Everyone but that person; a key without a workspace matches them in every workspace of the service. */
 export function withoutBotMember(members: readonly BotMember[], key: BotMemberKey): BotMember[] {
