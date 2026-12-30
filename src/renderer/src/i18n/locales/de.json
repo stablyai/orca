@@ -9278,9 +9278,7 @@
           "confirmHost": "Speicherort: {{host}}.",
           "confirmPermanent": "Dies kann nicht rückgängig gemacht werden.",
           "failed": "Skills konnten nicht gelöscht werden",
-          "hostUnavailable": "Der ausgewählte Rechner konnte nicht erreicht werden. Aktualisieren und erneut versuchen.",
           "hostUnresolved": "Der Rechner, auf dem diese Skills liegen, wird noch ermittelt.",
-          "hostUpdateRequired": "Zum Löschen von Skills Orca auf dem ausgewählten Rechner aktualisieren.",
           "nothingOne": "Dieser Skill kann von hier aus nicht gelöscht werden.",
           "placementSummaryParts": "Entfernt {{parts}} in {{roots}}.",
           "placementJoin": " und ",
@@ -18986,6 +18984,13 @@
             "createInProgress": "Wird erstellt…",
             "workspaceHostUnresolved": "Der Host des Arbeitsbereichs konnte nicht ermittelt werden. Den Arbeitsbereich aktualisieren und erneut versuchen.",
             "branchDiscoveryFailed": "Branch-Erkennung fehlgeschlagen."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Basis-Branch, {{value0}}",
+            "pushAndCreateDraft": "Pushen und {{value0}} als Entwurf erstellen",
+            "createDraft": "{{value0}} als Entwurf erstellen",
+            "generate": "Titel und Beschreibung generieren",
+            "stop": "Generierung von Titel und Beschreibung stoppen"
           }
         }
       },
