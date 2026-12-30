@@ -7,6 +7,7 @@ import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import {
   readWorkspaceReviewPR,
+  workspaceReviewCacheKeys,
   type PRCacheView
 } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
 import {
@@ -30,13 +31,13 @@ export type HostPRBackfillEntryState = {
   inFlight: boolean
 }
 
-export function linkedPRAttemptKey(cacheKey: string, linkedPR: number): string {
+export function linkedPRAttemptKey(cacheKey: string, linkedPR: number | null): string {
   return `${cacheKey}\0${linkedPR}`
 }
 
 export function isHostPRBackfillEntryFreshOrFinal(
   entry: { data: { number: number; state: string } | null; fetchedAt: number } | undefined,
-  linkedPR: number,
+  linkedPR: number | null,
   state: Pick<HostPRBackfillEntryState, 'attemptedAt' | 'verifiedAt'>,
   at: number
 ): boolean {
@@ -50,7 +51,7 @@ export function isHostPRBackfillEntryFreshOrFinal(
 
 export function hostPRBackfillSortAt(
   entry: { data: { number: number } | null; fetchedAt: number } | undefined,
-  linkedPR: number,
+  linkedPR: number | null,
   state: Pick<HostPRBackfillEntryState, 'attemptedAt' | 'verifiedAt'>
 ): number {
   const fetchedAt =
@@ -116,7 +117,7 @@ export type HostPRBackfillWorktree = Pick<
   Partial<Pick<Worktree, 'isBare' | 'linkedWorkItem' | 'linkedItems' | 'suppressedGitHubPR'>>
 
 export type EligibleHostPRBackfillTarget = {
-  linkedPR: number
+  linkedPR: number | null
   linkedPRUrl?: string
 }
 
@@ -134,6 +135,7 @@ export function cachedGitHubPRUrl(
 export type HostPRBackfillTargetOptions = {
   /** Also refresh unlinked cached closed PRs with a pinned repository URL (cleanup closed-PR TTL verification). */
   includeClosedUnlinked?: boolean
+  discoverBranches?: ReadonlyMap<string, string>
 }
 
 export function eligibleHostPRBackfillTarget(
@@ -157,6 +159,15 @@ export function eligibleHostPRBackfillTarget(
   if (typeof linkedPR === 'number' && Number.isSafeInteger(linkedPR) && linkedPR > 0) {
     const linkedPRUrl = getWorktreeGitHubPRUrl(worktree, linkedPR)
     return linkedPRUrl ? { linkedPR, linkedPRUrl } : { linkedPR }
+  }
+  if (
+    options?.discoverBranches?.get(worktree.id) === worktree.branch &&
+    worktree.branch.startsWith('refs/heads/') &&
+    !worktree.suppressedGitHubPR &&
+    prCache &&
+    workspaceReviewCacheKeys(worktree, repo).every((key) => !prCache[key])
+  ) {
+    return { linkedPR: null }
   }
   // Unlinked cached PRs must pin their saved repository URL so forks never match an unrelated PR number.
   const cached = prCache ? readWorkspaceReviewPR(worktree, repo, prCache) : null
@@ -267,10 +278,12 @@ export type HostPRBackfillRuntime = {
       }>
     }
   }
+  getRepoSlug(repoSelector: string): Promise<NonNullable<PRInfo['prRepo']> | null>
   getRepoPRForBranch(request: {
     repoSelector: string
     branch: string
-    linkedPRNumber: number
+    linkedPRNumber: number | null
+    recordOutcome?: boolean
     fallbackPRNumber: null
     acceptMergedFallbackPR: false
     currentHeadOid: string | null

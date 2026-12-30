@@ -38,7 +38,7 @@ import {
 import type { WorkspaceCleanupGitEvidencePass } from './scan/workspace-cleanup-git-evidence-reuse'
 import {
   cleanupInputWithoutGit,
-  findBotCleanupPRBackfillIds,
+  findBotCleanupPRBackfillTargets,
   isOwnedCleanupSummary,
   listWorkspaceCleanupOwnedRepos,
   needsCleanupGitEvidence,
@@ -163,7 +163,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
     let preGit = await collectBotCleanupPreGitContext({ ...basePre, summaries })
 
     // Backfill PR cache for candidate bot worktrees and any bot-associated stale unlinked closed PRs.
-    const backfillIds = await findBotCleanupPRBackfillIds({
+    const backfill = await findBotCleanupPRBackfillTargets({
       summaries,
       repos,
       policies,
@@ -178,11 +178,11 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       signal
     })
     const isRecheck = worktreeId !== undefined || folderKey !== undefined
-    if (backfillIds.length > 0) {
+    if (backfill.worktreeIds.length > 0) {
       await backfillWorkspaceCleanupPRCache({
         store,
         runtime,
-        worktreeIds: backfillIds,
+        ...backfill,
         includeClosedUnlinked: true,
         signal
       })

@@ -389,3 +389,87 @@ describe('workspace cleanup linked-PR backfill and merge safety', () => {
     })
   })
 })
+
+it('only credits a cold bot branch for a merged PR proving this checkout in the same repository', async () => {
+  const { repo, worktree, headOid } = createRepoWithFeatureWorktree()
+  worktree.linkedPR = null
+  // ast-grep-ignore: test-no-wall-clock -- compare with the real checkout timestamps after the activity guard.
+  const now = Date.now() + 2 * 60 * 60 * 1000
+  const origin = { owner: 'o', repo: 'r' }
+  const merged = makePR({
+    headRefName: 'feat/linked-pr',
+    headSha: 'b'.repeat(40),
+    prRepo: origin,
+    headRepo: origin
+  })
+  const scan = async (pr: PRInfo) => {
+    let cache: PersistedState['githubCache'] = { pr: {}, issue: {} }
+    const store = partialRuntimeStore({
+      getProjects: () => [],
+      getRepos: () => [repo],
+      getWorktreeMeta: () => ({
+        ...worktree,
+        botOwner: { how: 'created', installationId: 'host', botId: 'bot' }
+      }),
+      getGitHubCache: () => cache,
+      setGitHubCache: (next) => {
+        cache = next
+      }
+    })
+    const runtime = {
+      parts: {
+        events: { clientEvents: { on: () => () => {} } },
+        bots: {},
+        host: { readStoreInstallationId: async () => 'host' },
+        orchestration: { getExistingOrchestrationDb: () => null },
+        commands: {
+          hostPRCache: null,
+          listHostPRCacheWorktrees: async () => ({ worktrees: [worktree], repos: [repo] })
+        },
+        overview: {
+          getWorktreePs: async () => ({
+            truncated: false,
+            worktrees: [
+              {
+                ...worktree,
+                workspaceKind: 'git',
+                worktreeId: worktree.id,
+                agents: [],
+                isActive: false,
+                unverifiableTerminalCount: 0
+              }
+            ]
+          })
+        }
+      },
+      getRepoSlug: async () => origin,
+      getRepoPRForBranch: async ({ currentHeadOid }: { currentHeadOid: string }) =>
+        currentHeadOid === headOid
+          ? { kind: 'found', pr, fetchedAt: 1 }
+          : { kind: 'no-pr', fetchedAt: 1 }
+    }
+    const [row] = await collectWorkspaceCleanupWorkspaces({
+      store,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture implements the cleanup scan's runtime reads.
+      runtime: runtime as unknown as OrcaRuntimeService,
+      globalRules: { ...getDefaultWorkspaceCleanupRules(), merged: { enabled: true } },
+      now,
+      readPairedFolderChildren: async () => ({ complete: true, children: [] })
+    })
+    return evaluateWorkspaceCleanup(row!.input, row!.policy, now)
+  }
+  expect((await scan(merged)).action).toBe('keep')
+  expect((await scan({ ...merged, state: 'closed', headSha: headOid })).action).toBe('keep')
+  expect(
+    (await scan({ ...merged, headSha: headOid, headRepo: { owner: 'fork', repo: 'r' } })).action
+  ).toBe('keep')
+  expect((await scan({ ...merged, headSha: headOid, headRefName: 'other' })).action).toBe('keep')
+  expect(await scan({ ...merged, headSha: headOid })).toEqual({
+    action: 'delete',
+    reason: 'bot-workspace'
+  })
+  expect(await scan({ ...merged, confirmedContainedHeadOid: headOid })).toEqual({
+    action: 'delete',
+    reason: 'bot-workspace'
+  })
+})
