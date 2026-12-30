@@ -70,6 +70,8 @@ export const BOT_ITEM_LIMITS = {
   wait: 200,
   /** A sanity bound, not a budget: a busy item gathers hundreds of workers. */
   links: 1_000,
+  /** A group's rooms and threads hold one session per member, and keep each one a member left. */
+  listChatsMax: 5_000,
   listPage: 50,
   /** Also the most items one list read names by uid. */
   listPageMax: 100,
