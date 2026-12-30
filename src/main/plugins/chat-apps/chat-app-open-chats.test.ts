@@ -359,8 +359,10 @@ it('keeps such a chat closed after a restart, whatever closed it', async () => {
     quit = () => state.close()
     const none = async () => null
     const nothing = () => undefined
-    const deps = { state, bot: nothing, journal: none, tellOwner: nothing, drained: nothing }
-    return { state, outbox: new ChatAppOutbox(deps) }
+    const told: (string | undefined)[] = []
+    const tellOwner = ({ about }: ChatAppOwnerNotice) => void told.push(about)
+    const deps = { state, bot: nothing, journal: none, tellOwner, drained: nothing }
+    return { state, told, outbox: new ChatAppOutbox(deps) }
   }
   const first = await start()
   for (const id of ['said', 'told', 'open']) {
@@ -372,6 +374,11 @@ it('keeps such a chat closed after a restart, whatever closed it', async () => {
     expect(await first.outbox.closes(ID, { id, kind: 'group' }, true)).toBe(true)
   }
   expect(await first.outbox.closes(ID, { id: 'room', kind: 'group' }, true)).toBe(false)
+  // The owner hears it once the account is connected.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: nothing is sent here.
+  first.outbox.connected(ACCOUNT, {} as never)
+  await expect.poll(() => first.told).toHaveLength(3)
+  first.outbox.connected(ACCOUNT, {} as never)
   // Without waiting for the disk: it is there already.
   const { state, outbox } = await start()
   for (const id of ['said', 'told', 'never seen']) {

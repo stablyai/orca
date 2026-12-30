@@ -8913,9 +8913,7 @@
           "confirmHost": "Sur {{host}}.",
           "confirmPermanent": "Action irréversible.",
           "failed": "Impossible de supprimer les skills",
-          "hostUnavailable": "Impossible de joindre la machine sélectionnée. Actualisez puis réessayez.",
           "hostUnresolved": "La machine qui héberge ces skills est encore en cours d'identification.",
-          "hostUpdateRequired": "Mettez à jour Orca sur la machine sélectionnée pour supprimer des skills.",
           "nothingOne": "Ce skill ne peut pas être supprimé depuis ici.",
           "placementSummaryParts": "Supprime {{parts}} dans {{roots}}.",
           "placementJoin": " et ",
@@ -20741,6 +20739,7 @@
           "stagedDiff": "{{name}} (diff des modifications stagées)",
           "branchDiff": "{{name}} (diff de branche)",
           "commitDiff": "{{name}} (diff de commit)",
+          "pullRequestDiff": "{{name}} (PR #{{number}})",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (aperçu)",
           "allChanges": "Toutes les modifications",
@@ -28137,7 +28136,9 @@
         "setAsideContainer": "Orca n’a pas pu vérifier {{distro}} : Orca s’y exécute aussi dans un conteneur. Rien n’a été modifié. Fermez-le dans le conteneur, puis réessayez.",
         "setAsideUnanswered": "Orca n’a pas pu vérifier {{distro}} : l’ancien serveur n’a pas donné de réponse claire. Rien n’a été modifié. Fermez Orca partout ailleurs où il est connecté à {{distro}}, puis réessayez. Si cela se reproduit, exécutez `wsl --shutdown` dans Windows, puis reconnectez-vous. Cela arrête aussi toutes les autres distributions et Docker Desktop.",
         "setAsideMoveFailed": "Orca n’a pas pu vérifier {{distro}} : les anciens fichiers n’ont pas pu être déplacés. Rien n’a été modifié. Vérifiez que son disque n’est ni plein ni en lecture seule, puis réessayez.",
-        "setAsideUnfinished": "Orca n’a pas pu vérifier {{distro}} : quelque chose a changé pendant la vérification. Rien n’a été modifié. Réessayez."
+        "setAsideUnfinished": "Orca n’a pas pu vérifier {{distro}} : quelque chose a changé pendant la vérification. Rien n’a été modifié. Réessayez.",
+        "unrecordedServer": "Un autre serveur Orca est en cours d’exécution dans {{distro}}, et Orca ne peut pas confirmer qu’il peut être utilisé sans risque. Si Orca est connecté à {{distro}} depuis un autre endroit, fermez-le là-bas et réessayez. Si cela ne suffit pas, enregistrez votre travail dans {{distro}}, exécutez `{{command}}` dans PowerShell, puis réessayez. Cela arrête tout ce qui est en cours d’exécution dans {{distro}}.",
+        "unrecordedServerBusy": "Le serveur Orca dans {{distro}} était en train de changer pendant qu’Orca essayait de se connecter. Patientez un instant, puis réessayez."
       },
       "setAside": {
         "button": "Mettre de côté les anciens fichiers du serveur…",

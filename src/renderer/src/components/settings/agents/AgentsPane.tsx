@@ -195,6 +195,7 @@ export function AgentsPane({
         }}
         initial={editingCustomCli}
         existingIds={allCustomIds}
+        target={customCli.target}
         onSave={customCli.saveAgent}
       />
       <SettingsGroup>
