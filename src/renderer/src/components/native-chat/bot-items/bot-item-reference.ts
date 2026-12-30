@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext } from 'react'
+import { createContext, useCallback, useContext, useLayoutEffect } from 'react'
 import type { JSONContent } from '@tiptap/react'
 import type { Bot } from '#shared/bot-types'
 import type { BotItem } from '#shared/bots/items/bot-items'
@@ -11,13 +11,15 @@ import { botRefKey, botTarget, type BotRef } from '@/lib/bot-hosts'
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import {
   appendToNativeChatComposerDraft,
-  readNativeChatComposerDraft
+  readNativeChatComposerDraft,
+  subscribeToNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { unavailableNativeChatComposerDraftImage } from '@/store/native-chat/drafts/native-chat-composer-draft-saved-form'
 import {
   promptLeafString,
   withoutPromptChips
 } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
+import type { NativeChatComposerProps } from '../composer/native-chat-composer-types'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
 
@@ -144,12 +146,46 @@ export function reportItemCommand(
   )
 }
 
-export function useBotItemReferenceCheck() {
+export function useBotItemReferenceCheck({
+  draftScopeKey,
+  disabled,
+  editSession,
+  structuredTransport
+}: Pick<NativeChatComposerProps, 'editSession' | 'structuredTransport'> & {
+  draftScopeKey: string
+  disabled: boolean
+}) {
+  const scope =
+    !disabled &&
+    !editSession &&
+    structuredTransport &&
+    structuredTransport.sendBlockedReason === undefined
+      ? draftScopeKey
+      : undefined
   const bot = useContext(BotItemChatContext)
-  const [checkingItems, setChecking, busy] = useNativeChatViewGuard(
-    bot ? 'item-references' : undefined,
-    false
-  )
+  const owner = bot && !bot.shareViewer ? botRefKey(bot) : null
+  const [pending, setPending, read] = useNativeChatViewGuard<{
+    owner: string | null
+    scope: string
+    current: () => boolean
+  } | null>(bot ? 'item-references' : undefined, null)
+  useLayoutEffect(() => {
+    if (!pending) {
+      return
+    }
+    // Replacing a reference can leave the visible text unchanged.
+    const releaseIfStale = () => {
+      if (
+        read() === pending &&
+        (pending.owner !== owner || pending.scope !== scope || !pending.current())
+      ) {
+        setPending(null)
+      }
+    }
+    releaseIfStale()
+    return subscribeToNativeChatComposerDraft(pending.scope, releaseIfStale)
+  }, [owner, scope, pending, read, setPending])
+
   const checkItems = useCallback(
     async (
       items: JSONContent[],
@@ -161,15 +197,18 @@ export function useBotItemReferenceCheck() {
         reportItemCommand(transport)
         return null
       }
-      if (busy()) {
+      if (scope === undefined || read()?.current()) {
         return null
       }
       const isCurrent = transport.capturePresentation()
-      setChecking(true)
-      const context = await checkedItemRefs(bot, items)
-        .catch(() => null)
-        .finally(() => setChecking(false))
-      if (!isCurrent() || !sameDraft()) {
+      const check = { owner, scope, current: () => sameDraft() && isCurrent() }
+      setPending(check)
+      const context = await checkedItemRefs(bot, items).catch(() => null)
+      if (read() !== check) {
+        return null
+      }
+      setPending(null)
+      if (!check.current()) {
         return null
       }
       if (!context) {
@@ -182,7 +221,7 @@ export function useBotItemReferenceCheck() {
       }
       return context
     },
-    [bot, busy, setChecking]
+    [bot, owner, scope, read, setPending]
   )
-  return { checkingItems, checkItems }
+  return { checkingItems: pending !== null, checkItems }
 }

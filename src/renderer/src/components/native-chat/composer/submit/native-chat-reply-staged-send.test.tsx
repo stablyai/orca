@@ -11,6 +11,14 @@ import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import type { Bot } from '#shared/bot-types'
+import { makeBot } from '@/components/automations/automations-page-fixtures'
+import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
+import {
+  BotItemChatContext,
+  ITEM_NODE,
+  useBotItemReferenceCheck
+} from '../../bot-items/bot-item-reference'
 import { useNativeChatDraft } from '../../drafts/use-native-chat-draft'
 import { dispatchStructuredAgentSessionComposerCommand } from '../../../../../../shared/agent-session/view/structured-agent-session-composer'
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
@@ -56,6 +64,11 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
 vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-support', () => ({
   structuredAgentSessionHostSupports: vi.fn(async () => true)
 }))
+vi.mock('@/components/bots/items/list/use-bot-items', () => ({
+  showBotItem: async (bot: { id: string }, uid: string) => ({
+    item: { uid, owner: { botId: bot.id }, number: 7, title: 'Export' }
+  })
+}))
 vi.mock('@/store/native-chat/drafts/native-chat-draft-attachment-staging', async (load) => ({
   ...(await load<object>()),
   hasNativeChatStagedFiles: () => true,
@@ -86,7 +99,7 @@ const excerpt = 'Updated the three cards.\nThe Continue button is blue now.'
 const words = 'Check /local/spec.md here'
 const ORIGINAL = 'm-original'
 
-function fixture() {
+function composer(bot: Bot | null = null) {
   const transport: NativeChatStructuredComposerTransport = {
     capturePresentation: () => () => true,
     // As the chat's send hook does: the production sender reserves the send, then prepares it.
@@ -97,6 +110,7 @@ function fixture() {
         text,
         attachments: attachments.map(({ path }) => ({ path, previewUri: '' })),
         ...(request?.prepareAttachments ? { prepareAttachments: request.prepareAttachments } : {}),
+        ...(request?.botItems ? { botItems: request.botItems } : {}),
         ...(request?.replyCustody ? { replyCustody: request.replyCustody } : {})
       })
       if (!sent) {
@@ -126,9 +140,15 @@ function fixture() {
     sessionId: SESSION,
     runtimeEnvironmentId: null
   }
-  const hook = renderHook(() => {
+  function useSender() {
     const draft = useNativeChatDraft(scope, () => false)
+    const { checkItems } = useBotItemReferenceCheck({
+      draftScopeKey: scope,
+      disabled: false,
+      structuredTransport: transport
+    })
     return useNativeChatStructuredComposerSend({
+      checkItems,
       agent: 'codex',
       draftScopeKey: scope,
       imageAttachments: [],
@@ -139,7 +159,16 @@ function fixture() {
       setDraft: draft.setDraft,
       setCaret: vi.fn()
     })
-  })
+  }
+  return renderHook(useSender, {
+    wrapper: ({ children }) => (
+      <BotItemChatContext.Provider value={bot}>{children}</BotItemChatContext.Provider>
+    )
+  }).result
+}
+
+function fixture() {
+  const sender = composer()
   /** Sends `text` from the message box; by default with a Reply just picked on ORIGINAL, or with
    *  `{ pick: false }` with whatever reply the box already holds. */
   return async (
@@ -158,7 +187,7 @@ function fixture() {
       })
     }
     await act(async () => {
-      expect(await hook.result.current(text, attachments)).toBe(true)
+      expect(await sender.current(text, attachments)).toBe(true)
     })
   }
 }
@@ -232,6 +261,38 @@ describe('a staged reply while its upload is pending', () => {
     resetStructuredAgentSessionSendsForTests()
     cleanup()
     clearNativeChatComposerDraftsForTests()
+  })
+
+  it('sends only the replacement item when the previous check finishes during its lookup', async () => {
+    const first = Promise.withResolvers<boolean>()
+    const next = Promise.withResolvers<boolean>()
+    vi.mocked(structuredAgentSessionHostSupports)
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(next.promise)
+    const sender = composer(makeBot({ id: 'bot' }))
+    const text = 'Item #7'
+    const replacement = '22222222-1234-4234-8234-222222222222'
+    const submit = (uid: string) => {
+      const attrs = { owner: 'local\u0000bot', uid, number: 7, token: text, title: 'Export' }
+      const document = { type: 'doc', content: [{ type: ITEM_NODE, attrs }] }
+      updateNativeChatComposerDraft(scope, { text, document }, 'immediate')
+      return sender.current(text)
+    }
+    await act(async () => {
+      const old = submit('11111111-1234-4234-8234-111111111111')
+      const current = submit(replacement)
+      first.resolve(true)
+      expect(await old).toBe(false)
+      expect(readNativeChatComposerDraft(scope).text).toBe(text)
+      const duplicate = sender.current(text)
+      next.resolve(true)
+      expect(await current).toBe(true)
+      expect(await duplicate).toBe(false)
+    })
+    expect(readNativeChatComposerDraft(scope).text).toBe('')
+    expect(getStructuredAgentSessionPendingSends(SESSION)).toMatchObject([
+      { body: { botItemRefs: [{ number: 7, uid: replacement }] } }
+    ])
   })
 
   it('comes back with its quote when stopped mid-upload, and a late upload neither sends nor records', async () => {
