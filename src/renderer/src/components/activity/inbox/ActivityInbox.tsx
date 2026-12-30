@@ -12,7 +12,8 @@ import React, {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
@@ -42,7 +43,6 @@ import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
 import { filterActivityInboxEntries } from './activity-inbox-filters'
 import { messageWorkspacePlace } from './activity-inbox-message-place'
-import type { MessageEntry } from './ActivityInboxMessageRow'
 import { buildMessageEntries, type MessageEntryCache } from './activity-inbox-message-entries'
 import { useOwnerMessages } from '@/lib/owner-messages/owner-messages'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
@@ -74,9 +74,7 @@ const NO_BOTS: readonly Bot[] = []
 // Title, two body lines and the context line; rows measure themselves once mounted.
 const ROW_HEIGHT_ESTIMATE_PX = 96
 const getActivityInboxRowKey = (entry: ActivityInboxEntry): string => entry.key
-// Read at filter time, so search matches the label each card shows now.
-const placeOfMessageEntry = (entry: MessageEntry): string | null =>
-  messageWorkspacePlace(useAppStore.getState(), entry.message, entry.hostId)
+const pickPlaceFields = <T,>(fields: T): T => fields
 
 /**
  * Agents waiting on you, bots' items in Needs you, access requests, and finished turns, in one list, newest
@@ -224,6 +222,13 @@ export default function ActivityInbox({
     setSearchQuery('')
     setUnreadsOnly(false)
   }, [setStatusFilter, setUnreadsOnly])
+  // Search matches the label each card shows, so a workspace rename reruns it.
+  const placeFields = useAppStoreFieldsWhen(
+    searchQuery.trim().length > 0,
+    workspaceOwnerKeys,
+    pickPlaceFields,
+    null
+  )
   const shownEntries = useMemo(
     () =>
       filterActivityInboxEntries(orderedEntries, {
@@ -231,9 +236,11 @@ export default function ActivityInbox({
         openedKey,
         statusFilter,
         searchQuery,
-        messagePlace: placeOfMessageEntry
+        messagePlace: placeFields
+          ? (entry) => messageWorkspacePlace(placeFields, entry.message, entry.hostId)
+          : undefined
       }),
-    [orderedEntries, unreadsOnly, openedKey, statusFilter, searchQuery]
+    [orderedEntries, unreadsOnly, openedKey, statusFilter, searchQuery, placeFields]
   )
 
   // Crossing back to natural flow remounts the open reply and rereads it from the host.
