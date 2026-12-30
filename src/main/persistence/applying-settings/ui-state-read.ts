@@ -68,9 +68,9 @@ export function getPersistedUI(
     sidebarThreadsSizedWithoutProjects: state.ui?.sidebarThreadsSizedWithoutProjects === true,
     sidebarProjectsFirst: state.ui?.sidebarProjectsFirst === true,
     sidebarBotsColumn: state.ui?.sidebarBotsColumn === true,
-    sidebarColumnsWidth: normalizeSidebarColumnsWidth(state.ui?.sidebarColumnsWidth) ?? undefined,
-    sidebarBotsColumnShare:
-      normalizeSidebarBotsColumnShare(state.ui?.sidebarBotsColumnShare) ?? undefined,
+    // Null, not a missing key: a paired client merges this over its cache and must see the reset.
+    sidebarColumnsWidth: normalizeSidebarColumnsWidth(state.ui?.sidebarColumnsWidth),
+    sidebarBotsColumnShare: normalizeSidebarBotsColumnShare(state.ui?.sidebarBotsColumnShare),
     sidebarThreadsPosition: normalizeSidebarThreadsPosition(state.ui?.sidebarThreadsPosition),
     syncTaskStatusFromWorkspaceBoard: state.ui?.syncTaskStatusFromWorkspaceBoard === true,
     usagePercentageDisplay: normalizeUsagePercentageDisplay(state.ui?.usagePercentageDisplay),
