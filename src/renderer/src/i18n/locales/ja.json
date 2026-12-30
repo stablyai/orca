@@ -14268,6 +14268,7 @@
           "reconsent": "承認後に変更されました",
           "instructionalWarning": "コマンドがあなたや Agent の代わりに動作できます",
           "mcpServersWarning": "このプラグインの MCP サーバーを Agent に提供します。MCP サーバーはプログラムを起動し、Agent の代わりに操作を行えます",
+          "chatAppWarning": "チャットアプリであなたとして読み書きし、あなたの名前でボットに指示や承認を出すことができます",
           "declarativeWarning": "コンテンツのみ。コードは実行されません。",
           "enable": "プラグインを有効にする",
           "capability": {
@@ -15621,7 +15622,8 @@
           "retry": "再試行",
           "noAccessReach": "自身のファイル以外にはアクセスしません",
           "customEditor": "エディター",
-          "mcpServer": "MCP サーバー"
+          "mcpServer": "MCP サーバー",
+          "chatApp": "チャットアプリ"
         },
         "PluginManagerRows": {
           "requiredByTeam": "チームが必須に指定",
@@ -27047,11 +27049,53 @@
       "unavailable": "このプロファイルにはインポートできるデータがありません。",
       "folder": {
         "copyAddress": "{{address}} をコピー",
+        "reading": "プロファイルを確認中…",
+        "pages_one": "最近開いた {{count, number}} ページ",
+        "pages_other": "最近開いた {{count, number}} ページ",
+        "notFound": "プロファイルが見つかりません。プロファイルフォルダか、その親フォルダを選択してください。",
+        "tooMany": "項目が多すぎます。個別のプロファイルフォルダを選択してください。",
+        "unreadable": "プロファイルを読み込めませんでした。アクセス権限を確認するか、別のフォルダを選択してください。",
+        "empty": "このプロファイルには対応する履歴や拡張機能がありません。",
+        "locked": "履歴は使用中です。別のブラウザを終了してから再試行してください。",
         "expired": "続けるにはプロファイルフォルダをもう一度選択してください。",
+        "extensionsOff": "拡張機能をインポートするには、ブラウザの設定で拡張機能を有効にしてください。",
+        "historyLimit": "このプロファイルの履歴はインポートの上限である 1 GB を超えています。",
+        "extensionLimit": "このプロファイルの拡張機能は一度に確認できる数を超えています。",
+        "address": "ブラウザでそのアドレスを開き、表示されたプロファイルフォルダのパスをコピーしてください。",
+        "invalidPath": "フルパスを貼り付けるか、フォルダを参照してください。",
+        "where": "パスの確認方法",
+        "firefox": "Firefox、Zen、LibreWolf",
+        "most": "ほとんどのブラウザ",
+        "open": "開くページ",
+        "andCopy": "コピーする項目",
         "profileFolder": "プロファイルフォルダー",
-        "profilePath": "プロフィール パス"
+        "profilePath": "プロフィール パス",
+        "extensionCount_one": "拡張機能 {{count}} 件",
+        "extensionCount_other": "拡張機能 {{count}} 件",
+        "none": "このコンピュータにブラウザが見つかりません。お使いのブラウザの場所を指定してください。",
+        "guide": "ブラウザのデータが保存されているフォルダを指定してください。",
+        "profileLabel": "プロファイルフォルダ",
+        "paste": "パスを貼り付け",
+        "use": "このフォルダを使用",
+        "browse": "参照…",
+        "hint": "複数のプロファイルがあるフォルダも選択できます。",
+        "profilesIn_other": "{{browser}} のプロファイル {{count}} 件",
+        "profilesIn_one": "{{browser}} のプロファイル {{count}} 件"
       },
       "files": {
+        "failed": "ファイルをインポートできませんでした。形式を確認して再試行してください。",
+        "invalid": "{{file}} にパスワードや Cookie がありません。",
+        "large": "エクスポートファイルが大きすぎます。小さいファイルを選択してください。",
+        "unavailable": "このコンピュータではこのファイルをインポートできません。",
+        "detail": "パスワードは CSV、Cookie は JSON",
+        "passwords": "パスワードは CSV",
+        "cookies": "Cookie は JSON",
+        "label": "エクスポートしたファイル",
+        "deleteCsv": "今すぐ {{file}} を削除してください。このファイルを開くと誰でもパスワードを読めます。",
+        "warnCsv": "{{file}} を開くと誰でもパスワードを読めます。インポート後に削除してください。",
+        "deleteJson": "今すぐ {{file}} を削除してください。このファイルを開くと誰でもログイン情報を読めます。",
+        "warnJson": "{{file}} を開くと誰でもログイン情報を読めます。インポート後に削除してください。",
+        "have": "エクスポート済みですか？",
         "expired": "続行するには、エクスポートしたファイルをもう一度選択してください。"
       },
       "another": "別のブラウザ",
@@ -27071,6 +27115,7 @@
       "whichProfile": "どちらの「{{name}}」ですか？ 使いたいプロファイルで",
       "profileMatch": "を開きます。「{{field}}」の末尾は {{folders}} です。",
       "back": "戻る",
+      "failed": "データをインポートできませんでした。もう一度お試しください。",
       "profilesCount_other": "{{count}} 件のプロファイル",
       "profilesCount_one": "{{count}} 件のプロファイル"
     },
@@ -29686,6 +29731,7 @@
   },
   "jira": {
     "savedFilters": {
+      "loading": "読み込み中…",
       "retry": "再試行",
       "find": "保存済みフィルターを検索",
       "noMatch": "一致するフィルターはありません。",
