@@ -1,24 +1,11 @@
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { WorktreeMeta } from '#shared/worktree/meta-types'
-import type { WorkspaceAttachmentMetadata } from '#shared/workspace-attachments/workspace-attachment-legacy'
-import type { WorkspaceAttachmentMutation } from '#shared/workspace-attachments/workspace-attachment-mutation'
-import { normalizeWorkspaceAttachmentUpdate } from '#shared/workspace-attachments/workspace-attachments'
+import { appStoreActions } from '@/store/actions'
 import type { AppState } from '@/store/types'
-
-export type EditMetaAfterSaveUpdates = Partial<WorktreeMeta> & WorkspaceAttachmentMutation
 
 type GitHubPRLinkModalWorktree = Pick<
   Worktree,
-  'repoId' | 'hostId' | 'displayName' | 'linkedIssue' | 'comment'
-> &
-  WorkspaceAttachmentMetadata
-
-export function resolveSavedLinkedReviewUpdates(
-  worktree: WorkspaceAttachmentMetadata,
-  updates: EditMetaAfterSaveUpdates | undefined
-): Partial<WorktreeMeta> {
-  return updates ? normalizeWorkspaceAttachmentUpdate(worktree, updates) : {}
-}
+  'repoId' | 'hostId' | 'displayName' | 'linkedIssue' | 'comment' | 'linkedPR'
+>
 
 export function openGitHubPRLinkModal({
   openModal,
@@ -49,17 +36,14 @@ export function openGitHubPRLinkModal({
     ...(suppressHostedReviewRefresh ? { suppressHostedReviewRefresh: true } : {}),
     ...(afterLinked
       ? {
-          afterSave: async ({ updates }: { updates?: EditMetaAfterSaveUpdates }) => {
-            const normalized = resolveSavedLinkedReviewUpdates(worktree, updates)
-            const nextLinkedPR =
-              typeof updates?.linkedPR === 'number'
-                ? updates.linkedPR
-                : typeof normalized.linkedPR === 'number' &&
-                    normalized.linkedPR !== (worktree.linkedPR ?? null)
-                  ? normalized.linkedPR
-                  : null
-            if (nextLinkedPR !== null) {
-              await afterLinked(nextLinkedPR)
+          afterSave: async () => {
+            // Read back what was saved: another client may have edited the links while the dialog was open.
+            const savedPR = appStoreActions.getKnownWorktreeById(
+              worktreeId,
+              worktree.hostId
+            )?.linkedPR
+            if (typeof savedPR === 'number' && savedPR !== worktree.linkedPR) {
+              await afterLinked(savedPR)
             }
           }
         }
