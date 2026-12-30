@@ -320,6 +320,7 @@ export function createAcpExternalPermissionReviewGate(
       ) {
         const entry = {
           reviewerAgent: reviewerSettings.agentId,
+          toolCallId: input.request.toolCall.toolCallId,
           toolLabel: normalizeReviewerToolLabel(
             input.request.toolCall.title,
             input.request.toolCall.name

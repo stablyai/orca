@@ -124,6 +124,7 @@ export class AcpExternalPermissionReviewContextTracker {
   private readonly liveUserMessages: string[] = []
   private firstLiveUserMessage: string | undefined
   private readonly actions = new Map<string, TrackedAction>()
+  private readonly deniedToolCallIds = new Set<string>()
   private readonly writtenPaths: string[] = []
   private savedLastAssistantMessage: string | undefined
   private previousLiveAssistantText = ''
@@ -142,6 +143,21 @@ export class AcpExternalPermissionReviewContextTracker {
 
   get activityGeneration(): number {
     return this._activityGeneration
+  }
+
+  markToolCallDenied(toolCallId: string): void {
+    if (!toolCallId) {
+      return
+    }
+    this.deniedToolCallIds.delete(toolCallId)
+    this.deniedToolCallIds.add(toolCallId)
+    while (this.deniedToolCallIds.size > 64) {
+      const oldest = this.deniedToolCallIds.values().next().value
+      if (oldest === undefined) {
+        break
+      }
+      this.deniedToolCallIds.delete(oldest)
+    }
   }
 
   seedSavedUserMessages(messages: readonly string[]): void {
@@ -216,8 +232,11 @@ export class AcpExternalPermissionReviewContextTracker {
     }
   }
 
-  observeToolUpdate(update: ToolCallUpdate, dialect?: Pick<AcpDialect, 'toolName'>): void {
-    this._activityGeneration += 1
+  observeToolUpdate(
+    update: ToolCallUpdate,
+    dialect?: Pick<AcpDialect, 'toolName'>,
+    isNewToolCall?: boolean
+  ): void {
     const callId = update.toolCallId
     const previous = this.actions.get(callId)
     const toolKind = update.kind ?? previous?.toolKind ?? 'other'
@@ -228,6 +247,16 @@ export class AcpExternalPermissionReviewContextTracker {
     const title =
       normalizeSingleLine(update.title, MAX_ACTION_TITLE_CHARS) ?? previous?.title ?? null
     const status = update.status ?? previous?.status ?? 'pending'
+    const startedNewCall =
+      isNewToolCall ?? (previous === undefined && status !== 'failed' && status !== 'completed')
+    if (
+      startedNewCall &&
+      previous === undefined &&
+      status !== 'failed' &&
+      !this.deniedToolCallIds.has(callId)
+    ) {
+      this._activityGeneration += 1
+    }
     const targetPaths = [...(previous?.targetPaths ?? [])]
     for (const path of extractTargetPaths(update)) {
       if (targetPaths.length >= MAX_PATHS_PER_ACTION) {
@@ -326,7 +355,7 @@ export function observeAcpReviewToolUpdate(
     (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') &&
     dialect.toolCallAgentId?.(providerSessionId, update.toolCallId) === undefined
   ) {
-    tracker.observeToolUpdate(update, dialect)
+    tracker.observeToolUpdate(update, dialect, update.sessionUpdate === 'tool_call')
     return
   }
   if (

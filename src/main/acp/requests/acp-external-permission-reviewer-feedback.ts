@@ -8,6 +8,7 @@ const MAX_TOOL_LABEL_CHARS = 120
 
 export type ExternalPermissionReviewerDenialEntry = {
   reviewerAgent: string
+  toolCallId?: string
   toolLabel: string
   reason: string
   guidance?: string
@@ -67,6 +68,9 @@ export function scheduleAcpExternalReviewerDenialFollowUp(
   const turns = expectedChild.turns
   if (!turns) {
     return
+  }
+  if (entry.toolCallId) {
+    expectedChild.reviewContext?.markToolCallDenied(entry.toolCallId)
   }
   const activityNow = expectedChild.reviewContext?.activityGeneration ?? 0
   let batch = pendingDenialsByChild.get(expectedChild)

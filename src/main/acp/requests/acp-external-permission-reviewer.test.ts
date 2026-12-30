@@ -11,7 +11,10 @@ import { nextAcpPermissionPickVersion } from '../options/acp-live-permission-mod
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { externalPermissionReviewCacheKey } from './acp-external-permission-reviewer-gate'
-import { AcpExternalPermissionReviewContextTracker } from './acp-external-permission-reviewer-context'
+import {
+  AcpExternalPermissionReviewContextTracker,
+  observeAcpReviewToolUpdate
+} from './acp-external-permission-reviewer-context'
 import {
   isExternalPermissionReviewEligible,
   MAX_CONSECUTIVE_REVIEWER_DENIALS,
@@ -96,7 +99,7 @@ describe('acpStructuredPermissionHandler external permission reviewer boundary',
       acceptsRequests: true,
       withdrawalEpoch: 0,
       stopped: false,
-      whenIdle: vi.fn(async () => undefined),
+      whenIdle: vi.fn((): Promise<void> => Promise.resolve()),
       withdrawnSince: vi.fn(() => null),
       holdsSteers: vi.fn(() => false),
       dispatch: vi.fn(
@@ -522,5 +525,115 @@ describe('acpStructuredPermissionHandler external permission reviewer boundary',
     review.mockResolvedValueOnce({ decision: 'approve', reason: 'Authorized in new turn' })
     expect(await handler(makeRequest({ toolCallId: 'call_after_reset' }), context)).toEqual(ALLOW)
     expect(turnsStub.dispatch).toHaveBeenCalled()
+  })
+
+  it('keeps denial follow-up scheduled across tool_call_update status changes and suppresses it on real new activity', async () => {
+    const review = vi.fn<AcpExternalPermissionReviewer['review']>(async () => ({
+      decision: 'deny',
+      reason: 'Unsafe push',
+      guidance: 'Inspect branch status first'
+    }))
+    const reviewer: AcpExternalPermissionReviewer = {
+      readSettings: () => ({ enabled: true, scope: 'auto-and-fallback', agentId: 'codex' }),
+      review
+    }
+    const context = { id: 1, signal: new AbortController().signal }
+    const flushFollowUp = async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    }
+
+    const makeIdleGate = () => {
+      let resolveIdle!: () => void
+      const pending = new Promise<void>((resolve) => {
+        resolveIdle = resolve
+      })
+      return { whenIdle: vi.fn(() => pending), settleTurn: () => resolveIdle() }
+    }
+
+    // 1. Registered denied call + sibling updates do not suppress follow-up.
+    const first = makeHarness(ANTIGRAVITY_LAUNCH_SPEC, 'auto', 'auto', reviewer)
+    const firstGate = makeIdleGate()
+    first.turnsStub.whenIdle = firstGate.whenIdle
+    observeAcpReviewToolUpdate(first.child.reviewContext, 'sess-1', first.child.spec.dialect, {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call_denied',
+      title: 'Push main',
+      status: 'pending'
+    })
+    observeAcpReviewToolUpdate(first.child.reviewContext, 'sess-1', first.child.spec.dialect, {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call_sibling',
+      title: 'Read status',
+      status: 'in_progress'
+    })
+    const beforeDenial = first.child.reviewContext.activityGeneration
+    expect(await first.handler(makeRequest({ toolCallId: 'call_denied' }), context)).toEqual(DENY)
+    observeAcpReviewToolUpdate(first.child.reviewContext, 'sess-1', first.child.spec.dialect, {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'call_denied',
+      status: 'failed'
+    })
+    observeAcpReviewToolUpdate(first.child.reviewContext, 'sess-1', first.child.spec.dialect, {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'call_sibling',
+      status: 'completed'
+    })
+    expect(first.child.reviewContext.activityGeneration).toBe(beforeDenial)
+    firstGate.settleTurn()
+    await flushFollowUp()
+    expect(first.turnsStub.dispatch).toHaveBeenCalledTimes(1)
+
+    // 2. Unseen denied toolCallId marked denied does not suppress follow-up on tool_call or tool_call_update.
+    const second = makeHarness(ANTIGRAVITY_LAUNCH_SPEC, 'auto', 'auto', reviewer)
+    const secondGate = makeIdleGate()
+    second.turnsStub.whenIdle = secondGate.whenIdle
+    const secondBefore = second.child.reviewContext.activityGeneration
+    expect(await second.handler(makeRequest({ toolCallId: 'call_unseen' }), context)).toEqual(DENY)
+    observeAcpReviewToolUpdate(second.child.reviewContext, 'sess-1', second.child.spec.dialect, {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call_unseen',
+      title: 'Push main',
+      status: 'pending'
+    })
+    observeAcpReviewToolUpdate(second.child.reviewContext, 'sess-1', second.child.spec.dialect, {
+      sessionUpdate: 'tool_call_update',
+      toolCallId: 'call_unseen',
+      status: 'failed'
+    })
+    expect(second.child.reviewContext.activityGeneration).toBe(secondBefore)
+    secondGate.settleTurn()
+    await flushFollowUp()
+    expect(second.turnsStub.dispatch).toHaveBeenCalledTimes(1)
+
+    // 3a. Assistant message chunk suppresses redundant follow-up.
+    const thirdA = makeHarness(ANTIGRAVITY_LAUNCH_SPEC, 'auto', 'auto', reviewer)
+    const thirdAGate = makeIdleGate()
+    thirdA.turnsStub.whenIdle = thirdAGate.whenIdle
+    expect(await thirdA.handler(makeRequest({ toolCallId: 'call_d_a' }), context)).toEqual(DENY)
+    observeAcpReviewToolUpdate(thirdA.child.reviewContext, 'sess-1', thirdA.child.spec.dialect, {
+      sessionUpdate: 'agent_message_chunk',
+      content: { type: 'text', text: 'Continuing with a safer read-only check.' }
+    })
+    thirdAGate.settleTurn()
+    await flushFollowUp()
+    expect(thirdA.turnsStub.dispatch).not.toHaveBeenCalled()
+
+    // 3b. Brand-new tool_call suppresses redundant follow-up.
+    const thirdB = makeHarness(ANTIGRAVITY_LAUNCH_SPEC, 'auto', 'auto', reviewer)
+    const thirdBGate = makeIdleGate()
+    thirdB.turnsStub.whenIdle = thirdBGate.whenIdle
+    expect(await thirdB.handler(makeRequest({ toolCallId: 'call_d_b' }), context)).toEqual(DENY)
+    observeAcpReviewToolUpdate(thirdB.child.reviewContext, 'sess-1', thirdB.child.spec.dialect, {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call_next',
+      title: 'Read status',
+      status: 'in_progress'
+    })
+    thirdBGate.settleTurn()
+    await flushFollowUp()
+    expect(thirdB.turnsStub.dispatch).not.toHaveBeenCalled()
   })
 })
