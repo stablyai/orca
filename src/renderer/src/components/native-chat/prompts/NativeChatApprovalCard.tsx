@@ -214,6 +214,7 @@ export function NativeChatApprovalCard({
               {hasContext ? (
                 <NativeChatApprovalContext
                   approval={approval}
+                  change={quietDetailChange}
                   countdown={countdown}
                   neededPath={neededPath}
                   newerSubject={newerSubject}

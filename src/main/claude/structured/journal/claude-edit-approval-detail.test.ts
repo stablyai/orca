@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { readNativeChatApprovalChange } from '#shared/native-chat/input/native-chat-approval-change'
+import {
+  readNativeChatApprovalChange,
+  repeatsApprovalChangeFile
+} from '#shared/native-chat/input/native-chat-approval-change'
 import { claudeEditApprovalDetail } from './claude-edit-approval-detail'
 
 const EDIT = { file_path: '/w/a.ts', old_string: 'b\n@@ -9 +9 @@', new_string: 'c\n@@ -9 +9 @@' }
@@ -17,6 +20,16 @@ describe('an edit approval', () => {
         { kind: 'add', text: 'c' }
       ]
     })
+  })
+
+  it('drops a description that only names the file', () => {
+    const change = readNativeChatApprovalChange(claudeEditApprovalDetail('Edit', EDIT) ?? '')
+    expect(repeatsApprovalChangeFile('a.ts', change)).toBe(true)
+  })
+
+  it('keeps a description that says more than the file', () => {
+    const change = readNativeChatApprovalChange(claudeEditApprovalDetail('Edit', EDIT) ?? '')
+    expect(repeatsApprovalChangeFile('a.ts and b.ts', change)).toBe(false)
   })
 
   it.each([

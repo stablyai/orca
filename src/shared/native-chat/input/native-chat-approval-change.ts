@@ -18,6 +18,16 @@ export type NativeChatApprovalChange = {
   cut: boolean
 }
 
+/** The description says no more than the file row above the change. */
+export function repeatsApprovalChangeFile(
+  description: string,
+  change: NativeChatApprovalChange | null
+): boolean {
+  const said = description.trim()
+  const path = change?.path
+  return path === said || Boolean(path?.endsWith(`/${said}`) || path?.endsWith(`\\${said}`))
+}
+
 const HUNK = /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@/
 /** No old lines, or none left: a new, replaced or emptied file reads the same. */
 const WHOLE_FILE = /^@@ (?:-0,0 |-\S+ \+0,0 @@)/

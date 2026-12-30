@@ -8,7 +8,10 @@ import type { ChatApproval } from '../../../../../shared/native-chat/input/nativ
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatInSubagentSheet } from '../subagents/native-chat-subagent-sheet-context'
-import type { NativeChatApprovalChange as Change } from '#shared/native-chat/input/native-chat-approval-change'
+import {
+  repeatsApprovalChangeFile,
+  type NativeChatApprovalChange as Change
+} from '#shared/native-chat/input/native-chat-approval-change'
 import { NativeChatApprovalChange } from './NativeChatApprovalChange'
 import { NativeChatApprovalDetail } from './NativeChatApprovalDetail'
 import { NativeChatUrlTarget } from './NativeChatUrlRequest'
@@ -26,6 +29,7 @@ type ElementRef = React.RefObject<HTMLDivElement | null>
 /** What an approval is about, between its title and its choices. */
 export function NativeChatApprovalContext({
   approval,
+  change,
   countdown,
   neededPath,
   newerSubject,
@@ -38,6 +42,8 @@ export function NativeChatApprovalContext({
   children
 }: {
   approval: ChatApproval
+  /** The change its request previews. */
+  change: Change | null
   countdown: string | undefined
   neededPath: string | null
   /** The subject comes from a newer Orca, so only the card's cancel answers it. */
@@ -85,7 +91,7 @@ export function NativeChatApprovalContext({
       )}
     >
       {countdown ? <p className="tabular-nums">{countdown}</p> : null}
-      {approval.description ? (
+      {approval.description && !repeatsApprovalChangeFile(approval.description, change) ? (
         <p className="whitespace-pre-wrap break-words">{approval.description}</p>
       ) : null}
       {neededPath ? (
