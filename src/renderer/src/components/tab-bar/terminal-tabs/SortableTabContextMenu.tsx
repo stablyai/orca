@@ -100,7 +100,11 @@ export function SortableTabContextMenu({
   })
 
   return (
-    <ContextMenuContent animation="none" className="max-w-[calc(100vw-1rem)] whitespace-nowrap">
+    <ContextMenuContent
+      loop
+      animation="none"
+      className="max-w-[calc(100vw-1rem)] whitespace-nowrap"
+    >
       <TerminalTabSplitMenuSection
         unifiedTabId={unifiedTabId}
         groupId={groupId}
