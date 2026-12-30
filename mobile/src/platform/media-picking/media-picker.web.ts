@@ -15,6 +15,7 @@ import {
   type NativeVerbs
 } from '../../mobile-web-shell/bridge/native-capabilities/use-native-verbs'
 import {
+  CameraPermissionError,
   ImageLibraryPermissionError,
   MobileFileTooLargeError,
   MobilePickedFileGoneError,
@@ -52,12 +53,12 @@ async function pickedFileName(
   )
 }
 
-function mapImageMediaVerbError(error: unknown): unknown {
+function mapImageMediaVerbError(error: unknown, source: MobileImageSource): unknown {
   if (error instanceof NativeVerbError && error.reason === 'native_media_too_large') {
     return new Error(CLIPBOARD_IMAGE_TOO_LARGE_ERROR)
   }
   if (error instanceof NativeVerbError && error.reason === 'native_media_permission_denied') {
-    return new ImageLibraryPermissionError()
+    return source === 'camera' ? new CameraPermissionError() : new ImageLibraryPermissionError()
   }
   return error
 }
@@ -68,9 +69,9 @@ async function pickImageItems(
   multiple: boolean
 ): Promise<readonly BridgeMediaItem[]> {
   try {
-    return await verbs.pickMedia(source, multiple)
+    return await (source === 'camera' ? verbs.captureMedia() : verbs.pickMedia(source, multiple))
   } catch (error) {
-    throw mapImageMediaVerbError(error)
+    throw mapImageMediaVerbError(error, source)
   }
 }
 
@@ -96,7 +97,7 @@ async function* readPicked(
       yield pickedImage(base64, fileName, item.mime, unread.length > 0)
     }
   } catch (error) {
-    throw mapImageMediaVerbError(error)
+    throw mapImageMediaVerbError(error, source)
   } finally {
     await releaseAllStagedMedia(verbs, unread)
   }
@@ -231,6 +232,10 @@ export function useMediaPicker(): MediaPicker {
       pickImages: (source) => ({
         async *[Symbol.asyncIterator]() {
           const items = await pickImageItems(verbs, source, true)
+          // A capture writes no skipped report, so reading here would steal an earlier multi-pick's.
+          if (source === 'camera') {
+            return yield* readPicked(verbs, items, source)
+          }
           const skipped = await captureLastPickSkipped(verbs)
           yield* readPicked(verbs, items, source)
           throwSkippedImageError(skipped)
@@ -244,7 +249,8 @@ export function useMediaPicker(): MediaPicker {
           throwCapturedSkippedFileError(skipped)
         }
       }),
-      ...(verbs.canPickMedia ? { pickStagedFiles: () => stagedFiles(verbs) } : {})
+      ...(verbs.canPickMedia ? { pickStagedFiles: () => stagedFiles(verbs) } : {}),
+      canTakePhoto: verbs.canCaptureMedia
     }),
     [verbs]
   )
