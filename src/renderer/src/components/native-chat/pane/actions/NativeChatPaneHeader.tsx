@@ -1,4 +1,7 @@
 import { useTranslate } from '@/i18n/use-translate'
+import { MessageSquarePlus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { agentForksConversations } from '../../../../../../shared/agent-launch/startup/agent-resume-argv'
@@ -21,6 +24,7 @@ import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-worksp
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { NativeChatSettingsButton } from '../../appearance/NativeChatSettingsButton'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
+import { nativeChatHandOffButtonState } from './native-chat-handoff-button-state'
 
 const HEADER_STYLE: React.CSSProperties & Record<'--orca-pane-title-bg', string> = {
   '--orca-pane-title-bg': 'var(--chat-canvas)'
@@ -32,7 +36,8 @@ export function NativeChatPaneHeader({
   groupId,
   nativeChat,
   focused,
-  colorScheme
+  colorScheme,
+  handOff
 }: {
   tabId: string
   worktreeId: string
@@ -40,8 +45,10 @@ export function NativeChatPaneHeader({
   nativeChat: NativeChatTabSession
   focused: boolean
   colorScheme: React.CSSProperties['colorScheme']
+  handOff?: { available: boolean; preparing: boolean; open: () => void }
 }): React.JSX.Element {
   const t = useTranslate()
+  const handOffButton = nativeChatHandOffButtonState(handOff)
   const actions = useStructuredChatPaneActions(tabId, worktreeId, groupId)
   const tabHostId = useAppStoreEntry(
     'unifiedTabsByWorktree',
@@ -113,6 +120,35 @@ export function NativeChatPaneHeader({
             nativeChat={nativeChat}
           />
         ) : null}
+        {handOffButton ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="pane-title"
+                size="icon-xs"
+                aria-label={t(
+                  'components.agentSessionContinuation.handOffToAnotherAgent',
+                  'Hand Off to Agent'
+                )}
+                disabled={handOffButton.disabled}
+                aria-busy={handOffButton.disabled || undefined}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  handOff?.open()
+                }}
+              >
+                <MessageSquarePlus className="size-3" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {t(
+                'components.agentSessionContinuation.handOffToAnotherAgent',
+                'Hand Off to Agent'
+              )}
+            </TooltipContent>
+          </Tooltip>
+        ) : null}
         <NativeChatPaneSplitButton
           focused={focused}
           onSplitRight={actions.onSplitRight}
@@ -136,7 +172,8 @@ export function nativeChatPaneHeader(
     | 'contextMenuActions'
   >,
   worktreeId: string | null,
-  colorScheme: React.CSSProperties['colorScheme']
+  colorScheme: React.CSSProperties['colorScheme'],
+  handOff?: { available: boolean; preparing: boolean; open: () => void }
 ): React.JSX.Element | null {
   return view.isVisible && worktreeId && view.groupId && !view.contextMenuActions ? (
     <NativeChatPaneHeader
@@ -146,6 +183,7 @@ export function nativeChatPaneHeader(
       nativeChat={{ sessionId: view.sessionId, agent: view.agent }}
       focused={view.isFocusedGroup}
       colorScheme={colorScheme}
+      handOff={handOff}
     />
   ) : null
 }
