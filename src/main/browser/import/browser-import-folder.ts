@@ -240,7 +240,9 @@ export async function previewImportFolder(
   if (count?.id === id && countsOnly) {
     return consumePreview(selection, 'pendingCount', count.task)
   }
-  delete selection.pendingReview
+  if (!countsOnly || !review?.historyStarted) {
+    delete selection.pendingReview
+  }
   if (count) {
     delete count.queuedReview
     // Let a sibling finish once its worker read has started. Its metadata can finish independently.
