@@ -11,6 +11,7 @@ import {
 import {
   formatHeadlineWindowLabel,
   getTightestUsageResetAt,
+  getTightestUsageResetWindow,
   getTightestUsageSection,
   getTopScopedSection,
   getUrgentScopedSection,
@@ -149,8 +150,10 @@ export function AccountUsageGauge({
       </span>
     )
   }
-  const poolLabel = formatSummaryPoolGroupLabel(limits, headline.window)
-  const usageLabel = formatUsagePercentageLabel(headline.window.usedPercent, display, t)
+  const resetWindow = getTightestUsageResetWindow(limits, headline, t)
+  const headlineWindow = resetWindow ?? headline.window
+  const poolLabel = formatSummaryPoolGroupLabel(limits, headlineWindow)
+  const usageLabel = formatUsagePercentageLabel(headlineWindow.usedPercent, display, t)
   const resetCaption = formatResetsInCaption(resetAt, now, intlLocale, t)
   // Show Antigravity's other pool whenever either pool is near/at exhaustion so multi-account rows stay scannable.
   const secondary =
@@ -162,7 +165,7 @@ export function AccountUsageGauge({
   const secondaryPoolLabel = secondary
     ? formatSummaryPoolGroupLabel(limits, secondary.window)
     : null
-  const windowLabel = formatHeadlineWindowLabel(limits, headline.window, t)
+  const windowLabel = formatHeadlineWindowLabel(limits, headlineWindow, t)
   const primaryAria = [poolLabel, windowLabel, usageLabel].filter(Boolean).join(' ')
   const ariaLabel = [
     primaryAria,
@@ -195,14 +198,14 @@ export function AccountUsageGauge({
         ) : null}
         {/* Why health: account rows only render inside a provider's details card. */}
         <UsageBar
-          usedPercent={headline.window.usedPercent}
+          usedPercent={headlineWindow.usedPercent}
           display={display}
           tone="health"
           className="h-[5px] w-[30px] shrink-0"
           trackClassName={STRONG_USAGE_TRACK_CLASS}
         />
         <UsageValue
-          usedPercent={headline.window.usedPercent}
+          usedPercent={headlineWindow.usedPercent}
           display={display}
           className="w-9 shrink-0 text-right text-xs font-medium"
         />

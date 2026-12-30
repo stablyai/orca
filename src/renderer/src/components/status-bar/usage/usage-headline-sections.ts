@@ -16,6 +16,7 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { latestExhaustedResetWindow } from '../../../../../shared/agent-usage/display/exhausted-reset-window'
 import {
   isGroupedUsagePool,
   type PoolGroupLabelIndex
@@ -163,23 +164,24 @@ export function getTightestUsageSection(
  * Reset timestamp for the tightest primary window; when several primary windows are at 100%,
  * returns the latest reset since the account only frees up once every exhausted window resets.
  */
+export function getTightestUsageResetWindow(
+  p: ProviderRateLimits,
+  headline: UsageSection,
+  t?: Translate
+): RateLimitWindow | null {
+  if (clampUsedPercent(headline.window.usedPercent) < 100) {
+    return null
+  }
+  return latestExhaustedResetWindow(primarySections(p, t).map((section) => section.window))
+}
+
 export function getTightestUsageResetAt(
   p: ProviderRateLimits,
   headline: UsageSection,
   t?: Translate
 ): number | null {
   if (clampUsedPercent(headline.window.usedPercent) >= 100) {
-    let latest: number | null = null
-    for (const section of primarySections(p, t)) {
-      if (clampUsedPercent(section.window.usedPercent) < 100) {
-        continue
-      }
-      const at = validResetAt(section.window.resetsAt)
-      if (at !== null && (latest === null || at > latest)) {
-        latest = at
-      }
-    }
-    return latest
+    return validResetAt(getTightestUsageResetWindow(p, headline, t)?.resetsAt ?? null)
   }
   return validResetAt(headline.window.resetsAt)
 }
