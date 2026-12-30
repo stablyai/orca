@@ -20,6 +20,7 @@ const SELECT_ALL_PREFIXES = [
 // Only the Node project includes main and shared unit tests.
 const NODE_UNIT_TEST = /^src\/(?:main|shared)\/.*\.test\.ts$/
 
+const SCRIPT_SOURCE = /\.[cm]?[jt]sx?$/
 const SOURCE_ROOTS = ['src/', 'mobile/', 'tests/', 'config/']
 const TEST_FILE = /\.(?:test|spec|e2e|bench)\.[cm]?[jt]sx?$/
 const LOCALES = 'src/renderer/src/i18n/'
@@ -47,20 +48,22 @@ const MAIN_BLOCKING_GRAPH_INPUTS = [
   'config/scripts/workspace/source-imports/'
 ]
 
+const rendererScript = (file) => file.startsWith('src/renderer/src/') && SCRIPT_SOURCE.test(file)
+
 // Ratchets default to SOURCE_ROOTS; list narrower inputs only where a scan is clearly scoped.
 const RATCHET_INPUTS = {
   'check-area-direction-ratchet.mjs': ['src/', 'mobile/'],
   'check-cloud-file-size-ratchet.mjs': ['cloud/', '.oxlintrc.json'],
   'check-compat-tag-ratchet.mjs': ['src/', 'mobile/', 'cloud/'],
   'check-e2e-typecheck-ratchet.mjs': ['tests/', 'config/tsconfig.e2e.json'],
-  'check-focus-read-ratchet.mjs': ['src/renderer/src/', 'src/shared/'],
-  'check-host-list-render-ratchet.mjs': ['src/renderer/src/'],
+  'check-focus-read-ratchet.mjs': [rendererScript, 'src/shared/'],
+  'check-host-list-render-ratchet.mjs': [rendererScript],
   'check-id-only-store-write-ratchet.mjs': ['src/main/persistence/'],
   'check-ipc-rpc-twin-ratchet.mjs': [
     'src/preload/',
     'src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts'
   ],
-  'check-layout-writer-ratchets.mjs': ['src/main/', 'src/renderer/src/'],
+  'check-layout-writer-ratchets.mjs': ['src/main/', rendererScript],
   // All three use the same event-loop import graph to exclude worker-only code.
   'check-main-blocking-api-ratchet.mjs': MAIN_BLOCKING_GRAPH_INPUTS,
   'check-main-blocking-helper-ratchet.mjs': MAIN_BLOCKING_GRAPH_INPUTS,
@@ -80,25 +83,25 @@ const RATCHET_INPUTS = {
   ],
   'check-older-host-reply-ratchet.mjs': ['src/shared/'],
   'check-react-compiler-compat-ratchet.mjs': ['src/renderer/src/'],
-  'check-recurring-timer-ratchet.mjs': [
-    'src/main/',
-    'src/renderer/src/',
-    'src/shared/',
-    'src/cli/'
-  ],
+  'check-recurring-timer-ratchet.mjs': ['src/main/', rendererScript, 'src/shared/', 'src/cli/'],
   'check-relative-shared-import-ratchet.mjs': ['src/'],
-  'check-render-write-ratchet.mjs': ['src/renderer/src/', 'mobile/src/'],
-  'check-render-path-translate-ratchet.mjs': ['src/renderer/src/'],
+  'check-render-write-ratchet.mjs': [rendererScript, 'mobile/src/'],
+  'check-render-path-translate-ratchet.mjs': [rendererScript],
   'check-repo-host-read-ratchet.mjs': ['src/cli/', 'src/main/', 'src/shared/'],
   'check-runtime-electron-ratchet.mjs': ['src/main/', 'src/cli/', 'src/shared/'],
   'check-runtime-shortcut-name-ratchet.mjs': [
     'src/main/runtime/',
     'config/runtime-shortcut-name-baseline.txt'
   ],
-  'check-agent-status-map-ratchet.mjs': ['src/renderer/src/', 'tests/'],
+  'check-agent-status-map-ratchet.mjs': [rendererScript, 'tests/'],
   'check-tab-map-seam-ratchet.mjs': ['src/renderer/src/'],
   'check-terminal-parking-ownership-ratchet.mjs': ['src/renderer/src/'],
   'check-unproven-pty-retirement-ratchet.mjs': ['src/main/'],
+  'check-unused-export-ratchet.mjs': [
+    (file) =>
+      matchesInput(file, SOURCE_ROOTS) &&
+      (SCRIPT_SOURCE.test(file) || file.endsWith('/package.json'))
+  ],
   // Scans cloud/ as well as the default roots.
   'check-vague-module-name-ratchet.mjs': [...SOURCE_ROOTS, 'cloud/'],
   'check-raw-tab-list-read-ratchet.mjs': [
@@ -119,13 +122,13 @@ const RATCHET_INPUTS = {
     'config/oxlint-plugins/zod-prefer-lazy-schema.mjs',
     'config/oxlint-zod-prefer-lazy-ratchet.json'
   ],
-  'check-workspace-record-read-ratchet.mjs': ['src/renderer/src/'],
+  'check-workspace-record-read-ratchet.mjs': [rendererScript],
   'check-whole-workspace-map-walk-ratchet.mjs': [
     'src/renderer/src/',
     'config/whole-workspace-map-walk-baseline.txt'
   ],
   'check-person-workspace-key-check-ratchet.mjs': [
-    'src/renderer/src/',
+    rendererScript,
     'config/person-workspace-key-check-baseline.txt'
   ],
   'check-worktree-id-composer-ratchet.mjs': ['src/', 'mobile/src/']
@@ -135,7 +138,7 @@ const RATCHET_INPUTS = {
 function localizationSources(...prefixes) {
   return (files) =>
     files.some(
-      (file) => matchesPrefix(file, prefixes) && !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)
+      (file) => matchesInput(file, prefixes) && !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)
     )
 }
 
@@ -367,7 +370,6 @@ export const VERIFY_CHECKS = [
 const TRANSLATION_USE = /\b(?:t|translate\w*)\s*\(|useTranslation|i18n|searchKeywords/
 // A plain string constant may be a namespace that an unchanged consumer passes to useTranslation.
 const STRING_CONSTANT = /^\s*(?:export\s+)?(?:const\s+[^=\n]+=|default\b)\s*['"`].*$/gm
-const SCRIPT_SOURCE = /\.[cm]?[jt]sx?$/
 
 function flattenCatalogKeys(value, prefix = '', keys = new Set()) {
   if (typeof value === 'string') {
@@ -450,8 +452,8 @@ const TYPECHECK_ALL_PREFIXES = ['src/packages/', 'src/types/', 'config/tsconfig'
 const isTypedSource = (file) =>
   /\.[cm]?tsx?$/.test(file) || (file.startsWith('src/') && file.endsWith('.json'))
 
-function matchesPrefix(file, prefixes) {
-  return prefixes.some((prefix) => file === prefix || file.startsWith(prefix))
+function matchesInput(file, inputs) {
+  return inputs.some((input) => (typeof input === 'string' ? file.startsWith(input) : input(file)))
 }
 
 // A script's stem also matches its tests and sibling modules (`verify-localization-catalog*`).
@@ -461,7 +463,7 @@ function ownScriptStem(check) {
 
 export function selectTypecheckProjects(files) {
   if (
-    files.some((file) => SELECT_ALL_FILES.has(file) || matchesPrefix(file, TYPECHECK_ALL_PREFIXES))
+    files.some((file) => SELECT_ALL_FILES.has(file) || matchesInput(file, TYPECHECK_ALL_PREFIXES))
   ) {
     return TYPECHECK_INPUTS.map(({ config }) => config)
   }
@@ -469,7 +471,7 @@ export function selectTypecheckProjects(files) {
   const otherInputs = typed.filter((file) => !NODE_UNIT_TEST.test(file))
   return TYPECHECK_INPUTS.filter(({ config, inputs }) => {
     const candidates = config === 'config/tsconfig.node.json' ? typed : otherInputs
-    return candidates.some((file) => matchesPrefix(file, inputs))
+    return candidates.some((file) => matchesInput(file, inputs))
   }).map(({ config }) => config)
 }
 
@@ -612,7 +614,7 @@ function isSelected(check, files, context) {
     (stem !== undefined && files.some((file) => file.startsWith(stem))) ||
     files.some(
       (file) =>
-        matchesPrefix(file, check.inputs ?? []) && !(check.productOnly && NODE_UNIT_TEST.test(file))
+        matchesInput(file, check.inputs ?? []) && !(check.productOnly && NODE_UNIT_TEST.test(file))
     ) ||
     (check.matches?.(files, context) ?? false)
   )
@@ -622,7 +624,7 @@ function isSelected(check, files, context) {
 export function planChangedChecks(files, { scriptsDir, listDirectory, readVersions }) {
   const jobs = classifyPrJobs(files)
   const selectAll = files.some(
-    (file) => SELECT_ALL_FILES.has(file) || matchesPrefix(file, SELECT_ALL_PREFIXES)
+    (file) => SELECT_ALL_FILES.has(file) || matchesInput(file, SELECT_ALL_PREFIXES)
   )
   const checks = [...listRatchetChecks(scriptsDir), ...VERIFY_CHECKS]
   return {
