@@ -296,8 +296,10 @@ export function MobileWebShellScreen({
     // Never throw from the page error boundary/native frame callback.
     onPageFault: (error, stacks) => {
       recordShellPageFault(hostId, error, stacks, state, pageRoutes, pageRoute.pathname)
-      openTarget.pageLost(false)
-      reportShellFailure('page-fault', false, pageFaultSummary(error))
+      if (!stacks.contained) {
+        openTarget.pageLost(false)
+        reportShellFailure('page-fault', false, pageFaultSummary(error))
+      }
     },
     // init already sees app writes in the map; refresh from persisted storage afterward on every ready, including document reloads.
     onPageReady: () => {
