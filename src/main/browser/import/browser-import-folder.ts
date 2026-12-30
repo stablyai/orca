@@ -33,15 +33,13 @@ type PreparedProfile = {
 type FolderSelection = {
   destination: string
   candidates: Map<string, FolderCandidate>
-  latestPreview?: string
   prepared: Map<string, PreparedProfile>
-  pending: Map<string, Promise<BrowserImportFolderPreview>>
+  pending?: { id: string; task: Promise<BrowserImportFolderPreview> }
   release: () => void
 }
 
 const MAX_FOLDER_EXTENSIONS = 100
 const selections = new WeakMap<Electron.WebContents, FolderSelection>()
-const previewQueues = new WeakMap<Electron.WebContents, Promise<BrowserImportFolderPreview>>()
 const expired: BrowserImportFolderPreview = { historyCount: 0, extensions: [], issue: 'expired' }
 
 export async function selectImportFolder(
@@ -79,7 +77,6 @@ export async function selectImportFolder(
     destination,
     candidates,
     prepared: new Map(),
-    pending: new Map(),
     release
   })
   return {
@@ -90,14 +87,31 @@ export async function selectImportFolder(
   }
 }
 
+// Queue only bounded worker reads so stale work does not consume the next selection’s timeout.
+const historyReads = new WeakMap<Electron.WebContents, Promise<void>>()
+
 async function prepareHistory(
-  candidate: FolderCandidate
+  owner: Electron.WebContents,
+  candidate: FolderCandidate,
+  currentPreview: () => boolean
 ): Promise<Pick<PreparedProfile, 'history'> & Pick<BrowserImportFolderPreview, 'issue'>> {
+  await historyReads.get(owner)
+  if (!currentPreview()) {
+    return {}
+  }
   const source = await folderHistorySource(candidate)
   if (!source || 'issue' in source) {
     return source ?? {}
   }
-  const history = await readForeignBrowserHistory(source.path, candidate.format, source.identity)
+  if (!currentPreview()) {
+    return {}
+  }
+  const read = readForeignBrowserHistory(source.path, candidate.format, source.identity)
+  historyReads.set(
+    owner,
+    read.then(() => undefined).catch(() => undefined)
+  )
+  const history = await read
   if (history.status !== 'ok') {
     return { issue: history.status === 'locked' ? 'locked' : 'unreadable' }
   }
@@ -145,32 +159,29 @@ export async function previewImportFolder(
   if (!selection || !candidate) {
     return expired
   }
-  selection.latestPreview = id
+  if (selection.pending?.id === id) {
+    return selection.pending.task
+  }
+  delete selection.pending
   const cached = selection.prepared.get(id)
   if (cached && !cached.preview.issue) {
     selection.prepared.delete(id)
     selection.prepared.set(id, cached)
     return cached.preview
   }
-  const pending = selection.pending.get(id)
-  if (pending) {
-    return pending
-  }
-  // Skip abandoned list requests before they can fill the shared SQLite worker queue.
-  const previous = previewQueues.get(owner)
-  const task = (previous ?? Promise.resolve()).then(() =>
-    selections.get(owner) === selection && selection.latestPreview === id
-      ? prepareFolderProfile(owner, selection, candidate, id)
-      : expired
+  const task: Promise<BrowserImportFolderPreview> = prepareFolderProfile(
+    owner,
+    selection,
+    candidate,
+    id,
+    () => selections.get(owner) === selection && selection.pending?.task === task
   )
-  previewQueues.set(owner, task)
-  selection.pending.set(id, task)
+  selection.pending = { id, task }
   try {
     return await task
   } finally {
-    selection.pending.delete(id)
-    if (previewQueues.get(owner) === task) {
-      previewQueues.delete(owner)
+    if (selection.pending?.task === task) {
+      delete selection.pending
     }
   }
 }
@@ -179,27 +190,28 @@ async function prepareFolderProfile(
   owner: Electron.WebContents,
   selection: FolderSelection,
   candidate: FolderCandidate,
-  id: string
+  id: string,
+  currentPreview: () => boolean
 ): Promise<BrowserImportFolderPreview> {
   selection.prepared.delete(id)
   try {
-    if (!(await isCurrentFolderProfile(candidate))) {
+    if (!(await isCurrentFolderProfile(candidate)) || !currentPreview()) {
       return expired
     }
     const [{ history, issue: historyIssue }, { extensions, issue: extensionIssue }] =
       await Promise.all([
-        prepareHistory(candidate).catch(() => ({
+        prepareHistory(owner, candidate, currentPreview).catch(() => ({
           history: undefined,
           issue: 'unreadable' as const
         })),
         prepareExtensions(candidate).catch(() => ({ extensions: [], issue: 'unreadable' as const }))
       ])
-    if (!(await isCurrentFolderProfile(candidate)) || selections.get(owner) !== selection) {
+    if (!(await isCurrentFolderProfile(candidate)) || !currentPreview()) {
       return expired
     }
-    // Older previews can finish after the user has returned to the selected profile.
+    // Keep at most three snapshots. The list only needs counts for older rows.
     if (selection.prepared.size >= 3) {
-      const oldest = [...selection.prepared.keys()].find((key) => key !== selection.latestPreview)
+      const oldest = selection.prepared.keys().next().value
       if (oldest) {
         selection.prepared.delete(oldest)
       }
