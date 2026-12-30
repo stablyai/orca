@@ -4,8 +4,11 @@ import { signedInOrcaAccount } from '@/lib/signed-in-orca-account'
 import { type BotHome, botHomeKey } from './bot-home-files'
 import type { BotHomeFileWrite } from './use-bot-home-file'
 
-/** An edit of SOUL.md that never reached the disk, and the owner's own texts the disk may hold instead. */
-export type KeptSoulDraft = { draft: string; ownTexts: string[] }
+/** How a save ended, and the owner's own text the disk holds after it. */
+export type SoulWrite = { outcome: BotHomeFileWrite; own: string }
+
+/** An edit of SOUL.md that has not reached the disk, the disk text it builds on, and its save while that still runs. */
+export type KeptSoulDraft = { draft: string; base: string; landing: Promise<SoulWrite> | null }
 
 const keptDrafts = new Map<string, KeptSoulDraft>()
 
@@ -21,11 +24,6 @@ export function keptSoulDraft(home: BotHome): KeptSoulDraft | undefined {
   )
 }
 
-/** The disk text a reopened draft builds on; one that isn't the owner's own shows as a conflict. */
-export function keptSoulDraftBase({ draft, ownTexts }: KeptSoulDraft, disk: string): string {
-  return ownTexts.includes(disk) ? disk : (ownTexts.find((text) => text !== draft) ?? disk)
-}
-
 export function forgetKeptSoulDraft(kept: KeptSoulDraft | null | undefined): void {
   for (const [key, entry] of keptDrafts) {
     if (entry === kept) {
@@ -34,32 +32,34 @@ export function forgetKeptSoulDraft(kept: KeptSoulDraft | null | undefined): voi
   }
 }
 
-/** Keeps the edit of a closed editor for the next one, until `write` turns out to have saved it. */
-export function keepSoulDraftUnlessSaved(
-  home: BotHome,
-  kept: KeptSoulDraft,
-  write: BotHomeFileWrite | Promise<BotHomeFileWrite> | null
-): void {
-  const key = draftKey(home, signedInOrcaAccount())
-  keptDrafts.set(key, kept)
-  void Promise.resolve(write).then((outcome) => {
-    if (keptDrafts.get(key) !== kept) {
-      return
-    }
-    if (outcome === 'saved') {
-      keptDrafts.delete(key)
-    } else if (outcome === 'changed-on-disk') {
-      toast.warning(
-        translate('settings.bots.fileChangedOnDisk', '{{file}} changed on disk.', {
-          file: 'SOUL.md'
-        }),
-        {
-          description: translate(
-            'settings.bots.soulEditKept',
-            'Your edit is kept. Open Soul again to save it.'
-          )
-        }
+function warnKeptOverConflict(): void {
+  toast.warning(
+    translate('settings.bots.fileChangedOnDisk', '{{file}} changed on disk.', { file: 'SOUL.md' }),
+    {
+      description: translate(
+        'settings.bots.soulEditKept',
+        'Your edit is kept. Open Soul again to save it.'
       )
     }
-  })
+  )
+}
+
+/** Keeps the edit of a closed editor for the next one, until its save lands. */
+export async function keepSoulDraftUntilSaved(home: BotHome, kept: KeptSoulDraft): Promise<void> {
+  const key = draftKey(home, signedInOrcaAccount())
+  keptDrafts.set(key, kept)
+  // Without a save, a conflict was open.
+  const write = await kept.landing
+  if (write) {
+    kept.base = write.own
+    kept.landing = null
+  }
+  if (keptDrafts.get(key) !== kept) {
+    return
+  }
+  if (kept.draft === kept.base) {
+    keptDrafts.delete(key)
+  } else if (!write || write.outcome === 'changed-on-disk') {
+    warnKeptOverConflict()
+  }
 }

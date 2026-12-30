@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, renderHook } from '@testing-library/react'
+import { act, render } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import type { FileWriteDiskPrecondition } from '#shared/file-write/file-write-disk-precondition'
@@ -10,7 +10,7 @@ import {
 } from '@/components/bots/settings-view/bot-settings-leave-guard'
 import { useAppStore } from '@/store'
 import { useSoulDraft } from './use-soul-draft'
-import { useBotHomeFile } from './use-bot-home-file'
+import { type BotHomeFile, useBotHomeFile } from './use-bot-home-file'
 import type { BotHome } from './bot-home-files'
 
 const host = vi.hoisted(() => ({ disk: '', unreachable: false }))
@@ -48,42 +48,46 @@ beforeEach(() => {
 
 async function openSoul(choice?: 'mine' | 'theirs') {
   const guards = createBotSettingsLeaveGuards()
-  const file = renderHook(() => useBotHomeFile(home, 'SOUL.md'))
-  await act(async () => {})
-  const soul = renderHook(
-    () => useSoulDraft({ ...file.result.current, disk: file.result.current.disk ?? '' }, home),
-    {
-      wrapper: ({ children }) => (
-        <ConfirmationDialogContext
-          value={async ({ onCancelClicked }) => {
-            if (choice === 'theirs') {
-              onCancelClicked?.()
-            }
-            return choice === 'mine'
-          }}
-        >
-          <BotSettingsLeaveGuardContext value={guards}>{children}</BotSettingsLeaveGuardContext>
-        </ConfirmationDialogContext>
-      )
-    }
+  const soul: { current: ReturnType<typeof useSoulDraft> } = { current: undefined! }
+  let refreshFile = async (): Promise<void> => {}
+  const opened = home
+  function Editor({ file }: { file: BotHomeFile & { disk: string } }): null {
+    soul.current = useSoulDraft(file, opened)
+    return null
+  }
+  function Page(): React.JSX.Element | null {
+    const file = useBotHomeFile(opened, 'SOUL.md')
+    refreshFile = file.refresh
+    return file.disk === null ? null : <Editor file={{ ...file, disk: file.disk }} />
+  }
+  const page = render(
+    <ConfirmationDialogContext
+      value={async ({ onCancelClicked }) => {
+        if (choice === 'theirs') {
+          onCancelClicked?.()
+        }
+        return choice === 'mine'
+      }}
+    >
+      <BotSettingsLeaveGuardContext value={guards}>
+        <Page />
+      </BotSettingsLeaveGuardContext>
+    </ConfirmationDialogContext>
   )
+  await act(async () => {})
   return {
-    soul: soul.result,
-    refresh: async () => {
-      await act(() => file.result.current.refresh())
-      soul.rerender()
-    },
+    soul,
+    refresh: () => act(() => refreshFile()),
     goBack: async () => {
       // The page closes before a render can show the answer.
       await act(async () => {
         if (await guards.ask()) {
-          soul.unmount()
+          page.unmount()
         }
       })
     },
     leave: async () => {
-      soul.unmount()
-      file.unmount()
+      page.unmount()
       await act(async () => {})
     }
   }
@@ -187,6 +191,7 @@ it('sees no conflict in its own text after two saves failed', async () => {
   act(() => page.soul.current.setDraft('one'))
   act(() => page.soul.current.saveDraft())
   act(() => page.soul.current.setDraft('two'))
+  act(() => page.soul.current.saveDraft())
   await page.leave()
 
   host.unreachable = false
