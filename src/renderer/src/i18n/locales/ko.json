@@ -29072,6 +29072,10 @@
     },
     "usage": {
       "otherAccount": "다른 계정"
+    },
+    "cliLogin": {
+      "add": "Orca에 추가",
+      "addHint": "한 번 더 로그인하면 자동 전환에서 이 계정을 사용할 수 있습니다."
     }
   },
   "osDocumentOpen": {
