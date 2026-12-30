@@ -12,6 +12,7 @@ import type { StructuredAgentSessionLifecycleEvent } from '../../native-chat/age
 import type { MspConnection } from './msp-connection'
 import { FAKE_MUSE_SERVER_SCRIPT } from './fake-muse-msp-server'
 import type { MuseMspResolvedLaunch } from './msp-launch'
+import type { MuseMspSessionDeps } from './msp-session'
 import { MuseMspSessionAdapter } from './msp-session-adapter'
 
 export { FAKE_MUSE_SERVER_SCRIPT }
@@ -25,7 +26,8 @@ export function createFakeMuseHarness(
     | 'controls'
     | 'refuses-mode-changes'
     | `resumed-${string}`,
-  overrides: Partial<MuseMspResolvedLaunch> = {}
+  overrides: Partial<MuseMspResolvedLaunch> = {},
+  openConnection?: MuseMspSessionDeps['openConnection']
 ) {
   const transitions: StructuredAgentSessionTransition[] = []
   const activities: unknown[] = []
@@ -88,7 +90,8 @@ export function createFakeMuseHarness(
     persistResumePoint: async (point) => {
       resumePoints.push(point)
     },
-    logger: { warn: () => {}, error: () => {} }
+    logger: { warn: () => {}, error: () => {} },
+    ...(openConnection ? { openConnection } : {})
   })
 
   return {

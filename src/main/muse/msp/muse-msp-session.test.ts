@@ -34,7 +34,7 @@ import {
   stubMspConnection,
   waitUntil
 } from './muse-msp-test-harness'
-import { StdioMspConnection } from './msp-connection'
+import { StdioMspConnection, type MspRequestOptions } from './msp-connection'
 import { MspConnectionClosedError, MspRpcError, MspTimeoutError } from './msp-protocol'
 import { MuseMspSessionAdapter } from './msp-session-adapter'
 import { buildMspTurnInputParts, buildMuseSessionOptionsSnapshot } from './msp-session-dispatch'
@@ -539,40 +539,43 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
       expect((await compactOn(h.adapter, 'compact-2')).state).toBe('accepted')
 
       // RPC and pre-write failures report rejected; post-write transport errors rethrow as unknown.
-      let compactError: { written: boolean; error: Error }
+      let onCompact = (_onWrite?: () => void): void => {}
+      let startMuseTurn = (): void => {}
       const opened = { session: { sessionId: 's1', approvalMode: 'onRequest' }, viewCursor: '1' }
-      const stubCommand = vi
-        .fn()
-        .mockImplementation(
-          async (method: string, _params: unknown, options?: { onWrite?: () => void }) => {
-            if (method !== 'session/compact') {
-              return { commandId: method, result: method === 'session/start' ? opened : {} }
-            }
-            if (compactError.written) {
-              options?.onWrite?.()
-            }
-            throw compactError.error
-          }
-        )
-      const errorAdapter = new MuseMspSessionAdapter({
-        resolveLaunch: async () => h.launch,
-        resolveEnvironment: async () => h.launch.env,
-        readProcessStartTime: async () => 1,
-        onLifecycle: () => {},
-        logger: { warn: () => {}, error: () => {} },
-        openConnection: () => stubMspConnection({ pid: 1, command: stubCommand })
+      const command = async (method: string, _params: unknown, options?: MspRequestOptions) => {
+        if (method === 'session/compact') {
+          onCompact(options?.onWrite)
+        }
+        return { commandId: method, result: method === 'session/start' ? opened : {} }
+      }
+      const stub = createFakeMuseHarness('controls', {}, (_launch, { onNotification }) => {
+        startMuseTurn = () =>
+          onNotification?.('turn/started', { sessionId: 's1', turnId: 'muse-turn' })
+        return stubMspConnection({ pid: 1, command: vi.fn().mockImplementation(command) })
       })
+      const failCompact = (error: Error, written: boolean) => {
+        onCompact = (onWrite) => {
+          if (written) {
+            onWrite?.()
+          }
+          throw error
+        }
+      }
       try {
-        await acquireAndOpen({ ...createFakeMuseHarness('controls'), adapter: errorAdapter })
-        compactError = { written: true, error: new MspRpcError(-32030, 'Nothing to compact') }
-        expect((await compactOn(errorAdapter, 'rpc')).state).toBe('rejected')
-        compactError = { written: false, error: new MspConnectionClosedError() }
-        expect((await compactOn(errorAdapter, 'pre-write')).state).toBe('rejected')
-        compactError = { written: true, error: new MspTimeoutError('session/compact', 60_000) }
-        await expect(compactOn(errorAdapter, 'timeout')).rejects.toBeInstanceOf(MspTimeoutError)
-        expect(errorAdapter.liveTurnId(IDENTITY.sessionId)).toBeNull()
+        await acquireAndOpen(stub)
+        failCompact(new MspRpcError(-32030, 'Nothing to compact'), true)
+        expect((await compactOn(stub.adapter, 'rpc')).state).toBe('rejected')
+        failCompact(new MspConnectionClosedError(), false)
+        expect((await compactOn(stub.adapter, 'pre-write')).state).toBe('rejected')
+        failCompact(new MspTimeoutError('session/compact', 60_000), true)
+        await expect(compactOn(stub.adapter, 'timeout')).rejects.toBeInstanceOf(MspTimeoutError)
+        expect(stub.adapter.liveTurnId(IDENTITY.sessionId)).toBeNull()
+        // A turn Muse starts before the compact reply must stay open.
+        onCompact = () => startMuseTurn()
+        expect((await compactOn(stub.adapter, 'raced')).state).toBe('accepted')
+        expect(stub.adapter.liveTurnId(IDENTITY.sessionId)).toBe('p:s1:muse-turn')
       } finally {
-        await errorAdapter.closeAll()
+        await stub.adapter.closeAll()
       }
 
       // Thread goal lifecycle: replacing a goal must not clear the previous goal first.

@@ -50,15 +50,18 @@ export async function compactMuseMspSession(ctx: {
         }
       }
     )
-    lane.apply([
-      {
-        // Omit turn so decideTurnEnd closes the host's open command turn rather than a provider key.
-        type: 'turn.end',
-        at: Date.now(),
-        state: 'completed',
-        outcome: 'success'
-      }
-    ])
+    // A turn Muse opened before this reply already superseded the command turn.
+    if (lane.openTurnId === null || lane.openTurnId === command.turnId) {
+      lane.apply([
+        {
+          // Omit turn so decideTurnEnd closes the host's open command turn rather than a provider key.
+          type: 'turn.end',
+          at: Date.now(),
+          state: 'completed',
+          outcome: 'success'
+        }
+      ])
+    }
     onActiveChange(null)
     return { state: 'accepted', providerIdentity: null }
   } catch (error) {
