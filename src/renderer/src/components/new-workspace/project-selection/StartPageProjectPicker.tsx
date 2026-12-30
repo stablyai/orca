@@ -35,6 +35,7 @@ import { useFittingProjectCount } from './use-fitting-project-count'
 
 type PickerProps = ComponentProps<typeof ProjectCombobox> & {
   projects?: StartPageProjects
+  showOnlySelectedProject?: boolean
   scope: string
   disabled: boolean
   chatSelected: boolean
@@ -151,6 +152,7 @@ function ProjectRowSizer({
 
 export function StartPageProjectPicker({
   projects,
+  showOnlySelectedProject,
   disabled,
   chatSelected,
   onChat,
@@ -169,7 +171,7 @@ export function StartPageProjectPicker({
   const { rowRef, sizerRef, fit } = useFittingProjectCount(
     JSON.stringify([Boolean(onChat), ...numbered.map((option) => option.displayName)])
   )
-  const slots = numbered.slice(0, fit?.count ?? 1)
+  const slots = numbered.slice(0, showOnlySelectedProject && picker.value ? 1 : (fit?.count ?? 1))
   const stacked = Boolean(fit?.stacked) && ranked.length > 0
   const selected = picker.value
   const outside =

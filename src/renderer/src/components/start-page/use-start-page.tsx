@@ -373,6 +373,12 @@ export function useStartPage(args: StartPageArgs) {
     ? {
         quickOpen: quickOpenProps(args, contacts.picked !== null, placement.openQuickTab),
         draftScopeKey: taskBox.draftScopeKey,
+        showOnlySelectedProject:
+          args.modalData.telemetrySource === 'sidebar' &&
+          args.modalData.startsWorkspace === true &&
+          Boolean(args.modalData.initialRepoId) &&
+          !(args.modalData.reopenAnyDraft || args.modalData.resumed) &&
+          !noProject.hasChoice,
         startsThread,
         threadListOnly: taskBox.threadListOnly,
         starting: placement.starting || contacts.starting,
