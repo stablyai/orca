@@ -1,4 +1,5 @@
 import {
+  agentSessionRunLaunchFence,
   agentSessionRunPlacement,
   relayedPlacementRootExited
 } from '#shared/agent-session/lifecycle/agent-session-run-placement'
@@ -137,11 +138,13 @@ async function stopRunningAgent(
     return keepWaiting(h, id, journal)
   }
   await runtimeState.flushEventSink(id)
+  const launchFence = agentSessionRunLaunchFence(deps.store.getRecord(id), child.fence)
   const found: Found = findingsOf(journal, child) ?? {
     child: { fence: child.fence, generation: child.generation },
     marker: await structuredAgentSessionWorkingAtStop({
       sessionId: id,
-      session,
+      // A reply from before a restart carries the fence its agent was launched at.
+      session: { journal, child: { ...child, fence: launchFence } },
       getRecord: deps.store.getConversation,
       childWork: clientDelivery.readChildWork,
       childWorkOpen: clientDelivery.childWorkOpen,
