@@ -5,10 +5,11 @@ import { splitWorktreeId } from '../../../src/shared/worktree/id'
 import type { ThreadPlace } from './threads/row-thread'
 import { agentListEntryMatches } from './agent-list-row-text'
 import {
-  agentRowPlaceAt,
   agentStatusGroup,
   asTopLevel,
-  byNeedThenPlace,
+  byLaneThenLastMessage,
+  byLastMessage,
+  byReturnOrLastMessage,
   byStatusThenRecent,
   compareText,
   everyRow,
@@ -116,13 +117,13 @@ function agentRowProjectKey({ hostId, entry }: AgentListRow): string {
   return `${hostId}:${repoId ?? `${entry.executionHost?.id ?? ''}:${entry.repo}`}`
 }
 
-// Groups with something that needs the user lead, then the most recently active; ties by computer, then key.
+// Groups with something that needs the user lead, then the last one written to; ties by computer, then key.
 function sortByUrgencyThenRecent(drafts: readonly GroupDraft[]): GroupDraft[] {
   return drafts
     .map((group) => ({
       group,
       urgent: group.rows.some(rowNeedsYou) ? 0 : 1,
-      latest: group.rows.reduce((latest, row) => Math.max(latest, agentRowPlaceAt(row)), -Infinity)
+      latest: group.rows.reduce((latest, row) => Math.max(latest, row.placedAt), -Infinity)
     }))
     .sort(
       (a, b) =>
@@ -319,9 +320,13 @@ export function buildAgentList(
     ...draft,
     kind,
     rows: [...draft.rows].sort(
-      kind === 'search' || view.groupBy === 'status'
+      kind === 'search'
         ? byStatusThenRecent
-        : (a, b) => byNeedThenPlace(a, b, view.groupBy === 'none')
+        : view.groupBy === 'status'
+          ? byLaneThenLastMessage
+          : view.groupBy === 'none'
+            ? byReturnOrLastMessage
+            : byLastMessage
     ),
     footer,
     nameDesktop: names

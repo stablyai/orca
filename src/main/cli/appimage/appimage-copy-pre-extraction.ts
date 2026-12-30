@@ -2,14 +2,11 @@
 import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
-import {
-  openAppImageDescriptor,
-  type AppImageDescriptor
-} from '../../updater/linux-package/appimage-descriptor'
+import { openAppImageDescriptor, type AppImageDescriptor } from './appimage-descriptor'
 import {
   openAppImageRuntimeIdentity,
   resolveAppImageRuntimeIdentity
-} from '../../updater/linux-package/appimage-runtime-identity'
+} from './appimage-runtime-identity'
 import {
   isAppImageExtractionComplete,
   resolveAppImageCacheRootPath,

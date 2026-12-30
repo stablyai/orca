@@ -6,11 +6,9 @@ import {
 } from './backend-notifications'
 import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
 import { z } from 'zod'
+import { backendTeamRulesSchema } from './backend-team-rules-contract'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
-import {
-  RuntimeRpcEnvelopeSchema,
-  type RuntimeRpcFailure
-} from '../remote-runtime/rpc/runtime-rpc-envelope'
+import { RuntimeRpcEnvelopeSchema } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import {
   BACKEND_TERMINAL_INVOKE_CHANNELS,
   BACKEND_TERMINAL_NOTIFY_CHANNELS
@@ -33,18 +31,19 @@ import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS
 } from './backend-runtime-ipc-channels'
 
-import { BACKEND_RUNTIME_UNAVAILABLE_CODE } from './backend-document-ipc'
 export {
   BACKEND_RUNTIME_UNAVAILABLE_CODE,
+  backendRuntimeUnavailableResponse,
+  BACKEND_RUNTIME_CALL_METHOD,
+  BACKEND_RUNTIME_SUBSCRIBE_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD
 } from './backend-document-ipc'
 
-export const BACKEND_RUNTIME_CALL_METHOD = 'runtime-call.dispatch'
-export const BACKEND_RUNTIME_SUBSCRIBE_METHOD = 'runtime-subscribe.start'
 export const BACKEND_RUNTIME_STREAM_EVENT_METHOD = 'runtime-stream.event'
 export const BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD = 'runtime-cleanup.connection'
 export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
+export const BACKEND_BROWSER_HOST = 'runtime-browser.host'
 export const BACKEND_BROWSER_COMMAND = 'runtime-browser.command'
 export const BACKEND_BROWSER_ANSWER = 'runtime-browser-answer.command'
 export const BACKEND_RUNTIME_CORE_IPC_HOST_METHOD = 'runtime-ipc.host'
@@ -60,9 +59,21 @@ export const BackendHeavyWorkerRequestSchema = lazyZodSchema(() =>
       workerData: z.unknown().optional()
     }),
     z.object({
+      op: z.literal('terminating'),
+      id: z.number().int().positive(),
+      unanswered: z.boolean()
+    }),
+    z.object({
       op: z.literal('ended'),
       id: z.number().int().positive(),
-      reason: z.enum(['exit', 'lost', 'oom', 'start-failed'])
+      reason: z.enum([
+        'exit',
+        'lost',
+        'oom',
+        'start-failed',
+        'ERR_WORKER_INIT_FAILED',
+        'ERR_WORKER_OUT_OF_MEMORY'
+      ])
     })
   ])
 )
@@ -111,6 +122,7 @@ export function isCatalogBroadcast(
 }
 
 export {
+  BACKEND_BROWSER_ROWS,
   BACKEND_DOCUMENT_RPC_LIMITS,
   BACKEND_RUNTIME_RPC_LIMITS
 } from './backend-service-constants'
@@ -240,12 +252,18 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       ids: z.array(z.string()).readonly().optional()
     }),
     z.object({ op: z.literal('desktopAway') }),
+    backendTeamRulesSchema,
     z.object({
       op: z.literal('send'),
       documentId: z.string().optional(),
       senderId: z.number().int().nonnegative().nullable(),
       channel: z.enum(BACKEND_CORE_IPC_HOST_SEND_CHANNELS),
       args: z.array(z.unknown()).max(4)
+    }),
+    z.object({
+      op: z.literal('openExternal'),
+      url: z.string(),
+      consoleOrigin: z.string().optional()
     }),
     z.object({ op: z.literal('trash'), path: z.string().min(1) }),
     z.object({
@@ -261,6 +279,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       op: z.literal('settingsSnapshot'),
       settings: z.record(z.string(), z.unknown())
     }),
+    z.object({ op: z.literal('sshHolds'), value: z.unknown() }),
     z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({
@@ -270,6 +289,14 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
     z.object({ op: z.literal('shownVisibleWindow') }),
     z.object({
+      op: z.literal('wslDistroMayHaveStopped'),
+      distro: z.string().min(1).max(256),
+      shellExit: z.boolean().optional(),
+      seen: z.boolean().optional(),
+      disappeared: z.boolean().optional(),
+      observedMonotonicMs: z.number().finite().nonnegative().optional()
+    }),
+    z.object({
       op: z.literal('resetMacFolderAccess'),
       cwdClass: z.enum(['documents', 'desktop', 'downloads']),
       canonicalPath: z.string().min(1)
@@ -277,12 +304,3 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   ])
 )
 export type BackendRuntimeCoreIpcHostParams = z.infer<typeof BackendRuntimeCoreIpcHostParamsSchema>
-
-export function backendRuntimeUnavailableResponse(id: string, message: string): RuntimeRpcFailure {
-  return {
-    id,
-    ok: false,
-    error: { code: BACKEND_RUNTIME_UNAVAILABLE_CODE, message },
-    _meta: { runtimeId: null }
-  }
-}
