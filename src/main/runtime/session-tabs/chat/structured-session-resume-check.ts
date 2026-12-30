@@ -101,20 +101,10 @@ export class StructuredSessionResumeCheck {
     agent: StructuredAgentId,
     providerSessionId: string
   ): Promise<void> {
-    const savedPath = await this.savedTranscriptPath(agent, providerSessionId)
-    if (!savedPath) {
+    if (!(await this.hasSavedTranscript(agent, providerSessionId))) {
       return
     }
-    // The reported file usually settles it without searching the store.
-    const reported = await this.findTranscript(
-      worktreeSelector,
-      agent,
-      providerSessionId,
-      savedPath
-    ).catch(() => null)
-    if (reported) {
-      return
-    }
+    // The same search create runs: a reported file it would not find must refuse here.
     await this.findTranscript(worktreeSelector, agent, providerSessionId).catch(
       (error: unknown) => {
         if (
@@ -129,48 +119,48 @@ export class StructuredSessionResumeCheck {
     )
   }
 
-  /** The transcript the terminal's agent reported, when it is a file on this host. */
-  private async savedTranscriptPath(
+  /** Whether a terminal's agent reported this conversation's transcript as a file on this host. */
+  private async hasSavedTranscript(
     agent: StructuredAgentId,
     providerSessionId: string
-  ): Promise<string | null> {
-    const path = this.host
-      .getAgentProviderSessionRows()
-      .find((row) => !row.structuredHost && namesCliConversation(row, agent, providerSessionId))
-      ?.providerSession?.transcriptPath?.trim()
-    if (
-      !path ||
-      isWslUncPath(path) ||
-      needsWslHostResolution(path) ||
-      parseSshTranscriptPath(path)
-    ) {
-      return null
+  ): Promise<boolean> {
+    const paths = new Set<string>()
+    for (const row of this.host.getAgentProviderSessionRows()) {
+      const path =
+        !row.structuredHost && namesCliConversation(row, agent, providerSessionId)
+          ? row.providerSession?.transcriptPath?.trim()
+          : undefined
+      if (
+        path &&
+        !isWslUncPath(path) &&
+        !needsWslHostResolution(path) &&
+        !parseSshTranscriptPath(path)
+      ) {
+        paths.add(path)
+      }
     }
-    return stat(path).then(
-      (stats) => (stats.isFile() ? path : null),
-      () => null
+    const saved = await Promise.all(
+      [...paths].map((path) =>
+        stat(path).then(
+          (stats) => stats.isFile(),
+          () => false
+        )
+      )
     )
+    return saved.includes(true)
   }
 
   private async findTranscript(
     worktreeSelector: string,
     agent: StructuredAgentId,
-    providerSessionId: string,
-    /** Checks this file alone, without preparing the account for a launch. */
-    reportedPath?: string
+    providerSessionId: string
   ): Promise<{ transcriptPath: string; workspaceCwd: string } | null> {
     const transcriptImport = structuredAgentRuntimeMetadata(agent)?.transcriptImport
-    const resolveAccountHome = this.host.getAccountHomeResolver(
-      agent,
-      worktreeSelector,
-      reportedPath ? 'read' : 'launch'
-    )
+    const resolveAccountHome = this.host.getAccountHomeResolver(agent, worktreeSelector, 'launch')
     if (!transcriptImport || !resolveAccountHome) {
       return null
     }
-    if (!reportedPath) {
-      await this.host.prepareHostAgentLaunch(agent)
-    }
+    await this.host.prepareHostAgentLaunch(agent)
     const settings = this.host.requireStore().getSettings()
     const launchEnv = this.host.getLaunchEnv(agent, settings)
     const location = await this.host.resolveLocation(worktreeSelector)
@@ -184,14 +174,6 @@ export class StructuredSessionResumeCheck {
       agent,
       transcriptImport,
       providerSessionId,
-      ...(reportedPath
-        ? {
-            resolveTranscriptSource: () => ({
-              kind: 'matched' as const,
-              transcriptPath: reportedPath
-            })
-          }
-        : {}),
       selectedAccountHome: await resolveAccountHome({ launchEnv, location }, permissionMode),
       launchEnv: await resolveHostStructuredAgentLaunchEnvironment(agent, settings),
       workspaceCwd
