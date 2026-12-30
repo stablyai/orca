@@ -3,6 +3,7 @@
 // the row that keepProjectRow or holdProjectRow returns.
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 
 /** One add, clone, import or setup in progress. */
@@ -14,9 +15,11 @@ type RowStore = {
   removeProjectForHost: (repo: Repo, caller: 'automatic') => void
 }
 
+type WrittenFields = Pick<Repo, 'path' | 'linkedFolderProjectId' | 'projectHostSetupMethod'>
+
 type RowClaims = {
-  /** The row as the adds last wrote it; project settings may have changed it since. */
-  row: Repo
+  /** What the adds last wrote; project settings may have changed it since. */
+  written: WrittenFields
   /** A setup saved it, so it goes when every setup of it failed. */
   provisional: boolean
   /** Somebody was told that this is their project. */
@@ -28,10 +31,18 @@ const running = new Set<ProjectAdd>()
 const claimsByRow = new Map<string, RowClaims>()
 const removedRows = new Set<string>()
 
-function isSameFolder(left: Repo, right: Repo): boolean {
+/** A Git project and a plain folder at one path are two projects: only the first has a remote to check. */
+function isSameProject(left: Repo, right: Repo): boolean {
   return (
+    isFolderRepo(left) === isFolderRepo(right) &&
+    getRepoExecutionHostId(left) === getRepoExecutionHostId(right) &&
     normalizeRuntimePathForComparison(left.path) === normalizeRuntimePathForComparison(right.path)
   )
+}
+
+function writtenFields(repo: Repo, linkedFolderProjectId: string | undefined): WrittenFields {
+  const { path, projectHostSetupMethod } = repo
+  return { path, projectHostSetupMethod, linkedFolderProjectId }
 }
 
 function rowKey(repo: Repo): string {
@@ -41,8 +52,7 @@ function rowKey(repo: Repo): string {
 function claimsOf(repo: Repo): RowClaims {
   const known = claimsByRow.get(rowKey(repo))
   const claims = known ?? {
-    // A copy, because updates change the stored row in place.
-    row: { ...repo, linkedFolderProjectId: undefined },
+    written: writtenFields(repo, undefined),
     provisional: false,
     kept: false,
     setups: new Set()
@@ -77,7 +87,7 @@ export async function runProjectAdd<T>(run: (add: ProjectAdd) => Promise<T>): Pr
 
 /**
  * Another setup may have failed, and removed the row, after this add found it. Saves the row again,
- * or finds the one that a later add saved for the same folder.
+ * or finds the one that a later add saved for the same project.
  */
 function restoreRemovedRow(
   store: Pick<RowStore, 'getRepos' | 'addRepo'>,
@@ -86,12 +96,7 @@ function restoreRemovedRow(
   if (!removedRows.has(rowKey(repo))) {
     return { row: repo, restored: false }
   }
-  const later = store
-    .getRepos()
-    .find(
-      (entry) =>
-        getRepoExecutionHostId(entry) === getRepoExecutionHostId(repo) && isSameFolder(entry, repo)
-    )
+  const later = store.getRepos().find((entry) => isSameProject(entry, repo))
   if (later) {
     return { row: later, restored: false }
   }
@@ -128,12 +133,12 @@ export function holdProjectRow(
 /** `link` is what the setup itself wrote; any other link on the row came from project settings. */
 export function noteProjectRowLinked(repo: Repo, link: string | undefined): void {
   const claims = claimsOf(repo)
-  claims.row = { ...repo, linkedFolderProjectId: link ?? claims.row.linkedFolderProjectId }
+  claims.written = writtenFields(repo, link ?? claims.written.linkedFolderProjectId)
 }
 
 /** Ends a failed setup's hold. Removes the row, and says so, if setups saved it and nobody uses it. */
 export function releaseProjectRow(store: RowStore | null, repo: Repo, setup: ProjectAdd): boolean {
-  const { row, provisional, kept, setups } = claimsOf(repo)
+  const { written, provisional, kept, setups } = claimsOf(repo)
   setups.delete(setup)
   const current = store?.getRepos().find((entry) => rowKey(entry) === rowKey(repo))
   if (
@@ -141,9 +146,9 @@ export function releaseProjectRow(store: RowStore | null, repo: Repo, setup: Pro
     !provisional ||
     kept ||
     setups.size > 0 ||
-    current.path !== row.path ||
-    current.linkedFolderProjectId !== row.linkedFolderProjectId ||
-    current.projectHostSetupMethod !== row.projectHostSetupMethod
+    current.path !== written.path ||
+    current.linkedFolderProjectId !== written.linkedFolderProjectId ||
+    current.projectHostSetupMethod !== written.projectHostSetupMethod
   ) {
     return false
   }
