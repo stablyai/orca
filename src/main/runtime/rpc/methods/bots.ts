@@ -67,8 +67,9 @@ async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
     callerBot,
     rootOf: createChatOrcaSessionIdResolver()
   })
-  // Its old Home's queued messages move over; requests it never read are dropped.
-  const sessionId = await runtimeBotChats(runtime).reset(bot.id, of, caller)
+  // Its old Home's queued messages move over; requests it never read are dropped. The host sends a
+  // first message itself: the calling chat's process is stopped when its Home is retired.
+  const sessionId = await runtimeBotChats(runtime).reset(bot.id, of, caller, params.firstMessage)
   return { sessionId }
 }
 

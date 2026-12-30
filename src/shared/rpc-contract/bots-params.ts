@@ -71,11 +71,13 @@ export const BotChatsSeen = lazyZodSchema(() =>
 /** The bot's Chat: open it (created on first use), or reset it to a new conversation. */
 export const BotChat = lazyZodSchema(() => z.object({ botId: requiredString('Missing bot id') }))
 
-/** New Home Chat. `orca bot new-chat` from a bot's own chat names it by that chat instead. */
+/** New Home Chat. `orca bot new-chat` from a bot's own chat names it by that chat instead.
+ *  `firstMessage` is delivered to the new Home as its first message once the old Home is retired. */
 export const BotChatReset = lazyZodSchema(() =>
   z.object({
     botId: OptionalString,
-    callerSessionId: OptionalString
+    callerSessionId: OptionalString,
+    firstMessage: OptionalString
   })
 )
 

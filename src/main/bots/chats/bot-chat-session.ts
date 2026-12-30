@@ -140,18 +140,6 @@ export function botChatSessions(deps: BotChatDependencies) {
       work(await shown(host, bot, of, await open(host, bot, of)))
     )
 
-  /** Starts a new Home for that person; the old conversation stops and leaves the tab bar but stays
-   *  in history. Holds the retired Home's session key too, so a send into it can't race the close.
-   *  `requestedBy`: the chat whose agent asked, when one did. */
-  const reset = (botId: string, of: BotHomeOf, requestedBy?: string): Promise<string> =>
-    underLock(homeLockKey(botId, of), botId, async (host, bot) => {
-      const retiring = botHome(bot, of)
-      const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
-      const place = botHomePlace(deps, (saved, id) => shown(host, saved, of, id))
-      const replaceHome = () => replace(host, bot, of, requestedBy, place)
-      return place.show(bot, await runKeyedSerializedOperation(queues, key, replaceHome))
-    })
-
   const adoptContinuedHome = (botId: string, of: BotHomeOf, replaced: string, next: string) =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
       const key = sessionLockKey(botId, botHomeRootOf(host)(replaced))
@@ -233,6 +221,38 @@ export function botChatSessions(deps: BotChatDependencies) {
       const chat = sessionId ?? (await open(host, bot, 'owner'))
       return deliver(host, { ...admitting, send }, botId, chat, text, 'card-answer')
     })
+  }
+
+  /** Starts a new Home for that person; the old conversation stops and leaves the tab bar but stays
+   *  in history. Holds the retired Home's session key too, so a send into it can't race the close.
+   *  `requestedBy`: the chat whose agent asked, when one did. With `firstMessage`, the new Home takes
+   *  it as its first message, starting it; the host sends it because the asking chat's process stops
+   *  with the retired Home. */
+  const reset = async (
+    botId: string,
+    of: BotHomeOf,
+    requestedBy?: string,
+    firstMessage?: string
+  ): Promise<string> => {
+    const sessionId = await underLock(homeLockKey(botId, of), botId, async (host, bot) => {
+      const retiring = botHome(bot, of)
+      const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
+      const place = botHomePlace(deps, (saved, id) => shown(host, saved, of, id))
+      const replaceHome = () => replace(host, bot, of, requestedBy, place)
+      return place.show(bot, await runKeyedSerializedOperation(queues, key, replaceHome))
+    })
+    if (firstMessage !== undefined) {
+      const { outcome } = await send(botId, of, firstMessage)
+      if (outcome.kind === 'refused') {
+        throw new BotSessionRefusedError(requireBot(botId).agent, outcome.refusal)
+      }
+      if (outcome.kind === 'sent' && outcome.submission?.dispatchState === 'rejected') {
+        throw new Error(
+          outcome.submission.reason ?? 'The new Home Chat did not take its first message.'
+        )
+      }
+    }
+    return sessionId
   }
 
   return {

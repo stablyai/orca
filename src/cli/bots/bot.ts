@@ -1,4 +1,5 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import { BOTS_CHAT_RESET_FIRST_MESSAGE_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choice-values'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import {
@@ -7,7 +8,7 @@ import {
   formatPairedClient,
   formatUnreachableBotServer
 } from '#shared/bot-roster'
-import type { CommandHandler } from '../dispatch/dispatch'
+import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,
   getPresentStringFlag,
@@ -16,23 +17,53 @@ import {
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
+import { readMessageText } from '../chat-apps/chat-app-args'
 import { formatBotChats, formatBotChatsClose } from './bot-chats-format'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { formatBotAsks } from './bot-asks-format'
+import { readReachableCliStatus } from '../runtime/status/reachable-cli-status'
 import { readInjectedBotToken } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { callBots, findBot } from './bot-client'
 
 export { callBots, findBot }
 
+/** An older host drops `firstMessage` from bots.chat.reset and would reset without a first message. */
+async function requireChatResetFirstMessageSupport(
+  client: HandlerContext['client']
+): Promise<void> {
+  const { runtime } = (await readReachableCliStatus(client)).result
+  if (!runtime.reachable) {
+    throw new RuntimeClientError(
+      'runtime_unavailable',
+      'Orca could not verify that this host starts a new chat with a first message, so nothing was reset. Retry when the host is reachable.'
+    )
+  }
+  if (!runtime.capabilities?.includes(BOTS_CHAT_RESET_FIRST_MESSAGE_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot start a new chat with a first message yet, so nothing was reset. Update Orca on that host and try again.'
+    )
+  }
+}
+
 export const BOT_HANDLERS: Record<string, CommandHandler> = {
-  'bot new-chat': async ({ flags, client, json }) => {
+  'bot new-chat': async ({ flags, client, cwd, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
+    const firstMessage = await readMessageText(flags, cwd, false)
+    if (firstMessage !== undefined) {
+      await requireChatResetFirstMessageSupport(client)
+    }
     const result = await callBots(client, 'bots.chat.reset', {
       ...callerChat(),
-      ...(botId ? { botId } : {})
+      ...(botId ? { botId } : {}),
+      ...(firstMessage !== undefined ? { firstMessage } : {})
     })
-    printResult(result, json, () => 'Started a new Home Chat. The old one stays in history.')
+    printResult(result, json, () =>
+      firstMessage === undefined
+        ? 'Started a new Home Chat. The old one stays in history.'
+        : 'Started a new Home Chat with the first message. The old one stays in history.'
+    )
   },
   'bot memory forget': async ({ flags, client, json }) => {
     const fact = getOptionalStringFlag(flags, 'fact')

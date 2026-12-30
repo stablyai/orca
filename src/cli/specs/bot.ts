@@ -114,10 +114,11 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     hidden: true,
     summary:
       'Start a new Home Chat: the bot forgets this conversation but keeps its soul and memory',
-    usage: 'orca bot new-chat [--bot <name>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'bot'],
+    usage: 'orca bot new-chat [--bot <name>] [--text <text> | --text-file <path|->] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'bot', 'text', 'text-file'],
     notes: [
-      'The old chat stays in history. Run from a bot’s Home Chat it starts that bot’s, once its owner asks.'
+      'The old chat stays in history. Run from a bot’s Home Chat it starts that bot’s, once its owner asks.',
+      '--text or --text-file (or - for stdin) delivers a first message to the new Home Chat and starts it on that message; the old chat is stopped first.'
     ]
   },
   {

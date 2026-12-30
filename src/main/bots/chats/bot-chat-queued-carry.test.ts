@@ -222,6 +222,22 @@ describe('replacing a chat carries its unsent queued messages', () => {
     expect((await queuedTexts(HOST_TEST_SESSION)).map(textOf)).toContain('/compact focus on tests')
   })
 
+  it('delivers a first message to the new Home Chat after the old Home retires', async () => {
+    const { chats } = await setup()
+    const next = await chats.reset('bot-1', 'owner', undefined, 'resume from the handoff')
+    expect(next).not.toBe(HOST_TEST_SESSION)
+    const bodies = await received(next)
+    expect(bodies.map(textOf)).toContain('resume from the handoff')
+    expect(bodies.filter((body) => textOf(body) === 'resume from the handoff')).toHaveLength(1)
+    expect((await received(HOST_TEST_SESSION)).map(textOf)).not.toContain('resume from the handoff')
+  })
+
+  it('reports when the new Home Chat refuses the first message', async () => {
+    const { chats } = await setup()
+    rig!.failNextStart(new Error('agent unavailable'))
+    await expect(chats.reset('bot-1', 'owner', undefined, 'resume')).rejects.toThrow()
+  })
+
   it('keeps them in the old chat when the new chat cannot be made', async () => {
     const { chats } = await setup(async () => {
       throw new Error('start failed')
