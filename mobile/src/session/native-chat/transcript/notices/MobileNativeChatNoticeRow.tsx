@@ -293,6 +293,12 @@ export function MobileNativeChatNoticeRow({
         </MobileNativeChatQuietNotice>
       )
     }
+    case 'hook':
+      return (
+        <MobileNativeChatQuietNotice {...quiet}>
+          {t('chat.notice.hook', 'Hook: {{reason}}', { reason: look.reason })}
+        </MobileNativeChatQuietNotice>
+      )
     case 'permission-next-message':
       return <MobileNativeChatPermissionNextMessageRow notice={look} fontScale={fontScale} />
     case 'bot-offline-skills':

@@ -15,6 +15,7 @@ import { NativeChatBotOfflineSkillsRow } from './NativeChatBotOfflineSkillsRow'
 import { Globe, Notebook, Play } from 'lucide-react'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
 import { NativeChatMcpServersRow } from './NativeChatMcpServersRow'
+import { NativeChatHookRow } from './NativeChatHookRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
 import { NativeChatAutomaticSwitchRow } from '../reasoning/NativeChatSwitchingAccountsLine'
 import { NativeChatAutoReviewDenialRow } from './NativeChatAutoReviewDenialRow'
@@ -50,7 +51,8 @@ import {
 } from '../../../../../../shared/bots/turns/bot-context-note'
 import { NativeChatDividerRow } from '../../NativeChatDividerRow'
 import { NativeChatCompactionNotice } from './NativeChatCompactionNotice'
-import { NativeChatHostStatusLine } from './NativeChatHostStatusLine'
+import { NativeChatHostStatusLine, NativeChatModelCliTooOldCard } from './NativeChatHostStatusLine'
+import { ownCliTooOld } from '#shared/agent-session/failures/agent-session-model-failure-words'
 import * as Details from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import {
@@ -208,6 +210,9 @@ export function NativeChatNoticeRow({
   if (look.kind === 'mcp-servers') {
     return <NativeChatMcpServersRow counts={look.counts} timestamp={timestamp} />
   }
+  if (look.kind === 'hook') {
+    return <NativeChatHookRow reason={look.reason} messageId={messageId} timestamp={timestamp} />
+  }
   if (look.kind === 'permission-next-message') {
     return <NativeChatPermissionNextMessageRow look={look} />
   }
@@ -310,6 +315,10 @@ export function NativeChatNoticeRow({
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
   const failure = readWholeAgentSessionFailureFact(block.failure)
+  const tooOld = ownCliTooOld(failure)
+  if (tooOld) {
+    return <NativeChatModelCliTooOldCard tooOld={tooOld} />
+  }
   const stopWords = orcaStop
     ? nativeChatOrcaStopWords(
         { cause: orcaStop.cause, continued: isContinuedStop(block) },

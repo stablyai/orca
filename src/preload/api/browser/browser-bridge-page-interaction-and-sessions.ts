@@ -50,6 +50,7 @@ import type {
 } from '../../../shared/browser/site-settings/browser-site-permission'
 import type {
   BrowserContextMenuRequestedEvent,
+  BrowserOpenLinkInOrcaTabEvent,
   BrowserTargetUrlChangedEvent
 } from '../../../shared/browser/guest-lifecycle/browser-guest-events'
 
@@ -155,18 +156,9 @@ export const browserPageInteractionAndSessionsApi = {
     ) => callback(data)
     return subscribeToIpc('browser:pane-focus', listener)
   },
-  onOpenLinkInOrcaTab: (
-    callback: (event: {
-      browserPageId: string
-      url: string
-      activate?: boolean
-      referrerToken?: string
-    }) => void
-  ): (() => void) => {
-    const listener = (
-      _event: Electron.IpcRendererEvent,
-      data: { browserPageId: string; url: string; activate?: boolean; referrerToken?: string }
-    ) => callback(data)
+  onOpenLinkInOrcaTab: (callback: (event: BrowserOpenLinkInOrcaTabEvent) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: BrowserOpenLinkInOrcaTabEvent) =>
+      callback(data)
     return subscribeToIpc('browser:open-link-in-orca-tab', listener)
   },
   cancelDownload: (args: { downloadId: string }): Promise<boolean> =>
@@ -276,6 +268,8 @@ export const browserPageInteractionAndSessionsApi = {
   sessionImportSources: {
     chooseFolder: (profileId: string, path?: string) =>
       ipcRenderer.invoke('browser:session:chooseImportFolder', profileId, path),
+    previewFolderCounts: (id: string) =>
+      ipcRenderer.invoke('browser:session:previewImportFolder', id, 'counts'),
     previewFolder: (id: string) => ipcRenderer.invoke('browser:session:previewImportFolder', id),
     previewBrowser: (family: string, directory: string) =>
       ipcRenderer.invoke('browser:session:previewImportBrowser', family, directory),

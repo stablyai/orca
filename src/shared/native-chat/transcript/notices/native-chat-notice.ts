@@ -36,6 +36,10 @@ import {
   readMcpServersBlock,
   type McpServerCounts
 } from './mcp-servers-notice'
+import {
+  AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION,
+  hookSentBackReason
+} from '../../../agent-session/journal/agent-session-hook-outcome'
 import type { AgentSessionCompactionTokens } from '../../../agent-session/conversation-context/agent-session-compaction'
 import {
   readWholeAgentSessionFailureFact,
@@ -120,6 +124,8 @@ export type NativeChatNoticeLook =
     }
   /** The chat's MCP servers that need the person, or that all work again. */
   | { kind: 'mcp-servers'; counts: McpServerCounts }
+  /** The person's own hook sent the agent back to work. */
+  | { kind: 'hook'; reason: string }
   /** A boxed line with its icon when it has a tone; plain text when it has none. */
   | { kind: 'line'; tone: NativeChatNoticeTone | null }
 
@@ -157,6 +163,13 @@ export function nativeChatNoticeLook(
   const servers = presentation === MCP_SERVERS_PRESENTATION ? readMcpServersBlock(block) : null
   if (servers) {
     return { kind: 'mcp-servers', counts: servers }
+  }
+  const hook =
+    presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION
+      ? hookSentBackReason(block.text)
+      : null
+  if (hook) {
+    return { kind: 'hook', reason: hook }
   }
   if (presentation === 'context-cleared') {
     return { kind: 'divider', label: 'contextCleared' }
