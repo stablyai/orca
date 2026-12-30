@@ -103,7 +103,7 @@ export type AcpSharedServerArgsResolver = (input: {
 /** Opaque saved-account keys, where several share one login. A launch records the account its
  *  preparation left the login on (`AcpPreparedAccount`), else `current()` as it spawns. */
 export type AcpLaunchAccount = {
-  atLaunch(): Promise<string>
+  atLaunch(): Promise<string | null>
   /** The selected account; null until known. */
   current(): string | null
   /** What a running child should match: the selection, or null while moving to it is known to fail. */

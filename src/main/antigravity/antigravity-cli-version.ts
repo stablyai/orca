@@ -4,7 +4,17 @@ import {
   parseCliVersion
 } from '#shared/app-lifecycle/identity/app-version'
 
-export const AGY_ISOLATION_MINIMUM_VERSION = '1.5.16'
+const minimumByPlatform: Partial<Record<NodeJS.Platform, string>> = { darwin: '1.5.16' }
+const minimum = minimumByPlatform[process.platform] ?? '1.5.16'
+
+export function requireSavedAgyVersion(version?: string | null) {
+  if (!version || !isValidAppVersion(version)) {
+    throw new Error('Orca could not check the agy version for this saved account.')
+  }
+  if (!hasReachedAppVersion(version, minimum)) {
+    throw new Error(`Update agy to ${minimum} or newer to use saved accounts.`)
+  }
+}
 
 export function parseAntigravityCliVersion(
   output: string | null | undefined,
@@ -24,6 +34,10 @@ export function parseAntigravityCliVersion(
     }
   }
   return release ?? parseCliVersion(output?.trim() ? output : stderr)
+}
+
+export function agyMaintenanceCommand(args: string[]) {
+  return ['update', 'help', '--help', '-h', '--version'].includes(args[0])
 }
 
 export async function checkAgyTerminalVersion(
@@ -49,11 +63,12 @@ export async function checkAgyTerminalVersion(
     cwd,
     timeoutMs: 5000,
     maxOutputBytes: 4096
-  })
-  const version = result.code === 0 && parseAntigravityCliVersion(result.stdout, result.stderr)
-  if (!version || !hasReachedAppVersion(version, AGY_ISOLATION_MINIMUM_VERSION)) {
-    throw new Error(
-      `Update agy to ${AGY_ISOLATION_MINIMUM_VERSION} or newer to use saved accounts.`
-    )
+  }).catch(() => null)
+  const version =
+    result?.code === 0 ? parseAntigravityCliVersion(result.stdout, result.stderr) : null
+  if (!version && prefix.length) {
+    return false
   }
+  requireSavedAgyVersion(version)
+  return true
 }

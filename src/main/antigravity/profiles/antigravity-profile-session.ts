@@ -10,7 +10,7 @@ import {
 import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'
 import { envSelectsAgyAdcAuth } from '../chat/antigravity-chat-credential'
 import { agyHomeCanAuthWithoutGoogleLogin } from '../login/agy-non-google-auth'
-import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { requireSavedAgyVersion } from '../antigravity-cli-version'
 
 /** A chat keeps its history home. Only its next process follows the host selection. */
 export async function privateChatAccount(
@@ -29,7 +29,7 @@ export async function privateChatAccount(
     return { foreign: true }
   }
   const key = await AGY_HOST_SELECTION.atLaunch()
-  return { key, target: key }
+  return key ? { key, target: key } : undefined
 }
 
 export async function prepareChatProfile(
@@ -39,15 +39,10 @@ export async function prepareChatProfile(
   if (!privateAntigravityAccountsEnabled() || !account || 'foreign' in account || !account.key) {
     return undefined
   }
-  const { AGY_ISOLATION_MINIMUM_VERSION } = await import('./agy-isolation-capability')
-  if (!version || !hasReachedAppVersion(version, AGY_ISOLATION_MINIMUM_VERSION)) {
-    throw new Error(
-      `Update agy to ${AGY_ISOLATION_MINIMUM_VERSION} or newer to use saved accounts.`
-    )
-  }
+  requireSavedAgyVersion(version)
   const { getAntigravityAccountService } = await import('../accounts/native-account-host')
   const service = await getAntigravityAccountService({ runtime: 'host' })
-  return service.prepareProfile(account.key)
+  return service.prepareProfile(account.key, 'chat')
 }
 
 export const profileSessionEnv = { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }

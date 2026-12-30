@@ -242,7 +242,10 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   // apart; an Orca home on a key or gcloud runs on no saved account.
   launchAccount: {
     atLaunch: async () => {
-      const selected = await AGY_HOST_SELECTION.atLaunch()
+      // Private chats first need the resolved environment to know whether they use the vault.
+      const selected = privateAntigravityAccountsEnabled()
+        ? AGY_HOST_SELECTION.current()
+        : await AGY_HOST_SELECTION.atLaunch()
       if (selected === '') {
         await reconcileAgyDirectLoginFromDisk()
       }

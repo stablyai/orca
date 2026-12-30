@@ -128,6 +128,12 @@ export async function copyAgyLoginIntoAppDataDir(
   profileDir?: string
 ): Promise<boolean | 'pending'> {
   if (profileDir) {
+    await sweepTemps(folder)
+    if ((await publishStrandedAgyLogin([folder], userHome, undefined, env)) === 'unpublished') {
+      throw new Error(
+        'Could not recover the computer’s Antigravity login. Unlock the keychain and try again.'
+      )
+    }
     const { withAntigravityProfileLock, profileDirectoryIdentity } =
       await import('../profiles/antigravity-profile-paths')
     const { profileCredential } = await import('../profiles/antigravity-profile-credential')
@@ -136,7 +142,6 @@ export async function copyAgyLoginIntoAppDataDir(
       const source = await profileCredential(profileDir)
       const slot = source.login.unified ? 'unified' : 'legacy'
       const file = join(folder, antigravityTokenFileForSlot(slot))
-      await sweepTemps(folder)
       await unmarkAgyLoginAbsent(folder)
       await writeCredentialFileAtomic(file, Buffer.from(source.login.contents), async () => {
         await source.assertCurrent()
