@@ -34,8 +34,12 @@ export function useIpynbImageContext({
     documentRuntimeContext === undefined && openFile?.runtimeEnvironmentId?.trim()
       ? null
       : documentRuntimeContext
+  const sourceRuntimeEnvironmentId = openFile?.runtimeEnvironmentId ?? null
   return useMemo(
-    () => ({ imageContext: { filePath, runtimeContext: imageRuntimeContext } }),
-    [filePath, imageRuntimeContext]
+    () => ({
+      imageContext: { filePath, runtimeContext: imageRuntimeContext },
+      sourceRuntimeEnvironmentId
+    }),
+    [filePath, imageRuntimeContext, sourceRuntimeEnvironmentId]
   )
 }

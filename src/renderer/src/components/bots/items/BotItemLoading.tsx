@@ -45,7 +45,7 @@ function CardBars({ name, lines }: { name: string; lines: readonly string[] }): 
     <div className={cn(BOT_ITEM_RAIL_OVER, BOT_ITEM_RAIL_UNDER)}>
       <div className={cn('relative my-1.5', BOT_ITEM_RAIL_CARD)}>
         <div className="rounded-[12px] bg-foreground/[0.032] px-4 py-3.5 inset-ring inset-ring-foreground/[0.045]">
-          <div className="mb-1 flex h-5 items-center gap-2">
+          <div className="mb-2.5 flex h-5 items-center gap-2">
             <span className={cn(BAR, 'size-5 shrink-0')} />
             <span className={cn(BAR, 'h-2.5', name)} />
             <span className={cn(BAR, 'ml-auto h-2 w-11 shrink-0')} />

@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { SidebarSectionsSubmenu } from '../../SidebarSectionMenus'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 
 /** A one-off note anchored to the options button; opening the menu dismisses it. */
 export type SidebarOptionsHint = {
@@ -27,6 +27,7 @@ export function SidebarOptionsPopover({
   preserveWorkspaceBoardOpen = false,
   onMenuOpenChange,
   hint,
+  buttonRef,
   children
 }: {
   ariaLabel: string
@@ -34,6 +35,7 @@ export function SidebarOptionsPopover({
   preserveWorkspaceBoardOpen?: boolean
   onMenuOpenChange?: (open: boolean) => void
   hint?: SidebarOptionsHint
+  buttonRef?: React.Ref<HTMLButtonElement>
   children: React.ReactNode
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
@@ -70,6 +72,7 @@ export function SidebarOptionsPopover({
             <DropdownMenuTrigger asChild>
               <PopoverAnchor asChild>
                 <Button
+                  ref={buttonRef}
                   variant="ghost-muted"
                   size="icon-xs"
                   type="button"

@@ -1,7 +1,7 @@
 // Starting a worker in a test rig the way worker-start places one: its Dispatch first, then its
 // chat, for the person that Run names.
 import { randomUUID } from 'node:crypto'
-import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import {
   createExistingWorktreeWorkerTerminal,
   createStructuredWorkerSessionForWorktree
@@ -14,7 +14,8 @@ import { stubUserData, TEAMMATE, type rig } from './teammate-tabs.test-support'
 
 type Rig = Awaited<ReturnType<typeof rig>>
 
-export const bot = (r: Rig) => r.runtime.bots.list().find((entry) => entry.id === TEAMMATE.botId)!
+export const bot = (r: Rig) =>
+  r.runtime.parts.bots.records.list().find((entry) => entry.id === TEAMMATE.botId)!
 
 export const sessionCreator = (sessionId: string): DispatchCreator => {
   if (!isOrcaSessionId(sessionId)) {
@@ -31,7 +32,8 @@ export function stampedDispatch(r: Rig, creator: DispatchCreator, scope?: RpcCal
   const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: `work-${randomUUID()}` })
   // A coordinator Run's Dispatch carries the starter its Run was stamped with.
   const starter =
-    creator.starter ?? dispatchStarterOf(r.runtime, r.runtime.bots.list(), creator, scope)
+    creator.starter ??
+    dispatchStarterOf(r.runtime, r.runtime.parts.bots.records.list(), creator, scope)
   return db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: `pending-${task.id}`,
@@ -66,7 +68,7 @@ export async function startWorker(
     dispatchId: dispatch.id,
     parentPermission: undefined,
     effects: [],
-    person: workerTabPerson(r.runtime.bots.list(), dispatch, worktreeId)
+    person: workerTabPerson(r.runtime.parts.bots.records.list(), dispatch, worktreeId)
   })
   bindDispatch(r, dispatch.id, created.identity.handle, created.identity.paneKey)
   return created.identity
@@ -87,7 +89,7 @@ export async function startTerminalWorker(
     agent: 'codex',
     title: `worker-${dispatch.task_id}`,
     effects: [],
-    person: workerTabPerson(r.runtime.bots.list(), dispatch, worktreeId)
+    person: workerTabPerson(r.runtime.parts.bots.records.list(), dispatch, worktreeId)
   })
   bindDispatch(r, dispatch.id, terminal.handle, terminal.paneKey ?? undefined)
   return { ...terminal, dispatchId: dispatch.id }

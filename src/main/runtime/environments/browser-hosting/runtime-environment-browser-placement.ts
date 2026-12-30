@@ -4,6 +4,8 @@ import {
   type PlacementHost
 } from './prepare-browser-placement'
 
+export { lastKnownServerCanStream } from './prepare-browser-placement'
+
 async function loadDesktopPlacementHost(): Promise<PlacementHost> {
   const [host] = await Promise.all([
     import('../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'),

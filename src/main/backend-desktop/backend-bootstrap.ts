@@ -1,6 +1,6 @@
 import { peekBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
-import type { BackendSupervisorOptions } from './backend-supervisor-state'
 import { backendSshHolds } from './backend-ssh-holds'
+import type { BackendSupervisorOptions } from './backend-supervisor-state'
 import { randomUUID } from 'node:crypto'
 import { app, type MessagePortMain, type UtilityProcess } from 'electron'
 import {
@@ -59,10 +59,6 @@ export function sendBackendBootstrap(
   onFailure: () => void,
   windowRestoresTerminals: boolean
 ): () => void {
-  const backendRestarted = role === 'runtime' && hasBootstrappedRuntime
-  if (role === 'runtime') {
-    hasBootstrappedRuntime = true
-  }
   let ownerWatch: DesktopOwnerWatchHandle | undefined
   let closed = false
   const bootstrap = Promise.all([
@@ -95,14 +91,14 @@ export function sendBackendBootstrap(
             ? {
                 desktopLaunchId,
                 browserHostClientId: peekBrowserClientHostId() ?? undefined,
-                sshHolds: backendSshHolds,
-                orcaRootTrace: orcaRootTraceAtEntry(),
                 desktopPid: process.pid,
+                orcaRootTrace: orcaRootTraceAtEntry(),
+                windowRestore: readWindowRestore?.(),
                 windowRestoresTerminals,
-                windowRestore: readWindowRestore?.()
+                sshHolds: backendSshHolds
               }
             : {}),
-          ...(role === 'runtime' && backendRestarted ? { backendRestarted: true } : {}),
+          ...(role === 'runtime' && hasBootstrappedRuntime ? { backendRestarted: true } : {}),
           ...(preferredSystemLanguages ? { preferredSystemLanguages } : {}),
           // Resolved by now: main awaits the gate before it starts any backend.
           ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})
@@ -110,6 +106,9 @@ export function sendBackendBootstrap(
       },
       [port]
     )
+    if (role === 'runtime') {
+      hasBootstrappedRuntime = true
+    }
   })
   void bootstrap.catch(() => {
     ownerWatch?.close()

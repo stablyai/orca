@@ -1,4 +1,4 @@
-// Holds a pane's start its sleeping recipe VM refused until the VM's server answers this window.
+// Holds a pane's start its sleeping recipe VM or idle-stopped host refused until that server answers this window.
 
 import { useAppStore } from '@/store/index'
 import {
@@ -11,10 +11,12 @@ import {
   appliedLayoutFrameEpoch,
   watchLayoutFrames
 } from '@/runtime/workspace-layout/frames/layout-frame-position'
-import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { RECIPE_VM_OPEN_HOLD_MS } from '../../../../../../shared/remote-runtime/recipe-vm-wake'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { RECIPE_VM_OPEN_HOLD_MS } from '#shared/remote-runtime/recipe-vm-wake'
 import type { LayoutApplyHandlers } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+
+export type PaneHostRefusal = Parameters<NonNullable<LayoutApplyHandlers['awaitHost']>>[1]
 
 function resumeFailed(environmentId: string): boolean {
   return selectEphemeralVmHostLifecycles(useAppStore.getState()).some(
@@ -22,12 +24,13 @@ function resumeFailed(environmentId: string): boolean {
   )
 }
 
-/** Calls `done` once: true when the server answers after the refusal, whoever woke its VM; false
- *  when the wake fails, `endsAt` passes or the pane closes. */
-function waitForPaneVm(
+/** Calls `done` once: true when the server answers after the refusal, whoever woke it; false
+ *  when a VM's wake fails, `endsAt` passes or the pane closes. It wakes nothing itself. */
+function waitForPaneHost(
   session: Pick<ConnectPanePtySession, 'waitTeardowns' | 'disposed'>,
   environmentId: string,
-  endsAt: number,
+  /** Null: until the pane closes. */
+  endsAt: number | null,
   done: (up: boolean) => void
 ): void {
   // Both may still describe the server as it was before the sleep.
@@ -66,7 +69,7 @@ function waitForPaneVm(
     }
     return ended
   }
-  const timer = setTimeout(giveUp, endsAt - Date.now())
+  const timer = endsAt === null ? undefined : setTimeout(giveUp, endsAt - Date.now())
   const stops = [
     appRuntimeStatusSubscriptions().subscribeEntry(environmentId, check),
     watchLayoutFrames(check, environmentId),
@@ -88,17 +91,18 @@ function waitForPaneVm(
   }
 }
 
-/** One pane start's waits for its VM, under one limit: the host's own for a workspace open. */
-export function paneVmWait(
+/** One pane start's waits for its host. A VM's share one limit, the host's own for a workspace open;
+ *  a host stopped idle starts only when a person needs it, so that wait has none. */
+export function paneHostWait(
   session: Pick<ConnectPanePtySession, 'waitTeardowns' | 'disposed'>,
-  onWait: (waiting: boolean) => void = () => {}
-): NonNullable<LayoutApplyHandlers['awaitVm']> {
+  onWait: (waiting: boolean, refusal: PaneHostRefusal) => void
+): NonNullable<LayoutApplyHandlers['awaitHost']> {
   let endsAt: number | undefined
-  return (environmentId, done) => {
-    endsAt ??= Date.now() + RECIPE_VM_OPEN_HOLD_MS
-    onWait(true)
-    waitForPaneVm(session, environmentId, endsAt, (up) => {
-      onWait(false)
+  return (environmentId, refusal, done) => {
+    const limit = refusal === 'vm-asleep' ? (endsAt ??= Date.now() + RECIPE_VM_OPEN_HOLD_MS) : null
+    onWait(true, refusal)
+    waitForPaneHost(session, environmentId, limit, (up) => {
+      onWait(false, refusal)
       done(up)
     })
   }

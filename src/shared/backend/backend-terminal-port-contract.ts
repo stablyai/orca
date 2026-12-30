@@ -36,7 +36,6 @@ const channels = {
   ]),
   toRenderer: new Set([
     'pty:data',
-    'pty:inputSettled',
     'pty:replay',
     'pty:modelRestoreNeeded',
     'pty:hiddenOutputActivity',

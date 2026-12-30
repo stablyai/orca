@@ -7,8 +7,9 @@ import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { taskKindLabel } from '../item-detail/mobile-tasks-item-comments'
-import { formatUpdatedAt, taskStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
+import { taskStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
 import { taskItemStateGlyph } from '../item-detail/mobile-tasks-item-state-glyph'
+import { useTaskAge } from '../item-detail/use-task-age'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { TaskWorkspace } from '../task-workspaces/task-workspaces'
 import { getLinearPriorityLabel } from '../hosted-review/mobile-tasks-hosted-review'
@@ -32,7 +33,7 @@ export const TaskListRow = memo(function TaskListRow(props: {
   const glyph = taskItemStateGlyph(item, colors)
   const line = taskRowLine(item, { workspace, section: props.section }, t, colors)
   const priority = taskPriority(item)
-  const age = formatUpdatedAt(new Date(taskOpenedAt(item)).toISOString(), t)
+  const age = useTaskAge(new Date(taskOpenedAt(item)).toISOString())
   return (
     <Pressable
       accessibilityRole={item.provider === 'gitlabTodo' ? 'link' : 'button'}

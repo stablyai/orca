@@ -63,6 +63,14 @@ export function showsThreadListOnly(settings: ViewSettings): boolean {
   return unifiedSidebarView(settings)?.workspaces === false
 }
 
+/** The user never said where new chats start, so the list's own default stands in. */
+export function hasNoChatStartChoice(settings: ViewSettings): boolean {
+  return (
+    settings?.experimentalUnifiedSidebar === true &&
+    settings.unifiedSidebarView?.newChatsStartIn === undefined
+  )
+}
+
 export function startsNewWorkspaceByDefault(settings: ViewSettings): boolean {
   return unifiedSidebarView(settings)?.newChatsStartIn === 'new'
 }

@@ -1,3 +1,4 @@
+import type { ChildWorkFilter } from './structured-agent-session-open-child-work'
 import { StructuredAgentSessionAcceptedSends } from './structured-agent-session-accepted-sends'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { createSavedStructuredStatusGroup } from './structured-agent-session-saved-status'
@@ -9,6 +10,7 @@ import { createStructuredAgentSessionStatusReader } from './structured-agent-ses
 import { StructuredAgentSessionStatusSubscriptions } from './structured-agent-session-status-subscriptions'
 import {
   structuredAgentSessionNamingSnapshot,
+  structuredAgentSessionNamingSnapshots,
   notifyStructuredStatusObservers,
   notifyStructuredStatusPublication,
   type StatusFeedSession,
@@ -68,7 +70,9 @@ export class StructuredAgentSessionStatusFeed {
   subscribe(subscriber: StructuredAgentSessionStatusSubscriber): () => void {
     // Naming completion must be observable even if a held journal cannot be read.
     if (!subscriber.rowsOnly && (this.deps.namingActiveSessionIds || this.deps.listConversations)) {
-      this.subscriptions.emit(subscriber, structuredAgentSessionNamingSnapshot(this.deps))
+      for (const snapshot of structuredAgentSessionNamingSnapshots(this.deps)) {
+        this.subscriptions.emit(subscriber, snapshot)
+      }
     }
     // Reproject before registering: existing readers get changes; the new reader gets one snapshot.
     for (const [sessionId] of this.deps.sessions) {
@@ -313,7 +317,7 @@ export class StructuredAgentSessionStatusFeed {
   }
   readChildWork = (sessionId: string): AgentChildWorkView[] | undefined =>
     this.readChildSafe(sessionId, () => this.ownership.readChildWork(sessionId), undefined)
-  childWorkOpen = (sessionId: string, filter?: 'non-agent'): boolean =>
+  childWorkOpen = (sessionId: string, filter?: ChildWorkFilter): boolean =>
     this.ownership.childWorkOpen(sessionId, filter)
   captureChildWorkStops = (sessionId: string, handleIds: readonly string[]) =>
     this.ownership.captureChildWorkStops(sessionId, handleIds)

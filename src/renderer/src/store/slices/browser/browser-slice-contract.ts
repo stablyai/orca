@@ -1,3 +1,7 @@
+import type {
+  BrowserHistoryEdit,
+  RemovedBrowserHistory
+} from '#shared/workspace-session/browser-history-edit'
 import type { BrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading-ownership'
 import type { ManagedBrowserProfileOwner } from '../../../../../shared/browser/profiles/browser-profile-scope'
 
@@ -13,6 +17,7 @@ import type {
   BrowserPage,
   BrowserPageDocLocation,
   BrowserSessionProfile,
+  BrowserSessionProfileChange,
   BrowserViewportPresetId,
   BrowserWorkspace
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -34,6 +39,7 @@ import type { TabSplitDirection, TabSplitTarget } from '../tabs/tabs-slice-contr
 import type { RuntimeBrowserPlacement } from '../../../../../shared/browser/client-hosting/runtime-browser-placement'
 
 export type CreateBrowserTabOptions = {
+  isCurrentRequest?: (browserTabId: string) => boolean
   /** Link-only guard, checked before records and again at the unified-tab mutation. */
   validateLinkPlacement?: (state: AppState) => void
   activate?: boolean
@@ -110,11 +116,6 @@ export type RemoteBrowserPageHandle = {
   placedHere?: true
 }
 
-export type RemovedBrowserHistory = {
-  browserUrlHistory: BrowserHistoryEntry[]
-  workspaceDocHistory: WorkspaceDocHistoryEntry[]
-}
-
 export type BrowserCookieImportExecutionResult = BrowserCookieImportResult & {
   executionHostId: ExecutionHostId
   executionHostLabel: string
@@ -169,7 +170,12 @@ export type BrowserSlice = {
   ) => BrowserWorkspace
   openNewBrowserTabInActiveWorkspace: (
     groupId: string,
-    splitDirection?: TabSplitDirection
+    splitDirection?: TabSplitDirection,
+    options?: {
+      isCurrentRequest?: () => boolean
+      canActivateBrowser?: (browserTabId: string) => boolean
+      selectWorktree?: boolean
+    }
   ) => Promise<void>
   /** `profileId: null` uses the workspace default profile. */
   openBrowserProfileTabInActiveWorkspace: (
@@ -186,7 +192,11 @@ export type BrowserSlice = {
     options?: { preserveWorktreeSelection?: boolean; keepPairedDesktopTabs?: boolean }
   ) => void
   /** `browserTabId`: that tab's entry, not the newest (a server named this desktop's own tab). */
-  reopenClosedBrowserTab: (worktreeId: string, browserTabId?: string) => BrowserWorkspace | null
+  reopenClosedBrowserTab: (
+    worktreeId: string,
+    browserTabId?: string,
+    activate?: boolean
+  ) => BrowserWorkspace | null
   /** Activation uses the tab's workspace unless a target is supplied; global selection
    *  moves only when that workspace is active. */
   setActiveBrowserTab: (tabId: string, targetWorktreeId?: string) => void
@@ -203,7 +213,11 @@ export type BrowserSlice = {
     options?: { leg?: BrowserPageConversionLeg }
   ) => BrowserPage | null
   reopenClosedBrowserPage: (workspaceId: string) => BrowserPage | null
-  setActiveBrowserPage: (workspaceId: string, pageId: string) => void
+  setActiveBrowserPage: (
+    workspaceId: string,
+    pageId: string,
+    options?: { notifyActivation?: boolean }
+  ) => void
   // Focus that never yanks the user across worktrees: per-worktree slots always update, globals only when targeting the active worktree.
   focusBrowserTabInWorktree: (
     worktreeId: string,
@@ -261,6 +275,7 @@ export type BrowserSlice = {
     sessionPartition?: string | null
   ) => void
   browserSessionProfiles: BrowserSessionProfile[]
+  pendingBrowserProfileLists: Partial<Record<ExecutionHostId, true>>
   browserSessionProfilesByHostId: Partial<Record<ExecutionHostId, BrowserSessionProfile[]>>
   browserSessionHostIdOverride: ExecutionHostId | null
   setBrowserSessionHostId: (hostId: ExecutionHostId) => Promise<void>
@@ -271,7 +286,10 @@ export type BrowserSlice = {
     error: string | null
   } | null
   /** Loads one host's profiles; defaults to the host Browser settings is showing. */
-  fetchBrowserSessionProfiles: (hostId?: ExecutionHostId) => Promise<void | {
+  fetchBrowserSessionProfiles: (
+    hostId?: ExecutionHostId,
+    change?: BrowserSessionProfileChange
+  ) => Promise<void | {
     hostId: ExecutionHostId
     environmentId: string
     pairingRevision: number | undefined
@@ -315,7 +333,9 @@ export type BrowserSlice = {
     browserProfile?: string,
     pageRoute?: BrowserPageCookieImportRoute | null,
     /** Registrable domains (e.g. "github.com") to import; omitted imports every site. */
-    sites?: readonly string[]
+    sites?: readonly string[],
+    /** The computer the browser was listed on; a Settings import refuses the other one. */
+    sourceMachine?: 'client' | 'remote'
   ) => Promise<BrowserCookieImportExecutionResult>
   /** Clears every store of one host's profile: a paired server's on both machines. `pairingRevision` is the one the person confirmed. */
   clearBrowserProfileCookies: (target: {
@@ -334,11 +354,16 @@ export type BrowserSlice = {
     options?: { bump?: boolean }
   ) => void
   /** Merges bulk imported history rows by normalized URL, keeping the newest visit and highest count. */
-  mergeBrowserHistoryEntries: (entries: readonly BrowserHistoryEntry[]) => number
-  /** Returns the removed entry so an Undo can put it back with its visit count. */
-  removeBrowserHistoryEntry: (normalizedUrl: string) => BrowserHistoryEntry | null
+  mergeBrowserHistoryEntries: (entries: readonly BrowserHistoryEntry[]) => {
+    count: number
+    includesUpdates: boolean
+  }
+  /** Returns what it removed so an Undo can put it back with its visit count. */
+  removeBrowserHistoryEntry: (normalizedUrl: string) => RemovedBrowserHistory
   /** Puts removed or cleared entries back, except ones a revisit has already re-created. */
-  restoreBrowserHistory: (removed: RemovedBrowserHistory) => void
+  restoreBrowserHistory: (removed: RemovedBrowserHistory, options?: { share?: boolean }) => void
+  /** Follows a removal or an Undo made in another window. */
+  applyBrowserHistoryEdit: (edit: BrowserHistoryEdit) => void
   workspaceDocHistory: WorkspaceDocHistoryEntry[]
   removeWorkspaceDocHistoryEntry: (docLocation: BrowserPageDocLocation) => void
   /** A visit bumps recency and count; a title-only refresh (bump: false) renames the row. */

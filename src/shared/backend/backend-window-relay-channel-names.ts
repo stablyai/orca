@@ -3,7 +3,6 @@ import { AGENT_HOOK_NOTICE_CHANNEL } from '../agent-hook-listener/configuration/
 export const BACKEND_WINDOW_RELAY_BROADCAST_CHANNELS = [
   'automations:changed',
   'bots:changed',
-  'mobile:devicesChanged',
   'browser:session:profilesChanged',
   'runtime:orchestrationSessionWorkersChanged',
   'runtime:peerMailReturned',
@@ -35,8 +34,6 @@ export const BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS = [
   'ui:closeTerminal',
   'runtime:terminalFitOverrideChanged',
   'runtime:terminalDriverChanged',
-  'runtime:browserDriverChanged',
-  'runtime:browserRemoteViewersChanged',
   'runtime:clientHostedBrowserRowsChanged',
   'runtime:nativeChatLaunchDraftResolved',
   'ui:agentLaunchPaneVerdict',

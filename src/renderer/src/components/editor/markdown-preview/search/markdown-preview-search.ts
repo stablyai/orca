@@ -1,5 +1,5 @@
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
-import type { KeybindingOverrides } from '../../../../../../shared/keybindings/types'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import {
   createDomTextSearchHighlights,
   findDomTextSearchRanges,
@@ -32,14 +32,16 @@ const previewHighlights = createDomTextSearchHighlights({
 /** Per-preview identity for the highlight maps; only compared by reference. */
 export type MarkdownPreviewSearchInstance = DomTextSearchInstance
 
-const PREVIEW_SCOPE: DomTextSearchScope = { matchOptions: { foldFinalSigma: true } }
+const PREVIEW_SCOPE: DomTextSearchScope = {
+  matchOptions: { foldFinalSigma: true },
+  joinedTextSelector: 'code'
+}
 const DOCUMENT_ONLY_SCOPE: DomTextSearchScope = {
   ...PREVIEW_SCOPE,
   rejectElement: (element) =>
     element.closest(
       '.markdown-annotation-controls,[data-orca-export-hide],.code-block-copy-btn,.mermaid-block'
-    ) !== null,
-  joinedTextSelector: 'code'
+    ) !== null
 }
 
 export function clearMarkdownPreviewSearchHighlights(

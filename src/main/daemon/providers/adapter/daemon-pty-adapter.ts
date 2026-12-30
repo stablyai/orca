@@ -44,7 +44,8 @@ export class DaemonPtyAdapter implements IPtyProvider {
   readonly onWriteUnavailable: Parts['events']['onWriteUnavailable']
 
   constructor(opts: DaemonPtyAdapterOptions) {
-    this.parts = createDaemonPtyAdapterParts(opts, readDaemonPidRecord(opts.pidPath ?? null))
+    const { pidRecord = readDaemonPidRecord(opts.pidPath ?? null) } = opts
+    this.parts = createDaemonPtyAdapterParts(opts, pidRecord)
     this.client = this.parts.client
     this.protocolVersion = this.client.protocolVersion
     const { events } = this.parts
@@ -115,8 +116,7 @@ export class DaemonPtyAdapter implements IPtyProvider {
   prepareInput = (id: string): Promise<void> | undefined => this.parts.input.prepareInput(id)
   getPtyAvailability = (id: string): boolean | null => this.parts.input.getPtyAvailability(id)
   write = (id: string, data: string): boolean => this.parts.input.write(id, data)
-  writeWithSettlement = (id: string, data: string, policy?: 'typing') =>
-    this.parts.input.writeWithSettlement(id, data, policy)
+  writeWithSettlement = (id: string, data: string) => this.parts.input.writeWithSettlement(id, data)
   resize = (id: string, cols: number, rows: number, cell?: PtyCellSize): void =>
     this.parts.input.resize(id, cols, rows, cell)
   clearBuffer = (id: string): Promise<void> => this.parts.input.clearBuffer(id)

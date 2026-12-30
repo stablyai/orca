@@ -12,8 +12,6 @@ export type ProxySession = {
   ): Promise<{ endpoints: { address: string; family: 'ipv4' | 'ipv6' | 'unspec' }[] }>
 }
 
-export type ProxyLookupSession = Pick<ProxySession, 'resolveProxy'>
-
 let resolveDefaultProxySession: (() => ProxySession | null) | null = null
 
 export function setDefaultProxySessionResolver(resolve: (() => ProxySession | null) | null): void {

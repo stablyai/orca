@@ -1,4 +1,7 @@
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { observeSettingsPublication } from '../settings/settings-owner-hydration-publication'
+import type { AppStoreGet } from '../../types'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 
 /** Matches the renderer's other catalog-style cache TTLs (checks, work items, Jira). */
 export const RUNTIME_CATALOG_STALE_MS = 60_000
@@ -10,8 +13,79 @@ export function isRuntimeCatalogListingStale(): boolean {
   return Date.now() - lastCatalogListedAt > RUNTIME_CATALOG_STALE_MS
 }
 
+// Web forgets a refused pairing. Return null to keep open editors until a confirmed removal.
+export function listRuntimeEnvironmentsForDisplay(
+  get: AppStoreGet
+): Promise<PublicKnownRuntimeEnvironment[] | null> {
+  const listed = window.api.runtimeEnvironments.list()
+  const current = get().runtimeEnvironments
+  if (!isPairedWebClientWindow() || current.length !== 1) {
+    return listed
+  }
+  return listed.then(async (environments) => {
+    if (environments.length > 0) {
+      return environments
+    }
+    const [snapshot] = await window.api.runtimeEnvironments.getStatusSnapshots()
+    if (!revisionsMatch(get().runtimeEnvironments, environmentRevisions(current))) {
+      return null
+    }
+    const [server] = current
+    if (
+      snapshot?.verification === 'blocked' &&
+      snapshot.blockedReason === 'access-revoked' &&
+      !snapshot.retired &&
+      snapshot.environmentId === server.id &&
+      snapshot.pairingRevision === (server.pairingRevision ?? server.createdAt)
+    ) {
+      get().applyRuntimeHostStatusSnapshot(snapshot)
+      return null
+    }
+    return environments
+  })
+}
+
+export async function isForgottenWebEnvironment(
+  get: AppStoreGet,
+  server: PublicKnownRuntimeEnvironment
+): Promise<boolean> {
+  const target = environmentRevisions([server])
+  return (
+    isPairedWebClientWindow() &&
+    revisionsMatch(get().runtimeEnvironments, target) &&
+    (await listRuntimeEnvironmentsForDisplay(get).catch(() => undefined)) === null &&
+    revisionsMatch(get().runtimeEnvironments, target)
+  )
+}
+
+// Remove can fail because Web already forgot the server. Only clear the exact row the user confirmed.
+export async function clearForgottenWebEnvironment(
+  get: AppStoreGet,
+  server: PublicKnownRuntimeEnvironment,
+  clearDefault = false
+): Promise<boolean> {
+  // Don't preempt a preference save that started during the confirmation read.
+  const unchanged = clearDefault && observeSettingsPublication()
+  if (!(await isForgottenWebEnvironment(get, server)) || (unchanged && !unchanged())) {
+    return false
+  }
+  const target = environmentRevisions([server])
+  const stillCurrent = (): boolean => revisionsMatch(get().runtimeEnvironments, target)
+  // A same-ID replacement can arrive before either write.
+  if (!stillCurrent()) {
+    return false
+  }
+  return get().removeForgottenWebEnvironment(server.id, clearDefault, () => {
+    if (!stillCurrent()) {
+      return false
+    }
+    get().setRuntimeEnvironments([])
+    return true
+  })
+}
+
 type RuntimeStatusHydrationDependencies = {
-  listEnvironments: () => Promise<PublicKnownRuntimeEnvironment[]>
+  listEnvironments: () => Promise<PublicKnownRuntimeEnvironment[] | null>
   getCurrentEnvironments: () => readonly PublicKnownRuntimeEnvironment[]
   publishEnvironments: (environments: readonly PublicKnownRuntimeEnvironment[]) => void
   refreshEnvironmentStatus: (environmentId: string) => Promise<boolean>
@@ -120,7 +194,7 @@ export function createRuntimeStatusHydration({
         rerunRequested = false
         const revisionsAtListStart = environmentRevisions(getCurrentEnvironments())
         expectedRevisions = revisionsAtListStart
-        let environments: PublicKnownRuntimeEnvironment[]
+        let environments: PublicKnownRuntimeEnvironment[] | null
         try {
           environments = await listEnvironments()
         } catch (err) {
@@ -132,6 +206,10 @@ export function createRuntimeStatusHydration({
         if (!revisionsMatch(getCurrentEnvironments(), revisionsAtListStart)) {
           rerunRequested = true
           continue
+        }
+        if (environments === null) {
+          markCatalogSettled()
+          return
         }
         expectedRevisions = environmentRevisions(environments)
         publishEnvironments(environments)

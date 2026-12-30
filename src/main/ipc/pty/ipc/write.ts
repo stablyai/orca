@@ -15,7 +15,6 @@ export function installPtyWriteIpcHandlers(deps: {
   const { runtime, pendingHeldInputWriteByPty } = deps
   const {
     writePtyInput,
-    writePtyInputSettled,
     writePtyInputAccepted,
     isPtyWritePayload,
     isPtyViewportClaimPayload,
@@ -53,44 +52,19 @@ export function installPtyWriteIpcHandlers(deps: {
   })
 
   ipcMain.on('pty:write', (event, args: unknown) => {
-    if (!isPtyWritePayload(args)) {
+    if (
+      isActiveManagedAuthBlocked() ||
+      !isPtyWritePayload(args) ||
+      !isHoldingWindowForPty(event, args.id)
+    ) {
       return
     }
-    const { id, seq } = args
-    const numbered = typeof seq === 'number' && Number.isSafeInteger(seq) && seq > 0
-    const write = numbered ? writePtyInputSettled : writePtyInput
-    const run = (): boolean | Promise<boolean> => {
-      if (isActiveManagedAuthBlocked() || !isHoldingWindowForPty(event, id)) {
-        return false
-      }
-      return runAfterHeldInput(id, () => {
-        const claimTail = hostViewportClaimTails.get(id)
-        return claimTail ? claimTail.then((claimed) => claimed && write(args)) : write(args)
-      })
-    }
-    if (!numbered) {
-      void run()
-      return
-    }
-    const reply = (ok: boolean): void => {
-      try {
-        if (!event.sender.isDestroyed()) {
-          event.sender.send('pty:inputSettled', { id, seq, ok })
-        }
-      } catch {
-        // A retired document accounts for its unanswered writes on port loss.
-      }
-    }
-    try {
-      const result = run()
-      if (typeof result === 'boolean') {
-        reply(result)
-      } else {
-        void result.then(reply, () => reply(false))
-      }
-    } catch {
-      reply(false)
-    }
+    void runAfterHeldInput(args.id, () => {
+      const claimTail = hostViewportClaimTails.get(args.id)
+      return claimTail
+        ? claimTail.then((claimed) => (claimed ? writePtyInput(args) : false))
+        : writePtyInput(args)
+    })
   })
   ipcMain.handle('pty:writeAccepted', (event, args: unknown): boolean | Promise<boolean> => {
     if (

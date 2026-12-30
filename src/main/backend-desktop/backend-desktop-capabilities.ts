@@ -26,16 +26,14 @@ import {
   DESKTOP_SECRETS_UNSEAL_METHOD
 } from '../../shared/backend/desktop-secrets-contract'
 import {
-  BACKEND_HEAVY_WORKER_METHOD,
   BACKEND_BROWSER_COMMAND,
-  BACKEND_BROWSER_STREAM,
   BACKEND_BROWSER_ANSWER,
+  BACKEND_HEAVY_WORKER_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD
 } from '../../shared/backend/backend-runtime-contract'
 import {
   DESKTOP_JIRA_HTTP_FETCH_METHOD,
-  DESKTOP_USAGE_READING_METHOD,
   DESKTOP_TELEMETRY_HTTP_FETCH_METHOD
 } from '../../shared/backend/desktop-http-contract'
 import { DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD } from '#shared/backend/backend-telemetry-ipc-channels'
@@ -118,9 +116,7 @@ export function createBackendDesktopCapabilities(
     }
     if (
       onRuntimeControl &&
-      (method === BACKEND_BROWSER_STREAM ||
-        method === BACKEND_BROWSER_COMMAND ||
-        method === BACKEND_BROWSER_ANSWER)
+      (method === BACKEND_BROWSER_COMMAND || method === BACKEND_BROWSER_ANSWER)
     ) {
       const { handleBrowserCommand } = await import('./backend-browser-command-handler')
       return handleBrowserCommand(
@@ -148,10 +144,6 @@ export function createBackendDesktopCapabilities(
     }
     if (method === 'usage.telemetry.captureDaily') {
       return captureAgentTokenUsageDaily(agentTokenUsageDailySchema.parse(params))
-    }
-    if (method === DESKTOP_USAGE_READING_METHOD) {
-      const { readCookieLimits } = await import('../host/desktop-cookie-limits')
-      return readCookieLimits(params, signal)
     }
     if (method === DESKTOP_JIRA_HTTP_FETCH_METHOD) {
       return relayDesktopHttpFetch(params, signal)

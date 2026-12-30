@@ -1,4 +1,3 @@
-import type { GitCommitActionResult } from '../../../../../shared/git/commands/git-commit-action'
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
@@ -19,11 +18,7 @@ export function createGitCommitActionsApi(): Pick<
       })
     },
     sequencerContinue: async ({ worktreePath, operation }) => {
-      const result = await callGitWriteRpc<GitCommitActionResult | { ok: boolean }>(
-        'git.sequencerContinue',
-        worktreePath,
-        { operation }
-      )
+      const result = await callGitWriteRpc('git.sequencerContinue', worktreePath, { operation })
       return typeof result === 'object' && result !== null && 'outcome' in result
         ? result
         : undefined

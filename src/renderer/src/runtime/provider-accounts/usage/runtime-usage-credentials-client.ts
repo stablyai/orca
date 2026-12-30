@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
@@ -8,7 +9,6 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { USAGE_CREDENTIALS_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 
 const HOST_CREDENTIAL_TIMEOUT_MS = 20_000
 
@@ -49,7 +49,7 @@ async function callHost<Method extends TypedReplyMethod>(
       }
     )
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_289)) {
       throw new UsageCredentialsHostOutdatedError()
     }
     throw error
