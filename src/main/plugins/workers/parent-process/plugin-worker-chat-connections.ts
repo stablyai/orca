@@ -9,6 +9,7 @@ import {
 } from '#shared/plugins/frames/plugin-protocol'
 import {
   CHAT_CALL_TIMEOUT_MS,
+  CHAT_DOWNLOAD_TIMEOUT_MS,
   CHAT_CLOSE_TIMEOUT_MS,
   CHAT_CONNECT_TIMEOUT_MS,
   CHAT_HOST_METHODS,
@@ -76,6 +77,14 @@ export type PluginChatConnection = ChatConnected & {
   /** Only what `can` names; none rejects, and none is tried again. */
   edit(at: ChatMessageAt, change: { text: string }): Promise<ChatSendResult>
   remove(at: ChatMessageAt): Promise<ChatSendResult>
+  busy(at: ChatMessageAt, on: boolean): Promise<ChatSendResult>
+  /** Writes the file to `path`. */
+  download(
+    file: { id: string; at: ChatMessageAt; path: string; maxBytes: number },
+    signal: AbortSignal
+  ): Promise<ChatSendResult>
+  /** Fires once the plugin has closed it or its process has ended. */
+  gone: AbortSignal
   /** Resolves once nothing of the connection is left: the plugin closed it or its process has
    *  ended, and `received` is done here. */
   close(): Promise<void>
@@ -98,8 +107,11 @@ type Live = {
   gone: AbortController
 }
 
-const lengthOf = ({ text, replyTo, threadStart }: ChatIncoming): number =>
-  text.length + (replyTo?.text?.length ?? 0) + (threadStart?.text?.length ?? 0)
+const lengthOf = ({ replyTo, threadStart, ...message }: ChatIncoming): number =>
+  [message, replyTo, threadStart].reduce(
+    (sum, part) => sum + (part?.text?.length ?? 0) + JSON.stringify(part?.files ?? '').length,
+    0
+  )
 
 /** Orca's half of `orca.chat` for one worker process. */
 export function createPluginWorkerChatConnections(
@@ -244,8 +256,11 @@ export function createPluginWorkerChatConnections(
           ...connected,
           start: () => live.started.resolve(),
           send: (post) => send(live, post),
-          edit: (at, change) => call(live, 'edit', at, change),
-          remove: (at) => call(live, 'remove', at),
+          edit: (at, change) => call(live, 'edit', [at, change]),
+          remove: (at) => call(live, 'remove', [at]),
+          busy: (at, on) => call(live, 'busy', [at, on]),
+          download: (file, signal) => call(live, 'download', [file], signal),
+          gone: live.gone.signal,
           close: () => close(live)
         }
       } catch (error) {
@@ -376,16 +391,21 @@ function createPostCalls(deps: {
   async function call(
     live: Live,
     name: ChatOptionalCall,
-    ...args: unknown[]
+    args: unknown[],
+    /** Ends it before its own time limit. */
+    given?: AbortSignal
   ): Promise<ChatSendResult> {
-    if (live.over || posts.held()) {
+    // A download changes nothing in the chat, so no update waits for it.
+    const isPost = name !== 'download'
+    if (live.over || (isPost && posts.held())) {
       return { kind: 'later' }
     }
     const params = { connection: live.id, args }
+    const timeoutMs = given ? CHAT_DOWNLOAD_TIMEOUT_MS : CHAT_CALL_TIMEOUT_MS
+    const signal = given ? AbortSignal.any([live.gone.signal, given]) : live.gone.signal
     try {
-      return readChatSendResult(
-        await posts.track(request(name, params, CHAT_CALL_TIMEOUT_MS, live.gone.signal))
-      )
+      const said = request(name, params, timeoutMs, signal)
+      return readChatSendResult(await (isPost ? posts.track(said) : said))
     } catch (error) {
       log('warn', `${live.input.app}: ${name} failed: ${live.ownerText(errorMessage(error))}`)
       return { kind: 'unknown' }
