@@ -14,6 +14,11 @@ import {
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { keepAbsentPaneBindingForSwap, releaseAbsentPaneOwner } from './absent-pane-owner'
 import { excludeReplacedPaneOwner } from './replaced-pane-owner'
+import {
+  adoptUnaskedOlderDaemons,
+  getUnaskedDaemonRescanGeneration,
+  resolveRescannedDaemonProvider
+} from '../../../daemon/providers/lifecycle/daemon-unasked-rescan'
 import { mayUnaskedDaemonOwnMissedPane } from './unasked-daemon-pane-owner'
 import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { PANE_OWNER_UNASKED_DAEMON_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
@@ -42,67 +47,23 @@ function isSameStablePaneOwner(a: StablePaneOwner, b: StablePaneOwner): boolean 
   )
 }
 
-export async function attemptStablePaneAttach(
-  args: StablePaneSpawnContext & { owner: StablePaneOwner }
-): Promise<StablePaneAttachAttempt> {
-  const { owner, provider, spawnOptions } = args
-  let result: PtySpawnResult
-  try {
-    result = await provider.spawn({
-      ...spawnOptions,
-      sessionId: owner.ptyId,
-      attachOnly: true,
-      expectedIncarnationId: owner.runtimeIncarnationId ?? owner.persistedIncarnationId,
-      expectedIncarnationIsAuthoritative: owner.runtimeIncarnationId !== undefined,
-      isNewSession: undefined,
-      command: undefined,
-      commandDelivery: undefined,
-      startupCommandDelivery: undefined,
-      launchAgent: undefined,
-      startupIngress: undefined,
-      agentSessionEnsure: undefined,
-      agentSessionCreateOperationId: undefined,
-      onPtySpawnCommitted: undefined
-    })
-  } catch (error) {
-    if (error instanceof TerminalSessionOwnerUnverifiedError) {
-      throw new Error('terminal_pane_owner_unverified')
-    }
-    // Preserve endpoint-loss meaning before paired RPC strips socket code/syscall.
-    if (isDaemonEndpointGoneError(error)) {
-      throw new TerminalHostGoneError()
-    }
-    // Only typed absence from the owning registry authorizes retiring the process.
-    if (!(error instanceof SessionNotFoundError || stoppedBeforeItsExit(error))) {
-      throw error
-    }
-    // Adapters answer only for their own generations; one no adapter asked may still run this pane.
-    const unaskedMayOwn =
-      error instanceof SessionNotFoundError &&
-      !args.attachOnlyView &&
-      (await mayUnaskedDaemonOwnMissedPane(provider))
-    const ownerBeforeRetire = args.resolveOwner?.()
-    if (ownerBeforeRetire && !isSameStablePaneOwner(ownerBeforeRetire, owner)) {
-      return { lostTo: ownerBeforeRetire }
-    }
-    if (args.attachOnlyView) {
-      // Main-started views reuse the bound ID and its terminal history.
-      throw new Error(PANE_NOT_LIVE_ERROR)
-    }
-    // Hold rather than start a second copy; a vanished owner keeps its existing outcome.
-    if (unaskedMayOwn && ownerBeforeRetire !== null) {
-      throw new Error(PANE_OWNER_UNASKED_DAEMON_ERROR)
-    }
-    // The adoption holds the pane's reservation, so its fresh bind can swap the dead binding.
-    const kept = args.keepAbsentBinding ? keepAbsentPaneBindingForSwap(args, owner) : null
-    if (kept) {
-      args.keepAbsentBinding?.(kept)
-    } else if (!(await releaseAbsentPaneOwner(args, owner))) {
-      return { lostTo: args.resolveOwner?.() ?? null }
-    }
-    const ownerAfterRetire = excludeReplacedPaneOwner(args.resolveOwner?.() ?? null, kept)
-    return ownerAfterRetire ? { lostTo: ownerAfterRetire } : { absent: true }
+async function rescanUnaskedDaemonOwner(
+  args: StablePaneSpawnContext & { owner: StablePaneOwner },
+  provider: StablePaneSpawnContext['provider'],
+  concurrent: StablePaneSpawnContext['provider'] | null
+): Promise<{ retry: StablePaneSpawnContext['provider'] } | { lostTo: StablePaneOwner } | null> {
+  const retry = concurrent ?? (await adoptUnaskedOlderDaemons(provider))
+  if (args.spawnOptions.signal?.aborted) {
+    throw new Error('client_disconnected')
   }
+  const current = args.resolveOwner?.()
+  if (current && !isSameStablePaneOwner(current, args.owner)) {
+    return { lostTo: current }
+  }
+  return retry && current !== null ? { retry } : null
+}
+
+function assertAttachedOwnerMatches(result: PtySpawnResult, owner: StablePaneOwner): void {
   if (
     result.id !== owner.ptyId ||
     result.isReattach !== true ||
@@ -112,7 +73,89 @@ export async function attemptStablePaneAttach(
   ) {
     throw new Error('terminal_pane_owner_changed')
   }
-  return { attached: { result, owner } }
+}
+
+export async function attemptStablePaneAttach(
+  args: StablePaneSpawnContext & { owner: StablePaneOwner }
+): Promise<StablePaneAttachAttempt> {
+  const { owner, spawnOptions } = args
+  let provider = args.provider
+  let rescanned = false
+  for (;;) {
+    const rescanGenBeforeSpawn = getUnaskedDaemonRescanGeneration()
+    try {
+      const result = await provider.spawn({
+        ...spawnOptions,
+        sessionId: owner.ptyId,
+        attachOnly: true,
+        expectedIncarnationId: owner.runtimeIncarnationId ?? owner.persistedIncarnationId,
+        expectedIncarnationIsAuthoritative: owner.runtimeIncarnationId !== undefined,
+        isNewSession: undefined,
+        command: undefined,
+        commandDelivery: undefined,
+        startupCommandDelivery: undefined,
+        launchAgent: undefined,
+        startupIngress: undefined,
+        agentSessionEnsure: undefined,
+        agentSessionCreateOperationId: undefined,
+        onPtySpawnCommitted: undefined
+      })
+      assertAttachedOwnerMatches(result, owner)
+      return { attached: { result, owner } }
+    } catch (error) {
+      if (error instanceof TerminalSessionOwnerUnverifiedError) {
+        throw new Error('terminal_pane_owner_unverified')
+      }
+      // Preserve endpoint-loss meaning before paired RPC strips socket code/syscall.
+      if (isDaemonEndpointGoneError(error)) {
+        throw new TerminalHostGoneError()
+      }
+      // Only typed absence from the owning registry authorizes retiring the process.
+      if (!(error instanceof SessionNotFoundError || stoppedBeforeItsExit(error))) {
+        throw error
+      }
+      const checkUnasked = error instanceof SessionNotFoundError && !args.attachOnlyView
+      const concurrent =
+        checkUnasked && !rescanned && getUnaskedDaemonRescanGeneration() !== rescanGenBeforeSpawn
+          ? resolveRescannedDaemonProvider(provider)
+          : null
+      // Adapters answer only for their own generations; one no adapter asked may still run this pane.
+      const unaskedMayOwn =
+        checkUnasked && (concurrent !== null || (await mayUnaskedDaemonOwnMissedPane(provider)))
+      const ownerBeforeRetire = args.resolveOwner?.()
+      if (ownerBeforeRetire && !isSameStablePaneOwner(ownerBeforeRetire, owner)) {
+        return { lostTo: ownerBeforeRetire }
+      }
+      if (args.attachOnlyView) {
+        // Main-started views reuse the bound ID and its terminal history.
+        throw new Error(PANE_NOT_LIVE_ERROR)
+      }
+      // Hold rather than start a second copy; rescan once to adopt newly reachable older daemons.
+      if (unaskedMayOwn && ownerBeforeRetire !== null) {
+        if (!rescanned) {
+          const outcome = await rescanUnaskedDaemonOwner(args, provider, concurrent)
+          if (outcome && 'lostTo' in outcome) {
+            return outcome
+          }
+          if (outcome) {
+            rescanned = true
+            provider = outcome.retry
+            continue
+          }
+        }
+        throw new Error(PANE_OWNER_UNASKED_DAEMON_ERROR)
+      }
+      // The adoption holds the pane's reservation, so its fresh bind can swap the dead binding.
+      const kept = args.keepAbsentBinding ? keepAbsentPaneBindingForSwap(args, owner) : null
+      if (kept) {
+        args.keepAbsentBinding?.(kept)
+      } else if (!(await releaseAbsentPaneOwner(args, owner))) {
+        return { lostTo: args.resolveOwner?.() ?? null }
+      }
+      const ownerAfterRetire = excludeReplacedPaneOwner(args.resolveOwner?.() ?? null, kept)
+      return ownerAfterRetire ? { lostTo: ownerAfterRetire } : { absent: true }
+    }
+  }
 }
 
 export async function reconcilePaneOwner<T>(args: {

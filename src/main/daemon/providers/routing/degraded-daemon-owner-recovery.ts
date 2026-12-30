@@ -8,6 +8,7 @@ import { DaemonSessionOwnerResolver } from './daemon-session-owner-resolution'
 export class DegradedDaemonOwnerRecovery {
   private readonly attachResolver: DaemonSessionOwnerResolver<IPtyProvider>
   private readonly livenessResolver: DaemonSessionOwnerResolver<DaemonPtyAdapter>
+  private subscribeAddedLegacy: ((adapter: DaemonPtyAdapter) => void) | null = null
 
   constructor(
     providers: readonly IPtyProvider[],
@@ -127,6 +128,11 @@ export class DegradedDaemonOwnerRecovery {
     this.livenessResolver.addProvider(adapter)
   }
 
+  admitLegacy(adapter: DaemonPtyAdapter): void {
+    this.admit(adapter)
+    this.subscribeAddedLegacy?.(adapter)
+  }
+
   subscribe(
     providers: IPtyProvider[],
     legacy: DaemonPtyAdapter[],
@@ -135,7 +141,7 @@ export class DegradedDaemonOwnerRecovery {
     exit: Parameters<IPtyProvider['onExit']>[0]
   ): () => void {
     const subscriptions = new Map(providers.map((p) => [p, [p.onData(data), p.onExit(exit)]]))
-    for (const adapter of this.daemonAdapters.slice()) {
+    const wire = (adapter: DaemonPtyAdapter): void => {
       const listeners = subscriptions.get(adapter)!
       if (adapter.onDaemonIdentityChanged) {
         listeners.push(
@@ -146,7 +152,7 @@ export class DegradedDaemonOwnerRecovery {
         )
       }
       if (!legacy.includes(adapter)) {
-        continue
+        return
       }
       const release = (retained: boolean) => {
         combineUnsubscribes(listeners)()
@@ -167,6 +173,14 @@ export class DegradedDaemonOwnerRecovery {
         listeners.push(adapter.onLegacyReleased(release))
       }
     }
-    return () => subscriptions.forEach((listeners) => combineUnsubscribes(listeners)())
+    this.daemonAdapters.slice().forEach(wire)
+    this.subscribeAddedLegacy = (adapter) => {
+      subscriptions.set(adapter, [adapter.onData(data), adapter.onExit(exit)])
+      wire(adapter)
+    }
+    return () => {
+      this.subscribeAddedLegacy = null
+      subscriptions.forEach((listeners) => combineUnsubscribes(listeners)())
+    }
   }
 }
