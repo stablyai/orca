@@ -9,7 +9,7 @@ import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-se
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
-import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
 import { restoreReplacementModel } from '../../acp/options/acp-new-session-model'
 import { applyAcpSessionOption } from '../../acp/options/acp-session-option-write'

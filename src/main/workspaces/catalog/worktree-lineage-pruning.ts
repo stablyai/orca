@@ -1,17 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { WorkspaceLineage, WorktreeLineage } from '../../../shared/worktree/lineage-types'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import {
-  isWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
-import { composeWorktreeId, splitWorktreeId } from '../../../shared/worktree/id'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceLineage, WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { isWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { composeWorktreeId, splitWorktreeId } from '#shared/worktree/id'
 import { worktreeRetentionPathComparisonKey } from './worktree-retention-path-comparison'
 import type { Store } from '../../persistence/loading-store/store'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
-import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { isLocalWorktreeScanGenerationCurrent } from './local-worktree-scan-generation'
 
 type WorktreeLineagePruningStore = Pick<Store, 'getRepos' | 'getWorktreeMeta' | 'setWorktreeMeta'> &

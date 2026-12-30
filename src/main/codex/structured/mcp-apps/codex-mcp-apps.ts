@@ -6,7 +6,7 @@ import {
   mcpAppToolCallableByApp,
   readMcpAppResourceUri,
   readMcpAppToolResult
-} from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+} from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 import {
   appCall,
   MAX_QUEUED_CAPTURES,
@@ -22,7 +22,7 @@ import {
   captureMcpAppSnapshot,
   readMcpAppToolOrigin
 } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
-import type { AgentJournalMcpApp } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import type { AgentJournalMcpApp } from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { McpAppConfirmationRequired } from '../../../native-chat/mcp-apps/mcp-app-confirmation'
 import type { StructuredAgentSessionMcpApps } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { codexTurnItemKey, type CodexThreadItem } from '../items/codex-thread-item-identity'
@@ -33,7 +33,7 @@ import type {
   JournalStepOutcome
 } from '../../../native-chat/agent-session-journal/writing/journal-writer-step'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Codex asks no one before an app-server tool call; the person may take a while to confirm.
 const CODEX_MCP_APP_CALL_TIMEOUT_MS = 5 * 60_000

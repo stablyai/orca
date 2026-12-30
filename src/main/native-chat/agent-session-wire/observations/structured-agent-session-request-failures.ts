@@ -1,4 +1,4 @@
-import type { AgentJournalSnapshot } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
 import type { JournalRequestOutcome } from '../../agent-session-journal/request-failures/journal-request-failure'
@@ -8,7 +8,7 @@ import {
   stillLastProviderChild
 } from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
-import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import type { AgentSessionFailureWordsContext } from '#shared/agent-session/failures/agent-session-failure-words'
 
 export type StructuredAgentSessionRequestFailure = {
   sessionId: string

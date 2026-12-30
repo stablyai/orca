@@ -3,23 +3,20 @@
 import {
   generatedTabTitleForStatus,
   tabHasProtectedTitle
-} from '../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import {
-  parseLegacyNumericPaneKey,
-  parsePaneKey
-} from '../../../../shared/workspace-layout/stable-pane-id'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+} from '#shared/agent-status/presentation/agent-generated-tab-title-rules'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseLegacyNumericPaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { isOrcaDispatchPrompt } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
-import type { GeneratedTitleTab } from '../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
+import { isOrcaDispatchPrompt } from '#shared/agent-status/presentation/agent-row-primary-text'
+import type { GeneratedTitleTab } from '#shared/agent-status/presentation/agent-generated-tab-title-rules'
 import type {
   GeneratedTabTitle,
   LayoutApplyReply,
   RenameTabsCommand
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
 
 /** The terminal tab main holds for a status's pane, by its tab-bar id. */
 type GeneratedTitleTarget = {
