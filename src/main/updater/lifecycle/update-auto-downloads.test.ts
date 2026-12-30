@@ -426,20 +426,29 @@ it('transfers an in-flight metered probe to a same-version background reoffer', 
   match(st(), { state: 'downloading', version: '1.6.0', automaticDownload: true })
 })
 it('keeps silent background download ready for restart on Windows without arming quit-time install', async () => {
-  make(ok, undefined, 'win32')
-  bus.autoInstallOnAppQuit = true
-  await step()
-  bus.emit('update-downloaded', { version: '1.6.0' })
-  u!.quitTimeInstall.applyTeamPolicy()
-  eq(
-    [
-      n(dl),
-      u!.quitTimeInstall.isSupported,
-      u!.quitTimeInstall.isInstallDirWritable,
-      bus.autoInstallOnAppQuit,
-      st(),
-      outcomes
-    ],
-    [1, true, true, false, { ...done, automaticDownload: true }, [bgOut('succeeded', 'none')]]
-  )
+  const originalExecPath = process.execPath
+  Object.defineProperty(process, 'execPath', {
+    value: 'C:\\Users\\tester\\AppData\\Local\\Programs\\Orca\\Orca.exe',
+    configurable: true
+  })
+  try {
+    make(ok, undefined, 'win32')
+    bus.autoInstallOnAppQuit = true
+    await step()
+    bus.emit('update-downloaded', { version: '1.6.0' })
+    u!.quitTimeInstall.applyTeamPolicy()
+    eq(
+      [
+        n(dl),
+        u!.quitTimeInstall.isSupported,
+        u!.quitTimeInstall.isInstallDirWritable,
+        bus.autoInstallOnAppQuit,
+        st(),
+        outcomes
+      ],
+      [1, true, true, false, { ...done, automaticDownload: true }, [bgOut('succeeded', 'none')]]
+    )
+  } finally {
+    Object.defineProperty(process, 'execPath', { value: originalExecPath, configurable: true })
+  }
 })
