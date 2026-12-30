@@ -29263,6 +29263,11 @@
       "retry": "Erneut versuchen",
       "batchRow": "<branch/>: <reason/>"
     },
+    "branchRestored": "Git hat die Spitze von „{{branch}}“ wiederhergestellt",
+    "branchReflogWarning": "Frühere Reflog-Einträge sind möglicherweise verschwunden.",
+    "branchMissing": "Der lokale Branch „{{branch}}“ fehlt",
+    "branchRecoveryUnconfirmed": "Die Wiederherstellung von „{{branch}}“ konnte nicht bestätigt werden",
+    "keepLastCommit": "Um den letzten bekannten Commit zu behalten, erstelle einen neuen Branch bei {{head}}.",
     "reviewKeptBranches": "Beibehaltene Branches prüfen",
     "reviewKeptBranchesWarning": "Nicht gemergte Commits können beim Löschen eines Branches verloren gehen.",
     "protectedBranchLabel": "Geschützt",
