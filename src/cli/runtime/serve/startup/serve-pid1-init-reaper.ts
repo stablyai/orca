@@ -99,7 +99,7 @@ export function reexecServeUnderInitReaper(deps: ServeInitReaperDeps): ServeInit
 }
 
 export function reexecThisServeUnderInitReaper(): ServeInitReaperOutcome {
-  const execve = process.execve
+  const hasExecve = typeof process.execve === 'function'
   return reexecServeUnderInitReaper({
     platform: process.platform,
     pid: process.pid,
@@ -108,7 +108,7 @@ export function reexecThisServeUnderInitReaper(): ServeInitReaperOutcome {
     execArgv: process.execArgv,
     argv: process.argv,
     exists: existsSync,
-    execve: execve ? (file, args, env) => execve.call(process, file, args, env) : null,
+    execve: hasExecve ? (file, args, env) => process.execve?.(file, args, env) : null,
     warn: (line) => process.stderr.write(`${line}\n`)
   })
 }

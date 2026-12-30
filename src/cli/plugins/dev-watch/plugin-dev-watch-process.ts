@@ -9,9 +9,21 @@ type SignalTarget = {
   off(signal: NodeJS.Signals, listener: () => void): unknown
 }
 
+const defaultSignalTarget: SignalTarget = {
+  get platform() {
+    return process.platform
+  },
+  on(signal, listener) {
+    process.on(signal, listener)
+  },
+  off(signal, listener) {
+    process.off(signal, listener)
+  }
+}
+
 export function onPluginDevWatchInterrupt(
   listener: () => void,
-  target: SignalTarget = process
+  target: SignalTarget = defaultSignalTarget
 ): () => void {
   const signals = stopSignals(target.platform)
   for (const signal of signals) {

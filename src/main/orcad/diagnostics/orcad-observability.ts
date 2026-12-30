@@ -13,6 +13,8 @@ export function installOrcadObservability(): () => Promise<void> {
   process.once('exit', closeObservabilityOnExit)
   return () => {
     // An exit during the bounded shutdown flush still writes the queued tail.
-    return shutdownObservability().finally(() => process.off('exit', closeObservabilityOnExit))
+    return shutdownObservability().finally(() => {
+      process.off('exit', closeObservabilityOnExit)
+    })
   }
 }

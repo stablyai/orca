@@ -238,8 +238,14 @@ export async function runForegroundOrcadServe(
   const removeStopListener = (
     onStopSignal ??
     ((listener) => {
-      signals.forEach((signal) => process.on(signal, listener))
-      return () => signals.forEach((signal) => process.off(signal, listener))
+      for (const signal of signals) {
+        process.on(signal, listener)
+      }
+      return () => {
+        for (const signal of signals) {
+          process.off(signal, listener)
+        }
+      }
     })
   )(() => {
     stopped = true

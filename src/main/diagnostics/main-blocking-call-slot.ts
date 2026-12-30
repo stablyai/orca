@@ -1,4 +1,8 @@
-import { getEnvironmentData, isMainThread, setEnvironmentData } from 'node:worker_threads'
+import {
+  getEnvironmentData,
+  isMainThread,
+  setEnvironmentData
+} from '../worker-threads/worker-threads-api'
 
 /**
  * The synchronous call the main thread is inside right now, in shared memory, so the hang watchdog

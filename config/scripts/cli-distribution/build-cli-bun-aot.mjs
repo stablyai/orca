@@ -96,6 +96,7 @@ try {
         __ORCA_BUN_AOT__: 'true'
       },
       stubUnshippedExternals: BUN_AOT_UNSHIPPED_EXTERNALS,
+      stubWorkerThreads: true,
       compile: {
         outfile: cliBinPath,
         aot: true,

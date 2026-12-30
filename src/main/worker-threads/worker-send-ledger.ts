@@ -6,7 +6,7 @@ import {
   setEnvironmentData,
   threadId,
   threadName
-} from 'node:worker_threads'
+} from './worker-threads-api'
 import { appendWorkerLargeSend } from './worker-large-send-log'
 import {
   describeWorkerMessage,

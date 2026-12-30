@@ -93,8 +93,14 @@ export function getServeSuperviseValidationError(input: {
 function defaultOnStopSignal(listener: StopListener): () => void {
   const signals: NodeJS.Signals[] =
     process.platform === 'linux' ? ['SIGINT', 'SIGTERM', 'SIGHUP'] : ['SIGINT', 'SIGTERM']
-  signals.forEach((signal) => process.on(signal, listener))
-  return () => signals.forEach((signal) => process.off(signal, listener))
+  for (const signal of signals) {
+    process.on(signal, listener)
+  }
+  return () => {
+    for (const signal of signals) {
+      process.off(signal, listener)
+    }
+  }
 }
 
 function defaultSetTimer(callback: () => void, ms: number): () => void {

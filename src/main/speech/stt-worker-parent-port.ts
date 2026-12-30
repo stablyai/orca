@@ -31,6 +31,8 @@ export function connectSttWorkerParentPort(): SttWorkerParentPort {
   process.on('disconnect', () => process.exit(0))
   return {
     post: (message) => process.send?.(message),
-    onMessage: (listener) => process.on('message', (message) => listener(message, []))
+    onMessage: (listener) => {
+      process.on('message', (message) => listener(message, []))
+    }
   }
 }

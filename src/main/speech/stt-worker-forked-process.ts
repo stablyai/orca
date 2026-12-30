@@ -43,7 +43,9 @@ export function spawnSttForkedProcess(options: { cpuOnly: boolean }): SttWorkerP
   })
   // A child stuck in native code can't hear the IPC disconnect, so orcad's exit takes it down.
   process.once('exit', kill)
-  child.once('close', () => process.off('exit', kill))
+  child.once('close', () => {
+    process.off('exit', kill)
+  })
   logSttWorkerStderr(child.stderr)
   child.on('message', (message) => worker.receiveMessage(message))
   // Exit or close follows every failure that matters and reports it; unheard, 'error' would throw.

@@ -1,4 +1,4 @@
-import { SHARE_ENV, type Worker } from 'node:worker_threads'
+import { SHARE_ENV, type Worker } from '../worker-threads/worker-threads-api'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,

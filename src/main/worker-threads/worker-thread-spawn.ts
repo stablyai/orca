@@ -4,7 +4,7 @@ import {
   setEnvironmentData,
   Worker,
   type WorkerOptions
-} from 'node:worker_threads'
+} from './worker-threads-api'
 import {
   isBunAotExecutable,
   isBunCompiledExecutable,

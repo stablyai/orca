@@ -28,7 +28,41 @@ function matchesStubModule(specifier, stubModules) {
   return stubModules.some((mod) => specifier === mod || specifier.startsWith(`${mod}/`))
 }
 
-function createBunAotTrimUnblockPlugin(stubModules) {
+const STANDALONE_CLI_WORKER_THREADS_SHIM = `
+import type {
+  MessagePort,
+  SHARE_ENV as NodeShareEnv,
+  Worker as NodeWorker,
+  WorkerOptions
+} from 'node:worker_threads'
+export type { WorkerOptions }
+export const isMainThread = true
+export const threadId = 0
+export const threadName = ''
+export const parentPort: MessagePort | null = null
+export const SHARE_ENV: typeof NodeShareEnv = Symbol.for(
+  'nodejs.worker_threads.SHARE_ENV'
+) as never
+const environmentData = new Map<unknown, unknown>()
+export function getEnvironmentData(key: unknown): unknown {
+  return environmentData.get(key)
+}
+export function setEnvironmentData(key: unknown, value: unknown): void {
+  if (value === undefined) {
+    environmentData.delete(key)
+  } else {
+    environmentData.set(key, value)
+  }
+}
+export const Worker = function Worker(): never {
+  const err = new Error('Worker threads are not bundled in the standalone orca CLI')
+  Object.assign(err, { code: 'ERR_WORKER_UNSUPPORTED_IN_STANDALONE_CLI' })
+  throw err
+} as unknown as typeof NodeWorker
+export type Worker = NodeWorker
+`
+
+function createBunAotTrimUnblockPlugin(stubModules, { stubWorkerThreads = false } = {}) {
   const stubFilter =
     stubModules.length > 0
       ? new RegExp(`^(?:${stubModules.map(escapeRegex).join('|')})(?:/|$)`)
@@ -53,6 +87,15 @@ function createBunAotTrimUnblockPlugin(stubModules) {
           loader: 'js'
         }))
       }
+      if (stubWorkerThreads) {
+        // Standalone CLI builds bundle no worker entries and do not enable disk code loading;
+        // replacing node:worker_threads avoids the worker_threads trim blocker while preserving single-thread APIs.
+        build.onLoad({ filter: /[\\/]worker-threads[\\/]worker-threads-api\.ts$/ }, ({ path }) => ({
+          contents: STANDALONE_CLI_WORKER_THREADS_SHIM,
+          resolveDir: dirname(path),
+          loader: 'ts'
+        }))
+      }
       // ssh2 evaluates `new Function('return 2n ** 32n')()` solely as a Node <10 BigInt feature check,
       // which otherwise blocks Bun AOT `--trim` via `eval`.
       build.onLoad(
@@ -65,6 +108,26 @@ function createBunAotTrimUnblockPlugin(stubModules) {
           }
           return {
             contents: source.replace(evalProbe, '(2n ** 32n)'),
+            resolveDir: dirname(path),
+            loader: 'js'
+          }
+        }
+      )
+      // yaml's CJS build calls `require('process')` only for `env` / `emitWarning`, which otherwise escapes
+      // the full `process` object (`process.getBuiltinModule`, `process.dlopen`) into Bun AOT `--trim`.
+      build.onLoad(
+        { filter: /[\\/]yaml[\\/]dist[\\/](?:log|parse[\\/]parser|compose[\\/]composer)\.js$/ },
+        async ({ path }) => {
+          const source = await readFile(path, 'utf8')
+          const probe = "var node_process = require('process');"
+          if (!source.includes(probe)) {
+            return undefined
+          }
+          const replacement = path.endsWith('log.js')
+            ? "var node_process = { emitWarning: typeof process !== 'undefined' && typeof process.emitWarning === 'function' ? (warning) => process.emitWarning(warning) : undefined };"
+            : "var node_process = { env: typeof process !== 'undefined' ? process.env : {} };"
+          return {
+            contents: source.replace(probe, replacement),
             resolveDir: dirname(path),
             loader: 'js'
           }
@@ -116,6 +179,8 @@ export const BUN_AOT_CLI_TRIM_REMOVE = [
   'interpreter',
   'ffi',
   'webassembly',
+  // Safe while CLI only calls smol-toml's parse() with default legacy Date (never useLegacyDate: false or stringify()).
+  'temporal',
   'inspector',
   'plugin'
 ]
@@ -151,12 +216,19 @@ export function runBunAotBuild(bunExecutable, config, cwd, invoke) {
 }
 
 if (typeof Bun !== 'undefined' && import.meta.main) {
-  const { subsetMainLocales, stubUnshippedExternals, ...config } = JSON.parse(
+  const { subsetMainLocales, stubUnshippedExternals, stubWorkerThreads, ...config } = JSON.parse(
     await Bun.stdin.text()
   )
   const plugins = [...(config.plugins ?? [])]
-  if (Array.isArray(stubUnshippedExternals) && stubUnshippedExternals.length > 0) {
-    plugins.push(createBunAotTrimUnblockPlugin(stubUnshippedExternals))
+  if (
+    (Array.isArray(stubUnshippedExternals) && stubUnshippedExternals.length > 0) ||
+    stubWorkerThreads
+  ) {
+    plugins.push(
+      createBunAotTrimUnblockPlugin(stubUnshippedExternals ?? [], {
+        stubWorkerThreads: Boolean(stubWorkerThreads)
+      })
+    )
   }
   if (subsetMainLocales) {
     const { createBunAotMainLocaleSubsetPlugin } = await import('./bun-aot-main-locale-subset.mjs')

@@ -32,6 +32,7 @@
     "../src/main/pi/rpc/options/rpc-model-schema.ts",
     "../src/main/pi/rpc/options/rpc-model-options.ts",
     "../src/main/worker-threads/worker-thread-spawn.ts",
+    "../src/main/worker-threads/worker-threads-api.ts",
     "../src/main/worker-threads/worker-thread-roles.ts",
     "../src/main/worker-threads/worker-send-ledger.ts",
     "../src/main/worker-threads/worker-message-shape.ts",
