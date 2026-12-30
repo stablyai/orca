@@ -10,7 +10,7 @@ import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { useAddAccount } from './add-account'
 import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
 import { AccountSwitchingBehavior } from './account-switching-behavior'
-import { ProviderSettings } from './provider-settings-dialog'
+import { PROVIDERS_WITH_SETTINGS, ProviderSettings } from './provider-settings-dialog'
 import { AccountQuery } from './account-filter'
 import { ProviderDirectory } from './account-provider'
 import { AccountRowActionButton } from './provider-account-list'
@@ -50,8 +50,6 @@ function revealHeader(group: HTMLElement | null, focus: boolean) {
     })
   })
 }
-
-const PROVIDERS_WITH_SETTINGS = ['codex', 'claude', 'antigravity'] as const
 
 export function AccountDirectory({
   model,
