@@ -498,18 +498,21 @@ export function fitSavedDrafts<Encoded>(
   // What waits for a closed chat never takes the room of an open one; the last closed comes first.
   const closed = [...all].filter(([, draft]) => draft.closedAt !== undefined)
   closed.sort(([, a], [, b]) => (b.closedAt ?? 0) - (a.closedAt ?? 0))
+  // What was to be sent stays before the text of any of them.
+  for (const [tabId, draft] of closed) {
+    const sends = deliveryOnlyFallback(draft)
+    if (sends) {
+      tryKeep(tabId, { ...sends, closedAt: draft.closedAt })
+    }
+  }
   for (const [tabId, draft] of closed) {
     const saved = persisted?.get(tabId)
     const before = saved && fallbackSavedDraft(saved, draft, clearedText?.has(tabId) ?? false)
-    const { closedAt, inFlight, queued } = draft
-    // Its text gives way first, and what was to be sent last.
-    const fallbacks = [
-      before && { ...before, inFlight, queued },
-      deliveryOnlyFallback(draft),
-      before
-    ]
-    if (!tryKeep(tabId, draft)) {
-      fallbacks.some((fallback) => fallback && tryKeep(tabId, { ...fallback, closedAt }))
+    if (!tryKeep(tabId, draft) && before) {
+      const { closedAt, inFlight, queued } = draft
+      if (!tryKeep(tabId, { ...before, closedAt, inFlight, queued }) && !kept.has(tabId)) {
+        tryKeep(tabId, { ...before, closedAt })
+      }
     }
   }
   for (const [tabId, draft] of drafts) {
