@@ -122,6 +122,8 @@ overrides:
   'hono@<4.13.26': ^4.13.26
   # Minifies the vendored xterm bundles; another version changes their bytes.
   'terser-webpack-plugin>terser': 5.47.1
+  # bcrypt-pbkdf pins tweetnacl@^0.14.3 solely for lowlevel.crypto_hash (SHA-512), duplicating 60.5 KB alongside tweetnacl@1.0.3.
+  'bcrypt-pbkdf>tweetnacl': ^1.0.3
 
 patchedDependencies:
   '@vscode/tree-sitter-wasm@0.3.1': config/patches/@vscode__tree-sitter-wasm@0.3.1.patch

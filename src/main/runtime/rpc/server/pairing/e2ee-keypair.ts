@@ -1,7 +1,10 @@
 // QR public keys let paired clients derive application-layer ECDH encryption over plain WebSockets.
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import nacl from 'tweetnacl'
+import {
+  derivePublicKeyFromSecret,
+  generateKeyPair
+} from '#shared/remote-runtime/e2ee/node/e2ee-crypto'
 import {
   hardenExistingSecureFile,
   isUnreadableError,
@@ -28,7 +31,7 @@ export type E2EEKeypair = {
 
 // Advertise the key derived from the listener's secret, not a mismatched stored public key; leave the file intact.
 function keypairFromSecret(secretKey: Uint8Array, storedPublicKey: Uint8Array): E2EEKeypair {
-  const { publicKey } = nacl.box.keyPair.fromSecretKey(secretKey)
+  const publicKey = derivePublicKeyFromSecret(secretKey)
   if (!Buffer.from(publicKey).equals(Buffer.from(storedPublicKey))) {
     console.warn(
       '[e2ee] stored public key does not match the secret key; advertising the derived key'
@@ -76,7 +79,7 @@ export function writeNewE2EEKeypair(
   write: (path: string, value: unknown) => boolean = (path, value) =>
     writeSecureJsonFile(path, value, { durable: 'compatible' })
 ): E2EEKeypair {
-  const keypair = nacl.box.keyPair()
+  const keypair = generateKeyPair()
   const publicKeyB64 = Buffer.from(keypair.publicKey).toString('base64')
   const secretKeyB64 = Buffer.from(keypair.secretKey).toString('base64')
 

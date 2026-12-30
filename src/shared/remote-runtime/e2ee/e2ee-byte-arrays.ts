@@ -1,7 +1,12 @@
 export function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
-  const result = new Uint8Array(parts.reduce((total, part) => total + part.length, 0))
+  let total = 0
+  for (let i = 0; i < parts.length; i++) {
+    total += parts[i]!.length
+  }
+  const result = new Uint8Array(total)
   let offset = 0
-  for (const part of parts) {
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]!
     result.set(part, offset)
     offset += part.length
   }

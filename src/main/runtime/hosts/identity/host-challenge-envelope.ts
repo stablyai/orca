@@ -1,6 +1,7 @@
 // X25519 host keys cannot sign; relay/push share sealed challenges but own domain/field validation.
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import nacl from 'tweetnacl'
+import { deriveSharedKey } from '#shared/remote-runtime/e2ee/node/e2ee-crypto'
 
 const textEncoder = new TextEncoder()
 const textDecoder = new TextDecoder()
@@ -90,7 +91,13 @@ export function openHostChallengeEnvelope(input: {
   if (!peerKey || !nonce || ciphertext.toString('base64') !== input.ciphertextB64) {
     return null
   }
-  const plaintext = nacl.box.open(ciphertext, nonce, peerKey, input.hostSecretKey)
+  const sharedKey = deriveSharedKey(input.hostSecretKey, peerKey)
+  let plaintext: Uint8Array | null
+  try {
+    plaintext = nacl.box.open.after(ciphertext, nonce, sharedKey)
+  } finally {
+    sharedKey.fill(0)
+  }
   if (!plaintext) {
     input.onInvalid?.('challenge-box-open')
     return null

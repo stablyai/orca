@@ -1,5 +1,4 @@
 import { createCipheriv, createDecipheriv } from 'node:crypto'
-import nacl from 'tweetnacl'
 import {
   decrypt,
   decryptBytes,
@@ -7,6 +6,7 @@ import {
   encrypt,
   encryptBytes,
   generateKeyPair,
+  nodeRandomBytes,
   publicKeyFromBase64,
   publicKeyToBase64
 } from './e2ee-crypto'
@@ -93,7 +93,7 @@ export function openNodeAes256Gcm(
 export const NODE_PAIRED_E2EE_PRIMITIVES: PairedE2EEPrimitives = {
   generateKeyPair,
   deriveSharedKey,
-  randomBytes: (length) => nacl.randomBytes(length),
+  randomBytes: nodeRandomBytes,
   encodeBase64: (bytes) =>
     Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64'),
   decodeBase64: (value) => {

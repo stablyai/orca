@@ -8,6 +8,7 @@ const DOMAIN = 'orca-device-proof/v1'
 const TRANSCRIPT_HASH_BYTES = 32
 const PUBLIC_KEY_BYTES = 32
 const SIGNATURE_BYTES = 64
+let textEncoder: TextEncoder | null = null
 
 /** `orca-device-proof/v1 \0 purpose \0 transcriptHash`: one connection, one purpose. */
 export function encodeDeviceProofMessage(
@@ -17,7 +18,7 @@ export function encodeDeviceProofMessage(
   if (transcriptHash.length !== TRANSCRIPT_HASH_BYTES) {
     throw new Error('device proof needs a 32-byte transcript hash')
   }
-  const prefix = new TextEncoder().encode(`${DOMAIN}\0${purpose}\0`)
+  const prefix = (textEncoder ??= new TextEncoder()).encode(`${DOMAIN}\0${purpose}\0`)
   const message = new Uint8Array(prefix.length + transcriptHash.length)
   message.set(prefix)
   message.set(transcriptHash, prefix.length)
