@@ -15,6 +15,7 @@ import type {
   AntigravityUnheldTerminalsMove
 } from '../session-lifecycle/projection/antigravity-running-pane-move-types'
 import type { McpStaleTerminals } from '../session-lifecycle/projection/mcp-stale-terminal-restart'
+import { limitProjector } from '../terminal/recovery/terminal-limit-eligibility'
 import { TerminalUsageLimit } from '../terminal/recovery/terminal-usage-limit'
 import type { AgentUsageLimits, AgentUsageLimitsDeps } from './agent-usage-limits-contract'
 import { usageLimitAutoContinueSwitchDeps } from './installation/usage-limit-account-usage'
@@ -45,6 +46,9 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
       phaseOf: (paneKey) => agents.agentTransitions.phaseOf(paneKey),
       readCooldowns: (provider, now) =>
         this.getAutomaticSwitchRuntime().readCooldowns(provider, now),
+      availability: (s, a, now) =>
+        limitProjector(host.store?.getSettings() ?? {}, host.accounts.usageRateLimits(), now)(s, a)
+          .tuple,
       now: Date.now
     })
   }

@@ -93,7 +93,9 @@ export function onwardSwitchMeta(
   }
 ) {
   const onwardHop = onward
-    ? Math.max(...cuts.map((e) => countAutomaticSwitchOutMarkers(handled, cutIdOf(e)))) + 1
+    ? Math.max(
+        ...cuts.map((e) => e.onward?.hop ?? countAutomaticSwitchOutMarkers(handled, cutIdOf(e)) + 1)
+      )
     : undefined
   const onwardFrom = onward ? fromLabel : undefined
   return {

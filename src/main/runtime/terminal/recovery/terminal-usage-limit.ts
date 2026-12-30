@@ -365,6 +365,7 @@ export class TerminalUsageLimit {
       this.outcomeByPane.get(paneKey) === entry &&
       !entry.superseded &&
       this.deps.now() < deadline &&
+      (onward?.provider !== 'claude' || onward.originalCut.turnEndedAt > adapter.after()) &&
       isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, entry.stateStartedAt)
     const captured = worker ?? capture?.(pane)
     return continueLimitedTerminal({

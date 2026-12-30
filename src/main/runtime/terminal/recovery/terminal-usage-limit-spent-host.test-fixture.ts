@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { effectiveProviderCooldowns } from '#shared/settings/account-fallback-cooldowns'
 import { TerminalUsageLimit } from './terminal-usage-limit'
+import { limitProjector } from './terminal-limit-eligibility'
 import { onwardAdapterMethods } from '../../../providers/accounts/automatic-switch-onward'
 import { managedSwitchHistory } from '../../../providers/accounts/account-refusals'
 import { vi } from 'vitest'
@@ -67,13 +68,10 @@ export function spentHostTerminal(input: {
   agyReadings: Record<string, Parameters<typeof agyFixture.storedAccount>[2]> | undefined
   usageRevision: () => number
   isEnabled: () => boolean
-  NOW: number
-  B_CD: number
 }) {
   const { o, root, order, homes, panes, paneAccts, rows, store, agy, agyReadings, isEnabled, now } =
     input
-  const { NOW, B_CD } = input
-  const { provider } = o
+  const [NOW, B_CD, { provider }] = [SPENT_HOST_NOW, SPENT_HOST_B_CD, o]
   const isAgy = provider === 'antigravity'
   const { getSettings, updateSettings } = store
   const hostAccount = () =>
@@ -90,6 +88,7 @@ export function spentHostTerminal(input: {
   const noteOffHostLimit = vi.fn(offHostLimitRecorder(() => store, provider))
   const runFacts = new TerminalRunFactsRegister()
   const mover = paneRestartMover(isEnabled, panes, rows, o.delivery)
+  const usageListeners = { onStateChange: () => () => {}, onUsageChange: () => () => {} }
   const usage =
     o.room && !isAgy
       ? {
@@ -105,12 +104,14 @@ export function spentHostTerminal(input: {
               }))
             ),
           cachedUsageRevision: () => 1,
-          cachedAntigravityAccounts: () => []
+          cachedAntigravityAccounts: () => [],
+          ...usageListeners
         }
       : agyReadings && isAgy
         ? {
             cachedAccountUsage: () => new Map(),
             cachedUsageRevision: input.usageRevision,
+            ...usageListeners,
             cachedAntigravityAccounts: () =>
               order.map((accountId) => ({
                 accountId,
@@ -149,19 +150,16 @@ export function spentHostTerminal(input: {
         launchEnv: () => o.launchEnv ?? {},
         launchHome: hostHome,
         hostLaunchHome: hostHome,
-        markSignedOut: (accountId, signedOutAt) => {
-          if (provider === 'claude') {
-            const list = getSettings().claudeManagedAccounts
-            const next = list && markManagedAccountSignedOut(list, accountId, signedOutAt)
-            if (next) {
-              updateSettings({ claudeManagedAccounts: next })
-            }
-          } else {
-            const list = getSettings().codexManagedAccounts
-            const next = list && markManagedAccountSignedOut(list, accountId, signedOutAt)
-            if (next) {
-              updateSettings({ codexManagedAccounts: next })
-            }
+        markSignedOut: (id, at) => {
+          const s = getSettings()
+          const c = provider === 'claude' && s.claudeManagedAccounts
+          const x = provider === 'codex' && s.codexManagedAccounts
+          const nextC = c ? markManagedAccountSignedOut(c, id, at) : null
+          const nextX = x ? markManagedAccountSignedOut(x, id, at) : null
+          if (nextC) {
+            updateSettings({ claudeManagedAccounts: nextC })
+          } else if (nextX) {
+            updateSettings({ codexManagedAccounts: nextX })
           }
         },
         transcript: async () => undefined,
@@ -232,6 +230,7 @@ export function spentHostTerminal(input: {
     readHookRow: (k) => rows.get(k) ?? null,
     phaseOf: () => 'done',
     readCooldowns: () => effectiveProviderCooldowns(getSettings(), provider, usage, now()),
+    availability: (scope, a, at) => limitProjector(getSettings(), usage, at)(scope, a).tuple,
     now
   })
   return { trigger, hostAccount, noteOffHostLimit, runFacts, switchSpy, restarts }
@@ -260,13 +259,10 @@ export async function setupSpentHost(
     now?: () => number
   }
 ) {
-  const NOW = SPENT_HOST_NOW
-  const HOUR = SPENT_HOST_HOUR
-  const B_CD = SPENT_HOST_B_CD
+  const [NOW, HOUR, B_CD] = [SPENT_HOST_NOW, SPENT_HOST_HOUR, SPENT_HOST_B_CD]
   const { provider } = o
   const isAgy = provider === 'antigravity'
-  const host = o.host === undefined ? 'b' : o.host
-  const order = o.order ?? ['a', 'b', 'c']
+  const [host, order] = [o.host === undefined ? 'b' : o.host, o.order ?? ['a', 'b', 'c']]
   const root = mkdtempSync(join(tmpdir(), `orca-spent-${provider}-`))
   tempDirs.push(root)
   const homes = new Map<string, string>()
@@ -422,9 +418,7 @@ export async function setupSpentHost(
       panes,
       paneAccts,
       rows,
-      usageRevision: () => rev,
-      NOW,
-      B_CD
+      usageRevision: () => rev
     })
   return {
     send: (kind: 'driving' | 'orchestration') =>
@@ -465,12 +459,13 @@ export async function setupSpentHost(
       signedOut: boolean | 'noSubscription' = false,
       failureMessage?: string
     ) => {
-      const row = rows.get(panes[i]!.paneKey)!
+      const pane = panes[i]!
+      const row = rows.get(pane.paneKey)!
       if (signedOut && provider === 'claude') {
-        const pane = panes[i]!
+        const turnStartedAt = at(i) + turn - 1
         row.providerSession = pane.session!
         row.launchToken = pane.pty.launchToken ?? undefined
-        row.turnStartedAt = at(i) + turn - 1
+        row.turnStartedAt = turnStartedAt
         row.prompt = CONTINUE_PROMPT
         row.observation = {
           origin: 'hook',
@@ -481,7 +476,7 @@ export async function setupSpentHost(
         }
         rows.set(pane.paneKey, {
           ...row,
-          mainAgent: { state: 'working', stateStartedAt: row.turnStartedAt }
+          mainAgent: { state: 'working', stateStartedAt: turnStartedAt }
         })
         trigger.observe(movedToDone({ paneKey: pane.paneKey, from: 'done', to: 'working' }))
         rows.set(pane.paneKey, row)
@@ -492,14 +487,16 @@ export async function setupSpentHost(
           message: "Claude Code can't use your Claude subscription"
         }
       } else if (signedOut) {
-        const error = provider === 'claude' ? 'authentication_failed' : 'unauthorized'
-        row.mainAgent!.failure = { error, message: 'Login expired · Please run /login' }
+        row.mainAgent!.failure = {
+          error: provider === 'claude' ? 'authentication_failed' : 'unauthorized',
+          message: 'Login expired · Please run /login'
+        }
       } else if (failureMessage !== undefined) {
         row.mainAgent!.failure = { error: 'error', message: failureMessage }
       }
       row.stateStartedAt = row.mainAgent!.stateStartedAt = at(i) + turn
-      trigger.observe(movedToDone({ paneKey: panes[i]!.paneKey }))
-      return Promise.resolve(trigger.awaitLimitSwitch(panes[i]!.paneKey, row.stateStartedAt))
+      trigger.observe(movedToDone({ paneKey: pane.paneKey }))
+      return Promise.resolve(trigger.awaitLimitSwitch(pane.paneKey, row.stateStartedAt))
     }
   }
 }

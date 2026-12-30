@@ -153,7 +153,7 @@ function rememberTerminalOnward(
 export type TerminalSwitchOnward = Pick<
   ActiveTerminalOnward,
   'originalId' | 'originalCut' | 'signedOutAt' | 'cause' | 'resetsAt' | 'noSubscription'
->
+> & { hop?: number }
 
 export function withTerminalOnwardCut(
   base: AutomaticAccountSwitchCut,
@@ -174,6 +174,7 @@ export function withTerminalOnwardCut(
       accountId: onwardAccountId,
       signedOutAt,
       delivered: true,
+      ...(onward.hop !== undefined ? { hop: onward.hop + 1 } : {}),
       ...(cause ? { cause } : {}),
       ...(resetsAt !== undefined ? { resetsAt } : {}),
       ...(noSubscription ? { noSubscription } : {})
@@ -183,8 +184,7 @@ export function withTerminalOnwardCut(
 
 export function resolveTerminalOnwardAccount(
   onward: ActiveTerminalOnward | undefined,
-  adapter: Pick<AutomaticSwitchAdapter, 'onwardAccount' | 'followHostMove'> &
-    Partial<Pick<AutomaticSwitchAdapter, 'after'>>,
+  adapter: Pick<AutomaticSwitchAdapter, 'after' | 'onwardAccount' | 'followHostMove'>,
   pane: AutomaticSwitchTerminalPane,
   paneAccount: string | null | undefined
 ): string | undefined | null {
@@ -205,9 +205,7 @@ export function resolveTerminalOnwardAccount(
     return accountId
   }
   if (onward.provider === 'claude') {
-    return onward.hop < 3 && originalCut.turnEndedAt > (adapter.after?.() ?? 0)
-      ? accountId
-      : undefined
+    return onward.hop < 3 && originalCut.turnEndedAt > adapter.after() ? accountId : undefined
   }
   const follow = adapter.followHostMove
   return (

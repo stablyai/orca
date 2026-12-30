@@ -20,7 +20,10 @@ import {
   type TerminalUsageLimitDeps
 } from './terminal-usage-limit-detect'
 import { moveLimitedTerminalPane, runTerminalSwitch } from './terminal-usage-limit-onward'
+import { limitScope } from './terminal-limit-eligibility'
 import type { ActiveTerminalOnward, PendingTerminalOnward } from './terminal-outcome-tracking'
+
+const exhaustedOnward = new WeakMap<object, { key: string; value: AutomaticAccountSwitchResult }>()
 
 export type InFlightTerminalSwitch = {
   account: string | null
@@ -60,7 +63,7 @@ async function joinOrRunTerminalSwitch(
     originalCut: AutomaticAccountSwitchCut['cut']
     recordOffHost: () => boolean
     ackFollow: () => boolean
-    deps: Pick<TerminalUsageLimitDeps, 'readCooldowns' | 'now' | 'hostLaunchHome'>
+    deps: Pick<TerminalUsageLimitDeps, 'readCooldowns' | 'now' | 'hostLaunchHome' | 'availability'>
     deadline: number
   }
 ) {
@@ -79,6 +82,18 @@ async function joinOrRunTerminalSwitch(
     spent(account, now)
   const scopeOf = (g?: string) =>
     provider === 'claude' ? deriveAccountQuotaDemand({ provider, model: g }).scope : g
+  const exhaustKey = (host: string | null, at: number) => {
+    const scope = limitScope(provider, args.row.model, limit.group)
+    const avail = deps.availability?.(scope, adapter, at) ?? [adapter.after(), adapter.stateKey(at)]
+    return JSON.stringify([
+      host,
+      scope,
+      onward?.noSubscription
+        ? `no-plan:${onward.noSubscription.limitedAccountId ?? ''}`
+        : (onward?.cause ?? 'signed-out'),
+      ...avail
+    ])
+  }
   for (let attempt = 0; attempt < 2; attempt++) {
     const now = deps.now()
     const host = terminal.hostAccount()
@@ -121,6 +136,11 @@ async function joinOrRunTerminalSwitch(
         }
       }
       return { ...joined, switchedFrom: inFlight.account }
+    }
+    const canReuse = provider === 'claude' && !!onward && !spentHost
+    const cached = canReuse ? exhaustedOnward.get(inFlightMap) : undefined
+    if (cached && cached.key === exhaustKey(host, now)) {
+      return { ok: true as const, value: cached.value, switchedFrom: host }
     }
     let active = isCurrent()
     if (!active) {
@@ -171,6 +191,10 @@ async function joinOrRunTerminalSwitch(
     void promise.then(release, release)
     const result = await awaitWithinDeadline(promise, deadline, deps.now)
     active = false
+    const val = canReuse && result.ok ? result.value : undefined
+    if (val && 'reasons' in val && val.reasons.every((r) => r.reason !== 'could-not-check')) {
+      exhaustedOnward.set(inFlightMap, { key: exhaustKey(host, deps.now()), value: val })
+    }
     if (spentHost && result.ok && result.value === undefined) {
       continue
     }
@@ -266,7 +290,7 @@ export async function continueLimitedTerminal(
     return UNMOVED
   }
   const moved = switched.value && !('reasons' in switched.value) ? switched.value : undefined
-  const hop = Math.max(moved?.hop ?? 0, onward ? onward.hop + 1 : 0)
+  const hop = adapter.provider === 'claude' ? (onward ? onward.hop + 1 : 0) : (moved?.hop ?? 0)
   const outcome = await moveLimitedTerminalPane({
     ...args,
     mover: deps.paneMover(),

@@ -540,6 +540,21 @@ describe('Claude continuation ownership', () => {
 })
 
 describe('Claude terminal follower onward refusals', () => {
+  const claudeGroup = (
+    order: readonly string[],
+    paneCount = 2,
+    extra: Partial<Parameters<typeof setup>[0]> = {}
+  ) =>
+    setup({
+      provider: 'claude',
+      host: 'a',
+      order,
+      spent: [],
+      paneCount,
+      accounts: Array.from({ length: paneCount }, () => 'a'),
+      ...extra
+    })
+
   it.each([
     ['two panes, leader first, sign-out', 2, [0, 1], true],
     ['two panes, follower first, sign-out', 2, [1, 0], true],
@@ -550,12 +565,7 @@ describe('Claude terminal follower onward refusals', () => {
   ] as const)(
     'moves all group terminals to C once each with one switch and leaves unrelated pane untouched (%s)',
     async (_label, groupSize, refusalOrder, failure) => {
-      const h = await setup({
-        provider: 'claude',
-        host: 'a',
-        order: ['a', 'b', 'c'],
-        spent: [],
-        paneCount: groupSize + 1,
+      const h = await claudeGroup(['a', 'b', 'c'], groupSize + 1, {
         accounts: [...Array.from({ length: groupSize }, () => 'a'), 'b']
       })
       for (let i = 0; i < groupSize; i++) {
@@ -587,15 +597,7 @@ describe('Claude terminal follower onward refusals', () => {
     ['follower starts', [1, 0, 2]]
   ] as const)('joins overlapping refusals on B with one switch (%s)', async (_label, order) => {
     let gate: PromiseWithResolvers<void> | undefined
-    const h = await setup({
-      provider: 'claude',
-      host: 'a',
-      order: ['a', 'b', 'c'],
-      spent: [],
-      paneCount: 3,
-      accounts: ['a', 'a', 'a'],
-      onSwitchStart: () => gate?.promise
-    })
+    const h = await claudeGroup(['a', 'b', 'c'], 3, { onSwitchStart: () => gate?.promise })
     for (const i of [0, 1, 2]) {
       expect(await h.stop(i, 0)).toEqual(MOVED)
     }
@@ -611,14 +613,7 @@ describe('Claude terminal follower onward refusals', () => {
   })
 
   it('moves a late follower straight to C without another switch', async () => {
-    const h = await setup({
-      provider: 'claude',
-      host: 'a',
-      order: ['a', 'b', 'c'],
-      spent: [],
-      paneCount: 2,
-      accounts: ['a', 'a']
-    })
+    const h = await claudeGroup(['a', 'b', 'c'])
     expect(await h.stop(0, 0)).toEqual(MOVED)
     expect(await h.stop(1, 0)).toEqual(MOVED)
     expect(await h.stop(0, 100, true)).toEqual(MOVED)
@@ -633,14 +628,7 @@ describe('Claude terminal follower onward refusals', () => {
   it.each(['terminals switch B->C', 'chat already switched B->C'] as const)(
     'continues terminals after a chat ran the initial switch (%s)',
     async (variant) => {
-      const h = await setup({
-        provider: 'claude',
-        host: 'b',
-        order: ['a', 'b', 'c'],
-        spent: ['a'],
-        paneCount: 2,
-        accounts: ['a', 'a']
-      })
+      const h = await claudeGroup(['a', 'b', 'c'], 2, { host: 'b', spent: ['a'] })
       h.setSettings({ automaticAccountSwitchHandledCuts: { claude: ['chat:sess-chat:1'] } })
       expect(await h.stop(0, 0)).toEqual(MOVED)
       expect(await h.stop(1, 0)).toEqual(MOVED)
@@ -657,40 +645,24 @@ describe('Claude terminal follower onward refusals', () => {
   )
 
   it('searches again when the next account C is itself out of usage', async () => {
-    const h = await setup({
-      provider: 'claude',
-      host: 'a',
-      order: ['a', 'b', 'c', 'd'],
-      spent: [],
-      paneCount: 2,
-      accounts: ['a', 'a']
-    })
+    const h = await claudeGroup(['a', 'b', 'c', 'd'])
     expect(await h.stop(0, 0)).toEqual(MOVED)
     expect(await h.stop(1, 0)).toEqual(MOVED)
     expect(await h.stop(0, 100, true)).toEqual(MOVED)
-    expect(h.hostAccount()).toBe('c')
-    expect(h.paneAccount(0)).toBe('c')
+    expect([h.hostAccount(), h.paneAccount(0)]).toEqual(['c', 'c'])
     h.setSettings({
       accountCooldowns: {
         claude: { ...h.settings().accountCooldowns?.claude, 'v1:m:c:all': B_CD }
       }
     })
     expect(await h.stop(1, 200, true)).toEqual(MOVED)
-    expect(h.hostAccount()).toBe('d')
-    expect(h.paneAccount(1)).toBe('d')
+    expect([h.hostAccount(), h.paneAccount(1)]).toEqual(['d', 'd'])
   })
 
   it.each(['kept B', 'picked C'] as const)(
     'respects a later manual account pick (%s)',
     async (variant) => {
-      const h = await setup({
-        provider: 'claude',
-        host: 'a',
-        order: ['a', 'b', 'c'],
-        spent: [],
-        paneCount: 2,
-        accounts: ['a', 'a']
-      })
+      const h = await claudeGroup(['a', 'b', 'c'])
       expect(await h.stop(0, 0)).toEqual(MOVED)
       expect(await h.stop(1, 0)).toEqual(MOVED)
       h.setSettings({
@@ -708,14 +680,7 @@ describe('Claude terminal follower onward refusals', () => {
   it.each([true, 'noSubscription'] as const)(
     'stops each terminal on B with no new wording when no account is left (%s)',
     async (failure) => {
-      const h = await setup({
-        provider: 'claude',
-        host: 'a',
-        order: ['a', 'b'],
-        spent: [],
-        paneCount: 2,
-        accounts: ['a', 'a']
-      })
+      const h = await claudeGroup(['a', 'b'])
       expect(await h.stop(0, 0)).toEqual(MOVED)
       expect(await h.stop(1, 0)).toEqual(MOVED)
       expect(await h.stop(1, 100, failure)).toEqual({ outcome: 'unmoved' })
@@ -725,14 +690,7 @@ describe('Claude terminal follower onward refusals', () => {
   )
 
   it('enforces the three-move onward limit even when leader and follower alternate', async () => {
-    const h = await setup({
-      provider: 'claude',
-      host: 'a',
-      order: ['a', 'b', 'c', 'd', 'e', 'f'],
-      spent: [],
-      paneCount: 2,
-      accounts: ['a', 'a']
-    })
+    const h = await claudeGroup(['a', 'b', 'c', 'd', 'e', 'f'])
     expect(await h.stop(0, 0)).toEqual(MOVED)
     expect(await h.stop(1, 0)).toEqual(MOVED)
     // Hop 1: B -> C (pane 0 leads)
@@ -749,8 +707,94 @@ describe('Claude terminal follower onward refusals', () => {
     // Hop 4: E -> F is blocked by the 3-move onward cap for both panes.
     expect(await h.stop(1, 400, true)).toEqual({ outcome: 'unmoved' })
     expect(await h.stop(0, 400, true)).toEqual({ outcome: 'unmoved' })
-    expect(h.hostAccount()).toBe('e')
-    expect([h.paneAccount(0), h.paneAccount(1)]).toEqual(['e', 'e'])
+    expect([h.hostAccount(), h.paneAccount(0), h.paneAccount(1)]).toEqual(['e', 'e', 'e'])
     expect(h.switchSpy).toHaveBeenCalledTimes(4)
+  })
+
+  it('keeps both panes on B when a person picks D while a follower-led switch is in flight', async () => {
+    let gate: PromiseWithResolvers<void> | undefined
+    const h = await claudeGroup(['a', 'b', 'c', 'd'], 2, { onSwitchStart: () => gate?.promise })
+    expect(await h.stop(0, 0)).toEqual(MOVED)
+    expect(await h.stop(1, 0)).toEqual(MOVED)
+    gate = Promise.withResolvers<void>()
+    const p1 = h.stop(1, 100, true)
+    await tick()
+    const p0 = h.stop(0, 100, true)
+    await tick()
+    h.setSettings({
+      ...activePatch('claude', 'd'),
+      automaticAccountSwitchFloors: { claude: NOW - 500 }
+    })
+    gate.resolve()
+    expect(await Promise.all([p1, p0])).toEqual([{ outcome: 'unmoved' }, { outcome: 'unmoved' }])
+    expect([h.hostAccount(), h.paneAccount(0), h.paneAccount(1)]).toEqual(['d', 'b', 'b'])
+  })
+
+  it('gives a fresh pane joining a third onward move its own three onward moves', async () => {
+    let gate: PromiseWithResolvers<void> | undefined
+    const h = await claudeGroup(['a', 'b', 'c', 'd', 'e', 'f'], 2, {
+      accounts: ['a', 'd'],
+      onSwitchStart: () => gate?.promise
+    })
+    expect(await h.stop(0, 0)).toEqual(MOVED)
+    expect(await h.stop(0, 100, true)).toEqual(MOVED)
+    expect(await h.stop(0, 200, true)).toEqual(MOVED)
+    gate = Promise.withResolvers<void>()
+    const p0 = h.stop(0, 300, true)
+    await tick()
+    const p1 = h.stop(1, 300)
+    await tick()
+    gate.resolve()
+    expect(await Promise.all([p0, p1])).toEqual([MOVED, MOVED])
+    expect([h.paneAccount(0), h.paneAccount(1)]).toEqual(['e', 'e'])
+    expect(await h.stop(1, 400, true)).toEqual(MOVED)
+    expect([h.hostAccount(), h.paneAccount(1)]).toEqual(['f', 'f'])
+    expect(await h.stop(0, 400, true)).toEqual({ outcome: 'unmoved' })
+    expect(h.paneAccount(0)).toBe('e')
+  })
+
+  it('reuses an exhausted onward search across staggered panes and searches again when an account becomes available', async () => {
+    const h = await claudeGroup(['a', 'b', 'c'], 4)
+    h.setSettings({ pausedAccounts: { claude: ['c'] } })
+    for (let i = 0; i < 4; i++) {
+      expect(await h.stop(i, 0)).toEqual(MOVED)
+    }
+    for (const i of [0, 1, 2]) {
+      expect(await h.stop(i, 100, true)).toEqual({ outcome: 'unmoved' })
+    }
+    expect(h.switchSpy).toHaveBeenCalledTimes(2)
+    expect(
+      (h.settings().automaticAccountSwitchHandledCuts?.claude ?? []).filter((id) =>
+        id.endsWith(':stop')
+      )
+    ).toHaveLength(1)
+    h.setSettings({ pausedAccounts: {} })
+    expect(await h.stop(3, 100, true)).toEqual(MOVED)
+    expect([h.hostAccount(), h.paneAccount(3)]).toEqual(['c', 'c'])
+    expect(h.switchSpy).toHaveBeenCalledTimes(3)
+  })
+
+  it('reports each initiating pane own onward hop for terminal attempt telemetry including skips', async () => {
+    const h = await claudeGroup(['a', 'b', 'c', 'd'])
+    expect(await h.stop(0, 0)).toEqual(MOVED)
+    expect(await h.stop(1, 0)).toEqual(MOVED)
+    expect(await h.stop(0, 100, true)).toEqual(MOVED)
+    expect(await h.stop(1, 100, true)).toEqual(MOVED)
+    expect(await h.stop(1, 200, true)).toEqual(MOVED)
+    expect(await h.stop(0, 200, true)).toEqual(MOVED)
+    expect(await h.stop(0, 300, true)).toEqual({ outcome: 'unmoved' })
+    const attempts = tracked
+      .filter((e) => e.event === 'automatic_account_switch_attempt')
+      .map((e) => ({ outcome: e.props.outcome, hop: e.props.hop, onward: e.props.onward }))
+    const continued = tracked
+      .filter((e) => e.event === 'automatic_account_switch_continued')
+      .map((e) => e.props.hop)
+    expect(attempts).toEqual([
+      { outcome: 'moved', hop: 0, onward: false },
+      { outcome: 'moved', hop: 1, onward: true },
+      { outcome: 'moved', hop: 2, onward: true },
+      { outcome: 'skipped', hop: 3, onward: true }
+    ])
+    expect(continued).toEqual([0, 0, 1, 1, 2, 2])
   })
 })

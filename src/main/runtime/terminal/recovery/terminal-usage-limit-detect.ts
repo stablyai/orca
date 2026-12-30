@@ -23,6 +23,7 @@ import type {
 import { isHostAccountCoolingDown } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import type { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
+import type { LimitScope } from './terminal-limit-eligibility'
 
 export type TerminalLimitSwitchOutcome =
   | { outcome: 'moved'; continued: boolean }
@@ -44,6 +45,7 @@ export type TerminalUsageLimitDeps = {
     provider: AutomaticSwitchProvider,
     now: number
   ) => Readonly<Record<string, number>> | undefined
+  availability?: (scope: LimitScope, adapter: AutomaticSwitchAdapter, now: number) => unknown[]
   attemptTimeoutMs?: number
   now: () => number
 }

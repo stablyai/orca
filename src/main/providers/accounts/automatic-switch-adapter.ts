@@ -176,6 +176,7 @@ export type AutomaticAccountSwitchCut = {
     accountId: string
     signedOutAt: number
     delivered?: true
+    hop?: number
     cause?: AutomaticSwitchOnwardCause
     resetsAt?: number
     noSubscription?: NoSubscriptionStop
