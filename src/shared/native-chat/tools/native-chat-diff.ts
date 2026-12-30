@@ -70,7 +70,8 @@ export function isFileHeaderPair(lines: readonly string[], index: number): boole
   return (lines[index] ?? '').startsWith('--- ') && (lines[index + 1] ?? '').startsWith('+++ ')
 }
 
-type SectionBody = 'raw' | 'patch'
+/** A whole file's added or deleted contents, or patch text with its own markers. */
+type SectionBody = 'add' | 'del' | 'patch'
 
 /** Locates the file headers, rules and no-newline notes that are structure rather than content. */
 function scanDiffStructure(
@@ -205,7 +206,10 @@ function patchTextFromToolInput(
     // Headers past the line cap are never shown, so their lines need no counting.
     const showsHeader = sectionStartLine < maxLines
     const type = kind?.type ?? change.kind
-    const body = change.diff.length > 0 && (type === 'add' || type === 'delete') ? 'raw' : 'patch'
+    let body: SectionBody = 'patch'
+    if (change.diff.length > 0 && (type === 'add' || type === 'delete')) {
+      body = type === 'add' ? 'add' : 'del'
+    }
     if (showsHeader) {
       headerLineIndices.set(sectionStartLine, body).set(sectionStartLine + 1, body)
     }
@@ -215,7 +219,7 @@ function patchTextFromToolInput(
       break
     }
     // A whole file's own trailing newline already ends its last line.
-    separator = body === 'raw' && change.diff.endsWith('\n') ? '' : '\n'
+    separator = body !== 'patch' && change.diff.endsWith('\n') ? '' : '\n'
     if (showsHeader) {
       sectionStartLine += 1 + separator.length + countLinesLikeSplit(change.diff)
     }
@@ -300,17 +304,17 @@ export function diffFromText(
     headerLineIndices
   )
   let markers = 0
-  let raw = false
-  let hasRawContent = false
+  let body: SectionBody = 'patch'
+  let hasWholeFileContent = false
   const lines = bounded.lines.map((line, index): NativeChatDiffLine => {
     const section = headerLineIndices.get(index)
     if (section) {
-      raw = section === 'raw'
+      body = section
       return { kind: 'meta', text: line }
     }
-    if (raw) {
-      hasRawContent = true
-      return { kind: 'context', text: line }
+    if (body !== 'patch') {
+      hasWholeFileContent = true
+      return { kind: body, text: line }
     }
     const meta = metaIndices.has(index)
     if (!meta && (line.startsWith('+') || line.startsWith('-'))) {
@@ -332,7 +336,7 @@ export function diffFromText(
     }
   })
   // Structured diffs can contain one change; otherwise require two markers to avoid coloring ordinary dash-led prose.
-  if (!hasRawContent && markers < (isStructuredDiff ? 1 : 2)) {
+  if (!hasWholeFileContent && markers < (isStructuredDiff ? 1 : 2)) {
     return null
   }
   return bounded.truncated ? [...lines.slice(0, maxLines - 1), DIFF_TRUNCATED_LINE] : lines
