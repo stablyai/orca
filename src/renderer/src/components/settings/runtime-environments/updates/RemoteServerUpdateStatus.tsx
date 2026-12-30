@@ -122,12 +122,6 @@ export function getRemoteServerManualUpdateHelp(
     )
   }
   const support = entry.support
-  const hasOwnUpdateSteps =
-    support?.reason === 'updater-unavailable' ||
-    support?.reason === 'manual-service-update-required'
-  if (entry.serverTooOld && !hasOwnUpdateSteps) {
-    return describeServerTooOld(entry.name, t)
-  }
   const headless = support?.installMode === 'unsupported-headless-serve'
   if (support?.reason === 'updater-unavailable') {
     if (isOldOrcadManualUpdate(entry)) {
@@ -180,6 +174,9 @@ export function getRemoteServerManualUpdateHelp(
       'auto.components.settings.RemoteServerUpdateStatus.devBuildHelp',
       'This server runs a development build. Update it from its source checkout.'
     )
+  }
+  if (entry.serverTooOld) {
+    return describeServerTooOld(entry.name, t)
   }
   return t(
     'auto.components.settings.RemoteServerUpdateStatus.legacyHelp',
