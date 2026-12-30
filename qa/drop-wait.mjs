@@ -59,7 +59,18 @@ async function single(name, tag, w) {
     const notes = x.filter((o) => o.k === 'note'); got.push({ ...a, last, notes: notes.length }); log(`single call ${i + 1}: ${J({ ...a, wasLastOpenBridge: last, exits: x.filter((o) => o.k === 'bridge-exit').map((o) => o.code), notes: notes.map((n) => n.s.slice(0, 160)) }, 900)}`) }
   const good = got.filter((g) => g.r === 'ok' && g.open === 0 && g.last), noted = good.filter((g) => g.notes).length; log(`SUMMARY single ${J({ calls: got.length, withNoOtherBridge: good.length, raisedANote: noted })}`); verdict(`${name}: normal calls that end the last open bridge raise no note`, good.length >= 5 ? noted === 0 : null, { good: good.length, noted }); await step('quit', () => q.quitApp()); await q.killApp().catch(() => '')
 }
+/** two calls in a row: the first ends the last open bridge, the second starts 0 to 0.5 s after that end */
+async function pairs(name, tag, w) {
+  const file = join(q.out, `notes-${tag}.jsonl`), env = { QA_NOTES: file }; await N.prepare(tag, w); patch(); await N.again('start with notes', tag, { ...N.OFF, ...env }); log('host ' + J(await q.addHost(D), 400)); await sleep(5000)
+  await openDialog(); const k = await q.win(); await k.press('Escape', 27); k.close(); await sleep(8000); const rows = []
+  for (let i = 0; i < 24; i++) {
+    const gap = [0, 100, 250, 500][i % 4], t = Date.now(), a = await q.mainJs(`const s=globalThis.__ch,z=ms=>new Promise(r=>setTimeout(r,ms)),until=async()=>{const t=Date.now();while(s.size&&Date.now()-t<2000)await z(2);return s.size};if(!globalThis.__again)return {error:'no call was seen'};for(const c of [...s])c.close();const open=await until();const r1=await globalThis.__again().then(()=>'ok',e=>String(e.message));const left=await until(),end=Date.now();if(${gap})await z(${gap});const others=s.size,c=Date.now();const r2=await globalThis.__again().then(()=>'ok',e=>String(e.message));return {open,r1,left,end,others,second:c,all:Date.now()-c,r2}`).catch((e) => ({ error: String(e) })); await sleep(9000)
+    const x = lines(file).filter((o) => o.t >= t && o.t < t + 60000), opened = x.find((o) => o.k === 'open' && o.t >= a.second), notes = x.filter((o) => o.k === 'note' && o.t <= a.end + 100), row = { gapMs: a.second - a.end, connectMs: opened ? opened.t - a.second : null, allMs: a.all, noted: notes.length > 0, firstWasLast: a.open === 0 && a.left === 0, othersAtSecond: a.others, r1: a.r1, r2: a.r2, error: a.error, by: notes.map((n) => n.s.slice(0, 120)) }; rows.push(row); log(`pair ${i + 1} ${J(row, 900)}`)
+  }
+  const good = rows.filter((r) => r.firstWasLast && r.r1 === 'ok'), slow = good.filter((r) => (r.connectMs ?? r.allMs) > 3000); log(`SUMMARY pairs ${J({ pairs: rows.length, usable: good.length, noted: good.filter((r) => r.noted).length, slow: slow.length, connect: good.map((r) => [r.gapMs, r.connectMs, r.noted]) })}`); verdict(`${name}: the call after the last bridge's end connects without the 5 s wait`, good.length >= 8 ? !slow.length : null, { usable: good.length, slow: slow.length }); await step('quit', () => q.quitApp()); await q.killApp().catch(() => '')
+}
 async function one(name, tag, w) {
+  if (name === 'pairs') return pairs(name, tag, w)
   if (name === 'single') return single(name, tag, w)
   const auto = name.includes('auto'), stop = name.includes('stop'), file = join(q.out, `notes-${tag}.jsonl`), all = () => lines(file), [P, L] = paths(w), env = { QA_NOTES: file }
   await N.prepare(tag, w); patch(); await N.again('start with notes', tag, { ...N.OFF, ...env }); log('host ' + J(await q.addHost(D), 400)); await sleep(5000)
