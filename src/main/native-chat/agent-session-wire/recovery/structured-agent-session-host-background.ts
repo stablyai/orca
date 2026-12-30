@@ -156,6 +156,7 @@ export function start(
             (filter ? runtimeState.hasDirectActivity(id) : db.isSessionActive(id))))
       )
     },
+    hasRunningCommands: (id) => context.childWorkOpen(id, 'commands'),
     hasLiveAgent: (id) => context.sessions.get(id)?.child != null,
     updateMailHold(id, saved, cut, holds, attempts) {
       const { store, usageLimitAutoContinue: auto } = context.deps

@@ -33,7 +33,7 @@ export function useLinearCard(
   const view = useBotLinear(bot.hostId)
   const hostName = useBotHostLabel(bot.hostId)
   const face = linearCardFace(linear, view, hostName)
-  const people = useLinearWhoCanAsk(bot.hostId, linear, face.linked)
+  const people = useLinearWhoCanAsk(bot, linear, face.linked)
   return { view, face, people }
 }
 
