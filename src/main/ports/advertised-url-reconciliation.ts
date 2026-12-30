@@ -111,13 +111,11 @@ export function shouldEvictAdvertisedUrl(args: {
     (entry.validatedListenerPid !== undefined
       ? entry.validatedListenerPid !== pid
       : args.source === 'local' && entry.pendingReprintAt !== undefined)
-  const changedPid =
+  const differentPid =
     entry.validatedListenerPid === undefined &&
     entry.baseline?.kind === 'present' &&
-    // A partial scan can visit two independent listeners on different bind addresses.
-    (!entry.baseline.host || !args.listener?.host || entry.baseline.host === args.listener.host) &&
     scanStateChanged(entry.baseline, args.current)
-  if (!checkReprint && !changedPid && !entry.laterBanner) {
+  if (!checkReprint && !differentPid && !entry.laterBanner) {
     entry.allowStartupAbsence = false
     return false
   }
@@ -127,6 +125,8 @@ export function shouldEvictAdvertisedUrl(args: {
   if (checkReprint) {
     return !mayHavePrintedPendingReprint(entry, owner)
   }
+  // A different address on the same port can have an independent listener.
+  const changedPid = differentPid && (!entry.baseline?.host || entry.baseline.host === owner?.host)
   if (
     entry.laterBanner &&
     owner?.terminalPtyId === entry.ptyId &&
@@ -150,6 +150,28 @@ export function shouldEvictAdvertisedUrl(args: {
     owner.creationTimeMs === undefined ||
     owner.creationTimeMs > entry.lastSeenAt
   )
+}
+
+function baselineAfterScan(
+  entry: CachedAdvertisedUrl,
+  current: ListenerScanState,
+  listeners: readonly AdvertisedUrlListenerObservation[] | undefined
+): CachedAdvertisedUrl['baseline'] {
+  const prior = entry.baseline
+  if (
+    current.kind === 'present' &&
+    current.pid === undefined &&
+    prior?.kind === 'present' &&
+    prior.pid !== undefined &&
+    prior.host
+  ) {
+    // A multi-address scan can still confirm a listener already observed at one address.
+    const atHost = listeners?.filter((row) => row.port === entry.port && row.host === prior.host)
+    if (atHost?.length === 1 && atHost[0].pid === prior.pid) {
+      return prior
+    }
+  }
+  return current
 }
 
 /** Returns the evictions to announce. */
@@ -188,7 +210,7 @@ export function evictAdvertisedUrlsAfterScan(args: {
         removedEvents.push({ worktreeId, port: entry.port })
       }
     } else if (entry.validatedListenerPid === undefined) {
-      entry.baseline = current
+      entry.baseline = baselineAfterScan(entry, current, args.listenersByWorktree?.get(worktreeId))
     }
   }
   return dedupeChangeEvents(removedEvents)

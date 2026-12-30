@@ -37,6 +37,12 @@ function rememberFirstListener(
 ): void {
   if (listener && entry.baseline?.kind !== 'present') {
     entry.baseline = listener
+    // A partial lookup can validate the reprint's previous server without a snapshot.
+    if (entry.reprintListenerPid === listener.pid && entry.ptyId === listener.ptyId) {
+      entry.validatedListenerPid = listener.pid
+      entry.pendingReprintAt = entry.lastSeenAt
+      entry.reprintListenerPid = undefined
+    }
   }
 }
 
