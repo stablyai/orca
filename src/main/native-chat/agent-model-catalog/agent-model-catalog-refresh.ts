@@ -36,6 +36,7 @@ export type AgentModelCatalogLaunch = {
 }
 
 export type AgentModelCatalogRefresh = {
+  invalidated?: AbortSignal
   current: () => boolean
   /** Its scope is bound and the listing it found started (or none was due), or it ended. */
   listing: Promise<void>
@@ -74,7 +75,9 @@ export function createAgentModelCatalogRefreshes(context: {
     // Scope work belongs to the host, independent of reader deadlines.
     const signal = AbortSignal.any([lifetime, ended.signal, deps.store.retirements.signal(agent)])
     const current = (): boolean =>
-      !signal.aborted && deps.store.retirementRevision(agent) === retirement
+      !signal.aborted &&
+      !held.invalidated?.aborted &&
+      deps.store.retirementRevision(agent) === retirement
     const gone = new Promise<null>((resolve) => {
       signal.addEventListener('abort', () => resolve(null), { once: true })
     })
@@ -98,6 +101,14 @@ export function createAgentModelCatalogRefreshes(context: {
     let projecting: Promise<void> | undefined
     let relisting = false
     let resolvedFingerprint: string | undefined
+    const end = (): void => {
+      // A context refresh starts before the host knows whether any listing inputs changed.
+      // Once bound, let the listing itself tell waiting readers if it was invalidated.
+      if (resolvedFingerprint === undefined) {
+        held.invalidated = ended.signal
+      }
+      ended.abort()
+    }
     const run = async (): Promise<void> => {
       const facts = await bounded(resolveAgentModelCatalogAccount(deps, launch, current))
       if (!facts) {
@@ -144,6 +155,10 @@ export function createAgentModelCatalogRefreshes(context: {
         agent,
         // A newer lookup can supersede the probe without changing the reader's catalog.
         onSuperseded: (fingerprint: string) => {
+          if (!launch.passive && deps.store.probeDue(fingerprint)) {
+            end()
+            return
+          }
           bound.fingerprint = fingerprint
           bindAgentModelCatalogScope(bindings, launch.bindingKey, bound, requestKey, true)
         },
@@ -227,6 +242,7 @@ export function createAgentModelCatalogRefreshes(context: {
             },
             { signal: holder, lifetime, admission: accountAdmission }
           )
+          held.invalidated = deps.store.listingInvalidation(fingerprint)
         }
         register = (holder) => {
           if (!current()) {
@@ -267,14 +283,13 @@ export function createAgentModelCatalogRefreshes(context: {
       } else {
         // Readers can leave while current discovery continues.
         const seeded = Promise.resolve(completion).then((entry) => {
-          if (entry !== null && bound.current()) {
+          if (entry !== null && current()) {
             seedAccountList(deps, scope, agent)
           }
         })
         await bounded(seeded)
       }
     }
-    const end = (): void => ended.abort()
     const held: Held = {
       current: () => current() && refreshes.get(key) === held,
       hold: (reader) => {

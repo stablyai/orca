@@ -301,6 +301,8 @@ export class AgentModelCatalogInputs {
   expireScope(fingerprint: string): void {
     const flight = this.state.refreshes.get(fingerprint)
     if (flight) {
+      // Normal completion, including errors and empty success, never signals replacement.
+      flight.invalidated.abort()
       retireAgentModelCatalogListing(
         this.state.refreshes,
         this.state.listingWaiters,
