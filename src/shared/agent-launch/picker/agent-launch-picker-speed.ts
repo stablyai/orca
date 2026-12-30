@@ -9,7 +9,7 @@ import { agentPickerArgumentPermission } from './agent-launch-picker-permission'
 import { agentPickerArgumentsText } from './agent-launch-picker-authority'
 import type { AgentPickerEntry, AgentPickerDraft } from './agent-launch-picker'
 const textOf = agentPickerArgumentsText
-export function cutAgentPickerComposedSpeed(
+function cutAgentPickerComposedSpeed(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,
   source: string,
@@ -43,15 +43,11 @@ function speedText(entry: AgentPickerEntry, draft: AgentPickerDraft): string {
     : (textOf(entry, draft) ?? '')
 }
 
-export function agentPickerSpeedIsOpaque(
-  entry: AgentPickerEntry,
-  draft: AgentPickerDraft,
-  key: string
-) {
+function agentPickerSpeedIsOpaque(entry: AgentPickerEntry, draft: AgentPickerDraft, key: string) {
   return analyzeAgentChoiceArgs(entry.agent, speedText(entry, draft)).opaqueKeys.has(key)
 }
 
-export function agentPickerSpeedFlag(
+function agentPickerSpeedFlag(
   entry: AgentPickerEntry,
   draft: AgentPickerDraft,
   key: string,
