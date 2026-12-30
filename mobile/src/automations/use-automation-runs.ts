@@ -217,6 +217,8 @@ export function useAutomationRuns(
       !history.ids.includes(selected.id),
     cursor: history.cursor,
     loading: connected && loading,
+    /** A read landed, so an empty list is empty and not unread. */
+    loaded: history.loaded,
     error,
     loadMore: () => {
       if (history.cursor) {
