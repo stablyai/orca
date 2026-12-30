@@ -6,7 +6,7 @@ import { useBackFromEdgeOnly } from '../../navigation/use-back-from-edge-only'
 import { triggerSelection } from '../../platform/haptics/haptics'
 import { feedback, radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-export type MobileSliderProps = {
+type MobileSliderProps = {
   value: number
   min: number
   max: number

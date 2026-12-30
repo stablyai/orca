@@ -10,7 +10,7 @@ import { useProjectBoardSettings } from './use-project-board-settings'
 import type { ProjectBoardState } from './use-project-board-state'
 
 /** What the board takes from the Tasks screen; nothing else of the screen reaches it. */
-export type ProjectBoardScreen = Pick<
+type ProjectBoardScreen = Pick<
   TaskPaginationActionsModel,
   | 'client'
   | 'connState'

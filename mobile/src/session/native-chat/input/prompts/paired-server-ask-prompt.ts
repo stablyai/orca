@@ -17,7 +17,7 @@ function serverLabel(card: PairedServerAskCard, t: Translate): string {
 
 /** The host's one prompt per server, without any of the server's words. Its fallback name has its
  *  own key: "on this server" takes another grammatical case than "Always allow this server". */
-export function pairedServerAccessTitle(card: PairedServerAskCard, t: Translate): string {
+function pairedServerAccessTitle(card: PairedServerAskCard, t: Translate): string {
   return t('chat.pairedServerAsk.serverAccess', 'Let agents on {{server}} message bots here?', {
     server: card.serverName || t('chat.pairedServerAsk.onThisServer', 'this server')
   })
