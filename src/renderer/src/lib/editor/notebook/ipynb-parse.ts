@@ -135,7 +135,7 @@ export function collapseCarriageReturns(text: string): string {
   return text.replace(/(?<!\r)\r+\n/g, '\n').replace(/(?<![^\n])[^\n]*\r(?=[^\r\n])/g, '')
 }
 
-export function isVisibleIpynbCell(
+function isVisibleIpynbCell(
   value: unknown
 ): value is Record<string, unknown> & { cell_type: IpynbCellKind } {
   return (
@@ -159,7 +159,7 @@ function concatIpynbMultilineString(value: unknown, mode: 'text' | 'traceback' =
   return String(value ?? '').replace(/\r\n/g, '\n')
 }
 
-export function translateKernelLanguageToMonaco(language: string | null | undefined): string {
+function translateKernelLanguageToMonaco(language: string | null | undefined): string {
   const normalized = (language ?? 'python').toLowerCase()
   if (normalized.length === 2 && normalized.endsWith('#')) {
     return `${normalized.slice(0, 1)}sharp`
