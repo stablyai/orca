@@ -13,7 +13,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Button } from '@/components/ui/button'
 import { getJiraProjectPickerDisplayLabel as getJiraProjectDisplayLabel } from '@/components/task-page/jira/project-selection/jira-project-picker-filter'
-import { ChevronDown, Check, LoaderCircle } from 'lucide-react'
+import { ChevronDown, Check, LoaderCircle, RefreshCw } from 'lucide-react'
 import { TaskPageJiraIssueTitleField } from './IssueTitleField'
 import {
   Command,
@@ -55,7 +55,8 @@ export function TaskPageJiraIssueDialog({
     availableJiraIssueTypes,
     jiraIssueTypesLoading,
     jiraCreateFieldsLoading,
-    jiraCreateFieldsError
+    jiraCreateFieldsError,
+    setJiraCreateFieldsRetryNonce
   } = groups.jiraCreateOptions
   const {
     newJiraIssueOpen,
@@ -248,9 +249,27 @@ export function TaskPageJiraIssueDialog({
             </div>
           ) : null}
           {jiraCreateFieldsError ? (
-            <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {jiraCreateFieldsError}
-            </p>
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+            >
+              <span className="min-w-0 flex-1">{jiraCreateFieldsError}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={() => setJiraCreateFieldsRetryNonce((n) => n + 1)}
+                disabled={jiraCreateFieldsLoading || newJiraIssueSubmitting}
+                className="shrink-0"
+              >
+                {jiraCreateFieldsLoading ? (
+                  <LoaderCircle className="size-3 animate-spin" />
+                ) : (
+                  <RefreshCw className="size-3" />
+                )}
+                {t('auto.components.TaskPage.0bfbf62f75', 'Retry')}
+              </Button>
+            </div>
           ) : null}
           {visibleJiraCreateFields.length > 0 ? (
             <div className="grid gap-3 sm:grid-cols-2">

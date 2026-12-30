@@ -28,6 +28,7 @@ export function useTaskPageJiraCreationState(
   const [jiraCreateFields, setJiraCreateFields] = useState<JiraCreateField[]>([])
   const [jiraCreateFieldsLoading, setJiraCreateFieldsLoading] = useState(false)
   const [jiraCreateFieldsError, setJiraCreateFieldsError] = useState<string | null>(null)
+  const [jiraCreateFieldsRetryNonce, setJiraCreateFieldsRetryNonce] = useState(0)
   const [newJiraIssueCustomFieldValues, setNewJiraIssueCustomFieldValues] = useState<
     Record<string, string>
   >({})
@@ -87,7 +88,9 @@ export function useTaskPageJiraCreationState(
       jiraCreateFieldsLoading,
       setJiraCreateFieldsLoading,
       jiraCreateFieldsError,
-      setJiraCreateFieldsError
+      setJiraCreateFieldsError,
+      jiraCreateFieldsRetryNonce,
+      setJiraCreateFieldsRetryNonce
     },
     newJiraIssue: {
       newJiraIssueOpen,
