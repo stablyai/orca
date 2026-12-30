@@ -23,11 +23,10 @@ function oneBasedColumnDigits(zeroBasedDigits: string | undefined): string | und
 // Apache httpd prints `Syntax error on line 12 of path` and gfortran runtime prints `At line 12 of file path`,
 // naming the line before the path. Octave prints `near line 12 of file path` or
 // `near line 12, column 5 in file path`, single-quoting the path in some warnings (`in file 'path'`).
-// Git prints `fatal: bad config line 4 in file .git/config`.
 // BibTeX warns `--line 12 of file path` (errors `---line`).
 // Why sticky lookbehind: it reads only the text just before the link, not the whole line prefix per link.
 const LINE_BEFORE_PATH_PREFIX_REGEX =
-  /(?<=Syntax error on line (\d+) of |(?:At |near |--)line (\d+) of file '?|near line (\d+), column (\d+) in file '?|fatal: bad config line (\d+) in file )/y
+  /(?<=Syntax error on line (\d+) of |(?:At |near |--)line (\d+) of file '?|near line (\d+), column (\d+) in file '?)/y
 
 function withLineBeforePath(
   link: ParsedTerminalFileLink,
@@ -38,7 +37,19 @@ function withLineBeforePath(
   }
   LINE_BEFORE_PATH_PREFIX_REGEX.lastIndex = link.startIndex
   const match = LINE_BEFORE_PATH_PREFIX_REGEX.exec(lineText)
-  const location = parseLineColumn(match?.[1] ?? match?.[2] ?? match?.[3] ?? match?.[5], match?.[4])
+  const location = parseLineColumn(match?.[1] ?? match?.[2] ?? match?.[3], match?.[4])
+  return location.line === null ? link : { ...link, ...location }
+}
+
+// Read Git's prefix last so a path position such as src/foo.ts(9): still takes precedence.
+const GIT_CONFIG_LINE_PREFIX_REGEX = /(?<=fatal: bad config line (\d+) in file )/y
+
+function withGitConfigLine(link: ParsedTerminalFileLink, lineText: string): ParsedTerminalFileLink {
+  if (link.line !== null) {
+    return link
+  }
+  GIT_CONFIG_LINE_PREFIX_REGEX.lastIndex = link.startIndex
+  const location = parseLineColumn(GIT_CONFIG_LINE_PREFIX_REGEX.exec(lineText)?.[1], undefined)
   return location.line === null ? link : { ...link, ...location }
 }
 
@@ -402,6 +413,7 @@ export function createTerminalLineSuffixReader(
     resolved = withRustDoctestLine(resolved, lineText)
     resolved = withFortranLine(resolved, lineText)
     resolved = withRSourceReferenceLine(resolved, lineText)
-    return withTrailingColumnSuffix(resolved, lineText)
+    resolved = withTrailingColumnSuffix(resolved, lineText)
+    return withGitConfigLine(resolved, lineText)
   }
 }
