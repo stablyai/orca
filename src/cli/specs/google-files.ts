@@ -106,6 +106,7 @@ export const GOOGLE_FILES_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       AS_OWNER,
       'Headings, lists and tables are kept as Markdown. Pending suggestions show inline as [+added+] and [-removed-]; don’t suggest them again.',
+      'Pictures, drawings and charts show as [image: alt text] or [image]; the label isn’t text in the doc.',
       CONTENT
     ],
     examples: ['orca docs read https://docs.google.com/document/d/1AbC…/edit']

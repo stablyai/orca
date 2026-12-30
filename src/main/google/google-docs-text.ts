@@ -4,7 +4,9 @@ import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { escapeRegex } from '#shared/text/regex-escaping'
 import {
+  EmbeddedObjectSchema,
   ParagraphElementSchema,
+  pictureLabel,
   renderParagraphElement,
   type ParagraphElement
 } from './google-docs-paragraph-element'
@@ -19,6 +21,7 @@ type Element = {
     elements?: ParagraphElement[]
     paragraphStyle?: { namedStyleType?: string }
     bullet?: { listId?: string; nestingLevel?: number }
+    positionedObjectIds?: string[]
   }
   table?: { tableRows?: { tableCells?: { content?: Element[] }[] }[] }
 }
@@ -33,7 +36,8 @@ const ElementSchema: z.ZodType<Element> = lazyZodSchema(() =>
           paragraphStyle: z.object({ namedStyleType: z.string().optional() }).optional(),
           bullet: z
             .object({ listId: z.string().optional(), nestingLevel: z.number().optional() })
-            .optional()
+            .optional(),
+          positionedObjectIds: z.array(z.string().catch('')).optional().catch(undefined)
         })
         .optional(),
       table: z
@@ -59,6 +63,26 @@ const DocumentTabSchema = lazyZodSchema(() =>
     headers: z.record(z.string(), Segment).optional(),
     footers: z.record(z.string(), Segment).optional(),
     footnotes: z.record(z.string(), Segment).optional(),
+    inlineObjects: z
+      .record(
+        z.string(),
+        z.object({ inlineObjectProperties: EmbeddedObjectSchema.optional() }).catch({})
+      )
+      .optional()
+      .catch(undefined),
+    positionedObjects: z
+      .record(
+        z.string(),
+        z
+          .object({
+            positionedObjectProperties: EmbeddedObjectSchema.optional().catch(undefined),
+            suggestedInsertionId: z.string().optional().catch(undefined),
+            suggestedDeletionIds: z.array(z.string()).optional().catch(undefined)
+          })
+          .catch({})
+      )
+      .optional()
+      .catch(undefined),
     lists: z
       .record(
         z.string(),
@@ -125,9 +149,29 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
   const parts = tabs.map((tab, tabIndex) => {
     const lists = tab.documentTab?.lists ?? {}
     const footnotes = new Map<string, string>()
+    // A picture beside the text belongs to the paragraph it is attached to.
+    const floatingPictures = (element: Element) =>
+      (element.paragraph?.positionedObjectIds ?? []).map((id) => {
+        const object = tab.documentTab?.positionedObjects?.[id]
+        const inserted = object?.suggestedInsertionId
+        const textRun = {
+          content: pictureLabel(object?.positionedObjectProperties),
+          suggestedInsertionIds: inserted ? [inserted] : undefined,
+          suggestedDeletionIds: object?.suggestedDeletionIds
+        }
+        return `${renderParagraphElement({ textRun }, suggestions)} `
+      })
     const paragraphText = (element: Element) =>
       (element.paragraph?.elements ?? [])
         .map((part) => {
+          const picture = part.inlineObjectElement
+          if (picture) {
+            const object = tab.documentTab?.inlineObjects?.[picture.inlineObjectId ?? '']
+            return renderParagraphElement(
+              { textRun: { ...picture, content: pictureLabel(object?.inlineObjectProperties) } },
+              suggestions
+            )
+          }
           const reference = part.footnoteReference
           const id = reference?.footnoteId
           if (!id || !reference || part.textRun) {
@@ -165,7 +209,7 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
         if (!element.paragraph) {
           return []
         }
-        const text = paragraphText(element)
+        const text = [...floatingPictures(element), paragraphText(element)].join('')
         const style = element.paragraph.paragraphStyle?.namedStyleType ?? ''
         const heading = HEADING.exec(style)?.[1]
         const bullet = element.paragraph.bullet
