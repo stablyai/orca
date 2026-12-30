@@ -13,8 +13,11 @@ export async function resolveCliSetupCreateFields(
   setupDecision?: SetupDecision
   approvedSetupHash?: string
 }> {
-  const setupDecision = getOptionalSetupDecision(flags)
   const runHooks = flags.get('run-hooks') === true
+  // Even a trusted setup script can run code supplied by the PR.
+  const setupDecision =
+    getOptionalSetupDecision(flags) ??
+    (flags.get('checkout-pr') === true && !runHooks ? 'skip' : undefined)
   const base = { runHooks, ...(setupDecision ? { setupDecision } : {}) }
   if (setupDecision !== 'run' && !runHooks) {
     return base

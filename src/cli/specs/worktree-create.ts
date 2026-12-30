@@ -7,7 +7,7 @@ export const WORKTREE_CREATE_COMMAND_SPEC: CommandSpec = {
   summary: 'Create a new Orca-managed worktree',
   rootHelp: { section: 'Worktrees' },
   usage:
-    'orca worktree create --name <name> [--repo <selector>|--project <id-or-name> [--host <host>] [--member <id-or-name>...]|--project-host-setup <id> [--member <id-or-name>...]] [--agent <id>] [--prompt <text>] [--model <id>] [--effort <level>] [--surface chat|terminal] [--setup run|skip|inherit] [--base-branch <ref>] [--branch <name>] [--reference <url-or-jira-key>...] [--reference-site <id>] [--issue <number>] [--pr <number>] [--linear-issue <identifier-or-url>] [--gitlab-issue <number-or-url>] [--gitlab-mr <number-or-url>] [--comment <text>] [--parent-worktree <selector> [--parent-environment <environment>]] [--no-parent] [--run-hooks] [--activate] [--retry-launch <operationId>] [--retry-request <id>] [--json]',
+    'orca worktree create --name <name> [--repo <selector>|--project <id-or-name> [--host <host>] [--member <id-or-name>...]|--project-host-setup <id> [--member <id-or-name>...]] [--agent <id>] [--prompt <text>] [--model <id>] [--effort <level>] [--surface chat|terminal] [--setup run|skip|inherit] [--base-branch <ref>] [--branch <name>] [--reference <url-or-jira-key>...] [--reference-site <id>] [--issue <number>] [--pr <number> [--checkout-pr]] [--linear-issue <identifier-or-url>] [--gitlab-issue <number-or-url>] [--gitlab-mr <number-or-url>] [--comment <text>] [--parent-worktree <selector> [--parent-environment <environment>]] [--no-parent] [--run-hooks] [--activate] [--retry-launch <operationId>] [--retry-request <id>] [--json]',
   allowedFlags: [
     ...GLOBAL_FLAGS,
     'repo',
@@ -29,6 +29,7 @@ export const WORKTREE_CREATE_COMMAND_SPEC: CommandSpec = {
     'reference-site',
     'issue',
     'pr',
+    'checkout-pr',
     'linear-issue',
     'gitlab-issue',
     'gitlab-mr',
@@ -40,7 +41,7 @@ export const WORKTREE_CREATE_COMMAND_SPEC: CommandSpec = {
     'run-hooks',
     'activate'
   ],
-  booleanFlags: ['no-parent'],
+  booleanFlags: ['no-parent', 'checkout-pr'],
   notes: [
     'Repeat --reference to attach full issue or review URLs, or Jira issue keys, before setup or agent startup. Use --reference-site to choose the Jira site for keys. Other providers require full URLs. Cannot combine with legacy link flags.',
     'This creates a new checkout. For a fresh agent in an existing worktree, use `orca agent launch` instead.',
@@ -55,13 +56,14 @@ export const WORKTREE_CREATE_COMMAND_SPEC: CommandSpec = {
     'A parent may belong to another project, but a worktree parent and its child in the same environment must be on the same execution host.',
     'Use --no-parent when the new worktree should be independent of the current context.',
     'Pass --branch to name the Git branch without the configured prefix (a taken name gets a numeric suffix); --base-branch selects the starting ref instead.',
+    '--pr alone links a GitHub pull request. Add --checkout-pr to start at its head using --repo or the current repository. A taken branch name can get a numeric suffix.',
     '--no-parent only affects Orca lineage; omit --base-branch to use the repo default base, or pass the default base ref explicitly for independent top-level work.',
     'By default this creates the worktree and its first terminal without switching the active Orca view.',
     'Pass --agent to start an agent with the worktree, as a chat or a terminal per your Chat | CLI choice for that agent, exactly as a new agent tab does; --prompt sends initial work to it. --model and --effort pick its model and reasoning effort, and --surface chat|terminal picks chat or terminal for this launch instead of your setting.',
     'After a lost agent launch reply, re-issue the same command from the same directory on the same host with --retry-launch <operationId> from the error. Never retry as a fresh launch; older hosts require inspecting the workspace first.',
     'After a runtime_timeout or dropped reply without --agent, check `orca worktree ps --json` or re-issue the same command with --retry-request <id> from the error; --retry-request only joins an in-flight create or replays a recent result and refuses with retry_not_replayable if the entry is gone instead of creating a duplicate.',
     'With --agent --json, result.launch says what started: launch.outcome.kind (structured chat or terminal), launch.outcome.handle, and launch.receipt.detail for why. An Orca host older than this returns the terminal agent handle in result.agentTerminalHandle instead.',
-    'Repo-defined setup hooks follow the repository setup policy; pass --setup run to force them.',
+    'Setup follows repository policy unless you pass --checkout-pr, which skips setup by default. Use --setup run only if you trust the checkout.',
     'Pass --activate when the CLI caller intentionally wants to reveal the new worktree in the app.',
     'Passing --run-hooks is kept as a legacy alias for --setup run and reveals the worktree; agents should pass --setup run instead unless the user asked to switch to it.',
     'Use --pr for GitHub pull requests; --gitlab-issue and --gitlab-mr write separate GitLab links. GitLab URLs must match the stored source project or remote; they cannot select a foreign project.'
@@ -70,6 +72,7 @@ export const WORKTREE_CREATE_COMMAND_SPEC: CommandSpec = {
     'orca worktree create --name agent-task --agent codex --prompt "hi" --json',
     'orca worktree create --name design --no-parent --agent codex --model gpt-6-astra --effort high --prompt "Write the design doc" --json',
     'orca worktree create --repo id:<repoId> --name related-task --json',
+    'orca worktree create --repo id:<repoId> --name review-123 --pr 123 --checkout-pr --json',
     'orca worktree create --project github:stablyai/orca --host runtime:03ef704c-b180-4b10-998d-e28fbd5de9a3 --name benchmark --json',
     'orca worktree create --project example-app --name add-pagination --member api --member web --json',
     'orca worktree create --repo id:<repoId> --name linear-task --linear-issue https://linear.app/stably/issue/STA-335/test-issue --json',
