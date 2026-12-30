@@ -81,22 +81,39 @@ import { registerLazySetupIpcHandlers } from './lazy-setup-ipc-handlers'
 
 let registration: Promise<void> | null = null
 
-export async function registerCoreHandlers(
-  store: Store,
-  runtime: OrcaRuntimeService,
-  stats: StatsCollector,
-  codexAccounts: CodexAccountService,
-  claudeAccounts: ClaudeAccountService,
-  rateLimits: RateLimitService,
-  automations?: Pick<AutomationService, 'externalProbePriority'>,
-  commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers,
-  agentAwakeService?: AgentAwakeService,
-  crashReports?: CrashReportStore,
-  keybindings?: KeybindingService,
-  lifecycleOptions: CoreHandlerLifecycleOptions = {},
-  pluginService?: PluginService,
+type CoreHandlerServices = {
+  store: Store
+  runtime: OrcaRuntimeService
+  stats: StatsCollector
+  codexAccounts: CodexAccountService
+  claudeAccounts: ClaudeAccountService
+  rateLimits: RateLimitService
+  automations?: Pick<AutomationService, 'externalProbePriority'>
+  commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers
+  agentAwakeService?: AgentAwakeService
+  crashReports?: CrashReportStore
+  keybindings?: KeybindingService
+  lifecycleOptions?: CoreHandlerLifecycleOptions
+  pluginService?: PluginService
   marketplaceServices?: PluginMarketplaceHandlerServicesSource
-): Promise<void> {
+}
+
+export async function registerCoreHandlers({
+  store,
+  runtime,
+  stats,
+  codexAccounts,
+  claudeAccounts,
+  rateLimits,
+  automations,
+  commitMessageAgentEnv,
+  agentAwakeService,
+  crashReports,
+  keybindings,
+  lifecycleOptions = {},
+  pluginService,
+  marketplaceServices
+}: CoreHandlerServices): Promise<void> {
   const { rendererCheckpoint } = lifecycleOptions
   if (!rendererCheckpoint) {
     throw new Error('Renderer shutdown checkpoint must be composed before core handlers')

@@ -1,12 +1,27 @@
 import { useEffect } from 'react'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   AgentDetectionTarget,
   UseDetectedAgentsResult
 } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { readDetectedAgentsForTarget } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
+import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
+
+function isWslHost(environmentId: string): boolean {
+  const environment = runtimeEnvironmentById(
+    useAppStore.getState().runtimeEnvironments,
+    environmentId
+  )
+  return (
+    parseRelayedWslHostEnvironmentId(environmentId) !== null ||
+    (environment !== undefined && isWslHostRuntimeEnvironment(environment))
+  )
+}
 
 /**
  * Opening a picker never starts a stopped WSL distro. Each open re-sends the background probe
@@ -78,15 +93,23 @@ export function useAgentMenuDetection(input: {
     input.terminalOffered,
     acquired.isRefreshing
   )
-  const worktreeId = detectionTarget?.kind === 'local' ? detectionTarget.worktreeId : undefined
-  const local = detectionTarget?.kind === 'local'
+  const targetKind = detectionTarget?.kind
+  const worktreeId =
+    detectionTarget && detectionTarget.kind !== 'ssh' ? detectionTarget.worktreeId : undefined
+  const environmentId =
+    detectionTarget?.kind === 'runtime' ? detectionTarget.environmentId : undefined
   const revalidateStale = input.revalidateStaleInventory !== false
   useEffect(() => {
-    if (!input.open || !local || unresolvedTarget || !revalidateStale) {
+    if (!input.open || unresolvedTarget || !revalidateStale) {
       return
     }
-    void useAppStore.getState().refreshDetectedAgentsIfStale(worktreeId)
-  }, [input.open, local, unresolvedTarget, revalidateStale, worktreeId])
+    if (targetKind === 'local') {
+      void appStoreActions.refreshDetectedAgentsIfStale(worktreeId)
+    } else if (environmentId && !isWslHost(environmentId)) {
+      // Asking a WSL host can start it, which opening a menu must not do.
+      void appStoreActions.refreshRuntimeDetectedAgentsIfStale(environmentId, worktreeId)
+    }
+  }, [input.open, targetKind, environmentId, unresolvedTarget, revalidateStale, worktreeId])
   return {
     ...acquired,
     detectedIds: unresolvedTarget ? [] : stoppedReason ? null : (acquired.detectedIds ?? storedIds),
