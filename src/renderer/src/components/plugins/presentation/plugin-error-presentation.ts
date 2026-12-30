@@ -10,6 +10,15 @@ function errorText(cause: unknown): string {
 
 export function pluginInstallErrorMessage(cause: unknown): string {
   const detail = errorText(cause)
+  // ENOENT means the folder has no such file, which the next message covers.
+  const unreadable = /unreadable orca-plugin\.json: (?!ENOENT)(.+)/.exec(errorMessage(cause))?.[1]
+  if (unreadable) {
+    return translate(
+      'auto.components.settings.pluginError.installManifestUnreadable',
+      "Couldn't read orca-plugin.json: {{detail}}",
+      { detail: unreadable }
+    )
+  }
   if (detail.includes('orca-plugin.json') && /(missing|unreadable|no )/.test(detail)) {
     return translate(
       'auto.components.settings.pluginError.installManifestMissing',

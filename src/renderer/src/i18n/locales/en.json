@@ -15768,6 +15768,7 @@
         },
         "pluginError": {
           "installManifestMissing": "No readable orca-plugin.json was found. Choose the plugin's root folder.",
+          "installManifestUnreadable": "Couldn't read orca-plugin.json: {{detail}}",
           "installManifestInvalid": "orca-plugin.json is invalid. Ask the plugin author to fix the manifest.",
           "incompatible": "This plugin requires a different Orca version.",
           "installUnsafePath": "The plugin contains an unsafe file path or symlink and was not installed.",

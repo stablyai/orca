@@ -572,6 +572,7 @@
     "auto.components.settings.pluginError.installLimit",
     "auto.components.settings.pluginError.installManifestInvalid",
     "auto.components.settings.pluginError.installManifestMissing",
+    "auto.components.settings.pluginError.installManifestUnreadable",
     "auto.components.settings.pluginError.installReservedIdentity",
     "auto.components.settings.pluginError.installUnsafePath",
     "auto.components.settings.pluginError.installedManifestUnloadable",
