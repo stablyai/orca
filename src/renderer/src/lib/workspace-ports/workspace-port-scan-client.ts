@@ -1,6 +1,6 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callHostRoute } from '@/runtime/rpc/calls/host-route-call'
 import type { HostRoute } from '@/runtime/rpc/targets/runtime-client-target'
@@ -135,7 +135,7 @@ export async function runWorkspacePortScanForTarget(
     )
     return requireWorkspacePortScanResult(result)
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_9)) {
       return {
         platform: 'unknown',
         scannedAt: Date.now(),
@@ -165,10 +165,6 @@ function unavailableHostScan(executionHostId: string, reason: string): Workspace
   }
 }
 
-function isMethodNotFound(error: unknown): boolean {
-  return error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
-}
-
 /** Ask the owning endpoint for this execution host; older servers scan only themselves and would falsely report server ports for SSH workspaces. */
 export async function scanWorkspacePortsOnExecutionHost(
   host: HostScopedPortHost,
@@ -193,7 +189,7 @@ export async function scanWorkspacePortsOnExecutionHost(
       { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS, background: options.background }
     )
   } catch (error) {
-    if (isMethodNotFound(error)) {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_228)) {
       return unavailableHostScan(host.executionHostId, workspacePortsServerSshUpdateReason())
     }
     throw error
@@ -236,7 +232,7 @@ export async function requestWorkspacePortKill(
       })
     )
   } catch (error) {
-    if (isMethodNotFound(error)) {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_9)) {
       return { ok: false, reason: workspacePortManagementUnsupportedReason() }
     }
     throw error
@@ -263,7 +259,7 @@ export async function killWorkspacePortOnExecutionHost(
       )
     )
   } catch (error) {
-    if (isMethodNotFound(error)) {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_228)) {
       return { ok: false, reason: workspacePortsServerSshUpdateReason() }
     }
     throw error
@@ -283,7 +279,7 @@ export async function probeWorkspacePortPageForTarget(
       timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS
     })
   } catch (error) {
-    if (isMethodNotFound(error)) {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_238)) {
       return null
     }
     throw error

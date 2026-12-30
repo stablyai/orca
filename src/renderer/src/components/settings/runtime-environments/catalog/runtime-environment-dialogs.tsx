@@ -81,6 +81,7 @@ export function RuntimeEnvironmentRemoveDialog({
   removingId,
   removeError,
   removingActiveServer,
+  clearDefault,
   onOpenChange,
   onCancel,
   onConfirm
@@ -89,6 +90,7 @@ export function RuntimeEnvironmentRemoveDialog({
   removingId: string | null
   removeError: string | null
   removingActiveServer: boolean
+  clearDefault?: boolean
   onOpenChange: (open: boolean) => void
   onCancel: () => void
   onConfirm: () => void
@@ -104,15 +106,20 @@ export function RuntimeEnvironmentRemoveDialog({
           <DialogDescription asChild>
             <div className="space-y-3">
               <p>
-                {removingActiveServer
+                {clearDefault
                   ? t(
-                      'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerRowMenuDescription',
-                      'This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it. Existing host sessions are left alone.'
+                      'auto.components.settings.RuntimeEnvironmentsPane.removeForgottenWebDefault',
+                      'Removing this server also clears it as the default for new projects.'
                     )
-                  : t(
-                      'auto.components.settings.RuntimeEnvironmentsPane.ed3e3f069d',
-                      'This removes the saved server from Orca. It does not change the default host for new projects.'
-                    )}
+                  : removingActiveServer
+                    ? t(
+                        'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerRowMenuDescription',
+                        'This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it. Existing host sessions are left alone.'
+                      )
+                    : t(
+                        'auto.components.settings.RuntimeEnvironmentsPane.ed3e3f069d',
+                        'This removes the saved server from Orca. It does not change the default host for new projects.'
+                      )}
               </p>
               {pendingRemove ? (
                 <div className="rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs">
@@ -128,7 +135,7 @@ export function RuntimeEnvironmentRemoveDialog({
                   </div>
                 </div>
               ) : null}
-              {pendingRemove && !removingActiveServer ? (
+              {pendingRemove && (!removingActiveServer || clearDefault) ? (
                 <ServerUnsavedTextsNotice environmentId={pendingRemove.id} />
               ) : null}
             </div>

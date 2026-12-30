@@ -1,0 +1,189 @@
+// @protected-copy: drawn inside the security-surface setup dialog
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { DialogFooter } from '@/components/ui/dialog'
+import { useTranslate } from '@/i18n/use-translate'
+import { botPluginCalls } from '@/lib/bot-connector-host-calls'
+import { refreshBotPlugins, useBotPlugins } from '@/lib/bot-plugin-state'
+import type { Bot } from '#shared/bot-types'
+import type {
+  ConnectorPluginApp,
+  ConnectorPluginClaim,
+  ConnectorPluginRefusal
+} from '#shared/connector-bot-plugin-contract'
+import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '#shared/connectors/local-connector-host-contract'
+import { ConnectorClaimStep } from '../connectors/ConnectorClaimStep'
+import { ConnectorSetupHeader, SignedInAs } from '../connectors/connector-connect-parts'
+import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
+import { useBotComputerLabel } from '../hosts/use-bot-host-label'
+import { pluginLoginsUnreadable } from './bot-plugin-card-face'
+import { PLUGIN_BRAND } from './plugin-setup-request'
+import { PluginLoginStep } from './PluginLoginStep'
+
+const POLL_MS = 2_000
+
+/** Connects a bot to a plugin's chat app: its login, then who the owner is there. */
+export function BotPluginSetupDialog(p: {
+  bot: Bot
+  app: ConnectorPluginApp
+  title: string
+  accountId?: string
+  claim?: ConnectorPluginClaim
+  onClose: () => void
+}): React.JSX.Element {
+  const { bot, accountId } = p
+  const t = useTranslate()
+  const aside = useSetupStepAside()
+  const view = useBotPlugins(bot.hostId)
+  // The fields of a plugin updated meanwhile; for one that was turned off, Connect says it.
+  const app =
+    (view.status === 'ready' &&
+      view.apps.find((now) => now.pluginKey === p.app.pluginKey && now.app === p.app.app)) ||
+    p.app
+  const calls = useMemo(() => botPluginCalls(bot.hostId), [bot.hostId])
+  const [claim, setClaim] = useState(p.claim ?? null)
+  const [refusal, setRefusal] = useState<ConnectorPluginRefusal | null>(null)
+  const [busy, setBusy] = useState(false)
+  const unreadable =
+    view.status === 'ready' && view.failure === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
+  const [replacing, setReplacing] = useState(false)
+  const host =
+    useBotComputerLabel(bot.hostId) ?? t('bots.telegram.card.thisComputer', 'this computer')
+  const closed = useRef(false)
+  useEffect(() => {
+    closed.current = false
+    return () => void (closed.current = true)
+  }, [])
+
+  const connect = async (login: Record<string, string>): Promise<void> => {
+    setRefusal(null)
+    setBusy(true)
+    const { pluginKey, app: id } = app
+    const result = await calls.connect({
+      botId: bot.id,
+      pluginKey,
+      app: id,
+      login,
+      accountId,
+      ...(replacing ? { replaceUnreadable: true } : {})
+    })
+    const value = result.ok
+      ? result.value
+      : { status: 'refused' as const, reason: 'failed' as const }
+    if (closed.current && value.status === 'pending' && !accountId) {
+      // Nobody is left to send its code.
+      await calls.disconnect({ botId: bot.id, accountId: value.accountId })
+    }
+    void refreshBotPlugins(bot.hostId)
+    if (closed.current) {
+      return
+    }
+    setBusy(false)
+    if (accountId && value.status === 'refused' && value.reason === 'gone') {
+      p.onClose()
+    } else if (value.status === 'refused') {
+      setRefusal(value)
+    } else {
+      setClaim(value)
+    }
+  }
+
+  const waitingFor = claim?.status === 'pending' ? claim.accountId : null
+  useEffect(() => {
+    if (!waitingFor) {
+      return undefined
+    }
+    let timer: ReturnType<typeof setTimeout>
+    let alive = true
+    const poll = async (): Promise<void> => {
+      const read = await calls.claimState({ botId: bot.id, accountId: waitingFor })
+      if (!alive) {
+        return
+      }
+      if (read.ok) {
+        // Null: removed elsewhere, so it starts over.
+        setClaim(read.value)
+      }
+      if (!read.ok || read.value?.status === 'pending') {
+        timer = setTimeout(() => void poll(), POLL_MS)
+      } else {
+        void refreshBotPlugins(bot.hostId)
+      }
+    }
+    timer = setTimeout(() => void poll(), POLL_MS)
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [bot.hostId, bot.id, calls, waitingFor])
+
+  return (
+    <ConnectorSetupDialog
+      open
+      onOpenChange={(open) => !open && p.onClose()}
+      aside={aside}
+      connector={PLUGIN_BRAND}
+      service={app.name}
+      botName={bot.name}
+      waiting={false}
+      contentClassName="sm:max-w-[456px]"
+    >
+      {!claim && unreadable && !replacing ? (
+        <>
+          <ConnectorSetupHeader connector={PLUGIN_BRAND} title={p.title} intro="" />
+          <p className="text-sm text-muted-foreground">{pluginLoginsUnreadable(bot, host, t)}</p>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={p.onClose}>
+              {t('bots.telegram.setup.cancel', 'Cancel')}
+            </Button>
+            {bot.shareViewer ? null : (
+              <Button type="button" onClick={() => setReplacing(true)}>
+                {t('bots.telegram.card.setUpAgain', 'Set up again')}
+              </Button>
+            )}
+          </DialogFooter>
+        </>
+      ) : !claim ? (
+        <PluginLoginStep
+          app={app}
+          title={p.title}
+          refusal={refusal}
+          busy={busy}
+          onEdit={() => setRefusal(null)}
+          onSubmit={(login) => void connect(login)}
+          onClose={p.onClose}
+        />
+      ) : claim.status === 'pending' ? (
+        <ConnectorClaimStep
+          connector={PLUGIN_BRAND}
+          title={p.title}
+          lead={t(
+            'bots.lark.manual.pairingPrompt',
+            'Send this message in a direct message to {{name}} in {{service}} so Orca knows you own the app.',
+            { name: bot.name, service: app.name }
+          )}
+          code={claim.code}
+          onClose={p.onClose}
+        />
+      ) : (
+        <>
+          <ConnectorSetupHeader
+            connector={PLUGIN_BRAND}
+            done
+            title={t('bots.lark.setup.isIn', '{{name}} is in {{service}}', {
+              name: bot.name,
+              service: app.name
+            })}
+            intro=""
+            line={<SignedInAs who={claim.owner.name ?? claim.owner.id} onNotYou={null} />}
+          />
+          <DialogFooter>
+            <Button type="button" autoFocus onClick={p.onClose}>
+              {t('bots.telegram.setup.done', 'Done')}
+            </Button>
+          </DialogFooter>
+        </>
+      )}
+    </ConnectorSetupDialog>
+  )
+}

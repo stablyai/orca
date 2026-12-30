@@ -21,10 +21,14 @@ export type DiffSection = {
   loadOnDemand?: boolean
   error?: string
   dirty: boolean
+  /** Git discards in this window when the text was last typed; a later one of this file stops its auto save. */
+  typedAtGitDiscardCount?: number
   /** A save was refused because disk changed since this section loaded. */
   saveConflict?: true
   /** Kept across a Git change for its unsaved edit; reload once that edit is gone. */
   baselineStale?: true
+  /** Taken over from a closed tab and not read since; a commit in between must not empty it. */
+  unreadSinceReopen?: true
   diffResult: GitDiffResult | null
   encodingKey?: string
   operation?: ReturnType<typeof acquireEditorFileOperation>

@@ -125,6 +125,8 @@ export async function sendGroupMessage(args: {
   revalidateLegacyCoordinator: (() => string) | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   withSendWarnings: SendReceipt
+  /** `joinsWorkersItMails` */
+  joinWorker?: (mail: { to: string; redirectedDispatchId?: string }) => void
 }): Promise<OrchestrationSendResult> {
   const {
     params,
@@ -316,6 +318,7 @@ export async function sendGroupMessage(args: {
       delegation: false
     }))
   )
+  uniqueRecipients.forEach((recipient) => args.joinWorker?.(recipient))
   groupWarnings.push(
     ...resolvedRecipients.flatMap((resolution) =>
       resolution.ok ? (resolution.warning ? [resolution.warning] : []) : [resolution.warning]

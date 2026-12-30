@@ -2,6 +2,7 @@ import { Terminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import type { SidebarThread } from '../thread-record'
+import { ThreadRowWslMark, type ThreadWslMark } from './ThreadWslMarks'
 import { ThreadReviewMark } from './ThreadReviewMark'
 
 export function ThreadAgentIcon({ thread }: { thread: SidebarThread }): React.JSX.Element {
@@ -12,17 +13,20 @@ export function ThreadAgentIcon({ thread }: { thread: SidebarThread }): React.JS
   )
 }
 
-/** The pull request of a thread's workspace, then the thread's agent. */
+/** The thread's WSL mark, the pull request of a thread's workspace, then the thread's agent. */
 export function ThreadRowMarks({
   thread,
+  wslMark,
   view
 }: {
   thread: SidebarThread
+  wslMark: ThreadWslMark | null
   view: UnifiedSidebarView
 }): React.JSX.Element {
   const { repo, worktree } = thread
   return (
     <>
+      {wslMark ? <ThreadRowWslMark mark={wslMark} worktree={worktree} repo={repo} /> : null}
       {view.reviews && repo && worktree.branch ? (
         <ThreadReviewMark worktree={worktree} repo={repo} />
       ) : null}
