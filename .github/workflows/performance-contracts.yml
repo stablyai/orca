@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure cold catalog validation in reverse order on four more hosts
+run-name: Verify the input filter and time a complete metadata preflight
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: RPC catalogs on ${{ matrix.os }} with ${{ matrix.order }}
+    name: Preflight inputs on ${{ matrix.os }} with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -24,7 +24,7 @@ jobs:
             order: parent-first
           - os: windows-2022
             order: head-first
-    timeout-minutes: 20
+    timeout-minutes: 23
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -39,100 +39,143 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 86106ebe6d61cbaf5f214f02fb3b7ddb4f2fd48c
+          ref: 083e094d5e0284dde07ba820c7b1f92b7b0418c7
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Compare formatter output and assert both stale files are reported and repaired
+      - name: Compare task plans, verify an invalid model date fails, and measure both gates
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 86106ebe6d61cbaf5f214f02fb3b7ddb4f2fd48c
-          test "$(git rev-parse HEAD~1)" = dd0a947280bc63d687e8746eb033717d78ca4f36
+          test "$(git rev-parse HEAD)" = 083e094d5e0284dde07ba820c7b1f92b7b0418c7
+          test "$(git rev-parse HEAD~1)" = c5c172e05bcd970c56dd5c9294e4990e1112a4b5
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/measure.py" <<'PROBE'
           from pathlib import Path
-          import subprocess as sp, json,os,sys,time,platform,hashlib,shutil,tempfile
-          root=Path.cwd()
+          import os,sys,json,subprocess as sp,tempfile,time,hashlib,re
           d=Path(__file__).resolve().parent
-          LOCAL=len(sys.argv)>1 and sys.argv[1]=='local'
-          entry=Path('config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs')
-          before=entry.with_name('.format-baseline-'+str(os.getpid())+'.mjs')
-          outputs=[Path('src/shared/rpc-contract/rpc-params-catalog.generated.ts'),Path('src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts')]
-          original={f:f.read_bytes()for f in outputs}
-          def run(case,op='check',want=0,flags=()):
-           command=['node',*flags,str(before if case=='parent'else entry)]
-           if op=='check':command.append('--check')
-           if op=='raw':command.append('--render')
-           env={**os.environ}
+          root=Path.cwd()
+          assert os.getenv('GITHUB_ACTIONS')=='true'
+          folder=Path('config/scripts/preflight/changed-checks')
+          files=['check-changed.mjs','check-changed-code-quality.mjs','check-changed-pass-cache.mjs']
+          p,c,w=files
+          old={name:folder/('.compare-'+str(os.getpid())+'-'+name)for name in files}
+          doc=Path('AGENTS.md')
+          model=Path('src/main/agent-cli-update/agent-cli-model-requirements.json')
+          extra=Path('config/scripts/measure-gate-source.mjs')
+          def git(*args):return sp.check_output(['git',*args],timeout=28)
+          exclusions=Path(os.fsdecode(git('rev-parse','--git-path','info/exclude').strip()))
+          saved=exclusions.read_bytes()if exclusions.exists()else None
+          original={f:f.read_bytes()for f in [doc,model]}
+          def call(kind,quality=False,want=0):
+           script=c if quality else p
+           cmd=['node',str(old[script] if kind=='parent'else folder/script)]+(['HEAD']if quality else ['--force','--base=HEAD'])
            t=time.monotonic()
            with tempfile.TemporaryFile(dir=d)as out:
-            p=sp.Popen(command,stdout=out,stderr=sp.STDOUT,env=env)
+            proc=sp.Popen(cmd,stdout=out,stderr=sp.STDOUT)
             result={}
             if sys.platform in ('linux','darwin'):
-             _,status,u=os.wait4(p.pid,0);p.returncode=os.waitstatus_to_exitcode(status)
-             result=dict(cpu=u.ru_utime+u.ru_stime,rss=u.ru_maxrss/(2**20 if sys.platform=='darwin'else 1024),written=u.ru_oublock/2048)
-            else:p.wait(timeout=97)
+             _,status,u=os.wait4(proc.pid,0);proc.returncode=os.waitstatus_to_exitcode(status)
+             result=dict(cpu=u.ru_utime+u.ru_stime,rss=u.ru_maxrss/(2**20 if sys.platform=='darwin'else 1024))
+            else:proc.wait(timeout=180)
             result['wall']=time.monotonic()-t
-            out.seek(0);log=out.read()
-            if p.returncode!=want:
-             print(case,op,'expected',want,'got',p.returncode,log[:640].decode(errors='replace'),flush=True)
-             raise SystemExit(1)
+            out.seek(0);log=out.read().decode(errors='replace').replace('\r','')
+            assert proc.returncode==want,(cmd,proc.returncode,log[-790:])
             return log,result
-          def drift():
-           assert os.environ.get('GITHUB_ACTIONS')=='true' and not LOCAL
-           stale={f:x+b'\n// comparison drift\n' for f,x in original.items()}
-           prior=None
-           for case in ['parent','head']:
-            try:
-             for f,x in stale.items():f.write_bytes(x)
-             err,_=run(case,'check',1)
-             assert all(f.read_bytes()==v for f,v in stale.items())
-             assert all(f.as_posix().encode()+b' is out of date' in err for f in outputs),err[:290]
-             log,_=run(case,'write')
-             assert all(f.read_bytes()==v for f,v in original.items()),'drift repair'
-             if prior is not None:assert prior==(err,log)
-             prior=(err,log)
-            finally:
-             for f,x in original.items():
-              if not f.exists() or f.read_bytes()!=x:f.write_bytes(x)
-           print('PASS both drift errors and exit 1, checks wrote nothing, exact generated bytes restored')
-          def fallback():
-           a,_=run('parent','raw');b,_=run('head','raw')
-           assert a==b
-           obj=json.loads(a)
-           assert all(len(obj[k])>45000 for k in ['params','callers'])
-           print('PASS matching Node fallback bytes',len(a),hashlib.sha256(a).hexdigest()[:16])
-          def compare():
-           n=2 if LOCAL else (4 if sys.platform!='linux' else 6)
-           order=['parent','head'] if os.environ.get('PAIR')!='head-first'else ['head','parent']
-           reference=None
+          def benchmark():
+           doc.write_bytes(original[doc].rstrip()+b'\n\nChecking one documentation edit.\n')
+           order=['parent','head']if os.environ.get('PAIR')!='head-first'else ['head','parent']
+           n=6 if sys.platform=='linux'else 3
            for step in range(n):
             for case in order:
-             log,metrics=run(case)
-             if reference is None:reference=log
-             assert reference==log and all(f.read_bytes()==v for f,v in original.items())
-             print('METRIC',json.dumps(dict(step=step,case=case,**{k:round(v,4)for k,v in metrics.items()})),flush=True)
+             out,r=call(case)
+             count=3 if case=='parent'else 2
+             assert '1 changed file(s)' in out and f'{count} check(s) passed' in out,out[-830:]
+             assert ('changed-code quality' in out)==(case=='parent') and 'CI jobs of moved files' in out and 'format' in out,out[-830:]
+             print('METRIC',json.dumps(dict(step=step,case=case,**{k:round(v,4)for k,v in r.items()})),flush=True)
             order.reverse()
-           print('PASS identical validation and unchanged tracked outputs',[(len(v),hashlib.sha256(v).hexdigest()[:16])for v in original.values()],flush=True)
+           print('PASS AGENTS.md preflight preserved formatting and moved-file CI checks, removed one empty process')
+           doc.write_bytes(original[doc])
+          def verify():
+           obj=json.loads(original[model])
+           obj['updatedAt']='invalid'
+           model.write_text(json.dumps(obj)+'\n')
+           for case in ['parent','head']:
+            err,_=call(case,True,1)
+            assert '::error file='+model.as_posix() in err and 'updatedAt' in err,err[:470]
+           model.write_bytes(original[model])
+           print('PASS parent and head rejected an invalid model list date')
+           extra.write_text('export const active = true\n')
+           a,_=call('parent',True)
+           b,_=call('head',True)
+           assert a==b and 'Changed-code quality gate passed' in a and 'type-aware code quality:' in a,a[:500]
+           print('PASS identical script lint output',hashlib.sha256(a.encode()).hexdigest()[:16])
+           extra.unlink()
+          assert not extra.exists() and not any(f.exists()for f in old.values())
           try:
-           assert not before.exists()
-           before.write_bytes((d/'parent').read_bytes() if LOCAL else sp.check_output(['git','show','HEAD^:'+entry.as_posix()],timeout=15))
-           if 'fallback' in sys.argv:fallback()
-           else:
-            compare()
-            if not LOCAL:
-             drift()
-             if sys.platform=='linux':fallback()
+           exclusions.parent.mkdir(parents=True,exist_ok=True)
+           exclusions.write_bytes((saved or b'')+b'\n'+''.join('/'+f.as_posix()+'\n'for f in old.values()).encode())
+           for name in files:
+            src=git('show','HEAD^:'+(folder/name).as_posix())
+            if name==p:
+             src=src.replace(('./'+w).encode(),('./'+old[w].name).encode()).replace((folder/c).as_posix().encode(),old[c].as_posix().encode())
+            old[name].write_bytes(src)
+           benchmark()
+           verify()
           finally:
-           before.unlink(missing_ok=True)
+           for f,v in original.items():
+            if not f.exists()or f.read_bytes()!=v:f.write_bytes(v)
+           for f in [extra,*old.values()]:f.unlink(missing_ok=True)
+           if saved is None:exclusions.unlink(missing_ok=True)
+           else:exclusions.write_bytes(saved)
+          PROBE
+          cat > "$RUNDIR/check.mjs" <<'PROBE'
+          import fs from 'node:fs'
+          import assert from 'node:assert/strict'
+          import path from 'node:path'
+          import {pathToFileURL}from 'node:url'
+          import {execFileSync}from 'node:child_process'
+          const local=process.argv.includes('local')
+          const dir=import.meta.dirname
+          const root=process.cwd()
+          const folder='config/scripts/preflight/changed-checks'
+          const cli=folder+'/check-changed.mjs'
+          const quality=folder+'/check-changed-code-quality.mjs'
+          const original=path.resolve(folder,'.quality-parent-'+process.pid+'.mjs')
+          const git=(...args)=>execFileSync('git',args,{encoding:'utf8',timeout:16000,maxBuffer:2**26})
+          const load=(file)=>import(pathToFileURL(path.resolve(file)))
+          const {isCodeQualityInput,MODEL_LIST}=await load(folder+'/code-quality-inputs.mjs')
+          const {buildTasks}=await load(cli)
+          const expected=(file)=>/\.(?:[cm]?[jt]sx?)$/.test(file)||file==='src/main/agent-cli-update/agent-cli-model-requirements.json'
+          assert(!fs.existsSync(original))
+          try{
+           fs.writeFileSync(original,local?fs.readFileSync(path.join(dir,'before-check.mjs')):git('show','HEAD^:'+cli))
+           const before=await load(original)
+           const model='src/main/agent-cli-update/agent-cli-model-requirements.json'
+           assert.equal(MODEL_LIST,model)
+           const tracked=git('ls-files','-z').split('\0').filter(Boolean)
+           const extra=['src/renamed.ts','src/renamed.json','docs/readme.md','.github/workflows/pr.yml','package.json','src/main/a.txt','src/a.test.tsx',model,'assets/icons.svg','src/中文 file.ts','code with space.mjs','x.vue','app.cjs','src/model.JSON','notes.js.yml','src/renamed.js\n','src/a.cjsx']
+           for(const lead of ['','m','c'])for(const base of ['js','ts'])for(const tail of ['','x'])extra.push('nested/new.'+lead+base+tail)
+           const groups=[...extra.map(f=>[f]),[model,'README.md'],['notes.md','src/new.ts'],['src/a.js','src/a.md'],['src/a.md','src/a.js'],['.gitattributes','.prettierignore'],['notes.txt','docs/list.json']]
+           for(const file of [...tracked,...extra])assert.equal(isCodeQualityInput(file),expected(file),file)
+           const plan={staticAnalysis:true,checks:[],typecheckProjects:[],unitTests:{related:[],colocated:[]}}
+           for(const files of groups)for(const active of [false,true]){
+            const build=fn=>fn(root,{...plan,staticAnalysis:active},{files,mergeBase:'HEAD',bun:()=>'',transitive:false,treeEnv:{}})
+            const a=build(before.buildTasks)
+            const b=build(buildTasks)
+            assert.deepEqual(b,a.filter(t=>t.name!=='changed-code quality'||files.some(expected)),files.toString())
+            assert.equal(b.some(t=>t.steps?.some(s=>s.args?.includes(quality))),active&&files.some(expected))
+           }
+           console.log('PASS',tracked.length,'tracked paths,',extra.length,'edge paths and',2*groups.length,'complete task plans with both classifications')
+          }finally{fs.rmSync(original,{force:true})}
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -eu
+          node "$RUNDIR/check.mjs"
           if [[ "$RUNNER_OS" = Windows ]]; then
             python -u "$RUNDIR/measure.py"
           else
@@ -142,7 +185,7 @@ jobs:
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 980s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 1160s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
