@@ -6,6 +6,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import { startRemoteServerUpdateSchedule } from '../../runtime/hosts/management/remote-server-updater'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { hasAutomaticInstallBlockingWork } from '../../updater/lifecycle/automatic-install-blocking-work'
+import { chatMoveInstallHeld } from '../../updater/lifecycle/chat-move-install-hold'
 import { isOrcadBackgroundJobRunning } from './orcad-schedulers'
 
 /** Lets a server with no window keep itself updated, restarting only while nothing runs on it. */
@@ -17,6 +18,7 @@ export function startOrcadUpdateSchedule(
   const mode = () => resolveAutomaticUpdateMode(store.getSettings())
   const hasWork = (): boolean =>
     hasAutomaticInstallBlockingWork() ||
+    chatMoveInstallHeld() ||
     isOrcadBackgroundJobRunning(runtime, store) ||
     // Terminal agents outlive a restart, but one at work would lose its connection to Orca meanwhile.
     agentStatuses().some(

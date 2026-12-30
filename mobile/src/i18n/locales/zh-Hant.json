@@ -10801,5 +10801,9 @@
       "update": "需要更新",
       "waking": "喚醒中"
     }
+  },
+  "whatsNew": {
+    "title": "新功能",
+    "page": "第 {{number}} 頁，共 {{count}} 頁"
   }
 }

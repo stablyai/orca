@@ -1,3 +1,4 @@
+import { chatMoveInstallHeld } from '../../updater/lifecycle/chat-move-install-hold'
 // The standalone server's updater: one host-owned controller admits check, download and install
 // one at a time under one abort lifetime, and host shutdown joins whatever is in flight.
 import { rm } from 'node:fs/promises'
@@ -78,7 +79,7 @@ export async function createOrcadRemoteUpdaterController(
     options.isSlotComplete ??
     ((remoteDir: string) => probeOrcadSlotComplete(remoteDir, host, signal))
   let status: UpdateStatus = await readInitialOrcadUpdateStatus(userDataPath)
-  const failedVersion = await rememberFailedOrcadVersion(userDataPath, status)
+  const failedVersions = await rememberFailedOrcadVersion(userDataPath, status)
   // A manual install that reached the requested version leaves no failure to report.
   if (
     status.state === 'error' &&
@@ -222,6 +223,9 @@ export async function createOrcadRemoteUpdaterController(
       if (isStillQuiet && !(await isStillQuiet())) {
         throw new Error('Something started running on this server.')
       }
+      if (chatMoveInstallHeld()) {
+        throw new Error('remote_update_busy')
+      }
       status = { state: 'downloaded', version: candidate.appVersion, installing: true }
       await writeIntent(
         userDataPath,
@@ -333,7 +337,7 @@ export async function createOrcadRemoteUpdaterController(
     },
     startSchedule: (scheduleHost) => {
       schedule ??= runOrcadUpdateSchedule({
-        ...createOrcadSelfUpdate(scheduleHost, selfUpdatePorts, failedVersion),
+        ...createOrcadSelfUpdate(scheduleHost, selfUpdatePorts, failedVersions),
         checksEnabled: scheduleHost.checksEnabled,
         signal
       })

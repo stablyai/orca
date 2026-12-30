@@ -32,8 +32,8 @@ export type OrcadSelfUpdatePorts = {
 export function createOrcadSelfUpdate(
   host: RemoteServerUpdateScheduleHost,
   updater: OrcadSelfUpdatePorts,
-  /** Failed here before and was rolled back; only a person tries it again. */
-  failedVersion: string | null
+  /** Failed here before and were rolled back; only a person tries them again. */
+  failedVersions: ReadonlySet<string>
 ): {
   check: (options: { keepFailure: boolean }) => Promise<boolean>
   install: () => Promise<OrcadSelfUpdateStep>
@@ -57,11 +57,18 @@ export function createOrcadSelfUpdate(
       return true
     }
     const staged = updater.getStaged()
-    if (staged) {
-      if (answer.release && isSameOrcadRelease(staged.release, answer.release)) {
-        chosen = answer.release
-      }
-    } else if (updater.getStatus() === before) {
+    if (staged && answer.release && isSameOrcadRelease(staged.release, answer.release)) {
+      chosen = answer.release
+      return true
+    }
+    // A newer release replaces what this server got ready itself, never what a client pinned.
+    const replaceable =
+      !staged ||
+      (host.installsEnabled() &&
+        answer.release !== null &&
+        chosen !== null &&
+        isSameOrcadRelease(staged.release, chosen))
+    if (replaceable && updater.getStatus() === before) {
       chosen = answer.release
       updater.showCheckAnswer(answer)
     }
@@ -83,7 +90,7 @@ export function createOrcadSelfUpdate(
 
   const step = async (): Promise<OrcadSelfUpdateStep> => {
     const release = chosen
-    if (!release || release.version === failedVersion || !host.installsEnabled()) {
+    if (!release || failedVersions.has(release.version) || !host.installsEnabled()) {
       return 'none'
     }
     if (updater.isOperating()) {
@@ -130,7 +137,11 @@ export function createOrcadSelfUpdate(
       console.warn(`[orcad] Nothing is running; restarting to update to ${staged.appVersion}`)
       await updater.install(
         staged,
-        async () => (await host.isQuiet()) && !host.hasWork() && host.installsEnabled()
+        async () =>
+          (await isOldEnough(release)) &&
+          (await host.isQuiet()) &&
+          !host.hasWork() &&
+          host.installsEnabled()
       )
       return 'none'
     } catch (error) {

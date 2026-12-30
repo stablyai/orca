@@ -249,20 +249,24 @@ export async function readInitialOrcadUpdateStatus(userDataPath: string): Promis
   return { state: 'idle' }
 }
 
-/** A client's check clears the note above, so the version it names is kept apart: a self-updating
- *  server must not restart onto it again. */
+/** Every version that failed to install here. A client's check clears the note above, so they are kept
+ *  apart: a self-updating server must not restart onto one again. */
 export async function rememberFailedOrcadVersion(
   userDataPath: string,
   initial: UpdateStatus
-): Promise<string | null> {
-  const path = join(userDataPath, ORCAD_REMOTE_DIRNAME, 'failed-update-version')
-  if (initial.state !== 'error' || !initial.version) {
-    return (await readFile(path, 'utf8').catch(() => '')).trim() || null
+): Promise<ReadonlySet<string>> {
+  const path = join(userDataPath, ORCAD_REMOTE_DIRNAME, 'failed-update-versions')
+  const saved = await readFile(path, 'utf8').catch(() => '')
+  const versions = new Set(saved.split('\n').filter(Boolean))
+  if (initial.state === 'error' && initial.version && !versions.has(initial.version)) {
+    versions.add(initial.version)
+    await writeFile(path, `${[...versions].join('\n')}\n`, { mode: 0o600 }).catch(
+      (error: unknown) => {
+        console.warn('[orcad] Could not remember the version that failed to install:', error)
+      }
+    )
   }
-  await writeFile(path, `${initial.version}\n`, { mode: 0o600 }).catch((error: unknown) => {
-    console.warn('[orcad] Could not remember the version that failed to install:', error)
-  })
-  return initial.version
+  return versions
 }
 
 /** Durable before the reply: the supervisor acts on this file once this server has stopped. */
