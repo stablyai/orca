@@ -44,11 +44,15 @@ const queue = createQueue()
 // Profile discovery must not queue behind a stalled site listing or delay a staged replay.
 const discovery = createQueue()
 
-let detecting: Promise<FirefoxScan> | undefined
+const detecting = new Map<string | undefined, Promise<FirefoxScan>>()
 
-export function detectFirefoxInWorker(): Promise<FirefoxScan> {
-  detecting ??= discovery
-    .dispatch((id) => ({ id, kind: 'firefox' }), WORKER_TIMEOUT_MS)
+export function detectFirefoxInWorker(directory?: string): Promise<FirefoxScan> {
+  const pending = detecting.get(directory)
+  if (pending) {
+    return pending
+  }
+  const scan = discovery
+    .dispatch((id) => ({ id, kind: 'firefox', directory }), WORKER_TIMEOUT_MS)
     .then((response) => {
       if (response.kind !== 'firefox') {
         throw new Error('Unexpected Firefox discovery response')
@@ -56,9 +60,10 @@ export function detectFirefoxInWorker(): Promise<FirefoxScan> {
       return response.result
     })
     .finally(() => {
-      detecting = undefined
+      detecting.delete(directory)
     })
-  return detecting
+  detecting.set(directory, scan)
+  return scan
 }
 
 export async function replayStagedCookiesInWorker(replay: StagedCookieReplay): Promise<string[]> {

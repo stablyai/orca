@@ -11,15 +11,16 @@ import { CHROMIUM_BROWSERS, type DetectedBrowser } from './browser-cookie-source
 
 // Apart from browser-cookie-detection so workers that only scan never bundle the cookie worker client.
 export async function detectAvailableFirefox(
-  options?: BrowserPickerOptions
+  options?: BrowserPickerOptions,
+  directory?: string
 ): Promise<DetectedBrowser | null> {
   if (!isMainThread) {
-    return detectFirefox(options)
+    return detectFirefox(options, directory)
   }
   try {
     const { detectFirefoxInWorker } =
       await import('./source-sites/browser-cookie-source-sites-client')
-    return selectFirefox(await detectFirefoxInWorker(), options)
+    return selectFirefox(await detectFirefoxInWorker(directory), options)
   } catch (error) {
     console.warn('[browser] Firefox discovery failed', error)
     return null
@@ -31,7 +32,10 @@ export async function detectInstalledBrowserByFamily(
   options?: BrowserDetectionOptions
 ): Promise<DetectedBrowser | null> {
   if (family === 'firefox') {
-    return detectAvailableFirefox(options)
+    return detectAvailableFirefox(
+      options,
+      options?.allowProfileFallback === false ? options.profileDirectory : undefined
+    )
   }
   if (family === 'safari') {
     return detectSafari(options)

@@ -29,9 +29,10 @@ export type BrowserPickerOptions = {
 }
 
 export async function detectFirefox(
-  options?: BrowserPickerOptions
+  options?: BrowserPickerOptions,
+  directory?: string
 ): Promise<DetectedBrowser | null> {
-  return selectFirefox(await scanFirefox(), options)
+  return selectFirefox(await scanFirefox(directory), options)
 }
 
 export type FirefoxScan = { browser: DetectedBrowser; hasCookies: boolean } | null
@@ -55,8 +56,10 @@ export function selectFirefox(
   }
 }
 
-export async function scanFirefox(): Promise<FirefoxScan> {
-  const folders = await discoverFirefoxProfiles()
+export async function scanFirefox(directory?: string): Promise<FirefoxScan> {
+  const discovered = await discoverFirefoxProfiles()
+  const folders =
+    directory === undefined ? discovered : discovered.filter((p) => p.directory === directory)
   if (folders.length === 0) {
     return null
   }
