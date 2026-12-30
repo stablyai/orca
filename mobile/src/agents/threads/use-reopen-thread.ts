@@ -11,7 +11,9 @@ import { reopenThread } from './reopen-thread'
 export function useReopenThread(
   clients: readonly { hostId: string; client: RpcClient }[],
   focused: boolean,
-  showToast: (message: string) => void
+  showToast: (message: string) => void,
+  /** Its tab is there again, whether or not the user is still waiting for it. */
+  onReopened: (row: AgentListRow) => void
 ): (row: AgentListRow, thread: ClosedThread) => Promise<void> {
   const t = useMobileTranslation()
   const openMobileSession = useOpenMobileSession()
@@ -43,6 +45,9 @@ export function useReopenThread(
           thread
         }
       )
+      if (result.kind === 'opened') {
+        onReopened(row)
+      }
       if (own !== attempt.current) {
         return
       }
@@ -60,6 +65,6 @@ export function useReopenThread(
         ...(result.paneKey ? { paneKey: result.paneKey } : {})
       })
     },
-    [openMobileSession, showToast, t]
+    [onReopened, openMobileSession, showToast, t]
   )
 }

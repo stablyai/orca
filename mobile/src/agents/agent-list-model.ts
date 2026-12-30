@@ -5,6 +5,7 @@ import { splitWorktreeId } from '../../../src/shared/worktree/id'
 import type { ThreadPlace } from './threads/row-thread'
 import { agentListEntryMatches } from './agent-list-row-text'
 import {
+  agentListRowKey,
   agentStatusGroup,
   asTopLevel,
   byLaneThenLastMessage,
@@ -174,16 +175,48 @@ function filterWorkers(row: AgentListRow, shown: (worker: AgentListRow) => boole
 /** With workers off, as desktop: a live worker, or one without a verdict that needs the user. */
 function listsAlone(row: AgentListRow): boolean {
   const verdict = listedAgentVerdict(row.entry.agent)
+  // One under a cleared coordinator, whose computer lists it on its own.
+  if (verdict && row.depth > 0 && !verdict.childOf) {
+    return ['needs-you', 'working'].includes(agentStatusGroup(verdict.status))
+  }
   return verdict ? !verdict.foldedChild : row.depth === 0 || rowNeedsYou(row)
 }
 
 /** A computer's agents, and the threads only this list shows beside them. */
 function hostThreads(input: AgentListInput, hostId: string): HostAgents {
   const agents = hostAgents(input, hostId)
-  return agents.threadsOnly.length > 0
-    ? { ...agents, roots: [...agents.roots, ...agents.threadsOnly] }
-    : agents
+  if (agents.threadsOnly.length === 0) {
+    return agents
+  }
+  // One cleared from Activity still heads its workers here, which its computer then lists on their own.
+  const heads = new Map(agents.threadsOnly.map((row) => [row.key, row.place]))
+  const workers = new Map<string, AgentListRow[]>()
+  const roots = agents.roots.filter((row) => {
+    const { agent, executionHost } = row.entry
+    const parent = (!agent.restoredParent && agent.parentPaneKey) || ''
+    const head = agentListRowKey(hostId, parent, executionHost?.id)
+    const place = heads.get(head)
+    const own = everyRow([row])
+    // Put aside with it, one that waits on the user would be hidden.
+    if (!parent || !place || (place !== 'open' && own.some(rowNeedsYou))) {
+      return true
+    }
+    workers.set(head, [...(workers.get(head) ?? []), ...own])
+    return false
+  })
+  const threadsOnly = agents.threadsOnly.map((row) => {
+    const own = workers.get(row.key)
+    return own ? { ...row, workers: own.map((worker) => underHead(worker, row.place)) } : row
+  })
+  return { ...agents, roots: [...roots, ...threadsOnly] }
 }
+
+const underHead = (worker: AgentListRow, place: ThreadPlace): AgentListRow => ({
+  ...worker,
+  depth: worker.depth + 1,
+  place,
+  workers: []
+})
 
 /** Every project the listed computers' agents are in, by name. */
 export function agentListProjects(

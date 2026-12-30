@@ -1,13 +1,10 @@
 import type { BrowserWindow } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import {
-  sanitizeRepoUpdate,
-  type RepoUpdate
-} from '../../../shared/rpc-contract/projects/repo-update'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RepoHostTarget } from '#shared/repository/repo-host-identity'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { sanitizeRepoUpdate, type RepoUpdate } from '#shared/rpc-contract/projects/repo-update'
 import { findRepoRowForHostScopedWrite } from '../../persistence/tracking-repos/repo-update-operations'
 import {
   applyHookSettingsChange,
@@ -18,7 +15,7 @@ import {
   type ExecutionHostId,
   getRepoExecutionHostId,
   normalizeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { commitProvenRepoKindChange } from '../../workspaces/catalog/folder-repo-git-conversion'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'

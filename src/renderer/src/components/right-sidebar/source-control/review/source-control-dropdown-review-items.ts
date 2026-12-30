@@ -12,7 +12,7 @@ import { hostedReviewSignInHint } from '../../hosted-review/provider-actions/hos
 import type { DropdownItem } from '#shared/source-control/dropdown/source-control-dropdown-item-types'
 import type { DropdownActionContext } from '#shared/source-control/dropdown/source-control-dropdown-action-context'
 
-export type HostedReviewDropdownItems = {
+type HostedReviewDropdownItems = {
   createPR: DropdownItem
   pushCreatePR: DropdownItem
 }
