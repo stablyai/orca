@@ -138,7 +138,7 @@ export function larkPostedRef(dest: ParsedLarkRef, sent: LarkMessageResult): str
     : `lark:${dest.appId}:${chatId}`
 }
 
-async function noteLarkPost(
+export async function noteLarkPost(
   { stateStore }: LarkActionHost,
   { appId }: ParsedLarkRef,
   target: ResolvedLarkDeliveryTarget,

@@ -22,6 +22,11 @@ import {
   openTestAgentSessionDatabase
 } from '../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
+import {
+  installConnectorPostNotes,
+  notePostsInChat
+} from '../../external-conversations/connector-post-note'
+import { setStructuredAgentSessionHost } from './host/structured-agent-session-registry'
 import type { AgentSessionHandoverContext } from './host/structured-agent-session-host-types'
 import { structuredAgentSessionRideAlong } from './structured-agent-session-ride-along'
 
@@ -137,6 +142,66 @@ it('a refused send leaves the change for the next send', async () => {
 })
 
 afterEach(() => vi.useRealTimers())
+
+it('tells the bot its own first message once, also when Orca restarts around the answer', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'orca-own-post-'))
+  const record = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 'dm' }))
+  const { sessionId } = record
+  let journal!: AgentSessionJournal
+  const open = async () => {
+    journal = await AgentSessionJournal.open({
+      database: await openTestAgentSessionDatabase(directory),
+      identity: {
+        sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: 'local',
+        agent: 'claude',
+        providerHandle: null
+      }
+    })
+  }
+  const close = async () => {
+    await journal.close()
+    await closeTestAgentSessionDatabase(directory)
+  }
+  const restart = async () => {
+    await close()
+    await open()
+  }
+  const store = { getConversation: () => ({ ...record, currentFence: 1 }) }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: noting a post reads only these members.
+  setStructuredAgentSessionHost({
+    deps: { store },
+    conversation: async () => ({ journal })
+  } as never)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the chat is given, so only the bots are read.
+  installConnectorPostNotes({ getBots: () => [{ id: 'bot-1', name: 'Nora' }] } as never)
+  const note = () =>
+    notePostsInChat('telegram', { sessionId, bot: { kind: 'bot', botId: 'bot-1' } }, [
+      { id: 'post-1', botId: 'bot-1', text: 'Does Friday work?', at: 1, from: 'home' }
+    ])
+  const told = async (answer: string) => {
+    const body = words(answer)
+    const ride = structuredAgentSessionRideAlong({ sessionId, journal }, submission('user'), body)
+    await ride.claim(1, AGENT_JOURNAL_THREAD_SCOPE)
+    return text(ride.outgoing(body).blocks).split('Does Friday work?').length - 1
+  }
+  try {
+    await open()
+    await note()
+    await restart()
+    // The app can hand the same post over again.
+    await note()
+    expect(await told('Yes')).toBe(1)
+    await restart()
+    await note()
+    expect(await told('Thanks')).toBe(0)
+  } finally {
+    setStructuredAgentSessionHost(null)
+    await close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
 
 it('names a quota-stopped workflow run until it is resumed or the chat succeeds', async () => {
   const LIMIT = "You've hit your session limit · resets 6:13pm (Asia/Singapore)"

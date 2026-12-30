@@ -4,6 +4,7 @@ import type {
   ConnectorActionArgs,
   ConnectorActionResponse
 } from '#shared/connector-action-contract'
+import { botSentFilesText } from '#shared/bots/connectors/bot-sent-files'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { prepareLocalOutboundFile } from '../local-connectors/outbound-files'
 import { prepareAnswerDelivery } from './lark-cards'
@@ -22,6 +23,7 @@ import {
   checkNotLarkWaking,
   LarkActionAbortedError,
   larkPostedRef,
+  noteLarkPost,
   resolveLarkDeliveryTarget,
   sendLarkToDestination
 } from './lark-action-writes'
@@ -196,6 +198,7 @@ export async function handleLarkAttach(
     if ('ok' in sent) {
       return commentPosted ? withCommentAlreadyPosted(sent) : sent
     }
+    await noteLarkPost(host, dest, target, sent, botSentFilesText([file], comment), context)
     return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label } } }
   } catch (error) {
     const mapped =
