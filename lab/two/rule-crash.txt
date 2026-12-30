@@ -1,0 +1,11 @@
+WHICH PROCESS CRASHES ON THE MAC'S LINUX HOST, AND WHY. Written before any of these runs. No verdict for or against the two PRs comes from it; the repeat of the macOS half gets its own rule afterwards.
+SEEN: run 52644822227, the terminal process (Node, on the Linux machine inside the Mac runner) ended by SIGSEGV, an instruction fetch at an address without memory. Run 52629035882 lost its server process there without a record. A first diagnosis (52650216429) ended before the first
+  round: the slow machine took longer than my click waited. The click is corrected.
+RUNS: main and both, the same packages as before (main c8f48c7bbe9, both 21705260e08), 3 jobs each, 10 forced and 20 natural rounds a job: 90 rounds a build.
+READ for each crash: the stack, the registers, the map of the memory and the process, which code it is in (Node itself, node-pty, another addon); the kernel's whole log for an out-of-memory kill, SIGILL or a machine fault; the memory every 5 s; the CPU features of the Mac and of the Linux machine.
+MEANS
+  a crash in both and main: not made by the PRs; whose fault it is, the stack says
+  a crash in one of them only: with one or two crashes in 90 rounds that can be chance, and I say so
+  no crash in 90 rounds: a rate of 3.3 in 100 rounds or more is excluded with 95 % for that build, 1.7 in 100 for both together
+  Until a stack or another proof points to the machine it counts as our fault.
+A job that doesn't get to its rounds is run again.

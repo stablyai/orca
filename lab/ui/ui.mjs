@@ -43,6 +43,8 @@ export async function openSettings(search) {
       await cards()
       const open = p().getByRole('button', { name: /^(Settings|Account)$/ }).first()
       if (await open.click({ timeout: 3000 }).then(() => true, () => false)) break
+      // On a slow machine the click can count as failed although the page opens.
+      if (await p().locator('[data-settings-sidebar]').isVisible().catch(() => false)) break
       must(i < 4, 'the settings button stays covered')
     }
     const mi = p()

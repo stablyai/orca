@@ -1,1 +1,1 @@
-{ "revision": 8, "os": ["mac"], "macRun": 52640521586, "winRun": 52642012637, "macStretch": 3.1, "size": { "control": 0, "still": 10, "natural": 20, "resize": 0, "leave": 0 } }
+{ "revision": 9, "os": ["mac"], "mac": [{ "arm": "both", "run": 52640521586, "n": 1 }, { "arm": "both", "run": 52640521586, "n": 2 }, { "arm": "both", "run": 52640521586, "n": 3 }], "macStretch": 3.1, "size": { "control": 0, "still": 10, "natural": 20, "resize": 0, "leave": 0 } }
