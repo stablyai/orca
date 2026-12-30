@@ -10,6 +10,7 @@ import {
   type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
 } from '#shared/backend/backend-desktop-core-contract'
+import type { BotDeepLinkOutcome } from '#shared/bot-deep-link'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -31,6 +32,7 @@ type BackendDesktopCoreResult =
   | ApproveUncHostResult
   | ListLocalSshTargetIdsResult
   | BrowserStartupStateResult
+  | BotDeepLinkOutcome
   | boolean
 
 /** Handles main-only `desktop:core` questions against the backend's Store and attachment store. */
