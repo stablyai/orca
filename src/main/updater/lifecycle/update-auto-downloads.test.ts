@@ -133,6 +133,30 @@ it('surfaces manual offers cleanly even after a first failed automatic download'
   u.downloads.publishOffer(avail(), { eligible: true, backgroundCheck: false })
   eq(u.status.current, avail())
 })
+it('reveals the offer when switching to notify during or after a first failed automatic download', async () => {
+  let mode: 'auto' | 'notify' = 'auto'
+  const first = defer()
+  const h1 = makeHarness(() => first.p)
+  h1.u.settings.connect({ getAutomaticUpdateMode: () => mode })
+  h1.offer()
+  eq(h1.u.status.current.state, 'downloading')
+  mode = 'notify'
+  h1.u.downloads.revealSuppressedOffer()
+  eq(h1.u.status.current.state, 'downloading')
+  first.rej(new Error('network reset'))
+  await flush()
+  eq(h1.u.status.current, avail())
+
+  mode = 'auto'
+  const h2 = makeHarness(() => Promise.reject(new Error('network reset')))
+  h2.u.settings.connect({ getAutomaticUpdateMode: () => mode })
+  h2.offer()
+  await flush()
+  eq(h2.u.status.current, autoAvail())
+  mode = 'notify'
+  h2.u.downloads.revealSuppressedOffer()
+  eq(h2.u.status.current, avail())
+})
 it('requires strictly increasing transferred bytes to reset stall timer and isolates late progress', async () => {
   vi.useFakeTimers()
   let token: Token

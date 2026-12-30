@@ -348,8 +348,8 @@ export class UpdateDownloads {
           : 0
       this.failedAutomaticAttempt = { version: attempt.version, count: prior + 1 }
       recordDownloadOutcome(true, false, 'failed', reason)
-      const exhausted = this.hasExhaustedAutomaticDownloads(attempt.version)
-      // Keep the offer suppressed until automatic retries are exhausted, then surface the normal card.
+      const suppressOffer = this.canDownloadAutomatically(attempt.version)
+      // Keep the offer suppressed only while another automatic download attempt remains eligible.
       available.clearAutomaticDownload()
       available.endDownload()
       const changelog =
@@ -358,7 +358,7 @@ export class UpdateDownloads {
         state: 'available',
         version: attempt.version,
         changelog,
-        ...(exhausted ? {} : { automaticDownload: true })
+        ...(suppressOffer ? { automaticDownload: true } : {})
       })
       return
     }
