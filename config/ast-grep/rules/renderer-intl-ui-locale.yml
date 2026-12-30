@@ -3,7 +3,7 @@
 id: renderer-intl-ui-locale
 language: typescript
 severity: error
-message: Format for the UI language, not the OS locale - pass getIntlLocale() (or use the ui-intl-formatters helpers for shared formatters). Machine-facing values (logs, filenames, protocol) should use a fixed locale instead.
+message: 'Format for the UI language, not the OS locale - pass getIntlLocale() (or use the ui-intl-formatters helpers for shared formatters); in shared code, take a `locale` parameter. Machine-facing values (logs, filenames, protocol) should use a fixed locale instead.'
 files:
   - src/renderer/**
   - src/shared/agent-usage/display/**
@@ -36,7 +36,7 @@ rule:
 id: renderer-intl-ui-locale-tsx
 language: tsx
 severity: error
-message: Format for the UI language, not the OS locale - pass getIntlLocale() (or use the ui-intl-formatters helpers for shared formatters). Machine-facing values (logs, filenames, protocol) should use a fixed locale instead.
+message: 'Format for the UI language, not the OS locale - pass getIntlLocale() (or use the ui-intl-formatters helpers for shared formatters); in shared code, take a `locale` parameter. Machine-facing values (logs, filenames, protocol) should use a fixed locale instead.'
 files:
   - src/renderer/**
   - src/shared/agent-usage/display/**
