@@ -211,21 +211,22 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         ) {
           return
         }
-        // Why: everything at/before snapshot.seq is now painted; chunks still draining from main's ACK backlog below it are duplicates to suppress.
-        session.restoredSnapshot.set(
-          currentPtyId,
-          newerImageSeq === undefined ? snapshot : { seq: newerImageSeq },
-          newerImageSeq !== undefined || restoredSnapshotPaintsPrintableContent(snapshot)
-        )
+        // An answer without an image shows nothing of the held or lost output, whatever its seq.
+        const showsNothing = newerImageSeq === undefined && snapshotCarriesNoImage(snapshot)
+        const shownSeq = showsNothing ? undefined : paintedSeq
+        if (showsNothing) {
+          session.restoredSnapshot.retireBaseline()
+        } else {
+          // Why: everything at/before snapshot.seq is now painted; chunks still draining from main's ACK backlog below it are duplicates to suppress.
+          session.restoredSnapshot.set(
+            currentPtyId,
+            newerImageSeq === undefined ? snapshot : { seq: newerImageSeq },
+            newerImageSeq !== undefined || restoredSnapshotPaintsPrintableContent(snapshot)
+          )
+        }
         session.ackHiddenOutputRestoreApplied(currentPtyId, coveredDropEpisode)
         const needsFreshSnapshot =
           session.hiddenRestore.finishReplay(paintedSeq) || mustRestoreAgainForInlineImages(session)
-        // An answer without an image leaves lost output unseen, whatever its seq.
-        const showsLostOutput =
-          newerImageSeq !== undefined ||
-          !snapshotCarriesNoImage(snapshot) ||
-          !session.hiddenRestoreQueue.lostOutputAfter(undefined)
-        const shownSeq = showsLostOutput ? paintedSeq : undefined
         const drainOutcome = session.drainPendingLiveChunksAfterSnapshot(shownSeq)
         if (drainOutcome === 'drained' && !needsFreshSnapshot) {
           session.hiddenRestore.complete()
@@ -241,7 +242,7 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
         if (
           session.hiddenRestoreQueue.lossCount === lossesBefore ||
           !session.hiddenRestoreQueue.lostOutputAfter(shownSeq) ||
-          !showsLostOutput
+          showsNothing
         ) {
           restoreIterations += 1
         }

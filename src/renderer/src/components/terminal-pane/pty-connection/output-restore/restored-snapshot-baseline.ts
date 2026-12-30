@@ -56,6 +56,11 @@ export class RestoredSnapshotBaseline {
     }
   }
 
+  /** The host answered without an image, so the pane still shows what it did before. */
+  retireBaseline(): void {
+    this.baseline = null
+  }
+
   clear(): void {
     this.baseline = null
     this.pushedImage = null

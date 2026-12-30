@@ -116,9 +116,7 @@ export function bindHiddenOutputRestoreDrain(session: HiddenOutputRestoreDrainSe
       if (replayed) {
         session.restoredSnapshot.set(ptyId, replayed, replayed.paintsContent)
         const needsRepaint =
-          session.hiddenRestoreQueue.lostOutputAfter(
-            replayed.paintsContent ? replayed.seq : undefined
-          ) ||
+          session.hiddenRestoreQueue.lostOutputAfter(replayed.seq) ||
           session.hiddenRestore.needsSnapshotAfter(replayed.seq) ||
           session.hiddenRestoreQueue.chunks.some(
             (chunk) => session.getChunkDataAfterSnapshot(chunk, replayed.seq) === null

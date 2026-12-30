@@ -16,7 +16,10 @@ import {
   buildKittyKeyboardRestore
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
-import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
+import {
+  flushTerminalOutput,
+  writeTerminalOutput
+} from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { recordTerminalOutput } from '@/lib/pane-manager/terminal-scroll/pane-scroll'
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
 import { writeTerminalColorState } from '@/lib/pane-manager/terminal-rendering/terminal-color-state-apply'
@@ -138,7 +141,7 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
             return
           }
           scrollRestore.started = true
-          if (typeof snapshot.seq === 'number') {
+          if (typeof snapshot.seq === 'number' && !snapshotCarriesNoImage(snapshot)) {
             session.hiddenRestore.beginReplay({
               seq: snapshot.seq,
               paintsContent: restoredSnapshotPaintsPrintableContent(snapshot),
@@ -147,9 +150,13 @@ export function bindHiddenOutputRestoreSnapshot(session: HiddenOutputRestoreSnap
                 : {})
             })
           }
-          // The snapshot covers the queued bytes xterm never parsed; answer their 14t/16t like other dropped chunks.
-          for (const discarded of discardTerminalOutput(session.pane.terminal)) {
-            session.respondToDiscardedPixelSizeQueries(discarded.data)
+          if (snapshotCarriesNoImage(snapshot)) {
+            flushTerminalOutput(session.pane.terminal)
+          } else {
+            // The snapshot covers the queued bytes xterm never parsed; answer their 14t/16t like other dropped chunks.
+            for (const discarded of discardTerminalOutput(session.pane.terminal)) {
+              session.respondToDiscardedPixelSizeQueries(discarded.data)
+            }
           }
           if (
             hasSnapshotDimensions &&
