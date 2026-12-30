@@ -41,7 +41,7 @@ Peça a um bot no Slack, no Linear ou no GitHub para corrigir um bug e volte par
 
 </td>
 <td width="50%">
-  <a href="https://orca.dev/bots"><picture><source srcset="../assets/readme-features/bots.webp" type="image/webp"><img src="../assets/readme-features/bots.poster.jpg" alt="Um bot no Orca que corrigiu com dois workers um bug na finalização da compra, vinculou o PR e aguarda a resposta a uma pergunta em “Precisa de você”" width="100%" /></picture></a>
+  <a href="https://orca.dev/bots"><picture><source srcset="../assets/readme-features/bots.webp" type="image/webp"><img src="../assets/readme-features/bots.poster.jpg" alt="Um bot no Orca que corrigiu um bug do checkout com dois workers, vinculou o PR e aguarda sua resposta a uma pergunta" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -241,7 +241,7 @@ Funciona com **qualquer agente CLI** — se roda em um terminal, roda no Orca.
   <a href="https://cursor.com/cli"><kbd><img src="https://www.google.com/s2/favicons?domain=cursor.com&sz=64" alt="Logotipo do Cursor" width="16" valign="middle" /> Cursor</kbd></a> &nbsp;
   <a href="https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli"><kbd><img src="https://www.google.com/s2/favicons?domain=github.com&sz=64" alt="Logotipo do GitHub Copilot" width="16" valign="middle" /> GitHub Copilot</kbd></a> &nbsp;
   <a href="https://dev.meta.ai/docs/muse-code"><kbd><img src="../../src/shared/agent-icons/muse.png" alt="Logotipo do Muse" width="16" valign="middle" /> Muse</kbd></a> &nbsp;
-  <a href="https://deepseek-harness.github.io/deepseek-harness/"><kbd><img src="../../src/shared/agent-icons/dsh.png" alt="Logotipo do DeepSeek Harness" width="16" valign="middle" /> DeepSeek Harness</kbd></a> &nbsp;
+  <a href="https://deepseek-harness.github.io/deepseek-harness/"><kbd><img src="../../src/shared/agent-icons/dsh.png" alt="DeepSeek Harness logo" width="16" valign="middle" /> DeepSeek Harness</kbd></a> &nbsp;
   <a href="https://zcode.z.ai/en/docs"><kbd><img src="../../src/shared/agent-icons/zcode.png" alt="Logotipo do ZCode" width="16" valign="middle" /> ZCode</kbd></a> &nbsp;
   <a href="https://opencode.ai/docs/cli/"><kbd><img src="https://www.google.com/s2/favicons?domain=opencode.ai&sz=64" alt="Logotipo do OpenCode" width="16" valign="middle" /> OpenCode</kbd></a> &nbsp;
   <a href="https://mimo.xiaomi.com/coder"><kbd><img src="https://www.google.com/s2/favicons?domain=mimo.xiaomi.com&sz=64" alt="Logotipo do MiMo Code" width="16" valign="middle" /> MiMo Code</kbd></a> &nbsp;
@@ -277,7 +277,7 @@ Funciona com **qualquer agente CLI** — se roda em um terminal, roda no Orca.
   <a href="https://github.com/esengine/DeepSeek-Reasonix"><kbd><img src="../../src/shared/agent-icons/reasonix.png" alt="Logotipo do Reasonix" width="16" valign="middle" /> Reasonix</kbd></a> &nbsp;
   <a href="https://github.com/openclaw/openclaw"><kbd><img src="../../src/shared/agent-icons/openclaw.png" alt="Logotipo do OpenClaw" width="16" valign="middle" /> OpenClaw</kbd></a> &nbsp;
   <a href="https://docs.trae.cn/cli_get-started-with-trae-cli"><kbd><img src="../../src/shared/agent-icons/trae.png" alt="Logotipo do Trae" width="16" valign="middle" /> Trae</kbd></a> &nbsp;
-  <kbd>+ qualquer outro agente de CLI</kbd>
+  <kbd>+ qualquer agente CLI</kbd>
 </p>
 
 ---
