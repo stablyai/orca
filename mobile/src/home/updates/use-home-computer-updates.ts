@@ -75,9 +75,14 @@ export function useReadHomeComputerUpdates(
           continue
         }
         readAt.current.set(hostId, Date.now())
-        void readHostOrcaUpdate(client, hostId).then((answered) =>
-          answered ? checkHostOrcaUpdate(connections, hostId) : undefined
-        )
+        void readHostOrcaUpdate(client, hostId).then((answered) => {
+          if (answered) {
+            return checkHostOrcaUpdate(connections, hostId)
+          }
+          // Asked again on the next connection or return to the app, not in half an hour.
+          readAt.current.delete(hostId)
+          return undefined
+        })
       }
     }
     readDue()
