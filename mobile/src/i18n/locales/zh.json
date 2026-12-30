@@ -189,7 +189,6 @@
       "invalidPairingCode": "配对码无效，请从电脑上复制后重新粘贴",
       "invalidQrCode": "无效的 Orca 二维码",
       "openSettings": "打开设置",
-      "pairingFailed": "配对失败：{{error}}",
       "pasteCodeMessage": "复制电脑上二维码下方显示的配对码",
       "pasteCodePlaceholder": "orca://pair?code=... 或粘贴配对码",
       "pasteCodeTitle": "粘贴配对码",
@@ -258,7 +257,6 @@
       "predictiveEchoStyle": "预测文本样式"
     },
     "pairing": {
-      "connectTimedOut": "你的电脑在 {{seconds}} 秒内没有响应",
       "codeExpired": "此配对码已过期或已被使用，请在电脑上显示新的配对码",
       "noAnswer": "你的电脑没有响应。请确认电脑未休眠且已打开 Orca，然后重试",
       "looking": "正在查找你的电脑…",
@@ -2745,9 +2743,11 @@
       "connectionLog": "连接日志",
       "pickComputer": "{{name}} 的连接日志，选择电脑",
       "more": "更多操作",
-      "retrySending": "重试发送",
+      "sendFailed": "无法发送报告",
+      "copied": "已复制报告",
+      "copyFailed": "无法复制报告",
       "sending": "正在发送…",
-      "sent": "诊断信息已发送",
+      "sent": "报告已发送给 Orca",
       "stateWithAttempt": "{{state}} · 第 {{attempts}} 次尝试"
     },
     "mobileWebBundleProbeRow": {
@@ -2784,13 +2784,14 @@
       "openDesktop": "电脑上的 Orca 必须保持运行才能接受连接",
       "pairAfterUpdate": "更新后可能需要重新扫描二维码配对",
       "reconnectWifi": "尝试在两台设备上重新连接 WiFi",
+      "getRelay": "如需使用 Relay，请在电脑上登录 Orca 并重新配对",
       "restartBothApps": "如果持续超时，请重启手机端和桌面端应用",
       "restartDesktop": "尝试重启 Orca，移动端连接服务会随应用启动",
       "restartTailscale": "iOS/Android 可能在无提示的情况下导致隧道卡住：请在 Tailscale 应用中关闭 Tailscale 后再重新开启",
-      "restrictedNetwork": "公司或学校网络可能阻止 P2P 连接，请尝试使用个人热点",
+      "restrictedNetwork": "公司或学校网络可能阻止直接连接，请尝试使用个人热点",
       "retryHost": "返回电脑列表，点按其中一台以重试",
-      "sameNetwork": "两台设备必须处于同一 LAN（通过 Tailscale 连接时除外）",
-      "sameSubnet": "以太网和 WiFi 必须位于同一子网",
+      "relayAnywhere": "使用 Orca Relay 时不需要同一 Wi-Fi，它可从任何地方连接",
+      "sameNetwork": "没有 Relay 时，手机和电脑必须在同一网络，或都连接 Tailscale",
       "updateTailscale": "请更新 Tailscale 应用，近期版本修复了重新连接时的问题",
       "vpnRouting": "Tailscale 以外的 VPN 可能会将本地流量经由远程服务器转发",
       "wifiSignal": "检查手机的 WiFi 信号强度",
@@ -2817,7 +2818,6 @@
       "pairedCount": "已配对 {{count}} 台",
       "pairedHosts": "已配对的电脑",
       "platform": "平台",
-      "reachable": "可通过 {{endpoint}} 访问",
       "unexpectedResponse": "响应异常"
     },
     "webShellUpdateFailureCopy": {
@@ -3216,7 +3216,8 @@
     },
     "emptyState": {
       "connectComputer": "连接你的电脑",
-      "openSettingsMobile": "在电脑上打开 Orca，然后前往“设置” → “移动端”"
+      "openSettingsMobile": "在电脑上打开 Orca，然后前往“设置” → “移动端”",
+      "getOrca": "电脑上还没有 Orca？前往 orca.dev 获取"
     },
     "automationsTab": {
       "connectDesktop": "请连接 {{desktop}}，才能查看和运行自动化",
@@ -3415,7 +3416,8 @@
       "couldNotLoad": "加载主机失败",
       "couldNotSave": "保存主机失败",
       "save": "保存",
-      "updateStepsServerOld": "此服务器运行的是较旧版本，不支持跨设备更新。请在服务器本机更新一次，之后即可从此处更新。"
+      "updateStepsServerOld": "此服务器运行的是较旧版本，不支持跨设备更新。请在服务器本机更新一次，之后即可从此处更新。",
+      "discardMessage": "你对这台电脑的名称或地址所做的更改尚未保存"
     },
     "updates": {
       "cliFailedTitle": "{{product}} 更新失败",
@@ -3737,7 +3739,9 @@
       "projectUnavailableOnHost": "此条目的项目在该主机上不可用。",
       "searchFailed": "搜索失败",
       "selectedAgentDisabled": "所选智能体已停用。请先选择一个已启用的智能体再创建。",
-      "jiraLinkFailed": "无法加载此 Jira 链接。请清空输入框，然后重新粘贴。"
+      "jiraLinkFailed": "无法加载此 Jira 链接。请清空输入框，然后重新粘贴。",
+      "noBase": "找不到起始分支。请选择其他分支后重试。",
+      "noGitAccess": "电脑无法登录此项目的 Git 服务器。"
     },
     "projectTargets": {
       "hostsConfigured": "已配置 {{count}} 台主机"
@@ -3747,7 +3751,7 @@
       "taskUnconfirmed": "Orca 无法确认任务是否已发送。请先检查工作区，再决定是否重新发送。",
       "draftSaveFailed": "无法保存草稿更改。再次发送前请先检查工作区。",
       "draftKept": "重新打开“新建工作区”即可查看草稿。",
-      "promptNeedsUpdate": "请更新那台电脑上的 Orca，以便在启动时发送任务。",
+      "promptNeedsNewerOrca": "带任务直接开始需要更新的版本。",
       "taskNotSent": "任务未发送。重新打开“新建工作区”即可查看草稿。",
       "newWorkspace": "新建工作区",
       "messageBot": "给 {{name}} 发消息",
@@ -3794,8 +3798,7 @@
       "noProject": "没有项目",
       "noProjectNeedsNewerOrca": "不选项目直接开始需要更新的版本。",
       "noProjectNeedsUpdate": "请更新 Orca",
-      "startWithoutProject": "不选项目直接开始",
-      "updateForNoProject": "请更新那台电脑上的 Orca，才能不选项目直接开始。"
+      "startWithoutProject": "不选项目直接开始"
     }
   },
   "notifications": {
@@ -6096,6 +6099,12 @@
       "stageSomeFailed": "部分文件无法暂存。",
       "unstageFailed": "无法取消暂存 {{name}}。",
       "unstageSomeFailed": "部分文件无法取消暂存。"
+    },
+    "gitErrors": {
+      "busy": "电脑上的 Git 正忙，请稍后重试。",
+      "changesInTheWay": "部分更改阻碍了此操作，请先提交或放弃这些更改。",
+      "pullFirst": "远程有更新的提交，请先拉取。",
+      "remoteUnreachable": "电脑无法连接到 Git 远程仓库，请重试。"
     },
     "fileList": {
       "stageAll": "全部暂存",

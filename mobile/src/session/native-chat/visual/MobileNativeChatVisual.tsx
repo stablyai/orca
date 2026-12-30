@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { Maximize2, X } from 'lucide-react-native'
 import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
 import { useWindowSafeAreaInsets } from '../../../layout/side-safe-area'
@@ -14,15 +14,14 @@ import { MobileNativeChatVisualFrame } from './MobileNativeChatVisualFrame'
 import { useMobileNativeChatVisual } from './use-mobile-native-chat-visual'
 import type { MobileNativeChatVisualRender } from './mobile-native-chat-visual-context'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 
 function MobileNativeChatVisualPlaceholder() {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   return (
     <View style={styles.frame}>
-      <View style={styles.placeholder}>
-        <ActivityIndicator size="small" color={colors.textMuted} />
-      </View>
+      <WaitSpinner color={colors.textMuted} style={styles.placeholder} />
     </View>
   )
 }

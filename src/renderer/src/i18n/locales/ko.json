@@ -27426,6 +27426,8 @@
         "restartGaveUp_one": "{{distro}}의 Orca 서버를 {{count}}회 시도했지만 다시 시작할 수 없습니다",
         "restartGaveUp_other": "{{count}}회 시도 후에도 {{distro}}의 Orca 서버를 다시 시작하지 못했습니다",
         "distroStoppedMeanwhile": "Orca가 작업을 마치기 전에 {{distro}}이(가) 중지되었습니다. Orca는 사용자가 요청할 때만 다시 시작합니다.",
+        "removeCommandFailed": "Orca가 {{distro}}에서 실행 중인 서버가 중지되었는지 확인하지 못했습니다.",
+        "removeCommandUnanswered": "Orca가 서버를 중지하는 동안 {{distro}}이(가) 제시간에 응답하지 않았습니다.",
         "serviceUnconfirmed": "WSL 서비스가 배포판의 실행 여부를 확인해 주지 않았습니다.",
         "peerCheckFailed": "Orca가 WSL 호스트에 이 컴퓨터의 다른 Orca가 아직 사용 중인지 확인을 요청하지 못했습니다: {{detail}}",
         "removalUnrecorded": "Orca가 이번 제거 후에도 계속 실행 중인 항목을 기록하지 못했습니다: {{detail}}",
@@ -36081,7 +36083,7 @@
         "removeTitle": "{{place}}에서 {{name}}을(를) 제거할까요?",
         "removeNote": "제거하면 {{service}}의 새 작업이 중지되고 {{host}}에서 자격 증명이 삭제됩니다. {{service}}에서 앱 자체가 삭제되지는 않습니다.",
         "removeConfirm": "제거",
-        "howToAsk": "<code>{{name}}</code>에 다이렉트 메시지를 보내거나 그룹에서 <code>@{{name}}</code>을(를) 멘션하여 스레드를 시작하세요. 계속하려면 스레드 안에 답장하세요.",
+        "howToAsk": "<code>{{name}}</code>에 다이렉트 메시지를 보내거나 그룹에서 <code>@{{name}}</code>을(를) 멘션하세요. 계속하려면 메시지에 답장하세요.",
         "appSettings": "{{service}} 앱 설정",
         "exportDiagnostics": "진단 내보내기",
         "listensLocal": "{{host}}이(가) 깨어 있는 동안 수신 대기합니다.",
@@ -36336,8 +36338,8 @@
         "failedNext": "잃어버린 것은 없습니다. 다시 시도하면 이어서 진행합니다. 계속 실패하면 연결을 해제하고 {{name}}을(를) 다시 설정하세요."
       },
       "prepare": {
-        "seen": "Teams에서 이렇게 보입니다.",
-        "check": "먼저 이름과 사진을 확인하세요. 나중에 바꾸려면 Teams 관리자가 다시 필요합니다."
+        "seen": "Teams에서는 이 사진이 아니라 이 이름이 보입니다.",
+        "check": "먼저 이름을 확인하세요. 나중에 바꾸려면 Teams 관리자가 다시 필요합니다."
       },
       "done": {
         "title": "{{name}}이(가) Teams에 추가되었습니다",
@@ -36443,9 +36445,9 @@
       },
       "update": {
         "button": "Teams에서 업데이트",
-        "old": "Teams에 아직 {{name}}의 이전 이름이나 사진이 표시됩니다.",
+        "old": "Teams에 아직 {{name}}의 이전 이름이 표시됩니다.",
         "title": "Teams에서 {{name}} 업데이트",
-        "how": "Teams에 아직 이전 이름과 사진이 표시됩니다. Teams 관리자가 이 파일로 업데이트합니다.",
+        "how": "Teams에 아직 이전 이름이 표시됩니다. Teams 관리자가 이 파일로 업데이트합니다.",
         "message": "Teams 관리 센터에서 어시스턴트 {{name}}을(를) 업데이트해 주세요. 앱 관리에서 열고 파일 업로드를 선택한 다음 첨부된 파일을 고르세요.",
         "addAgain": "업데이트한 뒤 각 팀에서 {{name}}을(를) 제거하고 다시 추가하세요. 그러지 않으면 스레드의 이전 메시지를 보지 못할 수 있습니다."
       },

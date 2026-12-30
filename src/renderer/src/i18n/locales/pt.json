@@ -751,6 +751,8 @@
         "restartGaveUp_other": "Não foi possível reiniciar o servidor Orca em {{distro}} após {{count}} tentativas",
         "restartGaveUp_many": "Não foi possível reiniciar o servidor Orca em {{distro}} após {{count}} tentativas",
         "distroStoppedMeanwhile": "{{distro}} parou antes de o Orca terminar. O Orca só a inicia novamente quando você pedir.",
+        "removeCommandFailed": "O Orca não conseguiu confirmar que o servidor dele em {{distro}} parou.",
+        "removeCommandUnanswered": "{{distro}} não respondeu a tempo enquanto o Orca parava o servidor dele.",
         "serviceUnconfirmed": "O serviço WSL não confirmou se a distribuição está em execução.",
         "peerCheckFailed": "O Orca não conseguiu consultar o host WSL para saber se outro Orca neste computador ainda o usa: {{detail}}",
         "removalUnrecorded": "O Orca não conseguiu registrar o que continuou em execução após esta remoção: {{detail}}",
@@ -36634,7 +36636,7 @@
         "removeTitle": "Remover {{name}} de {{place}}?",
         "removeNote": "Remover interrompe novos trabalhos do {{service}} e limpa as credenciais dele de {{host}}. Isso não exclui o app no {{service}}.",
         "removeConfirm": "Remover",
-        "howToAsk": "Envie uma mensagem direta para <code>{{name}}</code> ou mencione <code>@{{name}}</code> em um grupo para iniciar uma thread. Responda dentro da thread para continuar.",
+        "howToAsk": "Envie uma mensagem direta para <code>{{name}}</code> ou mencione <code>@{{name}}</code> em um grupo. Responda às mensagens dele para continuar.",
         "appSettings": "Configurações do app {{service}}",
         "exportDiagnostics": "Exportar diagnóstico",
         "listensLocal": "Escuta enquanto {{host}} estiver ativo.",
@@ -36897,8 +36899,8 @@
         "failedNext": "Nada foi perdido. Tente novamente para continuar dali. Se continuar falhando, desconecte e configure {{name}} de novo."
       },
       "prepare": {
-        "seen": "É assim que as pessoas o veem no Teams.",
-        "check": "Confira primeiro o nome e a imagem. Mudá-los depois exige de novo seu admin do Teams."
+        "seen": "No Teams, as pessoas veem este nome, não esta imagem.",
+        "check": "Confira primeiro o nome. Mudá-lo depois exige de novo seu admin do Teams."
       },
       "done": {
         "title": "{{name}} está no Teams",
@@ -37004,9 +37006,9 @@
       },
       "update": {
         "button": "Atualizar no Teams",
-        "old": "O Teams ainda mostra o nome ou a imagem antiga de {{name}}.",
+        "old": "O Teams ainda mostra o nome antigo de {{name}}.",
         "title": "Atualizar {{name}} no Teams",
-        "how": "O Teams ainda mostra o nome e a imagem antigos. Seu administrador do Teams os atualiza com este arquivo.",
+        "how": "O Teams ainda mostra o nome antigo. Seu administrador do Teams o atualiza com este arquivo.",
         "message": "Atualize o assistente {{name}} no centro de administração do Teams: abra-o em Gerenciar aplicativos, escolha Carregar arquivo e selecione o arquivo anexado.",
         "addAgain": "Depois da atualização, remova {{name}} de cada equipe e adicione de novo. Caso contrário, ele pode deixar de ver mensagens anteriores nas conversas."
       },

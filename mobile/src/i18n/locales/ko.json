@@ -261,7 +261,6 @@
       "invalidPairingCode": "유효한 페어링 코드가 아닙니다. 컴퓨터에서 코드를 복사해 다시 붙여넣으세요.",
       "invalidQrCode": "유효한 Orca QR 코드가 아닙니다.",
       "openSettings": "설정 열기",
-      "pairingFailed": "페어링 실패: {{error}}",
       "pasteCodeMessage": "컴퓨터의 QR 코드 아래에 표시된 코드를 복사하세요.",
       "pasteCodePlaceholder": "orca://pair?code=... 또는 코드 붙여넣기",
       "pasteCodeTitle": "페어링 코드 붙여넣기",
@@ -330,7 +329,6 @@
       "predictiveEchoStyle": "예측 텍스트 스타일"
     },
     "pairing": {
-      "connectTimedOut": "컴퓨터가 {{seconds}}초 안에 응답하지 않았습니다.",
       "codeExpired": "이 코드는 만료되었거나 이미 사용되었습니다. 컴퓨터에 새 코드를 표시하세요.",
       "noAnswer": "컴퓨터가 응답하지 않았습니다. 컴퓨터가 절전 상태가 아니고 Orca가 열려 있는지 확인한 후 다시 시도하세요.",
       "looking": "컴퓨터를 찾는 중…",
@@ -2814,9 +2812,11 @@
       "connectionLog": "연결 로그",
       "pickComputer": "{{name}}의 연결 로그, 컴퓨터 선택",
       "more": "추가 작업",
-      "retrySending": "다시 보내기",
+      "sendFailed": "보고서를 보내지 못했습니다",
+      "copied": "보고서를 복사했습니다",
+      "copyFailed": "보고서를 복사하지 못했습니다",
       "sending": "전송 중…",
-      "sent": "진단 정보를 보냈습니다",
+      "sent": "Orca에 보고서를 보냈습니다",
       "stateWithAttempt": "{{state}} · {{attempts}}번째 시도"
     },
     "mobileWebBundleProbeRow": {
@@ -2853,13 +2853,14 @@
       "openDesktop": "연결을 받으려면 컴퓨터에서 Orca가 실행 중이어야 합니다.",
       "pairAfterUpdate": "업데이트 후에는 QR 코드로 다시 페어링해야 할 수 있습니다.",
       "reconnectWifi": "두 기기에서 WiFi를 다시 연결해 보세요.",
+      "getRelay": "Relay를 사용하려면 컴퓨터의 Orca에서 로그인한 후 다시 페어링하세요.",
       "restartBothApps": "시간 초과가 계속되면 두 앱을 모두 다시 시작하세요.",
       "restartDesktop": "Orca를 다시 시작해 보세요. 앱 실행 시 모바일 연동 서버가 시작됩니다.",
       "restartTailscale": "iOS/Android에서 별도 알림 없이 터널이 멈출 수 있습니다. Tailscale 앱에서 Tailscale을 껐다가 다시 켜세요.",
-      "restrictedNetwork": "회사나 학교 네트워크는 P2P를 차단할 수 있습니다. 개인용 핫스팟을 사용해 보세요.",
+      "restrictedNetwork": "회사나 학교 네트워크는 직접 연결을 차단할 수 있습니다. 개인용 핫스팟을 사용해 보세요.",
       "retryHost": "컴퓨터 목록으로 돌아가 하나를 탭하여 다시 시도하세요.",
-      "sameNetwork": "두 기기는 같은 LAN에 연결되어 있어야 합니다(Tailscale로 연결한 경우 제외).",
-      "sameSubnet": "이더넷과 WiFi는 같은 서브넷을 사용해야 합니다.",
+      "relayAnywhere": "Orca Relay는 어디서나 연결되므로 같은 Wi-Fi가 필요하지 않습니다.",
+      "sameNetwork": "Relay가 없으면 휴대폰과 컴퓨터가 같은 네트워크에 있거나 둘 다 Tailscale에 연결되어 있어야 합니다.",
       "updateTailscale": "Tailscale 앱을 업데이트하세요. 최근 버전에는 재연결 버그 수정 사항이 포함되어 있습니다.",
       "vpnRouting": "Tailscale 이외의 VPN은 로컬 트래픽을 원격 서버로 우회시킬 수 있습니다.",
       "wifiSignal": "휴대폰의 WiFi 신호 강도를 확인하세요.",
@@ -2886,7 +2887,6 @@
       "pairedCount": "{{count}}개 페어링됨",
       "pairedHosts": "페어링된 컴퓨터",
       "platform": "플랫폼",
-      "reachable": "{{endpoint}}에 연결 가능",
       "unexpectedResponse": "예상치 못한 응답"
     },
     "webShellUpdateFailureCopy": {
@@ -3329,7 +3329,8 @@
     },
     "emptyState": {
       "connectComputer": "컴퓨터 연결",
-      "openSettingsMobile": "컴퓨터에서 Orca를 열고 설정 → 모바일로 이동하세요."
+      "openSettingsMobile": "컴퓨터에서 Orca를 열고 설정 → 모바일로 이동하세요.",
+      "getOrca": "컴퓨터에 아직 Orca가 없나요? orca.dev에서 받으세요"
     },
     "automationsTab": {
       "connectDesktop": "자동화를 보고 실행하려면 {{desktop}}에 연결하세요.",
@@ -3484,7 +3485,8 @@
       "save": "저장",
       "removeComputer": "컴퓨터 제거",
       "updateStepsDesktop": "컴퓨터에서 Orca를 열고 업데이트를 확인하세요.",
-      "updateStepsServerOld": "이 서버는 다른 기기에서의 업데이트를 지원하지 않는 구버전을 실행 중입니다. 서버에서 직접 한 번 업데이트하면 이후에는 여기에서 업데이트할 수 있습니다."
+      "updateStepsServerOld": "이 서버는 다른 기기에서의 업데이트를 지원하지 않는 구버전을 실행 중입니다. 서버에서 직접 한 번 업데이트하면 이후에는 여기에서 업데이트할 수 있습니다.",
+      "discardMessage": "이 컴퓨터의 이름 또는 주소 변경 사항이 저장되지 않았습니다."
     },
     "updates": {
       "cliFailedTitle": "{{product}} 업데이트 실패",
@@ -3812,7 +3814,9 @@
       "projectUnavailableOnHost": "이 항목의 프로젝트를 이 호스트에서 사용할 수 없습니다.",
       "searchFailed": "검색에 실패했습니다.",
       "selectedAgentDisabled": "선택한 에이전트가 비활성화되어 있습니다. 만들기 전에 활성화된 에이전트를 선택하세요.",
-      "jiraLinkFailed": "이 Jira 링크를 불러오지 못했습니다. 입력란을 비우고 링크를 다시 붙여넣으세요."
+      "jiraLinkFailed": "이 Jira 링크를 불러오지 못했습니다. 입력란을 비우고 링크를 다시 붙여넣으세요.",
+      "noBase": "시작할 브랜치를 찾을 수 없습니다. 다른 브랜치를 선택하고 다시 시도하세요.",
+      "noGitAccess": "컴퓨터가 이 프로젝트의 Git 서버에 로그인하지 못했습니다."
     },
     "projectTargets": {
       "hostsConfigured": "호스트 {{count}}개 구성됨"
@@ -3822,7 +3826,7 @@
       "taskUnconfirmed": "작업이 전송되었는지 확인할 수 없습니다. 다시 보내기 전에 워크스페이스를 확인하세요.",
       "draftSaveFailed": "초안 변경 사항을 저장하지 못했습니다. 다시 보내기 전에 워크스페이스를 확인하세요.",
       "draftKept": "‘새 워크스페이스’를 다시 열면 초안을 확인할 수 있습니다.",
-      "promptNeedsUpdate": "시작할 때 작업을 보내려면 해당 컴퓨터의 Orca를 업데이트하세요.",
+      "promptNeedsNewerOrca": "작업과 함께 시작하려면 최신 버전이 필요합니다.",
       "taskNotSent": "작업이 전송되지 않았습니다. ‘새 워크스페이스’를 다시 열면 초안을 확인할 수 있습니다.",
       "newWorkspace": "새 워크스페이스",
       "messageBot": "{{name}}에게 메시지 보내기",
@@ -3869,8 +3873,7 @@
       "noProject": "프로젝트 없음",
       "noProjectNeedsNewerOrca": "프로젝트 없이 시작하려면 최신 버전이 필요합니다.",
       "noProjectNeedsUpdate": "Orca 업데이트",
-      "startWithoutProject": "프로젝트 없이 시작",
-      "updateForNoProject": "프로젝트 없이 시작하려면 해당 컴퓨터의 Orca를 업데이트하세요."
+      "startWithoutProject": "프로젝트 없이 시작"
     }
   },
   "notifications": {
@@ -6171,6 +6174,12 @@
       "stageSomeFailed": "일부 파일을 스테이징하지 못했습니다.",
       "unstageFailed": "{{name}}을(를) 언스테이징하지 못했습니다.",
       "unstageSomeFailed": "일부 파일을 언스테이징하지 못했습니다."
+    },
+    "gitErrors": {
+      "busy": "컴퓨터에서 Git이 작업 중입니다. 잠시 후 다시 시도하세요.",
+      "changesInTheWay": "일부 변경 사항 때문에 진행할 수 없습니다. 먼저 커밋하거나 버리세요.",
+      "pullFirst": "원격에 더 새로운 커밋이 있습니다. 먼저 풀하세요.",
+      "remoteUnreachable": "컴퓨터가 Git 원격에 연결하지 못했습니다. 다시 시도하세요."
     },
     "fileList": {
       "stageAll": "모두 스테이징",
