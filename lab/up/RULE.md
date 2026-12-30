@@ -279,3 +279,6 @@ Kinds, rounds 6931 (Linux) and 6932 (Windows), one each: handold-long, hand327-l
 - Confirmed if handold-long and fresh-long keep fewer than 4,900 lines of the fast terminal too: the loss is then "same as today" and doesn't block this build.
 - If handold-long keeps 4,900 or more on Windows, the explanation is wrong and the block stands.
 - Missing or repeated lines within what is kept, shells and leftovers are judged as before.
+
+Test of the explanation (52652936888): confirmed. Fast terminal kept, Linux and Windows: handold-long 2,255 and 1,788, hand327-long 2,305 and 1,938, fresh-long 2,005 and 4,538.
+Every step passed, nothing repeated or missing within that. The loss is the same as today, so the Windows takeover isn't blocking. Slow and steady terminals kept every line.
