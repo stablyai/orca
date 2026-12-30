@@ -143,7 +143,7 @@ export function PRActionsPanel({
           variant={nextState === 'closed' ? 'outline' : 'secondary'}
           size="sm"
           className={cn(
-            'w-full justify-center gap-2',
+            'h-auto min-h-8 w-full justify-center gap-2 py-1 whitespace-normal',
             nextState === 'closed' &&
               'border-border bg-background text-foreground hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50'
           )}
