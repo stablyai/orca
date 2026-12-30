@@ -182,15 +182,6 @@ export function RuntimePairingGeneratorForm({
         />
       ) : null}
 
-      {generatedIsCurrent && linkUsedUp ? (
-        <p className="text-xs text-muted-foreground">
-          {t(
-            'auto.components.settings.RuntimePairingUrlGenerator.linkUsedUp',
-            'This link has been used. Create a new one for another device.'
-          )}
-        </p>
-      ) : null}
-
       {generatedIsCurrent &&
       runtimePairingUrl &&
       linkExpiry &&
