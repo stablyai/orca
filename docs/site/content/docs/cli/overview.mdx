@@ -66,6 +66,8 @@ orca terminal split --direction vertical --command "npm run dev" --json
 
 `terminal send` is for shells, dev servers and REPLs. To message another agent, use `orca orchestration send`; for tracked multi-agent work, use [Orchestration](/docs/cli/orchestration).
 
+For a one-shot task in a POSIX shell, use `--command "exec npm test"` in a new terminal. This lets [`terminal wait --for exit`](/docs/cli/reference#terminals) finish when the test process exits.
+
 ## File commands
 
 Open files and diffs as tabs in their Orca worktree from a shell. They open without changing what you are looking at; add `--focus` to be brought to the file:

@@ -253,6 +253,17 @@ orca terminal close --worktree active --all --json
 
 Omit `--terminal` to target the active terminal in the current worktree. Read before sending when you are not sure what the terminal is waiting for.
 
+`terminal wait --for exit` waits for the terminal's process to exit. After a command like `npm test` finishes, the shell normally returns to its prompt, so the wait can time out.
+
+For a terminal that should close after one task, prefix the command with `exec` in a POSIX shell such as Bash or zsh. This replaces the shell with the command. Use the `result.terminal.handle` from the first command in place of `<handle>` in the second.
+
+```bash
+orca terminal create --worktree active --command "exec npm test" --json
+orca terminal wait --terminal <handle> --for exit --timeout-ms 300000 --json
+```
+
+Omit `exec` if you want to reuse the shell. PowerShell and Command Prompt use different syntax.
+
 Close stops the process as part of removing the terminal. Use `--terminal <handle>` for one
 terminal, or `--worktree <selector> --all` to durably close every terminal in exactly that
 workspace, including its saved layouts and agent-resume records. Use workspace Sleep when those
