@@ -100,20 +100,8 @@ const runtime = () =>
     }
   }) as never
 
-async function turnText(
-  sessionId: string,
-  typedBy?: AgentJournalMessageItem['typedBy'],
-  {
-    agent,
-    recentTitle = 'Owner debugging chat',
-    from
-  }: {
-    agent?: BotAgent
-    recentTitle?: string
-    from?: AgentJournalMessageItem['from']
-  } = {}
-): Promise<string> {
-  const notes = createBotTurnNotes({
+function turnNotes(agent?: BotAgent, recentTitle = 'Owner debugging chat') {
+  return createBotTurnNotes({
     audience: createBotTurnAudience({
       parts: {
         orchestration: {
@@ -154,6 +142,20 @@ async function turnText(
     // Each fixture chat is its own session.
     routeIdleItems: () => (chatId) => chatId
   })
+}
+
+async function turnText(
+  sessionId: string,
+  typedBy?: AgentJournalMessageItem['typedBy'],
+  {
+    agent,
+    recentTitle
+  }: {
+    agent?: BotAgent
+    recentTitle?: string
+  } = {}
+): Promise<string> {
+  const notes = turnNotes(agent, recentTitle)
   const context = createBotTurnContext(
     localBotHomeFilesystem,
     undefined,
@@ -183,8 +185,7 @@ async function turnText(
     kind: 'message',
     role: 'user',
     blocks: [{ type: 'text', text: 'hi' }],
-    ...(typedBy ? { typedBy } : {}),
-    ...(from ? { from } : {})
+    ...(typedBy ? { typedBy } : {})
   }
   const plan = await context.plan(sessionId, hi, undefined)
   return plan?.text ?? ''
@@ -226,7 +227,8 @@ it('keeps a saved idle reminder through later comments, until the item goes In p
   expect(await reminded(again)).toBe(false)
 })
 
-it("lists the owner chat's open questions with the owner's words, not with agent mail", async () => {
+// Losing the list on a message with the owner's words leaves their answer unrecorded.
+it("lists the owner chat's open questions once, with the owner's words and not with agent mail", async () => {
   const [item] = items.list({
     botId: BOT,
     statuses: ['working'],
@@ -238,29 +240,51 @@ it("lists the owner chat's open questions with the owner's words, not with agent
     { status: 'needs_you', comment: 'Send the invites on Monday?' },
     { kind: 'bot', botId: BOT, chatId: OWNER_CHAT }
   )
-  const list = 'your items in Needs you from this chat'
-  const mail = (sender: string, ownerSourced?: true) => ({
-    kind: 'agent' as const,
+  const entry = (from: string, ownerSourced?: true) => ({
+    messageId: 'msg-1',
+    runId: 'run-1',
+    from,
+    ...(ownerSourced ? { ownerSourced } : {})
+  })
+  const mail = (...messages: ReturnType<typeof entry>[]): AgentJournalMessageItem['from'] => ({
+    kind: 'agent',
     senders: [],
     orchestration: {
-      message: 'mail-notice' as const,
+      message: 'mail-notice',
       mailbox: 'run:run-1',
       dispatchId: null,
-      messages: [
-        {
-          messageId: 'msg-1',
-          runId: 'run-1',
-          from: sender,
-          ...(ownerSourced ? { ownerSourced } : {})
-        }
-      ]
+      messages
     }
   })
-  const withMail = (from: ReturnType<typeof mail>) => turnText(OWNER_CHAT, undefined, { from })
-  expect(await withMail(mail('dispatch:ctx-1'))).not.toContain(list)
-  expect(await withMail(mail(BOT_ITEM_MAIL_SENDER))).not.toContain(list)
-  expect(await withMail(mail(BOT_ITEM_MAIL_SENDER, true))).toContain(list)
-  expect(await turnText(OWNER_CHAT)).toContain(list)
+  const notes = turnNotes()
+  const note = (
+    from?: AgentJournalMessageItem['from'],
+    extra: Partial<AgentJournalMessageItem> = {}
+  ) =>
+    notes.needsYouNote(OWNER_CHAT, BOT, {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'hi' }],
+      ...(from ? { from } : {}),
+      ...extra
+    })
+  const list = 'your items in Needs you from this chat'
+  const ownerItem = entry(BOT_ITEM_MAIL_SENDER, true)
+  expect(await note(mail(entry('dispatch:ctx-1')))).toBeNull()
+  expect(await note(mail(entry(BOT_ITEM_MAIL_SENDER)))).toBeNull()
+  expect((await note(mail(ownerItem)))?.text).toContain(list)
+  expect((await note(mail(ownerItem, entry(BOT_ITEM_MAIL_SENDER))))?.text).toContain(list)
+
+  expect(await note(undefined, { typedBy: { by: 'agent' } })).toBeNull()
+  const kim = { by: 'device' as const, deviceId: 'device-2', accountId: 'acct-2', own: false }
+  expect(await note(undefined, { typedBy: kim })).toBeNull()
+
+  const told = await note()
+  expect(told?.text).toContain(list)
+  told?.given()
+  expect(await note()).toBeNull()
+  notes.forgetNeedsYou(OWNER_CHAT)
+  expect((await note())?.text).toContain(list)
 })
 
 it("tells a teammate's turn who asks, and lists each person only their own items", async () => {

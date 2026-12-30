@@ -136,6 +136,7 @@ export type BotSessionHooks = {
 export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
   const bots = createBotLookupIndex(() => runtime.parts.bots.records.list())
   const routeIdleItem = createBotIdleItemChatRouter()
+  const writerLines = createBotWriterLines(runtime)
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
       parts: {
@@ -204,7 +205,25 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
     groupRoomOf: (sessionId) => botGroupRoomOfSession(runtime, sessionId),
     recentChats: notes.recentChats,
     unansweredQuestionNote: notes.turnNote,
-    writerLines: createBotWriterLines(runtime),
+    writerLines: {
+      line: async (sessionId, message, joins) => {
+        const bot = botOfSession(runtime.parts.bots.records, sessionId)
+        const [writer, needsYou] = await Promise.all([
+          writerLines.line(sessionId, message, joins),
+          bot ? notes.needsYouNote(sessionId, bot.id, message).catch(() => null) : null
+        ])
+        return writer && needsYou
+          ? {
+              text: `${writer.text}\n\n${needsYou.text}`,
+              given: () => (writer.given(), needsYou.given())
+            }
+          : (writer ?? needsYou)
+      },
+      forget: (sessionId) => {
+        writerLines.forget(sessionId)
+        notes.forgetNeedsYou(sessionId)
+      }
+    },
     chatsOf: async (bot, sessionId) => {
       const { readBotChats } = await import('../../runtime/rpc/methods/bots/chats/chat-list')
       return readBotChats(runtime, bot, sessionId, true, 'sessions')

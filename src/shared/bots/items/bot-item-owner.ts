@@ -52,6 +52,12 @@ export function isOwnerSourcedBotItemMail(from: AgentMessageSource | undefined):
   )
 }
 
+/** True when any entry on an Orca item-mail notice is the owner's: mail about one can fold in others. */
+export function hasOwnerSourcedBotItemMail(from: AgentMessageSource | undefined): boolean {
+  const mail = isBotItemMailSource(from) ? from?.orchestration : undefined
+  return mail?.message === 'mail-notice' && mail.messages.some((entry) => entry.ownerSourced)
+}
+
 /** The single owning bot recorded on an Orca-authored item-mail notice, if known. */
 export function botItemMailOwner(from: AgentMessageSource | undefined): BotItemOwner | null {
   if (!isBotItemMailSource(from) || from?.orchestration?.message !== 'mail-notice') {
