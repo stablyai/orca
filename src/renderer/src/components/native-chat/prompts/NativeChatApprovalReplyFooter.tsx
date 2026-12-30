@@ -7,9 +7,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   nativeChatEnterAction,
   nativeChatSendShortcut
-} from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
+} from '#shared/native-chat/input/composer/native-chat-send-shortcut'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
-import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-decline'
+import { APPROVAL_DECLINE_WORDS_MAX_LENGTH } from '#shared/agent-session/requests/prompts/agent-session-approval-decline'
 import {
   replacesComposerMidDraft,
   tookOverPastDraft

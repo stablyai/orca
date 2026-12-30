@@ -1,11 +1,11 @@
 import { localizeWorktreeRemovalWarning } from '@/runtime/errors/ipc-error'
-import type { WorktreeForceDeleteReason } from '../../../../../../shared/worktree/removal/removal'
+import type { WorktreeForceDeleteReason } from '#shared/worktree/removal/removal'
 import {
   isStructuredSessionForceDeleteReason,
   isSubmoduleWorktreeRemovalRefusal,
   isUncheckedWorktreeRemovalRefusal
-} from '../../../../../../shared/worktree/removal/removal'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/worktree/removal/removal'
+import type { Worktree } from '#shared/worktree/types'
 import {
   getSubmoduleRemovalRefusalCopy,
   getUncheckedRemovalRefusalCopy

@@ -11,6 +11,7 @@ import type { WorkspaceAgentChoice } from '../new-workspace/creation/workspace-a
 import type { ComposerHostedBase } from '../new-workspace/source-selection/composer-source-base-resolve'
 import type { SparsePreset } from '../../../src/shared/worktree/create-types'
 import type { GitHubProjectRow } from './mobile-tasks-view-state-types'
+import type { GitHubPRMergeMethodSettings } from '../../../src/shared/github/pull-requests/pull-request-types'
 import type { JiraIssue } from '../../../src/shared/jira/jira-types'
 import type { MergeHead } from './hosted-review/merge-head'
 import type { TaskSection } from './task-list/task-streams'
@@ -79,7 +80,10 @@ export type PendingHostedMerge = HostedMergeStart & {
   method: HostedReviewMergeMethod
 }
 
-export type ProjectMergeStart = MergeHead & { row: GitHubProjectRow }
+export type ProjectMergeStart = MergeHead & {
+  row: GitHubProjectRow
+  mergeMethodSettings?: GitHubPRMergeMethodSettings
+}
 
 export type PendingProjectGitHubMerge = ProjectMergeStart & {
   method: HostedReviewMergeMethod
