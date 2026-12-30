@@ -194,8 +194,7 @@ export class SshConnectionStore {
   importFromSshConfig(options?: {
     reAdopt?: boolean
   }): Promise<{ targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] }> {
-    return this.enqueueRouteRun(async () => {
-      const configText = loadUserSshConfigText()
+    return this.enqueueRouteRun(async (configText) => {
       // Explicit Import clears tombstones; passive on-open sync preserves them.
       const restoredAliases = new Set<string>()
       if (options?.reAdopt) {
@@ -238,11 +237,12 @@ export class SshConnectionStore {
 
   /** Builds a fresh snapshot through the same queue imports use. */
   refreshSshRouteSnapshot(): Promise<SshRouteSnapshot> {
-    return this.enqueueRouteRun(() => this.buildSshRouteSnapshot())
+    return this.enqueueRouteRun((configText) => this.buildSshRouteSnapshot(configText))
   }
 
-  private enqueueRouteRun<T>(run: () => Promise<T>): Promise<T> {
-    const result = this.routeQueue.then(run, run)
+  private enqueueRouteRun<T>(run: (configText: string) => Promise<T>): Promise<T> {
+    const start = (): Promise<T> => run(loadUserSshConfigText())
+    const result = this.routeQueue.then(start, start)
     this.routeQueue = result.catch(() => {})
     return result
   }
@@ -255,9 +255,7 @@ export class SshConnectionStore {
     })
   }
 
-  private async buildSshRouteSnapshot(
-    configText = loadUserSshConfigText()
-  ): Promise<SshRouteSnapshot> {
+  private async buildSshRouteSnapshot(configText: string): Promise<SshRouteSnapshot> {
     const fingerprint = this.routeSnapshotFingerprint(configText)
     const latest = this.latestRouteSnapshot
     if (
