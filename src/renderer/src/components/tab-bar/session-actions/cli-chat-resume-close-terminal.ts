@@ -255,24 +255,24 @@ async function reconcileUncertainTerminalStop(
   }
 }
 
-function openResumeWholeTabClose(args: {
-  tabId: string
-  consentedPtyId: string | undefined
-  skipRunningProcessConfirm: boolean
-  onCancel: () => void
+function openResumeWholeTabClose(
+  tabId: string,
+  consentedPtyId: string | undefined,
+  skipRunningProcessConfirm: boolean,
+  onCancel: () => void,
   beforeClose: () => boolean
-}): void {
-  closeTerminalTab(args.tabId, {
+): void {
+  closeTerminalTab(tabId, {
     reason: 'user',
     // Continuing is the user's consent to stop this pane's agent, so only other panes' work asks.
-    ...(args.skipRunningProcessConfirm
+    ...(skipRunningProcessConfirm
       ? { skipRunningProcessConfirm: true }
-      : args.consentedPtyId
-        ? { consentedPtyId: args.consentedPtyId }
+      : consentedPtyId
+        ? { consentedPtyId }
         : {}),
     preserveWorktreeSelection: true,
-    onCancel: args.onCancel,
-    beforeClose: args.beforeClose
+    onCancel,
+    beforeClose
   })
 }
 
@@ -397,70 +397,42 @@ export async function closeCliChatResumeTerminal(
       started = true
       signal.removeEventListener('abort', cancel)
       hooks.closing()
-      const stop = { terminal: handle, expectedIncarnationId: incarnationId ?? undefined }
-      let reply: RuntimeTerminalClose | undefined
-      let stopError: unknown
-      let stopped = false
-      try {
-        stopped =
-          typed === undefined ||
-          (await stopOnHost(
-            target,
-            { ...stop, closing: { id: claimId, typed } },
-            checked.split ? sourcePtyIds : ptyIds,
-            (close) => {
-              reply = close
-            }
-          ))
-      } catch (error) {
-        stopError = error
+      const result = await attemptClaimedStop(
+        target,
+        source,
+        leafId,
+        { handle, ptyId: terminals[0].ptyId!, incarnationId: incarnationId! },
+        claimId,
+        typed,
+        checked.split ? sourcePtyIds : ptyIds
+      )
+      if (result.kind === 'live') {
+        started = false
+        hooks.reopened()
+        if (result.refused && hooks.claim && stopRetries < MAX_STOP_REFUSAL_RETRIES) {
+          stopRetries += 1
+          return closeClaimed()
+        }
+        if (result.error !== undefined) {
+          throw result.error
+        }
+        hooks.refused()
+        cancel()
+        return
       }
-      if (stopped) {
+      if (result.kind === 'stopped') {
         const splitAtClose = isCliChatResumeSplit(useAppStore.getState(), source)
         hooks.onCloseScope?.(splitAtClose)
         finishAfterExit(splitAtClose)
         closeResumeTerminalSurface(source, leafId, splitAtClose)
         return
       }
-      if (
-        stopError === undefined &&
-        (reply?.refused === true || reply?.ptyStopVerdict === 'live')
-      ) {
-        started = false
-        hooks.reopened()
-        if (reply.refused && hooks.claim && stopRetries < MAX_STOP_REFUSAL_RETRIES) {
-          stopRetries += 1
-          return closeClaimed()
-        }
-        hooks.refused()
-        cancel()
-        return
+      const after = validateResumeCloseScope(useAppStore.getState(), scope)
+      hooks.onCloseScope?.(result.kind === 'replaced' || after.split)
+      finishAfterExit(after.split)
+      if (result.kind === 'gone' && after.ok) {
+        closeResumeTerminalSurface(source, leafId, after.split)
       }
-      const outcome = await reconcileUncertainTerminalStop(target, source, leafId, {
-        handle,
-        ptyId: terminals[0].ptyId!,
-        incarnationId: incarnationId!
-      })
-      if (outcome === 'live') {
-        started = false
-        hooks.reopened()
-        if (stopError !== undefined) {
-          throw stopError
-        }
-        hooks.refused()
-        cancel()
-        return
-      }
-      if (outcome === 'gone' || outcome === 'replaced') {
-        const after = validateResumeCloseScope(useAppStore.getState(), scope)
-        hooks.onCloseScope?.(outcome === 'replaced' || after.split)
-        finishAfterExit(after.split)
-        if (outcome === 'gone' && after.ok) {
-          closeResumeTerminalSurface(source, leafId, after.split)
-        }
-        return
-      }
-      throw stopError ?? new Error(reply?.ptyStopReason ?? 'terminal stop unconfirmed')
     }
     // The pane goes only once the host agreed, so every confirmed close ends here first.
     const beforeClose = (): boolean => {
@@ -473,13 +445,13 @@ export async function closeCliChatResumeTerminal(
     const onCancel = (): void => (settling ? undefined : cancel())
     const { workspaceId: worktreeId, tabId } = source
     const closeWholeTab = (skipRunningProcessConfirm: boolean): void =>
-      openResumeWholeTabClose({
+      openResumeWholeTabClose(
         tabId,
-        consentedPtyId: consents ? bindings[leafId] : undefined,
+        consents ? bindings[leafId] : undefined,
         skipRunningProcessConfirm,
         onCancel,
         beforeClose
-      })
+      )
     if (!isCliChatResumeSplit(useAppStore.getState(), source)) {
       closeWholeTab(false)
       return
@@ -512,4 +484,48 @@ export async function closeCliChatResumeTerminal(
       })
     }
   })
+}
+
+type ClaimedStopAttempt =
+  | { kind: 'stopped' }
+  | { kind: 'live'; refused: boolean; error?: unknown }
+  | { kind: 'gone' | 'replaced' }
+
+async function attemptClaimedStop(
+  target: RuntimeClientTarget,
+  source: CliChatResumeSource,
+  leafId: string,
+  expected: { handle: string; ptyId: string; incarnationId: string },
+  claimId: string,
+  typed: number | undefined,
+  ptyIds: readonly string[]
+): Promise<ClaimedStopAttempt> {
+  if (typed === undefined) {
+    return { kind: 'stopped' }
+  }
+  let reply: RuntimeTerminalClose | undefined
+  let stopError: unknown
+  try {
+    const params = {
+      terminal: expected.handle,
+      expectedIncarnationId: expected.incarnationId,
+      closing: { id: claimId, typed }
+    }
+    if (await stopOnHost(target, params, ptyIds, (close) => void (reply = close))) {
+      return { kind: 'stopped' }
+    }
+  } catch (error) {
+    stopError = error
+  }
+  if (stopError === undefined && (reply?.refused === true || reply?.ptyStopVerdict === 'live')) {
+    return { kind: 'live', refused: reply.refused === true }
+  }
+  const outcome = await reconcileUncertainTerminalStop(target, source, leafId, expected)
+  if (outcome === 'live') {
+    return { kind: 'live', refused: false, error: stopError }
+  }
+  if (outcome === 'gone' || outcome === 'replaced') {
+    return { kind: outcome }
+  }
+  throw stopError ?? new Error(reply?.ptyStopReason ?? 'terminal stop unconfirmed')
 }
