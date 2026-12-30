@@ -166,7 +166,11 @@ orca worktree create --name quick-check --agent codex --prompt "Summarize the di
 orca worktree create --name hidden-setup --setup inherit --json
 ```
 
-`--agent` launches the selected agent in the first terminal. `--prompt` sends initial work to that agent. `--setup run|skip|inherit` controls repo setup hooks; `inherit` follows the repo policy.
+`--agent` starts the agent in a chat or a terminal according to your Chat or CLI setting for that agent. Use `--surface chat` or `--surface terminal` to choose for this launch. `--prompt` sends the initial work to the agent.
+
+With `--json`, check `result.launch.outcome.kind` and `result.launch.outcome.handle` to find the chat or terminal that opened. `result.launch.receipt.detail` explains the choice. Older hosts can return `result.agentTerminalHandle` instead.
+
+`--setup run|skip|inherit` controls repo setup hooks; `inherit` follows the repo policy.
 
 Link issues and reviews using the existing workspace metadata:
 
