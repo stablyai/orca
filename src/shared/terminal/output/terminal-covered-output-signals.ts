@@ -1,3 +1,5 @@
+import { ownRetainedString } from '../../text/own-retained-string'
+
 /** Ends whatever sequence the image ended in, for terminals and for scanners that ignore CAN. */
 export const LEAVE_SEQUENCE = `\x18\x1b^\x1b\\`
 // Larger than any clipboard write the app accepts.
@@ -109,6 +111,8 @@ export class CoveredOutputSignals {
         offset = kind < ' ' ? body - 1 : body
       }
     }
+    // A slice would keep the whole block alive.
+    this.pending = ownRetainedString(this.pending)
     return signals
   }
 }
