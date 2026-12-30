@@ -14,13 +14,9 @@ type Slide = { node: HTMLElement; by: number }
 
 const isScroller = (element: Element) => /auto|scroll/.test(getComputedStyle(element).overflowY)
 
-function scrollerOf(content: Element): Element | null {
-  let at = content.parentElement
-  while (at && !isScroller(at)) {
-    at = at.parentElement
-  }
-  return at
-}
+/** `rows` in their new order: one that was further down than the next has to pass over it. */
+const passes = (rows: readonly { was: Drawn }[]) =>
+  rows.some(({ was }, index) => was.top > (rows[index + 1]?.was.top ?? Infinity))
 
 function surfaceUnder(element: Element | null): string {
   for (let at = element; at; at = at.parentElement) {
@@ -68,8 +64,9 @@ class PageListMotion implements ListMotion {
       const was = before.get(node)
       return was ? [{ node, was, now, moved: now.top - was.top }] : []
     })
+    // One still in the page only has nothing in it now; the list may fill it again.
     const gone = [...before].filter(
-      ([node, was]) => !after.has(node) && was.shown && was.height >= 1
+      ([node, was]) => !node.isConnected && was.shown && was.height >= 1
     )
     const arrived = [...after].filter(([node, now]) => !before.has(node) && now.shown)
     const stay = kept.filter(({ was, now }) => was.shown || now.shown)
@@ -110,8 +107,9 @@ class PageListMotion implements ListMotion {
     if (!scroller) {
       return 0
     }
-    const [first, second] = stay.filter(({ was }) => was.shown)
-    if (from > 0 && first && second && Math.abs(first.moved - second.moved) < 1) {
+    const seen = stay.filter(({ was }) => was.shown)
+    const [first, second] = seen
+    if (from > 0 && first && second && !passes(seen) && Math.abs(first.moved - second.moved) < 1) {
       const to = from + first.moved
       if (Math.abs(scroller.scrollTop - to) >= 1) {
         scroller.scrollTop = to
@@ -125,9 +123,7 @@ class PageListMotion implements ListMotion {
     slides: readonly Slide[],
     kept: readonly { was: Drawn; now: Drawn }[]
   ): void {
-    // In the new order; one that was further down than the next has to pass over it.
-    const passes = kept.some(({ was }, index) => was.top > (kept[index + 1]?.was.top ?? Infinity))
-    const surface = passes ? surfaceUnder(content) : null
+    const surface = passes(kept) ? surfaceUnder(content) : null
     const screen = window.innerHeight
     for (const { node, by } of slides) {
       const from = Math.max(-screen, Math.min(screen, by))
@@ -211,7 +207,9 @@ class PageListMotion implements ListMotion {
         : [beside, ...(beside?.querySelectorAll('div') ?? [])].find((at) => at && isScroller(at))
             ?.firstElementChild
       this.list = within instanceof HTMLElement ? within : null
-      this.scroller = this.list && scrollerOf(this.list)
+      // Rows in a section of a longer page leave the scroll to it.
+      const around = this.list?.parentElement
+      this.scroller = around && isScroller(around) ? around : null
     }
     return this.list
   }

@@ -240,17 +240,16 @@ export function useHostScreenController({
   const botsDiscoveryFailed =
     !hidden && connState === 'connected' && !hostBots.botsOff && catalog.relayDiscoveryFailed
   const orderHold = useOrderHold(!listHidden)
-  const listed = useStillWhileHeld(
-    useMemo(
-      () => ({ feed, displayWorktrees, hostContextOf, bots }),
-      [feed, displayWorktrees, hostContextOf, bots]
-    ),
-    orderHold.holding
+  const live = useMemo(
+    () => ({ hostId, feed, displayWorktrees, hostContextOf, bots }),
+    [hostId, feed, displayWorktrees, hostContextOf, bots]
   )
+  const held = useStillWhileHeld(live, orderHold.holding)
+  // Another computer's rows never wait: a tap would open them on this one.
+  const listed = held.hostId === hostId ? held : live
   const sectionsResult = useHostListSections({
     client,
     connected: connState === 'connected',
-    hostId,
     ...listed,
     hostPlatform,
     hostInstallationId,

@@ -415,7 +415,10 @@ export function HostWorkspaceList({
             // Why: keep the search IME up while tapping clear.
             keyboardShouldPersistTaps="handled"
             {...controller.listHoldProps}
-            {...dragDismissesKeyboard(cancelScrollRetry)}
+            {...dragDismissesKeyboard(() => {
+              cancelScrollRetry()
+              controller.listHoldProps.onScrollBeginDrag?.()
+            })}
             onScrollToIndexFailed={activeWorktreeScroll.onScrollToIndexFailed}
             contentContainerStyle={[
               styles.list,

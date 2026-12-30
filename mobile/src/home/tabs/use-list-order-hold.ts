@@ -112,6 +112,7 @@ export function useOrderHold(active: boolean, onScroll?: ScrollViewProps['onScro
     }
     // Web only delivers scroll and touch events. Keep the native header animation off the JS thread.
     if (Platform.OS === 'web') {
+      let scrolledAt = -Infinity
       const hold = (ms: number) => {
         reset()
         holding.current ??= new Set()
@@ -123,11 +124,13 @@ export function useOrderHold(active: boolean, onScroll?: ScrollViewProps['onScro
       }
       const lift = (event: GestureResponderEvent) => {
         if (event.nativeEvent.touches.length === 0) {
-          hold(LIFT_TAIL_MS)
+          const scrollTail = scrolledAt + ORDER_HOLD_TAIL_MS - performance.now()
+          hold(Math.max(LIFT_TAIL_MS, scrollTail))
         }
       }
       const scroll: NonNullable<ScrollViewProps['onScroll']> = (event) => {
         onScroll?.(event)
+        scrolledAt = performance.now()
         if (tail.current) {
           tail.current.extend(motion.current ? LONGEST_TOUCH_MS : ORDER_HOLD_TAIL_MS)
         } else {
