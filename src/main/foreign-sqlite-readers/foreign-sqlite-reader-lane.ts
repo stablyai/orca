@@ -7,7 +7,7 @@ import {
   type ForeignSqliteReaderRequest,
   type ForeignSqliteReaderResponse
 } from './foreign-sqlite-reader-protocol'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Allow margin beyond observed 4–6s WAL-index rebuilds.

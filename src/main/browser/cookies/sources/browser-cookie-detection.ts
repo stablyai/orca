@@ -23,20 +23,29 @@ async function hasRegularFile(filePath: string): Promise<boolean> {
   }
 }
 
-export async function detectFirefox(options?: {
+export type BrowserPickerOptions = {
   requireCookies?: boolean
-}): Promise<DetectedBrowser | null> {
-  return selectFirefox(await scanFirefox(), options)
+  cookiesOnly?: boolean
+}
+
+export async function detectFirefox(
+  options?: BrowserPickerOptions,
+  directory?: string
+): Promise<DetectedBrowser | null> {
+  return selectFirefox(await scanFirefox(directory), options)
 }
 
 export type FirefoxScan = { browser: DetectedBrowser; hasCookies: boolean } | null
 
 export function selectFirefox(
   scan: FirefoxScan,
-  options?: { requireCookies?: boolean }
+  options?: BrowserPickerOptions
 ): DetectedBrowser | null {
-  if (!scan || options?.requireCookies === false) {
-    return scan?.browser ?? null
+  if (!scan || (options?.cookiesOnly && !scan.hasCookies)) {
+    return null
+  }
+  if (options?.requireCookies === false) {
+    return scan.browser
   }
   if (!scan.hasCookies) {
     return null
@@ -47,8 +56,10 @@ export function selectFirefox(
   }
 }
 
-export async function scanFirefox(): Promise<FirefoxScan> {
-  const folders = await discoverFirefoxProfiles()
+export async function scanFirefox(directory?: string): Promise<FirefoxScan> {
+  const discovered = await discoverFirefoxProfiles()
+  const folders =
+    directory === undefined ? discovered : discovered.filter((p) => p.directory === directory)
   if (folders.length === 0) {
     return null
   }
@@ -112,9 +123,9 @@ export async function scanFirefox(): Promise<FirefoxScan> {
   }
 }
 
-export async function detectSafari(options?: {
-  requireCookies?: boolean
-}): Promise<DetectedBrowser | null> {
+export async function detectSafari(
+  options?: BrowserPickerOptions
+): Promise<DetectedBrowser | null> {
   if (process.platform !== 'darwin' || !process.env.HOME) {
     return null
   }
@@ -142,6 +153,7 @@ export async function detectSafari(options?: {
   }
   const history =
     options?.requireCookies === false &&
+    !options.cookiesOnly &&
     (await hasRegularFile(join(home, 'Library', 'Safari', 'History.db')))
   if (!cookiesPath && !history) {
     return null
@@ -199,8 +211,7 @@ function pickPreferredEntry<T extends { profile: { directory: string } }>(
   return entries[0]
 }
 
-export type BrowserDetectionOptions = {
-  requireCookies?: boolean
+export type BrowserDetectionOptions = BrowserPickerOptions & {
   profileDirectory?: string
   allowProfileFallback?: boolean
 }
@@ -214,6 +225,8 @@ export async function detectChromiumBrowser(
     return null
   }
   const requireCookies = options?.requireCookies !== false
+  const cookiesOnly = options?.cookiesOnly === true
+  const includeOtherData = !requireCookies && !cookiesOnly
   const {
     profiles: candidates,
     preferredDirectories,
@@ -223,9 +236,9 @@ export async function detectChromiumBrowser(
     const profileDir = join(root, profile.directory)
     const [cookiesPath, passwords, history, extensions] = await Promise.all([
       resolveChromiumCookiesPathAsync(profileDir),
-      hasAnyFileAsync(profileDir, ['Login Data', 'Login Data For Account']),
-      !requireCookies && hasRegularFile(join(profileDir, 'History')),
-      !requireCookies && hasAnyFileAsync(profileDir, ['Preferences', 'Secure Preferences'])
+      !cookiesOnly && hasAnyFileAsync(profileDir, ['Login Data', 'Login Data For Account']),
+      includeOtherData && hasRegularFile(join(profileDir, 'History')),
+      includeOtherData && hasAnyFileAsync(profileDir, ['Preferences', 'Secure Preferences'])
     ])
     const available = { cookies: Boolean(cookiesPath), passwords, history, extensions }
     return { profile, cookiesPath, available }
