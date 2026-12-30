@@ -185,6 +185,28 @@ export class AcpStructuredLane {
     return this.turnWatchers.whenLeaves(turnId, signal)
   }
 
+  /** Settles live in-turn background tasks after the provider confirms all of them stopped. */
+  settleInTurnBackgroundTasks(
+    at = this.deps.now?.() ?? Date.now(),
+    notStartedAfter?: number
+  ): void {
+    if (this.failed || this.disposed) {
+      return
+    }
+    const updates = this.translator.backgroundTasks.settleAllInTurn('idle', at, notStartedAfter)
+    if (updates.length === 0) {
+      return
+    }
+    const events = this.translator.backgroundTasks.translate(
+      updates,
+      { thread: this.translator.providerSessionId },
+      at
+    )
+    if (events.length > 0) {
+      this.apply(events)
+    }
+  }
+
   retry(): void {
     this.drain()
   }

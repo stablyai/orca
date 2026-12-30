@@ -81,7 +81,10 @@ function openSwarm() {
     reconcileAgentChildWorkEvidence({ store, admission, parent, evidence, provider: 'antigravity' })
 
   /** One attachment of the chat to the agent, as each resume makes. */
-  const attach = () => {
+  const attach = (options?: {
+    hasLiveBackgroundTasks?: () => boolean
+    onBackgroundTasksStopped?: (noticeTime?: number) => void
+  }) => {
     const translator = new AcpTimelineTranslator({
       sessionId: ROOT,
       dialect: ANTIGRAVITY_ACP_DIALECT,
@@ -101,7 +104,13 @@ function openSwarm() {
           }
           reconcile(translator.subagents.drainEvidence())
         },
-        now: () => 2_000
+        now: () => 2_000,
+        ...(options?.hasLiveBackgroundTasks
+          ? { hasLiveBackgroundTasks: options.hasLiveBackgroundTasks }
+          : {}),
+        ...(options?.onBackgroundTasksStopped
+          ? { onBackgroundTasksStopped: options.onBackgroundTasksStopped }
+          : {})
       },
       { brainDir }
     )!
@@ -234,4 +243,39 @@ it('keeps a member working when it joined after an unread server restart notice'
   swarm.parentSays(notice('server restart'))
   await poll()
   expect(swarm.members()).toEqual({ builder: ['idle', 1] })
+})
+
+it('signals background task settlement on restart/cancellation notices, not manage_subagents kill_all', async () => {
+  const swarm = openSwarm()
+  let stopped = 0
+  let hasLive = true
+  const { observer, poll } = swarm.attach({
+    hasLiveBackgroundTasks: () => hasLive,
+    onBackgroundTasksStopped: () => {
+      stopped += 1
+      hasLive = false
+    }
+  })
+  await observer.readyForTest
+  observer.observeBackgroundTasks?.()
+  await poll()
+  expect(stopped).toBe(0)
+
+  swarm.parentSays(
+    line({
+      type: 'PLANNER_RESPONSE',
+      tool_calls: [{ name: 'manage_subagents', args: { Action: '"kill_all"' } }]
+    })
+  )
+  await poll()
+  expect(stopped).toBe(0)
+
+  swarm.parentSays(notice('server restart'))
+  await poll()
+  expect(stopped).toBe(1)
+
+  hasLive = true
+  swarm.parentSays(notice('user force cancellation'))
+  await poll()
+  expect(stopped).toBe(2)
 })

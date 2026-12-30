@@ -57,6 +57,7 @@ export type DirectiveApplyContext = {
   isPaused: () => boolean
   emitStatus: (child: TrackedAntigravityChild, forceStarted?: boolean) => void
   pollChildTranscript: (child: TrackedAntigravityChild) => Promise<boolean>
+  onBackgroundTasksStopped?: (noticeTime?: number) => void
 }
 
 const startWorking = (ctx: DirectiveApplyContext, child: TrackedAntigravityChild): void => {
@@ -170,6 +171,9 @@ export async function applyAntigravityParentDirective(
     return
   }
   const serverRestart = directive.kind === 'server-restart'
+  if (serverRestart || (directive.kind === 'stop-all' && directive.stopsBackgroundTasks)) {
+    ctx.onBackgroundTasksStopped?.(noticeTime)
+  }
   if (serverRestart && noticeTime === undefined) {
     await haltSwarmForServerRestart(ctx, directive.endOffset)
   }

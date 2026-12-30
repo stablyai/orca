@@ -1,8 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { AgentJournalItemBody } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionFailureSentence } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { makeStructuredAgentStatusSubject } from '../../../../../shared/agent-status/contracts/agent-status-subject'
+import { ANTIGRAVITY_ACP_DIALECT } from '../../../../acp/acp-dialects/antigravity-dialect'
+import { AcpLiveChildWork } from '../../../../acp/journal/acp-live-child-work'
+import { AcpTimelineTranslator } from '../../../../acp/timeline/acp-timeline-translator'
+import { AgentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
@@ -10,9 +15,8 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { ChatWorkerModelWait, type ChatModelWaitJournal } from './chat-worker-model-wait'
+import { backgroundWaitReportDeps } from './worker-background-wait-rows'
 import { modelWaitLastSeenLine } from './worker-model-wait-report'
-// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
-import '../../../../agent-hooks/server/agent-hook-server'
 
 const SESSION = testOrcaSessionId('5d2b8c41-7e6a-4f13-9b0d-2c4e6a8f1b37')
 const MINUTE = 60_000
@@ -144,5 +148,169 @@ describe('the model-wait notice', () => {
 
     watch.dispose()
     db.close()
+  })
+})
+
+describe('Antigravity in-turn background command stall watch', () => {
+  function startAntigravityWorker() {
+    const db = new OrchestrationDb(':memory:')
+    const run = db.runs.createRun({
+      objective: 'build',
+      coordinatorHandle: 'term_coordinator',
+      coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
+    })
+    const task = db.tasks.createTask({ spec: 'build', runId: run.id })
+    createRootDispatch(db, task.id, formatOrcaSessionAddress(SESSION))
+
+    const server = new AgentHookServer()
+    const subject = makeStructuredAgentStatusSubject(
+      {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId: 'wt-1',
+        workspaceKind: 'git-worktree'
+      },
+      SESSION
+    )
+    server.ingestStructuredStatus(
+      {
+        sessionId: SESSION,
+        workspaceId: 'wt-1',
+        agent: 'antigravity',
+        status: 'working',
+        latestPrompt: '',
+        hostExecutionOwned: true,
+        updatedAt: Date.now()
+      },
+      subject
+    )
+
+    const translator = new AcpTimelineTranslator({
+      sessionId: SESSION,
+      dialect: ANTIGRAVITY_ACP_DIALECT
+    })
+    const childWork = new AcpLiveChildWork(
+      () => ({ subagents: false, backgroundTasks: false }),
+      (taskId) => translator.backgroundTasks.hidesFromChildWork(taskId)
+    )
+    const ingest = (events: ReturnType<AcpTimelineTranslator['notification']>, at: number) => {
+      for (const event of events) {
+        const evidence = childWork.tasks(event, at)
+        if (evidence.length > 0) {
+          server.structuredChildWork.ingest(subject, evidence, 'antigravity')
+        }
+      }
+    }
+    const startBackgroundCommand = (toolCallId: string, at: number) => {
+      ingest(
+        translator.notification(
+          'session/update',
+          {
+            sessionId: SESSION,
+            update: {
+              sessionUpdate: 'tool_call',
+              toolCallId,
+              name: 'run_command',
+              kind: 'execute',
+              status: 'in_progress',
+              title: 'sleep 600',
+              rawInput: { CommandLine: 'sleep 600', WaitMsBeforeAsync: 500 }
+            }
+          },
+          at
+        ),
+        at
+      )
+      ingest(
+        translator.notification(
+          'session/update',
+          {
+            sessionId: SESSION,
+            update: {
+              sessionUpdate: 'agent_message_chunk',
+              content: { type: 'text', text: 'Waiting.' }
+            }
+          },
+          at + 500
+        ),
+        at + 500
+      )
+    }
+
+    const waitDeps = backgroundWaitReportDeps(server)
+    const feed: { onItems?: Parameters<ChatModelWaitJournal['observe']>[1] } = {}
+    const watch = new ChatWorkerModelWait(
+      {
+        getDb: () => db,
+        notify: () => {},
+        isWaitingForMail: () => false,
+        ...waitDeps
+      },
+      {
+        observe: (_session, listener) => {
+          feed.onItems = listener
+          return () => {}
+        }
+      }
+    )
+    onTestFinished(() => {
+      watch.dispose()
+      db.close()
+    })
+
+    translator.openPrompt('prompt-1', Date.now())
+    watch.observe(SESSION, 'working')
+    feed.onItems?.([
+      {
+        itemId: 'turn-1',
+        sequence: 1,
+        revision: 1,
+        observedAt: Date.now(),
+        body: { kind: 'turn', turnId: 'turn-1', state: 'running' }
+      }
+    ])
+    return {
+      chatRunsInTurnBackgroundCommand: () => waitDeps.chatRunsInTurnBackgroundCommand!(SESSION),
+      mail: () => db.runDeliveries.getUnreadRunMailbox(run.id, 100, ['escalation']),
+      startBackgroundCommand,
+      settleStoppedTasks: (at: number, notStartedAfter?: number) => {
+        const updates = translator.backgroundTasks.settleAllInTurn('idle', at, notStartedAfter)
+        ingest(translator.backgroundTasks.translate(updates, { thread: SESSION }, at), at)
+      }
+    }
+  }
+
+  it('keeps the 60-minute hold while a live Antigravity background command is still running', async () => {
+    const h = startAntigravityWorker()
+    h.startBackgroundCommand('call_live', Date.now())
+    expect(h.chatRunsInTurnBackgroundCommand()).toBe(true)
+    await vi.advanceTimersByTimeAsync(60 * MINUTE - 1)
+    expect(h.mail()).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(h.mail()).toHaveLength(1)
+  })
+
+  it('reports after 10 minutes once stopped background tasks are settled', async () => {
+    const h = startAntigravityWorker()
+    h.startBackgroundCommand('call_stopped', Date.now())
+    expect(h.chatRunsInTurnBackgroundCommand()).toBe(true)
+    h.settleStoppedTasks(Date.now() + 1_000)
+    expect(h.chatRunsInTurnBackgroundCommand()).toBe(false)
+    await vi.advanceTimersByTimeAsync(10 * MINUTE)
+    expect(h.mail()).toHaveLength(1)
+  })
+
+  it('keeps tracking a new background command started after the notice timestamp', async () => {
+    const h = startAntigravityWorker()
+    const before = Date.now()
+    h.startBackgroundCommand('call_old', before)
+    const noticeAt = before + 1_000
+    h.startBackgroundCommand('call_new', noticeAt + 1_000)
+    h.settleStoppedTasks(noticeAt + 2_000, noticeAt)
+    expect(h.chatRunsInTurnBackgroundCommand()).toBe(true)
+    await vi.advanceTimersByTimeAsync(30 * MINUTE)
+    expect(h.mail()).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(30 * MINUTE)
+    expect(h.mail()).toHaveLength(1)
   })
 })

@@ -112,7 +112,8 @@ export function createAntigravityChildSessionObserver(
     isDisposed: () => disposed,
     isPaused: () => paused,
     emitStatus: childEmitter.emitStatus,
-    pollChildTranscript: childEmitter.pollChildTranscript
+    pollChildTranscript: childEmitter.pollChildTranscript,
+    onBackgroundTasksStopped: input.onBackgroundTasksStopped
   }
 
   const inbox = createParentInbox(directiveCtx, input.isParentTurnOpen)
@@ -134,7 +135,7 @@ export function createAntigravityChildSessionObserver(
     const delay =
       hasPendingReads || currentNow < pendingUntil
         ? (options.activePollMs ?? ACTIVE_POLL_MS)
-        : roster.hasChildInState('swarm', 'idle')
+        : roster.hasChildInState('swarm', 'idle') || input.hasLiveBackgroundTasks?.() === true
           ? (options.idleSwarmPollMs ?? IDLE_SWARM_POLL_MS)
           : null
     if (delay === null) {
@@ -280,6 +281,11 @@ export function createAntigravityChildSessionObserver(
   return {
     observeUpdate: (update) => {
       if (isChildTriggerUpdate(update)) {
+        activate()
+      }
+    },
+    observeBackgroundTasks: () => {
+      if (input.hasLiveBackgroundTasks?.()) {
         activate()
       }
     },

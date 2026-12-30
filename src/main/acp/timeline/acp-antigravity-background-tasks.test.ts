@@ -342,4 +342,68 @@ describe('Antigravity in-turn background command handoff', () => {
     expect(daemon.translator.backgroundTasks.runningIds).toEqual([])
     expect(daemon.childWork.restated(30_200)).toEqual([])
   })
+
+  it('settles live in-turn commands once the provider stops all background tasks, respecting notStartedAfter', () => {
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    h.update(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call_before',
+        name: 'run_command',
+        kind: 'execute',
+        status: 'in_progress',
+        title: 'sleep 600',
+        rawInput: { CommandLine: 'sleep 600', WaitMsBeforeAsync: 500 }
+      },
+      100
+    )
+    h.update(
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Wait.' } },
+      600
+    )
+    h.update(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call_after',
+        name: 'run_command',
+        kind: 'execute',
+        status: 'in_progress',
+        title: 'echo after',
+        rawInput: { CommandLine: 'echo after', WaitMsBeforeAsync: 500 }
+      },
+      2_000
+    )
+    h.update(
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Next.' } },
+      2_500
+    )
+    expect(h.translator.backgroundTasks.hasLiveRunning).toBe(true)
+    expect(h.childWork.restated(2_600)).toHaveLength(2)
+
+    const settledUpdates = h.translator.backgroundTasks.settleAllInTurn('idle', 3_000, 1_500)
+    expect(settledUpdates).toEqual([
+      expect.objectContaining({ taskId: 'call_before', state: 'idle', settledAt: 3_000 })
+    ])
+    const events = h.apply(
+      h.translator.backgroundTasks.translate(settledUpdates, { thread: SESSION }, 3_000),
+      3_000
+    )
+    expect(h.blocks(events)).toEqual([
+      expect.objectContaining({ taskId: 'call_before', state: 'idle', settledAt: 3_000 })
+    ])
+    expect(h.evidence.at(-1)).toEqual({
+      type: 'removed',
+      observedAt: 3_000,
+      handle: { idKind: 'task_id', id: 'acp-task:call_before' }
+    })
+    expect(h.translator.backgroundTasks.runningIds).toEqual(['call_after'])
+    expect(h.childWork.restated(3_100)).toHaveLength(1)
+
+    const rest = h.translator.backgroundTasks.settleAllInTurn('idle', 4_000)
+    h.apply(h.translator.backgroundTasks.translate(rest, { thread: SESSION }, 4_000), 4_000)
+    expect(h.translator.backgroundTasks.hasLiveRunning).toBe(false)
+    expect(h.translator.backgroundTasks.runningIds).toEqual([])
+    expect(h.childWork.restated(4_100)).toEqual([])
+  })
 })

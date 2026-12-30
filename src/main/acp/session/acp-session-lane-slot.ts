@@ -112,6 +112,12 @@ export class AcpSessionLaneSlot {
         },
         now: input.now,
         isParentTurnOpen: () => input.lane.openTurnId !== null,
+        hasLiveBackgroundTasks: () => input.lane.translator.backgroundTasks.hasLiveRunning,
+        onBackgroundTasksStopped: (noticeTime) => {
+          if (this.lane === input.lane && !this.reattaching) {
+            input.lane.settleInTurnBackgroundTasks(input.now(), noticeTime)
+          }
+        },
         deferred: input.attaching,
         reopening: input.reopening ?? input.attaching
       }) ?? null
@@ -209,6 +215,12 @@ export class AcpSessionLaneSlot {
       return
     }
     this.childObserver?.observeUpdate(update)
+  }
+
+  observeBackgroundTasks(): void {
+    if (!this.reattaching && this.lane?.translator.backgroundTasks.hasLiveRunning) {
+      this.childObserver?.observeBackgroundTasks?.()
+    }
   }
 
   finishLoad() {

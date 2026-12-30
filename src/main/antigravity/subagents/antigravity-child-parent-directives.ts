@@ -24,12 +24,18 @@ export type ParentTranscriptDirective =
   | { kind: 'pending-wake'; id: string; expectedStepIndex: number }
   | { kind: 'idle'; id: string }
   | { kind: 'failed'; id: string; error?: string }
-  | { kind: 'stop-all'; endOffset?: number }
+  | { kind: 'stop-all'; endOffset?: number; stopsBackgroundTasks?: true }
   | { kind: 'server-restart'; endOffset?: number }
   | { kind: 'stop-ids'; ids: ReadonlySet<string> }
 
-const stopAllDirective = (endOffset?: number): ParentTranscriptDirective =>
-  endOffset === undefined ? { kind: 'stop-all' } : { kind: 'stop-all', endOffset }
+const stopAllDirective = (
+  endOffset?: number,
+  stopsBackgroundTasks?: true
+): ParentTranscriptDirective => ({
+  kind: 'stop-all',
+  ...(endOffset === undefined ? {} : { endOffset }),
+  ...(stopsBackgroundTasks ? { stopsBackgroundTasks } : {})
+})
 
 function stripSystemMessageClose(body: string): string {
   const trimmed = body.trim()
@@ -190,7 +196,14 @@ export function parseParentMessage(
         body.includes('All your subagents and background tasks have been stopped') ||
         body.includes('stopped due to user force cancellation')
       ) {
-        directives.push(stopAllDirective(lineEndOffset))
+        directives.push(
+          stopAllDirective(
+            lineEndOffset,
+            body.includes('All your subagents and background tasks have been stopped')
+              ? true
+              : undefined
+          )
+        )
       } else if (sender?.toLowerCase() === 'system') {
         const failed = SUBAGENT_ERROR_NOTICE.exec(body)
         if (failed) {
