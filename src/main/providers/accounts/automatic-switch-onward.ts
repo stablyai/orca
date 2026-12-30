@@ -1,5 +1,5 @@
-import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionLeaseReleasedFrom } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import {
   automaticAccountSwitchAfter,
@@ -8,7 +8,7 @@ import {
   readHandledSwitchRoot,
   type AutomaticAccountSwitchProvider,
   type AutomaticAccountSwitchSettings
-} from '../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import { isUnnamedAgyLogin } from '../../antigravity/login/agy-login-key'
 import {
@@ -21,7 +21,7 @@ import {
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import type { UsageLimitContinueDeps } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-deps'
 import { usageLimitCutLaunch } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
-import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
 import { cutMarks, renewals } from './automatic-switch-adapter'
 import { hostSelectionId } from './host-account-mutation-queue'
 import type { AccountSwitchSettings } from './automatic-switch-reason'

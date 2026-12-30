@@ -1,6 +1,14 @@
 // New bot › From a link on the phone: paste a link, read its review, then make your copy. Nothing is
 // created until Create. The desktop's BotShareReceiveFlow, review and New bot from a link.
-import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode
+} from 'react'
 import { Text, View } from 'react-native'
 import type { BotAgent } from '../../../../src/shared/bot-types'
 import { reviewFlagSpots } from '../../../../src/shared/bots/sharing/bot-share-review-files'
@@ -279,15 +287,16 @@ export function MobileBotShareReceiveSheet(props: {
       )
       break
   }
+  const page = `${step.kind}:${nav.length}:${permissionsOpen}`
   return (
     <BottomDrawer
       visible={props.visible}
       dismissible={!props.creating}
       onClose={props.onClose}
       onAfterClose={props.onAfterClose}
-      scrollResetKey={`${step.kind}:${nav.length}:${permissionsOpen}`}
+      scrollResetKey={page}
     >
-      {body}
+      <Fragment key={page}>{body}</Fragment>
     </BottomDrawer>
   )
 }

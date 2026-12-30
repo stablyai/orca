@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
 import { resolveHeadUpstreamSource } from '../../repositories/head-upstream-source'
 import { resolveRemoteTrackingBase } from '../../repositories/remote-tracking-base-resolution'

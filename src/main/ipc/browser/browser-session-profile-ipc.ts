@@ -1,6 +1,6 @@
 import type { BrowserImportProfile } from '#shared/browser/import/browser-data-import-types'
 import { retainLocalGoogleCookieClearTarget } from '../../browser/cookies/browser-google-cookie-clear-target'
-import { browserCookieImportFailure } from '../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import { registerGoogleCookieClearHandlers } from './browser-google-cookie-clear-ipc'
 import { registerClientHostCookieImportHandlers } from './browser-client-host-cookie-import-ipc'
 import { registerBrowserDataImportHandlers } from './browser-data-import-ipc'
@@ -23,8 +23,8 @@ import type {
   BrowserCookieImportResult,
   BrowserSessionProfile,
   BrowserSessionProfileScope
-} from '../../../shared/browser/workspaces/browser-workspace-types'
-import type { ManagedBrowserProfileOwner } from '../../../shared/browser/profiles/browser-profile-scope'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import type { ManagedBrowserProfileOwner } from '#shared/browser/profiles/browser-profile-scope'
 import { ensureManagedBrowserProfile } from '../../browser/sessions/profiles/browser-managed-session-profiles'
 import {
   getBrowserIdentityModeStatus,
@@ -40,7 +40,7 @@ import {
   isValidBrowserSitePermissionDecision,
   type BrowserSitePermissionChange,
   type BrowserSitePermissionEntry
-} from '../../../shared/browser/site-settings/browser-site-permission'
+} from '#shared/browser/site-settings/browser-site-permission'
 
 export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   if (ipc === ipcMain) {

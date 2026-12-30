@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { isAgentSessionReplyBoundary } from '../../../shared/agent-session/journal/agent-session-reply-boundary'
-import { foldToolMessages } from '../../../shared/native-chat/tools/native-chat-tool-fold'
+import { isAgentSessionReplyBoundary } from '#shared/agent-session/journal/agent-session-reply-boundary'
+import { foldToolMessages } from '#shared/native-chat/tools/native-chat-tool-fold'
 import {
   nativeChatTurnFold,
   nativeChatTurnFoldRow
-} from '../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
+} from '#shared/native-chat/transcript/folding/native-chat-turn-fold'
 import {
   decodeOmpChatTranscriptLine,
   decodeOmpTranscriptLine

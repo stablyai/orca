@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { delimiter, join } from 'node:path'
-import { setAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   buildPluginWorkerEnv,
   pluginWorkerEnv,
