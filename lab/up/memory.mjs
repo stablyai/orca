@@ -94,6 +94,18 @@ for (const spec of specs) {
       await sleep(1000)
     }
     await opening
+    // The app can answer before the old service has gone.
+    if (how === 'takeover') {
+      await until(
+        'the takeover',
+        () => {
+          const d = o.daemons()
+          return d.length === 1 && d[0].pid && d[0].pid !== old.pid
+        },
+        60000,
+        200
+      )
+    }
     const now = service()
     need((now.pid !== old.pid) === (how === 'takeover'), 'takeover or none')
     while (Date.now() - o.openedAt < 200000) {

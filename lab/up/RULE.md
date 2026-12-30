@@ -455,3 +455,8 @@ and on the fix, and on main reopened without one. Every 10 s for 3 minutes the s
 the same once the app is closed again.
 Asked for by the lead before the run: the settled value (median of the samples from 150 s on, up to 200 s) and the value held after a forced collection are looked at separately, and the peak is reported with
 the time until the service stays within 10 MiB of where it settles. It is therefore sampled every second for the first minute, from the new service's start.
+
+Memory run 52741992292: 8 of its 24 sessions, 7 of them on Linux, stopped because the script looked for the new service before the old one had gone. It waits now; the takeover sessions on Linux run again, three
+rounds. The complete ones stay.
+
+Mac trial, one machine, 20 sessions, on the same commits: tests the measurement and the judge for the two memory states; too few pairs to decide anything.

@@ -1,5 +1,5 @@
 {
-  "note": "memory of the open app only",
+  "note": "the takeover sessions of the memory run that the lab stopped too early",
   "run": "trial",
   "packages": "52738515849",
   "main": "fc5a6e16a1a2c2538b85278fecf8e9cb22f877c2",
@@ -32,16 +32,12 @@
       "same": "7303"
     }
   ],
-  "try": 5,
+  "try": 6,
   "trial": [],
   "memory": [
     {
       "os": "ubuntu-24.04",
-      "sessions": "751 main:takeover:loss fix:takeover:loss main:none:loss main:takeover:fit fix:takeover:fit main:none:fit; 752 main:takeover:loss fix:takeover:loss main:none:loss main:takeover:fit fix:takeover:fit main:none:fit"
-    },
-    {
-      "os": "windows-2025",
-      "sessions": "761 main:takeover:loss fix:takeover:loss main:none:loss main:takeover:fit fix:takeover:fit main:none:fit; 762 main:takeover:loss fix:takeover:loss main:none:loss main:takeover:fit fix:takeover:fit main:none:fit"
+      "sessions": "753 main:takeover:loss fix:takeover:loss main:takeover:fit fix:takeover:fit; 754 fix:takeover:fit main:takeover:fit fix:takeover:loss main:takeover:loss; 755 main:takeover:loss fix:takeover:loss main:takeover:fit fix:takeover:fit"
     }
   ]
 }
