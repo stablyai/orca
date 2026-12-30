@@ -7,11 +7,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
 
 import { getProjectIdForProviderIdentity } from '#shared/project/host-setup/project-host-setup-projection'
+import type { Repo } from '#shared/repository/repo-types'
 import type { ProjectHostSetupExistingFolderArgs } from '#shared/project/project-types'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { RuntimeProjectHostSetupController } from '../../runtime/repositories/runtime-project-host-setup-controller'
 import { RuntimeRepositoryRegistrationController } from '../../runtime/repositories/runtime-repository-registration-controller'
+import {
+  holdProjectRow,
+  keepAddedProject,
+  releaseProjectRow,
+  runProjectAdd
+} from '../../workspaces/catalog/project-add-claims'
+import { addLocalRepoFromPath } from './local-repo-registration'
+import { registerRepoCreationHandlers } from './repo-creation-handlers'
 import { registerProjectHostSetupHandlers } from './project-host-setup-handlers'
 
 let sandbox: string
@@ -69,7 +78,7 @@ function fromDesktop(repo: string): Promise<unknown> {
   return Promise.resolve(setUp?.(setupArgs(repo)))
 }
 
-function fromClient(repo: string): Promise<unknown> {
+function fromClient(repo: string, clone = false): Promise<unknown> {
   const catalog = {
     getStore: () => store,
     invalidateResolvedWorktrees: () => undefined,
@@ -77,15 +86,33 @@ function fromClient(repo: string): Promise<unknown> {
     notifyReposChanged: () => undefined
   }
   const registrations = new RuntimeRepositoryRegistrationController(catalog)
-  return new RuntimeProjectHostSetupController({
+  const setups = new RuntimeProjectHostSetupController({
     ...catalog,
     ...metadata,
     listRepos: () => store.getRepos(),
     addRepo: ({ path, hostId }, kind) => registrations.add(path, kind, hostId),
-    cloneRepo: () => Promise.reject(new Error('unused')),
+    // The clone finds the folder that a plain Add project saved while it ran.
+    cloneRepo: addFromDesktop,
     notifyWorktreesChanged: () => undefined,
     countLiveTerminalsForRepo: () => 0
-  }).setupExistingFolder(setupArgs(repo))
+  })
+  return clone
+    ? setups.setupClone({ ...setupArgs(repo), url: 'unused', destination: sandbox })
+    : setups.setupExistingFolder(setupArgs(repo))
+}
+
+async function addFromDesktop(): Promise<Repo> {
+  let add: ((args: unknown) => unknown) | undefined
+  registerRepoCreationHandlers(null, store, () => undefined, {
+    handle: (channel, listener) => {
+      if (channel === 'repos:add') {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler ignores its event.
+        add = (args) => listener({} as never, args)
+      }
+    }
+  })
+  await add?.({ path: folder })
+  return store.getRepos()[0]
 }
 
 describe.each([
@@ -101,6 +128,12 @@ describe.each([
     expect(store.getProjects().map((project) => project.id)).toEqual(['github:acme/app'])
   })
 
+  it('keeps the project a plain Add project found meanwhile', async () => {
+    duringMetadata = addFromDesktop
+    await expect(setUp('other')).rejects.toThrow('does not match the selected project')
+    expect(store.getRepos()).toMatchObject([{ path: folder }])
+  })
+
   it('removes its own project, also after saving the link', async () => {
     await expect(setUp('other')).rejects.toThrow('does not match the selected project')
     expect(store.getRepos()).toEqual([])
@@ -110,4 +143,25 @@ describe.each([
     projects.mockRestore()
     expect(store.getRepos()).toEqual([])
   })
+})
+
+it('a failed clone setup keeps the project a plain Add project saved during the clone', async () => {
+  await expect(fromClient('other', true)).rejects.toThrow('does not match the selected project')
+  expect(store.getRepos()).toMatchObject([{ path: folder }])
+})
+
+it('a plain add saves its project again when a setup removes it before the add returns', async () => {
+  await runProjectAdd(async (setup) => {
+    const added = await addLocalRepoFromPath(store, folder)
+    if ('error' in added) {
+      throw new Error(added.error)
+    }
+    holdProjectRow(store, added.repo, true, setup)
+    await keepAddedProject(store, async () => {
+      releaseProjectRow(store, added.repo, setup)
+      expect(store.getRepos()).toEqual([])
+      return added.repo
+    })
+  })
+  expect(store.getRepos()).toMatchObject([{ path: folder }])
 })

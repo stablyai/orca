@@ -7,7 +7,6 @@ import type {
   ProjectHostSetupCreateResult,
   ProjectHostSetupDeleteArgs,
   ProjectHostSetupDeleteResult,
-  ProjectHostSetupExistingFolderArgs,
   ProjectHostSetupResult,
   ProjectHostSetupUpdateArgs,
   ProjectHostSetupUpdateResult
@@ -15,9 +14,14 @@ import type {
 import { getProjectHostSetupForRepo } from '../../../shared/project/host-setup/project-host-setup-lookup'
 import {
   linkImportedFolderToProject,
-  rollbackUnclaimedRegistration,
   type RepositoryMetadataOwner
 } from '../../workspaces/catalog/imported-folder-project-link'
+import {
+  holdProjectRow,
+  keepProjectRow,
+  releaseProjectRow,
+  runProjectAdd
+} from '../../workspaces/catalog/project-add-claims'
 import { readCurrentGitRemoteIdentity } from '../../workspaces/catalog/repo-git-remote-identity'
 import {
   getRepoExecutionHostId,
@@ -125,12 +129,8 @@ export function registerProjectHostSetupHandlers(
     }
   )
 
-  ipc.handle(
-    'projectHostSetups:setupExistingFolder',
-    async (
-      _event,
-      rawArgs: ProjectHostSetupExistingFolderArgs
-    ): Promise<ProjectHostSetupResult> => {
+  ipc.handle('projectHostSetups:setupExistingFolder', (_event, rawArgs: unknown) =>
+    runProjectAdd(async (setup): Promise<ProjectHostSetupResult> => {
       const args = parseProjectGroupIpcArgs(
         ProjectHostSetupExistingFolderIpcArgs,
         rawArgs,
@@ -165,26 +165,26 @@ export function registerProjectHostSetupHandlers(
       if ('error' in result) {
         throw new Error(result.error)
       }
+      holdProjectRow(store, result.repo, !result.alreadyExisted, setup)
       // Stored remotes may predate changes made in the checkout.
       const folderRemote =
         result.alreadyExisted || result.repo.gitRemoteIdentity === undefined
           ? await readCurrentGitRemoteIdentity(result.repo)
           : result.repo
-      const setup = { ...args, hostId: getRepoExecutionHostId(result.repo) }
       let aligned: ProjectHostSetupResult
       try {
         const repo = await linkImportedFolderToProject(
           () => store,
           result.repo,
           folderRemote,
-          setup,
+          { ...args, hostId: getRepoExecutionHostId(result.repo) },
           metadata
         )
         aligned = buildProjectHostSetupResult(store, repo)
+        keepProjectRow(store, repo)
       } catch (err) {
         // Failed linking must not leave a newly registered repo or authorization root.
-        if (!result.alreadyExisted) {
-          rollbackUnclaimedRegistration(store, result.repo, setup)
+        if (releaseProjectRow(store, result.repo, setup)) {
           invalidateAuthorizedRootsCache()
         }
         notifyReposChanged(mainWindow)
@@ -203,6 +203,6 @@ export function registerProjectHostSetupHandlers(
         void restoreOrphanedChats(store, aligned.repo)
       }
       return aligned
-    }
+    })
   )
 }
