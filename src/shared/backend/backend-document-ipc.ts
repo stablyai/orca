@@ -1,4 +1,5 @@
 // Direct: small reads, status, streams. Changes and large content: main.
+import type { RuntimeRpcFailure } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import { backendRoleMessages } from './backend-service-constants'
 import type {
   BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
@@ -12,6 +13,18 @@ import type {
 export const BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD = 'runtime-control.notify'
 export const BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD = 'runtime-ipc.invoke'
 export const BACKEND_RUNTIME_UNAVAILABLE_CODE = 'backend_unavailable'
+
+export const BACKEND_RUNTIME_CALL_METHOD = 'runtime-call.dispatch'
+export const BACKEND_RUNTIME_SUBSCRIBE_METHOD = 'runtime-subscribe.start'
+
+export function backendRuntimeUnavailableResponse(id: string, message: string): RuntimeRpcFailure {
+  return {
+    id,
+    ok: false,
+    error: { code: BACKEND_RUNTIME_UNAVAILABLE_CODE, message },
+    _meta: { runtimeId: null }
+  }
+}
 
 const invokes = new Set<string>([
   'git:status',

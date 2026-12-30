@@ -9,8 +9,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   getKnownWorkspaceCleanupActivityAt,
   type WorkspaceCleanupCandidate
-} from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getWorkspaceCleanupGroup } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-groups'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { getWorkspaceCleanupGroup } from '#shared/workspace-cleanup/workspace-cleanup-groups'
 import { WorkspaceCleanupDialogHeader } from '../../dialog/workspace-cleanup-dialog-header'
 import { formatWorkspaceCleanupRelativeTime } from '../../candidate-list/workspace-cleanup-relative-time'
 import { WorkspaceCleanupCandidateList } from '../../candidate-list/workspace-cleanup-candidate-list'

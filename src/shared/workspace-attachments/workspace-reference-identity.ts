@@ -7,7 +7,7 @@ import { toGitLabIssueRoutePath } from '../new-workspace/gitlab-links'
 import { soleLinkField } from '../text/link-in-text'
 import { openItemUrl } from '../text/open-item-url'
 
-export type WorkspaceReferenceQuery =
+type WorkspaceReferenceQuery =
   | { kind: 'url'; identity: string }
   // Self-hosted /owner/repo/issues/N cannot prove GitHub vs Gitea, so match type+host+path only.
   | { kind: 'issue-url'; route: string }

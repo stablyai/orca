@@ -12,9 +12,9 @@ import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-reco
 import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
 import { resolveActiveEditorReloadFileId } from './editor-reload-quick-action'
 import type { AppState } from '@/store/types'
-import type { LocalFileUrl } from '../../../../shared/file-links/html-file-url'
-import type { Worktree } from '../../../../shared/worktree/types'
-import type { SshConnectionStatus } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import type { LocalFileUrl } from '#shared/file-links/html-file-url'
+import type { Worktree } from '#shared/worktree/types'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import type { NativeChatSplitDirection } from '@/components/native-chat/pane/routing/native-chat-pane-shortcut'
 import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
 

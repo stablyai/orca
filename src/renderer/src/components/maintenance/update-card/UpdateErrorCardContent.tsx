@@ -10,7 +10,7 @@ import {
   ShieldAlert,
   X
 } from 'lucide-react'
-import type { UpdateInstallBlocker } from '../../../../../shared/updater/update-status-types'
+import type { UpdateInstallBlocker } from '#shared/updater/update-status-types'
 import { Button } from '../../ui/button'
 import { Collapse } from '../../ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'

@@ -1,5 +1,5 @@
-import type { Automation } from '../../../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { translate } from '@/i18n/i18n'
 
 export type AutomationRunWorkspaceRecord = Pick<

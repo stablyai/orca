@@ -21,7 +21,7 @@ import {
   CONNECTOR_LINK_SOURCES,
   type ConnectorLink,
   type ConnectorLinkSource
-} from '../../../../../../shared/connectors/connector-links-contract'
+} from '#shared/connectors/connector-links-contract'
 
 /** One service's sign-in trip: `null` where this window can't start one; `canLink` false where the
  *  host's cloud has no sign-in for the service. */

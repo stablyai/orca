@@ -1,11 +1,11 @@
 import { localItemCards } from '../bots/items/bot-item-local-cards'
 import { createHash } from 'node:crypto'
-import { chatPaneKeySessionId } from '../../shared/agent-session/view/chat-pane-address'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import {
   JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
   type JournalConnectorFilledReply,
   type JournalConnectorReplyRow
-} from '../../shared/agent-session/journal/journal-connector-reply'
+} from '#shared/agent-session/journal/journal-connector-reply'
 import {
   isLocalChatAppSource,
   type ConnectorSource,
@@ -17,9 +17,9 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ConversationEvent } from './external-conversation-events'
-import { connectorFailureSentence } from '../../shared/connectors/connector-failure-copy'
+import { connectorFailureSentence } from '#shared/connectors/connector-failure-copy'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
-import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
+import { unwrapLocalLinks } from '#shared/markdown/unwrap-local-links'
 import { connectorPostAttempts } from './connector-post-attempts'
 import { botLarkApps, botTelegramBots, type Bot } from '#shared/bot-types'
 import { parseTelegramRef } from '../telegram/telegram-action-refs'
@@ -152,6 +152,11 @@ const LOCAL_REPLY_ACCOUNTS: Record<LocalChatAppSource, (externalId: string) => s
   plugin: (id) => (PLUGIN_CHAT_APPS_ENABLED ? `plugin:${pluginAccountOfConversation(id)}` : null)
 }
 
+/** Led by the turn's start: the same row across restarts, and before the turn's final report. */
+export const localReplyDeliveryId = (
+  reply: Pick<LocalReply, 'paneKey' | 'replyId' | 'turnId'>
+): string => reportDeliveryId(reply.turnId, reply.paneKey, reply.replyId)
+
 // Replies being written, by pane and reply id.
 const queueing = new Map<string, Promise<void>>()
 
@@ -198,8 +203,7 @@ export async function queueLocalReply(
   }
   const run = enqueueLocalFilledReply(journal, {
     account,
-    // Led by the turn's start: the same row across restarts, and before the turn's final report.
-    deliveryId: reportDeliveryId(turnId, paneKey, replyId),
+    deliveryId: localReplyDeliveryId({ paneKey, replyId, turnId }),
     conversation: key,
     sessionId: chatPaneKeySessionId(paneKey) ?? paneKey,
     prose: capAnswer(text, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),

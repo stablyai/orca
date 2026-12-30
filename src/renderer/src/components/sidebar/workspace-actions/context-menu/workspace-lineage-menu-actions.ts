@@ -1,14 +1,14 @@
 import { useMemo } from 'react'
-import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
-import type { BrowserWorkspace } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import { hasOwnBrowserActivity } from '@/lib/workspace/activity/worktree-activity-state'
-import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isStructuredTab } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import type { StructuredChatSleptAtByPaneKey } from '@/store/slices/agent-status/structured-sessions/structured-chat-slept-at'
 import { getWorkspaceDeleteLineage } from '../deletion/workspace-delete-lineage'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 
 type WorkspaceActivityMaps = {
   tabsByWorktree: Record<string, { id: string }[]>

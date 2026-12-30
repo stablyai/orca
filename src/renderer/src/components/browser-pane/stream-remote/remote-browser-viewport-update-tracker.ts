@@ -1,8 +1,8 @@
-import { decodeBrowserScreencastFrame } from '../../../../../shared/browser/screencast/browser-screencast-protocol'
+import { decodeBrowserScreencastFrame } from '#shared/browser/screencast/browser-screencast-protocol'
 import type {
   BrowserScreencastViewportUpdatedResult,
   BrowserScreencastViewportUpdateFailedResult
-} from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import {
   areRemoteViewportSizesNear,
   type RemoteBrowserStreamSubscription,

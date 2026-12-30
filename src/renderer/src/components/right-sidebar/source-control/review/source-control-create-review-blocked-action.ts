@@ -1,10 +1,10 @@
 import type {
   HostedReviewCreationBlockedReason,
   HostedReviewCreationEligibility
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { hostedReviewCreateFailureMessage } from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
 import type { Translate } from '../../../../i18n/use-translate'
-import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
 
 type ClickableBlockedCreateReviewReason = Extract<
   HostedReviewCreationBlockedReason,

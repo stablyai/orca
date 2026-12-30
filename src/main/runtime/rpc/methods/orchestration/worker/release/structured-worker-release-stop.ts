@@ -17,7 +17,7 @@ import {
   canReleaseWorkerWithoutOwnedTerminal,
   structuredWorkerEffectSessionId
 } from '../../../../../orchestration/terminal-authority/release/terminal-less-worker-release'
-import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closeStructuredAgentSessionChild } from '../../../../../agent-session/lifecycle/structured-agent-session-close'
 import {

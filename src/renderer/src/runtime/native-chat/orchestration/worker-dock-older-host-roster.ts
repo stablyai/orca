@@ -3,7 +3,7 @@ import {
   WORKER_DOCK_FAILURE_MS,
   WORKER_DOCK_UNVERIFIED_READY_MS,
   type WorkerDockEntry
-} from '../../../../../shared/orchestration/dock/worker-dock'
+} from '#shared/orchestration/dock/worker-dock'
 
 /** The current-work rule as far as a snapshot can tell: hosts predating currentOnly send every
  *  eligible record, so finished and older failures are dropped here; a current host's rows pass. */

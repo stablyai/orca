@@ -13,7 +13,7 @@ import type { DesktopLayoutView } from '../persistence/workspace-layout-beside'
 import { editorFileKey, editorTabFile } from '../editor-tabs/workspace-layout-editor-tab-file'
 import type { LayoutContentTab, LayoutEditorFile, WorkspaceLayout } from '../workspace-layout-model'
 
-export type EditorRowScope = {
+type EditorRowScope = {
   key: string
   workspace: WorkspaceLayout
   view: Pick<DesktopLayoutView, 'editorDrafts'>

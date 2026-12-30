@@ -16,22 +16,23 @@ import {
   readSavedReviewText,
   saveCommitDraft,
   saveReviewText,
+  sentCommitKey,
   subscribeCommitDraft,
   subscribeWorktreeCommitDraftRetirement
 } from '@/lib/source-control/drafts/source-control-commit-draft-session'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   GitConflictOperation,
   GitStatusResult,
   GitUpstreamStatus,
   RebaseStopToken
-} from '../../../../../../shared/git/status/git-status-types'
+} from '#shared/git/status/git-status-types'
 import type { SourceControlActionError } from '../sync/action-error'
 import type { CreatePrIntentNotice } from '../commit/commit-area-types'
-import type { SentCommit } from '../commit/sent-commit'
+import { formatSentCommit, parseSentCommit, type SentCommit } from '../commit/sent-commit'
 import {
   createPrIntentCurrentTargetConflictsWithToken,
   type CreatePrIntentCurrentTarget,
@@ -164,7 +165,7 @@ function createRecord(draftKey: string): WorktreeOperationRecord {
     draft: readCommitDraft(draftKey),
     createReviewDraft: readSavedCreateReviewDraft(draftKey),
     commitError: null,
-    sentCommit: null,
+    sentCommit: parseSentCommit(readCommitDraft(sentCommitKey(draftKey))),
     isCommitting: false,
     isAbortingOperation: false,
     isContinuingRebase: false,
@@ -290,6 +291,10 @@ export function getWorktreeOperationStore(
     if (draft !== store.getState().draft) {
       store.setState({ draft })
     }
+    const sent = readCommitDraft(sentCommitKey(draftKey))
+    if (!store.getState().isCommitting && sent !== formatSentCommit(store.getState().sentCommit)) {
+      store.setState({ sentCommit: parseSentCommit(sent) })
+    }
     const saved = readSavedReviewText(draftKey)
     if (saved !== reviewText) {
       reviewText = saved
@@ -300,6 +305,17 @@ export function getWorktreeOperationStore(
   })
   entries.set(key, { store, worktreeId, hostId, instanceId, stopDraftSync })
   return store
+}
+
+/** Saved like the draft, so a run that quit meanwhile still learns that the commit was made. */
+export function writeSentCommit(
+  store: WorktreeOperationStore,
+  sentCommit: SentCommit | null
+): void {
+  store.setState({ sentCommit })
+  if (store !== UNOWNED_STORE && !retiredStores.has(store)) {
+    saveCommitDraft(sentCommitKey(store.getState().draftKey), formatSentCommit(sentCommit))
+  }
 }
 
 /** Draft writes also reach the saved copy, which remounts and the next run read. */

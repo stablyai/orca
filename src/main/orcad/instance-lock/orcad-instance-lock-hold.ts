@@ -10,8 +10,8 @@ import {
   parseOrcadInstanceLockRecord,
   type OrcadLockRecord
 } from './orcad-instance-lock-record'
-import type { OrcadUnexpectedExit } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-unexpected-exit'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import type { OrcadUnexpectedExit } from '#shared/remote-runtime/orcad-lifecycle/orcad-unexpected-exit'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type OrcadInstanceLock = {
   readonly path: string

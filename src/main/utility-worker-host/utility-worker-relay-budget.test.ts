@@ -309,9 +309,16 @@ describe('UtilityWorkerHost replacement', () => {
       const replies: unknown[] = []
       healthy.on('message', (message) => replies.push(message))
 
+      const remote = host.spawnRemote(
+        { filename: 'scan.js', name: 'orca-workspace-space-scan' },
+        () => {},
+        () => {
+          throw new Error('interrupted a healthy scan')
+        }
+      )
       const failures: unknown[] = []
       spawn().on('error', (error) => failures.push(error))
-      answer(1, {
+      answer(2, {
         type: 'error',
         error: { name: 'Error', message: 'EINVAL', code: 'ERR_WORKER_INIT_FAILED' }
       })
@@ -334,6 +341,9 @@ describe('UtilityWorkerHost replacement', () => {
       expect(replies).toEqual(['still here'])
       expect(children[0]!.killed).toBe(false)
       const healthyExit = healthy.terminate()
+      vi.advanceTimersByTime(2_000)
+      expect(children[0]!.killed).toBe(false)
+      remote('exit')
       vi.advanceTimersByTime(2_000)
       expect(children[0]!.killed).toBe(true)
       await healthyExit

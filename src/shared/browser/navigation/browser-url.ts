@@ -9,6 +9,7 @@ import {
   normalizeCertificateHostname
 } from './scheme-less-host-port'
 import { isSearchableUnknownSchemeInput } from './unknown-scheme-search'
+import { withoutPastedWindowsPathWrapping } from '../../file-access/typed-wsl-host-path'
 import { isCanonicalIpv4Loopback } from '../../network/loopback-address'
 import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-component'
 
@@ -253,7 +254,7 @@ function hasDottedHostQueryBeforeSpace(input: string, firstSpace: number): boole
   )
 }
 
-export function looksLikeSearchQuery(input: string): boolean {
+function looksLikeSearchQuery(input: string): boolean {
   const firstSpace = input.indexOf(' ')
   return (
     (firstSpace !== -1 && !hasDottedHostQueryBeforeSpace(input, firstSpace)) ||
@@ -268,7 +269,7 @@ export function looksLikeSearchQuery(input: string): boolean {
   )
 }
 
-export type BrowserNavigationTarget = {
+type BrowserNavigationTarget = {
   url: string
   isSearch: boolean
 }
@@ -286,12 +287,15 @@ export function resolveBrowserNavigationTarget(
   if (localDevAddress) {
     return { url: localDevAddress.toString(), isSearch: false }
   }
-  const fileUrl = browserFilePathToUrl(trimmed)
+  // Only address bars opt into search fallback; main navigation/webview validation must reject non-URLs.
+  const searchEnabled = searchEngine !== undefined
+  // Typed input only: Explorer's "Copy as path" puts a Windows path in quotes.
+  const fileUrl = browserFilePathToUrl(
+    searchEnabled ? withoutPastedWindowsPathWrapping(trimmed) : trimmed
+  )
   if (fileUrl) {
     return { url: fileUrl, isSearch: false }
   }
-  // Only address bars opt into search fallback; main navigation/webview validation must reject non-URLs.
-  const searchEnabled = searchEngine !== undefined
   if (searchEnabled && SCOPED_CODE_NAME.test(trimmed)) {
     return {
       url: buildSearchUrl(trimmed, searchEngine ?? DEFAULT_SEARCH_ENGINE, options),

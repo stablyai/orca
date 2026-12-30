@@ -1,6 +1,6 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { HostScopedRepoKey } from '../../../../../shared/repository/repo-host-identity'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { HostScopedRepoKey } from '#shared/repository/repo-host-identity'
 import type { SetupScriptPromptState } from './setup-script-prompt-render-state'
 
 export const SETUP_PROMPT_INSPECTION_CACHE_TTL_MS = 30_000

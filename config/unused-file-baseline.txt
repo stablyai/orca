@@ -53,23 +53,26 @@
 1 src/main/runtime/rpc/methods/client-state/client-ui-schemas.ts # compile check, read by ui-state-schema-parity-checks.ts
 1 src/main/runtime/rpc/methods/rpc-method-share.ts # only the share admission test uses it
 1 src/main/runtime/session-lifecycle/projection/manual-pane-move.ts # manual account switch; PRs #78052 and #84801 use it
-1 src/main/runtime/terminal/recovery/terminal-limit-availability.ts # back since the revert in #71486, not wired yet; PR #87580 uses it
-1 src/main/runtime/terminal/recovery/terminal-limit-eligibility.ts # back since the revert in #71486, not wired yet; PR #87580 uses it
 1 src/main/runtime/workspaces/task-folder/task-folder-materializer.ts # multi-repo projects (#58175), not wired yet
 1 src/main/skills/package-archive/skill-package-creation.ts # builds packages for the skill tests
-1 src/main/workspaces/chat-move/move-bundle.ts # chat move between hosts; PRs #94219 and #94296 use it
-1 src/main/workspaces/chat-move/move-git.ts # chat move between hosts; PRs #94219 and #94296 use it
-1 src/main/workspaces/chat-move/move-record.ts # chat move between hosts; PRs #94219 and #94296 use it
-1 src/main/workspaces/chat-move/move-snapshot.ts # chat move between hosts; PRs #94219 and #94296 use it
-1 src/main/workspaces/chat-move/move-workspace.ts # chat move between hosts; PRs #94219 and #94296 use it
 1 src/renderer/src/components/browser-pane/import/BrowserDataImportFolder.tsx # browser import redesign; PR #94304 uses it
 1 src/renderer/src/components/browser-pane/import/BrowserDataImportReview.tsx # browser import redesign; PR #94304 uses it
 1 src/renderer/src/components/browser-pane/import/BrowserDataImportSourceSelect.tsx # browser import redesign; PR #94304 uses it
 1 src/renderer/src/components/browser-pane/import/BrowserDataImportSteps.tsx # browser import redesign; PR #94304 uses it
 1 src/renderer/src/components/browser-pane/import/use-browser-import-folder.ts # browser import redesign; PR #94304 uses it
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/check-order.ts # pull request sidebar Checks tab list, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/checks-pane-details.tsx # pull request sidebar Checks tab list, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/checks-pane-row.tsx # pull request sidebar Checks tab list, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/presentation/checks-pane.tsx # pull request sidebar Checks tab list, pending wiring in PR #69606
+1 src/renderer/src/components/right-sidebar/checks-panel/pull-request-sidebar-telemetry.ts # pull request sidebar telemetry, pending wiring in PRs #69606 and #89683
+1 src/renderer/src/components/right-sidebar/hosted-review/creation/pull-request-base-branch-picker.tsx # pull request sidebar create form, pending wiring in PRs #89683 and #69606
+1 src/renderer/src/components/right-sidebar/hosted-review/creation/pull-request-branch-name.tsx # pull request sidebar create form, pending wiring in PRs #89683 and #69606
+1 src/renderer/src/components/right-sidebar/hosted-review/creation/pull-request-create-button.tsx # pull request sidebar create form, pending wiring in PRs #89683 and #69606
+1 src/renderer/src/components/right-sidebar/hosted-review/creation/pull-request-create-form.tsx # pull request sidebar create form, pending wiring in PRs #89683 and #69606
 1 src/renderer/src/components/settings/chat/CustomAcpAgentsSetting.tsx # custom ACP agents (#90052), only a fixture shows it yet
 1 src/renderer/src/components/task-page/linear/item-drawer/LinearItemDrawer.tsx # left over after #1970; PR #78770 still changes the sheet
 1 src/renderer/src/components/task-page/linear/item-drawer/linear-item-drawer-sheet.tsx # left over after #1970; PR #78770 still changes the sheet
+1 src/renderer/src/runtime/source-control/reviews/hosted-review-properties-client.ts # Pull request permissions cache (#71698)
 1 src/renderer/src/store/native-chat/drafts/native-chat-draft-reset.ts # test reset
 1 src/shared/agent-hook-listener/configuration/agent-hook-consent-offer.ts # hook consent (#73481), not wired yet
 1 src/shared/agent-hook-listener/state/agent-hook-status-cache.ts # left over after the revert of #10179; tests in PRs #67298, #80957 and #89556 use it

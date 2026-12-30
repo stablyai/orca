@@ -32,7 +32,7 @@ import {
   type LocalBaseRefCardAction,
   type LocalBaseRefCardTone
 } from './local-base-ref-not-updated-card'
-import type { LocalBaseBranchSyncFailure } from '../../../../../../shared/worktree/base-refs/local-base-branch-sync'
+import type { LocalBaseBranchSyncFailure } from '#shared/worktree/base-refs/local-base-branch-sync'
 import type { LocalOnlyToastContext } from './local-base-ref-local-only-toast'
 
 export type Phase =

@@ -1,5 +1,5 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
 import type { TerminalInputPart } from '../input/terminal-input-part'
 import type { TerminalOutputPart } from '../output/terminal-output-part'

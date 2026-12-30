@@ -1,4 +1,4 @@
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
 export type AutomationRunHistoryArrowKey = 'ArrowUp' | 'ArrowDown'

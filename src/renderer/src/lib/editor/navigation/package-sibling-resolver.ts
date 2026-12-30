@@ -1,12 +1,19 @@
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
+import { PATH_EXISTENCE_BATCH_MAX } from '#shared/file-access/path-existence-batch'
 import {
   createTimedLruCache,
   foldNameSeparators,
   mapWithBoundedConcurrency
 } from './definition-candidate-ranking'
+import { matchesGoPackageQualifier, type GoPackageQualifier } from './go-package-qualifier'
 import { joinWorktreePath, normalizePosixUnderRoot } from './import-candidate-paths'
 import { listGoPackageSiblingFiles } from './language-import-resolvers'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
-import type { DefinitionSearchHost, SymbolDefinitionTarget } from './symbol-definition-resolver'
+import type {
+  DefinitionSearchHost,
+  ResolveDefinitionRequest,
+  SymbolDefinitionTarget
+} from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
 const MAX_JAVA_SIBLINGS = 16
@@ -53,6 +60,82 @@ function packageDeclarationWindow(sourceText: string): string {
   return sourceText
     .slice(index, index + PACKAGE_HEADER_WINDOW)
     .replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
+}
+
+/** Every file can, unless the symbol is qualified by an imported package that the file is not part of. */
+export function canDeclareInGoPackage(
+  qualifier: GoPackageQualifier | null,
+  request: ResolveDefinitionRequest,
+  relativePath: string,
+  content: string
+): boolean {
+  if (!qualifier) {
+    return true
+  }
+  const packageName = extractGoPackageName(content)
+  const directory = directoryOf(relativePath)
+  // An external test (`package store_test`) shares its directory with the package it imports.
+  const isOwnPackage =
+    directory === directoryOf(normalizeRelativePath(request.relativePath, request.worktreePath)) &&
+    packageName === extractGoPackageName(request.sourceText)
+  return !isOwnPackage && matchesGoPackageQualifier(qualifier, packageName, directory)
+}
+
+export function directoryOf(relativePath: string): string {
+  return relativePath.slice(0, Math.max(relativePath.lastIndexOf('/'), 0))
+}
+
+/** Use a root module only if no workspace or nested module can change what the import means. */
+export async function narrowGoPackageDefinitions(
+  request: ResolveDefinitionRequest,
+  host: DefinitionSearchHost,
+  importPath: string,
+  targets: SymbolDefinitionTarget[]
+): Promise<SymbolDefinitionTarget[]> {
+  const directories = new Set(targets.map((target) => directoryOf(target.relativePath)))
+  if (directories.size < 2) {
+    return targets
+  }
+  directories.add(directoryOf(normalizeRelativePath(request.relativePath, request.worktreePath)))
+  const markers = new Set(['go.mod', 'go.work'])
+  for (let directory of directories) {
+    if (directory && normalizePosixUnderRoot(directory) !== directory) {
+      return targets
+    }
+    while (directory && !markers.has(`${directory}/go.mod`)) {
+      markers.add(`${directory}/go.mod`)
+      markers.add(`${directory}/go.work`)
+      if (markers.size > PATH_EXISTENCE_BATCH_MAX) {
+        return targets
+      }
+      directory = directoryOf(directory)
+    }
+  }
+  const paths = Array.from(markers, (path) => joinWorktreePath(request.worktreePath, path))
+  const found = await host.pathsExist(paths, { codedAbsenceOnly: true })
+  if (
+    request.signal?.aborted ||
+    found.length !== paths.length ||
+    !found[0] ||
+    found.slice(1).some(Boolean)
+  ) {
+    return targets
+  }
+  const file = await host.readFile(paths[0])
+  if (!file || file.isBinary || file.content.length > MAX_PARSE_BYTES) {
+    return targets
+  }
+  const modulePath = /^[ \t]*module[ \t]+("?)([^\s"\\]+?)\1[ \t]*(?:\/\/.*)?$/m.exec(
+    file.content
+  )?.[2]
+  if (!modulePath) {
+    return targets
+  }
+  const local = targets.filter((target) => {
+    const dir = directoryOf(target.relativePath)
+    return importPath === (dir ? `${modulePath}/${dir}` : modulePath)
+  })
+  return local.length ? local : targets
 }
 
 export function extractGoPackageName(sourceText: string): string | null {

@@ -1,9 +1,9 @@
-import { formatKeybindingList } from '../../../../../shared/keybindings/formatting'
-import { getEffectiveKeybindingsForAction } from '../../../../../shared/keybindings/effective'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
-import { parseKeybinding } from '../../../../../shared/keybindings/parser'
-import { platformModifiers } from '../../../../../shared/keybindings/matching-key'
-import { resolveWindowShortcutAction } from '../../../../../shared/keybindings/window-shortcut-policy'
+import { formatKeybindingList } from '#shared/keybindings/formatting'
+import { getEffectiveKeybindingsForAction } from '#shared/keybindings/effective'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import { parseKeybinding } from '#shared/keybindings/parser'
+import { platformModifiers } from '#shared/keybindings/matching-key'
+import { resolveWindowShortcutAction } from '#shared/keybindings/window-shortcut-policy'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
@@ -14,13 +14,13 @@ import {
 import {
   getUnavailableKeybindingActionIds,
   maskUnavailableKeybindingOverrides
-} from '../../../../../shared/keybindings/keybinding-feature-gates'
+} from '#shared/keybindings/keybinding-feature-gates'
 import type {
   KeybindingActionId,
   KeybindingInput,
   KeybindingOverrides
 } from '#shared/keybindings/types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 
 export function useAgentMenuShortcutLabels(

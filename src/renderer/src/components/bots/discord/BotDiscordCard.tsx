@@ -18,11 +18,11 @@ import {
   discordMembersOf,
   type Bot,
   type BotDiscordServer
-} from '../../../../../shared/bot-types'
+} from '#shared/bot-types'
 import {
   BOT_DISCORD_GUILD_IN_USE,
   discordGuildDefaultBot
-} from '../../../../../shared/connector-bot-discord-contract'
+} from '#shared/connector-bot-discord-contract'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
 import { BotConnectorSection } from '../connectors/bot-connector-people'

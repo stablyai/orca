@@ -59,7 +59,7 @@ export type GitHubWorkItem = {
   namedBySearch?: boolean
 }
 
-export type GitHubAssignableUser = {
+type GitHubAssignableUser = {
   login: string
   name?: string | null
   avatarUrl?: string | null
@@ -196,6 +196,7 @@ export type DetailPayload =
       labels: string[]
       assignees: string[]
       headSha?: string
+      mergeMethodSettings?: GitHubPRMergeMethodSettings
       checks: GitHubDetailCheck[]
     }
   | {

@@ -1,6 +1,6 @@
-import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
-import { isRemoteRebaseBaseRef } from '../../../../../../shared/source-control/dropdown/source-control-dropdown-labels'
+import type { GitBranchCompareSummary } from '#shared/git/diff/git-diff-compare-types'
+import type { GitConflictOperation } from '#shared/git/status/git-status-types'
+import { isRemoteRebaseBaseRef } from '#shared/source-control/dropdown/source-control-dropdown-labels'
 import type {
   RebaseAutoStashSetting,
   RebaseStopInspectFailure,
