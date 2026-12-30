@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentSessionTurnActivity } from '#shared/agent-session/agent-session-wire'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalApprovalItem,
+  AgentJournalRenderItem,
+  AgentJournalResolution
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { selectStructuredAgentTurnActivity } from '#shared/native-chat/transcript/turns/native-chat-turn-activity'
 import { createClaudeJournalTranslator } from './claude-structured-journal-translation'
 
@@ -53,6 +57,12 @@ function runningTurn() {
   return current
 }
 
+const answer = (state: AgentJournalResolution['state']): AgentJournalResolution => ({
+  state,
+  selectedOptionId: null,
+  resolvedBy: null,
+  resolvedAt: null
+})
 const text = (value: string) => ({ type: 'text', text: value })
 const signOfLife = { type: 'system', subtype: 'thinking_tokens', estimated_tokens: 5 }
 const command = {
@@ -166,26 +176,38 @@ it('keeps to an announced retry, but not into the next turn', () => {
 it('says nothing while the person is still on the page a question opened', () => {
   const { items, silent } = runningTurn()
   const turnItemId = items.find(({ body }) => body.kind === 'turn')!.itemId
-  const turnScope = { kind: 'turn', turnItemId }
-  const page = { kind: 'url' as const, url: 'https://example.com/sign-in' }
-  const body = (completedAt?: number) => ({
-    kind: 'approval' as const,
+  const page = (completedAt?: number): AgentJournalApprovalItem => ({
+    kind: 'approval',
     title: 'Sign in',
     detail: null,
     options: [],
-    subject: completedAt === undefined ? page : { ...page, completedAt },
-    resolution: { state: 'resolved' as const, optionId: 'open', answeredAt: 0 }
+    subject: { kind: 'url', url: 'https://example.com/sign-in', completedAt },
+    resolution: answer('resolved')
   })
-  const row = { itemId: 'page', sequence: 9, revision: 1, observedAt: 0, turnScope, body: body() }
-  items.push(row as unknown as AgentJournalRenderItem)
+  const row: AgentJournalRenderItem = {
+    itemId: 'page',
+    sequence: 9,
+    revision: 1,
+    observedAt: 0,
+    turnScope: { kind: 'turn', turnItemId },
+    body: page()
+  }
+  items.push(row)
   vi.advanceTimersByTime(30 * MINUTE)
   expect(silent()).toBe(false)
-  row.body = body(1)
+  row.body = page(1)
   expect(silent()).toBe(true)
 })
 
 it('says nothing while a question without a tool waits, and counts anew from its answer', () => {
   const { items, journal, silent } = runningTurn()
+  const question = (state: AgentJournalResolution['state']): AgentJournalApprovalItem => ({
+    kind: 'approval',
+    title: 'Which one?',
+    detail: null,
+    options: [],
+    resolution: answer(state)
+  })
   journal.handle({
     type: 'prompt',
     sessionId: 'orca',
@@ -193,23 +215,24 @@ it('says nothing while a question without a tool waits, and counts anew from its
       promptKey: 'ask-1',
       requestId: 'request-1',
       toolUseId: 'request-1',
+      toolName: 'example',
+      kind: 'approval',
+      input: {},
+      suggestions: [],
+      questionIds: [],
+      settle: () => {},
       elicitation: {
-        body: {
-          kind: 'approval',
-          title: 'Which one?',
-          detail: null,
-          options: [],
-          resolution: { state: 'pending' }
-        }
+        body: question('pending'),
+        reply: () => ({ action: 'cancel' })
       }
     }
-  } as unknown as Parameters<typeof journal.handle>[0])
+  })
   const card = items.at(-1)!
   expect(card.body).toMatchObject({ resolution: { state: 'pending' } })
   vi.advanceTimersByTime(30 * MINUTE)
   expect(silent()).toBe(false)
   journal.journalPrompts.resolve('ask-1')
-  card.body = { ...card.body, resolution: { state: 'resolved' } } as typeof card.body
+  card.body = question('resolved')
   vi.advanceTimersByTime(9 * MINUTE)
   expect(silent()).toBe(false)
   vi.advanceTimersByTime(2 * MINUTE)
@@ -223,12 +246,12 @@ it('counts a turn taken over after a restart from the moment it was taken over',
       sessionId: 'claude-1',
       turnId: 'kept',
       startedAt: -90 * MINUTE,
-      userItemId: null
+      userItemId: 'prompt'
     },
     tools: [],
     backgroundTasks: [],
     subagentLaunches: new Map()
-  } as unknown as Parameters<typeof journal.adoptKept>[0])
+  })
   vi.advanceTimersByTime(9 * MINUTE)
   expect(silent()).toBe(false)
   vi.advanceTimersByTime(MINUTE)
