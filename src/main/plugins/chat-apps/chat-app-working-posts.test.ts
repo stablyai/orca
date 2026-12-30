@@ -83,6 +83,7 @@ async function startOrca() {
     can,
     limits: { text: { max: 4_000, countIn: 'characters' } },
     start: () => undefined,
+    gone: new AbortController().signal,
     close: async () => undefined,
     send: async (message) => {
       const { id, text } = message
@@ -105,6 +106,7 @@ async function startOrca() {
       }
       return said ?? { kind: 'done' }
     },
+    download: async () => ({ kind: 'unknown' }),
     busy: async ({ message }, on) => {
       const said = await app('busy')
       if (!said) {

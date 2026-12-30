@@ -16,12 +16,13 @@ export const CHAT_WORKER_METHODS = {
   edit: 'chat.edit',
   remove: 'chat.remove',
   busy: 'chat.busy',
+  download: 'chat.download',
   /** Also answers for a connect that failed or was given up: afterwards nothing of it is left. */
   close: 'chat.close'
 } as const
 
 /** The functions of a connection that a plugin may leave out. */
-export const CHAT_OPTIONAL_CALLS = ['edit', 'remove', 'busy'] as const
+export const CHAT_OPTIONAL_CALLS = ['edit', 'remove', 'busy', 'download'] as const
 export type ChatOptionalCall = (typeof CHAT_OPTIONAL_CALLS)[number]
 
 /** worker → host: the plugin's `Chat`. Only `orca.chat` may send them, never `orca.host.call`. */
@@ -34,10 +35,13 @@ export const CHAT_HOST_METHODS = {
 
 export const CHAT_CONNECT_TIMEOUT_MS = 60_000
 export const CHAT_CALL_TIMEOUT_MS = 30_000
+export const CHAT_DOWNLOAD_TIMEOUT_MS = 60_000
 export const CHAT_CLOSE_TIMEOUT_MS = 5_000
 
 const ID_MAX_LENGTH = 512
 const LABEL_MAX_LENGTH = 200
+const FILE_ID_MAX_LENGTH = 4096
+const MOST_FILES = 100
 export const OWNER_TEXT_MAX_LENGTH = 1_000
 /** Far above any chat app's own limit. A longer message is refused, never cut: it is an order. */
 export const CHAT_MESSAGE_TEXT_MAX_LENGTH = 256 * 1024
@@ -75,11 +79,19 @@ const personSchema = lazyZodSchema(() =>
   })
 )
 
+/** The id is often an address with a key in it. */
+const fileSchema = lazyZodSchema(() =>
+  z.object({ id: z.string().min(1).max(FILE_ID_MAX_LENGTH), name: label().optional() })
+)
+export type ChatFile = z.infer<typeof fileSchema>
+const files = () => z.array(fileSchema).max(MOST_FILES).optional()
+
 const quoteSchema = lazyZodSchema(() =>
   z.object({
     id: id(),
     sender: personSchema.optional(),
-    text: cut(QUOTE_TEXT_MAX_LENGTH).optional()
+    text: cut(QUOTE_TEXT_MAX_LENGTH).optional(),
+    files: files()
   })
 )
 
@@ -95,6 +107,7 @@ const incomingSchema = lazyZodSchema(() =>
     sender: personSchema,
     sentAt: time().optional(),
     text: z.string().max(CHAT_MESSAGE_TEXT_MAX_LENGTH),
+    files: files(),
     addressed: word(['me', 'others', 'nobody'], 'nobody'),
     replyTo: quoteSchema.optional(),
     threadStart: quoteSchema.optional()
