@@ -193,7 +193,9 @@ export function useNativeChatPtyComposerSend(args: {
             // The whole message has left by now, so its recovery actions cannot race it.
             void pendingHandle.outcome?.then(async (outcome) => {
               const accepted = await allAccepted()
-              if (id && (outcome !== 'submitted' || !accepted)) {
+              if (id && retry && outcome === 'not-submitted') {
+                args.optimisticSendOutcome?.reject(id)
+              } else if (id && (outcome !== 'submitted' || !accepted)) {
                 args.optimisticSendOutcome?.holdUnanswered(id)
               }
             })
