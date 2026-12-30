@@ -1,9 +1,11 @@
 import type { MobileSessionGroups } from '../../session/mobile-session-groups'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { Keyboard } from 'react-native'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useLeaveHostList } from '../../navigation/route-handoff'
+import { RouteBesideHostListContext } from '../../navigation/route-shown'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { keepReturnedFile } from '../../session/tabs/pending-session-selection'
 import { useSessionLeaveGuard } from '../../session/session-leave-guard'
@@ -122,7 +124,14 @@ export function useMobileSessionMarkdownActions(
 
   const ignoredBack = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(ignoredBack.current), [])
+  const besideHostList = useContext(RouteBesideHostListContext)
+  const leaveHost = useLeaveHostList(true)
   const leaveSession = useCallback(() => {
+    // Going back would only empty this side: the list is on screen already.
+    if (besideHostList) {
+      leaveHost()
+      return
+    }
     const { router: leaving } = scopeRef.current.route
     const alone = !leaving.canGoBack()
     leaving.back()
@@ -137,7 +146,7 @@ export function useMobileSessionMarkdownActions(
         router.replace(`/h/${encodeURIComponent(hostId)}`)
       }
     }, IGNORED_BACK_MS)
-  }, [])
+  }, [besideHostList, leaveHost])
 
   // The sheet's Copy and Discard both settle the phone's drafts, so none is offered back next time.
   const leaveSessionDroppingDrafts = useCallback(

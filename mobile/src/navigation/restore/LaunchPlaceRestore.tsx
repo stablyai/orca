@@ -12,12 +12,14 @@ import {
   placeHostId,
   placeSessionTarget,
   readLaunchPlace,
+  type LaunchPlace,
   type PlaceNavigationState
 } from './launch-place'
 import {
   decideLaunchPlace,
   LAUNCH_PLACE_KEY,
   launchPlaceDecided,
+  reopenPlaceStack,
   RESTORE_DEADLINE_MS,
   saveLaunchPlace,
   settleLaunchPlace,
@@ -68,7 +70,15 @@ export function LaunchPlaceRestore({ stored }: { stored: Promise<string | null> 
   const router = useRouter()
   const openHostStackRoute = useOpenHostStackRoute(true, true)
 
-  const reopen = useEffectEvent((href: string) => {
+  const reopen = useEffectEvent(({ href, stack }: LaunchPlace) => {
+    if (href === null) {
+      return
+    }
+    if (stack) {
+      reopenPlaceStack(stack, href)
+      router.push(stack.screen)
+      return
+    }
     const session = placeSessionTarget(href)
     if (session) {
       openHostStackRoute(placeHostId(href) ?? '', session)
@@ -110,9 +120,7 @@ export function LaunchPlaceRestore({ stored }: { stored: Promise<string | null> 
         // Nothing was reopened, so replace the attempt just written.
         return saveLaunchPlace()
       }
-      if (attempt.href !== null) {
-        reopen(attempt.href)
-      }
+      reopen(attempt)
       decideLaunchPlace(attempt)
       setTimeout(settleLaunchPlace, SETTLE_MS)
     }

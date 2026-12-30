@@ -13,6 +13,7 @@ export async function openMobileAgentHistoryChat(args: {
   client: RpcClient
   session: AiVaultSession
   hostId: string
+  workspaceName: (worktreeId: string) => string | null
   assertCurrentOwner: () => void
   opened: (href: string) => void
   failed: (
@@ -38,7 +39,8 @@ export async function openMobileAgentHistoryChat(args: {
   })
   assertCurrentOwner()
   if (result.kind === 'opened') {
-    args.opened(mobileStructuredSessionHref(args.hostId, result.target))
+    const name = args.workspaceName(result.target.worktreeId)
+    args.opened(mobileStructuredSessionHref(args.hostId, result.target, name))
   } else if (result.kind === 'room') {
     // The caller's router adds this route's server, as for a chat's own route.
     args.opened(botGroupRouteHref(args.hostId, result.groupId, undefined, result.threadId))
