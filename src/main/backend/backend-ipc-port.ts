@@ -112,30 +112,16 @@ function createVirtualNativePort(
 
 type ChildTransport = ReturnType<typeof createRuntimePipeTransport>
 
-function processTransport(): ChildTransport | undefined {
-  if (typeof process.send !== 'function') {
-    return undefined
-  }
-  return {
-    get connected() {
-      return process.connected
-    },
-    send: (message) => process.send?.(message),
-    onMessage: (listener) => process.on('message', listener),
-    onDisconnect: (listener) => process.on('disconnect', listener)
-  }
-}
-
 export function createBackendChildIpcParent(
-  transport = processTransport()
+  transport: ChildTransport | NodeJS.Process = process
 ): BackendParentChannel | undefined {
-  if (!transport) {
+  if (typeof transport.send !== 'function') {
     return undefined
   }
   const emitter = new EventEmitter()
   const ports = new Map<number, ReturnType<typeof createVirtualNativePort>>()
   const sendEnvelope = (envelope: BackendIpcEnvelope): void => {
-    if (transport.connected) {
+    if (transport.connected && typeof transport.send === 'function') {
       try {
         transport.send(encodeEnvelope(envelope))
       } catch (error) {
@@ -146,7 +132,7 @@ export function createBackendChildIpcParent(
     }
   }
 
-  transport.onMessage((raw: unknown) => {
+  transport.on('message', (raw: unknown) => {
     if (!isBackendIpcEnvelope(raw)) {
       return
     }
@@ -170,7 +156,7 @@ export function createBackendChildIpcParent(
     }
   })
 
-  transport.onDisconnect(() => {
+  transport.on('disconnect', () => {
     for (const entry of ports.values()) {
       entry.closeRemote()
     }

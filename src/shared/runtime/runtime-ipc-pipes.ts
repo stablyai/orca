@@ -20,14 +20,13 @@ export function createRuntimePipeTransport(
       }
     }
   }
-  input.on('error', close).once('end', () => close())
+  input.on('error', close).once('end', close)
   let writeFailed = false
   const failWrite = (error: Error): void => {
     if (connected && !writeFailed) {
       writeFailed = true
       queue.length = 0
-      const notify = onWriteError ?? close
-      notify(error)
+      ;(onWriteError ?? close)(error)
     }
   }
   output.on('error', failWrite)
@@ -65,10 +64,15 @@ export function createRuntimePipeTransport(
         write()
       }
     },
-    onDisconnect(listener: (error?: Error) => void) {
-      disconnects.push(listener)
-    },
-    onMessage(listener: (message: unknown) => void) {
+    on(
+      ...[event, listener]:
+        | ['disconnect', (error?: Error) => void]
+        | ['message', (message: unknown) => void]
+    ) {
+      if (event === 'disconnect') {
+        disconnects.push(listener)
+        return
+      }
       const decoder = new StringDecoder('utf8')
       const parts: string[] = []
       input.on('data', (chunk: Buffer) => {

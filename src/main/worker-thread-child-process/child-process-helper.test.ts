@@ -223,7 +223,7 @@ it('reads a split UTF-8 IPC frame and the next frame in the same chunk', () => {
   const input = new PassThrough()
   const messages: unknown[] = []
   const transport = createRuntimePipeTransport(input, new PassThrough())
-  transport.onMessage((message) => messages.push(message))
+  transport.on('message', (message) => messages.push(message))
   const bytes = Buffer.from('{"text":"🙂"}\n{"id":2}\n')
   input.write(bytes.subarray(0, 11))
   input.end(bytes.subarray(11))
@@ -235,7 +235,7 @@ it('delivers finished replies after a launcher write fails', async () => {
   const output = new PassThrough()
   const messages: unknown[] = []
   const transport = createRuntimePipeTransport(input, output, () => {})
-  transport.onMessage((message) => messages.push(message))
+  transport.on('message', (message) => messages.push(message))
   const failed = once(output, 'error')
   output.end()
   transport.send({ ack: 1 })

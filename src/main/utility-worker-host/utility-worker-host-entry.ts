@@ -307,7 +307,7 @@ if (isIpcParent) {
       }
     )
   }
-  transport?.onDisconnect(() => shutdownHost('SIGTERM'))
+  transport?.on('disconnect', () => shutdownHost('SIGTERM'))
   process.on('SIGTERM', () => shutdownHost('SIGTERM'))
   process.on('SIGINT', () => shutdownHost('SIGINT'))
 }
