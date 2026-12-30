@@ -1077,6 +1077,19 @@ jobs:
         with:
           name: server-${{ matrix.run.old }}
           path: old-template
+      - name: Second build beside the first, for rounds that take turns on one runner
+        if: matrix.run.alt
+        env:
+          ORCA_UNMINIFIED_MAIN: '1'
+          ALT: ${{ matrix.run.alt }}
+        run: |
+          robocopy out "$env:RUNNER_TEMP\outcopy" /E /NFL /NDL /NJH /NP /MT:16 | Out-Null; if ($LASTEXITCODE -ge 8) { throw 'copy' }
+          git fetch -q --depth 1 "https://github.com/${{ github.repository }}" $env:ALT; if ($LASTEXITCODE) { throw 'fetch' }
+          git diff --stat HEAD FETCH_HEAD -- package.json pnpm-lock.yaml packages native config | Select-Object -Last 3
+          git checkout -q FETCH_HEAD -- src; if ($LASTEXITCODE) { throw 'checkout' }
+          pnpm exec electron-vite build --mode e2e; if ($LASTEXITCODE) { throw 'app' }
+          Rename-Item out out-alt; robocopy "$env:RUNNER_TEMP\outcopy" out /E /NFL /NDL /NJH /NP /MT:16 | Out-Null; if ($LASTEXITCODE -ge 8) { throw 'copy back' }
+          foreach ($d in 'out','out-alt') { "$d $((Get-ChildItem "$d\main" -Recurse -File).Count) files, new code: $([bool](Select-String -Path (Get-ChildItem "$d\main" -Recurse -Filter *.js).FullName -Pattern 'oweAfterGap' -List))" }; $global:LASTEXITCODE = 0
       - name: Start round 1 in the background
         id: w0
         if: ${{ !cancelled() && matrix.run.watch }}
