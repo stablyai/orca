@@ -28,7 +28,7 @@ import type { ExternalConversationLinkStore } from '../../external-conversations
 import type { DiscardableReplyJournal } from '../../local-connectors/disconnect-replies'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { InstalledChatAppHost } from './chat-app-host-install'
-import { APP, chatAppTestWorld } from './chat-app-accounts.test-fixture'
+import { APP, chatAppTestWorld, NOW } from './chat-app-accounts.test-fixture'
 
 const FOLDER = 'folder-scout'
 const ACCOUNT = 'acme.my-app/my-app/chat.example.com/scout'
@@ -112,7 +112,7 @@ function saveInChat(sessionId: string, messageId: string, body: AgentJournalMess
         providerHandle: null
       }
     },
-    Date.now()
+    NOW
   )
   chats.exec('COMMIT')
 }
@@ -127,8 +127,8 @@ function answerAll() {
     answerDeliveryId: deliveryId,
     prose: 'Done.'
   }))
-  fillJournalConnectorReplies(chats, fills, Date.now())
-  sentJournalConnectorReplies(chats, rows, Date.now())
+  fillJournalConnectorReplies(chats, fills, NOW)
+  sentJournalConnectorReplies(chats, rows, NOW)
   expect(readJournalConnectorReplies(chats)).toEqual([])
 }
 
@@ -478,7 +478,7 @@ const answerTo = (message: string, text: string): JournalConnectorReplyRow => {
     epoch: 'epoch',
     messageId: message,
     queued: false,
-    fill: { outcome: 'answered', answerDeliveryId: deliveryId, prose: text, filledAt: Date.now() }
+    fill: { outcome: 'answered', answerDeliveryId: deliveryId, prose: text, filledAt: NOW }
   }
 }
 
@@ -667,7 +667,7 @@ it.each([
 it('tells the plugin after a restart which message of each chat it took last', async () => {
   await startOrca()
   expect(world.plugin.last.input.seen).toBeUndefined()
-  const sentAt = Date.now()
+  const sentAt = NOW
   await write({ id: 'q2', sentAt })
   // A late one, and one that the app brings again without its time, bring nothing after them back.
   await write({ id: 'q1', sentAt: sentAt - 1 })
@@ -689,12 +689,12 @@ const DRINKS = {
   options: [{ label: 'Tea' }, { label: 'Coffee' }]
 }
 
-const pick = () => ({ id: 'pick', thread: 't1', text: '2', sentAt: Date.now() })
+const pick = () => ({ id: 'pick', thread: 't1', text: '2', sentAt: NOW })
 
 /** The assistant asks in the room and works on. */
 async function askDrinks() {
   const { state } = await startOrca()
-  world.plugin.onPost = () => ({ kind: 'done', id: 'card', sentAt: Date.now() - 1 })
+  world.plugin.onPost = () => ({ kind: 'done', id: 'card', sentAt: NOW - 1 })
   await write({ thread: 't1' })
   const { session } = taken[0]!
   asking[session] = DRINKS
@@ -725,7 +725,7 @@ it('brings a choice to the assistant that works on meanwhile', async () => {
 it('asks again after a restart, and takes no reply to the old post as an order', async () => {
   const session = await askDrinks()
   await world.quitOrca()
-  world.plugin.onPost = () => ({ kind: 'done', id: 'card2', sentAt: Date.now() - 1 })
+  world.plugin.onPost = () => ({ kind: 'done', id: 'card2', sentAt: NOW - 1 })
   const { state } = await startOrca()
   await expect.poll(() => readFileSync(state, 'utf8')).toContain('card2')
   await write({ thread: 't1', text: '2', replyTo: { id: 'card' } })

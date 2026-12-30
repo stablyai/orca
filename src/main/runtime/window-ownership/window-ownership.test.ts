@@ -22,12 +22,12 @@ import { WorkspaceLayoutStream } from '../terminal/surface/workspace-layout-stre
 import { restoreRecord, wsClaim } from './window-ownership-service.test-fixture'
 import { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
-import { fenceWindowSessionEntriesPatch } from './window-view-entries-fence'
+import { fenceWindowSessionEntriesPatch } from './window-view/window-view-entries-fence'
 import {
   fenceWindowSessionPatch,
   fenceWindowSessionStateSave,
   fenceWindowViewRecord
-} from './window-view-save-fence'
+} from './window-view/window-view-save-fence'
 
 const HOST: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
 const REPO_A = 'repo-a'
