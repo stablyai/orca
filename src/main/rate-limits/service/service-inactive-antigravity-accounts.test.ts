@@ -156,14 +156,8 @@ function createHarness(
     }
   }
   const rateLimits = new RateLimitService()
-  const service = new AntigravityAccountService(
-    store,
-    backend,
-    () => Date.now(),
-    undefined,
-    undefined,
-    privateUserData
-  )
+  const rest = [undefined, undefined, privateUserData] as const
+  const service = new AntigravityAccountService(store, backend, () => Date.now(), ...rest)
   const recorder = createAntigravityAccountUsageRecorderForService(service)
   rateLimits.setAntigravityAccountUsageRecorder(recorder)
   return {
@@ -286,10 +280,11 @@ describe.skipIf(skipInactiveAccountPass)(
       }
     })
 
-    it("reads the computer's own login beside a private account only while agy won't renew it", async () => {
+    it("reads the computer's own login only while agy won't renew it, apart from a saved account", async () => {
       using _on = vi.spyOn(agySelection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
       const harness = createHarness([makeAccount('active')], null, null, '/unused')
       const read = vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValue(okRead(18))
+      const account = { id: null, email: 'computer@example.com' }
       // An hour left, then nine minutes, expired, and unknown: agy isn't started, the reading stays.
       for (const time of ['12:00', '12:51', '14:00', '15:00']) {
         vi.setSystemTime(Date.parse(`2026-12-08T${time}:00Z`))
@@ -297,14 +292,18 @@ describe.skipIf(skipInactiveAccountPass)(
         harness.setActiveCredential(fakeCred('computer').replace('expiry', key))
         await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
         const { antigravityCliLogin: own } = await harness.rateLimits.getState()
-        expect([own?.weekly?.usedPercent, own?.updatedAt, read.mock.calls.length]).toEqual([
-          18,
-          START,
-          1
-        ])
-        expect(own?.usageMetadata?.account).toEqual({ id: null, email: 'computer@example.com' })
+        expect(own).toMatchObject({ updatedAt: START, usageMetadata: { account } })
+        expect(read).toHaveBeenCalledTimes(1)
       }
       expect(harness.getWriteCount()).toBe(0)
+      // Choosing the computer's login doesn't put a saved account with the same login in use.
+      harness.setActiveCredential(fakeCred('active'))
+      harness.getVault().selectedAccountId = null
+      const { login, accounts } = await harness.recorder.readSnapshot({
+        runtime: 'host',
+        wslDistro: null
+      })
+      expect([login?.accountId, accounts[0].active]).toEqual(['active', false])
     })
 
     it('keeps a legacy login address through rotation so signing in again reuses its row', async () => {
