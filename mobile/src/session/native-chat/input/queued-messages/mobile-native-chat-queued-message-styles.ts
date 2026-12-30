@@ -74,6 +74,7 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
   },
   headerFold: {
     flex: 1,
+    alignSelf: 'stretch',
     minWidth: 0,
     minHeight: QUEUE_HEADER_HEIGHT,
     flexDirection: 'row',
@@ -83,7 +84,7 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
   },
   foldChevron: {
     width: QUEUE_ICON_COLUMN,
-    minHeight: QUEUE_HEADER_HEIGHT,
+    minHeight: MIN_TOUCH_TARGET,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -217,7 +218,9 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: spacing.xs
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm
   },
   captionReturned: {
     color: colors.statusRed

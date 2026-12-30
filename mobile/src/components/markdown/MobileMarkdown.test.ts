@@ -3,6 +3,20 @@ import { parseGrowingMobileMarkdownTree } from './parsing/mobile-markdown-growin
 import { parseMobileMarkdownTree } from './parsing/mobile-markdown-tree'
 import { normalizeMobileMarkdownPreviewHtml } from './parsing/mobile-markdown-preview-html'
 
+it('recognizes a closing fence after an earlier lone CR', () => {
+  const tree = parseMobileMarkdownTree(
+    'First\rSecond\n\n```mermaid\nflowchart LR\n  A --> B\n```',
+    false
+  )
+
+  expect(tree.children[1]).toMatchObject({
+    type: 'code',
+    lang: 'mermaid',
+    value: 'flowchart LR\n  A --> B',
+    closed: true
+  })
+})
+
 describe('normalizeMobileMarkdownPreviewHtml', () => {
   it('preserves angle brackets and generics inside fenced and inline code', () => {
     expect(normalizeMobileMarkdownPreviewHtml('```html\n<div>x</div>\n```')).toBe(
@@ -192,4 +206,54 @@ it('parses indented README anchors after a break without turning code examples i
       }
     ])
   }
+})
+
+it('reads an indented HTML table as text and links, not code, and keeps its dash and hash', () => {
+  const source = [
+    '<table>',
+    '  <tr>',
+    '    <td>Plan</td>',
+    '    <td>Price</td>',
+    '  </tr>',
+    '  <tr>',
+    '    <td>',
+    '      Get <strong>Pro</strong> at <a href="https://example.org/pro">our site</a>',
+    '    </td>',
+    '    <td>-</td>',
+    '    <td>',
+    '      # 5',
+    '      in stock',
+    '    </td>',
+    '  </tr>',
+    '</table>'
+  ].join('\n')
+  expect(parseMobileMarkdownTree(source, false).children).toMatchObject([
+    { type: 'paragraph', children: [{ type: 'text', value: 'Plan\nPrice' }] },
+    {
+      type: 'paragraph',
+      children: [
+        { type: 'text', value: 'Get ' },
+        { type: 'strong' },
+        { type: 'text', value: ' at ' },
+        { type: 'link', url: 'https://example.org/pro' }
+      ]
+    },
+    { type: 'paragraph', children: [{ type: 'text', value: '-' }] },
+    { type: 'paragraph', children: [{ type: 'text', value: '# 5\nin stock' }] }
+  ])
+})
+
+it('leaves an indented table in a fenced HTML example as written', () => {
+  const table =
+    '<table>\n  <tr>\n    <td>A</td>\n  </tr>\n  <tr>\n    <td>-</td>\n  </tr>\n</table>'
+  const source = `<div>\n\`\`\`html\n${table}\n\`\`\`\n</div>`
+  expect(parseMobileMarkdownTree(source, false).children).toMatchObject([
+    { type: 'code', value: table }
+  ])
+})
+
+it('keeps an escaped tag in an indented HTML table visible', () => {
+  const source =
+    '<table>\n  <tr>\n    <td>A</td>\n  </tr>\n  <tr>\n    <td>&lt;Button&gt;</td>\n  </tr>\n</table>'
+  expect(JSON.stringify(parseMobileMarkdownTree(source, false))).toContain('<Button>')
 })

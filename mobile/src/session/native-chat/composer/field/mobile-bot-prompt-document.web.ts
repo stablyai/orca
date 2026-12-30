@@ -25,7 +25,7 @@ const leafText = (node: ProseMirrorNode): string =>
       ? imageMarker(node.attrs.number)
       : (node.text ?? '')
 
-export const { promptText, promptTextOffset, promptTextPosition } =
+export const { promptText, promptTextOffset, promptTextPosition, promptTextPositions } =
   createPromptTextMapping(leafText)
 
 export const promptSliceText = (slice: Slice): string =>

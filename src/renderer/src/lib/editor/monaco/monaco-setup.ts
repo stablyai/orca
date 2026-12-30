@@ -22,6 +22,7 @@ import { registerNimLanguage } from '../../monaco-languages/register-nim'
 import { registerJuliaLanguage } from '@/lib/monaco-languages/register-julia'
 import { registerPythonLanguage } from '../../monaco-languages/register-python'
 import { registerQuartoLanguage } from '../../monaco-languages/register-quarto'
+import { registerShellLanguage } from '@/lib/monaco-languages/register-shell'
 import { registerShellMarkdownAliases } from '../../monaco-languages/register-shell-markdown-aliases'
 import { registerSvelteLanguage } from '../../monaco-languages/register-svelte'
 import { registerSwiftLanguage } from '../../monaco-languages/register-swift'
@@ -120,6 +121,7 @@ runMonacoSetupSteps([
   ['Make language registration', () => registerMakeLanguage(monaco)],
   ['Julia language registration', () => registerJuliaLanguage(monaco)],
   ['Python language registration', () => registerPythonLanguage(monaco)],
+  ['Shell language registration', () => registerShellLanguage(monaco)],
   ['Swift language registration', () => registerSwiftLanguage(monaco)],
   ['JSONL language registration', () => registerJsonlLanguage(monaco)],
   ['dotenv language registration', () => registerDotenvLanguage(monaco)],

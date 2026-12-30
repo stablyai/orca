@@ -1,7 +1,7 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { resolveQualifiedWorktreeExecutionOwner } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { useRef, useState } from 'react'
-import { ChevronDown, Folder, House, LoaderCircle, SquarePen } from 'lucide-react'
+import { ChevronDown, Folder, LoaderCircle, SquarePen } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
@@ -82,7 +82,8 @@ export function NewThreadButton({ busy, launch }: Pick<Props, 'busy' | 'launch'>
   )
 }
 
-function matchDestination(_id: string, search: string, keywords: string[] = []) {
+/** Matches words, not scattered letters; the row's name is its first keyword. */
+export function matchDestination(_id: string, search: string, keywords: string[] = []) {
   const [name = '', ...context] = keywords
   const query = search.trim().normalize().toLowerCase()
   const normalized = name.normalize().toLowerCase()
@@ -254,11 +255,11 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
               {!isWebClientLocation() && (
                 <CommandItem
                   value="home"
-                  keywords={[t('threads.home', 'Home')]}
+                  keywords={[t('threads.home', 'No project')]}
                   onSelect={() => select(null)}
                 >
-                  <House className="size-4" />
-                  {t('threads.home', 'Home')}
+                  <Folder className="size-4" />
+                  {t('threads.home', 'No project')}
                 </CommandItem>
               )}
               {destinations.map(({ workspace, hostId, hostName, repo, title, current }) => {

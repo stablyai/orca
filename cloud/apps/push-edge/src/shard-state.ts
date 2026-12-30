@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import type { PushNotification } from '@orca-cloud/push-contract/send-messages'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
 
@@ -23,7 +22,7 @@ export type QueuedAlert = {
   host: string
   registrationId: string
   notification: PushNotification
-  // Loaded from storage, which has neither its text nor its IDs, only these two hashes of them.
+  // Loaded from storage, which has neither its text nor its IDs, only these two in the form of saved-ids.ts.
   general?: true
   collapseId: string
   dismissal?: string
@@ -61,10 +60,6 @@ export type ShardSnapshot = {
   receipts: Receipt[]
 }
 
-export const shortHash = (value: unknown): string =>
-  createHash('sha256').update(JSON.stringify(value)).digest('base64url').slice(0, 16)
-export const dismissalKey = (host: string, epoch: string, id: string): string =>
-  shortHash([host, epoch, id])
 // Roughly the characters each entry takes in a snapshot. Memory holds about twice that.
 const EVENT_WEIGHT = 170
 const RECEIPT_WEIGHT = 250

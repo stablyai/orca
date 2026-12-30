@@ -31,13 +31,19 @@ export function spawnShellProbe(
 /** With no program on its pipes, a shell's 'close' follows its exit well within this. */
 const CLOSE_AFTER_EXIT_MS = 50
 
+/** Takes over a finished shell's pipes and process group (null once empty); false leaves both here. */
+export type ShellProbeHandOver = (child: ChildProcess, group: number | null) => boolean
+
 export type ShellProbeLifetime = {
   /** SIGKILL the probe and everything its rc started, even once the shell itself has exited. */
   kill: () => void
   /** The probe is settled: stop guarding it at owner exit, so daemons its rc started live on. */
   release: () => void
-  /** Once the shell has exited, neither it nor its pipes keep this process running. */
-  unref: () => void
+  /**
+   * Once the shell has exited, neither it nor its pipes keep this process running. `handOver` takes
+   * the programs still on the pipes, for an owner whose exit must not end them.
+   */
+  unref: (handOver?: ShellProbeHandOver) => void
 }
 
 function groupExists(pid: number | undefined): boolean {
@@ -87,8 +93,11 @@ export function bindShellProbeLifetime(
   }
   let unrefTimer: ReturnType<typeof setTimeout> | undefined
   // An owner that ends before 'close' kills the group, and with it programs that hold no pipe.
-  const unrefUnlessClosed = (): void => {
+  const unrefUnlessClosed = (handOver?: ShellProbeHandOver): void => {
     unrefTimer = setTimeout(() => {
+      if (handOver?.(child, groupGone ? null : (child.pid ?? null))) {
+        return
+      }
       for (const handle of [child, child.stdin, child.stdout, child.stderr]) {
         if (handle && 'unref' in handle && typeof handle.unref === 'function') {
           handle.unref()
@@ -108,11 +117,11 @@ export function bindShellProbeLifetime(
       clearTimeout(unrefTimer)
       process.off('exit', kill)
     },
-    unref: () => {
+    unref: (handOver) => {
       if (child.exitCode !== null || child.signalCode !== null) {
-        unrefUnlessClosed()
+        unrefUnlessClosed(handOver)
       } else {
-        child.once('exit', unrefUnlessClosed)
+        child.once('exit', () => unrefUnlessClosed(handOver))
       }
     }
   }

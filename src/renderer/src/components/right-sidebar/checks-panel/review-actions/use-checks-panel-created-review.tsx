@@ -6,14 +6,16 @@ import { forgetCreateReviewDraft } from '../../source-control/panel/worktree-ope
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
+import { matchesCreatedGitLabReview } from '../refresh/checks-panel-git-status-snapshot'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export function useChecksPanelCreatedReview({
   workspace,
+  panel,
   review,
   polling,
   reviewActions
-}: Pick<ChecksPanelGroups, 'workspace' | 'review' | 'polling' | 'reviewActions'>) {
+}: Pick<ChecksPanelGroups, 'workspace' | 'panel' | 'review' | 'polling' | 'reviewActions'>) {
   const { activeWorktree, activeWorktreeId, branch, operationStore, repo } = workspace
   const {
     fetchHostedReviewForBranch,
@@ -83,7 +85,14 @@ export function useChecksPanelCreatedReview({
             mrNumberOverride: result.number,
             headShaOverride: refreshedGitLabReview?.headSha,
             projectRefOverride: refreshedGitLabReview?.gitlabProject,
-            commitAsCurrent: true
+            commitAsCurrent: true,
+            isRequestCurrent: () =>
+              panel.mountedRef.current &&
+              matchesCreatedGitLabReview(
+                panel.panelContextKey,
+                panel.panelContextKeyRef.current,
+                result.number
+              )
           })
           return
         }
@@ -116,6 +125,7 @@ export function useChecksPanelCreatedReview({
       linkedGitLabMR,
       linkedPR,
       operationStore,
+      panel,
       refreshLinkedGitHubPullRequest,
       repo,
       setRightSidebarOpen,

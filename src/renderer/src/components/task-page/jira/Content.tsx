@@ -16,7 +16,6 @@ import { TaskPageJiraTextFallbackNotice } from './listing/task-page-jira-text-fa
 import { TaskPageJiraIssueList } from '@/components/task-page/jira/listing/task-page-jira-issue-list'
 import { TaskPageJiraBoardView } from '@/components/task-page/jira/boards/task-page-jira-board-view'
 import { TaskPageJiraViewControls } from '@/components/task-page/jira/task-page-jira-view-controls'
-import { formatRelativeTime } from '../task-page-source-context'
 import { getJiraStatusTone } from '@/components/task-page/jira/listing/task-page-jira-status-tone'
 import JiraIssueWorkspace from '@/components/task-page/jira/issue-workspace/JiraIssueWorkspace'
 import { TaskPageLinearContent, type TaskPageLinearContentGroups } from '../linear/Content'
@@ -246,7 +245,6 @@ export function TaskPageJiraContent({
                 }
               }}
               columns={jiraColumns}
-              formatUpdatedAt={formatRelativeTime}
               getStatusTone={getJiraStatusTone}
               issues={sortedJiraIssues}
               onOpenIssue={openJiraDetailPage}

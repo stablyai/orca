@@ -30,3 +30,4 @@ patchedDependencies:
   react-native@0.88.2: patches/react-native@0.88.2.patch
   react-native-libsodium@1.7.0: patches/react-native-libsodium@1.7.0.patch
   react-native-gesture-handler@3.4.0: patches/react-native-gesture-handler@3.4.0.patch
+  '@xterm/xterm@6.1.0-beta.340': patches/@xterm__xterm@6.1.0-beta.340.patch

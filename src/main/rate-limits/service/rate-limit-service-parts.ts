@@ -21,6 +21,7 @@ import { SelectedAccountRefresh } from './selected-account-refresh'
 import { FullUsageCycle } from './service-full-cycle-application'
 import { FullCyclePreparation } from './service-full-cycle-preparation'
 import { createInactiveClaudeCoord } from './service-inactive-claude-coordination'
+import { runMuseUsageCycle, type MuseUsageAccount } from './service-muse-usage-fetch'
 import { applyStalePolicy, withFetchingStatus } from './service-result-policy'
 import { SharedFetchQueue } from './shared-fetch-queue'
 import { CursorSignInRefresh } from './sibling-providers/cursor-sign-in-refresh'
@@ -32,6 +33,7 @@ import { UsageRefreshPlan } from './usage-refresh-plan'
 import { UsageStatePublisher, type AccountStreamUsage } from './usage-state-publisher'
 import { readUsageState } from './usage-state-snapshot'
 import { UsageWindow } from './usage-window'
+import { setStoppedWslUsageReread } from '../../wsl/discovery/wsl-stopped-usage-read'
 
 /** Builds the service's collaborators and hands each one the others it needs. */
 export function createRateLimitServiceParts(host: {
@@ -49,6 +51,7 @@ export function createRateLimitServiceParts(host: {
   const window = new UsageWindow()
   const backoff = new FailureBackoff(credentialWatcher)
   const codex = new CodexUsageAccount(credentialWatcher)
+  const muse: MuseUsageAccount = { generation: 0, lastActiveAccountId: undefined }
   const history = new UsageReadingHistory(() => antigravity.accounts.list.length > 0)
   const readings: ActiveReadings = new ActiveReadings(
     history,
@@ -68,7 +71,8 @@ export function createRateLimitServiceParts(host: {
     generations: () => ({
       claude: claude.generation,
       codex: codex.generation,
-      antigravity: antigravity.accounts.generation
+      antigravity: antigravity.accounts.generation,
+      muse: muse.generation
     }),
     readState
   })
@@ -86,6 +90,7 @@ export function createRateLimitServiceParts(host: {
     publisher,
     claude,
     codex,
+    muse,
     isStopped,
     push,
     getState,
@@ -109,7 +114,7 @@ export function createRateLimitServiceParts(host: {
   const antigravity: AntigravityUsage = new AntigravityUsage({
     ...shared,
     isDue: (now) => plan.isDue('antigravity', now),
-    onLaneSettled: () => polling.sync()
+    onLaneSettled: () => polling.afterLaneSettled()
   })
   const claudeCycle = new ClaudeUsageCycle(shared)
   const codexCycle = new CodexUsageCycle(shared)
@@ -134,12 +139,13 @@ export function createRateLimitServiceParts(host: {
       },
       openCodeGo: (...args) => siblings.openCodeGo.runCycle(...args),
       zcode: (...args) => siblings.zcode.runCycle(...args),
-      deepSeek: (...args) => siblings.deepSeek.runCycle(...args)
+      deepSeek: (...args) => siblings.deepSeek.runCycle(...args),
+      muse: (signal) => runMuseUsageCycle({ signal, gate, readings, backoff, muse })
     },
     claudeScope: claude.queueScope,
     isWatched: () => polling.isWatched(),
     isMissingKimiDue: () => polling.isWatched() && plan.isDue('kimi', Date.now()),
-    onSettled: () => polling.sync()
+    onSettled: () => polling.afterLaneSettled()
   })
 
   const inactiveClaude = new InactiveClaudeUsage({
@@ -149,6 +155,7 @@ export function createRateLimitServiceParts(host: {
   const inactiveCodex = new InactiveCodexUsage(shared)
   const plan = new UsageRefreshPlan({ ...shared, antigravity, queue })
   const polling: UsagePolling = new UsagePolling({ ...shared, antigravity, queue, plan })
+  setStoppedWslUsageReread((distro) => polling.rereadAfterWslStart(distro))
   const cursorSignIn = new CursorSignInRefresh({
     fetchCursor: () => queue.fetchForced('cursor'),
     getState,
@@ -157,9 +164,12 @@ export function createRateLimitServiceParts(host: {
   })
   const accountDeps = { ...shared, inactiveClaude, inactiveCodex, queue, plan }
   const accountRequests = new AccountUsageRequests(accountDeps)
+  const selectedAccounts = new SelectedAccountRefresh(accountDeps)
 
   const lifecycle: UsageLifecycle = new UsageLifecycle({
     ...accountDeps,
+    syncMuseAccountSelection: (activeAccountId, options) =>
+      selectedAccounts.syncMuseAccountSelection(activeAccountId, options),
     antigravity,
     polling,
     cursorSignIn
@@ -178,7 +188,7 @@ export function createRateLimitServiceParts(host: {
     cursorSignIn,
     accountRequests,
     enablement: new ProviderEnablement({ ...shared, antigravity, queue, plan, polling }),
-    selectedAccounts: new SelectedAccountRefresh(accountDeps),
+    selectedAccounts,
     codexReset: new CodexResetCreditUse(accountDeps),
     liveClaude: new LiveClaudeUsage({ ...shared, inactiveClaude }),
     runtimeTargetUsage: new RuntimeTargetUsageReader({

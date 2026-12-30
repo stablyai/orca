@@ -3,16 +3,24 @@ import type * as ProcessHost from '@orca/process-host'
 import type * as DistroCatalog from '../wsl/discovery/distro-catalog'
 import { runAsWslExecUserAct } from '../wsl/discovery/wsl-background-exec-gate'
 import { resolveRunningWslDistros } from '../wsl/discovery/wsl-running-distro-cache'
+import type { IpcHandleListener } from '../ipc/lazy-ipc-group'
+import { registerPreflightHandlers } from '../ipc/preflight/preflight'
 import { _resetPreflightCache, runPreflightCheck } from './agent-detection'
 import { detectWslCommandsOnPath } from './preflight-wsl-agent-detection'
 
 type Run = { code: number; stdout: string; stderr: string }
 const wsl = vi.hoisted(() => {
   const state: {
-    listed: string[]
+    listed: string[] | 'fails'
+    lists: { count: number; open: number; mostOpen: number }
     started: string[]
     answer: (script: string) => Run
-  } = { listed: [], started: [], answer: () => ({ code: 0, stdout: '', stderr: '' }) }
+  } = {
+    listed: [],
+    lists: { count: 0, open: 0, mostOpen: 0 },
+    started: [],
+    answer: () => ({ code: 0, stdout: '', stderr: '' })
+  }
   return state
 })
 
@@ -31,7 +39,20 @@ vi.mock('../wsl/discovery/distro-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroCatalog>()),
   listRunningWslDistrosAsync: (
     options: Parameters<typeof DistroCatalog.listRunningWslDistrosAsync>[0]
-  ) => resolveRunningWslDistros(async () => [...wsl.listed], options)
+  ) =>
+    resolveRunningWslDistros(async () => {
+      wsl.lists.count += 1
+      wsl.lists.open += 1
+      wsl.lists.mostOpen = Math.max(wsl.lists.mostOpen, wsl.lists.open)
+      const listed = wsl.listed
+      // ast-grep-ignore: test-no-real-time-wait -- fake clock; overlapping lists only show if one takes time
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      wsl.lists.open -= 1
+      if (listed === 'fails') {
+        throw new Error('wsl.exe did not answer')
+      }
+      return [...listed]
+    }, options)
 }))
 vi.mock('../wsl/execution/wsl-executable-path', () => ({
   resolveWslExecutablePathAsync: async () => 'wsl.exe'
@@ -72,6 +93,7 @@ afterAll(() => {
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
   wsl.started = []
+  wsl.lists = { count: 0, open: 0, mostOpen: 0 }
   _resetPreflightCache()
 })
 
@@ -184,3 +206,42 @@ it.each(['PATH probe', 'detection'])(
     expect(wsl.started).toHaveLength(cut === 'detection' ? 3 : 2)
   }
 )
+
+it('sees a distro started outside Orca when agents are asked for, and starts nothing itself', async () => {
+  let detect: IpcHandleListener = () => 'never registered'
+  registerPreflightHandlers(undefined, {
+    handle: (channel, listener) => {
+      detect = channel === 'preflight:detectAgents' ? listener : detect
+    }
+  })
+  const ask = async (): Promise<unknown> =>
+    Reflect.apply(detect, undefined, [null, { wslDistro: 'Outside' }])
+  const stopped = { reason: { code: 'WSL_DISTRO_STOPPED', distro: 'Outside' } }
+  wsl.answer = (script) =>
+    isPathProbe(script)
+      ? answerPathProbe(script)
+      : { code: 0, stdout: '__ORCA_AGENT_PATH__claude\t/usr/bin/claude\n', stderr: '' }
+
+  wsl.listed = []
+  expect(await settle(ask())).toMatchObject(stopped)
+  expect(wsl.lists.count).toBe(1)
+
+  // Every open menu asks; the list is shared, never run side by side.
+  expect(await settle(Promise.allSettled([ask(), ask(), ask()]))).toMatchObject({
+    value: [stopped, stopped, stopped]
+  })
+  expect(wsl.lists.mostOpen).toBe(1)
+  expect(wsl.lists.count).toBeLessThanOrEqual(3)
+
+  // WSL stops answering for longer than the 60 s "stopped" is held.
+  wsl.listed = 'fails'
+  for (let minute = 0; minute < 3; minute += 1) {
+    expect(await settle(ask())).toMatchObject(stopped)
+    await vi.advanceTimersByTimeAsync(60_000)
+  }
+  // A registry query runs no distro.
+  expect(wsl.started.filter((script) => !script.startsWith('query '))).toEqual([])
+
+  wsl.listed = ['Outside']
+  expect(await settle(ask())).toMatchObject({ value: ['claude'] })
+})

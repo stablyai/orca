@@ -23,7 +23,7 @@ it.each([
     const runtime = new OrcaRuntimeService()
     const writes: string[] = []
     let seq = 1
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: (_ptyId: string, data: string) => {
         writes.push(data)
         if (data.startsWith('\x1b[200~')) {
@@ -32,7 +32,9 @@ it.each([
           }
           if (input !== null) {
             // After the write returns, so it lands after the paste was recorded.
-            queueMicrotask(() => runtime.terminalRunFacts.recordInput('pty-1', 'driving', input))
+            queueMicrotask(() =>
+              runtime.parts.records.terminalRunFacts.recordInput('pty-1', 'driving', input)
+            )
           }
         }
         return true

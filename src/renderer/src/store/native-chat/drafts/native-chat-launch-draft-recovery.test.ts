@@ -88,18 +88,21 @@ it.each([true, false])(
   }
 )
 
-it('keeps a returned message that fits only without the copy count of an earlier return', async () => {
-  journalReturn('earlier', { text: 'Try again' }, 1, 'Try again')
+it('keeps a returned message at the input limit with its owner and an earlier copy count', async () => {
+  // Older builds included a move's source owner inside the addition.
+  journalReturn('earlier', { text: 'Try again', owner }, 1, 'Try again')
   const earlier = localStorage.getItem(journal)!
   journalReturn(to, { text: '' }, 2)
   const used = localStorage.getItem(journal)!.replace(',"priorCopies":1', '').length
   localStorage.setItem(journal, earlier)
   const text = 'x'.repeat(MAX_JOURNAL_ADDITIONS_CHARS - used)
-  expect(journalReturn(to, { text: `${text}x` }, 2)).toBe(false)
-  expect(journalReturn(to, { text }, 2)).toBe(true)
+  expect(journalReturn(to, { text: `${text}x` }, 2, undefined, owner)).toBe(false)
+  expect(journalReturn(to, { text }, 2, undefined, owner)).toBe(true)
   localStorage.setItem(journal, priorRun())
-  await start(memory())
+  await start(memory(), null)
   expect(read(to).text).toBe(text)
+  expect(read(to).owner).toEqual(owner)
+  expect(read('earlier').owner).toBeUndefined()
 })
 
 it('recovers a source checkpoint only when its exact host and chat return', async () => {

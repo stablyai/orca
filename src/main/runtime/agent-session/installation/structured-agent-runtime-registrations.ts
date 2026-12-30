@@ -32,6 +32,7 @@ import { acpStructuredLaunchPart } from '../../../acp/launch/acp-structured-laun
 import { AcpStructuredSessionAdapter } from '../../../acp/session/acp-structured-session-adapter'
 import { PI_RPC_RUNTIME_REGISTRATION } from '../../../pi/rpc-runtime-registration'
 import { MUSE_MSP_RUNTIME_REGISTRATION } from './muse-msp-runtime-registration'
+import { ZCODE_RUNTIME_REGISTRATION } from './zcode-runtime-registration'
 import {
   claudeLaunchEnvOverlay,
   claudeListingDeps
@@ -42,6 +43,7 @@ import {
   structuredAgentLaunchSources
 } from '../launch/structured-agent-launch-composition'
 import {
+  acpMetadata,
   STRUCTURED_AGENT_RUNTIME_CATALOG,
   type StructuredAgentRuntimeCatalogEntry
 } from './structured-agent-runtime-metadata'
@@ -289,6 +291,8 @@ function registrationWithAdapter(
       return PI_RPC_RUNTIME_REGISTRATION
     case 'muse':
       return MUSE_MSP_RUNTIME_REGISTRATION
+    case 'zcode':
+      return ZCODE_RUNTIME_REGISTRATION
     case 'codex':
       return Object.assign(entry.metadata, { createAdapter: createCodexAdapter })
     case 'claude':
@@ -300,3 +304,8 @@ function registrationWithAdapter(
 
 export const STRUCTURED_AGENT_RUNTIME_REGISTRATIONS: readonly StructuredAgentRuntimeRegistration[] =
   STRUCTURED_AGENT_RUNTIME_CATALOG.map(registrationWithAdapter)
+export function createCustomAcpRuntimeRegistration(
+  spec: AcpLaunchSpec
+): StructuredAgentRuntimeRegistration {
+  return Object.assign(acpMetadata(spec), { createAdapter: createAcpAdapter(spec) })
+}

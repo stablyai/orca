@@ -37,7 +37,7 @@ function openClaudePane(pasteFrames: string[], identity: ClaudePaneIdentity) {
   const feed = (chunk: string): void => {
     runtime.parts.ingestion.onPtyData('pty-claude', chunk, Date.now())
   }
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId: string, data: string) => {
       writes.push({ data, at: Date.now() })
       if (data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)) {

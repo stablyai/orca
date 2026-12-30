@@ -80,8 +80,9 @@ function decode(data: string | undefined): string {
 
 const hasContent = (part: Part): boolean => Boolean(part.body?.data || part.body?.attachmentId)
 
-// A plain version with no payload must not hide the HTML one.
-const isPlain = (part: Part): boolean => part.mimeType === 'text/plain' && hasContent(part)
+// Separately stored text is fetched later. A blank inline version must not hide the HTML one.
+const isBlankPlain = (part: Part): boolean =>
+  part.mimeType === 'text/plain' && !part.body?.attachmentId && !decode(part.body?.data).trim()
 
 // A quoted value is one token, so text inside it is never read as another parameter.
 const HEADER_PARAMETER = /;\s*([^\s=;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s;]+))/g
@@ -135,20 +136,42 @@ function textParts(part: Part, isSkipped: (part: Part) => boolean): Part[] {
   if (isSkipped(part)) {
     return []
   }
-  if (isPlain(part) || part.mimeType === 'text/html') {
+  if ((part.mimeType === 'text/plain' && hasContent(part)) || part.mimeType === 'text/html') {
     return [part]
   }
   if (part.mimeType === 'multipart/related') {
     return relatedBodyParts(part, isSkipped)
   }
   const children = part.parts ?? []
-  const found = children.flatMap((child) => textParts(child, isSkipped))
+  const sections = new Set<Part>()
+  const found = children.flatMap((child) => {
+    const parts = textParts(child, isSkipped)
+    if (child.mimeType === 'multipart/alternative') {
+      for (const section of parts) {
+        sections.add(section)
+      }
+    }
+    return parts
+  })
+  // Keep whitespace in plain-only drafts, including when saving them again.
+  if (!found.some((child) => child.mimeType === 'text/html')) {
+    return found
+  }
+  const readable = found.filter((child) => !isBlankPlain(child))
   // Many senders put the plain and HTML versions of one text directly under multipart/mixed.
-  const hasVersions =
-    part.mimeType === 'multipart/alternative' ||
-    children.some((child) => isPlain(child) && !isSkipped(child))
-  const plain = hasVersions ? found.filter(isPlain) : []
-  return plain.length > 0 ? plain : found
+  const plain = readable.filter((child) => child.mimeType === 'text/plain')
+  if (plain.length === 0) {
+    return readable
+  }
+  if (part.mimeType === 'multipart/alternative') {
+    return plain
+  }
+  const versions = new Set(plain)
+  if (!children.some((child) => versions.has(child))) {
+    return readable
+  }
+  // An alternative group has already selected its own body, independent of a plain cover note.
+  return readable.filter((child) => versions.has(child) || sections.has(child))
 }
 
 /** One body part's text from its base64url `data`, with HTML turned into text. */

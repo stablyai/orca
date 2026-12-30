@@ -14,6 +14,8 @@ const UPDATE_REASONS = [
   'runtime_changed',
   'version_mismatch',
   'status_unavailable',
+  'release_not_ready',
+  'requested_version_unavailable',
   'check_failed',
   'updater_timeout',
   'download_failed',
@@ -40,7 +42,9 @@ const HOST_KEYS = [
   'host_status_unavailable',
   'host_access_revoked',
   'host_server_replaced',
-  'host_incompatible'
+  'host_incompatible',
+  'shared_control_wake_probe_ok',
+  'shared_control_wake_probe_unresponsive'
 ] as const
 const STAGED_REPLY_KEYS = [
   'bot_item_staged_reply_ok',

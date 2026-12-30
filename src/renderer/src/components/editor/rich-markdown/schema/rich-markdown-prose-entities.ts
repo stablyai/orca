@@ -16,9 +16,17 @@ export function preserveLiteralProseEntities(editor: Editor): void {
   const encodeProse = (text: string, node: JSONContent, parentNode?: JSONContent): string => {
     const encoded = encode(text, node, parentNode)
     // Unchanged output covers code, whose literal entity text must not be decoded.
-    return encoded === text
-      ? encoded
-      : encoded.replace(REDUNDANT_ENTITY, (entity) => LITERAL_BY_ENTITY[entity])
+    if (encoded === text) {
+      return encoded
+    }
+    const prose = encoded.replace(REDUNDANT_ENTITY, (entity) => LITERAL_BY_ENTITY[entity])
+    // Marked unescapes brackets before parsing a link label, turning literal ]( into a nested link.
+    // A details summary decodes references before it saves, which would leave a bare ]( there.
+    return prose.includes('\\](') &&
+      hasMark(node.marks ?? [], 'link') &&
+      parentNode?.type !== 'details'
+      ? prose.replaceAll('\\](', '&#93;(')
+      : prose
   }
   manager['encodeTextForMarkdown'] = (
     text: string,

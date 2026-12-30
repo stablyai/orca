@@ -185,6 +185,15 @@ function outcomeRecord(
         ? settledDone(record, now)
         : withWslMoveOrchestratorState(record, { kind: 'idle' }, now)
     case 'deferred': {
+      if (context.paused && record.attempts >= WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS) {
+        return failedAttempt(
+          record,
+          { reason: 'wsl_move_terminals_blocked' },
+          now,
+          appVersion,
+          true
+        )
+      }
       // Only timer re-checks lengthen the wait; a wake or the user starts it short again. A move
       // that paused terminals before it was refused waits longest: each try pauses them again.
       const rechecks = context.paused
@@ -218,9 +227,13 @@ function outcomeRecord(
             },
             now,
             // Refused after the move slept the user's terminals: an attempt, counted in total.
-            context.paused && outcome.reason === 'export-incomplete'
+            // Too large is this build's one answer, even when its record is an older build's.
+            context.paused &&
+              (outcome.reason === 'export-incomplete' || outcome.reason === 'manifest-too-large')
               ? { attempts: record.attempts + 1, appVersion }
-              : {}
+              : outcome.reason === 'manifest-too-large'
+                ? { appVersion }
+                : {}
           )
     case 'waiting':
       return withWslMoveOrchestratorState(

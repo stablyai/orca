@@ -1,8 +1,10 @@
 import { classifyTerminalCreationFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/runtime-terminal-state-records'
-import { PaneOwnerContentionError } from './pane-spawn-operation'
+import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import type { PtyHostPart } from '../../../runtime/terminal/lifecycle/pty-host-part'
+import type { TerminalRecordsPart } from '../../../runtime/terminal/records/terminal-records-part'
 import type { PtyRegistry } from '../../../runtime/terminal/lifecycle/pty-registry-contract'
 import type { PtyRegistryPart } from '../../../runtime/terminal/lifecycle/pty-registry-part'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -60,8 +62,12 @@ export async function discardUnpersistedPtySpawn(
   provider: IPtyProvider,
   result: PtySpawnResult,
   runtime:
-    | (Pick<OrcaRuntimeService, 'markPtyLivenessUnverifiable'> &
-        Partial<Pick<OrcaRuntimeService, 'intentionalPtyStops'>>)
+    | {
+        parts: {
+          ptyHost: Pick<PtyHostPart, 'markPtyLivenessUnverifiable'>
+          records: Pick<TerminalRecordsPart, 'intentionalPtyStops'>
+        }
+      }
     | undefined
 ): Promise<void> {
   if (
@@ -72,7 +78,7 @@ export async function discardUnpersistedPtySpawn(
     return
   }
   // Discard cleanup is intentional stop, not agent completion; preserve the pane tab.
-  const settleStop = runtime?.intentionalPtyStops?.mark(
+  const settleStop = runtime?.parts.records.intentionalPtyStops.mark(
     result.id,
     'replaced',
     result.incarnationId ?? null
@@ -97,7 +103,7 @@ export async function discardUnpersistedPtySpawn(
           return
         }
         // Keep potentially live ownership as unverifiable until observed exit or successful cleanup.
-        runtime?.markPtyLivenessUnverifiable?.(
+        runtime?.parts.ptyHost.markPtyLivenessUnverifiable(
           result.id,
           `discard shutdown failed: ${errorMessage(error)}`
         )
@@ -136,7 +142,7 @@ export function registerPersistedPtySpawn(
     if (
       error instanceof Error &&
       error.message === 'agent_session_exited_during_start' &&
-      runtime?.getPtyLivenessVerdict?.(ptyId)?.status === 'exited' &&
+      runtime?.parts.ptyHost.getPtyLivenessVerdict(ptyId)?.status === 'exited' &&
       binding
     ) {
       return retirePersistedStablePaneOwner(

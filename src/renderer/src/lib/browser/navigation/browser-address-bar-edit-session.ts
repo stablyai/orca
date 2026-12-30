@@ -16,6 +16,7 @@ export type BrowserAddressBarPreview = {
 /** An address-bar edit that was in progress when the chrome around it was torn down. */
 export type BrowserAddressBarEditSession = {
   draft: string
+  addressAtFocus: string | null | undefined
   selection: BrowserAddressBarSelection
   suggestionsOpen: boolean
   /** Set only while a suggestion is being previewed, so the typed query is not lost with it. */

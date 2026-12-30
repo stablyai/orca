@@ -2,7 +2,10 @@ import { useState, useCallback, useMemo, useSyncExternalStore, type SetStateActi
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { appStoreActions } from '@/store/actions'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import { sortWorkItemsByRecency } from '../../../../../../shared/work-items/work-item-order'
+import {
+  limitWorkItems,
+  sortWorkItemsByRecency
+} from '../../../../../../shared/work-items/work-item-order'
 import { stripRepoQualifiers } from '../../../../../../shared/work-items/task-query'
 import type { GitHubSourceCollections } from '@/store/github/sources/source-collections'
 import { githubCollectionScope } from '@/store/github/sources/source-preference-ownership'
@@ -55,7 +58,10 @@ export function useTaskPageGitHubCollectionState(input: CollectionInput) {
     if (merged.length === 0) {
       return { key: githubResumeContextKey, value: empty }
     }
-    const page0 = sortWorkItemsByRecency(merged, (item) => item).slice(0, githubPageSize)
+    const page0 = limitWorkItems(
+      sortWorkItemsByRecency(merged, (item) => item),
+      githubPageSize
+    )
     return { key: githubResumeContextKey, value: [page0] }
   })
   const pages = useMemo(

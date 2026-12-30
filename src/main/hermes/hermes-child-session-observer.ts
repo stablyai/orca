@@ -451,11 +451,13 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
           return
         }
         const seedPass = this.needsSeed
+        const activeChildIds = this.roster.activeChildIds()
         const result = await this.readSubagents({
           dbPath,
           parentSessionId: this.input.providerSessionId,
           messageCursors: { ...this.roster.messageCursors },
           skipTerminalIds: this.roster.drainedTerminalIds(),
+          ...(activeChildIds.length > 0 ? { activeChildIds } : {}),
           ...(seedPass ? { seed: true, seedBeforeSec: this.attachedAtSec } : {})
         })
         if (this.disposed || this.nativeSubagentsActive) {
@@ -486,7 +488,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
         if (needsFollowUp) {
           this.pollAgain = true
         }
-        const changed = this.roster.reconcileMissing(presentIds) || applied
+        const changed = this.roster.reconcileMissing(presentIds, result.activeTruncated) || applied
         this.unchangedSince = changed ? null : (this.unchangedSince ?? this.input.now())
         if (
           !this.pollAgain &&

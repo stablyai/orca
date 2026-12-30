@@ -133,7 +133,8 @@ it('never reads worktree links on a drive that may lead into a stopped distro', 
 // A share path deleted under a floating folder nobody counted would leave its terminals nowhere to start.
 it('tells whether the floating folder is reached through a distro, and nothing when unsure', async () => {
   seedWslMappedDriveAnswers([
-    { letter: 'Z', share: '\\\\wsl.localhost\\Ubuntu', at: 1, lookup: 'read' }
+    { letter: 'Z', share: '\\\\wsl.localhost\\Ubuntu', at: 1, lookup: 'read' },
+    { letter: 'Y', share: null, at: 1, lookup: 'read', absent: true }
   ])
   const answerFor = async (floatingTerminalCwd: string): Promise<unknown> => {
     const store = storeOf([])
@@ -146,4 +147,5 @@ it('tells whether the floating folder is reached through a distro, and nothing w
   expect(await answerFor('C:\\notes')).toBe(false)
   expect(await answerFor('~')).toBe(false)
   expect(await answerFor('Q:\\notes')).toBe('omitted')
+  expect(await answerFor('Y:\\home')).toBe('omitted')
 })

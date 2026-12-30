@@ -19,6 +19,7 @@ import { useSourceControlCommitAction } from '../commit/use-commit-action'
 import { refreshGitStatusForWorktree } from '../sync/git-status-refresh'
 import { recordFailedRemoteAction } from '../sync/settle-worktree-notices'
 import { useSourceControlWorktreeOperationState } from './use-worktree-operation-state'
+import { keepCreateReviewFields, readCreateReviewDraft } from './worktree-operation-store'
 
 const STAGED: GitStatusEntry = {
   path: 'a.ts',
@@ -232,21 +233,29 @@ it.each([
   expect(notices(panel.result)).toEqual([null, undefined])
 })
 
-it('brings a typed commit message back on the next run, also when the saved text loads late', async () => {
+it('brings typed commit and pull request texts back on the next run, also when they load late', async () => {
   const disk = createMemoryNativeChatComposerDraftStorage()
   setNativeChatComposerDraftStorageForTests(disk)
   await hydrateNativeChatComposerDrafts()
   selectHost('restart', SERVER)
   const { result } = mountPanel('restart')
   act(() => result.current.updateCommitDraft('fix: half typed'))
+  const { operationStore } = result.current
+  act(() => keepCreateReviewFields(operationStore, 'add-vat', { body: 'half typed' }, { body: 1 }))
   window.dispatchEvent(new Event('beforeunload'))
   await nativeChatComposerDraftWritesSettled()
 
   // A new run starts with empty memory and the same disk.
   clearNativeChatComposerDraftsForTests()
   setNativeChatComposerDraftStorageForTests(disk)
-  act(() => result.current.operationStore.setState({ draft: '' }))
+  act(() => operationStore.setState({ draft: '', createReviewDraft: null }))
   await act(() => hydrateNativeChatComposerDrafts())
-  expect(result.current.operationStore.getState().draft).toBe('fix: half typed')
+  expect(operationStore.getState().draft).toBe('fix: half typed')
+  expect(readCreateReviewDraft(operationStore, 'add-vat')).toEqual({
+    branch: 'add-vat',
+    fields: { body: 'half typed' },
+    revisions: { body: 1 }
+  })
+  expect(readCreateReviewDraft(operationStore, 'other')).toBeNull()
   clearNativeChatComposerDraftsForTests()
 })

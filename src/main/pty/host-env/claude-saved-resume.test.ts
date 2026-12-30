@@ -65,17 +65,21 @@ async function restore(
   const options = { command: `${args.command} --plugin-dir /p`, env: { ...args.env } }
   const moved = await followMovedClaudeResume(
     {
-      getAgentRowsForProviderSession: () => [makeRow({ paneKey: holder })],
-      openAgentSessionRecordStore: async () => {
-        if (!chatsReadable) {
-          throw new Error('unreadable')
-        }
-        return {
-          listConversations: () => [],
-          getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [] })
-        }
-      },
-      parts: { chats: { mayRunInAnotherTerminal: async () => false } }
+      parts: {
+        host: {
+          openAgentSessionRecordStore: async () => {
+            if (!chatsReadable) {
+              throw new Error('unreadable')
+            }
+            return {
+              listConversations: () => [],
+              getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [] })
+            }
+          }
+        },
+        agents: { getAgentRowsForProviderSession: () => [makeRow({ paneKey: holder })] },
+        chats: { mayRunInAnotherTerminal: async () => false }
+      }
     },
     claims,
     args,
@@ -85,6 +89,7 @@ async function restore(
   )
   return {
     verdict: moved?.admission.verdict,
+    claim: moved?.claim,
     session: args.resumeProviderSession?.id,
     args,
     options
@@ -100,6 +105,16 @@ it('restores a Claude pane into the session its conversation moved to', async ()
     command: `claude --resume '${LATEST}' --plugin-dir /p`,
     env: { ORCA_SEQUENCED_STARTUP_COMMAND: `claude --resume ${LATEST}` }
   })
+})
+
+it('lets another pane follow a deferred move and guards its retry if the reply is lost', async () => {
+  const first = await restore()
+  first.claim?.settleFailure(true, new Error('terminal_spawn_deferred:live_cap'))
+
+  const retry = await restore({}, { holder: OTHER, pane: OTHER })
+  expect(retry.session).toBe(LATEST)
+  retry.claim?.settleFailure(true, new Error('connection lost after dispatch'))
+  expect((await restore()).session).toBe(OLD)
 })
 
 it('starts a moved conversation once when two panes restore into it together', async () => {

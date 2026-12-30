@@ -146,11 +146,11 @@ class BudgetTestRuntime extends OrcaRuntimeService {
   constructor(initial: RuntimeMobileSessionTabsResult[]) {
     super()
     this.currentSnapshots = initial
-    vi.spyOn(this.sessionTabsInventory, 'supportsAuthority').mockReturnValue(false)
-    vi.spyOn(this.sessionTabsInventory, 'listAllWithChangeSequence').mockImplementation(
+    vi.spyOn(this.parts.tabs.sessionTabsInventory, 'supportsAuthority').mockReturnValue(false)
+    vi.spyOn(this.parts.tabs.sessionTabsInventory, 'listAllWithChangeSequence').mockImplementation(
       async () => ({ snapshots: this.currentSnapshots, changeSequence: this.sequence })
     )
-    vi.spyOn(this.sessionTabsInventory, 'listAll').mockImplementation(
+    vi.spyOn(this.parts.tabs.sessionTabsInventory, 'listAll').mockImplementation(
       async () => this.currentSnapshots
     )
     const first = (): RuntimeMobileSessionTabsResult => {

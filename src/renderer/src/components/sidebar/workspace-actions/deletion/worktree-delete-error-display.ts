@@ -1,3 +1,4 @@
+import { localizeWorktreeRemovalWarning } from '@/runtime/errors/ipc-error'
 import type { WorktreeForceDeleteReason } from '../../../../../../shared/worktree/removal/removal'
 import {
   isStructuredSessionForceDeleteReason,
@@ -23,7 +24,9 @@ export function describeWorktreeDeleteError(
   if (isUncheckedWorktreeRemovalRefusal(error)) {
     return getUncheckedRemovalRefusalCopy(t)
   }
-  return isSubmoduleWorktreeRemovalRefusal(error) ? getSubmoduleRemovalRefusalCopy(t) : error
+  return isSubmoduleWorktreeRemovalRefusal(error)
+    ? getSubmoduleRemovalRefusalCopy(t)
+    : localizeWorktreeRemovalWarning(error, t)
 }
 
 type StoredDeleteState = {

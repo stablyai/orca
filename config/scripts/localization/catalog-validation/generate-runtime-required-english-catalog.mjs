@@ -95,6 +95,16 @@ export function collectRuntimeRequiredCatalogProblems(catalogEntries, requiredKe
   return { missing, contradicting, superfluous }
 }
 
+/** Keys whose call sites all pass literal English, none of it what en.json says. */
+function collectDriftedKeys(catalogEntries, references) {
+  const matches = new Map()
+  for (const { key, fallback } of references) {
+    const drifted = typeof fallback === 'string' && fallback !== catalogEntries.get(key)
+    matches.set(key, drifted && (matches.get(key) ?? true))
+  }
+  return new Set([...matches].filter(([, drifted]) => drifted).map(([key]) => key))
+}
+
 function reportKeys(label, keys) {
   console.error(`${label}:`)
   for (const key of keys.slice(0, 20)) {
@@ -141,12 +151,25 @@ export async function main(root = process.cwd(), argv = process.argv.slice(2), s
   )
 
   if (missing.length > 0 || contradicting.length > 0) {
+    const driftedKeys = collectDriftedKeys(catalogEntries, references)
+    const drifted = missing.filter((key) => driftedKeys.has(key))
+    const unshipped = missing.filter((key) => !driftedKeys.has(key))
+    if (drifted.length > 0) {
+      reportKeys('Text in the code differs from en.json', drifted)
+      console.error('')
+      console.error('Make both the text you want, or give the new text a new key.')
+      if (unshipped.length + contradicting.length === 0) {
+        return 1
+      }
+      console.error('Do that first: the sync below would ship the en.json text.')
+      console.error('')
+    }
     console.error(`${outputLabel} no longer covers en.json.`)
     console.error('')
-    if (missing.length > 0) {
+    if (unshipped.length > 0) {
       reportKeys(
         'Entries i18next cannot rebuild from a call site default, but that are not shipped',
-        missing
+        unshipped
       )
     }
     if (contradicting.length > 0) {

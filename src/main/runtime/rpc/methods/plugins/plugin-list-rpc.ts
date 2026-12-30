@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { defineMethod, notShared } from '../../core'
 import { listIdlePluginsForRpc } from './plugin-rpc-slots'
 
@@ -8,7 +9,7 @@ export const PLUGIN_LIST_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async () => {
+    handler: async (): Promise<RpcResultByMethod['plugins.list']> => {
       const idle = await listIdlePluginsForRpc()
       if (idle !== null) {
         return idle

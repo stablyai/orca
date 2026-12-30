@@ -55,9 +55,11 @@ export class StructuredAgentSessionHost {
     (sessionId) => this.restartResume.onAgentStarted(sessionId),
     (sessionId) => {
       this.background.publish(sessionId)
-      const pending = this.conversationDelivery?.hasPendingOffAccount(sessionId)
-      if (pending && !this.clientDelivery.childWorkOpen(sessionId)) {
-        this.conversationDelivery.retryOffAccount(sessionId)
+      if (!this.clientDelivery.childWorkOpen(sessionId)) {
+        if (this.conversationDelivery?.hasPendingOffAccount(sessionId)) {
+          this.conversationDelivery.retryOffAccount(sessionId)
+        }
+        this.conversationDelivery?.notifyWorkCleared(sessionId)
       }
     },
     (sessionId) => this.background.read(sessionId),
@@ -158,6 +160,22 @@ export class StructuredAgentSessionHost {
 
   private now = (): number => this.deps.now?.() ?? Date.now()
 
+  closeForMove = async (id: string) => {
+    if (
+      this.runtimeState.hasDeliveryWork(id) ||
+      this.startingSessionIds().includes(id) ||
+      this.clientDelivery.childWorkOpen(id) ||
+      this.sessions.get(id)?.child ||
+      this.deps.adapter.holdsDispatch?.(id)
+    ) {
+      return false
+    }
+    const work = await this.currentWork(id)
+    if (work?.working() || work?.actionablePromptIds().length) {
+      return false
+    }
+    return !this.sessions.has(id) || this.lifetime.closeConversation(id)
+  }
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
   firstStartFellBackToAsk = (sessionId: string): boolean =>
     firstStartFellBackToAsk(this.sessions.get(sessionId) ?? null)

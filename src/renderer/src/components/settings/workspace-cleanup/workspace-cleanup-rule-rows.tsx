@@ -22,6 +22,7 @@ import { SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { getWorkspaceCleanupSettingsSearchParts } from './workspace-cleanup-settings-search'
 import type { WorkspaceCleanupRuleKey } from './workspace-cleanup-rule-keys'
+import type { WorkspaceCleanupMatchesCheck } from './use-workspace-cleanup-host-activity'
 import type { WorkspaceCleanupRulePreviewController } from './use-workspace-cleanup-rule-previews'
 import {
   WorkspaceCleanupRuleRowCard,
@@ -57,6 +58,7 @@ type RuleRowsProps = {
   onChange: (change: (rules: WorkspaceCleanupRules) => WorkspaceCleanupRules) => void
   /** What each rule that is on would remove now; omitted where no preview is read. */
   matches?: Partial<Record<WorkspaceCleanupRuleKey, WorkspaceCleanupRuleMatches>>
+  matchesCheck?: WorkspaceCleanupMatchesCheck
   /** Preloaded matches for disabled rules (setup dialog: chips load on open and start collapsed). */
   preloadedMatches?: {
     loading: boolean
@@ -94,6 +96,7 @@ export function WorkspaceCleanupRuleRows({
   onToggle,
   onChange,
   matches,
+  matchesCheck,
   preloadedMatches,
   previewRule,
   operation,
@@ -134,8 +137,12 @@ export function WorkspaceCleanupRuleRows({
     const shownOn = phase === 'checking' || phase === 'enabling' ? true : rules[key].enabled
     // Every switch ignores a toggle while a change is in flight, the pending one included.
     const held = Boolean(operation?.busy) || phase !== null
-    const previewEntry = !rules[key].enabled ? previewRule?.entries[key] : undefined
+    const previewEntry = rules[key].enabled ? matchesCheck : previewRule?.entries[key]
     const preloadedRule = preloadedMatches?.byRule[key]
+    const onPreview = () => previewRule?.onPreview(key)
+    const retry = failed
+      ? operation
+      : (preloadedMatches ?? (rules[key].enabled ? matchesCheck : undefined))
     const checking =
       phase === 'checking' ||
       previewEntry?.state === 'loading' ||
@@ -163,14 +170,8 @@ export function WorkspaceCleanupRuleRows({
           checking={checking}
           checkFailed={checkFailed}
           errorId={failed ? errorId : undefined}
-          onRetry={() =>
-            failed
-              ? operation?.onRetry()
-              : preloadedMatches
-                ? preloadedMatches.onRetry()
-                : previewRule?.onPreview(key)
-          }
-          onPreview={() => previewRule?.onPreview(key)}
+          onRetry={retry?.onRetry ?? onPreview}
+          onPreview={onPreview}
           matches={matches?.[key] ?? preloadedRule}
           readyPreview={readyPreview}
           startCollapsed={Boolean(preloadedMatches)}

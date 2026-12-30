@@ -1,5 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, Text, View } from 'react-native'
+import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native'
+import { RefreshControl } from '../../components/list/RefreshControl'
 import { ArrowDownUp, ArrowUp, ChevronLeft, GitCommitHorizontal } from 'lucide-react-native'
 import {
   MobileLoadErrorState,
@@ -25,6 +26,7 @@ import {
   buildMobileCommitsView,
   fetchMobileGitHistory,
   gitHistoryOpenKey,
+  readNextMobileGitHistoryPage,
   type MobileCommitsListItem,
   type MobileGitHistoryPages
 } from './mobile-git-history'
@@ -67,7 +69,6 @@ type Loaded = {
   pages: MobileGitHistoryPages
   baseRef: string | null
   review: SourceControlReviewBase | null
-  nowMs: number
 }
 
 // Memoize the hidden, mounted history list so commit-message keystrokes do not reconcile its FlatList.
@@ -113,10 +114,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   const reloadingFirstPage = useRef(false)
 
   const items = useMemo(
-    () =>
-      loaded
-        ? buildMobileCommitsListItems(buildMobileCommitsView(loaded.pages, loaded.nowMs, t), t)
-        : null,
+    () => (loaded ? buildMobileCommitsListItems(buildMobileCommitsView(loaded.pages, t), t) : null),
     [loaded, t]
   )
 
@@ -175,8 +173,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
           setLoaded({
             pages: appendMobileGitHistoryPage(null, history.result),
             baseRef: history.baseRef,
-            review,
-            nowMs: Date.now()
+            review
           })
         }
       } catch (err) {
@@ -221,28 +218,16 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       const { baseRef, pages } = loaded
       void (async () => {
         try {
-          // The footer's Retry may start a stopped WSL distro; automatic reads stay passive.
-          let result = await fetchMobileGitHistory(
-            client,
-            worktreeId,
-            { baseRef, skip: pages.nextSkip },
-            retry
+          const nextPages = await readNextMobileGitHistoryPage(
+            pages,
+            (skip) =>
+              // Only the footer's Retry may wake WSL. A range reload stays passive.
+              fetchMobileGitHistory(client, worktreeId, { baseRef, skip }, skip !== 0 && retry),
+            () => generation.current === current
           )
-          if (generation.current !== current) {
-            return
-          }
-          // The old offset describes a different range after the base moves.
-          const baseMoved = pages.branch?.baseRef.revision !== result.branch?.baseRef.revision
-          if (baseMoved) {
-            result = await fetchMobileGitHistory(client, worktreeId, { baseRef, skip: 0 })
-          }
-          if (generation.current === current) {
+          if (nextPages && generation.current === current) {
             setMoreState('idle')
-            setLoaded((prev) =>
-              prev?.pages === pages
-                ? { ...prev, pages: appendMobileGitHistoryPage(baseMoved ? null : pages, result) }
-                : prev
-            )
+            setLoaded((prev) => (prev?.pages === pages ? { ...prev, pages: nextPages } : prev))
           }
         } catch {
           if (generation.current === current) {

@@ -104,8 +104,8 @@ export function buildTerminalWait(
     condition,
     satisfied: blockedReason === undefined,
     status,
-    // An unproven cause leaves the code unproven too: macOS login reports 0 whatever its shell returned.
-    exitCode: exitCause?.kind === 'unknown' ? null : exitCode,
+    // Only a process that ended by itself has a code: hosts report 0 for a signal, and macOS login always does.
+    exitCode: exitCause && exitCause.kind !== 'exited' ? null : exitCode,
     ...(exitCause ? { exitCause } : {}),
     ...(blockedReason ? { blockedReason } : {})
   }

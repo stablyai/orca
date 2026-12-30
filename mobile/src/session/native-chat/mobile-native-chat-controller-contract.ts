@@ -1,3 +1,4 @@
+import type { TerminalAskWait } from './input/prompts/mobile-native-chat-prompt-drafts'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { StructuredAgentSessionTargetSelection } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { WorkerDockEntry } from '../../../../src/shared/orchestration/dock/worker-dock'
@@ -43,6 +44,7 @@ import type { MobileStructuredAccountUsage } from './usage/use-mobile-structured
 import type { MobileNativeChatVisualSource } from './visual/mobile-native-chat-visual-read'
 import type { NativeChatContextUsageSummary } from '../../../../src/shared/native-chat/native-chat-context-usage-summary'
 import type { useMobileStructuredSessionCommands } from './composer/commands/use-mobile-structured-session-commands'
+import type { MobileChatAttentionRead } from './status/use-mobile-chat-attention-read'
 import type { MobileNativeChatUsageLimit } from './status/use-mobile-native-chat-usage-limit'
 
 export type MobileNativeChatController = {
@@ -64,6 +66,8 @@ export type MobileNativeChatController = {
   chatImagePreviewsByMessageId: Record<string, string[]>
   nativeChatSession: ReturnType<typeof useMobileNativeChatSession>
   nativeChatStructured: boolean
+  /** What showing this chat reads; null for a terminal chat, whose alerts carry no journal position. */
+  nativeChatAttentionRead: MobileChatAttentionRead | null
   nativeChatVisualSource: MobileNativeChatVisualSource | null
   nativeChatItemSource: MobileNativeChatVisualSource | null
   /** The paired desktop's CI result lines setting; false until it reports one. */
@@ -101,8 +105,8 @@ export type MobileNativeChatController = {
   nativeChatAskSendSource?: NativeChatAnswerSource
   nativeChatAskPending?: boolean
   nativeChatAskKey: string | null
-  /** The host wait's start; null for an ask known only from the transcript. */
-  nativeChatAskStartedAt?: number | null
+  /** The live wait for this draft, if known. */
+  nativeChatAskWait?: TerminalAskWait | null
   dismissNativeChatAsk: () => void
   handleNativeChatAnswerAsk: (
     prompt: AskPrompt,

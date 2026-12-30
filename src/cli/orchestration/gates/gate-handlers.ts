@@ -11,12 +11,11 @@ import {
   resolveCoordinatorTerminalHandle,
   runScopedSessionCaller
 } from '../identity/terminal-identity'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const ORCHESTRATION_GATE_HANDLERS: Record<string, CommandHandler> = {
   'orchestration gate-create': async ({ flags, client, json }) => {
-    const result = await callOrchestrationMutation<{
-      gate: { id: string; task_id: string; status: string }
-    }>(client, flags, 'orchestration.gateCreate', {
+    const result = await callOrchestrationMutation(client, flags, 'orchestration.gateCreate', {
       task: getRequiredStringFlag(flags, 'task'),
       question: getRequiredStringFlag(flags, 'question'),
       options: getOptionalJsonFlag(flags, 'options'),
@@ -36,9 +35,7 @@ export const ORCHESTRATION_GATE_HANDLERS: Record<string, CommandHandler> = {
   },
 
   'orchestration gate-resolve': async ({ flags, client, json }) => {
-    const result = await callOrchestrationMutation<{
-      gate: { id: string; task_id: string; status: string; resolution: string }
-    }>(client, flags, 'orchestration.gateResolve', {
+    const result = await callOrchestrationMutation(client, flags, 'orchestration.gateResolve', {
       id: getRequiredStringFlag(flags, 'id'),
       resolution: getRequiredStringFlag(flags, 'resolution'),
       from: await resolveCoordinatorTerminalHandle(flags, client)
@@ -56,16 +53,15 @@ export const ORCHESTRATION_GATE_HANDLERS: Record<string, CommandHandler> = {
     const from = run
       ? runScopedSessionCaller(flags)
       : await resolveCoordinatorTerminalHandle(flags, client)
-    const result = await client.call<{
-      gates: { id: string; task_id: string; question: string; options?: string; status: string }[]
-      count: number
-      runId?: string
-    }>('orchestration.gateList', {
-      task: getOptionalStringFlag(flags, 'task'),
-      status: getOptionalStringFlag(flags, 'status'),
-      run,
-      from
-    })
+    const result = await client.call<RpcResultByMethod['orchestration.gateList']>(
+      'orchestration.gateList',
+      {
+        task: getOptionalStringFlag(flags, 'task'),
+        status: getOptionalStringFlag(flags, 'status'),
+        run,
+        from
+      }
+    )
     if (!flags.has('full')) {
       // Rows also carry resolutions and timestamps that no next command takes.
       printOrchestrationResult(result, json, {

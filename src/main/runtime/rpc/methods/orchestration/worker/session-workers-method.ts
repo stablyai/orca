@@ -20,7 +20,10 @@ import {
 import { structuredWorkerIdentities } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../../construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
+import type { ChatHostRuntime } from '../../../../session-tabs/chat/structured-chat-host-contract'
+import type { PaneAgentsPart } from '../../../../agent-session/status/pane-agents-part'
 import {
   ensureSessionWorkerRecords,
   inspectSessionWorker
@@ -38,7 +41,7 @@ import { latestLiveAgentStatusRowsByPaneKey } from '../../../../../../shared/age
 import {
   projectTerminalPresence,
   type TerminalPresenceCandidate,
-  type TerminalPresenceReads
+  type PartialTerminalPresenceReads
 } from './session-worker-terminal-presence'
 import {
   filterDispatchFleetStatusRows,
@@ -65,16 +68,18 @@ export const ORCHESTRATION_SESSION_WORKERS_METHODS = [
   })
 ]
 
-export type SessionWorkersRuntime = Pick<
-  OrcaRuntimeService,
-  | 'getOrchestrationDb'
-  | 'getOrchestrationFleetAgentStatusSnapshot'
-  | 'ensureStructuredAgentSessionHost'
-  | 'getAgentStatusSnapshotFn'
-  | 'checkTerminalAgentPresence'
-> &
+export type SessionWorkersRuntime = ChatHostRuntime &
   FederatedFleetRuntime &
-  Partial<TerminalPresenceReads>
+  PartialTerminalPresenceReads & {
+    parts: {
+      host: Pick<RuntimeHostPart, 'getAgentStatusSnapshotFn'>
+      orchestration: Pick<
+        RuntimeOrchestrationPart,
+        'getOrchestrationDb' | 'getOrchestrationFleetAgentStatusSnapshot'
+      >
+      agents: Pick<PaneAgentsPart, 'checkTerminalAgentPresence'>
+    }
+  }
 
 /** For surfaces that only show workers: an open terminal worker whose terminal its host can't find at all reads as
  *  `stopped`, as one that exited without reporting does. Its Dispatch stays open, so a coordinator's read leaves this off. */
@@ -114,7 +119,7 @@ async function readSelectedWorkers(
   selector: DispatchWorkerSelector,
   options: DispatchWorkersReadOptions
 ): Promise<OrchestrationSessionWorker[]> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const now = Date.now()
   // Off the runtime's thread: wide worker, Task, federated, party and projected attention rows for every listed Dispatch.
   const reader = orchestrationReader()
@@ -199,7 +204,7 @@ export async function projectDispatchFleet(
     parties?: SessionPartyReader
   } = {}
 ) {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   await ensureSessionWorkerRecords(runtime, rows)
   const { statuses: reported, chatStatusRows } =
     read.evidence ?? readDispatchFleetEvidence(runtime, rows)
@@ -235,7 +240,7 @@ export async function projectDispatchFleet(
 
 /** This machine's agent statuses, once for any number of projections. */
 export type DispatchFleetEvidence = {
-  statuses: ReturnType<SessionWorkersRuntime['getOrchestrationFleetAgentStatusSnapshot']>
+  statuses: ReturnType<RuntimeOrchestrationPart['getOrchestrationFleetAgentStatusSnapshot']>
   chatStatusRows: ReturnType<typeof latestLiveAgentStatusRowsByPaneKey>
 }
 
@@ -243,9 +248,12 @@ export function readDispatchFleetEvidence(
   runtime: SessionWorkersRuntime,
   workerRows?: ReturnType<OrchestrationDb['terminalListing']['listWorkerTerminalResources']>
 ): DispatchFleetEvidence {
-  const rows = filterDispatchFleetStatusRows(runtime.getAgentStatusSnapshotFn?.() ?? [], workerRows)
+  const rows = filterDispatchFleetStatusRows(
+    runtime.parts.host.getAgentStatusSnapshotFn?.() ?? [],
+    workerRows
+  )
   return {
-    statuses: runtime.getOrchestrationFleetAgentStatusSnapshot(undefined, rows),
+    statuses: runtime.parts.orchestration.getOrchestrationFleetAgentStatusSnapshot(undefined, rows),
     chatStatusRows: latestLiveAgentStatusRowsByPaneKey(rows)
   }
 }

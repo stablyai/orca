@@ -1,15 +1,11 @@
+import { emptyChatAgents } from '../../worktree/row-presentation/worktree-host-row-identity'
+import { workspaceActivityAt } from '../../worktree/workspace-list/workspace-activity'
 import type {
   Section,
   WorkspaceListItem,
   Worktree,
   WorktreeRowView
 } from '../../worktree/workspace-list/workspace-list-types'
-
-/** When a workspace last changed, from the freshest stamp the host sent. */
-export function workspaceActivityAt(row: Worktree): number | null {
-  const at = row.lastActivityAt ?? row.lastOutputAt ?? row.createdAt
-  return typeof at === 'number' && at > 0 ? at : null
-}
 
 /** Untouched this long, a workspace folds under its project's "N more". */
 export const INACTIVE_AFTER_MS = 48 * 60 * 60 * 1000
@@ -30,7 +26,8 @@ function isFoldableWorkspace(row: Worktree, view: WorktreeRowView): boolean {
     row.isPinned ||
     row.unread ||
     row.liveTerminalCount > 0 ||
-    (row.agents?.length ?? 0) > 0
+    (row.agents?.length ?? 0) > 0 ||
+    (emptyChatAgents(row)?.length ?? 0) > 0
   )
 }
 
@@ -126,6 +123,26 @@ export function inactiveFoldCutoff(thresholds: readonly number[], now: number): 
   return prev + (next - prev) / 2
 }
 
+/** The most recently active subtree, the first on a tie; a collapsed parent counts the children it hides. */
+function latestSubtree(items: readonly WorkspaceListItem[]): { start: number; end: number } {
+  let latest = { start: 0, end: 0 }
+  let latestAt = -Infinity
+  let start = 0
+  while (start < items.length) {
+    const end = subtreeEnd(items, start)
+    let at = -Infinity
+    for (const { row, view } of items.slice(start, end)) {
+      at = Math.max(at, workspaceActivityAt(row) ?? -Infinity, view.hiddenActivityAt ?? -Infinity)
+    }
+    if (at > latestAt) {
+      latestAt = at
+      latest = { start, end }
+    }
+    start = end
+  }
+  return latest
+}
+
 /** Splits a section's rows by subtree: a parent folds with its children, and only when every one of them is inactive. */
 export function splitInactiveWorkspaces(
   items: readonly WorkspaceListItem[],
@@ -146,7 +163,8 @@ export function splitInactiveWorkspaces(
   }
   // A project never folds away everything: its most recent workspace stays in view.
   if (shown.length === 0 && folded.length > 0) {
-    shown.push(...folded.splice(0, subtreeEnd(folded, 0)))
+    const latest = latestSubtree(folded)
+    shown.push(...folded.splice(latest.start, latest.end - latest.start))
   }
   return { shown, folded }
 }

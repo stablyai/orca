@@ -1,3 +1,7 @@
+import {
+  BOT_WORK_CHOICE_DEFAULTS,
+  type BotWorkChoices
+} from '#shared/bots/settings/bot-work-choices'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -89,6 +93,7 @@ describe('closeFinishedBotChat', () => {
     const tabPeople = new Map<string, TabPerson[]>()
     let lookSessions = new Set<string>()
     const emptyRuns = (): { sessionId: string; startedAt: number; endedAt?: number }[] => []
+    let choices: BotWorkChoices = BOT_WORK_CHOICE_DEFAULTS
     const bg = {
       tidy: new Set<string>(),
       lookRuns: emptyRuns(),
@@ -96,16 +101,40 @@ describe('closeFinishedBotChat', () => {
       bots: [bot],
       folders: [{ id: HOME_FOLDER_ID, folderPath: '/tmp/bots/finish-bot' }]
     }
+    const records = { list: () => bg.bots, assertEnabled: () => {}, workChoices: () => choices }
+    const existingStore = async () => asyncItemsRemote(store, () => onItemsRead?.())
     const runtime = asRuntime({
-      ensureStructuredAgentSessionHost: async () => {},
-      bots: { list: () => bg.bots, assertEnabled: () => {} },
-      requireStore: () =>
-        withCatalogReads({
-          getFolderWorkspaces: () => bg.folders,
-          getBots: () => bg.bots,
-          getBotsIncludingPending: () => bg.bots
-        }),
       parts: {
+        bots: {
+          lookAround: {
+            botOfLook: (id: string) => (lookSessions.has(id) ? bot.id : null),
+            botOfTidyUp: (id: string) => (bg.tidy.has(id) ? bot.id : null),
+            get: () => ({
+              runs: bg.lookRuns,
+              suggestions: [],
+              dismissals: [],
+              tidyUp: { runs: bg.tidyRuns }
+            })
+          },
+          getExternalConversationSeam: () => ({
+            linkForSession: (id: string) => (linkedSessions.has(id) ? { sessionId: id } : undefined)
+          }),
+          botItems: { itemWrites, existingStore },
+          records
+        },
+        host: {
+          requireStore: () =>
+            withCatalogReads({
+              getFolderWorkspaces: () => bg.folders,
+              getBots: () => bg.bots,
+              getBotsIncludingPending: () => bg.bots
+            })
+        },
+        orchestration: {
+          getExistingOrchestrationDb: () => d,
+          getOrchestrationDb: () => d
+        },
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
         chats: {
           chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
           chatTabPersonOf: () => 'owner' as const,
@@ -122,27 +151,8 @@ describe('closeFinishedBotChat', () => {
           },
           focusLaunchedChatInHostWindow: vi.fn()
         },
-        tabClose: { closeChatTabs: async () => ({ hostList: true }) }
-      },
-      getExistingOrchestrationDb: () => d,
-      getOrchestrationDb: () => d,
-      listAutomations: () => automations,
-      lookAround: {
-        botOfLook: (id: string) => (lookSessions.has(id) ? bot.id : null),
-        botOfTidyUp: (id: string) => (bg.tidy.has(id) ? bot.id : null),
-        get: () => ({
-          runs: bg.lookRuns,
-          suggestions: [],
-          dismissals: [],
-          tidyUp: { runs: bg.tidyRuns }
-        })
-      },
-      getExternalConversationSeam: () => ({
-        linkForSession: (id: string) => (linkedSessions.has(id) ? { sessionId: id } : undefined)
-      }),
-      botItems: {
-        itemWrites,
-        existingStore: async () => asyncItemsRemote(store, () => onItemsRead?.())
+        tabClose: { closeChatTabs: async () => ({ hostList: true }) },
+        commands: { automations: { list: () => automations } }
       }
     })
     return {
@@ -155,6 +165,9 @@ describe('closeFinishedBotChat', () => {
       automations,
       itemWrites,
       bg,
+      setChoices: (next: BotWorkChoices) => {
+        choices = next
+      },
       setOnItemsRead: (fn: (() => void) | undefined) => {
         onItemsRead = fn
       },
@@ -339,6 +352,18 @@ describe('closeFinishedBotChat', () => {
       expectTabPlace(TASK_CHAT, 'background')
     }
   )
+
+  // Its last message may ask the owner something no item holds.
+  it('never closes a finished task chat of a bot that asks in chat only', async () => {
+    const { rig: r, store, bot, runtime, setChoices } = await setup(TASK_CHAT)
+    await background(r)
+    addDoneItem(store, bot.id, TASK_CHAT)
+    setChoices({ ...BOT_WORK_CHOICE_DEFAULTS, questions: 'chat' })
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(false)
+    expectTabPlace(TASK_CHAT, 'background')
+    setChoices(BOT_WORK_CHOICE_DEFAULTS)
+    expect(await closeFinishedBotChat(runtime, bot.id, TASK_CHAT, 'task')).toBe(true)
+  })
 
   it('keeps an unloaded task chat when the admission journal read fails', async () => {
     const { rig: r, store, bot, runtime } = await setup(TASK_CHAT)

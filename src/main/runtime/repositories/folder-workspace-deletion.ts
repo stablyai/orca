@@ -23,6 +23,7 @@ import {
   assertUniqueIdWhenRequired,
   type FolderWorkspaceMutationOptions
 } from './folder-workspace-unique-id-mutation'
+import { removeEmptyThreadFolder } from './thread-home'
 import type { RuntimeProjectGroupDependencies } from './runtime-project-group-controller'
 import type { BeforeCallerStop } from '../workspaces/removal/reply-before-caller-stop'
 
@@ -35,7 +36,6 @@ export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   confirmedDrafts?: readonly ConfirmedDraft[]
   /** Internal-only: bot and bot-group teardown may remove their own home folder workspace. */
   allowBotHome?: boolean
-  assertNoLiveChildWorker?: (targetId: string) => void
   /** Replies to a caller inside the target after every refusal, just before the PTY teardown. */
   beforeCallerStop?: BeforeCallerStop
 }
@@ -126,7 +126,7 @@ export async function deleteFolderWorkspaceRow(
     if (workspace) {
       const worktreeId = folderWorkspaceKey(folderWorkspaceId)
       if (!options.allowBotHome) {
-        options.assertNoLiveChildWorker?.(worktreeId)
+        deps.assertNoLiveChildWorker(worktreeId)
       }
       const group = store.getProjectGroups().find((entry) => entry.id === workspace.projectGroupId)
       const owner = group && projectGroupHookOwner(group)
@@ -176,7 +176,7 @@ export async function deleteFolderWorkspaceRow(
       // Fired here (timing unchanged) but awaited at the end: the delete may
       // only resolve after the purge has landed. `folder:<uuid>` ids parse to
       // no filesystem path, so the pretrust drop inside the purge skips here —
-      // safe: the folder itself stays and sibling workspaces may share its path.
+      // sibling workspaces may share the path even after this row is gone.
       // A kept moved folder's tabs still need its history and metadata.
       if (!keepsWslMovedFolderSessions(workspace)) {
         cleanupState = deps.cleanupRemovedFolderWorkspaceState(worktreeId)
@@ -196,6 +196,9 @@ export async function deleteFolderWorkspaceRow(
       }
     }
     await cleanupState
+    if (deleted && workspace) {
+      await removeEmptyThreadFolder(store, workspace)
+    }
     return {
       deleted,
       ...(archiveHookOverride ? { archiveHookOverride } : {}),

@@ -14,6 +14,7 @@ import { useHostScreenController, type HostScreenController } from './use-host-s
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { useMobileBotGroupEditor } from '../bots/use-mobile-bot-group-editor'
 import { useThemedStyles } from '../theme/themed-styles'
+import { SentWorkspaceCards } from '../new-workspace/sent/SentWorkspaceCards'
 
 // As long as the app's other transient toasts stay up.
 const NOTICE_TOAST_MS = 3_000
@@ -26,7 +27,9 @@ function HostNoticeToast({
   controller: HostScreenController
   bottomBarHeight: number
 }) {
-  const { hidden, noticeParam, routeNotice, setDismissedNotice, state } = controller
+  const { noticeParam, routeNotice, setDismissedNotice, state } = controller
+  // The update notice takes this spot while it shows.
+  const hidden = controller.hidden || controller.actions.deleteFailure?.hostUpdate === true
   const { actionError, serverNotice, setActionError, setServerNotice } = state
   const sheetOpen =
     state.showWorkspaceOptions || state.actionTarget !== null || state.showNewWorktree
@@ -98,9 +101,19 @@ export function HostScreenView({ controller }: { controller: HostScreenControlle
         botGroupEditor={botGroupEditor}
         bottomBarHeight={bottomBarHeight}
       />
-      <HostNoticeToast controller={controller} bottomBarHeight={bottomBarHeight} />
       <HostBottomBar controller={controller} onCoveredHeightChange={setBottomBarHeight} />
-      <HostScreenOverlays controller={controller} />
+      <SentWorkspaceCards
+        bottomInset={bottomBarHeight}
+        onOpen={controller.actions.navigateFromHostList}
+        onEdit={controller.actions.openLauncherOn}
+      >
+        {(toastInset) => (
+          <>
+            <HostNoticeToast controller={controller} bottomBarHeight={toastInset} />
+            <HostScreenOverlays controller={controller} bottomBarHeight={toastInset} />
+          </>
+        )}
+      </SentWorkspaceCards>
       {botGroupEditor.sheets}
     </View>
   )
@@ -118,7 +131,7 @@ export function HostRowSheets(props: {
   paused: boolean
   bottomInset: number
   onOpenChange: (hostId: string, open: boolean) => void
-  onRowTaken: (hostId: string, row: Worktree, taken: boolean) => void
+  onRowTaken: (hostId: string, row: Worktree, taken: boolean | 'deleted') => void
 }) {
   const { press, paused, onOpenChange, onRowTaken } = props
   const { hostId } = press
@@ -126,7 +139,7 @@ export function HostRowSheets(props: {
     hostId,
     hidden: paused,
     onRowTaken: useCallback(
-      (row: Worktree, taken: boolean) => onRowTaken(hostId, row, taken),
+      (row: Worktree, taken: boolean | 'deleted') => onRowTaken(hostId, row, taken),
       [hostId, onRowTaken]
     )
   })
@@ -150,6 +163,7 @@ export function HostRowSheets(props: {
     <>
       <HostScreenOverlays
         controller={controller}
+        bottomBarHeight={props.bottomInset}
         computer={press.computer}
         confirmOnly={press.swiped}
       />
