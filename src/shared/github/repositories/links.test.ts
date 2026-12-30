@@ -14,6 +14,7 @@ it.each([
   '|Task|https://github.com/acme/app/issues/42| https://github.com/acme/app/issues/43 |',
   '**https://github.com/acme/app/issues/42**',
   'Fix **https://github.com/acme/app/issues/42** (see https://github.com/acme/app/issues/43)',
+  'Fix github.com/acme/app/issues/42 (see https://github.com/acme/app/issues/43)',
   'Fix *https://github.com/acme/app/issues/42*.',
   'Fix __https://github.com/acme/app/issues/42__',
   '***https://github.com/acme/app/issues/42***',
