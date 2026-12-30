@@ -150,6 +150,7 @@ describe('orca.chat between Orca and a plugin', () => {
       () => ({ kind: 'delivered', id: 'p1' }),
       () => undefined,
       () => Promise.reject(new Error('refused https://chat.example.com/xoxo-secret/send')),
+      () => new Promise(() => undefined),
       () => new Promise(() => undefined)
     ]
     const { connect, events, lines } = await start(() => ({
@@ -171,12 +172,42 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(await connection.send(POST)).toEqual({ kind: 'unknown' })
     expect(lines.join('\n')).not.toContain('xoxo-secret')
 
+    // It must not cut off an answer that goes out meanwhile.
+    const small = connection.send({ ...POST, working: true })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await small).toEqual({ kind: 'unknown' })
+    expect(events).toEqual([])
     const hanging = connection.send(POST)
     await vi.advanceTimersByTimeAsync(30_000)
     expect(await hanging).toEqual({ kind: 'unknown' })
     // A stuck plugin would lose every other post the same way.
     expect(events).toEqual(['ended: a post got no answer'])
     expect(await connection.send(POST)).toEqual({ kind: 'later' })
+  })
+
+  it('ends a download with the time limit of its caller, and tells the plugin', async () => {
+    let given!: AbortSignal
+    const { connect, events, handle } = await start(() => ({
+      ...ME,
+      send: () => undefined,
+      close: () => undefined,
+      download: (_file: unknown, signal: AbortSignal) => {
+        given = signal
+        return new Promise(() => undefined)
+      }
+    }))
+    const connection = await connect()
+    const over = new AbortController()
+    const file = { id: 'f1', at: { chat: 'room', message: 'm1' }, path: '/nowhere', maxBytes: 1 }
+    const said = connection.download(file, over.signal)
+    // An update waits for posts, and all answers with it, but not for a file.
+    const release = await handle.chat!.holdPosts()
+    release()
+    await vi.advanceTimersByTimeAsync(5_000)
+    over.abort()
+    expect(await said).toEqual({ kind: 'unknown' })
+    expect(given.aborted).toBe(true)
+    expect(events).toEqual([])
   })
 
   // Getting past a message that was not saved would lose it: the app is told only the last one.

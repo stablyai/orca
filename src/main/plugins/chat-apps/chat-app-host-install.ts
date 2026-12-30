@@ -1,3 +1,5 @@
+import { rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import type { ConnectorPluginRefusal } from '#shared/connector-bot-plugin-contract'
 import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import {
@@ -37,7 +39,7 @@ export function installChatAppHost(options: {
     ChatAppConnectionKeeperDeps,
     'botExists' | 'botBeingDeleted' | 'listAccounts' | 'onStateChanged'
   > &
-    Omit<ChatAppInboxDeps, 'state' | 'outbox' | 'questions'> &
+    Omit<ChatAppInboxDeps, 'state' | 'outbox' | 'questions' | 'working' | 'filesFolder'> &
     Pick<ChatAppOutboxDeps, 'tellOwner'>
 }): InstalledChatAppHost {
   const { userDataPath, deps } = options
@@ -63,21 +65,32 @@ export function installChatAppHost(options: {
         { ChatAppInbox },
         { ChatAppOutbox },
         { ChatAppQuestions },
-        { ChatAppStateStore, chatAppStatePath }
+        { ChatAppStateStore, chatAppStatePath },
+        { ChatAppWorkingPosts }
       ] = await Promise.all([
         import('./chat-app-connection-keeper'),
         import('./chat-app-inbox'),
         import('./chat-app-outbox'),
         import('./chat-app-questions'),
-        import('./chat-app-state-store')
+        import('./chat-app-state-store'),
+        import('./chat-app-working-posts')
       ])
-      const state = new ChatAppStateStore(chatAppStatePath(userDataPath))
-      const outbox = new ChatAppOutbox({ ...deps, state })
-      const questions = new ChatAppQuestions({ ...deps, state, outbox })
+      const statePath = chatAppStatePath(userDataPath)
+      const state = new ChatAppStateStore(statePath)
+      const filesFolder = join(dirname(statePath), 'incoming')
+      // What a crash left behind.
+      await rm(filesFolder, { recursive: true, force: true }).catch(() => undefined)
+      const outbox = new ChatAppOutbox({
+        ...deps,
+        state,
+        drained: (account) => working.clean(account)
+      })
+      const working = new ChatAppWorkingPosts({ ...deps, state, outbox })
+      const questions = new ChatAppQuestions({ ...deps, state, outbox, working })
       return new ChatAppConnectionKeeper({
         ...deps,
         store: new ChatAppAccountStore(credentialFilePath()),
-        inbox: new ChatAppInbox({ ...deps, state, outbox, questions }),
+        inbox: new ChatAppInbox({ ...deps, state, outbox, questions, working, filesFolder }),
         outbox,
         clearPluginData
       })
