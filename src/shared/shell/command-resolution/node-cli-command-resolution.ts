@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { delimiter, dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, posix, win32 } from 'node:path'
 import { firstWindowsPathEnvKey } from '../launch/cli-runtime-pairing-inputs'
 import { fnmDefaultAliasDirectories, getFnmPathSeedDirectories } from './fnm-default-alias-dirs'
 import { getNvmPathSeedDirectories, nvmVersionDirectories } from './nvm-version-directories'
@@ -264,7 +264,7 @@ export function resolveExecutableCommand(
 /** Command-setting arguments get the `~/` a shell would expand. */
 export function expandHomeArgs(args: readonly string[], homePath?: string): string[] {
   return args.map((token) =>
-    token.startsWith('~/') ? resolve(homePath ?? homedir(), token.slice(2)) : token
+    token.startsWith('~/') ? join(homePath ?? homedir(), token.slice(2)) : token
   )
 }
 
