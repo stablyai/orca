@@ -39,11 +39,6 @@ function kindOf(text: string, side: 0 | 1): string | null {
   return null
 }
 
-/** Whether its answers are counted, so that several views may get it. */
-export function isSharedQuery(query: string): boolean {
-  return kindOf(query, 0) !== null
-}
-
 /** The queries that several remote views get. The first answer counts: another one reaches the program as typed text. */
 export class SharedQueryAnswers {
   private readonly terminals = new Map<string, { numbering: number; queries: SharedQuery[] }>()

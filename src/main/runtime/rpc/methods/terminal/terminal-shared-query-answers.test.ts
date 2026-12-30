@@ -179,3 +179,15 @@ it('lets the answers to several colors in one query through', async () => {
 
   expect(written).toEqual([color, color])
 })
+
+it('leaves a cursor query to the view that got it when an image shows it to the other', async () => {
+  const { state, events, runtime, first, second, print } = await twoViews()
+  const numbering = runtime.parts.output.outputSequences.numberingOf('term')
+  continueBehindImage(state, second, { seq: 8, numbering })
+  print(`${ASK_CURSOR}text`)
+  first.outputBatcher.flush()
+  second.outputBatcher.flush()
+
+  const asked = events.filter((event) => Array.isArray(event) && event[1].includes(ASK_CURSOR))
+  expect(asked).toEqual([[1, expect.any(String)]])
+})

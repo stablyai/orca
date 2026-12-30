@@ -7,7 +7,6 @@ import type { RuntimeTerminalDataMeta } from '../../../terminal/output/runtime-t
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream, TerminalOutputChunk } from './terminal-stream-types'
 import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
-import { isSharedQuery } from '../../../terminal/view/shared-query-answers'
 import { encodeTerminalStreamText } from '#shared/terminal/stream/terminal-stream-protocol'
 import { getOutputAfterSnapshotSeq } from './terminal-stream-replay'
 
@@ -71,7 +70,8 @@ export function recordYieldedTerminalQueries(
     const seq = mapsToSeq ? query.endSeq : meta.seq
     if (!isSole) {
       shared.push({ seq, data: query.data })
-      if (stream.unreadOutput && isSharedQuery(query.data)) {
+      // One that reads the screen would be answered from the image, before a view that got it in place.
+      if (stream.unreadOutput && isStatelessRendererReplyCsiQuery(query.data)) {
         stream.yieldedQueries.push({ seq, data: query.data, at, shared: true })
       }
     } else if (isStatelessRendererReplyCsiQuery(query.data)) {
