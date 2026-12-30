@@ -4471,6 +4471,8 @@
       "pluginInputRequired": "{{agent}} 已停止，因为“{{plugin}}”插件正在终端窗格中等待输入。请为聊天会话禁用该插件，或在 {{agent}} 终端中运行任务",
       "providerUnavailable": "{{agent}} 因服务繁忙而无法回复。请选择其他模型，或稍等片刻后重新发送",
       "providerSafetyStopped": "{{agent}} 在安全检查后停止了此次回复。请检查你的请求后重新发送",
+      "providerSafetyStoppedInChat": "{{agent}} 在安全检查后停止了此次回复。请换个方式描述你的消息。如果此问题持续出现，请发送 /clear 重新开始。",
+      "providerSafetyStoppedInGroup": "{{agent}} 在安全检查后停止了此次回复。请换个方式描述你的消息。如果此问题持续出现，请开始新话题。",
       "providerResponseFailed": "{{agent}} 未能完成此回复。打开详情了解更多信息",
       "providerResponseFailedQuoted": "{{agent}} 未能完成此回复：{{detail}}",
       "selectedModel": "所选模型",
@@ -4479,6 +4481,19 @@
       "agentSwitchNoAccount": "此处尚未登录 {{targetAgent}}，无法切换。请登录 {{targetAgent}} 后重新发送这条消息。此聊天仍使用 {{agent}}。",
       "agentSwitchDropsApprovals": "{{targetAgent}} 无法在执行前请求批准，因此在 {{agent}} 请求批准期间，此聊天将继续使用当前智能体。",
       "agentSwitchFailed": "无法切换智能体，此聊天将继续使用 {{agent}}。",
+      "startProgramMissing": "在运行此聊天的计算机上找不到所需的程序。",
+      "startProgramMissingStep": "请检查 {{agent}} 能否在该计算机的终端中启动，然后重新发送你的消息。",
+      "startNotAllowed": "在运行此聊天的计算机上，Orca 没有权限运行某个程序或使用某个文件夹。",
+      "startNotAllowedStep": "请检查该计算机上的权限，然后重新发送你的消息。",
+      "startStorageFull": "在运行此聊天的计算机上，Orca 没有剩余的存储空间。",
+      "startStorageFullStep": "请释放一些空间，然后重新发送你的消息。",
+      "startFolderNotPrivate": "Orca 数据文件夹中的 {{folder}} 文件夹不是私有的。",
+      "startFolderNotPrivateStep": "请设置为仅运行 Orca 的用户拥有并可打开，然后重新发送你的消息。",
+      "startNoAnswer": "运行此聊天的计算机响应时间过长。",
+      "startNoAnswerStep": "请检查它是否负载过重，然后重新发送你的消息。",
+      "startNoAnswerHint": "如果是 Linux，可能是其用户服务 (systemd) 没有响应。",
+      "startServiceRestarted": "此聊天启动时，Orca 的后台服务重启了。",
+      "startServerLog": "更多信息请查看该计算机上 Orca 数据文件夹中的服务器日志 logs/orcad.trace.ndjson。",
       "mcpServerFailed": "无法连接到 {{server}} MCP 服务器。请重新连接或将其移除。",
       "codexSystemHomeMissing": "启动此聊天时，找不到 Codex 的系统默认文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
       "conversationOpenElsewhere": "另一个 Codex 窗口、终端或聊天正在打开此对话。请先在那里关闭后再重试。",
@@ -8611,6 +8626,7 @@
       "reachTeams": "以 {{name}} 的身份在 Microsoft Teams 中发帖",
       "reachTelegram": "以 {{name}} 的身份在 Telegram 中发送消息",
       "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息",
+      "reachChatApp": "以 {{name}} 的身份在此聊天应用中发送消息",
       "titleManyGroups": "允许 {{count}} 个群组访问 {{name}} 吗？",
       "titleManyRoles": "允许 {{count}} 个身份组访问 {{name}} 吗？",
       "titleMixed": "允许访问 {{name}} 吗？",
@@ -10041,6 +10057,7 @@
       "kindGithub": "GitHub 话题",
       "kindAutomation": "自动化运行",
       "kindSide": "支线聊天",
+      "kindPlugin": "聊天应用",
       "personHome": "{{name}} 的 Home",
       "replyingState": "正在回复",
       "showMoreWorkers_one": "再显示 {{count}} 个工作者",
@@ -10133,6 +10150,11 @@
         "search": "搜索 Telegram 中的用户",
         "heading": "Telegram 中的用户",
         "noMatch": "未找到与“{{query}}”匹配的用户"
+      }
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "成员在 {{app}} 中给 {{name}} 发过消息后，即可在此添加。"
       }
     },
     "lark": {
