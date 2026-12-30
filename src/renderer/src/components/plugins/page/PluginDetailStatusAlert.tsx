@@ -20,6 +20,16 @@ export function PluginDetailStatusAlert({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { entry, plugin, listing, stale } = model
+  const block = plugin ? plugin.blockedByKillList : listing?.blockedByKillList
+  if (block?.unchecked) {
+    return (
+      <Alert
+        tone="info"
+        title={t('plugins.notCheckedYet', 'Not checked yet')}
+        body={pluginBlockCopy(block, t)}
+      />
+    )
+  }
   if (plugin?.blockedByKillList) {
     return (
       <Alert

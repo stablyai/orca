@@ -6,6 +6,12 @@ export function pluginBlockCopy(block: PluginBlockNotice, t: Translate, installe
   if (block.team) {
     return t('plugins.blockedByTeam', 'Blocked by your team.')
   }
+  if (block.unchecked) {
+    return t(
+      'plugins.waitsForCheck',
+      'Orca checks each version of a plugin that connects a chat app before it runs. This version still waits for that.'
+    )
+  }
   return installed
     ? t(
         'auto.components.settings.PluginSettingsRow.killListMessage',

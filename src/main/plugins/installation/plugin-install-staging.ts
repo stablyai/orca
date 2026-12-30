@@ -1,4 +1,5 @@
 import { lstat, mkdir, realpath, rm } from 'node:fs/promises'
+import { latestChatAppApprovalNotice } from '../chat-apps/chat-app-approval'
 import { join, relative, resolve, sep } from 'node:path'
 import {
   PLUGIN_MANIFEST_FILENAME,
@@ -201,6 +202,10 @@ export async function installStagedPluginTree(input: {
   const blockedReason = input.blockedPluginReason?.(sourceInspection.pluginKey)
   if (blockedReason) {
     return { ok: false, error: `plugin is blocked by Orca's safety list: ${blockedReason}` }
+  }
+  const unapproved = await latestChatAppApprovalNotice(sourceInspection)
+  if (unapproved) {
+    return { ok: false, error: unapproved.reason }
   }
   const manifestError = input.manifestError?.(sourceInspection.manifest)
   if (manifestError) {

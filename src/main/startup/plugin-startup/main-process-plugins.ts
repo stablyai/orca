@@ -10,6 +10,14 @@ import { PluginInstallStatsService } from '../../plugins/catalog/plugin-install-
 import { getCatalogManagingTeams } from '../../plugins/catalog/plugin-marketplace-team-policy'
 import { createLazyPluginMarketplaceServicesLoader } from './lazy-plugin-marketplace-services'
 import { LazyPluginAutoUpdater } from './lazy-plugin-auto-updater'
+import {
+  ApprovedChatAppsService,
+  bindApprovedChatApps
+} from '../../plugins/chat-apps/chat-app-approval'
+import {
+  PLUGIN_CHAT_APPS_ENABLED,
+  PLUGIN_CHAT_APPS_UNCHECKED
+} from '../../../shared/plugins/contributions/plugin-chat-app-contribution'
 import { isPluginAutoUpdateOn } from '../../../shared/plugins/catalog/plugin-update-policy'
 import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
 import { bundledPluginRootForApp } from '../../plugins/bootstrap/plugin-bundled-bootstrap'
@@ -79,9 +87,15 @@ export async function initializeMainProcessPlugins(
   }
   const pluginSystemStartupStartedAt = performance.now()
   const pluginsDataDir = getPluginsDataDir(app.getPath('userData'))
-  const killListService = new PluginKillListService({ pluginsDataDir })
+  const killListService = new PluginKillListService(pluginsDataDir)
   core.pluginKillListService = killListService
-  await killListService.initialize()
+  const approvedChatApps =
+    PLUGIN_CHAT_APPS_ENABLED && !PLUGIN_CHAT_APPS_UNCHECKED
+      ? new ApprovedChatAppsService(pluginsDataDir)
+      : null
+  bindApprovedChatApps(approvedChatApps)
+  const publishedLists = [killListService, ...(approvedChatApps ? [approvedChatApps] : [])]
+  await Promise.all(publishedLists.map((list) => list.initialize()))
   if (options?.isDisposed?.()) {
     return
   }
@@ -184,15 +198,18 @@ export async function initializeMainProcessPlugins(
       pluginService,
       bundledPluginRoot
     )
-    rollbacks.push(
-      killListService.onChanged(() => {
-        void core.pluginService
-          ?.reconcileActivationState()
-          .catch((error) =>
-            console.warn('[plugins] failed to apply plugin safety-list refresh:', error)
-          )
-      })
-    )
+    const applyPublishedList = (): void => {
+      void core.pluginService
+        ?.reconcileActivationState()
+        .catch((error) =>
+          console.warn('[plugins] failed to apply plugin safety-list refresh:', error)
+        )
+    }
+    rollbacks.push(...publishedLists.map((list) => list.onChanged(applyPublishedList)))
+    const refreshPublishedLists = (): void =>
+      publishedLists.forEach((list) => void list.refresh().catch(warnSafetyListRefresh))
+    const syncPublishedListRefresh = (enabled: boolean): void =>
+      publishedLists.forEach((list) => list.syncPeriodicRefresh(enabled))
     const autoUpdateStartup = createPluginAutoUpdateStartupController({
       core,
       pluginService,
@@ -212,8 +229,8 @@ export async function initializeMainProcessPlugins(
       isPackaged: app.isPackaged,
       requestBundledPluginBootstrap,
       requestOfficialMarketplaceSeed,
-      refreshKillList: () => void killListService.refresh().catch(warnSafetyListRefresh),
-      syncKillListPeriodicRefresh: (enabled) => killListService.syncPeriodicRefresh(enabled),
+      refreshKillList: refreshPublishedLists,
+      syncKillListPeriodicRefresh: syncPublishedListRefresh,
       autoUpdateStartup
     })
     rollbacks.push(
@@ -287,8 +304,8 @@ export async function initializeMainProcessPlugins(
       }
     })
     if (app.isPackaged && effectivelyEnabled) {
-      void killListService.refresh().catch(warnSafetyListRefresh)
-      killListService.syncPeriodicRefresh(true)
+      refreshPublishedLists()
+      syncPublishedListRefresh(true)
     }
     requestBundledPluginBootstrap()
     if (activatedAtRuntime) {

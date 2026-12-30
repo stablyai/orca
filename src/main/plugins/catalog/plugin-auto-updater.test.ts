@@ -6,7 +6,7 @@ const KEY = 'samples.chat'
 afterEach(() => vi.unstubAllGlobals())
 
 /** One automatic pass over an approved plugin whose official catalog lists 1.1.0. */
-async function pass(contributes: object, wentBack = false) {
+async function pass(contributes: object, { wentBack = false, unchecked = false } = {}) {
   vi.resetModules()
   vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
   const { PluginAutoUpdater } = await import('./plugin-auto-updater')
@@ -38,7 +38,8 @@ async function pass(contributes: object, wentBack = false) {
     previewInstalledUpdate: async () => ({
       ...next,
       marketplaceSourceId: 'official',
-      resolvedCommit: release.commit
+      resolvedCommit: release.commit,
+      ...(unchecked ? { blockedByKillList: { unchecked: true, reason: 'not checked' } } : {})
     }),
     install: async (_preview: unknown, options: { expectedInstalledContentHash?: string }) => {
       if (options.expectedInstalledContentHash !== current.contentHash) {
@@ -85,7 +86,9 @@ it('never installs an update of a chat app plugin on its own, also when it wants
     version: '1.0.0',
     held: { [KEY]: { version: '1.1.0', reason: 'chat-app' } }
   })
+  // Orca would not run it, so nobody is asked about it.
+  expect(await pass({ chatApps }, { unchecked: true })).toEqual({ version: '1.0.0', held: {} })
   expect(await pass({})).toEqual({ version: '1.1.0', held: {} })
   // What was compared is not what it would replace any more.
-  expect(await pass({}, true)).toEqual({ version: '0.9.0', held: {} })
+  expect(await pass({}, { wentBack: true })).toEqual({ version: '0.9.0', held: {} })
 })

@@ -5,6 +5,7 @@ import {
 } from '#shared/plugins/approval/plugin-consent-state'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginServiceOptions } from '../plugin-service-options'
+import { chatAppApprovalNotice } from '../chat-apps/chat-app-approval'
 import {
   isRequiredTeamPluginInstall,
   teamDevelopmentPluginError
@@ -49,7 +50,7 @@ function installedPluginActivationState(
   plugin: ValidDiscoveredPlugin,
   lists: PluginConsentLists
 ): PluginActivationState {
-  if (installedPluginReleasePolicyError(plugin)) {
+  if (installedPluginReleasePolicyError(plugin) || chatAppApprovalNotice(plugin)) {
     return 'disabled'
   }
   return getPluginActivationState(

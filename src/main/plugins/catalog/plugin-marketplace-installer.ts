@@ -12,6 +12,7 @@ import type {
 import { isSamePluginSource } from '#shared/plugins/catalog/plugin-marketplace'
 import { installedCatalogSource } from '#shared/plugins/catalog/plugin-installed-catalog'
 import { releaseAuthorRepository } from '#shared/plugins/catalog/plugin-repository-link'
+import { latestChatAppApprovalNotice } from '../chat-apps/chat-app-approval'
 import { installedCatalogMissingError } from '../installation/plugin-catalog-install-guard'
 import {
   marketplaceInstallMoved,
@@ -75,6 +76,8 @@ export class PluginMarketplaceInstaller {
       inspectPreviewFiles(listing, this.hostVersion, this.imageCache)
     )
     const authorRepository = releaseAuthorRepository(listing.release)
+    const blocked =
+      listing.blockedByKillList ?? (await latestChatAppApprovalNotice({ ...files, pluginKey }))
     // Why every preview, not only updates: an install link to an installed plugin replaces it too.
     const moved = marketplaceInstallMoved(await this.readLockEntry(pluginKey), listing.source)
     return {
@@ -88,7 +91,7 @@ export class PluginMarketplaceInstaller {
       official: listing.official,
       ...(listing.managedByTeams ? { managedByTeams: listing.managedByTeams } : {}),
       bundled: listing.bundled,
-      ...(listing.blockedByKillList ? { blockedByKillList: listing.blockedByKillList } : {}),
+      ...(blocked ? { blockedByKillList: blocked } : {}),
       ...(moved ? { repositoryMoved: true as const } : {}),
       // Why: the update review links history there; Orca's community mirror has no branches.
       ...(authorRepository ? { authorRepository } : {})
@@ -111,9 +114,10 @@ export class PluginMarketplaceInstaller {
     if (blockedReason) {
       return {
         ok: false,
-        error: listing.blockedByKillList?.team
-          ? blockedReason
-          : `plugin is blocked by Orca's safety list: ${blockedReason}`
+        error:
+          listing.blockedByKillList?.team || listing.blockedByKillList?.unchecked
+            ? blockedReason
+            : `plugin is blocked by Orca's safety list: ${blockedReason}`
       }
     }
     const incompatible = this.releaseCompatibilityError(listing)

@@ -34,6 +34,7 @@ import { isSameGitRepository } from '#shared/plugins/catalog/plugin-marketplace'
 import { errorMessage } from '#shared/errors/error-message'
 import { pluginCatalogTakeoverError, type RegisteredCatalogs } from './plugin-catalog-install-guard'
 import { declaredPublisher, installedPublisherFor } from './plugin-install-publisher'
+import { latestChatAppApprovalNotice } from '../chat-apps/chat-app-approval'
 
 export type { PluginInstallResult } from './plugin-install-staging'
 export { declaredPublisher, installedPublisherFor } from './plugin-install-publisher'
@@ -284,6 +285,10 @@ export async function rollbackInstalledPlugin(input: {
         ok: false,
         error: inspection.ok ? 'rollback version failed integrity verification' : inspection.error
       }
+    }
+    const unapproved = await latestChatAppApprovalNotice(inspection)
+    if (unapproved) {
+      return { ok: false, error: unapproved.reason }
     }
     try {
       // Why before publish: a crash right after publishing must still hold this release back.

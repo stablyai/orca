@@ -6,7 +6,8 @@ import {
 import { pluginHostVersion } from '#shared/plugins/installation/plugin-host-version'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
-import { PluginKillListStore } from '../catalog/plugin-kill-list-store'
+import { PLUGIN_KILL_LIST } from '../catalog/plugin-kill-list-service'
+import { readPluginPublishedList } from '../catalog/plugin-published-list'
 import { getCatalogManagingTeams } from '../catalog/plugin-marketplace-team-policy'
 import { findTeamPluginBlock } from '../installation/plugin-team-install-policy'
 import {
@@ -74,7 +75,6 @@ export async function listInstalledPluginsWhileDisabled(input: {
   settings: GlobalSettings
 }): Promise<PluginHostListEntry[]> {
   const pluginsDir = getUserPluginsDir(input.userDataPath)
-  const killListStore = new PluginKillListStore(getPluginsDataDir(input.userDataPath))
   const [lock, discovered, cachedKillList] = await Promise.all([
     readPluginLockfile(pluginsDir, { persistRecovery: false }),
     discoverPlugins({
@@ -83,7 +83,9 @@ export async function listInstalledPluginsWhileDisabled(input: {
       hostVersion: pluginHostVersion(input.appVersion),
       persistLockfileRecovery: false
     }),
-    killListStore.read().catch(() => null)
+    readPluginPublishedList(PLUGIN_KILL_LIST, getPluginsDataDir(input.userDataPath)).catch(
+      () => null
+    )
   ])
   if (discovered.length === 0) {
     return []

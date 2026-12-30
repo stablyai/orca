@@ -219,7 +219,9 @@ export class PluginAutoUpdater {
       preview.marketplaceSourceId !== found.listing.marketplaceSourceId ||
       preview.resolvedCommit !== release.commit ||
       preview.contentHash !== release.contentHash ||
-      preview.contentHash === plugin.contentHash
+      preview.contentHash === plugin.contentHash ||
+      // Nobody is asked about a version that Orca would not run.
+      preview.blockedByKillList
     ) {
       return null
     }

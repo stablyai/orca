@@ -3,10 +3,8 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isQualifiedPluginKey } from '../manifest/plugin-manifest'
 
 const PLUGIN_KILL_LIST_ENTRY_LIMIT = 4_096
-/** Publisher clocks and client clocks disagree by minutes, never by days. */
-const PLUGIN_KILL_LIST_FUTURE_SKEW_MS = 24 * 60 * 60 * 1000
 
-const advisoryUrlSchema = lazyZodSchema(() =>
+export const pluginAdvisoryUrlSchema = lazyZodSchema(() =>
   z
     .string()
     .url()
@@ -22,7 +20,7 @@ const pluginKillListEntrySchema = lazyZodSchema(() =>
   z.object({
     pluginKey: z.string().refine(isQualifiedPluginKey, 'invalid qualified plugin key'),
     reason: z.string().min(1).max(1_024),
-    advisoryUrl: advisoryUrlSchema.optional()
+    advisoryUrl: pluginAdvisoryUrlSchema.optional()
   })
 )
 
@@ -50,15 +48,8 @@ export type PluginKillListEntry = z.infer<typeof pluginKillListEntrySchema>
 export type PluginKillList = z.infer<typeof pluginKillListSchema>
 export type PluginBlockNotice = Pick<PluginKillListEntry, 'reason' | 'advisoryUrl'> & {
   team?: true
-}
-
-/** Reject freshly fetched far-future lists that would permanently suppress later revocations. Do not rejudge accepted
- * caches against a slow device clock and accidentally drop active revocations. */
-export function isPluginKillListTooFarInFuture(
-  killList: PluginKillList,
-  now = Date.now()
-): boolean {
-  return Date.parse(killList.generatedAt) > now + PLUGIN_KILL_LIST_FUTURE_SKEW_MS
+  /** Nothing is wrong with it: Orca has not checked this version of a chat app plugin yet. */
+  unchecked?: true
 }
 
 export function findKilledPlugin(

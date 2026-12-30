@@ -70,7 +70,7 @@ export function installedPluginControls(
   let description: React.ReactNode = entry.description ?? ''
   let tone: 'default' | 'destructive' = 'default'
   if (plugin.blockedByKillList) {
-    tone = 'destructive'
+    tone = plugin.blockedByKillList.unchecked ? 'default' : 'destructive'
     description = pluginBlockCopy(plugin.blockedByKillList, t, true)
   } else if (kind === 'invalid' && plugin.error) {
     tone = 'destructive'

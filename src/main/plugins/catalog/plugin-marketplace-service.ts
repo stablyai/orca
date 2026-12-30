@@ -29,6 +29,7 @@ import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '#shared/plugins/catalog/plugin
 import type { OrcaCloudCapabilities } from '#shared/orca-profiles/orca-cloud-capabilities'
 import { errorMessage } from '#shared/errors/error-message'
 import { PluginMarketplaceTeamPolicy } from './plugin-marketplace-team-policy'
+import { refreshApprovedChatApps } from '../chat-apps/chat-app-approval'
 import { rethrowMissingCatalogGit } from './plugin-marketplace-git-missing'
 import { sharedSourceRefresh } from './plugin-marketplace-shared-refresh'
 import {
@@ -207,7 +208,12 @@ export class PluginMarketplaceService {
   async refreshAll(): Promise<PluginMarketplaceSourceState[]> {
     await this.waitForOfficialSeed()
     const sources = await this.teamPolicy.list(this.store)
-    return Promise.all(sources.map((source) => this.refreshSource(source.id)))
+    const [states] = await Promise.all([
+      Promise.all(sources.map((source) => this.refreshSource(source.id))),
+      // What a catalog may offer depends on it.
+      refreshApprovedChatApps()
+    ])
+    return states
   }
 
   async listPlugins(): Promise<PluginMarketplaceListing[]> {

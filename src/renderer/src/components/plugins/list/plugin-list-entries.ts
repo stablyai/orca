@@ -143,7 +143,7 @@ function newerCatalogVersion(
   orcaVersion: string | null
 ): string | null {
   const version = listing ? catalogVersion(listing) : null
-  if (!version || plugin.source?.kind !== 'marketplace') {
+  if (!version || listing?.blockedByKillList || plugin.source?.kind !== 'marketplace') {
     return null
   }
   // Why: an update this Orca can't run isn't one to offer; Orca itself needs updating first.

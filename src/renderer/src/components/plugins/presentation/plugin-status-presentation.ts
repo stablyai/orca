@@ -6,6 +6,7 @@ import type { Translate } from '@/i18n/use-translate'
 /** What an installed plugin's state means to the user; one word each, never colour alone. */
 export type PluginStatusKind =
   | 'blocked'
+  | 'unchecked'
   | 'review'
   | 'restarting'
   | 'error'
@@ -35,7 +36,7 @@ export function isPluginEnabled(plugin: Pick<PluginHostListEntry, 'status'>): bo
 
 function pluginStatusKind(plugin: PluginStatusFields): PluginStatusKind {
   if (plugin.blockedByKillList) {
-    return 'blocked'
+    return plugin.blockedByKillList.unchecked ? 'unchecked' : 'blocked'
   }
   if (pluginNeedsReview(plugin)) {
     return 'review'
@@ -57,6 +58,7 @@ function pluginStatusKind(plugin: PluginStatusFields): PluginStatusKind {
 
 const STATUS_WORDS: Record<PluginStatusKind, () => string> = {
   blocked: () => translate('auto.components.settings.PluginStatus.blocked', 'Blocked'),
+  unchecked: () => translate('plugins.notCheckedYet', 'Not checked yet'),
   review: () => translate('auto.components.settings.PluginStatus.needsReview', 'Needs review'),
   restarting: () => translate('auto.components.settings.PluginStatus.restarting', 'Restarting'),
   error: () => translate('auto.components.settings.PluginStatus.stopped', 'Stopped'),
@@ -109,7 +111,7 @@ export function installedPluginPresentation(
   // First match wins: each earlier state blocks the later actions from doing anything useful.
   const primaryRules = [
     [busy, 'busy'],
-    [Boolean(plugin.blockedByKillList) && removable, 'remove'],
+    [kind === 'blocked' && removable, 'remove'],
     [pluginNeedsReview(plugin), 'review'],
     [kind === 'error', 'restart'],
     [Boolean(updateVersion), 'update'],
@@ -144,7 +146,7 @@ export function installedPluginPresentation(
       !busy &&
       kind !== 'review' &&
       kind !== 'invalid' &&
-      kind !== 'blocked' &&
+      !plugin.blockedByKillList &&
       !(plugin.requiredByTeam && isPluginEnabled(plugin)),
     statusText: fact ? `${pluginStatusWord(kind)}, ${fact}` : pluginStatusWord(kind)
   }

@@ -2475,6 +2475,8 @@
     "plugins.frameOpenExternal.cancel",
     "plugins.frameOpenExternal.message",
     "plugins.frameOpenExternal.open",
+    "plugins.notCheckedYet",
+    "plugins.waitsForCheck",
     "profileState.copyChoice.archiveNote",
     "profileState.copyChoice.cause",
     "profileState.copyChoice.jsonOption",
