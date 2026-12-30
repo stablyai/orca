@@ -192,7 +192,7 @@ describe('host account pick provenance', () => {
     writeDataFile({ schemaVersion: 1, settings: { codexManagedAccounts: [acctA, acctB] } })
     const store = createStore()
     const { service: codex } = makeCodex(store)
-    const login = (stagingHome: string) => {
+    const login = (_attempt: unknown, stagingHome: string) => {
       writeFileSync(
         join(stagingHome, 'auth.json'),
         createCodexAuthJson('a@example.test', 'acct-a', 'a2')
@@ -200,7 +200,7 @@ describe('host account pick provenance', () => {
       return Promise.resolve()
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spying on private runCodexLogin runs real registration without spawning the CLI.
-    const codexWithLogin = codex as unknown as { runCodexLogin: (home: string) => Promise<void> }
+    const codexWithLogin = codex as unknown as { runCodexLogin: typeof login }
     const loginSpy = vi.spyOn(codexWithLogin, 'runCodexLogin').mockImplementation(login)
 
     await codex.reauthenticateAccount('a', { activateIfSelectionWasEmpty: true })
@@ -211,12 +211,12 @@ describe('host account pick provenance', () => {
 
     await vi.waitFor(() => expect(codex.accountMutationIdle()).toBe(true))
     await codex.selectHostAccountIfIdle('b', () => {})
-    loginSpy.mockImplementationOnce((stagingHome: string) => {
+    loginSpy.mockImplementationOnce((attempt, stagingHome) => {
       store.updateSettings({
         activeCodexManagedAccountId: null,
         activeCodexManagedAccountIdsByRuntime: { host: null, wsl: {} }
       })
-      return login(stagingHome)
+      return login(attempt, stagingHome)
     })
     await codex.reauthenticateAccount('a')
     expect(store.getSettings().activeCodexManagedAccountIdsByRuntime).toEqual({
