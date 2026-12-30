@@ -133,8 +133,9 @@ export function Presence({
   useEffect(() => {
     // Fade only when the target changes: a mount runs no frames, and a quick hide-and-show still
     // replaces the fade-out (whose callback then reports unfinished) instead of skipping it.
+    // Hiding the screen cancels a running fade, so a value short of its target fades on from there.
     const target = shown ? 1 : 0
-    if (target === fadeTarget.current) {
+    if (target === fadeTarget.current && opacity.value === target) {
       return
     }
     fadeTarget.current = target
