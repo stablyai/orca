@@ -97,10 +97,15 @@ export type PluginChatConnection = ChatConnected & {
   ): Promise<ChatDone>
   /** What was said before a message, in its thread if it has one; `messages` in the result. */
   history(
-    from: { chat: string; thread?: string; before: string },
-    limit: number,
+    asked: { chat: string; thread?: string; before?: string; limit: number },
     signal: AbortSignal
   ): Promise<ChatDone>
+  /** `chat` in the result: the chat of two with somebody, also when it was there already. */
+  openDirect(asked: { person: string }, signal: AbortSignal): Promise<ChatDone>
+  /** `people` and `chats` in the result, the best ones first. */
+  find(asked: { text: string; want: 'people' | 'groups' }, signal: AbortSignal): Promise<ChatDone>
+  /** `member` in the result: whether the person is in the group now. */
+  isMember(asked: { person: string; chat: string }, signal: AbortSignal): Promise<ChatDone>
   /** Fires once the plugin has closed it or its process has ended. */
   gone: AbortSignal
   /** Resolves once nothing of the connection is left: the plugin closed it or its process has
@@ -282,7 +287,10 @@ export function createPluginWorkerChatConnections(
           remove: (at) => call(live, 'remove', at.chat, [at]),
           busy: (at, on) => call(live, 'busy', at.chat, [at, on]),
           download: (file, signal) => call(live, 'download', file.at.chat, [file], signal),
-          history: (from, limit, signal) => call(live, 'history', from.chat, [from, limit], signal),
+          history: (asked, signal) => call(live, 'history', asked.chat, [asked], signal),
+          openDirect: (asked, signal) => call(live, 'openDirect', null, [asked], signal),
+          find: (asked, signal) => call(live, 'find', null, [asked], signal),
+          isMember: (asked, signal) => call(live, 'isMember', asked.chat, [asked], signal),
           gone: live.gone.signal,
           close: () => close(live)
         }
@@ -477,13 +485,14 @@ function createPostCalls(deps: {
   async function call(
     live: Live,
     name: ChatOptionalCall,
-    chat: string,
+    /** Null for one that is not about a chat, so nothing can have moved. */
+    chat: string | null,
     args: unknown[],
     /** Ends it before its own time limit. */
     given?: AbortSignal
   ): Promise<ChatDone> {
     // The others change nothing in the chat, so no update waits for them.
-    const isPost = name !== 'download' && name !== 'history'
+    const isPost = !given
     if (live.over || (isPost && posts.held())) {
       return { kind: 'later' }
     }
@@ -493,8 +502,14 @@ function createPostCalls(deps: {
     try {
       const said = request(name, params, timeoutMs, signal)
       const result = readChatSendResult(await (isPost ? posts.track(said) : said))
+      if (result.kind === 'never' && result.text !== undefined) {
+        return { ...result, text: live.ownerText(result.text) }
+      }
       if (result.kind !== 'moved') {
         return result
+      }
+      if (chat === null) {
+        return { kind: 'unknown' }
       }
       await takeMove(live, chat, result.to, end)
       // What is in the old chat is out of reach.
