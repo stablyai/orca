@@ -13,7 +13,7 @@ import type {
   TakePendingOutputResult
 } from '../../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
-import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '#shared/terminal/replay/terminal-scrollback-policy'
+import { historyDepthRows } from '../../history/restoration/terminal-history-depth'
 import {
   joinDrainedOnReplay,
   rebaseLiveOnReplay,
@@ -70,6 +70,18 @@ export function sleptScreenOfFiles(
   }
 }
 
+/** Some output was dropped, but the files still hold the rows from before that. */
+export async function joinLiveOnFiles(
+  files: ColdRestoreInfo | null,
+  take: TakePendingOutputResult & { snapshot: TerminalSnapshot },
+  sessionId: string,
+  resizeModel: string | null | undefined
+): Promise<TerminalSnapshot> {
+  const older = sleptScreenOfFiles(files, null, take)
+  const joined = older && (await foldOnSleptScreen(older, take, sessionId, resizeModel))
+  return joined ?? take.snapshot
+}
+
 /** The files, then a refused save that did not include them. */
 export async function sleptScreenOfRefusedSave(
   files: ColdRestoreInfo | null,
@@ -113,7 +125,7 @@ export async function foldOnSleptScreen(
   const emulator = new DurableHistoryReplayEmulator({
     cols: slept.cols,
     rows: slept.rows,
-    scrollback: DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
+    scrollback: historyDepthRows(),
     windowsPty: historyReplayWindowsPty(resizeModel)
   })
   const replay = new ColdRestoreReplayWriter(emulator)

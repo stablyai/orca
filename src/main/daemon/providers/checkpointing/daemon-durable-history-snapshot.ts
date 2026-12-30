@@ -1,6 +1,7 @@
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { ColdRestoreReplayWriter } from '../../history/restoration/cold-restore-replay-writer'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT as DAEMON_RESTORE_SCROLLBACK_ROWS } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
+import { historyDepthRows } from '../../history/restoration/terminal-history-depth'
 import {
   DAEMON_HISTORY_RESIZE_MODEL,
   historyReplayWindowsPty
@@ -137,7 +138,7 @@ export async function buildDurableCheckpointSnapshot(opts: {
     emulator = new DurableHistoryReplayEmulator({
       cols: restoreInfo?.cols ?? liveSnapshot.cols,
       rows: restoreInfo?.rows ?? liveSnapshot.rows,
-      scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
+      scrollback: historyDepthRows(),
       windowsPty: historyReplayWindowsPty(opts.resizeModel)
     })
     replay = new ColdRestoreReplayWriter(emulator)
@@ -251,6 +252,7 @@ export async function rebaseLiveOnReplay(
   }
   // Bottom-relative row counts require both buffers to wrap on the same grid.
   await replay.resize(liveSnapshot.cols, liveSnapshot.rows)
+  await emulator.limitDeepHistory(replay.replayedChars)
   const head = emulator.serializeNormalBufferHead(liveSnapshot.scrollbackLines + liveSnapshot.rows)
   return {
     ...rebaseOnOlderRows(liveSnapshot, head),

@@ -21,6 +21,15 @@ export type HistoryRecoveryContext = {
   identityChanged: boolean
 }
 
+export type FullSaveOptions = {
+  teardown: boolean
+  tryOnce?: boolean
+  forceLiveSnapshot?: boolean
+  requireContinuityProof?: boolean
+  keepLogUnlessDurable?: boolean
+  holdsDeepSlot?: boolean
+}
+
 export type SnapshotCheckpointResult = {
   checkpoint: HistoryCheckpointResult
   snapshot: NonNullable<TakePendingOutputResult['snapshot']> | null

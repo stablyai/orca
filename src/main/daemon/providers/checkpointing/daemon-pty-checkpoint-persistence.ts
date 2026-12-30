@@ -5,20 +5,26 @@ import {
 } from './daemon-durable-history-snapshot'
 import {
   foldOnSleptScreen,
+  joinLiveOnFiles,
   sleptScreenAfter,
   sleptScreenOfFiles,
   sleptScreenOfRefusedSave,
   type SleptScreen
 } from './daemon-slept-screen-fold'
 import type { CheckpointNeeds } from './daemon-checkpoint-needs'
+import type { DeepSaveSlot } from './daemon-deep-save-slot'
 import { readDaemonLiveSleepCwd } from '../adapter/daemon-live-sleep-cwd'
 import type { DaemonPtySessions } from '../adapter/daemon-pty-sessions'
-import type { SnapshotCheckpointResult } from '../adapter/daemon-pty-adapter-options'
+import type {
+  FullSaveOptions,
+  SnapshotCheckpointResult
+} from '../adapter/daemon-pty-adapter-options'
 import {
   TerminalHistoryLockedError,
   type HistoryReader
 } from '../../history/restoration/history-reader'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
+import { historyDepthRows, isDeepHistory } from '../../history/restoration/terminal-history-depth'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import type { HistoryCheckpointResult } from '../../history/storage/terminal-history-manager-options'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
@@ -38,6 +44,7 @@ type CheckpointPersistenceParts = {
   historyManager: HistoryManager | null
   historyReader: HistoryReader | null
   needs: CheckpointNeeds
+  deepSaves: DeepSaveSlot
   sessions: Pick<DaemonPtySessions, 'wslDistros'>
   markSessionDirty: (sessionId: string) => void
 }
@@ -73,7 +80,9 @@ export class DaemonPtyCheckpointPersistence {
       }
       return 'done'
     }
-    if (opts.final || this.parts.needs.full.has(sessionId) || this.owesHeldSave(sessionId)) {
+    // Rebuilding ten deep terminals can take longer than an update quit may; appending loses nothing.
+    const appendsAtQuit = opts.final && !opts.teardown && this.isDeepAndComplete(sessionId)
+    if ((opts.final && !appendsAtQuit) || this.owesFullSave(sessionId)) {
       if (!opts.final && this.parts.needs.isCoolingDown(sessionId)) {
         return 'deferred'
       }
@@ -103,7 +112,7 @@ export class DaemonPtyCheckpointPersistence {
       return 'deferred'
     }
     if (kept === 'needs-checkpoint') {
-      return await this.replaceFullLog(sessionId)
+      return await this.replaceFullLog(sessionId, opts.final)
     }
     const take = await this.parts.client.request<TakePendingOutputResult | null>(
       'takePendingOutput',
@@ -116,12 +125,16 @@ export class DaemonPtyCheckpointPersistence {
     }
     if (take.overflowed) {
       // Dropped records leave a log gap; re-anchor with a full snapshot.
-      if (this.parts.needs.isCoolingDown(sessionId)) {
+      if (
+        !opts.final &&
+        (this.parts.needs.isCoolingDown(sessionId) || this.parts.deepSaves.isBusyFor(sessionId))
+      ) {
         this.deferLiveCheckpoint(sessionId)
         return 'deferred'
       }
       const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
         teardown: false,
+        tryOnce: opts.final,
         forceLiveSnapshot: true
       })
       if (isOwed(checkpoint.checkpoint)) {
@@ -130,6 +143,8 @@ export class DaemonPtyCheckpointPersistence {
       }
       return 'done'
     }
+    const quitCwd = this.probedShellCwds.get(sessionId)
+    await (quitCwd && this.parts.historyManager?.recordProbedCwd(sessionId, quitCwd))
     if (take.records.length === 0) {
       this.parts.historyManager?.confirmSaved(sessionId)
       return 'done'
@@ -143,11 +158,12 @@ export class DaemonPtyCheckpointPersistence {
       take.records
     )
     if (appendResult === 'needs-checkpoint') {
-      return await this.replaceFullLog(sessionId)
+      return await this.replaceFullLog(sessionId, opts.final)
     }
     if (appendResult === 'not-written') {
       return 'deferred'
     }
+    this.parts.deepSaves.noteAppended(sessionId, take.records)
     if (!this.parts.sessions.wslDistros.has(sessionId)) {
       const probedCwd = await readDaemonLiveSleepCwd(this.parts.client, sessionId)
       if (probedCwd) {
@@ -156,6 +172,7 @@ export class DaemonPtyCheckpointPersistence {
     }
     if (
       appendResult === 'checkpoint-due' &&
+      !opts.final &&
       this.parts.client.protocolVersion >= DRAINED_RECORDS_PROTOCOL_VERSION &&
       !this.parts.needs.isCoolingDown(sessionId)
     ) {
@@ -166,12 +183,13 @@ export class DaemonPtyCheckpointPersistence {
   }
 
   /** The log took no more, so the save joins the files, the output it refused and the live screen. */
-  private async replaceFullLog(sessionId: string): Promise<'done' | 'deferred'> {
+  private async replaceFullLog(sessionId: string, final: boolean): Promise<'done' | 'deferred'> {
     this.parts.needs.full.add(sessionId)
-    if (this.parts.needs.isCoolingDown(sessionId)) {
+    if (!final && this.parts.needs.isCoolingDown(sessionId)) {
       return 'deferred'
     }
-    const { checkpoint } = await this.takeSnapshotAndCheckpoint(sessionId, { teardown: false })
+    const save = { teardown: false, tryOnce: final }
+    const { checkpoint } = await this.takeSnapshotAndCheckpoint(sessionId, save)
     if (isOwed(checkpoint)) {
       return 'deferred'
     }
@@ -225,15 +243,32 @@ export class DaemonPtyCheckpointPersistence {
     this.parts.needs.live.add(sessionId)
   }
 
+  /** A periodic save leaves a busy deep slot to others and comes back; Sleep and quit wait for it. */
   async takeSnapshotAndCheckpoint(
     sessionId: string,
-    opts: {
-      teardown: boolean
-      tryOnce?: boolean
-      forceLiveSnapshot?: boolean
-      requireContinuityProof?: boolean
-      keepLogUnlessDurable?: boolean
+    opts: FullSaveOptions
+  ): Promise<SnapshotCheckpointResult> {
+    if (opts.holdsDeepSlot || !this.parts.deepSaves.isDeep(sessionId)) {
+      return await this.saveSnapshot(sessionId, opts)
     }
+    const release =
+      opts.teardown || opts.tryOnce
+        ? await this.parts.deepSaves.take(sessionId, opts.teardown)
+        : this.parts.deepSaves.tryTake()
+    if (!release) {
+      this.parts.markSessionDirty(sessionId)
+      return { checkpoint: 'not-written', snapshot: null }
+    }
+    try {
+      return await this.saveSnapshot(sessionId, opts)
+    } finally {
+      release()
+    }
+  }
+
+  private async saveSnapshot(
+    sessionId: string,
+    opts: FullSaveOptions
   ): Promise<SnapshotCheckpointResult> {
     const wasUnsaved = this.parts.historyManager?.hasUnsavedOutput(sessionId) === true
     if (!wasUnsaved) {
@@ -274,15 +309,23 @@ export class DaemonPtyCheckpointPersistence {
       const held = wasUnsaved
         ? await this.heldScreen(sessionId, files, { seq: take.seq, snapshot: take.snapshot })
         : this.parts.needs.sleptScreens.get(sessionId)
+      const missesOutput = opts.forceLiveSnapshot === true || take.overflowed
+      // At the default depth the newest output alone nearly fills the files.
+      const joinsDeepFiles = missesOutput && isDeepHistory(historyDepthRows())
       let durable: TerminalSnapshot | null
       try {
         durable =
           held || this.parts.historyManager.keepsDamagedFiles(sessionId)
             ? await this.foldHeldScreen(sessionId, held, { ...take, snapshot: live })
-            : take.drainedRecords === undefined ||
-                opts.forceLiveSnapshot === true ||
-                take.overflowed
-              ? live
+            : take.drainedRecords === undefined || missesOutput
+              ? joinsDeepFiles
+                ? await joinLiveOnFiles(
+                    await this.readFilesForHeldScreen(sessionId),
+                    { ...take, snapshot: live },
+                    sessionId,
+                    this.parts.historyManager.hostingResizeModel()
+                  )
+                : live
               : await this.buildDurableHistorySnapshot(
                   sessionId,
                   take.snapshot,
@@ -302,10 +345,16 @@ export class DaemonPtyCheckpointPersistence {
         if (!(error instanceof TerminalHistoryLockedError)) {
           throw error
         }
-        const kept = {
-          seq: take.seq,
-          records: recordsOrPlaceholder(take.drainedRecords),
-          followsLog: !this.parts.needs.full.has(sessionId)
+        const kept = joinsDeepFiles
+          ? null
+          : {
+              seq: take.seq,
+              records: recordsOrPlaceholder(take.drainedRecords),
+              followsLog: !this.parts.needs.full.has(sessionId)
+            }
+        if (joinsDeepFiles) {
+          this.parts.needs.refusedScreens.set(sessionId, { snapshot: live, seq: take.seq })
+          this.parts.needs.full.add(sessionId)
         }
         this.parts.historyManager.keepOutput(sessionId, kept, error)
         this.parts.markSessionDirty(sessionId)
@@ -332,7 +381,7 @@ export class DaemonPtyCheckpointPersistence {
         tryOnce: opts.tryOnce
       })
       if (checkpoint === 'not-written') {
-        if (!held && !take.overflowed && durable !== live) {
+        if (!held && durable !== live) {
           this.parts.needs.sleptScreens.set(sessionId, sleptScreenAfter(durable, take.seq))
         } else if (!held) {
           this.parts.needs.refusedScreens.set(sessionId, { snapshot: durable, seq: take.seq })
@@ -364,6 +413,7 @@ export class DaemonPtyCheckpointPersistence {
         return { checkpoint, snapshot: take.snapshot }
       }
       this.parts.needs.lastFullAt.set(sessionId, Date.now())
+      this.parts.needs.savedRows.set(sessionId, snapshot.scrollbackLines + snapshot.rows)
       this.parts.needs.dropHeldScreens(sessionId)
       this.parts.needs.live.delete(sessionId)
       this.parts.needs.continuity.delete(sessionId)
@@ -373,6 +423,19 @@ export class DaemonPtyCheckpointPersistence {
     this.parts.needs.live.delete(sessionId)
     this.parts.needs.continuity.delete(sessionId)
     return { checkpoint: 'unavailable', snapshot: take?.snapshot ?? null }
+  }
+
+  private owesFullSave(sessionId: string): boolean {
+    return this.parts.needs.full.has(sessionId) || this.owesHeldSave(sessionId)
+  }
+
+  /** Whether appending the newest output is all a deep terminal's files need. */
+  isDeepAndComplete(sessionId: string): boolean {
+    return (
+      this.parts.deepSaves.isDeep(sessionId) &&
+      !this.owesFullSave(sessionId) &&
+      this.parts.historyManager?.hasUnsavedOutput(sessionId) !== true
+    )
   }
 
   private owesHeldSave(sessionId: string): boolean {
@@ -417,14 +480,9 @@ export class DaemonPtyCheckpointPersistence {
     }
     const kept = this.parts.historyManager?.keptOutput(sessionId) ?? null
     const refused = refusedScreens.get(sessionId)
+    const resizeModel = this.parts.historyManager?.hostingResizeModel()
     return refused
-      ? await sleptScreenOfRefusedSave(
-          files,
-          kept,
-          refused,
-          sessionId,
-          this.parts.historyManager?.hostingResizeModel()
-        )
+      ? await sleptScreenOfRefusedSave(files, kept, refused, sessionId, resizeModel)
       : sleptScreenOfFiles(files, kept, take)
   }
 
@@ -433,14 +491,8 @@ export class DaemonPtyCheckpointPersistence {
     slept: SleptScreen | undefined,
     take: TakePendingOutputResult & { snapshot: TerminalSnapshot }
   ): Promise<TerminalSnapshot | null> {
-    const folded = slept
-      ? await foldOnSleptScreen(
-          slept,
-          take,
-          sessionId,
-          this.parts.historyManager?.hostingResizeModel()
-        )
-      : null
+    const resizeModel = this.parts.historyManager?.hostingResizeModel()
+    const folded = slept && (await foldOnSleptScreen(slept, take, sessionId, resizeModel))
     if (folded) {
       this.parts.needs.sleptScreens.set(sessionId, sleptScreenAfter(folded, take.seq))
       this.parts.needs.refusedScreens.delete(sessionId)
@@ -448,7 +500,7 @@ export class DaemonPtyCheckpointPersistence {
         this.parts.historyManager.keepOutput(sessionId, null)
       }
     }
-    return folded
+    return folded ?? null
   }
 
   private async buildDurableHistorySnapshot(

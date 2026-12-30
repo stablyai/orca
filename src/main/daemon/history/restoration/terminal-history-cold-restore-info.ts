@@ -5,11 +5,11 @@ import type { TerminalModes } from '../../protocol/terminal-modes'
 import type { TerminalOwner } from '../../../../shared/terminal/pty/lifecycle/terminal-owner'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
 import type { TerminalHistoryLogContents } from '../storage/terminal-history-log'
-import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT as DAEMON_RESTORE_SCROLLBACK_ROWS } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { historyReplayWindowsPty } from '../../protocol/daemon-history-replay-pty'
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { ColdRestoreReplayWriter } from './cold-restore-replay-writer'
 import type { DurableHistoryReplayEmulator } from './durable-history-replay-emulator'
+import { historyDepthRows } from './terminal-history-depth'
 import { replayIncrementalLogBatches } from './terminal-history-probe'
 
 export type ColdRestoreInfo = {
@@ -131,7 +131,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
   const emulator = new emulation.DurableHistoryReplayEmulator({
     cols: checkpoint?.cols ?? meta.cols,
     rows: checkpoint?.rows ?? meta.rows,
-    scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
+    scrollback: historyDepthRows(),
     wslDistro,
     windowsPty: historyReplayWindowsPty(meta.resizeModel)
   })
@@ -173,6 +173,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
       }
       continuing = false
     }
+    await emulator.limitDeepHistory(replay.replayedChars)
     const snapshot = emulator.getSnapshot()
     const cwd = snapshot.cwd ?? meta.lastProbedCwd ?? checkpoint?.cwd ?? null
     return {

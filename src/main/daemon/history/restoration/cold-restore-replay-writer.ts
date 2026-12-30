@@ -18,6 +18,10 @@ export class ColdRestoreReplayWriter {
 
   constructor(private readonly emulator: HeadlessEmulator) {}
 
+  get replayedChars(): number {
+    return this.totalChars
+  }
+
   async write(data: string): Promise<boolean> {
     let offset = 0
     while (offset < data.length) {

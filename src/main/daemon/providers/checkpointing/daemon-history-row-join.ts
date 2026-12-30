@@ -87,6 +87,7 @@ export async function joinLiveOnReplay(
   if (isValidTerminalHistorySize(live.cols, live.rows)) {
     // Rows can only be compared when both wrap at the same width.
     await replay.resize(live.cols, live.rows)
+    await emulator.limitDeepHistory(replay.replayedChars)
     if (repeatsOldRows) {
       const { rows, screenStart } = emulator.readNormalBufferRows()
       const repeated = findRepeatedRows(rows, await readLiveRows(live), screenStart)
