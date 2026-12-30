@@ -23,6 +23,7 @@ import {
 } from '../bots/shared-with-me/shared-bot-home-cleanup'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
+import { getActiveOrcaProfileAccount } from '../orca-profiles/cloud-auth/active-team-capabilities'
 
 const ShareArgs = lazyZodSchema(() => z.object({ shareId: BotShareIdSchema }))
 const SendAgainArgs = lazyZodSchema(() =>
@@ -58,12 +59,30 @@ export function registerSharedBotHostsHandlers(args: {
     }
   }
   setSharedBotAnswerTranslator(translateMain)
-  const account = () => args.cloud()?.signedInAccount() ?? null
+  // Current before the connector runs too, and never null only for being fenced to quit.
+  const account = () => (args.cloud()?.isSigningOut() ? null : getActiveOrcaProfileAccount())
+  let watchedCloud: ConnectorCloud | null = null
+  const cloud = (): ConnectorCloud | null => {
+    const current = args.cloud()
+    if (current && current !== watchedCloud) {
+      watchedCloud = current
+      current.onAccountSwitched(() => {
+        if (!args.isFenced()) {
+          void hosts.leaveOtherAccounts(null).then(() => {
+            if (!args.isFenced()) {
+              send(hosts.state())
+              void hosts.refresh()
+            }
+          })
+        }
+      })
+    }
+    return current
+  }
   const hosts = createSharedBotHosts({
     userDataPath: args.userDataPath,
-    cloud: args.cloud,
+    cloud,
     account,
-    onlyAccount: true,
     ownAgents: args.ownAgents,
     publish: send,
     retireEnded: retireStateOfEndedSharedHosts
@@ -118,7 +137,7 @@ export function registerSharedBotHostsHandlers(args: {
   setSharedHostsOwner(hosts)
   // Started after it, so no refresh rewrites a share while its old home is removed.
   followSharedBotHosts(hosts, {
-    cloud: args.cloud,
+    cloud,
     isFenced: args.isFenced,
     onOwnKeyReady: args.onOwnKeyReady,
     before: () =>
@@ -138,5 +157,6 @@ export function registerSharedBotHostsHandlers(args: {
         .catch((error: unknown) => console.warn('[shared-agents] old home cleanup failed', error)),
     changed: () => void hosts.ready().then(() => send(hosts.state()))
   })
+  cloud()
   return hosts
 }

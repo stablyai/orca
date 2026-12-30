@@ -258,6 +258,21 @@ export class SharedBotHostStore {
     return this.readWhole
   }
 
+  /** Whether `entry` belongs to the signed-in reader now. */
+  private canRead(entry: SharedBotHostEntry): boolean {
+    if (!this.reader) {
+      return true
+    }
+    const account = this.reader()
+    return account !== null && entry.account === account
+  }
+
+  /** The readable entry for `environmentId`, checking the account only when a matching entry exists. */
+  readableEntry(environmentId: string): SharedBotHostEntry | undefined {
+    const entry = this.entries.find((other) => other.environmentId === environmentId)
+    return entry && this.canRead(entry) ? entry : undefined
+  }
+
   /** The kept shares anyone here may use. One without an account is nobody's until the cloud lists it. */
   readable(among: readonly SharedBotHostEntry[] = this.entries): readonly SharedBotHostEntry[] {
     if (!this.reader || among.length === 0) {

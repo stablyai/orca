@@ -218,12 +218,13 @@ export class SharedBotHosts {
     params: unknown,
     send: (method: string, params: unknown) => Promise<RpcResponse>
   ): Promise<RuntimeRpcResponse<unknown> | null> {
-    const ended = await this.endedAnswer(environmentId, method)
-    if (ended || !this.entryFor(environmentId)) {
-      return ended
+    await this.ready()
+    const entry = this.entryFor(environmentId)
+    if (!entry) {
+      return this.store.wasRemoved(environmentId) ? sharedBotUnshared(method) : null
     }
     if (method === 'agentSession.send') {
-      this.dialHeldNow(environmentId)
+      this.linkFor(entry).dialHeldNow()
     }
     return SHARED_HOSTS_HOLD_WHILE_AWAY
       ? this.callHolding(environmentId, method, params, send)
@@ -269,21 +270,33 @@ export class SharedBotHosts {
   }
 
   // Its host's connections go even where no link was made here (the window's calls open them too).
-  private readonly closeLink = (shareId: string): void => {
-    this.links.get(shareId)?.close()
-    this.links.delete(shareId)
-    const environmentId = this.store.get(shareId)?.environmentId
-    if (environmentId) {
+  private closeEntryLink(shareId: string, environmentId: string | undefined): void {
+    const link = this.links.get(shareId)
+    if (link) {
+      link.close()
+      this.links.delete(shareId)
+    } else if (environmentId) {
       endSharedBotHostConnections(environmentId)
     }
+  }
+
+  private readonly closeLink = (shareId: string): void => {
+    this.closeEntryLink(shareId, this.store.get(shareId)?.environmentId)
   }
 
   /** Removes, without asking the cloud, what is kept for an account other than `account`; null, all. */
   async leaveOtherAccounts(account: string | null): Promise<void> {
     await this.ready()
     const others = this.store.keptForOthers(account)
-    others.forEach(this.closeLink)
-    this.store.remove(others)
+    if (others.size > 0) {
+      for (const entry of this.store.list()) {
+        const { shareId } = entry
+        if (others.has(shareId)) {
+          this.closeEntryLink(shareId, entry.environmentId)
+        }
+      }
+      this.store.remove(others)
+    }
     this.offerWaits.clearBackoff()
     this.shares = null
   }
@@ -363,7 +376,7 @@ export class SharedBotHosts {
   }
 
   private entryFor(environmentId: string): SharedBotHostEntry | undefined {
-    return this.store.readable().find((entry) => entry.environmentId === environmentId)
+    return this.store.readableEntry(environmentId)
   }
 
   private readonly onAccountSwitched = (): void => {
