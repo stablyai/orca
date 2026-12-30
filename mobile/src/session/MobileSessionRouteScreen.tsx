@@ -214,18 +214,14 @@ function RetryBotHomeRead({ attempt, recheck }: { attempt: number; recheck: () =
   return null
 }
 
-function OpeningSession({ itemOnly = false }: { itemOnly?: boolean }) {
+function OpeningSession({ title }: { title?: string }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
     <View style={styles.container}>
       <MobileStateView
         loading
-        title={
-          itemOnly
-            ? t('session.routeScreen.openingItem', 'Opening item')
-            : t('session.routeScreen.openingWorkspace', 'Opening workspace')
-        }
+        title={title ?? t('session.routeScreen.openingWorkspace', 'Opening workspace')}
       />
     </View>
   )
@@ -233,7 +229,6 @@ function OpeningSession({ itemOnly = false }: { itemOnly?: boolean }) {
 
 function MobileSessionRouteContent() {
   const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
   const controller = useMobileSessionController()
   // Readiness stays true on refocus so returning from Settings preserves mounted panes.
   if (
@@ -241,17 +236,19 @@ function MobileSessionRouteContent() {
     !controller.lifecycle.accessoryPreferencesReady ||
     !controller.nativeChat.nativeChatController.sessionViewReady
   ) {
-    return <OpeningSession itemOnly={controller.route.itemOnly} />
+    return (
+      <OpeningSession title={controller.route.itemOnly ? controller.bot.coverTitle : undefined} />
+    )
   }
   return (
     <>
       <ScreenCoveredContext value={controller.bot.coverBot}>
         <MobileSessionSurface controller={controller} />
       </ScreenCoveredContext>
-      {/* Opened only for an item, the bot's chat stays under a loading screen until the item covers it. */}
+      {/* Opened only for an item or Settings, the bot's chat stays under a loading screen until that covers it. */}
       {controller.bot.coverBot ? (
         <View style={[styles.container, StyleSheet.absoluteFill]}>
-          <MobileStateView loading title={t('session.routeScreen.openingItem', 'Opening item')} />
+          <MobileStateView loading title={controller.bot.coverTitle} />
         </View>
       ) : null}
     </>

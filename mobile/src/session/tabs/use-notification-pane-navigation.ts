@@ -3,7 +3,10 @@ import { isBotGroupMemberSession } from '../../../../src/shared/bots/groups/bot-
 import { structuredSessionIdFromNotificationPane } from '../../../../src/shared/agent-session/view/structured-session-notification-pane'
 import type { StructuredSessionOpenSource } from '../../../../src/shared/agent-session/view/open-structured-agent-session'
 import { useEffect, useRef } from 'react'
-import { BOT_ITEMS_OPEN_PANE_KEY } from '../../bots/items/bot-items-page-host'
+import {
+  BOT_ITEMS_OPEN_PANE_KEY,
+  BOT_SETTINGS_OPEN_PANE_KEY
+} from '../../bots/items/bot-items-page-host'
 import { SESSION_PANE_INTENT_PARAM } from '../session-pane-intent'
 import type { OpenMobileNativeSessionOptions } from '../use-mobile-structured-session-opening'
 import { useSessionRouteRequest } from '../use-session-route-request'
@@ -57,7 +60,7 @@ export function useNotificationPaneNavigation({
       return
     }
     const acknowledge = request.acknowledge
-    if (paneKey === BOT_ITEMS_OPEN_PANE_KEY) {
+    if (paneKey === BOT_ITEMS_OPEN_PANE_KEY || paneKey === BOT_SETTINGS_OPEN_PANE_KEY) {
       applied.current = request
       optimisticAttemptRef.current += 1
       acknowledge?.()
