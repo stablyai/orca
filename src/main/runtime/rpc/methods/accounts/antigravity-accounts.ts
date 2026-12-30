@@ -55,7 +55,11 @@ function detectChatAuth(runtime: OrcaRuntimeService) {
   })
 }
 
-const agySignInHost = (runtime: OrcaRuntimeService, intent?: string) =>
+const agySignInHost = (
+  runtime: OrcaRuntimeService,
+  intent?: string,
+  profile?: chatSignIn.AntigravityChatSignInHost['profile']
+) =>
   createAgySignInHost(
     runtime,
     {
@@ -65,7 +69,8 @@ const agySignInHost = (runtime: OrcaRuntimeService, intent?: string) =>
       },
       saveCurrent: saveCurrentAgyLogin
     },
-    intent
+    intent,
+    profile
   )
 
 // The selected account the accepted sign-in replaces in agy's login, which the new login takes over
@@ -224,7 +229,7 @@ export const ANTIGRAVITY_ACCOUNT_METHODS = [
       // Adding an account replaces agy's login, so the one it has is saved first, without an email
       // when Google won't name it; a failed save refuses the sign-in rather than lose that login.
       const host = agySignInHost(ctx.runtime, intent)
-      if (intent !== 'changeAccount') {
+      if (host.profile || intent !== 'changeAccount') {
         return chatSignIn.startAntigravityChatSignIn(host, owner, intent, signInAgain)
       }
       const accounts = await getAntigravityAccountService({ runtime: 'host' })

@@ -1,3 +1,5 @@
+import { isUtf8 } from 'node:buffer'
+import { clearStagedSettings } from './antigravity-profile-setup'
 import { rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { antigravityEmailLoginMatches } from '../accounts/native-account-match'
@@ -47,7 +49,7 @@ async function generation(path: string) {
   return { dev, ino, ctimeNs, mtimeNs, size }
 }
 
-export async function profileCredential(dir: string, recover = false) {
+export async function profileCredential(dir: string) {
   const app = antigravityProfileAppDataDir(dir)
   const marker = join(app, slots.ANTIGRAVITY_UNIFIED_SESSION_FILE)
   const location = async () => ({
@@ -58,9 +60,6 @@ export async function profileCredential(dir: string, recover = false) {
   const original = await location()
   const unified = original.marker !== null
   const path = join(app, slots.antigravityTokenFileForSlot(unified ? 'unified' : 'legacy'))
-  if (recover && process.platform !== 'win32') {
-    await files.createAntigravityFileCredentialBackend(path).read()
-  }
   const version = await generation(path)
   if (!version) {
     throw new Error('Antigravity did not save a private login.')
@@ -97,22 +96,49 @@ export async function profileCredential(dir: string, recover = false) {
   if (login.unified !== unified) {
     conflict()
   }
-  return { login, dir, path, assertCurrent, assertLocation }
+  return { login, dir, path, assertCurrent }
 }
 
-export async function publishProfileCredential(
-  staged: Awaited<ReturnType<typeof profileCredential>>,
-  live?: Awaited<ReturnType<typeof profileCredential>>
-) {
-  const { contents } = staged.login
-  await staged.assertCurrent()
-  const destination = live ?? staged
-  const { dir } = destination
-  const segments = [basename(dir)]
-  if (!live) {
-    segments.push(basename(antigravityProfileAppDataDir(dir)))
+type Staged = Awaited<ReturnType<typeof profileCredential>>
+
+export async function publishProfileCredential(staged: Staged) {
+  const { dir, login, assertCurrent } = staged
+  const pinned = await openPinnedSubdirectory(
+    dirname(dir),
+    [basename(dir), basename(dirname(staged.path))],
+    {
+      create: false,
+      rejectLinks: true
+    }
+  )
+  if (!pinned) {
+    conflict()
   }
-  const pinned = await openPinnedSubdirectory(dirname(dir), segments, {
+  try {
+    const guard = async () => {
+      await pinned.assertStillContained()
+      await assertCurrent()
+      return true
+    }
+    await guard()
+    await clearStagedSettings(pinned.dirPath)
+    await writeCredentialFileAtomic(
+      join(pinned.dirPath, basename(staged.path)),
+      Buffer.from(login.contents),
+      guard,
+      true
+    )
+  } finally {
+    await pinned.close()
+  }
+}
+
+export async function replaceProfileCredential(
+  staged: Staged,
+  dir: string,
+  save: () => Promise<void>
+) {
+  const pinned = await openPinnedSubdirectory(dirname(dir), [basename(dir)], {
     create: false,
     rejectLinks: true
   })
@@ -120,34 +146,89 @@ export async function publishProfileCredential(
     conflict()
   }
   try {
-    await pinned.assertStillContained()
-    await destination.assertCurrent()
-    const app = live ? antigravityProfileAppDataDir(pinned.dirPath) : pinned.dirPath
-    const path = join(app, basename(destination.path))
-    if (!live || process.platform === 'win32') {
-      const guard = async () => {
-        if (live && (await files.readAntigravityCredentialFile(path)) !== live.login.contents) {
-          conflict()
-        }
-        await destination.assertCurrent()
-        return true
+    const app = antigravityProfileAppDataDir(pinned.dirPath)
+    const original = await profileDirectoryIdentity(app)
+    const marker = join(app, slots.ANTIGRAVITY_UNIFIED_SESSION_FILE)
+    const flag = await generation(marker)
+    const path = join(app, basename(staged.path))
+    const { contents, unified } = staged.login
+    const switchSlot = (next: boolean) =>
+      next ? slots.writeUnifiedSessionFlag(marker) : slots.removeUnifiedSessionFlag(marker)
+    const checkFolder = async () => {
+      await pinned.assertStillContained()
+      if ((await profileDirectoryIdentity(app)) !== original) {
+        conflict()
       }
-      await writeCredentialFileAtomic(path, Buffer.from(contents), guard, true)
-      return
     }
-    await publishPosixCredentialFile(
-      path,
-      contents,
-      live.login.contents,
-      files.readAntigravityCredentialFile,
-      parse,
-      live.assertLocation
-    ).catch((error: unknown) => {
-      if (!(error instanceof Error && 'cleanupOnly' in error && error.cleanupOnly === true)) {
-        throw error
+    const checkSlot = async () => {
+      await checkFolder()
+      if (!isDeepStrictEqual(await generation(marker), flag)) {
+        conflict()
       }
-      console.warn('[antigravity] Could not clean up the previous credential.')
-    })
+    }
+    if (!(await generation(path))) {
+      await files.createAntigravityFileCredentialBackend(path).read()
+    }
+    const version = await generation(path)
+    const previous = version && (await readBoundedUserFile(path, version))
+    await staged.assertCurrent()
+    await checkSlot()
+    const atomic = async (bytes: Buffer, expected: Awaited<ReturnType<typeof generation>>) => {
+      await writeCredentialFileAtomic(
+        path,
+        bytes,
+        async () => {
+          await checkFolder()
+          if (!isDeepStrictEqual(await generation(path), expected)) {
+            conflict()
+          }
+          return true
+        },
+        true
+      )
+    }
+    if (process.platform !== 'win32' && (!previous || isUtf8(previous))) {
+      const expected = previous?.toString() || null
+      await publishPosixCredentialFile(
+        path,
+        contents,
+        expected,
+        files.readAntigravityCredentialFile,
+        parse,
+        checkSlot
+      ).catch((error: unknown) => {
+        if (!(error instanceof Error && 'cleanupOnly' in error && error.cleanupOnly === true)) {
+          throw error
+        }
+        console.warn('[antigravity] Could not clean up the previous credential.')
+      })
+    } else {
+      await atomic(Buffer.from(contents), version)
+    }
+    await checkSlot()
+    const published = await generation(path)
+    if (!published || (await files.readAntigravityCredentialFile(path)) !== contents) {
+      conflict()
+    }
+    const changed = unified !== Boolean(flag)
+    if (changed) {
+      await switchSlot(unified)
+    }
+    try {
+      await save()
+    } catch (error) {
+      await checkFolder()
+      if (
+        isDeepStrictEqual(await generation(path), published) &&
+        Boolean(await generation(marker)) === unified
+      ) {
+        if (changed) {
+          await switchSlot(!unified)
+        }
+        await (previous ? atomic(previous, published) : rm(path))
+      }
+      throw error
+    }
   } finally {
     await pinned.close()
   }
