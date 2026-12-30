@@ -14,6 +14,7 @@ import {
 } from '../threads/activity-thread-presentation'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
+import type { MessageEntry } from './ActivityInboxMessageRow'
 import { needsActivityInboxAttention } from './activity-inbox-entry-state'
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 
@@ -25,12 +26,15 @@ export function filterActivityInboxEntries(
     unreadsOnly,
     openedKey,
     statusFilter,
-    searchQuery
+    searchQuery,
+    messagePlace
   }: {
     unreadsOnly: boolean
     openedKey: string | null
     statusFilter: ActivityInboxStatusFilter
     searchQuery: string
+    /** The workspace a message card names, so search finds what the card shows. */
+    messagePlace?: (entry: MessageEntry) => string | null
   }
 ): ActivityInboxEntry[] {
   return entries.filter((entry) => {
@@ -39,7 +43,7 @@ export function filterActivityInboxEntries(
     }
     return (
       matchesActivityInboxStatusFilter(entry, statusFilter) &&
-      matchesActivityInboxSearch(entry, searchQuery)
+      matchesActivityInboxSearch(entry, searchQuery, messagePlace)
     )
   })
 }
@@ -101,7 +105,11 @@ function inboxThreadText(thread: AgentPaneThread): string {
   return text
 }
 
-export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: string): boolean {
+export function matchesActivityInboxSearch(
+  entry: ActivityInboxEntry,
+  rawQuery: string,
+  messagePlace?: (entry: MessageEntry) => string | null
+): boolean {
   const searchQuery = toComposedSearchQuery(foldSearchText(rawQuery.trim()))
   if (searchQuery.lower.length === 0) {
     return true
@@ -116,7 +124,8 @@ export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: 
           thread?.paneTitle,
           thread?.repo?.displayName,
           thread?.worktree.displayName,
-          thread?.worktree.branch
+          thread?.worktree.branch,
+          messagePlace?.(entry)
         ])
       )
     }
