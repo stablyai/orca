@@ -7,19 +7,25 @@ import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
+import { createHash } from 'node:crypto'
+import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 import { dump } from './inside.mjs'
 import * as m from './mac-app.mjs'
 const { LAB, HOME, UD, DOMAIN, WORK, asset, say, verdict, sh, until, exact, alive, terms, file, got } = m
-const OLD = '1.4.326',
+const OLD = process.env.OLD || '1.4.326',
   NEW = process.env.NEW
 const served = NEW.includes('-')
 const has = served && existsSync(join(LAB, 'dl', NEW, asset))
 const good = has && readFileSync(join(LAB, 'dl', NEW, asset)),
   sum = has && readFileSync(join(LAB, 'dl', NEW, `${asset}.sha256`))
+let altered
 let mode = has ? 'good' : 'missing',
   asked = 0
 const srv = createServer((q, r) => {
   asked++
+  if (mode === 'altered') {
+    return void r.end(q.url.endsWith('.sha256') ? altered.sums : altered.packed)
+  }
   if (mode === 'missing') {
     r.statusCode = 404
     return void r.end()
@@ -1532,7 +1538,8 @@ async function takeover() {
     await m.stopEverything()
     m.install(OLD)
     await m.profile()
-    m.policy(1000, true, kind === 'node')
+    // From v1.4.327 on, OLD reads the same switch as NEW.
+    m.policy(1000, kind === 'node' || OLD === '1.4.326', kind === 'node')
     await m.open(shown)
     project()
     if (kind === 'bun') {
@@ -2133,10 +2140,141 @@ async function both() {
   m.forget()
   await m.quit()
 }
+/** RULE.txt V1.4.328, offline and live policy. */
+async function offline() {
+  const box = join(LAB, 'offline'), plain = join(box, 'plain')
+  sh(`mkdir -p "${plain}"`)
+  writeFileSync(join(box, 'a.tar'), zstdDecompressSync(readFileSync(join(LAB, 'dl', NEW, asset))))
+  sh(`tar -xf "${box}/a.tar" -C "${plain}"`)
+  const bundle = join(plain, 'Orca Agents.app'), ticket = join(bundle, 'Contents/CodeResources')
+  verdict(existsSync(ticket), 'the release file carries a stapled ticket')
+  rmSync(ticket, { force: true })
+  m.install(NEW)
+  const wanted = sh(`codesign --display -r- ${m.APP} 2>&1 | sed -n 's/^.*designated => //p'`)
+  const check = (extra) => sh(`codesign --verify --deep --strict -R '=${extra ? `(${wanted}) and notarized` : wanted}' "${bundle}" 2>&1; echo "exit $?"`)
+  const reach = () => sh(`curl -sS -m 8 -o /dev/null -w '%{http_code}' https://api.apple-cloudkit.com/ 2>&1`)
+  say('Apple before the cut:', reach())
+  sh(`sudo cp /etc/hosts "${box}/hosts"; for h in api.apple-cloudkit.com ocsp.apple.com ocsp2.apple.com crl.apple.com; do echo "127.0.0.1 $h" | sudo tee -a /etc/hosts; done; sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder`)
+  say(sh(`printf 'block drop out quick proto { tcp udp } from any to 17.0.0.0/8\n' | sudo pfctl -E -f - 2>&1 | tail -3`))
+  const cut = reach()
+  verdict(!/^[1-5]\d\d$/.test(cut), 'Apple cannot be reached', cut)
+  verdict(/exit 0/.test(check(false)), 'without its ticket the signature itself is still good', check(false))
+  const control = check(true)
+  verdict(!/exit 0/.test(control), 'control: without its ticket the file is refused as not notarized', control)
+  m.serveHelper('')
+  await m.profile()
+  m.policy(1000, false)
+  await m.open()
+  project()
+  await m.term('first')
+  await m.download()
+  verdict(!/^[1-5]\d\d$/.test(reach()), 'Apple was cut off until the app had accepted the file', reach())
+  unmarked('offline')
+  m.forget()
+  await m.restart()
+  await on('bun', 'offline')
+  await m.term('second')
+  await m.same('offline')
+  await m.quit()
+  sh(`sudo cp "${box}/hosts" /etc/hosts; sudo pfctl -d; sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder`)
+  say('Apple after the cut:', reach())
+}
+/** No test policy: the app fetches the live one. */
+async function livepolicy() {
+  m.serveHelper('')
+  m.forget()
+  await m.stopEverything()
+  m.install(NEW)
+  await m.profile()
+  await m.open()
+  project()
+  await m.term('first')
+  await until(() => sh(`ls "${UD}"/bun-aot-staged-helpers-policy-stable.json 2>/dev/null`), 120_000)
+  say('live policy:', sh(`cat "${UD}"/bun-aot-staged-helpers-policy-stable.json`))
+  await m.download()
+  m.forget()
+  await m.restart()
+  await on('bun', 'opted in, live policy')
+  unmarked('live policy')
+  await m.quit()
+}
+/** RULE.txt V1.4.328: the app's own codesign of the download is held until the app gives it up. */
+async function slowcheck() {
+  const log = join(LAB, 'app-log.txt')
+  const checking = () => Number(sh(`ps axww -o pid=,args= | awk '$2=="/usr/bin/codesign" && $3=="--verify" && /download\\.staging-/ {print $1}' | head -1`)) || 0
+  const kept = () => sh(`cd "${UD}" && find . -path '*unfinished-checks/*' -type f -exec stat -f '%z %N' {} +`)
+  const start = async (v) => {
+    m.forget()
+    await m.stopEverything()
+    m.install(v)
+    await m.profile()
+    m.policy(1000, false)
+    await m.open()
+    project()
+    await m.term('first')
+  }
+  for (const v of [OLD, NEW]) {
+    const judge = (ok, name, d) => (v === NEW ? verdict(ok, `${v}: ${name}`, d) : say(`recorded ${v}: ${name}: ${ok} | ${d}`))
+    m.serveHelper('')
+    await start(v)
+    const from = statSync(log).size
+    const text = () => readFileSync(log).subarray(from).toString()
+    const held = await until(checking, 240_000, 25)
+    if (!verdict(held, `${v}: the app's check of its download was caught`, held)) continue
+    process.kill(exact(held), 'SIGSTOP')
+    const t = Date.now()
+    say('held:', sh(`ps -o pid=,stat=,args= -p ${held}`).slice(0, 400))
+    await until(() => !alive(held), 200_000, 100)
+    const took = Date.now() - t
+    await delay(5000)
+    judge(took > 100_000, 'the app waited about 120 s for it', `${took} ms`)
+    judge(!markers(), 'nothing is marked', markers() || 'none')
+    judge(kept().split('\n').length === 3 && Number(kept().match(/(\d+) \S+\.zst$/m)?.[1]) === statSync(join(LAB, 'dl', v, asset)).size, 'the packed file, its checksum and the count are kept', kept() || 'none')
+    judge(/check 1 of 3 ran out of time/.test(text()), 'the log says check 1 of 3', text().split('\n').filter((l) => /daemon-jit/.test(l)).join(' / '))
+    await on('node', `${v}, after the slow check`)
+    await m.same(`${v}, after the slow check`)
+    if (v !== NEW) {
+      await m.quit()
+      continue
+    }
+    const again = await until(checking, 11 * 60_000 + 30_000, 25)
+    verdict(!again && !m.ready().length, `${v}: no second check in the same start (11.5 min)`, again || 'none')
+    await m.quit()
+    // Any download would now fail and be counted.
+    mode = 'missing'
+    asked = 0
+    m.serveHelper(`http://127.0.0.1:${srv.address().port}/${asset}`)
+    const opened = Date.now()
+    await m.open()
+    const second = await until(checking, 15 * 60_000, 25)
+    const wait = Date.now() - opened
+    verdict(second && wait > 9.5 * 60_000, `${v}: the next start checks again, 10 min later than usual`, `${second} after ${wait} ms`)
+    const r = await until(() => m.ready()[0], 240_000, 1000)
+    verdict(r && asked === 0, `${v}: the kept file is accepted without a download`, `${r}, ${asked} requests`)
+    verdict(!kept() && !markers(), `${v}: nothing is left over and nothing is marked`, `${kept()} ${markers()}`)
+    await m.same(`${v}, after the second check`)
+    m.forget()
+    await m.restart()
+    await on('bun', `${v}, after the second check`)
+    await m.quit()
+    // A really bad signature, with checksums that match it.
+    const tar = zstdDecompressSync(readFileSync(join(LAB, 'dl', NEW, asset)))
+    tar[tar.length >> 1] ^= 0xff
+    const packed = zstdCompressSync(tar), sum = (b) => createHash('sha256').update(b).digest('hex')
+    altered = { packed, sums: `${sum(packed)}  ${asset}\n${sum(tar)}  ${asset.replace('.zst', '')}\n` }
+    mode = 'altered'
+    asked = 0
+    await start(NEW)
+    const marker = await until(markers, 240_000, 1000)
+    verdict(marker && asked >= 2 && !kept() && !m.ready().length, `${v}: an altered file is refused at once and for good`, `${marker} ${asked} requests, kept: ${kept() || 'none'} ${sh(`cat "${UD}"/runtime/bun-aot-failures/*`)}`)
+    await on('node', `${v}, after the altered file`)
+    await m.quit()
+  }
+}
 const part = process.argv[2]
 say(`#### app ${part} ${NEW} on macOS ${sh('sw_vers -productVersion')} ${process.arch}`)
 try {
-  await { look, both, panes, older, notice, kept, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover }[part]()
+  await { look, both, panes, older, notice, kept, fresh, update, crash, frozen, reboot, downloads, freeze, updater, switchoff, hostcrash, startfail, quittime, takeover, killed, leftover, offline, livepolicy, slowcheck }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }

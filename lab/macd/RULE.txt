@@ -129,6 +129,25 @@ V1.4.327  Added before any run on it, and before its runtime files were publishe
           start each takeover happened. By the third prepared start v1.4.327 must serve, else FAIL.
           ONE lost terminal or line, or one process left = no-go, told at once. A fault of the harness is fixed, that part rerun, both runs reported.
 
+V1.4.328  Added before any run on it, and before v1.4.328 was published. Subject: the published release (commit f10aa78fe29) with its real files, both chips, macOS 15, own HOME,
+          telemetry off, test project. OLD is published v1.4.327, which reads the same v5 switches. A local test policy, except in "livepolicy". Not run on a draft.
+          files      both chips' packed runtime and .sha256 are on the release; both checksums match (identity); the live policy on main has macos-daemon-v5 and
+                     macos-daemon-v5-x64, open to opted-in installs only, unchanged by this check.
+          identity   as above, designated requirement letter by letter that of v1.4.327.
+          offline    Apple's network and ticket service cut off, GitHub reachable. Control first: the release file with its ticket removed must be refused as not notarized,
+                     while its signature is still good; if it isn't refused, the row proves nothing. Then the app itself must fetch, accept and run the real file.
+          livepolicy no test policy: an opted-in install fetches the live one, gets the file and runs on Bun.
+          takeover   as V1.4.327, from v1.4.327 on Node and on Bun. Every start: same shells, typing, loop, full scrollback, one service. By the third prepared start v1.4.328
+                     serves. No process left within 7 min.
+          killed     #93412, FIX=1, old service v1.4.326 on Bun. "Its terminal host ended first" must not count as a crash, "it dies by itself" must. "the app ends it" is KNOWN to
+                     fail in every build, because Restart keeps that service (see KILLED); it is recorded, and one failure there is not a fault of v1.4.328.
+          slowcheck  #94873. The lab stops (SIGSTOP, exact PID) the app's own codesign of its download until the app gives up. v1.4.327 first, recorded only.
+                     v1.4.328: waits over 100 s, marks nothing, keeps packed file, checksum and count, logs check 1 of 3, terminals stay on Node with the same shell,
+                     no second check in that start; the next start checks again no sooner than 9.5 min, makes no download request, installs, leaves nothing over, serves on Bun.
+                     An altered file with matching checksums is refused at the first check, marked, never kept.
+          privacy, fresh, crash, frozen, switchoff   as V1.4.327. "frozen" FAILED there on both chips ("the old daemon is gone"); the same failure here is old, any other is new.
+          ONE lost terminal or line, or one process left = no-go, told at once. A fault of the harness is fixed, that part rerun, both runs reported.
+
 KILLED  Added before any run. Is a Bun service that the app itself ends counted as a crash? Service: published v1.4.326 on Bun with one chat, no terminals.
           Its address files are then removed, so it can only be ended by force. NEW is published v1.4.327 (no fix) or a signed adhoc build of the PR (FIX=1).
           the app ends it      "Restart terminals" in NEW, then NEW is started again. The log must name that very service as ended by force.
