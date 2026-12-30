@@ -144,9 +144,13 @@ export function UpdateCard(): React.JSX.Element | null {
   }
 
   const handleUpdate = (): void => {
-    const before = useAppStore.getState()
+    // Linux checks the package manager before publishing download progress.
+    if (restartTarget.current) {
+      return
+    }
+    const { settings, updateStatus } = useAppStore.getState()
     const target =
-      cachedVersion && resolveAutomaticUpdateMode(before.settings) === 'off'
+      cachedVersion && resolveAutomaticUpdateMode(settings) === 'off'
         ? { version: cachedVersion, source: status.source }
         : null
     restartTarget.current = target
@@ -155,7 +159,7 @@ export function UpdateCard(): React.JSX.Element | null {
         // Main publishes the start before replying. A refused request must not arm a later download.
         if (
           restartTarget.current === target &&
-          useAppStore.getState().updateStatus === before.updateStatus
+          useAppStore.getState().updateStatus === updateStatus
         ) {
           restartTarget.current = null
         }
