@@ -307,6 +307,35 @@ const DUMP = `function () {
   while (out.length && !out.at(-1)[0] && out.length > b.baseY + b.cursorY + 1) out.pop()
   return JSON.stringify({ type: b.type, cols: t.cols, rows: t.rows, x: b.cursorX, y: b.cursorY, base: b.baseY, lines: out })
 }`
+/** [time, lines held, first number, last number] of the visible terminal, without reading its cells. */
+export async function terminalLines(page) {
+  const c = await page.context().newCDPSession(page)
+  const send = (m, a) => c.send(m, a)
+  try {
+    const t = await send('Runtime.evaluate', { expression: TRANSPORTS })
+    const list = (
+      await send('Runtime.getProperties', { objectId: t.result.objectId, ownProperties: true })
+    ).result.filter((x) => /^\d+$/.test(x.name))
+    if (!list.length) throw new Error('no transport')
+    const got = await follow(send, list.at(-1).value.objectId)
+    if (!got.session) throw new Error('no session')
+    const r = await send('Runtime.callFunctionOn', {
+      objectId: got.session,
+      functionDeclaration: `function () {
+        const b = this.pane.terminal.buffer.active, n = (y) => /^P(\\d+)#/.exec(b.getLine(y)?.translateToString(true) ?? '')?.[1]
+        let a = 0, z = b.length - 1
+        while (a < z && !n(a)) a++
+        while (z > a && !n(z)) z--
+        return JSON.stringify([Math.round(performance.timeOrigin + performance.now()), b.length, +n(a), +n(z)])
+      }`,
+      returnByValue: true
+    })
+    if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 300))
+    return JSON.parse(r.result.value)
+  } finally {
+    await c.detach().catch(() => {})
+  }
+}
 /** Every cell of the visible terminal, scrollback included. */
 export async function dump(page) {
   const c = await page.context().newCDPSession(page)

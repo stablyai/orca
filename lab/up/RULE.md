@@ -364,3 +364,18 @@ the old undecided clause could not have been met by measuring more. No value of 
 The undecided clause at the end of the rule now covers memory (5) only. History, lines, takeovers and memory are unchanged.
 Also reported, not judged: the parts of a reopening in ms after the start of the app: its process, its first window, the start of the new service, the takeover's end (from the
 new service's start to the app's line that it is complete), and the first terminal drawn. They come from the service's pid file and the app's unchanged log.
+
+Trials 52672706257 (Linux, Windows) and 52673623317 (with a Mac): complete, all 24 sessions. Without the look the Mac's fix session took 1,783 ms longer, over the 500 ms set
+before, so counted reopen times come from sessions without the look on every system, and flags from separate ones.
+
+Changed in the rule, before any counted session: memory (5) is decided like reopening, by the 95% interval of the median difference, limits unchanged at 10 MiB with 1 terminal
+and 40 MiB with 20, both before and after the update. Trial values had been seen and are the reason: on the Mac main's own two sessions with 20 terminals held 124.8 and 204.2 MiB,
+79.4 apart, just under the 80 at which the old clause says undecided; more rounds only widen a range. No undecided clause of the old kind is left.
+
+Next is a trial, not counted, for two questions. How much do identical builds differ: main, a second main ("copy") and the fix as triples on one machine, the order rotating.
+And where does the fix's extra time go: the reopening is split by marks (watch.mjs) in all sessions alike: the app's own milestones (ORCA_STARTUP_DIAGNOSTICS), the start of the new
+service, writing the handover file (export asked to answered), reading it and rebuilding the terminals (import asked to answered), each terminal's first full read, the data
+reaching the window, and the first drawing. "same" shows what the same lines cost without a takeover.
+Two more moments are recorded for information: "right", when the visible screen is unbroken and at most a second behind what was written, and "typed", when a key pressed
+after the first drawing reaches the program. The judged value stays the first drawing. The marks run in main and fix alike but are not in the earlier trials, so their times
+aren't compared with those. A smoke test on Linux comes first, so that a fault of the marks costs no Mac.

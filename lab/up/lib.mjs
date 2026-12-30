@@ -226,6 +226,7 @@ export class Orca {
       ORCA_E2E_HOME_DIR: home,
       ORCA_TELEMETRY_DISABLED: '1',
       DO_NOT_TRACK: '1',
+      ...this.extraEnv,
       ...(WIN
         ? {}
         : {
@@ -258,6 +259,7 @@ export class Orca {
       cwd: home
     })
     // Before the app has a window or a connection to its service.
+    await this.onLaunch?.(this.app)
     if (this.trace) {
       await startTrace(this.app)
     }

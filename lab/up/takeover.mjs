@@ -1,7 +1,9 @@
-// LAB ONLY. node takeover.mjs <round> <main|fix|same>:<terminals>[:nolook] ...  See "Output kept through a takeover" in RULE.md.
+// LAB ONLY. node takeover.mjs <round> <main|copy|fix|same>:<terminals>[:nolook] ...  See "Output kept through a takeover" in RULE.md.
 import * as fs from 'node:fs'
 import { join } from 'node:path'
 import * as L from './lib.mjs'
+import { watchApp, PAGE, correctAt } from './watch.mjs'
+import { terminalLines } from './inside.mjs'
 import { serviceState } from './service-state.mjs'
 import { text, lines, count, node, cmd, pick, clear, contents, make, send } from './steps.mjs'
 const { say, sleep, j, need, until, alive, WIN } = L,
@@ -72,6 +74,12 @@ async function session(spec) {
     }
     o.page = null
     const logAt = o.log.length
+    // The app's own milestones with times; the same in both builds.
+    o.extraEnv = { ORCA_STARTUP_DIAGNOSTICS: '1' }
+    o.onLaunch = async (app) => {
+      await app.context().addInitScript(PAGE)
+      await watchApp(app)
+    }
     const opening = o.open()
     opening.catch(() => {})
     const drawn = until(
@@ -87,6 +95,36 @@ async function session(spec) {
       30
     ).then(() => Date.now() - o.openedAt)
     r.drawnMs = await drawn
+    // Only now, so that typing can't change the judged value.
+    await o.page.evaluate(PAGE)
+    const keyFrom = Date.now()
+    r.focused = await o.page.evaluate(() =>
+      Boolean(document.activeElement?.closest('.terminal-pane-root'))
+    )
+    let clicked = null
+    await until(
+      'typing is accepted',
+      async () => {
+        if (!clicked && Date.now() - keyFrom > 4000) {
+          clicked = Date.now()
+          await o.page
+            .locator(`.terminal-pane-root[data-terminal-tab-id="${T[0].tabId}"] .xterm`)
+            .first()
+            .click()
+        }
+        await o.page.keyboard.press('q')
+        return count(f(T[0], 'key'))
+      },
+      30000,
+      40
+    ).catch(() => {})
+    r.clicked = clicked && clicked - o.openedAt
+    // Whether older lines still come after the screen is right.
+    r.buffer = []
+    for (let i = 0; i < 6; i++) {
+      r.buffer.push(await terminalLines(o.page).catch((e) => String(e).slice(0, 80)))
+      await sleep(500)
+    }
     await opening
     need(o.version === to, `version ${o.version}`)
     await sleep(1000)
@@ -114,6 +152,28 @@ async function session(spec) {
       const got = (await contents(o, t.tabId)).lines.map((l) => l[0])
       r.lines.push({ name: t.name, written, ...lines(got, 'P') })
     }
+    const { wrote } = JSON.parse(text(f(T[0], 'last'))),
+      screen = await o.page.evaluate(() => globalThis.__screen ?? []),
+      right = correctAt(screen, wrote)
+    Object.assign(r.marks, {
+      right: mark(right),
+      typed: mark(+text(f(T[0], 'key')))
+    })
+    const seen = await o.app.evaluate(() => globalThis.__reopen)
+    r.watched = mark(seen.installed)
+    r.calls = seen.calls
+      .filter((c) => c.asked < o.openedAt + 60000)
+      .map((c) => ({ ...c, asked: mark(c.asked), answered: mark(c.answered) }))
+    r.pane = seen.pane
+      .filter((p) => p.at < o.openedAt + 60000)
+      .map((p) => ({ ...p, asked: mark(p.asked), at: mark(p.at) }))
+    r.screen = screen.slice(0, 80).map((s) => [mark(s[0]), ...s.slice(1)])
+    r.wrote = wrote.slice(0, 1)
+    r.startup = [...o.log.slice(logAt).matchAll(/^\[startup\] (\S+) t=(\d+)(.*)$/gm)].map((m) => [
+      m[1],
+      +m[2] + r.marks.app,
+      m[3].trim().slice(0, 120)
+    ])
     r.deadShells = T.filter((t) => !alive(t.pid)).length
     need(!(await o.quit()).forced, 'the app did not quit after')
     await sleep(20000)

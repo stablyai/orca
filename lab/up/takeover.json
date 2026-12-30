@@ -1,5 +1,5 @@
 {
-  "note": "trial only, with the packages of run 52666882720: first Mac sessions, and reopening without the look into the service",
+  "note": "smoke test on Linux of the marks of a reopening, before the trial with a second main; not counted, not judged",
   "run": "trial",
   "packages": "52666882720",
   "main": "c5c172e05bcd970c56dd5c9294e4990e1112a4b5",
@@ -7,22 +7,9 @@
   "os": ["ubuntu-24.04", "windows-2025", "macos-15"],
   "trial": [
     {
-      "os": "macos-15",
-      "rounds": "7001",
-      "sessions": "main:20 main:20:nolook fix:20:nolook fix:20",
-      "expect": 4
-    },
-    {
       "os": "ubuntu-24.04",
-      "rounds": "7001",
-      "sessions": "main:20 main:20:nolook fix:20:nolook fix:20",
-      "expect": 4
-    },
-    {
-      "os": "windows-2025",
-      "rounds": "7001",
-      "sessions": "main:20 main:20:nolook fix:20:nolook fix:20",
-      "expect": 4
+      "sessions": "7010 main:1:nolook fix:1:nolook main:20:nolook fix:20:nolook same:20:nolook",
+      "expect": 5
     }
   ],
   "counted": [

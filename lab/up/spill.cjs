@@ -3,6 +3,7 @@ const fs = require('node:fs'),
   { join } = require('node:path')
 const [dir, name] = process.argv.slice(2)
 let n = 0
+const wrote = []
 const line = () => `P${++n}# abcdefghijklmnopqrstuvwxyz\r\n`
 const at = () => {
   const f = join(dir, `${name}.at`)
@@ -12,6 +13,13 @@ const at = () => {
   } catch {}
 }
 fs.writeFileSync(join(dir, `${name}.spillpid`), String(process.pid))
+// Typing is accepted once a key arrives here. Raw, so it isn't echoed among the numbered lines.
+process.stdin.setRawMode?.(true)
+process.stdin.on('data', (d) => {
+  if (d.includes('q') && !fs.existsSync(join(dir, `${name}.key`))) {
+    fs.writeFileSync(join(dir, `${name}.key`), String(Date.now()))
+  }
+})
 process.stdout.write(line())
 at()
 const steady = () => {
@@ -20,12 +28,13 @@ const steady = () => {
     if (fs.existsSync(join(dir, 'stop'))) {
       clearInterval(t)
       process.stdout.write(`P-END-${n}#\r\n`, () => {
-        fs.writeFileSync(join(dir, `${name}.last`), JSON.stringify({ n }))
+        fs.writeFileSync(join(dir, `${name}.last`), JSON.stringify({ n, wrote }))
         process.exit(0)
       })
       return
     }
     process.stdout.write(line())
+    wrote.push([n, Date.now()])
     at()
   }, 50)
 }

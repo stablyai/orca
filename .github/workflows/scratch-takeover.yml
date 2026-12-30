@@ -91,7 +91,7 @@ jobs:
     needs: [plan, build]
     if: ${{ !cancelled() && needs.plan.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.build.result) }}
     strategy: { fail-fast: false, matrix: { job: '${{ fromJSON(needs.plan.outputs.b).trial }}' } }
-    name: trial ${{ matrix.job.os }} ${{ matrix.job.rounds }}
+    name: trial ${{ matrix.job.os }} ${{ strategy.job-index }}
     runs-on: ${{ matrix.job.os }}
     timeout-minutes: 300
     steps:
@@ -133,17 +133,11 @@ jobs:
           (Xvfb :99 -screen 0 1600x1000x24 > /dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox > /dev/null 2>&1 &); echo DISPLAY=:99 >> "$GITHUB_ENV"
       - name: Run
         shell: bash
-        env:
-          {
-            ROUNDS: '${{ matrix.job.rounds }}',
-            SESSIONS: '${{ matrix.job.sessions }}',
-            EXPECT: '${{ matrix.job.expect }}'
-          }
+        env: { SESSIONS: '${{ matrix.job.sessions }}', EXPECT: '${{ matrix.job.expect }}' }
         run: |
           cd "$LAB/tool"
-          for r in $ROUNDS; do
-            node takeover.mjs $r $SESSIONS < /dev/null || true
-          done
+          # "<round> <session> …; <round> …"
+          while read -r s; do node takeover.mjs $s < /dev/null || true; done < <(tr ';' '\n' <<< "$SESSIONS")
           node takeover-judge.mjs --trial=$EXPECT "$OUT"
       - if: always()
         uses: actions/upload-artifact@v7

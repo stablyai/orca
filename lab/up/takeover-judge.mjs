@@ -5,7 +5,7 @@ const trial = +(/^--trial=(\d+)$/.exec(process.argv[2])?.[1] ?? 0)
 const all = process.argv.slice(trial ? 3 : 2).flatMap((d) =>
   fs
     .readdirSync(d, { recursive: true })
-    .filter((f) => /\d+-(main|fix|same)-\d+(-nolook)?\.json$/.test(f))
+    .filter((f) => /\d+-(main|copy|fix|same)-\d+(-nolook)?\.json$/.test(f))
     .map((f) => JSON.parse(fs.readFileSync(join(d, f), 'utf8')))
 )
 const med = (a) => {
@@ -59,7 +59,7 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
         .sort((a, b) => a.round - b.round)
     const whole = (side, look = true) =>
       of(side).filter((r) => !lacks(r).length && (r.look !== false) === look)
-    for (const side of ['same', 'main', 'fix']) {
+    for (const side of ['same', 'main', 'copy', 'fix']) {
       for (const r of of(side)) {
         console.log(
           r.done
