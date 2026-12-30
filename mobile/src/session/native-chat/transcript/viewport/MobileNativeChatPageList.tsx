@@ -59,6 +59,8 @@ type Props = {
   roots?: MobileNativeChatScrollRoots
   ref: Ref<MobileNativeChatListHandle>
   isFollowing: () => boolean
+  /** The reader left the end only by opening a row. */
+  detachedByOpenRow: () => boolean
   onEndDistance: (fromEnd: number, byReader: boolean) => void
   /** The reader is back where they left `scope`, away from its tail. */
   onPlaceRestored: (scope: string) => void
@@ -93,6 +95,7 @@ export function MobileNativeChatPageList({
   itemJump,
   roots,
   isFollowing,
+  detachedByOpenRow,
   onEndDistance,
   onPlaceRestored,
   rows: liveRows,
@@ -231,6 +234,7 @@ export function MobileNativeChatPageList({
     roots,
     rowBox,
     isFollowing,
+    detachedByOpenRow,
     resting,
     write,
     setDrawn,
@@ -414,8 +418,11 @@ export function MobileNativeChatPageList({
       if (!s) {
         return
       }
-      if (own.current !== null && sendPin.easing()) {
-        // Rows undrawn or folded mid-ease shorten the chat, and the browser clamps our write to its new top.
+      if (
+        own.current !== null &&
+        (sendPin.easing() || (detachedByOpenRow() && s.scrollHeight > s.clientHeight))
+      ) {
+        // Rows undrawn or folded shorten the chat, and the browser clamps our write to its new top.
         own.current = Math.max(own.current, Math.min(0, s.clientHeight - s.scrollHeight))
       }
       const byReader = own.current === null || Math.abs(s.scrollTop - own.current) >= 1
@@ -446,6 +453,7 @@ export function MobileNativeChatPageList({
       scroller,
       onEndDistance,
       isFollowing,
+      detachedByOpenRow,
       hold,
       unhold,
       noteScroll,

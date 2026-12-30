@@ -66,6 +66,7 @@ export type MobileNativeChatTailFollow = {
   pageListProps: {
     ref: (list: MobileNativeChatListHandle | null) => void
     isFollowing: () => boolean
+    detachedByOpenRow: () => boolean
     onEndDistance: (fromEnd: number, byReader: boolean) => void
     onPlaceRestored: (scope: string) => void
     pinnedTurn: () => boolean
@@ -114,8 +115,10 @@ export function useMobileNativeChatTailFollow(args: {
   const userScrollSettleFrameRef = useRef<number | null>(null)
   const scopeKeyRef = useRef(scopeKey)
   const restoredScopeRef = useRef<string | null>(null)
-  // The reader closed a row, so the next layout decides whether they are back at the end.
-  const closedRowRef = useRef(false)
+  // The reader opened or closed a row, so the next layout decides whether they are at the end.
+  const toggledRowRef = useRef(false)
+  // Only an open row keeps the reader from the end: they never scrolled away from it.
+  const detachedByOpenRowRef = useRef(false)
 
   const syncJumpToTail = useCallback(() => {
     setShowJumpToTail(!followingRef.current && !atTailRef.current)
@@ -124,7 +127,8 @@ export function useMobileNativeChatTailFollow(args: {
   // Single writer, so the event-time ref and the render flag cannot disagree.
   const setFollowing = useCallback(
     (next: boolean) => {
-      closedRowRef.current = false
+      toggledRowRef.current = false
+      detachedByOpenRowRef.current = false
       if (followingRef.current === next) {
         return
       }
@@ -174,7 +178,8 @@ export function useMobileNativeChatTailFollow(args: {
     viewport,
     pinned,
     followingRef,
-    closedRowRef,
+    toggledRowRef,
+    detachedByOpenRowRef,
     setFollowing,
     releaseFollow
   })
@@ -338,6 +343,7 @@ export function useMobileNativeChatTailFollow(args: {
   )
 
   const isFollowing = useCallback(() => followingRef.current, [])
+  const detachedByOpenRow = useCallback(() => detachedByOpenRowRef.current, [])
 
   // The list commits before this view's chat-change effect, so the scope says which chat it restored.
   const onPlaceRestored = useCallback(
@@ -374,6 +380,7 @@ export function useMobileNativeChatTailFollow(args: {
     pageListProps: {
       ref: attachList,
       isFollowing,
+      detachedByOpenRow,
       onEndDistance,
       onPlaceRestored,
       pinnedTurn: pinned.active,
