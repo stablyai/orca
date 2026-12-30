@@ -42,7 +42,7 @@ import {
 import { countLiveBotWorkspaces } from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
 import {
   useBotStatusWorkerWorkspaces,
-  useLiveWorkspaceStatuses
+  useBotWorkerStatuses
 } from '../../work/use-bot-worker-statuses'
 import { useBotOthersWorkScope, useBotOwnChats } from '@/lib/bot-own-work'
 import {
@@ -71,6 +71,7 @@ export function useBotRowLine(
     readonly skipHostReads?: boolean
     readonly skipIdleTicks?: boolean
     readonly asks?: number
+    readonly folded?: boolean
   }
 ): {
   line: BotRowLine | null
@@ -149,11 +150,11 @@ export function useBotRowLine(
   const waits = useBotWaits(bot)
   const pairedServerAsk = useBotPairedServerAsk(bot)
   const statusWorkers = useBotStatusWorkerWorkspaces(skipHostReads ? null : bot, home)
-  const workerIds = useMemo(
-    () => (bot.paused ? [] : statusWorkers.map((worktree) => worktree.id)),
-    [bot.paused, statusWorkers]
+  const { workerIds, workerStatuses } = useBotWorkerStatuses(
+    skipHostReads || bot.paused || options?.folded === true ? null : bot,
+    bot.paused ? [] : statusWorkers,
+    homeWorkspaceId
   )
-  const workerStatuses = useLiveWorkspaceStatuses(workerIds)
   const stopWorkspaces = useMemo(
     () => (bot.paused ? [] : [folderWorkspaceKey(home.id), ...workerIds]),
     [bot.paused, home.id, workerIds]

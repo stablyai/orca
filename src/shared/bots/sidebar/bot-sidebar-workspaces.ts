@@ -1,4 +1,7 @@
 import { visibleWithOverflow } from '../../list-overflow'
+import type { AgentDotState } from '../../agent-dot-state'
+import type { AgentStatusEntry } from '../../agent-status/contracts/agent-status-types'
+import { isAgentStatusFresh } from '../../agent-status/contracts/agent-status-freshness'
 import type { WorktreeStatus } from '../../worktree/row-display/worktree-status-rollup'
 
 /** Lines a bot shows before "Show N more". */
@@ -38,6 +41,130 @@ export function countLiveBotWorkspaces(statuses: Iterable<WorktreeStatus>): BotW
     }
   }
   return counts
+}
+
+/** Workspace ids a bot row counts as its workers: associated worktrees plus active workers that
+ *  Activity places under the bot (a dispatched worker may have no lineage or owner stamp). */
+export function botRowWorkerWorkspaceIds(
+  workerWorkspaceIds: Iterable<string>,
+  activityWorkerIds: Iterable<string>
+): string[] {
+  return [...new Set([...workerWorkspaceIds, ...activityWorkerIds])]
+}
+
+/** Own agent rows that may count in a mixed workspace, with the base reader's eligibility rules. */
+export function botWorkerOwnEntryEligible(
+  entry: Pick<
+    AgentStatusEntry,
+    | 'state'
+    | 'updatedAt'
+    | 'evidenceObservedAt'
+    | 'mirroredEvidenceReceivedAt'
+    | 'restoredUnconfirmed'
+    | 'structuredHostOwned'
+    | 'workingMode'
+    | 'mainAgent'
+    | 'paneKey'
+    | 'paneSleep'
+  >,
+  now: number
+): boolean {
+  return !entry.restoredUnconfirmed && !entry.paneSleep && isAgentStatusFresh(entry, now)
+}
+
+/** Activity live rows count as permission while they wait on the owner, otherwise as working. */
+export function botActivityWorkerStatus(dot: AgentDotState): WorktreeStatus {
+  return dot === 'blocked' || dot === 'waiting' || dot === 'permission' ? 'permission' : 'working'
+}
+
+/** One Activity worker's count unit: a paired worker's raw id can match a local workspace id. */
+export function botActivityWorkerKey(workspaceId: string, hostId?: string): string {
+  return hostId ? `${hostId}\0${workspaceId}` : workspaceId
+}
+
+/** The raw workspace id behind a botActivityWorkerKey, for stop and workspace lookups. */
+export function botActivityWorkerWorkspaceId(key: string): string {
+  const separator = key.indexOf('\0')
+  return separator === -1 ? key : key.slice(separator + 1)
+}
+
+/** The paired host environment behind a host-qualified Activity worker key. */
+export function botActivityWorkerEnvironmentId(key: string): string | undefined {
+  const separator = key.indexOf('\0')
+  if (separator === -1) {
+    return undefined
+  }
+  const hostId = key.slice(0, separator)
+  return hostId.startsWith('runtime:') ? hostId.slice('runtime:'.length) : undefined
+}
+
+/** Drop paired Activity workers whose own host is disconnected; local and reachable hosts stay. */
+export function filterBotActivityWorkersByDownHosts(
+  statuses: ReadonlyMap<string, WorktreeStatus>,
+  downEnvironmentIds: ReadonlySet<string>
+): Map<string, WorktreeStatus> {
+  const kept = new Map<string, WorktreeStatus>()
+  for (const [key, status] of statuses) {
+    const environmentId = botActivityWorkerEnvironmentId(key)
+    if (environmentId === undefined || !downEnvironmentIds.has(environmentId)) {
+      kept.set(key, status)
+    }
+  }
+  return kept
+}
+
+/** Activity's live workers grouped by host and worktree; a waiting worker wins over a working one. */
+export function botActivityWorkerStatuses(
+  workers: readonly { workspaceId: string | null; hostId?: string; dot: AgentDotState }[]
+): Map<string, WorktreeStatus> {
+  const statuses = new Map<string, WorktreeStatus>()
+  for (const worker of workers) {
+    if (worker.workspaceId === null) {
+      continue
+    }
+    const key = botActivityWorkerKey(worker.workspaceId, worker.hostId)
+    if (statuses.get(key) === 'permission') {
+      continue
+    }
+    statuses.set(key, botActivityWorkerStatus(worker.dot))
+  }
+  return statuses
+}
+
+export function isLiveBotWorkerStatus(status: WorktreeStatus | undefined): boolean {
+  return status === 'working' || status === 'monitoring' || status === 'permission'
+}
+
+/** Workspace statuses with Activity filling in where the workspace has no live agent row; an
+ *  Activity workspace missing from the map (its host is down) stays out. */
+export function mergeBotWorkerStatuses(
+  workspaceStatuses: ReadonlyMap<string, WorktreeStatus>,
+  activityStatuses: ReadonlyMap<string, WorktreeStatus>
+): Map<string, WorktreeStatus> {
+  const merged = new Map(workspaceStatuses)
+  for (const [workspaceId, activityStatus] of activityStatuses) {
+    if (!workspaceStatuses.has(workspaceId) || isLiveBotWorkerStatus(merged.get(workspaceId))) {
+      continue
+    }
+    merged.set(workspaceId, activityStatus)
+  }
+  return merged
+}
+
+/** A Home workspace's live agent row is counted by the row's agent rows, not again as a worker. */
+export function dropLiveHomeWorkerStatus(
+  statuses: ReadonlyMap<string, WorktreeStatus>,
+  workspaceStatuses: ReadonlyMap<string, WorktreeStatus>,
+  homeWorkspaceId: string | undefined
+): Map<string, WorktreeStatus> {
+  const next = new Map(statuses)
+  if (
+    homeWorkspaceId !== undefined &&
+    isLiveBotWorkerStatus(workspaceStatuses.get(homeWorkspaceId))
+  ) {
+    next.delete(homeWorkspaceId)
+  }
+  return next
 }
 
 /** A folded bot's glyph: its most urgent live workspace's status, or none. A failure is news for the

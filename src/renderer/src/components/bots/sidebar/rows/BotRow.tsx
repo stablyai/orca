@@ -96,7 +96,11 @@ export function BotRow({
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const details = useBotRowDetails(bot, home, { skipHostReads: isMarker, asks })
+  const details = useBotRowDetails(bot, home, {
+    skipHostReads: isMarker,
+    asks,
+    folded: fold?.folded === true
+  })
   const {
     workspaceId,
     status,

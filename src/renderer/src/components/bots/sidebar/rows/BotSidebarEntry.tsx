@@ -30,7 +30,7 @@ import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
-import { useBotLineLive, useLiveWorkspaceStatuses } from '../../work/use-bot-worker-statuses'
+import { useBotLineLive, useBotWorkerStatuses } from '../../work/use-bot-worker-statuses'
 import { observeBotActiveLine } from '../bot-auto-unfold-memory'
 import { setBotSidebarChildren } from '../bot-sidebar-child-presence'
 import { useBotSidebarPaging } from '../bot-sidebar-paging'
@@ -96,14 +96,15 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
     useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
-  // The fold lists every worker; its counts are the viewer's own work alone.
-  const statusWorkspaces = useBotStatusWorkers(windowMarkerKey ? null : bot, workspaces)
-  const workspaceIds = useMemo(
-    () => statusWorkspaces.map((worktree) => worktree.id),
-    [statusWorkspaces]
-  )
   const entryKey = botSidebarEntryKey(bot)
   const listsUnderRow = !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
+  // The fold lists every worker; its counts are the viewer's own work alone.
+  const statusWorkspaces = useBotStatusWorkers(windowMarkerKey ? null : bot, workspaces)
+  const { workerStatuses: statuses } = useBotWorkerStatuses(
+    windowMarkerKey || bot.paused || !listsUnderRow ? null : bot,
+    statusWorkspaces,
+    homeKey
+  )
   useBotEntryShortcutWorkersLifecycle(onShortcutWorkersChange, entryKey, listsUnderRow)
   useEffect(() => {
     setBotSidebarChildren(entryKey, {
@@ -111,7 +112,6 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
       available: !offline && !windowMarkerKey
     })
   }, [entryKey, workspaces.length, offline, windowMarkerKey])
-  const statuses = useLiveWorkspaceStatuses(workspaceIds)
   const liveCounts = countLiveBotWorkspaces(statuses.values())
   const lineLive = useBotLineLive(statuses)
   const [frontRowShown, setFrontRowShown] = useState(false)

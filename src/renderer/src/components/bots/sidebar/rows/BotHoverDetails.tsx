@@ -34,7 +34,7 @@ import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 export function useBotRowDetails(
   bot: Bot,
   home: FolderWorkspace,
-  options?: { readonly skipHostReads?: boolean; readonly asks?: number }
+  options?: { readonly skipHostReads?: boolean; readonly asks?: number; readonly folded?: boolean }
 ) {
   const skipHostReads = options?.skipHostReads === true
   const workspaceId = folderWorkspaceKey(home.id)

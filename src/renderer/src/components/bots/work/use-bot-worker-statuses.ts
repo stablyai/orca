@@ -1,11 +1,18 @@
 import { useAppStoreWithHostStatusesWhen } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import {
+  isDisconnectedRuntimeHostState,
+  runtimeHostConnectionStateForEntry
+} from '@/runtime/hosts/connections/runtime-host-connection-state'
 // The live statuses of a bot's worker workspaces, for its fold's counts and its row line alike.
 import { useMemo } from 'react'
 import {
   selectWorktreeActivityStatus,
+  selectWorktreeTitleActivityStatus,
   type WorktreeActivityInputs
 } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
+import { selectLiveAgentStatusEntriesForWorktree } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import {
   createDisconnectedWorkspacesSelector,
   NO_DISCONNECTED_WORKSPACES
@@ -32,7 +39,18 @@ import {
 } from '../../../../../shared/bots/workspaces/bot-homes'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { botWorkerWorkspaceStatus } from '../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
+import {
+  botActivityWorkerEnvironmentId,
+  botActivityWorkerStatuses,
+  botActivityWorkerWorkspaceId,
+  botRowWorkerWorkspaceIds,
+  botWorkerOwnEntryEligible,
+  botWorkerWorkspaceStatus,
+  dropLiveHomeWorkerStatus,
+  filterBotActivityWorkersByDownHosts,
+  isLiveBotWorkerStatus,
+  mergeBotWorkerStatuses
+} from '#shared/bots/sidebar/bot-sidebar-workspaces'
 import {
   botLineLive,
   EMPTY_LINE_LIVE,
@@ -41,8 +59,15 @@ import {
 import type { WorktreeStatus } from '../../../../../shared/worktree/row-display/worktree-status-rollup'
 import { lineageStoreKeyOfRow } from '../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { useBotStatusWorkers } from '@/lib/bot-own-work'
+import { useBotOthersWorkScope, useBotStatusWorkers } from '@/lib/bot-own-work'
 import type { BotRef } from '@/lib/bot-hosts'
+import type { Bot } from '#shared/bot-types'
+import { useBotActivity } from './use-bot-activity'
+import {
+  readersWorktreeStatus,
+  scopeBotActivityForStatus,
+  type BotOthersWorkScope
+} from '#shared/bots/sharing/bot-others-work'
 
 const EMPTY_STAMPED_ROWS: readonly Worktree[] = []
 
@@ -220,6 +245,165 @@ export function useBotWorkerWorkspaces(
     () => getBotWorkerWorktrees(home, childrenByParent, owner ? { rows, owner } : undefined),
     [home, childrenByParent, rows, owner]
   )
+}
+
+/** Active dispatched workers Activity places under the bot, grouped by their worktree. They count
+ *  for its row and fold even when the worktree has no lineage link or bot owner stamp. */
+export function useBotActivityWorkerStatuses(
+  bot: Bot | null
+): ReadonlyMap<string, WorktreeStatus> {
+  const scope = useBotOthersWorkScope(bot)
+  const activity = useBotActivity(bot)
+  return useMemo(
+    () =>
+      bot
+        ? botActivityWorkerStatuses(
+            scopeBotActivityForStatus(activity, scope, bot.hostId).workers
+          )
+        : new Map<string, WorktreeStatus>(),
+    [activity, bot, scope]
+  )
+}
+
+/** A worker's workspace status read from its own agent rows alone when another person's row is
+ *  live in the same workspace. */
+function createScopedWorkerStatusReader(
+  scope: BotOthersWorkScope
+): (state: WorktreeActivityInputs, id: string) => WorktreeStatus {
+  return (state, id) => {
+    const baseStatus = readWorkerStatus(state, id)
+    const entries = selectLiveAgentStatusEntriesForWorktree(state, id)
+    const now = Date.now()
+    // Keep other people's entries so readersWorktreeStatus still sees a mixed workspace, but drop
+    // the reader's stale, restored-unconfirmed, or sleeping rows before ranking or asking.
+    const scopedEntries = entries.filter(
+      (entry) => scope.hasPane(entry.paneKey) || botWorkerOwnEntryEligible(entry, now)
+    )
+    const scopedStatus = readersWorktreeStatus(
+      scopedEntries,
+      scope,
+      selectWorktreeTitleActivityStatus(state, id)
+    )
+    if (scopedStatus === null) {
+      return baseStatus
+    }
+    const agentAsks = scopedEntries.some(
+      (entry) =>
+        !scope.hasPane(entry.paneKey) &&
+        (entry.state === 'blocked' || entry.state === 'waiting')
+    )
+    return botWorkerWorkspaceStatus(scopedStatus, agentAsks)
+  }
+}
+
+/** A bot's worker statuses: scoped workspace rows, with Activity filling in when a workspace has no
+ *  live agent-status row (a chat worker can run in its own worktree without one). Paired workers
+ *  keep a host-qualified key so their raw worktree id cannot collide with a local workspace. */
+export function useBotWorkerStatuses(
+  bot: Bot | null,
+  workers: readonly { id: string }[],
+  homeWorkspaceId?: string
+): { workerIds: readonly string[]; workerStatuses: ReadonlyMap<string, WorktreeStatus> } {
+  const activityStatuses = useBotActivityWorkerStatuses(bot)
+  const localActivityStatuses = useMemo(
+    () =>
+      new Map(
+        [...activityStatuses].filter(
+          ([key]) => botActivityWorkerWorkspaceId(key) === key
+        )
+      ),
+    [activityStatuses]
+  )
+  const pairedActivityStatuses = useMemo(
+    () =>
+      new Map(
+        [...activityStatuses].filter(
+          ([key]) => botActivityWorkerWorkspaceId(key) !== key
+        )
+      ),
+    [activityStatuses]
+  )
+  const pairedHostEnvironments = useMemo(
+    () =>
+      [
+        ...new Set(
+          [...pairedActivityStatuses.keys()].flatMap((key) => {
+            const environmentId = botActivityWorkerEnvironmentId(key)
+            return environmentId === undefined ? [] : [environmentId]
+          })
+        )
+      ],
+    [pairedActivityStatuses]
+  )
+  const pairedDownKey = useAppStoreWithHostStatusesWhen(
+    pairedHostEnvironments.length > 0,
+    (_state, statuses) =>
+      pairedHostEnvironments
+        .filter((environmentId) =>
+          isDisconnectedRuntimeHostState(
+            runtimeHostConnectionStateForEntry(runtimeHostStatusEntry(statuses, environmentId))
+          )
+        )
+        .sort()
+        .join('\n'),
+    ''
+  )
+  const pairedDownEnvironments = useMemo(
+    () => new Set(pairedDownKey.split('\n').filter(Boolean)),
+    [pairedDownKey]
+  )
+  const statusWorkspaceIds = useMemo(
+    () => botRowWorkerWorkspaceIds(workers.map((worker) => worker.id), localActivityStatuses.keys()),
+    [workers, localActivityStatuses]
+  )
+  const workerIds = useMemo(
+    () =>
+      botRowWorkerWorkspaceIds(
+        workers.map((worker) => worker.id),
+        [...activityStatuses.keys()].map(botActivityWorkerWorkspaceId)
+      ),
+    [workers, activityStatuses]
+  )
+  const scope = useBotOthersWorkScope(bot)
+  const read = useMemo(() => createScopedWorkerStatusReader(scope), [scope])
+  const statusById = useWorktreeActivityStatuses(statusWorkspaceIds, read)
+  const selectDown = useMemo(
+    () => createDisconnectedWorkspacesSelector(statusWorkspaceIds),
+    [statusWorkspaceIds]
+  )
+  const down = useAppStoreWithHostStatusesWhen(
+    statusWorkspaceIds.length > 0,
+    selectDown,
+    NO_DISCONNECTED_WORKSPACES
+  )
+  const homeLive =
+    homeWorkspaceId !== undefined && isLiveBotWorkerStatus(statusById.get(homeWorkspaceId))
+  const workerStatuses = useMemo(() => {
+    const merged = mergeBotWorkerStatuses(statusById, localActivityStatuses)
+    const reachable =
+      down.size === 0 ? merged : new Map([...merged].filter(([id]) => !down.has(id)))
+    const pairedReachable = filterBotActivityWorkersByDownHosts(
+      pairedActivityStatuses,
+      pairedDownEnvironments
+    )
+    return dropLiveHomeWorkerStatus(
+      new Map([...reachable, ...pairedReachable]),
+      statusById,
+      homeWorkspaceId
+    )
+  }, [
+    statusById,
+    localActivityStatuses,
+    pairedActivityStatuses,
+    pairedDownEnvironments,
+    down,
+    homeWorkspaceId
+  ])
+  const visibleWorkerIds = useMemo(
+    () => (homeLive ? workerIds.filter((id) => id !== homeWorkspaceId) : workerIds),
+    [homeLive, homeWorkspaceId, workerIds]
+  )
+  return { workerIds: visibleWorkerIds, workerStatuses }
 }
 
 /** The bot home's worker workspaces whose status its viewer sees: their own work alone
