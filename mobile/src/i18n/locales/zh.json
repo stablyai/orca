@@ -2,7 +2,6 @@
   "accounts": {
     "screen": {
       "agentLogin": "使用智能体自身的登录信息",
-      "connecting": "正在连接到主机…",
       "connectingTo": "正在连接到 {{name}}…",
       "default": "系统默认",
       "fableWindow": "Fable",
@@ -92,7 +91,6 @@
       "skipped_other": "跳过了 {{count}} 个记录",
       "title": "智能体历史记录",
       "unknownHostPlatform": "无法确定主机平台",
-      "waitingForHost": "正在等待主机…",
       "workspace": "工作区",
       "showAllSessions": "显示所有对话类型"
     },
@@ -115,8 +113,7 @@
     },
     "useAgentHistoryState": {
       "hostUnreachable": "无法连接到主机",
-      "loadFailed": "无法加载智能体对话",
-      "waitingForHost": "正在等待主机…"
+      "loadFailed": "无法加载智能体对话"
     },
     "worktreeNavigationActions": {
       "agentSessionHistory": "智能体历史记录",
@@ -183,9 +180,7 @@
       "pairThisComputer": "要与这台电脑配对吗？",
       "onlyYourOwn": "只与你信任的电脑配对",
       "pairNamedServer": "要与 {{server}} 配对吗？",
-      "connecting": "正在连接…",
       "pairButton": "配对",
-      "pairingFailed": "配对失败：{{error}}",
       "addressLabel": "地址",
       "keyFingerprintLabel": "密钥指纹"
     },
@@ -207,7 +202,8 @@
       "allowCamera": "允许使用相机",
       "pointAtCode": "将相机对准电脑上 Orca 中的二维码",
       "scanCode": "扫描二维码",
-      "downloadCodeScanned": "这是下载码。请扫描电脑上“设置” → “移动端”中的配对码"
+      "downloadCodeScanned": "这是下载码。请扫描电脑上“设置” → “移动端”中的配对码",
+      "nothingToPaste": "没有可粘贴的内容，请先复制配对码"
     },
     "terminalSettings": {
       "leaveAppHeading": "离开应用时",
@@ -263,7 +259,10 @@
     },
     "pairing": {
       "connectTimedOut": "你的电脑在 {{seconds}} 秒内没有响应",
-      "codeExpired": "此配对码已过期或已被使用，请在电脑上显示新的配对码"
+      "codeExpired": "此配对码已过期或已被使用，请在电脑上显示新的配对码",
+      "noAnswer": "你的电脑没有响应。请确认电脑未休眠且已打开 Orca，然后重试",
+      "looking": "正在查找你的电脑…",
+      "stillTrying": "仍在尝试连接，请让电脑上的 Orca 保持打开"
     }
   },
   "appMove": {
@@ -1875,12 +1874,17 @@
     "loadError": {
       "title": "无法加载",
       "generic": "出了点问题，请重试",
-      "unreachable": "无法连接到桌面，请重试"
+      "unreachable": "无法连接到你的电脑，请重试",
+      "denied": "你的电脑未授予 Orca 此权限",
+      "exists": "已存在同名项目",
+      "missing": "此内容已不在你的电脑上",
+      "diskFull": "你的电脑磁盘已满"
     },
     "offline": {
       "waitingFor": "正在等待 {{host}}",
       "waiting": "正在等待你的电脑",
-      "reconnect": "重新连接"
+      "reconnect": "重新连接",
+      "nothingChanged": "无法连接到你的电脑。未做任何更改"
     },
     "noMatch": {
       "title": "无匹配结果",
@@ -1905,12 +1909,13 @@
     "save": "保存",
     "settings": "设置",
     "unknown": "未知",
-    "waitingForHost": "正在等待主机…",
-    "connectingToHost": "正在连接主机…",
+    "waitingForHost": "正在等待你的电脑…",
+    "connectingToHost": "正在连接到你的电脑…",
     "loading": "正在加载…",
     "listSeparator": "、",
     "listAnd": "{{head}}和{{last}}",
-    "listOr": "{{head}}或{{last}}"
+    "listOr": "{{head}}或{{last}}",
+    "slowWait": "所需时间比平时更长"
   },
   "components": {
     "accountsSnapshot": {
@@ -2342,7 +2347,8 @@
       "modelExtracting": "{{size}} · 解压中…",
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
-      "recommended": "推荐"
+      "recommended": "推荐",
+      "needsKey": "需要 OpenAI 密钥。请在电脑上的 Orca 中添加。"
     },
     "workspaceDetailPlaceholder": {
       "description": "从侧边栏选择一个工作区，即可在此处打开其终端",
@@ -2364,6 +2370,10 @@
       "title": "出了点问题",
       "tryAgain": "重试",
       "home": "首页"
+    },
+    "rowBoundary": {
+      "item": "无法显示此项目",
+      "message": "无法显示这条消息"
     },
     "pullDownMenu": {
       "close": "关闭菜单"
@@ -2720,8 +2730,8 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "复制报告",
-      "noEvents": "暂无连接事件。应用尝试连接此主机时，会显示相关事件",
-      "noHosts": "没有已配对的主机",
+      "noEvents": "暂无连接事件。应用尝试连接这台电脑时会显示",
+      "noHosts": "尚未配对电脑",
       "status": {
         "connecting": "连接中",
         "handshaking": "正在建立安全连接",
@@ -2735,9 +2745,11 @@
       "connectionLog": "连接日志",
       "pickComputer": "{{name}} 的连接日志，选择电脑",
       "more": "更多操作",
-      "retrySending": "重试发送",
+      "sendFailed": "无法发送报告",
+      "copied": "已复制报告",
+      "copyFailed": "无法复制报告",
       "sending": "正在发送…",
-      "sent": "诊断信息已发送",
+      "sent": "报告已发送给 Orca",
       "stateWithAttempt": "{{state}} · 第 {{attempts}} 次尝试"
     },
     "mobileWebBundleProbeRow": {
@@ -2750,15 +2762,15 @@
       "elapsedMilliseconds": "{{elapsedMs}} 毫秒",
       "fetchBundle": "获取移动端网页资源包",
       "fetching": "正在获取资源包…",
-      "host": "主机",
-      "unknownHost": "未知主机"
+      "host": "电脑",
+      "unknownHost": "未知电脑"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "工作区更新"
     },
     "troubleshootCommonIssues": {
       "allowNotifications": "检查系统设置是否允许 Orca 发送通知，并确认专注模式或勿扰模式已关闭",
-      "checkTailnet": "确认桌面未休眠，并在 tailnet 中显示为已连接",
+      "checkTailnet": "确认电脑未休眠，并在 tailnet 中显示为已连接",
       "disableVpn": "关闭该 VPN，或启用分流功能／“允许 LAN”选项",
       "notificationsIssue": "收不到通知",
       "wifiIssue": "不在同一 Wi-Fi 下",
@@ -2768,19 +2780,20 @@
       "vpnIssue": "开启了其他 VPN",
       "firewallIssue": "端口 {{port}} 被阻止",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
-      "keepTailscaleOn": "100.x.x.x 或 *.ts.net 等主机地址通过 Tailscale 连接，请保持 Tailscale 开启",
+      "keepTailscaleOn": "100.x.x.x 或 *.ts.net 等地址通过 Tailscale 连接，请保持 Tailscale 开启",
       "macosFirewall": "macOS：系统设置 → 网络 → 防火墙，允许 Orca 通过",
       "notificationNetwork": "尝试切换到蜂窝网络或其他 Wi-Fi 网络。如果切换后能收到通知，则原网络可能导致通知延迟",
-      "openDesktop": "桌面上的 Orca 必须保持运行才能接受连接",
+      "openDesktop": "电脑上的 Orca 必须保持运行才能接受连接",
       "pairAfterUpdate": "更新后可能需要重新扫描二维码配对",
       "reconnectWifi": "尝试在两台设备上重新连接 WiFi",
+      "getRelay": "如需使用 Relay，请在电脑上登录 Orca 并重新配对",
       "restartBothApps": "如果持续超时，请重启手机端和桌面端应用",
       "restartDesktop": "尝试重启 Orca，移动端连接服务会随应用启动",
       "restartTailscale": "iOS/Android 可能在无提示的情况下导致隧道卡住：请在 Tailscale 应用中关闭 Tailscale 后再重新开启",
-      "restrictedNetwork": "公司或学校网络可能阻止 P2P 连接，请尝试使用个人热点",
-      "retryHost": "返回主机列表，点按要连接的主机以重试",
-      "sameNetwork": "两台设备必须处于同一 LAN（通过 Tailscale 连接时除外）",
-      "sameSubnet": "以太网和 WiFi 必须位于同一子网",
+      "restrictedNetwork": "公司或学校网络可能阻止直接连接，请尝试使用个人热点",
+      "retryHost": "返回电脑列表，点按其中一台以重试",
+      "relayAnywhere": "使用 Orca Relay 时不需要同一 Wi-Fi，它可从任何地方连接",
+      "sameNetwork": "没有 Relay 时，手机和电脑必须在同一网络，或都连接 Tailscale",
       "updateTailscale": "请更新 Tailscale 应用，近期版本修复了重新连接时的问题",
       "vpnRouting": "Tailscale 以外的 VPN 可能会将本地流量经由远程服务器转发",
       "wifiSignal": "检查手机的 WiFi 信号强度",
@@ -2798,16 +2811,15 @@
     },
     "useTroubleshootDiagnostics": {
       "connected": "已连接",
-      "hostDataFailed": "无法读取主机数据",
+      "hostDataFailed": "无法读取电脑数据",
       "hostTestFailed": "无法测试",
       "hosts": "电脑",
       "internet": "互联网",
       "noConnection": "未连接",
       "noPairedHosts": "尚未配对，扫描二维码即可配对",
       "pairedCount": "已配对 {{count}} 台",
-      "pairedHosts": "已配对的主机",
+      "pairedHosts": "已配对的电脑",
       "platform": "平台",
-      "reachable": "可通过 {{endpoint}} 访问",
       "unexpectedResponse": "响应异常"
     },
     "webShellUpdateFailureCopy": {
@@ -3405,7 +3417,8 @@
       "couldNotLoad": "加载主机失败",
       "couldNotSave": "保存主机失败",
       "save": "保存",
-      "updateStepsServerOld": "此服务器运行的是较旧版本，不支持跨设备更新。请在服务器本机更新一次，之后即可从此处更新。"
+      "updateStepsServerOld": "此服务器运行的是较旧版本，不支持跨设备更新。请在服务器本机更新一次，之后即可从此处更新。",
+      "discardMessage": "你对这台电脑的名称或地址所做的更改尚未保存"
     },
     "updates": {
       "cliFailedTitle": "{{product}} 更新失败",
@@ -4914,9 +4927,6 @@
     "usePrCommentActions": {
       "actionFailed": "评论操作失败"
     },
-    "usePrTitleAction": {
-      "disconnected": "未连接到桌面"
-    },
     "useQuickCommands": {
       "loadFailed": "加载快捷命令失败",
       "saveFailed": "保存快捷命令失败"
@@ -5111,7 +5121,6 @@
     "contentState": {
       "connectingTo": "正在连接到 {{host}}…",
       "connecting": "正在连接…",
-      "tabsStalled": "标签页加载时间比预期更长",
       "tabsAsOf": "截至 {{time}} 的标签页"
     },
     "presentation": {
@@ -5432,16 +5441,13 @@
       "pseudoLanguage": "伪本地化（en-XA）"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "连接到桌面后即可管理语音设置",
       "deleteFailed": "删除失败",
       "autoMode": "自动",
       "downloadFailed": "下载失败",
       "holdMode": "按住",
       "loadFailed": "加载语音设置失败",
-      "loadFailedMessage": "加载语音设置失败",
       "noneSelected": "未选择",
       "selectModelFailed": "无法选择模型",
-      "loading": "正在加载语音设置…",
       "toggleModeHint": "轻按开始，再按一次停止",
       "holdModeHint": "按住时说话",
       "autoModeHint": "轻按开始和停止；在电脑上按住快捷键",
@@ -5468,7 +5474,9 @@
       "download": "下载到此手机",
       "downloadSize": "约 {{size}} MB",
       "phoneChecking": "正在检查…",
-      "footer": "选择“自动”时，会尽可能使用此手机"
+      "footer": "选择“自动”时，会尽可能使用此手机",
+      "saveFailed": "你的选择未保存。请重试。",
+      "downloadFailed": "语言未下载。请检查网络连接后重试。"
     },
     "bots": {
       "slackStatus": {
@@ -5628,7 +5636,6 @@
       "commitMessageDisabled": "提交信息输入已禁用。没有已暂存的文件",
       "commitMessagePlaceholder": "提交信息",
       "generateMessage": "使用 AI 生成提交信息",
-      "reconnectingToComputer": "正在重新连接…",
       "noChanges": "没有更改",
       "regenerateHint": "清除消息以重新生成",
       "stageAllNeedsNewerOrca": "暂存全部更改需要更新的版本。未暂存任何内容。"
@@ -6082,7 +6089,25 @@
       "commits_other": "{{count}} 个提交",
       "conflictsMayRemain": "并非所有文件都已列出，可能仍有冲突，请在电脑上检查",
       "pausedToResolve": "{{operation}} · 有 {{count}} 个待解决",
-      "continueOnComputerShort": "请在电脑上继续完成"
+      "continueOnComputerShort": "请在电脑上继续完成",
+      "fetching": "正在获取…",
+      "pulling": "正在拉取…",
+      "pushing": "正在推送…",
+      "syncing": "正在同步…",
+      "switchingTo": "正在切换到 {{branch}}"
+    },
+    "staging": {
+      "branchChanged": "电脑上的分支已更改。",
+      "stageFailed": "无法暂存 {{name}}。",
+      "stageSomeFailed": "部分文件无法暂存。",
+      "unstageFailed": "无法取消暂存 {{name}}。",
+      "unstageSomeFailed": "部分文件无法取消暂存。"
+    },
+    "gitErrors": {
+      "busy": "电脑上的 Git 正忙，请稍后重试。",
+      "changesInTheWay": "部分更改阻碍了此操作，请先提交或放弃这些更改。",
+      "pullFirst": "远程有更新的提交，请先拉取。",
+      "remoteUnreachable": "电脑无法连接到 Git 远程仓库，请重试。"
     },
     "fileList": {
       "stageAll": "全部暂存",
@@ -6263,7 +6288,6 @@
       "linearCreatedDescription": "你创建的议题",
       "mergedState": "已合并",
       "myIssues": "我的议题",
-      "noGrouping": "没有分组",
       "openState": "开放",
       "priority": "优先级",
       "repository": "仓库",
@@ -6391,7 +6415,6 @@
       "viewNumber": "视图 #{{number}}",
       "viewOrder": "视图顺序"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "{{count}} 条评论",
       "comments_other": "{{count}} 条评论",
@@ -6424,13 +6447,11 @@
       "cloneTo": "克隆到 {{host}}",
       "chooseItsFolder": "选择其文件夹…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "描述",
       "noDescription": "没有描述",
       "title": "标题"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "所有仓库",
       "upstreamSource": "上游 · {{slug}}",
@@ -6447,7 +6468,6 @@
       "workspace": "工作区"
     },
     "reviewerLinear": {
-      "issues": "议题",
       "unassigned": "未分配"
     },
     "screenChrome": {
@@ -6631,23 +6651,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "紧急",
-      "closePullRequestTitle": "关闭拉取请求",
-      "closePrConfirm": "确定关闭 PR #{{number}}？",
-      "closePrLabel": "关闭 PR",
-      "reopenPullRequestTitle": "重新打开拉取请求",
-      "reopenPrConfirm": "确定重新打开 PR #{{number}}？",
-      "reopenPrLabel": "重新打开 PR",
-      "closeMergeRequestTitle": "关闭合并请求",
-      "closeMrConfirm": "确定关闭 MR #{{number}}？",
-      "closeMrLabel": "关闭 MR",
-      "reopenMergeRequestTitle": "重新打开合并请求",
-      "reopenMrConfirm": "确定重新打开 MR #{{number}}？",
-      "reopenMrLabel": "重新打开 MR",
-      "closeIssueTitle": "关闭议题",
-      "closeIssueConfirm": "确定关闭议题 #{{number}}？",
-      "reopenIssueTitle": "重新打开议题",
-      "reopenIssueConfirm": "确定重新打开议题 #{{number}}？",
-      "detailsNotLoaded": "详情尚未加载。"
+      "detailsNotLoaded": "详情尚未加载。",
+      "closeConfirm": "关闭 {{item}}？",
+      "reopenConfirm": "重新打开 {{item}}？"
     },
     "repositories": {
       "count_one": "{{count}} 个仓库",
@@ -6684,10 +6690,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "在你的电脑上安装 glab 并在那里登录。"
+      "gitlabHint": "在你的电脑上安装 glab 并在那里登录。",
+      "githubHint": "在你的电脑上安装 gh 并在那里登录。"
     },
     "tabs": {
       "forYou": "与你相关"
+    },
+    "setUpGitHub": {
+      "title": "在 {{computer}} 上设置 GitHub",
+      "steps": "在那台电脑上安装 GitHub CLI，然后运行 gh auth login。"
     }
   },
   "terminal": {
@@ -6959,7 +6970,6 @@
       "hostUnavailable": "此主机不支持自动化。请更新该主机上的 Orca 后重新连接",
       "hostUnreachable": "无法连接此主机。请重新连接并刷新以检查其当前状态",
       "actionFailed": "无法在主机上完成此操作。请刷新后重试",
-      "dispatched": "已调度",
       "skippedPrecheck": "已跳过 · 预检查",
       "skippedHostUnavailable": "已跳过 · 主机不可用",
       "skippedSignInNeeded": "已跳过 · 需要登录",
@@ -7005,7 +7015,6 @@
       "notSet": "未设置",
       "catchUpHours": "{{count}} 小时内",
       "catchUpMinutes": "{{count}} 分钟内",
-      "offlineSaved": "离线。正在显示已保存的自动化",
       "noAutomations": "还没有自动化",
       "noAutomationsHint": "安排智能体在这台电脑上按计划工作",
       "runNoLongerRetained": "此运行记录已不在主机的历史记录中",
@@ -7022,7 +7031,8 @@
       "needsNewerOrca": "在这里运行自动化需要此更新",
       "agentVerificationNeedsNewerOrca": "检查此项目的智能体需要更新的版本。",
       "outputTruncated": "输出已被主机截断",
-      "once": "一次"
+      "once": "一次",
+      "runsWhenBack": "{{host}} 恢复连接后将显示运行记录"
     },
     "orphanIssues": {
       "hostReselection": "运行此自动化之前，请先编辑它并重新选择主机",
@@ -7692,7 +7702,6 @@
       "replyToValue": "回复 {{value0}}",
       "create": "创建",
       "removingDefault": "移除 {{name}} 后，“回复”将改为“仅在被提及时”",
-      "loadEarlierMessages": "加载更早的消息",
       "memberRemoved": "成员已移除",
       "composerPlaceholder": "给群组发消息，@ 提及 bot",
       "repliesValue": "回复：{{value0}}",
@@ -8458,7 +8467,7 @@
         "done": "完成",
         "changeStatus": "更改状态",
         "openChat": "打开 {{chat}}",
-        "cancelShort": "取消"
+        "cancelItem": "取消事项"
       },
       "stale": {
         "confirm_one": "要取消 {{count}} 个长期无活动的事项吗？",

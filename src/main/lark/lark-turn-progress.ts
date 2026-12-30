@@ -65,13 +65,13 @@ export function resolveLarkSettledStatusKind(outcome: string): 'done' | 'failed'
 }
 
 export function resolveLarkSettledTurnFields(
-  fill: { tookMs?: number; filledAt: number },
+  fill: { tookMs?: number; filledAt: number; turnStartedAt?: number },
   claimed?: { createdAt?: number }
 ): { tookMs?: number } {
+  // A group's card comes late in its turn.
+  const startedAt = fill.turnStartedAt ?? claimed?.createdAt
   const derivedMs =
-    claimed?.createdAt !== undefined && fill.filledAt > claimed.createdAt
-      ? fill.filledAt - claimed.createdAt
-      : undefined
+    startedAt !== undefined && fill.filledAt > startedAt ? fill.filledAt - startedAt : undefined
   const tookMs = fill.tookMs ?? derivedMs
   return tookMs !== undefined ? { tookMs } : {}
 }

@@ -122,8 +122,8 @@ export async function saveOrcaAutomation(
   let setupDecision =
     !currentAutomation ||
     edited('setupDecision') ||
-    // The checkbox shows the setup default, which the unedited draft leaves undefined.
-    (edited('workspaceMode') && draft.workspaceMode === 'new_per_run')
+    // New run uses the setup default when unset, and Worktree never runs setup.
+    edited('workspaceMode')
       ? resolveAutomationSetupDecisionForSave({
           workspaceMode: draft.workspaceMode,
           repoId: draft.projectId,

@@ -88,7 +88,7 @@ function formatAgentWait(agentWait: RuntimeTerminalShow['agentWait']): string {
 }
 
 /** How the caller reached this page, so the continuation repeats the same read. */
-export type TerminalReadInvocation = {
+type TerminalReadInvocation = {
   terminal?: string
   limit?: number
   serverFlag?: string

@@ -1,22 +1,36 @@
 // The Items tab's Needs you group on the phone: approvals, then questions (chats, workers, the items
 // the bot set to Needs you), then access requests, then one row for every connector sign-in. Each is
-// a card: what it is about, what it asks, its age and the answers the phone can give. Five rows, then Show N more;
-// approvals never fold. A tap opens where the ask was made; a row the phone can't reach is dimmed.
+// a card: what it is about, what it asks, its age and the answers the phone can give. An answered one is a line
+// with Undo in its place until it goes. Five rows, then Show N more; approvals never fold. A tap opens where
+// the ask was made; a row the phone can't reach is dimmed.
 import { useRef, useState, type ReactNode } from 'react'
-import { View } from 'react-native'
+import { Text, View } from 'react-native'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
 import { accessRequestPerson } from '../../../../src/shared/bots/access/bot-access-request'
 import { needsYouFold } from '../../../../src/shared/bots/needs-you/needs-you-fold'
 import { botNeedsYouCount } from '../../../../src/shared/bots/needs-you/bot-now'
 import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
-import { ListRow, SectionHeader } from '../../components/list/ListGroup'
+import { LIST_ROW_PADDING, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { MovingRows, useMovingRows, useTouchedList } from '../../components/list/moving-rows'
-import { radii, spacing } from '../../theme/mobile-theme'
+import { radii, spacing, type as textType } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { MobileDictationStatusAnnouncement } from '../../dictation/MobileDictationStatusAnnouncement'
+import { useMobileDictationSpeech } from '../../dictation/use-mobile-dictation-announcements'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { needsYouAskKey, needsYouItemKey, type PhoneAsk } from './phone-needs-you-asks'
+import {
+  needsYouAskKey,
+  needsYouAskWorker,
+  needsYouItemKey,
+  type PhoneAsk
+} from './phone-needs-you-asks'
 import type { ToastContent } from '../../components/feedback/toast-content'
+import {
+  useHeldNeedsYouLines,
+  useNeedsYouUnanswered,
+  type HeldNeedsYouLine
+} from './needs-you-held-answers'
 import {
   AccessAnswers,
   ItemAskAnswers,
@@ -34,7 +48,35 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { pairedServerAskRowText } from '../../session/native-chat/input/prompts/paired-server-ask-prompt'
 import { MobileBotRowAge } from './MobileBotItemRow'
 
-type Row = { key: string; approval: boolean; ask?: PhoneAsk; item?: BotItem }
+type Row = {
+  key: string
+  approval: boolean
+  ask?: PhoneAsk
+  item?: BotItem
+  line?: HeldNeedsYouLine
+}
+
+/** What was answered here, in its card's place while it can be taken back. */
+function AnsweredRow({ line }: { line: HeldNeedsYouLine }) {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  return (
+    <View style={styles.answered}>
+      <Text style={styles.answeredText} numberOfLines={1}>
+        {line.says}
+      </Text>
+      <MobileBotTextButton
+        accent
+        label={t('bots.access.undo', 'Undo')}
+        accessibilityLabel={t('bots.needs.actionFor', '{{action}}: {{title}}', {
+          action: t('bots.access.undo', 'Undo'),
+          title: line.says
+        })}
+        onPress={line.undo}
+      />
+    </View>
+  )
+}
 
 /** Someone asked for access: a tap opens the decision, as the desktop's Review does. */
 function AccessAskRow({
@@ -185,20 +227,45 @@ export function MobileBotNeedsYouGroup({
   const height = useRef<number | null>(null)
   const last = (ask: PhoneAsk) =>
     ask.open !== null && ('access' in ask.open || 'connectors' in ask.open)
-  const askRow = (ask: PhoneAsk): Row => ({ key: ask.key, approval: ask.approval, ask })
-  const count = botNeedsYouCount(asks.length, items.length)
-  const answer = useNeedsYouAnswer(showToast)
+  const lines = useHeldNeedsYouLines()
+  const waitingAsks = new Set(useNeedsYouUnanswered(asks, needsYouAskKey, needsYouAskWorker))
+  const waitingItems = new Set(useNeedsYouUnanswered(items, needsYouItemKey))
+  const count = botNeedsYouCount(waitingAsks.size, waitingItems.size)
+  const { say, liveText } = useMobileDictationSpeech()
+  const answer = useNeedsYouAnswer(say)
   const takesAnswers = useItemTakesAnswers()
+  const withLines = (key: string, waits: boolean, row: Row): Row[] => [
+    ...(lines.get(key) ?? []).map((line) => ({
+      key: `answered:${line.id}`,
+      approval: row.approval,
+      line
+    })),
+    ...(waits ? [row] : [])
+  ]
+  const askRows = (ask: PhoneAsk): Row[] =>
+    withLines(needsYouAskKey(ask), waitingAsks.has(ask), {
+      key: ask.key,
+      approval: ask.approval,
+      ask
+    })
   // Items are questions too: after the chats' asks, before access and sign-ins.
   const rows: Row[] = [
-    ...asks.filter((ask) => !last(ask)).map(askRow),
-    ...items.map((item) => ({ key: `item:${item.uid}`, approval: false, item })),
-    ...asks.filter(last).map(askRow)
+    ...asks.filter((ask) => !last(ask)).flatMap(askRows),
+    ...items.flatMap((item) =>
+      withLines(needsYouItemKey(item), waitingItems.has(item), {
+        key: `item:${item.uid}`,
+        approval: false,
+        item
+      })
+    ),
+    ...asks.filter(last).flatMap(askRows)
   ]
   const fold = needsYouFold(rows, { expanded, focusedKey: null, showAll: disabled })
   const shown = new Set(fold.visible)
   const drawRow = (row: Row): ReactNode =>
-    row.ask?.open && 'connectors' in row.ask.open ? (
+    row.line ? (
+      <AnsweredRow line={row.line} />
+    ) : row.ask?.open && 'connectors' in row.ask.open ? (
       <ConnectorsAskRow
         needs={row.ask.open.connectors}
         disabled={disabled}
@@ -269,6 +336,7 @@ export function MobileBotNeedsYouGroup({
   const cards = useMovingRows(cardRows, { guarded: !folded })
   return (
     <>
+      <MobileDictationStatusAnnouncement liveText={liveText} />
       <SectionHeader
         title={botItemStatusName('needs_you', t)}
         count={count || undefined}
@@ -308,5 +376,14 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.surface,
     backgroundColor: colors.sheetGroup,
     overflow: 'hidden'
-  }
+  },
+  answered: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: 44,
+    paddingLeft: LIST_ROW_PADDING,
+    paddingRight: spacing.sm
+  },
+  answeredText: { ...textType.chatRow, flex: 1, color: colors.textSecondary }
 }))

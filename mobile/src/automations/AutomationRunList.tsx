@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
+import type { Translate } from '../i18n/mobile-i18n'
 import {
   automationRunEventSourceKey,
   sayAutomationRunEnglish
@@ -101,9 +102,14 @@ function useAutomationRunRows(
   }, [runs, now, intlLocale, onSelect, ownPage])
 }
 
+// Offline before the first read: these runs are unread, not none.
+export const unreadRunsLine = (host: string, t: Translate) =>
+  t('automations.mobile.runsWhenBack', 'Runs show when {{host}} is back', { host })
+
 /** The detail's last three runs, as rows under its Recent runs header. */
 export function AutomationRecentRuns(props: {
   history: AutomationRunObservation
+  hostName: string
   connected: boolean
   /** False while a page covers it, so its clock stops. */
   live: boolean
@@ -132,7 +138,9 @@ export function AutomationRecentRuns(props: {
           <SettingsEmptyRow>
             {history.loading
               ? t('automations.mobile.loadingRuns', 'Loading runs…')
-              : t('automations.mobile.noRunsYet', 'No runs yet')}
+              : history.loaded || props.connected
+                ? t('automations.mobile.noRunsYet', 'No runs yet')
+                : unreadRunsLine(props.hostName, t)}
           </SettingsEmptyRow>
         ) : null}
         {rows}
@@ -146,6 +154,7 @@ export function AutomationRunsView(props: {
   query: string
   outcome: string
   history: AutomationRunObservation
+  hostName: string
   connected: boolean
   /** False while a page covers it, so its clock stops. */
   live: boolean
@@ -180,6 +189,9 @@ export function AutomationRunsView(props: {
   }
   if (history.loading && visible.length === 0) {
     return <MobileStateView loading title={t('automations.mobile.loadingRuns', 'Loading runs…')} />
+  }
+  if (!history.loaded && !props.connected) {
+    return <MobileStateView icon={History} title={unreadRunsLine(props.hostName, t)} />
   }
   if (visible.length === 0) {
     return (

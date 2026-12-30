@@ -751,6 +751,8 @@
         "restartGaveUp_other": "Não foi possível reiniciar o servidor Orca em {{distro}} após {{count}} tentativas",
         "restartGaveUp_many": "Não foi possível reiniciar o servidor Orca em {{distro}} após {{count}} tentativas",
         "distroStoppedMeanwhile": "{{distro}} parou antes de o Orca terminar. O Orca só a inicia novamente quando você pedir.",
+        "removeCommandFailed": "O Orca não conseguiu confirmar que o servidor dele em {{distro}} parou.",
+        "removeCommandUnanswered": "{{distro}} não respondeu a tempo enquanto o Orca parava o servidor dele.",
         "serviceUnconfirmed": "O serviço WSL não confirmou se a distribuição está em execução.",
         "peerCheckFailed": "O Orca não conseguiu consultar o host WSL para saber se outro Orca neste computador ainda o usa: {{detail}}",
         "removalUnrecorded": "O Orca não conseguiu registrar o que continuou em execução após esta remoção: {{detail}}",
@@ -29338,6 +29340,8 @@
       "count": "{{count}} terminais em execução"
     },
     "restartedInputNotSent": "O terminal reiniciou enquanto você digitava, então parte da entrada pode não ter chegado a ele. Verifique o novo shell antes de digitar novamente.",
+    "typedTextMayBeLost": "Parte do texto digitado pode não ter chegado ao terminal.",
+    "orcaReconnecting": "Reconectando…",
     "typingBeforeStartNotSent": "Algumas teclas digitadas enquanto o terminal iniciava não foram enviadas.",
     "windowsFontWeight": {
       "title": "O texto do terminal no Windows agora está mais leve",
@@ -36645,7 +36649,7 @@
         "removeTitle": "Remover {{name}} de {{place}}?",
         "removeNote": "Remover interrompe novos trabalhos do {{service}} e limpa as credenciais dele de {{host}}. Isso não exclui o app no {{service}}.",
         "removeConfirm": "Remover",
-        "howToAsk": "Envie uma mensagem direta para <code>{{name}}</code> ou mencione <code>@{{name}}</code> em um grupo para iniciar uma thread. Responda dentro da thread para continuar.",
+        "howToAsk": "Envie uma mensagem direta para <code>{{name}}</code> ou mencione <code>@{{name}}</code> em um grupo. Responda às mensagens dele para continuar.",
         "appSettings": "Configurações do app {{service}}",
         "exportDiagnostics": "Exportar diagnóstico",
         "listensLocal": "Escuta enquanto {{host}} estiver ativo.",

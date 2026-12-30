@@ -179,7 +179,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textPrimary
   },
   pathTitle: { flexShrink: 1, minWidth: 0 },
+  // Keeps its line while blank, so the title never moves when the place arrives.
   subtitleRow: {
+    minHeight: type.navSubtitle.lineHeight,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,

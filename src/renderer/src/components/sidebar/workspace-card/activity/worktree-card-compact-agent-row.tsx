@@ -17,7 +17,7 @@ import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-
 import { useAgentRowConversationNaming } from '@/components/dashboard/rows/use-agent-row-conversation-name'
 import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import { forkMarkedNameText } from '@/components/native-chat/fork/fork-marked-name-text'
-import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
+import { agentRowTimeAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 import CacheTimer, { usePromptCacheCountdownForPane } from './CacheTimer'
 import { agentNoUpdateText } from '@/lib/agent-status/presentation/agent-no-update-text'
 import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
@@ -86,16 +86,6 @@ export function getCompactAgentSecondary(
     return ''
   }
   return formatAgentTypeLabel(agent.agentType)
-}
-
-/** When the row's short age counts from: when it finished, else when it started. */
-export function getCompactAgentTimestamp(agent: DashboardAgentRowData): number | null {
-  const doneAt = lastEnteredDoneAt(agent)
-  if (doneAt !== null) {
-    return doneAt
-  }
-  const startedAt = agent.startedAt > 0 ? agent.startedAt : agent.entry.stateStartedAt
-  return startedAt > 0 ? startedAt : null
 }
 
 function CompactAgentTime({
@@ -220,7 +210,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   const model = agent.entry.model?.trim() ?? ''
   const runsOn = useWorkerRowRunsOn(agent)
   const hoverTitle = runsOn ? `${rowTitle}\n${runsOn}` : rowTitle
-  const at = getCompactAgentTimestamp(agent)
+  const at = agentRowTimeAt(agent)
   const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, cacheTimerActive)
 
   const handleActivate = useCallback(

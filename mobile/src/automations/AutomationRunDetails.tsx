@@ -18,12 +18,17 @@ import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
+import { MobileMarkdown } from '../components/markdown/MobileMarkdown'
 import { TransientToast } from '../components/feedback/TransientToast'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import type { AutomationHeaderBar } from './AutomationControls'
 import { mobileUsageLimitClock } from '../bots/core/mobile-usage-limit-copy'
-import { automationRunErrorText, automationRunStatusLabel } from './automation-run-presentation'
+import {
+  automationRunErrorText,
+  automationRunStartedAt,
+  automationRunStatusLabel
+} from './automation-run-presentation'
 import { automationRunRanOnText } from './automation-run-fleet-presentation'
 import { canOpenAutomationRunAgent } from './automation-run-agent'
 import type { MobileAutomationRun } from './automation-reply-schema'
@@ -64,6 +69,7 @@ export function AutomationRunDetails(props: {
     history.scope
   )
   const run = full.run
+  const startedAt = automationRunStartedAt(run)
   const runError = automationRunErrorText(run, t)
   const ranOnText = automationRunRanOnText((history.selected ?? props.run).ranOn, t)
   const [opening, setOpening] = useState(false)
@@ -172,6 +178,8 @@ export function AutomationRunDetails(props: {
     { ...run, error: runError },
     t('automations.mobile.noOutput', 'No output content available.')
   )
+  // What the agent answered; a check command's output and Orca's own lines are not Markdown.
+  const reply = Boolean(run.outputSnapshot?.content.trim())
   // Open agent shows only when the run's pane can open; a gone pane reads as an error on tap.
   const canOpen = props.connected && Boolean(run.terminalPaneKey) && Boolean(run.workspaceId)
   return (
@@ -197,11 +205,11 @@ export function AutomationRunDetails(props: {
           />
           <ListRow
             title={
-              run.startedAt !== null
+              startedAt !== null
                 ? t('automations.mobile.started', 'Started')
                 : t('automations.mobile.scheduledFor', 'Scheduled for')
             }
-            value={mobileUsageLimitClock(run.startedAt ?? run.scheduledFor, openedAt, intlLocale)}
+            value={mobileUsageLimitClock(startedAt ?? run.scheduledFor, openedAt, intlLocale)}
           />
           <ListRow title={t('automations.mobile.trigger', 'Trigger')} value={trigger} />
           {workspace ? (
@@ -219,9 +227,15 @@ export function AutomationRunDetails(props: {
           <>
             <SectionHeader title={t('automations.mobile.output', 'Output')} />
             <ListGroup>
-              <Text selectable style={[styles.output, scaledType(13, outputFontScale, 6)]}>
-                {output}
-              </Text>
+              {reply ? (
+                <View style={styles.reply}>
+                  <MobileMarkdown content={output} textScale={outputFontScale} rangeSelectable />
+                </View>
+              ) : (
+                <Text selectable style={[styles.output, scaledType(13, outputFontScale, 6)]}>
+                  {output}
+                </Text>
+              )}
             </ListGroup>
           </>
         )}
