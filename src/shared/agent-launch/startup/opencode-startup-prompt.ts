@@ -9,6 +9,8 @@ export const OPENCODE_STARTUP_PROMPT_ENDPOINT_ENV = 'ORCA_OPENCODE_STARTUP_PROMP
 export const OPENCODE_STARTUP_PROMPT_CLAIM_PATH = '/opencode/startup-prompt/claim'
 export const OPENCODE_STARTUP_PROMPT_BODY_ENV = 'ORCA_OPENCODE_STARTUP_PROMPT_BODY'
 export const OPENCODE_STARTUP_PROMPT_SHELL_ENV = 'ORCA_OPENCODE_STARTUP_PROMPT_SHELL'
+/** The level picked with the command's `--model`: OpenCode has no flag for it, so main applies it. */
+export const OPENCODE_STARTUP_EFFORT_ENV = 'ORCA_OPENCODE_STARTUP_EFFORT'
 
 export function openCodeStartupPromptEnv(
   agent: TuiAgent,

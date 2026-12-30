@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { typedOnAnotherDevice } from '../../../bots/turns/bot-typed-in-orca'
 import {
   personTypistOf,
@@ -97,12 +98,21 @@ export function combinedQueueBody(
   if (!parsed.success) {
     refuseBatch('limits')
   }
+  const sender = cards[0]?.body.typedBy
+  const oneSender = cards.every(({ body }) => isDeepStrictEqual(body.typedBy, sender))
   const typedBy =
+    (oneSender ? sender : undefined) ??
     cards.find(typedOnAnotherDevice)?.body.typedBy ??
     cards.find(({ body }) => body.typedBy?.by === 'agent')?.body.typedBy
   const normalizedTypedBy =
     typedBy?.by === 'device'
-      ? { by: 'device' as const, deviceId: typedBy.deviceId, own: typedBy.own }
+      ? {
+          by: 'device' as const,
+          deviceId: typedBy.deviceId,
+          own: typedBy.own,
+          // Several senders' message is no one account's.
+          ...(oneSender ? { accountId: typedBy.accountId } : {})
+        }
       : typedBy
   return { ...parsed.data, ...(normalizedTypedBy ? { typedBy: normalizedTypedBy } : {}) }
 }

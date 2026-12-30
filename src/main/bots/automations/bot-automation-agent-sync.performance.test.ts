@@ -9,6 +9,7 @@ import {
 } from '../../persistence/scheduling-automations/automation-definition-update'
 import type { AutomationDefinitionOperations } from '../../persistence/scheduling-automations/automation-definition-operations'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { quietRuntimeNotifier } from '../../runtime/client/events/runtime-notifier.test-fixture'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
@@ -95,15 +96,14 @@ function createRuntimeHarness(initialBots: Bot[], initialAutomations: Automation
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RuntimeStore subset for bot automation sync tests.
   const runtime = new OrcaRuntimeService(withInMemorySessions(store) as never)
-  const notifier = {
+  const notifier = quietRuntimeNotifier({
     automationsChanged: (payload?: unknown) => {
       publishedChanges.push(payload)
       resolvePublish?.()
       resolvePublish = null
     }
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RuntimeNotifier subset for automation publish counting.
-  runtime.setNotifier(notifier as never)
+  })
+  runtime.parts.window.setNotifier(notifier)
 
   return {
     runtime,
@@ -163,7 +163,7 @@ describe('bot automation agent sync', () => {
       [...following, explicitSetup, otherBotAuto, projectAuto]
     )
 
-    await harness.runtime.bots.update(scout.id, { agent: 'codex' })
+    await harness.runtime.parts.bots.records.update(scout.id, { agent: 'codex' })
     await harness.firstPublish
     await Promise.resolve()
 
@@ -204,7 +204,7 @@ describe('bot automation agent sync', () => {
 
     const harness = createRuntimeHarness([scout], [following, explicitSetup])
 
-    const results = await harness.runtime.updateAutomations([
+    const results = await harness.runtime.parts.commands.automations.updateMany([
       { id: 'missing-auto', updates: { agentId: 'codex' } },
       { id: 'explicit-refused', updates: { agentId: 'codex' } },
       { id: 'follow-ok', updates: { agentId: 'codex' } }

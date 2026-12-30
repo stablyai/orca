@@ -38,6 +38,7 @@ export type WindowCallArgs = {
   params?: unknown
   timeoutMs?: number
   responseTimeoutMs?: number
+  chatImage?: boolean
   expectedEnvironmentPairingRevision?: number
   expectedEnvironmentRuntimeId?: string
   background?: boolean
@@ -69,7 +70,7 @@ export async function callFromWindow(
   }
   const environment = await resolveEnvironment(getUserDataPath(), args.selector)
   if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
-    return manuallyDisconnectedResponse(environment)
+    return manuallyDisconnectedResponse(environment, { requestSent: false })
   }
   let callParams = slackSetup?.data ?? args.params
   let expectedPairingRevision = args.expectedEnvironmentPairingRevision
@@ -148,6 +149,7 @@ export async function callFromWindow(
         expectedEnvironmentRuntimeId: expectedRuntimeId,
         responseTimeoutMs: args.responseTimeoutMs,
         signal,
+        chatImage: args.chatImage === true,
         background: args.background === true,
         wake: args.wake === true,
         personAsked: args.personAsked === true,

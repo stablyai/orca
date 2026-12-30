@@ -154,6 +154,7 @@ export const runtimeEnvironmentsApi = {
     params?: unknown
     timeoutMs?: number
     responseTimeoutMs?: number
+    chatImage?: boolean
     expectedEnvironmentPairingRevision?: number
     expectedEnvironmentRuntimeId?: string
     background?: boolean

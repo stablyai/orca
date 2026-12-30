@@ -212,6 +212,7 @@ export function sessionOptionHomeRow(
           ? nativeChatModelPillLabel(descriptor, say)
           : mobileSessionOptionSummaryValue(descriptor, t)
       }
+      valueLines={descriptor.category === 'model' || descriptor.id === 'model' ? 3 : undefined}
       subtitle={
         sessionOptionDispatchUnconfirmed(descriptor)
           ? t('chat.sessionOptionPickers.dispatchUnconfirmed', 'Sent to the agent — not confirmed')

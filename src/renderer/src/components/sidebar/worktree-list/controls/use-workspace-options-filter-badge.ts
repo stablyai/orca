@@ -15,6 +15,8 @@ import {
 export function useWorkspaceOptionsFilterBadge(): {
   hasAnyFilter: boolean
   activeFilterCount: number
+  /** Those that pick workspaces, without the project and host pickers. */
+  workspaceFilterCount: number
   showClearProjectFilter: boolean
 } {
   const projectScoped = isSecondaryAppWindow()
@@ -44,16 +46,19 @@ export function useWorkspaceOptionsFilterBadge(): {
     return { listedRepoIds, hiddenRepoIds }
   }, [repos])
   return useMemo(() => {
-    const { activeFilterCount, showClearProjectFilter } = summarizeActiveWorkspaceFilters(
-      sidebarWorkspaceRowFilters(filterState, { ignoreProjectAndHost: projectScoped }),
-      listedRepoIds,
-      (id) => hiddenRepoIds.has(id)
-    )
+    const summarize = (ignoreProjectAndHost: boolean) =>
+      summarizeActiveWorkspaceFilters(
+        sidebarWorkspaceRowFilters(filterState, { ignoreProjectAndHost }),
+        listedRepoIds,
+        (id) => hiddenRepoIds.has(id)
+      )
+    const { activeFilterCount, showClearProjectFilter } = summarize(projectScoped)
     const poppedOutCount = canHide && filterState.hidePoppedOutWorkspaces === true ? 1 : 0
     const totalActiveFilterCount = activeFilterCount + poppedOutCount
     return {
       hasAnyFilter: totalActiveFilterCount > 0,
       activeFilterCount: totalActiveFilterCount,
+      workspaceFilterCount: summarize(true).activeFilterCount + poppedOutCount,
       showClearProjectFilter: !projectScoped && showClearProjectFilter
     }
   }, [canHide, filterState, listedRepoIds, hiddenRepoIds, projectScoped])

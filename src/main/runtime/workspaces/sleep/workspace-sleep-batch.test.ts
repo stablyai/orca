@@ -52,6 +52,9 @@ async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean 
   }
   const runtime: WorkspaceSleepRuntime = {
     parts: {
+      chatHost: {
+        ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host'))
+      },
       catalog: {
         listRepos: () => [{ id: 'repo-env', connectionId: null, executionHostId: 'runtime:env-1' }],
         showManagedWorktree: async (selector) => {
@@ -72,8 +75,7 @@ async function coordinator(opts: { ownsVm?: boolean; silentHost?: () => boolean 
         workspaceLifecycle: lifecycle,
         workspaceSleepPlatform: platform
       }
-    },
-    ensureStructuredAgentSessionHost: () => Promise.reject(new Error('no chat host'))
+    }
   }
   const sleeps = new WorkspaceSleepCoordinator(runtime, {
     restoredPanes: { ensureRestoredPaneStarted: async () => null },

@@ -1,6 +1,7 @@
 import {
   AI_VAULT_AGENTS,
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
+  isAiVaultAgent,
   type AiVaultAgent
 } from '#shared/ai-vault/contracts/ai-vault-types'
 import { AiVaultSearchFiltersSchema } from '#shared/ai-vault/search/ai-vault-search-contract'
@@ -12,9 +13,7 @@ import {
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 
-export type SearchCommand =
-  | { kind: 'index-status' }
-  | { kind: 'search'; request: AiVaultSearchRequest }
+type SearchCommand = { kind: 'index-status' } | { kind: 'search'; request: AiVaultSearchRequest }
 
 // --index-status uses a different RPC; query flags would otherwise be silently ignored.
 const QUERY_ONLY_FLAGS = [
@@ -49,18 +48,12 @@ function readEnum<TValue extends string>(
   return matched
 }
 
-const KNOWN_AGENTS = new Set<string>(AI_VAULT_AGENTS)
-
-function isAiVaultAgent(value: string): value is AiVaultAgent {
-  return KNOWN_AGENTS.has(value)
-}
-
 function readAgents(flags: Map<string, string | boolean>): AiVaultAgent[] | undefined {
   const agents = getRepeatedStringFlag(flags, 'agent')
   if (agents.length === 0) {
     return undefined
   }
-  const unknown = agents.filter((agent) => !isAiVaultAgent(agent))
+  const unknown: string[] = agents.filter((agent) => !isAiVaultAgent(agent))
   if (unknown.length > 0) {
     throw new RuntimeClientError(
       'invalid_argument',

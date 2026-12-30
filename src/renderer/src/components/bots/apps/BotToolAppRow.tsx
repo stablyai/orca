@@ -34,7 +34,11 @@ import {
   botToolAppEntryKey,
   botToolAppSignsIn
 } from '../../../../../shared/bots/connectors/bot-connector-entries'
-import { botToolProblemOwnWords, botToolProblemText } from '../../../../../shared/bot-tools'
+import {
+  botToolProblemOwnWords,
+  botToolProblemText,
+  maySetUpBotTools
+} from '../../../../../shared/bot-tools'
 
 export function BotToolAppRow({
   bot,
@@ -86,7 +90,7 @@ export function BotToolAppRow({
   const signsIn = botToolAppSignsIn(entry)
   const signInAction = useBotToolSignInAction(bot, tool, problem)
   const { started } = signInAction
-  const keyFix = useBotToolKeyFix(tool, busy)
+  const keyFix = useBotToolKeyFix(bot, tool, busy)
   const problemText = botToolProblemText(problem, t)
   // Orca's own sentence is the row's line; the mono body is for host text only.
   const reasonLine =
@@ -143,15 +147,19 @@ export function BotToolAppRow({
       wrapDescription={face.line === reasonLine}
       defaultOpen={defaultOpen === true || started}
       actions={{
-        extra: [
-          {
-            key: 'edit',
-            label: t('settings.bots.edit', 'Edit'),
-            icon: <Pencil />,
-            onClick: () => setEditing(true),
-            disabled: busy
-          }
-        ],
+        ...(!maySetUpBotTools(bot)
+          ? {}
+          : {
+              extra: [
+                {
+                  key: 'edit',
+                  label: t('settings.bots.edit', 'Edit'),
+                  icon: <Pencil />,
+                  onClick: () => setEditing(true),
+                  disabled: busy
+                }
+              ]
+            }),
         link:
           (owned ? owned.state !== 'signed-in' : problem?.kind === 'sign-in') || !signsIn
             ? null

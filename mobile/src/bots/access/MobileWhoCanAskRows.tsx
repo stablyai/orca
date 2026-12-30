@@ -89,14 +89,33 @@ export function MobileWhoCanAskMemberFace({ member }: { member: BotMember }) {
   )
 }
 
-/** The owner, first among who can ask: You, or by name to a teammate. */
-export function MobileWhoCanAskOwnerRow({ bot }: { bot: Pick<Bot, 'shareViewer'> }) {
+/** The owner, first among who can ask: their account there, else You, or by name to a teammate. */
+export function MobileWhoCanAskOwnerRow({
+  bot,
+  account
+}: {
+  bot: Pick<Bot, 'shareViewer'>
+  account?: { name: string; avatarUrl?: string | null } | null
+}) {
   const t = useMobileTranslation()
   const owner = t('bots.settings.owner', 'Owner')
-  const name = bot.shareViewer ? bot.shareViewer.ownerName : t('bots.settings.you', 'You')
+  // A teammate sees the owner by their Orca name.
+  const known = bot.shareViewer ? null : account
+  const name =
+    known?.name || (bot.shareViewer ? bot.shareViewer.ownerName : t('bots.settings.you', 'You'))
   return (
     <ListRow
-      leading={<MobilePersonFace id="" name="" mark={UserRound} />}
+      leading={
+        known?.name ? (
+          <MobilePersonFace
+            id={known.name}
+            name={known.name}
+            picture={known.avatarUrl ?? undefined}
+          />
+        ) : (
+          <MobilePersonFace id="" name="" mark={UserRound} />
+        )
+      }
       title={name || owner}
       value={name ? owner : undefined}
     />
@@ -189,7 +208,7 @@ export function MobileWhoCanAskPersonRow(props: {
   const row = {
     leading: <MobileWhoCanAskMemberFace member={member} />,
     title: name,
-    wrapTitle: member.kind === 'group',
+    wrapTitle: member.source === 'lark',
     busy: props.busy
   }
   if (!props.onRemove) {

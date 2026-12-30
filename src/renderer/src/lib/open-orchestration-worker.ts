@@ -164,11 +164,9 @@ export async function openWorkerTranscript(
   if (target.kind === 'local') {
     let result: OrchestrationWorkerTranscriptResult | null = null
     try {
-      result = await callRuntimeRpc<OrchestrationWorkerTranscriptResult>(
-        target,
-        ORCHESTRATION_WORKER_TRANSCRIPT_METHOD,
-        { dispatch: dispatchId }
-      )
+      result = await callRuntimeRpc(target, ORCHESTRATION_WORKER_TRANSCRIPT_METHOD, {
+        dispatch: dispatchId
+      })
     } catch {
       // An older host has no transcript method; it falls through to noLog.
     }

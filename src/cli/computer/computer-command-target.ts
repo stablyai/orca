@@ -4,7 +4,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { getBrowserWorktreeSelector } from '../workspace-selection/workspace-selector'
 
-export type ComputerCliTarget = {
+type ComputerCliTarget = {
   session?: string
   worktree?: string
   app: ComputerAppQuery
@@ -29,6 +29,7 @@ export async function getComputerCommandTarget(
   }
   return {
     app,
-    worktree: await getBrowserWorktreeSelector(flags, cwd, client)
+    // Only keeps one workspace's snapshots apart from another's.
+    worktree: await getBrowserWorktreeSelector(flags, cwd, client, { unmatchedWslFolder: 'unset' })
   }
 }

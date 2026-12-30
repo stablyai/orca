@@ -100,16 +100,19 @@ type SidecarRewriteLookup = {
     sidecarPageId: string | undefined,
     reported: string | null | undefined
   ): string | null
+  projectedActive?(sidecarPageId: string, reported: boolean | undefined): boolean | undefined
 }
 
 export function rewriteSidecarTab(
   tab: ElectronSidecarTab,
   lookup: SidecarRewriteLookup
 ): ElectronSidecarTab {
+  const active = lookup.projectedActive?.(tab.browserPageId, tab.active)
   return {
     ...tab,
     browserPageId: lookup.publicPageId(tab.browserPageId),
     worktreeId: lookup.projectedWorktreeId(tab.browserPageId, tab.worktreeId),
+    ...(active !== undefined ? { active } : {}),
     ...(tab.openerBrowserPageId
       ? { openerBrowserPageId: lookup.publicPageId(tab.openerBrowserPageId) }
       : {}),

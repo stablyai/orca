@@ -1,3 +1,4 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import type { PluginLockfile } from '#shared/plugins/installation/plugin-install-lockfile'
 
@@ -48,7 +49,10 @@ export function markCommandReplacementOwners(
           `command ${command.id} does not replace ${command.replaces}: ${owner} was installed first and replaces it`
         )
       }
-      return { ...command, replacedBy: owner }
+      return { ...command, replacedBy: owner } satisfies AddedReplyField<
+        PluginHostListEntry['commands'][number],
+        'replacedBy'
+      >
     })
     return { ...entry, commands }
   })

@@ -141,7 +141,7 @@ export function BotTeamShareDialog({
         <div
           key={shown}
           className={cn(
-            'grid min-h-0',
+            'grid min-h-0 grid-cols-[minmax(0,1fr)] wrap-anywhere',
             shown === 'form' && 'grid-rows-[auto_auto_minmax(0,1fr)_auto]',
             // Only a step change fades; the box's own open animation covers the first form.
             pinnedTop !== null && 'animate-in fade-in-0 duration-200'

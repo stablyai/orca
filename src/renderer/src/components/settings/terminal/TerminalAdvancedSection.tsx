@@ -70,7 +70,9 @@ export function TerminalAdvancedSection({
   if (scrollbackRows !== prevScrollbackRows) {
     // Adopt external settings changes without replacing drafts during active edits.
     setPrevScrollbackRows(scrollbackRows)
-    setScrollbackRowsDraft(String(scrollbackRows))
+    if (scrollbackMode !== 'custom' || scrollbackRowsDraft === String(prevScrollbackRows)) {
+      setScrollbackRowsDraft(String(scrollbackRows))
+    }
   }
   const isPreset = SCROLLBACK_PRESETS_ROWS.includes(
     scrollbackRows as (typeof SCROLLBACK_PRESETS_ROWS)[number]
@@ -206,6 +208,10 @@ export function TerminalAdvancedSection({
                       if (e.key === 'Enter') {
                         void commitScrollbackRowsDraft()
                       }
+                      if (e.key === 'Escape' && scrollbackRowsDraft !== String(scrollbackRows)) {
+                        e.preventDefault()
+                        setScrollbackRowsDraft(String(scrollbackRows))
+                      }
                     }}
                     className="number-input-clean w-24 tabular-nums"
                   />
@@ -304,6 +310,7 @@ export function TerminalAdvancedSection({
         >
           <SettingsRow
             alignTop
+            setting="terminalWindowsPowerShellImplementation"
             label={t('auto.components.settings.TerminalPane.1be0263c55', 'PowerShell version')}
             description={
               pwshAvailable ? (

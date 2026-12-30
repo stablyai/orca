@@ -2,20 +2,20 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useAppStore } from '@/store'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { getBrowserPageRuntimeEnvironmentId } from '../../../../../shared/browser/browser-page-runtime-owner'
-import { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
+import { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
 import type {
   RemoteBrowserOperationToken,
   RemoteBrowserViewportSize
-} from './remote-browser-stream-tokens'
+} from './stream/remote-browser-stream-tokens'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { useRemoteBrowserFrameState } from './use-remote-browser-frame-state'
+import { useRemoteBrowserFrameState } from './stream/use-remote-browser-frame-state'
 import {
   REMOTE_BROWSER_STREAM_IDLE,
   type RemoteBrowserStreamStatus
-} from './remote-browser-stream-status'
+} from './stream/remote-browser-stream-status'
 import {
   getRemoteBrowserDeviceScaleFactor,
   NO_REMOTE_BROWSER_STREAM_BRIDGE,
@@ -30,7 +30,7 @@ import {
 } from './remote-browser-page-observation'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { remoteBrowserPagePromptAsks } from './remote-browser-page-prompt-asks'
-import { useRemoteBrowserStreamViewerState } from './use-remote-browser-stream-viewer-state'
+import { useRemoteBrowserStreamViewerState } from './stream/use-remote-browser-stream-viewer-state'
 import { appStoreActions } from '@/store/actions'
 
 export function useRemoteBrowserPageLifecycle({

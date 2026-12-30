@@ -42,6 +42,7 @@ import { keepCancelledTurn } from '../turns/cancelled-turn'
 import type { ClaudeHelperKills } from '../turns/claude-helper-kills'
 import type { InterruptInference } from '../turns/interrupt-inference'
 import type { PendingHookReads } from '../turns/pending-hook-reads'
+import { keepCodexLaunchPath } from './codex-launch-path'
 import { isForeignTurnHook } from './foreign-turn-hook'
 import { type IncomingAgentHookEvent, withoutIngestOnlyFields } from './incoming-hook-event'
 import type { StatusApplication } from './status-application'
@@ -67,7 +68,7 @@ export class AgentStatusApplier {
       promptSent: Pick<PromptSentTelemetry, 'trackAccepted'>
       cliWriters: Pick<CliWriterExecutions, 'derive'>
       facets: Pick<ProgramStatusFacetStore, 'get' | 'claimPrompt' | 'openDialog'>
-      heldStops: Pick<HeldClaudeStops, 'follow'>
+      heldStops: Pick<HeldClaudeStops, 'follow' | 'forget'>
       agents: Pick<PaneAgents, 'keepsStoppedRow'>
       terminals: Pick<TerminalPaneHost, 'isStopping'>
       exits: Pick<AgentExits, 'of' | 'forget'>
@@ -154,8 +155,13 @@ export class AgentStatusApplier {
     if (!transitioned) {
       return undefined
     }
-    const { authorityRestartId, codexRosterAuthority, liftRestartTokenFence, payload } =
-      withoutIngestOnlyFields({ ...rootContext.event, ...transitioned })
+    const {
+      authorityRestartId,
+      codexRosterAuthority,
+      liftRestartTokenFence,
+      payload: reported
+    } = withoutIngestOnlyFields({ ...rootContext.event, ...transitioned })
+    const payload = origin === 'hook' ? keepCodexLaunchPath(recordedRow, reported) : reported
     if (!this.parts.rows.canWrite(payload)) {
       return undefined
     }
@@ -233,6 +239,7 @@ export class AgentStatusApplier {
       // Identity-only replay must not fabricate status or prompt telemetry.
       onAccepted?.()
       this.parts.pendingReads.cancelReply(terminalOwnedPayload.paneKey)
+      this.parts.heldStops.forget(terminalOwnedPayload.paneKey)
       return this.parts.writer.writeResumeIdentity(
         this.parts.cliWriters.derive(
           {

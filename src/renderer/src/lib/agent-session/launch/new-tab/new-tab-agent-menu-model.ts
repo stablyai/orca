@@ -26,6 +26,8 @@ export type NewTabAgentMenuModel =
         pairingRevision?: number
         runtimeId?: string | null
         settings: AgentPickerDefaultSettings | null
+        /** A paired host did not say its settings, so these only stand in for them. */
+        settingsInherited?: boolean
         key: string
       }
     }
@@ -60,6 +62,7 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
       x?.executionHostId,
       x?.pairingRevision,
       x?.runtimeId,
+      x?.settingsInherited,
       x?.workspace.kind,
       x?.workspace.repoId,
       x?.workspace.worktreeId,
@@ -83,7 +86,8 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
         row.kind,
         row.executionHostId,
         'reason' in row ? row.reason : undefined,
-        'setup' in row ? row.setup : undefined
+        'setup' in row ? row.setup : undefined,
+        'chat' in row ? row.chat : undefined
       ])
     ],
     [
@@ -94,6 +98,7 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
       y?.executionHostId,
       y?.pairingRevision,
       y?.runtimeId,
+      y?.settingsInherited,
       y?.workspace.kind,
       y?.workspace.repoId,
       y?.workspace.worktreeId,
@@ -117,7 +122,8 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
         row.kind,
         row.executionHostId,
         'reason' in row ? row.reason : undefined,
-        'setup' in row ? row.setup : undefined
+        'setup' in row ? row.setup : undefined,
+        'chat' in row ? row.chat : undefined
       ])
     ]
   )

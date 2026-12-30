@@ -31,6 +31,7 @@ export const FilePathSearch = lazyZodSchema(() =>
     limit: z.number().int().positive().max(32).default(16),
     excludePaths: z.array(z.string()).optional(),
     mode: z.literal('quick-open').optional(),
+    hideDotfiles: z.boolean().optional(),
     /** Root-relative folder to search, applied before `limit`. */
     scopePath: z.string().max(4096).optional()
   })

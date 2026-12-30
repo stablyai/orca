@@ -72,7 +72,8 @@ export async function wslHostSshManagedRefusal(
         ok: false,
         kind: 'failed',
         message: errorMessage(error),
-        failureReason: wslHostFailureReason(error)
+        failureReason: wslHostFailureReason(error),
+        failedStep: 'key_read'
       }
     )
   }

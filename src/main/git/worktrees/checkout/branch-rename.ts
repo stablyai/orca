@@ -47,7 +47,6 @@ function sharedPrefix(a: string, b: string): string {
 /** 'publishable' also counts fetched remote branches as taken, or the first push would collide. */
 type TakenNameScope = 'local' | 'publishable'
 
-/** Existing names plus the folders they sit in: Git allows no `fix` beside `fix/x`. */
 async function listTakenBranchNames(
   exec: GitExec,
   prefix: string,
@@ -59,7 +58,15 @@ async function listTakenBranchNames(
     throw new Error('Could not list the remotes to check for taken branch names')
   }
   const canFilter = prefix !== '' && !/[*?[\]\\]/.test(prefix)
-  const matching = (root: string): string[] => [`${root}${prefix}*`, `${root}${prefix}*/**`]
+  const matching = (root: string): string[] => [
+    `${root}${prefix}*`,
+    `${root}${prefix}*/**`,
+    // A branch "team" blocks "team/fix". Include it and any taken "team-fix" alternatives.
+    ...getBranchAncestorNames(prefix).flatMap((parent) => [
+      `${root}${parent}*`,
+      `${root}${parent}-*/**`
+    ])
+  ]
   const remotePatterns = canFilter ? matching('refs/remotes/**/') : ['refs/remotes/']
   const { stdout } = await exec([
     'for-each-ref',
@@ -73,7 +80,7 @@ async function listTakenBranchNames(
     const name = ref.startsWith('refs/heads/')
       ? ref.slice('refs/heads/'.length)
       : resolveConfiguredRemoteBranchName(ref, remoteNames)
-    return name ? [name, ...getBranchAncestorNames(name)] : []
+    return name ? [name] : []
   })
 }
 
@@ -106,13 +113,17 @@ export async function resolveUniqueBranchName(
     scope === 'local' ? listTakenIfReadable(exec) : listTaken(exec),
     ...companionExecs.map(listTakenIfReadable)
   ])
-  const existing = new Set(taken.flat().map(normalize))
-  if (!existing.has(normalize(first))) {
-    return first
-  }
-  for (let suffix = 2; suffix <= maxAttempts; suffix += 1) {
-    const candidate = compute(`${leaf}-${suffix}`)
-    if (candidate === currentBranch || !existing.has(normalize(candidate))) {
+  const branches = new Set(taken.flat().map(normalize))
+  const folders = new Set([...branches].flatMap(getBranchAncestorNames))
+  for (let suffix = 1; suffix <= maxAttempts; suffix += 1) {
+    const requested = suffix === 1 ? first : compute(`${leaf}-${suffix}`)
+    const candidate = requested
+      .split('/')
+      .reduce((parent, part) =>
+        branches.has(normalize(parent)) ? `${parent}-${part}` : `${parent}/${part}`
+      )
+    const key = normalize(candidate)
+    if (candidate === currentBranch || (!branches.has(key) && !folders.has(key))) {
       return candidate
     }
   }
