@@ -221,6 +221,18 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     return { cancelled: true }
   }
 
+  supportsTurnInterrupt = (): boolean => this.deps.spec.agent === 'dsh'
+
+  interruptTurn: NonNullable<SessionAdapter['interruptTurn']> = (input) =>
+    stop.requestAcpTurnInterrupt(this.children.sessions.get(input.sessionId), input)
+
+  liveTurnId = (id: string) => {
+    if (this.supportsTurnInterrupt()) {
+      return this.session(id)?.lane?.openTurnId ?? null
+    }
+    return undefined
+  }
+
   private readonly graceMs = (): number => this.deps.stopGraceMs ?? adapterDeps.ACP_STOP_GRACE_MS
 
   private readonly live = (sessionId: string): AcpStructuredSession => {

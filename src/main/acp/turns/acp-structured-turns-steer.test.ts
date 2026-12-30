@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import { DSH_ACP_DIALECT } from '../acp-dialects/dsh-dialect'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { AcpStructuredLane } from '../journal/acp-structured-lane'
 import {
@@ -160,6 +161,32 @@ function endedTurnRows(steps: readonly StructuredAgentSessionTransitionStep[]) {
     }))
   })
 }
+
+it('cancels only the named DSH prompt and lets waiting input reach the same session', async () => {
+  const h = await createHarness({ promptSteers: false, dialect: DSH_ACP_DIALECT })
+  h.send('m1', 'long prompt')
+  await tick()
+  const turnId = h.lane.openTurnId!
+  expect(await h.turns.requestPromptInterrupt(turnId)).toBe(true)
+  await tick()
+  expect(h.cancels[0]?.params).toEqual({ sessionId: PROVIDER_SESSION_ID })
+  h.send('m2', 'next prompt', 'wait')
+  await tick()
+  expect(h.prompts).toHaveLength(1)
+
+  h.agent.reply(h.prompts[0]!, { stopReason: 'cancelled' })
+  await tick()
+  expect(h.prompts[1]?.params).toMatchObject({
+    sessionId: PROVIDER_SESSION_ID,
+    prompt: [{ type: 'text', text: 'next prompt' }]
+  })
+  const framesBeforeStaleInterrupt = [...h.cancels]
+  expect(await h.turns.requestPromptInterrupt(turnId)).toBe(false)
+  h.agent.reply(h.prompts[1]!, { stopReason: 'end_turn' })
+  await tick()
+  expect(endedTurnRows(h.steps).map((row) => row.turnId)).toEqual(['prompt:m1', 'prompt:m2'])
+  expect(h.cancels).toEqual(framesBeforeStaleInterrupt)
+})
 
 describe('AcpStructuredTurns concurrent prompt steering', () => {
   it('settles a refused steer before active end_turn when both frames arrive in one stdout chunk', async () => {

@@ -34,6 +34,8 @@ export type AgentSessionStopOutcome = {
 /** Distinguish refused interrupts, absent turns with possible pending openers, and the journal turn actually stopped. */
 export type AgentSessionCancelOutcome = {
   cancelled: boolean
+  /** The provider accepts a one-way stop notification and has yet to confirm the turn ended. */
+  requestedOnly?: true
   stop?: AgentSessionStopOutcome
   refusal?: { detail?: ProviderDiagnostic; turnNotRunning?: true; turnMayOpen?: true }
   turnId?: string
