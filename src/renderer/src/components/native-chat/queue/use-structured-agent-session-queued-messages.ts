@@ -65,6 +65,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   /** Host advertises `agent-session.queued-messages.v2` and the transport has a fence. */
   enabled: boolean
   batchCurrent?: boolean
+  /** True only when idle background monitoring alone holds `batchCurrent` closed. */
+  backgroundMonitoring?: boolean
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   queuePause: AgentSessionQueuePause | null
   submissions: readonly AgentJournalSubmission[]

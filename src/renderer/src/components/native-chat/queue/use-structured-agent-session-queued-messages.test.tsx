@@ -348,21 +348,22 @@ it('keeps a queued send drawn between the host reply and the list that holds its
 it('distinguishes background-only monitoring from ordinary busy and sends once after idle', async () => {
   const sessionId = 'background-monitoring-queue'
   const sent: unknown[] = []
-  const write: Args['editTransport']['write'] = async (method, _fp, fields) => {
+  const write: Args['editTransport']['write'] = async (
+    method,
+    _fp,
+    fields: Record<string, unknown>
+  ) => {
     if (method === 'agentSession.queuedMessagesSendAll') {
       sent.push(fields.batch)
       return { kind: 'done', value: { clientMessageId: 'batch-1' } }
     }
     return { kind: 'dropped' }
   }
+  const initial = pendingQueueArgs(sessionId, mutate)
   const base: Args = {
-    ...pendingQueueArgs(sessionId, mutate),
+    ...initial,
     queuedMessages: messages.slice(0, 2),
-    editTransport: {
-      target: { scope: 'local', sessionId },
-      sessionId,
-      write
-    }
+    admit: () => ({ target: { kind: 'local' }, fence: 1, write, mutate })
   }
 
   // Ordinary busy turn: not labeled as background tasks.
@@ -373,12 +374,10 @@ it('distinguishes background-only monitoring from ordinary busy and sends once a
       sendsWait: true,
       batchCurrent: true,
       backgroundMonitoring: false
-    } as Args
+    }
   })
   expect(view.result.current.sendAll?.block).toBe('working')
-  expect(
-    (view.result.current.sendAll as { backgroundBlocked?: boolean } | undefined)?.backgroundBlocked
-  ).toBeUndefined()
+  expect(view.result.current.sendAll?.backgroundBlocked).toBeUndefined()
 
   // Background monitoring alone after turn ends: blocked with backgroundBlocked, no auto-send.
   view.rerender({
@@ -387,11 +386,9 @@ it('distinguishes background-only monitoring from ordinary busy and sends once a
     sendsWait: false,
     batchCurrent: false,
     backgroundMonitoring: true
-  } as Args)
+  })
   expect(view.result.current.sendAll?.block).toBe('unavailable')
-  expect(
-    (view.result.current.sendAll as { backgroundBlocked?: boolean } | undefined)?.backgroundBlocked
-  ).toBe(true)
+  expect(view.result.current.sendAll?.backgroundBlocked).toBe(true)
   expect(sent).toEqual([])
 
   // Monitoring clears: still no auto-send, and a single Send all sends both cards once.
@@ -401,7 +398,7 @@ it('distinguishes background-only monitoring from ordinary busy and sends once a
     sendsWait: false,
     batchCurrent: true,
     backgroundMonitoring: false
-  } as Args)
+  })
   expect(view.result.current.sendAll?.block).toBeUndefined()
   expect(sent).toEqual([])
 

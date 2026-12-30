@@ -113,7 +113,19 @@ export function useStructuredAgentSessionQueueBatch(
       return outcome.kind === 'done'
     })
   }, [admit, batchAttempt, batchOffer, busy, capturePresentation, run])
-  return batchOffer ? { block: batchOffer.block, send: sendAll } : undefined
+  const backgroundBlocked =
+    args.backgroundMonitoring === true &&
+    batchOffer?.block === 'unavailable' &&
+    args.enabled &&
+    !reordered.reorder?.pending &&
+    reordered.cards === cards
+  return batchOffer
+    ? {
+        block: batchOffer.block,
+        ...(backgroundBlocked ? { backgroundBlocked: true } : {}),
+        send: sendAll
+      }
+    : undefined
 }
 
 export function useQueuedMessageIds(messages: readonly AgentSessionQueuedMessage[] | null) {

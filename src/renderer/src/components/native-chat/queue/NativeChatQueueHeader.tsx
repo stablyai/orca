@@ -44,14 +44,26 @@ export function NativeChatQueueHeader({
   onToggle: () => void
   onClearAll: () => void
   onResume: () => void
-  sendAll?: { block: AgentSessionQueueBatchBlock | undefined; onPress: () => void }
+  sendAll?: {
+    block: AgentSessionQueueBatchBlock | undefined
+    backgroundBlocked?: boolean
+    onPress: () => void
+  }
 }): React.JSX.Element {
   const t = useTranslate()
   const reasonId = useId()
   const hasBatchAndPause = Boolean(sendAll && pause)
   const batchPending = queuePending === 'sendAll'
-  const batchReason =
-    sendAll?.block && !batchPending ? queueBatchBlockText(sendAll.block, t) : undefined
+  const batchReason = batchPending
+    ? undefined
+    : sendAll?.backgroundBlocked
+      ? t(
+          'queueBatch.backgroundTasks',
+          'Wait for background tasks to finish before sending the queue.'
+        )
+      : sendAll?.block
+        ? queueBatchBlockText(sendAll.block, t)
+        : undefined
   const queued = t('components.native-chat.queuedMessages.queued', 'Queued')
   const hiddenCount = t('components.native-chat.queuedMessages.queuedCount', '{{count}} queued', {
     count,
@@ -126,20 +138,25 @@ export function NativeChatQueueHeader({
           </button>
         )}
         {sendAll ? (
-          <Button
-            type="button"
-            variant="chat-tool"
-            size="xs"
-            className={cn('shrink-0', hasBatchAndPause && 'ml-auto')}
-            disabled={Boolean(batchReason) || queuePending !== null}
-            aria-describedby={batchReason ? reasonId : undefined}
-            onClick={sendAll.onPress}
+          <span
+            className={cn('inline-flex shrink-0 select-none', hasBatchAndPause && 'ml-auto')}
+            title={batchReason}
           >
-            <NativeChatPendingIcon pending={batchPending} className="size-3">
-              <Send className="size-3" />
-            </NativeChatPendingIcon>
-            {t('components.native-chat.queuedMessages.sendAll', 'Send all')}
-          </Button>
+            <Button
+              type="button"
+              variant="chat-tool"
+              size="xs"
+              className="shrink-0 select-none"
+              disabled={Boolean(batchReason) || queuePending !== null}
+              aria-describedby={batchReason ? reasonId : undefined}
+              onClick={sendAll.onPress}
+            >
+              <NativeChatPendingIcon pending={batchPending} className="size-3">
+                <Send className="size-3" />
+              </NativeChatPendingIcon>
+              {t('components.native-chat.queuedMessages.sendAll', 'Send all')}
+            </Button>
+          </span>
         ) : null}
         {clearable ? (
           // Each greys during the other: a Resume would send the cards a Clear is deleting.
