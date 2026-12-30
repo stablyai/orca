@@ -481,13 +481,18 @@ function joinWindowsContinuations(lines: string[]): string {
   // After --% a backtick is text too.
   const continues = lines.map(
     (line, index) =>
+      index < lines.length - 1 &&
       ENDS_WITH_WINDOWS_CONTINUATION_RE.test(line) &&
       !QUOTES.has(openSyntax[index]) &&
       !/\s--%\s/.test(line)
   )
-  return lines.reduce((script, line, index) =>
-    continues[index - 1] ? script.slice(0, -1) + line.trimStart() : `${script}\n${line}`
-  )
+  return lines
+    .map((line, index) => {
+      const text = continues[index - 1] ? line.trimStart() : line
+      return continues[index] ? text.slice(0, -1) : `${text}\n`
+    })
+    .join('')
+    .slice(0, -1)
 }
 
 /** One line that runs the same commands as the saved ones. Pass `keepQuotedLineBreaks` only for a
