@@ -16,7 +16,8 @@ const CUSTOM_CLI_ICON_MAX_URL_LENGTH = 65_536
 const SVG_DATA_URL_PREFIX = 'data:image/svg+xml'
 
 function isReservedCustomCliAgentId(id: string): boolean {
-  return id === 'dsb' || isTuiAgent(id)
+  const normalized = id.toLowerCase()
+  return normalized === 'dsb' || isTuiAgent(normalized)
 }
 
 function isValidCustomCliAgentId(id: string): boolean {

@@ -4,7 +4,8 @@ const CUSTOM_ACP_AGENT_ID_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/
 
 /** Built-in agent ids cannot be shadowed by user-defined custom ACP connectors. */
 export function isReservedCustomAcpAgentId(id: string): boolean {
-  return id === 'dsb' || isTuiAgent(id)
+  const normalized = id.toLowerCase()
+  return normalized === 'dsb' || isTuiAgent(normalized)
 }
 
 export function isValidCustomAcpAgentId(id: string): boolean {

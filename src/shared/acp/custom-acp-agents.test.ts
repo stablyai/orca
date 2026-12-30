@@ -19,9 +19,12 @@ const SAMPLE_SVG_DATA_URL = `data:image/svg+xml;base64,${Buffer.from(
 describe('custom-acp-agents', () => {
   it('rejects built-in ids and namespace-unsafe characters', () => {
     expect(isValidCustomAcpAgentId('claude')).toBe(false)
+    expect(isValidCustomAcpAgentId('Claude')).toBe(false)
     expect(isValidCustomAcpAgentId('opencode')).toBe(false)
+    expect(isValidCustomAcpAgentId('OpenCode')).toBe(false)
     expect(isValidCustomAcpAgentId('mistral-vibe')).toBe(false)
     expect(isValidCustomAcpAgentId('dsb')).toBe(false)
+    expect(isValidCustomAcpAgentId('DSB')).toBe(false)
     expect(isValidCustomAcpAgentId('custom:foo')).toBe(false)
     expect(isValidCustomAcpAgentId('custom/foo')).toBe(false)
     expect(isValidCustomAcpAgentId('123-starts-with-digit')).toBe(false)

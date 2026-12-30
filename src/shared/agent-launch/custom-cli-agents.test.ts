@@ -16,6 +16,18 @@ describe('normalizeCustomCliAgents', () => {
         args: []
       },
       {
+        id: 'Claude',
+        name: 'Reserved Mixed Case',
+        command: 'claude',
+        args: []
+      },
+      {
+        id: 'DSB',
+        name: 'Reserved Uppercase DSB',
+        command: 'dsb',
+        args: []
+      },
+      {
         id: 'openhands',
         name: 'OpenHands CLI',
         command: 'openhands',
