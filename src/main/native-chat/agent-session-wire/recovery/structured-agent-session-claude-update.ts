@@ -1,4 +1,5 @@
 import { restartNoteWriter } from './structured-agent-session-continuation-verdict'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import { randomUUID } from 'node:crypto'
 import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
@@ -29,13 +30,10 @@ export async function continueAfterClaudeUpdate(
   const press = claudeUpdatePresses.get(journal) ?? Symbol()
   claudeUpdatePresses.set(journal, press)
   const target = await journal.reads.claudeUpdate()
-  if (!target) {
+  if (!target || (retry && (target.turnItemId || retry !== target.submission.clientMessageId))) {
     return
   }
-  const { submission, turnItemId, minimum } = target
-  if (retry && (turnItemId || retry !== submission.clientMessageId)) {
-    return
-  }
+  const { submission, turnItemId, returnedCard: card, minimum } = target
   const result = await update
   if (!result.ok || !result.version || !hasReachedAppVersion(result.version, minimum)) {
     return
@@ -50,48 +48,49 @@ export async function continueAfterClaudeUpdate(
     }
   }
   admitting()
-  const current = async () => {
+  const beforeRun = async () => {
     admitting()
     const latest = await journal.reads.claudeUpdate()
-    return (
-      latest?.submission.clientMessageId === submission.clientMessageId &&
-      latest.turnItemId === turnItemId
-    )
+    if (
+      latest?.submission.clientMessageId !== submission.clientMessageId ||
+      latest.turnItemId !== turnItemId
+    ) {
+      throw new RestartContinuationSupersededError()
+    }
   }
   const clientOperationId = createStructuredAgentSessionOperationId(randomUUID, host.now())
-  const send = (body: Parameters<typeof host.send>[0]['body']) =>
-    structuredAgentSessionMessageSendMutation({
-      sessionId,
-      clientOperationId,
-      expectedRuntimeFence: host.conversationFence(sessionId),
-      body,
-      options: submission.options,
-      targetSelection: submission.targetSelection,
-      failedTurnContinuationOfTurnItemId: turnItemId
+  const send = (body: AgentJournalMessageItem) =>
+    host.send({
+      ...structuredAgentSessionMessageSendMutation({
+        sessionId,
+        clientOperationId,
+        expectedRuntimeFence: host.conversationFence(sessionId),
+        body,
+        options: submission.options,
+        targetSelection: submission.targetSelection,
+        failedTurnContinuationOfTurnItemId: turnItemId
+      }),
+      continuation: true,
+      admitting,
+      beforeRun,
+      ...(turnItemId ? {} : { personsMessage: true as const })
     })
-  const deps = continuationDeps(
-    {
-      ...host,
-      send: (input) =>
-        host.send({
-          ...input,
-          admitting,
-          ...(turnItemId ? send(input.body) : { personsMessage: true as const })
-        })
-    },
-    current
-  )
   if (!turnItemId) {
-    const body = await journal.reads.submissionBody(submission.clientMessageId)
+    const body = card?.body ?? (await journal.reads.submissionBody(submission.clientMessageId))
     if (body && !body.from && !body.origin && !body.command) {
-      await deps.send(send(body))
+      // Admission takes the card in the same write, so a Send pressed on it cannot send it twice.
+      const carriedCards = card && [{ messageId: card.messageId, fingerprint: card.fingerprint }]
+      await send({ ...body, carriedCards })
     }
     return
   }
-  deps.note = restartNoteWriter(host, 'claude-update:')
-  deps.liftRestartHold = async () => {}
   const started = await startStructuredAgentSessionContinuation(
-    deps,
+    {
+      ...continuationDeps(host, async () => true),
+      send: ({ body }) => send(body),
+      note: restartNoteWriter(host, 'claude-update:'),
+      liftRestartHold: async () => {}
+    },
     sessionId,
     { claudeUpdate: true },
     clientOperationId

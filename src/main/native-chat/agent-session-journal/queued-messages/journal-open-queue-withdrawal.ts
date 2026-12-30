@@ -32,7 +32,8 @@ export function withdrawOpeningDerivedQueue(
       const receipt = readCommandReceipt(db, { kind: 'global' }, card.messageId)
       if (
         (card.body.from?.orchestration?.message === 'task' && card.deliveryMode === 'steer') ||
-        (receipt.verdict === 'readable' &&
+        (card.unattended !== false &&
+          receipt.verdict === 'readable' &&
           receipt.receipt.callerKey === 'trusted-local:restart-continuation')
       ) {
         ids.push(card.messageId)
