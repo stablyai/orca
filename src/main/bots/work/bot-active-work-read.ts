@@ -62,7 +62,7 @@ type Stamp = { wallAt: number; monoAt: number; explicitNow: boolean }
 type WorkerRead = { botId?: string; rows?: Promise<BotWorkerSummary[]>; stamp?: Stamp }
 type ActiveRead = {
   revision?: symbol
-  workers: WorkerRead
+  workers?: WorkerRead
   section: Promise<BotActiveWorkSection>
 }
 type Cached = ActiveRead & Stamp
@@ -84,7 +84,8 @@ function workerRead(
     for (const group of groups) {
       for (const { workers } of group) {
         if (
-          workers.botId === botId &&
+          workers?.botId === botId &&
+          workers.rows &&
           (!workers.stamp || isFresh(workers.stamp, wallNow, monoNow))
         ) {
           return workers
@@ -188,12 +189,21 @@ export function createBotActiveWorkReader() {
       cache.set(key, hit)
       return hit.section
     }
-    const snapshot =
-      hit?.workers.stamp && isFresh(hit.workers.stamp, startedAt, monoNow)
-        ? hit.workers
-        : workerRead(reads.workerBotId, startedAt, monoNow, cache.values(), inFlight.values())
-    // Reusing workers must not extend their original lifetime with every item change.
-    const sharedStamp = snapshot.stamp
+    let sharedWorkers: WorkerRead | undefined
+    const readWorkers = (): Promise<BotWorkerSummary[]> => {
+      // The Needs you pages may have outlasted the worker result.
+      const wallNow = now ?? Date.now()
+      const monoNow = monotonicNow()
+      const snapshot =
+        hit?.workers?.stamp && isFresh(hit.workers.stamp, wallNow, monoNow)
+          ? hit.workers
+          : workerRead(reads.workerBotId, wallNow, monoNow, cache.values(), inFlight.values())
+      if (snapshot.rows) {
+        sharedWorkers = snapshot
+      }
+      pending.workers = snapshot
+      return workerRows(snapshot, reads.workers, now)
+    }
     const resumePlannedCursor = plannedCursors.get(key)
     let nextPlannedCursor: PlannedCursor | undefined
     const section = (async () => {
@@ -225,7 +235,7 @@ export function createBotActiveWorkReader() {
               activeAtMost: plannedCutoff,
               skipCounts: true
             }),
-        workerRows(snapshot, reads.workers, now)
+        readWorkers()
       ])
       const plannedEffectiveAt = (item: R): number =>
         item.snoozedUntil != null
@@ -320,7 +330,7 @@ export function createBotActiveWorkReader() {
         ...reads.turn
       })
     })()
-    const pending = { section, revision, workers: snapshot }
+    const pending: ActiveRead = { section, revision }
     inFlight.set(key, pending)
     // Cache settled reads separately from in-flight deduplication; a failed read leaves no cache entry.
     void section.then(
@@ -336,7 +346,8 @@ export function createBotActiveWorkReader() {
         const wallAt = now ?? Date.now()
         const monoAt = monotonicNow()
         cache.delete(key)
-        cache.set(key, { ...pending, ...(sharedStamp ?? { wallAt, monoAt, explicitNow }) })
+        // A shared worker load may have been pending when this section joined it.
+        cache.set(key, { ...pending, ...(sharedWorkers?.stamp ?? { wallAt, monoAt, explicitNow }) })
         pruneAndCap(Date.now(), monoAt, false)
         if (!explicitNow && expiryTimer === null) {
           scheduleExpiry()
