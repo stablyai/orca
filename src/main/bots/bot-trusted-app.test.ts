@@ -6,9 +6,15 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { BOT_AVATAR_FILE, isUploadAvatar } from '#shared/bot-avatar'
 import { BotSchema, type Bot } from '#shared/bot-types'
 import { BOT_HOME_PRESET_RECEIPT_FILE, BOT_HOME_SYSTEM_FILE } from '#shared/bots/bot-trusted-app'
+import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import { getOrcaProfileDirectory } from '../orca-profiles/profile-storage-paths'
+import {
+  agentSessionInstructionsContext,
+  recordAgentSessionBotContextKeys,
+  recordAgentSessionInstructionsKey
+} from '../runtime/agent-session/records/agent-session-instructions-receipt'
 import { BotController } from './core/bot-controller'
 import { botHomeFolder, localBotHomeFilesystem } from './workspaces/bot-home'
 import { buildBotPreamble, readBotHomeFiles } from './turns/bot-preamble'
@@ -768,5 +774,65 @@ describe('BotController.trustedApp.ensure', () => {
     expect(notifyCalls).toBe(1)
     expect(retried.bot.name).toBe('Alpha Beta Control')
     expect(BotSchema.safeParse(retried.bot).success).toBe(true)
+  })
+
+  it('persists receipt updates and rollback invalidations when only system or workerTemplates change', () => {
+    const base = {
+      ...agentSessionRecordFixture(),
+      instructionsKey: 'rules-v1',
+      botContextKeys: { soul: 'soul-v1', memory: 'mem-v1' }
+    }
+    const context = agentSessionInstructionsContext(base)
+    const fence = base.lease.runtimeFence
+
+    // Adding SYSTEM.md fingerprint alone must produce a new persisted record.
+    const withSystem = recordAgentSessionInstructionsKey(base, {
+      sessionId: base.sessionId,
+      fence,
+      context,
+      botContextKeys: { system: 'sys-v1' }
+    })
+    expect(withSystem).not.toBe(base)
+    expect(withSystem.botContextKeys).toEqual({
+      soul: 'soul-v1',
+      memory: 'mem-v1',
+      system: 'sys-v1'
+    })
+
+    // Re-recording the exact same keys stays a no-op.
+    expect(
+      recordAgentSessionInstructionsKey(withSystem, {
+        sessionId: base.sessionId,
+        fence,
+        context,
+        botContextKeys: { system: 'sys-v1' }
+      })
+    ).toBe(withSystem)
+
+    // Updating workerTemplates alone must also persist.
+    const withWorkers = recordAgentSessionInstructionsKey(withSystem, {
+      sessionId: base.sessionId,
+      fence,
+      context,
+      botContextKeys: { workerTemplates: 'workers-v1' }
+    })
+    expect(withWorkers).not.toBe(withSystem)
+    expect(withWorkers.botContextKeys).toEqual({
+      soul: 'soul-v1',
+      memory: 'mem-v1',
+      system: 'sys-v1',
+      workerTemplates: 'workers-v1'
+    })
+
+    // Rollback invalidations (`?`) touching only system or workerTemplates must persist via recordAgentSessionBotContextKeys.
+    const rolledBackSystem = recordAgentSessionBotContextKeys(withWorkers, { system: '?' })
+    expect(rolledBackSystem).not.toBe(withWorkers)
+    expect(rolledBackSystem.botContextKeys?.system).toBe('?')
+
+    const rolledBackWorkers = recordAgentSessionBotContextKeys(rolledBackSystem, {
+      workerTemplates: '?'
+    })
+    expect(rolledBackWorkers).not.toBe(rolledBackSystem)
+    expect(rolledBackWorkers.botContextKeys?.workerTemplates).toBe('?')
   })
 })
