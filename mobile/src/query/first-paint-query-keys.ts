@@ -12,10 +12,12 @@ import {
   hostWorktreeCatalogQuery,
   NO_HOST_LIST_INPUT
 } from '../host-screen/catalog/host-list-queries'
+import { lastDictationMicFamily, lastDictationMicKey } from '../dictation/last-dictation-mic'
 import { hostViewFamily, hostViewKey } from '../host-screen/view-settings/host-view-memory'
 import { hostProjectSectionsQuery } from '../host-screen/catalog/use-host-project-sections'
 import { sessionTabsFamily, sessionTabsKey } from '../session/tabs/mobile-session-last-tabs'
 import type { MobileSessionTab } from '../session/tabs/mobile-session-tabs'
+import { terminalLastRowsFamily, terminalLastRowsKey } from '../session/tabs/terminal-last-rows'
 import { storedSessionTabForPane } from '../session/tabs/notification-pane-tab'
 import { storedTabChatTranscriptIdentity } from '../session/native-chat/transcript/persistence/mobile-native-chat-transcript-store'
 import { gitStatusQuery } from '../source-control/changes/mobile-git-status-query'
@@ -112,7 +114,11 @@ function workspaceScreenKeys(
   // The same exec WorkspaceRoute gives the screen; absent means the paired desktop.
   const exec = normalizeExecutionHostId(route.searchParams.get('executionHost')) ?? 'local'
   if (screen === 'session') {
-    return [persistedHostQueryKey(sessionTabsFamily, sessionTabsKey(hostId, exec, worktreeId))]
+    return [
+      persistedHostQueryKey(sessionTabsFamily, sessionTabsKey(hostId, exec, worktreeId)),
+      persistedHostQueryKey(terminalLastRowsFamily, terminalLastRowsKey(hostId, exec, worktreeId)),
+      persistedHostQueryKey(lastDictationMicFamily, lastDictationMicKey(hostId))
+    ]
   }
   if (screen === 'source-control') {
     const target = { exec, worktree: worktreeId }
