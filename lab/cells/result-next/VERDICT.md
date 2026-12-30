@@ -29,11 +29,11 @@ Desktop, `MERGE-DESKTOP.md`: the whole pass is within +2% on all four platforms 
 
 ## Would parser or options alone touch a losing row?
 
-Yes, some. The evidence is weak: main plus one part each was measured only on Linux and with the older head e7716683701 (run 52392975064), not judged, and among several hundred comparisons a few are chance.
+Yes, some. The evidence is weak: main plus one part each was measured only on Linux and with the older head e7716683701 (run 52392975064; its parser and options files are the same as in 028ed5d5352), not judged, and among several hundred comparisons a few are chance.
 
-- **Parser alone** cost on Bun snapshot logs (x64 +3.8%, arm64 +3.1%), Bun parse logs (x64 +2.0%), Bun parse seq (arm64 +2.9%) and Node snapshot linkrow (x64 +7.1%, with identical builds 5.9% apart).
-- **Options alone** cost on Bun snapshot logs (x64 +2.3%, arm64 +1.1%), Bun parse logs (x64 +0.8%), Bun parse seq (arm64 +3.4%) and Node snapshot marks (arm64 +3.6%).
-- **Neither** showed a cost on a losing desktop row, on Bun restore linkrow, or on Node parse marks, snapshot wide and snapshot tui. That is no proof of none.
+- **Parser alone** cost on Bun snapshot logs (x64 +3.8%, arm64 +3.1%), Bun parse logs (x64 +2.0%), Bun parse seq (arm64 +2.9%) Node snapshot linkrow (x64 +7.1%) and Node snapshot wide (x64 +14.7%). On the two Node rows identical builds were 6% and 10% apart, so those say little.
+- **Options alone** cost on Bun snapshot logs (x64 +2.3%, arm64 +1.1%), Bun parse logs (x64 +0.8%), Bun parse seq (arm64 +3.4%), Bun snapshot linkrow (arm64 +4.3%; it loses on macOS) and Node snapshot marks (arm64 +3.6%).
+- **Neither** showed a cost on a losing desktop row, on Bun restore linkrow, or on Node parse marks and snapshot tui. That is no proof of none.
 - macOS and Windows: no usable answer. The parts were measured there only for Node, on 1 or 2 machines (52612086486), and that is too noisy.
 
 So a PR with only the parser or only the options isn't shown to be free of these losses.
