@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest'
 import { AgentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import {
+  codexRunningTurnOptions,
   compileCodexMessageOptions,
   structuredMessageSteeringOptionsDiffer
 } from '../../../../shared/agent-session/options/codex-message-compiler'
@@ -168,6 +169,27 @@ it('flags the first mid-turn cyberAccessProgram pick as a settings change and re
       cyberAccessProgram: 'daybreakBlue'
     })
   ).toBe(true)
+  expect(
+    codexRunningTurnOptions(steering, { model: 'gpt-6-sol', cyberAccessProgram: 'daybreakBlue' })
+  ).toBeNull()
+
+  const { host: hBlue } = await codexHost([DAYBREAK_MODEL, STANDARD_ONLY_MODEL], {
+    model: 'gpt-6-sol',
+    cyberAccessProgram: 'daybreakBlue'
+  })
+  const blueSteering = {
+    kind: 'codex',
+    compiler: captureCodexMessageCompilerInputs(hBlue)
+  } as const
+  expect(
+    codexRunningTurnOptions(blueSteering, { model: 'gpt-6-sol', cyberAccessProgram: 'standard' })
+  ).toBeNull()
+  expect(
+    codexRunningTurnOptions(blueSteering, {
+      model: 'gpt-6-sol',
+      cyberAccessProgram: 'daybreakBlue'
+    })
+  ).toMatchObject({ cyberAccessProgram: 'daybreakBlue' })
 
   expect(
     savedEffectiveCyberAccessProgram(
