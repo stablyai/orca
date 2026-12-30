@@ -84,6 +84,7 @@ export function MobileSourceControlContent({
     status,
     branchLabel,
     branchCompareResult,
+    commitCount,
     actionError,
     commitFailureRecovery,
     commitFailureRecoveryAction,
@@ -110,14 +111,14 @@ export function MobileSourceControlContent({
         state={{
           status,
           branchLabel,
-          branchCompareResult,
+          commitCount,
           busyAction,
           openBranchPicker
         }}
         onOpenCommits={onOpenCommits}
       />
     ),
-    [branchCompareResult, branchLabel, busyAction, onOpenCommits, openBranchPicker, status]
+    [branchLabel, busyAction, commitCount, onOpenCommits, openBranchPicker, status]
   )
   const list = useMemo(
     () => (

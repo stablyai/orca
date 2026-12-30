@@ -407,11 +407,8 @@ export function MobileAccountsScreen() {
             connState={connState}
             hostName={hostName}
             error={error}
-            onRetry={() => {
-              if (!accounts.isReading()) {
-                void refresh()
-              }
-            }}
+            isReading={accounts.isReading}
+            onRetry={() => void refresh()}
           />
         ) : (
           <EarlierUsageContext value={earlier}>

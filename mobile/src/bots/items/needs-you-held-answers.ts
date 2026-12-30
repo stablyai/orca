@@ -207,7 +207,7 @@ export function holdNeedsYouAnswer(
 const readHeldCoordinators = (): readonly string[] => heldCoordinators
 
 /** True while an ask is hidden by a held/sent answer; a worker with another open approval shows immediately. */
-function isNeedsYouAskHidden(
+export function isNeedsYouAskHidden(
   askKey: string,
   worker: NeedsYouWorkerTarget | null,
   snapshot: HeldSnapshot = heldSnapshot
