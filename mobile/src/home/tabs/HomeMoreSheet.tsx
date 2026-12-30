@@ -1,4 +1,4 @@
-import { Lock, Settings } from 'lucide-react-native'
+import { Lock, Megaphone, Settings } from 'lucide-react-native'
 import { memo, useCallback, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import { Alert, Text, View } from 'react-native'
 import Animated, {
@@ -16,6 +16,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ANNOUNCEMENTS } from '../../whats-new/announcements'
 import { HOME_TAB_ICONS } from './home-tab-icons'
 import {
   HOME_BAR_SLOTS,
@@ -43,7 +44,7 @@ function saveOrder(order: readonly HomeDestinationId[]) {
   })
 }
 
-type OpenItem = (id: HomeBarItemId | 'settings') => void
+type OpenItem = (id: HomeBarItemId | 'settings' | 'whatsNew') => void
 type SheetProps = {
   order: readonly HomeDestinationId[]
   active: HomeTabId
@@ -243,7 +244,14 @@ const DestinationList = memo(function DestinationList({
           }
         />
       </ListGroup>
-      <ListGroup>
+      <ListGroup separatorInset={LIST_LEADING_INSET}>
+        {ANNOUNCEMENTS.length > 0 ? (
+          <ListRow
+            title={t('whatsNew.title', 'What’s new')}
+            leading={<Megaphone size={22} color={colors.textPrimary} strokeWidth={1.5} />}
+            onPress={() => onOpen('whatsNew')}
+          />
+        ) : null}
         <ListRow
           title={t('home.more.settings', 'Settings')}
           leading={<Settings size={22} color={colors.textPrimary} strokeWidth={1.5} />}

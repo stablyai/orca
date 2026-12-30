@@ -530,6 +530,7 @@ export function joinShellLines(
       const rejectsSemicolon =
         ENDS_WITH_OPERATOR_RE.test(line) ||
         ENDS_WITH_BLOCK_OPENER_RE.test(line) ||
+        (isPosixHost && openSyntax[index] === '(' && /[<>]\($/.test(line)) ||
         (!QUOTES.has(openSyntax[index]) && ENDS_WITH_KEYWORD_BLOCK_OPENER_RE.test(line)) ||
         (hasThen && ENDS_WITH_ELSE_RE.test(line)) ||
         openSyntax[index] === 'array' ||

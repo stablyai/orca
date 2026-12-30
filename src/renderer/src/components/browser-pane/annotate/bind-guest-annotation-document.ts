@@ -1,4 +1,4 @@
-import type { BrowserGuestDocumentEvent } from '../../../../../shared/browser/annotations/browser-guest-document-event'
+import type { BrowserGuestDocumentEvent } from '#shared/browser/annotations/browser-guest-document-event'
 import { isPageDocumentNavigationStart } from '../host-guest/lifecycle/browser-page-webview-navigation-handlers'
 
 /** Feeds a webview's document events to annotate, as the page's host does for a streamed page. */

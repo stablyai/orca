@@ -18,7 +18,7 @@ import { sshFailureChain } from '../../managed-server/install/orcad-remote-conte
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { WslDistroVersion1Error } from '../discovery/wsl-distro-unsupported'
 import { wslHostAddFailureReason } from './wsl-host-failure-note'
-import { wslHostFailureReason } from './wsl-host-failure-reason'
+import { isSleptFailure, wslHostFailureReason } from './wsl-host-failure-reason'
 import { wslBridgeOffline, type WslBridgeOfflineRoot } from './wsl-bridge-offline'
 import { confirmedRunning, onlyRegistered } from './wsl-host-setup-distro-checks'
 import {
@@ -465,7 +465,7 @@ export async function noteWslHostSetupError(
 ): Promise<void> {
   const reason = wslHostFailureReason(error)
   const wsl1 = sshFailureChain(error).some((node) => node instanceof WslDistroVersion1Error)
-  if (wsl1 || !wslHostFailureHolds(reason)) {
+  if (wsl1 || isSleptFailure(error) || !wslHostFailureHolds(reason)) {
     return
   }
   await failures?.noteFailed(distro, reason, adding, async () => {

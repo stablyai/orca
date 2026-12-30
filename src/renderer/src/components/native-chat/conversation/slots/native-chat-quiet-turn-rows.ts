@@ -1,14 +1,14 @@
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   drawsOnlyQuietMarker,
   nativeChatQuietTurns as quietTurns
-} from '../../../../../../shared/native-chat/transcript/turns/native-chat-quiet-turns'
-import { foldBotItemNotes } from '../../../../../../shared/bots/items/bot-item-note-runs'
+} from '#shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import { foldBotItemNotes } from '#shared/bots/items/bot-item-note-runs'
 import {
   nativeChatGeneratedImageAnswers,
   type NativeChatMarkdownImageSources
-} from '../../../../../../shared/native-chat/transcript/images/native-chat-generated-image-answers'
-import { nativeChatEventPlan } from '../../../../../../shared/native-chat/transcript/events/native-chat-event-plan'
+} from '#shared/native-chat/transcript/images/native-chat-generated-image-answers'
+import { nativeChatEventPlan } from '#shared/native-chat/transcript/events/native-chat-event-plan'
 import {
   NO_LEAVING_TURNS,
   type NativeChatLeavingTurns
@@ -17,7 +17,7 @@ import type { NativeChatLiveLine } from '#shared/native-chat/transcript/row-cont
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
 import { isHiddenBotRequestMail, nativeChatBotTimedAnchors } from './native-chat-bot-chat-folds'
-import { nativeChatBotChatRowKind } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
+import { nativeChatBotChatRowKind } from '#shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 
 type QuietTurns = ReturnType<typeof quietTurns>
 

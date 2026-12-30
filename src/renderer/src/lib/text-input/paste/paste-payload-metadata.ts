@@ -1,8 +1,5 @@
-import { yieldToEventLoop } from '../../../../../shared/concurrency/event-loop-yield'
-import {
-  getUtf8ByteLengthForCodePoint,
-  readUtf8CodePointAt
-} from '../../../../../shared/text/utf8-byte-limits'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { getUtf8ByteLengthForCodePoint, readUtf8CodePointAt } from '#shared/text/utf8-byte-limits'
 
 export type PastePayloadMetadata = {
   byteLength: number

@@ -253,6 +253,12 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
     bridge_projects_distro_worktrees: bucketWslUsageCount(
       input.unmovableBridgeProjects.distroWorktrees
     ),
+    bridge_projects_distro_location_only: bucketWslUsageCount(
+      input.unmovableBridgeProjects.distroLocationOnly
+    ),
+    bridge_projects_distro_worktrees_drive_move: bucketWslUsageCount(
+      input.unmovableBridgeProjects.distroWorktreesDriveMove
+    ),
     bridge_projects_missing_drive: bucketWslUsageCount(input.unmovableBridgeProjects.missingDrive),
     ...input.moveState,
     ...(input.codexAuthDrain
