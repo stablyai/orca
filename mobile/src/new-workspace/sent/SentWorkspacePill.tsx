@@ -18,10 +18,9 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { workspaceRouteHref } from '../../navigation/workspace-execution-host'
 import { ControlSwap } from '../../components/motion/ControlSwap'
-import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
+import { feedback, FLOATING_SHADOW, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { useUiTheme } from '../../ui/theme/ui-theme'
 import { describeCreateError, newerHostFeature } from '../creation/create-error-words'
 import { dismissSentWorkspace, type SentWorkspace } from './sent-workspaces'
 
@@ -254,7 +253,6 @@ export function SentWorkspacePill({
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const { elevation } = useUiTheme()
   const { kind, label, spoken } = pillWords(t, sent)
   // One that is simply ready opens from here; a warning is read in the sheet first.
   const [only] = sent
@@ -287,7 +285,7 @@ export function SentWorkspacePill({
       ref={motion.ref}
       pointerEvents={leaving ? 'none' : 'auto'}
       accessibilityLiveRegion={quiet ? 'none' : 'polite'}
-      style={[styles.pill, elevation.menu, motion.style]}
+      style={[styles.pill, motion.style]}
     >
       <Pressable
         onPress={() => (direct ? onOpen(direct) : onExpand())}
@@ -384,7 +382,7 @@ const MARK = {
 } as const
 const ACTION_PADDING = (32 - type.buttonCompact.lineHeight) / 2
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   pill: {
     height: SENT_PILL_HEIGHT,
     maxWidth: 320,
@@ -392,7 +390,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.pill
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.floatingPillBorder,
+    boxShadow: scheme === 'dark' ? undefined : FLOATING_SHADOW
   },
   // A finger's height without a taller pill: the page ignores hitSlop, so it is real height.
   pillMain: {

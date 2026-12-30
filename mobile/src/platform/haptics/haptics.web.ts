@@ -57,11 +57,7 @@ export function triggerEdgeBump(): void {
   post('edgeBump')
 }
 
-// The bridge's kinds are closed (older shells reject new ones), so these ride the nearest kind.
-export function triggerStep(_rapid = false): void {
-  post('selection')
-}
-
+// The bridge's kinds are closed (older shells reject new ones), so this rides the nearest kind.
 export function triggerSnap(): void {
   post('edgeBump')
 }

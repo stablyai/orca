@@ -16,8 +16,8 @@ import {
   PromptSuggestionSwipeOverflow,
   promptSuggestionSwipeStyle
 } from './PromptSuggestionSwipeOverflow'
-import { hitTarget } from '../../../../ui/theme/tokens'
 
+const MIN_TOUCH_TARGET = 44
 const EXPANDED_SUGGESTION_MAX_LINES = 3
 const HINT_ICON_SIZE = 25
 const HINT_ICON_STROKE = 1.6
@@ -140,8 +140,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     position: 'absolute',
     top: -ACCEPT_RISE,
     right: 0,
-    width: hitTarget,
-    height: hitTarget
+    width: MIN_TOUCH_TARGET,
+    height: MIN_TOUCH_TARGET
   },
   // Keeps the glyph's empty margin from widening the iOS swipe scroller as it drifts.
   acceptButton: {

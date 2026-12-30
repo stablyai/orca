@@ -21,7 +21,7 @@ import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { hostOs } from '../../platform/host-os'
-import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
+import { feedback, FLOATING_SHADOW, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BOTTOM_DRAWER_EASING } from '../bottom-drawer/bottom-drawer-constants'
@@ -29,7 +29,6 @@ import { MotionView } from '../motion/css-transition'
 import { useKeyboardFollow, useRaisedByKeyboard } from '../motion/keyboard-follow'
 import { MobileSearchField } from '../controls/MobileSearchField'
 import { useMobileDictationClearance } from '../../dictation/mobile-dictation-host-context'
-import { MENU_SHADOW } from '../../ui/theme/ui-theme'
 import { TabBarHeightContext } from './above-tab-bar'
 import { useSecondTabTap } from './second-tab-tap'
 
@@ -440,7 +439,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
           }
         : {
             borderColor: 'rgba(0, 0, 0, 0.06)',
-            boxShadow: `${LIGHT_RIM}, ${MENU_SHADOW}`
+            boxShadow: `${LIGHT_RIM}, ${FLOATING_SHADOW}`
           },
   buttonEmphasis: {
     backgroundColor: colors.createActionFill,

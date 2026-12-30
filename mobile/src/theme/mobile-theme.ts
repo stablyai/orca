@@ -28,6 +28,8 @@ const darkColors = {
   composerControl: '#262626',
   // A floating card's hairline edge (the answer card), a step stronger than the composer's.
   floatingCardBorder: 'rgba(250, 250, 250, 0.16)',
+  // The edge of a pill that floats over a list (a workspace just sent).
+  floatingPillBorder: '#363a3f',
   // The approval card: a surface clearly off the chat, an inset for the command, filled answer rows,
   // its quieter text, and a Deny label that keeps 4.5:1 on the row fill.
   answerCardSurface: '#2e2e2e',
@@ -164,6 +166,7 @@ const lightColors: MobilePalette = {
   composerBorder: 'rgba(10, 10, 10, 0.11)',
   composerControl: '#f5f5f5',
   floatingCardBorder: 'rgba(10, 10, 10, 0.14)',
+  floatingPillBorder: '#d9d9e0',
   answerCardSurface: '#ffffff',
   answerCardBorder: 'rgba(10, 10, 10, 0.22)',
   answerCardInset: '#f5f5f5',
@@ -312,6 +315,10 @@ export const radii = {
   /** Inline code, check squares and tiny icons. */
   mark: 4
 } as const
+
+/** Under small floating shapes in light mode; dark mode sets them apart with an edge alone. */
+export const FLOATING_SHADOW =
+  '0px 1px 1px #00000005, 0px 4px 8px -4px #0000000A, 0px 16px 24px -8px #0000000F'
 
 /** A shape inside another keeps its curve parallel to the parent's: the parent radius minus the gap between them. */
 export function concentricRadius(parentRadius: number, inset: number): number {

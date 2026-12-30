@@ -1,4 +1,4 @@
-import { haptics } from '../../ui/motion/haptics'
+import { triggerSnap } from '../../platform/haptics/haptics'
 import { PULL_THRESHOLD as THRESHOLD, unband } from './page-pull-motion'
 
 // One finger's pull: where it started, how far the list follows it, and when it may take over.
@@ -81,7 +81,7 @@ export function track(current: PullTouch, offset: number, time: number, quiet: b
   }
   if (current.armed && offset >= THRESHOLD) {
     current.armed = false
-    haptics.snapOrCommit()
+    triggerSnap()
   } else if (!current.armed && offset < THRESHOLD - REARM) {
     current.armed = true
   }

@@ -1,10 +1,10 @@
 import { Fragment } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { MotionView } from '../../components/motion/css-transition'
+import { createPulseLoop } from '../../components/motion/pulse-loop'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { createPulseLoop } from '../../ui/motion/loop-motion'
 import { homeListStylesSheet } from '../home-list-styles'
 import { HOME_SKELETON_TEST_ID } from './home-skeleton-test-id'
 
