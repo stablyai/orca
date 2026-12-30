@@ -16,6 +16,7 @@ import {
   readPublishedIsWorker,
   readPublishedWorkerAutoClose,
   readWorkerAutoCloseReply,
+  publishExpectedWorkerAutoClose,
   settleWorkerKeepOpen,
   subscribeWorkerAutoClose,
   workerAutoClosePollIntervalMs,
@@ -80,13 +81,11 @@ export function readMobileWorkerAutoClose(
 export function setMobileWorkerKeptOpen(
   client: RpcClient,
   subject: MobileWorkerSubject,
-  keep: boolean,
-  before = readPublishedWorkerAutoClose(JSON.stringify(subject))
+  keep: boolean
 ): Promise<boolean> {
   return settleWorkerKeepOpen({
     key: JSON.stringify(subject),
     keep,
-    before,
     write: () =>
       workerKeepOpenSet
         .request(client, { ...subject, keep }, REQUEST_OPTIONS)
@@ -185,9 +184,8 @@ export function useMobileWorkerAutoClose(
 
   const keepOpen = useCallback(() => {
     if (key && client && subject) {
-      const before = readPublishedWorkerAutoClose(key)
-      publishWorkerAutoClose(key, readPublishedIsWorker(key) ? { kept: true } : null)
-      void setMobileWorkerKeptOpen(client, subject, true, before).then(
+      publishExpectedWorkerAutoClose(key, readPublishedIsWorker(key) ? { kept: true } : null)
+      void setMobileWorkerKeptOpen(client, subject, true).then(
         (confirmed) => confirmed || showToast(keepOpenUnconfirmedText(t), 2400)
       )
     }

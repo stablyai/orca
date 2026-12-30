@@ -98,7 +98,11 @@ export function pollWorkerAutoClose(
 }
 
 // One state per worker for every surface showing it, so a reply from the tab menu reaches the strip.
-const published = new Map<string, { state: WorkerAutoCloseState | null; worker?: boolean }>()
+// `answered` is the host's own last state; `state` can run ahead of it while a change is on its way.
+const published = new Map<
+  string,
+  { state: WorkerAutoCloseState | null; worker?: boolean; answered: WorkerAutoCloseState | null }
+>()
 const listeners = new Map<string, Set<() => void>>()
 
 /** Without `worker` (an older host, or a change of state only) the last answer stands. */
@@ -107,9 +111,29 @@ export function publishWorkerAutoClose(
   state: WorkerAutoCloseState | null,
   worker = published.get(key)?.worker
 ): void {
+  setPublished(key, { state, worker, answered: state })
+}
+
+/** Shows a change before the host answers. */
+export function publishExpectedWorkerAutoClose(
+  key: string,
+  state: WorkerAutoCloseState | null
+): void {
+  const current = published.get(key)
+  setPublished(key, { state, worker: current?.worker, answered: current?.answered ?? null })
+}
+
+function setPublished(
+  key: string,
+  entry: {
+    state: WorkerAutoCloseState | null
+    worker?: boolean
+    answered: WorkerAutoCloseState | null
+  }
+): void {
   const subscribed = listeners.get(key)
   if (subscribed) {
-    published.set(key, { state, worker })
+    published.set(key, entry)
     subscribed.forEach((listener) => listener())
   }
 }
@@ -118,14 +142,12 @@ export function publishWorkerAutoClose(
 export async function settleWorkerKeepOpen(args: {
   key: string
   keep: boolean
-  /** Shown again when the host answers neither, unless a newer answer is already shown. */
-  before: WorkerAutoCloseState | null
   write: () => Promise<WorkerAutoCloseState | null>
   /** Rejects when the host can't be asked; null is its answer for a pane that won't close by itself. */
   read: () => Promise<WorkerAutoCloseState | null>
 }): Promise<boolean> {
-  const { key, keep, before, write, read } = args
-  const shown = published.get(key)
+  const { key, keep, write, read } = args
+  const answeredBefore = published.get(key)?.answered
   try {
     publishWorkerAutoClose(key, await write())
     return true
@@ -135,11 +157,10 @@ export async function settleWorkerKeepOpen(args: {
       publishWorkerAutoClose(key, state)
       return state === null || state.kept === keep
     } catch {
-      if (published.get(key) !== shown) {
-        return readPublishedWorkerAutoClose(key)?.kept === keep
-      }
-      publishWorkerAutoClose(key, before)
-      return false
+      // An overlapping change or poll may have had an answer meanwhile.
+      const answered = published.get(key)?.answered
+      publishExpectedWorkerAutoClose(key, answered ?? null)
+      return answered !== answeredBefore && answered?.kept === keep
     }
   }
 }

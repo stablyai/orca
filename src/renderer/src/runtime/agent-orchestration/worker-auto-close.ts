@@ -31,6 +31,7 @@ import {
   publishWorkerAutoClose,
   readPublishedWorkerAutoClose,
   readWorkerAutoCloseReply,
+  publishExpectedWorkerAutoClose,
   settleWorkerKeepOpen,
   subscribeWorkerAutoClose,
   type WorkerAutoCloseState
@@ -93,13 +94,11 @@ function askWorkerAutoClose(
 function setWorkerKeptOpen(
   target: RuntimeClientTarget,
   subject: WorkerAutoCloseSubject,
-  keep: boolean,
-  before: WorkerAutoCloseState | null
+  keep: boolean
 ): Promise<boolean> {
   return settleWorkerKeepOpen({
     key: workerAutoCloseKey(target, subject),
     keep,
-    before,
     write: () =>
       callRuntimeRpc<unknown>(
         target,
@@ -126,14 +125,7 @@ export async function allowWorkersAutoClose(
   subjects: readonly WorkerAutoCloseSubject[]
 ): Promise<void> {
   const confirmed = await Promise.all(
-    subjects.map((subject) =>
-      setWorkerKeptOpen(
-        target,
-        subject,
-        false,
-        readPublishedWorkerAutoClose(workerAutoCloseKey(target, subject))
-      )
-    )
+    subjects.map((subject) => setWorkerKeptOpen(target, subject, false))
   )
   if (confirmed.includes(false)) {
     showKeepOpenUnconfirmed()
@@ -244,9 +236,8 @@ export function useWorkerAutoClose(
   }, [ticking])
 
   const keepOpen = useCallback(() => {
-    const before = readPublishedWorkerAutoClose(key)
-    publishWorkerAutoClose(key, { kept: true })
-    void setWorkerKeptOpen(target, subject, true, before).then(
+    publishExpectedWorkerAutoClose(key, { kept: true })
+    void setWorkerKeptOpen(target, subject, true).then(
       (confirmed) => confirmed || showKeepOpenUnconfirmed()
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- key covers target and subject by value.
