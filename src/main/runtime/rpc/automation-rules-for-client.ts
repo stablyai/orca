@@ -44,9 +44,7 @@ export function rulesFromClient(
     (once !== undefined && Boolean(once) !== Boolean(automation.once)) ||
     (bot && bot.botId !== automation.bot?.botId)
   ) {
-    throw new Error(
-      'This automation also starts on events this app does not know. Change how it starts in an up-to-date Orca on a computer. Nothing was changed.'
-    )
+    throw new Error('This Orca is too old for this change. Update it and try again.')
   }
   return undefined
 }

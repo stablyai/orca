@@ -46,7 +46,7 @@ async function edit(updates: object, of: object = {}, clientCapabilities: readon
   )
   return refused ?? save.mock.calls[0]?.[1]
 }
-const REFUSED = expect.stringContaining('up-to-date Orca')
+const REFUSED = 'This Orca is too old for this change. Update it and try again.'
 const today = DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
 
 // What a rename sends, by the code at each tag; the zone is that computer's own.
