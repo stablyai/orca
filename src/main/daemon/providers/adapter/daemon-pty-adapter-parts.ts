@@ -160,7 +160,7 @@ export function createDaemonPtyAdapterParts(
     hasHandedOver:
       hasHandedOver && (() => hasHandedOver(client, audit.getLastAuthenticatedDaemonIdentity))
   })
-  const adoption = new DaemonPtyLiveSessionAdoption(shared)
+  const adoption = new DaemonPtyLiveSessionAdoption({ ...shared, coldRestores })
   const shutdowns = new DaemonPtySessionShutdown(
     {
       ...shared,

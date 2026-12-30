@@ -111,7 +111,7 @@ export class DaemonPtyColdRestores {
     return true
   }
 
-  /** An app that died before the first save left this shell unsaved on its damaged files. */
+  /** An app that died before the first save, or in the middle of one, left this shell's files damaged. */
   saveRunningShell(
     sessionId: string,
     result: Pick<CreateOrAttachResult, 'historySeeded' | 'historySeedShellPosition'>,
@@ -123,11 +123,17 @@ export class DaemonPtyColdRestores {
     const recovered = old && coldRestorePayloadFromInfo(old)
     const screen =
       recovered && coldRestoreWithShellPosition(recovered, result.historySeedShellPosition)
+    // Only a shell given old rows reports how that went; for any other, the old rows go before its screen.
+    const historySeeded = result.historySeeded ?? true
     if (
-      !this.saveOnDamagedFiles(sessionId, result, historyRecovery, recoveryFreeze, screen, {
-        ...size,
-        cwd: old?.cwd ?? size.cwd ?? ''
-      })
+      !this.saveOnDamagedFiles(
+        sessionId,
+        { historySeeded },
+        historyRecovery,
+        recoveryFreeze,
+        screen,
+        { ...size, cwd: old?.cwd ?? size.cwd ?? '' }
+      )
     ) {
       // The daemon retains seed failure across adapters; do not promote a fresh-only snapshot after restart.
       this.parts.historyManager?.suspendSession(sessionId, recoveryFreeze)

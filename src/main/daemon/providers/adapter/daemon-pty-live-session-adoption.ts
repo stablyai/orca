@@ -8,6 +8,7 @@ import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-dea
 import type { ListSessionsResult } from '../../protocol/daemon-rpc-contract'
 import type { SessionInfo } from '../../protocol/daemon-session-info'
 import type { DaemonClient } from '../../transport/client/daemon-client'
+import type { DaemonPtyColdRestores } from './daemon-pty-cold-restores'
 import type { DaemonPtyHistoryLocks } from './daemon-pty-history-locks'
 import type { DaemonPtySessions } from './daemon-pty-sessions'
 
@@ -17,6 +18,7 @@ type LiveSessionAdoptionParts = {
   historyReader: HistoryReader | null
   sessions: Pick<DaemonPtySessions, 'active' | 'wslDistros' | 'wslPaneKeys'>
   locks: DaemonPtyHistoryLocks
+  coldRestores: Pick<DaemonPtyColdRestores, 'saveRunningShell'>
   needs: CheckpointNeeds
   ensureConnected: () => Promise<void>
   markSessionDirty: (sessionId: string) => void
@@ -144,7 +146,18 @@ export class DaemonPtyLiveSessionAdoption {
             detection.status === 'unreadable' ||
             (detection.status === 'restored' && detection.hasUnreadableRecovery)
           ) {
-            historyManager.suspendSession(session.sessionId, recoveryFreeze)
+            this.parts.coldRestores.saveRunningShell(
+              session.sessionId,
+              {},
+              {
+                freeze: recoveryFreeze,
+                unreadableSessionId: session.sessionId,
+                damaged: !detection.couldNotRead,
+                identityChanged: false
+              },
+              detection.status === 'restored' ? detection.restoreInfo : null,
+              { cwd: session.cwd ?? undefined, cols: session.cols, rows: session.rows }
+            )
             return
           }
           historyManager.reopenSession(session.sessionId, recoveryFreeze)

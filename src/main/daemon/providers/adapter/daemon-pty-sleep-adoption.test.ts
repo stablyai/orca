@@ -1,9 +1,14 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
+import { appendFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { HeadlessEmulator } from '../../emulation/headless-emulator'
 import * as emulatorLoader from '../../emulation/headless-emulator-loader'
 import { HistoryReader } from '../../history/restoration/history-reader'
+import { getHistorySessionDirName } from '../../history/storage/history-paths'
+import { encodeLogBatch } from '../../history/storage/terminal-history-log'
+import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import { registerDaemonPtyAdapterHarness } from '../testing/daemon-pty-adapter-harness.test-fixture'
 
@@ -90,10 +95,10 @@ it('leaves the survivor and its uncheckpointed bytes untouched when Sleep cannot
   }
 })
 
-async function refuseSleepWithDeepHistory(): Promise<void> {
+/** Saves far more rows than the surviving daemon keeps, as an earlier app did. */
+async function saveDeepHistory(): Promise<TerminalSnapshot> {
   const { adapter, subprocess, options } = harness
   const client = new DaemonClient(options)
-  await refuseAttach()
   const emulator = new HeadlessEmulator(grid)
   try {
     await client.ensureConnected()
@@ -109,20 +114,27 @@ async function refuseSleepWithDeepHistory(): Promise<void> {
     await history.openSession(id, { cwd: '', ...grid })
     await history.checkpoint(id, snapshot, { pendingOutputSeq: 1 })
     history.suspendSession(id)
-    await emitLatestScreen()
-
-    await expect(sleep()).rejects.toThrow(unavailable)
-    expect(await adapter.probePtyLiveness(id)).toBe(true)
-    expect(await new HistoryReader(options.historyPath).detectColdRestore(id)).toMatchObject({
-      pendingOutputSeq: 1,
-      scrollbackLines: 1_477,
-      snapshotAnsi: snapshot.snapshotAnsi
-    })
-    expect(history.hasWriter(id)).toBe(false)
+    return snapshot
   } finally {
     emulator.dispose()
     client.disconnect()
   }
+}
+
+async function refuseSleepWithDeepHistory(): Promise<void> {
+  const { adapter, options } = harness
+  await refuseAttach()
+  const snapshot = await saveDeepHistory()
+  await emitLatestScreen()
+
+  await expect(sleep()).rejects.toThrow(unavailable)
+  expect(await adapter.probePtyLiveness(id)).toBe(true)
+  expect(await new HistoryReader(options.historyPath).detectColdRestore(id)).toMatchObject({
+    pendingOutputSeq: 1,
+    scrollbackLines: 1_477,
+    snapshotAnsi: snapshot.snapshotAnsi
+  })
+  expect(adapter.getHistoryManager()!.hasWriter(id)).toBe(false)
 }
 
 it.each(['reattach', 'Sleep'])(
@@ -152,5 +164,27 @@ it.each(['reattach', 'Sleep'])(
       scrollbackAnsi: expect.stringContaining('OLDEST'),
       snapshotAnsi: expect.stringContaining('LATEST SCREEN')
     })
+  }
+)
+
+it.each([
+  { when: 'opened again', isOpened: true },
+  { when: 'put to sleep unopened', isOpened: false }
+])(
+  'keeps old and new output of a shell $when after the app died in the middle of a save',
+  async ({ isOpened }) => {
+    const { adapter, options, subprocess } = harness
+    await saveDeepHistory()
+    const log = join(options.historyPath, getHistorySessionDirName(id), 'output.log')
+    appendFileSync(log, encodeLogBatch(2, [{ kind: 'output', data: 'TORN' }]).subarray(0, -2))
+
+    if (isOpened) {
+      await adapter.spawn({ sessionId: id, ...grid })
+    }
+    subprocess.emitData('LATEST SCREEN\r\n')
+    await sleep()
+
+    const restored = await new HistoryReader(options.historyPath).detectColdRestore(id)
+    expect(restored?.snapshotAnsi).toMatch(/OLDEST[^]*LATEST SCREEN/)
   }
 )
