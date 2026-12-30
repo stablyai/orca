@@ -23954,7 +23954,11 @@
         "automaticSwitchOnwardMoved": "{{from}} 已登出。已切換至 {{to}}",
         "permissionNextMessage": "{{mode}} 將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
         "permissionOwnNextMessage": "{{agent}} 設定將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
-        "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。"
+        "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。",
+        "modelRequiresCliVersion": "{{model}} 需要 {{cli}} {{minVersion}} 或更新版本。",
+        "modelRequiresNewerCli": "{{model}} 需要較新的 {{cli}}。",
+        "cliUpdatedSendAgain": "{{cli}} 已更新。請重新傳送。",
+        "cliUpdatedNewChat": "{{cli}} 已更新。開始新對話即可使用新版本。"
       },
       "composer": {
         "planMode": "計畫",

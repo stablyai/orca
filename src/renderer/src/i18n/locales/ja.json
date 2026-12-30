@@ -23159,7 +23159,11 @@
         "automaticSwitchOnwardMoved": "{{from}} はサインアウトしています。{{to}} に切り替えました",
         "permissionNextMessage": "{{mode}} は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
         "permissionOwnNextMessage": "{{agent}} の設定は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
-        "codexModelRerouted": "Codex がモデルを切り替えました: {{from}} → {{to}}。"
+        "codexModelRerouted": "Codex がモデルを切り替えました: {{from}} → {{to}}。",
+        "modelRequiresCliVersion": "{{model}} には {{cli}} {{minVersion}} 以降が必要です。",
+        "modelRequiresNewerCli": "{{model}} には新しい {{cli}} が必要です。",
+        "cliUpdatedSendAgain": "{{cli}} を更新しました。もう一度送信してください。",
+        "cliUpdatedNewChat": "{{cli}} を更新しました。新しいバージョンを使うには新規チャットを開始してください。"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} バイト",
