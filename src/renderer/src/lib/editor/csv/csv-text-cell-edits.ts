@@ -95,8 +95,6 @@ function preserveCsvDelimiter(
   bytes: number
 ): string {
   const result = parts.join('')
-  // The .tsv extension fixes the separator even when the same text in a .csv would switch.
-  const tabPath = document.delimiter === '\t' ? document.filePath : ''
   if (bytes >= CSV_PAGED_PREVIEW_BYTES) {
     return result
   }
@@ -111,30 +109,38 @@ function preserveCsvDelimiter(
       const field = when === 'before' ? original : value
       return value !== original && otherDelimiters.some((delimiter) => field.includes(delimiter))
     })
+  // Auto skips blank records, so a plain label can change which rows break a header tie.
+  const changesSample = entries.some(([row], index) => {
+    const before = document.source.slice(document.starts[row], document.contentEnds[row])
+    return isBlankCsvSniffText(before) !== isBlankCsvSniffText(parts[index * 2 + 1]!)
+  })
   if (
+    !changesSample &&
     !entries.some(
       (entry) => hasOtherDelimiter(entry, 'after') || hasOtherDelimiter(entry, 'before')
     )
   ) {
     return result
   }
-  const detected = detectCsvDelimiter(tabPath, result)
+  const detected = detectCsvDelimiter(document.filePath, result)
   if (detected === document.delimiter) {
     return result
   }
 
   // A delimiter the user picked by hand is no reason to requote data rows.
-  const wasDetected = detectCsvDelimiter(tabPath, document.source) === document.delimiter
+  const wasDetected = detectCsvDelimiter(document.filePath, document.source) === document.delimiter
   let extra = 0
   const joinIfDetected = (): string | null => {
     if (bytes + extra >= CSV_PAGED_PREVIEW_BYTES) {
       return null
     }
     const candidate = parts.join('')
-    return detectCsvDelimiter(tabPath, candidate) === document.delimiter ? candidate : null
+    return detectCsvDelimiter(document.filePath, candidate) === document.delimiter
+      ? candidate
+      : null
   }
   let header = ''
-  let hadOtherDelimiter = false
+  let protectHeader = changesSample
   let sampled = 0
   let edited = 0
   for (let row = 0; edited < entries.length && sampled < CSV_SNIFF_RECORDS; row += 1) {
@@ -153,7 +159,7 @@ function preserveCsvDelimiter(
     }
     sampled += 1
     header ||= record
-    hadOtherDelimiter ||= isEdited && hasOtherDelimiter(entry, 'before')
+    protectHeader ||= isEdited && hasOtherDelimiter(entry, 'before')
     if (isEdited && (sampled === 1 || wasDetected) && hasOtherDelimiter(entry, 'after')) {
       parts[part] = serializeCsvRecord(
         entry[1],
@@ -172,11 +178,11 @@ function preserveCsvDelimiter(
     }
   }
   const quoted = extra > 0 ? joinIfDetected() : null
-  if (quoted !== null || !hadOtherDelimiter || !wasDetected) {
+  if (quoted !== null || !protectHeader || !wasDetected) {
     return quoted ?? result
   }
 
-  // Removing a comma can leave one in every row, with none left in the edited cell to quote.
+  // The cell that tipped the balance can have no punctuation left to quote.
   const protectedHeader = quoteHeaderDelimiter(header, document.delimiter, detected)
   if (
     protectedHeader === header ||
@@ -185,7 +191,9 @@ function preserveCsvDelimiter(
     return result
   }
   const candidate = result.replace(header, () => protectedHeader)
-  return detectCsvDelimiter(tabPath, candidate) === document.delimiter ? candidate : result
+  return detectCsvDelimiter(document.filePath, candidate) === document.delimiter
+    ? candidate
+    : result
 }
 
 function quoteHeaderDelimiter(header: string, delimiter: string, detected: string): string {
