@@ -11,6 +11,8 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { useAutomationPageStack } from './use-automation-page-stack'
 import { useRouteShown } from '../navigation/route-shown'
 import { AutomationPages } from './AutomationPages'
+import { SearchScroll } from '../components/list/SearchScroll'
+import { dragDismissesKeyboard } from '../platform/keyboard/drag-dismisses-keyboard'
 import { scrollListToTop } from '../components/list/scroll-to-top'
 import { useTabPlaces } from '../components/list/use-tab-places'
 import {
@@ -332,7 +334,7 @@ export function AutomationManager(props: {
         style={styles.screen}
         contentContainerStyle={[styles.grouped, covered !== null && { paddingBottom: covered }]}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        {...dragDismissesKeyboard()}
         refreshControl={
           <RefreshControl refreshing={pulling} onRefresh={pull} enabled={!disabled} />
         }
@@ -367,6 +369,7 @@ export function AutomationManager(props: {
           />
         )}
       </ScrollView>
+      <SearchScroll key={tab} query={runsTab ? runFilters.query : listSearch.query} list={list} />
       {runsTab && !loadFailed ? (
         <AutomationRunsBar filters={runFilters} rows={catalog.rows} />
       ) : null}

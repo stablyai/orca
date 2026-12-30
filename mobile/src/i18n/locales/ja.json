@@ -2814,9 +2814,11 @@
       "connectionLog": "接続ログ",
       "pickComputer": "{{name}} の接続ログ、コンピュータを選択",
       "more": "その他の操作",
-      "retrySending": "送信を再試行",
+      "sendFailed": "レポートを送信できませんでした",
+      "copied": "レポートをコピーしました",
+      "copyFailed": "レポートをコピーできませんでした",
       "sending": "送信中…",
-      "sent": "診断情報を送信しました",
+      "sent": "レポートを Orca に送信しました",
       "stateWithAttempt": "{{state}} · 試行 {{attempts}} 回目"
     },
     "mobileWebBundleProbeRow": {
@@ -2853,13 +2855,14 @@
       "openDesktop": "接続を受け付けるには、コンピュータで Orca を起動しておく必要があります。",
       "pairAfterUpdate": "更新後は、QR コードで再度ペアリングする必要がある場合があります。",
       "reconnectWifi": "両方のデバイスで Wi-Fi を接続し直してください。",
+      "getRelay": "Relay を使うには、コンピュータで Orca にサインインしてから、もう一度ペアリングしてください。",
       "restartBothApps": "タイムアウトが続く場合は、両方のアプリを再起動してください。",
       "restartDesktop": "Orca を再起動してみてください。アプリの起動時にモバイル連携用サーバーも起動します。",
       "restartTailscale": "iOS/Android では、気づかないうちにトンネル接続が停止することがあります。Tailscale アプリで Tailscale を一度オフにしてから、再びオンにしてください。",
-      "restrictedNetwork": "企業や学校のネットワークでは P2P 通信がブロックされる場合があります。スマートフォンのテザリングを試してください。",
+      "restrictedNetwork": "企業や学校のネットワークでは直接接続がブロックされる場合があります。スマートフォンのテザリングを試してください。",
       "retryHost": "コンピュータの一覧に戻り、1 台をタップして再試行してください。",
-      "sameNetwork": "Tailscale 経由で接続する場合を除き、両方のデバイスを同じ LAN に接続する必要があります。",
-      "sameSubnet": "Ethernet と Wi-Fi が同じサブネットに属している必要があります。",
+      "relayAnywhere": "Orca Relay ならどこからでも接続できるため、同じ Wi-Fi は不要です。",
+      "sameNetwork": "Relay を使わない場合は、スマートフォンとコンピュータが同じネットワークにあるか、両方が Tailscale に接続している必要があります。",
       "updateTailscale": "Tailscale アプリを更新してください。最近のバージョンでは再接続の不具合が修正されています。",
       "vpnRouting": "Tailscale 以外の VPN では、ローカル通信がリモートサーバーを経由する場合があります。",
       "wifiSignal": "スマートフォンの Wi-Fi の電波強度を確認してください。",
@@ -2886,7 +2889,6 @@
       "pairedCount": "{{count}} 台ペアリング済み",
       "pairedHosts": "ペアリング済みのコンピュータ",
       "platform": "プラットフォーム",
-      "reachable": "{{endpoint}} に到達可能",
       "unexpectedResponse": "予期しない応答"
     },
     "webShellUpdateFailureCopy": {
@@ -3807,7 +3809,9 @@
       "projectUnavailableOnHost": "この項目のプロジェクトはこのホストで利用できません。",
       "searchFailed": "検索に失敗しました",
       "selectedAgentDisabled": "選択した Agent は無効です。作成する前に、有効な Agent を選択してください。",
-      "jiraLinkFailed": "この Jira リンクを読み込めませんでした。入力欄を空にしてから、リンクをもう一度貼り付けてください。"
+      "jiraLinkFailed": "この Jira リンクを読み込めませんでした。入力欄を空にしてから、リンクをもう一度貼り付けてください。",
+      "noBase": "開始元のブランチが見つかりません。別のブランチを選んでもう一度お試しください。",
+      "noGitAccess": "コンピュータがこのプロジェクトの Git サーバーにサインインできませんでした。"
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} 台のホストを設定済み"
@@ -3817,7 +3821,7 @@
       "taskUnconfirmed": "タスクの送信を確認できませんでした。再送する前にワークスペースを確認してください。",
       "draftSaveFailed": "下書きの変更を保存できませんでした。再送信する前にワークスペースを確認してください。",
       "draftKept": "「新規ワークスペース」をもう一度開くと下書きが表示されます。",
-      "promptNeedsUpdate": "起動時にタスクを送信するには、そのコンピュータの Orca を更新してください。",
+      "promptNeedsNewerOrca": "タスク付きで開始するには新しいバージョンが必要です。",
       "taskNotSent": "タスクは送信されませんでした。「新規ワークスペース」をもう一度開くと下書きが表示されます。",
       "newWorkspace": "新規ワークスペース",
       "messageBot": "{{name}} にメッセージ",
@@ -3864,8 +3868,7 @@
       "noProject": "プロジェクトなし",
       "noProjectNeedsNewerOrca": "プロジェクトなしで開始するには新しいバージョンが必要です。",
       "noProjectNeedsUpdate": "Orca を更新",
-      "startWithoutProject": "プロジェクトなしで開始",
-      "updateForNoProject": "プロジェクトなしで開始するには、そのコンピューターの Orca を更新してください。"
+      "startWithoutProject": "プロジェクトなしで開始"
     }
   },
   "notifications": {

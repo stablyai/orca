@@ -1,7 +1,4 @@
-import type { SectionList } from 'react-native'
-
-/** What a FlatList, SectionList and ScrollView share. */
-type ScrollableList = Pick<SectionList, 'getScrollResponder'>
+import type { ScrollableList } from './list-place'
 
 /** For a second tap on the open tab. */
 export function scrollListToTop(list: ScrollableList | null): void {
