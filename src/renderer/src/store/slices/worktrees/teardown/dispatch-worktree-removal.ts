@@ -12,6 +12,7 @@ import { callRuntimeRpcResponse } from '../../../../runtime/rpc/calls/runtime-rp
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
 import type { RemoveWorktreeOptions } from './worktree-removal-options'
+import { warnIfWorktreeBranchRecovery } from './branch-recovery-toast'
 import { warnIfDetachedCommitsNotSaved } from './unsaved-detached-commits-toast'
 import {
   getUnfinishedWorktreeRemovalError,
@@ -102,6 +103,11 @@ export async function dispatchWorktreeRemoval(args: {
   }
   showNestedWorktreePreservedBranchesToast(result?.nestedPreservedBranches)
   warnIfDetachedCommitsNotSaved(result)
+  warnIfWorktreeBranchRecovery(result, {
+    worktreeId: args.worktreeId,
+    hostId: args.hostId,
+    runtimeEnvironmentId: args.target.kind === 'environment' ? args.target.environmentId : undefined
+  })
   // An older relay can reconnect to a new runtime without checking which one receives the request.
   if (
     result?.preservedBranch &&

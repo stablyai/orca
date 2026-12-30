@@ -1,3 +1,4 @@
+import { BranchRecoveryError, type BranchRecoveryResult } from './branch-recovery-error'
 import { errorMessage } from '#shared/errors/error-message'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import { withRepoRefMaintenancePaused } from '../../refs/maintenance/local-repo-ref-maintenance'
@@ -41,16 +42,7 @@ class BranchCheckedOutError extends Error {
 
 class BranchMovedError extends Error {}
 
-// The original ref was deleted. A cleanup request for it must never apply to a replacement.
-export class BranchRecoveryError extends Error {
-  constructor(
-    message: string,
-    cause: unknown,
-    readonly restoredHead?: string
-  ) {
-    super(message, { cause })
-  }
-}
+export { BranchRecoveryError }
 
 export async function localBranchExists(
   repoPath: string,
@@ -76,30 +68,33 @@ async function branchRecoveryResult(
   repoPath: string,
   branchName: string,
   expectedHead: string,
-  failure: BranchRecoveryError,
+  restored: boolean,
+  cause: unknown,
   options: GitWorktreeExecOptions
-): Promise<RemoveWorktreeResult> {
+): Promise<BranchRecoveryResult> {
+  const tip = { branchName, head: expectedHead }
   const live = await readLiveLocalBranchHead(repoPath, branchName, options)
-  if (live && live === failure.restoredHead) {
+  if (restored && live === expectedHead) {
     return {
       branchDeleted: false,
-      branchDeleteOutcome:
-        failure.cause instanceof BranchCheckedOutError ? 'checked-out' : 'preserved',
-      warning: `Git restored the tip of "${branchName}" after deletion. Its earlier reflog may be gone.`
+      branchDeleteOutcome: cause instanceof BranchCheckedOutError ? 'checked-out' : 'preserved',
+      branchRecovery: { ...tip, status: 'restored' }
     }
   }
-  const warning = `Orca couldn't confirm the restoration of "${branchName}" at ${expectedHead}. Check the branch in Git.`
+  const unconfirmed: BranchRecoveryResult = {
+    branchRecovery: { ...tip, status: 'unconfirmed' }
+  }
   if (live) {
-    return { branchDeleted: false, branchDeleteOutcome: 'skipped', warning }
+    return { ...unconfirmed, branchDeleted: false, branchDeleteOutcome: 'skipped' }
   }
   // An unreadable ref does not prove deletion.
   if (await localBranchExists(repoPath, branchName, options).catch(() => true)) {
-    return { warning }
+    return unconfirmed
   }
   return {
     branchDeleted: true,
     branchDeleteOutcome: 'deleted',
-    warning: `Local branch "${branchName}" is missing after deletion. Its last known tip was ${expectedHead}.`
+    branchRecovery: { ...tip, status: 'missing' }
   }
 }
 
@@ -179,10 +174,7 @@ export async function deleteBranchAfterWorktreeRemoval(
     }
   } catch (error) {
     if (error instanceof BranchRecoveryError) {
-      return branchRecoveryResult(repoPath, branchName, preservedHead, error, {
-        ...options,
-        signal: undefined
-      })
+      return error.result
     }
     if (error instanceof BranchCheckedOutError || isBranchCheckedOutInWorktreeError(error)) {
       return { branchDeleted: false, branchDeleteOutcome: 'checked-out' }
@@ -322,6 +314,9 @@ async function deleteBranchUnlessProtected(
       throw new BranchCheckedOutError(branchName)
     }
   } catch (error) {
+    let cause = error
+    let message: string | undefined
+    let restored = false
     try {
       const restoreArgs = ['update-ref', '--no-deref', `refs/heads/${branchName}`, expectedHead, '']
       // Omit caller abort signal so a mid-flight cancellation cannot strand the deleted ref.
@@ -334,12 +329,19 @@ async function deleteBranchUnlessProtected(
             })
           )
         : runGit(restoreArgs, repoPath))
+      restored = true
     } catch (restoreError) {
-      const message = `Could not restore local branch "${branchName}" at ${expectedHead} after deletion.`
+      cause = restoreError
+      message = `Could not restore local branch "${branchName}" at ${expectedHead} after deletion.`
       console.warn(`[git] ${message}`, restoreError)
-      throw new BranchRecoveryError(message, restoreError)
     }
-    throw new BranchRecoveryError(errorMessage(error), error, expectedHead)
+    const result = await branchRecoveryResult(repoPath, branchName, expectedHead, restored, cause, {
+      ...options,
+      // Bound the verification reads independently of the original removal.
+      admissionTier: 'interactive',
+      signal: AbortSignal.timeout(3000)
+    })
+    throw new BranchRecoveryError(message ?? errorMessage(error), cause, result)
   }
   try {
     await runGit(['config', '--remove-section', `branch.${branchName}`], repoPath)

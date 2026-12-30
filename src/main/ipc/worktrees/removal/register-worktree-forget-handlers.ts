@@ -1,8 +1,8 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   RemoveWorktreeResult,
-  ForceDeleteWorktreeBranchResult
-} from '../../../../shared/worktree/create-types'
+  ForceDeleteWorktreeBranchReply
+} from '#shared/worktree/create-types'
 import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
 import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import {
@@ -193,9 +193,10 @@ export function registerWorktreeForgetHandlers(
         worktreeId: string
         branchName: string
         expectedHead: string
+        supportsBranchRecovery?: true
         hostId?: ExecutionHostId
       }
-    ): Promise<ForceDeleteWorktreeBranchResult> => {
+    ): Promise<ForceDeleteWorktreeBranchReply> => {
       const { repoId } = parseWorktreeId(args.worktreeId)
       const cleanupTarget = getPreservedBranchCleanupTarget(
         args.worktreeId,
@@ -228,6 +229,9 @@ export function registerWorktreeForgetHandlers(
         if (error instanceof BranchRecoveryError) {
           if (isPending()) {
             preservedBranchCleanupByScope.delete(key)
+          }
+          if (args.supportsBranchRecovery === true) {
+            return { branchRecovery: error.result.branchRecovery.status, message: error.message }
           }
         } else if (!isPending()) {
           throw new Error(notPendingMessage(args.branchName), { cause: error })
