@@ -50,6 +50,7 @@ export const phoneBotSchema = z.looseObject({
   teamsCompanies: BotSchema.shape.teamsCompanies,
   telegramBots: BotSchema.shape.telegramBots,
   larkApps: BotSchema.shape.larkApps,
+  pluginAccounts: BotSchema.shape.pluginAccounts,
   google: BotSchema.shape.google,
   lookAround: BotSchema.shape.lookAround,
   tidyUp: BotSchema.shape.tidyUp,
@@ -299,6 +300,7 @@ export const pairedServerAsksServersRead = bindDeferredRpcOperation(
 // What a bot row's line reads of a thread's link; a link it can't read is dropped, not its folder.
 const botRowLinkSchema = z.looseObject({
   source: z.enum(CONNECTOR_SOURCES),
+  appName: z.string().optional(),
   externalId: z.string().optional(),
   bot: z.object({ botId: z.string(), kind: z.enum(['bot', 'bot-chat']) }).optional(),
   sessionId: z.string(),

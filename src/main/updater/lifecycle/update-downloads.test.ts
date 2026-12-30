@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { app, autoUpdater, powerMonitor } from 'electron'
 import type * as PrereleaseFeed from '../releases/updater-prerelease-feed'
+import type * as LinuxUpdatePackageType from '../linux-package/linux-update-package-type'
 import { UpdaterSetup } from './updater-setup'
 import { beginMacUpdateDownload } from '../mac-install/updater-mac-install'
 
@@ -14,6 +15,9 @@ const feedUrls: string[] = []
 const downloadUrls: string[] = []
 let currentFeedUrl = ''
 let nextDownloadFailure: Error | null = null
+let linuxExternallyManagedHandler:
+  | ((options?: { version?: string; isRoutineRelease?: boolean }) => Promise<boolean>)
+  | null = null
 
 vi.mock('electron', async () => {
   const { EventEmitter } = await import('node:events')
@@ -44,6 +48,16 @@ vi.mock('../releases/updater-prerelease-feed', async (importOriginal) => ({
   ) => ({ state: 'ready', tags: options.releaseFilter ? feedState.perfTags : feedState.tags })
 }))
 vi.mock('../releases/updater-changelog', () => ({ fetchChangelog: async () => null }))
+vi.mock('../linux-package/linux-update-package-type', async (importOriginal) => {
+  const actual = await importOriginal<typeof LinuxUpdatePackageType>()
+  return {
+    ...actual,
+    isExternallyManagedLinuxInstall: (options?: { version?: string; isRoutineRelease?: boolean }) =>
+      linuxExternallyManagedHandler
+        ? linuxExternallyManagedHandler(options)
+        : actual.isExternallyManagedLinuxInstall(options)
+  }
+})
 
 const jsUpdater = Object.assign(new EventEmitter(), {
   setFeedURL: (options: { url: string }) => {
@@ -100,6 +114,7 @@ beforeEach(async () => {
   downloadUrls.length = 0
   currentFeedUrl = ''
   nextDownloadFailure = null
+  linuxExternallyManagedHandler = null
 
   updater = new UpdaterSetup()
   updater.setupAutoUpdater(null, { getLastUpdateCheckAt: () => Date.now() })
@@ -168,6 +183,67 @@ it('keeps retrying the offered download directly after a network error', async (
 
   expect(downloadUrls).toEqual([releaseUrl('1.4.325'), releaseUrl('1.4.325')])
   expect(updater.getUpdateStatus()).toMatchObject({ state: 'downloading', version: '1.4.325' })
+})
+
+it('handles repo-managed Linux offers, pinned retries after errors, and stale check races', async () => {
+  Object.defineProperty(process, 'platform', { value: 'linux' })
+  let [repoEnabled, deferRoutine] = [true, false]
+  let resolveStale: ((v: boolean) => void) | null = null
+  const st = () => updater.getUpdateStatus()
+  const check = async (o?: Parameters<typeof updater.checkForUpdatesFromMenu>[0]) => {
+    updater.checkForUpdatesFromMenu(o)
+    await flushAsync()
+  }
+  const dl = async () => {
+    updater.downloadUpdate()
+    await flushAsync()
+  }
+  const expectManual = (version: string) => {
+    expect(st()).toMatchObject({ state: 'available', version })
+    expect(st()).not.toHaveProperty('externallyManaged', true)
+  }
+  linuxExternallyManagedHandler = async (o) =>
+    o?.isRoutineRelease && deferRoutine
+      ? new Promise<boolean>((r) => {
+          resolveStale = r
+        })
+      : Boolean(repoEnabled && o?.isRoutineRelease && o.version && !o.version.includes('-'))
+
+  await check()
+  expect(st()).toMatchObject({ state: 'available', version: '1.4.325', externallyManaged: true })
+  await dl()
+  expect(downloadUrls).toEqual([])
+  expect(st()).toMatchObject({
+    state: 'error',
+    messageCode: 'linuxPackageExternallyManaged',
+    retryable: false
+  })
+
+  repoEnabled = false
+  await check()
+  expectManual('1.4.325')
+
+  // A stale routine check settling after a same-version pinned replacement must not clear it,
+  // and retrying that pinned stable offer after an error restores the release feed must still work.
+  deferRoutine = true
+  updater.downloadUpdate()
+  expect(resolveStale).not.toBeNull()
+
+  repoEnabled = true
+  await check({ channel: 'stable', targetTag: 'v1.4.325' })
+  expectManual('1.4.325')
+  resolveStale!(true)
+  await flushAsync()
+  expect(st()).toMatchObject({ state: 'available', version: '1.4.325' })
+
+  await failDownload('net::ERR_CONNECTION_RESET')
+  await failDownload('net::ERR_CONNECTION_RESET')
+  await check({ channel: 'stable', targetTag: 'v1.4.400' })
+  expectManual('1.4.400')
+  await dl()
+  const u325 = releaseUrl('1.4.325')
+  expect(downloadUrls).toEqual([u325, u325, releaseUrl('1.4.400')])
+  expect(st()).toMatchObject({ state: 'downloading', version: '1.4.400' })
 })
 
 it('reveals a suppressed offer when switching automatic updates to off after first failure', async () => {

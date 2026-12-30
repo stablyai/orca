@@ -4,6 +4,7 @@ import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent
 import {
   actsForOwner,
   distinctAskers,
+  whoAsked,
   OWNER_ACTS_FOR,
   type BotRequestAsker
 } from '#shared/bots/access/bot-acts-for'
@@ -67,7 +68,8 @@ export function withCarriedAskers<T extends Pick<BotActingTurn, 'askers' | 'aske
           people: distinctAskers([
             ...(turn.isFor?.people ?? turn.askers),
             ...(isFor.length > 0 ? isFor : carried)
-          ])
+          ]),
+          asked: [...(turn.isFor?.asked ?? []), ...whoAsked(isFor)]
         }
       }
 }
