@@ -30,7 +30,11 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../src/shared/quick-open/quick-open-path-search'
-import { automationRunStatusLabel, runMatchesOutcome } from './automation-run-presentation'
+import {
+  automationRunStartedAt,
+  automationRunStatusLabel,
+  runMatchesOutcome
+} from './automation-run-presentation'
 import { automationRunPrecheckSkipText } from './automation-run-precheck-text'
 
 // On an automation's page its name would repeat on every row, so the status leads there.
@@ -91,7 +95,7 @@ function useAutomationRunRows(
       <AutomationRunRow
         key={run.id}
         run={run}
-        time={formatTime(run.startedAt ?? run.scheduledFor)}
+        time={formatTime(automationRunStartedAt(run) ?? run.scheduledFor)}
         ownPage={ownPage}
         onSelect={onSelect}
       />
