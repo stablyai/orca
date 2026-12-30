@@ -170,20 +170,21 @@ export function registerProjectHostSetupHandlers(
         result.alreadyExisted || result.repo.gitRemoteIdentity === undefined
           ? await readCurrentGitRemoteIdentity(result.repo)
           : result.repo
+      const setup = { ...args, hostId: getRepoExecutionHostId(result.repo) }
       let aligned: ProjectHostSetupResult
       try {
         const repo = await linkImportedFolderToProject(
           () => store,
           result.repo,
           folderRemote,
-          { ...args, hostId: getRepoExecutionHostId(result.repo) },
+          setup,
           metadata
         )
         aligned = buildProjectHostSetupResult(store, repo)
       } catch (err) {
         // Failed linking must not leave a newly registered repo or authorization root.
         if (!result.alreadyExisted) {
-          rollbackUnclaimedRegistration(store, result.repo)
+          rollbackUnclaimedRegistration(store, result.repo, setup)
           invalidateAuthorizedRootsCache()
         }
         notifyReposChanged(mainWindow)

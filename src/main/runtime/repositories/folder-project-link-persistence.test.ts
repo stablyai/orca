@@ -26,7 +26,7 @@ it('retains folder ownership through linking and reload', async () => {
     const args = { kind: 'folder', path, hostId: 'local', projectId: 'repo:other-machine' } as const
     const result = await runtime.setupProjectExistingFolder(args)
     // A slower registration attempt must not remove a folder claimed by the winner.
-    rollbackUnclaimedRegistration(store, added.repo)
+    rollbackUnclaimedRegistration(store, added.repo, { ...args })
     expect(store.getRepo(added.repo.id)?.linkedFolderProjectId).toBe('repo:other-machine')
     expect(result.setup.projectId).toBe(args.projectId)
     expect(result.repo.id).toBe(added.repo.id)

@@ -322,7 +322,7 @@ export class RuntimeProjectHostSetupController {
     } catch (error) {
       if (repoWasCreated) {
         // Rollback must remove only this host's row, never a same-id sibling.
-        rollbackUnclaimedRegistration(this.deps.getStore(), initialRepo)
+        rollbackUnclaimedRegistration(this.deps.getStore(), initialRepo, args)
         this.deps.invalidateResolvedWorktrees()
         this.deps.invalidateWorktreeScan(initialRepo.id)
         invalidateAuthorizedRootsCache()

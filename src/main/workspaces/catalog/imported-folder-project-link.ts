@@ -22,18 +22,46 @@ export type RepositoryMetadataOwner = {
   proveOriginIsNotFork: (repo: Repo, projectId: string) => Promise<boolean>
 }
 
-/** A concurrent import can claim a new registration while its creator is awaiting metadata. */
-export function rollbackUnclaimedRegistration(store: RuntimeStore | null, repo: Repo): void {
+/** The setups that linked each row, named by their arguments object. Two are enough to know another one did. */
+const setupsByRow = new Map<string, Set<ProjectHostSetupExistingFolderArgs>>()
+
+function rowKey(repo: Repo): string {
+  return `${getRepoExecutionHostId(repo)}\0${repo.id}`
+}
+
+function recordLink(repo: Repo, setup: ProjectHostSetupExistingFolderArgs): void {
+  const setups = setupsByRow.get(rowKey(repo)) ?? new Set()
+  setupsByRow.set(rowKey(repo), setups)
+  if (setups.size < 2) {
+    setups.add(setup)
+  }
+}
+
+/** Removes the row a failed setup added, unless another setup linked it while this one was waiting. */
+export function rollbackUnclaimedRegistration(
+  store: RuntimeStore | null,
+  repo: Repo,
+  /** The same object this setup passed to `linkImportedFolderToProject`. */
+  setup: ProjectHostSetupExistingFolderArgs
+): void {
   const host = getRepoExecutionHostId(repo)
+  const setups = setupsByRow.get(rowKey(repo))
+  const linkedByThis = setups?.has(setup) === true
+  if (setups && setups.size > (linkedByThis ? 1 : 0)) {
+    return
+  }
   const current = store
     ?.getRepos()
     .find((entry) => entry.id === repo.id && getRepoExecutionHostId(entry) === host)
   if (
     current &&
     current.path === repo.path &&
-    !current.linkedFolderProjectId &&
-    current.projectHostSetupMethod === repo.projectHostSetupMethod
+    // Project settings can link a row too.
+    (linkedByThis ||
+      (!current.linkedFolderProjectId &&
+        current.projectHostSetupMethod === repo.projectHostSetupMethod))
   ) {
+    setupsByRow.delete(rowKey(repo))
     store?.removeProjectForHost(current, 'automatic')
   }
 }
@@ -139,6 +167,7 @@ export async function linkImportedFolderToProject(
   if (!updated) {
     throw new Error(`Project setup repo disappeared before it could be linked: ${repo.id}`)
   }
+  recordLink(updated, args)
   if (getProjectIdentityKey(updated) !== args.projectId) {
     throw new Error('Imported folder does not match the selected project identity.')
   }
