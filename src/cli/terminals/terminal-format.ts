@@ -113,7 +113,9 @@ export function formatTerminalMetadata({
     `handle: ${metadata.handle}`,
     `incarnationId: ${metadata.incarnationId ?? 'none'}`,
     `connected: ${metadata.connected}`,
-    ...(metadata.exitCause ? [`exitCause: ${describeTerminalExitCause(metadata.exitCause)}`] : [])
+    ...(metadata.exitCause
+      ? [`exitCause: ${describeTerminalExitCause(metadata.exitCause, 'Terminal process')}`]
+      : [])
   ].join('\n')
 }
 
