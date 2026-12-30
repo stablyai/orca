@@ -12,9 +12,9 @@ export type BrowserPagePaletteActivationFailure =
   | 'missing-tab'
   | 'missing-worktree'
 
-export type BrowserPageFocusTarget = 'address-bar' | 'webview'
+type BrowserPageFocusTarget = 'address-bar' | 'webview'
 
-export type BrowserPagePaletteActivationResult =
+type BrowserPagePaletteActivationResult =
   | { status: 'activated'; pageId: string; focusTarget: BrowserPageFocusTarget }
   | { status: 'blocked' }
   | { status: 'failed'; reason: BrowserPagePaletteActivationFailure }

@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query'
 import { hostScreenState } from '../../query/host-query-screen-state'
 import type { ConnectionState } from '../../transport/connection/connection-state'
+import { loadErrorLine } from '../../components/feedback/load-error-description'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { DirectoryState } from './file-tree'
 import type { DirectoryRead } from './mobile-file-explorer-operations'
@@ -81,8 +82,7 @@ export function folderState(
     case 'empty-error':
       return {
         entries: [],
-        error:
-          read.error?.message || t('files.fileExplorerPanel.loadFailed', 'Unable to load files')
+        error: loadErrorLine(read.error, t)
       }
     case 'empty-connecting':
     case 'empty-offline':

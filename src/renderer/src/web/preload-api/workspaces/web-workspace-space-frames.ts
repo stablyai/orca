@@ -140,7 +140,7 @@ function isWorkspaceSpaceScanProgress(value: unknown): value is WorkspaceSpaceSc
   )
 }
 
-export type ParsedAnalyzeStreamFrame = WorkspaceSpaceAnalyzeStreamFrame | { kind: 'invalid-result' }
+type ParsedAnalyzeStreamFrame = WorkspaceSpaceAnalyzeStreamFrame | { kind: 'invalid-result' }
 
 export function readAnalyzeStreamFrame(value: unknown): ParsedAnalyzeStreamFrame | null {
   if (!isPlainRecord(value)) {
@@ -194,7 +194,7 @@ export function readAnalysisPageResponse(
   return isWorkspaceSpaceAnalysisPage(value.page) ? { empty: false, page: value.page } : null
 }
 
-export type PagedAnalysisAssembler = {
+type PagedAnalysisAssembler = {
   push: (
     page: WorkspaceSpaceAnalysisPage
   ) =>

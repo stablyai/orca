@@ -13,7 +13,7 @@ export type CachedPaneEnvelopeMeta = {
   claudeSettledRequests?: readonly ClaudeSettledRequest[]
 }
 
-export type CachedPaneReplaySelection = {
+type CachedPaneReplaySelection = {
   event: AgentHookEventPayload
   meta: CachedPaneEnvelopeMeta
 }
