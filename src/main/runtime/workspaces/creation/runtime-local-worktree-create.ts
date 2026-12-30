@@ -46,7 +46,10 @@ import {
   createRuntimeLocalGitWorktree,
   startRuntimeLocalBaseRefRefresh
 } from './runtime-local-git-worktree-create'
-import { resolveRuntimeLocalWorktreeCreateBase } from './runtime-local-worktree-create-base'
+import {
+  resolveRuntimeLocalWorktreeCreateBase,
+  type RuntimeLocalWorktreeCreateBase
+} from './runtime-local-worktree-create-base'
 import { materializeRuntimeLocalWorktree } from './runtime-local-worktree-materialization'
 import {
   holdInFlightWorktreeCreate,
@@ -105,6 +108,20 @@ async function createEffectMayRemain(args: {
     }
   }
   return false
+}
+
+function formatLocalBaseWarning(
+  base: RuntimeLocalWorktreeCreateBase,
+  head: string,
+  checkoutExistingBranch: boolean
+): string | undefined {
+  const drift = base.behindUpstream
+  if (checkoutExistingBranch || !drift || drift.oid !== head) {
+    return undefined
+  }
+  const count = (n: number) => `${n} commit${n === 1 ? '' : 's'}`
+  const ahead = drift.ahead ? ` and ${count(drift.ahead)} ahead of` : ''
+  return `Local base "${base.baseBranch}" was ${count(drift.behind)} behind${ahead} the last fetched "${drift.ref}". To start from the remote branch, fetch first and pass its ref with --base-branch.`
 }
 
 async function performRuntimeLocalWorktreeCreate<T>(
@@ -183,9 +200,13 @@ async function performRuntimeLocalWorktreeCreate<T>(
     )
   }
   const { baseBranch, trackingBase, refreshResult } = chosenBase
+  // Only CLI and worker receipts consume this advisory. Desktop creates skip the extra Git work.
+  const includeUpstream =
+    request.cliProvenance?.kind === 'created-by-cli' || request.warnIfLocalBaseBehind === true
   const base = await resolveRuntimeLocalWorktreeCreateBase({
     repoPath: repo.path,
     baseBranch,
+    includeUpstream,
     localWorktreeGitOptions: worktreeGitOptions,
     allowLocalBaseFallback: request.allowLocalBaseFallback === true,
     preprobed: trackingBase ? { remoteTrackingBase: trackingBase } : undefined,
@@ -198,6 +219,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
   const baseRefRefresh = startRuntimeLocalBaseRefRefresh({
     repoPath: repo.path,
     base,
+    includeUpstream,
     refreshResult,
     allowLocalBaseFallback: request.allowLocalBaseFallback === true,
     localWorktreeGitOptions: worktreeGitOptions,
@@ -306,16 +328,9 @@ async function performRuntimeLocalWorktreeCreate<T>(
       },
       timing: args.timing
     })
-    const drift = base.behindUpstream
-    let localBaseWarning: string | undefined
-    if (!candidate.checkoutExistingBranch && drift && drift.oid === git.created.head) {
-      const count = (n: number) => `${n} commit${n === 1 ? '' : 's'}`
-      const ahead = drift.ahead ? ` and ${count(drift.ahead)} ahead of` : ''
-      localBaseWarning = `Local base "${base.baseBranch}" was ${count(drift.behind)} behind${ahead} the last fetched "${drift.ref}". To start from the remote branch, fetch first and pass its ref with --base-branch.`
-    }
     const staleBaseWarning = [
       git.staleBase?.message,
-      localBaseWarning,
+      formatLocalBaseWarning(base, git.created.head, candidate.checkoutExistingBranch),
       materialized.staleBaseWarning
     ]
       .filter(Boolean)

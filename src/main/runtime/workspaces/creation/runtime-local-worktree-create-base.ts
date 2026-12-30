@@ -34,6 +34,7 @@ export type PreprobedTrackingBase = {
 /** Resolve base/fallback before naming so branch reuse and conflict checks see the actual add base. */
 export async function resolveRuntimeLocalWorktreeCreateBase(args: {
   repoPath: string
+  includeUpstream?: boolean
   baseBranch: string
   localWorktreeGitOptions: LocalGitExecOptions
   allowLocalBaseFallback: boolean
@@ -65,7 +66,7 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
     }
   }
   const remoteTrackingBase = await args.resolveRemoteTrackingBase(repoPath, baseBranch, options)
-  const localOptions = { ...options, includeUpstream: true }
+  const localOptions = { ...options, includeUpstream: args.includeUpstream }
   if (!remoteTrackingBase) {
     const { usable, verified, behindUpstream } = await probeLocalWorktreeBaseRef(
       repoPath,
@@ -162,6 +163,7 @@ export async function resolveRuntimeLocalWorktreeCreateBase(args: {
 /** Revalidate a deferred tracking base after failed/cached refresh; switch to exact local branch only on proven absence. */
 export async function applyDeferredTrackingBaseFallbackIfAbsent(args: {
   repoPath: string
+  includeUpstream?: boolean
   base: RuntimeLocalWorktreeCreateBase
   remoteTrackingBase: RemoteTrackingBase
   refresh: RemoteFetchResult
@@ -184,7 +186,7 @@ export async function applyDeferredTrackingBaseFallbackIfAbsent(args: {
   if (exactProbe.status !== 'absent') {
     return false
   }
-  const localOptions = { ...localWorktreeGitOptions, includeUpstream: true }
+  const localOptions = { ...localWorktreeGitOptions, includeUpstream: args.includeUpstream }
   const namedLocal = await verifyExactLocalBranch(repoPath, base.baseBranch, localOptions)
   if (namedLocal) {
     Object.assign(base, namedLocal, { remoteTrackingBase: null })
