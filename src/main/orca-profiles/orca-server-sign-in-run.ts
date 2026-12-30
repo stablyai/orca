@@ -5,8 +5,8 @@ import {
   type OrcaAccountServerStatus,
   type OrcaAccountSignInIntent,
   type OrcaAccountSignInPrompt
-} from '../../shared/orca-account-server-sign-in'
-import { HostCopyError } from '../../shared/host-copy/host-copy-error'
+} from '#shared/orca-account-server-sign-in'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import type { CallerOwnedSignInChannel } from '../runtime/caller-owned-sign-in-contract'
 import type { OrcaAccountService } from './orca-account-service'
 import {

@@ -5,8 +5,8 @@ import type {
   LinearProjectListRequest,
   LinearIssueTaskUpdateRequest,
   LinearStatusSetRequest
-} from '../../shared/linear/agent-access'
-import { clampLinearSearchLimit } from '../../shared/linear/agent-access'
+} from '#shared/linear/agent-access'
+import { clampLinearSearchLimit } from '#shared/linear/agent-access'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'

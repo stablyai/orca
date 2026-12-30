@@ -3,21 +3,21 @@ import {
   createStructuredChatNamingFailures,
   type NamingRunFailure
 } from './conversation-naming/structured-chat-naming-failures'
-import { chatNamingFailure } from '../../shared/text-generation/chat-naming-failure-copy'
+import { chatNamingFailure } from '#shared/text-generation/chat-naming-failure-copy'
 import {
   createStructuredChatNamingWork,
   type NamingRequest
 } from './conversation-naming/structured-chat-naming-work'
 import type { StructuredAgentSessionStatusObserverOptions } from './agent-session-wire/observations/structured-agent-session-status-observation'
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionStatusSummary } from '../../shared/agent-session/agent-session-wire'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import {
   clampConversationNameFirstPrompt,
   conversationNameSeed
-} from '../../shared/source-control/ai/generation/conversation-name-generation'
-import { hasStructuredChatPromptText } from '../../shared/agent-session/requests/structured-agent-session-first-prompt'
-import { readAgentSessionContinuationSourceTitle } from '../../shared/agent-session/conversation-context/agent-session-continuation-source-title'
-import { ownRetainedString } from '../../shared/text/own-retained-string'
+} from '#shared/source-control/ai/generation/conversation-name-generation'
+import { hasStructuredChatPromptText } from '#shared/agent-session/requests/structured-agent-session-first-prompt'
+import { readAgentSessionContinuationSourceTitle } from '#shared/agent-session/conversation-context/agent-session-continuation-source-title'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import type { StructuredAgentSessionConversationNaming } from './agent-session-wire/host/structured-agent-session-host-types'
 import { neverThrowingStructuredAgentSessionLogger } from './agent-session-wire/host/structured-agent-session-logger'
 import { keepsAutomaticGeneration } from './conversation-naming/structured-chat-automatic-generation'

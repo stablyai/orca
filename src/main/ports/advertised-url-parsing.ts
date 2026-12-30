@@ -1,8 +1,8 @@
 /* eslint-disable no-control-regex -- Terminal control-sequence parsing intentionally matches raw control bytes. */
-import { isCanonicalIpv4Loopback } from '../../shared/network/loopback-address'
-import { isPrivateIpv6Address } from '../../shared/network/private-ipv6-address'
-import { ESCAPE_SEQUENCE_PATTERN } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { ownRetainedString } from '../../shared/text/own-retained-string'
+import { isCanonicalIpv4Loopback } from '#shared/network/loopback-address'
+import { isPrivateIpv6Address } from '#shared/network/private-ipv6-address'
+import { ESCAPE_SEQUENCE_PATTERN } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import type {
   AdvertisedUrl,
   AdvertisedUrlChangeEvent,

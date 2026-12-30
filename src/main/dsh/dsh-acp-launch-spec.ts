@@ -5,10 +5,10 @@ import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absenc
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { DSH_ACP_DIALECT } from '../acp/acp-dialects/dsh-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
-import { isValidEnvironmentVariableName } from '../../shared/shell/launch/environment-overlay'
+import { isValidEnvironmentVariableName } from '#shared/shell/launch/environment-overlay'
 import type { AcpInstructionsDelivery } from '../acp/launch/acp-instructions'
-import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '../../shared/agent-launch/catalog/acp-chat-command-display'
+import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { ACP_CHAT_COMMAND_IGNORING_TERMINAL } from '#shared/agent-launch/catalog/acp-chat-command-display'
 import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
