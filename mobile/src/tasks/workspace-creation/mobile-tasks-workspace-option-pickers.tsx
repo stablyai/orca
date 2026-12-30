@@ -1,12 +1,13 @@
 import { branchRefLabels, branchRefLabel } from '../../../../src/shared/git/refs/branch-ref-label'
 import type { WorkspaceCreationSheetsModel } from './workspace-creation-sheets'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
-import { View, Text, Pressable, ActivityIndicator } from 'react-native'
+import { View, Text, Pressable } from 'react-native'
 import { TextField } from '../../components/composer-input/TextField'
 import { Search, Pencil } from 'lucide-react-native'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { TASK_SECONDARY_DRAWER_Z_INDEX } from '../task-list/mobile-tasks-options'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 export function renderMobileTasksWorkspaceBaseBranchPicker(model: WorkspaceCreationSheetsModel) {
   const {
@@ -81,9 +82,7 @@ export function renderMobileTasksWorkspaceBaseBranchPicker(model: WorkspaceCreat
             ))}
           </ListGroup>
           {form.baseBranchLoading ? (
-            <View style={styles.drawerLoadingRow}>
-              <ActivityIndicator size="small" color={colors.textSecondary} />
-            </View>
+            <WaitSpinner style={styles.drawerLoadingRow} />
           ) : form.baseBranchError ? (
             <Text style={styles.detailError}>{form.baseBranchError}</Text>
           ) : form.baseBranchQuery.trim() && form.baseBranchResults.length === 0 ? (
