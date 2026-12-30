@@ -1,5 +1,5 @@
-import type { ParsedTerminalFileLink } from '../../../../../../shared/terminal/links/terminal-links'
-import { toWorktreeRelativePath } from '../../../../../../shared/terminal/links/terminal-links'
+import type { ParsedTerminalFileLink } from '#shared/terminal/links/terminal-links'
+import { toWorktreeRelativePath } from '#shared/terminal/links/terminal-links'
 import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
 import { joinPath } from '@/lib/path'
 import {

@@ -65,13 +65,13 @@ function hookPaneKeyOf(body: unknown): string | undefined {
   return typeof paneKey === 'string' && paneKey.trim() ? paneKey.trim() : undefined
 }
 
-export type AntigravityPrefetchOptions = {
+type AntigravityPrefetchOptions = {
   includeStopReply?: boolean
   maxWaitMs?: number
 }
 
 /** Reads off the event loop every Antigravity transcript field this hook's normalization would need (#55044). */
-export async function prefetchAntigravityHookTranscriptReads(
+async function prefetchAntigravityHookTranscriptReads(
   state: HookListenerState,
   body: unknown,
   reads: PrefetchedAntigravityTranscriptReads = createPrefetchedAntigravityTranscriptReads(),

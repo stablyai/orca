@@ -1,6 +1,6 @@
 import { invalidateTerminalParkingInputs } from '@/store/terminals/parking/terminal-parking-input-events'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** Each stage is its own task so a slow pointer sweep never stacks mount, style/layout and WebGL into one long frame. */
 export type TerminalPrewarmStage =

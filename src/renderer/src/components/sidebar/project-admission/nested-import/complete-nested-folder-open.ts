@@ -1,15 +1,15 @@
 import { toast } from 'sonner'
 import { appStoreActions } from '@/store/actions'
-import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { NestedRepoScanResult } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { CapturedRuntimeOwner } from '../host-selection/add-repo-runtime-owner'
 import { trackNestedFolderOpen } from './track-nested-folder-open'
 import {
   openFolderConfirmation,
   type FolderHandoff
 } from '../host-selection/use-add-repo-hosted-controller'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 
 export async function completeNestedFolderOpen(args: {
   scan: NestedRepoScanResult

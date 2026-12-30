@@ -3,9 +3,9 @@ import {
   withHeldArrivals,
   withHeldProjectRecency,
   type ProjectRecencyRows
-} from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
-import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
-import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+} from '#shared/sidebar-list/feed/sidebar-feed-index'
+import type { WorkspaceSortBy as SortBy } from '#shared/workspace-view/workspace-row-sort'
+import type { ProjectOrderBy } from '#shared/ui-chrome/ui-chrome-types'
 import { mergeHeldOrder } from '#shared/collections/held-order'
 import { afterRowCardCrossing } from '@/components/activity/thread-preview/hover-card-handoff'
 import { reuseArrayIfEqual } from '@/lib/workspace/activity/worktree-agent-row-selectors'

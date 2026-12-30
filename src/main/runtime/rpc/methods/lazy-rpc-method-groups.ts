@@ -211,6 +211,10 @@ const SESSION_GROUPS = [
   ),
   group(['threads.'], async () => (await import('./threads/threads')).THREAD_METHODS),
   group(
+    ['mobileAnnouncements.'],
+    async () => (await import('./client-state/mobile-announcements')).MOBILE_ANNOUNCEMENT_METHODS
+  ),
+  group(
     ['window.'],
     async () => (await import('./window-ownership/window-ownership')).WINDOW_OWNERSHIP_METHODS
   ),

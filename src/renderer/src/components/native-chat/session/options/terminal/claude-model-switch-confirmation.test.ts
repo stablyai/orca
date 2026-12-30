@@ -5,11 +5,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 import * as terminalData from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
 import * as sidecar from '@/components/terminal-pane/pty-transport/delivery/pty-data-sidecar-subscriptions'
 import { useNativeChatSessionOptionCommand } from './use-native-chat-session-option-command'
-import { toRemoteRuntimePtyId } from '../../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
   RUNTIME_PROTOCOL_VERSION
-} from '../../../../../../../shared/remote-runtime/protocol/protocol-version'
+} from '#shared/remote-runtime/protocol/protocol-version'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { createClaudeModelSwitchConfirmationObserver } from './claude-model-switch-confirmation'

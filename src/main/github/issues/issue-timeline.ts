@@ -1,9 +1,9 @@
 import type {
   GitHubIssueTimelineItem,
   GitHubIssueTimelineTarget
-} from '../../../shared/github/comments/comment-types'
+} from '#shared/github/comments/comment-types'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import type { GitHubRepoExecOptions } from '../repositories/github-api-repository'
 import { githubHostExecOptions } from '../repositories/github-repository-host'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'

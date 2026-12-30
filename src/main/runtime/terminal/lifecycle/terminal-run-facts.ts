@@ -1,3 +1,4 @@
+import type { TerminalCloseClaim } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import {
   spawnCommitBindingOrigin,
   type PtySpawnCommitOrigin
@@ -64,7 +65,7 @@ export class TerminalRunFactsRegister {
   private readonly lastAttentionInputAtByPtyId = new Map<string, number>()
   private readonly lastTypedInputAtByPtyId = new Map<string, number>()
   private readonly typedInputRevisionByPtyId = new Map<string, number>()
-  private readonly closingUntilByPtyId = new Map<string, number>()
+  private readonly closeClaimByPtyId = new Map<string, TerminalCloseClaim & { until: number }>()
   private readonly personTypingByPtyId = new Set<string>()
   private readonly userOpenedByPtyId = new Set<string>()
   private readonly unattributedDraftSeenAtByPtyId = new Map<string, number>()
@@ -123,6 +124,7 @@ export class TerminalRunFactsRegister {
       this.lastTypedInputAtByPtyId.delete(commit.id)
       this.lastAttentionInputAtByPtyId.delete(commit.id)
       this.typedInputRevisionByPtyId.delete(commit.id)
+      this.closeClaimByPtyId.delete(commit.id)
       this.personTypingByPtyId.delete(commit.id)
       this.userOpenedByPtyId.delete(commit.id)
       this.unattributedDraftSeenAtByPtyId.delete(commit.id)
@@ -293,22 +295,45 @@ export class TerminalRunFactsRegister {
     return this.typedInputRevisionByPtyId.get(ptyId) ?? 0
   }
 
-  /** Settles a close on what was typed so far: false when more was, else typing is refused from here
-   *  on, rather than lost with the terminal. A close that never comes gives the terminal back. */
-  claimClose(ptyId: string, typed: number, now = Date.now()): boolean {
-    if (this.readTypedInputRevision(ptyId) !== typed) {
+  /** One close attempt settles on what was typed so far, and typing is refused from here on rather
+   *  than lost with the terminal. False when more was typed or another attempt holds it; an attempt
+   *  that never closes gives the terminal back. */
+  claimClose(ptyId: string, { id, typed }: TerminalCloseClaim, now = Date.now()): boolean {
+    const held = this.closeClaimByPtyId.get(ptyId)
+    if (
+      this.readTypedInputRevision(ptyId) !== typed ||
+      (held && held.id !== id && now < held.until)
+    ) {
       return false
     }
-    this.closingUntilByPtyId.set(ptyId, now + CLOSE_CLAIM_MS)
+    this.closeClaimByPtyId.set(ptyId, { id, typed, until: now + CLOSE_CLAIM_MS })
     return true
   }
 
-  releaseClose(ptyId: string): void {
-    this.closingUntilByPtyId.delete(ptyId)
+  /** The point of no return: only the attempt still holding the terminal may stop it, and typing
+   *  stays refused until the process is gone. */
+  commitClose(ptyId: string, { id, typed }: TerminalCloseClaim, now = Date.now()): boolean {
+    const held = this.closeClaimByPtyId.get(ptyId)
+    if (
+      held?.id !== id ||
+      held.typed !== typed ||
+      now >= held.until ||
+      this.readTypedInputRevision(ptyId) !== typed
+    ) {
+      return false
+    }
+    held.until = Infinity
+    return true
+  }
+
+  releaseClose(ptyId: string, id: string): void {
+    if (this.closeClaimByPtyId.get(ptyId)?.id === id) {
+      this.closeClaimByPtyId.delete(ptyId)
+    }
   }
 
   refusesInput(ptyId: string, inputKind: TerminalInputKind, now = Date.now()): boolean {
-    return inputKind === 'driving' && now < (this.closingUntilByPtyId.get(ptyId) ?? 0)
+    return inputKind === 'driving' && now < (this.closeClaimByPtyId.get(ptyId)?.until ?? 0)
   }
 
   /** When a composer draft no recorded input explains was first seen, e.g. one typed before an Orca
@@ -357,7 +382,7 @@ export class TerminalRunFactsRegister {
     this.lastTypedInputAtByPtyId.delete(ptyId)
     this.lastAttentionInputAtByPtyId.delete(ptyId)
     this.typedInputRevisionByPtyId.delete(ptyId)
-    this.closingUntilByPtyId.delete(ptyId)
+    this.closeClaimByPtyId.delete(ptyId)
     this.personTypingByPtyId.delete(ptyId)
     this.userOpenedByPtyId.delete(ptyId)
     this.unattributedDraftSeenAtByPtyId.delete(ptyId)

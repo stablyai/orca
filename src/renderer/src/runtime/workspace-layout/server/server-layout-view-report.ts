@@ -1,7 +1,7 @@
 // Report each frame-drawn workspace’s shown group to server main so CLI/phone opens land in view; group IDs stay server-native. Fire-and-forget.
 
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { changedActiveGroups } from '../../sync-runtime-graph/active-group-publication'
 import {
@@ -11,7 +11,7 @@ import {
 } from '../../sync-runtime-graph/window-workspace-views'
 import { serverTabIdOf } from './server-layout-frame-ids'
 import { splitLayoutReport } from './server-layout-view-report-batches'
-import type { ReportedWorkspaceView } from '../../../../../shared/workspace-layout/workspace-layout-reported-view'
+import type { ReportedWorkspaceView } from '#shared/workspace-layout/workspace-layout-reported-view'
 
 export type ServerViewReport = {
   /** Sends the frame-drawn workspaces whose group changed since the last send, if any did.

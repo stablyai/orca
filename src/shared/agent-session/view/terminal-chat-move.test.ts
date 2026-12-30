@@ -134,36 +134,12 @@ it('saves a late edit before it is ready, and is not ready once more is typed', 
   expect(ready.kind === 'ready' && (await ready.holds())).toBe(false)
 })
 
-it('expires close claim after budget and releases host hold on cancel or mismatch', async () => {
-  const closingAtCalls: (number | null | undefined)[] = []
-  let draft = 'alive after cancel'
-  let rev = 3
-  const result = await readyTerminalForChat({
-    agent: 'codex',
-    conversationId: 'conversation',
-    read: async (closingAt) => {
-      closingAtCalls.push(closingAt)
-      return line(draft, rev)
-    },
-    status: () => status('done'),
-    press: async () => {},
-    ask: async () => true,
-    keep: async () => true,
-    isCancelled: () => false
-  })
-  expect(result.kind).toBe('ready')
-  if (result.kind !== 'ready') {
-    return
-  }
-  expect(await result.holds(true)).toBe(true)
-  expect(result.claimHolds()).toBe(true)
-  vi.advanceTimersByTime(3_300)
-  expect(result.claimHolds()).toBe(false)
-  result.release()
-  expect(closingAtCalls).toContain(null)
-  draft = 'changed without typed bump'
-  expect(await result.holds(true)).toBe(false)
-  expect(closingAtCalls.at(-1)).toBe(null)
+// Another device's close can hold the terminal; closing anyway would race it.
+it('does not hold a terminal the host says another attempt holds', async () => {
+  const move = terminal({ status: status('done'), read: line('half') })
+  const ready = await move.settle()
+  move.now.read = { ...line('half'), closing: { typed: 1, claimed: false } }
+  expect(ready.kind === 'ready' && (await ready.holds('desk'))).toBe(false)
 })
 
 // The next picture can carry the same label as the one the person agreed to lose.
