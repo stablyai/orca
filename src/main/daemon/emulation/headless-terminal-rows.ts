@@ -165,15 +165,13 @@ function placeholderPrefix(line: IBufferLine, cell: IBufferCell): string | null 
     }
     let hasText = false
     for (let i = x + cell.getWidth(); i < line.length; i++) {
-      if (!line.getCell(i, cell) || !cell.getChars().trim()) {
+      if (!line.getCell(i, cell) || cell.isInverse()) {
+        return null
+      }
+      if (!cell.getChars().trim()) {
         continue
       }
-      if (
-        cell.isInverse() ||
-        !cell.isBgDefault() ||
-        cell.getFgColorMode() !== mode ||
-        cell.getFgColor() !== color
-      ) {
+      if (!cell.isBgDefault() || cell.getFgColorMode() !== mode || cell.getFgColor() !== color) {
         return null
       }
       hasText = true

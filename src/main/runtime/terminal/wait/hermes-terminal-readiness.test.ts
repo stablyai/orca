@@ -53,6 +53,7 @@ it('delivers over a Hermes suggestion but holds an identical draft or an ambiguo
   expect(await refusal([READY, TYPED])).toEqual(held)
   expect(await refusal([READY, `${HINT}\x1b[?25h`])).toEqual(held)
   expect(await refusal([TYPED.replace('C', '\x1b[7mC\x1b[27m'), READY])).toEqual(held)
+  expect(await refusal([READY, HINT.replace('  ⇥', '\x1b[7m  \x1b[27m⇥')])).toEqual(held)
   expect(await refusal([READY, HINT.replace('38;5;244', '38;5;245')])).toEqual(held)
   expect(await refusal([READY, HINT], false)).toEqual(held)
   expect(await refusal([' ─ working │ Hermes', HINT])).toEqual(held)
