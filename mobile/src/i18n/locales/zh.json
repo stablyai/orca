@@ -3306,7 +3306,9 @@
       "searchNeedsYou": "搜索需要你"
     },
     "computers": {
-      "pairComputer": "配对电脑"
+      "pairComputer": "配对电脑",
+      "updateLabel": "{{state}}，{{computer}} 上的 Orca",
+      "updateAllNote": "每台电脑在重启时会暂时无法连接。打开的终端会继续运行。"
     },
     "hostCard": {
       "activeCount": "{{count}} 个活跃",
@@ -3477,7 +3479,19 @@
         "serveUpdateIncomplete": "服务器更新未完成：{{reason}}",
         "updateServerUnreachable": "无法连接更新服务器。请几分钟后重试",
         "releaseNotReady": "此设备暂时还无法获取更新的版本。请稍后再检查"
-      }
+      },
+      "waitingNote": "没有任务运行时，Orca 会立即重启。请保持应用打开。",
+      "restartingNote": "{{host}} 会暂时无法连接。",
+      "hideNote": "你可以隐藏此窗口并继续工作。打开的终端会继续运行。",
+      "restartWhenQuiet": "没有任务运行时重启",
+      "restartNow": "立即重启",
+      "downloaded": "已下载",
+      "downloadingVersion": "正在下载 {{version}}",
+      "waitingStep": "正在等待任务全部结束",
+      "restartingStep": "正在重启 Orca",
+      "restartStops": "立即重启会停止",
+      "waitingToRestart": "等待重启",
+      "readyToRestart": "重启"
     },
     "updateNotice": {
       "toast": "需要 {{host}} 上较新版本的 Orca",

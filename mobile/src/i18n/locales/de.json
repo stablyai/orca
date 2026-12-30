@@ -3382,7 +3382,9 @@
       "searchNeedsYou": "„Braucht dich“ durchsuchen"
     },
     "computers": {
-      "pairComputer": "Computer koppeln"
+      "pairComputer": "Computer koppeln",
+      "updateLabel": "{{state}}, Orca auf {{computer}}",
+      "updateAllNote": "Jeder Computer ist beim Neustart kurz nicht erreichbar. Offene Terminals laufen weiter."
     },
     "hostCard": {
       "activeCount": "{{count}} aktiv",
@@ -3553,7 +3555,19 @@
         "serveUpdateIncomplete": "Das Server-Update wurde nicht abgeschlossen: {{reason}}",
         "updateServerUnreachable": "Der Update-Server konnte nicht erreicht werden. In einigen Minuten erneut versuchen.",
         "releaseNotReady": "Für dieses Gerät ist noch keine neuere Version verfügbar. Später erneut prüfen."
-      }
+      },
+      "waitingNote": "Orca startet neu, sobald dort nichts mehr läuft. Lass die App geöffnet.",
+      "restartingNote": "{{host}} ist kurz nicht erreichbar.",
+      "hideNote": "Du kannst dies ausblenden und weiterarbeiten. Offene Terminals laufen weiter.",
+      "restartWhenQuiet": "Neu starten, wenn nichts läuft",
+      "restartNow": "Jetzt neu starten",
+      "downloaded": "Heruntergeladen",
+      "downloadingVersion": "{{version}} wird heruntergeladen",
+      "waitingStep": "Warten, bis nichts mehr läuft",
+      "restartingStep": "Orca wird neu gestartet",
+      "restartStops": "Ein Neustart jetzt beendet",
+      "waitingToRestart": "Wartet auf Neustart",
+      "readyToRestart": "Neu starten"
     },
     "updateNotice": {
       "toast": "Erfordert eine neuere Orca-Version auf {{host}}",

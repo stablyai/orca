@@ -3305,7 +3305,9 @@
       "searchNeedsYou": "확인 필요 항목 검색"
     },
     "computers": {
-      "pairComputer": "컴퓨터 페어링"
+      "pairComputer": "컴퓨터 페어링",
+      "updateLabel": "{{state}}, {{computer}}의 Orca",
+      "updateAllNote": "각 컴퓨터는 다시 시작하는 동안 잠시 연결할 수 없습니다. 열린 터미널은 계속 실행됩니다."
     },
     "appUpdateCard": {
       "dismissAccessibilityLabel": "Orca {{version}} 업데이트 알림 닫기",
@@ -3546,7 +3548,19 @@
         "serveUpdateIncomplete": "서버 업데이트가 완료되지 않았습니다: {{reason}}",
         "updateServerUnreachable": "업데이트 서버에 연결할 수 없습니다. 몇 분 후 다시 시도하세요.",
         "releaseNotReady": "이 기기에서는 아직 새 릴리스를 사용할 수 없습니다. 나중에 다시 확인하세요."
-      }
+      },
+      "waitingNote": "실행 중인 작업이 없으면 바로 Orca가 다시 시작됩니다. 앱을 열어 두세요.",
+      "restartingNote": "{{host}}에 잠시 연결할 수 없습니다.",
+      "hideNote": "이 화면을 숨기고 계속 작업할 수 있습니다. 열린 터미널은 계속 실행됩니다.",
+      "restartWhenQuiet": "실행 중인 작업이 없을 때 다시 시작",
+      "restartNow": "지금 다시 시작",
+      "downloaded": "다운로드됨",
+      "downloadingVersion": "{{version}} 다운로드 중",
+      "waitingStep": "실행 중인 작업이 끝나기를 기다리는 중",
+      "restartingStep": "Orca 다시 시작 중",
+      "restartStops": "지금 다시 시작하면 중지되는 항목",
+      "waitingToRestart": "다시 시작 대기 중",
+      "readyToRestart": "다시 시작"
     },
     "updateNotice": {
       "toast": "{{host}}에 더 최신 버전의 Orca가 필요합니다",

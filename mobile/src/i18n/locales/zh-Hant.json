@@ -3306,7 +3306,9 @@
       "searchNeedsYou": "在「需要你」中搜尋"
     },
     "computers": {
-      "pairComputer": "配對電腦"
+      "pairComputer": "配對電腦",
+      "updateLabel": "{{state}}，{{computer}} 上的 Orca",
+      "updateAllNote": "每台電腦在重新啟動時會暫時無法連線。開啟的終端機會繼續執行。"
     },
     "hostCard": {
       "activeCount": "{{count}} 個使用中",
@@ -3477,7 +3479,19 @@
         "serveUpdateIncomplete": "伺服器更新未完成：{{reason}}",
         "updateServerUnreachable": "無法連線至更新伺服器。請稍候幾分鐘再試。",
         "releaseNotReady": "此裝置尚無可用的較新版本。請稍後再檢查。"
-      }
+      },
+      "waitingNote": "沒有工作執行時，Orca 會立即重新啟動。請保持 App 開啟。",
+      "restartingNote": "{{host}} 會暫時無法連線。",
+      "hideNote": "你可以隱藏此視窗並繼續工作。開啟的終端機會繼續執行。",
+      "restartWhenQuiet": "沒有工作執行時重新啟動",
+      "restartNow": "立即重新啟動",
+      "downloaded": "已下載",
+      "downloadingVersion": "正在下載 {{version}}",
+      "waitingStep": "正在等待工作全部結束",
+      "restartingStep": "正在重新啟動 Orca",
+      "restartStops": "立即重新啟動會停止",
+      "waitingToRestart": "等待重新啟動",
+      "readyToRestart": "重新啟動"
     },
     "updateNotice": {
       "toast": "{{host}} 需要較新版本的 Orca",

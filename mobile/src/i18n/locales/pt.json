@@ -3466,7 +3466,9 @@
       "tasks": "Tarefas"
     },
     "computers": {
-      "pairComputer": "Emparelhe um computador"
+      "pairComputer": "Emparelhe um computador",
+      "updateLabel": "{{state}}, Orca em {{computer}}",
+      "updateAllNote": "Cada computador fica indisponível por um momento enquanto reinicia. Os terminais abertos continuam em execução."
     },
     "hostCard": {
       "activeCount": "{{count}} em atividade",
@@ -3639,7 +3641,19 @@
         "serveUpdateIncomplete": "A atualização do servidor não foi concluída: {{reason}}",
         "updateServerUnreachable": "Não foi possível acessar o servidor de atualização. Tente novamente em alguns minutos.",
         "releaseNotReady": "Uma versão mais recente ainda não está disponível para este dispositivo. Verifique novamente mais tarde."
-      }
+      },
+      "waitingNote": "O Orca reinicia assim que não houver nada em execução. Mantenha o app aberto.",
+      "restartingNote": "{{host}} fica indisponível por um momento.",
+      "hideNote": "Você pode ocultar isto e continuar trabalhando. Os terminais abertos continuam em execução.",
+      "restartWhenQuiet": "Reiniciar quando não houver nada em execução",
+      "restartNow": "Reiniciar agora",
+      "downloaded": "Baixado",
+      "downloadingVersion": "Baixando {{version}}",
+      "waitingStep": "Aguardando até não haver nada em execução",
+      "restartingStep": "Reiniciando o Orca",
+      "restartStops": "Reiniciar agora interrompe",
+      "waitingToRestart": "Aguardando para reiniciar",
+      "readyToRestart": "Reiniciar"
     },
     "updateNotice": {
       "toast": "Requer um Orca mais recente em {{host}}",

@@ -87,7 +87,9 @@ export function MobileHomeSectionHeading(props: {
           (badge ?? note)
         )
       }
-      action={link ?? props.action}
+      action={
+        link ?? (props.action ? <View style={styles.flatAction}>{props.action}</View> : undefined)
+      }
       expanded={props.expanded}
       onToggle={props.onToggle}
       first={props.first}
@@ -100,6 +102,8 @@ export function MobileHomeSectionHeading(props: {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   flush: { marginHorizontal: -spacing.lg },
+  // A 32 pt button in a line of text: the rows below don't move as it comes and goes.
+  flatAction: { marginVertical: -spacing.sm, marginRight: -spacing.xs },
   actionButton: {
     minHeight: 44,
     minWidth: 44,

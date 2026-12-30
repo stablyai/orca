@@ -3375,7 +3375,9 @@
       "searchNeedsYou": "確認が必要を検索"
     },
     "computers": {
-      "pairComputer": "コンピュータをペアリング"
+      "pairComputer": "コンピュータをペアリング",
+      "updateLabel": "{{state}}、{{computer}} の Orca",
+      "updateAllNote": "各コンピューターは再起動中、一時的に接続できなくなります。開いているターミナルは動き続けます。"
     },
     "hostCard": {
       "activeCount": "{{count}} 件アクティブ",
@@ -3546,7 +3548,19 @@
         "serveUpdateIncomplete": "サーバーのアップデートが完了しませんでした: {{reason}}",
         "updateServerUnreachable": "更新サーバーに接続できませんでした。数分後にもう一度お試しください。",
         "releaseNotReady": "このデバイス向けの新しいリリースはまだ利用できません。後でもう一度確認してください。"
-      }
+      },
+      "waitingNote": "何も実行されていない状態になると Orca が再起動します。アプリを開いたままにしてください。",
+      "restartingNote": "{{host}} は一時的に接続できなくなります。",
+      "hideNote": "これを隠して作業を続けられます。開いているターミナルは動き続けます。",
+      "restartWhenQuiet": "何も実行されていないときに再起動",
+      "restartNow": "今すぐ再起動",
+      "downloaded": "ダウンロード済み",
+      "downloadingVersion": "{{version}} をダウンロード中",
+      "waitingStep": "実行中のものがなくなるのを待っています",
+      "restartingStep": "Orca を再起動中",
+      "restartStops": "今すぐ再起動すると停止するもの",
+      "waitingToRestart": "再起動待ち",
+      "readyToRestart": "再起動"
     },
     "updateNotice": {
       "toast": "{{host}} の Orca を更新する必要があります",
