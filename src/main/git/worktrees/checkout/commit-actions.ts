@@ -1,4 +1,6 @@
-import { readFile } from 'node:fs/promises'
+import { lstat, readFile } from 'node:fs/promises'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { join } from 'node:path'
 import {
   detectConflictOperation,
@@ -25,6 +27,11 @@ import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { bulkPathspecCommands } from '../../source-control/git-pathspec'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
+import {
+  ignoreAbsence,
+  parentGitPaths,
+  worktreeHostPaths
+} from '../../source-control/mutations/tracked-restore-guard'
 
 function throwSequencerFailure(error: unknown): never {
   throw new Error(
@@ -168,6 +175,76 @@ async function finishEmptyCommitAction(
   }
 }
 
+/** Unlike checkout, Git's sequencer has no --no-overwrite-ignore option. */
+async function findIgnoredCommitCollision(
+  commitId: string,
+  operation: GitCommitAction,
+  execution: ReturnType<typeof gitOptionsForWorktree>
+): Promise<string | undefined> {
+  const { stdout } = await gitExecFileAsync(
+    [
+      'diff-tree',
+      '--no-commit-id',
+      '--raw',
+      '-r',
+      '-z',
+      '--root',
+      '--no-renames',
+      '--no-abbrev',
+      '--diff-filter=AMT',
+      ...(operation === 'revert' ? ['-R'] : []),
+      commitId,
+      '--'
+    ],
+    execution
+  )
+  const fields = stdout.split('\0')
+  const files: string[] = []
+  const exactPaths = new Set<string>()
+  for (let i = 0; i + 1 < fields.length; i += 2) {
+    const mode = /^:[0-7]{6} ([0-7]{6}) /.exec(fields[i])?.[1]
+    const path = fields[i + 1]
+    if (!mode || !path) {
+      throw new Error('Could not inspect the paths this commit would change.')
+    }
+    // A gitlink can reuse an existing directory; only a file at its path is in the way.
+    if (mode === '160000') {
+      exactPaths.add(path)
+    } else {
+      files.push(path)
+    }
+    for (const parent of parentGitPaths(path)) {
+      exactPaths.add(parent)
+    }
+  }
+  if (exactPaths.size) {
+    const { stdout: root } = await gitExecFileAsync(['rev-parse', '--show-toplevel'], execution)
+    const { toHostPath } = worktreeHostPaths(root.replace(/\r?\n$/, ''), {
+      ...execution,
+      wslDistro: wslDistroForCommand(execution.cwd, execution.wslDistro) ?? undefined
+    })
+    const blocked = await mapWithConcurrency([...exactPaths], 16, async (path) => {
+      const stat = await lstat(toHostPath(path)).catch(ignoreAbsence)
+      return stat && !stat.isDirectory() ? path : null
+    })
+    files.push(...blocked.filter((path): path is string => path !== null))
+  }
+  for (const args of bulkPathspecCommands(
+    ['ls-files', '--others', '--ignored', '--exclude-standard', '--full-name', '-z', '--'],
+    [...new Set(files)],
+    execution.cwd,
+    execution,
+    (path) => `:(top,literal)${path}`
+  )) {
+    const { stdout: ignored } = await gitExecFileAsync(args, execution)
+    const collision = ignored.split('\0').find(Boolean)
+    if (collision) {
+      return collision
+    }
+  }
+  return undefined
+}
+
 export async function applyCommit(
   worktreePath: string,
   operation: GitCommitAction,
@@ -201,6 +278,13 @@ export async function applyCommit(
           operation === 'revert'
             ? "Can't revert a shallow-clone boundary commit because its parent isn't in local history. Fetch more history first."
             : NO_COMMIT_CREATED
+      }
+    }
+    const collision = await findIgnoredCommitCollision(commitId, operation, execution)
+    if (collision) {
+      return {
+        outcome: 'refused',
+        message: `Cannot ${operation}: ignored local file "${collision}" would be overwritten. Move it somewhere safe and try again.`
       }
     }
     const readHead = async () =>

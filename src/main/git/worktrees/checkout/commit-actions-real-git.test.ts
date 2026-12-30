@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -149,5 +149,76 @@ describe('shallow-clone boundary revert guard against the real Git binary', () =
 
     expect(landed.outcome).toBe('landed')
     expect(await git(['show', 'HEAD:root-only.txt'])).toBe('root')
+  })
+})
+
+describe('applyCommit protects ignored local files', () => {
+  it.each(['cherry-pick', 'revert'] as const)(
+    'refuses %s before overwriting ignored local content and allows retry after moving it',
+    async (operation) => {
+      await commitFile('README.md', 'project\n', 'initial')
+      let target: string
+      if (operation === 'cherry-pick') {
+        const branch = await git(['branch', '--show-current'])
+        await git(['checkout', '-qb', 'side'])
+        target = await commitFile('config.env', 'incoming\n', 'add shared config')
+        await git(['checkout', '-q', branch])
+      } else {
+        await commitFile('config.env', 'incoming\n', 'add shared config')
+        await git(['rm', 'config.env'])
+        await git(['commit', '-qm', 'remove shared config'])
+        target = await git(['rev-parse', 'HEAD'])
+      }
+      await writeFile(join(repoPath, '.git', 'info', 'exclude'), '*.env\n')
+      await writeFile(join(repoPath, 'config.env'), 'local only\n')
+      const before = await git(['rev-parse', 'HEAD'])
+      expect(await git(['status', '--porcelain'])).toBe('')
+
+      const result = await applyCommit(repoPath, operation, target)
+
+      expect(result).toMatchObject({
+        outcome: 'refused',
+        message: expect.stringContaining('config.env')
+      })
+      expect(await git(['rev-parse', 'HEAD'])).toBe(before)
+      expect(await readFile(join(repoPath, 'config.env'), 'utf8')).toBe('local only\n')
+      expect(await readOperationInProgress(repoPath)).toBeNull()
+
+      await rename(join(repoPath, 'config.env'), join(repoPath, 'backup.env'))
+      expect((await applyCommit(repoPath, operation, target)).outcome).toBe('landed')
+      expect(await readFile(join(repoPath, 'config.env'), 'utf8')).toBe('incoming\n')
+      expect(await readFile(join(repoPath, 'backup.env'), 'utf8')).toBe('local only\n')
+    }
+  )
+
+  it('protects a file inside an ignored directory when the commit adds a child of that file', async () => {
+    await commitFile('README.md', 'project\n', 'initial')
+    const branch = await git(['branch', '--show-current'])
+    await git(['checkout', '-qb', 'side'])
+    await mkdir(join(repoPath, 'config', 'settings'), { recursive: true })
+    const target = await commitFile('config/settings/app.json', '{}\n', 'add config directory')
+    await git(['checkout', '-q', branch])
+    await mkdir(join(repoPath, 'config'), { recursive: true })
+    await writeFile(join(repoPath, '.git', 'info', 'exclude'), 'config/\n')
+    await writeFile(join(repoPath, 'config', 'settings'), 'local only\n')
+
+    expect((await applyCommit(repoPath, 'cherry-pick', target)).outcome).toBe('refused')
+    expect(await readFile(join(repoPath, 'config', 'settings'), 'utf8')).toBe('local only\n')
+  })
+
+  it('preserves an ignored local file in a modify/delete conflict', async () => {
+    await commitFile('config.env', 'original\n', 'add config')
+    const branch = await git(['branch', '--show-current'])
+    await git(['checkout', '-qb', 'side'])
+    const target = await commitFile('config.env', 'incoming\n', 'change config')
+    await git(['checkout', '-q', branch])
+    await git(['rm', 'config.env'])
+    await git(['commit', '-qm', 'remove config'])
+    await writeFile(join(repoPath, '.git', 'info', 'exclude'), '*.env\n')
+    await writeFile(join(repoPath, 'config.env'), 'local only\n')
+
+    expect((await applyCommit(repoPath, 'cherry-pick', target)).outcome).toBe('refused')
+    expect(await readFile(join(repoPath, 'config.env'), 'utf8')).toBe('local only\n')
+    expect(await readOperationInProgress(repoPath)).toBeNull()
   })
 })
