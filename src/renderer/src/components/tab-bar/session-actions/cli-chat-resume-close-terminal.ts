@@ -60,7 +60,69 @@ function closingLeaves(state: AppState, source: CliChatResumeSource): string[] {
     : [...new Set([leafId, ...Object.keys(bindings).filter((leaf) => bindings[leaf])])]
 }
 
-/** False when the host refused: the attempt lapsed, or someone typed since. */
+type ResumeCloseScope = {
+  source: CliChatResumeSource
+  leafId: string
+  sourcePtyIds: readonly string[]
+  ptyIds: readonly string[]
+  leaves: readonly string[]
+  originals: readonly ReturnType<typeof captureTerminalSurfaceIdentity>[]
+}
+
+function validateResumeCloseScope(
+  current: AppState,
+  { source, leafId, sourcePtyIds, ptyIds, leaves, originals }: ResumeCloseScope
+): { ok: boolean; split: boolean } {
+  const split = isCliChatResumeSplit(current, source)
+  const expectedPtyIds = split ? sourcePtyIds : ptyIds
+  const expectedLeaves = split ? [leafId] : leaves
+  const currentPtyIds = closingPtyIds(current, source)
+  const currentLeaves = closingLeaves(current, source)
+  const ok =
+    currentPtyIds.length === expectedPtyIds.length &&
+    currentPtyIds.every((id) => expectedPtyIds.includes(id)) &&
+    currentLeaves.length === expectedLeaves.length &&
+    currentLeaves.every((leaf) => expectedLeaves.includes(leaf)) &&
+    expectedLeaves.every((leaf) => {
+      const original = originals.find((entry) => entry?.leafId === leaf)
+      if (!original) {
+        return false
+      }
+      const next = captureTerminalSurfaceIdentity(
+        current,
+        source.workspaceId,
+        source.tabId,
+        original.leafId
+      )
+      return !!next && isRetainedTerminalSurfaceIdentity(original, next)
+    })
+  return { ok, split }
+}
+
+function closeResumeTerminalSurface(
+  source: CliChatResumeSource,
+  leafId: string,
+  split: boolean
+): void {
+  if (split) {
+    closeTerminalSplitPane({
+      paneKey: source.paneKey,
+      worktreeId: source.workspaceId,
+      tabId: source.tabId,
+      leafId
+    })
+    return
+  }
+  closeTerminalTab(source.tabId, {
+    reason: 'user',
+    force: true,
+    skipRunningProcessConfirm: true,
+    // The chat opens in this worktree, so emptying it must not leave it.
+    preserveWorktreeSelection: true
+  })
+}
+
+/** True only when the host confirmed the terminal stopped for this attempt. */
 async function stopOnHost(
   target: RuntimeClientTarget,
   params: RpcSendParams<'terminal.close'>,
@@ -71,7 +133,8 @@ async function stopOnHost(
   // The exit is this close's own, so the pane must not close itself on it.
   ptyIds.forEach(suppressPtyExit)
   try {
-    stopped = !(await callRuntimeRpc(target, 'terminal.close', params)).close.refused
+    const { close } = await callRuntimeRpc(target, 'terminal.close', params)
+    stopped = close.ptyKilled === true && !close.refused
     return stopped
   } finally {
     if (!stopped) {
@@ -91,7 +154,7 @@ export async function closeCliChatResumeTerminal(
   const target = structuredAgentSessionTargetForHost(source.executionHostId)
   const leafId = source.paneKey.slice(source.tabId.length + 1)
   const state = useAppStore.getState()
-  const split = isCliChatResumeSplit(state, source)
+  const sourcePtyIds = collectLeafPtyIds(state, source.tabId, leafId)
   const ptyIds = closingPtyIds(state, source)
   const bindings = state.terminalLayoutsByTabId[source.tabId]?.ptyIdsByLeafId ?? {}
   const leaves = closingLeaves(state, source)
@@ -152,40 +215,26 @@ export async function closeCliChatResumeTerminal(
       resolve(false)
     }
     signal.addEventListener('abort', cancel, { once: true })
-    const stillStands = (): boolean => {
-      const current = useAppStore.getState()
-      const currentPtyIds = closingPtyIds(current, source)
-      if (
-        started ||
-        signal.aborted ||
-        !isCurrent() ||
-        currentPtyIds.length !== ptyIds.length ||
-        currentPtyIds.some((id) => !ptyIds.includes(id)) ||
-        originals.some((original) => {
-          if (!original) {
-            return true
-          }
-          const next = captureTerminalSurfaceIdentity(
-            current,
-            source.workspaceId,
-            source.tabId,
-            original.leafId
-          )
-          return !next || !isRetainedTerminalSurfaceIdentity(original, next)
-        })
-      ) {
-        if (!started) {
-          hooks.refused()
-        }
-        return false
-      }
-      return true
+    const scope: ResumeCloseScope = { source, leafId, sourcePtyIds, ptyIds, leaves, originals }
+    const validateScope = (current: AppState): { ok: boolean; split: boolean } => {
+      const checked = validateResumeCloseScope(current, scope)
+      return { ok: !started && !signal.aborted && isCurrent() && checked.ok, split: checked.split }
     }
-    const finishAfterExit = (): void => {
+    const stillStands = (): boolean => {
+      const { ok } = validateScope(useAppStore.getState())
+      if (!ok && !started) {
+        hooks.refused()
+      }
+      return ok
+    }
+    const finishAfterExit = (splitNow: boolean): void => {
+      const closingTerminals = splitNow
+        ? terminals.filter((_, index) => leaves[index] === leafId)
+        : terminals
       // Skip the already-checked compatibility await so every handle's wait is sent before close.
       // Any settled wait proceeds: the create's own writer check refuses a terminal still holding it.
       const exited = Promise.allSettled(
-        terminals.map((terminal) =>
+        closingTerminals.map((terminal) =>
           callRuntimeRpc(
             target,
             'terminal.wait',
@@ -207,7 +256,11 @@ export async function closeCliChatResumeTerminal(
       if (!claim) {
         hooks.refused()
       }
-      if (!claim || !stillStands()) {
+      const checked = validateScope(useAppStore.getState())
+      if (!claim || !checked.ok) {
+        if (claim && !started) {
+          hooks.refused()
+        }
         void askHost(null).catch(() => {})
         cancel()
         return
@@ -217,12 +270,24 @@ export async function closeCliChatResumeTerminal(
       signal.removeEventListener('abort', cancel)
       hooks.closing()
       const stop = { terminal: handle, expectedIncarnationId: incarnationId ?? undefined }
-      if (
-        typed === undefined ||
-        (await stopOnHost(target, { ...stop, closing: { id: claimId, typed } }, ptyIds))
-      ) {
-        finishAfterExit()
-        closeSurface()
+      let stopped: boolean
+      try {
+        stopped =
+          typed === undefined ||
+          (await stopOnHost(
+            target,
+            { ...stop, closing: { id: claimId, typed } },
+            checked.split ? sourcePtyIds : ptyIds
+          ))
+      } catch (error) {
+        started = false
+        hooks.reopened()
+        throw error
+      }
+      if (stopped) {
+        const splitAtClose = isCliChatResumeSplit(useAppStore.getState(), source)
+        finishAfterExit(splitAtClose)
+        closeResumeTerminalSurface(source, leafId, splitAtClose)
         return
       }
       started = false
@@ -239,21 +304,8 @@ export async function closeCliChatResumeTerminal(
       return false
     }
     const onCancel = (): void => (settling ? undefined : cancel())
-    const { paneKey, workspaceId: worktreeId, tabId } = source
-    const closeSurface = (): void => {
-      if (split) {
-        closeTerminalSplitPane({ paneKey, worktreeId, tabId, leafId })
-      } else {
-        closeTerminalTab(tabId, {
-          reason: 'user',
-          force: true,
-          skipRunningProcessConfirm: true,
-          // The chat opens in this worktree, so emptying it must not leave it.
-          preserveWorktreeSelection: true
-        })
-      }
-    }
-    if (!split) {
+    const { workspaceId: worktreeId, tabId } = source
+    if (!isCliChatResumeSplit(useAppStore.getState(), source)) {
       closeTerminalTab(source.tabId, {
         reason: 'user',
         // Continuing is the user's consent to stop this pane's agent, so only other panes' work asks.
