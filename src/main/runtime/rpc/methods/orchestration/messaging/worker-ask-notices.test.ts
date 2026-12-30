@@ -366,25 +366,20 @@ it("asks the chat whose mail started a finished worker's turn once no one reads 
   await expect(answer).resolves.toMatchObject({ answer: 'Slot B' })
 })
 
-it.each([
-  { hold: "the worker's handle", from: 'structworker_parent' },
-  { hold: 'its chat address', from: caller(WORKER).address }
-])('rests a helper on the worker it asked, held from $hold, until that ends', async ({ from }) => {
-  const { db, run, reconciler, endTurn } = setupCoordinator()
+async function setupHeldHelper(from: string, parentAsks: boolean) {
+  const { db, run, reconciler, reply, endTurn } = setupCoordinator()
   await endTurn()
-  const parent = createRootDispatch(
-    db,
-    db.tasks.createTask({ spec: 'Parent', runId: run.id }).id,
-    'structworker_parent'
-  )
+  const startWorker = (spec: string) =>
+    createRootDispatch(
+      db,
+      db.tasks.createTask({ spec, runId: run.id }).id,
+      `structworker_${spec.toLowerCase()}`
+    )
+  const parent = startWorker('Parent')
   db.db
     .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
     .run(caller(WORKER).orcaSessionId, parent.id)
-  const helper = createRootDispatch(
-    db,
-    db.tasks.createTask({ spec: 'Helper', runId: run.id }).id,
-    'structworker_helper'
-  )
+  const helper = startWorker('Helper')
   db.db
     .prepare('UPDATE dispatch_contexts SET creator_dispatch_id = ? WHERE id = ?')
     .run(parent.id, helper.id)
@@ -395,6 +390,14 @@ it.each([
     question: 'Ship it?',
     to: `dispatch:${parent.id}`
   })
+  const parentQuestion = parentAsks
+    ? db.questions.createQuestion({
+        runId: run.id,
+        dispatchId: parent.id,
+        askerHandle: 'structworker_parent',
+        question: 'May my helper ship it?'
+      }).message
+    : null
   db.messages.insertMessage({
     from,
     to: `dispatch:${helper.id}`,
@@ -406,16 +409,48 @@ it.each([
   db.inbox.markAsRead([message.id], { kind: 'session', sessionId: WORKER })
   await Promise.resolve()
   await reconciler.settled()
-  expect(db.questions.getQuestion(message.id)?.told).toBe(null)
+  const helperQuestion = () => db.questions.getQuestion(message.id)
+  return { db, run, reconciler, reply, parent, helper, message, parentQuestion, helperQuestion }
+}
+
+it.each([
+  { hold: "the worker's handle", from: 'structworker_parent' },
+  { hold: 'its chat address', from: caller(WORKER).address }
+])('rests a helper on the worker it asked, held from $hold, until that ends', async ({ from }) => {
+  const { db, run, reconciler, parent, helper, message, helperQuestion } = await setupHeldHelper(
+    from,
+    true
+  )
+  expect(helperQuestion()?.told).toBe(null)
   expect(db.questions.awaitsAnswerToLatestQuestion(helper.id)).toBe(true)
 
   db.dispatchCompletion.completeDispatch(parent.id)
   await Promise.resolve()
   await reconciler.settled()
-  expect(db.questions.getQuestion(message.id)).toMatchObject({
-    status: 'pending',
-    told: 'unanswered'
-  })
+  expect(helperQuestion()).toMatchObject({ status: 'pending', told: 'unanswered' })
   expect(db.inbox.getMessageById(message.id)).toMatchObject({ to_handle: `run:${run.id}`, read: 0 })
   expect(db.questions.awaitsAnswerToLatestQuestion(helper.id)).toBe(false)
+})
+
+it('tells a helper whose parent holds its question with none of its own open', async () => {
+  const { db, helper, helperQuestion } = await setupHeldHelper('structworker_parent', false)
+  expect(helperQuestion()).toMatchObject({ status: 'pending', told: 'unanswered' })
+  expect(db.questions.awaitsAnswerToLatestQuestion(helper.id)).toBe(false)
+})
+
+it("tells a held helper once its parent's own question is answered and it stops again", async () => {
+  const { db, reconciler, reply, parent, parentQuestion, helperQuestion } = await setupHeldHelper(
+    'structworker_parent',
+    true
+  )
+  expect(helperQuestion()?.told).toBe(null)
+  await reply(parentQuestion!.id)
+  const answers = db.inbox.getUnreadMessages(`dispatch:${parent.id}`)
+  db.inbox.markAsRead(
+    answers.map(({ id }) => id),
+    { kind: 'session', sessionId: WORKER }
+  )
+  reconciler.chatObserved(WORKER, false)
+  await reconciler.settled()
+  expect(helperQuestion()).toMatchObject({ status: 'pending', told: 'unanswered' })
 })
