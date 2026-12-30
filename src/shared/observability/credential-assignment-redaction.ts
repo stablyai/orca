@@ -1,4 +1,5 @@
-const CREDENTIAL_ASSIGNMENT = /(?<![\w-])(?:\\?["'])?([\w-]+)(?:\\?["'])?\s*[:=]\s*/g
+const CREDENTIAL_ASSIGNMENT =
+  /(?<![\w-])(?:\\?["'])?([\w-]+)(?:\\?["'])?[^\S\r\n\u2028\u2029]*[:=][^\S\r\n\u2028\u2029]*/g
 const CREDENTIAL_NAME =
   /(?:apikey|token|secret|password|bearer|authorization|privkey|privatekey|secretkey)$/i
 const BARE_CREDENTIAL_NAME = /^(?:api[-_]?key|token|secret|password|bearer|authorization)$/i
@@ -73,6 +74,10 @@ export function redactCredentialAssignments(
       continue
     }
     const span = credentialValueSpan(input, start)
+    // Skip empty assignments so they cannot consume or corrupt the following line.
+    if (span.end === start) {
+      continue
+    }
     const quote = input.slice(start, start + span.quoteSize)
     // Compound labels retain quotes and .env ownership across repeated sink passes.
     const preserveLabel = !BARE_CREDENTIAL_NAME.test(match[1]!)
