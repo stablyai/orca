@@ -16,6 +16,7 @@ import { BoundTerminal } from './attachment/bound-terminal'
 import { ExecutionHost, type ExecutionHostFacts } from './attachment/execution-host'
 import { PaneOpenings } from './attachment/pane-openings'
 import {
+  isHostRefusalError,
   isRecoverablePaneBindingError,
   isRemoteTerminalGoneMessage,
   isRemoteTerminalStaleMessage,
@@ -60,7 +61,8 @@ import type {
 } from '../pty-transport-types'
 import { createPtyOutputProcessor } from '../output/pty-output-processor'
 import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdict'
-import { isPairingRefusedError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
+import { isServerTooOldError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
+import { isServerTooOld } from '@/runtime/rpc/compatibility/too-old-servers'
 import {
   getRemoteRuntimePtyEnvironmentId,
   getRemoteRuntimeTerminalHandle
@@ -317,7 +319,8 @@ export function createRemoteRuntimePtyTransport(
     claimGatedInput,
     sequencedInput,
     delivery: typingDelivery,
-    isBlocked: inputBlocked
+    isBlocked: inputBlocked,
+    isServerTooOld: () => isServerTooOld(runtimeEnvironmentId)
   })
   let savedOriginOptions: Promise<{ resumeOrigin?: 'saved' }> | undefined
   const creation = new TerminalCreation(
@@ -495,11 +498,27 @@ export function createRemoteRuntimePtyTransport(
     }
   }
 
-  /** Nothing retries until the user pairs again; the parked replay lets that, or Reconnect, reopen it. */
-  function stopConnectOnPairingRefusal(): void {
+  // Why: sent after the update, these keys could run a command nobody sees or expects any more.
+  function dropTypingForTooOldServer(): void {
+    if (isServerTooOld(runtimeEnvironmentId)) {
+      typing.discardBatch()
+      typing.discard()
+    }
+  }
+
+  /** The updated server answered while the refused attempt was still ending, so nothing else would wake the pane. */
+  function isRefusalOver(error: unknown): boolean {
+    return isServerTooOldError(error) && !isServerTooOld(runtimeEnvironmentId)
+  }
+
+  /** Nothing retries until the user pairs again or updates the server; the parked replay lets that, or Reconnect, reopen it. */
+  function stopConnectOnHostRefusal(error: unknown): void {
     bound.stopOpening()
+    dropTypingForTooOldServer()
     setAwaitingSshSignIn(false)
-    recovery.markDisconnected()
+    if (!isRefusalOver(error)) {
+      recovery.markDisconnected()
+    }
     scheduleConnectRetryAfterRecoverableFailure()
     emitRecoveryState()
   }
@@ -859,7 +878,12 @@ export function createRemoteRuntimePtyTransport(
         }
       })
       .catch((error) => {
-        if (!bound.destroyed && bound.handle === expiredHandle && openings.owns(opening)) {
+        if (bound.destroyed || !openings.owns(opening)) {
+          return
+        }
+        if (isServerTooOldError(error)) {
+          stopConnectOnHostRefusal(error)
+        } else if (bound.handle === expiredHandle) {
           shownErrors.show(runtimeTerminalErrorMessage(error))
         }
       })
@@ -1202,6 +1226,10 @@ export function createRemoteRuntimePtyTransport(
   }
 
   function handleRemoteTerminalError(error: unknown): void {
+    if (isServerTooOldError(error)) {
+      stopConnectOnHostRefusal(error)
+      return
+    }
     const message = runtimeTerminalErrorMessage(error)
     if (message.includes(ownerChanged)) {
       void reconcilePaneOwner(viewport.wanted ?? {})
@@ -1497,7 +1525,7 @@ export function createRemoteRuntimePtyTransport(
           recovery.isCurrent(recoveryEpoch)
         ) {
           claimGatedInput.abandon()
-          if (isRecoverablePaneBindingError(error)) {
+          if (isRecoverablePaneBindingError(error) || isRefusalOver(error)) {
             retryScheduled = recovery.schedule(recoveryEpoch, (nextEpoch) => {
               const currentReplacementPolicy = bound.handle
                 ? handleReplacement.effective(bound.handle)
@@ -1509,7 +1537,8 @@ export function createRemoteRuntimePtyTransport(
               recovery.markDisconnected()
             }
             // The pane's card gives the reason; an error over it would outlive pairing again.
-            if (isPairingRefusedError(error)) {
+            if (isHostRefusalError(error)) {
+              dropTypingForTooOldServer()
               return
             }
             // Central error routing preserves stale/gone/SSH-expired lifecycle handling; direct surfacing would bypass recovery.
@@ -1964,8 +1993,8 @@ export function createRemoteRuntimePtyTransport(
         return
       }
       claimGatedInput.abandon()
-      if (isPairingRefusedError(error)) {
-        stopConnectOnPairingRefusal()
+      if (isHostRefusalError(error)) {
+        stopConnectOnHostRefusal(error)
         return
       }
       if (!bound.connected && isRetryableUnboundAttachError(error)) {
@@ -2181,8 +2210,8 @@ export function createRemoteRuntimePtyTransport(
           return await reconcilePaneOwner(options, connectLifecycleEpoch)
         }
         const deferral = readTerminalSpawnDeferral(error)
-        if (isPairingRefusedError(error)) {
-          stopConnectOnPairingRefusal()
+        if (isHostRefusalError(error)) {
+          stopConnectOnHostRefusal(error)
         } else if (deferral) {
           // A deferred create never ran; drop the cached closure so a later reveal sends fresh spawnIntent.
           creation.forgetReplay()
