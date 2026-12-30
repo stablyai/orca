@@ -8,8 +8,8 @@ import { Callout } from '@/components/docs/prose'
 When you keep dozens of worktrees open, idle agents add up — each one is a live PTY holding a model session in memory. Agent hibernation lets Orca quietly stop those terminals once they've been done and untouched long enough, then resume the same session when you return to that agent's tab.
 
 <Callout title="Experimental">
-  Agent hibernation is off by default. Turn it on under **Settings → Experimental → Agent
-  hibernation** while we keep tuning the safety model.
+  Agent hibernation is off by default. Turn it on under **Settings → Experimental → Put idle agents
+  to sleep** while we keep tuning the safety model.
 </Callout>
 
 ## What gets hibernated
@@ -31,7 +31,7 @@ Manual sleep is different: it stops the whole worktree at once. Sleep a worktree
 
 ## Tuning the idle window
 
-Under the **Agent hibernation** toggle, **Hibernate after** sets how many idle minutes a finished background agent has to wait before Orca pauses it.
+Under the **Put idle agents to sleep** toggle, **Sleep after** sets how many idle minutes a finished background agent has to wait before Orca pauses it.
 
 - Default: **30 minutes**.
 - Range: **1 minute** to **24 hours**.

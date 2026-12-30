@@ -96,7 +96,8 @@ export const ORCHESTRATION_CHECK_METHODS = [
           db,
           consumingCheck && !(params.ack && !params.wait)
             ? result
-            : withReplyFollowUps(runtime, db, reader, result)
+            : withReplyFollowUps(runtime, db, reader, result),
+          consumingCheck
         )
       }
       // A known worker's stale handle that exact recovery refused must not fall back to a by-handle or
