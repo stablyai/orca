@@ -31150,7 +31150,8 @@
     "compat": {
       "clientTooOld": "Dieser Orca-Client ist für den ausgewählten Server zu alt. Orca auf diesem Computer aktualisieren. Client-Protokoll: {{clientProtocol}}; der Server benötigt Client-Protokoll {{requiredProtocol}}.",
       "compatible": "Client und Server der Laufzeitumgebung sind kompatibel.",
-      "serverTooOld": "Diese App benötigt eine neuere Orca-Version auf {{host}}. Öffne dort orca.dev/download und installiere Orca über die alte Version. Bis dahin läuft dort alles weiter."
+      "serverTooOld": "Diese App benötigt Orca {{version}} oder neuer auf {{host}}. Öffne dort orca.dev/download, installiere Orca über die alte Version und starte es neu. Bis dahin läuft dort alles weiter.",
+      "serverTooOldOpenUpdates": "Diese App benötigt Orca {{version}} oder neuer auf {{host}}. Öffne „Updates“ in der Statusleiste, um es zu aktualisieren oder zu sehen, wie es geht. Bis dahin läuft dort alles weiter."
     },
     "health": {
       "available": "Verbunden",
