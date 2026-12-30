@@ -1,7 +1,10 @@
 import { Readable } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
+import { attachContinuation } from '../../../provider-relay/relayed-provider-continuation'
 import { RelayedProviderOutput } from '../../../provider-relay/relayed-provider-output'
+import { AcpRelayItemContinuation } from '../acp-relay-item-continuation'
 import { AcpRelayTurns } from '../acp-relay-turns'
+import { acpChildSessionEnded } from '../acp-session-update-fields'
 
 const update = (sessionUpdate: string, rest: Record<string, unknown> = {}): string =>
   JSON.stringify({
@@ -111,5 +114,76 @@ describe('ACP relay ack floor', () => {
     expect(acks).toEqual([])
     await output.flush()
     expect(acks).toEqual([2])
+  })
+})
+
+describe('ACP relay child-session settlement', () => {
+  const childStatus = (
+    childSessionId: string,
+    status: string,
+    method = 'opencode/session/child_update'
+  ) =>
+    JSON.stringify({
+      jsonrpc: '2.0',
+      method,
+      params: {
+        rootSessionId: 's',
+        childSessionId,
+        parentSessionId: 's',
+        type: 'status',
+        status
+      }
+    })
+
+  it('recognizes all terminal OpenCode child-session statuses', () => {
+    for (const status of ['completed', 'failed', 'interrupted', 'cancelled', 'aborted']) {
+      expect(acpChildSessionEnded(childStatus('child-1', status))).toBe('child-1')
+    }
+    const underscored = childStatus('child-1', 'cancelled', '_opencode/session/child_update')
+    expect(acpChildSessionEnded(underscored)).toBe('child-1')
+    for (const status of ['created', 'running']) {
+      expect(acpChildSessionEnded(childStatus('child-1', status))).toBeNull()
+    }
+  })
+
+  it('finishes a relay continuation when an OpenCode child ends cancelled or aborted', () => {
+    for (const terminalStatus of ['cancelled', 'aborted']) {
+      const hook = new AcpRelayItemContinuation(true)
+      const continuation = attachContinuation(hook, 'r1', 1, {
+        replayThroughSeq: 2,
+        pending: [],
+        maxClientRequestId: null,
+        initializeResultSent: true,
+        stderrTail: '',
+        exit: null,
+        truncatedThrough: 1,
+        cutKeys: ['["child-1","m1"]'],
+        openWork: { subagent: [['child-1']] }
+      })
+      expect(continuation).not.toBeNull()
+      if (!continuation) {
+        throw new Error('expected continuation')
+      }
+      hook.agentTurnEnded()
+      const childChunk = JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'opencode/session/child_update',
+        params: {
+          rootSessionId: 's',
+          childSessionId: 'child-1',
+          parentSessionId: 's',
+          type: 'update',
+          update: {
+            sessionUpdate: 'agent_message_chunk',
+            messageId: 'm1',
+            content: { type: 'text', text: 'tail' }
+          }
+        }
+      })
+      continuation.lines(2, childChunk, undefined)
+      expect(continuation.done).toBe(false)
+      continuation.lines(3, childStatus('child-1', terminalStatus), undefined)
+      expect(continuation.done).toBe(true)
+    }
   })
 })
