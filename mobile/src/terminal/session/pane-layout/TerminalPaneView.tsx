@@ -1,5 +1,5 @@
 import type { TerminalFontStyle } from '../../preferences/terminal-font-style'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { AppState, StyleSheet, View, Pressable } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -9,8 +9,11 @@ import { spacing, typography, pressedStyle } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import type { TerminalFrame, TerminalHostSettings } from '../../webview/terminal-webview-messages'
 import { TerminalWebView } from '../../webview/TerminalWebView'
+import { MobileSessionDockOverlapContext } from '../../../session/mobile-session-dock-overlap'
 import { MobileNativeChatFloatingControls } from '../../../session/native-chat/lower-region/MobileNativeChatFloatingControls'
 import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-persisting-taps'
+import { MotionView } from '../../../components/motion/css-transition'
+import { useKeyboardFollow, useKeyboardResize } from '../../../components/motion/keyboard-follow'
 import type {
   TerminalFileTapFallback,
   TerminalKeyboardAvoidanceMetrics,
@@ -142,8 +145,14 @@ export function TerminalPaneView({
       ? terminalPaneKeyboardLayout(splitFrame, splitDirection, splitIndex, keyboardInset)
       : null
 
+  // The text and the jump button ride the keyboard with the dock. The dock's own keys open at once, so they do too.
+  const keyboard = Math.max(0, keyboardInset - useContext(MobileSessionDockOverlapContext))
+  const textFollow = useKeyboardFollow(keyboardLift, keyboard)
+  const jumpFollow = useKeyboardFollow(splitLayout ? 0 : keyboardInset, keyboard)
+  const resize = useKeyboardResize(keyboardInset, keyboard)
+
   return (
-    <View
+    <MotionView
       // Hidden terminals the session keeps mounted preserve scrollback when the visible pair changes.
       pointerEvents={visible ? 'auto' : 'none'}
       style={[
@@ -152,7 +161,10 @@ export function TerminalPaneView({
           (splitDirection === 'row'
             ? { width: '50%', left: splitIndex === 0 ? '0%' : '50%', right: undefined }
             : { height: '50%', top: splitIndex === 0 ? '0%' : '50%', bottom: undefined }),
-        splitLayout && { top: splitLayout.top, height: splitLayout.height, bottom: undefined },
+        splitLayout && [
+          { top: splitLayout.top, height: splitLayout.height, bottom: undefined },
+          resize
+        ],
         !visible && styles.terminalPaneHidden
       ]}
     >
@@ -203,36 +215,35 @@ export function TerminalPaneView({
           ]}
           onLayout={(event) => onFrame?.(handle, event.nativeEvent.layout)}
         >
-          <TerminalWebView
-            ref={setRef}
-            style={[
-              styles.terminalWebView,
-              keyboardLift > 0 && { transform: [{ translateY: -keyboardLift }] }
-            ]}
-            terminalTheme={terminalTheme}
-            hostSettings={hostSettings}
-            textScale={textScale}
-            fontStyle={fontStyle}
-            shownAtMount={visible}
-            interactionActive={visible && appActive && routeFocused}
-            onWebReady={() => onWebReady(handle)}
-            onSelectionMode={(a) => onSelectionMode(handle, a)}
-            onSelectionCopy={(t) => onSelectionCopy(handle, t)}
-            onSelectionEvicted={() => onSelectionEvicted(handle)}
-            onClipboardWrite={(t) => onClipboardWrite(handle, t)}
-            onModesChanged={(m) => onModesChanged(handle, m)}
-            onKeyboardAvoidanceMetrics={(m) => onKeyboardAvoidanceMetrics(handle, m)}
-            onHaptic={onHaptic}
-            onTerminalInput={(bytes, input) => onTerminalInput(handle, bytes, input)}
-            onTerminalQueryReply={(bytes) => onTerminalQueryReply(handle, bytes)}
-            onTerminalInteraction={() => onTerminalInteraction(handle)}
-            onTerminalTap={() => onTerminalTap(handle)}
-            onFileTap={(candidates, fallback) => onFileTap(handle, candidates, fallback)}
-            onOpenUrl={(url) => onOpenUrl(handle, url)}
-            onTextScaleChange={onTextScaleChange}
-            onCellBoxChange={() => onCellBoxChange(handle)}
-            onScrolledUpChange={setScrolledUp}
-          />
+          <MotionView style={[styles.terminalWebView, textFollow]}>
+            <TerminalWebView
+              ref={setRef}
+              style={styles.terminalWebView}
+              terminalTheme={terminalTheme}
+              hostSettings={hostSettings}
+              textScale={textScale}
+              fontStyle={fontStyle}
+              shownAtMount={visible}
+              interactionActive={visible && appActive && routeFocused}
+              onWebReady={() => onWebReady(handle)}
+              onSelectionMode={(a) => onSelectionMode(handle, a)}
+              onSelectionCopy={(t) => onSelectionCopy(handle, t)}
+              onSelectionEvicted={() => onSelectionEvicted(handle)}
+              onClipboardWrite={(t) => onClipboardWrite(handle, t)}
+              onModesChanged={(m) => onModesChanged(handle, m)}
+              onKeyboardAvoidanceMetrics={(m) => onKeyboardAvoidanceMetrics(handle, m)}
+              onHaptic={onHaptic}
+              onTerminalInput={(bytes, input) => onTerminalInput(handle, bytes, input)}
+              onTerminalQueryReply={(bytes) => onTerminalQueryReply(handle, bytes)}
+              onTerminalInteraction={() => onTerminalInteraction(handle)}
+              onTerminalTap={() => onTerminalTap(handle)}
+              onFileTap={(candidates, fallback) => onFileTap(handle, candidates, fallback)}
+              onOpenUrl={(url) => onOpenUrl(handle, url)}
+              onTextScaleChange={onTextScaleChange}
+              onCellBoxChange={() => onCellBoxChange(handle)}
+              onScrolledUpChange={setScrolledUp}
+            />
+          </MotionView>
         </View>
         <TerminalFirstOutput
           handle={handle}
@@ -241,18 +252,18 @@ export function TerminalPaneView({
           onRetry={onRetry}
         />
         {/* A split pane already ends above the keyboard; a full pane sits under the lifted dock. */}
-        <View
+        <MotionView
           ref={keepsKeyboard}
           pointerEvents="box-none"
-          style={[styles.jumpLayer, { bottom: splitLayout ? 0 : keyboardInset }]}
+          style={[StyleSheet.absoluteFill, jumpFollow]}
         >
           <MobileNativeChatFloatingControls
             showJumpToTail={visible && scrolledUp}
             onJumpToTail={() => webViewRef.current?.scrollToBottom()}
           />
-        </View>
+        </MotionView>
       </View>
-    </View>
+    </MotionView>
   )
 }
 
@@ -275,12 +286,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   paneHeadingActive: { borderBottomColor: colors.textPrimary },
   paneTitle: { flexShrink: 1, color: colors.textSecondary, fontSize: typography.bodySize },
   paneTitleActive: { color: colors.textPrimary, fontWeight: '600' },
-  jumpLayer: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0
-  },
   terminalPaneHidden: {
     opacity: 0
   },
