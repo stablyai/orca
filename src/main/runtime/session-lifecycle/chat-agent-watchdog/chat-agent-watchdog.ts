@@ -35,6 +35,8 @@ export class ChatAgentWatchdog {
   private readonly replacedShells = new ReplacedChatTerminalShells()
   /** The shell's last reported exit code per terminal, for an exit a later read confirms; it knows a Ctrl+Z'd agent. */
   readonly finishes = new ChatAgentShellFinishes()
+  /** Counts each pane's running observations, so a finish read after one is known to be a predecessor's. */
+  private readonly runningSeen = new Map<string, number>()
   private ticking = false
 
   constructor(private readonly deps: ChatAgentWatchdogDeps) {}
@@ -97,9 +99,15 @@ export class ChatAgentWatchdog {
     if (agentsOwn) {
       this.correctInferredExit(pane.paneKey, exitCode, at)
     }
+    const seen = this.runningSeen.get(pane.paneKey)
     this.deps.schedule(() => {
       void this.deps.readForeground(ptyId, pane.agent).then((foreground) => {
-        if (foreground === 'shell' && !this.isAgentGone(pane.paneKey)) {
+        // A running agent seen since (a successor in this terminal, even on the same session) outdates this code.
+        if (
+          foreground === 'shell' &&
+          !this.isAgentGone(pane.paneKey) &&
+          this.runningSeen.get(pane.paneKey) === seen
+        ) {
           return this.recordExit(pane, exitCode)
         }
         return undefined
@@ -207,6 +215,7 @@ export class ChatAgentWatchdog {
     this.restartProofDeadline.delete(pane.paneKey)
     this.cancels.takeDispatched(pane.paneKey)
     this.finishes.forget(pane.ptyId)
+    this.runningSeen.set(pane.paneKey, (this.runningSeen.get(pane.paneKey) ?? 0) + 1)
     const next = chatAgentRunningRecord(pane, record, this.deps.now())
     if (!next) {
       return
@@ -359,6 +368,7 @@ export class ChatAgentWatchdog {
       this.replacedShells.forget(paneKey)
       this.cancelTimer(paneKey)
       this.cancels.forget(paneKey)
+      this.runningSeen.delete(paneKey)
       this.records.delete(paneKey)
     }
     if (closed.length > 0) {
