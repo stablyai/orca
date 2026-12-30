@@ -1,3 +1,4 @@
+import { telegramFenceIndent } from './telegram-markdown-code'
 import { describe, expect, it } from 'vitest'
 import {
   buildReplyDocumentSummary,
@@ -99,6 +100,62 @@ describe('telegram-format', () => {
     expect(fenced).toBe('<pre><code>one\n```not-a-close\ntwo</code></pre>\n<b>after</b>')
 
     expect(markdownToTelegramHtml('[x](https://example.com/`a`)')).not.toContain('href=')
+  })
+
+  it('keeps literal Markdown examples through connector trimming without breaking step fences', () => {
+    const example = '    ````ts\n    a < b\n    ````'
+    const literal = '<pre><code>````ts\na &lt; b\n````</code></pre>'
+    expect(markdownToTelegramHtml(telegramFenceIndent(example.trim(), example))).toBe(literal)
+    expect(markdownToTelegramHtml(`Example\n\n${example}`)).toBe(`Example\n\n${literal}`)
+    expect(markdownToTelegramHtml(`1. One\n\n${example}`)).toBe(
+      '1. One\n\n<pre><code class="language-ts">a &lt; b</code></pre>'
+    )
+  })
+
+  it('keeps long fences under wrapped list steps highlighted until a new paragraph', () => {
+    const block = '    ````sh\n    echo ok\n    ````'
+    for (const step of ['- Run the following\ncommand:', '1. Run the\nfollowing\ncommand:']) {
+      expect(markdownToTelegramHtml(`${step}\n\n${block}`)).toContain(
+        '<pre><code class="language-sh">echo ok</code></pre>'
+      )
+    }
+    for (const boundary of ['', '---', '___', '* * *', '> note', 'A | B\n--- | ---\na | b']) {
+      expect(
+        markdownToTelegramHtml(`- Finish\n${boundary}\nMarkdown example\n\n${block}`)
+      ).toContain('<pre><code>````sh\necho ok\n````</code></pre>')
+    }
+  })
+
+  it('restores a literal fence after a CR-only blank line', () => {
+    const source = '\r    ````ts\r    value\r    ````'
+    expect(markdownToTelegramHtml(telegramFenceIndent(source.trim(), source))).toBe(
+      '<pre><code>````ts\nvalue\n````</code></pre>'
+    )
+  })
+
+  it('keeps adjacent literal examples without promoting a step fence to an example', () => {
+    const block = '    ````sh\n    ls\n    ````'
+    const literal = '<pre><code>````sh\nls\n````</code></pre>'
+    expect(markdownToTelegramHtml([block, block, '', block].join('\n'))).toBe(
+      [literal, literal, '', literal].join('\n')
+    )
+    expect(markdownToTelegramHtml(['1. Run', '', block, block].join('\n'))).toBe(
+      '1. Run\n\n<pre><code class="language-sh">ls</code></pre>\n<pre><code class="language-sh">ls</code></pre>'
+    )
+  })
+
+  it('keeps indented triple-backtick commands highlighted after instructions', () => {
+    const command = '    ```sh\n    echo ok\n    ```'
+    for (const intro of [
+      'Run this:',
+      'Step 1: install',
+      'a) Install',
+      '- Run the following\ncommand:'
+    ]) {
+      expect(markdownToTelegramHtml(`${intro}\n\n${command}`)).toContain(
+        '<pre><code class="language-sh">echo ok</code></pre>'
+      )
+    }
   })
 
   it('parses CommonMark code fences without swallowing prose on inline backticks or rich info strings', () => {

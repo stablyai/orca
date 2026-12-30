@@ -1,9 +1,12 @@
 // Fenced code block parsing for Telegram formatting; fence lines keep any indentation.
 
+import { BLOCK_LINE, DIVIDER_LINE, isTableDelimiterRow } from './telegram-markdown-blocks'
+
 type FencedCodeBlock = {
   lang: string
   codeLines: string[]
   nextLine: number
+  literal?: true
 }
 
 type CodeFence = { char: string; length: number; lang: string; indent: number }
@@ -33,10 +36,61 @@ function isClosingFence(line: string, fence: CodeFence): boolean {
   return run !== undefined && run.startsWith(fence.char) && run.length >= fence.length
 }
 
+// Restore only indentation, never the unredacted source of a connector reply.
+export function telegramFenceIndent(text: string, original?: string | null): string {
+  if (!original || !text.startsWith('````')) {
+    return text
+  }
+  const indent = /^(?:[ \t]*[\r\n])*( {4,})(?=`{4,})/.exec(original)?.[1]
+  return indent ? indent + text : text
+}
+
+function canBeLiteralExample(
+  lines: readonly string[],
+  start: number,
+  fence: CodeFence,
+  lastLiteralClose?: number
+): boolean {
+  if (fence.indent < 4 || fence.char !== '`' || fence.length < 4) {
+    return false
+  }
+  let previous = start - 1
+  while (previous >= 0 && !lines[previous]?.trim()) {
+    previous -= 1
+  }
+  if (previous < 0 || previous === lastLiteralClose) {
+    return true
+  }
+  if (previous === start - 1) {
+    return false
+  }
+  // A list marker can be several lines above a wrapped instruction. Stop at the
+  // same block boundaries as the formatter, before a spaced divider can look like a bullet.
+  for (let i = previous; i >= 0; i--) {
+    const line = lines[i] ?? ''
+    if (
+      DIVIDER_LINE.test(line) ||
+      parseOpeningFence(line) ||
+      (line.includes('|') && isTableDelimiterRow(lines[i - 1] ?? '', line))
+    ) {
+      break
+    }
+    if (i === previous && /^(?:\s|#{1,6}\s|\*\*|__)/.test(line)) {
+      return false
+    }
+    if (BLOCK_LINE.test(line)) {
+      return !/^\s*(?:[-*+]|\d+[.)])\s/.test(line)
+    }
+  }
+  return true
+}
+
 /** Reads the fenced code block opening at lines[start]; an unclosed fence runs to the end. */
 export function readFencedCodeBlock(
   lines: readonly string[],
-  start: number
+  start: number,
+  literalExamples = false,
+  lastLiteralClose?: number
 ): FencedCodeBlock | null {
   const fence = parseOpeningFence(lines[start] ?? '')
   if (!fence) {
@@ -48,6 +102,19 @@ export function readFencedCodeBlock(
   while (i < lines.length && !isClosingFence(lines[i] ?? '', fence)) {
     codeLines.push((lines[i] ?? '').replace(fenceIndent, ''))
     i += 1
+  }
+  if (
+    literalExamples &&
+    i < lines.length &&
+    canBeLiteralExample(lines, start, fence, lastLiteralClose) &&
+    lines.slice(start + 1, i + 1).every((line) => !line.trim() || line.startsWith('    '))
+  ) {
+    return {
+      lang: '',
+      literal: true,
+      codeLines: lines.slice(start, i + 1).map((line) => line.slice(4)),
+      nextLine: i + 1
+    }
   }
   return {
     lang: fence.lang,

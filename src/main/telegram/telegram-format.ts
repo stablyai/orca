@@ -9,6 +9,12 @@ import {
   holdMarkdownEscapes,
   releaseMarkdownEscapes
 } from './telegram-markdown-escapes'
+import {
+  BLOCK_LINE,
+  DIVIDER_LINE,
+  isTableDelimiterRow,
+  parseTableRow
+} from './telegram-markdown-blocks'
 import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 
@@ -114,24 +120,6 @@ function formatInlineEmphasis(raw: string): string {
   return releaseMarkdownEscapes(nested, escapeTelegramHtml)
 }
 
-function parseTableRow(line: string): string[] {
-  const trimmed = line
-    .trim()
-    .replace(/^\|/, '')
-    .replace(/(?<!\\)\|$/, '')
-  return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'))
-}
-
-function isTableDelimiterRow(headerLine: string, line: string): boolean {
-  const cells = parseTableRow(line)
-  // Why: GFM only starts a table when the delimiter row has as many cells as the header.
-  return (
-    cells.length >= 2 &&
-    cells.every((cell) => /^:?-+:?$/.test(cell)) &&
-    cells.length === parseTableRow(headerLine).length
-  )
-}
-
 function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): string {
   const headers = parseTableRow(headerLine).map((header) =>
     formatInlineMarkdown(header).replaceAll('\n', ' ')
@@ -157,9 +145,6 @@ function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): s
   }
   return cards.join('\n\n')
 }
-
-const BLOCK_LINE = /^\s*(?:$|>|#{1,6}(?:\s|$)|[-*+]\s|\d+[.)]\s)/
-const DIVIDER_LINE = /^\s*([-*_])(?:[ \t]*\1){2,}[ \t]*$/
 
 /** Past the last line of the paragraph at `start`: bold text, links and code can wrap across its lines. */
 function paragraphEnd(lines: readonly string[], start: number): number {
@@ -200,10 +185,11 @@ export function markdownToTelegramHtml(
 ): string {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
   const blocks: string[] = []
+  let lastLiteralClose: number | undefined
   let i = 0
   while (i < lines.length) {
     const line = lines[i] ?? ''
-    const codeBlock = readFencedCodeBlock(lines, i)
+    const codeBlock = readFencedCodeBlock(lines, i, layout === 'telegram', lastLiteralClose)
     if (codeBlock) {
       const body = escapeTelegramHtml(codeBlock.codeLines.join('\n'))
       blocks.push(
@@ -212,6 +198,7 @@ export function markdownToTelegramHtml(
           : `<pre><code>${body}</code></pre>`
       )
       i = codeBlock.nextLine
+      lastLiteralClose = codeBlock.literal ? i - 1 : undefined
       continue
     }
     const delimiterLine = lines[i + 1] ?? ''
