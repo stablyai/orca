@@ -28,7 +28,7 @@ export type FrameDrawnFollowedTabSelection = {
   leafId?: string
 }
 
-export type FrameDrawnFollowSelectionState = ActiveSurfaceSourceState &
+type FrameDrawnFollowSelectionState = ActiveSurfaceSourceState &
   Pick<
     AppState,
     | 'activeWorktreeId'

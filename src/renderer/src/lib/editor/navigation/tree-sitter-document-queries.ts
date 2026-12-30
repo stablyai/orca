@@ -30,7 +30,7 @@ export type DocumentSymbolKindName =
   | 'constant'
   | 'variable'
 
-export type DocumentSymbolItem = SymbolDefinitionSite & {
+type DocumentSymbolItem = SymbolDefinitionSite & {
   name: string
   kind: DocumentSymbolKindName
   /** Listed in Go to Symbol, never a definition target by name alone: `@outline_name` captures and CommonJS exports. */

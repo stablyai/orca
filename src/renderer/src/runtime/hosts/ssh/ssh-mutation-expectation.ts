@@ -14,7 +14,7 @@ function sshOwnerChangedMessage(): string {
 type DirectSshMutationState = Pick<AppState, 'sshConnectionStates'> &
   Partial<Pick<AppState, 'sshStateByEnvironment'>>
 
-export type DirectSshMutationExpectation = {
+type DirectSshMutationExpectation = {
   expectedExecutionHostId: `ssh:${string}`
   expectedSshTargetId: string
   expectedSshConnectionGeneration: number
