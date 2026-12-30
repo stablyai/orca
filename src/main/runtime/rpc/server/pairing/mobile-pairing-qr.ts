@@ -7,11 +7,10 @@ const MODULE_PITCH_PX = 2
 
 export async function encodeMobilePairingQr(pairingUrl: string): Promise<MobilePairingQrResult> {
   try {
-    const { default: QRCode } = await import('qrcode')
-    const qrCode = QRCode.create(pairingUrl, { errorCorrectionLevel: 'M' })
-    const qrSize = (qrCode.modules.size + QUIET_ZONE_MODULES * 2) * MODULE_PITCH_PX
-    const qrDataUrl = await QRCode.toDataURL(pairingUrl, {
-      errorCorrectionLevel: 'M',
+    const { createQrMatrix, encodeQrPngDataUrl } = await import('#shared/qr/qr')
+    const matrix = createQrMatrix(pairingUrl, 'M')
+    const qrSize = (matrix.size + QUIET_ZONE_MODULES * 2) * MODULE_PITCH_PX
+    const qrDataUrl = encodeQrPngDataUrl(matrix, {
       margin: QUIET_ZONE_MODULES,
       scale: MODULE_PITCH_PX
     })

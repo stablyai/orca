@@ -4,12 +4,11 @@ import { getInstallCopy } from './mobile-platform-copy'
 import type { MobilePageStage } from './mobile-page-stage'
 
 async function renderQrDataUrl(text: string): Promise<string> {
-  const { default: QRCodeBrowser } = await import('qrcode/lib/browser')
-  return QRCodeBrowser.toDataURL(text, {
-    errorCorrectionLevel: 'M',
-    margin: 2,
-    width: 232
-  })
+  const [{ createQrMatrix }, { renderQrBrowserPngDataUrl }] = await Promise.all([
+    import('#shared/qr/qr'),
+    import('@/lib/remote-pairing/qr-canvas-data-url')
+  ])
+  return renderQrBrowserPngDataUrl(createQrMatrix(text, 'M'), { margin: 2, width: 232 })
 }
 
 export function useMobileInstallQr(

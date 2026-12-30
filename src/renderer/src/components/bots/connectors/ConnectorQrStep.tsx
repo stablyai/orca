@@ -10,20 +10,12 @@ import { cn } from '@/lib/class-names'
 type QrMatrix = { size: number; path: string }
 
 async function createQrMatrix(value: string): Promise<QrMatrix> {
-  const { default: qrLib } = await import('qrcode')
-  const { modules } = qrLib.create(value, { errorCorrectionLevel: 'M' })
-  const commands: string[] = []
-  for (let row = 0; row < modules.size; row += 1) {
-    for (let col = 0; col < modules.size; col += 1) {
-      if (modules.get(row, col)) {
-        commands.push(`M${col} ${row}h1v1h-1z`)
-      }
-    }
-  }
-  return { size: modules.size, path: commands.join('') }
+  const { buildQrSvgPath, createQrMatrix: encodeQrMatrix } = await import('#shared/qr/qr')
+  const matrix = encodeQrMatrix(value, 'M')
+  return { size: matrix.size, path: buildQrSvgPath(matrix) }
 }
 
-/** Crisp 156x156 QR code on a white quiet zone; lazy-loads qrcode so startup pays zero cost. */
+/** Crisp 156x156 QR code on a white quiet zone; lazy-loads QR encoding so startup pays zero cost. */
 export function ConnectorQrFrame({
   value,
   label,

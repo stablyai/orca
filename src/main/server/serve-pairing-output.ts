@@ -3,16 +3,12 @@ import { statSync } from 'node:fs'
 import { isAbsolute } from 'node:path'
 
 export async function renderServePairingQr(pairingUrl: string): Promise<string | null> {
-  // Defer qrcode parsing until pairing is actually used.
-  const QRCode = await import('qrcode')
   try {
-    return await QRCode.toString(pairingUrl, { type: 'terminal', small: true })
+    // Defer QR module loading until pairing is actually used.
+    const { createQrMatrix, renderQrTerminalSmall } = await import('#shared/qr/qr')
+    return renderQrTerminalSmall(createQrMatrix(pairingUrl, 'M'))
   } catch {
-    try {
-      return await QRCode.toString(pairingUrl, { type: 'utf8' })
-    } catch {
-      return null
-    }
+    return null
   }
 }
 
