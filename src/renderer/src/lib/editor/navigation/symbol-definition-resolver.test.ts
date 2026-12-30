@@ -456,7 +456,7 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     '/repo/types.go': 'package stock\nconst (\n\tStatusOpen = iota\n\tStatusReady\n)\n',
     '/repo/a.js': uses,
     '/repo/a.rb': uses,
-    '/repo/a.rs': `fn log() {\n${'    emit_line!(12);\n'.repeat(222)}}\n`,
+    '/repo/a.rs': `fn log<T: Wire>() {\n${'    emit_line!(T::FRAME_SIZE);\n'.repeat(222)}}\n`,
     '/repo/z_macros.rs': 'macro_rules! emit_line { ($value:expr) => { let _ = $value; }; }\n',
     '/repo/a.ts': `class Lane {\n  isDisposed(): boolean {\n  }\n}\n${'lane.isDisposed()\n'.repeat(400)}`,
     '/repo/z.cs': 'class Shop\n{\n  public async Task<int> Save(int id)\n  {\n  }\n}\n',
@@ -466,38 +466,37 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
   }
   for (let index = 0; index < 20; index++) {
     files[`/repo/longer-${index}.ts`] = `export function indexForKey${index}(): void {}\n`
-  }
-  files['/repo/nested.ts'] =
-    'function build() {\n  const indexFor = (a: string) => {\n    return a\n  }\n}\n'
-  for (let index = 0; index < 20; index++) {
     files[`/repo/page-${index}.tsx`] = 'export default withAuth(Page)\n'
     files[`/repo/spec-${index}.rb`] = 'travel_to(date) { go }\n'
     files[`/repo/job-${index}.py`] = 'async with open_db() as db:\n    pass\n'
     files[`/repo/cart-${index}.cc`] = 'void add() {\n  const Basket basket;\n}\n'
-    files[`/repo/local-${index}.ts`] = 'function run() {\n  let indexFor: Index\n}\n'
+    files[`/repo/local-${index}.ts`] =
+      'function run() {\n  let indexFor: Index\n  const FRAME_SIZE: () => number = () => 1\n}\n'
     files[`/repo/use-${index}.rs`] = 'fn f() {\n    let x = Frame::MAX_LEN;\n}\n'
   }
+  files['/repo/nested.ts'] =
+    'function build() {\n  const indexFor = (a: string) => {\n    return a\n  }\n}\n'
   files['/repo/with-auth.tsx'] = 'export function withAuth(page: Page) {}\n'
   files['/repo/time.rb'] = 'def travel_to(date)\nend\n'
   files['/repo/store.py'] = 'def open_db():\n    pass\n'
   files['/repo/shop.h'] = 'class Basket {\n};\n'
   files['/repo/z.rs'] = 'impl Frame {\n    const MAX_LEN: usize = 3;\n}\n'
+  files['/repo/z_wire.rs'] = 'pub trait Wire {\n    const FRAME_SIZE: usize;\n}\n'
   const host: DefinitionSearchHost = {
-    searchFiles: async ({ query, useRegex, caseSensitive, maxResults = 0 }) => {
+    searchFiles: async ({ query, useRegex, caseSensitive, maxResults = 0, includePattern }) => {
       const pattern = new RegExp(useRegex ? query : escapeRegex(query), caseSensitive ? '' : 'i')
-      const lines = Object.entries(files).flatMap(([filePath, text]) =>
+      const suffix = includePattern?.match(/^\*(\.\w+)$/)?.[1]
+      const sources = Object.entries(files).filter(([path]) => !suffix || path.endsWith(suffix))
+      const lines = sources.flatMap(([filePath, text]) =>
         text.split('\n').map((lineContent, index) => ({ filePath, lineContent, line: index + 1 }))
       )
       const hits = lines.filter((line) => pattern.test(line.lineContent)).slice(0, maxResults)
       return {
-        files: Object.keys(files).flatMap((filePath) => {
-          const matches = hits
-            .filter((hit) => hit.filePath === filePath)
-            .map(({ line, lineContent }) => ({ line, lineContent, column: 1, matchLength: 1 }))
-          return matches.length > 0
-            ? [{ filePath, relativePath: filePath.slice('/repo/'.length), matches }]
-            : []
-        }),
+        files: [...Map.groupBy(hits, (hit) => hit.filePath)].map(([filePath, rows]) => ({
+          filePath,
+          relativePath: filePath.slice('/repo/'.length),
+          matches: rows.map((row) => ({ ...row, column: 1, matchLength: 1 }))
+        })),
         totalMatches: hits.length,
         truncated: hits.length === maxResults
       }
@@ -513,6 +512,7 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     ['find', 'z.rb', 2],
     ['save!', 'z.rb', 3],
     ['emit_line', 'z_macros.rs', 1],
+    ['FRAME_SIZE', 'z_wire.rs', 2],
     ['StatusReady', 'types.go', 4],
     ['$el', 'z.js', 1],
     // The uses include the declaration itself, and z.ts declares the same name.
