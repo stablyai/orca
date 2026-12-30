@@ -1,7 +1,10 @@
 import type { AgentJournalRenderItem } from '../../agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurnOutcome } from '../../agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentSessionTurnReply } from '../../agent-session/requests/structured-agent-session-turn-reply'
-import { sliceTailAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import {
+  sliceAtCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '../../text/surrogate-safe-text-slice'
 import { remoteMemberKey } from './bot-group-mentions'
 import { remoteAnswerLines, remoteMemberAsked } from './bot-group-remote-context'
 import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-schema'
@@ -236,28 +239,55 @@ export function botGroupContext(
 /** The serialized room history a member turn quotes, at most. */
 export const BOT_GROUP_CONTEXT_MAX = 24_000
 
-/** Room history lines serialized under the context budget: the oldest go first, never the last
- *  `kept` (lines a turn must see, such as the reply that handed it the turn). */
+const EARLIER_LEFT_OUT = JSON.stringify('[Orca: earlier messages left out]')
+const MIDDLE_LEFT_OUT = '\n[Orca: middle of this message left out]\n'
+/** A line cut shorter than this says too little to keep. */
+const SHORTENED_LINE_MIN = 200
+
+/** Room history lines serialized under the context budget, newest first: the first line past it loses
+ *  its middle, and a note stands for the ones before. Never the last `kept` (lines a turn must see,
+ *  such as the reply that handed it the turn). */
 export function fitBotGroupContext(lines: readonly unknown[], kept = 0): string {
-  // Try the whole history and one trim before encoding individual lines.
-  let start = 0
-  while (start < 2) {
-    const context = JSON.stringify(lines.slice(start))
-    if (context.length <= BOT_GROUP_CONTEXT_MAX || start >= lines.length - kept) {
-      return context
-    }
-    start++
+  const whole = JSON.stringify(lines)
+  if (whole.length <= BOT_GROUP_CONTEXT_MAX) {
+    return whole
   }
   const tail: string[] = []
-  // Count the opening bracket, then each line and its comma or closing bracket.
-  let length = 1
-  for (let index = lines.length - 1; index >= start; index--) {
+  // Leave room for the opening bracket and the note, then count each line and its comma or bracket.
+  let room = BOT_GROUP_CONTEXT_MAX - EARLIER_LEFT_OUT.length - 2
+  let index = lines.length - 1
+  for (; index >= 0; index--) {
     const encoded = JSON.stringify(lines[index]) ?? 'null'
-    length += encoded.length + 1
-    if (length > BOT_GROUP_CONTEXT_MAX && index < lines.length - kept) {
+    if (encoded.length >= room && index < lines.length - kept) {
       break
     }
     tail.push(encoded)
+    room -= encoded.length + 1
+  }
+  const shortened = index >= 0 ? shortenedLine(lines[index], room - 1) : null
+  if (shortened) {
+    tail.push(shortened)
+    index--
+  }
+  if (index >= 0) {
+    tail.push(EARLIER_LEFT_OUT)
   }
   return `[${tail.toReversed().join(',')}]`
+}
+
+/** `line` serialized within `room`, its text's start and end around a note; null when little fits. */
+function shortenedLine(line: unknown, room: number): string | null {
+  if (typeof line !== 'object' || !line || !('text' in line) || typeof line.text !== 'string') {
+    return null
+  }
+  const { text } = line
+  const cut = (length: number): string =>
+    JSON.stringify({
+      ...line,
+      text: `${sliceAtCodeUnitLimit(text, Math.floor(length / 2))}${MIDDLE_LEFT_OUT}${sliceTailAtCodeUnitLimit(text, Math.floor(length / 2))}`
+    })
+  // Each character left out takes at least one off the encoded line, so one measured cut fits.
+  const most = Math.min(text.length, room)
+  const length = most - Math.max(0, cut(most).length - room) - 2
+  return length < SHORTENED_LINE_MIN ? null : cut(length)
 }
