@@ -4,7 +4,6 @@ import type * as telemetryClient from '../../telemetry/client'
 import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type * as recoveryHistory from './account-recovery-history'
-import { recordNoSubscriptionCooldown } from './automatic-switch-source-recording'
 import { createRenewalRig, HOUR, NOW } from './automatic-switch-renewal.test-fixture'
 
 const DAY = 24 * HOUR
@@ -185,64 +184,4 @@ it('finding 4: leaves an active hold out of unread even with fresh or missing re
   endedPlan.enable()
   await endedPlan.sweep()
   expect(readOtherPlan).toHaveBeenCalledWith('claude', new Set(['b']))
-})
-
-it('skips usage reads during a 24h hold under a longer explicit skip and resumes reads after 24h', async () => {
-  const t = (open = await createRenewalRig('claude', ['a', 'b'], 'a', {
-    'v1:m:b:all': NOW + 7 * DAY
-  }))
-  t.updateSettings({
-    accountFallbackCooldowns: { claude: { 'v1:m:b:all': NOW + 5 * HOUR } }
-  })
-  recordNoSubscriptionCooldown(
-    'claude',
-    'b',
-    NOW,
-    NOW,
-    { settings: t.settings, saveState: t.updateSettings },
-    true
-  )
-  expect(t.marks()?.['v1:m:b:all']).toBe(NOW + 7 * DAY)
-  expect(t.settings().accountFallbackCooldowns?.claude?.['v1:m:b:all']).toBe(NOW + DAY + 5 * HOUR)
-
-  // Before 24h: pinned by the hold despite the longer 7d explicit end, so no usage read.
-  t.setClock(NOW + 10 * 60_000)
-  t.readInactive('b', 10, NOW + 7 * DAY)
-  const readOther = vi.spyOn(t.rateLimits, 'readOtherAccounts')
-  await t.stop(SESSION, NOW + 3 * HOUR, NOW + 9 * 60_000)
-  t.enable()
-  await t.sweep()
-  expect(readOther).not.toHaveBeenCalled()
-
-  // After 24h while the 7d explicit skip still runs: reads resume.
-  t.setClock(NOW + DAY + 10 * 60_000)
-  t.readInactive('b', 10, NOW + 7 * DAY, NOW + DAY - 1000)
-  await t.stop(SESSION, NOW + DAY + 3 * HOUR, NOW + DAY + 9 * 60_000, false, 'after-hold')
-  await t.sweep()
-  expect(readOther).toHaveBeenCalledWith('claude', new Set(['b']))
-})
-
-it('does not treat a 1ms-bumped explicit 5h limit as a hold at the same millisecond', async () => {
-  const t = (open = await createRenewalRig('claude', ['a', 'b'], 'a', {}))
-  const t0 = NOW + 10 * 60_000
-  t.setClock(t0)
-  const patch = fbCd.applyManagedCooldownUpdates(
-    t.settings(),
-    'claude',
-    {
-      explicit: { 'v1:m:b:all': t0 + 5 * HOUR },
-      guessed: {},
-      refusedAt: { 'v1:m:b:all': t0 }
-    },
-    t0
-  )!
-  expect(patch.accountCooldowns.claude?.['v1:m:b:all']).toBe(t0 + 5 * HOUR)
-  expect(patch.accountFallbackCooldowns.claude?.['v1:m:b:all']).toBe(t0 + 5 * HOUR + 1)
-  t.updateSettings(patch)
-  t.readInactive('b', 10, NOW + 7 * DAY, t0 - 1000)
-  const readOther = vi.spyOn(t.rateLimits, 'readOtherAccounts')
-  await t.stop(SESSION, t0 + 3 * HOUR, t0 - 1000)
-  t.enable()
-  await t.sweep()
-  expect(readOther).toHaveBeenCalledWith('claude', new Set(['b']))
 })

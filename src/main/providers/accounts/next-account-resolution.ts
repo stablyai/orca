@@ -306,10 +306,9 @@ export async function resolveNextHostAccount(input: {
       const marks = payers.flatMap(
         (payer) => (payer && cooldownIndex.get(codec.cooldownPayerMapKey(payer))) || []
       )
-      // A hold clears far ahead; applyManagedCooldownUpdates bumps ordinary marks by at most 1 ms.
       const pinned = marks.some(
         ({ key, until }) =>
-          until > now && (fallback?.[key] ?? 0) - DEFAULT_ACCOUNT_COOLDOWN_MS > now + 1
+          until > now && (fallback?.[key] ?? 0) - DEFAULT_ACCOUNT_COOLDOWN_MS >= until
       )
       if (
         !pinned &&
