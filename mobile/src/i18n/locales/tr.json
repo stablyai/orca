@@ -3463,6 +3463,10 @@
       "updateAnywayCounted": "Bu sunucuda terminaller çalışıyor. Güncelleme boyunca çalışmaya devam ederler ve Orca sunucusu yeniden başladığında bölmeleri yeniden bağlanır.",
       "serverUpdatedTo": "{{server}}, {{version}} sürümüne güncellendi",
       "updateComputerFirst": "Önce {{computer}} bilgisayarını güncelleyin",
+      "requiresVersion": "{{product}} {{version}}+ gerekir",
+      "switchTo": "{{target}} hedefine geç",
+      "channelLag": "{{product}} {{version}}+ gerekir (kanal v{{latest}})",
+      "runItOn": "{{host}} üzerinde çalıştırın",
       "updateInstructions": "Güncelleme talimatları:",
       "failure": {
         "restartToInstallFailedMac": "Güncellemeyi yüklemek için yeniden başlatılamadı. Orca’dan çıkıp yeniden açın, ardından tekrar deneyin.",
@@ -3679,7 +3683,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "Hazır",
-      "unconfirmed": "Çalışma alanı doğrulanamadı"
+      "unconfirmed": "Çalışma alanı doğrulanamadı",
+      "title": "Yeni çalışma alanları",
+      "creatingSeveral_one": "{{count}} çalışma alanı oluşturuluyor…",
+      "creatingSeveral_other": "{{count}} çalışma alanı oluşturuluyor…",
+      "someReady": "{{total}} çalışma alanından {{ready}} tanesi hazır",
+      "allReady_one": "{{count}} çalışma alanı hazır",
+      "allReady_other": "{{count}} çalışma alanı hazır",
+      "needAttention_one": "{{count}} çalışma alanı ilgilenmenizi bekliyor",
+      "needAttention_other": "{{count}} çalışma alanı ilgilenmenizi bekliyor"
     },
     "loadingDrawer": {
       "downloadProgress": "İndiriliyor… {{progress}}",
@@ -10513,6 +10525,7 @@
     "antigravityMultipleSignInRequests": "Antigravity birden fazla Google oturum açma isteği başlattı.",
     "orcaAccountOrgPolicyInvalid": "Bu cihazda geçersiz bir kuruluş politikası var ({{error}}). BT yöneticinizle iletişime geçin.",
     "orcaAccountOrgNotApproved": "Bu cihaz kuruluşunuz tarafından yönetiliyor. Onaylı bir kuruluşa ait hesapla oturum açın.",
+    "folderInaccessible": "Klasöre erişilemiyor: {{path}}. Klasörün izinlerini kontrol edip yeniden deneyin.",
     "claudeLoginAlreadyUsed": "{{login}} olarak oturum açtınız, ancak bu hesabı başka bir Claude hesabı zaten kullanıyor. {{account}} olarak yeniden oturum açın.",
     "claudeLoginMismatch": "{{login}} olarak oturum açtınız, {{account}} olarak değil. {{account}} olarak yeniden oturum açın veya oturum açtığınız hesabı yeni bir hesap olarak ekleyin.",
     "claudeAccountAlreadyAdded": "Bu Claude hesabı zaten ekli.",

@@ -1,5 +1,7 @@
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { installBackendHttpClient } from './backend-desktop-sync'
+import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
+import { BackendDocumentDelivery } from './backend-document-delivery'
 import { createBackendNoticeSurface } from './backend-notifications'
 import { startBackendSsh } from './backend-ssh-ipc-registration'
 import {
@@ -25,14 +27,11 @@ import {
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
   BACKEND_RUNTIME_JIRA_IMAGE_METHOD,
-  BACKEND_RUNTIME_STREAM_EVENT_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
   BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD,
   BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD,
-  BackendRuntimeCallParamsSchema,
   BackendRuntimeCleanupConnectionParamsSchema,
   BackendRuntimeCoreIpcInvokeParamsSchema,
-  BackendRuntimeSubscribeParamsSchema,
   BackendRuntimeTerminalInvokeParamsSchema,
   BackendRuntimeTerminalNotifyParamsSchema,
   type BackendRuntimeCoreIpcHostParams,
@@ -44,10 +43,7 @@ import {
   BackendRuntimeControlInvokeParamsSchema,
   BackendRuntimeControlNotifyParamsSchema
 } from '../../shared/backend/backend-control-lane'
-import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
-import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
-import { desktopRuntimeDispatchOptions } from '../runtime/client/desktop-renderer-runtime-capabilities'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
@@ -146,6 +142,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     return notifyHost({ op: 'send', senderId, channel, args, documentId })
   }
   const coreIpcHost = createBackendCoreIpcHost({
+    push: (senderId, channel, args) => documentLifecycle.push(senderId, channel, args),
     sendToRenderer: (senderId, channel, sendArgs) =>
       sendBackendHostPush(sendToDocument, senderId, channel, sendArgs)
   })
@@ -224,8 +221,8 @@ export async function startDesktopBackendRuntimeHost(args: {
           abortSignal
         )
       },
-      prepareFirstRunEducation: async (store, startup, profileStateAuthority) => {
-        backendBrowser.bindStore(store, startup)
+      prepareFirstRunEducation: async (store, profileStateAuthority) => {
+        backendBrowser.bindStore(store)
         // Publishes the saved proxy before telemetry or hooks can emit; main waits for this per backend run.
         registerCleanup(installBackendHttpClient(store, callHost, args.desktopRequest, abortSignal))
         // First desktop callback after store load, before worktree recovery can launch Git.
@@ -301,8 +298,19 @@ export async function startDesktopBackendRuntimeHost(args: {
     terminal: {
       ...terminalDirect,
       onAdmit: (binding, send) => {
-        if (documentLifecycle.admit(binding)) {
-          terminalDirect.onAdmit(binding, send)
+        const delivery =
+          process.parentPort && binding.trust === 'full'
+            ? new BackendDocumentDelivery(send)
+            : undefined
+        if (documentLifecycle.admit(binding, delivery)) {
+          terminalDirect.onAdmit(binding, delivery?.send ?? send)
+        }
+      },
+      onStream(binding, frame) {
+        if (frame.t === 'receipt') {
+          documentLifecycle.delivery(binding)?.confirm(frame.p)
+        } else {
+          terminalDirect.onStream(binding, frame)
         }
       },
       onRetire: (binding, reason) => {
@@ -379,77 +387,22 @@ export async function startDesktopBackendRuntimeHost(args: {
         terminalIpcHost.notify(notify)
         return null
       }
-      if (method === BACKEND_RUNTIME_CALL_METHOD) {
-        const rpc = BackendRuntimeCallParamsSchema.parse(params)
-        return dispatcher.dispatch(
-          {
-            id: 'desktop-ipc',
-            authToken: 'desktop-ipc',
-            orchestrationContractVersion:
-              rpc.orchestration?.contractVersion ?? ORCHESTRATION_CONTRACT_VERSION,
-            orchestrationRequestId: rpc.orchestration?.requestId,
-            method: rpc.method,
-            params: rpc.params
-          },
-          {
-            ...desktopRuntimeDispatchOptions(rpc.connectionId, signal, rpc.method),
-            windowKey: rpc.windowKey
-          }
-        )
-      }
-      if (method === BACKEND_RUNTIME_SUBSCRIBE_METHOD) {
-        const rpc = BackendRuntimeSubscribeParamsSchema.parse(params)
-        let emittedError = false
-        // Serialize per-subscription frames so bursts use at most 1 stream credit and never drop frames.
-        let eventTail: Promise<void> = Promise.resolve()
-        await dispatcher.dispatchStreamingObjects(
-          {
-            id: rpc.subscriptionId,
-            authToken: 'desktop-ipc',
-            method: rpc.method,
-            params: rpc.params
-          },
-          (response: RuntimeRpcResponse<unknown>) => {
-            if (!response.ok) {
-              emittedError = true
-            }
-            eventTail = eventTail.then(async () => {
-              if (signal.aborted) {
-                return
-              }
-              try {
-                await control.call(
-                  BACKEND_RUNTIME_STREAM_EVENT_METHOD,
-                  {
-                    connectionId: rpc.connectionId,
-                    subscriptionId: rpc.subscriptionId,
-                    response
-                  },
-                  signal
-                )
-              } catch {}
-            })
-          },
-          { ...desktopRuntimeDispatchOptions(rpc.connectionId, signal), windowKey: rpc.windowKey }
-        )
-        if (emittedError) {
-          await eventTail
-          return null
-        }
-        // Hold streaming calls open until cancelled so listener-installing dispatchers detect disconnects.
-        if (!signal.aborted) {
-          await new Promise<void>((resolve) =>
-            signal.addEventListener('abort', () => resolve(), { once: true })
-          )
-        }
-        return null
+      if (method === BACKEND_RUNTIME_CALL_METHOD || method === BACKEND_RUNTIME_SUBSCRIBE_METHOD) {
+        return dispatchDesktopRuntime(dispatcher, control, method, params, signal)
       }
       if (method === BACKEND_PUBLIC_USAGE_METHOD) {
         return invokeHostUsageAnalytics(UsageCallParams.parse(params))
       }
       return invokeHostUsageAnalytics({ method, params })
     },
-    async invokeDocument(_binding, method, params) {
+    async invokeDocument(binding, method, params, signal) {
+      if (method === BACKEND_RUNTIME_CALL_METHOD || method === BACKEND_RUNTIME_SUBSCRIBE_METHOD) {
+        const delivery = documentLifecycle.delivery(binding)
+        if (!delivery) {
+          throw new Error('The document has ended.')
+        }
+        return dispatchDesktopRuntime(dispatcher, control, method, params, signal, delivery)
+      }
       return invokeHostUsageAnalytics({ method, params })
     }
   }

@@ -9,20 +9,29 @@ import {
 } from '#shared/plugins/frames/plugin-protocol'
 import {
   CHAT_CALL_TIMEOUT_MS,
+  CHAT_DOWNLOAD_TIMEOUT_MS,
+  CHAT_UPLOAD_TIMEOUT_MS,
   CHAT_CLOSE_TIMEOUT_MS,
   CHAT_CONNECT_TIMEOUT_MS,
   CHAT_HOST_METHODS,
   CHAT_WORKER_METHODS,
+  chatPressedParamsSchema,
   chatReceivedParamsSchema,
   chatRefusedParamsSchema,
   chatStatusParamsSchema,
   readChatConnected,
   readChatSendResult,
+  type ChatChange,
   type ChatConnected,
   type ChatIncoming,
   type ChatLogin,
+  type ChatMessageAt,
+  type ChatOptionalCall,
   type ChatOutgoing,
+  type ChatPress,
+  type ChatPressed,
   type ChatRefusal,
+  type ChatSeen,
   type ChatSendResult,
   type ChatStatus
 } from '#shared/plugins/workers/plugin-chat-protocol'
@@ -41,6 +50,8 @@ const MAX_WAITING_CHARACTERS = 32 * 1024 * 1024
 export type PluginChatListener = {
   /** In order for each chat. Resolves once the message is decided on and, if needed, saved. */
   received(message: ChatIncoming): Promise<void>
+  /** Beside the messages: the chat app waits only seconds for the answer. */
+  pressed(press: ChatPress): Promise<ChatPressed>
   /** Orca could not read a message, so it is lost. The connection stays: closing it would only bring
    *  the same message back. */
   refused(refusal: ChatRefusal): void
@@ -56,6 +67,7 @@ export type PluginChatConnectInput = {
   app: string
   account: string
   login: ChatLogin
+  seen?: ChatSeen
   /** Keys of `login` whose values are kept out of every text and the log. */
   secretKeys: readonly string[]
   /** Gives up connecting; an open connection is ended by `close`. */
@@ -69,6 +81,23 @@ export type PluginChatConnection = ChatConnected & {
   /** Never rejects. `later` without a wait: the connection was gone before anything was sent.
    *  Does not keep an order: whoever sends waits for each part of a chat before the next. */
   send(post: ChatOutgoing): Promise<ChatSendResult>
+  /** Only what `can` names; none rejects, and none is tried again. */
+  edit(at: ChatMessageAt, change: ChatChange): Promise<ChatSendResult>
+  remove(at: ChatMessageAt): Promise<ChatSendResult>
+  busy(at: ChatMessageAt, on: boolean): Promise<ChatSendResult>
+  /** Writes the file to `path`. */
+  download(
+    file: { id: string; at: ChatMessageAt; path: string; maxBytes: number },
+    signal: AbortSignal
+  ): Promise<ChatSendResult>
+  /** What was said before a message, in its thread if it has one; `messages` in the result. */
+  history(
+    from: { chat: string; thread?: string; before: string },
+    limit: number,
+    signal: AbortSignal
+  ): Promise<ChatSendResult>
+  /** Fires once the plugin has closed it or its process has ended. */
+  gone: AbortSignal
   /** Resolves once nothing of the connection is left: the plugin closed it or its process has
    *  ended, and `received` is done here. */
   close(): Promise<void>
@@ -91,6 +120,12 @@ type Live = {
   gone: AbortController
 }
 
+const lengthOf = ({ replyTo, threadStart, ...message }: ChatIncoming): number =>
+  [message, replyTo, threadStart].reduce(
+    (sum, part) => sum + (part?.text?.length ?? 0) + JSON.stringify(part?.files ?? '').length,
+    0
+  )
+
 /** Orca's half of `orca.chat` for one worker process. */
 export function createPluginWorkerChatConnections(
   channel: PluginWorkerRequestChannel,
@@ -98,12 +133,7 @@ export function createPluginWorkerChatConnections(
   worker: { kill: () => void; gone: Promise<void> },
   log: PluginWorkerLogSink
 ) {
-  const request = (
-    name: keyof typeof CHAT_WORKER_METHODS,
-    params: unknown,
-    timeoutMs: number,
-    signal?: AbortSignal
-  ): Promise<unknown> =>
+  const request: Request = (name, params, timeoutMs, signal) =>
     sendPluginWorkerRequest(channel, CHAT_WORKER_METHODS[name], params, timeoutMs, name, signal)
   const connections = new Map<string, Live>()
   const posts = createPostGate()
@@ -143,36 +173,14 @@ export function createPluginWorkerChatConnections(
     return live.closing
   }
 
-  async function send(live: Live, post: ChatOutgoing): Promise<ChatSendResult> {
-    if (live.over || posts.held()) {
-      return { kind: 'later', ...(live.over ? {} : { afterMs: 0 }) }
-    }
-    try {
-      const result = readChatSendResult(
-        await posts.track(
-          request('send', { connection: live.id, post }, CHAT_CALL_TIMEOUT_MS, live.gone.signal)
-        )
-      )
-      return result.kind === 'never' && result.text !== undefined
-        ? { ...result, text: live.ownerText(result.text) }
-        : result
-    } catch (error) {
-      log('warn', `${live.input.app}: send failed: ${live.ownerText(errorMessage(error))}`)
-      if (errorCode(error) === 'timeout') {
-        // Its process may be stuck, and then every other post would be lost the same way. Closing
-        // shows it, and ends the process if need be.
-        end(live, 'a post got no answer')
-      }
-      return { kind: 'unknown' }
-    }
-  }
+  const { send, call } = createPostCalls({ request, posts, log, end })
 
   async function received(live: Live, message: ChatIncoming): Promise<PluginHostCallOutcome> {
     const { waiting, chats } = live
     if (live.full) {
       return CLOSED
     }
-    const characters = message.text.length + (message.replyTo?.text?.length ?? 0)
+    const characters = lengthOf(message)
     if (
       waiting.messages >= MAX_WAITING_MESSAGES ||
       waiting.characters + characters > MAX_WAITING_CHARACTERS
@@ -206,6 +214,18 @@ export function createPluginWorkerChatConnections(
     }
   }
 
+  async function pressed(live: Live, press: ChatPress): Promise<PluginHostCallOutcome> {
+    await live.started.promise
+    if (live.over) {
+      return CLOSED
+    }
+    try {
+      return { ok: true, value: await live.input.listener.pressed(press) }
+    } catch (error) {
+      return refused('action_failed', errorMessage(error))
+    }
+  }
+
   /** Reads one call of the plugin, or says in its log why Orca did not take it. */
   function read<T extends { connection: string }>(
     method: string,
@@ -226,7 +246,7 @@ export function createPluginWorkerChatConnections(
   return {
     /** Rejects when the plugin did not connect; by then nothing of the try is left. */
     async connect(input: PluginChatConnectInput): Promise<PluginChatConnection> {
-      const { app, account, login, secretKeys, signal } = input
+      const { app, account, login, seen, secretKeys, signal } = input
       if (signal?.aborted) {
         // Before anything is sent: there is nothing to close, and nobody else to disturb.
         throw requestError('cancelled', 'connect was cancelled')
@@ -248,7 +268,7 @@ export function createPluginWorkerChatConnections(
       try {
         const answer = await request(
           'connect',
-          { connection: live.id, app, account, login },
+          { connection: live.id, app, account, login, seen },
           CHAT_CONNECT_TIMEOUT_MS,
           signal
         )
@@ -261,6 +281,12 @@ export function createPluginWorkerChatConnections(
           ...connected,
           start: () => live.started.resolve(),
           send: (post) => send(live, post),
+          edit: (at, change) => call(live, 'edit', [at, change]),
+          remove: (at) => call(live, 'remove', [at]),
+          busy: (at, on) => call(live, 'busy', [at, on]),
+          download: (file, signal) => call(live, 'download', [file], signal),
+          history: (from, limit, signal) => call(live, 'history', [from, limit], signal),
+          gone: live.gone.signal,
           close: () => close(live)
         }
       } catch (error) {
@@ -277,6 +303,12 @@ export function createPluginWorkerChatConnections(
         return 'refusal' in call
           ? Promise.resolve(call.refusal)
           : received(call.live, call.params.message)
+      }
+      if (method === CHAT_HOST_METHODS.pressed) {
+        const call = read(method, chatPressedParamsSchema, params)
+        return 'refusal' in call
+          ? Promise.resolve(call.refusal)
+          : pressed(call.live, call.params.press)
       }
       if (method === CHAT_HOST_METHODS.refused) {
         const call = read(method, chatRefusedParamsSchema, params)
@@ -346,4 +378,70 @@ function refused(code: PluginErrorCode, error: string): PluginHostCallOutcome {
 
 function errorCode(error: unknown): unknown {
   return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+}
+
+type Request = (
+  name: keyof typeof CHAT_WORKER_METHODS,
+  params: unknown,
+  timeoutMs: number,
+  signal?: AbortSignal
+) => Promise<unknown>
+
+function createPostCalls(deps: {
+  request: Request
+  posts: ReturnType<typeof createPostGate>
+  log: PluginWorkerLogSink
+  end: (live: Live, reason: string) => void
+}) {
+  const { request, posts, log, end } = deps
+
+  async function send(live: Live, post: ChatOutgoing): Promise<ChatSendResult> {
+    if (live.over || posts.held()) {
+      return { kind: 'later', ...(live.over ? {} : { afterMs: 0 }) }
+    }
+    const timeoutMs = post.files ? CHAT_UPLOAD_TIMEOUT_MS : CHAT_CALL_TIMEOUT_MS
+    try {
+      const said = request('send', { connection: live.id, post }, timeoutMs, live.gone.signal)
+      // No update waits for a big file, and all answers with it: the assistant hears that it ended.
+      const result = readChatSendResult(await (post.files ? said : posts.track(said)))
+      return result.kind === 'never' && result.text !== undefined
+        ? { ...result, text: live.ownerText(result.text) }
+        : result
+    } catch (error) {
+      log('warn', `${live.input.app}: send failed: ${live.ownerText(errorMessage(error))}`)
+      // A "working" post or a big file must not cut off an answer under way.
+      if (errorCode(error) === 'timeout' && !post.working && !post.files) {
+        // Its process may be stuck, and then every other post would be lost the same way. Closing
+        // shows it, and ends the process if need be.
+        end(live, 'a post got no answer')
+      }
+      return { kind: 'unknown' }
+    }
+  }
+
+  async function call(
+    live: Live,
+    name: ChatOptionalCall,
+    args: unknown[],
+    /** Ends it before its own time limit. */
+    given?: AbortSignal
+  ): Promise<ChatSendResult> {
+    // The others change nothing in the chat, so no update waits for them.
+    const isPost = name !== 'download' && name !== 'history'
+    if (live.over || (isPost && posts.held())) {
+      return { kind: 'later' }
+    }
+    const params = { connection: live.id, args }
+    const timeoutMs = given ? CHAT_DOWNLOAD_TIMEOUT_MS : CHAT_CALL_TIMEOUT_MS
+    const signal = given ? AbortSignal.any([live.gone.signal, given]) : live.gone.signal
+    try {
+      const said = request(name, params, timeoutMs, signal)
+      return readChatSendResult(await (isPost ? posts.track(said) : said))
+    } catch (error) {
+      log('warn', `${live.input.app}: ${name} failed: ${live.ownerText(errorMessage(error))}`)
+      return { kind: 'unknown' }
+    }
+  }
+
+  return { send, call }
 }
