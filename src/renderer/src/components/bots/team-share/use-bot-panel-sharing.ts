@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
-export type BotPanelSharing = 'people' | 'copy' | null
+type BotPanelSharing = 'people' | 'copy' | null
 
 /** Which sharing flow the agent's panel has open. Share… closes for good once the cloud stops
  *  taking shares, so it never reopens on its own when the cloud takes them again. */

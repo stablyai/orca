@@ -206,6 +206,10 @@ export default function VoiceSettingsScreen({
       )
       const result = await sendChange(() => operations.configure(params))
       if (!result.latest) {
+        // If the newer change still on its way fails, this is what it goes back to.
+        if (result.ok && pendingChanges.current > 0) {
+          confirmedSetup.current = result.reply
+        }
         return
       }
       if (result.ok) {
