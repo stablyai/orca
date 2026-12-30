@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { isPluginSourceModulePath } from '#shared/plugins/frames/plugin-frame-source-modules'
-import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
 import { parsePluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
@@ -11,15 +10,15 @@ import { pluginAppRoot } from './plugin-test-runner'
 /** Plugin-relative folder `orca plugin types` owns; dev hashing and loading skip it. */
 export const PLUGIN_TYPES_DIR = '.orca/types'
 
-/** Host, frame (`window.orca`), worker (`orca/worker`) and test kit (`orca/testing`) typings,
- *  and chat apps (`orca/chat`) while they are switched on, under resources/plugins/types. */
+/** Host, frame (`window.orca`), worker (`orca/worker`), test kit (`orca/testing`)
+ *  and chat app (`orca/chat`) typings under resources/plugins/types. */
 const PLUGIN_SURFACE_TYPINGS = [
   { dir: 'orca-host', file: 'orca-host.d.ts' },
   { dir: 'orca-frame', file: 'orca-frame.d.ts' },
   { dir: 'orca-worker', file: 'orca-worker.d.ts' },
   { dir: 'orca-services', file: 'orca-services.d.ts' },
   { dir: 'orca-testing', file: 'orca-testing.d.ts' },
-  ...(PLUGIN_CHAT_APPS_ENABLED ? [{ dir: 'orca-chat', file: 'orca-chat.d.ts' }] : [])
+  { dir: 'orca-chat', file: 'orca-chat.d.ts' }
 ]
 
 // Why one tsconfig the plugin extends: the typings and JSX settings then track the Orca that wrote
@@ -77,12 +76,10 @@ export async function readOrcaAuthorTypings(): Promise<Record<string, string>> {
   for (const { dir, file } of PLUGIN_SURFACE_TYPINGS) {
     typings[dir] = await readFile(join(typingsRoot, 'types', file), 'utf8')
   }
-  if (PLUGIN_CHAT_APPS_ENABLED) {
-    typings['orca-worker'] = typings['orca-worker']!.replace(
-      'export type OrcaWorkerApi = {',
-      "export type OrcaWorkerApi = import('orca/chat').ChatWorkerApi & {"
-    )
-  }
+  typings['orca-worker'] = typings['orca-worker']!.replace(
+    'export type OrcaWorkerApi = {',
+    "export type OrcaWorkerApi = import('orca/chat').ChatWorkerApi & {"
+  )
   return typings
 }
 
@@ -95,14 +92,11 @@ export async function writePluginTypeFiles(pluginDir: string): Promise<string[]>
     await mkdir(join(pluginDir, '.orca', 'types', dir), { recursive: true })
     files[`${PLUGIN_TYPES_DIR}/${dir}/index.d.ts`] = GENERATED_NOTE + text
   }
-  if (PLUGIN_CHAT_APPS_ENABLED) {
-    // Not packaged, so no release has it.
-    const guide = join(defaultTypingsRoot(), 'types', 'orca-chat.md')
-    files[`${PLUGIN_TYPES_DIR}/orca-chat/README.md`] = (await readFile(guide, 'utf8')).replace(
-      'FIRST_ORCA',
-      PLUGIN_CHAT_APPS_SINCE
-    )
-  }
+  const guide = join(defaultTypingsRoot(), 'types', 'orca-chat.md')
+  files[`${PLUGIN_TYPES_DIR}/orca-chat/README.md`] = (await readFile(guide, 'utf8')).replace(
+    'FIRST_ORCA',
+    PLUGIN_CHAT_APPS_SINCE
+  )
   files[`${PLUGIN_TYPES_DIR}/tsconfig.json`] = `${JSON.stringify(TYPES_TSCONFIG, null, 2)}\n`
   for (const [file, content] of Object.entries(files)) {
     await writeFile(join(pluginDir, ...file.split('/')), content)

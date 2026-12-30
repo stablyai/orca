@@ -8,7 +8,6 @@ import {
   emptyInbox,
   emptyOutbox,
   FakePlugin,
-  noConversations,
   noPresses,
   SCOUT
 } from './chat-app-accounts.test-fixture'
@@ -533,22 +532,5 @@ describe('ChatAppConnectionKeeper', () => {
     plugin.last.input.listener.status({ state: 'signed-out' })
     await expect.poll(() => keeper.accounts()[0]?.state).toBe('signed-out')
     expect(keeper.staysOn(id)).toBe(false)
-  })
-
-  it('does nothing while the switch is off', async () => {
-    await world.connected()
-    vi.resetModules()
-    vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'off')
-    const { installChatAppHost } = await import('./chat-app-host-install')
-    const host = installChatAppHost({
-      userDataPath: world.folder,
-      deps: {
-        botExists: () => true,
-        botBeingDeleted: () => false,
-        listAccounts: async () => undefined,
-        ...noConversations
-      }
-    })
-    expect(await host.ensureStarted()).toEqual({ status: 'off' })
   })
 })

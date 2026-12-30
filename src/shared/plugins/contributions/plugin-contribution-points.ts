@@ -2,7 +2,6 @@ import { z } from 'zod'
 import type { PluginCatalogType } from '../catalog/plugin-catalog-types'
 import {
   PLUGIN_CHAT_APP_LIMIT,
-  PLUGIN_CHAT_APPS_ENABLED,
   pluginChatAppContributionSchema
 } from './plugin-chat-app-contribution'
 import {
@@ -89,11 +88,6 @@ export const PLUGIN_CONTRIBUTION_POINTS = [
 ] as const
 
 export type PluginContributionPoint = (typeof PLUGIN_CONTRIBUTION_POINTS)[number]
-
-/** The points this Orca reads: all but those behind a switch that is off. */
-export const PLUGIN_READABLE_CONTRIBUTION_POINTS = PLUGIN_CONTRIBUTION_POINTS.filter(
-  (point) => point !== 'chatApps' || PLUGIN_CHAT_APPS_ENABLED
-)
 
 /** `contributes` keys held for planned points, so each can ship later as an additive minor
  *  instead of a new manifest format. Each must stay empty until its format is defined.
@@ -256,10 +250,7 @@ export const pluginContributesFields = {
     PLUGIN_MCP_SERVER_LIMIT,
     'MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers.',
     PLUGIN_MCP_SERVERS_SINCE
-  )
-} satisfies Record<Exclude<PluginContributionPoint, 'chatApps'>, z.ZodType>
-
-const chatAppsField = () => ({
+  ),
   // Why no empty list: an older Orca refuses the key even then, and the floor skips empty lists.
   chatApps: z
     .array(pluginChatAppContributionSchema)
@@ -268,17 +259,11 @@ const chatAppsField = () => ({
     .optional()
     .meta(
       pluginFieldDoc(
-        `Chat apps the worker connects, listed under Connectors. At most ${PLUGIN_CHAT_APP_LIMIT}.`,
+        `Chat apps the worker connects, listed under Connectors. At most ${PLUGIN_CHAT_APP_LIMIT}. Orca runs such a plugin only once Orca has checked that version.`,
         PLUGIN_CHAT_APPS_SINCE
       )
     )
-})
-
-/** Points behind a switch, in the shape only while it is on. */
-export const pluginSwitchedContributesFields = PLUGIN_CHAT_APPS_ENABLED
-  ? chatAppsField()
-  : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: its one field is optional, so parsed values fit the type with or without it.
-    ({} as ReturnType<typeof chatAppsField>)
+} satisfies Record<PluginContributionPoint, z.ZodType>
 
 export const pluginReservedContributesFields = {
   agentHarnesses: reservedList(PLUGIN_RESERVED_CONTRIBUTION_POINTS.agentHarnesses),

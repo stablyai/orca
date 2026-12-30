@@ -1,7 +1,6 @@
 import { rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { ConnectorPluginRefusal } from '#shared/connector-bot-plugin-contract'
-import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import {
   installLocalConnectorHost,
   type InstalledLocalConnectorHost
@@ -68,7 +67,7 @@ export function installChatAppHost(options: {
   }
   const installed = installLocalConnectorHost<ChatAppConnectionKeeper>({
     tag: 'chat-apps',
-    isEnabled: () => PLUGIN_CHAT_APPS_ENABLED,
+    isEnabled: () => true,
     hasConfiguredRecords: () => false,
     credentialFilePath,
     createService: async () => {
@@ -149,24 +148,22 @@ export function installChatAppHost(options: {
   const signIns = new ChatAppSignIns()
   const startedActions = async (): Promise<ChatAppActions | null> =>
     (await installed.startIfConfigured()) ? actions : null
-  const unregisterActions = PLUGIN_CHAT_APPS_ENABLED
-    ? registerLocalChatActions({
-        source: 'plugin',
-        // `orca bot connectors` lists them by the names of their apps.
-        places: async () => [],
-        capabilities: async () => null,
-        resultPlace: async () => {
-          throw new Error('Results go to no chat app of a plugin yet.')
-        },
-        resultPlaces: async () => ({ places: [], state: 'complete' }),
-        act: async (input, context) =>
-          (await (await startedActions())?.act(input, context)) ?? {
-            ok: false,
-            refusal: 'not_connected',
-            message: 'No chat app of a plugin is connected on this computer. Nothing sent.'
-          }
-      })
-    : () => undefined
+  const unregisterActions = registerLocalChatActions({
+    source: 'plugin',
+    // `orca bot connectors` lists them by the names of their apps.
+    places: async () => [],
+    capabilities: async () => null,
+    resultPlace: async () => {
+      throw new Error('Results go to no chat app of a plugin yet.')
+    },
+    resultPlaces: async () => ({ places: [], state: 'complete' }),
+    act: async (input, context) =>
+      (await (await startedActions())?.act(input, context)) ?? {
+        ok: false,
+        refusal: 'not_connected',
+        message: 'No chat app of a plugin is connected on this computer. Nothing sent.'
+      }
+  })
   return {
     ...installed,
     forgetBot: (botId) => forget((keeper) => keeper.forgetBot(botId)),

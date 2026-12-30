@@ -11,7 +11,6 @@ import {
   type ConnectorSource,
   type LocalChatAppSource
 } from '#shared/connectors/external-conversation-link'
-import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import { pluginAccountOfConversation } from '#shared/connectors/plugin-chat-accounts'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
@@ -148,8 +147,7 @@ const LOCAL_REPLY_ACCOUNTS: Record<LocalChatAppSource, (externalId: string) => s
   },
   // A binding's conversation id is its outbox account.
   imessage: (id) => (id.startsWith('imessage:') ? id : null),
-  // Switched off, nobody would ever send what is written for them.
-  plugin: (id) => (PLUGIN_CHAT_APPS_ENABLED ? `plugin:${pluginAccountOfConversation(id)}` : null)
+  plugin: (id) => `plugin:${pluginAccountOfConversation(id)}`
 }
 
 /** Led by the turn's start: the same row across restarts, and before the turn's final report. */

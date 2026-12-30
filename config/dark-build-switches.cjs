@@ -5,7 +5,7 @@ const DARK_BUILD_SWITCHES = [
   // src/shared/sidebar-list/feed/sidebar-inputs-switch.ts
   { variable: 'ORCA_SIDEBAR_INPUTS', off: 'window' },
   // src/shared/plugins/contributions/plugin-chat-app-contribution.ts
-  { variable: 'ORCA_CHAT_APP_PLUGINS', off: 'off', desktopOnly: true }
+  { variable: 'ORCA_CHAT_APP_PLUGINS', off: 'approved', desktopOnly: true }
 ]
 
 function markerFileName(darkSwitch) {

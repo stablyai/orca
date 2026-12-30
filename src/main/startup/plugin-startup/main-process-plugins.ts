@@ -14,10 +14,7 @@ import {
   ApprovedChatAppsService,
   bindApprovedChatApps
 } from '../../plugins/chat-apps/chat-app-approval'
-import {
-  PLUGIN_CHAT_APPS_ENABLED,
-  PLUGIN_CHAT_APPS_UNCHECKED
-} from '#shared/plugins/contributions/plugin-chat-app-contribution'
+import { PLUGIN_CHAT_APPS_UNCHECKED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import { isPluginAutoUpdateOn } from '../../../shared/plugins/catalog/plugin-update-policy'
 import { getPluginsDataDir } from '../../plugins/discovery/plugin-discovery'
 import { bundledPluginRootForApp } from '../../plugins/bootstrap/plugin-bundled-bootstrap'
@@ -89,10 +86,9 @@ export async function initializeMainProcessPlugins(
   const pluginsDataDir = getPluginsDataDir(app.getPath('userData'))
   const killListService = new PluginKillListService(pluginsDataDir)
   core.pluginKillListService = killListService
-  const approvedChatApps =
-    PLUGIN_CHAT_APPS_ENABLED && !PLUGIN_CHAT_APPS_UNCHECKED
-      ? new ApprovedChatAppsService(pluginsDataDir)
-      : null
+  const approvedChatApps = PLUGIN_CHAT_APPS_UNCHECKED
+    ? null
+    : new ApprovedChatAppsService(pluginsDataDir)
   bindApprovedChatApps(approvedChatApps)
   const publishedLists = [killListService, ...(approvedChatApps ? [approvedChatApps] : [])]
   await Promise.all(publishedLists.map((list) => list.initialize()))

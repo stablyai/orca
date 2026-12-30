@@ -215,7 +215,6 @@ class ChatAppTestWorld {
   begin(): void {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance', 'Date'], now: NOW })
     vi.resetModules()
-    vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
     this.folder = mkdtempSync(join(tmpdir(), 'orca-chat-apps-'))
     this.plugin = new FakePlugin()
     this.cleared.length = 0
@@ -229,7 +228,6 @@ class ChatAppTestWorld {
     await this.quitOrca()
     this.quitOrca = async () => undefined
     vi.useRealTimers()
-    vi.unstubAllGlobals()
     for (const folder of [this.folder, ...this.killed.splice(0)]) {
       await rm(folder, { recursive: true, force: true, maxRetries: 5 })
     }

@@ -1,14 +1,11 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
 
 const KEY = 'samples.chat'
 
-afterEach(() => vi.unstubAllGlobals())
-
 /** One automatic pass over an approved plugin whose official catalog lists 1.1.0. */
 async function pass(contributes: object, { wentBack = false, unchecked = false } = {}) {
   vi.resetModules()
-  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
   const { PluginAutoUpdater } = await import('./plugin-auto-updater')
   const { testPluginManifest } = await import('../plugin-service.test-fixture')
   const plugin = (version: string) => ({

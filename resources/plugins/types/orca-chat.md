@@ -1,7 +1,10 @@
 # A plugin that connects a chat app
 
-A trial: only builds of Orca made with `ORCA_CHAT_APP_PLUGINS=main` know it. `orca plugin types` writes
-this page beside the types. Everything else stands in `index.d.ts` here.
+`orca plugin types` writes this page beside the types. Everything else stands in `index.d.ts` here.
+
+Two things to know before you start. Orca runs a plugin with a chat app only after we have read that very
+version, see [Before others can use it](#before-others-can-use-it). And this is still a trial: the types
+can change, and a plugin then needs an update.
 
 The manifest, `orca-plugin.json`. No capability is needed.
 
@@ -150,6 +153,30 @@ export default function activate(orca: OrcaWorkerApi) {
 
 ## Try it
 
+Until we have read your plugin, only an Orca built from its source runs it. Follow
+[Contributing](https://github.com/stablyai/orca/blob/main/.github/CONTRIBUTING.md) and set
+`ORCA_CHAT_APP_PLUGINS=main` in the environment when you build and start it.
+
 `orca plugin validate .`, then `orca plugin dev load .`; the app stands under Connectors of a bot. Use a bot
 and a chat made for it. For the types of Node, `npm i -D @types/node` and write
 `/// <reference types="node" />` as the first line of `main.ts`.
+
+## Before others can use it
+
+Such a plugin reads the chats of people and tells their bot what to do, so we read every version before
+Orca runs it. The rules:
+
+- **We can read all of it.** Publish the source. If you ship a bundled file, we have to be able to build
+  the same file from that source. Nothing minified, compiled or loaded later.
+- **It talks to the chat app, or to a server the person runs.** Not to a server of yours, also not for
+  statistics, errors or signing in.
+- **It does not update itself** and runs no code that it downloads. A new version is a new release.
+- **It says truthfully who wrote.** Orca lets people use a bot by the sender ids your plugin passes on.
+
+We look at where messages, logins and files go, at how the plugin knows who wrote a message, at each package
+it brings along, and at what changed since the last version. Then we try it.
+
+To ask for it, list the plugin as any other, see
+[Writing an Orca plugin](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md). People
+read each version, so it takes time, and we cannot promise how much. Until then your last checked version
+stays the one people get. If we find a problem later, we stop that version and say why on its page.

@@ -1,5 +1,5 @@
 import { availableParallelism } from 'node:os'
-import { readFile, rm, writeFile } from 'node:fs/promises'
+import { rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,7 +8,7 @@ import { relativizeSharedImports } from './relative-shared-imports.mjs'
 import { describeProcessFailure } from '../tool-invocation/process-failure-message.mjs'
 import { isDirectInvocation } from '../tool-invocation/script-entry-detection.mjs'
 import { supportsTsrs } from '../typecheck/project-execution/tsrs-typecheck-compiler.mjs'
-import { darkBuildMarkerFileNames, darkBuildMarkers } from '../../dark-build-switches.cjs'
+import { darkBuildMarkerFileNames } from '../../dark-build-switches.cjs'
 import {
   resolveProjectCompiler,
   resolveTypecheckBunExecutable,
@@ -19,28 +19,8 @@ import {
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const CONFIG = 'config/tsconfig.build.cli.json'
 
-const CHAT_APPS = 'shared/plugins/contributions/plugin-chat-app-contribution.js'
-const CHAT_APPS_SWITCH =
-  /typeof ORCA_CHAT_APP_PLUGINS !== ['"]undefined['"] && ORCA_CHAT_APP_PLUGINS (?:!== ['"]off|=== ['"]main)['"]/g
-
-/** The compiler has no defines, so a dark test build gets its switch here, and the mark that keeps it
- *  out of a release. */
-async function applyDarkBuildSwitches(outDir) {
-  const file = join(outDir, CHAT_APPS)
-  const code = await readFile(file, 'utf8')
-  if (code.match(CHAT_APPS_SWITCH)?.length !== 2) {
-    throw new Error(
-      `${CHAT_APPS} does not have its two switches, so nobody can tell whether it is on`
-    )
-  }
-  // The mark is there for as long as the switched-on file can be.
-  if (process.env.ORCA_CHAT_APP_PLUGINS === 'main') {
-    for (const { fileName, text } of darkBuildMarkers()) {
-      await writeFile(join(outDir, 'cli', fileName), text)
-    }
-    await writeFile(file, code.replace(CHAT_APPS_SWITCH, 'true'))
-    return
-  }
+// An earlier version marked this folder, and only a build takes the mark off again.
+async function removeDarkBuildMarkers(outDir) {
   for (const fileName of darkBuildMarkerFileNames()) {
     await rm(join(outDir, 'cli', fileName), { force: true })
   }
@@ -80,7 +60,7 @@ export async function buildCli({
       throw new Error(`CLI compilation failed: ${describeProcessFailure(result)}`)
     }
     relativizeSharedImports(resolve(root, outDir))
-    await applyDarkBuildSwitches(resolve(root, outDir))
+    await removeDarkBuildMarkers(resolve(root, outDir))
     return
   }
   const selection = selectTypecheckCompiler('bun', {
@@ -110,7 +90,7 @@ export async function buildCli({
     throw new Error(`CLI emission failed: ${describeProcessFailure(result)}`)
   }
   relativizeSharedImports(resolve(root, outDir))
-  await applyDarkBuildSwitches(resolve(root, outDir))
+  await removeDarkBuildMarkers(resolve(root, outDir))
 }
 
 if (isDirectInvocation(import.meta.url, process.argv[1])) {

@@ -21,7 +21,6 @@ let answer: () => Response
 
 beforeEach(async () => {
   vi.resetModules()
-  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'approved')
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   folder = await mkdtemp(join(tmpdir(), 'orca-chat-approval-'))
   stops = []
@@ -31,7 +30,6 @@ afterEach(async () => {
   await Promise.all(stops.map((stop) => stop()))
   await rm(folder, { recursive: true, force: true })
   vi.restoreAllMocks()
-  vi.unstubAllGlobals()
 })
 
 type Entry = Partial<Omit<ApprovedChatApps['plugins'][number], 'withdrawn'>> & {

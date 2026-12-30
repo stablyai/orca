@@ -23,7 +23,6 @@ import { installComposioUpkeep } from '../runtime/rpc/methods/bots/composio/comp
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
-import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import { LOCAL_GROUP_CHAT_SOURCES } from '#shared/connectors/external-conversation-link'
 import { withGitHubMembersTagged } from '#shared/bot-types'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
@@ -244,13 +243,12 @@ export function installConnectorHost({
       runtime.parts.bots.imessageHost = null
     })
   }
-  const muted = LOCAL_GROUP_CHAT_SOURCES.filter(
-    (source) => source !== 'plugin' || PLUGIN_CHAT_APPS_ENABLED
-  )
-  for (const source of muted) {
+  for (const source of LOCAL_GROUP_CHAT_SOURCES) {
     installLocalThreadMute(source, localLinkThreadMute(store, source))
   }
-  stops.push(() => muted.forEach((source) => installLocalThreadMute(source, null)))
+  stops.push(() =>
+    LOCAL_GROUP_CHAT_SOURCES.forEach((source) => installLocalThreadMute(source, null))
+  )
   stops.push(installRuntimeLocalItemCards(runtime))
   const messageTriggers: LocalMessageTriggers = {
     automations: () => store.listAutomations(),

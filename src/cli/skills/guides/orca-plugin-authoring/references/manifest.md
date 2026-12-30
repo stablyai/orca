@@ -50,6 +50,7 @@
 - `settings` (SettingContribution[], since 1.4.246): Settings Orca shows under the plugin in Settings; code reads them with `settings.get` (`settings:own`). At most 64.
 - `statusBarItems` (StatusBarItemContribution[], since 1.4.248): Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled. At most 8.
 - `mcpServers` (McpServerContribution[], since 1.4.276): MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16.
+- `chatApps` (ChatAppContribution[], since 1.4.329): Chat apps the worker connects, listed under Connectors. At most 8. Orca runs such a plugin only once Orca has checked that version.
 
 Reserved (must stay empty arrays): `agentHarnesses`, `skills`, `taskSources`, `connections`, `sidebarCards`.
 
@@ -206,6 +207,24 @@ An MCP server Orca offers to the agents it launches, beside the user’s own.
 - `command` (string, since 1.4.276): Executable that starts a local (stdio) server.
 - `args` (string[], since 1.4.276): Arguments for `command`.
 - `env` (object, since 1.4.276): Environment variables for `command`; nothing secret.
+
+## ChatAppContribution
+
+A chat app the worker connects to Orca. Requires `main` and the `trusted-worker` execution profile.
+
+- `id` (string, required, since 1.4.329): Chat app id, unique in this plugin; `orca.chat.register` names it.
+- `name` (string, required, since 1.4.329): Name shown under Connectors.
+- `chatApi` ("trial-2", required, since 1.4.329): Version of the `orca/chat` types the plugin is written for.
+- `fields` (ChatAppField[], since 1.4.329): What a person types in to connect. At most 16.
+
+## ChatAppField
+
+One box a person fills in to connect a chat app.
+
+- `key` (string, required, since 1.4.329): Key under which the plugin reads the value.
+- `title` (string, required, since 1.4.329): Label of the box.
+- `description` (string, since 1.4.329): Help text shown under the label.
+- `secret` (boolean, since 1.4.329): Hide what is typed, for tokens and passwords.
 
 ## Capability
 
