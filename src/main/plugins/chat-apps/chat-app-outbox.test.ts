@@ -79,6 +79,7 @@ function startOrca(max = 4_000, shows: Partial<ChatConnected['limits']['text']> 
     remove: async () => ({ kind: 'unknown' }),
     busy: async () => ({ kind: 'unknown' }),
     download: async () => ({ kind: 'unknown' }),
+    history: async () => ({ kind: 'unknown' }),
     gone: new AbortController().signal,
     close: async () => undefined,
     send: async (message) => {
@@ -157,6 +158,16 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
   expect(asked).toHaveLength(1)
   expect(told).toMatchObject([{ code: 'answerUnsure', sessionId: 'chat-1' }])
   expect(told[0]!.detail).toContain('Which one?')
+})
+
+it('does not call a question sent whose last post, with the buttons, did not go', async () => {
+  const { outbox } = startOrca(12)
+  app = () => {
+    outbox.disconnected(ID)
+    return { kind: 'done', id: 'p1' }
+  }
+  const buttons = [{ id: 'a', label: 'Yes' }]
+  expect(await outbox.say(ID, `${ID}:dm:direct`, LONG, { buttons })).toEqual({ kind: 'later' })
 })
 
 it('sends no part twice when Orca quits in the middle of a long answer', async () => {
