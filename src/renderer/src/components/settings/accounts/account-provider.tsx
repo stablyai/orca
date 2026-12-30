@@ -188,7 +188,8 @@ export function AccountProvider({
                   usage
                     ? '@min-[596px]/providers:right-65'
                     : !open && signInAgain
-                      ? '@min-[596px]/providers:right-13'
+                      ? // Past the arrow's column and gap, where usage and an open row's button end.
+                        'right-10'
                       : '',
                   PROVIDER_ACTIONS_OWN_LINE_CLASS,
                   !open && signInAgain && !shortSignIn && PROVIDER_SIGN_IN_OWN_LINE_CLASS
