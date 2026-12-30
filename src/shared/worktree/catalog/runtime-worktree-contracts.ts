@@ -76,6 +76,8 @@ export type RuntimeWorktreeAgentRow = {
   botLatestRequest?: StructuredAgentSessionBotRequest | null
   /** Omitted for workers and bots' chats, and by old hosts. */
   thread?: ThreadState
+  /** Orders it as desktop's thread list does: the person's last message, else its turn's or state's start. Old hosts omit it. */
+  placedAt?: number
 }
 
 export type RuntimeWorktreePsSummary = {
