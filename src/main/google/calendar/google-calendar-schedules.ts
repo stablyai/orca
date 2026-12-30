@@ -1,4 +1,4 @@
-import type { GoogleApi } from './google-api-client'
+import type { GoogleApi } from '../google-api-client'
 import { calendarChangedSince, upcomingEvents, type UpcomingEvent } from './google-calendar-changes'
 
 // The coming-day list is rebuilt at least this often, so a missed change can't hide a meeting long.

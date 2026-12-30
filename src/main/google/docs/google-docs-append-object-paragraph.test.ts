@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { GoogleApi } from './google-api-client'
+import type { GoogleApi } from '../google-api-client'
 import { appendDoc } from './google-docs'
 
 const unexpected = () => Promise.reject(new Error('Unexpected Google call'))

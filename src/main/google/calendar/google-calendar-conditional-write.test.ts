@@ -3,7 +3,7 @@ import type * as os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { GoogleApi } from './google-api-client'
+import type { GoogleApi } from '../google-api-client'
 
 const testHome = vi.hoisted(() => ({ dir: '' }))
 vi.mock('node:os', async (actual) => ({
@@ -11,8 +11,8 @@ vi.mock('node:os', async (actual) => ({
   homedir: () => testHome.dir
 }))
 
-const { saveGoogleAccount } = await import('./google-credential-store')
-const { googleApi } = await import('./google-api-client')
+const { saveGoogleAccount } = await import('../google-credential-store')
+const { googleApi } = await import('../google-api-client')
 const { createCalendarEvent, deleteCalendarEvent, respondToCalendarEvent, updateCalendarEvent } =
   await import('./google-calendar-write')
 

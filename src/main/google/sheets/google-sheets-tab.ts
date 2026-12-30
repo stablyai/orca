@@ -1,4 +1,4 @@
-import { GoogleToolError } from './google-api-client'
+import { GoogleToolError } from '../google-api-client'
 
 /** An explicit tab wins over the tab in a Sheets link; bare workbook refs start on the first tab. */
 export function pickTab(
