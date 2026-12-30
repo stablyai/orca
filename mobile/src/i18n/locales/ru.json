@@ -2472,7 +2472,8 @@
       "modelExtracting": "{{size}} · распаковка…",
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} МБ",
-      "recommended": "Рекомендуется"
+      "recommended": "Рекомендуется",
+      "needsKey": "Нужен ключ OpenAI. Добавьте его в Orca на компьютере."
     },
     "workspaceDetailPlaceholder": {
       "description": "Выберите рабочее пространство на боковой панели, чтобы открыть его терминал здесь.",
@@ -5680,19 +5681,16 @@
       "pseudoLanguage": "Псевдоязык (en-XA)"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "Подключитесь к компьютеру, чтобы управлять настройками голоса.",
       "deleteFailed": "Не удалось удалить",
       "autoMode": "Авто",
       "downloadFailed": "Не удалось скачать",
       "holdMode": "Удержание",
       "loadFailed": "Не удалось загрузить настройки голоса",
-      "loadFailedMessage": "Не удалось загрузить настройки голоса.",
       "noneSelected": "Не выбрана",
       "selectModelFailed": "Не удалось выбрать модель",
       "title": "Голос",
       "toggleMode": "Переключение",
       "updateFailed": "Не удалось обновить",
-      "loading": "Загрузка настроек голоса…",
       "toggleModeHint": "Нажмите, чтобы начать, и ещё раз, чтобы остановить",
       "holdModeHint": "Говорите, удерживая кнопку",
       "autoModeHint": "Нажатие начинает и останавливает диктовку; на компьютере удерживайте сочетание клавиш",
@@ -5716,7 +5714,9 @@
       "download": "Скачать на этот телефон",
       "downloadSize": "Около {{size}} МБ",
       "phoneChecking": "Проверка…",
-      "footer": "В режиме «Автоматически» по возможности используется этот телефон."
+      "footer": "В режиме «Автоматически» по возможности используется этот телефон.",
+      "saveFailed": "Ваш выбор не сохранён. Повторите попытку.",
+      "downloadFailed": "Язык не скачан. Проверьте подключение и повторите попытку."
     },
     "nativeChatText": {
       "heading": "Текст",
@@ -6588,7 +6588,6 @@
       "linearCreatedDescription": "Задачи, созданные вами",
       "mergedState": "Слитые",
       "myIssues": "Мои задачи",
-      "noGrouping": "Без группировки",
       "openState": "Открытые",
       "priority": "Приоритет",
       "repository": "Репозиторий",
@@ -6682,7 +6681,6 @@
       "workspace": "Рабочее пространство"
     },
     "reviewerLinear": {
-      "issues": "Задачи",
       "unassigned": "Не назначено"
     },
     "screenChrome": {
@@ -6962,23 +6960,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "Срочный",
-      "closePullRequestTitle": "Закрыть пул-реквест",
-      "closePrConfirm": "Закрыть PR #{{number}}?",
-      "closePrLabel": "Закрыть PR",
-      "reopenPullRequestTitle": "Снова открыть пул-реквест",
-      "reopenPrConfirm": "Снова открыть PR #{{number}}?",
-      "reopenPrLabel": "Снова открыть PR",
-      "closeMergeRequestTitle": "Закрыть запрос на слияние",
-      "closeMrConfirm": "Закрыть MR #{{number}}?",
-      "closeMrLabel": "Закрыть MR",
-      "reopenMergeRequestTitle": "Снова открыть запрос на слияние",
-      "reopenMrConfirm": "Снова открыть MR #{{number}}?",
-      "reopenMrLabel": "Снова открыть MR",
-      "closeIssueTitle": "Закрыть задачу",
-      "closeIssueConfirm": "Закрыть задачу #{{number}}?",
-      "reopenIssueTitle": "Снова открыть задачу",
-      "reopenIssueConfirm": "Снова открыть задачу #{{number}}?",
-      "detailsNotLoaded": "Подробности ещё не загружены."
+      "detailsNotLoaded": "Подробности ещё не загружены.",
+      "closeConfirm": "Закрыть {{item}}?",
+      "reopenConfirm": "Снова открыть {{item}}?"
     },
     "repositories": {
       "count_one": "{{count}} репозиторий",
@@ -7019,10 +7003,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "Установите glab на компьютере и войдите там."
+      "gitlabHint": "Установите glab на компьютере и войдите там.",
+      "githubHint": "Установите gh на компьютере и войдите там."
     },
     "tabs": {
       "forYou": "Для вас"
+    },
+    "setUpGitHub": {
+      "title": "Настройте GitHub на {{computer}}",
+      "steps": "Установите там GitHub CLI, затем выполните gh auth login."
     }
   },
   "terminal": {
@@ -7300,7 +7289,6 @@
       "hostUnavailable": "Автоматизации недоступны на этом хосте. Обновите Orca на хосте и подключитесь заново.",
       "hostUnreachable": "Не удалось связаться с хостом. Подключитесь заново и обновите, чтобы проверить его состояние.",
       "actionFailed": "Не удалось выполнить действие на хосте. Обновите и повторите попытку.",
-      "dispatched": "Отправлен",
       "skippedPrecheck": "Пропущен · предварительная проверка",
       "skippedHostUnavailable": "Пропущен · хост недоступен",
       "skippedSignInNeeded": "Пропущен · требуется вход",
