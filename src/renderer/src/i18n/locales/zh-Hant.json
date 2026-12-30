@@ -37342,6 +37342,14 @@
     "chatCopyNotOnHost": "此聊天在此主機上沒有可用的已儲存對話。",
     "chatCopyAfterRewind": "回溯此聊天後，請先傳送一則訊息，再於終端機中開啟副本。",
     "piDialogTooLarge": "Pi 要求的對話方塊過大，或超過可同時開啟的對話方塊上限，因此 Orca 已將其取消。",
+    "branchNoLongerAvailable": "此分支已無法使用。請重新整理分支清單，然後選擇其他分支。",
+    "branchRemotesUnreadable": "Orca 無法讀取此存放庫的遠端。請在終端機中檢查其遠端設定，然後再試一次。",
+    "branchRemoteNotConfigured": "此遠端已不再設定。請從已設定的遠端擷取，然後再試一次。",
+    "branchAlreadyExists": "名為 {{branch}} 的本機分支已存在。請改為切換到該分支。",
+    "branchCheckedOutElsewhere": "已在 {{path}} 中簽出。請開啟該工作區，或在終端機中切換其分支，然後再試一次。",
+    "branchTrackingNotFetched": "Orca 無法為 {{branch}} 設定追蹤，因為此遠端分支不在該遠端的擷取設定中。請更新該遠端的擷取設定並擷取此分支，然後再試一次。",
+    "branchTrackingBusy": "Orca 無法設定追蹤，因為另一個 Git 操作正在更新此存放庫。請等待其完成，然後再試一次。",
+    "branchSwitchFailed": "Orca 無法切換分支。請在終端機中檢查此存放庫，然後再試一次。",
     "workspacePortInvalidTarget": "行程或連接埠無效。",
     "workspacePortCannotStopSelf": "Orca 無法停止自己的行程。",
     "workspacePortOwnershipTimeout": "驗證連接埠歸屬逾時。請重新掃描後再試一次。",
@@ -37352,15 +37360,7 @@
     "workspacePortHostMismatch": "掃描到此連接埠的主機與執行工作區的主機不同。請先重新掃描。",
     "workspacePortSshStopUnsupported": "目前還不支援停止 SSH 主機上的行程。",
     "workspacePortNotOnServer": "此工作區並非在這台伺服器上執行。",
-    "gitLabJobTraceHeadOmitted": "[先前的日誌輸出已省略：此作業日誌過大，無法完整載入。]",
-    "branchNoLongerAvailable": "此分支已無法使用。請重新整理分支清單，然後選擇其他分支。",
-    "branchRemotesUnreadable": "Orca 無法讀取此存放庫的遠端。請在終端機中檢查其遠端設定，然後再試一次。",
-    "branchRemoteNotConfigured": "此遠端已不再設定。請從已設定的遠端擷取，然後再試一次。",
-    "branchAlreadyExists": "名為 {{branch}} 的本機分支已存在。請改為切換到該分支。",
-    "branchCheckedOutElsewhere": "已在 {{path}} 中簽出。請開啟該工作區，或在終端機中切換其分支，然後再試一次。",
-    "branchTrackingNotFetched": "Orca 無法為 {{branch}} 設定追蹤，因為此遠端分支不在該遠端的擷取設定中。請更新該遠端的擷取設定並擷取此分支，然後再試一次。",
-    "branchTrackingBusy": "Orca 無法設定追蹤，因為另一個 Git 操作正在更新此存放庫。請等待其完成，然後再試一次。",
-    "branchSwitchFailed": "Orca 無法切換分支。請在終端機中檢查此存放庫，然後再試一次。"
+    "gitLabJobTraceHeadOmitted": "[先前的日誌輸出已省略：此作業日誌過大，無法完整載入。]"
   },
   "ports": {
     "relayedForwards": {

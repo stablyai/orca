@@ -37345,6 +37345,14 @@
     "chatCopyNotOnHost": "This chat has no saved conversation available on this host.",
     "chatCopyAfterRewind": "Send a message after rewinding this chat, then open it in a terminal.",
     "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.",
+    "branchNoLongerAvailable": "This branch is no longer available. Refresh the branch list and choose another branch.",
+    "branchRemotesUnreadable": "Orca couldn't read this repository's remotes. Check its remote settings in a terminal, then try again.",
+    "branchRemoteNotConfigured": "This remote is no longer configured. Fetch from a configured remote, then try again.",
+    "branchAlreadyExists": "A local branch named {{branch}} already exists. Switch to that branch instead.",
+    "branchCheckedOutElsewhere": "Checked out in {{path}}. Open that workspace or switch its branch in a terminal, then try again.",
+    "branchTrackingNotFetched": "Orca couldn't set up tracking for {{branch}} because this remote branch isn't included in the remote's fetch settings. Update that remote's fetch settings, fetch the branch, then try again.",
+    "branchTrackingBusy": "Orca couldn't set up tracking because another Git action is updating this repository. Wait for it to finish, then try again.",
+    "branchSwitchFailed": "Orca couldn't switch branches. Check this repository in a terminal, then try again.",
     "workspacePortInvalidTarget": "Invalid process or port.",
     "workspacePortCannotStopSelf": "Orca cannot stop its own process.",
     "workspacePortOwnershipTimeout": "Port ownership verification timed out. Rescan and try again.",
@@ -37355,15 +37363,7 @@
     "workspacePortHostMismatch": "This port was found on a different host than the workspace runs on. Rescan first.",
     "workspacePortSshStopUnsupported": "Stopping processes on an SSH host is not supported yet.",
     "workspacePortNotOnServer": "This workspace does not run on this server.",
-    "gitLabJobTraceHeadOmitted": "[Earlier log output omitted: this job log is too large to load in full.]",
-    "branchNoLongerAvailable": "This branch is no longer available. Refresh the branch list and choose another branch.",
-    "branchRemotesUnreadable": "Orca couldn't read this repository's remotes. Check its remote settings in a terminal, then try again.",
-    "branchRemoteNotConfigured": "This remote is no longer configured. Fetch from a configured remote, then try again.",
-    "branchAlreadyExists": "A local branch named {{branch}} already exists. Switch to that branch instead.",
-    "branchCheckedOutElsewhere": "Checked out in {{path}}. Open that workspace or switch its branch in a terminal, then try again.",
-    "branchTrackingNotFetched": "Orca couldn't set up tracking for {{branch}} because this remote branch isn't included in the remote's fetch settings. Update that remote's fetch settings, fetch the branch, then try again.",
-    "branchTrackingBusy": "Orca couldn't set up tracking because another Git action is updating this repository. Wait for it to finish, then try again.",
-    "branchSwitchFailed": "Orca couldn't switch branches. Check this repository in a terminal, then try again."
+    "gitLabJobTraceHeadOmitted": "[Earlier log output omitted: this job log is too large to load in full.]"
   },
   "ports": {
     "relayedForwards": {

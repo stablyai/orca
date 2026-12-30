@@ -38017,6 +38017,14 @@
     "chatCopyNotOnHost": "Ce chat n’a aucune conversation enregistrée disponible sur cet hôte.",
     "chatCopyAfterRewind": "Envoyez un message après avoir rembobiné ce chat, puis ouvrez-le dans un terminal.",
     "piDialogTooLarge": "Pi a demandé une boîte de dialogue trop grande ou dépassant la limite de boîtes de dialogue ouvertes ; Orca l'a donc annulée.",
+    "branchNoLongerAvailable": "Cette branche n’est plus disponible. Actualisez la liste des branches et choisissez-en une autre.",
+    "branchRemotesUnreadable": "Orca n’a pas pu lire les remotes de ce dépôt. Vérifiez leur configuration dans un terminal, puis réessayez.",
+    "branchRemoteNotConfigured": "Ce remote n’est plus configuré. Faites un fetch depuis un remote configuré, puis réessayez.",
+    "branchAlreadyExists": "Une branche locale nommée {{branch}} existe déjà. Passez plutôt à cette branche.",
+    "branchCheckedOutElsewhere": "Extraite dans {{path}}. Ouvrez cet espace de travail ou changez sa branche dans un terminal, puis réessayez.",
+    "branchTrackingNotFetched": "Orca n’a pas pu configurer le suivi de {{branch}}, car cette branche distante n’est pas incluse dans la configuration de fetch du remote. Modifiez cette configuration, faites un fetch de la branche, puis réessayez.",
+    "branchTrackingBusy": "Orca n’a pas pu configurer le suivi, car une autre action Git met à jour ce dépôt. Attendez qu’elle se termine, puis réessayez.",
+    "branchSwitchFailed": "Orca n’a pas pu changer de branche. Vérifiez ce dépôt dans un terminal, puis réessayez.",
     "workspacePortInvalidTarget": "Processus ou port non valide.",
     "workspacePortCannotStopSelf": "Orca ne peut pas arrêter son propre processus.",
     "workspacePortOwnershipTimeout": "La vérification de la propriété du port a expiré. Relancez l’analyse et réessayez.",
@@ -38027,15 +38035,7 @@
     "workspacePortHostMismatch": "Ce port a été trouvé sur un autre hôte que celui où l’espace de travail s’exécute. Relancez d’abord l’analyse.",
     "workspacePortSshStopUnsupported": "L’arrêt des processus sur un hôte SSH n’est pas encore pris en charge.",
     "workspacePortNotOnServer": "Cet espace de travail ne s’exécute pas sur ce serveur.",
-    "gitLabJobTraceHeadOmitted": "[Sortie de journal précédente omise : le journal de ce job est trop volumineux pour être chargé en entier.]",
-    "branchNoLongerAvailable": "Cette branche n’est plus disponible. Actualisez la liste des branches et choisissez-en une autre.",
-    "branchRemotesUnreadable": "Orca n’a pas pu lire les remotes de ce dépôt. Vérifiez leur configuration dans un terminal, puis réessayez.",
-    "branchRemoteNotConfigured": "Ce remote n’est plus configuré. Faites un fetch depuis un remote configuré, puis réessayez.",
-    "branchAlreadyExists": "Une branche locale nommée {{branch}} existe déjà. Passez plutôt à cette branche.",
-    "branchCheckedOutElsewhere": "Extraite dans {{path}}. Ouvrez cet espace de travail ou changez sa branche dans un terminal, puis réessayez.",
-    "branchTrackingNotFetched": "Orca n’a pas pu configurer le suivi de {{branch}}, car cette branche distante n’est pas incluse dans la configuration de fetch du remote. Modifiez cette configuration, faites un fetch de la branche, puis réessayez.",
-    "branchTrackingBusy": "Orca n’a pas pu configurer le suivi, car une autre action Git met à jour ce dépôt. Attendez qu’elle se termine, puis réessayez.",
-    "branchSwitchFailed": "Orca n’a pas pu changer de branche. Vérifiez ce dépôt dans un terminal, puis réessayez."
+    "gitLabJobTraceHeadOmitted": "[Sortie de journal précédente omise : le journal de ce job est trop volumineux pour être chargé en entier.]"
   },
   "ports": {
     "relayedForwards": {
