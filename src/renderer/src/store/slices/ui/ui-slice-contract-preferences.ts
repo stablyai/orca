@@ -166,6 +166,15 @@ export type UISlicePreferences = {
     threadsSizedWithoutProjects?: boolean
   }) => void
   sidebarProjectsFirst: boolean
+  /** Bots sits in its own column beside Projects and Threads. */
+  sidebarBotsColumn: boolean
+  setSidebarBotsColumn: (enabled: boolean) => void
+  /** The sidebar's width while Bots has its own column; null follows twice the one-column width. */
+  sidebarColumnsWidth: number | null
+  /** Bots' share of that width; null is an even split. */
+  sidebarBotsColumnShare: number | null
+  /** A null size puts its default back; an omitted one is left as saved. */
+  setSidebarColumnsSize: (size: { width?: number | null; botsShare?: number | null }) => void
   sidebarThreadsPosition: number
   swapSidebarSections: (a: SidebarSection, b: SidebarSection) => void
   syncTaskStatusFromWorkspaceBoard: boolean

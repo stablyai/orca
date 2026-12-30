@@ -119,6 +119,9 @@ export type DiffNotesSendMenuOpenRequest = {
 export type UISliceCore = {
   sidebarOpen: boolean
   sidebarWidth: number
+  /** Transient: the width the workspace list is drawn at when that differs from `sidebarWidth`. */
+  sidebarDrawnWidth: number | null
+  setSidebarDrawnWidth: (width: number | null) => void
   toggleSidebar: () => void
   setSidebarOpen: (open: boolean) => void
   setSidebarWidth: (width: number) => void

@@ -81,7 +81,18 @@ export function selectWorkspaceListShown(
 
 /** Width the rail and the workspace list take from the window together. */
 export function selectLeftColumnWidth(
-  state: AppRailPageState & Pick<UISlice, 'appRailPreview' | 'sidebarOpen' | 'sidebarWidth'>
+  state: AppRailPageState &
+    Pick<UISlice, 'appRailPreview' | 'sidebarOpen' | 'sidebarWidth' | 'sidebarDrawnWidth'>
 ): number {
-  return selectAppRailWidth(state) + (selectWorkspaceListShown(state) ? state.sidebarWidth : 0)
+  return (
+    selectAppRailWidth(state) +
+    (selectWorkspaceListShown(state) ? selectWorkspaceListWidth(state) : 0)
+  )
+}
+
+/** Width the open workspace list is drawn at: the saved width unless the list draws another one. */
+export function selectWorkspaceListWidth(
+  state: Pick<UISlice, 'sidebarWidth' | 'sidebarDrawnWidth'>
+): number {
+  return state.sidebarDrawnWidth ?? state.sidebarWidth
 }

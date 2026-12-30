@@ -47,6 +47,8 @@ export function createUiAgentActions(
   | 'toggleSidebar'
   | 'setSidebarOpen'
   | 'setSidebarWidth'
+  | 'sidebarDrawnWidth'
+  | 'setSidebarDrawnWidth'
   | 'agentSendPopoverTargetMode'
   | 'openAgentSendPopoverTargetMode'
   | 'closeAgentSendPopoverTargetMode'
@@ -69,6 +71,8 @@ export function createUiAgentActions(
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     setSidebarOpen: (open) => set({ sidebarOpen: open }),
     setSidebarWidth: (width) => set({ sidebarWidth: width }),
+    sidebarDrawnWidth: null,
+    setSidebarDrawnWidth: (width) => set({ sidebarDrawnWidth: width }),
     agentSendPopoverTargetMode: null,
     openAgentSendPopoverTargetMode: (args) => {
       const targets = deriveRunningAgentSendTargets(get(), args.worktreeId)

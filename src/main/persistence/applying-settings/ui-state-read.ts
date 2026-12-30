@@ -15,6 +15,10 @@ import { normalizeUsageMachine } from '../../../shared/agent-usage/display/usage
 import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
 import { clampMarkdownTocPanelWidth } from '../../../shared/editor/markdown/markdown-toc-panel-width'
 import { normalizeSidebarBotsHeight } from '../../../shared/sidebar-bots-height'
+import {
+  normalizeSidebarBotsColumnShare,
+  normalizeSidebarColumnsWidth
+} from '../../../shared/sidebar-bots-column'
 import { normalizeSidebarThreadsPosition } from '../../../shared/sidebar-section-order'
 import { clampCombinedDiffFileTreeWidth } from '../../../shared/source-control/diff/combined-diff-file-tree-width'
 import {
@@ -63,6 +67,10 @@ export function getPersistedUI(
     sidebarThreadsHeight: normalizeSidebarBotsHeight(state.ui?.sidebarThreadsHeight) ?? undefined,
     sidebarThreadsSizedWithoutProjects: state.ui?.sidebarThreadsSizedWithoutProjects === true,
     sidebarProjectsFirst: state.ui?.sidebarProjectsFirst === true,
+    sidebarBotsColumn: state.ui?.sidebarBotsColumn === true,
+    sidebarColumnsWidth: normalizeSidebarColumnsWidth(state.ui?.sidebarColumnsWidth) ?? undefined,
+    sidebarBotsColumnShare:
+      normalizeSidebarBotsColumnShare(state.ui?.sidebarBotsColumnShare) ?? undefined,
     sidebarThreadsPosition: normalizeSidebarThreadsPosition(state.ui?.sidebarThreadsPosition),
     syncTaskStatusFromWorkspaceBoard: state.ui?.syncTaskStatusFromWorkspaceBoard === true,
     usagePercentageDisplay: normalizeUsagePercentageDisplay(state.ui?.usagePercentageDisplay),

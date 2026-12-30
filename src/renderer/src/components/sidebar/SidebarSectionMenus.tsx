@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { EyeOff, Settings, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeftRight, Columns2, EyeOff, Settings, SlidersHorizontal } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -65,7 +65,9 @@ function SidebarSectionItems({ quietIcons = false }: { quietIcons?: boolean }) {
   const t = useTranslate()
   const settings = useAppStoreKey('settings')
   const controls = useSectionMenuControls()
+  const botsColumn = useAppStoreKey('sidebarBotsColumn')
   const quietIconClass = 'size-[15px] stroke-[1.5] text-muted-foreground opacity-60'
+  const itemIconClass = quietIcons ? quietIconClass : 'size-4 text-muted-foreground'
   return (
     <>
       <DropdownMenuLabel>
@@ -87,6 +89,30 @@ function SidebarSectionItems({ quietIcons = false }: { quietIcons?: boolean }) {
             {control.label}
           </DropdownMenuCheckboxItem>
         ))}
+      <DropdownMenuSeparator />
+      <DropdownMenuCheckboxItem
+        checked={botsColumn && controls.bots.checked}
+        // Needs Bots shown, and another section to sit beside it.
+        disabled={
+          !controls.bots.checked || (!controls.projects.checked && !controls.threads.checked)
+        }
+        onSelect={(event) => event.preventDefault()}
+        onCheckedChange={appStoreActions.setSidebarBotsColumn}
+      >
+        <Columns2 className={itemIconClass} />
+        {t('settings.sidebarSections.botsColumn', 'Bots in its own column')}
+      </DropdownMenuCheckboxItem>
+      {botsColumn && controls.bots.checked ? (
+        <DropdownMenuItem
+          onSelect={(event) => {
+            event.preventDefault()
+            appStoreActions.swapSidebarSections('bots', 'projects')
+          }}
+        >
+          <ArrowLeftRight className={itemIconClass} />
+          {t('settings.sidebarSections.swapColumns', 'Swap columns')}
+        </DropdownMenuItem>
+      ) : null}
       <DropdownMenuSeparator />
       <DropdownMenuItem onSelect={openSidebarSectionsSettings}>
         <Settings className={quietIcons ? quietIconClass : 'size-4'} />
