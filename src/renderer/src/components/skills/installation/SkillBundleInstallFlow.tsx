@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -51,9 +51,12 @@ function sameSelection(preview: SkillBundleInstallPreview, selected: ReadonlySet
 export function SkillBundleInstallFlow(props: {
   shareId: string
   version: BundleVersion
+  hasManualLink: boolean
   onClose(): void
   onBusyChange(busy: boolean): void
+  onDirtyChange(dirty: boolean): void
 }): React.JSX.Element {
+  const { onDirtyChange } = props
   const t = useTranslate()
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeStatus = useRuntimeStatusByEnvironmentId()
@@ -86,7 +89,24 @@ export function SkillBundleInstallFlow(props: {
     environmentId,
     wslDistro: executionTarget?.distro ?? null
   })
-  const providers = providerChoice ?? defaultSelectedSkillProviders(detectedAgents)
+  const defaultProviders = defaultSelectedSkillProviders(detectedAgents)
+  const providers = providerChoice ?? defaultProviders
+  const hasUnsavedDraft =
+    !result &&
+    (props.hasManualLink ||
+      selectedSkillIds.size !== allSkillIds.length ||
+      replaceSkillIds.size > 0 ||
+      environmentId !== 'local' ||
+      scope !== 'global' ||
+      executionTarget !== null ||
+      (providerChoice !== null &&
+        (providerChoice.size !== defaultProviders.size ||
+          [...providerChoice].some((id) => !defaultProviders.has(id)))))
+
+  useEffect(() => {
+    onDirtyChange(hasUnsavedDraft)
+    return () => onDirtyChange(false)
+  }, [hasUnsavedDraft, onDirtyChange])
   const riskSummary = useMemo(
     () => summarizeSkillInstallRisk(checklistItemsFromVersion(props.version), selectedSkillIds),
     [props.version, selectedSkillIds]
@@ -159,6 +179,11 @@ export function SkillBundleInstallFlow(props: {
         checked = operation.value
         setDestinationPreview(checked)
         if (checked.skills.some((skill) => CONFLICT_STATES.has(skill.currentState))) {
+          setReplaceSkillIds(new Set())
+          if (result) {
+            setSelectedSkillIds(new Set(requestedIds))
+            setResult(null)
+          }
           return
         }
       }
@@ -181,7 +206,23 @@ export function SkillBundleInstallFlow(props: {
               : ('keep-local' as const)
           }))
       })
-      if (operation.status === 'unsupported') {
+      if (operation.status === 'cancelled') {
+        setResult({
+          operationId,
+          packageId: checked.packageId,
+          versionId: checked.versionId,
+          bundleDigest: checked.bundleDigest,
+          status: 'cancelled',
+          skills: selectedSkills.map(({ id, name, digest }) => ({
+            skillId: id,
+            name,
+            digest,
+            status: 'cancelled',
+            placements: [],
+            errorCategory: 'skill-install-cancelled'
+          }))
+        })
+      } else if (operation.status === 'unsupported') {
         setError(operation.message)
       } else if (operation.status !== 'ok') {
         setError(

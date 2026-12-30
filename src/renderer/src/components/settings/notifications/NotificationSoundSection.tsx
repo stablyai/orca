@@ -61,7 +61,7 @@ export function NotificationSoundSection({
       force: true,
       volume: volumeDraft
     })
-    if (!result.played) {
+    if (!result.played && result.reason !== 'deduped') {
       toast.error(
         t(
           'auto.components.settings.NotificationsPane.0fadad17ce',

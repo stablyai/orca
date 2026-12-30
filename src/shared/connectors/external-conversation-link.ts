@@ -1,4 +1,4 @@
-import type { NativeChatAgent } from '../agent-launch/permissions/agent-chat-permission-support'
+import type { BotAgent } from '../bot-types'
 
 /** Where a connector conversation comes from. */
 export const CONNECTOR_SOURCES = [
@@ -9,7 +9,9 @@ export const CONNECTOR_SOURCES = [
   'teams',
   'telegram',
   'lark',
-  'imessage'
+  'imessage',
+  // Every chat app that a plugin connects; which one, says `appName` or the id.
+  'plugin'
 ] as const
 export type ConnectorSource = (typeof CONNECTOR_SOURCES)[number]
 
@@ -22,12 +24,22 @@ export const CONNECTOR_SOURCE_NAMES: Record<ConnectorSource, string> = {
   teams: 'Microsoft Teams',
   telegram: 'Telegram',
   lark: 'Feishu / Lark',
-  imessage: 'iMessage'
+  imessage: 'iMessage',
+  plugin: 'Chat app'
+}
+
+/** What people call the app; a plugin's own name comes with what it brought. */
+export function connectorSourceName(of: { source: ConnectorSource; appName?: string }): string {
+  return of.appName ?? CONNECTOR_SOURCE_NAMES[of.source]
 }
 
 /** Where a conversation's replies land, as a bot reads it: "the Slack thread in #orca", "ENG-42 on Linear". */
-export function conversationPlaceText(link: { source: ConnectorSource; place?: string }): string {
-  const source = CONNECTOR_SOURCE_NAMES[link.source]
+export function conversationPlaceText(link: {
+  source: ConnectorSource
+  appName?: string
+  place?: string
+}): string {
+  const source = connectorSourceName(link)
   if (!link.place) {
     return `the ${source} conversation that woke you`
   }
@@ -35,7 +47,8 @@ export function conversationPlaceText(link: { source: ConnectorSource; place?: s
     link.source === 'discord' ||
     link.source === 'teams' ||
     link.source === 'telegram' ||
-    link.source === 'lark'
+    link.source === 'lark' ||
+    link.source === 'plugin'
     ? `the ${source} thread in ${link.place}`
     : `${link.place} on ${source}`
 }
@@ -77,6 +90,8 @@ export type SlackPlace = { teamId: string; channelId: string; threadTs: string |
 /** An outside thread's native chat, persisted on the workspace it runs in (system-owned). */
 export type ExternalConversationLink = {
   source: ConnectorSource
+  /** A plugin's chat app only: its own name. */
+  appName?: string
   externalId: string
   /** Slack only, for opaque external ids (e.g. automation-adopted threads): validated coordinates. */
   slackPlace?: SlackPlace
@@ -85,11 +100,11 @@ export type ExternalConversationLink = {
   /** Teams only, whose external id doesn't say: a channel's thread, which a bot can leave. */
   teamsChannel?: true
   sessionId: string
-  agent: NativeChatAgent
+  agent: BotAgent
   /** The chat's `providerSwitchedAtFence` from the last bot-driven switch; distinguishes manual round-trips. */
   agentSwitchFence?: number
   /** In-flight bot-driven switch waiting for handover commit; distinguishes it from a user-staged pick. Main-process data. */
-  pendingAgentSwitch?: { agent: NativeChatAgent; baseFence?: number }
+  pendingAgentSwitch?: { agent: BotAgent; baseFence?: number }
   /** The chat's status row pane key, derived from `sessionId`. */
   paneKey: string
   /** Set for a bot's conversation, so every delivery checks the bot and a DM reaches its current Chat. */
