@@ -46,16 +46,30 @@ export function hasStructuredClaudeEnvOverlay(
 export async function discoverClaudeModelsFromHostCatalog(
   getCatalog: () => Promise<AgentModelCatalogService | undefined>,
   workspacePath: string,
-  settings: Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv' | 'httpProxyUrl'>>
+  settings: Partial<
+    Pick<
+      GlobalSettings,
+      'agentCmdOverrides' | 'agentDefaultArgs' | 'agentDefaultEnv' | 'httpProxyUrl'
+    >
+  >,
+  forTextGeneration: boolean
 ): Promise<DiscoverCommitMessageModelsResult | null> {
   if (hasStructuredClaudeEnvOverlay(settings)) {
     return null
   }
   const spec = getAgentModelProbeSpec('claude')
   const catalog = spec ? await getCatalog().catch(() => undefined) : undefined
+  // The legacy scope lists without the chat Arguments, which commit/PR generation omits too.
+  const legacy = forTextGeneration && !!settings.agentDefaultArgs?.claude?.trim()
   const result = catalog
     ? await catalog
-        .read({ agent: 'claude', workspacePath, waitForListing: true, progress: false })
+        .read({
+          agent: 'claude',
+          workspacePath,
+          waitForListing: true,
+          progress: false,
+          ...(legacy ? { legacy } : {})
+        })
         .catch(() => null)
     : null
   if (!spec || !result) {

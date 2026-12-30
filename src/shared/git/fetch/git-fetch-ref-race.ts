@@ -7,8 +7,9 @@ import { readGitCommandFailureStderr } from '../commands/git-command-failure-tex
 import { findGitSubcommandIndex } from '../commands/git-command-classification'
 import { isExecKilledError, stripCredentialsFromMessage } from '../remotes/git-remote-error'
 
+// Git prints the ref name unescaped, so it may contain apostrophes (and cannot contain whitespace or `:`).
 const REMOTE_REF_CAS_ERROR =
-  /^(?:error|fatal): (?:fetching ref refs\/remotes\/[^\s]+ failed: incorrect old value provided|cannot lock ref 'refs\/remotes\/[^'\s]+': is at (?:[0-9a-f]{40}|[0-9a-f]{64}) but expected (?:[0-9a-f]{40}|[0-9a-f]{64}))$/i
+  /^(?:error|fatal): (?:fetching ref refs\/remotes\/[^\s]+ failed: incorrect old value provided|cannot lock ref 'refs\/remotes\/[^\s]+': is at (?:[0-9a-f]{40}|[0-9a-f]{64}) but expected (?:[0-9a-f]{40}|[0-9a-f]{64}))$/i
 const OTHER_GIT_ERROR =
   /\b(?:error|fatal):|^remote:.*\b(?:error|fatal)\b|^Errors during submodule fetch:/i
 const REJECTED_REF_STATUS = /^!\s+\[(?:rejected|remote rejected|forced[- ]update[- ]failed)\]/i

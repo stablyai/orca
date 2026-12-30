@@ -1,3 +1,4 @@
+import type { BrowserSessionProfileChange } from '#shared/browser/workspaces/browser-workspace-types'
 import { webContents } from 'electron'
 import { sendToAllFullWindows } from '../window/app-window-routing'
 import { isDeepStrictEqual } from 'node:util'
@@ -78,7 +79,7 @@ export function installBackendBrowserRows(backend: Pick<BackendSupervisor, 'call
   const notices = new Set<string | undefined>()
   const sent: ReturnType<typeof readRows> = new Map()
 
-  function publishProfiles(loaded: BrowserHub, profilesChanged: boolean) {
+  function publishProfiles(loaded: BrowserHub, profilesChanged?: BrowserSessionProfileChange) {
     // A deletion can finish after its backend has gone. Notify local windows at commit.
     if (profilesChanged) {
       sendToAllFullWindows('browser:session:profilesChanged')
@@ -114,7 +115,7 @@ export function installBackendBrowserRows(backend: Pick<BackendSupervisor, 'call
     if (replay || dirty.size) {
       const rows = readRows(hub, replay ? null : dirty)
       if (replay) {
-        publishProfiles(hub, false)
+        publishProfiles(hub)
         for (const id of rows.keys()) {
           dirty.add(id)
         }
@@ -151,7 +152,7 @@ export function installBackendBrowserRows(backend: Pick<BackendSupervisor, 'call
   }
   const unsubscribe = whenBrowserHubLoaded((loaded) => {
     hub = loaded
-    loaded.browserSessionRegistry.onProfilesChanged = () => publishProfiles(loaded, true)
+    loaded.browserSessionRegistry.onProfilesChanged = (change) => publishProfiles(loaded, change ?? {})
     hub.browserManager.setWindowPageRowChangedListener((id) => {
       dirty.add(id)
       schedule()

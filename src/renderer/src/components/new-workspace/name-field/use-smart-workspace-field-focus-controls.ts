@@ -9,10 +9,14 @@ export function useSmartWorkspaceFieldFocusControls({
   props,
   state
 }: {
-  props: Pick<SmartWorkspaceNameFieldProps, 'selectedSource' | 'inputRef'> & { disabled: boolean }
+  props: Pick<SmartWorkspaceNameFieldProps, 'selectedSource' | 'inputRef'> & {
+    disabled: boolean
+    /** Where typing goes on after a pick; the pill itself without it. */
+    focusAfterPick?: () => void
+  }
   state: FieldState
 }) {
-  const { disabled, selectedSource, inputRef } = props
+  const { disabled, selectedSource, inputRef, focusAfterPick } = props
   const { mode, crossRepoPrompt } = state
   const [open, setOpen] = useState(false)
   // The composer dialog opens focused on the name input, unless a source pill replaces it or a
@@ -54,10 +58,19 @@ export function useSmartWorkspaceFieldFocusControls({
       if (focusToKeep !== null && focusToKeep === document.activeElement) {
         return
       }
+      if (focusAfterPick) {
+        focusAfterPick()
+        return
+      }
       // Why: input unmounts after row acceptance; focus the pill so the next Enter advances.
       node.focus({ preventScroll: true })
     },
-    [focusToKeepOnAutoSelectRef, focusedSelectedSourceKeyRef, selectedSourceFocusKey]
+    [
+      focusAfterPick,
+      focusToKeepOnAutoSelectRef,
+      focusedSelectedSourceKeyRef,
+      selectedSourceFocusKey
+    ]
   )
   const cancelLocalInputFocusFrame = useCallback((): void => {
     if (localInputFocusFrameRef.current === null) {

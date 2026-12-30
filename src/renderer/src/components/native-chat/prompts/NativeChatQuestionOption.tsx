@@ -33,7 +33,8 @@ export function NativeChatQuestionOption({
   preview?: string
   selected: boolean
   disabled: boolean
-  onSelect: () => void
+  /** `repeatClick`: a later click of a double-click. */
+  onSelect: (repeatClick: boolean) => void
   /** Enter on the row: the card picks it, or confirms when it is the chosen single-select row. */
   onEnter: () => void
 }): React.JSX.Element {
@@ -70,7 +71,7 @@ export function NativeChatQuestionOption({
             return
           }
           lastClickRetractedRef.current = selected
-          onSelect()
+          onSelect(event.detail > 1)
         }}
         // On the row, not the card's key hook, so Enter works when the card did not take focus;
         // preventDefault stops the native Enter click from toggling the row instead.

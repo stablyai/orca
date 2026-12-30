@@ -4,8 +4,8 @@
 import type { BotRef } from '@/lib/bot-hosts'
 import type { BotChangeScope } from '../../../../../shared/bots/core/bot-change-scope'
 
-/** The asks waiting on the next read: none, only these parts, or the whole. */
-export type BotReadAsk = Set<string> | 'whole' | 'background' | 'recovery' | null
+/** A poll is a whole read that preserves the current retry budget. */
+export type BotReadAsk = Set<string> | 'whole' | 'background' | 'recovery' | 'poll' | null
 
 /** One more ask joined to those waiting: its parts while every ask named some and they stay within
  *  `max`; otherwise the whole. An ask naming no parts changes nothing. */
@@ -14,7 +14,7 @@ export function addBotReadAsk(
   named: readonly string[] | null | undefined | 'background',
   max: number
 ): BotReadAsk {
-  if (!named || waiting === 'whole') {
+  if (!named || waiting === 'whole' || waiting === 'poll') {
     return 'whole'
   }
   if (named === 'background' || waiting === 'background') {
@@ -58,7 +58,10 @@ export function botReadLoadAsk(
 /** A read that reads its value itself: the whole, the parts a notice named, or more of it. */
 export type BotHostReadOptions<T> = {
   /** Captures what a whole read covers at its start. Called back only for a still-live result. */
-  watchWholeRead?: (key: string) => ((ok: boolean) => void) | undefined
+  watchWholeRead?: (
+    key: string,
+    automatic: boolean
+  ) => ((ok: boolean, error?: unknown) => void) | undefined
   /** The parts a notice can have changed in the bot's value, or null when it must read whole. */
   partsOf?: (
     scope: BotChangeScope | undefined,

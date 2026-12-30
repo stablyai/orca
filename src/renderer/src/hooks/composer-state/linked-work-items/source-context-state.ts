@@ -44,6 +44,7 @@ export function useComposerSourceContextState(
   )
 
   const [name, setName] = useState<string>(initialName)
+  const [agentPrompt, setAgentPrompt] = useState('')
 
   const [note, setNote] = useState<string>(initialNote)
 
@@ -163,6 +164,8 @@ export function useComposerSourceContextState(
     setRepoId,
     name,
     setName,
+    agentPrompt,
+    setAgentPrompt,
     note,
     setNote,
     initialLinkedWorkItemSeed,

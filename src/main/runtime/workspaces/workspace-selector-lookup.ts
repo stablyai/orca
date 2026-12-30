@@ -31,6 +31,7 @@ import { worktreeMetaIdentityKey } from '#shared/worktree/identity'
 import { worktreeIdentityKey } from '#shared/worktree/id'
 import { createRepoRowExecutionHostLookup } from '#shared/execution-host/worktree-execution-host-resolution'
 import { resolveWorktreeHostRouting } from './catalog/worktree-launch-host-repo'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import { storedNameMatcher } from '#shared/text/typed-name-normalization'
 import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
@@ -41,6 +42,17 @@ import {
   runtimeRepoSelectorHostId
 } from './catalog/runtime-repo-selector'
 import { matchTypedOrRealPath } from './catalog/local-checkout-owner'
+
+function matchesWorktreePath(
+  worktree: Pick<ResolvedWorktree, 'path' | 'taskFolderRoot'>,
+  targetPath: string
+): boolean {
+  if (runtimePathsEqual(worktree.path, targetPath)) {
+    return true
+  }
+  const taskFolderRoot = worktree.taskFolderRoot?.trim()
+  return Boolean(taskFolderRoot && runtimePathsEqual(taskFolderRoot, targetPath))
+}
 
 export type WorkspaceSelectorLookupHost = {
   getStore(): RuntimeStore | null
@@ -179,9 +191,8 @@ export class WorkspaceSelectorLookup {
         candidates = resolveSshWorktreeIdFallback(this.store, worktreeId, requiredHostId, reads)
       }
     } else if (selector.startsWith('path:')) {
-      candidates = worktrees.filter((worktree) =>
-        runtimePathsEqual(worktree.path, selector.slice(5))
-      )
+      const targetPath = selector.slice(5)
+      candidates = worktrees.filter((worktree) => matchesWorktreePath(worktree, targetPath))
       if (candidates.length > 1) {
         const repos = this.store?.getRepos() ?? []
         const lookup = createRepoRowExecutionHostLookup(repos)
@@ -191,13 +202,17 @@ export class WorkspaceSelectorLookup {
         const hostIds = new Set(
           routes.flatMap((route) => (route.kind === 'resolved' ? [route.hostId] : []))
         )
-        // Why: duplicate registrations on one host describe one checkout; identical paths on different
-        // hosts, or separate folder-project sessions at one path, do not.
+        const checkoutPaths = new Set(
+          candidates.map((worktree) => normalizeRuntimePathForComparison(worktree.path))
+        )
+        // Why: duplicate registrations on one host describe one checkout; distinct checkouts,
+        // identical paths on different hosts, or separate folder-project sessions at one path do not.
         if (
           routes.every(
             (route) => route.kind === 'resolved' && !(route.repo && isFolderRepo(route.repo))
           ) &&
-          hostIds.size === 1
+          hostIds.size === 1 &&
+          checkoutPaths.size === 1
         ) {
           candidates = [candidates[0]]
         }
@@ -220,7 +235,7 @@ export class WorkspaceSelectorLookup {
       candidates = worktrees.filter(
         (worktree) =>
           worktree.id === selector ||
-          runtimePathsEqual(worktree.path, selector) ||
+          matchesWorktreePath(worktree, selector) ||
           branchSelectorMatches(worktree.branch, selector)
       )
     }

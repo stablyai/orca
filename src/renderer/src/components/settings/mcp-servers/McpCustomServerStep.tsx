@@ -21,6 +21,7 @@ export function McpCustomServerStep({
   onAdded,
   workspaces,
   headerPrefixes = NO_PREFIXES,
+  onUnsavedChange,
   onCancel
 }: {
   target: RuntimeClientTarget
@@ -33,6 +34,7 @@ export function McpCustomServerStep({
   workspaces?: McpServerWorkspaces
   /** The servers added: one, or every one a paste named; only while the dialog shows. */
   onAdded: (servers: McpServerView[]) => void
+  onUnsavedChange: (unsaved: boolean) => void
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -97,6 +99,7 @@ export function McpCustomServerStep({
         }}
         parsePaste={(text) => parseMcpServersPaste(text, platform, t)}
         onCancel={onCancel}
+        onUnsavedChange={onUnsavedChange}
         onSave={async (config) => done([await add(config)])}
         onSaveMany={async (configs) => {
           const added: McpServerView[] = []

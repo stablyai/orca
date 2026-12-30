@@ -1,3 +1,4 @@
+import type { BrowserSessionProfileChange } from '#shared/browser/workspaces/browser-workspace-types'
 import type { BrowserClientProfileMetadata } from '#shared/browser/client-hosting/browser-client-profile-switch-protocol'
 import { setBrowserHostClientProfileResolver } from '../runtime/browser-host/profiles/browser-host-client-profile-metadata'
 import type { BrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
@@ -5,7 +6,7 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
 export type BrowserRowChanges = {
   profiles?: BrowserClientProfileMetadata[]
-  profilesChanged?: boolean
+  profilesChanged?: BrowserSessionProfileChange
   pages: [string, BrowserTabLiveRowFields | null][]
   tabs: [string, BrowserTabLiveRowFields | null][]
   worktrees: string[]
@@ -29,7 +30,7 @@ export function attachBackendBrowserRows(
     if (changes.profiles) {
       profiles = changes.profiles
       if (changes.profilesChanged) {
-        runtime.parts.browser.notifyBrowserProfileClients()
+        runtime.parts.browser.notifyBrowserProfileClients(changes.profilesChanged)
       }
     }
     for (const [id, row] of changes.pages) {
