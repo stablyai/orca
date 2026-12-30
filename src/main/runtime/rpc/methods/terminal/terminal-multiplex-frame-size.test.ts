@@ -6,6 +6,8 @@ import type { TerminalMultiplexConnection } from './terminal-multiplex-connectio
 import { connectionWithSixBytesOfCredit, isOutput } from './terminal-multiplex-connection-fixture'
 import { noteSentImage } from './terminal-multiplex-recovery-image'
 
+const NOW = 1_000
+
 function noteOutputSizes(state: TerminalMultiplexConnection): number[] {
   const sizes: number[] = []
   const { sendFrame } = state
@@ -32,7 +34,7 @@ it.each([
   )
   const print = (output: string): void => {
     seq += output.length
-    runtime.parts.ingestion.onPtyData(stream.ptyId, output, Date.now())
+    runtime.parts.ingestion.onPtyData(stream.ptyId, output, NOW)
     stream.outputBatcher.flush()
   }
   const flood = text.repeat(Math.ceil(1_200_000 / text.length))
@@ -60,7 +62,7 @@ it('keeps the largest block behind the first image within the smallest window', 
     isFirst: true
   })
   const block = `\x1b]0;${'\0'.repeat(16 * 1024 - 8)}\x07`.padEnd(48 * 1024, '\0')
-  runtime.parts.ingestion.onPtyData(stream.ptyId, block, Date.now())
+  runtime.parts.ingestion.onPtyData(stream.ptyId, block, NOW)
   stream.outputBatcher.flush()
 
   expect(readText).toEqual([block])

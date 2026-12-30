@@ -74,6 +74,10 @@ type LiveDataCallbackSession = PaneSessionBase &
     | 'requestHiddenOutputRestoreIfNeeded'
   >
 
+function isOnlyForTextDetectors(meta: PtyDataMeta | undefined): boolean {
+  return meta?.coveredOutput !== undefined && meta.seq === undefined
+}
+
 function newerImageShowsAll(meta: PtyDataMeta): boolean {
   return meta.seq !== undefined && meta.seq <= (meta.coveredThroughSeq ?? 0)
 }
@@ -206,7 +210,7 @@ export function bindLiveDataCallback(session: LiveDataCallbackSession): void {
     if (codexBackfillNotice) {
       session.reportError(codexBackfillNotice)
     }
-    if (!data && meta?.coveredOutput !== undefined && meta.seq === undefined) {
+    if (!data && isOnlyForTextDetectors(meta)) {
       session.schedulePendingStartupCommandDelivery()
       return
     }
