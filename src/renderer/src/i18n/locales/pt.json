@@ -1608,6 +1608,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Sua resposta não foi enviada. Tente novamente ou cancele e comece de novo."
+    },
     "history": {
       "clear": "Limpar histórico",
       "clearAllTime": "Todo o período",
