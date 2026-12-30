@@ -2,10 +2,9 @@ import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { readActiveClaudeKeychainCredentialsStrict } from '../../../claude-accounts/runtime-auth/keychain'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import { readUserClaudeConfigDir } from '../../../claude-accounts/profiles/claude-profile-paths'
@@ -48,64 +47,86 @@ type ClaudeOAuthCredentialReadOptions = {
   /** System Default only: a managed profile never reads another login's item. */
   unsuffixedKeychainFallback?: boolean
 }
-const schema = lazyZodSchema(() =>
-  z.object({
-    claudeAiOauth: z
-      .object({
-        accessToken: z.string().optional(),
-        expiresAt: z.unknown().optional(),
-        refreshToken: z.string().optional(),
-        refreshTokenExpiresAt: z.unknown().optional(),
-        // Plan metadata never decides whether the token is usable.
-        subscriptionType: z.unknown().optional(),
-        rateLimitTier: z.unknown().optional()
-      })
-      .optional(),
-    // A malformed MCP entry must never hide the Claude login itself.
-    mcpOAuth: z
-      .record(
-        z.string(),
-        z
-          .object({
-            serverName: z.string(),
-            serverUrl: z.string(),
-            accessToken: z.string().optional(),
-            refreshToken: z.string().optional(),
-            expiresAt: z.unknown().optional()
-          })
-          .nullable()
-          .catch(null)
-      )
-      .optional()
-      .catch(undefined)
-  })
-)
+type ParsedClaudeAiOAuth = {
+  accessToken?: string
+  expiresAt?: unknown
+  refreshToken?: string
+  refreshTokenExpiresAt?: unknown
+  subscriptionType?: unknown
+  rateLimitTier?: unknown
+}
+
+function readOptionalString(value: unknown, field: string): string | undefined {
+  if (value === undefined) {
+    return undefined
+  }
+  if (typeof value !== 'string') {
+    throw new TypeError(`Expected string for ${field}`)
+  }
+  return value
+}
+
+function parseClaudeAiOAuth(raw: unknown): ParsedClaudeAiOAuth | undefined {
+  if (raw === undefined) {
+    return undefined
+  }
+  if (!isPlainRecord(raw)) {
+    throw new TypeError('Expected object for claudeAiOauth')
+  }
+  return {
+    accessToken: readOptionalString(raw.accessToken, 'claudeAiOauth.accessToken'),
+    expiresAt: raw.expiresAt,
+    refreshToken: readOptionalString(raw.refreshToken, 'claudeAiOauth.refreshToken'),
+    refreshTokenExpiresAt: raw.refreshTokenExpiresAt,
+    subscriptionType: raw.subscriptionType,
+    rateLimitTier: raw.rateLimitTier
+  }
+}
+
 // Claude Code treats an MCP server as signed in only while it holds an access or refresh token.
-function readMcpOAuthServers(
-  mcpOAuth: z.infer<typeof schema>['mcpOAuth']
-): readonly ClaudeMcpOAuthEntry[] | undefined {
-  const servers = Object.values(mcpOAuth ?? {}).flatMap((entry) =>
-    entry && (entry.accessToken || entry.refreshToken)
-      ? [
-          {
-            name: entry.serverName,
-            url: entry.serverUrl,
-            ...(entry.refreshToken ? { hasRefreshToken: true } : {}),
-            ...(typeof entry.expiresAt === 'number' ? { expiresAt: entry.expiresAt } : {})
-          }
-        ]
-      : []
-  )
+// A malformed MCP entry must never hide the Claude login itself.
+function readMcpOAuthServers(rawMcpOAuth: unknown): readonly ClaudeMcpOAuthEntry[] | undefined {
+  if (!isPlainRecord(rawMcpOAuth)) {
+    return undefined
+  }
+  const servers: ClaudeMcpOAuthEntry[] = []
+  for (const entry of Object.values(rawMcpOAuth)) {
+    if (!isPlainRecord(entry)) {
+      continue
+    }
+    if (typeof entry.serverName !== 'string' || typeof entry.serverUrl !== 'string') {
+      continue
+    }
+    if (
+      (entry.accessToken !== undefined && typeof entry.accessToken !== 'string') ||
+      (entry.refreshToken !== undefined && typeof entry.refreshToken !== 'string')
+    ) {
+      continue
+    }
+    if (!entry.accessToken && !entry.refreshToken) {
+      continue
+    }
+    servers.push({
+      name: entry.serverName,
+      url: entry.serverUrl,
+      ...(entry.refreshToken ? { hasRefreshToken: true } : {}),
+      ...(typeof entry.expiresAt === 'number' ? { expiresAt: entry.expiresAt } : {})
+    })
+  }
   return servers.length > 0 ? servers : undefined
 }
+
 export function parseClaudeOAuthCredentialsJson(
   raw: string,
   source: ClaudeOAuthCredentialSource
 ): ClaudeOAuthCredentialReadResult {
   try {
-    const parsed = schema.parse(parseJsonWithoutByteOrderMark(raw))
-    const oauth = parsed.claudeAiOauth
-    const mcpOAuthServers = readMcpOAuthServers(parsed.mcpOAuth)
+    const document: unknown = parseJsonWithoutByteOrderMark(raw)
+    if (!isPlainRecord(document)) {
+      throw new TypeError('Expected JSON object')
+    }
+    const oauth = parseClaudeAiOAuth(document.claudeAiOauth)
+    const mcpOAuthServers = readMcpOAuthServers(document.mcpOAuth)
     const planType = readClaudePlanType(oauth?.subscriptionType, oauth?.rateLimitTier)
     const hasSubscriptionRecord = Boolean(
       planType || (typeof oauth?.rateLimitTier === 'string' && oauth.rateLimitTier.trim())

@@ -7,11 +7,11 @@ import {
   parseCustomAcpEnvText
 } from '#shared/acp/custom-acp-agents'
 import { isValidCustomAcpHttpsUrl } from '#shared/acp/custom-acp-agent-icon'
-import {
-  customCliAgentConfigSchema,
-  type CustomCliAgentConfig,
-  type CustomCliHookPreset,
-  type CustomCliPromptInjectionMode
+import { customCliAgentConfigSchema } from '#shared/agent-launch/custom-cli-agents-schema'
+import type {
+  CustomCliAgentConfig,
+  CustomCliHookPreset,
+  CustomCliPromptInjectionMode
 } from '#shared/agent-launch/custom-cli-agents'
 import type { Translate } from '@/i18n/use-translate'
 

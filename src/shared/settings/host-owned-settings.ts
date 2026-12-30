@@ -23,7 +23,7 @@ import {
   TERMINAL_THEME_NAME_MAX_LENGTH
 } from '../terminal-themes/terminal-theme-defaults'
 import { customAcpAgentsSchema } from '../acp/custom-acp-agents'
-import { customCliAgentsSchema } from '../agent-launch/custom-cli-agents'
+import { customCliAgentsSchema } from '../agent-launch/custom-cli-agents-schema'
 
 /** Where a setting is saved: on the host the Settings picker names, or on the computer showing Settings. */
 export type SettingScope = 'host' | 'this-computer'

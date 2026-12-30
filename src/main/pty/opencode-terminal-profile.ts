@@ -1,6 +1,9 @@
 import { basename, dirname } from 'node:path'
-import { z } from 'zod'
 import type { IPtyProvider } from '../providers/pty/provider-contract'
+
+// Matches Zod v4's z.uuid() (RFC 4122 versions 1-8 plus nil/max UUIDs) without pulling zod into the daemon binary.
+const UUID_RE =
+  /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/
 
 // Keep only the profile id with the process owner, which can outlive a desktop restart.
 const profiles = new WeakMap<object, string>()
@@ -13,7 +16,7 @@ export function recordOpenCodeTerminalProfile(owner: object, env?: Record<string
 }
 
 export function restoreOpenCodeTerminalProfile(owner: object, id?: string): void {
-  if (id && z.uuid().safeParse(id).success) {
+  if (typeof id === 'string' && UUID_RE.test(id)) {
     profiles.set(owner, id.toLowerCase())
   }
 }
