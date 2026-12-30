@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { lstat, opendir, realpath } from 'node:fs/promises'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { homedir } from 'node:os'
@@ -13,6 +14,10 @@ import {
   isSafeBrowserProfileDirectory,
   parseChromiumProfileMetadata
 } from '../cookies/sources/browser-cookie-source-profiles'
+import {
+  historyFileSignature,
+  type BrowserHistorySource
+} from '../../foreign-sqlite-readers/browser-history-source'
 import { readProfileJson } from './browser-profile-json'
 
 const MAX_DIRECTORY_ENTRIES = 512
@@ -170,15 +175,20 @@ export async function isCurrentFolderProfile(profile: FolderCandidate): Promise<
   )
 }
 
+type FolderHistorySource = {
+  path: string
+  dev: bigint
+  ino: bigint
+  identity: BrowserHistorySource
+}
+
 export async function folderHistorySource(
   profile: FolderCandidate
-): Promise<
-  { path: string; dev: bigint; ino: bigint } | { issue: 'history-too-large' | 'unreadable' } | null
-> {
+): Promise<FolderHistorySource | { issue: 'history-too-large' | 'unreadable' } | null> {
   const file = join(profile.directory, HISTORY_FILES[profile.format])
   // Limit snapshot disk use and reject links on the database and its sidecars.
   let bytes = 0n
-  let database = null
+  let database: FolderHistorySource | null = null
   for (const suffix of ['', '-wal', '-journal', '-shm']) {
     const info = await lstat(file + suffix, { bigint: true }).catch((error: unknown) => {
       if (!isFileMissing(error)) {
@@ -197,7 +207,21 @@ export async function folderHistorySource(
       return { issue: 'unreadable' }
     }
     if (!suffix) {
-      database = { path: file, dev: info.dev, ino: info.ino }
+      database = {
+        path: file,
+        dev: info.dev,
+        ino: info.ino,
+        identity: {
+          database: historyFileSignature(info),
+          wal: null,
+          journal: null,
+          nonce: info.ino ? undefined : randomUUID()
+        }
+      }
+    } else if (database && suffix === '-wal') {
+      database.identity.wal = historyFileSignature(info)
+    } else if (database && suffix === '-journal') {
+      database.identity.journal = historyFileSignature(info)
     }
     if (bytes > MAX_HISTORY_BYTES) {
       return { issue: 'history-too-large' }

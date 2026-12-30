@@ -95,11 +95,7 @@ async function prepareHistory(
   if (!source || 'issue' in source) {
     return source ?? {}
   }
-  const history = await readForeignBrowserHistory(
-    source.path,
-    candidate.format,
-    source.ino === 0n ? randomUUID() : `${source.dev}:${source.ino}`
-  )
+  const history = await readForeignBrowserHistory(source.path, candidate.format, source.identity)
   if (history.status !== 'ok') {
     return { issue: history.status === 'locked' ? 'locked' : 'unreadable' }
   }
@@ -108,7 +104,8 @@ async function prepareHistory(
     !current ||
     !('path' in current) ||
     current.dev !== source.dev ||
-    current.ino !== source.ino
+    current.ino !== source.ino ||
+    (!source.ino && current.identity.database !== source.identity.database)
   ) {
     return { issue: 'unreadable' }
   }

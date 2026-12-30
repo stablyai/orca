@@ -8,6 +8,7 @@ import type {
   BrowserHistorySqliteFormat,
   BrowserHistorySqliteReadResult
 } from './browser-history-result'
+import type { BrowserHistorySource } from './browser-history-source'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
 import { FOREIGN_SQLITE_READER_ENTRY_FILENAME } from './foreign-sqlite-reader-entry-path'
@@ -95,7 +96,7 @@ export function readCodexStateDbIndexedThreadsFromWorker(request: {
 export function readForeignBrowserHistory(
   dbPath: string,
   format: BrowserHistorySqliteFormat,
-  fileIdentity?: string
+  fileIdentity?: BrowserHistorySource
 ): Promise<BrowserHistorySqliteReadResult> {
   return sharedClient.readBrowserHistory(dbPath, format, fileIdentity)
 }
