@@ -2,6 +2,7 @@ import { getAgentDetectionTargetKeyForWorktree } from '@/lib/agent-session/launc
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { isExecutionHostForWorktree } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { opensInThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store'
 import type { AgentSessionContinuationRequest } from '#shared/agent-session/conversation-context/agent-session-continuation'
@@ -29,7 +30,8 @@ export function nativeChatHandOffWorkspace(
   const movedHostId = getResolvedExecutionHostIdForWorktree(state, moved?.id)
   const sessionFolder = resolveNativeChatSessionFolder(state, tabId, worktreeId)
   // A workspace around the folder may only surround a deleted checkout, and a nested one can hold
-  // a chat that never moved. The launch finds its host by id, so that must be the chat's host.
+  // a chat that never moved. The launch finds its host by id, so that must be the chat's host, and
+  // nothing can start in a workspace that another window draws.
   return moved &&
     sessionFolder &&
     normalizeRuntimePathForComparison(sessionFolder) ===
@@ -37,6 +39,7 @@ export function nativeChatHandOffWorkspace(
     !isPathInsideOrEqual(worktreePath, moved.path) &&
     movedHostId &&
     isExecutionHostForWorktree(state, moved.id, movedHostId, hostId) &&
+    opensInThisWindow(moved.id, moved.hostId) &&
     getAgentDetectionTargetKeyForWorktree(state, moved.id)
     ? { worktreeId: moved.id, workspacePath: moved.path, initialCwd: moved.path }
     : { worktreeId, workspacePath: worktreePath, initialCwd: worktreePath, groupId }
@@ -47,7 +50,8 @@ export function showNativeChatHandOff(startedIn: string | undefined, shownIn: st
   if (startedIn && startedIn !== shownIn) {
     activateAndRevealWorkspace(startedIn, {
       sidebarRevealBehavior: 'auto',
-      navigationIntent: 'user-open'
+      navigationIntent: 'user-open',
+      providesInitialSurface: true
     })
   }
 }
