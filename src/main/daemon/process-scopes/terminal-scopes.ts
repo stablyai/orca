@@ -41,6 +41,11 @@ import type {
 
 /** Keeps the rest of a scope running after the kernel OOM-kills one process; older systemd rejects it. */
 export const OOM_CONTINUE_PROPERTY = 'OOMPolicy=continue'
+const STOP_TIMEOUT_PROPERTY = 'TimeoutStopSec=5s'
+export const PROVIDER_SCOPE_ARGS = [
+  `--property=${OOM_CONTINUE_PROPERTY}`,
+  `--property=${STOP_TIMEOUT_PROPERTY}`
+]
 const PTY_PROCESS_CEILING_ENV = 'ORCA_TERMINAL_PROCESS_CEILING'
 /** Reserve tasks for shell hooks and a build step before accepting an opt-in ceiling. */
 const MIN_CEILING = 64
@@ -249,7 +254,7 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
     }
     let probeTimedOut = false
     // Probe properties directly: unsupported scope properties fail the entire terminal launch.
-    const base = ['TimeoutStopSec=5s', ...(limit !== null ? [`TasksMax=${limit}`] : [])]
+    const base = [STOP_TIMEOUT_PROPERTY, ...(limit !== null ? [`TasksMax=${limit}`] : [])]
     const tiers = [[OOM_CONTINUE_PROPERTY, ...base], base]
     // Retry without memory properties so their rejection does not disable terminal isolation.
     const candidates =

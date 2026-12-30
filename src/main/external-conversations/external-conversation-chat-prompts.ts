@@ -125,9 +125,9 @@ export function pendingChatPrompt(
     return {
       kind: 'question',
       promptId,
-      // Buttons show only labels. GitHub's comment lists the meanings itself.
+      // Buttons show only labels. GitHub's comment and a plugin's chat list the meanings themselves.
       question:
-        link.source === 'github'
+        link.source === 'github' || link.source === 'plugin'
           ? question.question
           : fitOptionMeanings((room) =>
               [question.question, optionMeanings(question.options, room).join('\n')]
