@@ -51,6 +51,8 @@ export class AcpStructuredOptions {
   commandReply: string | null = null
   // The model and effort a selector resolved to when the agent echoed only the concrete values.
   private selectorProof: Readonly<Record<string, string | undefined>> | null = null
+  /** The model the agent moved to on its own mid-turn, and the one it returns to. */
+  private modelFallback: { model: string; replaced: string } | null = null
 
   // Native controls a withdrawn send stopped waiting for; their call deadline bounds each one.
   private readonly unsettled = new Set<Promise<unknown>>()
@@ -101,6 +103,7 @@ export class AcpStructuredOptions {
     this.appliedInput.clear()
     this.unobservedCurrent.clear()
     this.selectorProof = null
+    this.modelFallback = null
   }
 
   /** The session runs a model the launch line applied, so sends need not write it again. */
@@ -116,6 +119,7 @@ export class AcpStructuredOptions {
     if (resolvedModel !== undefined) {
       this.selectorProof = { ...this.currentValues(), model: resolvedModel }
     } else if (key === 'model') {
+      this.modelFallback = null
       this.needsModelPin = false
       const current =
         this.dialect.chatModelSplitsVariant && value.includes('#') ? this.currentValues() : null
@@ -203,6 +207,29 @@ export class AcpStructuredOptions {
 
   get settledSelection() {
     return this.writing || this.unsettled.size ? null : (this.selectorProof ?? this.currentValues())
+  }
+
+  /** The agent's own report. Mid-turn, a model change Orca did not write is the agent's fallback. */
+  adoptReportedConfig(configOptions: SessionConfigOption[], turnRunning: boolean): void {
+    const before = this.currentModel()
+    this.adoptConfigOptions(configOptions)
+    const model = this.currentModel()
+    if (!this.dialect.reportsModelFallback || !before || !model || model === before) {
+      return
+    }
+    const replaced = this.modelFallback?.replaced ?? before
+    const ownMove = turnRunning && this.writing === 0 && this.unsettled.size === 0
+    this.modelFallback = ownMove && model !== replaced ? { model, replaced } : null
+  }
+
+  /** A model pick, even of the unchanged selection, is written at the next turn to end the fallback. */
+  leaveModelFallback(): boolean {
+    if (!this.modelFallback) {
+      return false
+    }
+    this.modelFallback = null
+    this.appliedInput.delete('model')
+    return true
   }
 
   adoptConfigOptions(configOptions: SessionConfigOption[] | null | undefined): void {
@@ -306,8 +333,14 @@ export class AcpStructuredOptions {
     menu.acpGroupedSelection(this.dialect, this.configOptions, this.models, model, effort)
 
   /** Native choices never establish an unobserved model's capability or configured default. */
-  read = () =>
-    menu.buildAcpOptionsMenu(this.dialect, this.configOptions, this.models, this.forkSupport)
+  read = () => {
+    const { dialect, configOptions, models, forkSupport } = this
+    const options = menu.buildAcpOptionsMenu(dialect, configOptions, models, forkSupport)
+    return {
+      ...options,
+      current: { ...options.current, fallbackModel: this.modelFallback?.model }
+    }
+  }
 
   /** Unpicked new-session default: null if unlisted, undefined if the session cannot establish it. */
   configuredDefault(): AgentModelCatalogConfiguredChoice | null | undefined {

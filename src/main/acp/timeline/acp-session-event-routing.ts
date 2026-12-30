@@ -73,6 +73,16 @@ export function reportAcpReadySessionUpdate(
   }
 }
 
+/** Tells the chat a pick ended the fallback it was naming. */
+export function reportAcpModelPick(
+  session: Parameters<typeof emitOptionsReported>[0],
+  onEvent: AcpStructuredSessionAdapterDeps['onEvent']
+): void {
+  if (session.options.leaveModelFallback()) {
+    emitOptionsReported(session, onEvent)
+  }
+}
+
 /** Tells the chat its agent steers, answered after the open. */
 export function reportAcpSteeringConfirmed(
   session: Parameters<typeof emitOptionsReported>[0],
@@ -102,7 +112,7 @@ export function reportsAcpOptions(update: SessionUpdate): boolean {
 /** Update options before journaling so synchronous reads see the latest frame. Returns true when live steering changed. */
 export function routeAcpSessionEvent(
   session: Pick<AcpStructuredSession, 'lane' | 'options'> & {
-    turns?: Pick<AcpStructuredSession['turns'], 'typed' | 'syncQueueBoundary'> | null
+    turns?: Pick<AcpStructuredSession['turns'], 'typed' | 'syncQueueBoundary' | 'running'> | null
   },
   event: AcpSessionEvent,
   at: number,
@@ -127,7 +137,7 @@ export function routeAcpSessionEvent(
     if (update.sessionUpdate === 'available_commands_update') {
       steeringChanged = session.options.adoptCommands(update.availableCommands)
     } else if (update.sessionUpdate === 'config_option_update') {
-      session.options.adoptConfigOptions(update.configOptions)
+      session.options.adoptReportedConfig(update.configOptions, session.turns?.running === true)
     } else if (update.sessionUpdate === 'current_mode_update') {
       // A mode the agent switched to itself, e.g. after an approval that allows every edit.
       session.options.adoptCurrentMode(update.currentModeId)

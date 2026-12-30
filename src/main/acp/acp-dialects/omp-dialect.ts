@@ -176,6 +176,8 @@ export const OMP_ACP_DIALECT: AcpDialect = {
   sessionSteering: { ...ACP_EXTENSION_SESSION_STEERING, live: true },
   // OMP resolves any thinking level against the selected model (model-controls.ts setThinkingLevel).
   clampsUnlistedEffort: true,
+  // Retry fallbacks and their return reach ACP only as `config_option_update` (acp-agent.ts).
+  reportsModelFallback: true,
   // OMP offers its `ask` tool and extension dialogs only to clients that answer forms.
   clientCapabilities: { elicitation: { form: {} } },
   planEndsReply: true,
