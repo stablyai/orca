@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useState } from 'react'
 import { ExperimentalPane } from './ExperimentalPane'
 import { MacTerminalHostIdentitySetting } from './MacTerminalHostIdentitySetting'

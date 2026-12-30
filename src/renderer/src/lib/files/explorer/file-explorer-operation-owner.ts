@@ -83,7 +83,10 @@ export function getFileExplorerOperationOwnerFromState(
 }
 
 /** The file list's owner: host-less for a git id, the selected copy for a folder twin. */
-export function useFileListOperationOwner(worktreeId: string | null): FileExplorerOperationOwner {
+export function useFileListOperationOwner(
+  worktreeId: string | null,
+  folderHostId?: ExecutionHostId
+): FileExplorerOperationOwner {
   const state = useAppStore(
     useShallow((s) => ({
       settings: s.settings,
@@ -95,7 +98,7 @@ export function useFileListOperationOwner(worktreeId: string | null): FileExplor
       restoredRuntimeHostIdByWorkspaceSessionKey: s.restoredRuntimeHostIdByWorkspaceSessionKey
     }))
   )
-  const hostId = useAppStore((s) => getSelectedFolderTwinHostId(s, worktreeId))
+  const hostId = useAppStore((s) => getSelectedFolderTwinHostId(s, worktreeId, folderHostId))
   return useMemo(
     () => getFileExplorerOperationOwnerFromState(state, worktreeId, hostId),
     [hostId, state, worktreeId]

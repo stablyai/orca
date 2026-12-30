@@ -27,6 +27,7 @@ import {
   buildHeadlessSnapshotMetadata,
   buildHeadlessTerminalSnapshot
 } from './headless-emulator-snapshot'
+import { readReplySizedSnapshot, type ReplySnapshotOptions } from './reply-sized-snapshot'
 import { restoreOscLinks, type RestoredOscLinks } from './headless-osc-link-ranges'
 import { TerminalOscCwdTitleScanner } from './terminal-osc-cwd-title-scanner'
 import {
@@ -353,6 +354,16 @@ export class HeadlessEmulator {
       lastTitle,
       this.restoredOscLinks,
       this.partialEscapeTail,
+      opts
+    )
+  }
+
+  /** For daemon replies: drops the oldest rows that would push the reply over the wire limit. */
+  getReplySnapshot(opts: ReplySnapshotOptions = {}): TerminalSnapshot {
+    return readReplySizedSnapshot(
+      this.terminal,
+      this.serializer,
+      (scrollbackRows) => this.getSnapshot({ scrollbackRows }),
       opts
     )
   }

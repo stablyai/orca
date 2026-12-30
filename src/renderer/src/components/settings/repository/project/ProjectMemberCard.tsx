@@ -7,6 +7,7 @@ import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { Button } from '../../../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { SettingsBadge } from '../../form-controls/SettingsFormControls'
@@ -43,6 +44,18 @@ function formatDisplayPath(fullPath: string): string {
   return fullPath
 }
 
+// A dotless host can be just an SSH alias. Use only a known web origin, even
+// when the alias looks like a provider or the repository has no owner segment.
+function explicitRemoteUrl(identity: GitRemoteIdentity, slug: string): string | null {
+  const address = (identity.webOrigin ?? identity.remoteUrl).trim()
+  const url = /^https?:\/\//i.test(address) ? URL.parse(address) : null
+  if (!url) {
+    return null
+  }
+  url.pathname = `/${slug}`
+  return url.origin + url.pathname
+}
+
 function recognizeGitRemote(
   remoteIdentity: GitRemoteIdentity | undefined
 ): RecognizedRemote | null {
@@ -60,7 +73,7 @@ function recognizeGitRemote(
   const url = host.includes('.')
     ? (getProjectRemoteDisplay({ gitRemoteIdentity: remoteIdentity })?.webUrl ??
       `https://${trimmed}`)
-    : null
+    : explicitRemoteUrl(remoteIdentity, slug)
 
   if (host === 'github.com' || host.endsWith('.github.com')) {
     return { providerLabel: 'GitHub', repoSlug: slug, url }
@@ -115,6 +128,7 @@ export function ProjectMemberCard({
     }
   }
   useSaveBeforeWindowClose(`${remoteDraft}\0${baseBranchDraft}`, commitDefaults)
+  useSaveOnClose(() => void commitDefaults())
   const removeDisabledReason = isAnchor
     ? t(
         'settings.project.members.anchorRemoveDisabled',

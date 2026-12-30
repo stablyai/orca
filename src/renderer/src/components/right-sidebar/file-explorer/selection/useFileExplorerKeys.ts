@@ -231,20 +231,18 @@ export function useFileExplorerKeys(opts: {
         return
       }
 
-      // Rows listed through an outside folder link are browse-only; main refuses their writes.
-      if (
-        node &&
-        canWriteFileExplorerNode(node) &&
-        !inToolbar &&
-        e.key === 'Enter' &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        !e.shiftKey
-      ) {
-        e.preventDefault()
-        startRenameRef.current(node)
-        return
+      if (!inToolbar && e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+        // Why: Ctrl-click can deselect the focused row; rename the active selection, not the row it left.
+        const renameNode =
+          node && !selectedPathsRef.current.has(node.path)
+            ? (selectedNodeRef.current ?? node)
+            : node
+        // Rows listed through an outside folder link are browse-only; main refuses their writes.
+        if (renameNode && canWriteFileExplorerNode(renameNode)) {
+          e.preventDefault()
+          startRenameRef.current(renameNode)
+          return
+        }
       }
 
       const wantsDelete = keybindingMatchesAction('fileExplorer.delete', e, platform, keybindings)

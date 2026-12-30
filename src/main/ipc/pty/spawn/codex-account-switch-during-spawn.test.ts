@@ -12,6 +12,7 @@ import {
   makeRepo,
   testState
 } from '../../../persistence/persistence-test-harness'
+import { getOrcaManagedCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import { setLocalPtyProvider } from '../../../providers/pty/registry'
@@ -83,7 +84,18 @@ beforeEach(() => {
     runtime,
     store,
     getSettings: () => store.getSettings(),
-    getSelectedCodexHomePath: () => {
+    options: {
+      prepareCodexSessionResume: async ({ providerSession }) => ({
+        outcome: 'resume',
+        codexHomePath: getOrcaManagedCodexHomePath(),
+        transcriptPath: providerSession.transcriptPath,
+        reconcileSharedRuntimeAuth: true
+      })
+    },
+    getSelectedCodexHomePath: (_target, _env, options) => {
+      if (options?.launchesCodex) {
+        return getOrcaManagedCodexHomePath()
+      }
       const id = store.getSettings().activeCodexManagedAccountId
       return id ? homeOf(id) : null
     }
@@ -117,4 +129,30 @@ it.each([
 
   expect(givenHome).toBe(account ? homeOf(account) : undefined)
   expect(await readCodexPaneAccount(id)).toMatchObject({ selectionKey: 'host', accountId: account })
+})
+
+it('keeps the transcript path when the shared home has no account record', async () => {
+  select(null)
+  const home = getOrcaManagedCodexHomePath()
+  const id = '00000000-0000-4000-8000-000000001490'
+  const transcriptPath = join(
+    home,
+    'sessions',
+    '2026',
+    '12',
+    '14',
+    `rollout-2026-12-14T00-00-00-${id}.jsonl`
+  )
+  const result = await startFromWindow(undefined, {
+    cols: 80,
+    rows: 24,
+    cwd: dir,
+    worktreeId: `r1::${dir}`,
+    launchAgent: 'codex',
+    command: `codex resume ${id}`,
+    resumeProviderSession: { key: 'session_id', id, transcriptPath }
+  })
+  expect(givenHome).toBe(home)
+  expect(await readCodexPaneAccount(result.id)).toBeUndefined()
+  expect(result).toMatchObject({ resumeProviderSession: { id, transcriptPath } })
 })

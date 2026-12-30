@@ -134,14 +134,8 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             commentsLoaded: details.commentsLoaded,
             labels: details.item?.labels ?? actionItem.source.labels,
             assignees: details.assignees ?? [],
-            reviewDecision: details.item?.reviewDecision ?? actionItem.source.reviewDecision,
-            reviewRequests: details.item?.reviewRequests ?? actionItem.source.reviewRequests ?? [],
-            latestReviews: details.item?.latestReviews ?? actionItem.source.latestReviews ?? [],
             headSha: details.headSha,
-            baseSha: details.baseSha,
-            pullRequestId: details.pullRequestId,
-            checks: details.checks ?? [],
-            files: details.files ?? []
+            checks: details.checks ?? []
           })
           const listedChecks = details.checks?.length
             ? buildGitHubCheckSummary(details.checks)

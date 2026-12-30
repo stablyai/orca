@@ -10,20 +10,20 @@ import type { ServeReadiness } from '../../server/serve-readiness'
 import type { OrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
 import { readOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record-store'
 import { readOrcadActivationTransaction } from '../../managed-server/activation/orcad-activation-transaction-store'
-import { isWaitingOrcadUpdateDeferral } from '../../managed-server/lifecycle/orcad-managed-auto-update'
+import { isWaitingOrcadUpdateDeferral } from '../../managed-server/lifecycle/updates/orcad-managed-auto-update'
 import {
   managedOrcadUpdateForce,
   orcadUpdateSkipRefusal,
   planOrcadUpdateForIntent,
   type ManagedOrcadAutoUpdatePlan,
   type OrcadUpdateIntent
-} from '../../managed-server/lifecycle/orcad-managed-update-decision'
+} from '../../managed-server/lifecycle/updates/orcad-managed-update-decision'
 import {
   orcadUpdateFailureThisLaunch,
   recordOrcadUpdateFailedThisLaunch,
   type OrcadUpdateFailure,
   type OrcadUpdateFailureHost
-} from '../../managed-server/lifecycle/orcad-managed-update-failure-memory'
+} from '../../managed-server/lifecycle/updates/orcad-managed-update-failure-memory'
 import { ORCAD_ACTIVATION_POLICY_REFUSED_CODE } from '../../managed-server/activation/orcad-installed-activation'
 import {
   orcadSlotDir,

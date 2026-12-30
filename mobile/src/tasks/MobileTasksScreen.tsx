@@ -13,6 +13,7 @@ import { useMobileTasksTaskListLoading } from './task-list/use-mobile-tasks-task
 import { useMobileTasksTaskPaginationActions } from './task-list/use-mobile-tasks-task-pagination-actions'
 import { useMobileTasksListLoadEffects } from './task-list/use-mobile-tasks-list-load-effects'
 import { useMobileTasksListAndDetailEffects } from './task-list/use-mobile-tasks-list-and-detail-effects'
+import { useOpenTaskItem } from './item-detail/use-open-task-item'
 import { useMobileTasksItemDetailLoading } from './item-detail/use-mobile-tasks-item-detail-loading'
 import { useMobileTasksProjectDetailLoading } from './project-board/use-mobile-tasks-project-detail-loading'
 import { useProjectRowEditorState } from './project-board/use-project-row-editor-state'
@@ -34,6 +35,7 @@ import { MobileTasksLegacySurface } from './MobileTasksLegacySurface'
 
 export function MobileTasksScreen() {
   const stage1 = useMobileTasksRouteAndItemState()
+  const openItem = useOpenTaskItem(stage1.hostId, stage1.client)
   const stage2 = useMobileTasksWorkspaceAndProjectState(stage1)
   const openProjectRow = useOpenProjectRow(stage1.setError)
   const projectBoardState = useProjectBoardState(stage1.hostId)
@@ -46,7 +48,8 @@ export function MobileTasksScreen() {
     stage5,
     workspaceCreationState,
     projectBoardState,
-    openProjectRow
+    openProjectRow,
+    openItem
   )
   const stage7 = useMobileTasksProviderLoadActions(stage6)
   const stage7Streams = useTaskStreams(stage7)
@@ -54,14 +57,9 @@ export function MobileTasksScreen() {
   const stage9 = useMobileTasksTaskPaginationActions(stage8)
   useMobileTasksListLoadEffects(stage9)
   const projectBoard = useProjectBoard(stage9, projectBoardState, projectBoardRepositories)
-  const stage11 = useMobileTasksListAndDetailEffects(stage9)
+  const stage11 = useMobileTasksListAndDetailEffects(stage9, openItem)
   const stage13 = useMobileTasksItemDetailLoading(stage11)
-  useMobileTasksProjectDetailLoading(
-    stage13,
-    openProjectRow,
-    projectBoard,
-    projectRowEditorState.resetProjectRowDrafts
-  )
+  useMobileTasksProjectDetailLoading(stage13, openProjectRow, projectBoard)
   const projectRowEditors = useProjectRowEditors(
     { ...stage13, ...projectBoard, ...openProjectRow },
     projectRowEditorState
