@@ -122,6 +122,27 @@ it('sends a continuation again, once, when the app died before the agent got it'
   expect((await rig.journal().reads.input({ kind: 'input-count' })).count).toBe(count)
 })
 
+it('stays stopped when the person stops the continuation while its agent starts', async () => {
+  const cut = await interrupt()
+  const release = rig.holdNextStart()
+  const first = rig.host.continueAfterMove(id, cut, 'here')
+  await eventually(async () =>
+    expect(await rig.journal().reads.submission(cut.clientMessageId)).toBeDefined()
+  )
+  await rig.host.mutations.cancel(
+    { callerKey: 'client-1' },
+    {
+      envelope: {
+        ...rig.envelope({}, 'agentSession.cancel', hostTestOperationId()),
+        expectedRuntimeFence: rig.store.getRecord(id)!.lease.runtimeFence
+      }
+    }
+  )
+  release()
+  expect((await first).outcome).toBe('refused')
+  expect((await rig.host.continueAfterMove(id, cut, 'here')).outcome).toBe('refused')
+})
+
 it('answers a second press as the first: same cut, commands still unproven', async () => {
   await busy(false)
   rig.closeSession.mockImplementationOnce(async (_, observe) => {

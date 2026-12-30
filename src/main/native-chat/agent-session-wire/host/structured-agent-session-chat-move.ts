@@ -48,7 +48,14 @@ export type ChatMoveCut = {
 
 type MoveStop =
   | { agent: 'unproven' }
-  | { agent: 'gone'; commands: 'ended' | 'unproven'; cut: ChatMoveCut | null }
+  | {
+      agent: 'gone'
+      commands: 'ended' | 'unproven'
+      /** Null without `stopped` can also mean Orca no longer knows: a cut answered earlier stands. */
+      cut: ChatMoveCut | null
+      /** The person pressed Stop, so nothing may go on by itself. */
+      stopped?: true
+    }
 
 /** What the stop of one agent found. The agent is gone when a second press asks, so it reads this. */
 type Found = {
@@ -118,7 +125,7 @@ async function stopRunningAgent(
   h: Context,
   id: string,
   moveId: string,
-  move: ChatMove | undefined
+  move: ChatMove
 ): Promise<boolean> {
   const { deps, sessions, runtimeState, lifetime, clientDelivery } = h
   const session = sessions.get(id)
@@ -143,14 +150,14 @@ async function stopRunningAgent(
       now: h.now()
     }),
     commandsEnded: false,
-    personStop: (move?.cancel ?? new AbortController()).signal
+    personStop: move.cancel.signal
   }
   findings.set(journal, found)
   if (!(await keepWaiting(h, id, journal))) {
     return false
   }
   await lifetime.stopAgent(id, { cause: 'evict', quit: 'move' })
-  const evidence = move?.closed ?? {}
+  const evidence = move.closed ?? {}
   const ended = session.lastEndedChild
   found.commandsEnded = evidence.workload === 'exited'
   return (
@@ -227,6 +234,17 @@ function neverReachedAgent(send: AgentJournalSubmission): boolean {
   )
 }
 
+/** A person's Stop newer than every message, for a chat whose stop is no longer in memory. */
+async function stoppedLast(journal: AgentSessionJournal): Promise<boolean> {
+  const stop = await journal.stopMarks.latest()
+  return (
+    stop?.event.reason === 'user-stop' &&
+    !(await journal.reads.generation()).submissions.some(
+      (send) => (send.submittedSequence ?? 0) > stop.sequence
+    )
+  )
+}
+
 async function cutOf(
   journal: AgentSessionJournal,
   { marker, personStop }: Found,
@@ -265,17 +283,28 @@ async function cutOf(
 }
 
 /** Stops the chat's agent as Orca does when it closes. Asked again for the same move it answers the
- *  same, with no cut once the person pressed Stop. The caller always ends with continueAfterMove. */
+ *  same, or that the person pressed Stop since. The caller always ends with continueAfterMove. */
 export async function stopForMove(h: Context, id: string, moveId: string): Promise<MoveStop> {
   const { deps, sessions, runtimeState, lifetime } = h
   const unproven = { agent: 'unproven' } as const
   if (!deps.store.getRecord(id) || lifetime.signal.aborted) {
     return unproven
   }
-  const opened = sessions.get(id)?.journal
-  const move = opened && beginMove(h, id, opened)
-  const earlier = opened && findings.get(opened)
-  if (move && earlier && !earlier.personStop.aborted) {
+  let opened: AgentSessionJournal
+  try {
+    // A chat at rest leaves memory; only its saved rows still tell what happened.
+    opened = sessions.get(id)?.journal ?? (await lifetime.conversation(id)).journal
+  } catch (error) {
+    deps.logger.warn('opening a chat for a move failed', {
+      scope: 'chat-move',
+      sessionId: id,
+      error
+    })
+    return unproven
+  }
+  const move = beginMove(h, id, opened)
+  const earlier = findings.get(opened)
+  if (earlier && !earlier.personStop.aborted) {
     earlier.personStop = move.cancel.signal
   }
   const starts = workspaceSleepStartAborts(() => runtimeState, id)
@@ -304,12 +333,14 @@ export async function stopForMove(h: Context, id: string, moveId: string): Promi
         }
         const { journal } = session
         const found = findingsOf(journal, session.lastEndedChild)
+        const stopped = found ? found.personStop.aborted : await stoppedLast(journal)
         return {
           agent: 'gone',
           commands: (found ? found.commandsEnded : await neverWorked(journal))
             ? 'ended'
             : 'unproven',
-          cut: found ? await cutOf(journal, found, moveId) : null
+          cut: found ? await cutOf(journal, found, moveId) : null,
+          ...(stopped ? { stopped } : {})
         }
       })
     }
@@ -321,10 +352,7 @@ export async function stopForMove(h: Context, id: string, moveId: string): Promi
     })
   }
   // Nothing goes on by itself now, so the person's queue and Stop are the ordinary ones again.
-  if (
-    opened &&
-    (move?.cancel.signal.aborted || result.agent === 'unproven' || result.commands === 'unproven')
-  ) {
+  if (move.cancel.signal.aborted || result.agent === 'unproven' || result.commands === 'unproven') {
     endMove(opened, move)
   }
   return result
@@ -371,13 +399,15 @@ export async function continueAfterMove(
     let clientMessageId = cut.clientMessageId
     let sent = await reads.submission(clientMessageId)
     let refused: string | undefined
-    if (sent && neverReachedAgent(sent)) {
+    // Any other refusal is an answer: the person's Stop, or a start that failed.
+    if (sent && neverReachedAgent(sent) && sent.rejection?.kind === 'hostRestarted') {
       refused = agentJournalSubmissionKey(clientMessageId)
       clientMessageId = secondContinuationId(clientMessageId)
       sent = await reads.submission(clientMessageId)
     }
     if (sent) {
-      if (sent.dispatchState !== 'pending') {
+      // Accepted, its first answer released them; a pause since then is the person's to lift.
+      if (sent.dispatchState !== 'pending' && sent.dispatchState !== 'accepted') {
         await release()
       }
       return verdictOf(id, sent)
