@@ -293,7 +293,9 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
           ? reg.formatResult(verb, value)
           : isCoreChatVerb(verb)
             ? formatCoreActionResult(verb, value, { formatFindLine: reg.formatFindLine })
-            : 'Done.'
+            : value.target
+              ? refViewLine(value.target)
+              : 'Done.'
       )
     }
   }
