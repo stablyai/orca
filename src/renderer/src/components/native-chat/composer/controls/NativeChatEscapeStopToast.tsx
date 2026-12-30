@@ -1,7 +1,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 
-/** Says a second Escape stops the turn. Floats just above the message box: the app's own toasts would cover Stop. */
+/** Says a second Escape stops the turn. Floats above the message box and any notice on it: the app's own toasts would cover Stop. */
 export function NativeChatEscapeStopToast({ shown }: { shown: boolean }): React.JSX.Element {
   const t = useTranslate()
   const text = t('components.native-chat.composer.escapeAgainToStop', 'Press Esc again to stop')
