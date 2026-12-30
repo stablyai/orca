@@ -93,8 +93,8 @@ export function readNativeChatApprovalChange(detail: string): NativeChatApproval
   if (change.lines.length === 0) {
     return null
   }
-  // `edit` heads a piece of the file's text; every other detail has whole lines.
-  if (!label?.startsWith('edit ') || (settledEdge(body) && settledEdge(body.toReversed()))) {
+  // Codex's `update` has the file's whole lines; others may send only a piece of its text.
+  if (label?.startsWith('update ') || (settledEdge(body) && settledEdge(body.toReversed()))) {
     change.counts = {
       added: body.filter((line) => line.startsWith('+')).length,
       removed: body.filter((line) => line.startsWith('-')).length
