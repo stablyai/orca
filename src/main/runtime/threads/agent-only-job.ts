@@ -40,7 +40,7 @@ function isLauncher({ command }: ProcessTableRow): boolean {
   const name = nameOf(script).replace(/(-cli)?(\.[cm]?js)?$/i, '')
   return (
     PACKAGE_RUNNER.test(name) ||
-    (PACKAGE_MANAGER.test(name) && /^(exec|x|dlx)$/.test(words[0] ?? ''))
+    (PACKAGE_MANAGER.test(name) && /^(exec|x|dlx|tool)$/.test(words[0] ?? ''))
   )
 }
 
