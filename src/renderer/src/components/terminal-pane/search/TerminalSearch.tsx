@@ -103,7 +103,8 @@ function TerminalSearch({
   onToggleRegex: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const [results, setResults] = useState(EMPTY_RESULTS)
+  // Null until this pane is searched.
+  const [results, setResults] = useState<ISearchResultChangeEvent | null>(null)
   const hasSearchedRef = useRef(false)
   const statusId = useId()
   const ref = useReservePaneTopSpace(isOpen)
@@ -161,9 +162,14 @@ function TerminalSearch({
     if (!searchAddon) {
       return
     }
-    const disposable = searchAddon.onDidChangeResults(setResults)
+    const resultsSubscription = searchAddon.onDidChangeResults(setResults)
+    const searchSubscription = searchAddon.onBeforeSearch(() => {
+      hasSearchedRef.current = true
+      setResults((current) => current ?? EMPTY_RESULTS)
+    })
     return () => {
-      disposable.dispose()
+      resultsSubscription.dispose()
+      searchSubscription.dispose()
       if (hasSearchedRef.current) {
         hasSearchedRef.current = false
         clearTerminalSearch(searchAddon)
@@ -178,17 +184,22 @@ function TerminalSearch({
 
     if (!isOpen || !requestQuery) {
       if (hasSearchedRef.current) {
-        hasSearchedRef.current = false
         clearTerminalSearch(searchAddon)
+        hasSearchedRef.current = false
       }
       return
     }
+    const optionsChanged =
+      previousSearch.caseSensitive !== caseSensitive || previousSearch.regex !== regex
+    if (previousSearch.isOpen && previousSearch.query === requestQuery && !optionsChanged) {
+      // Only the pane changed; searching now would replace its selection and scroll it.
+      return
+    }
     if (searchAddon) {
-      if (previousSearch.caseSensitive !== caseSensitive || previousSearch.regex !== regex) {
+      if (optionsChanged) {
         // xterm can reuse highlights for the same query even after the matching options change.
         searchAddon.clearDecorations()
       }
-      hasSearchedRef.current = true
       safeFind(
         (term, options) => searchAddon.findNext(term, options),
         requestQuery,
@@ -228,14 +239,15 @@ function TerminalSearch({
   }
 
   const placeholder = t('auto.components.TerminalSearch.e07012f26e', 'Search...')
-  const unavailable = !requestQuery || !searchAddon || results.resultCount === 0
-  const matchStatus = !requestQuery
-    ? null
-    : results.resultCount === 0
-      ? t('auto.components.TerminalSearch.10e039b591', 'No results')
-      : results.resultIndex === -1
-        ? `${results.resultCount}+`
-        : `${results.resultIndex + 1}/${results.resultCount}${results.hasMoreResults ? '+' : ''}`
+  const unavailable = !requestQuery || !searchAddon || results?.resultCount === 0
+  const matchStatus =
+    !requestQuery || !results
+      ? null
+      : results.resultCount === 0
+        ? t('auto.components.TerminalSearch.10e039b591', 'No results')
+        : results.resultIndex === -1
+          ? `${results.resultCount}+`
+          : `${results.resultIndex + 1}/${results.resultCount}${results.hasMoreResults ? '+' : ''}`
 
   return (
     <div
