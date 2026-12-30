@@ -2,10 +2,7 @@ import { basename, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isNativeChatVisualPageFileName } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import { parseDocPreviewUrl } from '#shared/document-preview/doc-preview-scheme'
-import {
-  getDocPreviewGrant,
-  type DocPreviewGrant
-} from '../../browser/document-preview/doc-preview-grant-registry'
+import { getDocPreviewGrant, type DocPreviewGrant } from './doc-preview-grant-registry'
 
 /** Presentation identity only; existing file/grant policies still own every read. */
 export function isNativeChatVisualGuestLocation(url: string, scratchRoot: string): boolean {

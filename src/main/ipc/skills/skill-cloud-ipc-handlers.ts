@@ -22,10 +22,7 @@ import { SkillRemoteInstallCancellation } from '../../skills/runtime-transfer/sk
 import { classifySkillCloudInstallTarget } from '../../skills/cloud/skill-cloud-install-target'
 import { assertSkillCloudGrantVersion } from '../../skills/cloud/skill-cloud-grant-version'
 import { SkillSharePreparationService } from '../../skills/sharing/skill-share-preparation'
-import {
-  supportsSkillRuntimeBundleInstall,
-  supportsSkillRuntimeInstall
-} from '../../skills/runtime-transfer/skill-runtime-capability'
+import { isSkillRuntimeTooOld } from '../../skills/runtime-transfer/skill-runtime-capability'
 import { registerSkillInstallManagementIpcHandlers } from './skill-install-management-ipc-handlers'
 import { wakeHostForSkillInstall } from './skill-install-host-wake'
 import { handleMainWindowSkillIpc } from './skill-ipc-main-window'
@@ -130,7 +127,7 @@ function registerCloudInstallHandlers(runtime: OrcaRuntimeService): void {
     signal.throwIfAborted()
     if (
       input.environmentId &&
-      !(await supportsSkillRuntimeInstall(getRuntimeEnvironmentRegistryRoot(), input.environmentId))
+      (await isSkillRuntimeTooOld(getRuntimeEnvironmentRegistryRoot(), input.environmentId))
     ) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
@@ -158,10 +155,7 @@ function registerCloudInstallHandlers(runtime: OrcaRuntimeService): void {
     if (
       input.environmentId &&
       !input.environmentId.startsWith('ssh:') &&
-      !(await supportsSkillRuntimeBundleInstall(
-        getRuntimeEnvironmentRegistryRoot(),
-        input.environmentId
-      ))
+      (await isSkillRuntimeTooOld(getRuntimeEnvironmentRegistryRoot(), input.environmentId))
     ) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
@@ -190,7 +184,7 @@ function registerCloudInstallHandlers(runtime: OrcaRuntimeService): void {
     signal.throwIfAborted()
     if (
       input.environmentId &&
-      !(await supportsSkillRuntimeInstall(getRuntimeEnvironmentRegistryRoot(), input.environmentId))
+      (await isSkillRuntimeTooOld(getRuntimeEnvironmentRegistryRoot(), input.environmentId))
     ) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
@@ -218,10 +212,7 @@ function registerCloudInstallHandlers(runtime: OrcaRuntimeService): void {
     if (
       input.environmentId &&
       !input.environmentId.startsWith('ssh:') &&
-      !(await supportsSkillRuntimeBundleInstall(
-        getRuntimeEnvironmentRegistryRoot(),
-        input.environmentId
-      ))
+      (await isSkillRuntimeTooOld(getRuntimeEnvironmentRegistryRoot(), input.environmentId))
     ) {
       return { status: 'unsupported' as const, message: SKILL_INSTALL_UPDATE_REQUIRED_MESSAGE }
     }
