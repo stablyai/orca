@@ -122,4 +122,26 @@ describe('resolveNativeChatSkillDiscoveryContext', () => {
       discoveryTarget: { cwd: '/work/shop', worktreeId: twinId }
     })
   })
+
+  it("never scans a server's own disk for a project on the server's SSH target", () => {
+    const nestedRepo = (connectionId: string) =>
+      repo({ path: '/srv/shop', executionHostId: 'runtime:env-1', connectionId })
+    const nestedWorktree = worktree({
+      id: 'repo-1::/srv/shop',
+      path: '/srv/shop',
+      hostId: 'ssh:t',
+      runtimeOwnerEnvironmentId: 'env-1'
+    })
+    const kindFor = (repos: Repo[], worktrees: Worktree[]) =>
+      resolveNativeChatSkillDiscoveryContext(
+        baseState({ repos, worktreesByRepo: { 'repo-1': worktrees } }),
+        'start-page:1',
+        worktrees[0]?.id,
+        { hostId: 'runtime:env-1', repoId: 'repo-1' }
+      )?.executionHostKind
+
+    expect(kindFor([nestedRepo('t')], [nestedWorktree])).toBe('ssh')
+    expect(kindFor([nestedRepo('t')], [])).toBe('ssh')
+    expect(kindFor([nestedRepo('t'), nestedRepo('u')], [])).toBe('ssh')
+  })
 })

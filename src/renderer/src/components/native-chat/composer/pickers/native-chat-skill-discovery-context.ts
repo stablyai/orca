@@ -1,10 +1,14 @@
 import {
   getRepoExecutionHostId,
+  getRepoSshConnectionId,
   parseExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
+import {
+  resolveOwner,
+  runtimeEnvironmentIdForWorkspaceOwner
+} from '@/lib/workspace/ownership/resolve-owner'
 import { worktreeOwnerMatchesHost } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import {
   getLocalProjectExecutionRuntimeContext,
@@ -134,14 +138,20 @@ export function resolveNativeChatSkillDiscoveryContext(
   const explicitHostId = launchWorktreeId
     ? (parseExecutionHostId(launchContext?.hostId)?.id ?? null)
     : null
-  const hostId = explicitHostId ?? getExecutionHostIdForWorktree(state, worktreeId)
+  const namedHostId = explicitHostId ?? getExecutionHostIdForWorktree(state, worktreeId)
   const cwd = launchWorktreeId
-    ? resolveWorkspaceDirectory(state, launchWorktreeId, hostId)
+    ? resolveWorkspaceDirectory(state, launchWorktreeId, namedHostId)
     : resolveNativeChatSkillDiscoveryCwd(state, terminalTabId)
   if (!cwd) {
     return null
   }
 
+  // Why: a server's project can live on its own SSH target, where the server would scan its own disk.
+  const named = explicitHostId
+    ? resolveOwner(state, { workspaceId: worktreeId, hostId: explicitHostId })
+    : null
+  const nestedHost = named?.kind === 'resolved' ? parseExecutionHostId(named.owner.at) : null
+  const hostId = nestedHost?.kind === 'ssh' ? nestedHost.id : namedHostId
   const parsedHost = parseExecutionHostId(hostId)
   if (parsedHost?.kind === 'ssh') {
     return {
@@ -200,11 +210,15 @@ function resolveLaunchHostSkillDiscoveryContext(
   if (!parsedHost) {
     return null
   }
-  const repo = resolveLaunchRepo(state, launchContext?.repoId, parsedHost.id)
+  const repoRows = state.repos.filter(
+    (row) => row.id === launchContext?.repoId && getRepoExecutionHostId(row) === parsedHost.id
+  )
+  const repo = repoRows.length === 1 ? repoRows[0] : null
   const repoPath = repo?.path?.trim() || null
   const cwd =
     repo && repoPath && !isBareRepoPath(state, repo.id, repoPath, parsedHost.id) ? repoPath : null
-  if (parsedHost.kind === 'ssh') {
+  // Why every row: copies on different SSH targets leave `repo` null but still aren't on the server.
+  if (parsedHost.kind === 'ssh' || repoRows.some((row) => getRepoSshConnectionId(row))) {
     return {
       key: JSON.stringify(['ssh', parsedHost.id, cwd]),
       cwd,
@@ -241,20 +255,6 @@ function resolveLaunchHostSkillDiscoveryContext(
       ...(projectRuntime ? { projectRuntime } : {})
     }
   }
-}
-
-function resolveLaunchRepo(
-  state: NativeChatSkillStateInputs,
-  repoId: string | undefined,
-  hostId: ExecutionHostId
-) {
-  if (!repoId) {
-    return null
-  }
-  const matches = state.repos.filter(
-    (repo) => repo.id === repoId && getRepoExecutionHostId(repo) === hostId
-  )
-  return matches.length === 1 ? matches[0] : null
 }
 
 function isBareRepoPath(
