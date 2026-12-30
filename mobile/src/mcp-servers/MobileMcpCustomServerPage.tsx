@@ -2,6 +2,7 @@
 // host reads it (the phone ships no parser): a preview names what it found, and Add sends the text.
 // A plain URL can carry headers, kept as names once saved.
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
+import { Keyboard } from 'react-native'
 import { Plus } from 'lucide-react-native'
 import { botToolNameFrom, freeBotToolName } from '../../../src/shared/bot-tools'
 import { createNonSecureContextUuid as createUuid } from '../../../src/shared/identifiers/non-secure-context-uuid'
@@ -289,7 +290,11 @@ export function MobileMcpCustomServerPage(props: {
                   }
                   navigates
                   disabled={saving}
-                  onPress={() => setEditing('list')}
+                  onPress={() => {
+                    // The covered field stays mounted, so it would keep taking what is typed.
+                    Keyboard.dismiss()
+                    showHeaders()
+                  }}
                 />
               ) : null}
             </SettingsSection>
