@@ -112,12 +112,15 @@ it('blocks a signed-out Claude run unless the account switch continues it', asyn
       outcome: 'failure',
       failure: { error: 'authentication_failed', message }
     })
-  const settle = (evidence: AutomationRunAgentEvidence) =>
+  const settle = (
+    evidence: AutomationRunAgentEvidence,
+    waitForTerminal = async () => ({ satisfied: true })
+  ) =>
     createRuntimeAutomationRunTerminalObserver(
       {
         parts: {
           records: { getTerminalHandleForPaneKey: () => 'term-1' },
-          input: { waitForTerminal: async () => ({ satisfied: true }) },
+          input: { waitForTerminal },
           queries: { readTerminal: async () => ({ tail: ['screen'] }) },
           window: { canOpenRunTerminals: () => true }
         }
@@ -130,6 +133,14 @@ it('blocks a signed-out Claude run unless the account switch continues it', asyn
     status: 'dispatch_failed',
     blockedReason: 'agent-sign-in-prompt'
   })
+  const exited = Object.assign(new Error('terminal_exited'), {
+    terminalExitCause: { kind: 'exited', exitCode: 1 }
+  })
+  expect(
+    await settle(makeEvidence(expired), async () => {
+      throw exited
+    })
+  ).toMatchObject({ status: 'dispatch_failed', blockedReason: 'agent-sign-in-prompt' })
   // An unconfirmed gateway 401 stays a provider error.
   expect(
     await settle(makeEvidence(authFailure('API Error: 401 custom gateway rejected key')))

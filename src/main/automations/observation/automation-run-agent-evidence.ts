@@ -157,6 +157,7 @@ export function runAgentTurn(
   const turn: RunAgentTurn = { doneAt, interrupted: turnInterrupted(row), reply: null }
   // Terminal text can quote Claude's sign-in screen in a successful run.
   if (
+    !turn.interrupted &&
     row.agentType === 'claude' &&
     row.mainAgent?.outcome === 'failure' &&
     classifyClaudeTerminalAuthFailure(row.mainAgent.failure) === 'signedOut'
