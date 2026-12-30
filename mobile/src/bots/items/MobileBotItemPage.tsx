@@ -69,7 +69,8 @@ import { useMobileNativeChatDraftInputs } from '../../session/native-chat/compos
 import { useBotItemQuestionSteps } from './use-phone-bot-item-question-steps'
 import { MobileNativeChatRidingColumn } from '../../session/native-chat/composer/menus/MobileNativeChatRidingColumn'
 import { mobileBotItemPageStyles } from './MobileBotItemPage.styles'
-import { useHeldItemCloses, withHeldClose } from './needs-you-held-answers'
+import { flushNeedsYouAnswers, useHeldItemCloses, withHeldClose } from './needs-you-held-answers'
+import { useBotItemPageAnswer } from './use-bot-item-answer'
 
 /** Your answer is on its way: the page moves on with it, before the host's read says so. */
 function itemOnceAnswered(item: BotItem | null, replying: boolean): BotItem | null {
@@ -181,6 +182,8 @@ export function MobileBotItemPage({
   const answered = useBotItemAnsweredThisVisit(itemKey)
   // From the comment box or the answer card: shown at once, then sent to the host.
   const sendComment: BotItemQuestionStepsSend = (text, paths = [], questionId, ...rest) => {
+    // An answer still waiting out its Undo was given before these words.
+    void flushNeedsYouAnswers(true)
     if (questionId) {
       answered.mark(questionId)
     }
@@ -208,10 +211,18 @@ export function MobileBotItemPage({
     () => (view.item && view.askKnown ? botItemOpenAsk(view.item, view.events) : null),
     [view.askKnown, view.item, view.events]
   )
+  const { held, choose } = useBotItemPageAnswer({
+    client,
+    hostName,
+    itemKey,
+    item: view.item,
+    askId: openAsk?.askId ?? null
+  })
   // A reply already on its way answers its question, and a close held here ends it, before the host's
   // read says so.
   const replying =
     afterClose !== view.item ||
+    held !== null ||
     pending.shown.some((entry) => isBotItemReplyingTo(entry, openAsk?.askId ?? null))
   const { askOpen, askShown, ...ask } = useMobileBotItemAskSlot({
     itemKey,
@@ -220,6 +231,13 @@ export function MobileBotItemPage({
     replying,
     host: view.item && !view.fromRow ? { item: view.item, events: view.events } : null,
     send: quick,
+    choose: (...answer) => {
+      choose(...answer)
+      if (openAsk) {
+        answered.mark(openAsk.askId)
+      }
+      jump.landAtTail()
+    },
     commentScope: `bot-item-comment:${itemKey}`,
     hasDraft: !boxEmpty
   })
@@ -424,7 +442,7 @@ export function MobileBotItemPage({
                     onReveal={jump.center}
                     sent={sent}
                     answeredThisVisit={answered.ids}
-                    asking={askOpen}
+                    asking={askOpen || held !== null}
                     hasEarlier={view.hasEarlier}
                     earlierFailed={view.earlierFailed}
                     onLoadEarlier={view.loadEarlier}
@@ -445,6 +463,7 @@ export function MobileBotItemPage({
             asking={askShown}
             card={ask.card}
             strip={ask.strip}
+            answered={held}
             stepRow={stepRow}
             stepRowHeight={covered}
             onHeight={onCommentBoxHeight}

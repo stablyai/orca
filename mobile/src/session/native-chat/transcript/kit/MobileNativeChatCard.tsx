@@ -1,7 +1,7 @@
 // Something waits on you: what it is, one line about it, one button, and a ✕ for not now. Closed, it is
 // one line that opens again; answered, the card gives way to what the answer left.
 import { useContext, useEffect, useRef, type ReactNode } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { AlertCircle, AlertTriangle, Clock, X } from 'lucide-react-native'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -328,24 +328,27 @@ function CardProblem({
 }
 
 /** Two short buttons share a line, the main one last, under the thumb; more, or longer, stack with it first. */
-function MobileNativeChatCardActions({
+export function MobileNativeChatCardActions({
   actions,
   filled = true,
   quiet = false,
-  fontScale
+  fontScale,
+  style
 }: {
   actions: readonly MobileNativeChatCardAction[]
   filled?: boolean
   /** None is better than the others, so they keep their own order. */
   quiet?: boolean
   fontScale: number
+  style?: StyleProp<ViewStyle>
 }): React.JSX.Element | null {
   const styles = useThemedStyles(stylesSheet)
   if (actions.length === 0) {
     return null
   }
   const stacks =
-    actions.length !== 2 || actions.some(({ label }) => label.length * fontScale > SHARED_LABEL)
+    actions.length !== 2 ||
+    actions.some(({ label, detail }) => detail || label.length * fontScale > SHARED_LABEL)
   const buttons = actions.map((action, index) => (
     <MobileNativeChatCardButton
       key={action.label}
@@ -356,7 +359,7 @@ function MobileNativeChatCardActions({
     />
   ))
   return (
-    <View style={[styles.actions, stacks && styles.stacked]}>
+    <View style={[styles.actions, stacks && styles.stacked, style]}>
       {stacks || quiet ? buttons : buttons.toReversed()}
     </View>
   )

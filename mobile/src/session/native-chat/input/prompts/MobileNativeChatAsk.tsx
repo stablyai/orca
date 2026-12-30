@@ -25,7 +25,12 @@ import {
   MobileNativeChatPromptCardSend,
   MobileNativeChatPromptCardTitle
 } from './MobileNativeChatPromptCardTitle'
+import {
+  RisenSheetRows,
+  useJustUncovered
+} from '../../../../components/bottom-drawer/second-tap-guard'
 import { ListGroup } from '../../../../components/list/ListGroup'
+import { MobileNativeChatAnswerButtons } from '../../transcript/kit/MobileNativeChatAnswerButtons'
 import { MobileNativeChatQuestionText } from '../../transcript/message-content/MobileNativeChatQuestionText'
 import {
   useMobileNativeChatAskAnswers,
@@ -54,6 +59,8 @@ type Props = {
     selections: AskAnswerSelection[],
     hooks?: NativeChatAnswerSendHooks
   ) => Promise<boolean>
+  /** One question with one answer to pick takes it in a tap, for a caller that offers Undo. */
+  onChoose?: (option: number) => void
   onCancel?: () => Promise<boolean>
   // Collapse writes nothing to the agent.
   onCollapse?: () => void
@@ -82,11 +89,59 @@ type Props = {
 // Sentinel index for the free-text "Other…" row (never a real option index).
 const OTHER = -1
 
+/** `onChoose` for one question with one answer to pick: a tap on it says it all. */
+function oneTap(
+  { questions: [only, ...more] }: AskPrompt,
+  onChoose: Props['onChoose']
+): Props['onChoose'] {
+  return only && more.length === 0 && !only.multiSelect && only.options.length > 0
+    ? onChoose
+    : undefined
+}
+
+function AskAnswerButtons({
+  options,
+  choose,
+  onOther,
+  shown,
+  disabled
+}: {
+  options: AskPrompt['questions'][number]['options']
+  choose: (option: number) => void
+  /** Absent once your own words have their field. */
+  onOther: (() => void) | undefined
+  shown: boolean
+  disabled: boolean
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
+  // A tap already on its way as the card comes up answers nothing.
+  const arriving = useJustUncovered(!shown)
+  return (
+    <RisenSheetRows>
+      <View pointerEvents={arriving ? 'none' : undefined}>
+        <MobileNativeChatAnswerButtons
+          answers={options.map(({ label, description, recommended }, option) => ({
+            label,
+            detail: description,
+            recommended,
+            onPress: () => choose(option)
+          }))}
+          other={onOther && { label: t('chat.ask.other', 'Other…'), onPress: onOther }}
+          disabled={disabled}
+          style={styles.answers}
+        />
+      </View>
+    </RisenSheetRows>
+  )
+}
+
 export function MobileNativeChatAsk({
   prompt,
   answerPending = false,
   answerSendSource,
   onAnswer,
+  onChoose,
   onCancel,
   onCollapse,
   allowOther,
@@ -120,6 +175,7 @@ export function MobileNativeChatAsk({
   useEffect(() => onStepChange?.(index), [index, onStepChange])
   const busy = (): boolean => hold.requestOut() || hold.held || answerPending
   const submitting = hold.held || answerPending
+  const choicesOff = submitting || micLive
   const cancelBusy = busyControl === 'cancel' && hold.held
   const confirmBusy = submitting && !cancelBusy
   const [shownKeys, setShownKeys] = useState(questionKeys)
@@ -162,7 +218,7 @@ export function MobileNativeChatAsk({
   const acceptsEmpty = (qi: number): boolean =>
     askAcceptsEmptyAnswer(prompt.questions[qi], freeTextInputs?.[qi])
 
-  // Tapping an option only selects it on mobile; Next/Send commits so a stray tap never answers.
+  // Tapping a ring only selects it on mobile; Next/Send commits so a stray tap never answers.
   const toggle = (qi: number, optIndex: number, multi: boolean, choosing = false): void => {
     // Block same-frame taps before disabled state renders.
     if (busy()) {
@@ -259,6 +315,8 @@ export function MobileNativeChatAsk({
   const q = prompt.questions[index]!
   const otherAllowed = allowOther?.[index] !== false
   const otherSelected = (selections[index] ?? []).includes(OTHER)
+  const otherOpen = otherSelected || !otherAllowed
+  const choose = oneTap(prompt, onChoose)
   const currentAnswered = isAnswered(index)
   // A required question offers Next or Submit, never Skip, and waits until it is answered.
   const waitsForAnswer = q.required === true && !currentAnswered
@@ -307,7 +365,7 @@ export function MobileNativeChatAsk({
                 i === index && styles.tabActive,
                 pressed && pressedStyle
               ]}
-              disabled={submitting || micLive}
+              disabled={choicesOff}
               accessibilityRole="tab"
               aria-selected={i === index}
               onPress={() => {
@@ -334,7 +392,15 @@ export function MobileNativeChatAsk({
         >
           <MobileNativeChatQuestionText title content={q.question} />
         </MobileNativeChatPromptCardTitle>
-        {q.options.length > 0 || (otherAllowed && !typesOnly(index)) ? (
+        {choose ? (
+          <AskAnswerButtons
+            options={q.options}
+            choose={choose}
+            onOther={otherOpen ? undefined : () => toggle(index, OTHER, false)}
+            shown={autoFocus}
+            disabled={choicesOff}
+          />
+        ) : q.options.length > 0 || (otherAllowed && !typesOnly(index)) ? (
           <ListGroup style={styles.group} separatorInset={PROMPT_CARD_TEXT_INSET}>
             {q.options.map((opt, optIndex) => (
               <MobileNativeChatAskOptionRow
@@ -350,7 +416,7 @@ export function MobileNativeChatAsk({
                 }}
                 selected={(selections[index] ?? []).includes(optIndex)}
                 multi={q.multiSelect}
-                disabled={submitting || micLive}
+                disabled={choicesOff}
                 onPress={() => toggle(index, optIndex, q.multiSelect)}
               />
             ))}
@@ -360,7 +426,7 @@ export function MobileNativeChatAsk({
                 label={t('chat.ask.other', 'Other…')}
                 selected={otherSelected}
                 multi={q.multiSelect}
-                disabled={submitting || micLive}
+                disabled={choicesOff}
                 onPress={() => toggle(index, OTHER, q.multiSelect)}
               />
             ) : null}
@@ -408,20 +474,22 @@ export function MobileNativeChatAsk({
             </Text>
           ) : null}
         </View>
-        <MobileNativeChatPromptCardSend
-          label={
-            (confirmSkips && isLast) || confirmLabel === 'submit'
-              ? t('chat.ask.send', 'Send')
-              : confirmLabel === 'next'
-                ? t('chat.ask.next', 'Next')
-                : t('chat.ask.skip', 'Skip')
-          }
-          pending={confirmBusy}
-          disabled={sendBlocked}
-          onPress={confirm}
-          skips={skips}
-          alone={!(onCancel || collapse)}
-        />
+        {choose && !otherSelected ? null : (
+          <MobileNativeChatPromptCardSend
+            label={
+              (confirmSkips && isLast) || confirmLabel === 'submit'
+                ? t('chat.ask.send', 'Send')
+                : confirmLabel === 'next'
+                  ? t('chat.ask.next', 'Next')
+                  : t('chat.ask.skip', 'Skip')
+            }
+            pending={confirmBusy}
+            disabled={sendBlocked}
+            onPress={confirm}
+            skips={skips}
+            alone={!(onCancel || collapse)}
+          />
+        )}
       </View>
       <MobileNativeChatOptionPreviewSheet
         options={q.options}

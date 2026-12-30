@@ -1,16 +1,19 @@
-// A Needs you card's answers: a question's as full-width rows that wrap at any length, an approval's as
+// A Needs you card's answers: a question's as the buttons it has everywhere it is asked, an approval's as
 // Deny beside Allow with the rest under ⋯, as chat's card has them, and what the approval would do above.
 import { useRef, useState } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
-import { AlertTriangle, ChevronDown, Ellipsis, Pencil } from 'lucide-react-native'
+import { AlertTriangle, ChevronDown, Ellipsis } from 'lucide-react-native'
 import { approvalBlockedPathToShow } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-blocked-path'
 import { approvalDetailPreview } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-detail-preview'
 import { readShellApprovalDetail } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
-import { nativeChatQuestionOptionLabel } from '../../../../src/shared/native-chat/input/questions/native-chat-question-option-label'
 import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
+import {
+  MobileNativeChatAnswerButtons,
+  type MobileNativeChatAnswer
+} from '../../session/native-chat/transcript/kit/MobileNativeChatAnswerButtons'
 import { pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -19,14 +22,7 @@ import type { NeedsYouAnswer } from './needs-you-held-answers'
 /** What a card's answers take: its title, for each one's spoken label, and how an answer is held. */
 export type RowAnswers = { title: string; disabled: boolean; answer: NeedsYouAnswer }
 
-export type Choice = {
-  key: string
-  label: string
-  /** What picking it means, in the asker's words. */
-  detail?: string
-  recommended?: boolean
-  onPress: () => void
-}
+export type Choice = MobileNativeChatAnswer & { key: string }
 
 /** `more` sits under ⋯; a choice with no role stacks at full width. */
 export type Decision = Choice & { role?: 'primary' | 'decline' | 'more'; destructive?: boolean }
@@ -125,71 +121,26 @@ export function NeedsYouApprovalContext({ consent }: { consent: InlineApprovalCo
 }
 
 /** One tap answers. `onOpen` adds Other… after the choices, or Answer… alone, which opens the ask. */
-export function NeedsYouAnswerRows({
+export function NeedsYouAnswerButtons({
   choices,
   onOpen,
   title,
   disabled
 }: Omit<RowAnswers, 'answer'> & { choices: readonly Choice[]; onOpen: () => void }) {
-  const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  // Marks the tap at once, while the card gives way to its line.
-  const [picked, setPicked] = useState<string | null>(null)
-  const spoken = (action: string) =>
-    t('bots.needs.actionFor', '{{action}}: {{title}}', { action, title })
-  const other =
-    choices.length > 0 ? t('chat.ask.other', 'Other…') : t('bots.needs.answer', 'Answer…')
   return (
-    <View style={styles.answers}>
-      {choices.map((choice) => {
-        const { shown, recommended } = nativeChatQuestionOptionLabel(choice.label)
-        return (
-          <Pressable
-            key={choice.key}
-            onPress={() => {
-              setPicked(choice.key)
-              choice.onPress()
-            }}
-            disabled={disabled}
-            accessibilityRole="button"
-            accessibilityLabel={[
-              spoken(shown),
-              choice.recommended || recommended ? t('chat.ask.recommended', 'Recommended') : null,
-              choice.detail
-            ]
-              .filter(Boolean)
-              .join(', ')}
-            style={({ pressed }) => [styles.answer, pressed && styles.pressed]}
-          >
-            <View style={[styles.ring, picked === choice.key && styles.ringPicked]}>
-              {picked === choice.key ? <View style={styles.dot} /> : null}
-            </View>
-            <View style={styles.answerText}>
-              <View style={styles.labelLine}>
-                <Text style={styles.label}>{shown}</Text>
-                {choice.recommended || recommended ? (
-                  <Text style={styles.recommended}>{t('chat.ask.recommended', 'Recommended')}</Text>
-                ) : null}
-              </View>
-              {choice.detail ? <Text style={styles.line}>{choice.detail}</Text> : null}
-            </View>
-          </Pressable>
-        )
-      })}
-      <Pressable
-        onPress={onOpen}
-        disabled={disabled}
-        accessibilityRole="button"
-        accessibilityLabel={spoken(other)}
-        style={({ pressed }) => [styles.answer, pressed && styles.pressed]}
-      >
-        <View style={styles.pencil}>
-          <Pencil size={16} color={colors.textSecondary} strokeWidth={2} />
-        </View>
-        <Text style={[styles.label, styles.otherLabel]}>{other}</Text>
-      </Pressable>
-    </View>
+    <MobileNativeChatAnswerButtons
+      answers={choices}
+      other={{
+        label:
+          choices.length > 0 ? t('chat.ask.other', 'Other…') : t('bots.needs.answer', 'Answer…'),
+        onPress: onOpen
+      }}
+      spoken={(action) => t('bots.needs.actionFor', '{{action}}: {{title}}', { action, title })}
+      disabled={disabled}
+      style={choices.length > 0 ? styles.answers : styles.opens}
+    />
   )
 }
 
@@ -279,7 +230,6 @@ export function NeedsYouDecisionButtons({
   )
 }
 
-const MARK = 18
 const BUTTON_HEIGHT = 36
 // Brings a button to the 44 pt touch target; stacked ones meet halfway across their gap.
 const BUTTON_SLOP = (44 - BUTTON_HEIGHT) / 2
@@ -301,45 +251,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   detailsText: { ...type.buttonCompact, color: colors.textSecondary },
   chevronOpen: { transform: [{ rotate: '180deg' }] },
-  // The first row's own padding already spaces it from the question.
-  answers: { marginTop: -spacing.sm, paddingBottom: spacing.xs },
-  answer: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.md,
-    minHeight: 44,
-    paddingHorizontal: LIST_ROW_PADDING,
-    paddingVertical: 11
-  },
-  pressed: { backgroundColor: colors.translucentFill },
-  ring: {
-    width: MARK,
-    height: MARK,
-    borderRadius: radii.pill,
-    marginTop: (type.chatRow.lineHeight - MARK) / 2,
-    borderWidth: 1.5,
-    borderColor: colors.choiceBorder,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  ringPicked: { borderColor: colors.textPrimary },
-  dot: { width: 9, height: 9, borderRadius: radii.pill, backgroundColor: colors.textPrimary },
-  pencil: {
-    width: MARK,
-    height: type.chatRow.lineHeight,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  answerText: { flex: 1, minWidth: 0, gap: spacing.xxs },
-  labelLine: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'baseline',
-    columnGap: spacing.sm
-  },
-  label: { ...type.chatRow, flexShrink: 1, color: colors.textPrimary },
-  otherLabel: { color: colors.textSecondary },
-  recommended: { ...type.rowSubtitle, color: colors.statusGreen },
+  // Other… keeps its own room below.
+  answers: { paddingHorizontal: LIST_ROW_PADDING, paddingBottom: spacing.xs },
+  opens: { paddingHorizontal: LIST_ROW_PADDING, paddingBottom: LIST_ROW_PADDING },
   actions: {
     flexDirection: 'row',
     alignItems: 'flex-end',

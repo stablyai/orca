@@ -14,9 +14,11 @@ import {
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
+import { useBackClaim } from '../../navigation/use-back-claim'
 
-/** What went wrong ('' when the send said so itself); null once the host took it. */
-export type NeedsYouSend = () => Promise<string | null>
+/** What went wrong ('' when the send said so itself); null once the host took it. `now`: the page may be
+ *  about to close, so a send whose host checks the question itself posts without reading it again. */
+export type NeedsYouSend = (now: boolean) => Promise<string | null>
 
 /** Identifies a specific worker approval so a second prompt at the same timestamp shows immediately. */
 type HeldWorkerApproval = {
@@ -27,7 +29,16 @@ type HeldWorkerApproval = {
 
 export type HoldNeedsYouAnswerOptions = {
   workerApproval?: HeldWorkerApproval
+  /** A question's answer, for the places that show the question itself. */
+  text?: string
 }
+
+/** An answer given here, until the host's read shows it; `undo` is null once it has gone. */
+export type HeldAnswer = { text: string; undo: (() => boolean) | null }
+
+/** Names one item's question wherever it is asked: the Items list, its page and its chat. */
+export const needsYouQuestionKey = (uid: string, questionId: string): string =>
+  `item:${uid}@${questionId}`
 
 /** Holds one answer: what its line says, and the send that goes once its Undo has passed. */
 export type NeedsYouAnswer = (
@@ -54,6 +65,7 @@ type Entry = {
   timer?: ReturnType<typeof setTimeout>
   workerApproval?: HeldWorkerApproval
   line?: HeldNeedsYouLine
+  answer?: HeldAnswer
   close?: HeldItemClose & { hostKey: string; uids: readonly string[] }
 }
 
@@ -61,6 +73,7 @@ type HeldSnapshot = {
   direct: ReadonlySet<string>
   workerApprovals: ReadonlyMap<string, ReadonlySet<string>>
   lines: ReadonlyMap<string, readonly HeldNeedsYouLine[]>
+  answers: ReadonlyMap<string, HeldAnswer>
 }
 
 /** As long as a toast with an action shows. */
@@ -72,7 +85,12 @@ const OPEN_WAIT_MS = 4_000
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 const NO_CLOSES: HeldItemCloses = new Map()
 const entries = new Map<string, Entry>()
-let heldSnapshot: HeldSnapshot = { direct: new Set(), workerApprovals: new Map(), lines: new Map() }
+let heldSnapshot: HeldSnapshot = {
+  direct: new Set(),
+  workerApprovals: new Map(),
+  lines: new Map(),
+  answers: new Map()
+}
 let heldCloses: ReadonlyMap<string, HeldItemCloses> = new Map()
 let held = 0
 let landings = 0
@@ -92,9 +110,13 @@ function changed(): void {
   const direct = new Set<string>()
   const workerApprovals = new Map<string, Set<string>>()
   const lines = new Map<string, HeldNeedsYouLine[]>()
+  const answers = new Map<string, HeldAnswer>()
   const closes = new Map<string, Map<string, HeldItemClose>>()
   const coordinators = new Set<string>()
-  for (const { askKey, sent, line, workerApproval, close } of entries.values()) {
+  for (const { askKey, sent, line, answer, workerApproval, close } of entries.values()) {
+    if (answer) {
+      answers.set(askKey, answer)
+    }
     if (line && !sent) {
       lines.set(askKey, [...(lines.get(askKey) ?? []), line])
     }
@@ -116,7 +138,7 @@ function changed(): void {
       direct.add(askKey)
     }
   }
-  heldSnapshot = { direct, workerApprovals, lines }
+  heldSnapshot = { direct, workerApprovals, lines, answers }
   heldCloses = closes
   const nextCoordinators = [...coordinators]
   if (
@@ -138,15 +160,18 @@ function drop(entryKey: string, entry: Entry): boolean {
   return true
 }
 
-function commit(entryKey: string, entry: Entry): void {
+function commit(entryKey: string, entry: Entry, now = false): void {
   if (entry.sent) {
     return
   }
   clearTimeout(entry.timer)
   entry.sent = true
+  if (entry.answer) {
+    entry.answer = { ...entry.answer, undo: null }
+  }
   changed()
   const sending = entry
-    .send()
+    .send(now)
     .catch((error: unknown) => errorMessage(error))
     .then((failure) => {
       if (failure === null) {
@@ -175,8 +200,8 @@ function commit(entryKey: string, entry: Entry): void {
 }
 
 /** Sends every held answer now; resolves once every send in flight has settled. */
-export function flushNeedsYouAnswers(): Promise<void> {
-  entries.forEach((entry, entryKey) => commit(entryKey, entry))
+export function flushNeedsYouAnswers(now = false): Promise<void> {
+  entries.forEach((entry, entryKey) => commit(entryKey, entry, now))
   return Promise.all(inFlight).then(() => undefined)
 }
 
@@ -190,7 +215,7 @@ function hold(entryKey: string, entry: Entry): void {
   // Inactive alone (a system sheet over the app) keeps the Undo.
   appState ??= AppState.addEventListener('change', (state) => {
     if (state === 'background') {
-      void flushNeedsYouAnswers()
+      void flushNeedsYouAnswers(true)
     }
   })
   clearTimeout(entries.get(entryKey)?.timer)
@@ -204,7 +229,7 @@ export function holdNeedsYouAnswer(
   key: string,
   says: string,
   send: NeedsYouSend,
-  { workerApproval }: HoldNeedsYouAnswerOptions = {}
+  { workerApproval, text }: HoldNeedsYouAnswerOptions = {}
 ): HeldNeedsYouLine {
   const id = workerApproval ? `${key}#${workerApproval.approvalId}` : key
   const line = { id, says, undo: () => !entry.sent && drop(id, entry) }
@@ -213,6 +238,7 @@ export function holdNeedsYouAnswer(
     sent: false,
     send,
     line,
+    ...(text === undefined ? {} : { answer: { text, undo: line.undo } }),
     ...(workerApproval ? { workerApproval } : {})
   }
   hold(id, entry)
@@ -359,6 +385,12 @@ export function useHeldNeedsYouLines(): HeldSnapshot['lines'] {
   return useSyncExternalStore(listeners.subscribe, read, read)
 }
 
+/** The answer given here to the question `key` names, until its reads move on. */
+export function useHeldAnswer(key: string): HeldAnswer | null {
+  const read = () => heldSnapshot.answers.get(key) ?? null
+  return useSyncExternalStore(listeners.subscribe, read, read)
+}
+
 /** Approval ids currently held or recently sent for a worker row's ask key. */
 export function useHeldWorkerApprovalIds(askKey: string): ReadonlySet<string> {
   const read = () => heldSnapshot.workerApprovals.get(askKey) ?? EMPTY_STRING_SET
@@ -409,7 +441,23 @@ export function useNeedsYouAnswersOwner(
         owners.splice(index, 1)
       }
       pendingOpen = null
-      void flushNeedsYouAnswers()
+      void flushNeedsYouAnswers(true)
     }
   }, [showing, showToast])
+  useSendHeldBeforeLeaving(showing)
+}
+
+/** Back from the page's first screen can close the page before an effect runs: what is held goes first. */
+export function useSendHeldBeforeLeaving(showing: boolean): void {
+  const read = () => heldSnapshot.lines.size > 0
+  const holding = useSyncExternalStore(listeners.subscribe, read, read)
+  useBackClaim(
+    showing && holding
+      ? () => {
+          void flushNeedsYouAnswers(true)
+          return false
+        }
+      : null,
+    'default-pop'
+  )
 }

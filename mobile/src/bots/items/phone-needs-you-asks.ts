@@ -38,6 +38,7 @@ import { chatSessionId, useChatPrompts, type PhoneChatPrompt } from './use-phone
 import {
   afterNeedsYouAnswers,
   isNeedsYouAskHidden,
+  needsYouQuestionKey,
   useNeedsYouUnanswered,
   type NeedsYouWorkerTarget
 } from './needs-you-held-answers'
@@ -227,7 +228,7 @@ export const needsYouAskWorker = (ask: PhoneAsk): NeedsYouWorkerTarget | null =>
     : null
 
 export const needsYouItemKey = (item: BotItem): string =>
-  `item:${item.uid}@${item.question?.eventId ?? ''}`
+  needsYouQuestionKey(item.uid, item.question?.eventId ?? '')
 
 /** The groups less the items answered here, for a walk that starts now. */
 export function unansweredNow(groups: BotItemGroups): BotItemGroups {

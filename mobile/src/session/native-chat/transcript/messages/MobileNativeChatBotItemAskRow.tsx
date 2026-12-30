@@ -1,6 +1,6 @@
 // The bot asked you something. Its ready answers are the buttons; without any, Answer puts you in the
 // message box. Answered, the question stays as the bot's words with your answer under it.
-import { useContext, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pressable, Text, View, type Insets } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -8,13 +8,22 @@ import type { BotItemNoteView } from '../../../../../../src/shared/bots/items/bo
 import { BotChatOpenContext } from '../../../../bots/items/bot-item-open'
 import { useShownAfter } from '../../../../components/motion/use-shown-after'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { triggerError, triggerSelection } from '../../../../platform/haptics/haptics'
+import { triggerError } from '../../../../platform/haptics/haptics'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileBotItemCommentImages } from '../../../../bots/items/MobileBotItemCommentAttachments'
 import { MobileBotItemImageThumb } from '../../../../bots/items/MobileBotItemImageThumb'
+import { MobileBotUndoButton } from '../../../../bots/items/MobileBotAnsweredLine'
+import {
+  flushNeedsYouAnswers,
+  needsYouQuestionKey,
+  useHeldAnswer,
+  useSendHeldBeforeLeaving,
+  type HeldAnswer
+} from '../../../../bots/items/needs-you-held-answers'
+import { useHoldItemAnswer } from '../../../../bots/items/use-hold-item-answer'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { useMobileBotCardHost } from '../bot-cards/mobile-bot-card-host'
 import { MobileBotQuestionAnsweringContext } from '../bot-questions/mobile-bot-question-answering'
@@ -31,6 +40,7 @@ import {
   chatCardQuestionType,
   chatCardTextType
 } from '../kit/mobile-native-chat-card-layout'
+import { mobileNativeChatAnswerActions } from '../kit/MobileNativeChatAnswerButtons'
 import { MobileNativeChatCard } from '../kit/MobileNativeChatCard'
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { useMobileNativeChatRowVisible } from '../viewport/mobile-native-chat-row-visibility'
@@ -75,7 +85,6 @@ export function MobileNativeChatBotItemAskRow({
   const { imageSource } = useContext(MobileNativeChatRowOverlaysContext)
   const images = row.askPreview?.images?.length ? row.askPreview.images : null
   const visible = useMobileNativeChatRowVisible(images ? rowId : null)
-  const [sending, setSending] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const { uid } = row.item
   const questionId = row.askPreview?.questionId
@@ -105,6 +114,25 @@ export function MobileNativeChatBotItemAskRow({
   const readIsLate = useShownAfter(!live.read, READ_WAIT_MS)
   // Ready answers that just took Answer's place let a tap meant for it pass.
   const answersSettled = useShownAfter(offers, ANSWERS_SETTLE_MS)
+  const heldKey = needsYouQuestionKey(uid, questionId ?? '')
+  const held = useHeldAnswer(heldKey)
+  const hold = useHoldItemAnswer()
+  useSendHeldBeforeLeaving(held !== null)
+  // The chat can close with this card, so what it holds goes then.
+  const here = useRef(false)
+  const holds = useRef(false)
+  useEffect(() => {
+    holds.current = held !== null
+  })
+  useEffect(() => {
+    here.current = true
+    return () => {
+      here.current = false
+      if (holds.current) {
+        void flushNeedsYouAnswers(true)
+      }
+    }
+  }, [])
   const answer = inBox
     ? () => answering.start({ hostKey, botId, uid, questionId, question })
     : openItem
@@ -112,30 +140,28 @@ export function MobileNativeChatBotItemAskRow({
     if (!support || !questionId || !answersSettled) {
       return
     }
-    triggerSelection()
-    setSending(label)
-    setTried(label)
     setError(null)
-    void sendMobileBotQuestionAnswer({
-      client: host?.client ?? null,
-      target: { hostKey, uid, questionId },
-      text: label,
-      once: `option-${option}`,
-      again: tried === label,
-      requestIds: support.requestIds,
-      hostName: host?.hostLabel ?? '',
-      t
+    answering?.stop({ hostKey, uid, questionId })
+    hold(heldKey, label, async (now) => {
+      setTried(label)
+      const failed = await sendMobileBotQuestionAnswer({
+        client: host?.client ?? null,
+        target: { hostKey, uid, questionId },
+        text: label,
+        once: `option-${option}`,
+        again: tried === label,
+        now,
+        requestIds: support.requestIds,
+        hostName: host?.hostLabel ?? '',
+        t
+      }).catch(() => t('chat.question.notSent', 'Couldn’t send your answer. Try again.'))
+      if (failed && here.current) {
+        triggerError()
+        setError(failed)
+        return ''
+      }
+      return failed
     })
-      .catch(() => t('chat.question.notSent', 'Couldn’t send your answer. Try again.'))
-      .then((failed) => {
-        setSending(null)
-        if (failed) {
-          triggerError()
-          setError(failed)
-        } else {
-          answering?.stop({ hostKey, uid, questionId })
-        }
-      })
   }
   // What the card leaves out is on the item's page, which also takes the answer.
   const hasMore =
@@ -145,10 +171,16 @@ export function MobileNativeChatBotItemAskRow({
       single.question.trim().includes('\n') ||
       single.replies.some((reply) => reply.detail))
   const readMore = hasMore && open !== null
-  const recommended = ready.findIndex((reply) => reply.recommended)
-  const answers = offers
-    ? ready.toSorted((a, b) => Number(b.recommended) - Number(a.recommended))
-    : []
+  const answers = mobileNativeChatAnswerActions(
+    offers
+      ? ready.map(({ label, recommended }, option) => ({
+          label,
+          recommended,
+          onPress: () => send(label, option)
+        }))
+      : [],
+    t
+  )
   // Only a question another of the bot's chats asked says where it is from.
   const fromChatLabel = chat
     ? t('chat.question.fromChat', 'From {{chat}}', { chat: chat.name })
@@ -210,7 +242,6 @@ export function MobileNativeChatBotItemAskRow({
       problem={error ? { tone: 'red', text: error, keepText: true } : null}
       later={{
         label: t('chat.question.saved', 'Question saved in Items'),
-        disabled: sending !== null,
         onClose: () => {
           setError(null)
           if (questionId) {
@@ -224,27 +255,19 @@ export function MobileNativeChatBotItemAskRow({
           ? t('chat.question.ownWords', 'Answer in your own words')
           : t('bots.items.chat.opensInItems', 'Opens in Items')
       }
-      quiet={offers && recommended === -1}
+      quiet={offers && answers.quiet}
       actions={
         offers
-          ? answers.map(({ label }) => ({
-              label,
-              pending: sending === label,
-              disabled: sending !== null && sending !== label,
-              onPress: () =>
-                send(
-                  label,
-                  ready.findIndex((reply) => reply.label === label)
-                )
-            }))
+          ? answers.actions
           : [answer && { label: t('chat.question.answer', 'Answer'), onPress: answer }]
       }
       // Ready answers would take Answer's place under a finger.
       actionsUnread={!live.read && !readIsLate && answer !== null}
       settled={
-        live.kind === 'open' ? null : (
+        live.kind === 'open' && !held ? null : (
           <AnsweredQuestion
             {...{ question, live, rowId, fontScale }}
+            held={live.kind === 'open' ? held : null}
             itemContext={settledContext}
             links={cardLinks(showSettledItem, ANSWERED_LINK_HIT_SLOP)}
             picture={
@@ -260,7 +283,7 @@ export function MobileNativeChatBotItemAskRow({
           />
         )
       }
-      cut={live.first}
+      cut={live.first && !held}
       fontScale={fontScale}
       testID="bot-item-chat-ask-row"
     >
@@ -325,6 +348,7 @@ function AnsweredQuestion({
   links,
   picture,
   live,
+  held,
   rowId,
   fontScale
 }: {
@@ -333,13 +357,19 @@ function AnsweredQuestion({
   links: ReactNode
   picture: ReactNode
   live: MobileBotQuestionLive
+  /** Picked here, until the host's read has it. */
+  held: HeldAnswer | null
   rowId: string
   fontScale: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const message = useThemedStyles(messageStylesSheet)
   const { imageSource } = useContext(MobileNativeChatRowOverlaysContext)
-  const answers = live.kind === 'answered' ? live.answers : []
+  const answers = held
+    ? [{ key: 'held', text: held.text, images: [] }]
+    : live.kind === 'answered'
+      ? live.answers
+      : []
   const visible = useMobileNativeChatRowVisible(
     answers.some(({ images }) => images.length > 0) ? rowId : null
   )
@@ -370,7 +400,8 @@ function AnsweredQuestion({
             ) : null}
             {words ? (
               <View style={styles.bubble}>
-                <View style={message.userBubble}>
+                {held ? <MobileBotUndoButton says={words} undo={held.undo} /> : null}
+                <View style={[message.userBubble, styles.bubbleWords]}>
                   <Text
                     selectable={INLINE_TEXT_SELECTION}
                     style={[styles.answerWords, chatCardQuestionType(fontScale)]}
@@ -411,6 +442,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   answeredPicture: { marginTop: spacing.sm },
   answer: { marginTop: spacing.lg, gap: spacing.sm },
   // Only the words hug the right: the pictures measure the width they are given.
-  bubble: { alignItems: 'flex-end' },
+  bubble: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: spacing.sm
+  },
+  bubbleWords: { flexShrink: 1 },
   answerWords: { color: colors.textPrimary }
 }))

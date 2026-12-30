@@ -4,20 +4,20 @@
 // with Undo in its place until it goes. Five rows, then Show N more; approvals never fold. A tap opens where
 // the ask was made; a row the phone can't reach is dimmed.
 import { useRef, useState, type ReactNode } from 'react'
-import { Text, View } from 'react-native'
+import { View } from 'react-native'
 import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
 import { accessRequestPerson } from '../../../../src/shared/bots/access/bot-access-request'
 import { needsYouFold } from '../../../../src/shared/bots/needs-you/needs-you-fold'
 import { botNeedsYouCount } from '../../../../src/shared/bots/needs-you/bot-now'
 import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
-import { LIST_ROW_PADDING, ListRow, SectionHeader } from '../../components/list/ListGroup'
+import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { MovingRows, useMovingRows, useTouchedList } from '../../components/list/moving-rows'
-import { radii, spacing, type as textType } from '../../theme/mobile-theme'
+import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileDictationStatusAnnouncement } from '../../dictation/MobileDictationStatusAnnouncement'
 import { useMobileDictationSpeech } from '../../dictation/use-mobile-dictation-announcements'
-import { MobileBotTextButton } from '../core/MobileBotTextButton'
+import { MobileBotAnsweredLine } from './MobileBotAnsweredLine'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
   needsYouAskKey,
@@ -54,28 +54,6 @@ type Row = {
   ask?: PhoneAsk
   item?: BotItem
   line?: HeldNeedsYouLine
-}
-
-/** What was answered here, in its card's place while it can be taken back. */
-function AnsweredRow({ line }: { line: HeldNeedsYouLine }) {
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  return (
-    <View style={styles.answered}>
-      <Text style={styles.answeredText} numberOfLines={1}>
-        {line.says}
-      </Text>
-      <MobileBotTextButton
-        accent
-        label={t('bots.access.undo', 'Undo')}
-        accessibilityLabel={t('bots.needs.actionFor', '{{action}}: {{title}}', {
-          action: t('bots.access.undo', 'Undo'),
-          title: line.says
-        })}
-        onPress={line.undo}
-      />
-    </View>
-  )
 }
 
 /** Someone asked for access: a tap opens the decision, as the desktop's Review does. */
@@ -264,7 +242,7 @@ export function MobileBotNeedsYouGroup({
   const shown = new Set(fold.visible)
   const drawRow = (row: Row): ReactNode =>
     row.line ? (
-      <AnsweredRow line={row.line} />
+      <MobileBotAnsweredLine says={row.line.says} undo={row.line.undo} />
     ) : row.ask?.open && 'connectors' in row.ask.open ? (
       <ConnectorsAskRow
         needs={row.ask.open.connectors}
@@ -376,14 +354,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.surface,
     backgroundColor: colors.sheetGroup,
     overflow: 'hidden'
-  },
-  answered: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 44,
-    paddingLeft: LIST_ROW_PADDING,
-    paddingRight: spacing.sm
-  },
-  answeredText: { ...textType.chatRow, flex: 1, color: colors.textSecondary }
+  }
 }))
