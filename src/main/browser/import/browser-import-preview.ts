@@ -37,7 +37,10 @@ export async function previewImportBrowser(
   if (!isSafeBrowserProfileDirectory(directory)) {
     return {}
   }
-  const browser = await detectInstalledBrowserByFamily(family, { requireCookies: false })
+  const browser = await detectInstalledBrowserByFamily(family, {
+    requireCookies: false,
+    profileDirectory: directory
+  })
   const available = browser?.profiles.find((profile) => profile.directory === directory)?.available
   if (!browser || browser.privacyDenied || !available) {
     return {}

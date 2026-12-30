@@ -35,6 +35,7 @@ import {
   resolveLineageRunningSession,
   type AgentSessionRecordReader
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import {
   hasQueuedRecoverableSubmission,
@@ -296,7 +297,8 @@ export async function closeIdleFinishedChat(
     admitClose: (work) => work.state === 'idle' && recheck(),
     keepPersonInputAfter: taskClosedAt ?? undefined
   })
-  if (outcome.stopped && why === 'quiet') {
+  // One opened again meanwhile stays open, and still answers there.
+  if (outcome.stopped && why === 'quiet' && sessionTabPlaceCheck(store)(sessionId) === 'closed') {
     forgetEarlierChat(runtime.parts.host.requireStore(), sessionId)
   }
   return outcome.stopped

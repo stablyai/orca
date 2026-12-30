@@ -20,6 +20,8 @@ import { HOST_TEST_NOW } from '../../native-chat/agent-session-wire/host/testing
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { closeFinishedBotChat, QUIET_BOT_CHAT_CLOSE_MS } from './bot-finished-chat-close'
 import { closeFinishedBotChatsOnStart, closeQuietBotChats } from './bot-finished-chat-sweeps'
@@ -100,7 +102,14 @@ describe('closeFinishedBotChat', () => {
       lookRuns: emptyRuns(),
       tidyRuns: emptyRuns(),
       bots: [bot],
-      folders: [{ id: HOME_FOLDER_ID, folderPath: '/tmp/bots/finish-bot' }]
+      folders: [
+        {
+          id: HOME_FOLDER_ID,
+          folderPath: '/tmp/bots/finish-bot',
+          externalConversations: new Array<ExternalConversationLink>()
+        }
+      ],
+      onTabClose: async (): Promise<void> => {}
     }
     const records = { list: () => bg.bots, assertEnabled: () => {}, workChoices: () => choices }
     const existingStore = async () => asyncItemsRemote(store, () => onItemsRead?.())
@@ -128,6 +137,13 @@ describe('closeFinishedBotChat', () => {
           requireStore: () =>
             withCatalogReads({
               getFolderWorkspaces: () => bg.folders,
+              getFolderWorkspace: (id: string) => bg.folders.find((folder) => folder.id === id),
+              updateFolderWorkspace: (id: string, patch: object) => {
+                bg.folders = bg.folders.map((f) => (f.id === id ? { ...f, ...patch } : f))
+              },
+              getWorktreeMeta: () => undefined,
+              getAllWorktreeMeta: () => ({}),
+              getRepos: () => [],
               getBots: () => bg.bots,
               getBotsIncludingPending: () => bg.bots
             })
@@ -153,7 +169,7 @@ describe('closeFinishedBotChat', () => {
           },
           focusLaunchedChatInHostWindow: vi.fn()
         },
-        tabClose: { closeChatTabs: async () => ({ hostList: true }) },
+        tabClose: { closeChatTabs: async () => (await bg.onTabClose(), { hostList: true }) },
         commands: { automations: { list: () => automations } }
       }
     })
@@ -480,6 +496,37 @@ describe('closeFinishedBotChat', () => {
     expect(await closeQuietBotChats(runtime, clock, undefined, 200, null)).toBe(1)
     expectTabPlace(BG_TASK_CHAT, 'closed')
   })
+
+  it.each([true, false])(
+    'keeps the way back of a chat `!new` replaced when it is opened again as it closes: %s',
+    async (reopened) => {
+      let clock = HOST_TEST_NOW
+      const { rig: r, bot, runtime, bg } = await setup(NO_TASK_CHAT, () => clock)
+      expect(await attachChat(r.host, BG_TASK_CHAT, 'thread-replaced')).toMatchObject({ ok: true })
+      await background(r, BG_TASK_CHAT)
+      bg.folders[0]!.externalConversations.push({
+        source: 'telegram',
+        externalId: 'telegram:77:501:dm',
+        sessionId: HOME,
+        paneKey: chatPaneKey(HOME),
+        agent: bot.agent,
+        bot: { kind: 'bot', botId: bot.id },
+        createdAt: clock,
+        earlierChats: [BG_TASK_CHAT]
+      })
+      bg.onTabClose = async () => {
+        if (reopened) {
+          await r.host.tabs.setSessionTabVisibility(BG_TASK_CHAT, true)
+        }
+      }
+      clock += QUIET_BOT_CHAT_CLOSE_MS + 60_000
+      expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(true)
+      expectTabPlace(BG_TASK_CHAT, reopened ? 'tab' : 'closed')
+      expect(bg.folders[0]!.externalConversations[0]!.earlierChats).toEqual(
+        reopened ? [BG_TASK_CHAT] : []
+      )
+    }
+  )
 
   it.each(['startup', 'daily'] as const)(
     'only closes tabless deleted-bot orphans in the %s sweep',

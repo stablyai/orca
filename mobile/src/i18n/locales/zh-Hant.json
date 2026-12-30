@@ -6840,6 +6840,7 @@
       "agent": "代理程式",
       "project": "專案",
       "unavailable": "不可用",
+      "updateNeeded": "需要更新",
       "workspace": "工作區",
       "edit": "編輯",
       "deleteAutomation": "刪除自動化",
@@ -8642,9 +8643,6 @@
       "reachGoogleUnknown": "你的 Google 帳戶，在你登入時授權的範圍內",
       "trust": "只新增你放心把鍵盤交給對方的人。",
       "adviceHeading": "分享之前",
-      "fixOnlyMe": "讓 {{name}} 僅供你自己使用",
-      "fixOnlyMeDetail": "移除你在此處新增的人。",
-      "fixOnlyMeAction": "僅保留我",
       "fixGoogle": "為 {{name}} 關閉 Google",
       "fixGoogleDetail": "對所有人（包括你）生效，從它的下一次 Google 請求開始。",
       "fixGoogleAction": "關閉",
@@ -8653,10 +8651,7 @@
       "fixAskDetail": "{{name}} 會在更多操作前先徵求核准。提問的人仍可核准。已開啟的對話保留原有權限。",
       "fixAskDetailCodex": "之後 Codex 將以唯讀方式工作，直到請求獲得核准。提問的人仍可核准。已開啟的對話保留原有權限。",
       "fixAskAction": "切換",
-      "fixOnlyMeConfirm": "要讓 {{name}} 僅供你自己使用嗎？",
-      "fixOnlyMeConfirmDetail": "{{people}} 將無法再向 {{name}} 提問。再次授予他們存取權限時會先徵求你的確認。",
       "fixAskConfirm": "要讓新對話以「請求核准」模式開始嗎？",
-      "fixOnlyMeFailed": "無法移除 {{names}}。請重試。",
       "fixAskDone": "新對話將以「請求核准」模式開始。",
       "undo": "復原",
       "separateBot": "為團隊單獨建立的 bot 擁有自己的權限、Google 開關和工具。它仍會以你的身分在 {{computer}} 上執行。",
@@ -9229,7 +9224,6 @@
         "updatePermissions": "更新 Slack 權限…"
       },
       "mentionLinePlain": "在頻道或私訊中提及 @{{name}}。",
-      "replies": "回覆",
       "postAs": {
         "title": "發布身分",
         "changeOn": "在 {{host}} 上更改",
@@ -9239,7 +9233,8 @@
         "linePlain": "你從 Orca 回覆 Slack 討論串時，會以 {{name}} 的身分發布。",
         "approve": "在 Slack 中核准",
         "waitingOn": "切換為 {{name}} 需要 {{installer}} 在 Slack 中核准。",
-        "waiting": "切換為 {{name}} 需要在 Slack 中獲得核准。"
+        "waiting": "切換為 {{name}} 需要在 Slack 中獲得核准。",
+        "replyAs": "你的回覆發布身分"
       },
       "token": {
         "open": "取得設定權杖",
@@ -9284,6 +9279,9 @@
         "check": "重新檢查",
         "denied": "Slack 未允許此操作。只有你的 Slack 管理員才能更改。",
         "noAnswer": "你的 Slack 管理員尚未答覆。"
+      },
+      "owner": {
+        "yours": "你的 Slack 帳戶未連結。請在電腦上連結。"
       }
     },
     "cloudSignIn": {
@@ -9934,14 +9932,12 @@
       "retry": "重試",
       "searching": "正在搜尋…",
       "cancel": "取消",
-      "selectedHeading": "已選擇",
       "incomplete": "這裡未列出所有人。請搜尋姓名來找人。",
       "searchIn": "在 {{workspace}} 中搜尋人員",
       "peopleIn": "{{workspace}} 中的人員",
       "noOneNamed": "{{workspace}} 中沒有名為「{{query}}」的人",
       "needsSlack": "請先將 {{name}} 新增到 Slack，才能從你的工作區中選擇人員。",
       "noMatchDetail": "可以新增 Slack 工作區 {{workspace}} 中的成員、訪客以及來自其他組織的人員。其他人會收到一則私密提示，可藉此向你申請存取權限。",
-      "add": "新增",
       "allAdded": "他們已經可以提問",
       "noneYet": "目前沒有其他人可新增",
       "needsUpdate": "更新後即可新增來自 {{services}} 的人員"

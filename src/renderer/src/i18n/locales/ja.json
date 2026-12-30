@@ -4120,7 +4120,7 @@
         "pasteTooLarge": "貼り付け内容が大きすぎます。"
       },
       "useMacosTccPromptNotice": {
-        "fileAccessTitle": "macOS がファイルアクセスを確認しました",
+        "fileAccessTitle": "macOS がファイルアクセスの許可を求めました",
         "titleMany": "macOS がファイルの確認ダイアログを {{count}} 回表示しました",
         "subtitle": "フルディスクアクセスでこれらの確認を減らせます。",
         "enable": "フルディスクアクセスをオンにする",
@@ -6982,20 +6982,9 @@
             "remaining": "残り {{value0}}%",
             "bare": "{{value0}}%"
           },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "使用量がコンパクト表示になりました",
-            "compactBody": "プロバイダーごとに主要な指標を1つ表示します。より多くの上限を表示するには、使用量メニューで「<detailed>詳細</detailed>」を選択してください。"
-          },
           "usageUnitLabel": {
             "used": "使用済み",
             "remaining": "残り"
-          },
-          "UsagePercentageDisplayChangeNotice": {
-            "title": "使用状況に、使用済みの割合を表示するようになりました",
-            "body": "残量表示にしたい場合は、[設定] で変更できます。",
-            "dismiss": "閉じる",
-            "openSettings": "設定を開く",
-            "gotIt": "了解"
           },
           "UsageRosterPanel": {
             "wslUsageNotShown": "WSL の使用量はまだ表示されません",
@@ -8470,7 +8459,6 @@
         "SidebarNav": {
           "80611a8b10": "検索",
           "0c3395fd32": "ワークツリーとブラウザタブを検索する",
-          "c86d83b5c3": "新機能",
           "1b5c41caee": "Orca Mobile",
           "f323383e9a": "自動化",
           "e7ad3c540d": "Jira タスクを開く",
@@ -8513,7 +8501,6 @@
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
-          "87d0064026": "ワークスペースボードは下部バーに移動しました",
           "a30e34eb5c": "ワークスペースボードを閉じる",
           "49f62c5665": "ワークスペースボード"
         },
@@ -22606,6 +22593,7 @@
         "noEffortLevels": "利用できる推論レベルがありません",
         "notSet": "未設定",
         "toggleOption": "{{value0}} を切り替え",
+        "answeringModel": "応答中のモデル: {{model}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Agent に送信済み — 未確認",
         "setWhenSessionStarts": "セッション開始時に設定されます。",
@@ -27272,13 +27260,6 @@
       }
     }
   },
-  "agentsSidebarIntro": {
-    "migrated": {
-      "title": "Agent が見つけやすくなりました",
-      "description": "Agent ビューはサイドバーの専用タブになりました。アクティビティとフィルターはそのまま引き継がれます。",
-      "dismiss": "OK"
-    }
-  },
   "notifications": {
     "agentStatus": {
       "needsInput": "入力待ち",
@@ -29244,10 +29225,7 @@
       "copied": "コピーしました"
     },
     "attentionDeprecated": {
-      "badge": "実験的",
-      "title": "ターミナルの注意通知は非推奨です",
-      "body": "タブおよび通知アラートは引き続き動作します。",
-      "gotIt": "了解"
+      "badge": "実験的"
     },
     "inputAriaLabel": "ターミナル入力",
     "close": {
@@ -32346,7 +32324,6 @@
         "actsAsYou": "Orca はこのコンピュータから、あなたとして Linear で動作します。"
       },
       "whoCanAsk": {
-        "outsiders": "{{workspace}} のそれ以外のユーザーには、あなたにアクセスをリクエストするよう案内する公開返信が届きます。",
         "needsSetup": "セットアップを完了して {{workspace}} の Linear アカウントをリンクしてから、ここでユーザーを選んでください。",
         "noMatchDetail": "{{workspace}} の Linear のメンバーとゲストを追加できます。それ以外の人には、あなたにアクセスをリクエストするよう案内する公開返信が届きます。"
       },
@@ -32396,7 +32373,6 @@
     "github": {
       "whoCanAsk": {
         "search": "GitHub のユーザー名で検索",
-        "outsiders": "GitHub 上のそれ以外のユーザーには、あなたにアクセスをリクエストするよう案内する公開返信が届きます。",
         "needsSetup": "セットアップを完了して GitHub アカウントをリンクしてから、ここでユーザーを選んでください。",
         "found": "GitHub のユーザー",
         "noUser": "「{{query}}」という名前の GitHub ユーザーはいません",
@@ -34160,9 +34136,9 @@
         "viaOrca": "{{name}}（Orca 経由）",
         "app": "アプリ",
         "sample": "そのあとでリリースしましょう",
-        "line": "Orca から Slack のスレッドに返信すると、<picker>{{name}}</picker> として投稿されます",
         "waitingOn": "{{name}} に切り替えるには、{{installer}} が Slack で承認する必要があります。",
-        "waiting": "{{name}} に切り替えるには、Slack での承認が必要です。"
+        "waiting": "{{name}} に切り替えるには、Slack での承認が必要です。",
+        "replyAs": "あなたの返信の投稿者名"
       },
       "mentionLine": "チャンネルまたは DM で <code>@{{name}}</code> にメンションしてください。",
       "reconnect": {
@@ -34229,6 +34205,24 @@
         "check": "再確認",
         "denied": "Slack で許可されませんでした。変更できるのは Slack の管理者だけです。",
         "noAnswer": "Slack の管理者からまだ回答がありません。"
+      },
+      "link": {
+        "title": "Slack アカウントを連携",
+        "why": "ボットが Slack であなたを認識できるように",
+        "which": "「Link Orca account」を押したワークスペースで使っているアカウントでサインインしてください。",
+        "whichIn": "{{place}} で使っているアカウントでサインインしてください。",
+        "to": "Orca アカウントと連携されます。",
+        "toNamed": "Orca アカウント {{email}} と連携されます。",
+        "continue": "Slack で続ける",
+        "waiting": "ブラウザで Slack へのサインインを完了してください…",
+        "stopped": "このリンクは無効になっています。",
+        "again": "「Link Orca account」ボタンは 1 回だけ有効です。Slack でボットにもう一度依頼すると、新しいボタンが届きます。",
+        "goBack": "Slack に戻って、もう一度依頼してください。",
+        "done": "Slack アカウントを連携しました",
+        "toHost": "{{host}} がサインインしている Orca アカウント {{email}} と連携されます。"
+      },
+      "owner": {
+        "onComputer": "パソコンで Slack を連携してください"
       }
     },
     "whoCanAsk": {
@@ -34239,13 +34233,9 @@
       "owner": "オーナー",
       "needsSlack": "ワークスペースからユーザーを選ぶには、先に {{name}} を Slack に追加してください。",
       "outsiders": "{{workspace}} のそれ以外の人には、あなたに問い合わせるよう案内する非公開メッセージが届きます。",
+      "outsidersPublic": "それ以外の人が {{name}} をメンションすると、先にあなたに問い合わせるよう案内する公開返信が届きます。",
       "removePerson": "{{name}} を削除",
       "showMore": "さらに {{count}} 人を表示",
-      "selectedHeading": "選択中",
-      "canAsk": "質問可",
-      "selected": "{{count}} 件選択中",
-      "addOne": "1 人を追加",
-      "addMany": "{{count}} 人を追加",
       "searchIn": "{{workspace}} のユーザーを検索",
       "peopleIn": "{{workspace}} のユーザー",
       "noOneNamed": "{{workspace}} に「{{query}}」という名前の人はいません",
@@ -34253,22 +34243,14 @@
       "cap": "ここでは最大 {{count}} 人までです。",
       "saving": "保存中…",
       "retry": "再試行",
-      "addedCount": "{{count}}/{{max}} 件を追加済み",
       "addFailed": "{{names}} を追加できませんでした。",
-      "removeFailed": "追加したユーザーを削除できませんでした。",
-      "keptOnlyMe": "{{names}} を削除しました。",
       "fullBot": "誰も追加されませんでした: {{names}} を追加すると、ボットに追加できる上限の {{count}} 人を超えます。",
       "fullWorkspace": "誰も追加されませんでした: {{names}} を追加すると、このワークスペースの上限の {{count}} 人を超えます。",
       "hostAccount": "{{host}} のアカウント",
       "caption": "質問できる人",
       "addPeople": "ユーザーを追加",
-      "onlyMe": "自分のみ",
-      "removeAll": "すべて削除",
-      "removeAllPrompt": "{{count}} 人すべてを削除しますか？",
-      "removeAllPrompt_one": "{{count}} 人すべてを削除しますか？",
-      "removeAllPrompt_other": "{{count}} 件すべてを削除しますか？",
       "showLess": "表示を減らす",
-      "addSelected": "{{count}} 件を追加"
+      "allAdded": "すでに質問できます"
     },
     "automations": {
       "paused": "一時停止中",
@@ -34393,9 +34375,6 @@
       "reachGitHub": "あなたとして GitHub でコメント、レビュー、プッシュをする",
       "trust": "自分のキーボードを任せられるほど信頼できる人だけを追加してください。",
       "adviceHeading": "共有する前に",
-      "fixOnlyMe": "{{name}} を自分専用にする",
-      "fixOnlyMeDetail": "ここで追加した人のアクセス権を解除します。",
-      "fixOnlyMeAction": "自分のみにする",
       "fixGoogle": "{{name}} の Google をオフにする",
       "fixGoogleDetail": "あなたを含む全員に対して、次回の Google リクエストから適用されます。",
       "fixGoogleAction": "オフにする",
@@ -34405,16 +34384,12 @@
       "fixAskDetailCodex": "以降、Codex はリクエストが承認されるまで読み取り専用で動作します。依頼した人は引き続き承認できます。すでに開いている会話は現在の権限のままです。",
       "fixAskAction": "切り替え",
       "fixAskDone": "新規会話は「承認を求める」で開始します。",
-      "undo": "元に戻す",
       "separateBot": "チーム用に別のボットを作ると、独自の権限、Google のオン/オフ、ツールを持てます。ただし、引き続き {{computer}} 上であなたとして動作します。",
       "newBot": "新規ボット…",
       "reachGoogleEmail": "あなたのメールを読み、送信する",
       "reachGoogleCalendar": "あなたのカレンダーを使う",
       "reachGoogleUnknown": "あなたの Google アカウント（サインイン時に許可した範囲）",
-      "fixOnlyMeConfirm": "{{name}} を自分専用にしますか？",
-      "fixOnlyMeConfirmDetail": "{{people}} は {{name}} に質問できなくなります。再度アクセスを許可する場合は、事前にあなたの確認が必要です。",
       "fixAskConfirm": "新規会話を「承認を求める」で開始しますか？",
-      "fixOnlyMeFailed": "{{names}} を削除できませんでした。もう一度お試しください。",
       "reachGoogleDrive": "あなたのドライブのファイルを使う",
       "reachGoogleDocs": "あなたのドキュメントを読み、編集する",
       "reachGoogleSheets": "あなたのスプレッドシートを読み、編集する",
@@ -35816,8 +35791,6 @@
         "deletedRole": "削除済みのロール",
         "roleTag": "Discord ロール",
         "roleNote": "{{server}} で {{roles}} が付与されているユーザーは、{{name}} に依頼してそのツールを使えます。承認は引き続き {{owner}} が行う必要があります。",
-        "addOneRole": "ロールを 1 件追加",
-        "addSelected": "{{count}} 件を追加",
         "searchIn": "{{server}} の Discord ロールやユーザーを検索",
         "rolesHeading": "Discord ロール",
         "peopleIn": "{{server}} で認識済みのユーザー",
@@ -36079,8 +36052,6 @@
         "outsiders": "{{org}} のそれ以外のユーザーには、オーナーまたは招待された人だけが質問できると案内されます。",
         "notYet": "{{org}} のユーザーを追加するには {{service}} に再接続してください。",
         "groupTag": "グループ",
-        "addOneGroup": "グループを 1 件追加",
-        "addManyGroups": "グループを {{count}} 件追加",
         "loadFailedWithGroups": "{{service}} からユーザーまたはグループを読み込めませんでした。もう一度お試しください。",
         "searchInWithGroups": "{{org}} のグループまたはユーザーを検索",
         "groupsHeading": "{{service}} のグループ",
@@ -36250,23 +36221,6 @@
       "titleWithModel": "{{name}} を {{agent}} · {{model}} に切り替えますか？",
       "action": "{{agent}} に切り替える",
       "body": "ホームチャット、新規チャット、オートメーションは {{agent}} を使用します。グループも切り替わります。他のチャットと Slack スレッドは変わりません。"
-    },
-    "followUpsChangeNotice": {
-      "title": "新機能：ボットが追加メッセージをより早く読み取るようになりました",
-      "details": "詳細"
-    },
-    "followUpsChangeDialog": {
-      "title": "作業中のボットへのメッセージ",
-      "description": "ボットの作業中に送ったメッセージの処理方法です。",
-      "steerTitle": "次のステップで処理",
-      "steerTag": "変更後の既定の動作",
-      "steerDescription": "追加メッセージへの対応が速くなり、修正も早く反映されます。ボットが作業の途中で方針を変えることがあります。",
-      "queueTitle": "作業の完了を待つ",
-      "queueTag": "従来の動作",
-      "queueDescription": "現在の作業は中断されず、メッセージは順番待ちになります。",
-      "footnote": "Slack のメッセージには影響しません。「設定 › ボット」でいつでも変更できます。",
-      "usePrevious": "従来の動作に戻す",
-      "keepNew": "変更後の既定の動作を使う"
     },
     "pins": {
       "saveFailed": "このデバイスにピン留めを保存できませんでした。",
