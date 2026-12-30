@@ -15,6 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
 import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cookie-import-toast'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import type {
@@ -57,7 +58,6 @@ export type BrowserDataImportDialogProps = {
   readPageSite?: () => string | null
   destinationRoute?: BrowserImportDestinationRoute
   initialCategories?: Partial<BrowserDataImportSelection>
-  onImportCookieFile?: () => Promise<void> | void
   onCompleted?: (results: BrowserDataImportCategoryResults) => void
   /** Explicit connected element to focus when the dialog closes (for menu-item openers that unmount). */
   returnFocusRef?: React.RefObject<HTMLElement | null>
@@ -82,7 +82,6 @@ function BrowserDataImportDialogOpen({
   readPageSite,
   destinationRoute,
   initialCategories,
-  onImportCookieFile,
   onCompleted,
   returnFocusRef
 }: BrowserDataImportDialogProps): React.JSX.Element {
@@ -228,13 +227,8 @@ function BrowserDataImportDialogOpen({
   }
 
   const handleImportFile = async (): Promise<void> => {
-    if (onImportCookieFile) {
-      closeIfIdle(false)
-      await onImportCookieFile()
-      return
-    }
     closeIfIdle(false)
-    const fileResult = await useAppStore.getState().importCookiesToProfile(profileId, pageRoute)
+    const fileResult = await appStoreActions.importCookiesToProfile(profileId, pageRoute)
     if (fileResult.ok) {
       emitBrowserCookieImportToast(
         fileResult.summary,

@@ -95,3 +95,36 @@ it('keeps the Skip picked for this project when a check for another one answers 
   expect(result.current.setupConfig?.command).toBe('make r')
   expect(result.current.resolvedSetupDecision).toBe('skip')
 })
+
+it('keeps the Skip picked during the first check unless that check finds another script', async () => {
+  const answers = [Promise.withResolvers<string | null>(), Promise.withResolvers<string | null>()]
+  let asked = 0
+  const check = async () => {
+    const setup = await answers[asked++].promise
+    return { status: 'ok', hasHooks: setup !== null, hooks: setup && { scripts: { setup } } }
+  }
+  vi.stubGlobal('api', { hooks: { check } })
+  const skipThenAnswer = async (index: number, setup: string | null, expected: string) => {
+    const selectedRepo = repo({ commandSourcePolicy: 'run-both' })
+    const { result } = renderHook(() =>
+      useSetupScript({
+        repoId: 'r',
+        selectedRepo,
+        executionHostId: 'local',
+        runtimeEnvironmentId: null,
+        support: 'supported',
+        enabled: true,
+        initialChoice: null,
+        isRestoredTarget: false,
+        keepsChoice: false
+      })
+    )
+    expect(result.current.shouldWaitForSetupCheck).toBe(true)
+    act(() => result.current.setDecision('skip'))
+    answers[index].resolve(setup)
+    await vi.waitFor(() => expect(result.current.shouldWaitForSetupCheck).toBe(false))
+    await vi.waitFor(() => expect(result.current.resolvedSetupDecision).toBe(expected))
+  }
+  await skipThenAnswer(0, null, 'skip')
+  await skipThenAnswer(1, 'make shared', 'run')
+})
