@@ -152,7 +152,8 @@ export function installBackendBrowserRows(backend: Pick<BackendSupervisor, 'call
   }
   const unsubscribe = whenBrowserHubLoaded((loaded) => {
     hub = loaded
-    loaded.browserSessionRegistry.onProfilesChanged = (change) => publishProfiles(loaded, change ?? {})
+    loaded.browserSessionRegistry.onProfilesChanged = (change) =>
+      publishProfiles(loaded, change ?? {})
     hub.browserManager.setWindowPageRowChangedListener((id) => {
       dirty.add(id)
       schedule()
