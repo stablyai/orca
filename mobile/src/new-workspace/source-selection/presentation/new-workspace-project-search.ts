@@ -13,14 +13,17 @@ import {
   type NewWorkspaceRunTargetOption
 } from './new-workspace-project-targets'
 
+// Checkout ids already hold NUL (repo host identity), so the prefix is what marks a host row.
+const HOST_ROW_ID_PREFIX = 'project-host-row:'
+
 /** Id of a project row narrowed to one host, unique across hosts. */
 export function newWorkspaceProjectHostRowId(projectId: string, hostId: string): string {
-  return `${projectId}\u0000${hostId}`
+  return `${HOST_ROW_ID_PREFIX}${projectId}\u0000${hostId}`
 }
 
 /** Whether a picked row named its host, as a host search lists it. */
 export function isNewWorkspaceProjectHostRowId(id: string): boolean {
-  return id.includes('\u0000')
+  return id.startsWith(HOST_ROW_ID_PREFIX)
 }
 
 type SearchRepo = Pick<Repo, 'id' | 'displayName' | 'path'> &
