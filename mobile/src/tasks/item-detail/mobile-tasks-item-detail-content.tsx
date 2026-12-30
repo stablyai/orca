@@ -310,7 +310,7 @@ export function TaskCommentBox({
         <Text style={legacyStyles.detailError}>{model.commentSendNotice}</Text>
       ) : null}
       <MessageBox
-        value={model.itemCommentDraft}
+        value={model.itemCommentText}
         onChangeText={model.setItemCommentDraft}
         placeholder={t('tasks.detailCommentRenderers.commentPlaceholder', 'Add a comment')}
         onSend={() =>
@@ -318,8 +318,7 @@ export function TaskCommentBox({
             ? model.addLinearComment(item)
             : model.addHostedItemComment(item))
         }
-        editable={!model.mutatingStatus}
-        canSend={!model.mutatingStatus && model.itemCommentDraft.trim().length > 0}
+        canSend={!model.mutatingStatus && model.itemCommentText.trim().length > 0}
         sendAccessibilityLabel={t('tasks.detailCommentRenderers.sendComment', 'Send comment')}
       />
     </View>

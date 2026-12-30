@@ -57,7 +57,8 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
       style={[
         styles.commentBlock,
         options.nested && styles.commentReplyBlock,
-        comment.isResolved && styles.commentResolvedBlock
+        comment.isResolved && styles.commentResolvedBlock,
+        comment.sending && styles.commentSending
       ]}
     >
       {comment.path ? (
