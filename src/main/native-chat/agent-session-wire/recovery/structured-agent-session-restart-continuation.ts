@@ -1,6 +1,6 @@
 // Continue interrupted work only after opt-in; verify prior actions and attribute the instruction to Orca.
 
-import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { beforeStructuredAgentSessionDispatch } from '../delivery/structured-agent-session-before-dispatch'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
