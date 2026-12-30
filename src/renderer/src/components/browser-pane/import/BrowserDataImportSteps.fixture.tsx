@@ -27,9 +27,9 @@ function Picker({ many = false }: { many?: boolean }) {
   const sources = useBrowserImportSources(props)
   const dialog = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    dialog.current
-      ?.querySelector<HTMLElement>('[data-import-focus]:enabled')
-      ?.focus({ preventScroll: true })
+    const target = dialog.current?.querySelector<HTMLElement>('[data-import-focus]:enabled')
+    target?.focus({ preventScroll: true })
+    target?.scrollIntoView({ block: 'nearest' })
   }, [source, group])
   function back() {
     if (source) {
