@@ -9,3 +9,8 @@ MEANS
   no crash in 90 rounds: a rate of 3.3 in 100 rounds or more is excluded with 95 % for that build, 1.7 in 100 for both together
   Until a stack or another proof points to the machine it counts as our fault.
 A job that doesn't get to its rounds is run again.
+
+BOTH, 3 jobs (run 52653373409): one job lost the terminal process twice and the server once, all by SIGSEGV at an address without memory; the two others had none in 32 rounds each. No out-of-memory kill, no SIGILL, at least 2.8 GB of 3.9 GB free throughout. The two terminal processes, started 7 minutes
+  apart, jumped to the same page (7674cb788...), though each process gets its addresses at random. No memory was saved: the login resets the limit that I set. Corrected; the registers go to the kernel log too, and the map of every process is kept, to see whose page it was.
+  The Mac runner is itself a virtual machine (its CPU says VMM), so the Linux host is a machine inside a machine; its kernel could not calibrate the CPU's clock.
+NEXT: main 3 jobs and both 3 more jobs side by side, same rounds, with these records.
