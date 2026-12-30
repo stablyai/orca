@@ -1237,7 +1237,7 @@ if (MODE.endsWith('-ab')) {
       await p().evaluate(() => globalThis.__meter.start())
       const ask = FORCED && i % 3 !== 0
       await outside(`before-${i}`)
-      if (KINDS4) await p().evaluate(() => { globalThis.__asks0 = structuredClone(__meter.asks4) })
+      if (KINDS4) await p().evaluate(() => { __meter.asks4Start(); globalThis.__asks0 = structuredClone(__meter.asks4) })
       const at0 = await p().evaluate(() => { const { log, ...now } = __meter.at; log.length = 0; return now })
       await ui.type(`${ask ? `python3 /usr/local/bin/${KINDS4 ? 'ask4' : 'ask'}.py /tmp/${id}.ask` : 'seq 1 1000000'}; echo x > /tmp/${id}; echo done-${id}-$((40+2))`)
       let froze = false

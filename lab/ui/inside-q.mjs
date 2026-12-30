@@ -482,6 +482,8 @@ const METER = `function () {
   const Q = (m.asks4 = { got: { status: 0, attributes: 0, cursor: 0, mode: 0, unclear: 0 }, back: { status: 0, attributes: 0, cursor: 0, mode: 0, unclear: 0 } })
   const KIND4 = { '5n': 'status', 'c': 'attributes', '6n': 'cursor', '?2004$p': 'mode' }
   let open4 = '', cut4 = false
+  // A flood starts with the echo of the typed command, whose first letter is no rest of a query.
+  m.asks4Start = () => { open4 = ''; cut4 = false }
   over(s, 'replayDataCallback', (d) => { open4 = d.match(/\\x1b(?:\\[[?\\d$]*)?$/)?.[0] ?? ''; cut4 = open4 === '' })
   over(s, 'dataCallback', (d, x) => {
     if (again) return

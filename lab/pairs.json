@@ -1,20 +1,20 @@
 {
  "runs": {
   "main": {
-   "app": 52560112864,
-   "server": 52560112890
+   "app": 52640521559,
+   "server": 52640521577
   },
   "both": {
-   "app": 52560112864,
-   "server": 52560112890
+   "app": 52640521559,
+   "server": 52640521577
   },
   "mainslow": {
    "app": 52560112864,
    "server": 52560112890
   },
   "bothslow": {
-   "app": 52560112864,
-   "server": 52560112890
+   "app": 52642012662,
+   "server": 52642012623
   }
  },
  "modes": [
@@ -22,13 +22,16 @@
   "bun-ab"
  ],
  "parts": [
-  1
+  1,
+  2,
+  3,
+  4
  ],
- "atOnce": 2,
- "name": "asks4-trial",
+ "atOnce": 6,
+ "name": "asks4",
  "forced": true,
  "kinds": 4,
- "floods": 9,
+ "floods": 45,
  "arms": {
   "main": {
    "app": "main",

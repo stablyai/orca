@@ -26,3 +26,8 @@ LIMIT, for each kind of server: output time of both at most 5% more than main: t
 
 TRIAL of part 1, not counted, on older builds (runs 52560112864 and 52560112890): 1 job for each kind of server with 9 floods a session, to see that the reading works. Its faults are reported.
 Judges: asks4.py for part 1, asktime.py for part 2. No change to builds, driver, rule or judge once a part's counted run has started.
+
+TRIAL (run 52642012620, older builds, 36 floods a build): lines, simple queries, answers, stray text and events all clean with both; main had 2 floods with repeats and blocks across a picture in 14. One limit missed by a fault of my counter: in one flood of both and two of main a ninth mode query,
+  each time the very first entry of the flood. After a picture the counter takes a "p" at the start of a block for the rest of a cut query, and the typed command begins with "p" (python3). It now forgets what came before the flood. The screen interval missed because two jobs of 9 floods can't settle
+  it; the means were 24.0% for both and 23.7% for main. No cursor or mode query was handed back, as expected: that is new in the frozen head. No limit moved.
+COUNTED RUN of part 1: main and both from 52640521559 and 52640521577, bothslow from 52642012662 and 52642012623, mainslow from 52560112864 and 52560112890, which is the same commit of main.
