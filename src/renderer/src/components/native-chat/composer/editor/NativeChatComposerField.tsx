@@ -30,6 +30,8 @@ import {
 } from './native-chat-prompt-suggestion-accept'
 import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
 import { noteComposerKey } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
+import { noteNativeChatImeTyping } from '@/store/native-chat/mounted-composers/native-chat-composer-ime-hold'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
 
 function noop(): void {}
@@ -191,6 +193,7 @@ export function NativeChatComposerField({
   const stepEffort = useRef<StepEffort | null>(null)
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
     noteComposerKey(event)
+    noteNativeChatImeTyping(draftScopeKey, isImeOwnedKeyboardEvent(event) ? 'ime' : 'key')
     if (textInput.ownsKeyDown(event.nativeEvent)) {
       event.preventDefault()
       return

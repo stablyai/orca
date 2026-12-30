@@ -5,7 +5,8 @@ import { basename, relative, sep } from 'node:path'
 import {
   hasAutomationSchedule,
   isConnectorTrigger,
-  isLocalChatTrigger
+  isLocalChatTrigger,
+  type LocalChatEventSource
 } from '../../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../../shared/automation-google-triggers'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -100,6 +101,12 @@ function readTools(
   })
 }
 
+// A copy's reader knows no Teams rules yet, nor this computer's own chat apps.
+const isLeftOutOfCopies = <Rule extends { source: string }>(
+  rule: Rule
+): rule is Extract<Rule, { source: LocalChatEventSource | 'teams' }> =>
+  isLocalChatTrigger(rule) || rule.source === 'teams'
+
 function readAutomations(
   bot: Bot,
   automations: readonly Automation[],
@@ -126,11 +133,11 @@ function readAutomations(
       })
     }
     const on = automation.on ?? []
-    if (on.length > 0 && on.every(isLocalChatTrigger)) {
+    if (on.length > 0 && on.every(isLeftOutOfCopies)) {
       leftOut.push({ kind: 'automation', name: automation.name, why: 'event' })
     }
     for (const trigger of on) {
-      if (isLocalChatTrigger(trigger)) {
+      if (isLeftOutOfCopies(trigger)) {
         continue
       }
       if (!isConnectorTrigger(trigger) && !isGoogleTrigger(trigger)) {

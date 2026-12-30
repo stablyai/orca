@@ -24469,6 +24469,10 @@
           },
           "telegram": {
             "message": "Mensaje"
+          },
+          "teams": {
+            "mentioned": "Mención",
+            "message": "Mensaje"
           }
         },
         "afterThirtyDays": "Tras 30 días",
@@ -24493,7 +24497,8 @@
         "waiting": "En espera",
         "waitsFor": "Espera",
         "lark": "Feishu / Lark",
-        "telegram": "Telegram"
+        "telegram": "Telegram",
+        "teams": "Microsoft Teams"
       },
       "slackMirror": {
         "ownDm": "También se publica en tu DM con {{bot}}",
@@ -26474,7 +26479,8 @@
       "inherit": "Ajuste del navegador ({{scope}})",
       "deletedOption": "Perfil eliminado",
       "deleted": "Se eliminó el perfil elegido para este proyecto, así que las pestañas nuevas siguen el ajuste del navegador.",
-      "saveFailed": "No se pudo guardar el perfil del navegador. Puede que el Orca del host de este proyecto necesite una actualización."
+      "saveFailed": "No se pudo guardar el perfil del navegador. Puede que el Orca del host de este proyecto necesite una actualización.",
+      "loadFailed": "No se pudieron cargar los perfiles del navegador desde el host de este proyecto."
     },
     "managed-runtime": {
       "cancelled": "Instalación cancelada.",
@@ -27517,7 +27523,8 @@
         "installCanceled": "Se canceló la instalación",
         "manifestV2Unsupported": "Las extensiones Manifest V2 ya no son compatibles",
         "onlyChromeWebStore": "Solo se pueden importar extensiones de Chrome Web Store",
-        "turnedOff": "Las extensiones del navegador están desactivadas en Ajustes."
+        "turnedOff": "Las extensiones del navegador están desactivadas en Ajustes.",
+        "alreadyDisabled": "Ya está instalada. Actívala en Extensiones."
       },
       "historyNotFound": "No se encontró historial de navegación en {{browser}}.",
       "historyPermissionDenied": "macOS denegó el acceso al historial de {{browser}}. Concede Acceso total al disco a Orca en Ajustes del Sistema.",
@@ -32048,7 +32055,11 @@
         "telegramGroup_other": "{{count}} grupos de Telegram",
         "telegramBot_other": "{{count}} bots de Telegram",
         "telegramGroup_many": "{{count}} grupos de Telegram",
-        "telegramBot_many": "{{count}} bots de Telegram"
+        "telegramBot_many": "{{count}} bots de Telegram",
+        "teamsChannel_one": "un canal de Microsoft Teams",
+        "teamsChannel_other": "{{count}} canales de Microsoft Teams",
+        "teamsChannel_many": "{{count}} canales de Microsoft Teams",
+        "teamsChannel": "{{count}} canales de Microsoft Teams"
       },
       "newDraft": "Configura una automatización que se ejecute cuando ",
       "addDraft": "Cambia la automatización «{{name}}» para que también se ejecute cuando ",
@@ -34736,7 +34747,9 @@
         "gmailNewEmail": "Al llegar un correo nuevo",
         "calendarStartingSoon": "Antes de que empiece una reunión",
         "larkMessage": "Al recibir un mensaje de Feishu / Lark",
-        "telegramMessage": "Al recibir un mensaje de Telegram"
+        "telegramMessage": "Al recibir un mensaje de Telegram",
+        "teamsMentioned": "Cuando te mencionan en Microsoft Teams",
+        "teamsMessage": "Al recibir un mensaje de Microsoft Teams"
       },
       "google": {
         "minutesBefore": "{{count}} min antes",
