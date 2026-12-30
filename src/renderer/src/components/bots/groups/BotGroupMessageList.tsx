@@ -2,6 +2,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useEffectEvent,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -123,14 +124,6 @@ export function BotGroupMessageList({
     programmaticScrollMarks,
     scrollOffset: virtualizerScrollOffset
   })
-  const sizerNodeRef = useRef<HTMLDivElement | null>(null)
-  const setSizerNode = useCallback(
-    (node: HTMLDivElement | null) => {
-      sizerNodeRef.current = node
-      sizerRef(node)
-    },
-    [sizerRef]
-  )
   const getItemKey = useCallback(
     (index: number) => (messages[index] ? rowKey(messages[index]) : index),
     [messages]
@@ -199,183 +192,114 @@ export function BotGroupMessageList({
   }, [virtualizer])
   // Re-pin following readers when same-frame shrink+grow swaps leave totalSize changed.
   useLayoutEffect(() => {
-    if (!isVisible || !isFollowingEnd()) {
-      return
+    if (isVisible) {
+      repinIfFollowing()
     }
-    repinIfFollowing()
-  }, [isFollowingEnd, isVisible, repinIfFollowing, totalSize])
+  }, [isVisible, repinIfFollowing, totalSize])
 
   // Anchor reading position by message id + row offset so remounting with estimated row heights lands on the exact row.
   const { saved: savedReadingAnchor, write: writeReadingAnchor } =
     useNativeChatViewMemory<BotGroupReadingAnchor>('bot-group-reading-anchor')
-  const restoredAnchorRef = useRef(false)
-  const pendingRestoreRef = useRef<Extract<BotGroupReadingAnchor, { atEnd: false }> | null>(null)
+  const pendingRestoreRef = useRef(savedReadingAnchor?.atEnd === false ? savedReadingAnchor : null)
+  const pendingIndexRef = useRef(-1)
   const restoreObserverRef = useRef<ResizeObserver | null>(null)
   const latestAnchorRef = useRef<BotGroupReadingAnchor>({ atEnd: true })
-  const latestMessagesRef = useRef(messages)
-  const latestVirtualizerRef = useRef(virtualizer)
-  useLayoutEffect(() => {
-    latestMessagesRef.current = messages
-    latestVirtualizerRef.current = virtualizer
-  }, [messages, virtualizer])
-
-  const stopRestoreObserver = useCallback(() => {
+  const cancelPendingRestore = useCallback(() => {
+    pendingRestoreRef.current = null
+    restoredAnchorKeyRef.current = null
     restoreObserverRef.current?.disconnect()
     restoreObserverRef.current = null
   }, [])
-  const cancelPendingRestore = useCallback(() => {
-    pendingRestoreRef.current = null
-    stopRestoreObserver()
-  }, [stopRestoreObserver])
 
-  // Restore only once the virtualizer itself has attached its scrollElement (after commit 2's
-  // layout effect); before attachment measurements are not ready.
-  const attachedScrollElement = virtualizer.scrollElement
-  const applyPendingRestore = useCallback(() => {
-    const pending = pendingRestoreRef.current
-    const element = scrollRef.current
-    if (!pending || !isVisible || !attachedScrollElement || !element) {
+  // Keep the last reading position even if the scroller detaches before unmount cleanup.
+  const captureReadingPosition = useEffectEvent((scrollTop: number) => {
+    if (pendingRestoreRef.current) {
       return
     }
-    const index = latestMessagesRef.current.findIndex((message) => rowKey(message) === pending.row)
-    if (index === -1) {
-      cancelPendingRestore()
-      return
-    }
-    // Use unclamped measurement start so a short transcript stays pending instead of completing early.
-    const start = latestVirtualizerRef.current.measurementsCache[index]?.start
-    if (start === undefined) {
-      return
-    }
-    leaveEnd()
-    restoredAnchorKeyRef.current = pending.row
-    const target = Math.max(0, start + pending.offsetInRow)
-    const previous = element.scrollTop
-    element.scrollTop = target
-    if (element.scrollTop !== previous) {
-      programmaticScrollMarks.mark(element.scrollTop)
-      recordApplicationGeometry(geometryOf(element))
-    }
-    latestAnchorRef.current = pending
-    if (Math.abs(element.scrollTop - target) <= UNSEEN_SCROLL_PX) {
-      cancelPendingRestore()
-    }
-  }, [
-    attachedScrollElement,
-    cancelPendingRestore,
-    isVisible,
-    leaveEnd,
-    programmaticScrollMarks,
-    recordApplicationGeometry,
-    scrollRef
-  ])
-  const watchPendingRestore = useCallback(() => {
-    stopRestoreObserver()
-    const element = scrollRef.current
-    if (
-      !pendingRestoreRef.current ||
-      !isVisible ||
-      !element ||
-      typeof ResizeObserver === 'undefined'
-    ) {
-      return
-    }
-    const observer = new ResizeObserver(applyPendingRestore)
-    observer.observe(element)
-    const sizer = sizerNodeRef.current
-    if (sizer) {
-      observer.observe(sizer)
-      if (sizer.parentElement) {
-        observer.observe(sizer.parentElement)
-      }
-    }
-    restoreObserverRef.current = observer
-  }, [applyPendingRestore, isVisible, scrollRef, stopRestoreObserver])
-
-  // Track the current row anchor on scroll in a ref (zero view-memory writes during scroll) so
-  // unmount cleanup never depends on ancestor scrollRef.current still being attached in React 19.
+    const anchor = readerAtEnd() ? undefined : virtualizer.getVirtualItemForOffset(scrollTop)
+    const message = anchor && messages[anchor.index]
+    latestAnchorRef.current =
+      anchor && message
+        ? {
+            atEnd: false,
+            row: rowKey(message),
+            offsetInRow: Math.max(0, scrollTop - anchor.start)
+          }
+        : { atEnd: true }
+  })
   useEffect(() => {
     const element = scrollRef.current
     if (!element || !isVisible) {
       return
     }
-    const capture = (): void => {
-      // Clamped scroll events emitted while restoring must not replace the saved reading position.
-      if (pendingRestoreRef.current) {
-        return
-      }
-      if (readerAtEnd()) {
-        latestAnchorRef.current = { atEnd: true }
-        return
-      }
-      const scrollTop = element.scrollTop
-      const anchor = latestVirtualizerRef.current.getVirtualItemForOffset(scrollTop)
-      const message = anchor ? latestMessagesRef.current[anchor.index] : undefined
-      latestAnchorRef.current =
-        anchor && message
-          ? {
-              atEnd: false,
-              row: rowKey(message),
-              offsetInRow: Math.max(0, scrollTop - anchor.start)
-            }
-          : { atEnd: true }
-    }
+    const capture = (): void => captureReadingPosition(element.scrollTop)
     element.addEventListener('scroll', capture, { passive: true })
-    return () => {
-      element.removeEventListener('scroll', capture)
-    }
-  }, [isVisible, readerAtEnd, scrollRef])
+    return () => element.removeEventListener('scroll', capture)
+  }, [isVisible, scrollRef])
 
+  const viewport = isVisible ? virtualizer.scrollElement : null
   useEffect(() => {
-    if (showLatest && isVisible && attachedScrollElement && messages.length > 0) {
-      restoredAnchorRef.current = true
+    if (showLatest && viewport && messages.length > 0) {
       cancelPendingRestore()
       showLatest()
     }
-  }, [attachedScrollElement, cancelPendingRestore, isVisible, messages.length, showLatest])
-  useEffect(() => {
-    if (restoredAnchorRef.current || !isVisible || messages.length === 0) {
+  }, [cancelPendingRestore, messages.length, showLatest, viewport])
+
+  // The browser can clamp a saved offset until the row and its visual have measured.
+  const restoreReadingPosition = useEffectEvent(() => {
+    const pending = pendingRestoreRef.current
+    if (!pending || !viewport || messages.length === 0 || showLatest) {
       return
     }
-    if (!attachedScrollElement || !scrollRef.current) {
+    if (getItemKey(pendingIndexRef.current) !== pending.row) {
+      pendingIndexRef.current = messages.findIndex((message) => rowKey(message) === pending.row)
+    }
+    const index = pendingIndexRef.current
+    if (index === -1) {
+      cancelPendingRestore()
       return
     }
-    restoredAnchorRef.current = true
-    if (!savedReadingAnchor || savedReadingAnchor.atEnd) {
+    // Row refs can change sizes after render. Refresh starts before reading the unclamped offset.
+    virtualizer.getVirtualItems()
+    const start = virtualizer.measurementsCache[index]?.start
+    if (start === undefined) {
       return
     }
-    pendingRestoreRef.current = savedReadingAnchor
-    latestAnchorRef.current = savedReadingAnchor
-    applyPendingRestore()
-    watchPendingRestore()
-  }, [
-    applyPendingRestore,
-    attachedScrollElement,
-    isVisible,
-    messages.length,
-    savedReadingAnchor,
-    scrollRef,
-    watchPendingRestore
-  ])
+    leaveEnd()
+    restoredAnchorKeyRef.current = virtualizer.itemSizeCache.has(pending.row) ? null : pending.row
+    const target = Math.max(0, start + pending.offsetInRow)
+    scrollToFn(target, {}, virtualizer)
+    const reached = Math.abs(viewport.scrollTop - target) <= UNSEEN_SCROLL_PX
+    // An estimate can land on target before earlier rows shift the newly mounted row.
+    if (reached && virtualizer.itemSizeCache.has(pending.row)) {
+      latestAnchorRef.current = pending
+      cancelPendingRestore()
+    }
+  })
   useLayoutEffect(() => {
-    if (!isVisible || !pendingRestoreRef.current) {
+    restoreReadingPosition()
+    // Expanding content at a clamped end can reveal a reading position without scrolling.
+    if (viewport && latestAnchorRef.current.atEnd && !isFollowingEnd()) {
+      captureReadingPosition(viewport.scrollTop)
+    }
+  }, [isFollowingEnd, messages, scrollMargin, showLatest, totalSize, viewport, virtualItems])
+
+  // A taller viewport can clamp the same position without changing any measured row.
+  useEffect(() => {
+    if (!pendingRestoreRef.current || !viewport || typeof ResizeObserver === 'undefined') {
       return
     }
-    applyPendingRestore()
-  }, [applyPendingRestore, isVisible, messages, scrollMargin, totalSize])
-  useEffect(() => {
-    if (isVisible && pendingRestoreRef.current) {
-      watchPendingRestore()
-    }
-    return stopRestoreObserver
-  }, [isVisible, stopRestoreObserver, watchPendingRestore])
+    const observer = new ResizeObserver(() => restoreReadingPosition())
+    observer.observe(viewport)
+    restoreObserverRef.current = observer
+    return () => observer.disconnect()
+  }, [viewport])
 
   useEffect(
     () => () => {
-      stopRestoreObserver()
-      writeReadingAnchor(latestAnchorRef.current)
+      writeReadingAnchor(pendingRestoreRef.current ?? latestAnchorRef.current)
     },
-    [stopRestoreObserver, writeReadingAnchor]
+    [writeReadingAnchor]
   )
   useImperativeHandle(cancelRestoreRef, () => cancelPendingRestore, [cancelPendingRestore])
   const measureRow = useNativeChatRowMeasure(virtualizer, isVisible)
@@ -406,7 +330,7 @@ export function BotGroupMessageList({
   )
 
   return (
-    <div ref={setSizerNode} data-bot-group-window className="relative w-full">
+    <div ref={sizerRef} data-bot-group-window className="relative w-full">
       {virtualItems.map((item, position) => {
         const message = messages[item.index]
         if (!message) {

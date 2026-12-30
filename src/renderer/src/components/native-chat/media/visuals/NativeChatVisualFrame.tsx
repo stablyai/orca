@@ -20,14 +20,14 @@ import { useWebviewDragPassthroughActive } from '../../../browser-pane/host-gues
 export const NATIVE_CHAT_VISUAL_RESERVED_HEIGHT = 160
 /** Matches the `size-6` action bar plus `mb-1` gap rendered above a live visual frame. */
 export const NATIVE_CHAT_VISUAL_HEADER_HEIGHT = 28
-const KEPT_VISUAL_HEIGHTS = 64
+const KEPT_VISUAL_HEIGHTS = 64 * 2 // A visual can have both a revision and a file key.
 const keptVisualHeights = new Map<string, number>()
 
 export function peekRememberedVisualHeight(key: string): number | undefined {
   return keptVisualHeights.get(key)
 }
 
-export function rememberVisualHeight(key: string, height: number): void {
+function rememberVisualHeight(key: string, height: number): void {
   keptVisualHeights.delete(key)
   keptVisualHeights.set(key, height)
   while (keptVisualHeights.size > KEPT_VISUAL_HEIGHTS) {

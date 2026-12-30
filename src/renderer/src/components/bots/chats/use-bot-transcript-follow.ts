@@ -29,6 +29,7 @@ function noCopyText(): null {
 export function useBotTranscriptFollow({
   rows,
   revealRow,
+  cancelRestoreRef,
   onReaderScroll = noop,
   preserveReaderOnViewportResize = false,
   disableReaderAnchor = false,
@@ -42,6 +43,7 @@ export function useBotTranscriptFollow({
   rows?: BotGroupTranscriptRows
   /** Goes to a loaded message whose row is not drawn. */
   revealRow?: RefObject<((messageId: string) => boolean) | null>
+  cancelRestoreRef?: RefObject<(() => void) | null>
   onReaderScroll?: () => void
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -80,6 +82,7 @@ export function useBotTranscriptFollow({
         if (!scroller) {
           return
         }
+        cancelRestoreRef?.current?.()
         const scrollerRect = scroller.getBoundingClientRect()
         // Unscale rect deltas when an ancestor animates with transform: scale() (e.g. popover zoom-in-95).
         const scale = scroller.offsetHeight > 0 ? scrollerRect.height / scroller.offsetHeight : 1
@@ -95,7 +98,7 @@ export function useBotTranscriptFollow({
         const stickyTop = Number.parseFloat(scroller.style.scrollPaddingTop) || 0
         scrollTo(Math.max(0, rowTop - stickyTop - inset))
       },
-      [scrollTo]
+      [cancelRestoreRef, scrollTo]
     ),
     isAlignPending: useCallback(() => false, []),
     scrollToEnd: useCallback(() => scrollTo(scrollRef.current?.scrollHeight ?? 0), [scrollTo]),
@@ -113,17 +116,25 @@ export function useBotTranscriptFollow({
           geometry.scrollTop,
           Math.max(0, geometry.scrollHeight - geometry.clientHeight)
         )
+        if (marked || !previous || geometry.scrollTop >= previous.scrollTop) {
+          return marked
+        }
+        // Drag selection and middle-click autoscroll can leave the end without a wheel gesture.
+        if (
+          event.isTrusted &&
+          previous.scrollHeight === geometry.scrollHeight &&
+          previous.clientHeight === geometry.clientHeight
+        ) {
+          cancelRestoreRef?.current?.()
+        }
         // Growing the viewport can clamp it to the tail without any reader input.
         return (
-          marked ||
-          (preserveReaderOnViewportResize &&
-            previous !== null &&
-            geometry.clientHeight > previous.clientHeight &&
-            geometry.scrollTop < previous.scrollTop &&
-            isNearBottom(geometry, NATIVE_CHAT_FOLLOW_REARM_PX))
+          preserveReaderOnViewportResize &&
+          geometry.clientHeight > previous.clientHeight &&
+          isNearBottom(geometry, NATIVE_CHAT_FOLLOW_REARM_PX)
         )
       },
-      [marks, preserveReaderOnViewportResize]
+      [cancelRestoreRef, marks, preserveReaderOnViewportResize]
     ),
     reconcileReaderScroll: noop
   })
@@ -150,6 +161,7 @@ export function useBotTranscriptFollow({
   )
   const reader = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,
+    onReaderAct: useCallback(() => cancelRestoreRef?.current?.(), [cancelRestoreRef]),
     onLeaveEnd: scroll.readerLeavesEnd,
     onScrollGesture: scroll.forwardedGesture
   })

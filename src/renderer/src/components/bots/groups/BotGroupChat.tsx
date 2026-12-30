@@ -174,6 +174,7 @@ export function BotGroupChat({
   const follow = useBotTranscriptFollow({
     rows,
     revealRow,
+    cancelRestoreRef: cancelRestore,
     onReaderScroll,
     itemCount: messages.reduce(
       (count, message) =>
