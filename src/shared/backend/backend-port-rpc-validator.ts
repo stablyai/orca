@@ -10,7 +10,7 @@ export type BackendPort = {
   close(): void
 }
 
-export type BackendParsedRequest = {
+type BackendParsedRequest = {
   id: string
   method: string
   params?: unknown

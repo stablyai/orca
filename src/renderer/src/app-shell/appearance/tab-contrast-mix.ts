@@ -1,8 +1,8 @@
-import { pluginAppThemeCssFallback } from '../../../../shared/plugins/artifacts/plugin-theme-css-fallbacks'
+import { pluginAppThemeCssFallback } from '#shared/plugins/artifacts/plugin-theme-css-fallbacks'
 import { STATUS_COLORS } from '../../lib/source-control/paths/git-path-decoration'
 import { MIN_TEXT_CONTRAST } from './plugin-theme-contrast-rules'
 import { paintedThemeColors, type ColorProbe } from './plugin-theme-tokens'
-import { contrastRatio, mix, over, type Rgba } from '../../../../shared/color/rgba-contrast'
+import { contrastRatio, mix, over, type Rgba } from '#shared/color/rgba-contrast'
 
 export const TAB_CONTRAST_MIX_TOKEN = '--tab-contrast-mix'
 // Plugin themes' ceiling: the pre-frame depth, so a theme's active pill over --tab-bar (else --card) looks as before.

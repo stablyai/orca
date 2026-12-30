@@ -1,11 +1,11 @@
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+} from '#shared/execution-host/execution-host'
+import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import {
   readTerminalScrollbackSnapshot,
   statTerminalScrollbackSnapshotSize
@@ -43,10 +43,10 @@ import {
   isExecutionHostPartition,
   savedSessionPartitionIds,
   type WorkspaceSessionPartitionId
-} from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { cachedSessionRefsForSession } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
-import { noteSlicedSessionPatch } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+} from '#shared/workspace-session/teammate-homes-session-partition'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { cachedSessionRefsForSession } from '#shared/workspace-layout/persistence/workspace-layout-load-ties'
+import { noteSlicedSessionPatch } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import { resolveHostId } from './session-host-partition-reads'
 
 export {
