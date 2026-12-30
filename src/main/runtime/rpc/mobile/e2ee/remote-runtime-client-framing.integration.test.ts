@@ -284,7 +284,7 @@ describe('remote runtime client E2EE framing', () => {
     const c = mkHs(ref.connection.hostPublicKeyB64, { latchedHostCheck: T })
     seq(expect(() => h.helloText()).toThrow(/latched to E2EE v2/), eq(c.v2Refusal(err), null))
     eq([h.acceptReadyText(rdy), h.v2Refusal(err)], (z.mockRestore(), ['downgrade_refused', null]))
-    let [o, k, cld, dh, [dP, dR], [aP, aR0]] = [0, 0, 0, await cur(), br(), br()]
+    let [o, k, cld, t, dh, [dP, dR], [aP, aR0]] = [0, 0, 0, 1e3, await cur(), br(), br()]
     const d0 = { onText: N, onBinary: N, onAnswer: N, onAuthenticated: dR }
     const d1 = { ...d0, onTransportOpen: () => ++o, onAuthenticating: () => latch(dh) }
     const r = openDirect(dh.connection, { clientCapabilities: [] })({ ...d1, onClosed: () => ++k })
@@ -319,22 +319,20 @@ describe('remote runtime client E2EE framing', () => {
       const res = (await p0, latch(h), R0(), await p)
       seq('close' in res && res.close(), eq([ev, h.authFramings], [[], ['v2']]))
     }
-    let [t, hN, pN, wN] = [1e3, 0, 0, 0]
-    sp(performance, 'now').mockImplementation(() => t)
+    let [pN, wN] = (sp(performance, 'now').mockImplementation(() => t), [0, 0])
     const expH = (dt: number): Hooks => ({ onHello: ({ ws }) => ((t += dt), ws.close(4001), 1) })
     const tOut = (p: unknown) =>
       expect(p).rejects.toMatchObject({ code: 'runtime_timeout', data: { requestSent: F } })
     const [hP, hV] = [await startHost('pre-v2', U, expH(60)), await cur(U, expH(60))]
     seq(latch(hP), await tOut(own(hP, 50)), await tOut(sub(hV, U, 50)))
     const [hsSpy, pt] = [sp(framing, 'createRemoteRuntimeClientHandshake'), await staged('ready')]
-    hsSpy.mockImplementation((k, o) => ((t += ++hN === 2 ? 60 : 0), mkHs(k, o)))
+    hsSpy.mockImplementation((k, o) => ((t += hsSpy.mock.calls.length === 2 ? 60 : 0), mkHs(k, o)))
     const ptP = openPt(pt.host.connection, [], { ...d0, onClose: N }, { timeoutMs: 50 })
     seq(await pt.paused, latch(pt.host), pt.release(), await tOut(ptP))
-    const ownH = (hsSpy.mockRestore(), await cur(U, expH(49.6)))
+    const ownH = (hsSpy.mockRestore(), await cur(U, expH(49.6)).then((x) => (latch(x), x)))
     const [oP, inc] = [reqPrep.prepareRuntimeSocketRequest, () => (t += ++pN === 2 ? 0.5 : 0)]
     sp(reqPrep, 'prepareRuntimeSocketRequest').mockImplementation((...a) => (inc(), oP(...a)))
-    seq(latch(ownH), await tOut(own(ownH, 50)))
-    eq([hP.stats()[1], hV.stats()[1], pt.host.stats()[1], ownH.stats()[1]], [1, 1, 1, 1])
+    eq((await tOut(own(ownH, 50)), [hP, hV, pt.host, ownH].map((x) => x.stats()[1])), [1, 1, 1, 1])
     const [W, fsp, lsS, addC] = [writeFileSync, fs.promises, fs.readdirSync, cln.push.bind(cln)]
     const [jp, al] = [(x: string) => join(userDataPath, x), Promise.all.bind(Promise)]
     const [file, oU, oO] = [jp(lm.REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME), fsp.unlink, fsp.open]
@@ -451,8 +449,7 @@ describe('remote runtime client E2EE framing', () => {
     seq(await bU[1][0], bU[2][1](), u1[1][1](), await x2(sA, sB), rst())
     eq([eq2(vs), fN(cD), hC('a'), hC('b')], [T, 512, F, T])
     let [sD, [h0, g, j], dnD, n] = [mk(cf), bs(3), sp(Date, 'now').mockReturnValue(1), br()]
-    const rE = sp(fsp, 'readdir')
-    rE.mockImplementationOnce((...a) => oR(...a).then((x) => (j[1](), x)))
+    const rE = sp(fsp, 'readdir').mockImplementationOnce((...a) => oR(...a).finally(j[1]))
     mO((...a) => oO(...a).then((x) => oC(x, () => (h0[1](), g[0]))))
     seq(addC(g[1]), sD.latch('c'), await h0[0], dnD.mockRestore(), await sD.hydrate(), await j[0])
     const bfE = (await tk(), eq([fN(cD), hC('b')], [513, T]), fkT(), sp(Buffer, 'from'))
@@ -493,25 +490,34 @@ describe('remote runtime client E2EE framing', () => {
     seq(eq(hW('Y'), F), (clk = t0 + 5e4), await op(wA, 'Y'), eq([hW('Y'), fN(wD)], [T, n0 + 3]))
     const w3 = (['readdir', 'open', 'unlink'] as const).map((k) => sp(fsp, k).mockClear())
     seq(await op(wA, 'Y'), eq([w3.map(cn), hW('Y')], [[0, 0, 0], T]), rst())
-    let [fS, ef, s, eK] = [0, jp('eio.json'), Array<string>(), ['e0', 'e1', 'e2']]
+    let [fS, ef, s, eK, M] = [0, jp('eio.json'), Array<string>(), ['e0', 'e1', 'e2'], Map.prototype]
     const rs = (fkT(), mU(async (p) => die((s.push(String(p)), eC('EIO')))), mk(ef))
     const rk = async (k: string) => seq(rs.latch(k), await vi.runAllTimersAsync(), await rs.flush())
-    const b0 = (await eK.reduce((p, k) => p.then(() => rk(k)), tk()), s.length)
-    const [M, v, fn] = [Map.prototype, Map.prototype.values, Map.prototype.forEach]
-    const hit = (x: Map<unknown, unknown>) => void (x.has('e1') && x.has('e2') && ++fS)
+    const [b0, ms] = [(await eK.reduce((p, k) => p.then(() => rk(k)), tk()), s.length), M.set]
+    let [nm, v, fn] = (addC(() => (M.set = ms)), [new Map(), M.values, M.forEach])
+    const H = (x: typeof M, b: unknown) =>
+      typeof b === 'string' && b.endsWith('.v2') ? (nm = x) : x.has('e1') && x.has('e2') && ++fS
     const px = <T extends (...a: never[]) => unknown>(f: T) =>
-      new Proxy(f, { apply: (t, x: Map<unknown, unknown>, a) => (hit(x), Reflect.apply(t, x, a)) })
+      new Proxy(f, { apply: (t, x: typeof M, a) => (H(x, a[1]), Reflect.apply(t, x, a)) })
     const rM = (([M.values, M.forEach] = [px(v), px(fn)]), () => ([M.values, M.forEach] = [v, fn]))
-    seq(addC(rM), await rk('e0'), rM(), rst(), await al(eK.map((k) => op(rs, k))))
-    const oE = (await rs.flush(T), [b0, s.length - b0, s.slice(b0).every((p) => p === s[b0]), fS])
-    eq([...oE, eK.every((k) => has(k, ef))], (vi.useRealTimers(), [12, 4, T, 0, T]))
-    const [eacc, origStat, es, key] = [eC('EACCES'), fs.statSync, mk(), `${'B'.repeat(43)}=`]
+    seq(addC(rM), await rk('e0'), rM(), rst(), await al(eK.map((k) => op(rs, k))), (M.set = px(ms)))
+    eq([b0, s.length - b0, s.slice(b0).every((p) => p === s[b0]), fS], [12, 4, T, 0])
+    const nF = (await rs.hydrate(), mU(async () => die(eC('EIO'))), rs.unlatch('e0'), nm)
+    const fe = (await vi.runAllTimersAsync(), await rs.flush(), [rs.isLatched('e0'), nF.has('e0')])
+    const [a, B] = (vi.useRealTimers(), rst(), await op(mk(ef), 'u2'), [mk(cf), mk(cf)])
+    seq(await rs.hydrate(), eq([...fe, rs.isLatched('e0'), nm.has('e0')], [F, F, F, F]))
+    const R = (await B.hydrate(), (i: number) => op(B, `${200 + i}`, 1).then(() => op(a, `n${i}`)))
+    seq(await [...Array(100)].reduce((p, _, i) => p.then(() => R(i)), a.hydrate()), (M.set = ms))
+    eq([nm.size <= 512, nm.has('200'), a.isLatched('200'), hC('200'), fN(cD)], [T, F, T, F, 512])
+    const Z = [sp(fs, 'statSync'), sp(fs, 'readdirSync'), sp(fr, 'readNodeFileSyncWithinLimit')]
+    eq((await op(a, '200'), [Z.map(cn), hC('200'), nm.size < 513, fN(cD)]), [[0, 0, 0], T, T, 512])
+    const [eacc, orig, es, key] = (rst(), [eC('EACCES'), fs.statSync, mk(), `${'B'.repeat(43)}=`])
     const s1 = sp(fs, 'statSync').mockImplementation((...a) =>
-      String(a[0]) === dir ? (s1.mockRestore(), die(eacc)) : Reflect.apply(origStat, fs, a)
+      String(a[0]) === dir ? (s1.mockRestore(), die(eacc)) : Reflect.apply(orig, fs, a)
     )
     sp(fs, 'readdirSync').mockImplementationOnce(() => die(eacc))
     const gE = async () => (await es.hydrate(), es.isLatched('a-0'))
-    eq([await gE(), await gE(), await gE(), wN >= 3], [F, F, T, T])
+    eq([await gE(), await gE(), await gE(), wN >= 3, eK.every((k) => has(k, ef))], [F, F, T, T, T])
     const [u, errs, onU] = [Array<unknown>(), Array<string>(), (e: unknown) => void u.push(e)]
     addC((process.on('unhandledRejection', onU), () => void process.off('unhandledRejection', onU)))
     const [pu, sn] = [(e: Error) => errs.push(e.message), () => die(E('boom'))]
@@ -532,9 +538,8 @@ describe('remote runtime client E2EE framing', () => {
     const [rc, setO] = [Array<(s: { failed: boolean }) => unknown>(), (c: typeof cO) => (cO = c)]
     const act = actRt(h2, (c) => void rc.push(c), new Shutdown(), setO)
     eq([(await fail(act, 'stop'), ls().isLatched(key)), mkHs(key).framing], [T, 'v2'])
-    mO((...a) => (x[1](), y[0].then(() => oO(...a))))
-    seq(addC(y[1]), ls().latch('k2'), await x[0])
-    const dr = al(rc.toReversed().map((c) => c({ failed: F }))).then(() => (q0 = T))
+    void (mO((...a) => (x[1](), y[0].then(() => oO(...a)))), addC(y[1]), ls().latch('k2'))
+    const dr = (await x[0], al(rc.toReversed().map((c) => c({ failed: F }))).then(() => (q0 = T)))
     eq([(await tk(), q0), has('k2'), (y[1](), await dr, q0), has('k2')], [F, F, T, T])
   })
   it.each(['hello', 'ready', 'auth-reply'] as const)('replaces sockets at %s', async (stage) => {
