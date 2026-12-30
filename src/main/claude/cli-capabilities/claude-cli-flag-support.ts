@@ -184,7 +184,8 @@ async function within<T>(pending: Promise<T>, ms: number): Promise<T | undefined
 
 type BinaryFacts = {
   version?: string
-  readAt?: number
+  /** The last `--version` read, null when it failed; `version` outlives a failed one. */
+  read?: { version: string | null; at: number }
   refused: Set<string>
   refusedByAccount: Map<string, Map<string, number>>
 }
@@ -227,9 +228,9 @@ export function createClaudeCliFlagSupport(
     return facts
   }
   // Failed probes stay retryable; cache only versions and explicit flag rejections.
-  const settle = (key: string, version: string | null, readAt: number): void => {
+  const settle = (key: string, version: string | null, at: number): void => {
     const facts = touch(key)
-    facts.readAt = readAt
+    facts.read = { version, at }
     facts.version = version ?? facts.version
   }
   const versionOf = (key: string): string | undefined =>
@@ -322,16 +323,20 @@ export function createClaudeCliFlagSupport(
       if (key === null) {
         return { program: launch.command, version: null }
       }
+      const lastRead = () => {
+        const read = known.get(key)?.read
+        return read && read.at >= updatedAt ? read : null
+      }
       const current = (): boolean => {
-        const { version, readAt = -Infinity } = known.get(key) ?? {}
-        const ttl = version === undefined ? UNREAD_VERSION_RETRY_MS : INSTALLED_VERSION_TTL_MS
-        return readAt >= updatedAt && deps.now() - readAt <= ttl
+        const read = lastRead()
+        const ttl = read?.version ? INSTALLED_VERSION_TTL_MS : UNREAD_VERSION_RETRY_MS
+        return read !== null && deps.now() - read.at <= ttl
       }
       // A second read replaces one that was already running when an update ended.
       for (let reads = 0; reads < 2 && !current(); reads += 1) {
         await within((probing.get(key) ?? probe(key, launch)).settled, deps.budgetMs)
       }
-      return { program: key, version: versionOf(key) ?? null }
+      return { program: key, version: lastRead()?.version ?? null }
     },
     observeExit: (launch, error) => {
       const { options, perAccount } = refusedOptions(error.message)
