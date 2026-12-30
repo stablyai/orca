@@ -54,6 +54,8 @@ export type AgentListRow = Readonly<{
   stale: boolean
   /** Its desktop isn't connected, so the row can't open. */
   offline: boolean
+  /** Its paired computer was held back from auto-connecting; tapping connects on demand. */
+  notConnected?: true
   /** Its host's read verdict (a relayed host's is its own); undefined when it gave none, so the phone claims nothing. */
   unread?: boolean
   /** A finished turn its host can clear from its Agents list. */
@@ -67,6 +69,7 @@ export type AgentListInput = Readonly<{
   /** Paired desktops in Home's order. */
   hosts: readonly { id: string }[]
   hostStates: Readonly<Record<string, ConnectionState>>
+  notConnectedHosts?: ReadonlySet<string>
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
   now: number
   /** Writes sent but not yet read back, by row key. */
@@ -89,6 +92,7 @@ export type HostAgents = {
   roots: AgentListRow[]
   live: boolean
   offline: boolean
+  notConnected: boolean
   seenAt?: number
 }
 
@@ -104,6 +108,8 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
   const info = input.worktreeInfo[hostId]
   const state = input.hostStates[hostId]
   const connected = state === 'connected'
+  const notConnected = !connected && (input.notConnectedHosts?.has(hostId) ?? false)
+  const offline = !connected && !notConnected
   const liveAgents = liveHostAgents(info, state)
   const live = liveAgents !== undefined
   // A WSL host's pane keys are its own, so they never meet the desktop's.
@@ -153,7 +159,8 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
       dotState: !live ? 'idle' : verdict ? verdict.status : agentDotState(agent, input.now),
       timeAt: verdict?.sortAt ?? agentRowTimeAt(agent),
       stale: !live,
-      offline: !connected,
+      offline,
+      ...(notConnected ? { notConnected: true as const } : {}),
       // Read state is the host's call; a host that sends none gets no bell and no actions.
       unread: liveVerdict
         ? change && 'unread' in change
@@ -194,7 +201,7 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
       .map((node) => toRow(node, 0, server))
       .filter((row): row is AgentListRow => row !== null)
   })
-  return { hostId, roots, live, offline: !connected, seenAt: info?.countsProvenAt }
+  return { hostId, roots, live, offline, notConnected, seenAt: info?.countsProvenAt }
 }
 
 export function everyRow(roots: readonly AgentListRow[]): AgentListRow[] {

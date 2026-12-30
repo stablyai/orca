@@ -127,6 +127,8 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   simple?: boolean
   /** On Feed a Simple row says which project it works in, led by this name. */
   feedLead?: FeedRowLead
+  /** True when an enclosing section header already renders Not connected. */
+  hideNotConnected?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -140,9 +142,17 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   const preview = agentListPreview(agent, group, title)
   const needsYou = group === 'needs-you'
   const needsYouWord = t('agents.sections.needsYou', 'Needs you')
+  const notConnectedWord =
+    row.notConnected && !props.hideNotConnected
+      ? t('hostScreen.hostScreenHeader.notConnected', 'Not connected')
+      : ''
   // A waiting agent's icon already says it needs you, so the line shows its ask; the word only fills an empty line.
   const stateWord =
-    group === 'failed' ? agentStateLabel(row.dotState, t) : needsYou && !preview ? needsYouWord : ''
+    group === 'failed'
+      ? agentStateLabel(row.dotState, t)
+      : needsYou && !preview
+        ? needsYouWord
+        : notConnectedWord
   const spokenState =
     row.dotState === 'monitoring'
       ? agentStateLabel(row.dotState, t)
@@ -188,9 +198,10 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   const actionsLabel = t('agents.list.actions', 'Actions for {{title}}', { title })
   const unread = row.unread === true
   const computer = props.nameDesktop ? desktop : null
+  const notConnectedLabel = notConnectedWord || null
   // A Simple row with nothing under its name centres it; the state dot follows.
   const lines = props.simple
-    ? simpleSessionLines(row, props.footer, computer, props.feedLead)
+    ? simpleSessionLines(row, props.footer, computer, props.feedLead, notConnectedLabel)
     : null
   const lone = !!lines && props.workersOpen === undefined && !lines.detail && !lines.place
   return (
@@ -226,6 +237,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 onToggleWorkers={guardPress(() => props.onToggleWorkers(workersKey(row)))}
                 computer={computer}
                 feedLead={props.feedLead}
+                notConnectedLabel={notConnectedLabel}
               />
             ) : (
               <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>

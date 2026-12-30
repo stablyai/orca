@@ -6,14 +6,9 @@ import { botPlaceClient, useOpenBotHome } from '../../bots/chats/use-open-bot-ho
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError } from '../../platform/haptics/haptics'
 import { useRpcClientContext } from '../../transport/connection/client-context'
-import type { HomeBotRow } from './home-bot-rows'
+import { homeSideChatBots, type HomeSideChatBotRow } from './home-bot-kept-rows'
 
-export type HomeSideChatBotRow = Extract<HomeBotRow, { kind: 'bot' }>
-
-/** Bots a side chat can start with from Home: on a reachable computer, in Home's order (needs you, then latest activity). */
-export function homeSideChatBots(rows: readonly HomeBotRow[]): HomeSideChatBotRow[] {
-  return rows.filter((row): row is HomeSideChatBotRow => row.kind === 'bot' && !row.offline)
-}
+export { homeSideChatBots, type HomeSideChatBotRow }
 
 /** Starts a new side chat with a bot on its computer, as the bot's own + menu does, and opens it. */
 export function useStartHomeBotSideChat(active: boolean): (row: HomeSideChatBotRow) => void {

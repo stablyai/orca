@@ -24,6 +24,7 @@ import { renewComputer } from '../../account/computers/renew-computer'
 import { useHoldScreen } from '../../navigation/use-hold-screen'
 import { useOpenMobileHostEdit } from '../../host-screen/identity/use-open-mobile-host-edit'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { HostAutoConnectLimitSection } from '../HostAutoConnectLimitSection'
 import { SettingsEmptyRow, SettingsScreen, SettingsSection } from '../settings-screen-frame'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useRpcClientContext } from '../../transport/connection/client-context'
@@ -315,14 +316,17 @@ export default function HostSettingsScreen() {
         )}
       </SettingsSection>
       {!id ? (
-        <SettingsSection>
-          <ListRow
-            title={t('home.computers.pairComputer', 'Pair a computer')}
-            accent
-            leading={<Plus size={18} color={colors.accentBlue} />}
-            onPress={() => router.push('/pair-scan')}
-          />
-        </SettingsSection>
+        <>
+          <HostAutoConnectLimitSection />
+          <SettingsSection>
+            <ListRow
+              title={t('home.computers.pairComputer', 'Pair a computer')}
+              accent
+              leading={<Plus size={18} color={colors.accentBlue} />}
+              onPress={() => router.push('/pair-scan')}
+            />
+          </SettingsSection>
+        </>
       ) : null}
     </SettingsScreen>
   )
