@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
@@ -173,7 +174,8 @@ async function recordServeOrder({
     .map((name) => join(orderOutDir, name))
     .filter((file) => file !== serverOrder)
     .sort((a, b) => readFileSync(a).length - readFileSync(b).length)
-  if (others.length === 0) {
+  const daemonOrders = daemons.map((pid) => join(orderOutDir, `serve-${pid}.order`))
+  if (daemonOrders.length === 0 || !daemonOrders.every((file) => others.includes(file))) {
     throw new Error('[build-orcad-bun] --record-order got no profile from the terminal daemon.')
   }
   // A command's functions are few and start anew each time, so they must not be spread through the server's.
@@ -194,7 +196,8 @@ export async function recordOrcadAotOrderProfile({
       `--record-order boots a real server and needs a complete orcad build: build one first or set ORCAD_RECORD_ORDER_SLOT (looked in ${slotSource}).`
     )
   }
-  const tempBase = resolve(tmpdir())
+  // `/proc/<pid>/exe` shows resolved paths, so a symlinked TMPDIR would hide the daemon.
+  const tempBase = realpathSync(tmpdir())
   const stageDir = mkdtempSync(join(tempBase, 'orcad-bun-aot-order-stage-'))
   const isolatedCwd = mkdtempSync(join(tempBase, 'orcad-bun-aot-order-probes-'))
   const orderOutDir = join(stageDir, 'aot-order')
