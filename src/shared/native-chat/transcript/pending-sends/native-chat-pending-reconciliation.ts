@@ -169,6 +169,7 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
     }
   })
 
+  const claimants = entries.filter((state) => !pending[state.index]!.superseded)
   const userRows: PreparedUserRow[] = []
   for (let i = start; i < limit; i += 1) {
     const message = messages[i]!
@@ -192,7 +193,7 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
     let rejectedMatch: PendingReconcileEntry | undefined
     let claimedByExact = false
     let matchedWholeSend = false
-    for (const state of entries) {
+    for (const state of claimants) {
       if (state.retired) {
         continue
       }
@@ -213,7 +214,7 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
       }
       state.exactSeen += 1
       const needed = Math.max(1, state.baseOccurrence - state.gluedReduced)
-      if (entry.delivery === 'rejected' || (skillKeys && entry.superseded)) {
+      if (entry.delivery === 'rejected') {
         if (state.exactSeen >= needed) {
           rejectedMatch ??= state
         }
@@ -248,12 +249,12 @@ export function reconcilePendingSends<T extends NativeChatPendingSend>(
       continue
     }
     const openPieces: GluedPendingPiece[] = []
-    for (const state of entries) {
+    for (const state of claimants) {
       if (state.retired) {
         continue
       }
       const entry = pending[state.index]!
-      if (entry.superseded || !rowIsAfterBoundary(row, entry, state.boundaryIndex, true)) {
+      if (!rowIsAfterBoundary(row, entry, state.boundaryIndex, true)) {
         continue
       }
       state.piece ??= prepareGluedPendingPiece(

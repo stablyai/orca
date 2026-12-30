@@ -61,9 +61,11 @@ it.each(['rejected', 'unconfirmed'] as const)(
     ])
     expect(ids().filter((id) => id.startsWith('sent'))).toHaveLength(8)
 
-    send('red again', 'look')
+    // A card can take over after Enter, so a delivered message can be marked as failed too.
+    send('red again', 'look', { delivery })
     transcript.push(row('landed', 'user', 'look'), row('reply 2', 'assistant', 'ok'))
     prune()
+    expect(ids()).toContain('blue')
     expect(ids()).not.toContain('red again')
 
     send('skill', '/plugin:skill go', { delivery })
