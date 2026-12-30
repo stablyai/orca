@@ -181,7 +181,13 @@ it.each([
   ['hostRestarted', 'refused'],
   ['hostRestarted', 'limited'],
   ['providerStartFailed', 'refused'],
-  ['providerStartFailed', 'replacement exit']
+  ['providerStartFailed', 'replacement exit'],
+  ['restartFailed', 'refused'],
+  ['hostStopped', 'refused'],
+  ['hostFault', 'refused'],
+  ['notSignedIn', 'closed'],
+  ['cancelled', 'closed'],
+  ['restartFailed', 'newer message']
 ] as const)('allows one reset retry only before handover: %s, %s', async (first, scenario) => {
   const { journal, cut, fence } = await dueChat()
   const replaced = scenario === 'replacement exit'
@@ -235,9 +241,22 @@ it.each([
         )
       }
     })
-    expect(await journal.reads.usageLimitSweepCut()).toEqual(retry || replaced ? null : cut)
-    if (replaced) {
+    if (scenario === 'newer message') {
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'newer' },
+        hostTestMessage('Do something else'),
+        { fence, turnScope: { kind: 'thread' } }
+      )
+    }
+    if (retry || (scenario !== 'refused' && scenario !== 'limited')) {
+      expect(await journal.reads.usageLimitCut()).toBeNull()
+      if (first === 'notSignedIn') {
+        expect(await journal.reads.usageLimitSweepCut()).toMatchObject({ signedOut: { fence } })
+      } else {
+        expect(await journal.reads.usageLimitSweepCut()).toBeNull()
+      }
       return
     }
+    expect(await journal.reads.usageLimitSweepCut()).toEqual(cut)
   }
 })

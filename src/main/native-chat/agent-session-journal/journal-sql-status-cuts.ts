@@ -61,6 +61,9 @@ function unsentContinueTag(send: AgentJournalSubmission) {
   }
   if (
     failure.kind === 'hostRestarted' ||
+    failure.kind === 'hostStopped' ||
+    failure.kind === 'hostFault' ||
+    failure.kind === 'restartFailed' ||
     failure.kind === 'startFailed' ||
     failure.kind === 'providerStartFailed' ||
     (failure.kind === 'notDelivered' && (refusal || failure.neverReachedAgent))
