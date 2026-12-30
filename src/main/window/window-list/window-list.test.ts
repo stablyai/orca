@@ -550,6 +550,35 @@ describe('window list persistence and sequenced restore', () => {
     }
   )
 
+  it('reopens a window wider than its new display on that display', async () => {
+    const wide = { x: 0, y: 0, width: 3440, height: 1440 }
+    const small = { x: -1280, y: 0, width: 1280, height: 800 }
+    screenState.displays = [
+      { id: 1, bounds: wide, workArea: wide, scaleFactor: 1 },
+      { id: 2, bounds: small, workArea: small, scaleFactor: 2 }
+    ]
+    coordinator = new AppWindowListCoordinator({
+      yieldAfterPaint: () => Promise.resolve(),
+      platform: 'darwin'
+    })
+    await coordinator.initialize(profileDir)
+    const window = registerFakeWindow({
+      kind: 'workspace',
+      restore: 'window-list',
+      windowKey: 'ws-wide',
+      bounds: { x: 100, y: 80, width: 2800, height: 900 }
+    })
+    window.maximized = true
+    window.bounds = { ...small }
+    window.emit('maximize')
+    coordinator.freezeAndFlushForQuit()
+
+    const persisted = await new WindowListPersistence(windowListFilePath(profileDir)).read()
+    const [restored] = planWindowRestore(persisted, { platform: 'darwin' }).secondaries
+    expect(restored?.bounds).toEqual(small)
+    expect(restored?.display?.id).toBe(2)
+  })
+
   it('keeps the last closed main record when closing with X before quit without bringing back closed secondaries', async () => {
     const file = windowListFilePath(profileDir)
     coordinator = new AppWindowListCoordinator({

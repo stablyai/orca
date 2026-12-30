@@ -169,13 +169,23 @@ export function readDisplayOfWindow(window: BrowserWindow): PersistedWindowDispl
   }
 }
 
-/** Keep the offset within the display, limited so a smaller display still holds the window. */
-function moveBoundsToDisplay(bounds: WindowRect, from: WindowRect, to: WindowRect): WindowRect {
+/** Keep the offset and size, limited so a smaller display still holds the window. */
+function moveBoundsToDisplay(
+  bounds: WindowRect,
+  from: WindowRect,
+  to: WindowRect,
+  kind: FullAppWindowKind
+): WindowRect {
+  // Restore drops bounds below the minimum size.
+  const { minWidth, minHeight } = minimumSizeForAppWindowKind(kind)
+  const width = Math.max(minWidth, Math.min(bounds.width, to.width))
+  const height = Math.max(minHeight, Math.min(bounds.height, to.height))
   const limitOffset = (offset: number, room: number): number => Math.max(0, Math.min(offset, room))
   return {
-    ...bounds,
-    x: to.x + limitOffset(bounds.x - from.x, to.width - bounds.width),
-    y: to.y + limitOffset(bounds.y - from.y, to.height - bounds.height)
+    x: to.x + limitOffset(bounds.x - from.x, to.width - width),
+    y: to.y + limitOffset(bounds.y - from.y, to.height - height),
+    width,
+    height
   }
 }
 
@@ -292,7 +302,12 @@ export function createTrackedWindowState(options: {
       display?.bounds &&
       display.id !== tracked.display.id
     ) {
-      tracked.bounds = moveBoundsToDisplay(tracked.bounds, tracked.display.bounds, display.bounds)
+      tracked.bounds = moveBoundsToDisplay(
+        tracked.bounds,
+        tracked.display.bounds,
+        display.bounds,
+        kind
+      )
       tracked.display = display
     }
     onChanged()
