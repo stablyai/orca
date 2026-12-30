@@ -174,7 +174,9 @@ function startBackend(serializedState: string): RunningBackend {
     registrar: host.registrar,
     store,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture never requests terminal restoration.
-    runtime: { parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } } } as OrcaRuntimeService
+    runtime: {
+      parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } }
+    } as OrcaRuntimeService
   }
   const disposeCalls = mod.registerBackendDesktopCoreCalls(deps)
   const { port1, port2 } = new MessageChannel()
