@@ -408,7 +408,7 @@ export class ChatAppQuestions {
       externalId,
       promptId: prompt.promptId,
       at: post ? postAt(post, { ...result, chat }) : { chat, thread: result.sentTo },
-      ...(hasButtons ? { text: result.text, buttons } : {}),
+      ...(hasButtons ? { text: result.post, buttons } : {}),
       sentAt,
       choices,
       options,
