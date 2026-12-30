@@ -54,6 +54,7 @@ import { BotLinkRouter } from '../src/bots/links/BotLinkRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
 import { SentWorkspaceVisit } from '../src/new-workspace/sent/SentWorkspaceVisit'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
+import { useReduceMotion } from '../src/platform/accessibility/use-reduced-motion'
 import { startMobileUiLanguage, UI_LANGUAGE_STORAGE_KEY } from '../src/i18n/ui-language-preference'
 import { multiGetAsyncStorage } from '../src/storage/async-storage-batch'
 import { FEED_PREVIEW_LAYOUT_KEY, seedFeedPreviewLayout } from '../src/home/feed-preview-layout'
@@ -173,6 +174,7 @@ export default function RootLayout() {
   const styles = useThemedStyles(stylesSheet)
   const colorScheme = useMobileColorScheme()
   const statusBarStyle = colorScheme === 'dark' ? 'light' : 'dark'
+  const reduceMotion = useReduceMotion()
   useFollowDeviceUiLocale()
   const openNotificationRoute = useOpenNotificationRoute()
   usePairingLinks()
@@ -356,6 +358,14 @@ export default function RootLayout() {
                     <Stack.Screen name="sign-in-company" options={{ headerShown: false }} />
                     <Stack.Screen name="account" options={{ headerShown: false }} />
                     <Stack.Screen name="open-computer" options={{ headerShown: false }} />
+                    <Stack.Screen
+                      name="artifacts"
+                      options={{
+                        headerShown: false,
+                        animation: reduceMotion ? 'fade' : 'slide_from_bottom'
+                      }}
+                    />
+                    <Stack.Screen name="artifact" options={{ headerShown: false }} />
                     <Stack.Screen name="h" options={{ headerShown: false }} />
                     <Stack.Screen
                       name="new-workspace"
