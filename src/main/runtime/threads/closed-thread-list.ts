@@ -1,5 +1,6 @@
 import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   closedThreadDoneAt,
   threadKey,
@@ -31,12 +32,15 @@ export function closedThreads(
     summaryOf,
     isOpen,
     titleOf,
+    paneOf,
     snoozeOf,
     now
   }: {
     summaryOf: (workspace: string) => RuntimeWorktreePsSummary | undefined
     isOpen: (record: ThreadRecord) => boolean
     titleOf: (record: ThreadRecord) => string
+    /** The pane of a tab that is still there and would resume it. */
+    paneOf: (record: ThreadRecord) => string | undefined
     snoozeOf: (record: ThreadRecord) => ThreadSnoozeState
     now: number
   }
@@ -49,6 +53,7 @@ export function closedThreads(
         return []
       }
       const snooze = snoozeOf(record)
+      const leaf = parsePaneKey(paneOf(record) ?? '')
       const {
         state,
         returnedAt = 0,
@@ -66,6 +71,7 @@ export function closedThreads(
           ...(summary.repo ? { projectName: summary.repo } : {}),
           agent,
           ...(chat ? { chatSessionId: chat } : { providerSessionId: provider }),
+          ...(leaf ? { tabId: `${leaf.tabId}::${leaf.leafId}` } : {}),
           title: titleOf(record),
           at: last.at,
           ...(summary.linkedPR

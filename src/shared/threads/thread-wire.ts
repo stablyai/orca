@@ -32,6 +32,8 @@ export type ClosedThread = Pick<
   chatSessionId?: string
   /** A terminal agent resumes this session from history. */
   providerSessionId?: string
+  /** A terminal agent whose tab is still there, not started since the server was: open that tab instead. */
+  tabId?: string
   title: string
   at: number
   pullRequest?: { number: number; state: string }
