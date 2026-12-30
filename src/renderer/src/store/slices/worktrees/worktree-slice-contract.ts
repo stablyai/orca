@@ -56,7 +56,7 @@ import type { WorktreeRefreshAllOptions } from './listing/worktree-refresh-optio
 import type { WorktreeRefreshResult } from './listing/worktree-refresh-result'
 import type { WorktreeCatalogAuthority } from './listing/worktree-slice-types'
 
-import type { WorktreePurgeTargets } from './teardown/worktree-purge-target'
+import type { WorktreePurgeTargets } from './teardown/purge/worktree-purge-target'
 
 import type {
   WorktreeDeleteState,

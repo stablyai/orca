@@ -1,6 +1,6 @@
 // A member's reply that names other members as @Name wakes them under the same person's post.
 import {
-  botGroupContextLimit,
+  BOT_GROUP_CONTEXT_MAX,
   botGroupTurnReplyText,
   fitBotGroupContext,
   type BotGroupMessage,
@@ -89,8 +89,10 @@ export async function handOffGroupMentions(
       for (const woken of turns) {
         const context = contexts.get(woken.operationId)
         if (context !== undefined) {
-          const text = excerptFor(woken.botId, botGroupContextLimit())
-          contexts.set(woken.operationId, withNamingReply(context, speaker, text))
+          contexts.set(
+            woken.operationId,
+            withNamingReply(context, speaker, reply, starts.get(woken.botId) ?? 0)
+          )
         }
       }
     }
@@ -273,18 +275,42 @@ function namingExcerpt(
   return text
 }
 
-function withNamingReply(context: string, author: BotGroupMessage['author'], text: string): string {
+function withNamingReply(
+  context: string,
+  author: BotGroupMessage['author'],
+  reply: GroupMemberReply,
+  mentionAt: number
+): string {
   const lines: unknown[] = JSON.parse(context)
-  const index = lines.findIndex(
-    (line) =>
-      typeof line === 'object' &&
-      line !== null &&
-      'text' in line &&
-      line.text === text &&
-      'author' in line &&
-      JSON.stringify(line.author) === JSON.stringify(author)
+  const text = namingExcerpt(author, reply, mentionAt, BOT_GROUP_CONTEXT_MAX)
+  const saidBySpeaker = (line: unknown, matches: (text: string) => boolean): boolean =>
+    typeof line === 'object' &&
+    line !== null &&
+    'text' in line &&
+    typeof line.text === 'string' &&
+    matches(line.text) &&
+    'author' in line &&
+    JSON.stringify(line.author) === JSON.stringify(author)
+  const index = lines.findIndex((line) => saidBySpeaker(line, (said) => said === text))
+  if (index !== -1) {
+    return fitBotGroupContext(lines, lines.length - index)
+  }
+  // Only the oldest line can be shortened; the kept line replaces it.
+  const others = saidBySpeaker(lines[0], (said) => isShortened(said, reply.text))
+    ? lines.slice(1)
+    : lines
+  return fitBotGroupContext([...others, { author, text }], 1)
+}
+
+/** Whether `text` is `full` with its middle cut out around an ellipsis. */
+function isShortened(text: string, full: string): boolean {
+  const cut = text.indexOf('…', Math.floor(text.length / 2) - 2)
+  return (
+    cut !== -1 &&
+    text.length < full.length &&
+    full.startsWith(text.slice(0, cut)) &&
+    full.endsWith(text.slice(cut + 1))
   )
-  return index === -1 ? fitBotGroupContext([...lines, { author, text }], 1) : context
 }
 
 /** `source` from `before` units ahead of `at` to `after` units past it, marked where cut. */

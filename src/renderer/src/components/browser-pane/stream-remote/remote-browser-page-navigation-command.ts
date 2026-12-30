@@ -15,7 +15,7 @@ import {
   clearRemoteBrowserPendingInitialOpen,
   writeRemoteBrowserLocalLoading
 } from '@/lib/browser/navigation/remote-browser-initial-open'
-import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+import { isRemoteBrowserPageMissingError } from './stream/remote-browser-stream-errors'
 import { translate } from '@/i18n/i18n'
 
 export type RemoteAddressSubmission = 'pending' | 'rejected' | null

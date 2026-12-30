@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { DEADLINE_PASSED, monotonicNow } from '../../../shared/concurrency/deadline-settle-notifier'
 import { loadLibprocAddon } from '../../../shared/process-observation/darwin/libproc-addon'
@@ -10,34 +9,9 @@ import {
 import { readPsStdoutBudgeted } from '../../../shared/process-observation/darwin/libproc-process-table'
 import { psLocaleEnvironment } from '../../../shared/process-observation/tables/ps-locale-environment'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
-import { currentSystemBootId, readSystemBootId } from '../../system/system-boot'
+import { readSystemBootId } from '../../system/system-boot'
 import { getDaemonPidPath } from './daemon-spawner'
 import { hasErrorCode, isFileMissing } from '../../../shared/errors/errno-code'
-
-/** An older-protocol daemon's pid file names a process that still exists (it may be alive). */
-export function legacyDaemonProcessMayBeAlive(
-  runtimeDir: string,
-  protocolVersion: number,
-  currentBootId: string | null = currentSystemBootId()
-): boolean {
-  let content: string
-  try {
-    content = readFileSync(getDaemonPidPath(runtimeDir, protocolVersion), 'utf8')
-  } catch (error) {
-    return hasErrorCode(error, 'EPERM')
-  }
-  const parsed = parseDaemonPidFile(content)
-  if (!parsed || startedInAnotherBoot(parsed, currentBootId)) {
-    return false
-  }
-  try {
-    process.kill(parsed.pid, 0)
-    return true
-  } catch (error) {
-    // EPERM proves nothing without a separate owner check; only ESRCH proves it gone.
-    return hasErrorCode(error, 'EPERM')
-  }
-}
 
 /**
  * The strict, non-blocking form, for callers that read false as "no daemon here": exit proof, and

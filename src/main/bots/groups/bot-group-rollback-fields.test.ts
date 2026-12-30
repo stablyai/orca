@@ -165,6 +165,27 @@ describe('a rollback to a build that predates these fields', () => {
   })
 })
 
+it('masks a path before cutting the middle out of a remote history line', () => {
+  const { group, posted } = room()
+  const store = '/Users/A B/.orca/agent-session-attachments/0b5c6f0e-8e8e-4f0e-9a9a-0123456789ab'
+  const progress = 'progress '.repeat(1_600)
+  const text = `${progress}See @"${store}/${'private/'.repeat(1_600)}budget confidential Q4.png" for results`
+  const request = remoteAsksFor(
+    group,
+    [botGroupRemoteKey(ATLAS)],
+    [{ ...posted, sequence: 1, text, remoteAsks: [] }],
+    new Map(),
+    { id: 'post-2', text: '@Atlas status?' },
+    group.name,
+    () => null
+  )!
+  const body = request.bodies.get(request.asks[0].requestId)!
+  const history = body.split('<quoted_room_history>\n')[1].split('\n</quoted_room_history>')[0]
+  expect(JSON.parse(history)).toEqual([
+    { author: { kind: 'owner' }, text: `${progress}See @"[image]" for results` }
+  ])
+})
+
 it('masks quoted paths before excerpting the newest remote history entry', () => {
   const { group, posted } = room()
   const store = '/Users/A B/.orca/agent-session-attachments/0b5c6f0e-8e8e-4f0e-9a9a-0123456789ab'

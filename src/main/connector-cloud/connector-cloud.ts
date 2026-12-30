@@ -10,7 +10,7 @@ import {
   SIGNED_OUT,
   type ConnectorResult
 } from './connector-cloud-request'
-import { ConnectorPollClient } from './connector-poll-client'
+import { ConnectorPollClient } from './polling/connector-poll-client'
 import { ConnectorAccountTransport, type ConnectorCallOptions } from './connector-transport'
 import { ConnectorTurnEvents } from './connector-turn-events'
 import { ConnectorReach } from './connector-reach'

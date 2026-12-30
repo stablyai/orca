@@ -27,6 +27,7 @@ import {
   withWslMoveNotice,
   wslMoveNeedsAttention
 } from './wsl-move-orchestrator-notice'
+import { wslMoveOnlyChanged } from './wsl-move-orchestrator-failures'
 import {
   wslMoveOrchestratorAnsweredState,
   wslMoveOrchestratorAnswerOf
@@ -297,7 +298,12 @@ function withOlderBackoffExhausted(
   record: WslMoveOrchestratorRecord,
   now: number
 ): WslMoveOrchestratorRecord {
-  if (record.state.kind !== 'backoff' || record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS) {
+  const { state } = record
+  if (state.kind !== 'backoff' || record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS) {
+    return record
+  }
+  // Tried once a day. A daily try that paused nothing has its own count.
+  if (wslMoveOnlyChanged(state) || (state.retries ?? state.waits) !== undefined) {
     return record
   }
   const parked = withWslMoveOrchestratorState(

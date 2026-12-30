@@ -240,6 +240,12 @@ export async function resolveSymbolDefinitions(
   if (request.signal?.aborted) {
     return []
   }
+  if (sameFile?.localBindingTarget) {
+    // Hover has no declaration line to show for a parameter or loop variable.
+    const localResult = request.passive ? [] : [sameFile.localBindingTarget]
+    resolutionCache.set(cacheKey, localResult)
+    return localResult
+  }
   const goPackage = await confirmGoPackage(
     sameFile?.goPackageQualifier ?? null,
     request,

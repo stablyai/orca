@@ -1,7 +1,10 @@
 import type { AgentJournalRenderItem } from '../../agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurnOutcome } from '../../agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentSessionTurnReply } from '../../agent-session/requests/structured-agent-session-turn-reply'
-import { sliceTailAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import {
+  sliceAtCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '../../text/surrogate-safe-text-slice'
 import { remoteMemberKey } from './bot-group-mentions'
 import { remoteAnswerLines, remoteMemberAsked } from './bot-group-remote-context'
 import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-schema'
@@ -248,24 +251,27 @@ export function botGroupContext(
     }),
     ...remoteAnswerLines(message, remoteKey)
   ])
+  const mask = 'remoteKey' in member ? member.maskLocalReferences : undefined
+  if (!briefHistory) {
+    return fitBotGroupContext(lines, 0, mask)
+  }
   const latest = lines.at(-1)
   // Keep the mention in its original place. An already read or off-page request is repeated
   // on its own, without any peer answer from that turn.
   const unreadMention = !!mention && lines.includes(mention)
   if (mention && naming) {
-    const limit = botGroupContextLimit(true)
     let reserve = 0
     if (latest && latest !== mention) {
-      const half = Math.floor(limit / 2)
+      const half = Math.floor(BRIEF_HISTORY_LIMIT / 2)
       reserve =
         latest.text.length >= half ? half : Math.min(half, JSON.stringify(latest).length + 1)
     }
-    mention.text = naming.excerpt(limit - reserve, unreadMention)
+    mention.text = naming.excerpt(BRIEF_HISTORY_LIMIT - reserve, unreadMention)
   }
-  if (briefHistory && latest && latest !== mention) {
+  if (latest && latest !== mention) {
     const excerpt = briefHistoryExcerpt(
       latest,
-      'remoteKey' in member ? member.maskLocalReferences : undefined,
+      mask,
       mention ? JSON.stringify(mention).length + 1 : 0
     )
     if (excerpt) {
@@ -275,7 +281,7 @@ export function botGroupContext(
   if (mention && !unreadMention) {
     lines.push(mention)
   }
-  return fitBotGroupContext(lines, 0, briefHistory, mention)
+  return fitBriefHistory(lines, mention)
 }
 
 /** Keep the end of a report that would otherwise displace the whole unread history. */
@@ -284,7 +290,7 @@ function briefHistoryExcerpt(
   mask?: (text: string) => string,
   reserved = 0
 ) {
-  const limit = botGroupContextLimit(true) - reserved
+  const limit = BRIEF_HISTORY_LIMIT - reserved
   const fits = (line: { text: string }) =>
     line.text.length <= limit && JSON.stringify([line]).length <= limit
   if (fits(latest)) {
@@ -310,35 +316,15 @@ function briefHistoryExcerpt(
 const BRIEF_HISTORY_LINES = 8
 const OMITTED_HISTORY = JSON.stringify({ omitted: 'Earlier room messages' })
 
-/** Leave room for the omission notice and its comma even when a hand-off fills the budget. */
-export function botGroupContextLimit(briefHistory?: boolean): number {
-  return briefHistory ? 4_000 - OMITTED_HISTORY.length - 1 : 24_000
-}
+// Leave room for the notice and its comma even when a handoff fills the budget.
+const BRIEF_HISTORY_LIMIT = 4_000 - OMITTED_HISTORY.length - 1
 
-/** Room history lines serialized under the context budget: the oldest go first, never the last
- *  `kept` (lines a turn must see, such as the reply that handed it the turn). */
-export function fitBotGroupContext(
-  lines: readonly unknown[],
-  kept = 0,
-  briefHistory = false,
-  mention?: object
-): string {
-  const limit = botGroupContextLimit(briefHistory)
-  // A brief catch-up only needs the last few lines. Skip encoding the full backlog.
-  let start = 0
-  while (!briefHistory && start < 2) {
-    const context = JSON.stringify(lines.slice(start))
-    if (context.length <= limit || start >= lines.length - kept) {
-      return context
-    }
-    start++
-  }
+function fitBriefHistory(lines: readonly unknown[], mention?: object): string {
   const tail: string[] = []
-  // Count the opening bracket, then each line and its comma or closing bracket.
   // Charge the required line once, even if an intervening post or the line count cuts us off.
   let pending = mention && JSON.stringify(mention)
   let length = 1 + (pending ? pending.length + 1 : 0)
-  for (let index = lines.length - 1; index >= start; index--) {
+  for (let index = lines.length - 1; index >= 0; index--) {
     if (pending && lines[index] === mention) {
       tail.push(pending)
       pending = undefined
@@ -346,20 +332,87 @@ export function fitBotGroupContext(
     }
     const encoded = JSON.stringify(lines[index]) ?? 'null'
     length += encoded.length + 1
-    if (
-      (length > limit ||
-        (briefHistory && tail.length + (pending ? 1 : 0) >= BRIEF_HISTORY_LINES)) &&
-      index < lines.length - kept
-    ) {
+    if (length > BRIEF_HISTORY_LIMIT || tail.length + (pending ? 1 : 0) >= BRIEF_HISTORY_LINES) {
       if (pending) {
         tail.push(pending)
       }
-      if (briefHistory) {
-        tail.push(OMITTED_HISTORY)
-      }
+      tail.push(OMITTED_HISTORY)
       break
     }
     tail.push(encoded)
   }
   return `[${tail.toReversed().join(',')}]`
+}
+
+/** The serialized room history a member turn quotes, at most. */
+export const BOT_GROUP_CONTEXT_MAX = 24_000
+
+/** A line cut shorter than this says too little to keep. */
+const SHORTENED_LINE_MIN = 200
+
+/** Room history lines serialized under the context budget, newest first: the first line past it loses
+ *  its middle and the ones before go. Never the last `kept` (lines a turn must see, such as the reply
+ *  that handed it the turn). */
+export function fitBotGroupContext(
+  lines: readonly unknown[],
+  kept = 0,
+  mask?: (text: string) => string
+): string {
+  const whole = JSON.stringify(lines)
+  if (whole.length <= BOT_GROUP_CONTEXT_MAX) {
+    return whole
+  }
+  const tail: string[] = []
+  // Count the opening bracket, then each line and its comma or closing bracket.
+  let room = BOT_GROUP_CONTEXT_MAX - 1
+  let index = lines.length - 1
+  for (; index >= 0; index--) {
+    const encoded = JSON.stringify(lines[index]) ?? 'null'
+    if (encoded.length >= room && index < lines.length - kept) {
+      break
+    }
+    tail.push(encoded)
+    room -= encoded.length + 1
+  }
+  const shortened = index >= 0 ? shortenedLine(lines[index], room - 1, mask) : null
+  if (shortened) {
+    tail.push(shortened)
+  }
+  return `[${tail.toReversed().join(',')}]`
+}
+
+/** `line` serialized within `room`, its text's start and end around an ellipsis; null when little fits. */
+function shortenedLine(
+  line: unknown,
+  room: number,
+  mask?: (text: string) => string
+): string | null {
+  if (typeof line !== 'object' || !line || !('text' in line) || typeof line.text !== 'string') {
+    return null
+  }
+  // A middle cut can separate a filename from the store path that identifies it.
+  const text = mask ? mask(line.text) : line.text
+  if (text !== line.text) {
+    const masked = JSON.stringify({ ...line, text })
+    if (masked.length <= room) {
+      return masked
+    }
+  }
+  const cut = (length: number): string =>
+    JSON.stringify({
+      ...line,
+      text: `${sliceAtCodeUnitLimit(text, Math.floor(length / 2))}…${sliceTailAtCodeUnitLimit(text, Math.floor(length / 2))}`
+    })
+  // Color codes and quotes take several characters each when encoded, so look for the longest cut that fits.
+  let fits = 0
+  let tooLong = Math.min(text.length, room) + 1
+  while (tooLong - fits > 1) {
+    const length = Math.floor((fits + tooLong) / 2)
+    if (cut(length).length <= room) {
+      fits = length
+    } else {
+      tooLong = length
+    }
+  }
+  return fits < SHORTENED_LINE_MIN ? null : cut(fits)
 }
