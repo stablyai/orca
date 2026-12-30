@@ -344,3 +344,69 @@ it('keeps a queued send drawn between the host reply and the list that holds its
   })
   expect(drawn()).toEqual([entry.clientMessageId])
 })
+
+it('distinguishes background-only monitoring from ordinary busy and sends once after idle', async () => {
+  const sessionId = 'background-monitoring-queue'
+  const sent: unknown[] = []
+  const write: Args['editTransport']['write'] = async (method, _fp, fields) => {
+    if (method === 'agentSession.queuedMessagesSendAll') {
+      sent.push(fields.batch)
+      return { kind: 'done', value: { clientMessageId: 'batch-1' } }
+    }
+    return { kind: 'dropped' }
+  }
+  const base: Args = {
+    ...pendingQueueArgs(sessionId, mutate),
+    queuedMessages: messages.slice(0, 2),
+    editTransport: {
+      target: { scope: 'local', sessionId },
+      sessionId,
+      write
+    }
+  }
+
+  // Ordinary busy turn: not labeled as background tasks.
+  const view = renderHook(useStructuredAgentSessionQueuedMessages, {
+    initialProps: {
+      ...base,
+      isWorking: true,
+      sendsWait: true,
+      batchCurrent: true,
+      backgroundMonitoring: false
+    } as Args
+  })
+  expect(view.result.current.sendAll?.block).toBe('working')
+  expect(
+    (view.result.current.sendAll as { backgroundBlocked?: boolean } | undefined)?.backgroundBlocked
+  ).toBeUndefined()
+
+  // Background monitoring alone after turn ends: blocked with backgroundBlocked, no auto-send.
+  view.rerender({
+    ...base,
+    isWorking: false,
+    sendsWait: false,
+    batchCurrent: false,
+    backgroundMonitoring: true
+  } as Args)
+  expect(view.result.current.sendAll?.block).toBe('unavailable')
+  expect(
+    (view.result.current.sendAll as { backgroundBlocked?: boolean } | undefined)?.backgroundBlocked
+  ).toBe(true)
+  expect(sent).toEqual([])
+
+  // Monitoring clears: still no auto-send, and a single Send all sends both cards once.
+  view.rerender({
+    ...base,
+    isWorking: false,
+    sendsWait: false,
+    batchCurrent: true,
+    backgroundMonitoring: false
+  } as Args)
+  expect(view.result.current.sendAll?.block).toBeUndefined()
+  expect(sent).toEqual([])
+
+  await act(async () => {
+    await view.result.current.sendAll?.send()
+  })
+  expect(sent).toEqual([{ revision: 'host-snapshot', messageIds: ['queued-0', 'queued-1'] }])
+})
