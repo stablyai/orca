@@ -1,0 +1,192 @@
+# SCRATCH, never merged, nothing published: lab/up/RULE.md, "Output kept through a takeover"
+name: scratch takeover
+on:
+  push:
+    branches: [nwparker/scratch-real-upgrade]
+    paths: [lab/up/takeover.json]
+permissions: { contents: read }
+env: { ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { b: '${{ steps.m.outputs.b }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/up, persist-credentials: false }
+      - id: m
+        run: echo "b=$(jq -c . lab/up/takeover.json)" >> "$GITHUB_OUTPUT"
+  build:
+    needs: plan
+    strategy: { fail-fast: false, matrix: { os: '${{ fromJSON(needs.plan.outputs.b).os }}' } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env:
+      MAIN: ${{ fromJSON(needs.plan.outputs.b).main }}
+      FIX: ${{ fromJSON(needs.plan.outputs.b).fix }}
+      NODE_OPTIONS: --max-old-space-size=6144
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with: { ref: '${{ env.MAIN }}', fetch-depth: 1, persist-credentials: false }
+      - uses: pnpm/setup@v2
+        with: { install: false }
+      - id: node
+        uses: actions/setup-node@v6
+        with: { node-version-file: package.json, package-manager-cache: false }
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm zstd > /dev/null
+          npm install -g node-gyp@11.5.0; echo "npm_config_node_gyp=$(npm root -g)/node-gyp/bin/node-gyp.js" >> "$GITHUB_ENV"
+      - shell: bash
+        run: bash .github/scripts/install-desktop-dependencies.sh
+      - if: runner.os == 'Windows'
+        uses: ./.github/actions/prepare-native-runtime
+        with:
+          {
+            native-runtime: electron,
+            node-version: '${{ steps.node.outputs.node-version }}',
+            persist-native-cache: 'false'
+          }
+      - uses: ./.github/actions/install-mobile-dependencies
+      - if: runner.os == 'Linux'
+        uses: ./.github/actions/prepare-wayland-clipboard
+      - name: Build and pack both
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/up"
+          T=$([ "$RUNNER_OS" = Windows ] && echo win || { [ "$RUNNER_OS" = macOS ] && echo mac || echo linux; })
+          git fetch -q --depth 1 origin "$FIX"
+          for v in main fix; do
+            git checkout -q -f "$([ $v = main ] && echo "$MAIN" || echo "$FIX")"
+            echo "$v is $(git rev-parse HEAD)" | tee -a "$RUNNER_TEMP/up/commits.txt"
+            npm pkg set version=1.4.327-lab.$v
+            if [ $v = main ]; then pnpm build:release; else pnpm run build:release:javascript; fi
+            node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+            for s in '' 2; do
+            npm pkg set version=1.4.327-lab.$v$s
+            rm -rf dist
+            pnpm exec electron-builder --config config/electron-builder.config.cjs --$T dir --$([ $T = mac ] && echo arm64 || echo x64) --publish never
+            ls dist
+            case $T in
+              mac) codesign --force --deep --sign - dist/mac-arm64/Orca.app; ditto -c -k --keepParent dist/mac-arm64/Orca.app "$RUNNER_TEMP/up/$v$s.zip" ;;
+              win) tar -cf - -C dist/win-unpacked . | zstd -q -T0 -o "$RUNNER_TEMP/up/$v$s.tar.zst" ;;
+              linux) tar -cf - -C dist/linux-unpacked . | zstd -q -T0 -o "$RUNNER_TEMP/up/$v$s.tar.zst" ;;
+            esac
+            done
+            git checkout -q -f HEAD -- package.json
+          done
+          ls -l "$RUNNER_TEMP/up"
+      - uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'apps-${{ matrix.os }}',
+            path: '${{ runner.temp }}/up',
+            retention-days: 3,
+            compression-level: 0
+          }
+  trial:
+    needs: [plan, build]
+    strategy: { fail-fast: false, matrix: { job: '${{ fromJSON(needs.plan.outputs.b).trial }}' } }
+    name: trial ${{ matrix.job.os }} ${{ matrix.job.rounds }}
+    runs-on: ${{ matrix.job.os }}
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/up, persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@v7
+        with: { name: 'apps-${{ matrix.job.os }}', path: apps }
+      - name: Unpack
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Windows ]; then L=/c/lb; echo 'LAB=C:\lb' >> "$GITHUB_ENV"; echo 'OUT=C:\lb\out' >> "$GITHUB_ENV"; else L=/tmp/lb; echo "LAB=$L" >> "$GITHUB_ENV"; echo "OUT=$L/out" >> "$GITHUB_ENV"; fi
+          mkdir -p $L/out $L/p $L/tool; cp apps/commits.txt $L/out/; cat apps/commits.txt
+          for v in main main2 fix fix2; do
+            D=$L/dl/1.4.327-lab.$v; mkdir -p $D
+            if [ "$RUNNER_OS" = macOS ]; then ditto -x -k apps/$v.zip $D; rm apps/$v.zip; else mkdir -p $D/app; zstd -dc apps/$v.tar.zst | tar -xf - -C $D/app; rm apps/$v.tar.zst; fi
+          done
+          cp lab/up/* $L/tool/; cd $L/tool; npm init -y > /dev/null; npm pkg set type=module; npm install --no-audit --no-fund --silent playwright@1.66.1
+          if [ "$RUNNER_OS" = Windows ]; then echo '127.0.0.1 raw.githubusercontent.com' >> /c/Windows/System32/drivers/etc/hosts; else echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts > /dev/null; fi
+      - if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox rsync libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxss1 libsecret-1-0 > $OUT/apt.log 2>&1
+          sudo mkdir -p /pkg /opt/Orca
+          for v in main main2 fix fix2; do sudo mv $LAB/dl/1.4.327-lab.$v/app /pkg/1.4.327-lab.$v; sudo chown -R root:root /pkg/1.4.327-lab.$v; sudo chmod 4755 /pkg/1.4.327-lab.$v/chrome-sandbox; done
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          (Xvfb :99 -screen 0 1600x1000x24 > /dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox > /dev/null 2>&1 &); echo DISPLAY=:99 >> "$GITHUB_ENV"
+      - name: Run
+        shell: bash
+        env: { ROUNDS: '${{ matrix.job.rounds }}', SAME: '${{ matrix.job.same }}' }
+        run: |
+          cd "$LAB/tool"
+          for r in $ROUNDS; do
+            set -- main:1 fix:1 main:20 fix:20; [ $((r % 2)) = 1 ] && set -- fix:20 main:20 fix:1 main:1
+            [ "$r" = "$SAME" ] && set -- "$@" same:1 same:20
+            node takeover.mjs $r "$@" < /dev/null || true
+          done
+          node takeover-judge.mjs --trial "$OUT"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'trial-${{ matrix.job.os }}-${{ strategy.job-index }}',
+            path: "${{ runner.os == 'Windows' && 'C:\\lb\\out' || '/tmp/lb/out' }}",
+            retention-days: 14
+          }
+  counted:
+    needs: [plan, build, trial]
+    strategy: { fail-fast: false, matrix: { job: '${{ fromJSON(needs.plan.outputs.b).counted }}' } }
+    name: counted ${{ matrix.job.os }} ${{ matrix.job.rounds }}
+    runs-on: ${{ matrix.job.os }}
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/up, persist-credentials: false }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24, package-manager-cache: false }
+      - uses: actions/download-artifact@v7
+        with: { name: 'apps-${{ matrix.job.os }}', path: apps }
+      - name: Unpack
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Windows ]; then L=/c/lb; echo 'LAB=C:\lb' >> "$GITHUB_ENV"; echo 'OUT=C:\lb\out' >> "$GITHUB_ENV"; else L=/tmp/lb; echo "LAB=$L" >> "$GITHUB_ENV"; echo "OUT=$L/out" >> "$GITHUB_ENV"; fi
+          mkdir -p $L/out $L/p $L/tool; cp apps/commits.txt $L/out/; cat apps/commits.txt
+          for v in main main2 fix fix2; do
+            D=$L/dl/1.4.327-lab.$v; mkdir -p $D
+            if [ "$RUNNER_OS" = macOS ]; then ditto -x -k apps/$v.zip $D; rm apps/$v.zip; else mkdir -p $D/app; zstd -dc apps/$v.tar.zst | tar -xf - -C $D/app; rm apps/$v.tar.zst; fi
+          done
+          cp lab/up/* $L/tool/; cd $L/tool; npm init -y > /dev/null; npm pkg set type=module; npm install --no-audit --no-fund --silent playwright@1.66.1
+          if [ "$RUNNER_OS" = Windows ]; then echo '127.0.0.1 raw.githubusercontent.com' >> /c/Windows/System32/drivers/etc/hosts; else echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts > /dev/null; fi
+      - if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox rsync libgtk-3-0t64 libnss3 libasound2t64 libgbm1 libxss1 libsecret-1-0 > $OUT/apt.log 2>&1
+          sudo mkdir -p /pkg /opt/Orca
+          for v in main main2 fix fix2; do sudo mv $LAB/dl/1.4.327-lab.$v/app /pkg/1.4.327-lab.$v; sudo chown -R root:root /pkg/1.4.327-lab.$v; sudo chmod 4755 /pkg/1.4.327-lab.$v/chrome-sandbox; done
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          (Xvfb :99 -screen 0 1600x1000x24 > /dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox > /dev/null 2>&1 &); echo DISPLAY=:99 >> "$GITHUB_ENV"
+      - name: Run
+        shell: bash
+        env: { ROUNDS: '${{ matrix.job.rounds }}', SAME: '${{ matrix.job.same }}' }
+        run: |
+          cd "$LAB/tool"
+          for r in $ROUNDS; do
+            set -- main:1 fix:1 main:20 fix:20; [ $((r % 2)) = 1 ] && set -- fix:20 main:20 fix:1 main:1
+            [ "$r" = "$SAME" ] && set -- "$@" same:1 same:20
+            node takeover.mjs $r "$@" < /dev/null || true
+          done
+          node takeover-judge.mjs "$OUT"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'counted-${{ matrix.job.os }}-${{ strategy.job-index }}',
+            path: "${{ runner.os == 'Windows' && 'C:\\lb\\out' || '/tmp/lb/out' }}",
+            retention-days: 14
+          }

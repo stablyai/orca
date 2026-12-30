@@ -1,0 +1,44 @@
+{
+  "main": "c5c172e05bcd970c56dd5c9294e4990e1112a4b5",
+  "fix": "30b86a3e924c101baf31e110b0a769d5385ece4d",
+  "os": ["ubuntu-24.04", "windows-2025", "macos-15"],
+  "trial": [
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "7000",
+      "same": "7000"
+    },
+    {
+      "os": "windows-2025",
+      "rounds": "7000",
+      "same": "7000"
+    }
+  ],
+  "counted": [
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "7101 7102 7103",
+      "same": "7103"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "7104 7105",
+      "same": ""
+    },
+    {
+      "os": "windows-2025",
+      "rounds": "7201 7202 7203",
+      "same": "7203"
+    },
+    {
+      "os": "windows-2025",
+      "rounds": "7204 7205",
+      "same": ""
+    },
+    {
+      "os": "macos-15",
+      "rounds": "7301 7302 7303",
+      "same": "7303"
+    }
+  ]
+}
