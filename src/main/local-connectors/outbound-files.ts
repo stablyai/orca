@@ -103,7 +103,7 @@ function refusalEnding(detail = ''): string {
   return line.endsWith('\u2026') ? `: ${line}` : `: ${line}.`
 }
 
-function refusalFor(
+export function outboundFileRefusal(
   s: string,
   name: string,
   reason: OutboundFileRefusalReason,
@@ -295,7 +295,7 @@ export async function sendLocalFiles(input: {
     ? (files: readonly OutboundFileItem[]) => plugin.send(files, reply)
     : await senderOf(source, input)
   if (!send) {
-    throw refusalFor(app, prepared[0]!.name, 'unreachable', 'none', [])
+    throw outboundFileRefusal(app, prepared[0]!.name, 'unreachable', 'none', [])
   }
   if (text) {
     await queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
@@ -315,7 +315,15 @@ export async function sendLocalFiles(input: {
     const isWaiting = failed === 'unreachable' || failed === 'too_slow'
     const textState = !text ? 'none' : sent === 0 && isWaiting ? 'queued' : 'posted'
     const posted = names.slice(0, sent)
-    throw refusalFor(app, rest[0]!, failed, textState, posted, failedDetail, plugin ? rest : [])
+    throw outboundFileRefusal(
+      app,
+      rest[0]!,
+      failed,
+      textState,
+      posted,
+      failedDetail,
+      plugin ? rest : []
+    )
   }
   return {
     status: 'posted',
