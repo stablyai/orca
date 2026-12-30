@@ -48,21 +48,13 @@ export function BotsSettingsPane({
     (b) => b.hostId === LOCAL_EXECUTION_HOST_ID
   )
   const [savingTeam, setSavingTeam] = useState(false)
-  const saveTeam = async (botTeam: GlobalSettings['botTeam']) => {
-    setSavingTeam(true)
-    try {
-      await updateSettingsOrThrow({ botTeam })
-    } catch (error) {
-      toast.error(
-        t('settings.bots.defaultSaveFailed', 'Couldn’t save this setting for your bots.'),
-        {
-          description: errorMessage(error)
-        }
-      )
-    } finally {
-      setSavingTeam(false)
-    }
-  }
+  const saveTeam = (botTeam: GlobalSettings['botTeam']) =>
+    saveBotTeam(
+      botTeam,
+      updateSettingsOrThrow,
+      setSavingTeam,
+      t('settings.bots.defaultSaveFailed', 'Couldn’t save this setting for your bots.')
+    )
   const team = settings.botTeam
   const leader = local.find((b) => b.id === team?.ceo)
   const computers = useBotSettingsComputers()
@@ -226,4 +218,20 @@ export function BotsSettingsPane({
         : null}
     </div>
   )
+}
+
+async function saveBotTeam(
+  botTeam: GlobalSettings['botTeam'],
+  update: (updates: Partial<GlobalSettings>) => Promise<void> | void,
+  setSaving: (saving: boolean) => void,
+  failure: string
+): Promise<void> {
+  setSaving(true)
+  try {
+    await update({ botTeam })
+  } catch (error) {
+    toast.error(failure, { description: errorMessage(error) })
+  } finally {
+    setSaving(false)
+  }
 }
