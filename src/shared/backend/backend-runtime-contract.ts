@@ -6,6 +6,7 @@ import {
 } from './backend-notifications'
 import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
 import { z } from 'zod'
+import { backendTeamRulesSchema } from './backend-team-rules-contract'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { RuntimeRpcEnvelopeSchema } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import {
@@ -239,6 +240,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       ids: z.array(z.string()).readonly().optional()
     }),
     z.object({ op: z.literal('desktopAway') }),
+    backendTeamRulesSchema,
     z.object({
       op: z.literal('send'),
       documentId: z.string().optional(),
@@ -275,6 +277,14 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     }),
     z.object({ op: z.literal('raiseWindow'), windowKey: z.string().min(1) }),
     z.object({ op: z.literal('shownVisibleWindow') }),
+    z.object({
+      op: z.literal('wslDistroMayHaveStopped'),
+      distro: z.string().min(1).max(256),
+      shellExit: z.boolean().optional(),
+      seen: z.boolean().optional(),
+      disappeared: z.boolean().optional(),
+      observedMonotonicMs: z.number().finite().nonnegative().optional()
+    }),
     z.object({
       op: z.literal('resetMacFolderAccess'),
       cwdClass: z.enum(['documents', 'desktop', 'downloads']),
