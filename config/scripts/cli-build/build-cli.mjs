@@ -21,15 +21,17 @@ const CONFIG = 'config/tsconfig.build.cli.json'
 
 const CHAT_APPS = 'shared/plugins/contributions/plugin-chat-app-contribution.js'
 const CHAT_APPS_SWITCH =
-  /typeof ORCA_CHAT_APP_PLUGINS !== ['"]undefined['"] && ORCA_CHAT_APP_PLUGINS === ['"]main['"]/
+  /typeof ORCA_CHAT_APP_PLUGINS !== ['"]undefined['"] && ORCA_CHAT_APP_PLUGINS (?:!== ['"]off|=== ['"]main)['"]/g
 
 /** The compiler has no defines, so a dark test build gets its switch here, and the mark that keeps it
  *  out of a release. */
 async function applyDarkBuildSwitches(outDir) {
   const file = join(outDir, CHAT_APPS)
   const code = await readFile(file, 'utf8')
-  if (!CHAT_APPS_SWITCH.test(code)) {
-    throw new Error(`${CHAT_APPS} does not have its switch, so nobody can tell whether it is on`)
+  if (code.match(CHAT_APPS_SWITCH)?.length !== 2) {
+    throw new Error(
+      `${CHAT_APPS} does not have its two switches, so nobody can tell whether it is on`
+    )
   }
   // The mark is there for as long as the switched-on file can be.
   if (process.env.ORCA_CHAT_APP_PLUGINS === 'main') {
