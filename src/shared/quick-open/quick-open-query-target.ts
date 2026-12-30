@@ -8,9 +8,9 @@ import {
 
 export type QuickOpenQueryTarget = { pathQuery: string; line?: number; column?: number }
 
-// `path(3,5)` (tsc, C#), `path#L12` (GitHub) or `path:12-20`; a range opens at its first line.
+// `path(3,5)` (tsc, C#), `path#L12` (GitHub) or `path:12-20` / `path:12:5-18:10`; a range opens at its first line.
 const TOOL_LOCATION = new RegExp(
-  String.raw`^(.*?\S)(?:\((\d+),(\d+)\)|#${LINE_HASH_FRAGMENT_SOURCE}|:(\d+)(?::(\d+))?-\d+):?$`
+  String.raw`^(.*?\S)(?:\((\d+),(\d+)\)|#${LINE_HASH_FRAGMENT_SOURCE}|:(\d+)(?::(\d+))?-\d+(?::\d+)?):?$`
 )
 
 export function parseQuickOpenQueryTarget(query: string): QuickOpenQueryTarget {
@@ -18,8 +18,9 @@ export function parseQuickOpenQueryTarget(query: string): QuickOpenQueryTarget {
     return { pathQuery: query }
   }
   const trimmed = query.trim()
+  // Why `TOOL_LOCATION` first: `:12:5-18:10` also ends in `:10`, which the plain `:line` rule would split as a path + line 10.
   // Why `:?`: compilers print `path:line[:col]:` before their message, and that colon gets copied too.
-  const match = /^(.*?):([0-9]+)(?::([0-9]+))?:?$/.exec(trimmed) ?? TOOL_LOCATION.exec(trimmed)
+  const match = TOOL_LOCATION.exec(trimmed) ?? /^(.*?):([0-9]+)(?::([0-9]+))?:?$/.exec(trimmed)
   // `C:12` may name a drive, but `a#L12` and `a(3,5)` can only name a file.
   const isDrive = /^[A-Za-z]:/.test(trimmed) && match?.[1].length === 1
   if (!match || !match[1] || isDrive || match[1].endsWith(':')) {

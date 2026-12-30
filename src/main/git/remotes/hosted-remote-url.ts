@@ -2,17 +2,20 @@ import {
   foldWwwHostAlias,
   normalizeForgeWebHost
 } from '../../../shared/git/remotes/git-remote-host-alias'
+import { parseScpRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
 import { decodeURIComponentOrOriginal } from '../../../shared/text/lenient-uri-decoding'
 
 // Scoped local fork of the hosted-git-info@9.0.3 behavior Orca used.
 // Keep only the provider parsing and file/commit URL construction needed by source links.
-type HostedRemoteProvider = 'github' | 'gitlab' | 'bitbucket'
+type HostedRemoteProvider = 'github' | 'gitlab' | 'bitbucket' | 'gitea' | 'azure-devops'
 
 export type HostedRemote = {
   host: string
   path: string
   provider: HostedRemoteProvider
+  /** Set when the web UI is not at `https://<host>`. */
+  webOrigin?: string
 }
 
 type HostedRemoteHost = {
@@ -32,8 +35,10 @@ function providerForHost(host: string): HostedRemoteHost | null {
   if (
     (normalized === 'github.com' ||
       normalized === 'gitlab.com' ||
-      normalized === 'bitbucket.org') &&
-    (provider === 'github' || provider === 'gitlab' || provider === 'bitbucket')
+      normalized === 'bitbucket.org' ||
+      normalized === 'codeberg.org') &&
+    provider &&
+    provider !== 'azure-devops'
   ) {
     return { host: normalized, provider }
   }
@@ -63,13 +68,11 @@ export function parseHostedRemote(remoteUrl: string, sshHostname?: string): Host
     return host && path ? { ...host, path } : null
   }
 
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
-    const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([^\s]+)$/)
-    if (scpLike) {
-      const hosted = providerForHost(sshHostname ?? scpLike[1])
-      const path = cleanRemotePath(scpLike[2])
-      return hosted && path ? { host: hosted.host, path, provider: hosted.provider } : null
-    }
+  const scp = parseScpRemoteUrl(trimmed)
+  if (scp) {
+    const hosted = providerForHost(sshHostname ?? scp.host)
+    const path = cleanRemotePath(scp.path)
+    return hosted && path ? { host: hosted.host, path, provider: hosted.provider } : null
   }
 
   try {
@@ -87,6 +90,10 @@ export function parseHostedRemote(remoteUrl: string, sshHostname?: string): Host
 
 function encodeRemotePath(path: string): string {
   return path.split('/').map(encodeURIComponent).join('/')
+}
+
+function hostedRemoteWebUrl(remote: HostedRemote): string {
+  return `${remote.webOrigin ?? `https://${remote.host}`}/${encodeRemotePath(remote.path)}`
 }
 
 function encodeRelativePath(path: string): string {
@@ -115,11 +122,10 @@ export function buildHostedRemoteFileUrl(
     return null
   }
 
-  const encodedRepoPath = encodeRemotePath(remote.path)
   const encodedBranch = encodeURIComponent(branch)
   const encodedFilePath = encodeRelativePath(relativePath)
   const filePathSuffix = encodedFilePath ? `/${encodedFilePath}` : ''
-  const baseUrl = `https://${remote.host}/${encodedRepoPath}`
+  const baseUrl = hostedRemoteWebUrl(remote)
   const rangeEnd = endLine !== undefined && endLine > line ? endLine : undefined
 
   if (remote.provider === 'github') {
@@ -131,6 +137,20 @@ export function buildHostedRemoteFileUrl(
   if (remote.provider === 'gitlab') {
     const rangeSuffix = rangeEnd === undefined ? '' : `-${rangeEnd}`
     return `${baseUrl}/-/blob/${encodedBranch}${filePathSuffix}#L${line}${rangeSuffix}`
+  }
+  const isCommit = /^[\da-f]{40}(?:[\da-f]{24})?$/.test(branch)
+  if (remote.provider === 'azure-devops') {
+    // Azure has no HEAD version; without one it opens the default branch.
+    const version = branch === 'HEAD' ? '' : `&version=${isCommit ? 'GC' : 'GB'}${encodedBranch}`
+    // Azure marks a selection that ends before the first column of the line after it.
+    return `${baseUrl}?path=/${encodedFilePath}${version}&line=${line}&lineEnd=${(rangeEnd ?? line) + 1}&lineStartColumn=1&lineEndColumn=1&_a=contents`
+  }
+  if (remote.provider === 'gitea') {
+    const rangeSuffix = rangeEnd === undefined ? '' : `-L${rangeEnd}`
+    const refKind = isCommit ? 'commit' : 'branch'
+    // As on GitHub, a rendered document has no lines to jump to.
+    const sourceQuery = GITHUB_RENDERED_DOCUMENT.test(relativePath) ? '?display=source' : ''
+    return `${baseUrl}/src/${refKind}/${encodeRemotePath(branch)}${filePathSuffix}${sourceQuery}#L${line}${rangeSuffix}`
   }
   const atQuery = atBranch ? `?at=${encodeURIComponent(atBranch)}` : ''
   return `${baseUrl}/src/${encodedBranch}${filePathSuffix}${atQuery}${encodeBitbucketFileLineFragment(relativePath, line, rangeEnd)}`
@@ -145,7 +165,7 @@ export function buildHostedRemoteCommitUrl(
     return null
   }
 
-  const baseUrl = `https://${remote.host}/${encodeRemotePath(remote.path)}`
+  const baseUrl = hostedRemoteWebUrl(remote)
   const encodedSha = encodeURIComponent(normalizedSha)
 
   if (remote.provider === 'gitlab') {

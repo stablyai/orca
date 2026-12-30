@@ -72,7 +72,8 @@ function startFlow(
     flow: session.flow + 1
   }
   const gated = gateState(gateVerdict(gates), patch.retriedOnce ?? session.retriedOnce)
-  if (gated !== null) {
+  // A computer that serves no page can still be drawn by the app's own, which only the cache read finds.
+  if (gated !== null && gated.kind !== 'wall') {
     return step(session, { ...base, state: gated }, before)
   }
   // Every other verdict reads cache: cached bytes may render before the host answers, and only talking waits for it.
@@ -91,7 +92,10 @@ function onCacheRead(
   const manifestFirst = session.manifestFirst || refreshRequested
   // Only this read honors Try again / Reconnect's ask-first; keep it armed while read-manifest is in flight so a gate restart still checks first.
   const patch = { cached: generation, manifestFirst: false }
-  const verdict = gateVerdict(gates)
+  const verdict = gateVerdict(gates, generation?.compat)
+  if (verdict.kind === 'wall') {
+    return step(session, { ...patch, state: { kind: 'wall', verdict: verdict.verdict } })
+  }
   if (verdict.kind === 'open') {
     // A reachable host judges cache before it shows; bytes outside its window or routes let the manifest decide, as without cache.
     if (

@@ -126,7 +126,8 @@ export function revealBotSidebarRow({
   return cancel
 }
 
-function botsFolded(state: ReturnType<typeof useAppStore.getState>): boolean {
+/** Alone in the sidebar, Bots is always open, whatever fold is saved. */
+export function botsFolded(state: ReturnType<typeof useAppStore.getState>): boolean {
   if (!state.collapsedGroups.has(BOTS_GROUP_KEY)) {
     return false
   }

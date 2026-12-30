@@ -137,6 +137,11 @@ export function createBrowserProfileImportActions(
           if (!isCurrent(get())) {
             return
           }
+          const machine = clientHostBrowsers ? 'client' : 'remote'
+          if (get().detectedBrowsersHost?.machine !== machine) {
+            // Don't offer the other computer's browsers while the server lists its own.
+            set({ detectedBrowsers: [], detectedBrowsersLoaded: false, detectedBrowsersHost: null })
+          }
           const detected =
             clientHostBrowsers ??
             (
@@ -148,10 +153,7 @@ export function createBrowserProfileImportActions(
               )
             ).browsers
           browsers = browserPickerSources(detected)
-          detectedBrowsersHost = {
-            machine: clientHostBrowsers ? 'client' : 'remote',
-            hostLabel
-          }
+          detectedBrowsersHost = { machine, hostLabel }
         } else {
           const { detectedBrowsersLoaded, detectedBrowsers } = get()
           browsers = await desktopBrowserPickerSources(

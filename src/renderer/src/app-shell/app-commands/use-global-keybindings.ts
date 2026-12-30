@@ -9,7 +9,11 @@ import {
   findPluginCommandForKeybinding,
   globalShortcutTargetYields
 } from '@/lib/plugins/commands/plugin-command-keybindings'
-import { shouldMinimizeFloatingWorkspacePanelOnCloseShortcut } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
+import { useAgentShortcutContext } from './use-agent-shortcut-context'
+import {
+  isFloatingWorkspaceKeyTarget,
+  shouldMinimizeFloatingWorkspacePanelOnCloseShortcut
+} from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { selectedExplorerFolderIncludeGlob } from '@/components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
 import { useRunnablePluginCommands } from '@/lib/plugins/commands/plugin-command-board-alias'
@@ -62,10 +66,11 @@ export function useGlobalKeybindings(args: {
   const savedKeybindings = useAppStoreKey('keybindings')
   const unavailableActionIds = useAppStoreKey('settings', getUnavailableKeybindingActionIds)
   // As in main's dispatch: a switched-off action's saved chord must not swallow the key.
-  const keybindings = useMemo(
+  const available = useMemo(
     () => maskUnavailableKeybindingOverrides(savedKeybindings, unavailableActionIds),
     [savedKeybindings, unavailableActionIds]
   )
+  const { active: keybindings, floating } = useAgentShortcutContext(available)
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const terminalShortcutPolicy = useAppStoreKey(
     'settings',
@@ -73,7 +78,8 @@ export function useGlobalKeybindings(args: {
   )
   const pluginCommands = useRunnablePluginCommands()
 
-  const shortcutState: Omit<AppShortcutState, 'activeWorktreeId'> = {
+  const shortcutState = {
+    floating,
     activeView: layout.activeView,
     actions,
     floatingWorkspaceShortcutsActive,
@@ -116,11 +122,17 @@ export function useGlobalKeybindings(args: {
       ? createSecondaryWindowShortcutRouter(notifyTerminalCapture)
       : null
 
-    // The active worktree is read at dispatch: App deliberately does not re-render on workspace switches.
-    const readShortcutState = (): AppShortcutState => ({
-      ...shortcutStateRef.current,
-      activeWorktreeId: useAppStore.getState().activeWorktreeId
-    })
+    const readShortcutState = (target: EventTarget | null = null): AppShortcutState => {
+      const state = shortcutStateRef.current
+      return {
+        ...state,
+        keybindings:
+          state.floating !== state.keybindings && isFloatingWorkspaceKeyTarget(target)
+            ? state.floating
+            : state.keybindings,
+        activeWorktreeId: useAppStore.getState().activeWorktreeId
+      }
+    }
     const unregisterAppCommandDispatcher = registerAppCommandDispatcher((actionId, source) =>
       (
         createAppCommandHandlers(
@@ -133,7 +145,7 @@ export function useGlobalKeybindings(args: {
     )
 
     const dispatchShortcutInput = (input: ShortcutDispatchInput): void => {
-      const state = readShortcutState()
+      const state = readShortcutState(input.target)
       const {
         activeView,
         activeWorktreeId,
@@ -285,7 +297,7 @@ export function useGlobalKeybindings(args: {
     }
 
     const onSecondaryWindowKeyDown = (e: KeyboardEvent): void =>
-      routeSecondaryWindowShortcut?.(e, doubleTapReader.readKeyDown(e), shortcutStateRef.current)
+      routeSecondaryWindowShortcut?.(e, doubleTapReader.readKeyDown(e), readShortcutState(e.target))
     const onKeyDown = (e: KeyboardEvent & { doubleTapModifier?: PhysicalModifierToken }): void => {
       const detected = doubleTapReader.readKeyDown(e)
       if (e.repeat) {

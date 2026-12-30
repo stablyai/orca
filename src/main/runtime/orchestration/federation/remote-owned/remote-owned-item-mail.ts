@@ -77,7 +77,7 @@ function refusal(
   if (subject.link.state !== 'open') {
     return `This Run's link to ${server} is no longer open (re-paired or reset), so nothing more goes to Dispatch ${dispatchId} and its state there is no longer known here. ${refused} ${fresh}`
   }
-  const record = getRemoteDispatch(runtime.getOrchestrationDb(), dispatchId)
+  const record = getRemoteDispatch(runtime.parts.orchestration.getOrchestrationDb(), dispatchId)
   if (record && !isRemoteDispatchTerminal(record)) {
     return `Dispatch ${dispatchId} is still working on ${server}, and a working worker takes no work for an item. ${refused} Wait for its report. ${fresh}`
   }

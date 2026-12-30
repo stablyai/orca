@@ -1,3 +1,7 @@
+import {
+  openCodeProfileStatus,
+  replacementOpenCodeHome
+} from '../../../opencode/accounts/opencode-account-removal'
 import type { RuntimeBots } from '../runtime-bots-contract'
 import type { agentModelCatalogDeps } from '../../session-tabs/chat/agent-model-catalog-deps'
 import type { botChatHostDeps } from '../../session-tabs/chat/bot-chat-host-deps'
@@ -29,7 +33,7 @@ import {
 import { resolveStructuredWorkerIdentityForRoot } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { structuredAgentSettingGates } from '../launch/structured-agent-setting-gates'
 import { structuredChatWorkspaceTrustDecision } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
-import { claudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
+import { keepOpenClaudeConversations } from '../../../claude/transcripts/claude-open-chat-retention'
 import { nativeChatIdleStopMs } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
 import type { prWatchWorkspaceSources } from '../lifecycle/pr-watch-workspace-sources'
 import { workerDockFailureSink } from '../../orchestration/dock/worker-dock-provider-failures'
@@ -38,6 +42,7 @@ import { workerDockSourceOfSession } from '../../orchestration/dock/worker-dock-
 import type { WorkerAutoReleaseActivity } from '../../orchestration/terminal-authority/release/worker-auto-release-activity'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { isPhoneFinishSnoozed } from '../../push/notifications/thread-notification-snoozes'
 import { hostAntigravityChatCanSwitchAccount } from '../../../antigravity/chat/antigravity-chat-can-switch-account'
 import { acpAutoVersionFallbackAllowed } from '../../../agent-acp/acp-launch-registry'
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
@@ -105,7 +110,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   botAttentionDeliveryDeps: () => ReturnType<RuntimeBots['botAttentionDeliveryDeps']>
   readOrchestrationForPaneKey: NonNullable<StructuredAttentionDeps['readOrchestration']>
   dispatchMobileNotification: StructuredAttentionDeps['dispatch']
-  reconcileStructuredPromptAttention: StructuredAttentionDeps['reconcile']
+  settleStructuredPrompts: StructuredAttentionDeps['reconcile']
   workerTurnStopReportDeps: Omit<TurnStopReporterDeps, 'openExistingDb'>
   backfillBotBackgroundChats: () => Promise<void>
   /** One bounded pass at host start to close finished task and quiet side chats, then the
@@ -163,7 +168,6 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         () => context.requireStore(),
         botStructuredSessionWiring
       ),
-      claudeCliFlags: claudeCliFlagSupport,
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       isWorkspaceGone: (workspaceId, hostId) =>
         workspaceRecordGone(context.requireStore(), workspaceId, hostId),
@@ -189,8 +193,11 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       },
       launchAccountHome: (record, purpose) =>
         context.resolveStructuredAgentLaunchAccountHome(record, purpose),
-      resolveSwitchAccountHome: (agent, record, permissionMode) =>
-        context.resolveStructuredAgentSwitchAccountHome(agent, record, permissionMode),
+      openCodeProfileStatus,
+      resolveSwitchAccountHome: async (agent, record, permissionMode, model) =>
+        agent === record.provider
+          ? replacementOpenCodeHome(context.requireStore().getSettings(), model, record.accountHome)
+          : context.resolveStructuredAgentSwitchAccountHome(agent, record, permissionMode),
       canSwitchAntigravityAccount: (record) =>
         hostAntigravityChatCanSwitchAccount(
           record,
@@ -246,6 +253,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         context.structuredChatMessageOwed(sessionId, from),
       assertNoTerminalWriter: (record) => context.assertStructuredChatAcquireAdmissible(record),
       attentionDelivery: createStructuredAttentionMobileDelivery({
+        isFinishSnoozed: (paneKey, news) =>
+          isPhoneFinishSnoozed(context.requireStore(), paneKey, news),
         readNotificationSettings: () => context.requireStore().getSettings().notifications,
         readWorkspaceLabels: (scope) =>
           readStructuredAttentionWorkspaceLabels(context.requireStore(), scope),
@@ -253,7 +262,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         // The same contexts the session's chat row carries.
         readOrchestration: (paneKey) => context.readOrchestrationForPaneKey(paneKey),
         dispatch: context.dispatchMobileNotification.bind(context),
-        reconcile: (state) => context.reconcileStructuredPromptAttention(state)
+        reconcile: (state) => context.settleStructuredPrompts(state)
       }),
       createTurnAttention: () =>
         chatWorkerTurnStopReporter({
@@ -280,12 +289,12 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         resolveStructuredWorkerIdentityForRoot(sessionId, context.getExistingOrchestrationDb()) !==
           null && acpAutoVersionFallbackAllowed(agent, installed, minimum)
     }
-  }, request).then(async () => {
-    if (installs) {
-      context.redriveRestoredStructuredMail()
-    }
+  }, request).then(async (host) => {
     await context.backfillBotBackgroundChats()
     if (installs) {
+      // Claude can clean up within seconds of a wake, before the first scheduled sweep.
+      void keepOpenClaudeConversations(host.deps.store).catch(() => {})
+      context.redriveRestoredStructuredMail()
       context.closeFinishedBotChatsOnStart?.()
     }
   })

@@ -1,10 +1,13 @@
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
+import { foldSearchText } from '../../../src/shared/locale-lowercase-index'
 import { toComposedSearchQuery } from '../../../src/shared/quick-open/quick-open-path-search'
 import { splitWorktreeId } from '../../../src/shared/worktree/id'
 import { agentListEntryMatches } from './agent-list-row-text'
 import {
   agentStatusGroup,
   asTopLevel,
+  byLaneThenLastMessage,
+  byLastMessage,
   byStatusThenRecent,
   compareText,
   everyRow,
@@ -93,13 +96,13 @@ function agentRowProjectKey({ hostId, entry }: AgentListRow): string {
   return `${hostId}:${splitWorktreeId(entry.worktreeId)?.repoId ?? entry.repo}`
 }
 
-// Groups with something that needs the user lead, then the most recently active; ties by computer, then key.
+// Groups with something that needs the user lead, then the last one written to; ties by computer, then key.
 function sortByUrgencyThenRecent(drafts: readonly GroupDraft[]): GroupDraft[] {
   return drafts
     .map((group) => ({
       group,
       urgent: group.rows.some(rowNeedsYou) ? 0 : 1,
-      latest: group.rows.reduce((latest, row) => Math.max(latest, row.timeAt), -Infinity)
+      latest: group.rows.reduce((latest, row) => Math.max(latest, row.placedAt), -Infinity)
     }))
     .sort(
       (a, b) =>
@@ -155,7 +158,7 @@ export function buildAgentList(
   const anyLive = hosts.some((host) => host.live)
   // Paired isn't enough: with one computer's agents listed, its name on every row says nothing.
   const nameDesktop = hosts.filter((host) => host.roots.length > 0).length > 1
-  const query = toComposedSearchQuery(options.query.trim())
+  const query = toComposedSearchQuery(foldSearchText(options.query.trim()))
 
   // Unread is the desktop's verdict, or a relayed host's own. Rows with neither stay: hiding them
   // would claim they were read. A coordinator stays for its unread worker.
@@ -205,7 +208,13 @@ export function buildAgentList(
   ): AgentListSection => ({
     ...draft,
     kind,
-    rows: [...draft.rows].sort(byStatusThenRecent),
+    rows: [...draft.rows].sort(
+      kind === 'search'
+        ? byStatusThenRecent
+        : view.groupBy === 'status'
+          ? byLaneThenLastMessage
+          : byLastMessage
+    ),
     footer,
     nameDesktop: names
   })

@@ -84,6 +84,7 @@ export function BotToolEditor({
   onSave,
   onCancel,
   onSavingChange,
+  onUnsavedChange,
   words,
   parsePaste,
   onSaveMany,
@@ -98,6 +99,8 @@ export function BotToolEditor({
   onSave: (input: BotToolInput) => Promise<void>
   onCancel: () => void
   onSavingChange?: (saving: boolean) => void
+  /** Whether closing now loses something entered here. */
+  onUnsavedChange?: (unsaved: boolean) => void
   words?: BotToolEditorWords
   /** The servers a paste names; one by default. */
   parsePaste?: (text: string) => BotToolServer[]
@@ -107,9 +110,10 @@ export function BotToolEditor({
   initial?: BotToolServer
 }): React.JSX.Element {
   const t = useTranslate()
-  const [draft, setDraft] = useState(() =>
+  const [start] = useState(() =>
     saved ? draftFromServer(saved.server) : initial ? draftFromServer(initial) : emptyBotToolDraft()
   )
+  const [draft, setDraft] = useState(start)
   const [source, setSource] = useState('')
   const [readText, setReadText] = useState('')
   const [manual, setManual] = useState(Boolean(saved ?? initial))
@@ -133,6 +137,12 @@ export function BotToolEditor({
     )
     emptySecret?.focus()
   }, [initial, saved])
+
+  const unsaved = source.trim() !== '' || JSON.stringify(draft) !== JSON.stringify(start)
+  useEffect(() => {
+    onUnsavedChange?.(unsaved)
+    return () => onUnsavedChange?.(false)
+  }, [unsaved, onUnsavedChange])
 
   // A name already taken (before, or by an earlier try of this paste) is never added again.
   const picked =

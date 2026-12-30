@@ -15,11 +15,6 @@ export function getAvailabilityStatusLabel(
         'auto.components.taskSourceContextSummary.statusCheckingCapabilities',
         'checking server capabilities'
       )
-    case 'missing-task-source-capability':
-      return t(
-        'auto.components.taskSourceContextSummary.statusServerUpdateForTaskSources',
-        'server update needed for task sources'
-      )
     case 'missing-provider-auth':
       return t(
         'auto.components.taskSourceContextSummary.statusProviderAuthNeeded',

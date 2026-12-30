@@ -73,15 +73,13 @@ describe('TelegramRouter', () => {
     const stateStore = new TelegramStateStore(join(dir, 'state.json'))
     stores.push(stateStore)
     const recentContext = new TelegramRecentContext()
-    const migrations: [string, string][] = []
     const router = new TelegramRouter({
       stateStore,
       recentContext,
       getBot: (id) => bots.find((b) => b.id === id) ?? null,
-      onChatMigrated: (oldId, newId) => migrations.push([oldId, newId]),
       now: () => nowRef.value
     })
-    return { router, stateStore, recentContext, migrations, nowRef }
+    return { router, stateStore, recentContext, nowRef }
   }
 
   it('routes Stop but ignores prompt answers while the paired bot is paused', async () => {
@@ -196,6 +194,105 @@ describe('TelegramRouter', () => {
     await heard(oldId, { text: 'late' })
     await heard(oldId, { migrate_to_chat_id: newId })
     expect(groups()).toEqual([newId])
+  })
+
+  it('takes no message of a moved group for an older one with the same number', async () => {
+    const { router, nowRef } = createRouter([makeBot('bot-scout', 'Scout')])
+    const maya = { id: 500001, is_bot: false, first_name: 'Maya' }
+    const date = Math.floor(nowRef.value / 1000)
+    const cred = { ...SCOUT_CRED, botUsername: 'scout_bot' }
+    const asks = {
+      text: '@scout_bot hi',
+      entities: [{ type: 'mention' as const, offset: 0, length: 10 }]
+    }
+    let id = 0
+    const heard = (chatId: number, messageId: number, more = {}) =>
+      router.routeUpdate(cred, {
+        update_id: ++id,
+        message: {
+          message_id: messageId,
+          chat: { id: chatId, type: chatId === -5555 ? 'group' : 'supergroup', title: 'Launch' },
+          from: maya,
+          date,
+          ...more
+        }
+      })
+    const replyTo = (messageId: number, chatId: number) => ({
+      text: 'yes',
+      reply_to_message: { message_id: messageId, chat: { id: chatId }, from: maya, date }
+    })
+    expect(await heard(-5555, 7, asks)).toMatchObject({ isNewThread: true })
+    expect(await heard(-5555, 8, replyTo(7, -5555))).toMatchObject({ isNewThread: false })
+    await heard(-1005555, 1, { migrate_from_chat_id: -5555 })
+    // Its numbers begin again: 7 is somebody's message to the others now.
+    expect(await heard(-1005555, 9, replyTo(7, -1005555))).toEqual({ kind: 'ignore' })
+    const asksUnder7 = { ...asks, ...replyTo(7, -1005555), text: asks.text }
+    expect(await heard(-1005555, 10, asksUnder7)).toMatchObject({ isNewThread: true })
+  })
+
+  it('strips the group mention but keeps the same username in inline code', async () => {
+    const { router, nowRef } = createRouter([makeBot('bot-scout', 'Scout')])
+    const routed = await router.routeUpdate(
+      { ...SCOUT_CRED, botUsername: 'scout_bot' },
+      {
+        update_id: 1,
+        message: {
+          message_id: 1,
+          chat: { id: -500, type: 'group' },
+          from: { id: 500001, is_bot: false, first_name: 'Maya' },
+          date: Math.floor(nowRef.value / 1000),
+          text: '@scout_bot what does print("@scout_bot") print?',
+          entities: [
+            { type: 'mention', offset: 0, length: 10 },
+            { type: 'code', offset: 21, length: 19 }
+          ]
+        }
+      }
+    )
+    expect(routed).toMatchObject({ kind: 'message', text: 'what does print("@scout_bot") print?' })
+  })
+
+  it('uses each caption’s UTF-16 offsets for a pre block after an emoji and a hidden link', async () => {
+    const { router, nowRef } = createRouter([makeBot('bot-scout', 'Scout')])
+    const item = {
+      chat: { id: -500, type: 'group' as const },
+      from: { id: 500001, is_bot: false, first_name: 'Maya' },
+      date: Math.floor(nowRef.value / 1000),
+      media_group_id: 'album'
+    }
+    const first = {
+      ...item,
+      message_id: 1,
+      document: { file_id: 'a', file_unique_id: 'a' },
+      caption: '@scout_bot explain',
+      caption_entities: [{ type: 'mention', offset: 0, length: 10 }]
+    }
+    const second = {
+      ...item,
+      message_id: 2,
+      document: { file_id: 'b', file_unique_id: 'b' },
+      caption: '📚 docs\n@scout_bot\n  next()\n@scout_bot',
+      caption_entities: [
+        { type: 'text_link', offset: 3, length: 4, url: 'https://example.com/?q=@scout_bot' },
+        { type: 'pre', offset: 8, length: 19 },
+        { type: 'mention', offset: 28, length: 10 }
+      ]
+    }
+    const routed = await router.routeUpdate(
+      { ...SCOUT_CRED, botUsername: 'scout_bot' },
+      {
+        update_id: 2,
+        message: {
+          ...first,
+          caption: `${first.caption}\n${second.caption}`,
+          album: [first, second]
+        }
+      }
+    )
+    expect(routed).toMatchObject({
+      kind: 'message',
+      text: 'explain\n📚 docs (https://example.com/?q=@scout_bot)\n@scout_bot\n  next()'
+    })
   })
 
   it('marks a quoted message whose author may not ask, by id and never by name', async () => {

@@ -1,10 +1,11 @@
-import { projectHostSetupProjectionFromRepos } from '../../../../../../shared/project/host-setup/project-host-setup-projection'
 import {
+  getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { useAppStore } from '@/store/index'
+import { mergeProjectCompatibilityForHostRepoChange } from '@/store/repos/repo-catalog-identity'
 import { getRepoHostIdentity } from '../../../../../../shared/repository/repo-host-identity'
 
 type AddedRepoOwner = {
@@ -35,13 +36,15 @@ export function upsertAddedRepoWithProjectHostSetup(
   const repos = alreadyPresent
     ? state.repos.map((entry) => (getRepoHostIdentity(entry) === repoIdentity ? ownedRepo : entry))
     : [...state.repos, ownedRepo]
-  const projection = projectHostSetupProjectionFromRepos(repos)
 
   // Direct IPC bypasses repo-slice compatibility projection; synchronize project-first state here.
   useAppStore.setState({
     repos,
-    projects: projection.projects,
-    projectHostSetups: projection.setups
+    ...mergeProjectCompatibilityForHostRepoChange({
+      previous: { projects: state.projects, projectHostSetups: state.projectHostSetups },
+      nextRepos: repos,
+      hostId: getRepoExecutionHostId(ownedRepo)
+    })
   })
   return { alreadyPresent, repo: ownedRepo }
 }
