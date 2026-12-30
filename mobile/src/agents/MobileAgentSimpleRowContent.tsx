@@ -1,5 +1,6 @@
+import type { ReactElement } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
-import { Platform, Pressable, Text, View } from 'react-native'
+import { Platform, Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native'
 import { isRestartContinuationMessage } from '../../../src/shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
 import { getAgentRowPrimaryText } from '../../../src/shared/agent-status/presentation/agent-row-primary-text'
@@ -58,15 +59,7 @@ export function MobileAgentSimpleRowContent(props: {
     props.slot === 'working' || row.timeAt <= 0 ? null : (
       <SimpleRowSlot row={row} slot={props.slot} />
     )
-  const lines =
-    props.origin === undefined
-      ? simpleSessionLines(row, props.footer, props.computer, props.feedLead)
-      : {
-          title: markdownPreviewLine(row.title) || row.title,
-          chatTitle: true,
-          detail: props.origin || null,
-          place: null
-        }
+  const lines = rowLines(props)
   const where = lines.detail || lines.place
   const mark = row.entry.bot ? (
     <MobileBotAvatar
@@ -114,10 +107,7 @@ export function MobileAgentSimpleRowContent(props: {
   ) : (
     name
   )
-  // On Threads the first line says what is up, so its time or word stands there, over the agent. The time a
-  // snooze ends would cut the title short, so it goes below.
-  const onThreads = props.slot !== undefined
-  const returns = props.slot === 'until'
+  const { first, second } = rowEnds(props.slot, slot, mark, styles.end)
   // Keep the text parent mounted on Android when a reconnect clears stale opacity (RN #60018).
   // Nothing to say under the name: it sits in the middle, the mark and age stacked beside it.
   if (!where && !workers) {
@@ -128,8 +118,8 @@ export function MobileAgentSimpleRowContent(props: {
       >
         {title}
         <View style={styles.side}>
-          {onThreads ? slot : mark}
-          {onThreads ? mark : slot}
+          {first}
+          {second}
         </View>
       </View>
     )
@@ -138,10 +128,10 @@ export function MobileAgentSimpleRowContent(props: {
     <View collapsable={Platform.OS !== 'android'} style={[styles.text, row.stale && styles.stale]}>
       <View style={styles.titleLine}>
         {title}
-        {onThreads ? (returns ? null : slot) : mark}
+        {first}
       </View>
-      {where || slot || onThreads ? (
-        <View style={[styles.whereLine, onThreads && styles.whereLineMarked]}>
+      {where || second ? (
+        <View style={[styles.whereLine, props.slot && styles.whereLineMarked]}>
           {lines.detail ? (
             <Text style={[styles.where, styles.whereCapped]} numberOfLines={1}>
               {lines.detail}
@@ -152,14 +142,7 @@ export function MobileAgentSimpleRowContent(props: {
               {lines.detail ? ` · ${lines.place}` : lines.place}
             </Text>
           ) : null}
-          {onThreads ? (
-            <View style={styles.end}>
-              {returns ? slot : null}
-              {mark}
-            </View>
-          ) : (
-            slot
-          )}
+          {second}
         </View>
       ) : null}
       {workers ? (
@@ -191,6 +174,41 @@ export function MobileAgentSimpleRowContent(props: {
       ) : null}
     </View>
   )
+}
+
+function rowLines(props: Parameters<typeof MobileAgentSimpleRowContent>[0]): SimpleSessionLines {
+  const { row, origin } = props
+  return origin === undefined
+    ? simpleSessionLines(row, props.footer, props.computer, props.feedLead)
+    : {
+        title: markdownPreviewLine(row.title) || row.title,
+        chatTitle: true,
+        detail: origin || null,
+        place: null
+      }
+}
+
+/** What ends each line. On Threads the first says what is up, so its time or word stands there, over the
+ *  agent. The time a snooze ends would cut the title short, so it goes below. */
+function rowEnds(
+  kind: AgentRowSlot | undefined,
+  slot: ReactElement | null,
+  mark: ReactElement | null,
+  style: StyleProp<ViewStyle>
+): { first: ReactElement | null; second: ReactElement | null } {
+  if (kind === undefined) {
+    return { first: mark, second: slot }
+  }
+  const below = kind === 'until'
+  return {
+    first: below ? null : slot,
+    second: (
+      <View style={style}>
+        {below ? slot : null}
+        {mark}
+      </View>
+    )
+  }
 }
 
 /** One word, when a snooze ends, or how long ago; Feed's rows always say how long ago. */
