@@ -10255,7 +10255,9 @@
       "workspace": "Çalışma alanı",
       "project": "Proje",
       "agent": "Ajan",
-      "computer": "Bilgisayar"
+      "computer": "Bilgisayar",
+      "none": "Yok",
+      "pullRequest": "Pull request"
     },
     "options": {
       "groupBy": "Gruplama ölçütü",
@@ -10279,7 +10281,11 @@
       "idle": "Boşta",
       "results": "Sonuçlar",
       "needYouCount_one": "{{count}} sizi bekliyor",
-      "needYouCount_other": "{{count}} sizi bekliyor"
+      "needYouCount_other": "{{count}} sizi bekliyor",
+      "recent": "Son etkinlik",
+      "noPullRequest": "Pull request yok",
+      "limited": "Sınırlı",
+      "stopped": "Durduruldu"
     },
     "swipe": {
       "read": "Okundu",

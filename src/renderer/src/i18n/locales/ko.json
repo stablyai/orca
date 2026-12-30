@@ -26500,6 +26500,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "응답이 전달되지 않았습니다. 다시 시도하거나 취소한 후 처음부터 다시 시작하세요."
+    },
     "googleCookieClear": {
       "signInKeyword": "로그인",
       "unavailable": "선택한 호스트에서는 이 프로필에 사용할 수 없습니다.",
