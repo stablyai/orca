@@ -88,13 +88,16 @@ export function MobileTasksFilterSheet({
     }
     sourcesRef.current = sources
   }, [pager, sources])
-  const back = pager.page ? onBack : null
+  // Linear's and Jira's forms open over this sheet.
+  const covered = model.showLinearConnect || model.showJiraConnect
+  const back = pager.page && !covered ? onBack : null
   // Back from a page returns to the main sheet; the drawer's own claim closes it from there.
   useBottomDrawerModalHostBackClaim(back)
   useBackClaim(back)
   return (
     <BottomDrawer
       visible={model.taskUiReady && model.showFilterSheet}
+      interactive={!covered}
       onDismissChange={pager.page === 'project' ? model.cancelGitHubProjectAdd : undefined}
       onClose={() => model.setShowFilterSheet(false)}
       onAfterClose={pager.forget}

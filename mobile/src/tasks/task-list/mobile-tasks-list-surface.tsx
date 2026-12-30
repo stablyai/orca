@@ -1,4 +1,3 @@
-import type { ComponentProps } from 'react'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { OpenProjectRow } from '../project-board/use-open-project-row'
 import type { ProjectBoard } from '../project-board/use-project-board'
@@ -7,20 +6,21 @@ import { renderMobileTasksGitHubProjectList } from '../project-board/mobile-task
 import { renderMobileTasksLinearBoard } from '../providers/linear/mobile-tasks-linear-board'
 import { MobileTasksList } from './MobileTasksList'
 import { renderMobileTasksSupportState } from './mobile-tasks-list-state'
+import type { TaskTabLists } from './use-task-list-place'
 
 export function renderMobileTasksListSurface(
   model: ConnectionPresentationModel & ProjectBoard,
   openProjectRow: OpenProjectRow['setProjectRowItem'],
   colorScheme: MobileColorScheme,
   bottomBarHeight: number,
-  list: ComponentProps<typeof MobileTasksList>['list']
+  tabLists: TaskTabLists
 ) {
   // Kept rows are drawn as they were while a dropped connection comes back.
   if (!model.tasksSupported && !model.showsKeptRows) {
     return renderMobileTasksSupportState(model, bottomBarHeight)
   }
   if (model.tasksView !== 'board') {
-    return <MobileTasksList model={model} bottomBarHeight={bottomBarHeight} list={list} />
+    return <MobileTasksList model={model} bottomBarHeight={bottomBarHeight} tabLists={tabLists} />
   }
   return model.isGithubProjectSearch
     ? renderMobileTasksGitHubProjectList(model, openProjectRow, colorScheme, bottomBarHeight)

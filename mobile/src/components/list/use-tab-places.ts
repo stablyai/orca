@@ -15,9 +15,13 @@ export function useTabPlaces(
   useLayoutEffect(() => {
     const switched = open.current.tab !== tab
     open.current = { tab, shows }
+    const place = places.current.get(tab)
     if (switched) {
-      const place = places.current.get(tab)
-      list.current?.scrollTo({ y: place?.shows === shows ? place.y : 0, animated: false })
+      const y = place?.shows === shows ? place.y : 0
+      places.current.set(tab, { shows, y })
+      list.current?.scrollTo({ y, animated: false })
+    } else if (place) {
+      place.shows = shows
     }
   }, [list, shows, tab])
   return {

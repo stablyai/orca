@@ -75,6 +75,11 @@ export function useTaskListCache(view: TaskListView, savedRepoKey: string) {
   const shownProviderRef = useRef<string | null>(null)
   // The list the rows on screen were read for; only a re-read of that same list may stand on them.
   const shownListRef = useRef<string | null>(null)
+  const [shownList, setShownList] = useState<string | null>(null)
+  const noteShownList = useCallback((list: string | null): void => {
+    shownListRef.current = list
+    setShownList(list)
+  }, [])
   const shownRowsRef = useRef(view.items)
   useLayoutEffect(() => {
     shownRowsRef.current = view.items
@@ -91,7 +96,7 @@ export function useTaskListCache(view: TaskListView, savedRepoKey: string) {
   const paintRows = useCallback(
     (key: HostQueryKey, kept: TaskListSnapshot, provider: string, underRead: boolean): void => {
       shownProviderRef.current = provider
-      shownListRef.current = hashKey(key)
+      noteShownList(hashKey(key))
       setRowsReadAt(queryClient.getQueryState(key)?.dataUpdatedAt || null)
       view.setItems(kept.items)
       if (underRead) {
@@ -166,7 +171,7 @@ export function useTaskListCache(view: TaskListView, savedRepoKey: string) {
     }
     const awaiting = whenStored(key, paint, () => {
       if (shownRowsRef.current.length > 0) {
-        shownListRef.current = null
+        noteShownList(null)
         setItems([])
         resetGitHubItemsState()
       }
@@ -237,7 +242,7 @@ export function useTaskListCache(view: TaskListView, savedRepoKey: string) {
       queryClient.setQueryData(taskLastListKey(hostId, provider), params)
       const key = taskListKey(hostId, params)
       const queryHash = hashKey(key)
-      shownListRef.current = queryHash
+      noteShownList(queryHash)
       if (hostedRepos !== undefined) {
         recordStreamSnapshotSource(queryClient, queryHash, hostedReposSignature(hostedRepos))
       }
@@ -273,7 +278,7 @@ export function useTaskListCache(view: TaskListView, savedRepoKey: string) {
   const clearShown = useCallback((): void => {
     awaitingStoredRef.current = null
     shownProviderRef.current = null
-    shownListRef.current = null
+    noteShownList(null)
     setRevalidating(false)
   }, [])
   // The GitHub page count lands after the rows; keep it with them.
@@ -329,6 +334,8 @@ export function useTaskListCache(view: TaskListView, savedRepoKey: string) {
   return {
     revalidating,
     rowsReadAt,
+    /** The rows on screen are still another list's; the open one's kept rows replace them. */
+    keptListPending: !taskUiReady && openListHash !== shownList,
     begin,
     beginInFlight,
     shown,

@@ -13,14 +13,14 @@ import { renderMobileTasksListState } from './mobile-tasks-list-state'
 import { TaskListRow } from './TaskListRow'
 import { useListTouched } from './use-list-touched'
 import { useSteadyEntries } from './use-steady-entries'
-import { useTaskListPlace, type TaskListPlaces, type TaskListRef } from './use-task-list-place'
+import { useTaskListPlace, type TaskTabLists } from './use-task-list-place'
 
 const entryKey = (entry: TaskListEntry) => entry.key
 
 type TasksListProps = {
   model: ConnectionPresentationModel
   bottomBarHeight: number
-  list: TaskListRef
+  tabLists: TaskTabLists
 }
 
 function listHeading(model: ConnectionPresentationModel): string {
@@ -55,7 +55,6 @@ function Heading({ title, count, first }: { title: string; count?: number; first
 /** A tab's tasks from every source: For you in its sections, Issues and Pull requests as one list. */
 export function MobileTasksList(props: TasksListProps) {
   const { model, bottomBarHeight } = props
-  const [places] = useState<TaskListPlaces>(() => new Map())
   const listState = renderMobileTasksListState(
     model,
     model.displayedEntries.length,
@@ -66,6 +65,7 @@ export function MobileTasksList(props: TasksListProps) {
   }
   // Another search or filter is another list, which starts at its top.
   const listId = [
+    model.hostId,
     model.tasksView,
     model.taskState,
     model.taskSort,
@@ -77,20 +77,20 @@ export function MobileTasksList(props: TasksListProps) {
     model.jiraConnection.selection,
     model.selectedGitLabTodoRepoId
   ].join('\n')
-  return <TaskRows key={listId} {...props} listId={listId} places={places} />
+  return <TaskRows key={listId} {...props} listId={listId} />
 }
 
 function TaskRows({
   model,
   bottomBarHeight,
-  list,
-  listId,
-  places
-}: TasksListProps & { listId: string; places: TaskListPlaces }) {
+  tabLists,
+  listId
+}: TasksListProps & { listId: string }) {
   const styles = useThemedStyles(stylesSheet)
   const {
     colorScheme,
     colors,
+    connState,
     githubCanLoadUncountedNextPage,
     githubCanRetryPage,
     githubCanShowPagination,
@@ -100,6 +100,7 @@ function TaskRows({
     githubTotalPages,
     handleGitHubPageChange,
     insets,
+    keptListPending,
     listsGitHub,
     loadMoreTaskStreams,
     loading,
@@ -113,6 +114,7 @@ function TaskRows({
     streamsHasMore,
     streamsLoadingMore,
     streamsReading,
+    streamsSettled,
     taskSort,
     taskUiReady,
     tasksView,
@@ -120,12 +122,14 @@ function TaskRows({
   } = model
   const [rows] = useState<ListRows>(() => new Map())
   const place = useTaskListPlace({
-    places,
+    tabLists,
     tab: tasksView,
     listId,
-    list,
     entries: model.displayedEntries,
-    filling: githubListPending
+    filling:
+      githubListPending ||
+      (listsGitHub && keptListPending) ||
+      (connState === 'connected' && !streamsSettled)
   })
   const { touched, touchProps, keepTouched } = useListTouched()
   const admitRepoSortPages = listsGitHub && tasksView !== 'for-you' && taskSort === 'repository'
@@ -223,7 +227,7 @@ function TaskRows({
       }}
     >
       <FlatList
-        ref={list}
+        ref={place.list}
         initialNumToRender={place.initialNumToRender}
         onScroll={(event) => {
           keepTouched()

@@ -76,6 +76,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     cancelRead,
     rememberPageCount,
     isListShown,
+    keptListPending,
     revalidating,
     rowsReadAt
   } = useTaskListCache(model, savedRepoKey)
@@ -409,6 +410,7 @@ export function useMobileTasksTaskListLoading(model: TaskStreamsModel) {
     githubPagesShifted,
     setGithubPagesShifted,
     pagesGenerationRef,
+    keptListPending,
     revalidating,
     rowsReadAt
   }
