@@ -15,12 +15,13 @@ export const CHAT_WORKER_METHODS = {
   send: 'chat.send',
   edit: 'chat.edit',
   remove: 'chat.remove',
+  busy: 'chat.busy',
   /** Also answers for a connect that failed or was given up: afterwards nothing of it is left. */
   close: 'chat.close'
 } as const
 
 /** The functions of a connection that a plugin may leave out. */
-export const CHAT_OPTIONAL_CALLS = ['edit', 'remove'] as const
+export const CHAT_OPTIONAL_CALLS = ['edit', 'remove', 'busy'] as const
 export type ChatOptionalCall = (typeof CHAT_OPTIONAL_CALLS)[number]
 
 /** worker → host: the plugin's `Chat`. Only `orca.chat` may send them, never `orca.host.call`. */
