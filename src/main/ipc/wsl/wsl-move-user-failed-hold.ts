@@ -59,16 +59,16 @@ async function failed(distro: string, result: WslMovePreview | WslMoveResult): P
     : outcome.next === 'transient' && !outcome.excused && !NEVER_HOLDS.has(outcome.reason)
 }
 
-/** `started`: from Move, not from the dialog's check. */
+/** `started`: from Move, not from the dialog's check. `counts`: asked right before the hold is saved. */
 export async function noteUserMoveResult(
   distro: string,
   result: WslMovePreview | WslMoveResult,
   started: boolean,
-  isLatest: () => boolean = () => true
+  counts: (ran: boolean) => boolean = () => true
 ): Promise<void> {
   if (await failed(distro, result)) {
     const ran = started && !(result.outcome === 'refused' && CHECK_TELLS.has(result.code))
-    if (ran || isLatest()) {
+    if (counts(ran)) {
       await noteWslUserMoveFailed(distro, ran)
     }
   }
@@ -85,19 +85,20 @@ export async function notingUserMove<T extends WslMovePreview | WslMoveResult>(
   stillWanted: () => boolean = () => true
 ): Promise<T> {
   const passed = wslMoveChecksPassed(distro)
-  // A newer check that passed ended what this one would hold for.
-  const isLatest = (): boolean => wslMoveChecksPassed(distro) === passed
+  // A newer check that passed ended what this check would hold for, never a move that failed since.
+  const counts = (ran: boolean): boolean =>
+    stillWanted() && (ran || wslMoveChecksPassed(distro) === passed)
   let result: T
   try {
     result = await run()
   } catch (error) {
-    if (stillWanted() && (await threwByItself(distro, error)) && isLatest()) {
+    if (stillWanted() && (await threwByItself(distro, error)) && counts(started)) {
       await noteWslUserMoveFailed(distro, false)
     }
     throw error
   }
   if (stillWanted()) {
-    await noteUserMoveResult(distro, result, started, isLatest)
+    await noteUserMoveResult(distro, result, started, counts)
   }
   return result
 }
@@ -114,8 +115,17 @@ export function notingUsersPreview(preview: Ports['preview']): Ports['preview'] 
 
 export function notingUsersStart(start: Ports['start']): Ports['start'] {
   return (distro, stillWanted, fromPreview, initiator, prepare) => {
-    const run = () => start(distro, stillWanted, fromPreview, initiator, prepare)
-    return initiator === 'user' ? notingUserMove(distro, true, run) : run()
+    // Withdrawn while the window was asked; once it goes on, its failure counts whatever is chosen.
+    let goesOn = false
+    const mayGoOn = (): boolean => {
+      const wanted = stillWanted()
+      goesOn ||= wanted
+      return wanted
+    }
+    const run = () => start(distro, mayGoOn, fromPreview, initiator, prepare)
+    return initiator === 'user'
+      ? notingUserMove(distro, true, run, () => goesOn || stillWanted())
+      : run()
   }
 }
 

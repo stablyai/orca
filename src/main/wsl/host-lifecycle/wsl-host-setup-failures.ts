@@ -451,9 +451,10 @@ export async function noteWslMoveGivenBack(distro: string): Promise<void> {
 /** A check leaves nothing behind: what stayed for Git, or was given back, moves with a click now. */
 export async function noteWslMoveReady(distro: string): Promise<void> {
   failures?.notePass(distro)
+  // First: it must not end what fails right after this check.
+  await failures?.drop([userCheckKey(distro)])
   await failures?.dropReason(leftKey(distro), 'left_git_unreadable')
   await failures?.dropReason(leftKey(distro), 'left_given_back')
-  await failures?.drop([userCheckKey(distro)])
 }
 
 /** How many checks of the whole distro passed in this run. */

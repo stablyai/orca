@@ -141,6 +141,10 @@ function stoppedStateReason(state: WslMoveOrchestratorState): WslMoveStoppedReas
 /** At launch, before the window restores a project: the orchestrator reads its records only later. */
 export async function noteSavedStoppedMoves(userDataPath: string): Promise<void> {
   const saved = await readSavedWslMoveOrchestrator(userDataPath)
+  if (saved?.missing) {
+    // A damaged file may be set aside with none in its place: only the orchestrator ends that hold.
+    return
+  }
   const known = saved && !saved.holdDistrosOnceListed
   await noteWslMovesRead(known ? distrosOf(saved.unknownKeys) : 'all')
   noteStoppedMoves(saved?.records ?? [])

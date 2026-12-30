@@ -323,12 +323,15 @@ export async function readSavedWslMoveOrchestrator(userDataPath: string): Promis
   records: WslMoveOrchestratorRecord[]
   unknownKeys: string[]
   holdDistrosOnceListed?: boolean
+  missing?: true
 } | null> {
   let text: string
   try {
     text = await readFile(wslMoveOrchestratorStorePath(userDataPath), 'utf8')
   } catch (error) {
-    return errnoCodeOrUnknown(error) === 'ENOENT' ? { records: [], unknownKeys: [] } : null
+    return errnoCodeOrUnknown(error) === 'ENOENT'
+      ? { records: [], unknownKeys: [], missing: true }
+      : null
   }
   const read = parseSidecar(text)
   if (read.kind !== 'readable') {

@@ -32,12 +32,15 @@ export function withWslMoveOwnMoveNotice(
     if (outcome.next === 'done' || outcome.next === 'waiting') {
       const settled = withoutWslMoveUsersPart(withoutWslMoveNeedsAttention(next))
       // Their Retry has no dialog to say that some projects are left.
-      return outcome.next === 'done' && outcome.later
+      const { migrationId, later } = outcome
+      const pending = outcome.next === 'waiting' ? { pending: true as const } : {}
+      return later
         ? withWslMoveNotice(settled, {
             kind: 'moved',
-            migrationId: outcome.migrationId,
-            later: outcome.later,
-            byUser: true
+            migrationId,
+            later,
+            byUser: true,
+            ...pending
           })
         : settled
     }
