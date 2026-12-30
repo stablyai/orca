@@ -125,7 +125,7 @@ export function PluginDetailPage({
     entry,
     name,
     model,
-    unavailable: Boolean(listing?.blockedByKillList) || tooNew,
+    unavailable: Boolean(model.block) || tooNew,
     busy,
     install,
     onConsent

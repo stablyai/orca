@@ -45,8 +45,9 @@ export class PluginPreviewCache {
       return cached.request
     }
     const request = this.load(listing).then((result) => {
-      // Why: only successes are cached, so Retry asks again.
-      if (!result.ok && this.entries.get(id)?.request === request) {
+      // Why: only successes are cached, so Retry asks again. Orca may check a version any time.
+      const isFinal = result.ok && !result.preview.blockedByKillList?.unchecked
+      if (!isFinal && this.entries.get(id)?.request === request) {
         this.entries.delete(id)
       }
       return result

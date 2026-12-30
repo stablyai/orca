@@ -1,5 +1,6 @@
 import { disposeAgentCliAutoUpdate } from '../runtime/construction/runtime-agent-cli-auto-update'
 import type { DesktopCore } from './desktop-core'
+import { stopRefreshingApprovedChatApps } from '../plugins/chat-apps/chat-app-approval'
 import type { DesktopCoreProfile } from './desktop-core-startup-failure'
 import type { NamedQuitTeardown } from '../startup/quit/quit-teardown-deadline'
 import { settleWithinMs } from '../startup/quit/quit-teardown-deadline'
@@ -87,6 +88,7 @@ function stopPluginsAndSessions(
   } else {
     core.pluginKillListService?.dispose()
     core.pluginKillListService = null
+    stopRefreshingApprovedChatApps()
     core.pluginMarketplaceService = null
     core.pluginMarketplaceInstaller = null
     core.ensurePluginMarketplaceServices = null

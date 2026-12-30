@@ -19,13 +19,12 @@ export function PluginDetailStatusAlert({
   orcaVersion: string | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { entry, plugin, listing, stale } = model
+  const { entry, plugin, block, stale } = model
   const showNewer = (
     <Button variant="outline" size="xs" disabled={model.rereading} onClick={model.showNewer}>
       {t('auto.components.settings.PluginDetailPage.showNewer', 'Show newer')}
     </Button>
   )
-  const block = plugin ? plugin.blockedByKillList : listing?.blockedByKillList
   if (block?.unchecked) {
     return (
       <Alert
@@ -80,12 +79,12 @@ export function PluginDetailStatusAlert({
       />
     )
   }
-  if (!plugin && listing?.blockedByKillList) {
+  if (!plugin && block) {
     return (
       <Alert
         tone="destructive"
         title={t('auto.components.settings.PluginStatus.blocked', 'Blocked')}
-        body={pluginBlockCopy(listing.blockedByKillList, t)}
+        body={pluginBlockCopy(block, t)}
       />
     )
   }

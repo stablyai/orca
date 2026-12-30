@@ -9,22 +9,24 @@ import type { PluginCatalogRelease } from '#shared/plugins/catalog/plugin-catalo
 import type { PluginBlockNotice } from '#shared/plugins/catalog/plugin-kill-list'
 import { PLUGIN_CHAT_APPS_UNCHECKED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
 import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
-import { PluginPublishedList } from '../catalog/plugin-published-list'
+import {
+  PluginPublishedList,
+  readPluginPublishedList,
+  type PluginPublishedListKind
+} from '../catalog/plugin-published-list'
+
+const APPROVED_CHAT_APPS: PluginPublishedListKind<ApprovedChatApps> = {
+  label: 'list of approved chat plugins',
+  // Not in the kill list: released Orca refuses that whole file once it has another field.
+  url: 'https://orca.dev/plugins/approved-chat-apps.json',
+  fileName: 'plugin-approved-chat-apps.json',
+  schema: approvedChatAppsSchema,
+  merge: mergeApprovedChatApps
+}
 
 export class ApprovedChatAppsService extends PluginPublishedList<ApprovedChatApps> {
   constructor(pluginsDataDir: string, fetcher?: typeof fetch) {
-    super(
-      {
-        label: 'list of approved chat plugins',
-        // Not in the kill list: released Orca refuses that whole file once it has another field.
-        url: 'https://orca.dev/plugins/approved-chat-apps.json',
-        fileName: 'plugin-approved-chat-apps.json',
-        schema: approvedChatAppsSchema,
-        merge: mergeApprovedChatApps
-      },
-      pluginsDataDir,
-      fetcher
-    )
+    super(APPROVED_CHAT_APPS, pluginsDataDir, fetcher)
   }
 
   find(pluginKey: string, contentHash: string): ApprovedChatAppEntry | null {
@@ -40,7 +42,19 @@ export function bindApprovedChatApps(next: ApprovedChatAppsService | null): void
   approved = next
 }
 
-function noticeOf(pluginKey: string, contentHash: string | null): PluginBlockNotice | null {
+/** At the end of Orca: what runs stays approved until it is closed. */
+export function stopRefreshingApprovedChatApps(): void {
+  approved?.dispose()
+}
+
+type FindApproved = (pluginKey: string, contentHash: string) => ApprovedChatAppEntry | null
+const findApproved: FindApproved = (...of) => approved?.find(...of) ?? null
+
+function noticeOf(
+  pluginKey: string,
+  contentHash: string | null,
+  find: FindApproved = findApproved
+): PluginBlockNotice | null {
   if (contentHash === null) {
     return {
       unchecked: true,
@@ -48,29 +62,41 @@ function noticeOf(pluginKey: string, contentHash: string | null): PluginBlockNot
         'This Orca runs only chat app plugins that Orca has checked. To try your own, build Orca from source with ORCA_CHAT_APP_PLUGINS=main.'
     }
   }
-  const entry = approved?.find(pluginKey, contentHash)
+  const entry = find(pluginKey, contentHash)
   return entry
     ? (entry.withdrawn ?? null)
     : { unchecked: true, reason: 'Orca has not checked this version of the plugin yet.' }
 }
 
+type ChatAppFiles = { pluginKey: string; manifest: PluginManifest; contentHash: string | null }
+
+const needsApproval = ({ manifest }: ChatAppFiles): boolean =>
+  !PLUGIN_CHAT_APPS_UNCHECKED && manifest.contributes.chatApps !== undefined
+
 /** Why a plugin may not run although the person approved it: it has a chat app, and these are not
  *  files that Orca has checked. A development folder never is. */
-export function chatAppApprovalNotice(plugin: {
-  pluginKey: string
-  manifest: PluginManifest
-  contentHash: string | null
-}): PluginBlockNotice | null {
-  return PLUGIN_CHAT_APPS_UNCHECKED || plugin.manifest.contributes.chatApps === undefined
-    ? null
-    : noticeOf(plugin.pluginKey, plugin.contentHash)
+export function chatAppApprovalNotice(
+  plugin: ChatAppFiles,
+  find?: FindApproved
+): PluginBlockNotice | null {
+  return needsApproval(plugin) ? noticeOf(plugin.pluginKey, plugin.contentHash, find) : null
 }
 
-/** The same for files that are about to be installed: they may be newer than the list Orca has. */
+/** The same by the list on the disk, for while plugins are off and no list is loaded. */
+export async function readChatAppApprovalNotice(
+  pluginsDataDir: string
+): Promise<(plugin: ChatAppFiles) => PluginBlockNotice | null> {
+  const list = await readPluginPublishedList(APPROVED_CHAT_APPS, pluginsDataDir).catch(() => null)
+  return (plugin) =>
+    chatAppApprovalNotice(plugin, (...of) => (list ? findApprovedChatApp(list, ...of) : null))
+}
+
+/** The same for files that are about to be installed: since Orca loaded the list, they may have been
+ *  checked, or taken back. */
 export async function latestChatAppApprovalNotice(
-  plugin: Parameters<typeof chatAppApprovalNotice>[0]
+  plugin: ChatAppFiles
 ): Promise<PluginBlockNotice | null> {
-  if (chatAppApprovalNotice(plugin)?.unchecked) {
+  if (needsApproval(plugin) && plugin.contentHash !== null) {
     await refreshApprovedChatApps()
   }
   return chatAppApprovalNotice(plugin)

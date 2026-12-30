@@ -13,6 +13,7 @@ import { isSamePluginSource } from '#shared/plugins/catalog/plugin-marketplace'
 import { installedCatalogSource } from '#shared/plugins/catalog/plugin-installed-catalog'
 import { releaseAuthorRepository } from '#shared/plugins/catalog/plugin-repository-link'
 import {
+  chatAppApprovalNotice,
   latestChatAppApprovalNotice,
   refreshApprovedChatApps
 } from '../chat-apps/chat-app-approval'
@@ -71,7 +72,8 @@ export class PluginMarketplaceInstaller {
     pluginKey: string
   ): Promise<PluginMarketplaceInstallPreview> {
     let listing = await this.requireListing(marketplaceSourceId, pluginKey)
-    if (listing.uncheckedVersion) {
+    const listIsFresh = listing.uncheckedVersion !== undefined
+    if (listIsFresh) {
       // It may have been checked since Orca last loaded the list.
       await refreshApprovedChatApps()
       listing = await this.requireListing(marketplaceSourceId, pluginKey)
@@ -85,7 +87,11 @@ export class PluginMarketplaceInstaller {
     )
     const authorRepository = releaseAuthorRepository(listing.release)
     const blocked =
-      listing.blockedByKillList ?? (await latestChatAppApprovalNotice({ ...files, pluginKey }))
+      listing.blockedByKillList ??
+      (await (listIsFresh ? chatAppApprovalNotice : latestChatAppApprovalNotice)({
+        ...files,
+        pluginKey
+      }))
     // Why every preview, not only updates: an install link to an installed plugin replaces it too.
     const moved = marketplaceInstallMoved(await this.readLockEntry(pluginKey), listing.source)
     return {

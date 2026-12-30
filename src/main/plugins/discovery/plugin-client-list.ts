@@ -8,6 +8,7 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { getActiveTeamCapabilities } from '../../orca-profiles/cloud-auth/active-team-capabilities'
 import { PLUGIN_KILL_LIST } from '../catalog/plugin-kill-list-service'
 import { readPluginPublishedList } from '../catalog/plugin-published-list'
+import { readChatAppApprovalNotice } from '../chat-apps/chat-app-approval'
 import { getCatalogManagingTeams } from '../catalog/plugin-marketplace-team-policy'
 import { findTeamPluginBlock } from '../installation/plugin-team-install-policy'
 import {
@@ -75,7 +76,8 @@ export async function listInstalledPluginsWhileDisabled(input: {
   settings: GlobalSettings
 }): Promise<PluginHostListEntry[]> {
   const pluginsDir = getUserPluginsDir(input.userDataPath)
-  const [lock, discovered, cachedKillList] = await Promise.all([
+  const pluginsDataDir = getPluginsDataDir(input.userDataPath)
+  const [lock, discovered, cachedKillList, chatAppNotice] = await Promise.all([
     readPluginLockfile(pluginsDir, { persistRecovery: false }),
     discoverPlugins({
       pluginsDir,
@@ -83,9 +85,8 @@ export async function listInstalledPluginsWhileDisabled(input: {
       hostVersion: pluginHostVersion(input.appVersion),
       persistLockfileRecovery: false
     }),
-    readPluginPublishedList(PLUGIN_KILL_LIST, getPluginsDataDir(input.userDataPath)).catch(
-      () => null
-    )
+    readPluginPublishedList(PLUGIN_KILL_LIST, pluginsDataDir).catch(() => null),
+    readChatAppApprovalNotice(pluginsDataDir)
   ])
   if (discovered.length === 0) {
     return []
@@ -99,6 +100,7 @@ export async function listInstalledPluginsWhileDisabled(input: {
     workerState: () => ({ state: 'inactive', restarts: 0 }),
     activationError: () => null,
     captureLog: () => () => {},
+    chatAppNotice,
     options: {
       getPluginConsents: () => normalizePluginConsents(input.settings.pluginConsents),
       getDisabledPlugins: () => normalizePluginIdList(input.settings.disabledPlugins),
