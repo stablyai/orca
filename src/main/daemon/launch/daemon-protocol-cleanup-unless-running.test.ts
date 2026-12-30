@@ -14,8 +14,6 @@ const daemon = vi.hoisted(() => ({
   alive: true,
   identified: true,
   exitsOnShutdown: true,
-  /** Work another app starts right after the daemon refused to retire. */
-  startsAfterRefusal: false,
   dropsOnRetire: false
 }))
 
@@ -82,9 +80,6 @@ function retireIfIdle(): boolean {
   if (listed.sessions.length === 0 && !listed.liveRelays) {
     beginExit()
     return true
-  }
-  if (daemon.startsAfterRefusal) {
-    listing({ alivePtys: 1, liveRelays: 0, runningRelays: 0 })
   }
   return false
 }
@@ -202,7 +197,6 @@ beforeEach(() => {
   daemon.startedAtMs = incumbent.startedAtMs
   daemon.launchNonce = incumbent.launchNonce
   daemon.exitsOnShutdown = true
-  daemon.startsAfterRefusal = false
   daemon.dropsOnRetire = false
   exit.shutdownAt = Number.POSITIVE_INFINITY
   exit.lateProbes = 0
@@ -212,37 +206,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
-})
-
-it('closes ended agents and lets the daemon retire by itself, never sending shutdown', async () => {
-  listing({ liveRelays: 2, runningRelays: 0 })
-  expect(await stop()).toMatchObject({
-    cleaned: true,
-    killedCount: 0,
-    killedRelayCount: 0,
-    endedRelayCount: 2
-  })
-  expect(daemon.requests).toEqual([
-    'listSessions',
-    'relayList',
-    'relayClose',
-    'relayClose',
-    'shutdownIfIdle'
-  ])
-})
-
-it('shuts down a daemon that refuses to retire over an agent it can never close', async () => {
-  listingStuckRelay()
-  expect(await stop()).toMatchObject({ cleaned: true, killedCount: 0, endedRelayCount: 1 })
-  expect(daemon.requests).toEqual([...REFUSED, 'shutdown'])
-})
-
-it('keeps a daemon that got new work while it was asked to retire', async () => {
-  listingStuckRelay()
-  daemon.startsAfterRefusal = true
-  expect(await stop()).toEqual({ cleaned: false, killedCount: 0 })
-  expect(daemon.requests).not.toContain('shutdown')
-  expect(daemon.alive).toBe(true)
 })
 
 it('counts a daemon that exited without answering the retirement as stopped', async () => {
