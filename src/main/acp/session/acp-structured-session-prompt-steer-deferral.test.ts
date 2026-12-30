@@ -13,8 +13,8 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
-import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
-import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
@@ -87,7 +87,7 @@ async function openAntigravityChat() {
     dataDirectory: tmpdir(),
     readProcessStartTime: async () => 1,
     connect: (input, connectOptions) => new FakeAcpChild(input, connectOptions, agent),
-    onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
+    onDispatchSettledLate: (settlement) => host?.mutations.settleLateDispatch(settlement),
     onEvent: (event) => host?.handleAdapterEvent(event)
   })
   const agents = new StructuredAgentRegistry([
@@ -199,7 +199,7 @@ async function openAntigravityChat() {
         expectedRevision: card.revision,
         optionId: kind === 'question' ? 'o1' : 'allow'
       }
-      const answer = await rig.host.respondToPrompt(QUEUED_RIG_CALLER, {
+      const answer = await rig.host.mutations.respondToPrompt(QUEUED_RIG_CALLER, {
         envelope: rig.envelope(fields, `agentSession.respondTo:${kind}`, hostTestOperationId()),
         kind,
         ...fields
