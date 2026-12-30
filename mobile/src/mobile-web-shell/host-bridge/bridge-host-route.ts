@@ -29,7 +29,11 @@ export type BridgeHostRoute = {
   // Hold changed insets even when posting fails so the next ready carries them.
   readonly publishSafeAreaInsets: (next: BridgeSafeAreaInsets, deliverable: boolean) => void
   readonly keyboardInset: () => number
-  readonly publishKeyboardInset: (next: number, deliverable: boolean) => void
+  readonly publishKeyboardInset: (
+    next: number,
+    motionMs: number | undefined,
+    deliverable: boolean
+  ) => void
   /** The fold the next `init` carries; null when none splits the page. */
   readonly pageGeometry: () => BridgePageGeometry
   readonly publishPageGeometry: (next: BridgePageGeometry, deliverable: boolean) => void
@@ -49,6 +53,7 @@ export type BridgeHostRoute = {
   readonly shown: () => {
     safeAreaInsets: BridgeSafeAreaInsets
     keyboardInset: number
+    keyboardMotionMs: number | undefined
     pageGeometry: BridgePageGeometry
     foldDivision: BridgeFoldDivision | null
     terminalKeyRail: BridgeTerminalKeyRail
@@ -78,6 +83,7 @@ export function createBridgeHostRoute(args: {
   let route = parsed.success && !args.refused ? parsed.data : null
   let insets = args.safeAreaInsets ?? ZERO_SAFE_AREA_INSETS
   let keyboard = args.keyboardInset ?? 0
+  let keyboardMovesUntil: number | undefined
   let geometry = args.pageGeometry ?? EMPTY_PAGE_GEOMETRY
   let fold = args.foldDivision ?? null
   let rail = args.terminalKeyRail ?? []
@@ -89,6 +95,9 @@ export function createBridgeHostRoute(args: {
     shown: () => ({
       safeAreaInsets: insets,
       keyboardInset: keyboard,
+      // What is left of it, so an init sent after the keyboard has stopped moves nothing.
+      keyboardMotionMs:
+        keyboardMovesUntil === undefined ? undefined : Math.max(0, keyboardMovesUntil - Date.now()),
       pageGeometry: geometry,
       foldDivision: fold,
       terminalKeyRail: rail,
@@ -119,11 +128,12 @@ export function createBridgeHostRoute(args: {
       }
     },
     keyboardInset: () => keyboard,
-    publishKeyboardInset: (next, deliverable) => {
+    publishKeyboardInset: (next, motionMs, deliverable) => {
       if (keyboard === next) {
         return
       }
       keyboard = next
+      keyboardMovesUntil = motionMs === undefined ? undefined : Date.now() + motionMs
       if (deliverable) {
         args.sendInit()
       }
