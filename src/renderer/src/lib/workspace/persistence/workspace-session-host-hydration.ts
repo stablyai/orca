@@ -1,28 +1,29 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { isBackendUnavailableError } from '../../../runtime/hosts/wsl/wsl-distro-running-signal'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { setPureClientPartitionFrozen } from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId
-} from '../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
-} from '../../../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/workspace/identity/person-workspace-key'
 import {
   adoptStrandedHostPartitionSession,
   partitionRowsTheWriteWontReturn,
   workspaceIdsNamedByPartition
-} from '../../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
-import { dedupeWorkspaceSessionBrowserWorkspaces } from '../../../../../shared/workspace-session/workspace-session-browser-dedupe'
+} from '#shared/workspace-session/workspace-session-stranded-partition-adoption'
+import { dedupeWorkspaceSessionBrowserWorkspaces } from '#shared/workspace-session/workspace-session-browser-dedupe'
 import { ownWorkspaceEntries } from '../ownership/own-workspace-entries'
 import { mergeWorkspaceSessionsWithHostShadow } from './workspace-session-host-contention'
 
@@ -31,7 +32,7 @@ import {
   sshPartitionCatalogAttribution,
   workspacesHeldByManagedServers
 } from './workspace-session-ssh-partition-attribution'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type SessionReadApi = {
   get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
@@ -178,6 +179,9 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
     try {
       return await api.get(hostId)
     } catch (err) {
+      if (isBackendUnavailableError(err)) {
+        throw err
+      }
       console.warn(`[session] skipping unreadable host partition ${hostId}:`, err)
       return null
     }
@@ -196,7 +200,10 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
         setPureClientPartitionFrozen(envId, true)
         runtimeHostIds.add(toRuntimeExecutionHostId(envId))
       }
-    } catch {
+    } catch (err) {
+      if (isBackendUnavailableError(err)) {
+        throw err
+      }
       // Older main without listPureClientFrozen falls back to catalog-driven hydration.
     }
   }
@@ -301,6 +308,9 @@ async function listPersistedSshPartitionHostIds(api: SessionReadApi): Promise<Ex
       (hostId) => parseExecutionHostId(hostId)?.kind === 'ssh'
     )
   } catch (err) {
+    if (isBackendUnavailableError(err)) {
+      throw err
+    }
     console.warn('[session] skipping the persisted partition census:', err)
     return []
   }

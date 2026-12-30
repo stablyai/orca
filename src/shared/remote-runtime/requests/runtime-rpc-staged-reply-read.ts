@@ -1,6 +1,7 @@
+import { yieldToEventLoop } from '../../concurrency/event-loop-yield'
 import {
-  assertJsonTextStructureWithinLimits,
-  JsonTextStructureCapacityError
+  JsonTextStructureCapacityError,
+  JsonTextStructureValidator
 } from '../../json-stream/json-text-structure-limit'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import { REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES } from '../remote-runtime-memory-limits'
@@ -26,9 +27,20 @@ export const REMOTE_RUNTIME_STAGED_REPLY_JSON_STRUCTURE_LIMITS = {
   nestingDepth: REMOTE_RUNTIME_JSON_STRUCTURE_LIMITS.nestingDepth
 } as const
 
-function parseStagedReplyText(content: string): unknown {
-  assertJsonTextStructureWithinLimits(content, REMOTE_RUNTIME_STAGED_REPLY_JSON_STRUCTURE_LIMITS)
+const PARSE_SLICE_CHARS = 2 * 1024 * 1024
+
+// A reply over one slice scans, parses and returns in separate turns, so it never holds one for all three.
+async function parseStagedReplyText(content: string): Promise<unknown> {
+  const yieldIfLarge = () => (content.length > PARSE_SLICE_CHARS ? yieldToEventLoop() : undefined)
+  const structure = new JsonTextStructureValidator(
+    REMOTE_RUNTIME_STAGED_REPLY_JSON_STRUCTURE_LIMITS
+  )
+  for (let start = 0; start < content.length; start += PARSE_SLICE_CHARS) {
+    structure.consume(content.slice(start, start + PARSE_SLICE_CHARS))
+    await yieldIfLarge()
+  }
   const parsed: unknown = JSON.parse(content)
+  await yieldIfLarge()
   return parsed
 }
 
@@ -116,7 +128,7 @@ export async function readRuntimeRpcStagedReply<TResult>(
   }
   let raw: unknown
   try {
-    raw = (options.parse ?? parseStagedReplyText)(parts.join(''))
+    raw = await (options.parse ?? parseStagedReplyText)(parts.join(''))
   } catch (error) {
     if (error instanceof JsonTextStructureCapacityError) {
       return replyTooLarge(response)

@@ -53,6 +53,7 @@ export function NativeChatQuestionCard({
   requiresEveryAnswer = false,
   onCollapse,
   shouldFocus = false,
+  takesFocusedKeys = false,
   answerInputRef,
   look,
   draft,
@@ -278,7 +279,7 @@ export function NativeChatQuestionCard({
   }
   useNativeChatQuestionKeys(
     cardRef,
-    shouldFocus && !isSubmitting,
+    isSubmitting ? 'none' : shouldFocus ? 'pane' : takesFocusedKeys ? 'card' : 'none',
     q.options.length,
     pickOption,
     (delta) => {
@@ -320,7 +321,7 @@ export function NativeChatQuestionCard({
   const attachmentChips =
     attachments && takesFiles ? (
       <NativeChatQuestionAttachmentChips
-        className={cn(inlineAnswerSubmit ? 'mb-1 basis-full px-2' : 'mx-4 mt-2')}
+        className={cn(inlineAnswerSubmit ? 'mb-1 basis-full px-2' : 'mx-5 mt-2')}
         files={attachments.list(index)}
         hostEnvironmentId={attachments.hostEnvironmentId}
         onRemove={
@@ -339,6 +340,7 @@ export function NativeChatQuestionCard({
       ref={cardRef}
       data-native-chat-prompt-card-focus={shouldFocus || undefined}
       data-native-chat-question-card
+      data-native-chat-question-takes-keys={takesFocusedKeys || undefined}
       data-native-chat-composer-scope={attachments?.dropScope}
       // How many choices its digit keys pick, for a surface that sends other typing elsewhere.
       data-native-chat-question-options={q.options.length}
@@ -374,7 +376,7 @@ export function NativeChatQuestionCard({
               ref={scrollRef}
               data-native-chat-dock-clip
               data-native-chat-typed-only={typedOnly || undefined}
-              className="native-chat-question-card-scroll scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+              className="native-chat-question-card-scroll scrollbar-sleek relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
             >
               <NativeChatQuestionCardHeader
                 headerRef={headerRef}
@@ -395,7 +397,7 @@ export function NativeChatQuestionCard({
                   <div
                     // Two choices stay in view to compare before the transcript keeps its larger share.
                     data-native-chat-dock-floor-items={2}
-                    className="native-chat-question-card-options min-h-0 shrink-0 overflow-visible px-2 py-0.5"
+                    className="native-chat-question-card-options min-h-0 shrink-0 overflow-visible px-3 pb-0.5"
                   >
                     <div data-native-chat-dock-content className="flex flex-col gap-0.5">
                       {q.options.map((opt, i) => (
@@ -440,7 +442,7 @@ export function NativeChatQuestionCard({
                       ? t('components.native-chat.question.skipAndSubmit', 'Skip and submit')
                       : CONFIRM_LABEL[confirmLabel]()
                 }
-                answered={confirmLabel !== 'skip' && !outlinedConfirm}
+                tone={confirmLabel === 'skip' ? 'quiet' : outlinedConfirm ? 'outline' : 'primary'}
                 disabled={blocked || waitsOnFiles || nothingToSend || confirmBlocked}
                 onConfirm={() => confirm()}
               />

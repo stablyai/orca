@@ -27,6 +27,10 @@ function getXtermRenderer(pane: ManagedPane): XtermRendererInternals | undefined
   )._core?._renderService?._renderer?.value
 }
 
+export function getPaneWebglDpr(pane: ManagedPane): number | undefined {
+  return getXtermRenderer(pane)?._devicePixelRatio
+}
+
 type PixelSize = { width: number; height: number }
 
 /** xterm rounds its cell grid to a CSS box, so the box's device pixels can differ slightly from the grid's. */

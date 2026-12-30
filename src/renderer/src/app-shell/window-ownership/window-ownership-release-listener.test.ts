@@ -1,20 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
-import type { PureClientDesktopOverlayPatch } from '#shared/workspace-session/pure-client-desktop-overlay'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
+import type { PureClientDesktopOverlayPatch } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type {
   OwnershipReleaseRequest,
   OwnershipReleaseResponse
-} from '#shared/window-ownership/window-ownership-contracts'
+} from '../../../../shared/window-ownership/window-ownership-contracts'
 
 vi.mock('@/store/index', () => ({
   useAppStore: {
     getState: () => ({
-      openFiles: [],
+      openFiles: ['edit', 'markdown-preview'].map((mode) => ({
+        id: mode,
+        mode,
+        filePath: '/w1/a.md',
+        worktreeId: 'repo::/w1'
+      })),
       tabsByWorktree: {
         'repo::/w1': [{ id: 'tab-1', ptyId: 'pty-1' }]
       },
-      unifiedTabsByWorktree: {},
+      unifiedTabsByWorktree: {
+        'repo::/w1': ['edit', 'markdown-preview'].map((mode) => ({ id: mode, entityId: mode }))
+      },
       terminalLayoutsByTabId: {}
     })
   }
@@ -41,6 +48,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import { captureOwnershipHeldInput } from '@/runtime/window-ownership/pty-ownership-release-hold'
+import { isFileGivenAway } from '@/runtime/window-ownership/files-given-away'
 import { installWindowOwnershipReleaseListener } from './window-ownership-release-listener'
 import { createPureClientFreezeController } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
@@ -131,6 +139,18 @@ describe('window ownership release listener draft flush budget', () => {
     } finally {
       warnSpy.mockRestore()
     }
+  })
+
+  it.each([
+    ['edit', true],
+    ['markdown-preview', false]
+  ])('counts the text as handed over when its %s tab moves: %s', (tabId, givenAway) => {
+    dispose = installWindowOwnershipReleaseListener({ flushPendingSessionWrite: async () => {} })
+    const workspace = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'repo::/w1')
+    onReleaseHandler?.({ transferId: 'tx-tab', workspaces: [workspace], tabIds: [tabId] })
+    expect(isFileGivenAway(workspace, '/w1/a.md')).toBe(givenAway)
+    onReleaseAbortedHandler?.({ transferId: 'tx-tab' })
+    expect(isFileGivenAway(workspace, '/w1/a.md')).toBe(false)
   })
 
   it("sends a paired server's just typed text to main before it lets the tab go", async () => {

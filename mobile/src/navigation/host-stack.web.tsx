@@ -6,7 +6,8 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { HOST_STACK_SCREENS, type HostStackAnimation } from './host-stack-screens'
 import { isOverlayPageRoute } from '../new-workspace/overlay-page-route'
 import { ITEM_ONLY_PARAM } from './host-stack-navigation'
-import { runStackMotion } from './host-stack-motion.web'
+import { endStackDrag, runStackMotion } from './host-stack-motion.web'
+import { useHostStackBackSwipe } from './use-host-stack-back-swipe.web'
 import { readReduceMotion } from '../platform/accessibility/use-reduced-motion.web'
 import { useShellOpenTarget } from './use-shell-open-target.web'
 import { useReportedPageLocation } from './use-reported-page-location.web'
@@ -114,7 +115,16 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
     setLowest(beneath)
   }
   const topKey = routes.at(-1)?.key
-  const underKey = transition?.kind === 'push' ? transition.underKey : null
+  // The screen beneath a swipe the finger is moving, drawn as shown so its content (a chat) is there.
+  const [swipeUnderKey, setSwipeUnderKey] = useState<string | null>(null)
+  const swipeReleases = useHostStackBackSwipe({
+    nodes: nodes.current,
+    topKey,
+    underKey: routes.at(-2)?.key,
+    idle: transition === null && animation !== 'none',
+    onFollowUnder: setSwipeUnderKey
+  })
+  const underKey = transition?.kind === 'push' ? transition.underKey : swipeUnderKey
   // Keep one keyed sibling list so moving the leaving screen to the end preserves its mount.
   const slots = transition?.kind === 'pop' ? [...routes, transition.leaving] : routes
   // A Back before the gate releases still slides the leaving screen off, so the motion settles and taps come back.
@@ -129,14 +139,20 @@ function HostStackView({ animation }: { animation: HostStackAnimation }) {
       return
     }
     const push = transition.kind === 'push'
+    const release = push ? undefined : swipeReleases.take(transition.leaving.key)
+    // Same task as the motion's first frame, so the screens never show at rest in between.
+    if (release !== undefined) {
+      endStackDrag(release.screens)
+    }
     return runStackMotion({
       kind: transition.kind,
       moving: nodes.current.get(push ? transition.enteringKey : transition.leaving.key) ?? null,
       under: nodes.current.get((push ? transition.underKey : topKey) ?? '') ?? null,
       reducedMotion: readReduceMotion(),
+      release: release?.drag,
       onSettled: settle
     })
-  }, [transition, topKey, settle])
+  }, [transition, topKey, settle, swipeReleases])
 
   return (
     // Render descriptors bare like NavigatorSlot; NavigationContent cannot run in this view-only rerender.

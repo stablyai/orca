@@ -2,18 +2,23 @@ import type {
   SkillDeletePlan,
   SkillDeleteRequest,
   SkillDeleteResult
-} from '#shared/skills/deletion/skill-delete-contract'
+} from '../../../../../shared/skills/deletion/skill-delete-contract'
 import {
   SKILL_DELETE_CAPABILITY,
   SKILL_DELETE_UPDATE_REQUIRED_MESSAGE
-} from '#shared/skills/capabilities/skill-install-capability'
-import type { SkillDiscoveryResult, SkillDiscoveryTarget } from '#shared/skills/discovery/skills'
+} from '../../../../../shared/skills/capabilities/skill-install-capability'
+import type {
+  SkillDiscoveryResult,
+  SkillDiscoveryTarget
+} from '../../../../../shared/skills/discovery/skills'
 import {
   assertRuntimeEnvironmentCapability,
   runtimeEnvironmentSupportsCapability
 } from '../../rpc/compatibility/runtime-capability-proof'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { withSkillSourceOwners } from '#shared/skills/discovery/skill-source-owner'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 const SKILL_DISCOVERY_TIMEOUT_MS = 15_000
 
@@ -25,15 +30,31 @@ export async function discoverSkillsForRuntimeTarget(
   if (runtimeTarget.kind === 'local') {
     return window.api.skills.discover(target)
   }
-  return callRuntimeRpc<SkillDiscoveryResult>(
+  return readSkillDiscovery(
     runtimeTarget,
-    'skills.discover',
     {
       ...(target?.refresh ? { refresh: true } : {}),
       ...(target?.names?.length ? { names: target.names } : {}),
       ...(target?.sourceKinds?.length ? { sourceKinds: target.sourceKinds } : {})
     },
-    { timeoutMs: SKILL_DISCOVERY_TIMEOUT_MS }
+    SKILL_DISCOVERY_TIMEOUT_MS
+  )
+}
+
+export async function readSkillDiscovery(
+  runtimeTarget: RuntimeClientTarget,
+  target: SkillDiscoveryTarget,
+  timeoutMs: number
+): Promise<SkillDiscoveryResult> {
+  return withSkillSourceOwners(
+    await callRuntimeRpc<Extract<RpcResultByMethod['skills.discover'], { sources: unknown }>>(
+      runtimeTarget,
+      'skills.discover',
+      target,
+      {
+        timeoutMs
+      }
+    )
   )
 }
 

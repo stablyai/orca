@@ -30,7 +30,9 @@ export function replayPendingRuntimeRepoRemovalsIfReady(environmentId: string): 
   const target = { kind: 'environment', environmentId } as const
   void replayPendingRuntimeRepoRemovals(
     environmentId,
-    (repoId) => callRuntimeRpc(target, 'repo.rm', { repo: repoId }, { timeoutMs: 15_000 }),
+    // Background: a resend must not start a WSL host again, whatever the user just clicked.
+    (repoId) =>
+      callRuntimeRpc(target, 'repo.rm', { repo: repoId }, { timeoutMs: 15_000, background: true }),
     (_repoId, error) => {
       toast.error(
         translate(

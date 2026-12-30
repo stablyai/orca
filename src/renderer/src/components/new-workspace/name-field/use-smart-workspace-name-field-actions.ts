@@ -195,7 +195,10 @@ export function useSmartWorkspaceNameFieldActions(
           return
         }
         onRepoChange(targetRepo.id)
-        onGitHubItemSelect({ ...item, repoId: targetRepo.id } as GitHubWorkItem)
+        onGitHubItemSelect(
+          { ...item, repoId: targetRepo.id } as GitHubWorkItem,
+          targetRepo.id !== selectedRepo?.id ? { repo: targetRepo, sourceContext } : undefined
+        )
         setOpen(false)
         setCrossRepoPrompt(null)
       } finally {

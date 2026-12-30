@@ -17,7 +17,7 @@ import { useWslBridgeOfflineStep } from './use-wsl-bridge-offline-step'
 type HostWayOut = {
   wayOutHint: string | null
   wayOutActions: WslBridgeOfflineAction[]
-  /** How it opens from Windows again; null once only the restart is left. */
+  /** How it opens from Windows again; null once only the restart is left, or the distro is gone. */
   wayBack: string | null
 }
 
@@ -50,6 +50,10 @@ export function useOfflineWorkspaceHostWayOut(distro: string, path: string): Hos
       wayOutActions: stepActions,
       wayBack: null
     }
+  }
+  // The strip's own line says it; no host setting brings the distro back.
+  if (step === 'notInstalled') {
+    return { wayOutHint: null, wayOutActions: stepActions, wayBack: null }
   }
   // No host can run here; the Add dialog would try this computer instead.
   if (serverFilesMissing) {

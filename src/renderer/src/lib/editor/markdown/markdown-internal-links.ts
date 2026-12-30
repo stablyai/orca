@@ -135,7 +135,7 @@ export function resolveMarkdownLinkTarget(
     return null
   }
 
-  if (resolved.protocol === 'http:' || resolved.protocol === 'https:') {
+  if (['http:', 'https:', 'mailto:'].includes(resolved.protocol)) {
     return { kind: 'external', url: resolved.toString() }
   }
 

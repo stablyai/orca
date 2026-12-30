@@ -59,6 +59,8 @@ type SnapshotRefreshOptions = {
   reconcileBrowserPage?: WebSessionTabsSnapshotApplyOptions['reconcileBrowserPage']
   errorMode?: 'warn' | 'throw'
   isCurrent?(): boolean
+  /** Part of an automatic resend: it must not start a WSL host again. */
+  background?: boolean
 }
 
 export async function refreshWebRuntimeSessionTabsSnapshot(
@@ -104,7 +106,8 @@ async function reconcileWebRuntimeSessionTabs(
     trackingLifecycle.getWebSessionTabsTrackingGeneration(environmentId)
   const callEnvironment = captureRuntimeEnvironmentCall(
     environmentId,
-    expectedEnvironmentPairingRevision
+    expectedEnvironmentPairingRevision,
+    { background: options.background }
   )
   try {
     if (options.acceptCurrentSnapshot) {

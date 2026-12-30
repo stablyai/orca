@@ -1,4 +1,3 @@
-import { terminalLinkTooltipPlacement } from './terminal-input/terminal-link-tooltip-placement'
 import type { ManagedPaneInternal } from './pane-manager-types'
 import { safeFit } from './terminal-fit/pane-fit'
 import {
@@ -47,7 +46,6 @@ export function openTerminal(
 ): void {
   const {
     terminal,
-    container,
     xtermContainer,
     linkTooltip,
     terminalTuiScrollSensitivity,
@@ -58,9 +56,6 @@ export function openTerminal(
 
   terminal.open(xtermContainer)
   attachTerminalEdgeFill(terminal)
-  // Pane-level tooltips reach the true corner; terminal.element sits inside xterm padding.
-  container.appendChild(linkTooltip)
-  terminal.loadAddon(terminalLinkTooltipPlacement(linkTooltip))
 
   // WebGL must load after open(). SearchAddon and SerializeAddon load lazily on first access.
   terminal.loadAddon(fitAddon)
@@ -195,6 +190,7 @@ export function disposePane(
   panes: Map<number, ManagedPaneInternal>
 ): void {
   cancelPendingTerminalViewportPresents(pane.terminal)
+  pane.linkTooltip.dismiss()
   if (pane.pendingInitialFitRafId != null) {
     cancelAnimationFrame(pane.pendingInitialFitRafId)
     pane.pendingInitialFitRafId = null

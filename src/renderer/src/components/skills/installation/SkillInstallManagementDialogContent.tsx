@@ -10,9 +10,9 @@ import {
 import type {
   ManagedSkillInstall,
   SkillInstallResult
-} from '../../../../../shared/skills/installation/skill-install-contract'
-import type { SkillBundleInstallResult } from '../../../../../shared/skills/installation/skill-bundle-install-contract'
-import type { SkillCloudPackageDetails } from '../../../../../shared/skills/sharing/skill-cloud-contract'
+} from '#shared/skills/installation/skill-install-contract'
+import type { SkillBundleInstallResult } from '#shared/skills/installation/skill-bundle-install-contract'
+import type { SkillCloudPackageDetails } from '#shared/skills/sharing/skill-cloud-contract'
 import type { skillInstallManagementCopy } from './skill-install-management-copy'
 import { skillInstallResultLabel } from './skill-install-result-label'
 import { SkillInstallMachineSelect } from './SkillInstallMachineSelect'
@@ -24,6 +24,7 @@ import { useTranslate } from '@/i18n/use-translate'
 type SkillInstallManagementDialogContentProps = {
   bundleResult: SkillBundleInstallResult | null
   busy: boolean
+  closingDisabled: boolean
   confirmRemove: boolean
   copy: ReturnType<typeof skillInstallManagementCopy>
   details: SkillCloudPackageDetails | null
@@ -32,6 +33,7 @@ type SkillInstallManagementDialogContentProps = {
   groups: SkillManagedInstallGroup[]
   installs: ManagedSkillInstall[]
   installActive: boolean
+  loading: boolean
   notice: string | null
   result: SkillInstallResult | null
   progressLabel: string | null
@@ -51,6 +53,7 @@ type SkillInstallManagementDialogContentProps = {
 export function SkillInstallManagementDialogContent({
   bundleResult,
   busy,
+  closingDisabled,
   confirmRemove,
   copy,
   details,
@@ -59,6 +62,7 @@ export function SkillInstallManagementDialogContent({
   groups,
   installs,
   installActive,
+  loading,
   notice,
   progressLabel,
   result,
@@ -95,8 +99,10 @@ export function SkillInstallManagementDialogContent({
         localLabel={copy.localMachine}
         environments={runtimeEnvironments}
       />
-      {busy && installs.length === 0 ? <Loader2 className="mx-auto size-5 animate-spin" /> : null}
-      {!busy && installs.length === 0 ? (
+      {loading && installs.length === 0 ? (
+        <Loader2 className="mx-auto size-5 animate-spin" />
+      ) : null}
+      {!loading && !error && installs.length === 0 ? (
         <p className="rounded-md border border-border p-4 text-sm text-muted-foreground">
           {copy.noInstalls}
         </p>
@@ -133,7 +139,7 @@ export function SkillInstallManagementDialogContent({
         notice={notice}
       />
       <DialogFooter>
-        <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
+        <Button type="button" variant="ghost" onClick={onClose} disabled={closingDisabled}>
           {copy.close}
         </Button>
       </DialogFooter>

@@ -281,11 +281,15 @@ export function createServerHarness(mocks: { owners: Map<string, string> }) {
         )
       })
     },
-    /** A store whose WT mirrors ENV's one terminal, bound to `terminal-1`. */
-    mirroredStore: (): TestStore => {
+    /** A store whose WT mirrors the server's one terminal, bound to `terminal-1`. */
+    mirroredStore: (environmentId = ENV): TestStore => {
       const store = createTestStore()
-      mocks.owners.set(WT, ENV)
-      mirrorSnapshot(store, ENV, sessionTabs([surface('host-tab-1', LEAF_ID, 'terminal-1')], 1))
+      mocks.owners.set(WT, environmentId)
+      mirrorSnapshot(
+        store,
+        environmentId,
+        sessionTabs([surface('host-tab-1', LEAF_ID, 'terminal-1')], 1)
+      )
       return store
     },
     install: (store: TestStore): void => {

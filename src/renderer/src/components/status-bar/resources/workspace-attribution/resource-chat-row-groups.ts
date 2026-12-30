@@ -1,9 +1,6 @@
 /** Each sample's chat-only rows, grouped by project once per sample, so other updates reuse them untouched. */
 
-import type {
-  ChatAgentMemory,
-  WorktreeMemory
-} from '../../../../../../shared/diagnostics/process-stats-types'
+import type { ChatAgentMemory, WorktreeMemory } from '#shared/diagnostics/process-stats-types'
 import type { SamplePlacement } from './resource-sample-placement'
 import type { UnifiedProjectGroup, UnifiedWorktreeRow } from './resource-usage-merge-types'
 

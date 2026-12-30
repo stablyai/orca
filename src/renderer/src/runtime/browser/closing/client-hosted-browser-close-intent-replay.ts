@@ -74,7 +74,8 @@ export async function replayClientHostedBrowserCloseIntents(
             worktree: toRuntimeWorktreeSelector(intent.worktreeId),
             page: intent.browserPageId
           },
-          { timeoutMs: REPLAY_TIMEOUT_MS }
+          // An automatic resend must not start a WSL host again.
+          { timeoutMs: REPLAY_TIMEOUT_MS, background: true }
         )
         settled.push(intent.browserPageId)
       } catch (error) {

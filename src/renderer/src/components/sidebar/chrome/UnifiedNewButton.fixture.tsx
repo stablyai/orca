@@ -115,7 +115,14 @@ function sidebar(options: Options = {}) {
       })
       useUnifiedThreads.setState({
         ...NO_UNIFIED_THREADS,
-        actions: { open: () => {}, archive: () => {}, restore: () => {}, remove: () => {} },
+        actions: {
+          open: () => {},
+          archive: () => {},
+          restore: () => {},
+          remove: () => {},
+          snooze: async () => true,
+          wake: () => {}
+        },
         threadPanes: new Map(OPEN_THREADS.map((thread) => [thread.paneKey, 'open'])),
         threads: OPEN_THREADS,
         closed: CLOSED,

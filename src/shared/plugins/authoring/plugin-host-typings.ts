@@ -62,7 +62,10 @@ export function renderPluginHostMethodMembers(
       const addedParams = Object.entries(spec.paramsSince ?? {})
         .map(([param, minor]) => `; \`${param}\` since ${version(minor)}`)
         .join('')
-      const since = `Since host API ${version(spec.since)}${frames}${addedParams}.`
+      const extended = Object.entries(spec.extendedSince ?? {})
+        .map(([field, minor]) => `; \`${field}\` extended in ${version(minor)}`)
+        .join('')
+      const since = `Since host API ${version(spec.since)}${frames}${addedParams}${extended}.`
       const deprecated =
         spec.deprecatedSince === undefined
           ? ''

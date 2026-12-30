@@ -1,5 +1,5 @@
 import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
-import { isAgentForegroundProcess } from '#shared/agent-status/process/agent-process-recognition'
+import { isNamedAgentForeground } from '#shared/agent-status/process/agent-process-recognition'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { findChatTabOnHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -15,12 +15,9 @@ import { threadSurface } from '../thread-surface'
 import { createThreadOwnerChangeCheck } from '../start-thread'
 import type { SavedThread, SidebarThread } from '../thread-record'
 
-/** Whether a thread can come back once its pane is closed. */
-export function canReopenThread(saved: SavedThread): boolean {
-  return Boolean(
-    !saved.pendingClose && (saved.chat || (saved.provider && isAiVaultAgent(saved.agent)))
-  )
-}
+import { canReopenThread } from '../can-reopen-thread'
+
+export { canReopenThread }
 
 /** A write can outlive the chat tab or PTY that the user marked done. */
 export function prepareArchiveClose(thread: SidebarThread, record: SavedThread) {
@@ -62,7 +59,7 @@ async function runsOtherWork(record: SavedThread, ptyId: string): Promise<boolea
     (entry.providerSession !== undefined && entry.providerSession.id !== record.provider) ||
     (entry.turnStartedAt !== undefined && entry.turnStartedAt > (record.turn || record.at)) ||
     !isAiVaultAgent(record.agent) ||
-    !isAgentForegroundProcess(probe.foregroundProcess, record.agent)
+    !isNamedAgentForeground(probe.foregroundProcess, record.agent)
   )
 }
 

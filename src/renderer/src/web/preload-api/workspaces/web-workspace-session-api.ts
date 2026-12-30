@@ -90,6 +90,8 @@ export function createWebWorkspaceSessionApi(): Partial<PreloadApi> {
         storeWorkspaceSession({ ...getStoredWorkspaceSession(hostId), ...patch }, hostId),
       // Explicit undefined prevents the web fallback proxy from standing in for desktop-only session IPCs.
       patchEntries: undefined,
+      editBrowserHistory: undefined,
+      onBrowserHistoryEdited: undefined,
       confirmRehydration: undefined,
       releaseRehydrationBarrier: undefined,
       setPureClientFrozen: undefined,
