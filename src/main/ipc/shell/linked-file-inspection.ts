@@ -41,7 +41,7 @@ async function collectDirectoryNames(pathValue: string): Promise<string[] | null
     try {
       linkStats = await lstat(current)
     } catch {
-      return names
+      return null
     }
     if (!linkStats.isSymbolicLink()) {
       const resolved = await realpath(pathValue).catch(() => current)

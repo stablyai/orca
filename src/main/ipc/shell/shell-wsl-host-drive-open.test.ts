@@ -1,21 +1,38 @@
+import type * as FsPromises from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as AsarTransparentFs from '../../filesystem/asar-transparent-fs'
 import type * as BackgroundDistroGate from '../../wsl/discovery/wsl-background-distro-gate'
 import type * as LinkedFileInspection from './linked-file-inspection'
 
-const { inspectLinkedFile, launch, openPath, reveal, running, runProcess, statWithoutArchiveLock } =
-  vi.hoisted(() => ({
-    inspectLinkedFile: vi.fn(async () => 'open'),
-    launch: vi.fn(async (_spec: { spawnArgs: string[] }) => {}),
-    openPath: vi.fn(async (_path: string) => ''),
-    reveal: vi.fn(),
-    running: vi.fn<() => Promise<boolean>>(),
-    runProcess: vi.fn<(run: { args: string[] }) => Promise<{ code: number; stdout: string }>>(),
-    statWithoutArchiveLock: vi.fn<
-      () => Promise<{ isFile: () => boolean; isDirectory: () => boolean }>
-    >(async () => ({ isFile: () => true, isDirectory: () => false }))
-  }))
+const {
+  inspectLinkedFile,
+  launch,
+  lstat,
+  openPath,
+  reveal,
+  running,
+  runProcess,
+  statWithoutArchiveLock
+} = vi.hoisted(() => ({
+  inspectLinkedFile: vi.fn(async () => 'open'),
+  launch: vi.fn(async (_spec: { spawnArgs: string[] }) => {}),
+  lstat: vi.fn<() => Promise<{ isSymbolicLink: () => boolean }>>(async () => ({
+    isSymbolicLink: () => false
+  })),
+  openPath: vi.fn(async (_path: string) => ''),
+  reveal: vi.fn(),
+  running: vi.fn<() => Promise<boolean>>(),
+  runProcess: vi.fn<(run: { args: string[] }) => Promise<{ code: number; stdout: string }>>(),
+  statWithoutArchiveLock: vi.fn<
+    () => Promise<{ isFile: () => boolean; isDirectory: () => boolean }>
+  >(async () => ({ isFile: () => true, isDirectory: () => false }))
+}))
+
+vi.mock('node:fs/promises', async (importOriginal) => ({
+  ...(await importOriginal<typeof FsPromises>()),
+  lstat
+}))
 
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), on: vi.fn() },
@@ -66,6 +83,7 @@ const realPlatform = process.platform
 beforeEach(() => {
   Object.defineProperty(process, 'platform', { value: 'win32' })
   inspectLinkedFile.mockResolvedValue('open')
+  lstat.mockResolvedValue({ isSymbolicLink: () => false })
   statWithoutArchiveLock.mockResolvedValue({ isFile: () => true, isDirectory: () => false })
   running.mockResolvedValue(true)
   runProcess.mockResolvedValue({ code: 0, stdout: 'D:\\App\\a.md\n' })
@@ -188,5 +206,16 @@ it('reveals launchable bundle directories instead of executing them in shell:ope
     ok: true
   })
   expect(reveal).toHaveBeenCalledWith(bundleDir)
+  expect(openPath).not.toHaveBeenCalled()
+})
+
+it('reveals a directory when lstat fails instead of opening it directly', async () => {
+  statWithoutArchiveLock.mockResolvedValue({ isFile: () => false, isDirectory: () => true })
+  lstat.mockRejectedValueOnce(new Error('EACCES'))
+  const dir = resolve('code', 'project')
+  await expect(invoke('shell:openDirectory', dir, 'local')).resolves.toEqual({
+    ok: true
+  })
+  expect(reveal).toHaveBeenCalledWith(dir)
   expect(openPath).not.toHaveBeenCalled()
 })
