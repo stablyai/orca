@@ -88,6 +88,16 @@ export type MainChunkGrouping = {
   chunkFileNames: (chunkInfo: Rollup.PreRenderedChunk) => string
 }
 
+function requireModuleBySuffix(allModuleIds: readonly string[], suffix: string): string {
+  const root = allModuleIds.find((id) => normalizeModulePath(id).endsWith(suffix))
+  if (!root) {
+    throw new Error(
+      `[orca-main-chunk-groups] Missing root "${suffix}". Update main-chunk-classification-rules.ts if it moved.`
+    )
+  }
+  return root
+}
+
 /**
  * Classifies main-build modules in buildEnd so desktop main ships as a handful of coarse chunks
  * inside app.asar while unpacked plain-Node/CLI/daemon entries keep isolated `chunks/node-*.js`
@@ -157,15 +167,8 @@ export function createMainChunkGrouping(): MainChunkGrouping {
 
       const reachableFor = (names: Iterable<string>): Set<string> =>
         collectReachableModules(idsFor([...names]), getModuleInfo, true)
-      const findModuleBySuffix = (suffix: string): string => {
-        const root = allModuleIds.find((id) => normalizeModulePath(id).endsWith(suffix))
-        if (!root) {
-          throw new Error(
-            `[orca-main-chunk-groups] Missing root "${suffix}". Update main-chunk-classification-rules.ts if it moved.`
-          )
-        }
-        return root
-      }
+      const findModuleBySuffix = (suffix: string): string =>
+        requireModuleBySuffix(allModuleIds, suffix)
       const staticClosureForSuffixes = (suffixes: readonly string[]): Set<string> =>
         collectReachableModules(suffixes.map(findModuleBySuffix), getModuleInfo, false)
 
