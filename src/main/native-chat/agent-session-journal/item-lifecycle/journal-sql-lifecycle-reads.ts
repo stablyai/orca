@@ -36,6 +36,22 @@ export type JournalSqlLifecycleReadResult =
   | { kind: 'outgrown-child'; child: JournalOutgrownChild }
   | { kind: 'execution-output-matches'; matchedIndices: readonly number[] }
 
+/** Once per reattached child, which then keeps its own marks: this reads every status row. */
+function readSavedRefusals(
+  db: Database.Database,
+  prefix: readonly [string, string],
+  { fence, launchFence = fence, readSavedRefusals: wanted }: JournalOutgrownChildRead
+) {
+  return wanted && launchFence < fence
+    ? db
+        .prepare(`SELECT DISTINCT json_extract(payload_json,'$.body.failure.cliTooOld.model') AS model
+      FROM journal_items INDEXED BY journal_items_kind
+      WHERE session_id=? AND epoch=? AND hidden=0 AND kind='status' AND root=1
+        AND COALESCE(execution_owner,owner_fence) BETWEEN ? AND ? AND json_extract(payload_json,'$.body.failure.cliTooOld.agent')='claude'`)
+        .all(...prefix, launchFence, fence)
+    : []
+}
+
 /** Runs synchronously in the caller's existing reader snapshot. */
 export function readJournalDomainLifecycle(
   db: Database.Database,
@@ -154,16 +170,7 @@ export function readJournalDomainLifecycle(
     failure && typeof failure.model === 'string'
       ? [failure.model, askedModelLabel('claude', failure.asked?.toString())]
       : []
-  // Once per reattached child, which then keeps its own marks: this reads every status row.
-  const saved =
-    operation.input.readSavedRefusals && launchFence < fence
-      ? db
-          .prepare(`SELECT DISTINCT json_extract(payload_json,'$.body.failure.cliTooOld.model') AS model
-      FROM journal_items INDEXED BY journal_items_kind
-      WHERE session_id=? AND epoch=? AND hidden=0 AND kind='status' AND root=1
-        AND COALESCE(execution_owner,owner_fence) BETWEEN ? AND ? AND json_extract(payload_json,'$.body.failure.cliTooOld.agent')='claude'`)
-          .all(...prefix, launchFence, fence)
-      : []
+  const saved = readSavedRefusals(db, prefix, operation.input)
   const next =
     nextClientMessageId === undefined
       ? undefined
