@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useServerUpdatable } from '@/components/bots/create/bot-create-server-accounts'
 import { Button } from '@/components/ui/button'
@@ -41,14 +41,7 @@ export function NativeChatMoveRowFix({
   onClose: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const old = reason === 'needs-update'
   const updatable = useServerUpdatable()(environmentId)
-  useEffect(() => {
-    if (old) {
-      void appStoreActions.refreshRemoteServerUpdates()
-    }
-  }, [old])
-  const signsIn = useSignInSupported(environmentId, chat)
   const location: Fix = [
     t('auto.components.NewWorkspaceComposerCard.setLocation', 'Set project location'),
     onLocate
@@ -64,42 +57,59 @@ export function NativeChatMoveRowFix({
     ],
     'project-missing': location,
     'project-ambiguous': location,
-    'signed-out': signsIn && [
-      t('components.native-chat.move.signIn', 'Sign in'),
-      () => {
-        onClose()
-        appStoreActions.openSettingsTarget({
-          pane: 'accounts',
-          repoId: null,
-          sectionId: `accounts-${chat.agent}`,
-          hostScope: { kind: 'environment', environmentId },
-          intent: 'native-accounts'
-        })
-        appStoreActions.openSettingsPage()
-      }
-    ],
     invalid: [t('components.native-chat.move.tryAgain', 'Try again'), onAskAgain]
   }
+  if (reason === 'signed-out') {
+    return <SignInFix environmentId={environmentId} chat={chat} onClose={onClose} />
+  }
   const fix = reason && fixes[reason]
-  return fix ? (
+  return fix ? <FixButton fix={fix} /> : null
+}
+
+function FixButton({ fix: [label, run] }: { fix: Fix }): React.JSX.Element {
+  return (
     <>
       {' '}
       <span className="opacity-0 focus-within:opacity-100 group-hover/computer:opacity-100 pointer-coarse:opacity-100">
-        <Button type="button" variant="link-underlined-muted" size="inlineText" onClick={fix[1]}>
-          {fix[0]}
+        <Button type="button" variant="link-underlined-muted" size="inlineText" onClick={run}>
+          {label}
         </Button>
       </span>
     </>
-  ) : null
+  )
 }
 
-function useSignInSupported(environmentId: string, { agent }: MovableChat): boolean {
+/** Its own component, so only a signed-out computer is asked whether it can be signed in from here. */
+function SignInFix({
+  environmentId,
+  chat: { agent },
+  onClose
+}: {
+  environmentId: string
+  chat: MovableChat
+  onClose: () => void
+}): React.JSX.Element | null {
+  const t = useTranslate()
   const [target] = useState(() => ({ kind: 'environment' as const, environmentId }))
   const support = useStructuredAgentSessionHostCapabilityState(
     target,
     HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
   )
-  return (agent === 'claude' || agent === 'codex') && support === 'supported'
+  if ((agent !== 'claude' && agent !== 'codex') || support !== 'supported') {
+    return null
+  }
+  const signIn = () => {
+    onClose()
+    appStoreActions.openSettingsTarget({
+      pane: 'accounts',
+      repoId: null,
+      sectionId: `accounts-${agent}`,
+      hostScope: { kind: 'environment', environmentId },
+      intent: 'native-accounts'
+    })
+    appStoreActions.openSettingsPage()
+  }
+  return <FixButton fix={[t('components.native-chat.move.signIn', 'Sign in'), signIn]} />
 }
 
 export function NativeChatMoveSetLocation({
