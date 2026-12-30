@@ -53,7 +53,10 @@ export type AgentModelCatalogRefresh = {
   relist: () => void
 }
 
-type Held = AgentModelCatalogRefresh & { workspaceId?: string; end: () => void }
+type Held = AgentModelCatalogRefresh & {
+  workspaceId?: string
+  end: (bindingRetired?: boolean) => void
+}
 
 /** Equivalent requests share one refresh that belongs to no reader. It ends when it finishes, at
  *  on its agent's or workspace's retirement, or with the service; readers only
@@ -101,10 +104,10 @@ export function createAgentModelCatalogRefreshes(context: {
     let projecting: Promise<void> | undefined
     let relisting = false
     let resolvedFingerprint: string | undefined
-    const end = (): void => {
+    const end = (bindingRetired = false): void => {
       // A context refresh starts before the host knows whether any listing inputs changed.
-      // Once bound, let the listing itself tell waiting readers if it was invalidated.
-      if (resolvedFingerprint === undefined) {
+      // While its binding survives, the listing itself tells waiting readers if it was invalidated.
+      if (bindingRetired || resolvedFingerprint === undefined) {
         held.invalidated = ended.signal
       }
       ended.abort()
@@ -283,7 +286,7 @@ export function createAgentModelCatalogRefreshes(context: {
       } else {
         // Readers can leave while current discovery continues.
         const seeded = Promise.resolve(completion).then((entry) => {
-          if (entry !== null && current()) {
+          if (entry !== null && bound.current() && !held.invalidated?.aborted) {
             seedAccountList(deps, scope, agent)
           }
         })
@@ -359,7 +362,7 @@ export function createAgentModelCatalogRefreshes(context: {
     retire(workspaceId?: string): void {
       for (const held of refreshes.values()) {
         if (workspaceId === undefined || held.workspaceId === workspaceId) {
-          held.end()
+          held.end(workspaceId !== undefined)
         }
       }
     }
