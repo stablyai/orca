@@ -1024,7 +1024,8 @@
         "installCanceled": "Kurulum iptal edildi",
         "manifestV2Unsupported": "Manifest V2 uzantıları artık desteklenmiyor",
         "onlyChromeWebStore": "Yalnızca Chrome Web Store uzantıları içe aktarılabilir",
-        "turnedOff": "Tarayıcı uzantıları Ayarlar bölümünde kapalı."
+        "turnedOff": "Tarayıcı uzantıları Ayarlar bölümünde kapalı.",
+        "alreadyDisabled": "Zaten yüklü. Uzantılar bölümünden etkinleştirin."
       },
       "historyNotFound": "{{browser}} içinde tarama geçmişi bulunamadı.",
       "historyPermissionDenied": "macOS, {{browser}} geçmişine erişimi reddetti. Sistem Ayarları bölümünden Orca’ya Tam Disk Erişimi verin.",
@@ -3750,17 +3751,6 @@
           "memory": "bellek",
           "performance": "performans",
           "startup": "başlangıç"
-        }
-      },
-      "slackQuestionCards": {
-        "title": "Bots için Slack soru kartları",
-        "description": "Bir öğe için yanıtınız gerektiğinde Bots Slack'te bir soru kartı gönderir.",
-        "kw": {
-          "slack": "slack",
-          "question": "soru",
-          "cards": "kartlar",
-          "bots": "botlar",
-          "items": "öğeler"
         }
       },
       "shallowCloneRepack": {

@@ -1024,7 +1024,8 @@
         "installCanceled": "Installation wurde abgebrochen",
         "manifestV2Unsupported": "Manifest-V2-Erweiterungen werden nicht mehr unterstützt",
         "onlyChromeWebStore": "Nur Erweiterungen aus dem Chrome Web Store können importiert werden",
-        "turnedOff": "Browser-Erweiterungen sind in den Einstellungen deaktiviert."
+        "turnedOff": "Browser-Erweiterungen sind in den Einstellungen deaktiviert.",
+        "alreadyDisabled": "Bereits installiert. Aktiviere sie unter „Erweiterungen“."
       },
       "historyNotFound": "Kein Browserverlauf in {{browser}} gefunden.",
       "historyPermissionDenied": "macOS hat den Zugriff auf den Verlauf von {{browser}} verweigert. Erteile Orca in den Systemeinstellungen den Festplattenvollzugriff.",
@@ -3750,17 +3751,6 @@
           "memory": "Speicher",
           "performance": "Leistung",
           "startup": "Start"
-        }
-      },
-      "slackQuestionCards": {
-        "title": "Slack-Fragekarten für Bots",
-        "description": "Wenn ein Eintrag deine Antwort erfordert, senden Bots eine Karte mit der Frage in Slack.",
-        "kw": {
-          "slack": "slack",
-          "question": "Frage",
-          "cards": "Karten",
-          "bots": "bots",
-          "items": "Einträge"
         }
       },
       "shallowCloneRepack": {

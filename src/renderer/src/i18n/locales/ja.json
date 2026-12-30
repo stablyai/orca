@@ -2576,17 +2576,6 @@
           "startup": "起動"
         }
       },
-      "slackQuestionCards": {
-        "title": "Bots 用の Slack 質問カード",
-        "description": "項目への回答が必要なときに、Bots が Slack のカードで質問します。",
-        "kw": {
-          "slack": "slack",
-          "question": "質問",
-          "cards": "カード",
-          "bots": "ボット",
-          "items": "アイテム"
-        }
-      },
       "shallowCloneRepack": {
         "title": "シャロークローン内の Git ストレージを整理",
         "description": "部分的な履歴を持つクローンに Git のパックファイルがたまりすぎたときにまとめて、Git の速度を保ちます。Orca は完全なクローンではすでにこれを行っています。Git 2.56 以降が必要です。",
@@ -9872,6 +9861,7 @@
         "AgentsPane": {
           "d83834f5e6": "インストールされている Agent を検出しています…",
           "024bd95089": "Agent",
+          "e8da2af684": "インストール可能",
           "ed3e110e61": "検出済み",
           "02e0143be5": "インストール済み",
           "f9f127d664": "実行ファイル、起動引数、環境をカスタマイズします。",
@@ -27059,7 +27049,8 @@
         "installCanceled": "インストールがキャンセルされました",
         "manifestV2Unsupported": "Manifest V2 の拡張機能はサポートが終了しています",
         "onlyChromeWebStore": "Chrome ウェブストアの拡張機能のみインポートできます",
-        "turnedOff": "設定でブラウザ拡張機能がオフになっています。"
+        "turnedOff": "設定でブラウザ拡張機能がオフになっています。",
+        "alreadyDisabled": "インストール済みです。「拡張機能」で有効にしてください。"
       },
       "historyNotFound": "{{browser}} に閲覧履歴が見つかりませんでした。",
       "historyPermissionDenied": "macOS によって {{browser}} の履歴へのアクセスが拒否されました。システム設定で Orca にフルディスクアクセスを許可してください。",
