@@ -6,7 +6,7 @@ import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-te
 import { copyPortText } from '@/components/right-sidebar/ports/copy-port-text'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { addressForPort } from '@/lib/workspace-ports/workspace-port-urls'
+import { addressForPort, copyAddressForPort } from '@/lib/workspace-ports/workspace-port-urls'
 import {
   canStopWorkspacePort,
   goToWorkspacePortOwner,
@@ -143,7 +143,8 @@ export function PortRow({
   )
 
   const address = addressForPort(port)
-  const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(address, {
+  const copyAddress = copyAddressForPort(port)
+  const { copyText, status: copyStatus } = useClipboardTextCopyFeedback(copyAddress, {
     writeText: copyPortText
   })
   const handleCopy = (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -244,7 +245,7 @@ export function PortRow({
               label={t(
                 'auto.components.status.bar.ports.status.popover.rows.536d48a5dc',
                 'Copy {{value0}}',
-                { value0: address }
+                { value0: copyAddress }
               )}
               onClick={handleCopy}
             >
@@ -259,7 +260,7 @@ export function PortRow({
                 t(
                   'auto.components.status.bar.ports.status.popover.rows.480d8f2347',
                   'Copied {{value0}}',
-                  { value0: address }
+                  { value0: copyAddress }
                 )}
             </span>
             <PortAction
