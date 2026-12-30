@@ -53,6 +53,22 @@ export function isBehindSentOutput(
   )
 }
 
+let lastRead = Promise.resolve()
+
+/** Reads what the image replaces ahead, a little in each turn of the event loop for all viewers that fell behind. */
+export async function takeImageAndReadAhead<T>(
+  { unreadOutput }: TerminalMultiplexStream,
+  takeImage: () => Promise<T>
+): Promise<T> {
+  const image = await takeImage()
+  for (let hasMore = unreadOutput !== null; hasMore;) {
+    lastRead = lastRead.then(() => new Promise((resolve) => setImmediate(resolve)))
+    await lastRead
+    hasMore = unreadOutput!.output.readAhead()
+  }
+  return image
+}
+
 /** An image replaces the output still queued up to its end. What that output says besides its text goes out behind it. */
 export function continueBehindImage(
   connection: TerminalMultiplexConnection,

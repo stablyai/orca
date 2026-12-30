@@ -18,7 +18,8 @@ import {
   continueBehindImage,
   holdOutputLostAfterSnapshot,
   isBehindSentOutput,
-  MAX_IMAGE_RETRIES
+  MAX_IMAGE_RETRIES,
+  takeImageAndReadAhead
 } from './terminal-multiplex-recovery-image'
 import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
 import {
@@ -52,10 +53,12 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       // Replace client history after dropped output; its retained history no longer reaches this screen.
       const carriesHistory = linkHasRoomForHistory(stream)
       const takeImage = () =>
-        serializeBudgetedRequestedSnapshot(
-          runtime.parts.screens,
-          stream.ptyId,
-          carriesHistory ? TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS : 0
+        takeImageAndReadAhead(stream, () =>
+          serializeBudgetedRequestedSnapshot(
+            runtime.parts.screens,
+            stream.ptyId,
+            carriesHistory ? TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS : 0
+          )
         )
       let serialized = await takeImage()
       const isReplaced = (): boolean =>

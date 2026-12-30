@@ -24,7 +24,8 @@ import {
   continueBehindAnswer,
   continueBehindImage,
   isBehindSentOutput,
-  MAX_IMAGE_RETRIES
+  MAX_IMAGE_RETRIES,
+  takeImageAndReadAhead
 } from './terminal-multiplex-recovery-image'
 import {
   answerUndeliveredYieldedQueries,
@@ -195,9 +196,10 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
     const numbering = runtime.parts.output.outputSequences.numberingOf(stream.ptyId)
     try {
       const scrollbackRows = normalizeMultiplexSnapshotScrollbackRows(request.scrollbackRows)
-      const takeImage = () =>
-        serializeBudgetedRequestedSnapshot(runtime.parts.screens, stream.ptyId, scrollbackRows)
       const isAnswer = typeof requestId === 'number'
+      const readImage = () =>
+        serializeBudgetedRequestedSnapshot(runtime.parts.screens, stream.ptyId, scrollbackRows)
+      const takeImage = () => (isAnswer ? readImage() : takeImageAndReadAhead(stream, readImage))
       let serialized = await takeImage()
       for (
         let retry = 0;

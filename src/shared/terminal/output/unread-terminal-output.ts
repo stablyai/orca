@@ -4,6 +4,7 @@ import { CoveredOutputSignals } from './terminal-covered-output-signals'
 // More than a viewer queues, and short enough to read at once.
 const DEFAULT_MAX_CHARS = 320 * 1024
 const BLOCK_CHARS = 32
+const MAX_CHARS_READ_AHEAD = 32 * 1024
 
 /** How far a viewer has the output, or at least its signals. */
 export type UnreadOutputReader = { settledSeq: number }
@@ -21,6 +22,8 @@ type Block = {
   isRewritten: boolean
   /** The viewer dropped it while it still waits for output before it. */
   isSkipped?: boolean
+  /** What an early read found; null when that is not worth keeping. */
+  read?: { signals: string; scan: CoveredOutputSignals; textTail: string } | null
 }
 
 /** The output of one PTY from where its slowest viewer is, for what an image does not show of it. */
@@ -92,6 +95,7 @@ export class UnreadTerminalOutput {
     this.isAfterLoss = false
     for (const block of blocks.slice(index)) {
       block.isAfterLoss = false
+      block.read = undefined
       block.startsInEscape = this.openEscape !== ''
       this.openEscape = advanceWholeEscapeTail(this.openEscape, block.data)
     }
@@ -116,8 +120,14 @@ export class UnreadTerminalOutput {
       return false
     }
     const at = seq - block.startSeq
-    const front = { ...block, seq, data: block.data.slice(0, at) }
-    const rest = { ...block, followsGap: false, startSeq: seq, data: block.data.slice(at) }
+    const front = { ...block, read: undefined, seq, data: block.data.slice(0, at) }
+    const rest = {
+      ...block,
+      read: undefined,
+      followsGap: false,
+      startSeq: seq,
+      data: block.data.slice(at)
+    }
     this.blocks.splice(index, 1, front, ...(rest.data ? [rest] : []))
     this.chars += BLOCK_CHARS
     return true
@@ -143,6 +153,13 @@ export class UnreadTerminalOutput {
     const scan = new UnreadOutputScan(this.blocks)
     scan.readTo(reader.settledSeq)
     return scan
+  }
+
+  /** Reads some of it early, as all at once takes milliseconds; returns whether there is more. */
+  readAhead(): boolean {
+    const scan = new UnreadOutputScan(this.blocks)
+    scan.readTo(Infinity, MAX_CHARS_READ_AHEAD)
+    return !scan.isAtEnd
   }
 
   release(reader: UnreadOutputReader): void {
@@ -228,19 +245,18 @@ export class UnreadOutputScan {
 
   constructor(private readonly blocks: readonly Block[]) {}
 
-  /** The signals from where this stopped up to `seq`. */
-  readTo(seq: number): string {
+  get isAtEnd(): boolean {
+    return this.index === this.blocks.length
+  }
+
+  /** The signals from where this stopped up to `seq`. With `maxNewChars` it keeps what it finds, and may stop earlier. */
+  readTo(seq: number, maxNewChars = Infinity): string {
     let signals = ''
+    let newChars = 0
     for (; this.index < this.blocks.length; this.index += 1, this.readChars = 0) {
-      const {
-        startSeq,
-        data,
-        followsGap,
-        isRewritten,
-        isSkipped,
-        seq: endSeq
-      } = this.blocks[this.index]!
-      if (startSeq > seq) {
+      const block = this.blocks[this.index]!
+      const { startSeq, data, followsGap, isRewritten, isSkipped, seq: endSeq, read } = block
+      if (startSeq > seq || newChars >= maxNewChars) {
         break
       }
       const isWhole = endSeq <= seq
@@ -250,13 +266,25 @@ export class UnreadOutputScan {
         this.textTail = ''
         this.text += '\x18'
       }
-      if (end > this.readChars) {
+      if (read && isWhole && this.readChars === 0) {
+        signals += isSkipped ? '' : read.signals
+        this.text += isSkipped ? '\x18' : data
+        this.scan = read.scan.fork()
+        this.textTail = read.textTail
+      } else if (end > this.readChars) {
         const text = data.slice(this.readChars, end)
         const found = this.scan.read(text)
         signals += isSkipped ? '' : found
         this.text += isSkipped ? '\x18' : text
         this.textTail = advanceWholeEscapeTail(this.textTail, text)
         this.readChars = end
+        if (maxNewChars < Infinity && read === undefined) {
+          newChars += data.length + BLOCK_CHARS
+          // Copying a long open string for each block would take quadratic time.
+          block.read = this.scan.isInLongString
+            ? null
+            : { signals: found, scan: this.scan.fork(), textTail: this.textTail }
+        }
       }
       if (!isWhole) {
         break
