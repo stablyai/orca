@@ -165,11 +165,20 @@ function parseChangeRequestUrl(url: string): NativeChatOpenedPullRequest | null 
     : null
 }
 
-export function* changeRequestsInOutput(text: string): Generator<NativeChatOpenedPullRequest> {
-  for (const [, url = ''] of text.matchAll(URL_LINE)) {
+// gh pr create prints the existing URL on its own line, just like a successful create.
+export const GH_EXISTING_PR = /^a pull request for branch "\S+" into branch "\S+" already exists:$/u
+const PR_OUTPUT = new RegExp(
+  String.raw`(?:(${GH_EXISTING_PR.source})[\r\n\u2028\u2029]+)?${URL_LINE.source}`,
+  'gmu'
+)
+
+type ChangeRequestLine = NativeChatOpenedPullRequest & { existing?: true }
+
+export function* changeRequestsInOutput(text: string): Generator<ChangeRequestLine> {
+  for (const [, duplicate, url = ''] of text.matchAll(PR_OUTPUT)) {
     const parsed = parseChangeRequestUrl(url)
     if (parsed) {
-      yield parsed
+      yield duplicate && parsed.provider === 'github' ? { ...parsed, existing: true } : parsed
     }
   }
 }
@@ -213,7 +222,7 @@ export function pullRequestsOpenedBy(
   }
   const otherScript = otherCommands.join('\n')
   const creators = pullRequestCreateProviders(code)
-  const opened = new Map<string, NativeChatOpenedPullRequest>()
+  const results = new Map<string, ChangeRequestLine>()
   for (const parsed of changeRequestsInOutput(output)) {
     // Only the host whose create command ran can have printed a new change request.
     if (!creators.has(parsed.provider)) {
@@ -221,12 +230,16 @@ export function pullRequestsOpenedBy(
     }
     const named = new RegExp(`(?:^|(?<=[\\s#/=("']))${parsed.number}(?=$|[\\s);&|/"'])`, 'u')
     // Quoted text in the other commands counts, as in `printf '.../pull/12'`.
-    if (named.test(otherScript)) {
+    if (!parsed.existing && named.test(otherScript)) {
       continue
     }
-    opened.set(nativeChatOpenedPullRequestKey(parsed), parsed)
+    // A duplicate accounts for a create attempt even when a later command prints its URL again.
+    const key = nativeChatOpenedPullRequestKey(parsed)
+    if (!results.has(key)) {
+      results.set(key, parsed)
+    }
   }
-  return opened.size > creates ? [] : [...opened.values()]
+  return results.size > creates ? [] : [...results.values()].filter((pr) => !pr.existing)
 }
 
 // Commands after which a pull request's title, counts or state may have changed.

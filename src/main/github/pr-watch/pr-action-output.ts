@@ -67,7 +67,12 @@ export function incompletePrEvidence(
     return false
   }
   const keys = (text: string) =>
-    new Set([...changeRequestsInOutput(text)].map(nativeChatOpenedPullRequestKey))
+    new Set(
+      [...changeRequestsInOutput(text)].map((pr) => {
+        const key = nativeChatOpenedPullRequestKey(pr)
+        return pr.existing ? `existing:${key}` : key
+      })
+    )
   const shown = keys(preview)
   if (!shown.size) {
     return false

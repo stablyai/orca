@@ -12,6 +12,22 @@ const OPENED_PR = [
 ]
 
 describe('pullRequestsOpenedBy', () => {
+  it('keeps a new PR when gh reports a different one already exists and prints its URL twice', () => {
+    const output = [
+      'a pull request for branch "feature" into branch "main" already exists:',
+      'https://github.com/stablyai/orca/pull/12',
+      'https://github.com/stablyai/orca/pull/12',
+      PR_URL
+    ].join('\r\n')
+    expect(
+      pullRequestsOpenedBy(
+        'gh pr create --fill || gh pr view --json url --jq .url; gh pr create --head other --fill',
+        output
+      )
+    ).toEqual(OPENED_PR)
+    expect(pullRequestsOpenedBy('gh pr create --fill; cat previous-links', output)).toEqual([])
+  })
+
   it.each([
     ['a repository before pr', 'gh -R stablyai/orca pr create --fill'],
     ['a quoted repository before create', 'gh pr --repo="$(cat .repo)" create --fill'],
