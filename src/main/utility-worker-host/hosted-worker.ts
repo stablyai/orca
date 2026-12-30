@@ -55,11 +55,18 @@ export class HostedWorker extends EventEmitter {
   constructor(
     readonly id: number,
     readonly spawn: UtilityWorkerSpawn,
-    private readonly port: UtilityWorkerPort<UtilityWorkerPortEvent>,
+    private port: UtilityWorkerPort<UtilityWorkerPortEvent> | undefined,
     hostName: string,
     private readonly supervisor: HostedWorkerSupervisor
   ) {
     super()
+    if (port) {
+      this.attach(port, hostName)
+    }
+  }
+
+  attach(port: UtilityWorkerPort<UtilityWorkerPortEvent>, hostName: string): void {
+    this.port = port
     port.on('message', ({ data }) => this.receive(data))
     // A host that dies takes the port's other end with it, often before main hears of its exit.
     port.on('close', () => {
@@ -71,6 +78,13 @@ export class HostedWorker extends EventEmitter {
       }
     })
     port.start()
+    if (this.terminating) {
+      this.send({ type: 'terminate' })
+    } else {
+      for (const message of this.unheardPosts) {
+        this.send({ type: 'post', message })
+      }
+    }
   }
 
   /** Null while the worker runs in the utility process. */
@@ -111,7 +125,7 @@ export class HostedWorker extends EventEmitter {
 
   adopt(local: Worker): void {
     this.local = local
-    this.port.close()
+    this.port?.close()
     local.on('message', (message: unknown) => this.emit('message', message))
     local.on('error', (error) => this.emit('error', error))
     local.once('exit', (code) => this.finish(code))
@@ -151,7 +165,7 @@ export class HostedWorker extends EventEmitter {
   }
 
   private send(request: UtilityWorkerPortRequest): void {
-    this.port.postMessage(request)
+    this.port?.postMessage(request)
   }
 
   private receive(event: UtilityWorkerPortEvent): void {
@@ -270,7 +284,7 @@ export class HostedWorker extends EventEmitter {
     clearTimeout(this.draining?.timer)
     this.draining = undefined
     if (!this.local) {
-      this.port.close()
+      this.port?.close()
     }
     this.supervisor.exited(this)
     this.emit('exit', code)

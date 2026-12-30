@@ -28,7 +28,7 @@ import {
   createPendingWritesDrainer,
   type InstalledRuntime
 } from './structured-agent-session-runtime-teardown'
-import { AgentSessionRecoveryCapsule } from '../records/agent-session-recovery-capsule'
+import { AgentSessionRecoveryCapsule } from '../records/recovery/agent-session-recovery-capsule'
 import type { OpenedAgentSessionRecordStore } from '../records/agent-session-record-store-slot'
 import { installAgentSessionAttachments } from './structured-agent-session-attachment-wiring'
 import {
@@ -216,6 +216,7 @@ export async function installOnJournal(
       ? { createWorkspacePathResolver: deps.createWorkspacePathResolver }
       : {}),
     ...(deps.isWorkspaceGone ? { isWorkspaceGone: deps.isWorkspaceGone } : {}),
+    openCodeProfileStatus: deps.openCodeProfileStatus,
     ...(deps.resolveSwitchAccountHome
       ? { resolveSwitchAccountHome: deps.resolveSwitchAccountHome }
       : {}),
