@@ -1,3 +1,8 @@
+import {
+  hookEventList,
+  HookSettingsShapeError,
+  isEmptyValue
+} from '../agent-hooks/installation/configuration/hook-settings-shape'
 import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import {
@@ -116,11 +121,15 @@ export function applyZCodeManagedHooks(
   command: string,
   scriptFileName = getZCodeManagedScriptFileName()
 ): ZCodeConfig {
+  const enabled: unknown = config.hooks?.enabled
+  if (!isEmptyValue(enabled) && typeof enabled !== 'boolean') {
+    throw new HookSettingsShapeError('hooks.enabled', 'true or false')
+  }
   const nextEvents = { ...readZCodeEventMap(config) }
   const isManagedCommand = getZCodeManagedCommandMatcher(scriptFileName)
 
   for (const eventName of ZCODE_HOOK_EVENTS) {
-    const current = readEventDefinitions(nextEvents, eventName)
+    const current = hookEventList(nextEvents, eventName, 'hooks.events')
     const cleaned = removeManagedCommands(current, isManagedCommand)
     nextEvents[eventName] = [...cleaned, { hooks: [buildManagedCommandHook(command)] }]
   }
@@ -150,10 +159,9 @@ export function removeZCodeManagedHooks(
     if (!Array.isArray(value)) {
       continue
     }
-    const definitions = readEventDefinitions(nextEvents, eventName)
-    const cleaned = removeManagedCommands(definitions, isManagedCommand)
+    const cleaned = removeManagedCommands(value, isManagedCommand)
     // Only change owned events; otherwise removing managed hooks also deletes unrelated user-empty entries.
-    if (JSON.stringify(cleaned) === JSON.stringify(definitions)) {
+    if (JSON.stringify(cleaned) === JSON.stringify(value)) {
       continue
     }
     changed = true

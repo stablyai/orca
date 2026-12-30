@@ -25,6 +25,7 @@ import {
   writeHooksJsonRemote
 } from '../agent-hooks/installation/configuration/hooks-json-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
+import { refusedHookInstall } from '../agent-hooks/installation/configuration/hook-settings-shape'
 import { readManagedHookEventsFromJson } from '../agent-hooks/installation/configuration/managed-hooks-json-events'
 import {
   DROID_EVENTS,
@@ -209,7 +210,11 @@ export class DroidHookService {
     }
     const scriptPath = getManagedScriptPath()
     writeManagedScript(scriptPath, getManagedScript())
-    return buildLocalStatus(writeDroidConfigFiles(files, getManagedCommand(scriptPath)))
+    try {
+      return buildLocalStatus(writeDroidConfigFiles(files, getManagedCommand(scriptPath)))
+    } catch (error) {
+      return refusedHookInstall('droid', files.settingsPath, error)
+    }
   }
 
   // Remote installs always use POSIX scripts and paths, including from Windows clients.

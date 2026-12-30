@@ -1,4 +1,5 @@
 import type { ParseError } from 'jsonc-parser'
+import { refusedHookInstall } from '../agent-hooks/installation/configuration/hook-settings-shape'
 import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { basename } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
@@ -159,16 +160,32 @@ export class ZCodeHookService {
     if (files.some((file) => file.source)) {
       writeManagedScript(scriptPath, getManagedScript())
     }
+    let refused: AgentHookInstallStatus | undefined
     for (const { path, source } of files) {
       if (!source) {
         continue
       }
-      const nextConfig = applyZCodeManagedHooks(source.config, command, scriptFileName)
-      writeHooksJson(path, nextConfig, {
-        serialized: serializeZCodeConfig(source.text, nextConfig)
-      })
+      try {
+        const nextConfig = applyZCodeManagedHooks(source.config, command, scriptFileName)
+        writeHooksJson(path, nextConfig, {
+          serialized: serializeZCodeConfig(source.text, nextConfig)
+        })
+      } catch (error) {
+        const status = refusedHookInstall('zcode', path, error)
+        refused ??= status
+      }
     }
-    return this.getStatus()
+    const status = this.getStatus()
+    if (!refused) {
+      return status
+    }
+    const { configPath } = refused
+    const others = files.map((file) => file.path).filter((path) => path !== configPath)
+    return {
+      ...refused,
+      managedHooksPresent: status.managedHooksPresent,
+      ...(others.length > 0 ? { additionalConfigPaths: others } : {})
+    }
   }
 
   // SSH hook installation uses the remote POSIX contract.

@@ -1,3 +1,8 @@
+import {
+  hookEventList,
+  hooksObject,
+  refusedHookInstall
+} from '../agent-hooks/installation/configuration/hook-settings-shape'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -170,19 +175,31 @@ export class CursorHookService {
     options: { onlyOwnedEvents?: boolean } = {}
   ): AgentHookInstallStatus {
     const configPath = getConfigPath()
+    try {
+      return this.addHooks(configPath, events, options)
+    } catch (error) {
+      return refusedHookInstall('cursor', configPath, error)
+    }
+  }
+
+  private addHooks(
+    configPath: string,
+    events: readonly CursorEvent[],
+    options: { onlyOwnedEvents?: boolean }
+  ): AgentHookInstallStatus {
     const scriptPath = getManagedScriptPath()
     const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
       return hooksJsonErrorStatus('cursor', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
-    const nextHooks = { ...config.hooks }
+    const nextHooks = { ...hooksObject(config.hooks) }
     const strippedRetired = stripManagedCursorHookEntries(nextHooks, MANAGED_CURSOR_EVENTS)
     let wroteEvent = false
 
     for (const eventName of events) {
       const command = getManagedCommand(scriptPath, eventName)
-      const current = Array.isArray(nextHooks[eventName]) ? nextHooks[eventName] : []
+      const current = hookEventList(nextHooks, eventName)
       // The refresh scan read the file earlier; skip events the user has since cleared of Orca entries.
       if (
         options.onlyOwnedEvents &&
@@ -241,12 +258,12 @@ export class CursorHookService {
             }
           }
 
-          const nextHooks = { ...config.hooks }
+          const nextHooks = { ...hooksObject(config.hooks) }
           stripManagedCursorHookEntries(nextHooks, MANAGED_CURSOR_EVENTS)
 
           for (const eventName of CURSOR_EVENTS) {
             const command = getPosixShellManagedCommand(remoteScriptPath, eventName)
-            const current = Array.isArray(nextHooks[eventName]) ? nextHooks[eventName] : []
+            const current = hookEventList(nextHooks, eventName)
             // Remove both schema shapes so repeated installs converge on one entry.
             const cleaned = removeManagedCommands(current, isCursorManagedCommand)
             const definition: HookDefinition = buildManagedCommandDefinition(command)

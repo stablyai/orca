@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentHookTarget } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { localDiskSftp } from './remote/local-disk-sftp.test-fixture'
 import { installRemoteManagedAgentHooks } from './remote-managed-hook-installers'
@@ -23,7 +23,7 @@ const SETTINGS: readonly [AgentHookTarget, string, string][] = [
   ['dsh', '.dsh/cordis.patch.yml', '- op: add\n  path: /mine\n  value: 1\n']
 ]
 
-describe.skipIf(process.platform === 'win32')('a save made while Orca installs hooks', () => {
+describe.skipIf(process.platform === 'win32')('user settings during a hook install', () => {
   let home: string
 
   beforeEach(() => {
@@ -31,6 +31,7 @@ describe.skipIf(process.platform === 'win32')('a save made while Orca installs h
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     rmSync(home, { recursive: true, force: true })
   })
 
@@ -51,13 +52,16 @@ describe.skipIf(process.platform === 'win32')('a save made while Orca installs h
     return { state: status.state, text: readFileSync(settings, 'utf8') }
   }
 
-  it.each(SETTINGS)('survives next to the hooks of %s in %s', async (agent, path, save) => {
-    const { state, text } = await installWhileSaving(agent, path, [save])
+  it.each(SETTINGS)(
+    'keeps a save made meanwhile next to the hooks of %s in %s',
+    async (agent, path, save) => {
+      const { state, text } = await installWhileSaving(agent, path, [save])
 
-    expect(state).not.toBe('error')
-    expect(text).toContain('mine')
-    expect(text).toContain('agent-hooks')
-  })
+      expect(state).not.toBe('error')
+      expect(text).toContain('mine')
+      expect(text).toContain('agent-hooks')
+    }
+  )
 
   it.each(SETTINGS)(
     'is an error, not a loss, when %s keeps changing %s',
@@ -69,4 +73,26 @@ describe.skipIf(process.platform === 'win32')('a save made while Orca installs h
       expect(text.trim()).toBe(save.trim())
     }
   )
+
+  it.each<[AgentHookTarget, string, string]>([
+    ['command-code', '.commandcode/settings.json', '{"hooks":{"Stop":{"command":"mine"}}}'],
+    ['cursor', '.cursor/hooks.json', '{"hooks":{"stop":{"command":"mine"}}}'],
+    ['devin', '.config/devin/config.json', '{"hooks":{"Stop":{"command":"mine"}}}'],
+    ['droid', '.factory/settings.json', '{"hooks":{"Stop":"mine"}}'],
+    ['grok', '.grok/hooks/orca-status.json', '{"hooks":[{"command":"mine"}]}'],
+    ['zcode', '.zcode/cli/config.json', '{"hooks":{"events":{"Stop":"mine"}}}'],
+    ['zcode', '.zcode/cli/config.json', '{"hooks":{"enabled":0}}']
+  ])('leaves %s settings it does not understand alone', async (agent, path, mine) => {
+    const settings = join(home, path)
+    mkdirSync(dirname(settings), { recursive: true })
+    writeFileSync(settings, mine)
+    vi.spyOn(console, 'warn').mockReturnValue()
+
+    const [status] = await installRemoteManagedAgentHooks(localDiskSftp({ home }), home, {
+      agents: [agent]
+    })
+
+    expect(status).toMatchObject({ state: 'error', configPath: settings })
+    expect(readFileSync(settings, 'utf8')).toBe(mine)
+  })
 })

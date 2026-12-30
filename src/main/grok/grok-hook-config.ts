@@ -4,6 +4,10 @@ import {
   type HooksConfig
 } from '../agent-hooks/installation/configuration/hook-config-schema'
 import {
+  hookEventList,
+  hooksObject
+} from '../agent-hooks/installation/configuration/hook-settings-shape'
+import {
   createManagedCommandMatcher,
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
@@ -38,7 +42,7 @@ export function buildInstalledGrokConfig(
   command: string,
   scriptFileName: string
 ): void {
-  const nextHooks = { ...config.hooks }
+  const nextHooks = { ...hooksObject(config.hooks) }
   const isManagedCommand = createManagedCommandMatcher(scriptFileName)
   const managedEvents = new Set<string>(GROK_EVENTS.map((event) => event.eventName))
 
@@ -55,7 +59,7 @@ export function buildInstalledGrokConfig(
   }
 
   for (const event of GROK_EVENTS) {
-    const current = Array.isArray(nextHooks[event.eventName]) ? nextHooks[event.eventName] : []
+    const current = hookEventList(nextHooks, event.eventName)
     const cleaned = removeManagedCommands(current, isManagedCommand)
     const definition: HookDefinition = {
       ...event.definition,

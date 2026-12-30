@@ -6,6 +6,7 @@ import type {
 import { errorMessage } from '#shared/errors/error-message'
 import { wrapPosixHookCommand } from './commands/posix-hook-command'
 import { wrapWindowsBatchHookCommand } from './commands/windows-direct-cmd-hook-command'
+import { refusedHookInstall } from './configuration/hook-settings-shape'
 import { writeHooksJson } from './configuration/hooks-json-write'
 import { editTextFileRemote } from './remote/hook-text-files-remote'
 import { getSharedManagedScriptPath } from './scripts/managed-hook-script-path'
@@ -104,7 +105,13 @@ export function createManagedHookConfigService<Config>(
         return at(configPath, read.problem)
       }
       const script = localScript()
-      const { text, refusal } = agent.withHooks(read.config, script)
+      let edit: HooksEdit
+      try {
+        edit = agent.withHooks(read.config, script)
+      } catch (error) {
+        return refusedHookInstall(agent.agent, configPath, error)
+      }
+      const { text, refusal } = edit
       // The script goes first so the settings never point at a missing file.
       if (refusal === undefined) {
         writeManagedScript(script.path, agent.script('local'))

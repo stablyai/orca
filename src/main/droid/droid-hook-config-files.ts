@@ -11,6 +11,10 @@ import {
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import {
+  hookEventList,
+  hooksObject
+} from '../agent-hooks/installation/configuration/hook-settings-shape'
+import {
   parseHooksJsonText,
   readHooksJsonWithRaw,
   type HooksJsonSnapshot
@@ -60,7 +64,7 @@ export function nextDroidHookEvents(
   if (!isPlainRecord(events) && command === null) {
     return null
   }
-  const current: DroidHookEvents = isPlainRecord(events) ? events : {}
+  const current: DroidHookEvents = hooksObject(events)
   const isManagedCommand = createManagedCommandMatcher(scriptFileName)
   const next: DroidHookEvents = { ...current }
   for (const [eventName, definitions] of Object.entries(current)) {
@@ -79,9 +83,8 @@ export function nextDroidHookEvents(
       if (file === 'hooks' && !Array.isArray(current[event.eventName])) {
         continue
       }
-      const kept = next[event.eventName]
       const definition = { ...event.definition, hooks: [buildManagedCommandHook(command)] }
-      next[event.eventName] = [...(Array.isArray(kept) ? kept : []), definition]
+      next[event.eventName] = [...hookEventList(next, event.eventName), definition]
     }
   }
   return JSON.stringify(next) === JSON.stringify(events) ? null : next
