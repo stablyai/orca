@@ -31,8 +31,6 @@ import type { DaemonClient } from '../../transport/client/daemon-client'
 
 // First version whose every build reports drainedRecords; without them a rotation keeps only live rows.
 const DRAINED_RECORDS_PROTOCOL_VERSION = 34
-// 60 s of periodic saves. Counting them, not the clock, leaves out a computer's sleep.
-const MAX_UNREADABLE_SAVES = 12
 
 type CheckpointPersistenceParts = {
   client: Pick<DaemonClient, 'protocolVersion' | 'request'>
@@ -106,7 +104,6 @@ export class DaemonPtyCheckpointPersistence {
     if (kept === 'needs-checkpoint') {
       return await this.replaceFullLog(sessionId)
     }
-    this.parts.needs.unreadableFiles.delete(sessionId)
     const take = await this.parts.client.request<TakePendingOutputResult | null>(
       'takePendingOutput',
       {
@@ -238,9 +235,13 @@ export class DaemonPtyCheckpointPersistence {
     }
   ): Promise<SnapshotCheckpointResult> {
     const wasUnsaved = this.parts.historyManager?.hasUnsavedOutput(sessionId) === true
-    const periodic = !opts.teardown && !opts.tryOnce
-    const files = wasUnsaved ? await this.readFilesOrGiveUp(sessionId, periodic) : null
-    if (files === 'locked') {
+    let files: ColdRestoreInfo | null = null
+    try {
+      files = wasUnsaved ? await this.readFilesForHeldScreen(sessionId) : null
+    } catch (error) {
+      if (!(error instanceof TerminalHistoryLockedError)) {
+        throw error
+      }
       this.parts.markSessionDirty(sessionId)
       return { checkpoint: 'not-written', snapshot: null }
     }
@@ -382,31 +383,6 @@ export class DaemonPtyCheckpointPersistence {
       this.parts.needs.sleptScreens.delete(sessionId)
     }
     return this.parts.needs.sleptScreens.has(sessionId)
-  }
-
-  /** Null also once the files stayed unreadable for too long; the save then replaces them. */
-  private async readFilesOrGiveUp(
-    sessionId: string,
-    periodic: boolean
-  ): Promise<ColdRestoreInfo | null | 'locked'> {
-    const { unreadableFiles } = this.parts.needs
-    try {
-      const files = await this.readFilesForHeldScreen(sessionId)
-      unreadableFiles.delete(sessionId)
-      return files
-    } catch (error) {
-      if (!(error instanceof TerminalHistoryLockedError)) {
-        throw error
-      }
-      const saves = (unreadableFiles.get(sessionId) ?? 0) + (periodic ? 1 : 0)
-      unreadableFiles.set(sessionId, saves)
-      if (saves <= MAX_UNREADABLE_SAVES) {
-        return 'locked'
-      }
-      unreadableFiles.delete(sessionId)
-      console.warn('[history] saved files stayed unreadable; replacing them:', sessionId)
-      return null
-    }
   }
 
   private async readFilesForHeldScreen(sessionId: string): Promise<ColdRestoreInfo | null> {
