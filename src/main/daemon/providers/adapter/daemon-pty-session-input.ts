@@ -118,7 +118,7 @@ export class DaemonPtySessionInput {
   }
 
   /** Preserve ambiguous delivery as a settlement: throwing would look like proven refusal and permit replay. */
-  async writeWithSettlement(id: string, data: string): Promise<WriteSettlement> {
+  async writeWithSettlement(id: string, data: string, policy?: 'typing'): Promise<WriteSettlement> {
     if (this.reportClosedInput(id)) {
       return writeRefused('provider_refused_write')
     }
@@ -135,7 +135,12 @@ export class DaemonPtySessionInput {
     const focusInToken = this.parts.focusTracker.observeWrite(id, data)
     let settlement: WriteSettlement | undefined
     try {
-      settlement = await this.parts.client.notifyWithSettlement('write', { sessionId: id, data })
+      // A slow reader must not let a keystroke disconnect every terminal sharing this socket.
+      settlement = await this.parts.client.notifyWithSettlement(
+        'write',
+        { sessionId: id, data },
+        policy === 'typing' ? Number.POSITIVE_INFINITY : undefined
+      )
     } finally {
       if (focusInToken) {
         if (settlement?.outcome === 'accepted' && this.parts.client.isConnected()) {

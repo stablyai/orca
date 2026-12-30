@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { PLUGIN_PANEL_PATH_ICON_SINCE } from '../manifest/plugin-schema-field-docs'
 import { svgPathDataIssue } from './plugin-panel-path-data'
 
-export const PLUGIN_PANEL_PATH_ICON_MODES = ['stroke', 'fill'] as const
-export type PluginPanelPathIconMode = (typeof PLUGIN_PANEL_PATH_ICON_MODES)[number]
+const PLUGIN_PANEL_PATH_ICON_MODES = ['stroke', 'fill'] as const
+type PluginPanelPathIconMode = (typeof PLUGIN_PANEL_PATH_ICON_MODES)[number]
 
 export const PLUGIN_PANEL_PATH_ICON_MAX_LENGTH = 4096
 export const PLUGIN_PANEL_PATH_ICON_DEFAULT_VIEW_BOX = '0 0 24 24'

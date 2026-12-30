@@ -3,29 +3,26 @@
  * from Windows) onto the distro's WSL host. Decided from state the window already holds: no WSL
  * call, host connect or poll, so evaluating it can never boot a distro.
  */
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslHostStatus } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   isWslDriveLegacyGitRepo,
   type WslDriveLegacyGitSetting
-} from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { wslMoveHostPathConflicts } from '../../../../shared/wsl-move/wsl-move-host-path-conflicts'
+} from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveHostPathConflicts } from '#shared/wsl-move/wsl-move-host-path-conflicts'
 import {
   wslMoveOutsideFolders,
   type WslMoveRepoFolderFields
-} from '../../../../shared/wsl-move/wsl-move-repo-folders'
-import {
-  toWslDistroUncPath,
-  type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-move-repo-folders'
+import { toWslDistroUncPath, type WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+} from '#shared/execution-host/execution-host'
+import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
 import {
   isLocalFolder,
   isLocalRepo,

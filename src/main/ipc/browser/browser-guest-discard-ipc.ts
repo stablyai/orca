@@ -10,9 +10,9 @@ import {
   type BrowserGuestIdleDiscardToken,
   type BrowserGuestVisibilityReport,
   type BrowserGuestIdleDiscardRequest
-} from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+} from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { ipcMain, webContents } from 'electron'
-import { normalizeBrowserGuestSrc } from '../../../shared/browser/extensions/browser-extension-url'
+import { normalizeBrowserGuestSrc } from '#shared/browser/extensions/browser-extension-url'
 import {
   prepareBrowserPageAttach,
   reserveBrowserPageDiscard,

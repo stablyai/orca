@@ -204,6 +204,7 @@ function earnedNotice(
       kind: 'moved',
       migrationId,
       ...(outcome.next === 'waiting' ? { pending: true as const } : {}),
+      ...(outcome.next === 'done' && outcome.later ? { later: outcome.later } : {}),
       ...(skipped ? { skipped } : {}),
       ...(skippedMore ? { skippedMore } : {})
     }

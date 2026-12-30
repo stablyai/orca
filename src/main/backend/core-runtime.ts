@@ -18,6 +18,7 @@ import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 
 export type BackendExposedCoreServices = {
   orcaAccount: OrcaAccountService
+  fenceCloudForRelaunch: () => void
   stats: StatsCollector
   automations: AutomationService
   getAdditionalCodexHomePaths: () => readonly string[]

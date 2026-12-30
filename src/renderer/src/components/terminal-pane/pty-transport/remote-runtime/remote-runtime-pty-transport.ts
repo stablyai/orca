@@ -44,9 +44,11 @@ import { snapshotReplayOptions } from './output/snapshot-replay-options'
 import { HostExitCheck } from './recovery/host-exit-check'
 import {
   HostHandleReplacement,
-  stricterReplacementPolicy,
   type HostHandleReplacementPolicy
 } from './recovery/host-handle-replacement'
+import { NoProcessPark } from './recovery/no-process-park'
+import { PublishedHandleWait } from './recovery/published-handle-wait'
+import { ResubscribeTurn } from './recovery/resubscribe-turn'
 import { SameHandleFlaps } from './recovery/same-handle-flaps'
 import { PaneViewport } from './viewport/pane-viewport'
 import type { RuntimeTerminalResolvePane } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -127,24 +129,12 @@ export function createRemoteRuntimePtyTransport(
   let desiredOutputCadence: TerminalOutputCadence = 'focused'
   const shownErrors = new ShownErrors((message) => openings.callbacks.onError?.(message))
   const ownerChanged = 'terminal_pane_owner_changed'
-  let resubscribeEpoch: number | null = null
-  let resubscribeRequestedHandle: string | null = null
-  let resubscribeRequestedReplacementPolicy: HostHandleReplacementPolicy = 'reuse'
+  const resubscribeTurn = new ResubscribeTurn()
   const handleReplacement = new HostHandleReplacement()
-  let stopWaitingForPublishedHandle: (() => void) | null = null
-  let publishedHandleWaitEpoch: number | null = null
+  const publishedHandleWait = new PublishedHandleWait()
   // Why: a spent auto-recovery window is the evidence that licenses reattaching the fenced handle; explicit retries must not erase it.
   let autoRecoveryWindowSpent = false
   const sameHandleFlaps = new SameHandleFlaps()
-  // Why counted: one "no PTY" answer can be a host mount race; a second in a row is a terminal to wait for.
-  let noPtyRefusal: { handle: string; count: number } | null = null
-  // The published surface a parked pane already tried; only different evidence is worth another check.
-  let noPtyPark: {
-    handle: string
-    incarnationId: string | null
-    sawPending: boolean
-    retry: (epoch: number) => void
-  } | null = null
 
   const unconfirmedSends = new UnconfirmedSends()
   const sequencedInput = new SequencedInput(
@@ -228,8 +218,7 @@ export function createRemoteRuntimePtyTransport(
       settleSignInConnectWait()
     }
     if (recovery.currentPhase === 'idle') {
-      noPtyRefusal = null
-      noPtyPark = null
+      noProcessPark.reset()
       recoveryCause = null
       autoRecoveryWindowSpent = false
       typing.noteRecoveryIdle()
@@ -243,6 +232,7 @@ export function createRemoteRuntimePtyTransport(
     }
     emitRecoveryState()
   })
+  const noProcessPark = new NoProcessPark(bound, recovery)
   const userWake = new UserWake(runtimeEnvironmentId, tabId, bound, recovery)
   const hostCalls = new PaneHostCalls(runtimeEnvironmentId, pairing, userWake, recovery)
   const lookup = new HostPaneLookup(runtimeEnvironmentId, opts, hostCalls, (incarnationId) =>
@@ -371,7 +361,7 @@ export function createRemoteRuntimePtyTransport(
       attempt: recovery.attemptCount,
       ...(recoveryCause && recovery.currentPhase !== 'idle' ? { cause: recoveryCause } : {}),
       ...(recovery.awaitingExternalTrigger ? { waiting: true as const } : {}),
-      ...(noPtyParkActive() ? { waitReason: 'no-pty' as const } : {}),
+      ...(noProcessPark.isActive ? { waitReason: 'no-pty' as const } : {}),
       ...(hostCalls.failure && phase === 'disconnected' ? { failure: hostCalls.failure } : {}),
       ...(ownership
         ? { reason: 'ownership' as const }
@@ -865,9 +855,7 @@ export function createRemoteRuntimePtyTransport(
   }
 
   function clearPublishedHandleWait(): void {
-    stopWaitingForPublishedHandle?.()
-    stopWaitingForPublishedHandle = null
-    publishedHandleWaitEpoch = null
+    publishedHandleWait.stop()
     exitCheck.stopWatching()
   }
 
@@ -953,7 +941,7 @@ export function createRemoteRuntimePtyTransport(
       return
     }
     clearPublishedHandleWait()
-    stopWaitingForPublishedHandle = subscribeAcceptedWebSessionTerminalHandle(
+    const stopListening = subscribeAcceptedWebSessionTerminalHandle(
       {
         environmentId: currentRuntimeEnvironmentId,
         worktreeId,
@@ -970,18 +958,13 @@ export function createRemoteRuntimePtyTransport(
           retireRemoteTerminalId(-1)
           return
         }
-        if (noPtyPark && noPtyParkActive()) {
+        if (noProcessPark.isActive) {
           if (!update.terminalHandle) {
-            noPtyPark.sawPending = true
+            noProcessPark.noteSurfacePending()
             return
           }
           if (update.terminalHandle === previousHandle) {
-            // Why: snapshots republish on every sibling title or status change; only a re-minted surface
-            // or a new process behind the handle is worth a check.
-            if (
-              noPtyPark.sawPending ||
-              (update.incarnationId != null && update.incarnationId !== noPtyPark.incarnationId)
-            ) {
+            if (noProcessPark.isWorthACheck(update.incarnationId)) {
               recovery.retryNow()
             }
             return
@@ -1032,11 +1015,7 @@ export function createRemoteRuntimePtyTransport(
         })
       }
     )
-  }
-
-  // Why derived: any failure that replaces the parked retry ends the park without its own bookkeeping.
-  function noPtyParkActive(): boolean {
-    return noPtyPark?.handle === bound.handle && recovery.hasPendingRetry(noPtyPark.retry)
+    publishedHandleWait.listen(stopListening)
   }
 
   // Parks with no timer until the host publishes new evidence, the connection changes, or the user asks.
@@ -1056,15 +1035,7 @@ export function createRemoteRuntimePtyTransport(
       clearPublishedHandleWait()
       scheduleResubscribeAfterTransportClose(handleReplacement.effective(refusedHandle), nextEpoch)
     }
-    // Why before parking: the park announces itself, and that state must already name its reason.
-    noPtyPark = {
-      handle: refusedHandle,
-      incarnationId: bound.incarnationId,
-      sawPending: false,
-      retry
-    }
-    if (!recovery.parkRetryForExternalTrigger(recovery.currentEpoch, retry)) {
-      noPtyPark = null
+    if (!noProcessPark.park(refusedHandle, retry)) {
       return false
     }
     waitForPublishedHostSessionHandle(toHostSessionTabId(tabId), refusedHandle)
@@ -1076,9 +1047,7 @@ export function createRemoteRuntimePtyTransport(
   function handleStreamNoConnectedPty(refusedHandle: string, refusedPtyId: string | null): void {
     streamLink.fence()
     streamLink.close()
-    const count = noPtyRefusal?.handle === refusedHandle ? noPtyRefusal.count + 1 : 1
-    noPtyRefusal = { handle: refusedHandle, count }
-    if (count < 2 || !parkNoConnectedPty(refusedHandle)) {
+    if (noProcessPark.countRefusal(refusedHandle) < 2 || !parkNoConnectedPty(refusedHandle)) {
       // Host window mount timeouts prove no exit; back off and resubscribe so the host can mount the pane.
       scheduleResubscribeAfterBackoff()
     }
@@ -1121,7 +1090,7 @@ export function createRemoteRuntimePtyTransport(
       return
     }
     if (message.includes('no_connected_pty')) {
-      if (noPtyParkActive()) {
+      if (noProcessPark.isActive) {
         // Why: a late RPC repeating the answer the pane is parked on must not restart the retry ladder.
         return
       }
@@ -1335,23 +1304,11 @@ export function createRemoteRuntimePtyTransport(
     handleReplacement.strengthen(bound.handle, replacementPolicy)
     if (
       replacementPolicy === 'require-replacement' &&
-      stopWaitingForPublishedHandle &&
-      // Why: only the epoch that handed recovery to accepted snapshots is blocked; a newer epoch is a fresh attempt, not a repeated stale send.
-      publishedHandleWaitEpoch === recoveryEpoch
+      publishedHandleWait.wasHandedOver(recoveryEpoch)
     ) {
       return
     }
-    if (resubscribeEpoch === recoveryEpoch) {
-      // Why: concurrent stale errors belong to their own handle; don't carry an old handle's replacement requirement onto its successor.
-      if (resubscribeRequestedHandle !== bound.handle) {
-        resubscribeRequestedHandle = bound.handle
-        resubscribeRequestedReplacementPolicy = replacementPolicy
-      } else {
-        resubscribeRequestedReplacementPolicy = stricterReplacementPolicy(
-          resubscribeRequestedReplacementPolicy,
-          replacementPolicy
-        )
-      }
+    if (resubscribeTurn.joinRunning(recoveryEpoch, bound.handle, replacementPolicy)) {
       return
     }
     const resubscribeHandle = bound.handle
@@ -1359,11 +1316,9 @@ export function createRemoteRuntimePtyTransport(
     if (tabId && isWebTerminalSurfaceTabId(tabId)) {
       // Why: subscribe before polling so a fresh host snapshot can't land in the gap between the inventory loop and its event-driven fallback.
       waitForPublishedHostSessionHandle(toHostSessionTabId(tabId), resubscribeHandle)
-      publishedHandleWaitEpoch = recoveryEpoch
+      publishedHandleWait.handOver(recoveryEpoch)
     }
-    resubscribeEpoch = recoveryEpoch
-    resubscribeRequestedHandle = null
-    resubscribeRequestedReplacementPolicy = 'reuse'
+    resubscribeTurn.begin(recoveryEpoch)
     let retryScheduled = false
     void resubscribeAfterTransportClose(resubscribeHandle, replacementPolicy, recoveryEpoch)
       .catch((error) => {
@@ -1407,23 +1362,16 @@ export function createRemoteRuntimePtyTransport(
         }
       })
       .finally(() => {
-        if (resubscribeEpoch !== recoveryEpoch) {
-          return
-        }
-        resubscribeEpoch = null
-        const pendingHandle = resubscribeRequestedHandle
-        const pendingReplacementPolicy = resubscribeRequestedReplacementPolicy
-        resubscribeRequestedHandle = null
-        resubscribeRequestedReplacementPolicy = 'reuse'
+        const asked = resubscribeTurn.finish(recoveryEpoch)
         if (
+          asked &&
           !retryScheduled &&
           recovery.isCurrent(recoveryEpoch) &&
-          !stopWaitingForPublishedHandle &&
-          pendingHandle &&
-          pendingHandle === bound.handle &&
-          !streamLink.current(pendingHandle)
+          !publishedHandleWait.isListening &&
+          asked.handle === bound.handle &&
+          !streamLink.current(asked.handle)
         ) {
-          scheduleResubscribeAfterTransportClose(pendingReplacementPolicy)
+          scheduleResubscribeAfterTransportClose(asked.replacementPolicy)
         }
       })
   }
