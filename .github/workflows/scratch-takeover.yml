@@ -150,7 +150,7 @@ jobs:
   rows:
     needs: [plan, build]
     if: ${{ !cancelled() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.b).rows && contains(fromJSON('["success","skipped"]'), needs.build.result) }}
-    strategy: { fail-fast: false, matrix: { job: '${{ fromJSON(needs.plan.outputs.b)._rows_ }}' } }
+    strategy: { fail-fast: false, matrix: { job: '${{ fromJSON(needs.plan.outputs.b).rows }}' } }
     name: rows ${{ matrix.job.os }} ${{ strategy.job-index }}
     runs-on: ${{ matrix.job.os }}
     timeout-minutes: 300
