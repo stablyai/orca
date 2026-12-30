@@ -8,7 +8,7 @@ import { NativeChatPendingIcon } from './NativeChatPendingIcon'
 import {
   queueBatchBlockText,
   type AgentSessionQueueBatchBlock
-} from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+} from '#shared/agent-session/requests/agent-session-queued-message-wire'
 
 export function NativeChatQueueHeader({
   foldRef,

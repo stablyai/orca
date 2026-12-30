@@ -1,23 +1,23 @@
-import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 import { appStoreActions } from '@/store/actions'
 import { getPaletteWorktreeExecutionHostId } from '@/lib/workspace/search/palette-repo-resolution'
-import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments/workspace-attachments'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
 import {
   getProvenWorkspaceReferenceIdentity,
   parseWorkspaceReferenceUrl
-} from '../../../../shared/workspace-attachments/workspace-reference-identity'
+} from '#shared/workspace-attachments/workspace-reference-identity'
 import {
   getLinearIssueWorkspaceName,
   getLinkedWorkItemWorkspaceName
-} from '../../../../shared/workspace/naming/workspace-name'
+} from '#shared/workspace/naming/workspace-name'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 
-import { buildLinearWorkspaceSource } from '../../../../shared/new-workspace/workspace-source'
-import type { Worktree } from '../../../../shared/worktree/types'
+import { buildLinearWorkspaceSource } from '#shared/new-workspace/workspace-source'
+import type { Worktree } from '#shared/worktree/types'
 import {
   haveConflictingTaskSourceAccounts,
   type TaskSourceContext
-} from '../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 import type { CmdJTaskSearchResult } from './task-search-results'
 import { getJiraIssueWorkspaceSeed } from '../task-page/task-page-source-context'
 
