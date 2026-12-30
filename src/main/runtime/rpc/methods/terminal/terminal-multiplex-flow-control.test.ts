@@ -15,6 +15,7 @@ import {
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimePtyController } from '../../../terminal/lifecycle/runtime-pty-controller-contract'
 import { installMultiplexCleanup } from './terminal-multiplex-cleanup'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import { installMultiplexFlowControl } from './terminal-multiplex-flow-control'
@@ -190,7 +191,9 @@ function numberedLines(from: number, to: number): string {
 }
 
 /** A stream whose PTY belongs to a daemon, which alone keeps the history. */
-async function openDaemonStream(serializeProviderBuffer = async () => null) {
+async function openDaemonStream(
+  serializeProviderBuffer: RuntimePtyController['serializeProviderBuffer'] = async () => null
+) {
   const connection = connectionWithSixBytesOfCredit()
   const { state, runtime, events, open } = connection
   state.ackTotalWindowBytes = 2 * 1024 * 1024
@@ -419,6 +422,37 @@ it('does not answer an undelivered query on a new PTY reusing the ID after exit'
   state.detachStream(1, null)
   await runtime.parts.screens.serializeMainTerminalBuffer(ptyId)
   expect(replies).toEqual([])
+})
+
+it('repaints with rows printed after the capture another reader is still waiting for', async () => {
+  let printed = ''
+  const firstCapture = Promise.withResolvers<void>()
+  const captures = [firstCapture.promise]
+  const { state, runtime, events, stream } = await openDaemonStream(async () => {
+    const image = {
+      data: printed,
+      cols: 100,
+      rows: 24,
+      seq: printed.length,
+      source: 'headless' as const
+    }
+    await captures.shift()
+    return image
+  })
+  const print = (text: string) => {
+    printed += text
+    runtime.parts.ingestion.onPtyData(stream.ptyId, text, Date.now())
+  }
+  print('old row\r\n')
+  const otherReader = runtime.parts.screens.serializeAuthoritativeTerminalBuffer(stream.ptyId)
+  print('new row\r\n')
+  stream.outputBatcher.flush()
+  events.length = 0
+  const repaint = state.sendRequestedSnapshot(stream, { requestId: 7 })
+  firstCapture.resolve()
+  await Promise.all([otherReader, repaint])
+
+  expect(events).toContainEqual([1, 'old row\r\nnew row\r\n'])
 })
 
 async function floodDuringSnapshotRequest({
