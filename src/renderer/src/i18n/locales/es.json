@@ -28610,6 +28610,9 @@
     },
     "switchSessions": {
       "notChecked": "No se pudo comprobar si hay sesiones de {{agent}} en ejecución. Las que sigan ejecutándose permanecerán en la cuenta anterior hasta que las reinicies."
+    },
+    "usage": {
+      "otherAccount": "Otra cuenta"
     }
   },
   "osDocumentOpen": {

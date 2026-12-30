@@ -29609,6 +29609,9 @@
     },
     "switchSessions": {
       "notChecked": "Impossible de vérifier les sessions {{agent}} en cours. Celles qui tournent encore restent sur le compte précédent jusqu’à ce que vous les redémarriez."
+    },
+    "usage": {
+      "otherAccount": "Autre compte"
     }
   },
   "osDocumentOpen": {

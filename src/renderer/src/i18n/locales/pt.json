@@ -29892,6 +29892,9 @@
     },
     "switchSessions": {
       "notChecked": "Não foi possível verificar sessões em execução de {{agent}}. As que ainda estiverem em execução permanecem na conta anterior até você reiniciá-las."
+    },
+    "usage": {
+      "otherAccount": "Outra conta"
     }
   },
   "fileSearch": {

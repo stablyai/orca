@@ -29072,6 +29072,9 @@
     },
     "switchSessions": {
       "notChecked": "실행 중인 {{agent}} 세션을 확인하지 못했습니다. 계속 실행 중인 세션은 다시 시작할 때까지 이전 계정에 남아 있습니다."
+    },
+    "usage": {
+      "otherAccount": "다른 계정"
     }
   },
   "osDocumentOpen": {

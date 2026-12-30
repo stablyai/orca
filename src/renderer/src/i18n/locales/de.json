@@ -29336,6 +29336,9 @@
     },
     "switchSessions": {
       "notChecked": "Laufende {{agent}}-Sitzungen konnten nicht geprüft werden. Noch laufende Sitzungen bleiben beim vorherigen Konto, bis du sie neu startest."
+    },
+    "usage": {
+      "otherAccount": "Anderes Konto"
     }
   },
   "fileSearch": {

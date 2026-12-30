@@ -29078,6 +29078,9 @@
     },
     "switchSessions": {
       "notChecked": "无法检查正在运行的 {{agent}} 会话。仍在运行的会话会继续使用之前的账户，直到你重启它们"
+    },
+    "usage": {
+      "otherAccount": "其他账户"
     }
   },
   "osDocumentOpen": {
