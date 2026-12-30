@@ -97,24 +97,9 @@ export function getWorkspaceCardPropertiesValue(
   return count > 0 ? count : null
 }
 
-/** Project groups can hold folder workspaces, whose identity is a path, not a branch. */
-export function getWorkspaceCardDisplayChoiceLabel(
-  choice: (typeof WORKSPACE_CARD_DISPLAY_CHOICES)[number],
-  hasProjectGroups: boolean
-): string {
-  return choice.id === 'branch' && hasProjectGroups ? 'Branch / folder path' : choice.label
-}
-
 export type WorkspaceViewSection = 'show' | 'group' | 'arrange' | 'filters'
 
-export const WORKSPACE_VIEW_SECTION_LABELS: Record<WorkspaceViewSection, string | null> = {
-  show: 'Show',
-  group: 'Group by',
-  arrange: null,
-  filters: 'Filters'
-}
-
-export const WORKSPACE_VIEW_OPTIONS = [
+const WORKSPACE_VIEW_OPTIONS = [
   { key: 'hosts', section: 'show', label: 'Hosts' },
   { key: 'projects', section: 'show', label: 'Projects' },
   { key: 'groupBy', section: 'group', label: 'Group by' },
@@ -145,10 +130,10 @@ export const WORKSPACE_VIEW_OPTIONS = [
   { key: 'hideDetachedHeadWorkspaces', section: 'filters', label: 'Hide detached HEAD' }
 ] as const satisfies readonly { key: string; section: WorkspaceViewSection; label: string }[]
 
-export type WorkspaceViewOption = (typeof WORKSPACE_VIEW_OPTIONS)[number]
+type WorkspaceViewOption = (typeof WORKSPACE_VIEW_OPTIONS)[number]
 export type WorkspaceViewOptionKey = WorkspaceViewOption['key']
 
-export type WorkspaceViewOptionContext = {
+type WorkspaceViewOptionContext = {
   groupBy: PersistedUIState['groupBy']
   hideSleepingWorkspaces: boolean
   hideWorkspacesFromOtherDevices: boolean
@@ -158,6 +143,8 @@ export type WorkspaceViewOptionContext = {
   projectCount: number
   /** Paired servers exist, or might: other-client workspaces only come from shared servers. */
   mayHaveServerHosts: boolean
+  /** False on surfaces whose ordinary rows use a fixed layout (e.g. phone Simple rows). */
+  supportsCardDisplayOptions?: boolean
 }
 
 const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext) => boolean> = {
@@ -166,9 +153,10 @@ const SHOWN: Record<WorkspaceViewOptionKey, (context: WorkspaceViewOptionContext
   groupBy: () => true,
   sortBy: () => true,
   projectOrderBy: (context) => context.groupBy === 'repo',
-  cardLayout: (context) => !context.newCardStyle,
-  cardProperties: (context) => !context.newCardStyle,
-  cardDisplay: (context) => context.newCardStyle,
+  cardLayout: (context) => context.supportsCardDisplayOptions !== false && !context.newCardStyle,
+  cardProperties: (context) =>
+    context.supportsCardDisplayOptions !== false && !context.newCardStyle,
+  cardDisplay: (context) => context.supportsCardDisplayOptions !== false && context.newCardStyle,
   hideSleepingWorkspaces: () => true,
   // Why: the exemption only bites while sleeping workspaces are being swept.
   alwaysShowDefaultBranchWorkspace: (context) => context.hideSleepingWorkspaces,

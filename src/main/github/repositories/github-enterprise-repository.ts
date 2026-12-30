@@ -21,6 +21,8 @@ import {
 import { resolveSshConfigHostname } from './github-ssh-host-alias-resolution'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { isStableMissingGitRemoteError } from '../../git/remotes/stable-missing-git-remote-error'
+import { WslGitSkippedError } from '../../git/command-runner/host-routing/local-git-runtime-route'
+import { isWslDistroNotRunningRefusal } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { requireReachableGitRoute } from '../../providers/execution-host-provider-dispatch'
 import { getConnectionExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { getPublicForgeProviderForHost } from '../../../shared/git/remotes/public-forge-host'
@@ -30,7 +32,7 @@ import {
   readGitHubHostAuthInventory
 } from './github-host-auth-inventory'
 
-export type GitHubEnterpriseRepoSlug = GitHubOwnerRepo & { host: string }
+type GitHubEnterpriseRepoSlug = GitHubOwnerRepo & { host: string }
 
 // Authenticated gh inventory identifies GitHub Enterprise hosts without claiming another forge's remote.
 const HOST_AUTH_TTL_MS = 15 * 60_000
@@ -59,12 +61,6 @@ function runtimeCacheKey(
   return `local:${resolvedDistro?.toLowerCase() ?? 'host'}`
 }
 
-/** @internal - exposed for tests only */
-export function _resetGitHubHostAuthCache(): void {
-  hostAuthCache.clear()
-  hostAuthInFlight.clear()
-}
-
 function pruneHostAuthCache(now: number): void {
   for (const [key, entry] of hostAuthCache) {
     if (entry.expiresAt <= now) {
@@ -80,10 +76,15 @@ function pruneHostAuthCache(now: number): void {
   }
 }
 
+type HostAuthInventory = NonNullable<Awaited<ReturnType<typeof readGitHubHostAuthInventory>>>
+/** Complete inventories read during one request, by execution scope. */
+export type GitHubHostAuthBatch = Map<string, HostAuthInventory>
+
 function createGitHubHostAuthLookup(
   repoPath: string,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  batch?: GitHubHostAuthBatch
 ) {
   const execOptions = ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions))
   const scope = `${runtimeCacheKey(repoPath, connectionId, localGitOptions.wslDistro)}\0${githubReadExecutionScope(execOptions)}`
@@ -102,9 +103,14 @@ function createGitHubHostAuthLookup(
       return inFlight
     }
     const probe = (async () => {
-      const result = await (inventory ??= readGitHubHostAuthInventory(execOptions))
+      const result =
+        batch?.get(scope) ?? (await (inventory ??= readGitHubHostAuthInventory(execOptions)))
       if (!result) {
         return undefined
+      }
+      // A partial or failed read cannot answer for the next host, which reads again.
+      if (result.complete) {
+        batch?.set(scope, result)
       }
       const authenticatedHost = authenticatedHostFromInventory(host, result.hosts)
       const entry: HostAuthCacheEntry = {
@@ -131,13 +137,19 @@ async function resolveAuthenticatedGitHubHost(
   host: string,
   repoPath: string,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  batch?: GitHubHostAuthBatch
 ): Promise<string | null | undefined> {
   const owner = getPublicForgeProviderForHost(host)
   if (owner && owner !== 'github') {
     return null
   }
-  const result = await createGitHubHostAuthLookup(repoPath, connectionId, localGitOptions)(host)
+  const result = await createGitHubHostAuthLookup(
+    repoPath,
+    connectionId,
+    localGitOptions,
+    batch
+  )(host)
   return result?.authenticatedHost
 }
 
@@ -199,6 +211,10 @@ export async function getEnterpriseGitHubRepoSlugForRemote(
     if (requireVerifiedProbe && !isStableMissingGitRemoteError(error)) {
       throw error
     }
+    // A stopped distro's refusal is unknown, not "no origin": callers must not cache it.
+    if (error instanceof WslGitSkippedError || isWslDistroNotRunningRefusal(error)) {
+      return undefined
+    }
     return null
   }
   if (requireVerifiedProbe && !remoteUrl) {
@@ -221,7 +237,8 @@ export async function getEnterpriseGitHubRepoSlugForRemoteUrl(
   remoteUrl: string,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  probeOptions: GitHubRemoteIdentityProbeOptions = {}
+  probeOptions: GitHubRemoteIdentityProbeOptions = {},
+  batch?: GitHubHostAuthBatch
 ): Promise<GitHubEnterpriseRepoSlug | null | undefined> {
   const context = githubRepoContext(repoPath, connectionId, localGitOptions)
   const identity = parseGitHubRemoteIdentity(remoteUrl)
@@ -240,7 +257,8 @@ export async function getEnterpriseGitHubRepoSlugForRemoteUrl(
         identity.host,
         repoPath,
         connectionId,
-        localGitOptions
+        localGitOptions,
+        batch
       )
       return authenticatedLiteralHost
         ? { owner: identity.owner, repo: identity.repo, host: authenticatedLiteralHost }
@@ -255,7 +273,8 @@ export async function getEnterpriseGitHubRepoSlugForRemoteUrl(
     effectiveHost,
     repoPath,
     connectionId,
-    localGitOptions
+    localGitOptions,
+    batch
   )
   if (authenticatedHost === undefined) {
     return undefined

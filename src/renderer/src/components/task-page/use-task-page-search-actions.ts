@@ -1,4 +1,5 @@
-import type { TaskPageGitHubViewerPullRequestsModel } from './github/viewer-pull-requests/use-task-page-github-viewer-pull-requests'
+import type { TaskPageGroups } from './task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import React, { useCallback } from 'react'
 import type { PRFilterChange } from '@/components/github/PRFilterSections'
 import {
@@ -12,21 +13,21 @@ import { translate } from '@/i18n/i18n'
 import type { GitHubTaskKind } from '@/components/task-page/task-page-localized-options'
 import { getTaskPresetQuery } from '../../../../shared/work-items/task-preset-query'
 import { shouldSuppressEnterSubmit } from '@/lib/workspace/creation/new-workspace-enter-guard'
-export function useTaskPageSearchActions(model: TaskPageGitHubViewerPullRequestsModel) {
+export function useTaskPageSearchActions(
+  groups: Pick<TaskPageGroups, 'githubSearch' | 'githubLoad' | 'githubMutations' | 'githubPaging'>
+) {
   const {
-    setTaskResumeState,
-    updateSettings,
     taskSearchInput,
     appliedTaskSearch,
-    filteredDraftResumeRef,
     setTaskSearchInput,
     setAppliedTaskSearch,
     setActiveTaskPreset,
-    setTasksFiltering,
-    setTaskRefreshNonce,
-    activeGithubTaskKind,
     githubPRScope
-  } = model
+  } = groups.githubSearch
+  const { setTasksFiltering, setTaskRefreshNonce } = groups.githubLoad
+  const { activeGithubTaskKind } = groups.githubMutations
+  const { filteredDraftResumeRef } = groups.githubPaging
+  const { setTaskResumeState, updateSettings } = appStoreActions
   const applyPRFilterChange = useCallback(
     (change: PRFilterChange): void => {
       const applied = scopeGitHubTaskSearch(appliedTaskSearch, activeGithubTaskKind)
@@ -171,9 +172,7 @@ export function useTaskPageSearchActions(model: TaskPageGitHubViewerPullRequests
     [handleApplyTaskSearch]
   )
   return {
-    ...model,
     applyPRFilterChange,
-    handleApplyTaskSearch,
     handleTaskSearchChange,
     handleSetDefaultTaskPreset,
     handleSelectGithubTaskKind,
@@ -181,4 +180,3 @@ export function useTaskPageSearchActions(model: TaskPageGitHubViewerPullRequests
     handleTaskSearchKeyDown
   }
 }
-export type TaskPageSearchActionsModel = ReturnType<typeof useTaskPageSearchActions>

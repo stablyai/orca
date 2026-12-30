@@ -1,6 +1,6 @@
 import React from 'react'
 import type { Bot } from '../../../../../../shared/bot-types'
-import { BotAvatar } from '@/components/bots/BotAvatar'
+import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
 import {
   WorktreeCardDetailSection,
   WorktreeCardDetailSectionContent

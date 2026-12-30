@@ -15,11 +15,6 @@ export function getAvailabilityStatusLabel(
         'auto.components.taskSourceContextSummary.statusCheckingCapabilities',
         'checking server capabilities'
       )
-    case 'missing-task-source-capability':
-      return t(
-        'auto.components.taskSourceContextSummary.statusServerUpdateForTaskSources',
-        'server update needed for task sources'
-      )
     case 'missing-provider-auth':
       return t(
         'auto.components.taskSourceContextSummary.statusProviderAuthNeeded',
@@ -58,7 +53,10 @@ export function getAvailabilityStatusLabel(
     case 'provisioning':
       return t('auto.components.taskSourceContextSummary.statusProvisioning', 'provisioning')
     case 'suspended':
-      return t('auto.components.taskSourceContextSummary.statusSuspended', 'suspended')
+      // Without a VM, only a WSL host its paired machine stopped idle is suspended: it is asleep.
+      return availability.vmState
+        ? t('auto.components.taskSourceContextSummary.statusSuspended', 'suspended')
+        : t('auto.components.taskSourceContextSummary.statusAsleep', 'asleep')
     case 'waking':
       return t('auto.components.taskSourceContextSummary.statusWaking', 'waking')
   }

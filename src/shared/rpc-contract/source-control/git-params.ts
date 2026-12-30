@@ -95,7 +95,9 @@ export const GitGenerateCommitMessage = lazyZodSchema(() =>
 export const GitDiscoverCommitMessageModels = lazyZodSchema(() =>
   WorktreeSelector.extend({
     agentId: z.string().min(1, 'Missing agent id'),
-    agentCmdOverrides: z.record(z.string(), z.string()).optional()
+    agentCmdOverrides: z.record(z.string(), z.string()).optional(),
+    // Commit/PR generation omits the agent's default Arguments; terminal pickers leave this unset.
+    forTextGeneration: z.boolean().optional()
   })
 )
 
@@ -125,12 +127,20 @@ export const GitBulkStage = lazyZodSchema(() =>
   })
 )
 
+export const GitBulkDiscard = lazyZodSchema(() =>
+  GitBulkPaths.extend({
+    stagedPaths: z.array(z.string().min(1, 'Missing file path')).optional()
+  })
+)
+
 export const GitPushTargetParam = lazyZodSchema(() =>
   z.object({
     remoteName: z.string(),
     branchName: z.string(),
     remoteUrl: z.string().optional(),
-    remoteCreated: z.boolean().optional()
+    remoteCreated: z.boolean().optional(),
+    localBranchName: z.string().optional(),
+    formerBranchTip: FullGitObjectId.optional()
   })
 )
 
@@ -144,7 +154,19 @@ export const GitPush = lazyZodSchema(() =>
 
 export const GitTargetedRemote = lazyZodSchema(() =>
   WorktreeSelector.extend({
+    afterFetch: z.boolean().optional(),
+    forSync: z.boolean().optional(),
     pushTarget: GitPushTargetParam.optional()
+  })
+)
+
+export const GitUpstreamStatusParams = lazyZodSchema(() =>
+  GitTargetedRemote.extend({
+    // Optional and tolerant so older hosts strip it and unknown values degrade safely to exact verification.
+    divergedProbeMode: z
+      .unknown()
+      .transform((value) => (value === 'fast' ? 'fast' : value === 'exact' ? 'exact' : undefined))
+      .optional()
   })
 )
 
@@ -154,7 +176,9 @@ export const GitForkSync = lazyZodSchema(() =>
       owner: z.string().trim().min(1),
       repo: z.string().trim().min(1),
       host: z.string().trim().optional()
-    })
+    }),
+    // Safe-auto sync no user asked for: refused on a stopped WSL distro instead of starting it.
+    background: z.boolean().optional()
   })
 )
 
@@ -183,6 +207,10 @@ export const GitLocalBaseBranchSync = lazyZodSchema(() =>
     remoteOid: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
     remoteTrackingRef: z.string().max(2048).refine(isRemoteTrackingRefName).optional()
   })
+)
+
+export const GitRetryStaleBase = lazyZodSchema(() =>
+  WorktreeSelector.extend({ baseRef: z.string().min(1).max(1024) })
 )
 
 export const GitContinueRebase = lazyZodSchema(() =>
@@ -245,7 +273,8 @@ export const GitRemoteFileUrl = lazyZodSchema(() =>
       .transform((v) => (typeof v === 'string' ? v : ''))
       .pipe(z.string().min(1, 'Missing relative path')),
     line: z.number().int().min(1),
-    endLine: z.number().int().min(1).optional()
+    endLine: z.number().int().min(1).optional(),
+    wakeWslDistro: z.boolean().optional()
   })
 )
 
@@ -254,6 +283,7 @@ export const GitRemoteCommitUrl = lazyZodSchema(() =>
     sha: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))
-      .pipe(FullGitObjectId)
+      .pipe(FullGitObjectId),
+    wakeWslDistro: z.boolean().optional()
   })
 )

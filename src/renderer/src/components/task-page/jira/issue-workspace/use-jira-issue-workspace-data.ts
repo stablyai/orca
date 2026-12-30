@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useUnsentReviewText } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import type { JiraComment, JiraIssue, JiraPriority } from '../../../../../../shared/jira/jira-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -25,11 +26,11 @@ export function useJiraIssueWorkspaceData({
   const [fullIssue, setFullIssue] = useState<JiraIssue | null>(null)
   const [issueLoading, setIssueLoading] = useState(false)
   const [priorities, setPriorities] = useState<JiraPriority[]>([])
-  const [pendingField, setPendingField] = useState<string | null>(null)
-  const [titleDraft, setTitleDraft] = useState('')
+  const [pendingFields, setPendingFields] = useState<ReadonlySet<string>>(new Set())
   const [labelsDraft, setLabelsDraft] = useState('')
-  const [commentDraft, setCommentDraft] = useState('')
-  const [commentSubmitting, setCommentSubmitting] = useState(false)
+  // The labels as last filled in, so a label a teammate adds later never counts as removed here.
+  const [labelsSource, setLabelsSource] = useState('')
+  const unsentComment = useUnsentReviewText(`jira\0${requestKey}\0comment`)
   const requestIdRef = useRef(0)
   const optimisticCommentsRef = useRef<JiraComment[]>([])
   const editedFieldsRef = useRef(new Set<EditableJiraIssueField>())
@@ -54,9 +55,8 @@ export function useJiraIssueWorkspaceData({
     }
     loadedRequestKeyRef.current = requestKey
     requestIdRef.current += 1
-    setPendingField(null)
-    setCommentSubmitting(false)
-    setCommentDraft('')
+    // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- Another issue opened, so all state of the last one goes.
+    setPendingFields(new Set())
     if (!issue) {
       setFullIssue(null)
       setIssueLoading(false)
@@ -75,7 +75,6 @@ export function useJiraIssueWorkspaceData({
     optimisticCommentsRef.current = []
     editedFieldsRef.current = new Set()
     setFullIssue(issue)
-    setTitleDraft(issue.title)
     setLabelsDraft(issue.labels.join(', '))
     setComments([])
     setCommentsError(null)
@@ -90,9 +89,6 @@ export function useJiraIssueWorkspaceData({
         }
         const edited = new Set(editedFieldsRef.current)
         setFullIssue((current) => mergeJiraIssueHydration(result, current, edited))
-        if (!edited.has('title')) {
-          setTitleDraft((draft) => (draft === issue.title ? result.title : draft))
-        }
         if (!edited.has('labels')) {
           setLabelsDraft((draft) =>
             draft === issue.labels.join(', ') ? result.labels.join(', ') : draft
@@ -140,23 +136,21 @@ export function useJiraIssueWorkspaceData({
 
   return {
     ...remoteDetails,
-    commentDraft,
-    commentSubmitting,
     editedFieldsRef,
     fullIssue,
     issueLoading,
     labelsDraft,
+    labelsSource,
+    loadedRequestKeyRef,
     optimisticCommentsRef,
-    pendingField,
+    pendingFields,
     priorities,
     requestIdRef,
-    setCommentDraft,
-    setCommentSubmitting,
     setFullIssue,
     setLabelsDraft,
-    setPendingField,
+    setLabelsSource,
+    setPendingFields,
     setPriorities,
-    setTitleDraft,
-    titleDraft
+    unsentComment
   }
 }

@@ -1,6 +1,7 @@
 import { X } from 'lucide-react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import TabGroupSplitLayout from '../TabGroupSplitLayout'
@@ -49,8 +50,8 @@ export const mediumWide = defineFixture({ width: 384, render: () => <Pane /> })
 const SPLIT_WT = 'preview-repo::/preview/repo/feature'
 
 function SplitWorkspace(): React.JSX.Element {
-  const layout = useAppStore((state) => state.layoutByWorktree[SPLIT_WT])
-  const focusedGroupId = useAppStore((state) => state.activeGroupIdByWorktree[SPLIT_WT])
+  const layout = useAppStoreEntry('layoutByWorktree', SPLIT_WT)
+  const focusedGroupId = useAppStoreEntry('activeGroupIdByWorktree', SPLIT_WT)
   return (
     <ConfirmationDialogProvider>
       <div className="relative flex h-[440px] border border-border bg-background">
@@ -148,7 +149,7 @@ export const shortWindowBottom = defineFixture({
 })
 
 function TerminalReferenceComparison(): React.JSX.Element {
-  const theme = useAppStore((state) => state.settings?.theme)
+  const theme = useAppStoreKey('settings', (settings) => settings?.theme)
   const surface = theme === 'light' ? 'light' : 'dark'
   return (
     <div className="relative flex h-[440px] border border-border bg-background">

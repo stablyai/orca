@@ -9,6 +9,7 @@ import {
 import { ProfileCreate } from '../../../../../shared/rpc-contract/browser/browser-identity-params'
 import {
   ProfileDelete,
+  ProfileSetDefault,
   ProfileClearCookies,
   ProfileClearGoogleCookies,
   ProfileImportFromBrowser,
@@ -56,6 +57,7 @@ export const BROWSER_PROFILE_METHODS = [
     name: 'browser.tabSetProfile',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: TabSetProfile,
     handler: async (params, { runtime }) => runtime.browserTabSetProfile(params)
   }),
@@ -63,6 +65,7 @@ export const BROWSER_PROFILE_METHODS = [
     name: 'browser.tabProfileShow',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: TabShow,
     handler: async (params, { runtime }) => runtime.browserTabProfileShow(params)
   }),
@@ -70,6 +73,7 @@ export const BROWSER_PROFILE_METHODS = [
     name: 'browser.tabProfileClone',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: TabProfileClone,
     handler: async (params, { runtime }) => runtime.browserTabProfileClone(params)
   }),
@@ -77,6 +81,8 @@ export const BROWSER_PROFILE_METHODS = [
     name: 'browser.profileList',
     permission: 'workspace',
     share: 'not-shared',
+    // Read-only list so the phone can name a tab's profile and offer the host's profiles for a new tab.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) => runtime.browserProfileList()
   }),
@@ -84,6 +90,7 @@ export const BROWSER_PROFILE_METHODS = [
     name: 'browser.profileCreate',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProfileCreate,
     handler: async (params, { runtime }) => runtime.browserProfileCreate(params)
   }),
@@ -91,13 +98,23 @@ export const BROWSER_PROFILE_METHODS = [
     name: 'browser.profileDelete',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProfileDelete,
     handler: async (params, { runtime }) => runtime.browserProfileDelete(params)
+  }),
+  defineMethod({
+    name: 'browser.profileSetDefault',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ProfileSetDefault,
+    handler: async (params, { runtime }) => runtime.browserProfileSetDefault(params)
   }),
   defineMethod({
     name: 'browser.profileDetectBrowsers',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, { runtime }) => runtime.browserProfileDetectBrowsers()
   }),
@@ -105,6 +122,7 @@ export const BROWSER_PROFILE_METHODS = [
     name: 'browser.profileImportFromBrowser',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProfileImportFromBrowser,
     handler: async (params, context) => {
       refuseAgentCookieImport(context)
@@ -115,6 +133,7 @@ export const BROWSER_PROFILE_METHODS = [
     name: 'browser.profileImportSitesFromBrowser',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProfileImportSitesFromBrowser,
     handler: async (params, context) => {
       const agentApproval = requiresAgentCookieApproval(context, params.agentApproval)
@@ -139,6 +158,7 @@ export const BROWSER_PROFILE_METHODS = [
     name: 'browser.profileListSourceSites',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProfileListSourceSites,
     handler: async (params, context) => {
       refuseAgentCookieImport(context, "Agents can't list another browser's sites.")
@@ -149,6 +169,7 @@ export const BROWSER_PROFILE_METHODS = [
     name: 'browser.profileCookieRefreshSource',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProfileCookieRefreshSource,
     handler: async (params, { runtime }) => runtime.browserProfileCookieRefreshSource(params)
   }),
@@ -156,6 +177,7 @@ export const BROWSER_PROFILE_METHODS = [
     name: 'browser.profileRefreshCookies',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProfileRefreshCookies,
     handler: async (params, context) => {
       const agentApproval = requiresAgentCookieApproval(context, params.agentApproval)
@@ -169,6 +191,7 @@ export const BROWSER_PROFILE_METHODS = [
     name: 'browser.profileClearGoogleCookies',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProfileClearGoogleCookies,
     handler: async (params, { runtime }) => runtime.browserProfileClearGoogleCookies(params)
   }),
@@ -176,6 +199,7 @@ export const BROWSER_PROFILE_METHODS = [
     name: 'browser.profileClearDefaultCookies',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
     handler: async (_params, context) => {
       refuseAgentCookieClear(context)
@@ -186,6 +210,7 @@ export const BROWSER_PROFILE_METHODS = [
     name: 'browser.profileClearCookies',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: ProfileClearCookies,
     handler: async (params, context) => {
       refuseAgentCookieClear(context)

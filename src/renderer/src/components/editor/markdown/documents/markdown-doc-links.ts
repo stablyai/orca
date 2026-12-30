@@ -1,13 +1,11 @@
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { slug as slugMarkdownHeading } from 'github-slugger'
 import { composeQuickOpenText } from '../../../../../../shared/quick-open/quick-open-path-search'
+import { markMarkdownDocumentListUsed } from './markdown-document-list-use'
 
 export const MARKDOWN_DOC_LINK_PREFIX = '#orca-doc-link='
 
-type MarkdownTextNode = {
-  type: 'text'
-  value: string
-}
+type MarkdownTextNode = { type: 'text'; value: string }
 
 type MarkdownLinkNode = {
   type: 'link'
@@ -39,6 +37,7 @@ type MarkdownDocumentKeyMaps = {
 }
 
 export type MarkdownDocumentIndex = MarkdownDocumentKeyMaps & {
+  documents: readonly MarkdownDocument[]
   // Why: macOS lists note names as stored, often decomposed (NFD), while link targets are typed
   // composed (NFC). A key that changes when composed is indexed here again under the composed key.
   composed: MarkdownDocumentKeyMaps
@@ -72,11 +71,15 @@ export function getMarkdownDocLinkAnchor(heading: string | null): string | null 
 }
 
 function normalizeDocLinkKey(value: string): string {
-  let normalized = value.trim().replaceAll('\\', '/')
-  while (normalized.startsWith('./')) {
-    normalized = normalized.slice(2)
-  }
-  return normalized.toLowerCase()
+  const normalized = value.trim().toLowerCase()
+  return normalized.replace(/^(?:\.\/)+/, '')
+}
+
+// Why: a POSIX name may contain a literal backslash, so try it exactly first. A typed backslash
+// can also be a Windows separator; normalize the folded key again to strip a '.\' prefix.
+function getDocLinkKeyCandidates(target: string): string[] {
+  const key = normalizeDocLinkKey(target)
+  return key.includes('\\') ? [key, normalizeDocLinkKey(key.replaceAll('\\', '/'))] : [key]
 }
 
 function addIndexedDocument(
@@ -153,13 +156,13 @@ function createMarkdownDocumentIndex(
     addComposedDocument(composed.byRelativePathWithoutExtension, extensionlessKey, document)
   }
 
-  return { byName, byRelativePath, byRelativePathWithoutExtension, composed }
+  return { documents, byName, byRelativePath, byRelativePathWithoutExtension, composed }
 }
 
 function resolveDocLinkKey(
   normalizedTarget: string,
   getMatches: (map: keyof MarkdownDocumentKeyMaps, key: string) => MarkdownDocument[] | undefined
-): MarkdownDocLinkResolution {
+): MarkdownDocLinkResolution | null {
   const extensionlessTarget = stripMarkdownExtension(normalizedTarget)
 
   // Prefer exact paths so guide.md remains unambiguous when guide.mdx shares its extensionless key.
@@ -175,14 +178,9 @@ function resolveDocLinkKey(
     return relativeWithoutExtension
   }
 
-  if (!normalizedTarget.includes('/')) {
-    const byName = resolveMatches(getMatches('byName', extensionlessTarget))
-    if (byName) {
-      return byName
-    }
-  }
-
-  return { status: 'missing' }
+  return normalizedTarget.includes('/')
+    ? null
+    : resolveMatches(getMatches('byName', extensionlessTarget))
 }
 
 function getComposedDocLinkMatches(
@@ -199,34 +197,37 @@ function resolveDocLinkDocument(
   target: string,
   index: MarkdownDocumentIndex
 ): MarkdownDocLinkResolution {
-  const normalizedTarget = normalizeDocLinkKey(target)
-  const exact = resolveDocLinkKey(normalizedTarget, (map, key) => index[map].get(key))
-  if (exact.status !== 'missing') {
-    return exact
+  for (const candidate of getDocLinkKeyCandidates(target)) {
+    // Why: compose only after an exact miss so coexisting NFC and NFD files keep their typed spelling.
+    const resolution =
+      resolveDocLinkKey(candidate, (map, key) => index[map].get(key)) ??
+      resolveDocLinkKey(composeQuickOpenText(candidate), (map, key) =>
+        getComposedDocLinkMatches(index, map, key)
+      )
+    if (resolution) {
+      return resolution
+    }
   }
-
-  // Why: compare composed only when nothing matches exactly, so a composed and a decomposed file
-  // that coexist (possible on Linux and Windows) keep resolving to the spelling that was typed.
-  return resolveDocLinkKey(composeQuickOpenText(normalizedTarget), (map, key) =>
-    getComposedDocLinkMatches(index, map, key)
-  )
+  return { status: 'missing' }
 }
 
 export function resolveMarkdownDocLink(
   target: string,
   index: MarkdownDocumentIndex
 ): MarkdownDocLinkResolution {
+  markMarkdownDocumentListUsed(index.documents)
   const hashIndex = target.indexOf('#')
   // Why: an extension-qualified path can name a literal hash without changing bare heading links.
   // Completion inserts the full relative path for hash filenames, so only that key is read literally.
   if (hashIndex !== -1 && stripMarkdownExtension(target) !== target) {
-    const key = normalizeDocLinkKey(target)
-    const literal = resolveMatches(
-      index.byRelativePath.get(key) ??
-        getComposedDocLinkMatches(index, 'byRelativePath', composeQuickOpenText(key))
-    )
-    if (literal) {
-      return literal
+    for (const candidate of getDocLinkKeyCandidates(target)) {
+      const literal = resolveMatches(
+        index.byRelativePath.get(candidate) ??
+          getComposedDocLinkMatches(index, 'byRelativePath', composeQuickOpenText(candidate))
+      )
+      if (literal) {
+        return literal
+      }
     }
   }
 
@@ -273,33 +274,36 @@ export function formatMarkdownDocLink(target: string, alias?: string | null): st
 
 export function splitMarkdownDocLinkText(value: string): MarkdownDocLinkTextPart[] {
   const parts: MarkdownDocLinkTextPart[] = []
-  let position = 0
+  let textStart = 0
+  let searchFrom = 0
+  let end = -1
 
-  while (position < value.length) {
-    const start = value.indexOf('[[', position)
+  while (searchFrom < value.length) {
+    const start = value.indexOf('[[', searchFrom)
     if (start === -1) {
-      parts.push({ type: 'text', value: value.slice(position) })
       break
     }
 
-    const end = value.indexOf(']]', start + 2)
+    end = end < start + 2 ? value.indexOf(']]', start + 2) : end
     if (end === -1) {
-      parts.push({ type: 'text', value: value.slice(position) })
       break
     }
 
     const link = parseMarkdownDocLink(value.slice(start + 2, end))
     if (!link) {
-      parts.push({ type: 'text', value: value.slice(position, end + 2) })
-      position = end + 2
+      searchFrom = start + (value[start + 2] === '[' ? 1 : 2)
       continue
     }
 
-    if (start > position) {
-      parts.push({ type: 'text', value: value.slice(position, start) })
+    if (start > textStart) {
+      parts.push({ type: 'text', value: value.slice(textStart, start) })
     }
     parts.push({ type: 'docLink', target: link.target, label: link.label })
-    position = end + 2
+    textStart = searchFrom = end + 2
+  }
+
+  if (textStart < value.length) {
+    parts.push({ type: 'text', value: value.slice(textStart) })
   }
 
   return parts.length === 0 ? [{ type: 'text', value }] : parts

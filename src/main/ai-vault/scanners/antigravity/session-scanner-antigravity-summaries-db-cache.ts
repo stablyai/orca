@@ -5,7 +5,7 @@ import {
   type OpenedAntigravitySummaryDb
 } from './session-scanner-antigravity-summaries-db-query'
 
-const GUEST_HANDLE_CACHE_LIMIT = 4
+const GUEST_HANDLE_CACHE_LIMIT = 12
 const GUEST_HANDLE_IDLE_MS = 5_000
 
 type CachedGuestHandle = {

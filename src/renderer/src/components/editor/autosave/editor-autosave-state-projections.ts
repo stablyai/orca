@@ -4,13 +4,15 @@ import {
   editorBufferIdOfView,
   type EditorBufferViewIndex
 } from '@/store/slices/editor/buffers/editor-buffer-views'
-import { canAutoSaveOpenFile } from './editor-autosave'
+import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
 
 export type AutosaveSubscriberInputs = {
   openFiles: AppState['openFiles']
   editorDrafts: AppState['editorDrafts']
   editorAutoSave: boolean | undefined
   editorAutoSaveDelayMs: number | undefined
+  // Moves when a server's connection was replaced, so it can take the saves it missed.
+  environmentSshStateEpoch: AppState['environmentSshStateEpoch']
 }
 
 export function getAutosaveSubscriberInputs(state: AppState): AutosaveSubscriberInputs {
@@ -18,7 +20,8 @@ export function getAutosaveSubscriberInputs(state: AppState): AutosaveSubscriber
     openFiles: state.openFiles,
     editorDrafts: state.editorDrafts,
     editorAutoSave: state.settings?.editorAutoSave,
-    editorAutoSaveDelayMs: state.settings?.editorAutoSaveDelayMs
+    editorAutoSaveDelayMs: state.settings?.editorAutoSaveDelayMs,
+    environmentSshStateEpoch: state.environmentSshStateEpoch
   }
 }
 
@@ -30,7 +33,8 @@ export function autosaveSubscriberInputsEqual(
     a.openFiles === b.openFiles &&
     a.editorDrafts === b.editorDrafts &&
     a.editorAutoSave === b.editorAutoSave &&
-    a.editorAutoSaveDelayMs === b.editorAutoSaveDelayMs
+    a.editorAutoSaveDelayMs === b.editorAutoSaveDelayMs &&
+    a.environmentSshStateEpoch === b.environmentSshStateEpoch
   )
 }
 

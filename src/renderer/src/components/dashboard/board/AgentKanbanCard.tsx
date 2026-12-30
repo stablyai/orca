@@ -1,5 +1,4 @@
 import { memo } from 'react'
-import { useTranslation } from 'react-i18next'
 import {
   ChevronRight,
   GitMerge,
@@ -13,6 +12,7 @@ import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { RepoIconGlyph } from '@/components/repo/repo-icon'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
+import { hasTextSelectionInside } from '@/lib/dom/text-selection-containment'
 import {
   dashboardCardDisplayState,
   type DashboardCard
@@ -210,14 +210,38 @@ export const AgentKanbanCard = memo(
     onOpenTerminal
   }: AgentKanbanCardProps): React.JSX.Element {
     const t = useTranslate()
-    useTranslation()
     // Tint only attention and done so scan-worthy outcomes retain distinct meaning.
     const needsYou = card.bucket === 'attention'
     const displayState = dashboardCardDisplayState(card)
+    const dotState = displayState === 'idle' && card.dotState === 'done' ? 'done' : displayState
     const isDone = displayState === 'done'
     // Prefer the conversation heading; otherwise use the worktree once and omit its duplicate footer.
     const heading = card.conversationName ?? card.worktreeName
     const worktreeInFooter = card.conversationName !== undefined
+
+    const handleOpenClick = (event: React.MouseEvent<HTMLDivElement>): void => {
+      if (hasTextSelectionInside(event.currentTarget)) {
+        return
+      }
+      onOpenTerminal(card)
+    }
+
+    const handleOpenKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+      if (
+        event.target !== event.currentTarget ||
+        event.repeat ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.shiftKey
+      ) {
+        return
+      }
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        onOpenTerminal(card)
+      }
+    }
 
     return (
       <div
@@ -232,10 +256,12 @@ export const AgentKanbanCard = memo(
               : 'border-border/60 bg-card hover:border-border hover:bg-accent/40'
         )}
       >
-        <button
-          type="button"
-          onClick={() => onOpenTerminal(card)}
-          className="flex w-full flex-col gap-1.5 text-left focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={handleOpenClick}
+          onKeyDown={handleOpenKeyDown}
+          className="flex w-full cursor-pointer flex-col gap-1.5 text-left select-text focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <div className="flex w-full items-center gap-1.5">
             {/* Why: a bare <svg> flex item shrinks with the row. */}
@@ -250,7 +276,9 @@ export const AgentKanbanCard = memo(
             >
               {heading}
             </span>
-            {card.askSummary ? null : <AgentStateDot state={displayState} className="ml-auto" />}
+            {card.askSummary ? null : (
+              <AgentStateDot state={dotState} unread={card.unseen} className="ml-auto" />
+            )}
           </div>
 
           {hasAgentCardLastMessages(card) ? (
@@ -267,7 +295,7 @@ export const AgentKanbanCard = memo(
               <span className="line-clamp-2">{card.askSummary}</span>
             </div>
           ) : null}
-        </button>
+        </div>
 
         {card.subagents?.length ? (
           <>
@@ -298,10 +326,12 @@ export const AgentKanbanCard = memo(
           </>
         ) : null}
 
-        <button
-          type="button"
-          onClick={() => onOpenTerminal(card)}
-          className="flex w-full items-center gap-2 rounded-md text-left text-[11px] text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={handleOpenClick}
+          onKeyDown={handleOpenKeyDown}
+          className="flex w-full cursor-pointer items-center gap-2 rounded-md text-left text-[11px] text-muted-foreground select-text focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <Tooltip>
             <TooltipTrigger asChild>
@@ -329,7 +359,7 @@ export const AgentKanbanCard = memo(
               {formatStartedAgo(displayTimestamp(card), now, t)}
             </span>
           ) : null}
-        </button>
+        </div>
       </div>
     )
   },

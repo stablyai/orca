@@ -56,6 +56,8 @@ export type WorktreeRowView = WorktreeHostContextView & {
   inFolderScanGroup?: boolean
   lineageChildCount?: number
   lineageCollapsed?: boolean
+  /** Newest activity among the rows this row's collapse hides in its section. */
+  hiddenActivityAt?: number
   /** The collapse key the shared builder gave this row's children; set only on a feed-built list. */
   lineageGroupKey?: string
   isLastLineageChild?: boolean
@@ -127,6 +129,8 @@ export type Section = {
   botCount?: number
   /** Quiet lines after a Bots list's last row, e.g. a computer too old to list its bots. */
   endLines?: BotsListEndLine[]
+  /** Initial Bots list or relay discovery is still loading. */
+  loading?: boolean
   /** Each listed bot's state, which the folded header sums up. */
   botPreview?: {
     status: WorktreeStatus

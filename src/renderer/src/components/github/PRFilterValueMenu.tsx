@@ -25,8 +25,8 @@ import {
   type PRFilterChange,
   type SectionKey
 } from '@/components/github/PRFilterSections'
-import type { TaskViewPresetId } from '../../../../shared/ui-chrome/ui-chrome-types'
-import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
+import type { TaskViewPresetId } from '#shared/ui-chrome/ui-chrome-types'
+import type { ParsedTaskQuery } from '#shared/work-items/task-query'
 import { useTranslate } from '@/i18n/use-translate'
 
 function ValueRowContent({

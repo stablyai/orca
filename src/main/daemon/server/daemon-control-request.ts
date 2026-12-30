@@ -2,6 +2,9 @@ import { readTerminalStartFailure } from '../../../shared/terminal/pty/lifecycle
 import type { Socket } from 'node:net'
 import { NOTIFY_PREFIX, type DaemonRequest } from '../protocol/daemon-rpc-contract'
 import { encodeNdjson } from '../../../shared/json-stream/main-process-ndjson-framer'
+import { readDaemonConnectionErrorCode } from '../protocol/daemon-connection-error'
+import { readProviderRelayErrorCode } from '../protocol/provider-relay-error'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export async function answerDaemonControlRequest(
   socket: Socket,
@@ -21,10 +24,10 @@ export async function answerDaemonControlRequest(
         encodeNdjson({
           id: request.id,
           ok: false,
-          error: error instanceof Error ? error.message : String(error),
-          ...(readTerminalStartFailure(error)
-            ? { terminalStartFailure: readTerminalStartFailure(error) }
-            : {})
+          error: errorMessage(error),
+          relayErrorCode: readProviderRelayErrorCode(error),
+          connectionErrorCode: readDaemonConnectionErrorCode(error),
+          terminalStartFailure: readTerminalStartFailure(error)
         })
       )
     }

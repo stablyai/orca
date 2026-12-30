@@ -5,7 +5,11 @@ import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
-import { fetchNewerReleaseTagsWithReadiness, isPerfPrereleaseTag } from './updater-prerelease-feed'
+import {
+  fetchNewerReleaseTagsWithReadiness,
+  isPerfPrereleaseTag,
+  REMOTE_SERVER_FEED_WAIT_MS
+} from './updater-prerelease-feed'
 import { fetchOlderReleaseTags, isReleaseOldEnough, toDelayedUpdate } from './updater-release-delay'
 import {
   managesUpdates,
@@ -58,22 +62,45 @@ export async function isPinnedInstallAllowedByDelay(options: {
   if (selection.delayDays <= 0) {
     return true
   }
-  const tag = `v${normalizeTagToVersion(options.expectedVersion)}`
+  return isTagOldEnoughForDelay({
+    ...options,
+    tag: `v${normalizeTagToVersion(options.expectedVersion)}`,
+    delayDays: selection.delayDays,
+    includePrerelease: selection.includePrerelease,
+    minimumVersion: selection.minimumVersion
+  })
+}
+
+/** Whether `tag` clears a release delay; tags evicted from the feed fall back to REST history. */
+export async function isTagOldEnoughForDelay(options: {
+  currentVersion: string
+  tag: string
+  delayDays: number
+  includePrerelease: boolean
+  minimumVersion?: string
+  hostPlatform?: NodeJS.Platform
+  installMode?: RemoteServerUpdateInstallMode
+  fetchReleaseTags?: typeof fetchNewerReleaseTagsWithReadiness
+  now?: () => number
+  signal?: AbortSignal
+}): Promise<boolean> {
+  const { tag, minimumVersion } = options
   const now = (options.now ?? Date.now)()
-  const minReleaseAgeMs = updateDelayDaysToMs(selection.delayDays)
+  const minReleaseAgeMs = updateDelayDaysToMs(options.delayDays)
   const requiredAsset = isLinuxHeadlessServerTarget(options)
     ? ORCA_SERVER_SHA256SUMS_ASSET
     : undefined
   const fetchTags = options.fetchReleaseTags ?? fetchNewerReleaseTagsWithReadiness
   const result = await fetchTags(options.currentVersion, 1, {
-    includePrerelease: selection.includePrerelease,
-    ...(selection.minimumVersion ? { minimumVersion: selection.minimumVersion } : {}),
+    includePrerelease: options.includePrerelease,
+    ...(minimumVersion ? { minimumVersion } : {}),
     minReleaseAgeMs,
     now,
     probeManifestStatus: async () => ({ readiness: 'ready', daemonProtocolVersion: null }),
     ...(options.hostPlatform ? { platform: options.hostPlatform } : {}),
     ...(requiredAsset ? { requiredAsset } : {}),
     skipDaemonProtocolHold: true,
+    feedWaitMs: REMOTE_SERVER_FEED_WAIT_MS,
     signal: options.signal
   })
   if (!result.releaseDelay) {
@@ -81,7 +108,7 @@ export async function isPinnedInstallAllowedByDelay(options: {
   }
   if (
     result.releaseDelay.isTagOldEnough(tag) ||
-    (selection.minimumVersion !== undefined && result.tags.includes(tag))
+    (minimumVersion !== undefined && result.tags.includes(tag))
   ) {
     return true
   }

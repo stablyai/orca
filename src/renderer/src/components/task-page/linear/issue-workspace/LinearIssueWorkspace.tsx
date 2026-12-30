@@ -12,6 +12,7 @@ import { openLinearIssueWorkspaceOrStart } from '@/lib/work-items/linear/linear-
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
@@ -21,7 +22,7 @@ import { LinearIssueSubIssues } from './linear-issue-sub-issues'
 import { useLinearIssueWorkspaceDetail } from './linear-issue-workspace-detail-state'
 import { LinearIssueWorkspaceHeader } from './linear-issue-workspace-header'
 import { LinearIssueWorkspaceSidebar } from './linear-issue-workspace-sidebar'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
@@ -184,7 +185,7 @@ export default function LinearIssueWorkspace({
   backLabel = 'Back',
   sourceContext
 }: LinearIssueWorkspaceProps): React.JSX.Element {
-  const hostEnvId = useAppStore((state) => state.settings?.activeRuntimeEnvironmentId)
+  const hostEnvId = useAppStoreKey('settings', (settings) => settings?.activeRuntimeEnvironmentId)
   if (!issue) {
     if (variant === 'page') {
       return (

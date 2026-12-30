@@ -3,7 +3,8 @@
 import {
   createHostOAuthRefresher,
   defaultHostOAuthRefreshDeps,
-  type HostOAuthRefreshDeps
+  type HostOAuthRefreshDeps,
+  type HostOAuthRefreshOutcome
 } from '../../host-oauth/host-oauth-refresh'
 import { getWorkspaceFile } from './linear-workspace-registry'
 import {
@@ -44,8 +45,8 @@ export async function refreshLinearLogin(
   workspaceId: string,
   deps: HostOAuthRefreshDeps = defaultHostOAuthRefreshDeps,
   force = false
-): Promise<void> {
-  await refresher.refresh(workspaceId, deps, force)
+): Promise<HostOAuthRefreshOutcome> {
+  return await refresher.refresh(workspaceId, deps, force)
 }
 
 /** Every saved login that is due, e.g. at startup and when the Mac wakes. */

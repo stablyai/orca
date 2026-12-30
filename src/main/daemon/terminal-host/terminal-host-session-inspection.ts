@@ -12,15 +12,26 @@ import {
   type TerminalHostProcessInspectionOptions
 } from './terminal-host-process-inspection'
 
+type TerminalHostSessionInspectionContext = {
+  sessions: ReadonlyMap<string, Session>
+  retired: Map<string, RetiredIncarnation>
+  authorityGeneration: string
+  nextObservationEpoch: () => number
+  foregroundExitWatches?: ForegroundExitWatches
+  owners?: ClaimedAgentPtyOwnerRegistry
+}
+
 export function inspectTerminalHostSession(
-  sessions: ReadonlyMap<string, Session>,
-  retired: Map<string, RetiredIncarnation>,
   sessionId: string,
   options: TerminalHostProcessInspectionOptions | undefined,
-  authorityGeneration: string,
-  nextObservationEpoch: () => number,
-  foregroundExitWatches?: ForegroundExitWatches,
-  owners?: ClaimedAgentPtyOwnerRegistry
+  {
+    sessions,
+    retired,
+    authorityGeneration,
+    nextObservationEpoch,
+    foregroundExitWatches,
+    owners
+  }: TerminalHostSessionInspectionContext
 ): Promise<TerminalHostProcessInspection> {
   const incarnationId = options?.expectedIncarnationId
   const runningWorkSinceMs = options?.runningWorkSinceMs

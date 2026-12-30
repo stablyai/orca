@@ -21,7 +21,21 @@ Many Codex users run multiple accounts to stretch rate limits. Orca's account sw
 
 ## System default vs extra accounts
 
-**System default** uses your real `~/.codex` login (the same home a bare `codex` outside Orca would use). Extra accounts Orca manages get their own home under Orca's account data so credentials and rollouts stay isolated. New Codex launches follow the active account. Open Codex chats move to it before their next message; a manual switch leaves already-running terminal sessions on the home they started with until you restart them. With **Switch accounts automatically** enabled, Orca can restart eligible Codex terminals and workers on a confirmed usage limit after the current turn ends.
+**System default** uses your real `~/.codex` login (the same home a bare `codex` outside Orca would use). Each extra account Orca manages has its own home under Orca's account data for credentials. Session history is [shared by default](#mirrored-codex-home-files). New Codex launches follow the active account. Open Codex chats move to it before their next message; a manual switch leaves already-running terminal sessions on the home they started with until you restart them. With **Switch accounts automatically** enabled, Orca can restart eligible Codex terminals and workers on a confirmed usage limit after the current turn ends.
+
+## Mirrored Codex home files
+
+**System default** uses `~/.codex` directly. If you set a custom `CODEX_HOME`, it uses a shared mirror of `~/.codex` instead. Each extra account runs in its own home, and Orca mirrors these items from `~/.codex` before each launch:
+
+| Item                                                           | How                               | If both sides differ                                          |
+| -------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------- |
+| `config.toml`                                                  | Merged copy                       | `~/.codex` wins if both changed a setting since the last sync |
+| `AGENTS.md`, `skills`, `hooks`, `plugins`, `prompts`, `themes` | Link, or a copy if linking fails  | The account's own file or folder is kept                      |
+| `rules/*.rules`                                                | Copy named `_orca-global-*.rules` | The account's own rules files are kept                        |
+
+- **Settings changed inside Codex**: choices such as the model are saved back to `~/.codex/config.toml`. Folder trust and MCP servers added inside an account stay in that account.
+- **Sign-in and history**: `auth.json` is never shared between accounts. Session history is shared through `~/.codex` unless you turn off **Settings → Agents → Share Codex history across accounts**.
+- **WSL accounts**: Orca mirrors only `config.toml` and `AGENTS.md`, both as copies, from the distro's own `~/.codex`.
 
 ## Wrapper scripts that set `CODEX_HOME`
 
@@ -46,7 +60,7 @@ In affected homes, `codex agents` and daemon-backed resume or continuation are u
 On Codex 0.157 and later, each Codex tab in an Orca terminal runs its own background server by default. That keeps agent status accurate for each tab and prevents closing one Codex tab from dropping the others. It applies to new terminals; terminals already open when you update keep their previous behavior until you reopen them.
 
 - The trade-off: with per-tab servers, Codex's shared-server features (background runs, `codex agents`, and sessions opened from the Codex desktop app or an IDE) do not see sessions started in Orca.
-- To share Codex's server instead, turn off **Settings → Agents → Run each Codex terminal on its own server** before opening new terminals, or set `ORCA_CODEX_ISOLATE=0` (for example `export ORCA_CODEX_ISOLATE=0` in your shell startup file). Codex's agents overview is available again on the shared server.
+- To share Codex's server instead, turn off **Settings → Agents → Separate server per Codex terminal** before opening new terminals, or set `ORCA_CODEX_ISOLATE=0` (for example `export ORCA_CODEX_ISOLATE=0` in your shell startup file). Codex's agents overview is available again on the shared server.
 - When a Codex you started yourself joins the shared server, Orca shows a notice at the top of that tab. Its **Fix** turns sharing off, and on a tab opened before the update it offers to open a new terminal instead.
 
 ## Nested Task subagents

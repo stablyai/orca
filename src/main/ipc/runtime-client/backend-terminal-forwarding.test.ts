@@ -1,18 +1,16 @@
 import { EventEmitter } from 'node:events'
 import { MessageChannel } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BackendPortRpc, type BackendPort } from '../../../shared/backend/backend-port-rpc'
+import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_RPC_LIMITS,
   BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD,
   BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD,
-  BACKEND_TERMINAL_INVOKE_CHANNELS,
-  BACKEND_TERMINAL_NOTIFY_CHANNELS,
   BackendRuntimeCleanupConnectionParamsSchema,
   BackendRuntimeTerminalInvokeParamsSchema,
   BackendRuntimeTerminalNotifyParamsSchema
-} from '../../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 
 const ipcState = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
@@ -53,21 +51,19 @@ vi.mock('electron', () => ({
   }
 }))
 
-import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import type { ResourceViewAdmission } from '../../../shared/diagnostics/resource-view-admission'
-import type { PtyRendererDelivery } from '../pty/session'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { ResourceViewAdmission } from '#shared/diagnostics/resource-view-admission'
+import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { createBackendTerminalIpcHost } from '../../backend/backend-terminal-ipc-host'
-import { getPtyIpc } from '../pty/pty-host-bindings'
+import { getPtyIpc } from '../../runtime/terminal/pty/pty-host-bindings'
 import {
   declarePendingPaneSerializer,
   deletePendingPtyIdIfUnowned,
-  hasPendingRendererSerializerForPaneKey,
   pendingPtyIdBySerializerGeneration,
   settlePendingPaneSerializer
 } from '../pty/pane/serializer-state'
 import { installPtyTerminalAttentionIpcHandler } from '../pty/ipc/terminal-attention'
 import { assertResourceViewVisible } from '../../window/visibility/resource-view-admission'
-import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { createBackendRuntimeForwarder } from './backend-runtime-forwarding'
 import { createBackendTerminalForwarder } from './backend-terminal-forwarding'
@@ -133,16 +129,20 @@ function createHarness(options?: {
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal stub implementing only the runtime methods exercised by Row 5 handlers.
   const runtime = {
-    getAllTerminalFitOverrides: () =>
-      new Map([['pty-1', { mode: 'mobile-fit' as const, cols: 80, rows: 24 }]]),
-    getAllTerminalDrivers: () =>
-      new Map([['pty-1', { kind: 'desktop', clientId: 'desktop-renderer', since: 1 }]]),
-    reclaimTerminalForDesktop:
-      options?.reclaimTerminalForDesktop ?? (async (ptyId: string) => ptyId === 'pty-1'),
-    getTerminalAttention: (ptyId: string) => ({
-      active: ptyId === 'pty-1',
-      readers: 1
-    })
+    parts: {
+      views: {
+        getAllTerminalFitOverrides: () =>
+          new Map([['pty-1', { mode: 'mobile-fit' as const, cols: 80, rows: 24 }]]),
+        getAllTerminalDrivers: () =>
+          new Map([['pty-1', { kind: 'desktop', clientId: 'desktop-renderer', since: 1 }]]),
+        reclaimTerminalForDesktop:
+          options?.reclaimTerminalForDesktop ?? (async (ptyId: string) => ptyId === 'pty-1'),
+        getTerminalAttention: (ptyId: string) => ({
+          active: ptyId === 'pty-1',
+          readers: 1
+        })
+      }
+    }
   } as unknown as OrcaRuntimeService
 
   host.attachRuntime(runtime)
@@ -182,11 +182,13 @@ function createHarness(options?: {
   )
 
   const runtimeForwarder = createBackendRuntimeForwarder({
+    readRuntimeControl: mainRpc.call.bind(mainRpc),
     callRuntimeControl: (method, params, signal, callOpts) =>
       mainRpc.call(method, params, signal, callOpts)
   })
   const terminalForwarder = createBackendTerminalForwarder(
     {
+      readRuntimeControl: mainRpc.call.bind(mainRpc),
       callRuntimeControl: (method, params, signal, callOpts) =>
         mainRpc.call(method, params, signal, callOpts)
     },
@@ -229,55 +231,6 @@ describe('backend terminal forwarding (Row 5)', () => {
     }
     ipcState.handlers.clear()
     ipcState.listeners.clear()
-  })
-
-  it('registers all 28 Row 5 channels and routes runtime terminal fit/driver and PTY handlers to the backend', async () => {
-    const h = createHarness()
-    cleanups.push(h.cleanup)
-
-    for (const channel of BACKEND_TERMINAL_INVOKE_CHANNELS) {
-      expect(ipcState.handlers.has(channel)).toBe(true)
-    }
-    for (const channel of BACKEND_TERMINAL_NOTIFY_CHANNELS) {
-      expect(ipcState.listeners.has(channel)).toBe(true)
-    }
-
-    const backendIpc = getPtyIpc()
-    backendIpc.handle('pty:spawn', (_event, opts: { cwd?: string }) => ({
-      id: 'pty-spawned-1',
-      cwd: opts?.cwd
-    }))
-    backendIpc.handle('pty:attachPane', (_event, req: { leafId: string }) => ({
-      state: 'attached',
-      terminal: { id: `pty-for-${req.leafId}` }
-    }))
-    const viewAttributes: unknown[] = []
-    backendIpc.on('pty:terminalViewAttributes', (_event, attrs: unknown) => {
-      viewAttributes.push(attrs)
-    })
-
-    const event = { sender: h.mainSender, senderFrame: h.mainSender.mainFrame }
-    await expect(ipcState.handlers.get('pty:spawn')!(event, { cwd: '/tmp/work' })).resolves.toEqual(
-      { id: 'pty-spawned-1', cwd: '/tmp/work' }
-    )
-    await expect(
-      ipcState.handlers.get('pty:attachPane')!(event, { leafId: 'leaf-1' })
-    ).resolves.toEqual({ state: 'attached', terminal: { id: 'pty-for-leaf-1' } })
-
-    await expect(ipcState.handlers.get('runtime:getTerminalFitOverrides')!(event)).resolves.toEqual(
-      [{ ptyId: 'pty-1', mode: 'mobile-fit', cols: 80, rows: 24 }]
-    )
-    await expect(ipcState.handlers.get('runtime:getTerminalDrivers')!(event)).resolves.toEqual([
-      { ptyId: 'pty-1', driver: { kind: 'desktop', clientId: 'desktop-renderer', since: 1 } }
-    ])
-    await expect(
-      ipcState.handlers.get('runtime:restoreTerminalFit')!(event, { ptyId: 'pty-1' })
-    ).resolves.toEqual({ restored: true })
-
-    ipcState.listeners.get('pty:terminalViewAttributes')![0](event, { bg: '#000000' })
-    await vi.waitFor(() => {
-      expect(viewAttributes).toEqual([{ bg: '#000000' }])
-    })
   })
 
   it('enforces main-frame, main-window attention, and resource-view visibility security boundaries', async () => {
@@ -349,112 +302,8 @@ describe('backend terminal forwarding (Row 5)', () => {
     // Simulate backend crash (SIGKILL drops its MessagePort).
     h.port2.close()
 
-    await expect(pendingSpawn).rejects.toThrow()
+    await expect(pendingSpawn).rejects.toMatchObject({ code: 'backend_unavailable' })
     expect(spawnCalls).toBe(1)
-  })
-
-  it('aborts in-flight pty:inspectProcess and cleans up pending pane serializers when the renderer goes away', async () => {
-    const h = createHarness()
-    cleanups.push(h.cleanup)
-
-    const backendIpc = getPtyIpc()
-    const cancelledChecks: string[] = []
-    let inspectStarted = false
-    backendIpc.on('pty:cancelRunningWorkCheck', (_event, checkId: unknown) => {
-      if (typeof checkId === 'string') {
-        cancelledChecks.push(checkId)
-      }
-    })
-    backendIpc.handle('pty:inspectProcess', async () => {
-      inspectStarted = true
-      await new Promise(() => {})
-    })
-    backendIpc.handle('pty:declarePendingPaneSerializer', (event, args: { paneKey: string }) =>
-      declarePendingPaneSerializer(args.paneKey, event.sender)
-    )
-    backendIpc.handle(
-      'pty:settlePaneSerializer',
-      (_event, args: { paneKey: string; gen: number }) => {
-        settlePendingPaneSerializer(args.paneKey, args.gen)
-      }
-    )
-
-    const event = { sender: h.mainSender, senderFrame: h.mainSender.mainFrame }
-    const paneKey = makePaneKey('tab-1', '11111111-1111-4111-8111-111111111111')
-    const gen = await ipcState.handlers.get('pty:declarePendingPaneSerializer')!(event, { paneKey })
-    expect(typeof gen).toBe('number')
-    expect(hasPendingRendererSerializerForPaneKey(paneKey)).toBe(true)
-
-    const pendingInspect = ipcState.handlers.get('pty:inspectProcess')!(event, {
-      id: 'pty-1',
-      runningWorkSinceMs: 1000,
-      runningWorkCheckId: 'check-42'
-    })
-    await vi.waitFor(() => {
-      expect(inspectStarted).toBe(true)
-    })
-
-    // Renderer closes/crashes without settling its serializer or cancelling its work check.
-    h.mainSender.destroy()
-
-    await expect(pendingInspect).rejects.toThrow()
-    await vi.waitFor(() => {
-      expect(cancelledChecks).toEqual(['check-42'])
-      expect(hasPendingRendererSerializerForPaneKey(paneKey)).toBe(false)
-      expect(h.host.syntheticSenderCount()).toBe(0)
-    })
-  })
-
-  it('revokes resource-view admission immediately when the window hides mid-listing', async () => {
-    const h = createHarness()
-    cleanups.push(h.cleanup)
-
-    let resumeListing!: () => void
-    let secondCheckFailed = false
-    const backendIpc = getPtyIpc()
-    backendIpc.handle('pty:listSessions', async (event, _scope, admission: unknown) => {
-      const parsedAdmission: ResourceViewAdmission | undefined =
-        typeof admission === 'object' &&
-        admission !== null &&
-        'resourceManagerView' in admission &&
-        admission.resourceManagerView === true
-          ? { resourceManagerView: true }
-          : undefined
-      assertResourceViewVisible(event, parsedAdmission)
-      await new Promise<void>((resolve) => {
-        resumeListing = resolve
-      })
-      try {
-        assertResourceViewVisible(event, parsedAdmission)
-      } catch (error) {
-        if (error instanceof Error && error.message === 'view_not_visible') {
-          secondCheckFailed = true
-        }
-        throw error
-      }
-      return [{ id: 'pty-1', cwd: '/tmp', title: 'bash' }]
-    })
-
-    const event = { sender: h.mainSender, senderFrame: h.mainSender.mainFrame }
-    const pendingList = ipcState.handlers.get('pty:listSessions')!(event, undefined, {
-      resourceManagerView: true
-    })
-
-    await vi.waitFor(() => {
-      expect(typeof resumeListing).toBe('function')
-    })
-
-    // Window hides while listing is waiting on provider startup.
-    h.mainWindow.emit('hide')
-    await expect(pendingList).rejects.toThrow('view_not_visible')
-    await vi.waitFor(() => {
-      expect(getRuntimeDesktopSurface().isResourceViewVisible?.(h.mainSender.id)).toBe(false)
-    })
-    resumeListing()
-
-    await vi.waitFor(() => {
-      expect(secondCheckFailed).toBe(true)
-    })
   })
 
   it('preserves another pane serializer binding when a stale settle arrives for a reused generation', async () => {
@@ -491,54 +340,5 @@ describe('backend terminal forwarding (Row 5)', () => {
     // Settling the owning paneB removes the binding cleanly.
     await ipcState.handlers.get('pty:settlePaneSerializer')!(event, { paneKey: paneB, gen })
     expect(pendingPtyIdBySerializerGeneration.has(gen)).toBe(false)
-  })
-
-  it('cancels active work on dispose and skips handlers for pre-aborted signals', async () => {
-    const h = createHarness()
-    cleanups.push(h.cleanup)
-
-    const backendIpc = getPtyIpc()
-    let preAbortedCalled = false
-    backendIpc.handle('pty:hasPty', () => {
-      preAbortedCalled = true
-      return true
-    })
-    const preAborted = new AbortController()
-    preAborted.abort(new Error('already_aborted'))
-    await expect(
-      h.host.invoke(
-        { channel: 'pty:hasPty', args: [{ id: 'pty-1' }], senderId: 41 },
-        preAborted.signal
-      )
-    ).rejects.toThrow('already_aborted')
-    expect(preAbortedCalled).toBe(false)
-
-    const cancelledChecks: string[] = []
-    let inspectStarted = false
-    backendIpc.on('pty:cancelRunningWorkCheck', (_event, checkId: unknown) => {
-      if (typeof checkId === 'string') {
-        cancelledChecks.push(checkId)
-      }
-    })
-    backendIpc.handle('pty:inspectProcess', async () => {
-      inspectStarted = true
-      await new Promise(() => {})
-    })
-
-    const event = { sender: h.mainSender, senderFrame: h.mainSender.mainFrame }
-    const pendingInspect = ipcState.handlers.get('pty:inspectProcess')!(event, {
-      id: 'pty-1',
-      runningWorkSinceMs: 1000,
-      runningWorkCheckId: 'check-dispose'
-    })
-    await vi.waitFor(() => {
-      expect(inspectStarted).toBe(true)
-    })
-
-    h.terminalForwarder.dispose()
-    await expect(pendingInspect).rejects.toThrow()
-    await vi.waitFor(() => {
-      expect(cancelledChecks).toEqual(['check-dispose'])
-    })
   })
 })

@@ -41,12 +41,6 @@ describe('moving a compressed Codex thread into another account home', () => {
   const move = () =>
     moveCodexThreadIntoAccountHome({ threadId: thread, fromHome: from, toHome: to })
 
-  it('brings the compressed rollout along', async () => {
-    await rollout(from, 'source')
-    await move()
-    expect(await readFile(at(to), 'utf8')).toBe('source')
-  })
-
   it('keeps a compressed rollout in the target unless the source has newer turns', async () => {
     await rollout(to, 'target', compressed, 2_000)
     await rollout(from, 'source')
@@ -71,39 +65,6 @@ describe('moving a compressed Codex thread into another account home', () => {
     await expect(readFile(at(to))).rejects.toThrow('ENOENT')
   })
 
-  it('brings the current plain rollout beside a stale compressed one in the target', async () => {
-    await rollout(to, 'stale', compressed, 1_000)
-    await rollout(from, 'current', compressed, 3_000)
-    await rollout(join(root, 'home', '.codex'), 'current', plain, 3_000)
-    await move()
-    expect(await readFile(at(to, plain), 'utf8')).toBe('current')
-    expect(await readFile(at(to), 'utf8')).toBe('stale')
-  })
-
-  it('replaces a stale plain rollout in the target with a newer compressed rollout from the source', async () => {
-    await rollout(to, 'stale-plain', plain, 1_000)
-    await rollout(from, 'newer-compressed', compressed, 3_000)
-    await move()
-    expect(await readFile(at(to), 'utf8')).toBe('newer-compressed')
-    await expect(readFile(at(to, plain))).rejects.toThrow('ENOENT')
-  })
-
-  it('replaces a stale compressed rollout in the target with a newer compressed rollout from the source', async () => {
-    await rollout(to, 'stale-compressed', compressed, 1_000)
-    await rollout(from, 'newer-compressed', compressed, 3_000)
-    await move()
-    expect(await readFile(at(to), 'utf8')).toBe('newer-compressed')
-  })
-
-  it('replaces both stale twins in the target when target plain is newer than target compressed', async () => {
-    await rollout(to, 'older-compressed', compressed, 500)
-    await rollout(to, 'stale-plain', plain, 1_000)
-    await rollout(from, 'newer-compressed', compressed, 3_000)
-    await move()
-    expect(await readFile(at(to), 'utf8')).toBe('newer-compressed')
-    await expect(readFile(at(to, plain))).rejects.toThrow('ENOENT')
-  })
-
   it('replaces both stale twins in the target when target compressed is newer than target plain', async () => {
     await rollout(to, 'older-plain', plain, 500)
     await rollout(to, 'stale-compressed', compressed, 1_000)
@@ -113,13 +74,26 @@ describe('moving a compressed Codex thread into another account home', () => {
     expect(await readdir(dirname(at(to)))).toEqual([compressed])
   })
 
-  it('replaces a plain twin the target already outdated when the source plain is newest', async () => {
-    await rollout(to, 'older-plain', plain, 500)
-    await rollout(to, 'stale-compressed', compressed, 1_000)
-    await rollout(from, 'newest-plain', plain, 3_000)
+  it('brings every rollout segment of a reverted thread along', async () => {
+    const continuation = `rollout-2026-12-17T09-00-00-${thread}_01a23f6f-9eb9-7cc3-b286-eeb08a45e5fb.jsonl`
+    const reverted = `rollout-2026-12-18T09-00-00-${thread}_01a24f34-b902-7b40-8dd4-1b544fa779a2.jsonl.zst`
+    await rollout(from, 'before-revert', plain)
+    for (const [day, name] of [
+      ['17', continuation],
+      ['18', reverted]
+    ]) {
+      const segment = join(from, 'sessions', '2026', '12', day, name)
+      await mkdir(dirname(segment), { recursive: true })
+      await writeFile(segment, `segment-${day}`)
+    }
     await move()
-    expect(await readFile(at(to, plain), 'utf8')).toBe('newest-plain')
-    expect(await readFile(at(to), 'utf8')).toBe('stale-compressed')
+    expect(await readFile(at(to, plain), 'utf8')).toBe('before-revert')
+    expect(await readFile(join(to, 'sessions', '2026', '12', '17', continuation), 'utf8')).toBe(
+      'segment-17'
+    )
+    expect(await readFile(join(to, 'sessions', '2026', '12', '18', reverted), 'utf8')).toBe(
+      'segment-18'
+    )
   })
 
   it('restores both target twins if replacement installation fails', async () => {

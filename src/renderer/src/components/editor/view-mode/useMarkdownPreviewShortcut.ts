@@ -1,8 +1,9 @@
 import { editorViewPlacement } from '@/store/slices/editor/tabs/editor-view-placement'
 import { useEffect, type RefObject } from 'react'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { canOpenMarkdownPreview, isMarkdownPreviewShortcut } from './markdown-preview-controls'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -19,7 +20,12 @@ type UseMarkdownPreviewShortcutParams = {
       runtimeEnvironmentId?: string | null
       language: string
     },
-    options?: { sourceFileId?: string; placementWorkspaceId?: string; targetGroupId?: string }
+    options?: {
+      sourceFileId?: string
+      placementWorkspaceId?: string
+      targetGroupId?: string
+      focusEditor?: boolean
+    }
   ) => void
 }
 
@@ -29,7 +35,7 @@ export function useMarkdownPreviewShortcut({
   panelRef,
   openMarkdownPreview
 }: UseMarkdownPreviewShortcutParams): void {
-  const keybindings = useAppStore((state) => state.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   const activeFilePath = activeFile?.filePath ?? null
   const activeFileRelativePath = activeFile?.relativePath ?? null
   const activeFileWorktreeId = activeFile?.worktreeId ?? null
@@ -78,6 +84,7 @@ export function useMarkdownPreviewShortcut({
         },
         {
           sourceFileId: activeFileId ?? undefined,
+          focusEditor: true,
           ...(activeFile
             ? editorViewPlacement(useAppStore.getState(), activeFile, activeViewStateId)
             : {})

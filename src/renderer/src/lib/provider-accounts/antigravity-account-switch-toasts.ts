@@ -3,6 +3,7 @@
 
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 import type { AntigravityAccountState } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { getOptionalEmailAccountInlineLabel } from '../../../../shared/agent-accounts/managed-account-display-names'
@@ -36,7 +37,7 @@ export function announceAntigravityAccountSwitch(
 }
 
 export function announceAntigravityAccountSwitchFailure(cause: unknown): void {
-  const reason = cause instanceof Error && cause.message ? cause.message : undefined
+  const reason = cause instanceof Error && cause.message ? hostRpcErrorText(cause) : undefined
   toast.error(
     translate('accounts.antigravity.switchFailedToast', 'Antigravity account update failed.'),
     reason ? { description: reason } : undefined

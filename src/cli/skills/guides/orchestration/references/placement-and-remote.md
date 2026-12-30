@@ -14,6 +14,10 @@ direct `worktree create`, likewise omit `--repo`/`--project` for same-project
 work and use `--parent-worktree active` when requesting a child of the current
 workspace.
 
+Every new worktree, `new-child` included, starts from the project's default base
+branch, not from your branch. When a worker needs your commits, commit them and
+pass `--base-branch <your-branch>`. The receipt's `baseRef` names the ref used.
+
 ```text
 # Child of the current worktree.
 ORCA orchestration worker-start --environment local --task <task_id> --worktree new-child --agent <agent> --setup run
@@ -162,7 +166,7 @@ To message an agent that already runs on a paired server, send with `--on`,
 using the same server names as `worker-start --on`:
 
 ```bash
-ORCA orchestration send --on <server> --to <term_…|orca_session_id:…|bot:<name>> --type status|handoff|question|dispatch|merge_ready --subject "<text>" --body "<text>"
+ORCA orchestration send --on <server> --to <term_…|orca_session_id:…|bot:<name>> --type status|handoff|question|dispatch|merge_ready --subject '<text>' --body '<text>'
 ```
 
 `--on` carries ordinary mail only. `escalation`, `decision_gate`, `worker_done`

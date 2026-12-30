@@ -1,7 +1,7 @@
-import { agentJournalLinkageFields } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalLinkageFields } from '#shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   StructuredAgentSessionAppendOptions,
   StructuredAgentSessionEventSink,
@@ -151,6 +151,7 @@ export function createClaudeStreamedTextCheckpoints(
       const text = coalescer.snapshot(key)?.text ?? latestText.get(key)
       if (text !== undefined && tracker.lengths.get(key) !== text.length) {
         persist(key, text, true)
+        coalescer.markFlushed(key)
       } else {
         unsaved.delete(key)
       }

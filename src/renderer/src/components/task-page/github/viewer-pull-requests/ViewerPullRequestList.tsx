@@ -2,10 +2,11 @@ import { useRef } from 'react'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { PaginationBar } from '../../PaginationBar'
 import { TaskPageGitHubRows } from '../listing/Rows'
-import { TaskPageGitHubTableHeader, TaskPageGitHubTableSkeleton } from '../listing/TableChrome'
+import { GitHubTaskListHeader } from '../listing/GitHubTaskListHeader'
+import { GitHubTaskListSkeleton } from '../listing/GitHubTaskListSkeleton'
 import { gitHubPRWhoChange } from '../listing/task-page-pr-chips'
 import type { ViewerPullRequestFailure } from './use-task-page-github-viewer-pull-requests'
 
@@ -15,19 +16,26 @@ function failureSource(failure: ViewerPullRequestFailure): string {
 
 /** Pull requests you opened or were asked to review, in any repository your GitHub accounts reach. */
 export function TaskPageGitHubViewerPullRequestList({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    | 'repoCatalog'
+    | 'repoScope'
+    | 'codeHostDetail'
+    | 'githubMutations'
+    | 'githubListing'
+    | 'githubSearchActions'
+    | 'githubViewer'
+    | 'workspaceActions'
+  >
 }): React.JSX.Element {
   const t = useTranslate()
   const scrollRef = useRef<HTMLDivElement>(null)
-  const {
-    viewerPullRequests: viewer,
-    activeGithubTaskKind,
-    showPRManagementColumns,
-    githubTaskGridClass,
-    applyPRFilterChange
-  } = model
+  const viewer = groups.githubViewer
+  const { activeGithubTaskKind } = groups.githubMutations
+  const { showPRManagementColumns, githubTaskGridClass } = groups.githubListing
+  const { applyPRFilterChange } = groups.githubSearchActions
   const showSkeleton = viewer.queryAnchored && viewer.loading && viewer.items.length === 0
   const lastLoadedPage = viewer.pages.length - 1
   const totalPages = Math.max(1, viewer.pages.length + (viewer.hasMore ? 1 : 0))
@@ -47,10 +55,10 @@ export function TaskPageGitHubViewerPullRequestList({
         data-task-list-scroll="github-viewer"
         className="min-h-0 flex-initial overflow-auto scrollbar-sleek scrollbar-sleek-lg"
       >
-        <TaskPageGitHubTableHeader
-          activeGithubTaskKind={activeGithubTaskKind}
+        <GitHubTaskListHeader
+          taskKind={activeGithubTaskKind}
+          gridClass={githubTaskGridClass}
           showPRManagementColumns={showPRManagementColumns}
-          githubTaskGridClass={githubTaskGridClass}
         />
 
         {viewer.queryAnchored
@@ -125,9 +133,9 @@ export function TaskPageGitHubViewerPullRequestList({
         ) : null}
 
         {showSkeleton ? (
-          <TaskPageGitHubTableSkeleton
+          <GitHubTaskListSkeleton
+            gridClass={githubTaskGridClass}
             showPRManagementColumns={showPRManagementColumns}
-            githubTaskGridClass={githubTaskGridClass}
           />
         ) : null}
 
@@ -146,7 +154,7 @@ export function TaskPageGitHubViewerPullRequestList({
         ) : null}
 
         <TaskPageGitHubRows
-          model={model}
+          groups={groups}
           items={showSkeleton || !viewer.queryAnchored ? null : viewer.items}
           loadChecks={viewer.loadChecks}
           showRepositorySlug

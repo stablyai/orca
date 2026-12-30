@@ -8,7 +8,7 @@ import { usePluginShotReplayStore } from '@/store/plugins/capture/plugin-shot-re
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import {
   clampRightSidebarPanelWidth,
-  RIGHT_SIDEBAR_SIDE_ACTIVITY_BAR_WIDTH
+  selectRightSidebarOccupiedWidth
 } from '../../right-sidebar/layout/right-sidebar-width'
 import { nextPaintedFrames, waitForColorScheme } from './plugin-view-panel-settle'
 
@@ -41,8 +41,11 @@ export function measurePluginShotReplay(): {
 /** What the right sidebar draws its panel at now, so a replay matches the person's own width. */
 function currentPanelWidth(): number {
   const state = useAppStore.getState()
-  const extra = state.activityBarPosition === 'side' ? RIGHT_SIDEBAR_SIDE_ACTIVITY_BAR_WIDTH : 0
-  return clampRightSidebarPanelWidth(state.rightSidebarWidth, window.innerWidth, extra)
+  return clampRightSidebarPanelWidth(
+    state.rightSidebarWidth,
+    window.innerWidth,
+    selectRightSidebarOccupiedWidth(state)
+  )
 }
 
 async function waitForSurface(timeoutMs: number): Promise<boolean> {

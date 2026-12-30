@@ -6,10 +6,10 @@ import {
   type MobileRelayHostOverlay
 } from './mobile-relay-host-overlay'
 
-const OVERLAY_STORAGE_KEY = 'orca:mobile-relay:host-overlays:v2'
+export const MOBILE_RELAY_HOST_OVERLAY_STORAGE_KEY = 'orca:mobile-relay:host-overlays:v2'
 let overlayMutation: Promise<void> = Promise.resolve()
 
-function parseOverlays(raw: string | null): MobileRelayHostOverlay[] | null {
+export function parseMobileRelayHostOverlays(raw: string | null): MobileRelayHostOverlay[] | null {
   if (raw === null) {
     return []
   }
@@ -28,7 +28,9 @@ function parseOverlays(raw: string | null): MobileRelayHostOverlay[] | null {
 }
 
 async function readOverlaysForMutation(): Promise<MobileRelayHostOverlay[]> {
-  const overlays = parseOverlays(await AsyncStorage.getItem(OVERLAY_STORAGE_KEY))
+  const overlays = parseMobileRelayHostOverlays(
+    await AsyncStorage.getItem(MOBILE_RELAY_HOST_OVERLAY_STORAGE_KEY)
+  )
   if (!overlays) {
     // Never rewrite unreadable v2 data as empty; unrelated host edits must preserve relay recovery.
     throw new Error('mobile relay host overlay storage unreadable')
@@ -46,7 +48,7 @@ async function mutateOverlays(
     if (next === current) {
       return false
     }
-    await AsyncStorage.setItem(OVERLAY_STORAGE_KEY, JSON.stringify(next))
+    await AsyncStorage.setItem(MOBILE_RELAY_HOST_OVERLAY_STORAGE_KEY, JSON.stringify(next))
     return true
   })
   overlayMutation = mutation.then(
@@ -56,9 +58,17 @@ async function mutateOverlays(
   return mutation
 }
 
+export async function waitForMobileRelayOverlayMutations(): Promise<void> {
+  await overlayMutation
+}
+
 export async function loadMobileRelayHostOverlays(): Promise<MobileRelayHostOverlay[]> {
   await overlayMutation
-  return parseOverlays(await AsyncStorage.getItem(OVERLAY_STORAGE_KEY)) ?? []
+  return (
+    parseMobileRelayHostOverlays(
+      await AsyncStorage.getItem(MOBILE_RELAY_HOST_OVERLAY_STORAGE_KEY)
+    ) ?? []
+  )
 }
 
 export function partitionMobileRelayHostRoutingState(

@@ -1,52 +1,64 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
 import { useAppStore } from '@/store/index'
-import { TaskPageGitHubTableHeader, TaskPageGitHubTableSkeleton } from './TableChrome'
-import { useTranslate } from '@/i18n/use-translate'
-import { Button } from '@/components/ui/button'
-import { LoaderCircle } from 'lucide-react'
+import { GitHubTaskListErrorBanners } from './GitHubTaskListErrorBanners'
+import { GitHubTaskListHeader } from './GitHubTaskListHeader'
+import { GitHubTaskListSkeleton } from './GitHubTaskListSkeleton'
+import { GitHubTaskSourceNotices } from './GitHubTaskSourceNotices'
 import { TaskPageGitHubRows } from './Rows'
 import { PaginationBar } from '../../PaginationBar'
 import { supersedeGitHubListScrollRestore } from './task-page-github-list-scroll-restore'
 export function TaskPageGitHubList({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    | 'repoCatalog'
+    | 'repoScope'
+    | 'availabilityNotices'
+    | 'githubPages'
+    | 'githubScroll'
+    | 'githubLoad'
+    | 'codeHostDetail'
+    | 'githubSources'
+    | 'githubMutations'
+    | 'githubListing'
+    | 'githubPaging'
+    | 'workspaceActions'
+  >
 }): React.JSX.Element | null {
-  const t = useTranslate()
+  const { selectedRepos } = groups.repoScope
+  const { githubEmptyState } = groups.availabilityNotices
   const {
-    selectedRepos,
-    githubEmptyState,
-    githubListPending,
-    tasksError,
-    failedCount,
-    githubUnavailable,
     githubResumeContextKey,
     pages,
     currentPage,
     setCurrentPage,
     currentPageRef,
+    loadingTargetPage
+  } = groups.githubPages
+  const {
     githubListScrollRef,
     githubListScrollTopRef,
     pendingGithubScrollRestoreRef,
     githubListRestoreWriteRef,
-    loadingTargetPage,
-    githubListRevalidating,
-    taskListPositionRef,
-    perRepoSourceState,
-    unresolvedSourceRepos,
-    retryingSourceKeys,
-    handleRetryIssuesFetch,
-    activeGithubTaskKind,
+    taskListPositionRef
+  } = groups.githubScroll
+  const { tasksError, failedCount, githubUnavailable, githubListRevalidating } = groups.githubLoad
+  const { perRepoSourceState, unresolvedSourceRepos, retryingSourceKeys, handleRetryIssuesFetch } =
+    groups.githubSources
+  const { activeGithubTaskKind } = groups.githubMutations
+  const {
+    githubListPending,
     filteredWorkItems,
     softHiddenVisibleCount,
     showGitHubTaskSkeletons,
     showPRManagementColumns,
     githubTaskGridClass,
     ensurePRChecksLoaded,
-    totalPages,
-    handleLoadNextPage
-  } = model
+    totalPages
+  } = groups.githubListing
+  const { handleLoadNextPage } = groups.githubPaging
   return (
     // Join the table shell to filter chrome without a doubled seam.
     <div className="@container flex min-h-0 min-w-0 max-h-full flex-col overflow-hidden bg-background">
@@ -79,126 +91,28 @@ export function TaskPageGitHubList({
           }
         }}
       >
-        <TaskPageGitHubTableHeader
-          activeGithubTaskKind={activeGithubTaskKind}
+        <GitHubTaskListHeader
+          taskKind={activeGithubTaskKind}
+          gridClass={githubTaskGridClass}
           showPRManagementColumns={showPRManagementColumns}
-          githubTaskGridClass={githubTaskGridClass}
         />
-
-        {tasksError ? (
-          <div className="border-b border-border px-4 py-4 text-sm text-destructive">
-            {tasksError}
-          </div>
-        ) : null}
-
-        {!tasksError && githubUnavailable ? (
-          // Why: name the GitHub outage explicitly so an empty list isn't misread as an Orca bug; takes priority over the count banner.
-          <div
-            role="alert"
-            className="border-b border-border/50 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-          >
-            {t(
-              'auto.components.TaskPage.75a38d7df8',
-              'GitHub data is temporarily unavailable. Its API may be down, rate-limited, or unreachable. Please try again shortly.'
-            )}
-          </div>
-        ) : null}
-
-        {!tasksError && !githubUnavailable && failedCount > 0 ? (
-          // Why: per-repo partial-failure signal, distinct from a hard IPC reject (tasksError); the two are mutually exclusive.
-          <div className="border-b border-border/50 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-200">
-            {t(
-              'auto.components.TaskPage.projectsFailedToLoad',
-              '{{failed}} of {{count}} projects failed to load',
-              {
-                failed: failedCount,
-                count: selectedRepos.length,
-                defaultValue_one: '{{failed}} of {{count}} project failed to load'
-              }
-            )}
-          </div>
-        ) : null}
-
-        {perRepoSourceState
-          .filter((s) => s.error)
-          .map((s) => {
-            const err = s.error!
-            // Why: Retry re-fetches force=true via the shared refresh nonce, invalidating any still-failing in-flight request first.
-            return (
-              <div
-                key={`source-err-${s.repoId}`}
-                role="alert"
-                // Why: aria-atomic re-announces the whole banner on a new same-repo error SRs would otherwise miss (stable key → text-only diff).
-                aria-atomic="true"
-                className="flex items-center justify-between gap-3 border-b border-border/50 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-              >
-                <span>
-                  {t('auto.components.TaskPage.0c0de0fc0e', "Couldn't load issues from")}{' '}
-                  <span className="font-mono">
-                    {err.source.owner}/{err.source.repo}
-                  </span>{' '}
-                  — {err.message}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleRetryIssuesFetch(s.sourceKey)}
-                  disabled={githubListPending || retryingSourceKeys.has(s.sourceKey)}
-                >
-                  {retryingSourceKeys.has(s.sourceKey) ? (
-                    <span className="flex items-center gap-1">
-                      <LoaderCircle className="h-3 w-3 animate-spin" />
-                      {t('auto.components.TaskPage.5b6b2af943', 'Retrying…')}
-                    </span>
-                  ) : (
-                    t('auto.components.TaskPage.0bfbf62f75', 'Retry')
-                  )}
-                </Button>
-              </div>
-            )
-          })}
-
-        {unresolvedSourceRepos.map((r) => (
-          // Why: null-source repos (#9660) render empty like genuine zero — name the repo and offer Retry so a transient resolve blip is recoverable.
-          <div
-            key={`source-unresolved-${r.repoId}`}
-            role="status"
-            aria-atomic="true"
-            className="flex items-center justify-between gap-3 border-b border-border/50 bg-muted/40 px-4 py-3 text-sm text-muted-foreground"
-          >
-            <span>
-              {t(
-                'auto.components.TaskPage.noGithubSourceDetected',
-                'No GitHub source detected for'
-              )}{' '}
-              <span className="font-mono">{r.label}</span> —{' '}
-              {t(
-                'auto.components.TaskPage.noGithubSourceDetectedHint',
-                'it may have no GitHub remote, or the source could not be resolved.'
-              )}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleRetryIssuesFetch(r.sourceKey)}
-              disabled={githubListPending || retryingSourceKeys.has(r.sourceKey)}
-            >
-              {retryingSourceKeys.has(r.sourceKey) ? (
-                <span className="flex items-center gap-1">
-                  <LoaderCircle className="h-3 w-3 animate-spin" />
-                  {t('auto.components.TaskPage.5b6b2af943', 'Retrying…')}
-                </span>
-              ) : (
-                t('auto.components.TaskPage.0bfbf62f75', 'Retry')
-              )}
-            </Button>
-          </div>
-        ))}
-
+        <GitHubTaskListErrorBanners
+          tasksError={tasksError}
+          githubUnavailable={githubUnavailable}
+          failedCount={failedCount}
+          selectedCount={selectedRepos.length}
+        />
+        <GitHubTaskSourceNotices
+          sourceStates={perRepoSourceState}
+          unresolvedRepos={unresolvedSourceRepos}
+          listPending={githubListPending}
+          retryingSourceKeys={retryingSourceKeys}
+          onRetry={handleRetryIssuesFetch}
+        />
         {showGitHubTaskSkeletons ? (
-          <TaskPageGitHubTableSkeleton
+          <GitHubTaskListSkeleton
+            gridClass={githubTaskGridClass}
             showPRManagementColumns={showPRManagementColumns}
-            githubTaskGridClass={githubTaskGridClass}
           />
         ) : null}
 
@@ -227,7 +141,7 @@ export function TaskPageGitHubList({
         ) : null}
 
         <TaskPageGitHubRows
-          model={model}
+          groups={groups}
           items={showGitHubTaskSkeletons ? null : filteredWorkItems}
           loadChecks={ensurePRChecksLoaded}
         />

@@ -11,86 +11,56 @@ import { useEffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/use-effective-
 import type { MacOptionAsAlt } from '../input/keyboard/terminal-option-shortcut-policy'
 import { useSystemPrefersDark } from '../../../hooks/theme/use-system-prefers-dark'
 import { useNotificationDispatch } from '../notifications/use-notification-dispatch'
-import type { TerminalPaneStoreController } from './use-terminal-pane-store-bindings'
+import type { TerminalPaneGroups } from './terminal-pane-groups'
 
-export function useTerminalPaneStartupActions(controller: TerminalPaneStoreController) {
-  const {
-    consumeTabStartupCommand,
-    containerRef,
-    isVisible,
-    managerRef,
-    onPtyExit,
-    openSpacePage,
-    quickCommandEditorHostId,
-    refreshWorkspaceSpace,
-    requestLinkRoutingPreference,
-    sessionRestoredBannerPaneIds,
-    setQuickCommandDraft,
-    setQuickCommandEditorHostId,
-    setQuickCommandEditorOpen,
-    setSessionRestoredBannerPaneIds,
-    setSessionStateSaveFailureMessage,
-    setShouldMeasureHiddenStartup,
-    setTerminalError,
-    setTerminalErrorsByPaneId,
-    settings,
-    shouldMeasureHiddenStartup,
-    startup,
-    tabId,
-    updateSettings,
-    worktreeId
-  } = controller
+export function useTerminalPaneStartupActions({
+  tabSurface,
+  paneHost,
+  dialogs,
+  errors,
+  storeActions,
+  config,
+  launch,
+  restoredBanner
+}: Pick<
+  TerminalPaneGroups,
+  | 'tabSurface'
+  | 'paneHost'
+  | 'dialogs'
+  | 'errors'
+  | 'storeActions'
+  | 'config'
+  | 'launch'
+  | 'restoredBanner'
+>) {
+  const { onPtyExit, worktreeId } = tabSurface
+  const { settings } = config
 
   const { settleTabStartupCommand } = useQueuedTabStartupAcknowledgement({
-    consumeTabStartupCommand,
-    startup,
-    tabId
+    tabSurface,
+    storeActions,
+    launch
   })
 
-  useVisibleTerminalMeasurement({
-    isVisible,
-    setShouldMeasureHiddenStartup,
-    setTerminalError,
-    setTerminalErrorsByPaneId,
-    shouldMeasureHiddenStartup
-  })
-  const {
-    clearSessionRestoredBannerForPane,
-    showRestoredSessionBanner,
-    dismissSessionRestoredBanner
-  } = useRestoredSessionBannerActions({
-    setSessionRestoredBannerPaneIds,
-    managerRef,
-    sessionRestoredBannerPaneIds,
-    containerRef
-  })
-  const { openDiskSpaceAnalyzer } = useTerminalSessionSaveRecovery({
-    setSessionStateSaveFailureMessage,
-    openSpacePage,
-    refreshWorkspaceSpace
-  })
+  useVisibleTerminalMeasurement({ tabSurface, errors, launch })
+  const { clearSessionRestoredBannerForPane, showRestoredSessionBanner } =
+    useRestoredSessionBannerActions({ paneHost, restoredBanner })
+  const { openDiskSpaceAnalyzer } = useTerminalSessionSaveRecovery({ errors, storeActions })
   const {
     quickCommandRepoId,
     quickCommandRepoLabel,
     quickCommandGroupId,
     openQuickCommandEditor,
     saveQuickCommand
-  } = useTerminalQuickCommandEditor({
-    worktreeId,
-    tabId,
-    setQuickCommandDraft,
-    setQuickCommandEditorHostId,
-    setQuickCommandEditorOpen,
-    quickCommandEditorHostId
-  })
+  } = useTerminalQuickCommandEditor({ tabSurface, dialogs })
 
   const settingsRef = useRef(settings)
   // Startup callbacks can run before the next effect commit.
   // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   settingsRef.current = settings
   const { requestOpenLinksInAppPreference } = useTerminalLinkRoutingPreference({
-    requestLinkRoutingPreference,
-    updateSettings,
+    storeActions,
+    config,
     settingsRef
   })
   const effectiveMacOptionAsAlt = useEffectiveMacOptionAsAlt(settings?.terminalMacOptionAsAlt)
@@ -107,26 +77,30 @@ export function useTerminalPaneStartupActions(controller: TerminalPaneStoreContr
   const { setCacheTimerStartedAt } = useTerminalPaneStoreActions()
 
   return {
-    clearSessionRestoredBannerForPane,
-    showRestoredSessionBanner,
-    dismissSessionRestoredBanner,
-    openDiskSpaceAnalyzer,
-    quickCommandRepoId,
-    quickCommandRepoLabel,
-    quickCommandGroupId,
-    openQuickCommandEditor,
-    saveQuickCommand,
-    settleTabStartupCommand,
-    settingsRef,
-    requestOpenLinksInAppPreference,
-    effectiveMacOptionAsAlt,
-    macOptionAsAltRef,
-    onPtyExitRef,
-    systemPrefersDark,
-    dispatchNotification,
-    setCacheTimerStartedAt
+    bannerActions: {
+      clearSessionRestoredBannerForPane,
+      showRestoredSessionBanner
+    },
+    quickCommands: {
+      quickCommandRepoId,
+      quickCommandRepoLabel,
+      quickCommandGroupId,
+      openQuickCommandEditor,
+      saveQuickCommand
+    },
+    preferences: {
+      settingsRef,
+      requestOpenLinksInAppPreference,
+      effectiveMacOptionAsAlt,
+      macOptionAsAltRef,
+      systemPrefersDark
+    },
+    startupActions: {
+      openDiskSpaceAnalyzer,
+      settleTabStartupCommand,
+      onPtyExitRef,
+      dispatchNotification,
+      setCacheTimerStartedAt
+    }
   }
 }
-
-export type TerminalPaneStartupController = TerminalPaneStoreController &
-  ReturnType<typeof useTerminalPaneStartupActions>

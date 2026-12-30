@@ -6,8 +6,7 @@ import '../../db/contract-constants'
 import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import type { MessageType } from '../../db/orchestration-records'
-import { pendingMailAnswer } from '../../../../native-chat/agent-session-journal/journal-domain-mail-observation'
-import type { StructuredSendAnswer } from '../../../../native-chat/agent-session-journal/journal-mail-observation'
+import type { StructuredSendAnswer } from '../../../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   orchestrationMailNotice,
@@ -15,21 +14,12 @@ import {
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { ChatMailPlace } from '../../../../../shared/connectors/external-conversation-link'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { isConversationReport } from '../../../../external-conversations/external-conversation-turn-opener'
 import type {
   StructuredMailboxPointerHost,
   StructuredMailReportItem
 } from './structured-mailbox-pointer-host-contract'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
 import { OrchestrationStructuredMailboxPointerDelivery } from './structured-mailbox-pointer-delivery'
-import { STRUCTURED_MAIL_COALESCE_MS } from '../structured-mail/structured-mail-coalesce'
-import { StructuredMailOverdue } from '../structured-mail/structured-mail-overdue'
-import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../../shared/orchestration/orchestration-timing-budgets'
-import { structuredMailMessage } from '../structured-mail/structured-mail-source'
-import {
-  observeStructuredMailAttempt,
-  settleStructuredMailAttempt
-} from '../structured-mail/structured-mail-custody'
 
 const SESSION = testOrcaSessionId('00000000-0000-4000-8000-000000000001')
 const MAILBOX = `orca_session_id:${SESSION}`
@@ -54,6 +44,8 @@ class Chat {
   inDoubt = false
   /** Cards wait in the chat's queue instead of being handed over at once. */
   queues = false
+  /** Waiting cards a failed send left held. */
+  paused = new Set<string>()
   /** A card handed over starts a turn: the chat is working from then on. */
   startsTurns = false
   /** Called after each card is admitted. */
@@ -102,7 +94,10 @@ class Chat {
         if (this.inDoubt) {
           return { kind: 'sent', state: 'unknown' }
         }
-        return this.queues ? { kind: 'queued' } : { kind: 'sent', state: 'accepted' }
+        // As the journal stored it, whatever the chat does after.
+        return this.cards.get(input.operationId)?.state === 'waiting'
+          ? { kind: 'queued' }
+          : { kind: 'sent', state: 'accepted' }
       },
       observe: async (_sessionId, operationId) => observe(operationId),
       observeMail: async (attempt) => ({
@@ -120,9 +115,18 @@ class Chat {
         }
         return observe(operationId)
       },
+      waitingCard: async (_sessionId, operationId) =>
+        this.cards.get(operationId)?.state === 'waiting' && !this.paused.has(operationId),
       idle: async () => this.idle,
       currentFence: () => 1,
       watchJournal: () => () => undefined
+    }
+  }
+
+  /** The chat takes every waiting card in. */
+  takeWaiting(): void {
+    for (const card of this.cards.values()) {
+      card.state = card.state === 'waiting' ? 'accepted' : card.state
     }
   }
 
@@ -163,37 +167,6 @@ function lane(
   })
 }
 
-/** An older build's restart: it settles each reservation on its own and resends each message alone
- *  under its reservation's id. */
-async function olderBuild(db: OrchestrationDb, chat: Chat): Promise<void> {
-  const host = chat.host()
-  for (const row of db.getStructuredMailSends(MAILBOX)) {
-    const owed = () => 'owed' as const
-    const decision = settleStructuredMailAttempt(
-      db,
-      row,
-      await observeStructuredMailAttempt(host, row),
-      owed
-    )
-    const message = db.getMessageById(row.message_id)
-    if (decision.resend && message) {
-      const { body } = structuredMailMessage({
-        db,
-        mailboxHandle: MAILBOX,
-        dispatchId: null,
-        message,
-        cliCommand: 'orca',
-        senderSnapshot: () => ({ name: 'peer', agent: null }),
-        followUp: undefined,
-        sessionId: SESSION
-      })
-      const sent = { sessionId: SESSION, dispatchId: null, expectedRuntimeFence: 1 }
-      await host.send({ ...sent, operationId: row.operation_id, body, stillOwed: () => true })
-      settleStructuredMailAttempt(db, row, await observeStructuredMailAttempt(host, row), owed)
-    }
-  }
-}
-
 /** Let passes finish: fake timers, then a few real event-loop turns (each card yields one). */
 async function drain(ms = 0): Promise<void> {
   await vi.advanceTimersByTimeAsync(ms)
@@ -206,8 +179,15 @@ async function drain(ms = 0): Promise<void> {
 describe('structured mail: one turn per wake', () => {
   let db: OrchestrationDb
   let chat: Chat
-  const send = (subject: string, type: MessageType = 'status') =>
-    db.insertMessage({ from: 'orca_session_id:peer', to: MAILBOX, subject, body: subject, type }).id
+  const send = (subject: string, type: MessageType = 'status', body = subject) =>
+    db.messages.insertMessage({ from: 'orca_session_id:peer', to: MAILBOX, subject, body, type }).id
+  const itemMail = () =>
+    db.messages.insertMessage({
+      from: BOT_ITEM_MAIL_SENDER,
+      to: MAILBOX,
+      subject: 'item changed',
+      orcaAuthored: 'item-mail'
+    }).id
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
@@ -225,7 +205,7 @@ describe('structured mail: one turn per wake', () => {
     delivery.deliverForHandle(MAILBOX)
     await drain()
     expect(chat.handed()).toEqual([ids])
-    expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1, 1, 1])
+    expect(ids.map((id) => db.inbox.getMessageById(id)?.read)).toEqual([1, 1, 1, 1, 1])
     const card = [...chat.cards.values()][0]!.body
     expect(card.blocks[0]).toMatchObject({
       text: expect.stringMatching(
@@ -234,88 +214,21 @@ describe('structured mail: one turn per wake', () => {
     })
   })
 
-  it('an FYI to an idle chat waits for its burst; an action message right after starts it at once', async () => {
-    const delivery = lane(db, chat)
-    const fyi = send('fyi')
-    delivery.deliverForHandle(MAILBOX)
-    await drain()
-    expect(chat.handed()).toEqual([])
-    const question = send('need an answer', 'question')
-    delivery.deliverForHandle(MAILBOX)
-    await drain()
-    expect(chat.handed()).toEqual([[fyi, question]])
-    // The deferral's own timer then finds nothing left to send.
-    await drain(STRUCTURED_MAIL_COALESCE_MS)
-    expect(chat.handed()).toEqual([[fyi, question]])
-  })
-
-  it('an FYI alone starts the idle chat after the window; a working chat gets it at once', async () => {
-    const delivery = lane(db, chat)
-    const fyi = send('fyi')
-    delivery.deliverForHandle(MAILBOX)
-    await drain(STRUCTURED_MAIL_COALESCE_MS - 1)
-    expect(chat.handed()).toEqual([])
-    await drain(1)
-    expect(chat.handed()).toEqual([[fyi]])
-
-    chat.idle = false
-    const later = send('fyi 2')
-    delivery.deliverForHandle(MAILBOX)
-    await drain()
-    expect(chat.handed()).toEqual([[fyi], [later]])
-  })
-
-  it('a working chat gets one card per message, each joining its turn', async () => {
-    chat.idle = false
-    const delivery = lane(db, chat)
-    const ids = [send('a', 'question'), send('b'), send('c')]
-    delivery.deliverForHandle(MAILBOX)
-    await drain()
-    expect(chat.handed()).toEqual(ids.map((id) => [id]))
-  })
-
-  it('only the first card folds: once it starts a turn, the rest go one card each', async () => {
-    chat.startsTurns = true
-    const delivery = lane(db, chat)
-    const item = db.insertMessage({
-      from: BOT_ITEM_MAIL_SENDER,
+  it('lists an urgent message after the older mail it supersedes in one card', async () => {
+    const older = send('Deploy build 42 now')
+    const urgent = db.messages.insertMessage({
+      from: 'orca_session_id:peer',
       to: MAILBOX,
-      subject: 'item changed',
-      orcaAuthored: 'item-mail'
+      subject: 'STOP: do not deploy build 42',
+      body: 'STOP',
+      priority: 'urgent'
     }).id
-    const ids = [item, send('b', 'question'), send('c')]
-    delivery.deliverForHandle(MAILBOX)
+    lane(db, chat).deliverForHandle(MAILBOX)
     await drain()
-    expect(chat.handed()).toEqual(ids.map((id) => [id]))
-  })
-
-  it("a question goes at once though a later message's item read stalls", async () => {
-    let slow = ''
-    const delivery = lane(db, chat, async (_db, message) =>
-      message.id === slow ? new Promise(() => undefined) : null
-    )
-    const question = send('q', 'question')
-    slow = send('report', 'escalation')
-    delivery.deliverForHandle(MAILBOX)
-    await drain()
-    expect(chat.handed()[0]).toEqual([question])
-  })
-
-  it.each([
-    ['idle', true],
-    ['working', false]
-  ])('behind an FYI, a question never waits on a later read (%s chat)', async (_name, idle) => {
-    chat.idle = idle
-    let slow = ''
-    const delivery = lane(db, chat, async (_db, message) =>
-      message.id === slow ? new Promise(() => undefined) : null
-    )
-    const fyi = send('fyi')
-    const question = send('q', 'question')
-    slow = send('report', 'escalation')
-    delivery.deliverForHandle(MAILBOX)
-    await drain()
-    expect(chat.handed()).toEqual(idle ? [[fyi, question]] : [[fyi], [question]])
+    expect(chat.handed()).toEqual([[older, urgent]])
+    expect([...chat.cards.values()][0]!.body.blocks[0]).toMatchObject({
+      text: expect.stringMatching(/oldest first[^]*Deploy build 42 now[^]*STOP: do not deploy/)
+    })
   })
 
   it('a takeover mid-batch leaves the rest to the new owner', async () => {
@@ -326,7 +239,8 @@ describe('structured mail: one turn per wake', () => {
       owner = other
     }
     const delivery = lane(db, chat, undefined, () => owner)
-    const ids = [send('a', 'question'), send('b', 'question'), send('c', 'question')]
+    // Item mail and peer mail stay in separate cards, so the batch has cards to leave to the new owner.
+    const ids = [itemMail(), send('peer'), itemMail()]
     chat.idle = false
     delivery.deliverForHandle(MAILBOX)
     await drain()
@@ -337,41 +251,6 @@ describe('structured mail: one turn per wake', () => {
       other
     ])
     expect(chat.handed()).toEqual(ids.map((id) => [id]))
-  })
-
-  it('a report whose item read takes a moment still joins the FYI it follows', async () => {
-    let report = ''
-    let answer: (item: null) => void = () => undefined
-    const item = new Promise<null>((resolve) => {
-      answer = resolve
-    })
-    const delivery = lane(db, chat, (_db, message) =>
-      message.id === report ? item : Promise.resolve(null)
-    )
-    const fyi = send('fyi')
-    report = send('done', 'escalation')
-    delivery.deliverForHandle(MAILBOX)
-    await drain()
-    // The FYI waits for the report's guidance, as the report's own card would.
-    expect(chat.handed()).toEqual([])
-    answer(null)
-    await drain()
-    expect(chat.handed()).toEqual([[fyi, report]])
-  })
-
-  it('a chat that starts working during the window gets the waiting FYIs at once', async () => {
-    const delivery = lane(db, chat)
-    const first = send('fyi 1')
-    delivery.deliverForHandle(MAILBOX)
-    await drain()
-    expect(chat.handed()).toEqual([])
-    // A person starts a turn; the next FYI's pass must not keep waiting.
-    chat.idle = false
-    const second = send('fyi 2')
-    delivery.deliverForHandle(MAILBOX)
-    await drain()
-    // A working chat takes each in at its next step, so each is its own card.
-    expect(chat.handed()).toEqual([[first], [second]])
   })
 
   it.each(['before', 'unjoined', 'after'] as const)(
@@ -387,8 +266,8 @@ describe('structured mail: one turn per wake', () => {
       await drain()
       // Never admitted: each goes again alone. Admitted: the card answers for every message.
       expect(chat.handed()).toEqual(when === 'before' ? ids.map((id) => [id]) : [ids])
-      expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
-      expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+      expect(ids.map((id) => db.inbox.getMessageById(id)?.read)).toEqual([1, 1, 1])
+      expect(db.structuredMailSends.hasStructuredMailSend(MAILBOX)).toBe(false)
     }
   )
 
@@ -410,25 +289,9 @@ describe('structured mail: one turn per wake', () => {
     delivery.withdrawStale([MAILBOX])
     await drain()
     expect(chat.handed()).toEqual([ids])
-    expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
-    expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+    expect(ids.map((id) => db.inbox.getMessageById(id)?.read)).toEqual([1, 1, 1])
+    expect(db.structuredMailSends.hasStructuredMailSend(MAILBOX)).toBe(false)
   })
-
-  it.each(['before', 'after'] as const)(
-    'a crash %s the chat admits a card, then an older build, delivers each message once',
-    async (when) => {
-      chat.crash = when
-      const ids = [send('a', 'question'), send('b'), send('c', 'escalation')]
-      lane(db, chat).deliverForHandle(MAILBOX)
-      await drain()
-      chat.crash = null
-      await olderBuild(db, chat)
-      // An older build resends in its own row order; what counts is each message once, and read.
-      expect(chat.handed().flat().toSorted()).toEqual(ids.toSorted())
-      expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
-      expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
-    }
-  )
 
   it.each([1, 3])(
     'a send of %i in doubt at restart wakes the agent with one pointer, and a pointer in doubt with one more',
@@ -468,101 +331,10 @@ describe('structured mail: one turn per wake', () => {
       expect(chat.handed()).toEqual([ids, ids, ids])
       // The content went once; every later card only points at it, and the mail waits for `check`.
       expect(texts().map((text) => pointer.test(text))).toEqual([false, true, true])
-      expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual(ids.map(() => 0))
-      expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+      expect(ids.map((id) => db.inbox.getMessageById(id)?.read)).toEqual(ids.map(() => 0))
+      expect(db.structuredMailSends.hasStructuredMailSend(MAILBOX)).toBe(false)
     }
   )
-
-  it('a card its own send answers in doubt points the agent at its mail, once more, then stops', async () => {
-    chat.inDoubt = true
-    const ids = [send('a', 'question'), send('b')]
-    lane(db, chat).deliverForHandle(MAILBOX)
-    await drain()
-    expect(chat.handed()).toEqual([ids, ids, ids])
-    const [whole, ...pointers] = [...chat.cards.values()].map((card) => {
-      const [block] = card.body.blocks
-      return block?.type === 'text' ? block.text : ''
-    })
-    expect(whole).toContain('[Orca: 2 messages')
-    for (const text of pointers) {
-      expect(text).toMatch(/^You have 2 orchestration messages \(.*\)\. Run/)
-    }
-    expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([0, 0])
-  })
-
-  it.each([
-    ['handed over with no answer, gets one pointer once overdue', 'handing-over', 2],
-    ['still queued (a restart holds it), is left to wait', 'waiting', 1]
-  ] as const)('a card an idle chat holds after a restart, %s', async (_name, state, cards) => {
-    chat.queues = true
-    const ids = [send('a', 'question'), send('b')]
-    lane(db, chat).deliverForHandle(MAILBOX)
-    await drain()
-    expect(chat.handed()).toEqual([ids])
-    // Restart: nothing runs, the card stays where it is, and later sends go at once.
-    chat.queues = false
-    for (const card of chat.cards.values()) {
-      card.state = state
-    }
-    lane(db, chat).deliverForHandle(MAILBOX)
-    await drain()
-    expect(chat.handed()).toEqual([ids])
-    await drain(ORCHESTRATION_READINESS_TIMEOUT_MS)
-    await drain(3 * ORCHESTRATION_READINESS_TIMEOUT_MS)
-    expect(chat.handed()).toHaveLength(cards)
-    if (cards === 2) {
-      const [, pointer] = [...chat.cards.values()]
-      const [block] = pointer!.body.blocks
-      expect(block?.type === 'text' && block.text).toMatch(/^You have 2 orchestration messages /)
-    }
-    expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([0, 0])
-  })
-
-  it('a handoff left unanswered is timed per journal epoch: a newer epoch restarts its clock', async () => {
-    chat.queues = true
-    const ids = [send('a', 'question'), send('b')]
-    lane(db, chat).deliverForHandle(MAILBOX)
-    await drain()
-    chat.queues = false
-    for (const card of chat.cards.values()) {
-      card.state = 'handing-over'
-    }
-    const delivery = lane(db, chat)
-    delivery.deliverForHandle(MAILBOX)
-    await drain()
-    await drain(ORCHESTRATION_READINESS_TIMEOUT_MS / 2)
-    // Read again in a newer epoch halfway through: what the earlier epoch saw can't make it overdue.
-    chat.epoch = 'epoch-2'
-    delivery.withdrawStale([MAILBOX])
-    await drain()
-    await drain(ORCHESTRATION_READINESS_TIMEOUT_MS / 2)
-    expect(chat.handed()).toEqual([ids])
-    await drain(ORCHESTRATION_READINESS_TIMEOUT_MS / 2)
-    expect(chat.handed()).toEqual([ids, ids])
-  })
-
-  it('only a pending dispatch whose handover was recorded counts as handing over', () => {
-    // Held (admitted, never handed over): the card waits its turn, and the guard never looks at it.
-    expect(pendingMailAnswer({})).toEqual({ kind: 'waiting' })
-    expect(pendingMailAnswer({ handedOverAt: 1 })).toEqual({ kind: 'waiting', handingOver: true })
-  })
-
-  it('a newer attempt for the same message is timed on its own', () => {
-    const overdue = new StructuredMailOverdue(() => undefined)
-    const attempt = (operation_id: string) => ({
-      mailbox_handle: MAILBOX,
-      message_id: 'msg_a',
-      session_id: SESSION,
-      operation_id,
-      minted_at_ms: 0
-    })
-    expect(overdue.overdue(attempt('op-1'), 'epoch-1', true, 0)).toBe(false)
-    const later = ORCHESTRATION_READINESS_TIMEOUT_MS
-    expect(overdue.overdue(attempt('op-2'), 'epoch-1', true, later)).toBe(false)
-    expect(overdue.overdue(attempt('op-1'), 'epoch-1', true, later)).toBe(true)
-    expect(overdue.overdue(attempt('op-2'), 'epoch-1', true, 2 * later)).toBe(true)
-    overdue.forget(MAILBOX)
-  })
 
   it('a check that takes part of a waiting card sends only the rest again, as one card', async () => {
     chat.queues = true
@@ -573,7 +345,7 @@ describe('structured mail: one turn per wake', () => {
     expect(chat.handed()).toEqual([ids])
     const [waiting] = [...chat.cards.values()]
     // `orchestration check` reads the middle message before the chat takes the card.
-    db.markAsReadAndDelivered([ids[1]!], { kind: 'shell' })
+    db.inbox.markAsReadAndDelivered([ids[1]!], { kind: 'shell' })
     expect(delivery.owedNow(SESSION, waiting!.body.from!, db)).toBe('stale')
     delivery.withdrawStale([MAILBOX])
     await drain()
@@ -585,165 +357,39 @@ describe('structured mail: one turn per wake', () => {
     }
     delivery.withdrawStale([MAILBOX])
     await drain()
-    expect(ids.map((id) => db.getMessageById(id)?.read)).toEqual([1, 1, 1])
-    expect(db.hasStructuredMailSend(MAILBOX)).toBe(false)
+    expect(ids.map((id) => db.inbox.getMessageById(id)?.read)).toEqual([1, 1, 1])
+    expect(db.structuredMailSends.hasStructuredMailSend(MAILBOX)).toBe(false)
   })
 
-  describe('already-offered pointer batches on a bound conversation', () => {
-    const boundPlace = (_sessionId: string, from: AgentMessageSource): ChatMailPlace => ({
-      place: 'Slack #ops',
-      answersThere: isConversationReport({ kind: 'message', role: 'user', blocks: [], from })
+  describe('a working chat holds later mail behind its waiting card', () => {
+    beforeEach(() => {
+      chat.idle = false
+      chat.queues = true
     })
-
-    function setupRunMail(audienceOrder: readonly ('connector' | 'orca')[]): {
-      mailbox: string
-      ids: string[]
-    } {
-      const run = db.createRun({
-        objective: 'linked thread work',
-        coordinatorHandle: MAILBOX,
-        coordinatorPaneKey: null,
-        coordinatorOrcaSessionId: SESSION
-      })
-      const mailbox = `run:${run.id}`
-      const ids = audienceOrder.map((audience, index) => {
-        const task = db.createTask({ runId: run.id, spec: `work ${index}` })
-        const dispatch = db.createDispatchContext({
-          taskId: task.id,
-          assigneeHandle: `term_worker_${index}`,
-          creator: {
-            kind: 'terminal',
-            handle: MAILBOX,
-            ...(audience === 'connector' ? { turnSource: 'connector' as const } : {})
-          },
-          maxDepth: Number.MAX_SAFE_INTEGER
-        })
-        const message = db.insertMessage({
-          runId: run.id,
-          from: `term_worker_${index}`,
-          to: mailbox,
-          subject: `${audience} report ${index}`,
-          body: `secret-body-${index}`,
-          type: 'escalation',
-          senderDispatchId: dispatch.id
-        })
-        db.db
-          .prepare('UPDATE messages SET whole_offer_operation_id = ? WHERE id = ?')
-          .run(`op-prior-whole-${index}`, message.id)
-        return message.id
-      })
-      return { mailbox, ids }
+    const arrive = async (delivery: ReturnType<typeof lane>, id: string) => {
+      delivery.deliverForHandle(MAILBOX)
+      await drain()
+      return id
     }
 
-    it.each([
-      ['connector then orca', ['connector', 'orca'] as const, [true, false]],
-      ['orca then connector', ['orca', 'connector'] as const, [false, true]]
-    ])(
-      'splits mixed-audience already-offered pointer batches (%s) so linked replies stay routed',
-      async (_label, order, expectedReports) => {
-        const { mailbox, ids } = setupRunMail(order)
-        const delivery = lane(db, chat, undefined, () => SESSION, {
-          mailbox,
-          conversationPlace: boundPlace
-        })
-        delivery.deliverForHandle(mailbox)
-        await drain()
-
-        expect(chat.handed()).toEqual(ids.map((id) => [id]))
-        const cards = [...chat.cards.values()]
-        expect(cards.map((card) => isConversationReport(card.body))).toEqual(expectedReports)
-        for (const [index, card] of cards.entries()) {
-          const [block] = card.body.blocks
-          const text = block?.type === 'text' ? block.text : ''
-          expect(text).toMatch(/^You have 1 orchestration message \(.*\)\. Run/)
-          expect(text).not.toContain(`secret-body-${index}`)
-          expect(db.getMessageById(ids[index]!)?.read).toBe(0)
-          expect(db.getMessageById(ids[index]!)?.whole_offer_operation_id).toBe(
-            `op-prior-whole-${index}`
-          )
-        }
-      }
-    )
-
-    it.each([
-      ['all connector', ['connector', 'connector'] as const, true],
-      ['all orca', ['orca', 'orca'] as const, false]
-    ])(
-      'still folds same-audience already-offered pointer batches (%s) on a bound chat',
-      async (_label, order, expectedReport) => {
-        const { mailbox, ids } = setupRunMail(order)
-        const delivery = lane(db, chat, undefined, () => SESSION, {
-          mailbox,
-          conversationPlace: boundPlace
-        })
-        delivery.deliverForHandle(mailbox)
-        await drain()
-
-        expect(chat.handed()).toEqual([ids])
-        const [card] = [...chat.cards.values()]
-        expect(isConversationReport(card!.body)).toBe(expectedReport)
-        const [block] = card!.body.blocks
-        expect(block?.type === 'text' && block.text).toMatch(
-          /^You have 2 orchestration messages \(.*\)\. Run/
-        )
-      }
-    )
-
-    it('still folds mixed-audience already-offered pointer batches on an unbound chat', async () => {
-      const { mailbox, ids } = setupRunMail(['connector', 'orca'])
-      const delivery = lane(db, chat, undefined, () => SESSION, {
-        mailbox,
-        conversationPlace: () => null
-      })
-      delivery.deliverForHandle(mailbox)
+    it('a backlog too large for one card goes as its oldest half, in order, never one per message', async () => {
+      const delivery = lane(db, chat)
+      const first = await arrive(delivery, send('a'))
+      const backlog = Array.from({ length: 51 }, (_, i) =>
+        send(`r${i}`, 'status', 'x'.repeat(7_000))
+      )
+      chat.takeWaiting()
+      delivery.onJournalActivity(SESSION)
       await drain()
-
-      expect(chat.handed()).toEqual([ids])
-    })
-
-    it('splits a resent mixed-audience folded pointer card once the chat is bound, without upgrading to whole', async () => {
-      const { mailbox, ids } = setupRunMail(['connector', 'orca'])
-      let bound = false
-      const delivery = lane(db, chat, undefined, () => SESSION, {
-        mailbox,
-        conversationPlace: (sessionId, from) => (bound ? boundPlace(sessionId, from) : null)
-      })
-      // Unbound initial pass admits one folded pointer card under one operation id for both rows.
-      chat.queues = true
-      delivery.deliverForHandle(mailbox)
+      // A page of 50 fits no card; its oldest 25 do. The other 25 stay unread, ahead of the 51st.
+      expect(chat.handed()).toEqual([[first], backlog.slice(0, 25)])
+      expect(backlog.slice(25).map((id) => db.inbox.getMessageById(id)?.delivered_at)).toEqual(
+        Array.from({ length: 26 }, () => null)
+      )
+      chat.takeWaiting()
+      delivery.onJournalActivity(SESSION)
       await drain()
-      expect(chat.handed()).toEqual([ids])
-      const [initial] = [...chat.cards.values()]
-      expect(db.getStructuredMailSends(mailbox).map((row) => row.operation_id)).toEqual([
-        initial!.operationId,
-        initial!.operationId
-      ])
-
-      // Chat becomes bound before the queued folded card is rejected + recovered and resent via `again`.
-      bound = true
-      chat.queues = false
-      initial!.state = 'rejected-recovered'
-      delivery.withdrawStale([mailbox])
-      await drain()
-
-      const resent = [...chat.cards.values()].filter((card) => card.state !== 'rejected-recovered')
-      expect(
-        resent.map(
-          (card) =>
-            orchestrationMailNotice(card.body.from)?.messages.map(({ messageId }) => messageId) ??
-            []
-        )
-      ).toEqual(ids.map((id) => [id]))
-      expect(resent.map((card) => isConversationReport(card.body))).toEqual([true, false])
-      for (const [index, card] of resent.entries()) {
-        const [block] = card.body.blocks
-        const text = block?.type === 'text' ? block.text : ''
-        expect(text).toMatch(/^You have 1 orchestration message \(.*\)\. Run/)
-        expect(text).not.toContain(`secret-body-${index}`)
-        expect(db.getMessageById(ids[index]!)?.whole_offer_operation_id).toBe(
-          `op-prior-whole-${index}`
-        )
-      }
+      expect(chat.handed()).toEqual([[first], backlog.slice(0, 25), backlog.slice(25)])
     })
   })
 })

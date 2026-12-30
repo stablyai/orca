@@ -1,5 +1,6 @@
 import { resolveEnvProxyForUrl } from '../../shared/network/websocket/env-proxy-websocket-agent'
 import { abortReason, REDIRECT_STATUSES, sendProxiedHttpRequest } from './node-env-proxy-request'
+import { directFetchWithOsTrust, getOsTrustCa } from './node-system-ca'
 
 const MAX_REDIRECTS = 20
 const PROXY_KEYS = [
@@ -136,15 +137,16 @@ function advanceRedirect(
 export async function fetchWithNodeEnvProxy(
   input: string | URL,
   init?: RequestInit,
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = process.env,
+  beforeSend?: () => void
 ): Promise<Response> {
   if (!hasEnvProxy(env)) {
-    return globalThis.fetch(input, init)
+    return directFetchWithOsTrust(input, init, beforeSend)
   }
   const initialResolved = resolveHttpProxy(input, env)
   const redirectMode = init?.redirect ?? 'follow'
   if (!initialResolved && redirectMode !== 'follow') {
-    return globalThis.fetch(input, init)
+    return directFetchWithOsTrust(input, init, beforeSend)
   }
   const signal = init?.signal ?? undefined
   if (signal?.aborted) {
@@ -163,21 +165,27 @@ export async function fetchWithNodeEnvProxy(
     try {
       currentUrl = input instanceof URL ? input : new URL(input)
     } catch {
+      beforeSend?.()
       return globalThis.fetch(input, init)
     }
     if (currentUrl.protocol !== 'http:' && currentUrl.protocol !== 'https:') {
+      beforeSend?.()
       return globalThis.fetch(input, init)
     }
     const initialMethod = init?.method
     const initialHeaders = new Headers(init?.headers)
     const stableBody = snapshotMutableBody(init?.body)
-    const direct = await globalThis.fetch(input, {
-      ...init,
-      method: initialMethod,
-      headers: initialHeaders,
-      body: stableBody,
-      redirect: 'manual'
-    })
+    const direct = await directFetchWithOsTrust(
+      input,
+      {
+        ...init,
+        method: initialMethod,
+        headers: initialHeaders,
+        body: stableBody,
+        redirect: 'manual'
+      },
+      beforeSend
+    )
     const location = direct.headers.get('location')
     if (!REDIRECT_STATUSES.has(direct.status) || !location) {
       return direct
@@ -226,21 +234,34 @@ export async function fetchWithNodeEnvProxy(
   }
 
   for (; ; redirects += 1) {
-    const response = resolved
-      ? await sendProxiedHttpRequest(resolved.proxyUrl, resolved.targetUrl, {
-          method: currentMethod,
-          headers,
-          body,
-          signal,
-          rejectRedirect: redirectMode === 'error'
-        })
-      : await globalThis.fetch(currentUrl, {
-          method: currentMethod,
-          headers,
-          body,
-          redirect: 'manual',
-          signal
-        })
+    const ca =
+      resolved &&
+      (resolved.targetUrl.protocol === 'https:' || resolved.proxyUrl.protocol === 'https:')
+        ? await getOsTrustCa()
+        : undefined
+    let response: Response
+    if (resolved) {
+      // A redirect continues an already-submitted request, including token rotations.
+      if (redirects === 0) {
+        beforeSend?.()
+      }
+      response = await sendProxiedHttpRequest(resolved.proxyUrl, resolved.targetUrl, {
+        method: currentMethod,
+        headers,
+        body,
+        signal,
+        rejectRedirect: redirectMode === 'error',
+        ca
+      })
+    } else {
+      response = await directFetchWithOsTrust(currentUrl, {
+        method: currentMethod,
+        headers,
+        body,
+        redirect: 'manual',
+        signal
+      })
+    }
 
     const location = response.headers.get('location')
     if (

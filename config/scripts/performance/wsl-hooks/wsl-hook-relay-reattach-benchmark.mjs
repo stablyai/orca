@@ -211,8 +211,12 @@ async function invokeHook(distro, scriptPath, endpointPath) {
 function createRuntimeStub() {
   let controller = null
   const own = {
-    setPtyController: (next) => {
-      controller = next
+    parts: {
+      ptyHost: {
+        setPtyController: (next) => {
+          controller = next
+        }
+      }
     }
   }
   // Do not stub has:true: feature detection must not advertise auto-generated getter methods as implemented.
@@ -308,7 +312,7 @@ async function main() {
     ;({ registerPtyHandlers } = await jiti.import(
       '../../../../src/main/ipc/pty/register-handlers.ts'
     ))
-    ;({ killAllPty } = await jiti.import('../../../../src/main/ipc/pty/provider/kill-all.ts'))
+    ;({ killAllPty } = await jiti.import('../../../../src/main/providers/pty/kill-all.ts'))
     const { WslHookRelayManager, wslHookRelayManager } = await jiti.import(
       '../../../../src/main/agent-hooks/wsl-relay/wsl-hook-relay-manager.ts'
     )

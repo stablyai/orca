@@ -1,11 +1,11 @@
 import type { ResumeFailure } from '../tree/native-chat-resume-on-restart-grouping'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { createRuntimeRpcAbortError } from '@/runtime/rpc/calls/abortable-runtime-environment-call'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   failedFrom,
   type HostOfferRead,
-  type HostOfferPayload,
   type NativeChatRestartOffer
 } from '../offers/native-chat-restart-host-offer'
 import {
@@ -51,17 +51,17 @@ export async function continueRestartChunks(
     const chunk = requested.slice(offset, offset + size)
     result.attempted.push(...chunk)
     try {
-      const answer = await callStructuredAgentSession<
-        HostOfferPayload & {
-          continued?: RestartContinuationOutcome[]
-          skipped?: string[]
-        }
-      >(
+      const answer = await callStructuredAgentSession(
         target,
         owner.followHostLaunch
           ? 'agentSession.restartLaunchSettled'
           : 'agentSession.restartContinue',
-        owner.followHostLaunch ? {} : { sessionIds: chunk },
+        // A paired client leaves the launch answer for the server's own window.
+        owner.followHostLaunch
+          ? target.kind === 'local'
+            ? {}
+            : { until: 'settled' }
+          : { sessionIds: chunk },
         {
           beforeSend: () => {
             if (!owner.current()) {
@@ -94,6 +94,15 @@ export async function continueRestartChunks(
       )
     } catch (error) {
       if (!owner.current()) {
+        break
+      }
+      // A server's run this client couldn't follow (an older server, or the connection dropped) is
+      // no failure of its agents; the next read reports what the server says.
+      if (
+        owner.followHostLaunch &&
+        (target.kind !== 'local' || hasRuntimeRpcErrorCode(error, 'invalid_argument'))
+      ) {
+        result.attempted.length = 0
         break
       }
       console.warn('[native-chat-resume] continuation reply unavailable', error)

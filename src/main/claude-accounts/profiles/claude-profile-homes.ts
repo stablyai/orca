@@ -24,22 +24,29 @@ export function listClaudeProfileHomes(dataRoot: string): string[] {
   return ids.map((id) => join(root, id, 'home')).filter(isDirectory)
 }
 
+type ProfileHomes = { homes: string[]; complete: boolean; failure?: { error: unknown } }
+
 async function listClaudeProfileHomesWithCompletenessAsync(
   dataRoot: string
-): Promise<{ homes: string[]; complete: boolean }> {
+): Promise<ProfileHomes> {
   const root = join(dataRoot, 'claude-profiles')
   let complete = true
-  const entries = await readdir(root, { withFileTypes: true }).catch(() => {
+  let failure: ProfileHomes['failure']
+  const failed = (error: unknown) => {
     complete = false
-    return []
-  })
+    if (!isDefinitiveAbsence(error)) {
+      failure ??= { error }
+    }
+    return null
+  }
+  const entries = (await readdir(root, { withFileTypes: true }).catch(failed)) ?? []
   const homes = await Promise.all(
     entries.map(async (entry) => {
       if (!entry.isDirectory() && !entry.isSymbolicLink()) {
         return null
       }
       const home = join(root, entry.name, 'home')
-      const info = await lstat(home).catch(() => null)
+      const info = await lstat(home).catch(failed)
       if (!info?.isDirectory()) {
         // An account dir without home yet can gain one without touching claude-profiles's mtime.
         complete = false
@@ -48,7 +55,7 @@ async function listClaudeProfileHomesWithCompletenessAsync(
       return home
     })
   )
-  return { homes: homes.filter((home) => home !== null), complete }
+  return { homes: homes.filter((home) => home !== null), complete, failure }
 }
 
 export async function listClaudeProfileHomesAsync(dataRoot: string): Promise<string[]> {
@@ -64,7 +71,7 @@ export class ClaudeProfileHomesCache {
   private pendingHomes: {
     generation: number
     signature: string
-    promise: Promise<string[]>
+    promise: Promise<ProfileHomes>
   } | null = null
 
   constructor(private readonly dataRoot: string) {}
@@ -105,10 +112,15 @@ export class ClaudeProfileHomesCache {
     return this.copiedLoginMarkerCheck
   }
 
-  async accountHomesAsync(): Promise<string[]> {
+  async accountHomesAsync(options?: { strictErrors?: boolean }): Promise<string[]> {
     const generation = this.generation
     const root = join(this.dataRoot, 'claude-profiles')
-    const dirInfo = await stat(root, { bigint: true }).catch(() => null)
+    const dirInfo = await stat(root, { bigint: true }).catch((error: unknown) => {
+      if (options?.strictErrors && !isDefinitiveAbsence(error)) {
+        throw error
+      }
+      return null
+    })
     if (!dirInfo?.isDirectory()) {
       if (this.generation === generation) {
         this.cachedHomes = null
@@ -123,16 +135,23 @@ export class ClaudeProfileHomesCache {
     ) {
       return [...this.cachedHomes.homes]
     }
+    const read = async (promise: Promise<ProfileHomes>) => {
+      const { homes, failure } = await promise
+      if (options?.strictErrors && failure) {
+        throw failure.error
+      }
+      return [...homes]
+    }
     if (this.pendingHomes?.generation === generation && this.pendingHomes.signature === signature) {
-      return [...(await this.pendingHomes.promise)]
+      return read(this.pendingHomes.promise)
     }
     const promise = listClaudeProfileHomesWithCompletenessAsync(this.dataRoot)
-      .then(({ homes, complete }) => {
+      .then(({ homes, complete, failure }) => {
         const sorted = homes.sort()
         if (this.generation === generation) {
           this.cachedHomes = complete ? { generation, signature, homes: sorted } : null
         }
-        return sorted
+        return { homes: sorted, complete, failure }
       })
       .finally(() => {
         if (this.pendingHomes?.promise === promise) {
@@ -140,6 +159,6 @@ export class ClaudeProfileHomesCache {
         }
       })
     this.pendingHomes = { generation, signature, promise }
-    return [...(await promise)]
+    return read(promise)
   }
 }

@@ -26,6 +26,7 @@ type MacFolderAccessFixState = {
   mismatch: PtyManagementFolderAccessMismatch | null
   // Bind remedy to the requested scope; new evidence closes it instead of retargeting mid-fix.
   openScope: string | null
+  hasOpenedFix: boolean
   /** Every scope that has ever raised a notice, and where each one stands now. */
   noticePhaseByScope: ReadonlyMap<string, FolderAccessNoticePhase>
   openFix: () => void
@@ -40,8 +41,10 @@ type MacFolderAccessFixState = {
 export const useMacFolderAccessFixStore = create<MacFolderAccessFixState>()((set, get) => ({
   mismatch: null,
   openScope: null,
+  hasOpenedFix: false,
   noticePhaseByScope: new Map<string, FolderAccessNoticePhase>(),
-  openFix: () => set((state) => ({ openScope: state.mismatch?.daemonScope ?? null })),
+  openFix: () =>
+    set((state) => ({ hasOpenedFix: true, openScope: state.mismatch?.daemonScope ?? null })),
   close: () => set({ openScope: null }),
   applyVerdict: (mismatch) => {
     // The open remedy belongs to one scope; any other verdict ends it.

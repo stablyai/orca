@@ -1,5 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
-import { CircleCheck, Image, OctagonX } from 'lucide-react'
+import { CircleCheck, Image, MoreHorizontal, OctagonX } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,6 +9,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { imageCopyFailedMessage } from '@/lib/clipboard/images/clipboard-image-copy'
 import type {
   BrowserPageGrabAnnotations,
@@ -28,9 +30,12 @@ export function BrowserPageGrabToast({
   setGrabToast: Dispatch<SetStateAction<BrowserPageGrabToastState | null>>
 }): React.JSX.Element {
   const t = useTranslate()
+  const screenshotDataUrl = grabToast.payload?.screenshot?.dataUrl
+  const hasScreenshot = Boolean(screenshotDataUrl?.startsWith('data:image/png;base64,'))
   return (
     <div
-      className="absolute z-30 flex items-center animate-in fade-in zoom-in-95 duration-150"
+      role="status"
+      className="absolute z-30 flex items-center motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 motion-safe:duration-150"
       style={{
         left: grabToast.x,
         top: grabToast.y,
@@ -40,28 +45,28 @@ export function BrowserPageGrabToast({
         flexDirection: grabToast.below ? 'column' : 'column-reverse'
       }}
     >
-      {/* Caret pointing toward the element */}
+      {/* Caret pointing toward the element; rotated square shares border + fill so pill and caret read as one shape. */}
       <div
-        className="h-2 w-4 shrink-0"
-        style={{
-          clipPath: grabToast.below
-            ? 'polygon(50% 0%, 0% 100%, 100% 100%)'
-            : 'polygon(0% 0%, 100% 0%, 50% 100%)',
-          background: 'white'
-        }}
+        aria-hidden
+        className={cn(
+          'z-10 size-2 shrink-0 rotate-45 border-border bg-popover',
+          grabToast.below ? '-mb-1 border-t border-l' : '-mt-1 border-r border-b'
+        )}
       />
       <div
-        className={`flex items-center gap-1.5 rounded-full py-1.5 pl-3 pr-1.5 shadow-lg ${
-          grabToast.type === 'success' ? 'bg-white text-gray-900' : 'bg-white text-red-600'
-        }`}
+        className={cn(
+          'flex items-center gap-1.5 rounded-full border border-border bg-popover shadow-floating',
+          hasScreenshot ? 'py-1 pl-3 pr-1.5' : 'px-3 py-1.5',
+          grabToast.type === 'success' ? 'text-popover-foreground' : 'text-destructive'
+        )}
       >
         {grabToast.type === 'success' ? (
-          <CircleCheck className="size-4 fill-blue-600 text-white" />
+          <CircleCheck className="size-4 shrink-0 text-status-success" aria-hidden />
         ) : (
-          <OctagonX className="size-4 text-red-500" />
+          <OctagonX className="size-4 shrink-0 text-destructive" aria-hidden />
         )}
-        <span className="text-sm font-semibold">{grabToast.message}</span>
-        {grabToast.payload?.screenshot?.dataUrl?.startsWith('data:image/png;base64,') ? (
+        <span className="whitespace-nowrap text-sm font-semibold">{grabToast.message}</span>
+        {hasScreenshot ? (
           <DropdownMenu
             onOpenChange={(open) => {
               if (open) {
@@ -72,9 +77,14 @@ export function BrowserPageGrabToast({
             }}
           >
             <DropdownMenuTrigger asChild>
-              <button className="flex size-6 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-black/10 hover:text-gray-700">
-                <span className="text-sm font-bold leading-none">···</span>
-              </button>
+              <Button
+                type="button"
+                variant="ghost-muted"
+                size="icon-xs-round"
+                aria-label={t('auto.components.skills.SkillsPage.moreActions', 'More actions')}
+              >
+                <MoreHorizontal className="size-3.5" />
+              </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" sideOffset={4}>
               <DropdownMenuItem

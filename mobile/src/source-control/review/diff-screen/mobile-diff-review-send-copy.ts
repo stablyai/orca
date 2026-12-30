@@ -9,10 +9,10 @@ export function sendSheetMessage(
 ): string | undefined {
   const count = controller.unsentComments.length
   return load.kind === 'loading'
-    ? t('components.diffReviewDrawers.loadingSessions', 'Loading agent sessions...')
+    ? t('components.diffReviewDrawers.loadingSessions', 'Loading agent threads...')
     : load.kind === 'error'
       ? load.message
       : count === 1
-        ? t('components.diffReviewDrawers.unsentNotes_one', '{{count}} unsent notes', { count })
+        ? t('components.diffReviewDrawers.unsentNotes_one', '{{count}} unsent note', { count })
         : t('components.diffReviewDrawers.unsentNotes_other', '{{count}} unsent notes', { count })
 }

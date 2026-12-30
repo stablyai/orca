@@ -1,3 +1,6 @@
+import type { AppStoreGet } from '../types'
+import type { FolderWorkspaceUpdates } from '../repos/repo-state'
+
 export type FolderWorkspaceUpdateTicket<TField extends string> = {
   fields: readonly TField[]
   generation: number
@@ -55,4 +58,27 @@ export class FolderWorkspaceUpdateCoordinator<TField extends string> {
   private fieldKey(folderWorkspaceId: string, field: TField): string {
     return `${folderWorkspaceId}\0${field}`
   }
+}
+
+export type FolderWorkspaceUpdateField = keyof FolderWorkspaceUpdates
+
+export type FolderWorkspaceUpdateCoordinatorInstance =
+  FolderWorkspaceUpdateCoordinator<FolderWorkspaceUpdateField>
+
+// Eager catalog refreshes and lazily loaded updates must share one coordinator per store.
+const folderWorkspaceUpdateCoordinators = new WeakMap<
+  AppStoreGet,
+  FolderWorkspaceUpdateCoordinatorInstance
+>()
+
+export function getFolderWorkspaceUpdateCoordinator(
+  get: AppStoreGet
+): FolderWorkspaceUpdateCoordinatorInstance {
+  const existing = folderWorkspaceUpdateCoordinators.get(get)
+  if (existing) {
+    return existing
+  }
+  const created = new FolderWorkspaceUpdateCoordinator<FolderWorkspaceUpdateField>()
+  folderWorkspaceUpdateCoordinators.set(get, created)
+  return created
 }

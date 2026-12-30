@@ -6,6 +6,7 @@ import {
   type DeviceEntry
 } from './device-entry'
 import type { MobilePairingConnectionMode } from '../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 
@@ -88,15 +89,22 @@ export function withoutStaleUnreusableUnboundOffers(
   return stale.size === 0 ? devices : devices.filter((d) => !stale.has(d))
 }
 
-/** True when any pending mobile offer uses a different mode or is a pre-restart Relay offer that cannot be re-shown. */
+/** Rotate on a mode or issuer reach change, or when a pending Relay offer cannot be reused. */
 export function hasPendingMobileOfferRequiringRotation(
   offers: readonly DeviceEntry[],
-  connectionMode: MobilePairingConnectionMode,
-  hasReusablePending: boolean
+  policy: {
+    connectionMode: MobilePairingConnectionMode
+    hasReusablePending: boolean
+    reach: RuntimePairingReach
+    createdByDeviceId?: string
+  }
 ): boolean {
   return offers.some(
     (offer) =>
-      mobilePairingConnectionModeOf(offer) !== connectionMode ||
-      (!hasReusablePending && offer.relayBinding !== undefined)
+      mobilePairingConnectionModeOf(offer) !== policy.connectionMode ||
+      (!policy.hasReusablePending && offer.relayBinding !== undefined) ||
+      // The owner's list includes delegated offers. Only compare reach for the same issuer.
+      (offer.createdByDeviceId === policy.createdByDeviceId &&
+        (offer.pairingReach ?? 'network') !== policy.reach)
   )
 }

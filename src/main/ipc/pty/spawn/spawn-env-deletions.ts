@@ -3,15 +3,16 @@ import { withCodexTerminalServerIsolationEnv } from '../../../../shared/agent-la
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getLegacyOpenCodeEnvKeysToDelete } from '../../../opencode/status-hooks/legacy-shared-config-dir'
 import { LEGACY_TERMINAL_SHIM_REMOTE_ENV_KEYS } from '../../../pty/shell-startup/legacy-terminal-shim-dir'
+import { FIGTERM_SESSION_ENV_KEYS } from '../../../pty/shell-startup/figterm-session-env'
 import { PI_PROCESS_OWNER_ENV_KEYS } from '../../../pty/shell-startup/pi-process-owner-env'
-import { CODEX_HOME_ENV_KEYS } from '../host-env/codex-home'
+import { CODEX_HOME_ENV_KEYS } from '../../../pty/host-env/codex-home'
 import {
   mergePtyEnvDeletions,
   removeCodexHomeDeletionRequests,
   getInheritedAgentHookEnvKeysToDelete,
   getInheritedAgentSessionStampEnvKeysToDelete
-} from '../host-env/pi-agent'
-import { deleteRequestedEnvKeys } from '../host-env/path'
+} from '../../../pty/host-env/pi-agent'
+import { deleteRequestedEnvKeys } from '../../../pty/host-env/path'
 import {
   canonicalAgentSessionStampEnvKey,
   stripInheritedAgentSessionEnv
@@ -43,6 +44,7 @@ export function assemblePtySpawnEnvDeletions(input: {
       ) ?? [],
       // Persistent daemons and older SSH hosts must not resurrect a parent Pi's ownership.
       PI_PROCESS_OWNER_ENV_KEYS,
+      FIGTERM_SESSION_ENV_KEYS.filter((key) => env?.[key] === undefined),
       input.agentTeamsEnvToDelete,
       // Disable legacy hooks on old hosts while preserving ORCA_REAL pointers needed by Windows shims.
       input.isDaemonHostSpawn || input.connectionId ? LEGACY_TERMINAL_SHIM_REMOTE_ENV_KEYS : [],

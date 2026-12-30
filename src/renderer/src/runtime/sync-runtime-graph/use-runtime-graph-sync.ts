@@ -1,6 +1,11 @@
-import { startRendererStatusPublication } from '../agent-status/renderer-status-publication'
+import {
+  rendererStatusBackendReady,
+  startRendererStatusPublication
+} from '../agent-status/renderer-status-publication'
 import { useEffect } from 'react'
 import { getSystemPrefersDarkSnapshot } from '../../hooks/theme/use-system-prefers-dark'
+import { resetRuntimeGraphSyncForBackendRestart } from './graph-state'
+import { resetAppliedOrchestrationRevision } from './orchestration-graph-revision'
 import {
   canSkipRuntimeMobileSessionSyncKeyBuild,
   getRuntimeMobileSessionSyncKey,
@@ -12,11 +17,12 @@ import {
   setRuntimeGraphSyncEnabled
 } from './graph-sync-scheduler'
 import { useAppStore } from '../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPairedWebClientWindow } from '../../app-shell/chrome/desktop-window-chrome'
 
 /** Keeps the mobile runtime graph republished as the store's session-visible state changes. */
 export function useRuntimeGraphSync(): void {
-  const workspaceSessionReady = useAppStore((s) => s.workspaceSessionReady)
+  const workspaceSessionReady = useAppStoreKey('workspaceSessionReady')
 
   useEffect(() => {
     setRuntimeGraphStoreStateGetter(useAppStore.getState)
@@ -78,8 +84,18 @@ export function useRuntimeGraphSync(): void {
       workspaceSessionReady && !isPairedWebClientWindow()
         ? startRendererStatusPublication(useAppStore, scheduleRuntimeGraphSync)
         : undefined
+    const unsubscribeBackendReady =
+      workspaceSessionReady && !isPairedWebClientWindow()
+        ? window.api?.agentStatus?.onBackendReady?.(() => {
+            resetRuntimeGraphSyncForBackendRestart()
+            resetAppliedOrchestrationRevision()
+            rendererStatusBackendReady()
+            scheduleRuntimeGraphSync()
+          })
+        : undefined
     setRuntimeGraphSyncEnabled(workspaceSessionReady)
     return () => {
+      unsubscribeBackendReady?.()
       stopStatusPublication?.()
       setRuntimeGraphSyncEnabled(false)
     }

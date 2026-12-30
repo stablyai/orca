@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type {
   ProjectHostSetupUpdateArgs,
@@ -29,9 +29,9 @@ export type FolderToGitConversion = {
   rootSpellingMatches: boolean
 }
 
-function resolveRealPath(pathValue: string): string {
+async function resolveRealPath(pathValue: string): Promise<string> {
   try {
-    return realpathSync(pathValue)
+    return await realpath(pathValue)
   } catch {
     return pathValue
   }
@@ -50,7 +50,14 @@ export async function inspectFolderToGitConversion(
     return { conversion: null, ownershipError }
   }
   const gitRoot = await getGitRepoRootAsync(repoPath)
-  if (resolveRealPath(gitRoot) !== resolveRealPath(repoPath)) {
+  const [resolvedGitRoot, resolvedRepoPath] = await Promise.all([
+    resolveRealPath(gitRoot),
+    resolveRealPath(repoPath)
+  ])
+  if (
+    normalizeRuntimePathForComparison(resolvedGitRoot) !==
+    normalizeRuntimePathForComparison(resolvedRepoPath)
+  ) {
     return { conversion: null }
   }
   return {

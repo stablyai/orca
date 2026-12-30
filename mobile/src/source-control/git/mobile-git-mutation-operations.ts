@@ -1,6 +1,9 @@
 import * as z from 'zod'
 import { translate } from '../../i18n/mobile-i18n'
-import type { TextGenerationFailureFields } from '../../../../src/shared/text-generation/text-generation-failure-copy'
+import {
+  textGenerationFailureCodeFields,
+  type TextGenerationFailureFields
+} from '../../../../src/shared/text-generation/text-generation-failure-copy'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
@@ -14,11 +17,17 @@ export type MobileGenerateCommitMessageResult =
 const gitCommitOutcomeSchema = z
   .object({
     success: z.boolean().optional(),
-    error: z.unknown().optional()
+    error: z.unknown().optional(),
+    // Absent from older hosts; a malformed code is dropped so the English still shows.
+    errorCode: z.string().optional().catch(undefined)
   })
 
   .nullish()
-  .transform((value) => ({ success: value?.success, error: value?.error }))
+  .transform((value) => ({
+    success: value?.success,
+    error: value?.error,
+    errorCode: value?.errorCode
+  }))
 
 export const gitCommitRun = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -184,11 +193,19 @@ const generatedPullRequestFieldsSchema: z.ZodType<MobileGeneratePullRequestField
             .string()
             .min(1)
             .catch(() => noFieldsGeneratedMessage()),
-          canceled: z.unknown().optional()
+          canceled: z.unknown().optional(),
+          // Older hosts omit these; a malformed value keeps the English error instead of failing the read.
+          errorCode: z.string().optional().catch(undefined),
+          errorParams: z
+            .record(z.string(), z.union([z.string(), z.number()]))
+            .optional()
+            .catch(undefined),
+          errorDetail: z.string().optional().catch(undefined)
         })
         .transform((value): MobileGeneratePullRequestFieldsResult => ({
           success: false,
           error: value.error,
+          ...textGenerationFailureCodeFields(value),
           ...(value.canceled ? { canceled: true } : {})
         }))
     ])

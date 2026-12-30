@@ -8,11 +8,9 @@ import type {
   StructuredSessionOpenSource,
   StructuredSessionOpenTarget
 } from './structured-session-open-types'
+import { HOSTS_BEFORE, isMethodMissing } from '../../older-versions/hosts-before'
 
-export {
-  readStructuredSessionWorkspaceRemovedDetails,
-  type StructuredSessionWorkspaceRemovedDetails
-} from './structured-session-open-failure-detail'
+export type { StructuredSessionWorkspaceRemovedDetails } from './structured-session-open-failure-detail'
 
 export type {
   StructuredSessionOpenDeps,
@@ -51,7 +49,7 @@ export function structuredSessionOpenFailure(error: unknown): StructuredSessionO
   return openFailure.unreachableOpenFailure(error)
 }
 
-export async function resolveStructuredSessionOpenSource(
+async function resolveStructuredSessionOpenSource(
   source: StructuredSessionOpenSource,
   locate: StructuredSessionOpenDeps['locate']
 ): Promise<
@@ -85,19 +83,16 @@ export async function resolveStructuredSessionOpenSource(
     return { kind: 'failed', failure: found }
   }
   if (!found.location) {
-    return {
-      kind: 'failed',
-      failure: {
-        reason: found.lost ? 'gone' : 'unknown',
-        beforeEffects: true,
-        ...(found.lost === 'terminal' ? { surface: 'terminal' as const } : {}),
-        ...(!found.lost && found.pairedServer ? { pairedServer: found.pairedServer } : {})
-      }
-    }
+    return { kind: 'failed', failure: openFailure.unlocatedPartyFailure(found) }
   }
   if (found.location.kind === 'terminal') {
-    const { handle, environmentId } = found.location
-    return { kind: 'terminal', handle, ...(environmentId ? { environmentId } : {}) }
+    const { handle, environmentId: envId, peerFingerprint: fp } = found.location
+    return {
+      kind: 'terminal',
+      handle,
+      ...(envId ? { environmentId: envId } : {}),
+      ...(fp ? { peerFingerprint: fp } : {})
+    }
   }
   if (found.location.kind !== 'chat') {
     return { kind: 'failed', failure: { reason: 'unsupported', beforeEffects: true } }
@@ -193,7 +188,8 @@ export async function openStructuredAgentSession(
     if (
       source.kind === 'sender' &&
       resolved.kind === 'failed' &&
-      (resolved.failure.code === 'method_not_found' || resolved.failure.code === 'forbidden')
+      (isMethodMissing(resolved.failure, HOSTS_BEFORE.v1_4_246) ||
+        resolved.failure.code === 'forbidden')
     ) {
       const root = source.party.orcaSessionId
       if (root) {
@@ -299,7 +295,8 @@ function openingOrLocating(
     } catch (error) {
       opened = structuredSessionOpenFailure(error)
     }
-    return 'reason' in opened && (opened.code === 'method_not_found' || opened.code === 'forbidden')
+    return 'reason' in opened &&
+      (isMethodMissing(opened, HOSTS_BEFORE.v1_4_248) || opened.code === 'forbidden')
       ? locate(address, messageIds)
       : opened
   }

@@ -1,15 +1,34 @@
+import {
+  quoteSearchValue,
+  tokenizeTaskSearchQuery
+} from '../../../../shared/work-items/search-query-tokens'
 import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
+import { scanSearchTextForGrouping } from '../../../../shared/github/work-items/search-text-grouping'
 // Creation order aligns rich PR rows with numbered Search API issue pages.
 export const WORK_ITEM_NUMBER_SORT_QUALIFIER = 'sort:created-desc'
 
-/** A null repository searches every repository the account can see. `advanced` targets
- *  ISSUE_ADVANCED, which ANDs repeated author: terms and splits the whole query at a bare OR;
- *  its callers pass only free text that canGroupSearchText accepts. */
-export function buildSearchQueryString(
+// Named because text such as `node:http` or `index.js:1:1` also contains a colon.
+// Not `status` or `category`: advanced search rejects unknown values, as in `crash OR (status:500)`.
+const GITHUB_QUALIFIER =
+  /(?:^|[\s(])-?(?:archived|assignee|author|base|blocked-by|blocking|closed|commenter|comments|created|draft|field\.[^\s:(]+|has|head|in|interactions|involves|is|label|language|linked|mentions|merged|milestone|no|org|parent-issue|project|reactions|reason|repo|review|review-involves|review-requested|reviewed-by|state|sub-issue|team|team-review-requested|type|updated|user|user-review-requested):\S/i
+
+// GitHub's legacy search returns nothing for a qualifier inside a parenthesized group.
+function needsAdvancedSearch(freeText: string): boolean {
+  return tokenizeTaskSearchQuery(freeText).some(
+    ({ value, grouped }) =>
+      // The optional closing quote keeps unclosed quotes from rescanning the rest (O(n^2)).
+      grouped && GITHUB_QUALIFIER.test(value.replaceAll(/"(?:\\.|[^"\\])*"?/g, '""'))
+  )
+}
+
+/** `search` is only correct with the search type `advanced` selects. A null repository searches
+ *  every repository the account can see; `advanced` forces ISSUE_ADVANCED for such a search. */
+export function buildWorkItemSearch(
   ownerRepo: { owner: string; repo: string } | null,
   query: ParsedTaskQuery,
-  { advanced = false }: { advanced?: boolean } = {}
-): string {
+  options: { advanced?: boolean } = {}
+): { search: string; advanced: boolean } {
+  const advanced = options.advanced === true || needsAdvancedSearch(query.freeText)
   const parts: string[] = ownerRepo ? [`repo:${ownerRepo.owner}/${ownerRepo.repo}`] : []
   if (query.scope === 'pr') {
     parts.push('is:pull-request')
@@ -34,10 +53,12 @@ export function buildSearchQueryString(
     parts.push(`assignee:${quoteGitHubSearchValue(query.assignee)}`)
   }
   const authorTerms = query.authors.map((author) => `author:${quoteGitHubSearchValue(author)}`)
-  // Legacy search already ORs repeated author: terms and finds nothing for a group.
-  parts.push(
-    ...(advanced && authorTerms.length > 1 ? [`(${authorTerms.join(' OR ')})`] : authorTerms)
-  )
+  // Legacy search ORs repeated author:, but advanced search ANDs them.
+  if (advanced && authorTerms.length > 1) {
+    parts.push(`(${authorTerms.join(' OR ')})`)
+  } else {
+    parts.push(...authorTerms)
+  }
   if (query.reviewRequested) {
     parts.push(`review-requested:${quoteGitHubSearchValue(query.reviewRequested)}`)
   }
@@ -48,14 +69,23 @@ export function buildSearchQueryString(
     parts.push(`label:${quoteGitHubSearchValue(label)}`)
   }
   if (query.freeText) {
-    // Legacy search keeps a typed OR among the text terms but reads parentheses around qualifiers as text.
+    // Otherwise a top-level OR in advanced search escapes repo: and the other filters.
     parts.push(advanced ? `(${query.freeText})` : query.freeText)
   }
-  return parts.join(' ')
+  return { search: parts.join(' '), advanced }
 }
 
 export function quoteGitHubSearchValue(value: string): string {
-  return /[\s"]/.test(value) ? `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : value
+  return /[\s"]/.test(value) ? quoteSearchValue(value) : value
+}
+
+// Wrapping a leading/trailing bare boolean operator makes GitHub's advanced search return 0 results.
+const DANGLING_BOOLEAN_OPERATOR = /^(?:AND|OR)(?=\s|$)|(?:^|\s)(?:AND|OR|NOT)$/
+
+export function wrapTopLevelOrSearchText(text: string): string {
+  return scanSearchTextForGrouping(text).hasTopLevelOr && !DANGLING_BOOLEAN_OPERATOR.test(text)
+    ? `(${text})`
+    : text
 }
 
 export function defaultOpenWorkItemQuery(): ParsedTaskQuery {

@@ -1,9 +1,10 @@
 import type { WebContents } from 'electron'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   parsePluginFrameUrl,
   PLUGIN_FRAME_RESERVED_SEGMENT,
   pluginFrameOrigin
-} from '../../../../shared/plugins/frames/plugin-frame-guest'
+} from '#shared/plugins/frames/plugin-frame-guest'
 import {
   createPluginFrameBlockedTally,
   isPluginFrameCancelledRequestEcho,
@@ -11,6 +12,7 @@ import {
   pluginFrameRequestBlock,
   type PluginFrameBlockedTally
 } from './plugin-frame-blocked-requests'
+import { escapeRegex } from '#shared/text/regex-escaping'
 
 /**
  * Author diagnostics for plugin `<webview>` guests: console errors, warnings and uncaught
@@ -51,12 +53,10 @@ export function setPluginFrameGuestLogSink(next: PluginFrameLogSink | null): voi
   logSink = next
 }
 
-const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
 /** `orca-plugin-frame://<key>/src/panel.tsx?rev=…` becomes `src/panel.tsx`, in stack traces too. */
 export function shortenPluginFrameUrls(text: string, frameKey: string): string {
   const origin = new RegExp(
-    `${escapeRegExp(pluginFrameOrigin(frameKey))}/([^\\s?#):]*)(?:[?#][^\\s:)]*)?`,
+    `${escapeRegex(pluginFrameOrigin(frameKey))}/([^\\s?#):]*)(?:[?#][^\\s:)]*)?`,
     'g'
   )
   return text.replace(origin, (_match, path: string) => {
@@ -106,7 +106,7 @@ export function formatPluginFrameConsoleLine(
   }
   let message = withoutOrcaStackFrames(shortenPluginFrameUrls(details.message, frameKey))
   if (message.length > MESSAGE_CHAR_LIMIT) {
-    message = `${message.slice(0, MESSAGE_CHAR_LIMIT)}… (truncated)`
+    message = `${sliceAtCodeUnitLimit(message, MESSAGE_CHAR_LIMIT)}… (truncated)`
   }
   const location = pluginFrameSourceLocation(details.sourceId, details.lineNumber, frameKey)
   return { level, line: `[frame] ${location ? `${location} ` : ''}${message}` }

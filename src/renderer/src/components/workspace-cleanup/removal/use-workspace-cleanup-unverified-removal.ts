@@ -1,6 +1,5 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useAppStore } from '@/store'
 import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateIdentity,
@@ -21,6 +20,7 @@ import {
   startWorkspaceCleanupRowAttempt,
   type WorkspaceCleanupRowAttempts
 } from './workspace-cleanup-row-failures'
+import { appStoreActions } from '@/store/actions'
 
 type UnverifiedRemovalArgs = {
   browseAttempts: { current: WorkspaceCleanupRowAttempts }
@@ -42,9 +42,9 @@ export function useWorkspaceCleanupUnverifiedRemoval({
   clearQueuedDeleteState,
   onDeselect
 }: UnverifiedRemovalArgs): (candidate: WorkspaceCleanupCandidate) => void {
-  const beginConsent = useAppStore((state) => state.beginUnverifiedRemovalConsent)
-  const removeCandidates = useAppStore((state) => state.removeWorkspaceCleanupCandidates)
-  const markQueued = useAppStore((state) => state.markWorktreesQueuedForDeletion)
+  const beginConsent = appStoreActions.beginUnverifiedRemovalConsent
+  const removeCandidates = appStoreActions.removeWorkspaceCleanupCandidates
+  const markQueued = appStoreActions.markWorktreesQueuedForDeletion
   const mountedRef = useMountedRef()
 
   return useCallback(

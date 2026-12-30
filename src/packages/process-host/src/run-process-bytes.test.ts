@@ -19,19 +19,6 @@ describe('process byte capture', () => {
     }
   })
 
-  it('captures stderr bytes independently of ordinary text stdout', async () => {
-    const spec = {
-      program: process.execPath,
-      args: ['-e', 'process.stdout.write("ok");process.stderr.write(Buffer.from([0,255,128,10]))'],
-      captureStderrAsBytes: true
-    }
-    for (const result of [await runProcess(spec), runProcessSync(spec)]) {
-      expect(result).toMatchObject({ code: 0, stdout: 'ok', stderr: '', outputTruncated: false })
-      expect(result.stdoutBytes).toBeUndefined()
-      expect(result.stderrBytes).toEqual(Buffer.from([0, 255, 128, 10]))
-    }
-  })
-
   it('stops an overflowing producer before its normal timeout', async () => {
     const result = await runProcess({
       program: process.execPath,

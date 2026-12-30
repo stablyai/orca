@@ -6,7 +6,6 @@ import {
 // Common aliases mapped to known picker IDs so they pick up localized labels without importing shiki/langs.
 const KNOWN_LANGUAGE_ALIASES = new Map<string, string>(
   Object.entries({
-    arkts: 'ets',
     'c++': 'cpp',
     cc: 'cpp',
     cjs: 'javascript',
@@ -44,6 +43,7 @@ const KNOWN_LANGUAGE_ALIASES = new Map<string, string>(
 // Common fence languages outside the quick-pick list, avoiding bundling shiki/langs' 220+ dynamic grammar descriptors.
 const EXTRA_LANGUAGE_LABELS = new Map<string, string>(
   Object.entries({
+    arkts: 'ArkTS',
     asm: 'Assembly',
     assembly: 'Assembly',
     astro: 'Astro',
@@ -69,6 +69,7 @@ const EXTRA_LANGUAGE_LABELS = new Map<string, string>(
     env: 'dotenv',
     erl: 'Erlang',
     erlang: 'Erlang',
+    ets: 'ArkTS',
     ex: 'Elixir',
     exs: 'Elixir',
     fish: 'Fish',

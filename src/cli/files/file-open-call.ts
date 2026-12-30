@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeFileOpenResult } from '../../shared/file-access/runtime-editor-file-open'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -21,7 +22,10 @@ export async function callFileOpen(
   params: Record<string, unknown>
 ): Promise<RuntimeRpcSuccess<RuntimeFileOpenResult>> {
   try {
-    return await ctx.client.call<RuntimeFileOpenResult>(method, params)
+    return await ctx.client.call<RpcResultByMethod[typeof method]>(method, {
+      ...params,
+      allowTaskFolderMembers: true
+    })
   } catch (error) {
     if (!isRendererUnavailable(error)) {
       throw error

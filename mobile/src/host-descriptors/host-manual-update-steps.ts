@@ -6,7 +6,8 @@ import type { HostUpdateSupport } from '../transport/connection/host-status-gate
 export function hostManualUpdateSteps(
   support: HostUpdateSupport | undefined,
   capabilities: readonly string[],
-  t: Translate
+  t: Translate,
+  hostPlatform?: NodeJS.Platform
 ): string | null {
   if (!support || support.installMode === 'interactive') {
     return null
@@ -22,6 +23,17 @@ export function hostManualUpdateSteps(
   }
   if (support.reason === 'unpackaged-build') {
     return t('host.edit.updateStepsSourceCheckout', 'Update it from its source checkout.')
+  }
+  if (
+    hostPlatform === 'linux' &&
+    support.installMode === 'unsupported-headless-serve' &&
+    support.reason === 'updater-unavailable' &&
+    !('manualOnly' in support && support.manualOnly === true)
+  ) {
+    return t(
+      'host.edit.updateStepsServerOld',
+      "This server is on an older version that doesn't support cross-machine updates. Update it once on the server itself, then you can update it from here."
+    )
   }
   return t('host.edit.updateStepsServer', 'Update Orca on the server, then restart it.')
 }

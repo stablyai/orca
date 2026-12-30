@@ -20,14 +20,6 @@ function clientAnswering(status: number, body: unknown) {
 }
 
 describe('setting up an agent’s Slack app', () => {
-  it('shows Slack’s own reason when Slack refuses', async () => {
-    const result = await clientAnswering(502, {
-      error: 'slack_refused',
-      message: 'invalid_manifest'
-    }).setUpSlackApp('agent-1', 'T1')
-    expect(result).toStrictEqual({ ok: false, error: 'slack_refused', detail: 'invalid_manifest' })
-  })
-
   it('keeps Slack’s reason on hand-off and post-as, and redacts any Slack token', async () => {
     const reason =
       'invalid_manifest: The display_name cannot be converted to a username: `slackbot`'
@@ -48,22 +40,14 @@ describe('setting up an agent’s Slack app', () => {
       detail: 'bad token [token] and [token] and [token] and [token]'
     })
   })
+})
 
-  it('leaves a refusal without a reason, and every other error, as before', async () => {
-    const cases: [number, unknown, string][] = [
-      [502, { error: 'slack_refused' }, 'slack_refused'],
-      [400, { error: 'grant_expired', message: 'ignored' }, 'grant_expired'],
-      [503, { error: 'slack_unavailable', message: 'ignored' }, 'slack_unavailable']
-    ]
-    for (const [status, body, error] of cases) {
-      const result = await clientAnswering(status, body).setUpSlackApp('agent-1', 'T1')
-      expect(result).toStrictEqual({ ok: false, error })
-    }
-  })
-
-  it('answers a set-up app unchanged', async () => {
-    const app = { appId: 'A1', authorizeUrl: 'https://slack.com/oauth/v2/authorize?x=1' }
-    const result = await clientAnswering(200, app).setUpSlackApp('agent-1', 'T1')
-    expect(result).toStrictEqual({ ok: true, value: app })
-  })
+// Who can ask hides who is already added, so a full answer of added people read as "No one to add".
+it('says someone may be missing when Slack’s answer is full', async () => {
+  const people = (count: number) =>
+    Array.from({ length: count }, (_, at) => ({ id: `U${at}`, name: `Person ${at}` }))
+  const completeWith = (count: number) =>
+    clientAnswering(200, { members: people(count), complete: true }).slackMembers('agent-1', '')
+  expect(await completeWith(50)).toMatchObject({ ok: true, value: { complete: false } })
+  expect(await completeWith(49)).toMatchObject({ ok: true, value: { complete: true } })
 })

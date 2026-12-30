@@ -1,8 +1,8 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store/index'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { browserChromeShortcutOwnsEvent } from '../describe-page/browser-overlay-shortcut-target'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import { isEditableKeyboardTarget } from '../host-guest/input/browser-keyboard'
@@ -33,7 +33,7 @@ export function useRemoteBrowserPageChromeChords({
   openFind: (() => void) | null
   setPaneNotice: Dispatch<SetStateAction<RemoteBrowserPaneNotice | null>>
 }): void {
-  const keybindings = useAppStore((state) => state.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   const findNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {

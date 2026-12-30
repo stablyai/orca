@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { getLegacyViewerPath } from './linear-credential-paths'
-import type { LinearViewer } from '../../../shared/linear/workspace-types'
+import type { LinearViewer } from '#shared/linear/workspace-types'
 
 let cachedLegacyViewer: LinearViewer | null = null
 let legacyViewerLoadedFromDisk = false

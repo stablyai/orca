@@ -1,4 +1,4 @@
-import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { blockedWslGitForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
@@ -8,12 +8,14 @@ import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import { projectGroupHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
+import { refreshGitBashForConfiguredShell } from '../../../pty/shell-startup/git-bash'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   prepareRuntimeLocalWorktreeSetup,
   buildRuntimeSetupReceipt,
   resolveRuntimeSetupDecision
 } from './runtime-local-worktree-setup'
+import type { UnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
@@ -23,9 +25,13 @@ import {
 import { resolveManagedWorktreeCreateStartup } from '../startup/managed-worktree-create-startup'
 import { waitForStructuredSetup } from '../../rpc/methods/agent-launch/agent-launch-worktree-creation'
 
-export type RuntimeGroupFolderCreateInput = FolderWorkspaceCreateInput &
+export type RuntimeGroupFolderCreateInput = Omit<
+  FolderWorkspaceCreateInput,
+  'startupSessionOptions'
+> &
   Pick<
     RuntimeManagedWorktreeCreateArgs,
+    | 'startupSessionOptions'
     | 'startupCwd'
     | 'startupPaneKey'
     | 'startupAccountEnv'
@@ -54,6 +60,7 @@ export async function prepareGroupFolderCreation(args: {
   group: ProjectGroup
   workspace: FolderWorkspace
   settings: ReturnType<RuntimeStore['getSettings']>
+  trust?: UnattendedSetupTrustContext
   ports: RuntimeLocalWorktreeTerminalPorts
   startupBuilders: Parameters<typeof resolveManagedWorktreeCreateStartup>[2]
   wait: (handle: string, signal: AbortSignal) => Promise<{ exitCode: number | null }>
@@ -62,13 +69,18 @@ export async function prepareGroupFolderCreation(args: {
   const result: FolderWorkspaceCreateResult = { folderWorkspace: workspace }
   const owner = projectGroupHookOwner(group)
   const skip = resolveRuntimeSetupDecision(input) === 'skip'
+  // A window or caller that quotes its own commands did so for the shell it last knew about.
+  const gitBashProbe =
+    !input.rendererOwnsSetup && !input.startupCommand
+      ? await refreshGitBashForConfiguredShell(args.settings.terminalWindowsShell)
+      : undefined
   let prepared: Awaited<ReturnType<typeof prepareRuntimeLocalWorktreeSetup>> | undefined
   if (owner && isRepoOnCatalogHost(owner) && !skip) {
     try {
       if (
         !groupFolderCreationIsUserAct(input) &&
         input.setupDecision !== 'run' &&
-        (await blockedWslDistroForPath(owner.path))
+        (await blockedWslGitForPath(owner.path))
       ) {
         throw new Error('The group’s WSL distro is not running.')
       }
@@ -82,6 +94,8 @@ export async function prepareGroupFolderCreation(args: {
           workspacePath: workspace.folderPath
         },
         settings: args.settings,
+        gitBashProbe,
+        trust: args.trust,
         runtimeTarget: undefined,
         shouldUseSetupRunner: true
       })
@@ -118,8 +132,9 @@ export async function prepareGroupFolderCreation(args: {
   }
   const built = await resolveManagedWorktreeCreateStartup(
     request,
-    args.settings.disabledTuiAgents,
-    args.startupBuilders
+    args.settings,
+    args.startupBuilders,
+    gitBashProbe
   )
   const started = await startRuntimeLocalWorktreeTerminals({
     request,

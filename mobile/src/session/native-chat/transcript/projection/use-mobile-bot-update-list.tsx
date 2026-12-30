@@ -1,31 +1,31 @@
-import { nativeChatBotChatRowKind } from '../../../../../../src/shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import type { MobileSessionItemNavigation } from '../../../mobile-session-item-target'
 import { MobileNativeChatInBotChatContext } from '../../mobile-native-chat-bot-identity'
-import { useCallback, useMemo, useContext, useLayoutEffect } from 'react'
+import { useCallback, useMemo, useContext } from 'react'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
 import { useMobileFoldedRequestMail } from '../bot-cards/mobile-bot-request-folded-mail'
 import { View } from 'react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { useThemedStyles } from '../../../../theme/themed-styles'
-import type { MobileNativeChatDisclosureStore } from '../viewport/mobile-native-chat-disclosure-store'
-import { MobileBotUpdateGroupRow, stylesSheet } from '../messages/MobileBotUpdateGroupRow'
+import { MobileBotUpdateGroupRow } from '../messages/MobileBotUpdateGroupRow'
 import type { MobileNativeChatTurnDisclosureResult } from '../turn-state/mobile-native-chat-turn-disclosure-types'
 import type { useMobileNativeChatRowRenderer } from './use-mobile-native-chat-row-renderer'
-import { mobileBotUpdateGroups, mobileBotUpdateKey } from './mobile-bot-update-groups'
+import { MOBILE_NATIVE_CHAT_GAP } from './mobile-native-chat-row-gaps'
+import { mobileBotUpdateStamps } from './mobile-bot-update-stamps'
+import {
+  MobileNativeChatStampContext,
+  MobileNativeChatTimeStamp
+} from '../messages/MobileNativeChatTimeStamp'
+import { mobileBotRowRole, mobileBotUpdateGroups } from './mobile-bot-update-groups'
 
 export function useMobileBotUpdateList(
   { listMessages, resolveRow, presentation }: MobileNativeChatTurnDisclosureResult,
   renderItem: ReturnType<typeof useMobileNativeChatRowRenderer>,
-  disclosures: MobileNativeChatDisclosureStore,
   {
-    releaseFollow,
     keyOf,
     workerReceipts,
     workerDock,
     fontScale,
     itemNavigation
   }: {
-    releaseFollow: () => void
     keyOf: (row: NativeChatMessage) => string
     workerReceipts: Parameters<typeof mobileBotUpdateGroups>[2]
     workerDock: Parameters<typeof mobileBotUpdateGroups>[3]
@@ -34,21 +34,24 @@ export function useMobileBotUpdateList(
   }
 ) {
   const enabled = useContext(MobileNativeChatInBotChatContext)
-  const styles = useThemedStyles(stylesSheet)
   const foldedMail = useMobileFoldedRequestMail(enabled)
   const groups = useMemo(
     () =>
       enabled
-        ? mobileBotUpdateGroups(
+        ? mobileBotUpdateGroups(listMessages, resolveRow, workerReceipts, workerDock, foldedMail)
+        : null,
+    [enabled, listMessages, resolveRow, workerReceipts, workerDock, foldedMail]
+  )
+  const stamps = useMemo(
+    () =>
+      enabled
+        ? mobileBotUpdateStamps(
             listMessages,
-            resolveRow,
-            workerReceipts,
-            workerDock,
-            foldedMail,
-            disclosures.read
+            (row) => mobileBotRowRole(row, workerReceipts, foldedMail),
+            (index, row) => resolveRow(index, row).rowGap === MOBILE_NATIVE_CHAT_GAP.newTurn
           )
         : null,
-    [enabled, listMessages, resolveRow, workerReceipts, workerDock, foldedMail, disclosures]
+    [enabled, listMessages, resolveRow, workerReceipts, foldedMail]
   )
   const target = itemNavigation?.target.itemId
   const targetGroup = target ? groups?.get(target) : undefined
@@ -56,23 +59,12 @@ export function useMobileBotUpdateList(
     if (!groups?.size) {
       return null
     }
-    const inherited: string[] = []
     const indices: number[] = []
+    // A group draws one row where its first update is, so what arrives later never moves it; a linked
+    // member's group draws them all.
     const rows = listMessages.filter((row, index) => {
       const group = groups.get(row.id)
-      if (
-        group?.updates[0] === row &&
-        group.openKeys.includes(group.key) &&
-        disclosures.read(group.key) === undefined
-      ) {
-        inherited.push(group.key)
-      }
-      if (
-        group &&
-        group.updates[0] !== row &&
-        group !== targetGroup &&
-        group.openKeys.length === 0
-      ) {
+      if (group && group !== targetGroup && group.updates[0] !== row) {
         return false
       }
       indices.push(index)
@@ -87,79 +79,60 @@ export function useMobileBotUpdateList(
         }
       })
     }
-    return { indices, rows, runs, inherited }
-  }, [groups, listMessages, targetGroup, presentation.workRuns.heads, resolveRow, disclosures])
-  // A linked update may join a group later when the worker dock refreshes.
-  useLayoutEffect(() => {
-    const linked = enabled && target ? listMessages.find((row) => row.id === target) : undefined
-    if (linked && nativeChatBotChatRowKind(linked) === 'update') {
-      const key = mobileBotUpdateKey(linked)
-      if (!disclosures.read(key)) {
-        disclosures.write(key, true)
-      }
-    }
-    for (const key of projection?.inherited ?? []) {
-      disclosures.write(key, true)
-    }
-  }, [projection, disclosures, enabled, target, listMessages])
+    const indexOf = new Map(listMessages.map((row, index) => [row.id, index]))
+    return { indices, rows, runs, indexOf }
+  }, [groups, listMessages, targetGroup, presentation.workRuns.heads, resolveRow])
   const resolve = useCallback(
     (index: number, row: NativeChatMessage) => resolveRow(projection?.indices[index] ?? index, row),
     [projection, resolveRow]
   )
-  const render = useCallback(
+  const renderRow = useCallback(
     ({ item, index }: { item: NativeChatMessage; index: number }) => {
       const group = groups?.get(item.id)
       const original = { item, index: projection?.indices[index] ?? index }
       if (!group) {
         return renderItem(original)
       }
-      const open = targetGroup === group || group.openKeys.length > 0
+      if (group === targetGroup) {
+        return renderItem(original)
+      }
+      const gap = resolveRow(original.index, item).rowGap ?? 0
       return (
-        <View testID={mobileNativeChatRowId(keyOf(item))}>
-          {group.updates[0] === item ? (
-            <MobileBotUpdateGroupRow
-              group={group}
-              fontScale={fontScale}
-              open={open}
-              onToggle={() => {
-                if (open && group === targetGroup) {
-                  itemNavigation?.complete('aborted')
-                }
-                if (!open) {
-                  releaseFollow()
-                  disclosures.write(group.key, true)
-                }
-                for (const key of group.openKeys) {
-                  disclosures.write(key, false)
-                }
-              }}
-            />
-          ) : null}
-          {open ? (
-            <View>
-              <View pointerEvents="none" style={styles.rail} />
-              {renderItem(original)}
-            </View>
-          ) : null}
+        <View
+          testID={mobileNativeChatRowId(keyOf(item))}
+          style={gap > 0 ? { paddingTop: gap } : undefined}
+        >
+          <MobileNativeChatTimeStamp fontScale={fontScale} />
+          <MobileBotUpdateGroupRow
+            group={group}
+            fontScale={fontScale}
+            renderMember={(row) => (
+              // The stamp is the group's; its sheet says each update's own time.
+              <MobileNativeChatStampContext value={null}>
+                {renderItem({ item: row, index: projection?.indexOf.get(row.id) ?? 0 })}
+              </MobileNativeChatStampContext>
+            )}
+          />
         </View>
       )
     },
-    [
-      groups,
-      projection,
-      renderItem,
-      targetGroup,
-      itemNavigation,
-      disclosures,
-      fontScale,
-      styles,
-      keyOf,
-      releaseFollow
-    ]
+    [groups, projection, renderItem, targetGroup, fontScale, keyOf, resolveRow]
+  )
+  const render = useCallback(
+    (row: { item: NativeChatMessage; index: number }) => {
+      const drawn = renderRow(row)
+      const stamp = stamps?.get(row.item.id)
+      return stamp ? (
+        <MobileNativeChatStampContext value={stamp}>{drawn}</MobileNativeChatStampContext>
+      ) : (
+        drawn
+      )
+    },
+    [renderRow, stamps]
   )
   return {
     list: projection
       ? { rows: projection.rows, runs: projection.runs, resolveRow: resolve, renderItem: render }
-      : { rows: listMessages, runs: presentation.workRuns.heads, resolveRow, renderItem }
+      : { rows: listMessages, runs: presentation.workRuns.heads, resolveRow, renderItem: render }
   }
 }

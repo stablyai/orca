@@ -4,7 +4,7 @@ import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { buildWslCodexAppServerArgs } from '../../../codex-cli/wsl-codex-command'
-import { CODEX_READ_ONLY_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
+import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
 import {
   createProviderSpawnSpec,
@@ -42,7 +42,7 @@ export function spawnCodexBackfillRecoveryProcess(
       buildWslCodexAppServerArgs(
         wslHome.distro,
         wslHome.linuxPath,
-        CODEX_READ_ONLY_APP_SERVER_ARGS
+        CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS
       ),
       {
         stdio: ['pipe', 'ignore', 'ignore'],
@@ -56,7 +56,7 @@ export function spawnCodexBackfillRecoveryProcess(
   const command = resolveCommand()
   // The POSIX watcher stops this long-lived child even if Orca crashes.
   const spawnSpec = createProviderSpawnSpec(
-    { command, args: [...CODEX_READ_ONLY_APP_SERVER_ARGS], cwd: codexHomePath },
+    { command, args: [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS], cwd: codexHomePath },
     withCliRuntimeOnPath(command, {
       ...process.env,
       CODEX_HOME: codexHomePath

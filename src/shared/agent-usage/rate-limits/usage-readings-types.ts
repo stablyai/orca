@@ -2,9 +2,10 @@ import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../agent-accounts/host-system-
 import { clampUsedPercent } from '../display/usage-percentage-display'
 import { getUsageWindowSections } from '../display/usage-provider-windows'
 import type { ProviderRateLimits, RateLimitWindow } from './rate-limit-types'
+import { isPlainRecord } from '../../validation/plain-record'
 
-export const USAGE_READINGS_VERSION = 1 as const
-export const USAGE_READINGS_RETENTION_DAYS = 14
+const USAGE_READINGS_VERSION = 1 as const
+const USAGE_READINGS_RETENTION_DAYS = 14
 export const USAGE_READINGS_RETENTION_SEC = USAGE_READINGS_RETENTION_DAYS * 24 * 60 * 60
 export const MAX_FUTURE_CLOCK_SKEW_SEC = 5 * 60
 /** Bound worst-case JSON size (<1.5 MB) well below the 2 MB load cap. */
@@ -60,7 +61,7 @@ export function cloneUsageReadingsSnapshot(
   return { version: USAGE_READINGS_VERSION, series }
 }
 export const LOCAL_USAGE_READINGS_HOST_ID = 'local'
-export const DEFAULT_USAGE_READINGS_ACCOUNT_KEY = 'default'
+const DEFAULT_USAGE_READINGS_ACCOUNT_KEY = 'default'
 const SYSTEM_DEFAULT_ACCOUNT_IDS = new Set<string>(Object.values(HOST_SYSTEM_DEFAULT_USAGE_IDS))
 
 export function normalizeUsageReadingAccountKey(raw: string | null | undefined): string {
@@ -83,13 +84,9 @@ export function resolveUsageReadingAccountKey(
 }
 
 /** Compact tuple: [timestampSeconds, integerUsedPercent, resetsAtSeconds | null]. */
-export type UsageReadingPoint = readonly [
-  tSec: number,
-  usedPercent: number,
-  resetsAtSec: number | null
-]
+type UsageReadingPoint = readonly [tSec: number, usedPercent: number, resetsAtSec: number | null]
 
-export type UsageReadingSeries = {
+type UsageReadingSeries = {
   windowMinutes: number
   points: UsageReadingPoint[]
 }
@@ -99,7 +96,7 @@ export type UsageReadingsSnapshot = {
   series: Record<string, UsageReadingSeries>
 }
 
-export type ParsedUsageReadingSeriesKey = {
+type ParsedUsageReadingSeriesKey = {
   hostId: string
   provider: string
   accountKey: string
@@ -144,7 +141,7 @@ export function createEmptyUsageReadingsSnapshot(): UsageReadingsSnapshot {
   }
 }
 
-export type ExtractedUsageReadingWindow = {
+type ExtractedUsageReadingWindow = {
   windowKey: string
   window: RateLimitWindow
 }
@@ -173,10 +170,6 @@ export function extractUsageReadingWindows(
   return result
 }
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function parseUsageReadingPoint(raw: unknown): UsageReadingPoint | null {
   if (!Array.isArray(raw) || raw.length !== 3) {
     return null
@@ -202,6 +195,60 @@ function parseUsageReadingPoint(raw: unknown): UsageReadingPoint | null {
     clampUsedPercent(usedPercent),
     resetsAtSec === null ? null : Math.floor(resetsAtSec)
   ]
+}
+
+// Without a stored reset time, only a drop this large reads as a window reset (matches the trend reader).
+const RESET_DROP_POINTS = 25
+
+/**
+ * Bounds a series to MAX_POINTS_PER_SERIES points without shortening its history: the newest quarter stays as is,
+ * older points thin to the last one per equal time bucket, and both sides of every reset are kept.
+ */
+export function thinUsageReadingPoints(points: readonly UsageReadingPoint[]): UsageReadingPoint[] {
+  const max = MAX_POINTS_PER_SERIES
+  if (points.length <= max) {
+    return [...points]
+  }
+  const recentStart = points.length - Math.floor(max / 4)
+  // Why: the oldest point keeps the series' start, so thinning never shortens its history.
+  const keep = new Set<number>([0])
+  for (let i = recentStart; i < points.length; i += 1) {
+    keep.add(i)
+  }
+  for (let i = 1; i <= recentStart; i += 1) {
+    const [prevSec, prevUsed, prevReset] = points[i - 1]
+    const [sec, used, reset] = points[i]
+    // Why: same rule as the trend reader; a reset time appearing or vanishing is not a reset.
+    const storedReset =
+      prevReset !== null &&
+      reset !== null &&
+      prevReset > prevSec &&
+      sec >= prevReset &&
+      hasUsageReadingResetChanged(prevReset, reset)
+    if (storedReset || used < prevUsed - RESET_DROP_POINTS) {
+      keep.add(i - 1)
+      keep.add(i)
+    }
+  }
+  const budget = max - keep.size
+  if (budget > 0) {
+    // Why: usage only rises inside a window, so each bucket's last point keeps its peak and burn.
+    const firstSec = points[0][0]
+    const bucketSec = Math.max(1, (points[recentStart][0] - firstSec) / budget)
+    const lastInBucket = new Map<number, number>()
+    for (let i = 0; i < recentStart; i += 1) {
+      lastInBucket.set(Math.floor((points[i][0] - firstSec) / bucketSec), i)
+    }
+    for (const i of lastInBucket.values()) {
+      keep.add(i)
+      if (keep.size === max) {
+        break
+      }
+    }
+  }
+  const kept = [...keep].sort((a, b) => a - b).map((i) => points[i])
+  // Why: if resets alone overflow the bound, keep the start and the newest readings.
+  return budget < 0 ? [kept[0], ...kept.slice(kept.length - max + 1)] : kept
 }
 
 export function parseUsageReadingsSnapshot(
@@ -240,12 +287,12 @@ export function parseUsageReadingsSnapshot(
         sanitized = true
       }
     }
-    if (validPoints.length > MAX_POINTS_PER_SERIES) {
-      validPoints.splice(0, validPoints.length - MAX_POINTS_PER_SERIES)
+    const boundedPoints = thinUsageReadingPoints(validPoints)
+    if (boundedPoints.length < validPoints.length) {
       sanitized = true
     }
-    if (validPoints.length > 0) {
-      series[key] = { windowMinutes: Math.max(1, Math.round(windowMinutes)), points: validPoints }
+    if (boundedPoints.length > 0) {
+      series[key] = { windowMinutes: Math.max(1, Math.round(windowMinutes)), points: boundedPoints }
     } else {
       sanitized = true
     }

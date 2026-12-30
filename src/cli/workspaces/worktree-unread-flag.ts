@@ -6,10 +6,6 @@ export function getWorktreeReadFlags(flags: Map<string, string | boolean>): {
 } {
   const unread = flags.get('unread')
   const read = flags.get('read')
-  // Why: --read is not a global boolean, so the parser keeps `--read x` as a value.
-  if (typeof read === 'string') {
-    throw new RuntimeClientError('invalid_argument', '--read does not take a value.')
-  }
   if (unread === true && read === true) {
     throw new RuntimeClientError('invalid_argument', 'Choose either --unread or --read, not both.')
   }

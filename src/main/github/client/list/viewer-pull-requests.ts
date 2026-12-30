@@ -17,7 +17,7 @@ import {
 } from '../../repositories/github-repository-identity'
 import { normalizeWorkItemPage, resolvePrWorkItemSource } from './work-item-list-request'
 import { mapPullRequestSearchNode, PR_NODE_SELECTION, prNodeSchema } from './work-item-pr-page'
-import { buildSearchQueryString } from './work-item-search-query'
+import { buildWorkItemSearch } from './work-item-search-query'
 import { searchWorkItemPage, usesGraphqlWorkItemSearch } from './work-item-search-page'
 
 const VIEWER_PR_NODE_SELECTION = `${PR_NODE_SELECTION} ... on PullRequest { repository { name owner { login } } }`
@@ -66,11 +66,15 @@ export async function listViewerPullRequests(
         ? Math.min(args.limit, 100)
         : DEFAULT_VIEWER_PR_PAGE_SIZE
     // Enterprise servers may predate advanced search; the anchored query works in legacy search too.
-    const advanced = usesGraphqlWorkItemSearch(source, options)
+    const { search, advanced } = buildWorkItemSearch(
+      null,
+      { ...parsed, scope: 'pr' },
+      { advanced: usesGraphqlWorkItemSearch(source, options) }
+    )
     await acquire()
     try {
-      const nodes = await searchWorkItemPage({
-        search: `${buildSearchQueryString(null, { ...parsed, scope: 'pr' }, { advanced })} archived:false`,
+      const { nodes, acceptEnd } = await searchWorkItemPage({
+        search: `${search} archived:false`,
         searchType: advanced ? 'ISSUE_ADVANCED' : 'ISSUE',
         nodeSelection: VIEWER_PR_NODE_SELECTION,
         limit,
@@ -88,6 +92,7 @@ export async function listViewerPullRequests(
             ...(source.host ? { host: source.host } : {})
           })
         )
+      acceptEnd?.()
       return { host, items }
     } finally {
       release()

@@ -1,31 +1,45 @@
 import type { Editor } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
-import { Slice } from '@tiptap/pm/model'
+import { EditorState, TextSelection } from '@tiptap/pm/state'
+import { Slice, type Node } from '@tiptap/pm/model'
 import type { RefObject } from 'react'
-import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
-import { readNativeChatDraftSnapshot } from '../../drafts/native-chat-draft-views'
+import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import { readNativeChatDraftSnapshot } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { insertAgentReferences } from './native-chat-agent-reference'
+import { removePromptImages } from './native-chat-image-history'
+import { closeImageReferenceGaps } from './native-chat-attachment-removal'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
-import type { NativeChatComposerInput } from './native-chat-composer-input'
+import {
+  attachmentOrder,
+  attachmentPointsTouch,
+  type AttachmentPoint
+} from './native-chat-prompt-text-position'
+import { insertPromptPills } from './native-chat-prompt-pill-move'
+import type { AttachmentInsertion, NativeChatComposerInput } from './native-chat-composer-input'
 import { focusMountedNativeChatEditor, mountedEditorView } from './native-chat-mounted-editor-view'
 import { nativeChatCaretOnVisualEdge } from './native-chat-prompt-caret-edge'
+import { positionPromptFileDrop } from './native-chat-prompt-pill-drag'
 import {
   applyPromptTextChanges,
   fileReferenceContent,
   insertPromptMention,
   NativeChatFileReference,
-  NativeChatImageReference,
   pastePromptContent,
   promptText,
   promptTextOffset,
   promptTextPosition
 } from './native-chat-prompt-document'
-import { openingPromptContent, promptTextContent } from './native-chat-prompt-document-text'
+import {
+  IMAGE_REFERENCE_NODE,
+  openingPromptContent,
+  promptTextContent
+} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import {
   pillLeadingSideChatCommand,
   sideChatEnabled,
   syncSideChatPill
 } from './native-chat-side-chat-node'
+import { resyncSourcePill } from './native-chat-source-node'
 import type { useNativeChatPromptOpeningState } from './use-native-chat-prompt-opening-state'
 
 type TextPositions = ReturnType<typeof useNativeChatPromptOpeningState>['textPositions']
@@ -53,7 +67,92 @@ export function createNativeChatPromptInput({
       }
     }
 
-  return {
+  function inlinePosition(position: number): number {
+    const at = editor.state.doc.resolve(position)
+    return at.parent.inlineContent ? position : TextSelection.near(at).from
+  }
+
+  function capture(position: number, order?: number, index?: number): AttachmentInsertion {
+    const entry = textPositions.capture(position, order, index)
+    const { point } = entry
+    const focused = document.activeElement
+    let next = 0
+    const active = () => entry.active() && !isNativeChatComposerEditorDisposed(editor)
+    const insertion: AttachmentInsertion = {
+      ...entry,
+      active,
+      focusIfUnchanged() {
+        if (active() && document.activeElement === focused && !editor.isFocused) {
+          focusMountedNativeChatEditor(editor)
+        }
+      },
+      besideText(insert) {
+        insertion.point.besideText = true
+        try {
+          insert()
+        } finally {
+          insertion.point.besideText = false
+        }
+      },
+      reserve: () => (active() ? capture(point.position, point.order, next++) : insertion),
+      image(id) {
+        if (!active()) {
+          return false
+        }
+        const { tr } = editor.state
+        const at = inlinePosition(point.position)
+        insertPromptPills(tr, at, [editor.schema.node(IMAGE_REFERENCE_NODE, { attachmentId: id })])
+        editor.view.dispatch(closeHistory(tr.setMeta(attachmentOrder, [point])).setTime(0))
+        return true
+      },
+      insert(paths, placements = [insertion], staged) {
+        if (!placements.every((p) => p.active())) {
+          return false
+        }
+        const { tr } = editor.state
+        const points = placements.map((p) => p.point)
+        // Neighbouring files go in as one step: every step maps every pending point.
+        const runs: { last: AttachmentPoint; nodes: Node[] }[] = []
+        for (const [i, path] of paths.entries()) {
+          const at = points[i] ?? point
+          let run = runs.at(-1)
+          if (!run || !attachmentPointsTouch(run.last, at)) {
+            run = { last: at, nodes: [] }
+            runs.push(run)
+          }
+          run.last = at
+          run.nodes.push(editor.schema.nodeFromJSON(fileReferenceContent(path, staged)))
+        }
+        // Insert right to left so every point still addresses the original document.
+        runs.reverse()
+        for (const { last, nodes } of runs) {
+          insertPromptPills(tr, inlinePosition(last.position), nodes)
+        }
+        // Close both sides of this undo group without a second dispatch.
+        editor.view.dispatch(
+          closeHistory(
+            tr.setMeta(
+              attachmentOrder,
+              runs.map(({ last }) => last)
+            )
+          ).setTime(0)
+        )
+        return true
+      }
+    }
+    return insertion
+  }
+  function resetUndoHistory(): void {
+    const { doc, selection, plugins } = editor.state
+    editor.view.updateState(EditorState.create({ doc, selection, plugins }))
+  }
+  const input: NativeChatComposerInput = {
+    positionFileDrop: (event, cursor) => {
+      const view = mountedEditorView(editor)
+      return view ? positionPromptFileDrop(view, event, cursor) : undefined
+    },
+    captureInsertion: () =>
+      isNativeChatComposerEditorDisposed(editor) ? undefined : capture(editor.state.selection.from),
     trackTextPosition: (offset, changed) =>
       isNativeChatComposerEditorDisposed(editor)
         ? () => {}
@@ -63,6 +162,10 @@ export function createNativeChatPromptInput({
     insertText: whenLive((text) =>
       pastePromptContent(editor.view, editor.schema.nodeFromJSON(promptTextContent(text)))
     ),
+    clearValueAndResetUndoHistory: whenLive(() => {
+      input.value = ''
+      resetUndoHistory()
+    }),
     get value() {
       return promptText(editor.state.doc)
     },
@@ -76,16 +179,22 @@ export function createNativeChatPromptInput({
         return
       }
       // A draft loaded or adopted whole keeps its skill chips: its stored document wins.
+      // An empty box has no place to keep: its caret goes after the text.
       const previousRange = {
-        from: promptTextOffset(doc, editor.state.selection.from),
-        to: promptTextOffset(doc, editor.state.selection.to)
+        from: old ? promptTextOffset(doc, editor.state.selection.from) : value.length,
+        to: old ? promptTextOffset(doc, editor.state.selection.to) : value.length
       }
       adopted.current = readNativeChatDraftSnapshot(scopeKey, value)
       const stored = adopted.current?.document
       if (stored || !value) {
         editor.commands.setContent(openingPromptContent(stored, ''), { emitUpdate: false })
         syncSideChatPill(editor, sideChatEnabled(editor))
+        resyncSourcePill(editor)
         applyPosition(previousRange)
+        // Orca empties the box for a send or a command it took: Undo must not refill it.
+        if (!value) {
+          resetUndoHistory()
+        }
         return
       }
       let start = 0
@@ -113,6 +222,7 @@ export function createNativeChatPromptInput({
         tr.setMeta('preventUpdate', true)
         return true
       })
+      resyncSourcePill(editor)
       applyPosition(previousRange)
     },
     get disabled() {
@@ -130,6 +240,12 @@ export function createNativeChatPromptInput({
       return promptTextOffset(editor.state.doc, editor.state.selection.to)
     },
     focus: () => focusMountedNativeChatEditor(editor),
+    scrollCaretIntoView: () => {
+      const view = mountedEditorView(editor)
+      if (view?.hasFocus()) {
+        view.dispatch(view.state.tr.scrollIntoView())
+      }
+    },
     contains: (node) => mountedEditorView(editor)?.dom.contains(node) === true,
     isCaretOnVisualEdge: (edge) => nativeChatCaretOnVisualEdge(editor, edge),
     select: whenLive(() => editor.commands.selectAll()),
@@ -155,8 +271,8 @@ export function createNativeChatPromptInput({
         .run()
       editor.view.dispatch(closeHistory(editor.state.tr))
     }),
-    insertMention: whenLive((from, to, token, agent) =>
-      insertPromptMention(editor, from, to, token, agent)
+    insertMention: whenLive((from, to, token, agent, lead) =>
+      insertPromptMention(editor, from, to, token, agent, lead)
     ),
     pillSideChatCommand: whenLive(() => {
       const tr = pillLeadingSideChatCommand(editor)
@@ -165,21 +281,10 @@ export function createNativeChatPromptInput({
       }
     }),
     removeImageReferences: whenLive((attachmentId) => {
-      const { tr } = editor.state
-      editor.state.doc.descendants((node, position) => {
-        if (
-          node.type.name === NativeChatImageReference.name &&
-          node.attrs.attachmentId === attachmentId
-        ) {
-          // With the space inserted after it, so no gap is left where it sat.
-          const from = tr.mapping.map(position)
-          const to = from + node.nodeSize
-          tr.delete(from, tr.doc.textBetween(to, to + 1) === ' ' ? to + 1 : to)
-        }
-      })
-      // Undo must not bring back a chip whose image is gone.
-      if (tr.docChanged) {
-        editor.view.dispatch(tr.setMeta('addToHistory', false))
+      const tr = removePromptImages(editor.state, (id) => id === attachmentId)
+      if (tr) {
+        closeImageReferenceGaps(mountedEditorView(editor), tr)
+        editor.view.dispatch(tr)
       }
     }),
     stagePastedText: whenLive((token) => {
@@ -190,11 +295,17 @@ export function createNativeChatPromptInput({
       )
       editor.view.dispatch(closeHistory(editor.state.tr))
     }),
-    insertFileReferences: whenLive((paths) => {
-      editor.commands.insertContentAt(
-        editor.state.selection.from,
-        paths.flatMap((path) => [fileReferenceContent(path), { type: 'text', text: ' ' }])
+    insertFileReferences: whenLive((paths, staged) => {
+      if (paths.length === 0) {
+        return
+      }
+      const { tr } = editor.state
+      const nodes = paths.map((path) =>
+        editor.schema.nodeFromJSON(fileReferenceContent(path, staged))
       )
+      insertPromptPills(tr, inlinePosition(tr.selection.from), nodes, true)
+      editor.view.dispatch(tr)
     })
   }
+  return input
 }

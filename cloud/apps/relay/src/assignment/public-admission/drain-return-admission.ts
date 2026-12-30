@@ -49,8 +49,9 @@ export class RelayDrainReturnAdmission {
     const lease = await this.lane.acquireDrainReturn(relayHostId, (rejection) => {
       reason = rejection
     })
-    if (!lease)
+    if (!lease) {
       return { kind: 'deferred', reason, retryAfterSeconds: this.retryAfter(relayHostId, reason) }
+    }
     this.reservations.delete(relayHostId)
     const startedAt = this.now()
     let released = false
@@ -58,7 +59,9 @@ export class RelayDrainReturnAdmission {
       kind: 'admitted',
       lease: {
         release: () => {
-          if (released) return
+          if (released) {
+            return
+          }
           released = true
           this.recordService(this.now() - startedAt)
           lease.release()

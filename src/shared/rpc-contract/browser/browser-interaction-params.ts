@@ -133,6 +133,15 @@ export const ProfileDelete = lazyZodSchema(() =>
   z.object({ profileId: requiredString('Missing required --profile') })
 )
 
+export const ProfileSetDefault = lazyZodSchema(() =>
+  z.object({
+    profileId: z.custom<string | null>(
+      (v) => v === null || (typeof v === 'string' && v.length > 0),
+      { message: 'Missing required --profile' }
+    )
+  })
+)
+
 export const ProfileClearGoogleCookies = lazyZodSchema(() =>
   ProfileDelete.extend({
     executorRuntimeId: z.string().min(1)
@@ -232,7 +241,9 @@ export const Check = lazyZodSchema(() =>
 
 export const Keypress = lazyZodSchema(() =>
   ExpectUrlBrowserTarget.extend({
-    key: requiredString('Missing required --key')
+    key: requiredString('Missing required --key'),
+    captureClipboard: z.literal(true).optional(),
+    clipboardViewerId: z.string().min(1).max(128).optional()
   })
 )
 
@@ -293,6 +304,6 @@ export const Find = lazyZodSchema(() =>
     locator: requiredString('Missing required --locator, --value, and --action'),
     value: requiredString('Missing required --locator, --value, and --action'),
     action: requiredString('Missing required --locator, --value, and --action'),
-    text: OptionalString
+    text: OptionalPlainString
   })
 )

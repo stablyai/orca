@@ -9,6 +9,7 @@ import {
   bundledSkillTargetKey,
   type BundledSkillTarget
 } from '@/lib/skills/runtime/bundled-skill-target'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { executeBundledSkillsOnTarget } from '@/runtime/skills/bundled/runtime-bundled-skills-client'
 import {
   getSkillFreshnessUpdateDialogRequest,
@@ -168,7 +169,7 @@ export async function startSkillUpdateRun(request: {
       targetKey,
       names,
       finishedAt: Date.now(),
-      message: error instanceof Error ? error.message : String(error)
+      message: readIpcErrorDetail(error) ?? String(error)
     })
   )
   // Why: a completion for a run that was acknowledged or replaced is stale.
@@ -229,14 +230,4 @@ export function acknowledgeLatestSkillUpdateRun(): void {
   if (latestTargetKey) {
     acknowledgeSkillUpdateRun(latestTargetKey)
   }
-}
-
-/** @internal - tests need a clean module between cases. */
-export function _resetSkillUpdateRunStore(): void {
-  for (const slot of slots.values()) {
-    clearSuccessTimer(slot)
-  }
-  slots.clear()
-  listeners.clear()
-  latestTargetKey = null
 }

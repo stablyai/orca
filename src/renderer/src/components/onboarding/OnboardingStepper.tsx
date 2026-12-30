@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -10,8 +9,6 @@ type OnboardingStepperProps = {
   progressSteps: readonly { step: (typeof STEPS)[number]; index: number }[]
   stepIndex: number
   progressStepIndex: number
-  /** The treatment's Chat or Terminal page: bars only, with no tooltips or count. */
-  bare: boolean
   onJump: (stepIndex: number) => void
 }
 
@@ -20,27 +17,17 @@ export function OnboardingStepper({
   progressSteps,
   stepIndex,
   progressStepIndex,
-  bare,
   onJump
 }: OnboardingStepperProps): React.JSX.Element {
   const t = useTranslate()
-  // Controlled, so a bare bar's tooltip never opens and never points aria-describedby at missing content.
-  const [openStepId, setOpenStepId] = useState<string | null>(null)
   return (
     <>
       {progressSteps.map(({ step, index: realStepIndex }, progressIdx) => {
         const isActive = realStepIndex === stepIndex
         const isDone = realStepIndex < stepIndex
         const stepTooltipLabel = stepTooltipLabels[step.id].value
-        // One shape on every page: swapping in a bare button would remount the focused bar.
         return (
-          <Tooltip
-            key={step.id}
-            open={!bare && openStepId === step.id}
-            onOpenChange={(open) =>
-              setOpenStepId((current) => (open ? step.id : current === step.id ? null : current))
-            }
-          >
+          <Tooltip key={step.id}>
             <TooltipTrigger asChild>
               <button
                 type="button"
@@ -62,22 +49,18 @@ export function OnboardingStepper({
                 onClick={() => onJump(realStepIndex)}
               />
             </TooltipTrigger>
-            {bare ? null : (
-              <TooltipContent side="top" sideOffset={8} style={{ zIndex: 110 }}>
-                {stepTooltipLabel}
-              </TooltipContent>
-            )}
+            <TooltipContent side="top" sideOffset={8} style={{ zIndex: 110 }}>
+              {stepTooltipLabel}
+            </TooltipContent>
           </Tooltip>
         )
       })}
-      {!bare && (
-        <span className="ml-3 text-xs font-medium text-muted-foreground">
-          {t('auto.components.onboarding.OnboardingFlow.stepOfTotal', '{{current}} of {{total}}', {
-            current: progressStepIndex + 1,
-            total: progressSteps.length
-          })}
-        </span>
-      )}
+      <span className="ml-3 text-xs font-medium text-muted-foreground">
+        {t('auto.components.onboarding.OnboardingFlow.stepOfTotal', '{{current}} of {{total}}', {
+          current: progressStepIndex + 1,
+          total: progressSteps.length
+        })}
+      </span>
     </>
   )
 }

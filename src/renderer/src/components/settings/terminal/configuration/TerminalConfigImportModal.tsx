@@ -2,7 +2,7 @@ import { FileUp } from 'lucide-react'
 import type {
   TerminalConfigImportFormat,
   TerminalConfigImportPreview
-} from '../../../../../../shared/terminal/appearance/terminal-config-import-preview'
+} from '#shared/terminal/appearance/terminal-config-import-preview'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -13,9 +13,11 @@ import {
   DialogTitle
 } from '../../../ui/dialog'
 import { SETTING_LABELS } from '../../search/setting-labels'
-import { normalizeTerminalCustomThemes } from '../../../../../../shared/terminal-themes/terminal-custom-themes'
+import { normalizeTerminalCustomThemes } from '#shared/terminal-themes/terminal-custom-themes'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+
+const settingLabels: Partial<Record<string, string>> = SETTING_LABELS
 
 type TerminalConfigImportModalProps = {
   format: TerminalConfigImportFormat
@@ -167,7 +169,7 @@ export function TerminalConfigImportModal({
                   <ul className="text-xs space-y-1">
                     {Object.entries(preview.diff).map(([key, value]) => (
                       <li key={key} className="flex justify-between gap-2">
-                        <span className="text-muted-foreground">{SETTING_LABELS[key] ?? key}</span>
+                        <span className="text-muted-foreground">{settingLabels[key] ?? key}</span>
                         <span className="font-mono">
                           {formatPreviewEntry(preview, key, value, t)}
                         </span>
@@ -186,7 +188,7 @@ export function TerminalConfigImportModal({
                   <ul className="text-xs space-y-1">
                     {Object.entries(preview.diff).map(([key, value]) => (
                       <li key={key} className="flex justify-between gap-2">
-                        <span className="text-muted-foreground">{SETTING_LABELS[key] ?? key}</span>
+                        <span className="text-muted-foreground">{settingLabels[key] ?? key}</span>
                         <span className="font-mono">
                           {formatPreviewEntry(preview, key, value, t)}
                         </span>
@@ -203,7 +205,7 @@ export function TerminalConfigImportModal({
                 </p>
               )}
 
-              {!applied && applyError && <p className="text-xs text-red-500">{applyError}</p>}
+              {!applied && applyError && <p className="text-xs text-destructive">{applyError}</p>}
 
               {!applied && preview.unsupportedKeys.length > 0 && (
                 <div>
@@ -224,7 +226,7 @@ export function TerminalConfigImportModal({
               )}
             </div>
           ) : preview.error ? (
-            <p className="text-xs text-red-500">{preview.error}</p>
+            <p className="text-xs text-destructive [overflow-wrap:anywhere]">{preview.error}</p>
           ) : (
             <p className="text-xs text-muted-foreground">{copy.notFound}</p>
           )}

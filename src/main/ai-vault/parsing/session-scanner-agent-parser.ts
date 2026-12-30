@@ -86,9 +86,9 @@ export async function parseAgentSessionFile(
     return parseOrcaJournalSession({
       ...orcaJournal,
       platform,
-      messages,
       signal,
-      folderWorkspacePathsById: candidate.folderWorkspacePathsById
+      folderWorkspacePathsById: candidate.folderWorkspacePathsById,
+      taskFolderRootsByWorkspaceId: candidate.taskFolderRootsByWorkspaceId
     })
   }
   switch (candidate.agent) {
@@ -185,5 +185,7 @@ export async function parseAgentSessionFile(
         : parseKiroSessionFile(candidate.file, platform, messages, onSkippedRecords, signal)
     case 'dsh':
       return parseDshSessionFile(candidate.file, platform, messages, signal, onSkippedRecords)
+    default:
+      return null
   }
 }

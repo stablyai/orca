@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../../dismiss/confirmation/confirmation-dialog'
 import { GITHUB_PR_TASK_GRID_CLASS } from '../../task-page-source-context'
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../../task-page-groups'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { TaskPageGitHubViewerPullRequestList } from './ViewerPullRequestList'
@@ -87,29 +87,34 @@ function viewerState(overrides: Partial<ViewerPullRequestList> = {}): ViewerPull
 
 function List({ viewer }: { viewer: ViewerPullRequestList }): React.JSX.Element {
   const fields = {
-    viewerPullRequests: viewer,
-    activeGithubTaskKind: 'prs',
-    showPRManagementColumns: true,
-    githubTaskGridClass: GITHUB_PR_TASK_GRID_CLASS,
-    applyPRFilterChange: () => {},
-    repos: [sampleProject],
-    allWorktrees: [],
-    selectedRepos: [sampleProject],
-    openGitHubDetailPage: () => {},
-    githubWorkItemMutation: {
-      run: () => Promise.resolve('confirmed'),
-      isIntentPending: () => false,
-      softHiddenItemKeys: new Set<string>()
+    githubViewer: viewer,
+    githubMutations: {
+      activeGithubTaskKind: 'prs',
+      githubWorkItemMutation: {
+        run: () => Promise.resolve('confirmed'),
+        isIntentPending: () => false,
+        softHiddenItemKeys: new Set<string>()
+      }
     },
-    handleUseWorkItem: () => {},
-    handleOpenOrUseGitHubWorkItem: () => {}
+    githubListing: {
+      showPRManagementColumns: true,
+      githubTaskGridClass: GITHUB_PR_TASK_GRID_CLASS
+    },
+    githubSearchActions: { applyPRFilterChange: () => {} },
+    repoCatalog: { repos: [sampleProject], allWorktrees: [] },
+    repoScope: { selectedRepos: [sampleProject] },
+    codeHostDetail: { openGitHubDetailPage: () => {} },
+    workspaceActions: {
+      handleUseWorkItem: () => {},
+      handleOpenOrUseGitHubWorkItem: () => {}
+    }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list and its rows read only these fields; the handlers are never fired in a static fixture.
-  const model = fields as unknown as TaskPageComposerActionsModel
+  const groups = fields as unknown as TaskPageGroups
   return (
     <ConfirmationDialogProvider>
       <div className="flex h-[420px] flex-col bg-background text-foreground">
-        <TaskPageGitHubViewerPullRequestList model={model} />
+        <TaskPageGitHubViewerPullRequestList groups={groups} />
       </div>
     </ConfirmationDialogProvider>
   )

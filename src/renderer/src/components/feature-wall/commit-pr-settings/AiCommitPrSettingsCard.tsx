@@ -1,5 +1,5 @@
 import type { JSX } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { AiCommitPrSettingsFields } from './AiCommitPrSettingsFields'
 import { AiCommitPrSettingsSwitch } from './AiCommitPrSettingsSwitch'
@@ -7,7 +7,7 @@ import { useAiCommitPrSettings } from './useAiCommitPrSettings'
 
 export function AiCommitPrSettingsCard(): JSX.Element | null {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const {
     config,
     selectPortalRoot,

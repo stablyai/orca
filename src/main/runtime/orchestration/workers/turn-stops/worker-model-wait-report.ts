@@ -1,10 +1,10 @@
+import { relayWorkerMail } from './worker-stop-report-relay'
 import { boundProgressNote } from '../../../rpc/methods/orchestration/messaging/worker-status-note'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import {
-  relayWorkerMail,
   stopReportId,
   workerTurnStopDispatchId,
   type WorkerTurnStopDispatch,
@@ -12,12 +12,13 @@ import {
 } from './worker-turn-stop-report'
 import { redactFailure } from './worker-turn-stop-wording'
 import { recordWorkerModelWaitStall } from './worker-model-wait-stalls'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 
 /** A worker's turn is still open. These notices leave it running. */
 export type WorkerModelWaitNotice = {
   from: string
-  /** `retrying`: the provider's first retry. `waiting`: model silence. `tool-quiet`: tool silence. */
-  kind: 'retrying' | 'waiting' | 'tool-quiet'
+  /** `retrying`: the provider's first retry. `waiting`: model silence. `waiting-followup`: 2h silence follow-up. `tool-quiet`: tool silence. */
+  kind: 'retrying' | 'waiting' | 'waiting-followup' | 'tool-quiet'
   /** The turn or stretch the notice is about: a second notice of the same one is a no-op. */
   stretchKey: string
   /** A chat worker's retry words, from its journal. A terminal worker sends none: its screen
@@ -29,9 +30,12 @@ export type WorkerModelWaitNotice = {
   toolReturnedAt?: number
   /** Receives a disposer that removes this recorded stall when its owning watch clears or ends. */
   onStallRecorded?: (clear: () => void) => void
+  /** Receives a disposer that puts back the progress note this retry replaced. */
+  onRetryRecorded?: (clear: () => void) => void
 }
 
 export const WORKER_MODEL_WAIT_MS = 10 * 60_000
+export const WORKER_MODEL_WAIT_FOLLOWUP_MS = 2 * 60 * 60_000
 export const WORKER_QUIET_TOOL_WAIT_MS = 15 * 60_000
 
 const LAST_SEEN_MAX_CHARS = 300
@@ -42,28 +46,29 @@ export function reportWorkerModelWait(
   target: WorkerTurnStopDispatch,
   notice: WorkerModelWaitNotice,
   deps: WorkerTurnStopReportDeps,
-  quietToolPaused = false
+  waitPaused = false
 ): boolean | 'stopping' {
   const dispatchId = workerTurnStopDispatchId(target)
   const quietTool = notice.kind === 'tool-quiet'
-  if (quietTool && db.isWorkerStopRequested(dispatchId)) {
+  const followup = notice.kind === 'waiting-followup'
+  if (quietTool && db.workerStops.isWorkerStopRequested(dispatchId)) {
     return 'stopping'
   }
-  if (quietTool && quietToolPaused) {
+  if (quietTool && waitPaused) {
     return false
   }
   const presence = readWorkerPresence(db, dispatchId)?.presence
   // At rest or gone, the worker's own report says what happened.
   if (
     (presence !== undefined && presence !== 'working') ||
-    (!quietTool && db.isWorkerStopRequested(dispatchId)) ||
+    (!quietTool && db.workerStops.isWorkerStopRequested(dispatchId)) ||
     (target.kind === 'local' && !isOpen(db, dispatchId))
   ) {
     return false
   }
   const toolName = notice.toolName ? modelWaitLastSeenLine(notice.toolName) : undefined
   const since = notice.toolReturnedAt ?? Date.now() - (notice.waitedMs ?? WORKER_MODEL_WAIT_MS)
-  if (notice.kind === 'waiting' && notice.onStallRecorded) {
+  if ((notice.kind === 'waiting' || followup) && notice.onStallRecorded) {
     const clear = recordWorkerModelWaitStall(
       dispatchId,
       notice.toolReturnedAt === undefined
@@ -72,13 +77,18 @@ export function reportWorkerModelWait(
     )
     notice.onStallRecorded(clear)
   }
+  if (followup && waitPaused) {
+    return false
+  }
   const id = stopReportId(dispatchId, `model-${notice.kind}:${notice.stretchKey}`)
   const subject =
     notice.kind === 'tool-quiet'
       ? 'Worker tool has gone quiet'
       : notice.kind === 'retrying'
         ? 'Worker is retrying the model API'
-        : 'Worker has made no progress'
+        : followup
+          ? 'Worker has shown no new activity for 2 hours'
+          : 'Worker has made no progress'
   const payload = {
     dispatchId,
     handle: notice.from,
@@ -91,7 +101,7 @@ export function reportWorkerModelWait(
   const notify = deps.notify
   try {
     if (target.kind === 'remote') {
-      const body = describeModelWait(notice, target.attachment.task_id, toolName)
+      const body = describeModelWait(notice, target.attachment.task_id, dispatchId, toolName)
       relayWorkerMail(db, target.attachment, {
         id,
         from: notice.from,
@@ -105,12 +115,21 @@ export function reportWorkerModelWait(
     const { dispatch } = target
     // A provider retry is informational: record it passively on the dispatch without waking the coordinator.
     if (notice.kind === 'retrying') {
-      if (db.getDispatchContextById(dispatchId)?.status !== 'dispatched') {
+      const before = db.dispatches.getDispatchContextById(dispatchId)
+      if (before?.status !== 'dispatched') {
         return false
       }
-      db.recordWorkerProgress({
+      const recorded = db.workerProgress.recordWorkerProgress({
         dispatchId,
         note: modelWaitRetryProgressNote(notice.lastSeen)
+      })
+      notice.onRetryRecorded?.(() => {
+        db.workerProgress.recordWorkerProgress({
+          dispatchId,
+          note: before.progress_note,
+          at: before.progress_updated_at ?? undefined,
+          replaces: recorded
+        })
       })
       return true
     }
@@ -121,13 +140,16 @@ export function reportWorkerModelWait(
         id,
         from: notice.from,
         mailbox: () => dispatchReportMailbox(db, dispatch),
-        describe: (task) => ({ subject, body: describeModelWait(notice, task, toolName) }),
+        describe: (task) => ({
+          subject,
+          body: describeModelWait(notice, task, dispatchId, toolName)
+        }),
         payload: { taskId: dispatch.task_id, ...payload }
       },
-      notify
+      (handle, type) => notify(handle, type, id)
     )
     // Already in mail from an earlier try is sent too.
-    return sent !== null || db.getMessageById(id) !== undefined
+    return sent !== null || db.inbox.getMessageById(id) !== undefined
   } catch (error) {
     console.warn(
       '[orchestration] failed to report a worker waiting on its model',
@@ -138,7 +160,15 @@ export function reportWorkerModelWait(
   }
 }
 
-function describeModelWait(notice: WorkerModelWaitNotice, task: string, toolName?: string): string {
+function describeModelWait(
+  notice: WorkerModelWaitNotice,
+  task: string,
+  dispatchId: string,
+  toolName?: string
+): string {
+  if (notice.kind === 'waiting-followup') {
+    return `Worker ${notice.from} has shown no new activity for 2 hours. Check its latest output with orca orchestration worker-read --dispatch ${dispatchId} and decide whether to intervene. The worker is still running. This is the last reminder for this turn.`
+  }
   const seen = notice.lastSeen
     ? ` Last seen: ${sentence(modelWaitLastSeenLine(notice.lastSeen))}`
     : ''
@@ -170,12 +200,12 @@ function modelWaitRetryProgressNote(lastSeen?: string): string {
 export function modelWaitLastSeenLine(text: string): string {
   const line = redactFailure(text).replace(/\s+/g, ' ').trim()
   return line.length > LAST_SEEN_MAX_CHARS
-    ? `${line.slice(0, LAST_SEEN_MAX_CHARS - 1)}\u2026`
+    ? `${sliceAtCodeUnitLimit(line, LAST_SEEN_MAX_CHARS - 1)}\u2026`
     : line
 }
 
 function isOpen(db: OrchestrationDb, dispatchId: string): boolean {
-  const status = db.getDispatchContextById(dispatchId)?.status
+  const status = db.dispatches.getDispatchContextById(dispatchId)?.status
   return status === 'pending' || status === 'dispatched'
 }
 

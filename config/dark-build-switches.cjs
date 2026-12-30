@@ -1,13 +1,11 @@
 const { existsSync } = require('node:fs')
 const { join } = require('node:path')
 
-// Only main-valued switches compile dark paths; marked main/mobile-web/orcad/template outputs cannot ship.
-// Packaging and release templates also reject enabled switch environment variables.
 const DARK_BUILD_SWITCHES = [
-  // src/shared/workspace-layout/layout-owner-switch.ts: makes the startup setting able to pick the new layout path
-  { variable: 'ORCA_LAYOUT_OWNER', off: 'window' },
   // src/shared/sidebar-list/feed/sidebar-inputs-switch.ts
-  { variable: 'ORCA_SIDEBAR_INPUTS', off: 'window' }
+  { variable: 'ORCA_SIDEBAR_INPUTS', off: 'window' },
+  // src/shared/plugins/contributions/plugin-chat-app-contribution.ts
+  { variable: 'ORCA_CHAT_APP_PLUGINS', off: 'off', desktopOnly: true }
 ]
 
 function markerFileName(darkSwitch) {
@@ -27,6 +25,13 @@ function darkBuildDefines(env = process.env) {
       JSON.stringify(on.includes(darkSwitch) ? 'main' : darkSwitch.off)
     ])
   )
+}
+
+/** For a program that a later build may take over as it is: nothing in it would tell that build. */
+function reusableBuildDefines(env = process.env) {
+  const desktopOnly = DARK_BUILD_SWITCHES.filter((darkSwitch) => darkSwitch.desktopOnly)
+  const off = Object.fromEntries(desktopOnly.map(({ variable }) => [variable, undefined]))
+  return darkBuildDefines({ ...env, ...off })
 }
 
 /** Only the switches asked for: an undeclared switch already reads as off. */
@@ -59,7 +64,7 @@ function assertUnmarked(outputDirs, switches) {
 }
 
 function assertNotDarkBuild(outputDirs, env = process.env) {
-  const [asked] = turnedOn(env)
+  const asked = turnedOn(env)[0]
   if (asked) {
     throw new Error(
       `${asked.variable}=main is for dark test builds; unset it to package a release.`
@@ -83,5 +88,6 @@ module.exports = {
   darkBuildDefines,
   darkBuildMarkerFileNames,
   darkBuildMarkers,
+  reusableBuildDefines,
   turnedOnDarkBuildDefines
 }

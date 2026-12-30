@@ -5,6 +5,7 @@ import {
   isSettledBackgroundTaskState
 } from '../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import type { NativeChatBackgroundTaskBlock } from '../../../shared/native-chat/native-chat-types'
+import { usageLimitedWorkflowAgents } from '../child-work/claude-workflow-progress'
 import type { ClaudeSubagentIds } from '../subagents/claude-subagent-id-aliases'
 import { classifyClaudeBackgroundTaskKind } from '../../../shared/agent-hook-listener/providers/claude/background-tasks/claude-background-task-kind'
 import {
@@ -38,6 +39,7 @@ export type ClaudeBackgroundTaskChange = {
   error?: string | undefined
   outputFile?: string | undefined
   tokens?: number | undefined
+  usageLimitedAgents?: number | undefined
 }
 
 export function canonicalClaudeBackgroundTaskId(
@@ -89,7 +91,8 @@ export function claudeBackgroundTaskPatchChange(
         : (taskDescription(patch.description) ?? taskName(patch)),
     kind: 'task_type' in patch ? classifyClaudeBackgroundTaskKind(patch.task_type) : undefined,
     error: taskText(patch.error),
-    tokens: taskUsageTotalTokens(message)
+    tokens: taskUsageTotalTokens(message),
+    usageLimitedAgents: usageLimitedWorkflowAgents(message.workflow_progress)
   }
 }
 
@@ -203,6 +206,10 @@ export function reviseClaudeBackgroundTaskRow(
   }
   if (change.tokens !== undefined) {
     next.tokens = change.tokens
+  }
+  if (change.usageLimitedAgents !== undefined) {
+    // Zero clears it: a retried agent can still finish.
+    next.usageLimitedAgents = change.usageLimitedAgents || undefined
   }
   if (change.state && canReplaceBackgroundTaskState(next.state, change.state)) {
     next.state = change.state

@@ -2,10 +2,10 @@ import { isAbsolute, join } from 'node:path'
 import type {
   LocalBaseRefRefreshResult,
   LocalBaseRefUpdateSuggestion
-} from '../../../../shared/worktree/base-refs/base-ref-drift-types'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { createCoalescingKeyedRunner } from '../../../../shared/concurrency/coalescing-keyed-runner'
-import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
+} from '#shared/worktree/base-refs/base-ref-drift-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { createCoalescingKeyedRunner } from '#shared/concurrency/coalescing-keyed-runner'
+import { parseWorktreeList } from '#shared/git/worktrees/git-worktree-porcelain-parser'
 import {
   fastForwardCheckedOutLocalBaseBranch,
   fastForwardLocalBaseBranch,
@@ -13,7 +13,7 @@ import {
   toLocalBaseRefRefreshResult,
   type LocalBaseBranchFastForwardOutcome,
   type LocalBaseBranchGit
-} from '../../../../shared/worktree/base-refs/local-base-branch-fast-forward'
+} from '#shared/worktree/base-refs/local-base-branch-fast-forward'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { hasLinkedPlaceholderHead, isSamePath, readGitDirState } from './git-dir-branch-state'
 import { resolveAliasedBranch, resolveBranchCheckouts } from './branch-checkout-resolution'
@@ -45,7 +45,8 @@ export async function refreshLocalBaseRefForWorktreeCreate(
   baseBranch: string,
   remoteTrackingRef: string,
   remoteTrackingBase?: AddWorktreeOptions['remoteTrackingBase'],
-  options: GitWorktreeExecOptions = {}
+  options: GitWorktreeExecOptions = {},
+  remoteOid?: string
 ): Promise<LocalBaseRefRefreshResult | undefined> {
   const parsed = parseRemoteTrackingLocalBaseRef(baseBranch, remoteTrackingRef, remoteTrackingBase)
   if (!parsed) {
@@ -55,9 +56,14 @@ export async function refreshLocalBaseRefForWorktreeCreate(
   const git = localBaseBranchGit(options)
   const outcome = await waitAtMost(
     // The shared run may outlive its create, so it owns cache invalidation.
-    runPerLocalBaseBranch(key, remoteTrackingRef, () =>
+    runPerLocalBaseBranch(key, `${remoteTrackingRef}\0${remoteOid ?? ''}`, () =>
       runWithGitReadCacheInvalidation(() =>
-        fastForwardLocalBaseBranch(git, { repoPath, fullRef: parsed.fullRef, remoteTrackingRef })
+        fastForwardLocalBaseBranch(git, {
+          repoPath,
+          fullRef: parsed.fullRef,
+          remoteTrackingRef,
+          ...(remoteOid ? { remoteOid } : {})
+        })
       )
     ),
     LOCAL_BASE_REF_REFRESH_WAIT_MS
@@ -75,7 +81,8 @@ export function fastForwardCheckedOutLocalBaseAfterCreate(
   repoPath: string,
   baseBranch: string,
   remoteTrackingRef: string,
-  options: AddWorktreeOptions
+  options: AddWorktreeOptions,
+  remoteOid?: string
 ): void {
   const parsed = parseRemoteTrackingLocalBaseRef(
     baseBranch,
@@ -88,14 +95,18 @@ export function fastForwardCheckedOutLocalBaseAfterCreate(
   const key = `${options.wslDistro ?? ''}\0${normalizeRuntimePathForComparison(repoPath)}`
   // Admission-exempt (bounded by the per-repo runner) so a stalled checkout never holds a slot creates wait on; no deadline, since killing a merge mid-checkout strands a half-updated tree.
   const git = localBaseBranchGit(options, { admissionExempt: true })
-  void runPerRepoCheckoutFastForward(key, parsed.fullRef, () =>
-    runWithGitReadCacheInvalidation(() =>
-      fastForwardCheckedOutLocalBaseBranch(git, {
-        repoPath,
-        fullRef: parsed.fullRef,
-        remoteTrackingRef
-      })
-    )
+  void runPerRepoCheckoutFastForward(
+    key,
+    `${parsed.fullRef}\0${remoteTrackingRef}\0${remoteOid ?? ''}`,
+    () =>
+      runWithGitReadCacheInvalidation(() =>
+        fastForwardCheckedOutLocalBaseBranch(git, {
+          repoPath,
+          fullRef: parsed.fullRef,
+          remoteTrackingRef,
+          ...(remoteOid ? { remoteOid } : {})
+        })
+      )
   ).catch((error: unknown) => {
     console.warn('addWorktree: checked-out local base fast-forward failed unexpectedly', error)
   })
@@ -106,13 +117,19 @@ export async function getLocalBaseRefUpdateSuggestionForWorktreeCreate(
   baseBranch: string,
   remoteTrackingRef: string,
   remoteTrackingBase?: AddWorktreeOptions['remoteTrackingBase'],
-  options: GitWorktreeExecOptions = {}
+  options: GitWorktreeExecOptions = {},
+  remoteOid?: string
 ): Promise<LocalBaseRefUpdateSuggestion | undefined> {
   const parsed = parseRemoteTrackingLocalBaseRef(baseBranch, remoteTrackingRef, remoteTrackingBase)
   if (!parsed) {
     return undefined
   }
-  const refs = { repoPath, fullRef: parsed.fullRef, remoteTrackingRef }
+  const refs = {
+    repoPath,
+    fullRef: parsed.fullRef,
+    remoteTrackingRef,
+    ...(remoteOid ? { remoteOid } : {})
+  }
   // Advisory: a stalled file read must not hold the create; an abandoned inspection stops reading and runs no Git.
   const inspection = await checkWithDeadline(
     `${options.wslDistro ?? ''}\0${normalizeRuntimePathForComparison(repoPath)}`,

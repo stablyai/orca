@@ -17,6 +17,7 @@ import {
 } from '@/lib/files/os-open/reveal-in-file-manager'
 import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open-guard'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
@@ -139,7 +140,7 @@ export function EditorFileTabContextMenu({
         }}
       />
       <ContextMenuSeparator />
-      <ContextMenuItem onSelect={() => !isPinned && onClose()} disabled={isPinned}>
+      <ContextMenuItem onSelect={onClose}>
         <X className="size-3.5" />
         {t('auto.components.tab.bar.EditorFileTabContextMenu.1ba8492c5b', 'Close')}
         {closeShortcut ? <ContextMenuShortcut>{closeShortcut}</ContextMenuShortcut> : null}
@@ -186,19 +187,13 @@ export function EditorFileTabContextMenu({
         <>
           <ContextMenuItem
             onSelect={() => {
-              void window.api.ui.writeClipboardText(
-                formatClipboardFilePath(file.filePath, revealOwner)
-              )
+              void copyPathText(formatClipboardFilePath(file.filePath, revealOwner))
             }}
           >
             <Copy className="size-3.5" />
             {t('auto.components.tab.bar.EditorFileTabContextMenu.5b85754786', 'Copy Path')}
           </ContextMenuItem>
-          <ContextMenuItem
-            onSelect={() => {
-              void window.api.ui.writeClipboardText(file.relativePath)
-            }}
-          >
+          <ContextMenuItem onSelect={() => void copyPathText(file.relativePath)}>
             <Copy className="size-3.5" />
             {t('auto.components.tab.bar.EditorFileTabContextMenu.52ce4f4605', 'Copy Relative Path')}
           </ContextMenuItem>

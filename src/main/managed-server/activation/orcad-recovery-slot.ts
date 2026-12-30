@@ -18,14 +18,17 @@ import {
   type OrcadLiveness
 } from '../install/orcad-remote-launch'
 import {
-  parseOrcadStopOutcome,
-  stopOrcadCommand,
+  orcadStopFreedTheHost,
   type OrcadStopOutcome
 } from '../install/orcad-remote-process-control'
 import {
   execOrcadRemote,
+  readOrcadRemote,
   type OrcadRemoteExecTarget
 } from '../install/orcad-remote-runtime-control'
+import { stopInterruptedBunSlot, stopOrcadSlot } from './orcad-slot-stop'
+import { stopNeverReadyOrcadSlot } from './orcad-interrupted-start'
+import type { OrcadSlotProcess } from '../install/orcad-never-ready-process'
 import { orcadActivationTransactionRoot } from './orcad-activation-transaction'
 import { heldDataRootOwnerFromOrcadLog } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
 import {
@@ -33,8 +36,6 @@ import {
   parseInitialOrcadActivationAdmission,
   type OrcadInitialActivationAdmission
 } from './orcad-initial-activation-admission'
-
-export const ORCAD_SLOT_STOP_WAIT_SECONDS = 20
 
 export type OrcadSlotOptions = OrcadRemoteExecTarget & {
   remoteHome: string
@@ -96,7 +97,7 @@ export async function ensureOrcadSlotServing(
   identity: OrcadSlotIdentity
 ): Promise<ServeReadiness> {
   const liveness = parseOrcadLiveness(
-    await execOrcadRemote(options, orcadLivenessProbeCommand(options.host, identity.remoteDir))
+    await readOrcadRemote(options, orcadLivenessProbeCommand(options.host, identity.remoteDir))
   )
   if (liveness === 'LIVE') {
     return probeActiveOrcadReadiness(
@@ -142,26 +143,6 @@ async function withHeldDataRootCode(
   }
 }
 
-/** `justLaunched` only for a slot this run started; otherwise the readiness PID must agree. */
-export async function stopOrcadSlot(
-  options: OrcadSlotOptions,
-  remoteDir: string,
-  justLaunched: boolean
-): Promise<OrcadStopOutcome> {
-  return parseOrcadStopOutcome(
-    await execOrcadRemote(
-      options,
-      stopOrcadCommand(
-        options.host,
-        remoteDir,
-        justLaunched
-          ? { waitSeconds: ORCAD_SLOT_STOP_WAIT_SECONDS, justLaunched: true }
-          : { waitSeconds: ORCAD_SLOT_STOP_WAIT_SECONDS, nodePath: options.nodePath }
-      )
-    )
-  )
-}
-
 type OrcadSlotQuiescence = 'exited' | 'other-slot-serving'
 
 /** Prove candidate exit before replacing state and rule out another running slot, unless it already serves. Missing PID files prove nothing: SSH may drop after nohup but before $! is recorded, so inspect data-root ownership. */
@@ -169,12 +150,25 @@ export async function quiesceInterruptedOrcadSlot(
   options: OrcadSlotOptions,
   /** `null` when nothing was launched, so only `otherSlot` needs ruling out. */
   version: string | null,
-  otherSlot: OrcadSlotIdentity | null
+  otherSlot: OrcadSlotIdentity | null,
+  /** The journaled candidate's process, once it had a normal start's time and never became ready. */
+  neverReady: OrcadSlotProcess | null = null
 ): Promise<OrcadSlotQuiescence> {
   const remoteDir = version === null ? null : orcadSlotDir(options, version)
-  const stopped =
+  let stopped: OrcadStopOutcome =
     remoteDir === null ? 'already-exited' : await stopOrcadSlot(options, remoteDir, false)
-  let exited = stopped === 'stopped' || stopped === 'already-exited'
+  if (
+    remoteDir !== null &&
+    options.host.os === 'linux' &&
+    (stopped === 'unknown' || stopped === 'still-running') &&
+    (await slotLiveness(options, remoteDir)) === 'LIVE'
+  ) {
+    stopped =
+      neverReady && stopped === 'unknown'
+        ? await stopNeverReadyOrcadSlot(options, remoteDir, neverReady)
+        : await stopInterruptedBunSlot(options, remoteDir)
+  }
+  let exited = orcadStopFreedTheHost(stopped)
   if ((stopped === 'unknown' || stopped === 'unconfirmed') && remoteDir !== null) {
     // No verified answer, e.g. the slot died before readiness; liveness decides.
     exited = orcadLivenessProvenExited(await slotLiveness(options, remoteDir))
@@ -198,7 +192,9 @@ export async function quiesceInterruptedOrcadSlot(
     }
   }
   if (!exited && stopped === 'no-pid' && remoteDir !== null) {
-    exited = (await dataRootOwnerAdmission(options, remoteDir)).decision === 'proceed'
+    // The launched slot's own runtime may be what broke, so the other slot's can answer instead.
+    const runtimeDirs = [remoteDir, ...(otherSlot ? [otherSlot.remoteDir] : [])]
+    exited = await dataRootOwnersClear(options, runtimeDirs)
   }
   if (!exited) {
     throw new OrcadActiveReadinessError(
@@ -231,12 +227,25 @@ export async function slotProvenStopped(
   options: OrcadSlotOptions,
   remoteDir: string,
   /** Slots whose runtime may read the owner records when this slot's own runtime is what broke. */
-  fallbackRuntimeDirs: readonly string[] = []
+  fallbackRuntimeDirs: readonly string[] = [],
+  ownRuntimeAnswers = true
 ): Promise<boolean> {
   if (!orcadLivenessProvenExited(await slotLiveness(options, remoteDir))) {
     return false
   }
-  for (const dir of [remoteDir, ...fallbackRuntimeDirs]) {
+  return dataRootOwnersClear(
+    options,
+    ownRuntimeAnswers || fallbackRuntimeDirs.length === 0
+      ? [remoteDir, ...fallbackRuntimeDirs]
+      : fallbackRuntimeDirs
+  )
+}
+
+async function dataRootOwnersClear(
+  options: OrcadSlotOptions,
+  runtimeDirs: readonly string[]
+): Promise<boolean> {
+  for (const dir of runtimeDirs) {
     const output = await execOrcadRemote(
       options,
       initialOrcadActivationAdmissionCommand(
@@ -265,6 +274,6 @@ export async function slotLiveness(
   remoteDir: string
 ): Promise<OrcadLiveness> {
   return parseOrcadLiveness(
-    await execOrcadRemote(options, orcadLivenessProbeCommand(options.host, remoteDir))
+    await readOrcadRemote(options, orcadLivenessProbeCommand(options.host, remoteDir))
   )
 }

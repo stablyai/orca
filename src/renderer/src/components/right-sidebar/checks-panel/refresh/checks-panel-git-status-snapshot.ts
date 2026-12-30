@@ -2,6 +2,7 @@ import type {
   GitStatusEntry,
   GitUpstreamStatus
 } from '../../../../../../shared/git/status/git-status-types'
+import { preserveVerifiedDivergenceFields } from '../../../../../../shared/git/remotes/git-upstream-status'
 import type { GitPushTarget } from '../../../../../../shared/worktree/types'
 
 export type ChecksPanelGitStatusContextInput = {
@@ -101,6 +102,24 @@ export function buildChecksPanelGitStatusContextKey(
   })
 }
 
+export function matchesCreatedGitLabReview(
+  originalKey: string,
+  currentKey: string,
+  mrNumber: number
+): boolean {
+  if (originalKey === currentKey) {
+    return true
+  }
+  const original: ChecksPanelGitStatusContextInput = JSON.parse(originalKey)
+  const current: ChecksPanelGitStatusContextInput = JSON.parse(currentKey)
+  // Linking the MR and updating its push remote both leave the review in place.
+  original.pushTarget = current.pushTarget
+  if (current.linkedGitLabMR === mrNumber) {
+    original.linkedGitLabMR = mrNumber
+  }
+  return buildChecksPanelGitStatusContextKey(original) === currentKey
+}
+
 export function shouldPollChecksPanelRuntimeSshStatus(input: {
   isPanelVisible: boolean
   runtimeEnvironmentId: string | null
@@ -116,13 +135,6 @@ export function shouldCommitChecksPanelGitStatusSnapshot(
   requestContextKey: string
 ): boolean {
   return currentContextKey === requestContextKey
-}
-
-export function shouldCoalesceChecksPanelGitStatusSnapshotRefresh(
-  inFlightContextKey: string | null,
-  requestContextKey: string
-): boolean {
-  return inFlightContextKey === requestContextKey
 }
 
 export function shouldClearChecksPanelGitStatusSnapshot(
@@ -205,4 +217,25 @@ export function hasChecksPanelGitStatusBranchChanged(input: {
   return (
     canonicalBranchIdentity(input.observedBranch) !== canonicalBranchIdentity(input.currentBranch)
   )
+}
+
+export function buildNextChecksPanelGitStatusSnapshot(
+  prev: ChecksPanelGitStatusSnapshot | null,
+  contextKey: string,
+  status: { entries: GitStatusEntry[]; head?: string; branch?: string | null },
+  storeRemoteStatus: GitUpstreamStatus | undefined,
+  nextRemoteStatus: GitUpstreamStatus
+): ChecksPanelGitStatusSnapshot {
+  // Check the global store first so a Sync stop or rebase verdict reaches Checks even if an earlier fast snapshot had none.
+  const withStore = preserveVerifiedDivergenceFields(storeRemoteStatus, nextRemoteStatus)
+  const remoteStatus = preserveVerifiedDivergenceFields(
+    prev?.contextKey === contextKey ? prev.remoteStatus : undefined,
+    withStore
+  )
+  return {
+    contextKey,
+    hasUncommittedChanges: status.entries.length > 0,
+    remoteStatus,
+    gitIdentity: { head: status.head, branch: status.branch ?? (status.head ? null : undefined) }
+  }
 }

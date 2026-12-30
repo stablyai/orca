@@ -1,16 +1,26 @@
-import type { PrimaryStateWriteOperationsRuntime } from './primary-state-write-runtime'
+import type { StoreRuntimeState } from '../store-runtime-state'
+import type { ProfileWriteQueue } from './profile-write-queue'
 import type { StateSerializationSecretHandlingOperations } from './state-serialization-secret-handling'
 
+export type PrimaryStateWriteOperationsRuntime = Pick<
+  StoreRuntimeState,
+  | 'activeViewPreference'
+  | 'admission'
+  | 'automationRunsChanges'
+  | 'changes'
+  | 'githubCache'
+  | 'heldLayouts'
+  | 'listeners'
+  | 'pendingWork'
+  | 'profileStateAuthority'
+  | 'protectedSecrets'
+  | 'replaceRetiredAuthority'
+  | 'saveTimer'
+  | 'state'
+>
+
 export type PrimaryStateWriteOperationsContext = {
-  runtime: PrimaryStateWriteOperationsRuntime
-  serialization: StateSerializationSecretHandlingOperations
-  queuedSnapshot?: {
-    completion: Promise<void>
-    capture: {
-      skipIfClean: boolean
-      /** Save every domain, not just tracked ones. */
-      allDomains: boolean
-      pendingSnapshotFileWork: Promise<void> | null
-    }
-  }
+  readonly runtime: PrimaryStateWriteOperationsRuntime
+  readonly serialization: StateSerializationSecretHandlingOperations
+  readonly queue: ProfileWriteQueue
 }

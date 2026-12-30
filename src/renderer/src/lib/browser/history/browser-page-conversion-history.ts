@@ -1,6 +1,5 @@
 import type { BrowserPageConversionOrigin } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { BrowserPageConversionLeg } from '@/store/slices/browser/pages/browser-page-conversion'
-import '@/lib/browser/documents/file-preview'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
 import { useAppStore } from '@/store/index'
 

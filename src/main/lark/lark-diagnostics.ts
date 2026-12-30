@@ -1,5 +1,5 @@
 // Strict-allowlist redacted diagnostics exporter for Feishu/Lark connections.
-import type { LarkGroupMsgStatus, LarkRegion } from '../../shared/connector-bot-lark-contract'
+import type { LarkGroupMsgStatus, LarkRegion } from '#shared/connector-bot-lark-contract'
 import type { LarkApiErrorRecord } from './lark-rest-client'
 import type { LarkWsConnectionState, LarkWsHistoryEntry } from './lark-ws-manager'
 
@@ -38,7 +38,9 @@ const LARK_ID_SEGMENT_RE = /(?<=\/)(?:om|oc|ou|on|omt|cli|file|img)_[A-Za-z0-9_-
 function sanitizePath(rawPath: string): string {
   const qIndex = rawPath.indexOf('?')
   const withoutQuery = qIndex === -1 ? rawPath : rawPath.slice(0, qIndex)
-  return withoutQuery.replace(LARK_ID_SEGMENT_RE, ':id')
+  return withoutQuery
+    .replace(/\/resources\/[^/]+/g, '/resources/:id')
+    .replace(LARK_ID_SEGMENT_RE, ':id')
 }
 
 /** Builds a strictly allowlisted, secret-free JSON bundle safe to attach to bug reports. */

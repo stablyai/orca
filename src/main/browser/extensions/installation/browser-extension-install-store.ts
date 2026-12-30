@@ -7,16 +7,13 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { isChromeExtensionId } from '../../../../shared/browser/extensions/browser-extension-url'
 import type { InstalledBrowserExtension } from '../../../../shared/browser/extensions/browser-extension-types'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 const INSTALLED_FILE_NAME = 'installed.json'
 const REMOVALS_FILE_NAME = 'uninstalled.json'
 const DEGRADED_READ_RETRY_MS = 1_000
 const UNREADABLE_LIST_ERROR =
   'The installed browser extension list could not be read; refusing to overwrite it. Restart Orca and try again.'
-
-function isMissingFileError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-}
 
 const installedExtensionSchema = lazyZodSchema(() =>
   z.object({
@@ -118,7 +115,7 @@ export class BrowserExtensionInstallStore {
           entries.set(id, generation)
         }
       } catch (error) {
-        if (!isMissingFileError(error)) {
+        if (!isFileMissing(error)) {
           throw error
         }
       }
@@ -199,7 +196,7 @@ export class BrowserExtensionInstallStore {
     try {
       raw = JSON.parse(readFileSync(join(this.rootDirectory, INSTALLED_FILE_NAME), 'utf8'))
     } catch (error) {
-      if (isMissingFileError(error)) {
+      if (isFileMissing(error)) {
         return { entries: new Map<string, InstalledBrowserExtension>(), complete: true }
       }
       return null

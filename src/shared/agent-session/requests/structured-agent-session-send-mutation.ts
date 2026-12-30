@@ -32,9 +32,11 @@ export type StructuredAgentSessionTargetSelection = {
   permissionMode?: string
 }
 
-export type StructuredAgentSessionSendMutation = StructuredAgentSessionSendControl & {
+export type StructuredAgentSessionSendMutation<
+  Body extends AgentJournalMessageItem = AgentJournalMessageItem
+> = StructuredAgentSessionSendControl & {
   envelope: AgentSessionMutationEnvelope
-  body: AgentJournalMessageItem
+  body: Body
 }
 
 export function agentSessionSendControlFields(
@@ -67,6 +69,7 @@ export function agentSessionMessagePayload(body: AgentJournalMessageItem): Agent
   const {
     from: _sender,
     typedBy: _typedBy,
+    quoted: _quoted,
     origin: _origin,
     asker: _asker,
     connectorConversation: _connectorConversation,
@@ -97,15 +100,15 @@ export function agentSessionSendBodyFingerprint(
 }
 
 /** Host-owned sends use the same typed envelope/fingerprint as clients. */
-export function structuredAgentSessionMessageSendMutation(
+export function structuredAgentSessionMessageSendMutation<Body extends AgentJournalMessageItem>(
   message: {
     sessionId: string
     clientOperationId: string
     /** Null where the host takes no fence: a shared agent's host, which may be away. */
     expectedRuntimeFence: number | null
-    body: AgentJournalMessageItem
+    body: Body
   } & StructuredAgentSessionSendControl
-): StructuredAgentSessionSendMutation {
+): StructuredAgentSessionSendMutation<Body> {
   const control = agentSessionSendControlFields(message)
   return {
     envelope: {

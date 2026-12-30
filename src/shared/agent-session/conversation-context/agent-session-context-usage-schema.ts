@@ -3,6 +3,7 @@
 import * as z from 'zod'
 import {
   MAX_CONTEXT_CATEGORIES,
+  MAX_CONTEXT_CATEGORY_ID_CHARS,
   MAX_CONTEXT_CATEGORY_NAME_CHARS,
   MAX_CONTEXT_MODEL_ID_CHARS,
   type AgentSessionContextUsage
@@ -35,6 +36,7 @@ const Used = lazyZodSchema(() =>
       categories: z
         .array(
           z.object({
+            id: z.string().min(1).max(MAX_CONTEXT_CATEGORY_ID_CHARS).optional(),
             name: z.string().min(1).max(MAX_CONTEXT_CATEGORY_NAME_CHARS),
             tokens: TokenCount,
             deferred: z.literal(true).optional()

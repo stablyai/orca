@@ -9,7 +9,9 @@
 #include <wincred.h>
 
 #include "connection-owner.h"
+#include "drive-connection.h"
 #include "isolated-spawn.h"
+#include "process-resources.h"
 
 #include <functional>
 #include <cstring>
@@ -491,7 +493,7 @@ Napi::Value CompareAndWriteGenericCredential(const Napi::CallbackInfo& info) {
 Napi::Value CreateFileWithDaclJs(const Napi::CallbackInfo& info) {
   auto env = info.Env();
   if (info.Length() < 3 || !info[0].IsString() || !info[1].IsString() ||
-      !info[2].IsTypedArray()) {
+      !IsUint8Array(info[2])) {
     return ThrowTypeError(env, "createFileWithDacl(path: string, sddl: string, data: Uint8Array)");
   }
   auto data = info[2].As<Napi::Uint8Array>();
@@ -674,7 +676,10 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("grantAccessAsync", Napi::Function::New(env, GrantAccessAsync));
   exports.Set("clearStdHandleInheritance", Napi::Function::New(env, ClearStdHandleInheritance));
   exports.Set("spawnDetachedIsolated", Napi::Function::New(env, SpawnDetachedIsolated));
+  exports.Set("spawnDetachedAppIsolated", Napi::Function::New(env, SpawnDetachedAppIsolated));
   exports.Set("tcpClientOwnerAsync", Napi::Function::New(env, TcpClientOwnerAsync));
+  exports.Set("driveConnectionsAsync", Napi::Function::New(env, DriveConnectionsAsync));
+  exports.Set("processResourcesAsync", Napi::Function::New(env, ProcessResourcesAsync));
   exports.Set("isolatedSpawnBreaksAwayFromJob",
               Napi::Function::New(env, IsolatedSpawnBreaksAwayFromJob));
   exports.Set("dpapiUnprotectData", Napi::Function::New(env, DpapiUnprotectData));

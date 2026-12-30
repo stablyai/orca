@@ -57,9 +57,3 @@ export function wasWslDistroSeenRunningWithin(distro: string, maxAgeMs: number):
     seenAt >= confirmedWslRunningFloor(distro)
   )
 }
-
-/** Test seam. */
-export function resetWslDistroSeenRunningForTests(): void {
-  seenRunningAt.clear()
-  liveSources.clear()
-}

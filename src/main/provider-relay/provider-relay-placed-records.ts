@@ -1,8 +1,8 @@
 import {
   agentSessionRunPlacement,
   type AgentSessionRunPlacement
-} from '../../shared/agent-session/lifecycle/agent-session-run-placement'
-import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { ProviderRelayRunRecord } from './provider-relay-run-liveness'
 
 type Records = {
@@ -44,6 +44,26 @@ export function currentPlacement(record: ProviderRelayRunRecord): AgentSessionRu
     return null
   }
   return placement
+}
+
+export type ProviderRelayPlacementLogFields = {
+  readonly relayId?: string
+  readonly daemonInstance?: string
+  readonly daemonPid?: number
+}
+
+/** Log-safe relay and daemon identity from the record's current placement; omits tokens and paths. */
+export function providerRelayPlacementLogFields(
+  record: ProviderRelayRunRecord | null | undefined
+): ProviderRelayPlacementLogFields {
+  const placement = record ? currentPlacement(record) : null
+  return placement?.kind === 'relayed'
+    ? {
+        relayId: placement.relayId,
+        daemonInstance: placement.daemon.instance,
+        daemonPid: placement.daemon.pid
+      }
+    : {}
 }
 
 /**

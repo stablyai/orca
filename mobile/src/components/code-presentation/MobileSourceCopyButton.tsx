@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Alert, Platform, Pressable, Text } from 'react-native'
+import { Alert, Platform, Pressable, Text, View } from 'react-native'
 import { Check, Copy } from 'lucide-react-native'
 import { translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -20,27 +20,41 @@ export const paddedIconButton = {
   justifyContent: 'center'
 } as const
 
-/** A reply action on the chat's 24 pt icon column: the same 44 pt target, laid out at 24. */
-export const replyActionButton = {
-  ...paddedIconButton,
-  margin: -(spacing.xxl + spacing.xsm * 2 - spacing.xl) / 2
+const MIRRORED = { transform: [{ scaleX: -1 }] } as const
+
+export const CHAT_ACTION_GLYPH = 16
+export const CHAT_ACTION_GAP = spacing.lg
+export const chatActionIcon = {
+  size: CHAT_ACTION_GLYPH,
+  strokeWidth: 1.5,
+  absoluteStrokeWidth: true
 } as const
-export const REPLY_ACTION_GLYPH_SIZE = 20
+const targetOutset = (44 - CHAT_ACTION_GLYPH) / 2
+/** A message action: 44 pt tall and one pitch wide, laid out at its glyph so neighbours never overlap. */
+export const chatActionButton = {
+  paddingVertical: targetOutset,
+  marginVertical: -targetOutset,
+  paddingHorizontal: CHAT_ACTION_GAP / 2,
+  marginHorizontal: -CHAT_ACTION_GAP / 2
+} as const
+/** The row's first and last actions reach outward for the rest of their 44 pt. */
+export const chatActionStart = { paddingLeft: targetOutset, marginLeft: -targetOutset } as const
+export const chatActionEnd = { paddingRight: targetOutset, marginRight: -targetOutset } as const
 
 export function MobileSourceCopyButton({
   text,
   accessibilityLabel,
   partial = false,
   padded = false,
-  onIconColumn = false
+  chatAction = false
 }: {
   text: string
   accessibilityLabel: string
   partial?: boolean
-  /** A 16 pt glyph in a 32 pt box with a 44 pt target, for the chat's reply and code actions. */
+  /** A 16 pt glyph in a 32 pt box with a 44 pt target, for a code block's actions. */
   padded?: boolean
-  /** A 20 pt glyph on the chat's 24 pt icon column, under a reply. */
-  onIconColumn?: boolean
+  /** The first action under a chat message. */
+  chatAction?: boolean
 }): React.JSX.Element {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -136,13 +150,13 @@ export function MobileSourceCopyButton({
   return (
     <Pressable
       style={({ pressed }) =>
-        onIconColumn
-          ? [replyActionButton, pressed && pressedStyle]
+        chatAction
+          ? [chatActionButton, chatActionStart, pressed && pressedStyle]
           : padded
             ? [paddedIconButton, pressed && pressedStyle]
             : [styles.button, partial && styles.partial, pressed && styles.pressed]
       }
-      hitSlop={padded || onIconColumn ? undefined : 10}
+      hitSlop={padded || chatAction ? undefined : 10}
       accessibilityRole="button"
       accessibilityLabel={failed ? failureLabel : accessibilityLabel}
       accessibilityLiveRegion={failed ? 'polite' : undefined}
@@ -152,7 +166,10 @@ export function MobileSourceCopyButton({
       disabled={text.length === 0}
       onPress={() => void copy()}
     >
-      <Icon size={onIconColumn ? REPLY_ACTION_GLYPH_SIZE : padded ? 16 : 14} color={iconColor} />
+      {/* Copy mirrored, so its back sheet trails to the right. */}
+      <View style={copied ? undefined : MIRRORED}>
+        <Icon {...(chatAction || padded ? chatActionIcon : { size: 14 })} color={iconColor} />
+      </View>
       {partial ? <Text style={styles.label}>{label}</Text> : null}
     </Pressable>
   )

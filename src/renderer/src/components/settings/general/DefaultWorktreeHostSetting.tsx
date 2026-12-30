@@ -6,22 +6,22 @@ import {
   isOwnedSshTargetId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
-import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
-import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
+} from '#shared/execution-host/execution-host'
+import { normalizeDefaultWorktreeHostId } from '#shared/execution-host/default-worktree-host'
+import { buildExecutionHostRegistry } from '#shared/execution-host/execution-host-registry'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import {
   getManagedOrcadSshTargetId,
   isMergedAwayExecutionHost
-} from '../../../../../shared/execution-host/managed-orcad-execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/execution-host/managed-orcad-execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   relayedWslHostsSnapshot,
   subscribeRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { HostRowIcon } from '@/components/host-picker/host-row-icon'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -29,6 +29,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { isEphemeralVmProjectHost } from '@/lib/workspace/creation/project-host-setup-options'
 import { translateHostDisplayLabel } from '@/runtime/hosts/display/execution-host-label'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import {
@@ -83,8 +84,8 @@ function useDefaultWorktreeHostOptions(
   hostSettingOverrides: GlobalSettings['hostSettingOverrides'],
   t: Translate
 ): DefaultWorktreeHostOption[] {
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const relayManagedSshTargetKey = useAppStore(selectRelayManagedSshTargetKey)
   const relayedWslHosts = useSyncExternalStore(
     subscribeRelayedWslHosts,
@@ -181,7 +182,7 @@ export function DefaultWorktreeHostSetting({
   const title = t('settings.general.defaultWorktreeHost.title', 'Default host for new worktrees')
   const description = t(
     'settings.general.defaultWorktreeHost.description',
-    'Pre-selected in Run on when creating a worktree, if the project is set up there.'
+    'Default host for new worktrees when the project is available there.'
   )
 
   const hostSelectOptions: SettingsSearchableSelectOption[] = hostOptions.map((host) => ({

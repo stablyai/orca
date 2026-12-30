@@ -4,6 +4,7 @@ import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-conc
 import { wslGatedLstat } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
 import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import { isOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
 import type { SessionDiscoveryStatCache } from '../../discovery/session-discovery-stat-cache'
 import { recordSessionScanIssue, scanIssueTextFromError } from '../../parsing/session-scan-issues'
 import type {
@@ -31,18 +32,22 @@ function transcriptDirectory(file: FileWithMtime): string {
   )
 }
 
+function isExternalAntigravityCandidate(candidate: SessionFileChoice): boolean {
+  return candidate.agent === 'antigravity' && !isOrcaJournalSessionPath(candidate.file.path)
+}
+
 /** Keep the file's own stat intact; alias recency only drives discovery/cutoff. */
 function sortByAntigravityAliasRecency(candidates: SessionFileChoice[]): SessionFileChoice[] {
   const newest = new Map<string, number>()
   for (const candidate of candidates) {
-    if (candidate.agent === 'antigravity') {
+    if (isExternalAntigravityCandidate(candidate)) {
       const key = transcriptDirectory(candidate.file)
       newest.set(key, Math.max(newest.get(key) ?? 0, candidate.file.mtimeMs))
     }
   }
   return candidates
     .map((candidate) =>
-      candidate.agent === 'antigravity'
+      isExternalAntigravityCandidate(candidate)
         ? {
             ...candidate,
             file: {
@@ -152,7 +157,8 @@ export async function appendChunkedAntigravityTranscripts(
   keepScopeFiles: boolean,
   issues: AiVaultScanIssue[],
   signal?: AbortSignal,
-  statCache?: SessionDiscoveryStatCache
+  statCache?: SessionDiscoveryStatCache,
+  onObserved?: (logsDir: string) => void
 ): Promise<SessionFileDiscovery> {
   if (chunkOnlyLogsDirs.length === 0) {
     return discovery
@@ -160,7 +166,13 @@ export async function appendChunkedAntigravityTranscripts(
   const observed = await mapWithConcurrency(
     chunkOnlyLogsDirs,
     CHUNK_DISCOVERY_CONCURRENCY,
-    (logsDir) => observeChunkedLogsDir(logsDir, issues, statCache, signal)
+    async (logsDir) => {
+      const file = await observeChunkedLogsDir(logsDir, issues, statCache, signal)
+      if (file) {
+        onObserved?.(logsDir)
+      }
+      return file
+    }
   )
   const chunkFiles = observed.filter((file): file is FileWithMtime => file !== null)
   if (chunkFiles.length === 0) {

@@ -3,6 +3,7 @@ import type * as Fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import { auditCoverageCache, healCache } from '../rollouts/codex-session-ledger-cache'
 import {
   runCodexSessionIndexHeal,
   type CodexSessionIndexHealOptions
@@ -11,6 +12,14 @@ import {
   collectPendingHealThreads,
   type CodexSessionIndexHealPaths
 } from './codex-session-index-heal-state'
+
+vi.mock(import('../rollouts/codex-session-ledger-stream'), async (load) => {
+  const stream = await load()
+  return {
+    ...stream,
+    forEachCodexSessionLedgerRecord: vi.fn(stream.forEachCodexSessionLedgerRecord)
+  }
+})
 
 const ledgerWrites = vi.hoisted(() => ({ appends: 0, fail: false }))
 
@@ -30,6 +39,8 @@ vi.mock('node:fs/promises', async (original) => {
 
 let root: string | undefined
 afterEach(() => {
+  auditCoverageCache.reset()
+  healCache.reset()
   Object.assign(ledgerWrites, { appends: 0, fail: false })
   if (root) {
     rmSync(root, { recursive: true, force: true })

@@ -1,37 +1,70 @@
 'use client'
 
 import * as React from 'react'
+import { Portal } from 'radix-ui/portal'
 import * as PopoverPrimitive from 'radix-ui/popover'
+import { useComposedRefs } from 'radix-ui/internal'
 import { cva } from 'class-variance-authority'
 
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { getWheelScrollDeltaY } from '@/lib/wheel-scroll-delta'
+import { ignoreAgentInputFocusOutside } from './agent-input-overlay-dismissal'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
+import { useSuppressInitialFocusRing } from './use-suppress-initial-focus-ring'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
-import { MENU_SURFACE_CLASS } from './menu-surface'
+import {
+  MENU_SURFACE_CLASS,
+  TRANSLUCENT_MENU_SURFACE,
+  TRANSLUCENT_MENU_MOTION
+} from './menu-surface'
+import { SECURITY_SURFACE_CLASS } from './security-surface'
 import { PopoverLayerContext } from './popover-layer-context'
 
 // React delegates wheel passively, so native defaultPrevented may not reflect synthetic cancellation.
 const consumerPreventedWheelEvents = new WeakSet<WheelEvent>()
 
-type PopoverTone = 'default' | 'inverted' | 'menu' | 'panel'
+type PopoverTone =
+  | 'translucent'
+  | 'default'
+  | 'inverted'
+  | 'menu'
+  | 'security'
+  | 'panel'
+  | 'search'
+  | 'bare'
 
 const FLOATING_SHADOW =
   'shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]'
 
+const FLOATING_SURFACE = cn(
+  'overflow-hidden rounded-md border border-floating-border bg-floating-surface text-popover-foreground backdrop-blur-2xl',
+  FLOATING_SHADOW
+)
+
 const popoverToneVariants = cva('', {
   variants: {
     tone: {
-      default: cn(
-        'overflow-hidden rounded-md border border-floating-border bg-floating-surface text-popover-foreground backdrop-blur-2xl',
-        FLOATING_SHADOW
+      default: FLOATING_SURFACE,
+      translucent: cn(FLOATING_SURFACE, TRANSLUCENT_MENU_SURFACE),
+      search: cn(
+        'overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground backdrop-blur-none',
+        FLOATING_SHADOW,
+        'shadow-floating'
       ),
+      // A still, unpainted layer for content that draws its own card.
+      bare: 'pointer-events-none animate-none overflow-visible data-[state=closed]:animate-none data-[state=open]:animate-none',
       // The callout arrow sits outside the box.
       inverted:
         'overflow-visible rounded-lg bg-foreground p-2.5 text-xs text-background shadow-floating',
-      menu: cn('overflow-hidden backdrop-blur-2xl', MENU_SURFACE_CLASS),
+      menu: cn('overflow-hidden', MENU_SURFACE_CLASS),
+      // Host-owned `menu` for a trust prompt; dark mixes the notice lift here, as themes replace --notice-surface.
+      security: cn(
+        `overflow-hidden ${SECURITY_SURFACE_CLASS} ${MENU_SURFACE_CLASS}`,
+        FLOATING_SHADOW,
+        'dark:border-popover-foreground/20 dark:bg-[color-mix(in_srgb,var(--foreground)_15%,var(--popover))]'
+      ),
       // Opaque floating panel with solid lift and no inner padding, for rich content with sticky headers and scroll fades.
       // Why --foreground: the fill follows a theme's --popover, so text-foreground labels inside must follow its pair.
       panel:
@@ -50,6 +83,10 @@ function PopoverTrigger(props: React.ComponentProps<typeof PopoverPrimitive.Trig
 
 function PopoverAnchor(props: React.ComponentProps<typeof PopoverPrimitive.Anchor>) {
   return <PopoverPrimitive.Anchor data-slot="popover-anchor" {...props} />
+}
+
+function PopoverClose(props: React.ComponentProps<typeof PopoverPrimitive.Close>) {
+  return <PopoverPrimitive.Close data-slot="popover-close" {...props} />
 }
 
 /** Find the nearest scrollable element from the wheel target through popover content, inclusive. */
@@ -137,6 +174,7 @@ function PopoverContent({
   className,
   align = 'center',
   sideOffset = 4,
+  scrollable = false,
   wheelScroll = false,
   portalContainer,
   style,
@@ -147,6 +185,8 @@ function PopoverContent({
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content> & {
   portalContainer?: HTMLElement | null
+  /** Scroll the popover surface itself. Use wheelScroll for a nested scroller. */
+  scrollable?: boolean
   wheelScroll?: boolean
   /** `inverted` styles callouts. `menu` matches dropdown menus for search pickers. */
   tone?: PopoverTone
@@ -187,10 +227,20 @@ function PopoverContent({
   )
 
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(setContentRef)
+  const { ref: initialFocusRingRef, ...initialFocusRingHandlers } = useSuppressInitialFocusRing({
+    onKeyDownCapture: props.onKeyDownCapture,
+    onBlurCapture: props.onBlurCapture
+  })
+  const contentRef = useComposedRefs(focusScopeRef, initialFocusRingRef)
 
+  // Context providers hide the exit animation from the outer Radix portal. Let Content own it.
+  const ContentPortal = tone === 'translucent' ? Portal : PopoverPrimitive.Portal
   return (
     <PortalContainerContext value={container}>
-      <PopoverPrimitive.Portal container={container ?? undefined}>
+      <ContentPortal
+        container={container ?? undefined}
+        {...(tone === 'translucent' ? { asChild: true } : {})}
+      >
         <OverlayFocusScope value={scope}>
           <PopoverLayerContext value>
             <PopoverPrimitive.Content
@@ -199,12 +249,16 @@ function PopoverContent({
               sideOffset={sideOffset}
               // Match dropdown surface/border/shadow tokens so popovers remain distinct from the dark canvas.
               className={cn(
-                'z-[60] outline-none data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
+                'z-[60] outline-none',
+                tone === 'translucent'
+                  ? TRANSLUCENT_MENU_MOTION
+                  : 'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
                 popoverToneVariants({ tone }),
+                scrollable && 'popover-scroll-content',
                 wheelScroll && 'popover-wheel-scroll',
                 className
               )}
-              ref={focusScopeRef}
+              ref={contentRef}
               // Disable native dragging: titlebar drag regions intercept overlapping popover clicks regardless of z-index.
               style={
                 {
@@ -215,14 +269,17 @@ function PopoverContent({
               onWheel={handleConsumerWheel}
               onWheelCapture={handleConsumerWheelCapture}
               {...props}
+              {...initialFocusRingHandlers}
               onCloseAutoFocus={(event) =>
                 handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)
               }
+              onFocusOutside={ignoreAgentInputFocusOutside(props.onFocusOutside)}
+              onInteractOutside={ignoreAgentInputFocusOutside(props.onInteractOutside)}
               onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}
             />
           </PopoverLayerContext>
         </OverlayFocusScope>
-      </PopoverPrimitive.Portal>
+      </ContentPortal>
     </PortalContainerContext>
   )
 }
@@ -247,4 +304,4 @@ function PopoverArrow({
   )
 }
 
-export { Popover, PopoverAnchor, PopoverArrow, PopoverContent, PopoverTrigger }
+export { Popover, PopoverAnchor, PopoverArrow, PopoverClose, PopoverContent, PopoverTrigger }

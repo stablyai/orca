@@ -68,7 +68,7 @@ export function AutomationDestinationField({
           {t(
             'auto.components.automations.createDestination.noProjects',
             'No projects are set up on {host}. Add one there, or choose another host.'
-          ).replace('{host}', selected.label)}
+          ).replace('{host}', () => selected.label)}
         </p>
       ) : control.moveWarning ? (
         // Prefer the consequential move warning over a duplicate stored-on host label.
@@ -81,7 +81,7 @@ export function AutomationDestinationField({
             ? t(
                 'auto.components.automations.createDestination.storedOn',
                 'Stored and scheduled by {authority}.'
-              ).replace('{authority}', selected.authorityLabel)
+              ).replace('{authority}', () => selected.authorityLabel)
             : t(
                 'auto.components.automations.createDestination.unselected',
                 'Choose the host that stores and schedules this automation.'

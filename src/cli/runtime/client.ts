@@ -1,9 +1,7 @@
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { reenterPackagedElectron } from './app-launch/packaged-cli-interpreter'
 import { randomUUID } from 'node:crypto'
-import type {
-  CliStatusResult,
-  RuntimeStatus
-} from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { CliStatusResult } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { runtimeHostConnectionState } from '../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import {
   isDurableMutation,
@@ -18,7 +16,7 @@ import type { OfflineRuntimeAdmission } from './status/status'
 import { projectRemoteAppStatus } from '../../shared/remote-runtime/session-graph/cli-app-status-projection'
 import { RuntimeRestartWait } from './connection/runtime-restart-wait'
 import { sendLocalRuntimeRequest } from './connection/local-runtime-send'
-import { attachMutationRecovery } from './connection/client-error-recovery'
+import { attachMutationRecovery, localRefusal } from './connection/client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from './connection/types'
 import type { OrchestrationContractProbe, RuntimeCallOptions } from './connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -36,24 +34,35 @@ import { ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY } from '../../shared/orchestr
 import { buildRuntimeRequestEnvelope } from './connection/runtime-request-envelope'
 import type { RemoteRuntimeCompatGate } from './connection/remote-runtime-compat-gate'
 import { OrchestrationRequestEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
-import { resolveRuntimeMethodTimeoutMs } from './connection/runtime-request-timeout'
+import {
+  resolveLocalReplyTimeoutMs,
+  resolveRemoteReplyTimeoutMs,
+  resolveRuntimeMethodTimeoutMs
+} from './connection/runtime-request-timeout'
 import {
   buildOrchestrationRecoveryCommand,
   resolveOrchestrationCliExecutable
 } from '../orchestration/recovery/orchestration-recovery-command'
 import {
   loadOpenLocalOrca,
-  loadRecordRuntimeEnvironmentUsage,
   loadRemoteRuntimeCompatGate,
   loadResolveRemoteConnection,
   loadWebSocketTransport
 } from './client-lazy-loaders'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type {
+  TypedCallRest,
+  TypedReplyMethod,
+  UntypedReplyMethod
+} from '#shared/rpc-contract/rpc-typed-call'
+import { relayedWslRouteFor, type RelayedWslRoute } from './connection/relayed-wsl-route-id'
 
 export class RuntimeClient {
   readonly userDataPath: string
   private remote: Promise<PairedRuntimeConnection | null> | undefined
   private readonly resolveRemote: () => Promise<PairedRuntimeConnection | null>
   private readonly remoteSelected: boolean
+  private readonly relayed: RelayedWslRoute | null
   readonly environmentSelector: string | null
   private readonly originalArgs: readonly string[] | undefined
   private remoteCompat: Promise<RemoteRuntimeCompatGate> | null = null
@@ -70,14 +79,19 @@ export class RuntimeClient {
     remotePairingCode = process.env.ORCA_PAIRING_CODE ?? process.env.ORCA_REMOTE_PAIRING ?? null,
     environmentSelector = process.env.ORCA_ENVIRONMENT ?? null,
     private readonly cliExecutable = resolveOrchestrationCliExecutable(),
-    originalArgs?: readonly string[]
+    originalArgs?: readonly string[],
+    /** Off for listings, scripts' ambient servers and helpers: only a command that names its server asks. */
+    private readonly mayAskWslReconnect = false
   ) {
     this.userDataPath = userDataPath
     this.environmentSelector = environmentSelector
     this.originalArgs = originalArgs ? [...originalArgs] : undefined
     this.remoteSelected = Boolean(remotePairingCode || environmentSelector)
+    // A relayed WSL host is dialed through its paired machine; environmentSelector keeps its own id.
+    this.relayed = relayedWslRouteFor(environmentSelector)
+    const pairedSelector = this.relayed?.pairedEnvironmentId ?? environmentSelector
     this.resolveRemote = async () =>
-      (await loadResolveRemoteConnection())(userDataPath, remotePairingCode, environmentSelector)
+      (await loadResolveRemoteConnection())(userDataPath, remotePairingCode, pairedSelector)
     this.runtimeSourceFence = createRuntimeSourceFence(process.env, userDataPath, requestTimeoutMs)
     this.restartWait = new RuntimeRestartWait(userDataPath)
   }
@@ -85,7 +99,15 @@ export class RuntimeClient {
   private getRemoteCompat(): Promise<RemoteRuntimeCompatGate> {
     if (!this.remoteCompat) {
       const loading = loadRemoteRuntimeCompatGate()
-        .then((CompatGate) => new CompatGate(this.userDataPath, this.environmentSelector))
+        .then(
+          (CompatGate) =>
+            new CompatGate(
+              this.userDataPath,
+              this.relayed?.pairedEnvironmentId ?? this.environmentSelector,
+              this.relayed,
+              this.mayAskWslReconnect
+            )
+        )
         .catch((error: unknown) => {
           if (this.remoteCompat === loading) {
             this.remoteCompat = null
@@ -101,6 +123,15 @@ export class RuntimeClient {
     return this.remoteSelected
   }
 
+  async call<Method extends TypedReplyMethod>(
+    method: Method,
+    ...rest: TypedCallRest<Method, RuntimeCallOptions>
+  ): Promise<RuntimeRpcSuccess<RpcResultByMethod[Method]>>
+  async call<TResult, Method extends string = string>(
+    method: UntypedReplyMethod<Method, string>,
+    params?: unknown,
+    options?: RuntimeCallOptions
+  ): Promise<RuntimeRpcSuccess<NoInfer<TResult>>>
   async call<TResult>(
     method: string,
     params?: unknown,
@@ -157,10 +188,9 @@ export class RuntimeClient {
       compatibilityEnvelope
     )
     if (this.remoteSelected) {
-      const [transport, remoteCompat, recordRuntimeEnvironmentUsage] = await Promise.all([
+      const [transport, remoteCompat] = await Promise.all([
         loadWebSocketTransport(),
-        this.getRemoteCompat(),
-        loadRecordRuntimeEnvironmentUsage()
+        this.getRemoteCompat()
       ])
       let response
       try {
@@ -170,20 +200,17 @@ export class RuntimeClient {
           method,
           params,
           timeoutMs: effectiveTimeoutMs,
+          responseTimeoutMs: resolveRemoteReplyTimeoutMs(method, effectiveTimeoutMs, options),
           signal: options?.signal,
           envelope,
-          requestSelection: options?.requestSelection
+          requestSelection: options?.requestSelection,
+          statusProbe: options?.statusProbe === true
         })
       } catch (error) {
         throw recover(error, null)
       }
       if (response.ok === false) {
         throw recover(new RuntimeRpcFailureError(response), null)
-      }
-      if (this.environmentSelector) {
-        recordRuntimeEnvironmentUsage(this.userDataPath, this.environmentSelector, {
-          runtimeId: response._meta.runtimeId
-        })
       }
       return response
     }
@@ -193,21 +220,27 @@ export class RuntimeClient {
       restartWait: this.restartWait,
       method,
       params,
-      timeoutMs: effectiveTimeoutMs,
+      timeoutMs: resolveLocalReplyTimeoutMs(method, effectiveTimeoutMs, options),
       envelope,
       requestSelection: options?.requestSelection,
       pinnedRuntimeId: options?.preflightRuntimeId ?? options?.terminalPromptPreflight?.runtimeId,
       recover
     })
     if (response.ok === false) {
-      throw recover(new RuntimeRpcFailureError(response), metadata.runtimeId ?? null)
+      throw recover(localRefusal(response), metadata.runtimeId ?? null)
     }
     return response
   }
 
-  async getCliStatus(): Promise<RuntimeRpcSuccess<CliStatusResult>> {
+  /** `probe`: `orca status`/`orca open` only read a relayed WSL host's status, never waking it;
+   *  every other command's status read is a person's and wakes an idle host. */
+  async getCliStatus(options?: { probe?: true }): Promise<RuntimeRpcSuccess<CliStatusResult>> {
     if (this.remoteSelected) {
-      const response = await this.call<RuntimeStatus>('status.get')
+      const response = await this.call<Extract<RpcResultByMethod['status.get'], RuntimeStatus>>(
+        'status.get',
+        undefined,
+        options?.probe ? { statusProbe: true } : undefined
+      )
       ;(await this.getRemoteCompat()).noteVerifiedStatus(response.result)
       const graphState = response.result.graphStatus
       return {
@@ -268,7 +301,11 @@ export class RuntimeClient {
   }
 
   private async checkOrchestrationContract(timeoutMs: number): Promise<OrchestrationContractProbe> {
-    const response = await this.call<RuntimeStatus>('status.get', undefined, { timeoutMs })
+    const response = await this.call<Extract<RpcResultByMethod['status.get'], RuntimeStatus>>(
+      'status.get',
+      undefined,
+      { timeoutMs }
+    )
     if (this.remoteSelected) {
       ;(await this.getRemoteCompat()).noteVerifiedStatus(response.result)
     }
@@ -285,12 +322,18 @@ export class RuntimeClient {
 
   async openOrca(timeoutMs = 15_000): Promise<RuntimeRpcSuccess<CliStatusResult>> {
     if (this.remoteSelected) {
-      return this.getCliStatus()
+      return this.getCliStatus({ probe: true })
     }
     reenterPackagedElectron()
     return (await loadOpenLocalOrca())(
-      () => this.getCliStatus(),
-      (options) => this.call<{ requested: boolean }>('desktop.openWindowInBackground', {}, options),
+      // openLocalOrca polls, so a hung app must not hold each read for the full status limit.
+      () => getCliStatus(this.userDataPath, 1_000),
+      (options) =>
+        this.call<RpcResultByMethod['desktop.openWindowInBackground']>(
+          'desktop.openWindowInBackground',
+          {},
+          options
+        ),
       timeoutMs
     )
   }

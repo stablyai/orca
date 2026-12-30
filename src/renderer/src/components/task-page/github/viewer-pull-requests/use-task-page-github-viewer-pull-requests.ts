@@ -11,7 +11,7 @@ import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-re
 import { deriveTaskPagePRCheckSummary } from '../../task-page-pr-check-summary'
 import { isViewerPullRequestQuery } from '../../../../../../shared/github/work-items/viewer-pull-requests'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { TaskPageGitHubQuietRefreshModel } from '../refresh/use-task-page-github-quiet-refresh'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { parseTaskQuery } from '../../../../../../shared/work-items/task-query'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
@@ -132,15 +132,17 @@ async function searchViewerPullRequestPage(args: {
 }
 
 /** The All of GitHub pull request list: one search per account, merged, with its own pages. */
-export function useTaskPageGitHubViewerPullRequests(model: TaskPageGitHubQuietRefreshModel) {
-  const {
-    githubAllOfGitHubActive,
-    eligibleRepos,
-    appliedTaskSearch,
-    taskRefreshNonce,
-    taskResumeApplied,
-    unreachableTaskSourceHostIds
-  } = model
+export function useTaskPageGitHubViewerPullRequests(
+  groups: Pick<
+    TaskPageGroups,
+    'repoScope' | 'sourceHosts' | 'resumeState' | 'githubSearch' | 'githubLoad'
+  >
+): ViewerPullRequestList {
+  const { eligibleRepos } = groups.repoScope
+  const { unreachableTaskSourceHostIds } = groups.sourceHosts
+  const { taskResumeApplied } = groups.resumeState
+  const { githubAllOfGitHubActive, appliedTaskSearch } = groups.githubSearch
+  const { taskRefreshNonce } = groups.githubLoad
   const query = appliedTaskSearch.trim()
   const viewerQueryAnchored = useMemo(
     () => isViewerPullRequestQuery(parseTaskQuery(query)),
@@ -299,7 +301,7 @@ export function useTaskPageGitHubViewerPullRequests(model: TaskPageGitHubQuietRe
   }, [])
 
   const current = state.requestKey === requestKey ? state : { ...IDLE_STATE, requestKey }
-  const viewerPullRequests: ViewerPullRequestList = {
+  return {
     ...current,
     active: githubAllOfGitHubActive,
     queryAnchored: viewerQueryAnchored,
@@ -307,8 +309,4 @@ export function useTaskPageGitHubViewerPullRequests(model: TaskPageGitHubQuietRe
     showPage: showViewerPage,
     loadChecks: loadViewerPullRequestChecks
   }
-  return { ...model, viewerPullRequests }
 }
-export type TaskPageGitHubViewerPullRequestsModel = ReturnType<
-  typeof useTaskPageGitHubViewerPullRequests
->

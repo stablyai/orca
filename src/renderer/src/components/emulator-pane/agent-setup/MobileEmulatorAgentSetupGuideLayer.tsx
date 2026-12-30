@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { MobileEmulatorAgentSetupGuide } from './MobileEmulatorAgentSetupGuide'
 import { shouldShowMobileEmulatorAgentSetupGuide } from './mobile-emulator-agent-setup-visibility'
 import { useMobileEmulatorAgentSetupState } from './use-mobile-emulator-agent-setup-state'
@@ -13,7 +13,7 @@ export function MobileEmulatorAgentSetupGuideLayer({
   children,
   isActive
 }: MobileEmulatorAgentSetupGuideLayerProps): React.JSX.Element {
-  const mobileEmulatorAgentSetupDismissed = useAppStore((s) => s.mobileEmulatorAgentSetupDismissed)
+  const mobileEmulatorAgentSetupDismissed = useAppStoreKey('mobileEmulatorAgentSetupDismissed')
   const setup = useMobileEmulatorAgentSetupState(isActive)
   const [initialProbeComplete, setInitialProbeComplete] = useState(false)
 

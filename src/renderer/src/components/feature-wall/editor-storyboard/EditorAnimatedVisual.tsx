@@ -6,32 +6,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { TB_ICON, ToolbarBtn, ToolbarSep } from './editor-animated-toolbar-icons'
 import { activeLineClass, caretClass } from './editor-animated-visual-markup'
 import { useEditorAnimatedVisualAnimation } from './use-editor-animated-visual-animation'
+import { CursorIcon } from '@/components/feature-wall/storyboard-interaction/storyboard-glyphs'
 
 // The animation owns these DOM mutations; React rerenders must not overwrite its timed state.
 
 const KBD_CLASS_DOC =
   'rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10.5px] text-muted-foreground'
-
-function CursorIcon(): JSX.Element {
-  return (
-    <svg
-      width={16}
-      height={16}
-      viewBox="0 0 16 16"
-      aria-hidden
-      focusable="false"
-      className="drop-shadow-[0_1px_1px_rgba(0,0,0,0.35)]"
-    >
-      <path
-        d="M2 1.5 L2 12 L5 9 L7.2 14.5 L9.5 13.6 L7.3 8 L11.5 8 Z"
-        fill="#fff"
-        stroke="#18181b"
-        strokeWidth={1}
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
 
 function SlashRow(props: {
   refCb?: (el: HTMLDivElement | null) => void
@@ -244,10 +224,9 @@ export function EditorAnimatedVisual(props: { reducedMotion: boolean }): JSX.Ele
 
       {/* Keep class-driven animation styling here while the loop changes only state attributes. */}
       <style>
-        {t(
-          'auto.components.feature.wall.EditorAnimatedVisual.e16479c1c5',
+        {
           '[data-slash-menu] [data-slash-row].slash-active { background: rgba(24,24,27,0.07); box-shadow: inset 0 0 0 1px rgba(24,24,27,0.06); } [data-md-active-line][data-role="active"] { color: rgb(113 113 122); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; } [data-md-active-line][data-role="h1"] { color: inherit; font-family: inherit; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2; margin-top: 6px; } [data-md-caret] { display: inline-block; width: 1.5px; height: 1em; background: currentColor; vertical-align: -2px; margin-left: 1px; animation: md-caret-blink 1.05s steps(1) infinite; } @keyframes md-caret-blink { 0%, 50% { opacity: 1 } 51%, 100% { opacity: 0 } } @keyframes md-block-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } } @keyframes md-cursor-ripple { 0% { transform: scale(0.4); opacity: 0.9; } 100% { transform: scale(1.4); opacity: 0; } } [data-clicking="1"] [data-cursor-ripple] { animation: md-cursor-ripple 460ms ease-out forwards; }'
-        )}
+        }
       </style>
     </div>
   )

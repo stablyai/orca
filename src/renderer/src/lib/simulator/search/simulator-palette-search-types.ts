@@ -18,6 +18,8 @@ export type SearchableSimulatorTab = {
   worktree: Worktree
   repoName: string
   worktreeSortIndex: number
+  /** Set when this simulator tab comes from the cross-window overview and lives in another window. */
+  ownerWindowKey?: string
   isCurrentTab: boolean
   isCurrentWorktree: boolean
   /** Normalized field index, built once per entry rather than per keystroke. */
@@ -27,6 +29,7 @@ export type SearchableSimulatorTab = {
 export type SimulatorPaletteSearchResult = {
   /** Worktree ids collide across hosts; activation must not resolve by id alone. */
   executionHostId?: ExecutionHostId
+  ownerWindowKey?: string
   paletteIdentity: string
   tabId: string
   worktreeId: string

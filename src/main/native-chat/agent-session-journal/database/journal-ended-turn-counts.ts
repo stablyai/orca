@@ -2,6 +2,8 @@
 // it is one row however long the chat is. Added without a user_version change: an older build opens
 // the journal, and the triggers keep counting its writes too. The journal SQL worker runs this.
 
+import type Database from '../../../sqlite/sync-database'
+
 export const JOURNAL_ENDED_TURN_COUNTS = 'journal_ended_turn_counts'
 
 // An ended turn's marker row: a turn several rows mark (its turn row and a legacy status of it)
@@ -34,10 +36,7 @@ const remove = `
 
 const MARKER_COLUMNS = 'session_id,epoch,hidden,turn_marker,context_clear,lifecycle_state,turn_id'
 
-/** Creates the count tables and triggers, counting the rows the journal already holds only while the
- *  triggers are absent. Run under the write lock: another process opening the journal at the same
- *  moment finds them made and changes nothing. */
-export const JOURNAL_ENDED_TURN_COUNTS_SCHEMA = `
+const ENDED_TURN_COUNT_TABLES = `
 CREATE TABLE IF NOT EXISTS journal_ended_turn_rows (
   session_id TEXT NOT NULL,
   epoch TEXT NOT NULL,
@@ -51,15 +50,19 @@ CREATE TABLE IF NOT EXISTS ${JOURNAL_ENDED_TURN_COUNTS} (
   count INTEGER NOT NULL,
   PRIMARY KEY(session_id, epoch)
 ) WITHOUT ROWID;
+`
+
+const POPULATE_ENDED_TURN_COUNTS = `
 INSERT INTO journal_ended_turn_rows(session_id,epoch,turn_id,rows)
   SELECT session_id,epoch,turn_id,COUNT(*) FROM journal_items item
-  WHERE ${ended('item')} AND NOT EXISTS(SELECT 1 FROM sqlite_schema
-    WHERE type='trigger' AND name='journal_ended_turns_insert')
+  WHERE ${ended('item')}
   GROUP BY session_id,epoch,turn_id;
 INSERT INTO ${JOURNAL_ENDED_TURN_COUNTS}(session_id,epoch,count)
-  SELECT session_id,epoch,COUNT(*) FROM journal_ended_turn_rows WHERE NOT EXISTS(SELECT 1
-    FROM sqlite_schema WHERE type='trigger' AND name='journal_ended_turns_insert')
+  SELECT session_id,epoch,COUNT(*) FROM journal_ended_turn_rows
   GROUP BY session_id,epoch;
+`
+
+const ENDED_TURN_COUNT_TRIGGERS = `
 CREATE TRIGGER IF NOT EXISTS journal_ended_turns_insert AFTER INSERT ON journal_items
   WHEN ${ended('NEW')} BEGIN ${add} END;
 CREATE TRIGGER IF NOT EXISTS journal_ended_turns_delete AFTER DELETE ON journal_items
@@ -69,3 +72,20 @@ CREATE TRIGGER IF NOT EXISTS journal_ended_turns_update_old AFTER UPDATE OF ${MA
 CREATE TRIGGER IF NOT EXISTS journal_ended_turns_update_new AFTER UPDATE OF ${MARKER_COLUMNS} ON journal_items
   WHEN ${ended('NEW')} AND NOT (${ended('OLD')} AND ${sameTurn}) BEGIN ${add} END;
 `
+
+/** Creates the count tables and triggers, counting the rows the journal already holds only while the
+ *  triggers are absent. Run under the write lock: another process opening the journal at the same
+ *  moment finds them made and changes nothing. */
+export function installJournalEndedTurnCounts(db: Database.Database): void {
+  db.exec(ENDED_TURN_COUNT_TABLES)
+  const installed =
+    db
+      .prepare(
+        `SELECT 1 FROM sqlite_schema WHERE type='trigger' AND name='journal_ended_turns_insert'`
+      )
+      .get() !== undefined
+  if (!installed) {
+    db.exec(POPULATE_ENDED_TURN_COUNTS)
+  }
+  db.exec(ENDED_TURN_COUNT_TRIGGERS)
+}

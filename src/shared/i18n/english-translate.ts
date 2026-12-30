@@ -6,7 +6,12 @@ export type CopyTranslate = (
   values?: Record<string, unknown>
 ) => string
 
-export const englishTranslate: CopyTranslate = (_key, fallback, values) =>
-  fallback.replace(/\{\{(\w+)\}\}/g, (slot, name: string) =>
+export const englishTranslate: CopyTranslate = (_key, fallback, values) => {
+  const template =
+    values?.count === 1 && typeof values.defaultValue_one === 'string'
+      ? values.defaultValue_one
+      : fallback
+  return template.replace(/\{\{(\w+)\}\}/g, (slot, name: string) =>
     values && Object.hasOwn(values, name) ? String(values[name]) : slot
   )
+}

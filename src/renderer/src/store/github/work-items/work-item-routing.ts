@@ -32,6 +32,7 @@ import {
   type ListViewerPullRequestsArgs,
   type ViewerPullRequestsResult
 } from '../../../../../shared/github/work-items/viewer-pull-requests'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { workItemsCacheKey, workItemsInflightRequestKey } from '../cache/cache-identity'
 import type { Attempt } from '../sources/source-preference-ownership'
 import { findRepoForGitHubOwner, getRuntimeRepoTarget } from '../repositories/repository-routing'
@@ -52,6 +53,7 @@ export type GitHubWorkItemsListArgs = {
   limit: number
   query?: string
   page?: number
+  skipExhausted?: true
   noCache?: true
   /** Local IPC only: a remote host gates its own reads. */
   wakeWslDistro?: boolean
@@ -239,18 +241,19 @@ export function getWorkItemsInflightKey(
 
 export function listGitHubWorkItemsForRepo(
   context: GitHubWorkItemRequestContext,
-  args: GitHubWorkItemsListArgs
+  args: GitHubWorkItemsListArgs,
+  signal?: AbortSignal
 ): Promise<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>> {
   if (context.target.kind === 'environment') {
-    const { wakeWslDistro: _wake, ...remoteArgs } = args
-    return callRuntimeRpc<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>>(
+    // The owning host honors the same user-act wake; older hosts drop it.
+    return callRuntimeRpc(
       { kind: 'environment', environmentId: context.target.environmentId },
       'github.listWorkItems',
       {
         repo: context.target.runtimeRepoId,
-        ...remoteArgs
+        ...args
       },
-      { timeoutMs: 30_000 }
+      { timeoutMs: 30_000, signal }
     )
   }
   return window.api.gh.listWorkItems({
@@ -266,7 +269,6 @@ export async function listGitHubViewerPullRequestsForRepo(
   args: Omit<ListViewerPullRequestsArgs, 'repoPath' | 'repoId'>
 ): Promise<ViewerPullRequestsResult> {
   if (context.target.kind === 'environment') {
-    const { wakeWslDistro: _wake, ...remoteArgs } = args
     if (
       !(await runtimeEnvironmentSupportsCapability(
         context.target.environmentId,
@@ -275,10 +277,11 @@ export async function listGitHubViewerPullRequestsForRepo(
     ) {
       throw new Error(GITHUB_VIEWER_PULL_REQUESTS_UPDATE_REQUIRED_MESSAGE)
     }
-    return callRuntimeRpc<ViewerPullRequestsResult>(
+    // The owning host honors the same user-act wake.
+    return callRuntimeRpc(
       { kind: 'environment', environmentId: context.target.environmentId },
       'github.listViewerPullRequests',
-      { repo: context.target.runtimeRepoId, ...remoteArgs },
+      { repo: context.target.runtimeRepoId, ...args },
       { timeoutMs: 30_000 }
     )
   }
@@ -294,13 +297,12 @@ export function countGitHubWorkItemsForRepo(
   args: { query?: string; wakeWslDistro?: boolean }
 ): Promise<number> {
   if (context.target.kind === 'environment') {
-    const { wakeWslDistro: _wake, ...remoteArgs } = args
-    return callRuntimeRpc<number>(
+    return callRuntimeRpc(
       { kind: 'environment', environmentId: context.target.environmentId },
       'github.countWorkItems',
       {
         repo: context.target.runtimeRepoId,
-        ...remoteArgs
+        ...args
       },
       { timeoutMs: 30_000 }
     )
@@ -317,6 +319,6 @@ export function isGitHubUnavailableWorkItemsError(error: unknown): boolean {
   if (error instanceof RuntimeRpcCallError && error.code !== 'runtime_error') {
     return false
   }
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   return classifyGitHubUnavailable(message) !== null
 }

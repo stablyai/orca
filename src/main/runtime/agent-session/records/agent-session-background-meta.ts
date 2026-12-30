@@ -5,7 +5,7 @@ import type { StoredAgentSessionBackground } from './agent-session-tab-table'
 const BACKGROUND_SESSIONS = 'background_sessions'
 /** Marks `agent_session_background` authoritative so an empty table never falls back to the frozen blob. */
 const BACKGROUND_SESSIONS_IN_ROWS = 'background_sessions_rows'
-/** TEMPORARY: marks the one-time background backfill done; delete with it after the next release. */
+/** COMPAT(background-chat-backfill): marks the one-time background backfill done. */
 const BACKGROUND_SESSIONS_BACKFILLED = 'background_sessions_backfilled'
 
 export type AgentSessionBackgroundDiff = { add: string[]; remove: string[] }

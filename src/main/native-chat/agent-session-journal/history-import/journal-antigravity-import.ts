@@ -1,12 +1,17 @@
 import { stat } from 'node:fs/promises'
+import { parseJsonObject } from '../../../ai-vault/parsing/session-json-object'
 import { antigravityConversationIdFromTranscriptPath } from '../../../ai-vault/scanners/antigravity/session-scanner-antigravity-paths'
-import { decodeAntigravityTranscriptLine } from '../../transcript-decoding/transcript-line-decoders-antigravity'
+import { createAntigravityImportCollector } from '../../../antigravity/transcripts/antigravity-imported-turn-record'
+import {
+  decodeAntigravityTranscriptRecord,
+  isAntigravitySystemMessageRecord
+} from '../../transcript-decoding/transcript-line-decoders-antigravity'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
-import {
-  prepareRecordIdTranscriptImport,
-  type RecordIdImportResult
-} from './journal-record-id-import'
+import { readLegacyImportTranscript } from './journal-legacy-transcript-stream'
+import type { RecordIdImportResult } from './journal-record-id-import'
+import { replacementItem } from './journal-replacement-items'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 const preparedImports = new Map<
   string,
@@ -62,16 +67,55 @@ export async function prepareAntigravityImport(
     }
   }
   const stamp = cachePrepared && !signal?.aborted ? await fileStamp(filePath) : null
-  const result = await prepareRecordIdTranscriptImport({
-    agent: 'antigravity',
-    sessionId,
-    filePath,
-    decode: decodeAntigravityTranscriptLine,
-    signal,
-    limits,
-    retainedBytes
-  })
-  if (cachePrepared && !signal?.aborted && stamp && result.ok && result.items.length > 0) {
+  let prepared: RecordIdImportResult
+  try {
+    const collector = createAntigravityImportCollector(sessionId, retainedBytes)
+    let decoded = 0
+    const { consumedBytes, salvaged } = await readLegacyImportTranscript(
+      { filePath, codex: false, signal },
+      (line) => {
+        signal?.throwIfAborted()
+        const record = parseJsonObject(line)
+        if (!record) {
+          return null
+        }
+        if (isAntigravitySystemMessageRecord(record)) {
+          collector.recordSystemMessage()
+          return null
+        }
+        const entry = decodeAntigravityTranscriptRecord(record)
+        if (!entry) {
+          return null
+        }
+        decoded++
+        collector.recordItem(
+          replacementItem(
+            entry.message,
+            {
+              provider: 'legacy',
+              agent: 'antigravity',
+              sessionId,
+              recordId: entry.recordId
+            },
+            limits
+          )
+        )
+        return null
+      }
+    )
+    prepared = {
+      ok: true,
+      items: collector.items(),
+      sourceEmpty: (!salvaged && consumedBytes === 0) || decoded === 0
+    }
+  } catch (error) {
+    prepared = {
+      ok: false,
+      error: errorMessage(error),
+      cause: error
+    }
+  }
+  if (cachePrepared && !signal?.aborted && stamp && prepared.ok && prepared.items.length > 0) {
     dropPrepared(key)
     for (const oldest of preparedImports.keys()) {
       if (preparedImports.size < 4) {
@@ -81,7 +125,7 @@ export async function prepareAntigravityImport(
     }
     const timer = setTimeout(() => preparedImports.delete(key), 60_000)
     timer.unref?.()
-    preparedImports.set(key, { items: result.items, stamp, limits, retainedBytes, timer })
+    preparedImports.set(key, { items: prepared.items, stamp, limits, retainedBytes, timer })
   }
-  return result
+  return prepared
 }

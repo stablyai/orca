@@ -10,7 +10,8 @@ import {
   TUI_AGENT_DISPLAY_NAMES
 } from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword, uniqueKeywords } from '../search/settings-search-keywords'
+import { searchKeywords, uniqueKeywords } from '../search/settings-search-keywords'
+import { botsSearchKeywords } from '../workspace-cleanup/workspace-cleanup-settings-search'
 
 type StaticKeybindingActionId = Exclude<
   KeybindingActionId,
@@ -146,11 +147,15 @@ const STATIC_TITLE_COPY = {
   'terminal.focusPreviousPane': () =>
     translate('keybindings.title.terminalFocusPreviousPane', 'Focus previous pane'),
   'terminal.equalizePaneSizes': () =>
-    translate('keybindings.title.terminalEqualizePaneSizes', 'Equalize pane sizes'),
+    translate('keybindings.title.terminalEqualizePaneSizes', 'Equalize panes'),
   'terminal.expandPane': () =>
     translate('keybindings.title.terminalExpandPane', 'Expand / collapse pane'),
   'terminal.setTitle': () => translate('keybindings.title.128cce6e6d', 'Set title…'),
   'chat.find': () => translate('keybindings.title.chatFind', 'Find in chat'),
+  'chat.increaseEffort': () =>
+    translate('keybindings.title.chatIncreaseEffort', 'Increase reasoning effort'),
+  'chat.decreaseEffort': () =>
+    translate('keybindings.title.chatDecreaseEffort', 'Decrease reasoning effort'),
   'botItem.back': () => translate('keybindings.title.botItemBack', 'Back to items'),
   'botItem.previous': () => translate('keybindings.title.botItemPrevious', 'Previous item'),
   'botItem.next': () => translate('keybindings.title.botItemNext', 'Next item'),
@@ -163,9 +168,8 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.terminalCopySessionId', 'Copy Session ID'),
   'terminal.closePane': () => translate('keybindings.title.terminalClosePane', 'Close active pane'),
   'terminal.splitRight': () =>
-    translate('keybindings.title.terminalSplitRight', 'Split terminal right'),
-  'terminal.splitDown': () =>
-    translate('keybindings.title.terminalSplitDown', 'Split terminal down'),
+    translate('keybindings.title.terminalSplitRight', 'Split pane right'),
+  'terminal.splitDown': () => translate('keybindings.title.terminalSplitDown', 'Split pane down'),
   'terminal.switchInputSource': () =>
     translate(
       'keybindings.title.terminalSwitchInputSource',
@@ -206,18 +210,14 @@ const FORMER_TITLE_KEYWORDS_BY_ID = new Map<string, () => string[]>([
   [
     'worktree.palette',
     () =>
-      translateSearchKeyword(
-        'keybindings.searchKeyword.worktreePaletteFormerTitle',
-        'Switch worktree'
-      )
+      searchKeywords([['keybindings.searchKeyword.worktreePaletteFormerTitle', 'Switch worktree']])
   ],
   [
     'tab.openQuickCommandsMenu',
     () =>
-      translateSearchKeyword(
-        'keybindings.searchKeyword.quickCommandsMenuFormerTitle',
-        'Toggle Quick Commands menu'
-      )
+      searchKeywords([
+        ['keybindings.searchKeyword.quickCommandsMenuFormerTitle', 'Toggle Quick Commands menu']
+      ])
   ]
 ])
 
@@ -249,6 +249,7 @@ export function localizeKeybindingDefinition(
       ...definition.searchKeywords,
       definition.title,
       definition.group,
+      ...(definition.group === 'Bots' ? botsSearchKeywords() : []),
       ...(FORMER_TITLE_KEYWORDS_BY_ID.get(definition.id)?.() ?? [])
     ])
   }

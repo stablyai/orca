@@ -1,6 +1,6 @@
 // Publishing an edited agent config (or deleting one) without blocking the thread: only while the
-// file still holds the bytes the edit was made from, after keeping those bytes, unless blank, in a
-// rolling `.bak`.
+// file still holds the bytes the edit was made from, after keeping those bytes, unless blank or
+// Orca's own last write, in a rolling `.bak`.
 // The agent or an editor can save at any moment, so the file is taken aside before its last check and
 // the edit goes in only where no newer save took the name: a save that lands meanwhile is kept.
 // (atomic-file-publication's guarded write is synchronous and repairs folder ACLs, which suits
@@ -10,15 +10,13 @@ import {
   chmod,
   copyFile,
   link,
-  lstat,
+  open,
   readFile,
-  readlink,
-  realpath,
   rm,
   stat,
-  writeFile
+  writeFile,
+  type FileHandle
 } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
@@ -33,36 +31,8 @@ import {
   recoverStaleHeldConfigs,
   restoreHeldAgentConfigAt
 } from './agent-config-held-recovery'
-
-async function lstatIfPresent(path: string) {
-  try {
-    return await lstat(path)
-  } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return null
-    }
-    throw error
-  }
-}
-
-const MAX_LINK_HOPS = 8
-
-/** The file `path` names after its dotfile symlinks, even while that file is held aside. */
-async function publishedPath(path: string): Promise<string> {
-  let current = path
-  for (let hop = 0; ; hop++) {
-    if (!(await lstatIfPresent(current))?.isSymbolicLink()) {
-      return current
-    }
-    if (hop === MAX_LINK_HOPS) {
-      throw Object.assign(new Error(`Too many symbolic links: ${path}`), { code: 'ELOOP' })
-    }
-    // A relative link is read from its folder's real place, which may itself be a link.
-    current = resolve(await realpath(dirname(current)), await readlink(current))
-  }
-}
-
-const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+import { lstatIfPresent, publishedPath } from './agent-config-published-path'
+import { sleep } from '#shared/timers/sleep'
 
 /** Moves `source` over the rolling `.bak`, never through a symlinked one. */
 async function replaceBackup(source: string, backup: string): Promise<void> {
@@ -105,6 +75,10 @@ const configQueues = new Map<string, Promise<void>>()
 const oneAtATime = <T>(target: string, run: () => Promise<T>): Promise<T> =>
   runKeyedSerializedOperation(configQueues, target, run)
 
+// What this process last published at each config: an edit of exactly that text (Move, then its
+// bridge sync) keeps the `.bak` from before Orca's first edit, so no original entry is lost.
+const lastPublished = new Map<string, string>()
+
 /** The file's text (BOM kept), or null when it is definitely absent. */
 export async function readAgentConfigText(
   path: string,
@@ -133,7 +107,7 @@ export async function readAgentConfigText(
         if (attempt >= 5) {
           throw new Error(`${target} is currently being updated by another Orca instance`)
         }
-        await pause(20)
+        await sleep(20)
       }
     }
   })
@@ -214,31 +188,31 @@ async function writeAgentConfigIfUnchangedUnlocked(
     if (process.platform !== 'win32') {
       await chmod(temp, mode)
     }
-    try {
-      await copyFile(target, backupTemp)
-    } catch (error) {
-      if (isDefinitiveAbsence(error)) {
-        return false
+    if (lastPublished.get(target) !== computedFrom) {
+      try {
+        await copyFile(target, backupTemp)
+        // A save that lands while the copy is made keeps the previous backup and refuses the edit.
+        if ((await readFile(target, 'utf8')) !== computedFrom) {
+          return false
+        }
+      } catch (error) {
+        if (isDefinitiveAbsence(error)) {
+          return false
+        }
+        throw error
       }
-      throw error
-    }
-    // A save that lands while the copy is made keeps the previous backup and refuses the edit.
-    const current = await readFile(target, 'utf8').catch((error: unknown) => {
-      if (isDefinitiveAbsence(error)) {
-        return null
+      // A blank file (empty, whitespace or a crash's NULs, #18766) never replaces the last good backup.
+      if (!isBlankFileContent(computedFrom)) {
+        await replaceBackup(backupTemp, `${target}.bak`)
       }
-      throw error
-    })
-    if (current !== computedFrom) {
-      return false
     }
-    // A blank file (empty, whitespace or a crash's NULs, #18766) never replaces the last good backup.
-    if (!isBlankFileContent(computedFrom)) {
-      await replaceBackup(backupTemp, `${target}.bak`)
-    }
-    return await withConfigHeldUnlocked(target, computedFrom, () =>
+    const published = await withConfigHeldUnlocked(target, computedFrom, () =>
       linkWithoutReplacing(temp, target)
     )
+    if (published) {
+      lastPublished.set(target, contents)
+    }
+    return published
   } finally {
     // Best effort: a Windows scanner holding the published file's second name must not fail it.
     await Promise.all([temp, backupTemp].map((file) => rm(file, { force: true }).catch(() => {})))
@@ -258,6 +232,56 @@ export async function writeAgentConfigIfUnchanged(
   return oneAtATime(target, () =>
     writeAgentConfigIfUnchangedUnlocked(target, contents, computedFrom)
   )
+}
+
+/** A drive with no hard links: an exclusive create, removed again if writing it fails. */
+async function createAgentConfigWithoutLink(target: string, contents: string): Promise<boolean> {
+  let handle: FileHandle
+  try {
+    handle = await open(target, 'wx', 0o600)
+  } catch (error) {
+    if (errnoCodeOrUnknown(error) === 'EEXIST') {
+      return false
+    }
+    throw error
+  }
+  let written = false
+  try {
+    await handle.writeFile(contents)
+    await handle.sync()
+    written = true
+  } finally {
+    await handle.close().catch(() => {})
+    if (!written) {
+      await rm(target, { force: true }).catch(() => {})
+    }
+  }
+  return true
+}
+
+/**
+ * Creates `path` (a dotfile symlink's target) holding `contents`, whole or not at all; false when
+ * a file took the name first, which is never replaced.
+ */
+export async function createAgentConfig(path: string, contents: string): Promise<boolean> {
+  const target = await publishedPath(path)
+  return oneAtATime(target, async () => {
+    const temp = `${target}.${randomUUID()}.tmp`
+    try {
+      // Agent configs can hold tokens.
+      await writeFile(temp, contents, { mode: 0o600, flag: 'wx', flush: true })
+      try {
+        return await linkWithoutReplacing(temp, target)
+      } catch (error) {
+        if (!isHardLinkUnsupported(error)) {
+          throw error
+        }
+      }
+      return await createAgentConfigWithoutLink(target, contents)
+    } finally {
+      await rm(temp, { force: true }).catch(() => {})
+    }
+  })
 }
 
 export type AgentConfigRemoval = {

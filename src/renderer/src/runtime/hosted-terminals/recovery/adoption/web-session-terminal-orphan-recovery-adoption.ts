@@ -1,3 +1,4 @@
+import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeTerminalOrphanAdoptionClaim,
@@ -24,10 +25,10 @@ import {
   type AnyRecoverySurface,
   type RecoverySurface
 } from '../surfaces/web-session-terminal-orphan-recovery-surface'
+import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
 
 // Request/protocol failures are stable; host state and transport failures can recover.
 const STABLE_ADOPTION_FAILURE_CODES = new Set([
-  'method_not_found',
   'capability_unsupported',
   'invalid_runtime_response'
 ])
@@ -40,13 +41,9 @@ export type TerminalOrphanRecoveryCall = (args: {
   expectedEnvironmentPairingRevision?: number
 }) => Promise<RuntimeRpcResponse<unknown>>
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function isAdoptionResult(value: unknown): value is RuntimeTerminalOrphanAdoptionResult {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.adopted === 'boolean' &&
     Number.isSafeInteger(value.topologyRevision) &&
     isTerminalRecoverySnapshot(value.snapshot)
@@ -54,23 +51,26 @@ export function isAdoptionResult(value: unknown): value is RuntimeTerminalOrphan
 }
 
 export function isStableAdoptionFailure(error: unknown): boolean {
-  const errorPayload = isRecord(error) && isRecord(error.error) ? error.error : error
+  const errorPayload = isPlainRecord(error) && isPlainRecord(error.error) ? error.error : error
   const clientError = toRemoteRuntimeClientErrorLike(errorPayload)
   if (isRecoverableRemoteRuntimeConnectionError(clientError)) {
     return false
   }
-  return [...STABLE_ADOPTION_FAILURE_CODES].some((code) => hasRuntimeRpcErrorCode(error, code))
+  return (
+    isRefusedByHost(error) ||
+    [...STABLE_ADOPTION_FAILURE_CODES].some((code) => hasRuntimeRpcErrorCode(error, code))
+  )
 }
 
 export function isRpcResponse(value: unknown): value is RuntimeRpcResponse<unknown> {
-  if (!isRecord(value) || typeof value.ok !== 'boolean') {
+  if (!isPlainRecord(value) || typeof value.ok !== 'boolean') {
     return false
   }
   if (value.ok) {
     return 'result' in value
   }
   const error = value.error
-  return isRecord(error) && typeof error.code === 'string' && typeof error.message === 'string'
+  return isPlainRecord(error) && typeof error.code === 'string' && typeof error.message === 'string'
 }
 
 export async function readClientSessionSnapshotAfterAdoption(args: {

@@ -1,4 +1,4 @@
-import type { SubmissionRejectionFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
 import { acpPromptRejection } from './acp-prompt-failure'
@@ -17,8 +17,18 @@ export function settleAcpAgentPromptError(
   const noModel = deps.modelRefusal?.(error)
   if (refusal !== null) {
     const signedOut = translator.authenticationRequired(error)
+    const predictionDenied =
+      !signedOut &&
+      !noModel &&
+      deps.dialect?.promptFailure?.(error, 0)?.predictionPermissionDenied === true
     return {
-      rejection: acpPromptRejection(refusal, signedOut, noModel, deps.dialect?.signInAccount)
+      rejection: acpPromptRejection(
+        refusal,
+        signedOut,
+        noModel,
+        deps.dialect?.signInAccount,
+        predictionDenied
+      )
     }
   }
   return { events: translator.promptFailed(clientMessageId, error, deps.now()) }

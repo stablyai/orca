@@ -1,5 +1,6 @@
 /** An isolated standalone-server profile with real slots, a real snapshot and a recording host transport. */
 import type { ChildProcess } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -165,8 +166,8 @@ export async function createProfile(
     snapshotDir,
     recordPath,
     writeRecord,
-    select: (transport: OrcadHostTransport = conn) =>
-      selectSupervisedOrcadBoot({ appRoot, userDataPath, conn: transport, host: HOST }),
+    select: (transport: OrcadHostTransport = conn, log?: (line: string) => void) =>
+      selectSupervisedOrcadBoot({ appRoot, userDataPath, conn: transport, host: HOST, log }),
     baseHashCommands: () =>
       commands.filter((command) => command.includes(join(appRoot, 'orcad', 'orcad.js')))
   }
@@ -178,6 +179,7 @@ export const CANDIDATE = '0.1.0+cccccccccccc'
 export const STRANDED_SERVER = `
 const fs = require('node:fs'); const lock = process.argv[1];
 fs.writeFileSync(lock, JSON.stringify({ pid: process.pid }));
+process.send('locked');
 process.on('SIGTERM', () => process.exit(0));
 setInterval(() => {}, 1000);
 `
@@ -217,3 +219,61 @@ export async function createCandidateProfile() {
 }
 
 export type CandidateProfile = Awaited<ReturnType<typeof createCandidateProfile>>
+
+export const BUILD_HASH = 'feedfacefeedface'
+
+/** IPC between a test and the fake candidate; not a supervisor message, so the supervisor ignores it. */
+export const FAKE_CANDIDATE_MESSAGE = 'fake-candidate'
+
+/** A real server stand-in: takes the profile only when armed, reports health, records what the record said when told to serve, and like a real candidate leaves its lock behind unless it committed. */
+export const FAKE_SERVER = `
+const fs = require('node:fs'); const { join } = require('node:path');
+const txn = process.env.ORCA_SERVE_CANDIDATE_TXN, root = process.env.ORCA_USER_DATA;
+const mode = process.env.FAKE_CANDIDATE, lock = join(root, 'orcad.lock');
+const send = (body) => process.send({ type: 'orca:serve-supervisor', txn, ...body });
+let committed = false;
+const leave = () => { if (committed) { try { fs.rmSync(lock) } catch {} } process.exit(0) };
+process.on('disconnect', leave); process.on('SIGTERM', leave);
+setInterval(() => {}, 1000);
+// Tells the test what it reached, so a test awaits the step instead of polling for its effect; the supervisor ignores this type.
+const tell = (kind) => { if (process.connected) process.send({ type: '${FAKE_CANDIDATE_MESSAGE}', kind }) };
+// Holds off until the test's go-ahead.
+const whenUnstalled = (run) => { const resume = (m) => { if (m.type === '${FAKE_CANDIDATE_MESSAGE}' && m.kind === 'unstall') {
+  process.off('message', resume); run() } }; process.on('message', resume); tell('stalled') };
+// Like a real candidate, it is admitted to the profile only once the supervisor's reservation has ended.
+// One read: the supervisor removes the owner entry and then the directory, so a separate exists check can race the removal.
+const reservationEnded = (reserved) => { try { return fs.readdirSync(reserved).length === 0 }
+  catch (error) { if (error.code === 'ENOENT') return true; throw error } };
+// No deadline of its own: a reservation that is never released ends in the supervisor's readiness timeout.
+const whenAdmitted = (run) => { const reserved = join(fs.realpathSync(root), '.profile-state-access', 'maintenance');
+  const poll = setInterval(() => { if (reservationEnded(reserved)) { clearInterval(poll); run() } }, 20) };
+process.on('message', (m) => {
+  if (m.txn !== txn) return;
+  if (m.kind === 'arm' && mode === 'stalls-before-lock' && !m.unstalled) return whenUnstalled(() => process.emit('message', { ...m, unstalled: true }));
+  if (m.kind === 'arm') {
+    if (mode === 'loses-profile') process.exit(1);
+    const journal = JSON.parse(fs.readFileSync(join(root, '.orca-remote', '.orcad-activation-transaction', 'transaction.json'), 'utf8'));
+    fs.writeFileSync(lock, JSON.stringify({ ...journal.candidateProcess, identity: 'tester', version: '${CANDIDATE}',
+      acquiredAt: '2026-12-01T00:00:00.000Z', nonce: 'candidate-lock' }));
+    if (!m.admitted) return whenAdmitted(() => process.emit('message', { ...m, unstalled: true, admitted: true }));
+    if (mode === 'changes-state' || mode === 'loses-snapshot') fs.writeFileSync(join(root, 'orca-data.json'), '{"state":"candidate"}\\n');
+    if (mode === 'loses-snapshot') { const snaps = join(root, '.orca-remote', 'orcad-state-snapshots');
+      for (const dir of fs.readdirSync(snaps)) fs.rmSync(join(snaps, dir, 'state.tar'), { force: true }); }
+    if (mode === 'never-binds') return tell('holding');
+    if (mode === 'crashes-before-bound') { fs.rmSync(lock); process.exit(7); }
+    const daemon = mode === 'healthy' || mode === 'stalls-before-lock' ? 'live' : 'absent';
+    send({ kind: 'bound', bound: { pid: process.pid, runtimeId: 'candidate', boundEndpoint: 'ws://127.0.0.1:1',
+      health: { buildHash: '${BUILD_HASH}', buildVersion: '${CANDIDATE}', terminalDaemon: { state: daemon,
+        ownsFreshSessions: true, selfTest: { ok: true, coverage: 'pty-spawn', verdict: 'healthy', durationMs: 1 } } } } });
+  }
+  if (m.kind === 'commit') committed = true;
+  if (m.kind === 'commit') { fs.copyFileSync(join(root, '.orca-remote', 'orcad-active.json'), join(root, 'record-when-serving')); tell('serving'); }
+});
+`
+/** Like the real launcher: loads the server entry only while it matches the digest built into the launcher. */
+export const FAKE_LAUNCHER = `
+const { createHash } = require('node:crypto'); const { readFileSync } = require('node:fs');
+const server = require('node:path').join(__dirname, 'orcad-server.js');
+if (createHash('sha256').update(readFileSync(server)).digest('hex') !== '${createHash('sha256').update(FAKE_SERVER).digest('hex')}') process.exit(78);
+require(server);
+`

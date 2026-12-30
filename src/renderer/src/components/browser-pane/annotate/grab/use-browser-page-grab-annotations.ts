@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useAppStore } from '@/store/index'
 import {
   isBrowserAnnotationPageFull,
   type BrowserAnnotationIntent,
   type BrowserGrabPayload,
   type GrabIntent
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import { copyGrabPayloadsText, copyGrabPayloadText } from './grab-text-copy'
 import { addSelectedPayload } from './browser-multi-selection'
 import { useBrowserPageGrabMultiSelection } from './use-browser-page-grab-multi-selection'
@@ -27,6 +26,7 @@ import type {
   BrowserPageGrabAnnotations,
   BrowserPageGrabAnnotationsOptions
 } from '../../describe-page/browser-page-types'
+import { appStoreActions } from '@/store/actions'
 
 export function useBrowserPageGrabAnnotations({
   browserTabId,
@@ -73,8 +73,8 @@ export function useBrowserPageGrabAnnotations({
   }, [browserAnnotationsLength, grab, grabIntent, pendingAnnotationPayload, toolTargetId])
   // Why: Radix fires onOpenChange(false) before onSelect, so this flag lets onOpenChange skip the rearm that would clear the payload first.
   const grabMenuActionTakenRef = useRef(false)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
-  const addBrowserPageAnnotation = useAppStore((s) => s.addBrowserPageAnnotation)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
+  const addBrowserPageAnnotation = appStoreActions.addBrowserPageAnnotation
 
   const { clearGrabToast, showGrabToast, showGrabScreenshotToast, ...toastState } =
     useGrabToastState({

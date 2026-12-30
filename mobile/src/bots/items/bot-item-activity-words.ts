@@ -1,6 +1,6 @@
 // The words an item's Activity lines put in: a changed field's name and a status, as the desktop says them.
-import { botItemStatusName } from '../../../../src/shared/bots/bot-item-status-name'
-import { BOT_ITEM_STATUSES } from '../../../../src/shared/bots/bot-items'
+import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
+import { BOT_ITEM_STATUSES } from '../../../../src/shared/bots/items/bot-items'
 import type { Translate } from '../../i18n/mobile-i18n'
 
 export function str(value: unknown): string {

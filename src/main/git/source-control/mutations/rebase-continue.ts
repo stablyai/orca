@@ -7,12 +7,14 @@ import type {
   RebaseStopToken
 } from '../../../../shared/git/status/git-status-types'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
+import { HOST_COPY } from '../../../../shared/host-copy/host-copy'
 import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
 import {
   type GitRuntimeOptions,
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
 import { runWithGitReadCacheInvalidation } from '../git-read-cache-invalidation'
 import { readRebaseIndexObservation } from './rebase-index-observation'
@@ -21,6 +23,7 @@ import { readRebaseDirIdentity } from './operation-run-identity'
 import { AUTOSTASH_REAPPLY_CONFLICT, detectConflictOperation } from './git-conflict-operation'
 import { takeOrcaRebaseProvenance } from './orca-rebase-provenance'
 import { joinGitOutput, readGitErrorOutput } from './git-command-output'
+import { keepRebaseCommentLines, readKeepMessageConfig } from './prepared-commit-message'
 
 // Git's own words for a pick the resolution left empty (apply backend; merge backend in older Git).
 const EMPTY_PICK_OUTPUT = /No changes - did you forget to use 'git add'|nothing to commit/i
@@ -63,7 +66,11 @@ async function inspectRebaseStop(
   const indexAfter = await readRebaseIndexObservation(worktreePath, options)
   const after = await readRebaseStopToken(worktreePath, options)
   if (!indexBefore || indexBefore !== indexAfter || !sameStop(before, after)) {
-    return { outcome: 'failed', message: 'Rebase state changed while checking.' }
+    return {
+      outcome: 'failed',
+      message: HOST_COPY.rebaseStateChanged,
+      messageCode: 'rebaseStateChanged'
+    }
   }
   return {
     outcome: 'inspected',
@@ -95,11 +102,15 @@ async function continueRebaseUnlocked(
   if (!expected || !sameStop(expected, before)) {
     return { outcome: 'stale', stop: before, branch }
   }
+  const gitDir = await resolveGitDir(worktreePath, options)
+  const execution = gitOptionsForWorktree(worktreePath, options)
+  const restore = await keepRebaseCommentLines(gitDir)
+  const config = restore ? await readKeepMessageConfig(execution) : []
   let output: string
   let exitedCleanly: boolean
   try {
-    const { stdout, stderr } = await gitExecFileAsync(['rebase', '--continue'], {
-      ...gitOptionsForWorktree(worktreePath, options),
+    const { stdout, stderr } = await gitExecFileAsync([...config, 'rebase', '--continue'], {
+      ...execution,
       // A cancelled Continue must not release the worktree lock while Git still writes rebase state.
       terminationBarrier: 'wait-for-posix-group',
       env
@@ -116,13 +127,14 @@ async function continueRebaseUnlocked(
       return { outcome: 'failed', message: output, branch }
     }
     const integratedUpstreamOid = takeOrcaRebaseProvenance(worktreePath, branch, before.incarnation)
+    const headOid = integratedUpstreamOid ? await readHead(worktreePath, options) : null
+    const autostashConflict = AUTOSTASH_REAPPLY_CONFLICT.test(output)
     return {
-      outcome: AUTOSTASH_REAPPLY_CONFLICT.test(output)
-        ? 'completed_autostash_conflict'
-        : 'completed',
-      ...(AUTOSTASH_REAPPLY_CONFLICT.test(output) ? { message: output } : {}),
+      outcome: autostashConflict ? 'completed_autostash_conflict' : 'completed',
+      ...(autostashConflict ? { message: output } : {}),
       branch,
-      ...(integratedUpstreamOid ? { integratedUpstreamOid } : {})
+      ...(integratedUpstreamOid ? { integratedUpstreamOid } : {}),
+      ...(headOid ? { headOid } : {})
     }
   }
   const stop = await readRebaseStopToken(worktreePath, options)
@@ -130,6 +142,9 @@ async function continueRebaseUnlocked(
   // Interactive edit/break stops exit 0 mid-rebase; report them, never as done.
   if (exitedCleanly) {
     return { outcome: 'stopped', ...stopped }
+  }
+  if (restore && sameStop(before, stop)) {
+    await restore()
   }
   // Dropped empty picks advance the step without moving HEAD; exec failures leave no unmerged paths.
   const advanced = stop.head !== before.head || stop.step !== before.step
@@ -247,16 +262,32 @@ async function readHead(worktreePath: string, options: GitRuntimeOptions): Promi
   }
 }
 
+// `git ls-files -u` records contain `<mode> <oid> <stage>\t`; unanchored matching ignores WSL login-shell noise even without a trailing newline.
+const UNMERGED_STAGE_RECORD = /[0-7]{6} [0-9a-f]{40,64} [1-3]\t/
+
 async function hasUnmergedPaths(
   worktreePath: string,
   options: GitRuntimeOptions
 ): Promise<boolean> {
   try {
-    const { stdout } = await gitExecFileAsync(
-      ['diff', '--name-only', '--diff-filter=U'],
-      gitOptionsForWorktree(worktreePath, options)
-    )
-    return stdout.trim().length > 0
+    let found = false
+    let tail = ''
+    await gitStreamStdout(['ls-files', '-u', '--', ':/'], {
+      cwd: worktreePath,
+      ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
+      ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
+      onStdout: (chunk) => {
+        const window = tail + chunk
+        if (UNMERGED_STAGE_RECORD.test(window)) {
+          found = true
+          return true
+        }
+        tail = window.length > 80 ? window.slice(-80) : window
+        return undefined
+      }
+    })
+    return found
   } catch {
     return false
   }

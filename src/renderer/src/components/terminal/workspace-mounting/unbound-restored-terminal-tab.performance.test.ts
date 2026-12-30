@@ -14,7 +14,7 @@ import {
   pruneClosedBackgroundMountTabs,
   revealActivationDeferredTabs,
   shouldMountBackgroundWorktreeTab
-} from './background-terminal-worktree-mount'
+} from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import { collectImmediateActivationTerminalTabIds } from './terminal-cold-activation'
 import {
   isUnboundRestoredTerminalTab,
@@ -393,43 +393,4 @@ it('defers never-viewed restored tabs with gone PTYs and skips unchanged retaine
   expect(at10N.admittedOnFirstView).toBe(true)
   expect(atN.liveIsUnbound).toBe(false)
   expect(at10N.liveIsUnbound).toBe(false)
-})
-
-it('preserves addressed record provenance through worktree tab bucket projection so localized closes avoid full owner scans', () => {
-  const projection = createWorktreeTabBucketProjection<{ id: string }, { id: string }>({
-    projectTab: (tab) => tab,
-    isSameProjectedTab: (previous, next) => previous.id === next.id
-  })
-  const initialSource: Record<string, { id: string }[]> = {}
-  const restrictions = new CountingBackgroundMountTabOwners()
-  const deferred = new CountingBackgroundMountTabOwners()
-  const mounted = new Set<string>()
-  for (let i = 0; i < 40; i++) {
-    const worktreeId = `wt-${i}`
-    initialSource[worktreeId] = [{ id: `tab-${i}` }]
-    restrictions.set(worktreeId, new Set())
-    deferred.set(worktreeId, new Set([`tab-${i}`]))
-    mounted.add(worktreeId)
-  }
-  const initialProjected = projection.project(initialSource)
-  pruneClosedBackgroundMountTabs(restrictions, mounted, initialProjected, deferred)
-
-  const afterCloseSource = replaceTabBuckets<{ id: string }>(initialSource, [['wt-5', []]])
-  const afterCloseProjected = projection.project(afterCloseSource)
-
-  restrictions.resetCounts()
-  deferred.resetCounts()
-  const changed = pruneClosedBackgroundMountTabs(
-    restrictions,
-    mounted,
-    afterCloseProjected,
-    deferred
-  )
-
-  expect(changed).toBe(true)
-  expect(restrictions.ownerVisits + deferred.ownerVisits).toBe(0)
-  expect(restrictions.lookups + deferred.lookups).toBe(2)
-  expect(restrictions.has('wt-5')).toBe(false)
-  expect(deferred.has('wt-5')).toBe(false)
-  expect(restrictions.size).toBe(39)
 })

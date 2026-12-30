@@ -1,4 +1,4 @@
-import UTIF from 'utif2'
+import UTIF, { type IFD } from 'utif2'
 import {
   AGENT_IMAGE_MAX_BYTES,
   AGENT_IMAGE_MAX_LONG_EDGE,
@@ -11,6 +11,7 @@ import {
   isoMediaBoxesComplete,
   tiffFirstPage
 } from '../../../../../../../shared/file-content/agent-image-container-structure'
+import { errorMessage } from '../../../../../../../shared/errors/error-message'
 
 // A 48-megapixel phone photo decodes; past this a full-size canvas would not fit in memory.
 const DECODE_MAX_PIXELS = 64_000_000
@@ -42,6 +43,10 @@ function assertPixels(width: number, height: number): void {
   if (!(width > 0 && height > 0) || width * height > DECODE_MAX_PIXELS) {
     throw new Error('Image is empty or too large')
   }
+}
+
+function firstTagValue(tag: IFD[string] | undefined): string | number | undefined {
+  return typeof tag === 'number' ? undefined : tag?.[0]
 }
 
 // TIFF Orientation (tag 274) values 2-8 as canvas transforms of the stored w x h pixels.
@@ -106,8 +111,8 @@ async function decode(bytes: ArrayBuffer): Promise<OffscreenCanvas> {
       throw new Refused('pages')
     }
     const [page] = UTIF.decode(bytes)
-    const width = Number(page?.t256?.[0])
-    const height = Number(page?.t257?.[0])
+    const width = Number(firstTagValue(page?.t256))
+    const height = Number(firstTagValue(page?.t257))
     assertPixels(width, height)
     UTIF.decodeImage(bytes, page)
     const rgba = UTIF.toRGBA8(page)
@@ -125,7 +130,7 @@ async function decode(bytes: ArrayBuffer): Promise<OffscreenCanvas> {
       0,
       0
     )
-    return upright(canvas, Number(page?.t274?.[0]))
+    return upright(canvas, Number(firstTagValue(page?.t274)))
   }
   throw new Error('Not a HEIC, HEIF or TIFF image')
 }
@@ -162,7 +167,7 @@ self.onmessage = ({ data }: MessageEvent<ArrayBuffer>): void => {
       self.postMessage({
         ok: false,
         reason: error instanceof Refused ? error.reason : 'failed',
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       } satisfies AgentImageConvertResponse)
   )
 }

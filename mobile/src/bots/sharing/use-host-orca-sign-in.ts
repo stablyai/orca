@@ -10,14 +10,17 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rp
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 
-const FlowSchema = z.looseObject({
+export const FlowSchema = z.looseObject({
   flowId: z.string(),
   revision: z.number(),
   phase: z.string(),
   prompt: z
     .looseObject({ kind: z.string().optional(), verificationUrl: z.string().optional() })
     .optional(),
-  error: z.string().optional()
+  error: z.string().optional(),
+  // An older or newer host may send neither or a shape this phone doesn't know: keep the flow.
+  errorCode: z.string().optional().catch(undefined),
+  errorParams: z.record(z.string(), z.string()).optional().catch(undefined)
 })
 
 type Flow = z.infer<typeof FlowSchema>
@@ -55,7 +58,7 @@ const RETRY_MS = 2_000
 export type HostOrcaSignIn =
   | { phase: 'idle' }
   | { phase: 'waiting' }
-  | { phase: 'failed'; error: string }
+  | { phase: 'failed'; error: string; errorCode?: string; errorParams?: Record<string, string> }
 
 /** "Sign in to publish": the computer's own Orca sign-in, approved in the phone's browser. */
 export function useHostOrcaSignIn(
@@ -92,7 +95,14 @@ export function useHostOrcaSignIn(
       if (flow.phase === 'failed' || flow.phase === 'cancelled') {
         flowRef.current = null
         setView(
-          flow.phase === 'failed' ? { phase: 'failed', error: flow.error ?? '' } : { phase: 'idle' }
+          flow.phase === 'failed'
+            ? {
+                phase: 'failed',
+                error: flow.error ?? '',
+                errorCode: flow.errorCode,
+                errorParams: flow.errorParams
+              }
+            : { phase: 'idle' }
         )
         return
       }

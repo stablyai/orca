@@ -6,9 +6,9 @@ import {
   type RepoWorkspaceCleanupPolicy,
   type WorkspaceCleanupRules
 } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { WorkspaceCleanupPreview } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isSameRepoRow } from '@/store/repos/repo-host-identity'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
@@ -41,6 +41,7 @@ import {
 import { getWorkspaceCleanupSettingsSearchParts } from '../../workspace-cleanup/workspace-cleanup-settings-search'
 import { useWorkspaceCleanupChangeFlow } from '../../workspace-cleanup/use-workspace-cleanup-change-flow'
 import { useWorkspaceCleanupRulePreviews } from '../../workspace-cleanup/use-workspace-cleanup-rule-previews'
+import { appStoreActions } from '@/store/actions'
 
 type Policy = RepoWorkspaceCleanupPolicy | null
 type Baseline = { currentPolicy: Policy; globalRules: WorkspaceCleanupRules }
@@ -63,9 +64,9 @@ export function RepositoryWorkspaceCleanupSection({
   forceVisible: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const searchQuery = useAppStore((state) => state.settingsSearchQuery)
-  const settings = useAppStore((state) => state.settings)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const searchQuery = useAppStoreKey('settingsSearchQuery')
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
   const owner = resolveRepoWorkspaceCleanupOwner(repo)
   const target = owner ?? { kind: 'local' as const }
   const ownerKey = owner?.kind === 'environment' ? owner.environmentId : 'local'
@@ -88,7 +89,7 @@ export function RepositoryWorkspaceCleanupSection({
       : next
 
   const previewPolicy = (candidate: Policy) =>
-    callRuntimeRpc<WorkspaceCleanupPreview>(
+    callRuntimeRpc(
       target,
       'workspaceCleanup.preview',
       { repoOverride: { repoId: repo.id, policy: serialize(candidate) } },

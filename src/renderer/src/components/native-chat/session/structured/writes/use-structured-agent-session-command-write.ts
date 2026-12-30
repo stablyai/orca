@@ -17,7 +17,7 @@ import type {
   StructuredAgentSessionWrite,
   StructuredAgentSessionWriteOutcome
 } from './use-structured-agent-session-mutate'
-import { holdStructuredAgentSessionSends } from '../delivery/structured-agent-session-pending-sends'
+import { holdStructuredAgentSessionSends } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 
 type ClearHold = { sessionId: string; release: () => void }
 // The tab-close release of a hold whose view was released, by the kept hold ref it belongs to.
@@ -90,7 +90,7 @@ export function useStructuredAgentSessionCommandWrite(
   return useCallback(
     async (command, delivery, instructions) => {
       const send = () =>
-        write<AgentSessionConversationCommandResult>(
+        write(
           'agentSession.conversationCommand',
           'agentSession.conversationCommand',
           agentSessionConversationCommandFields(command, { instructions, delivery })

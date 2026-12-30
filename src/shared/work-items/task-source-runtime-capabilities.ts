@@ -19,6 +19,8 @@ export const LINEAR_ISSUE_ATTRIBUTE_FILTER_RUNTIME_CAPABILITY =
 /** Hosts that answer github.listViewerPullRequests for the All of GitHub pull request scope. */
 export const GITHUB_VIEWER_PULL_REQUESTS_RUNTIME_CAPABILITY =
   'github.viewer-pull-requests.v1' as const
+export const LINEAR_ISSUE_LIST_TEAM_FILTER_RUNTIME_CAPABILITY =
+  'linear.issue-list-team-filter.v1' as const
 /** Phones may call jira.connect; older hosts keep the "connect on your desktop" prompt. */
 export const JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY = 'jira.mobile-connect.v1' as const
 
@@ -30,6 +32,7 @@ export const TASK_SOURCE_RUNTIME_CAPABILITIES = [
   GITHUB_VIEWER_PULL_REQUESTS_RUNTIME_CAPABILITY,
   GITHUB_IMAGE_ATTACHMENT_CAPABILITY,
   LINEAR_ISSUE_ATTRIBUTE_FILTER_RUNTIME_CAPABILITY,
+  LINEAR_ISSUE_LIST_TEAM_FILTER_RUNTIME_CAPABILITY,
   JIRA_TRANSITION_FIELDS_RUNTIME_CAPABILITY,
   JIRA_AGENT_ACCESS_RUNTIME_CAPABILITY,
   JIRA_CURRENT_SPRINT_RUNTIME_CAPABILITY,

@@ -1,14 +1,14 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { Project } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import type { WslDistrosInUse } from '../preflight/wsl-renderer-reask-deferrals'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   getRepoExecutionHostId,
   getRepoRoutingConnectionId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { resolveLocalProjectRuntime } from '../../workspaces/execution-host/local-folder-runtime'
 import { getWorktreeMirrorDistroForRuntime } from '../../workspaces/execution-host/project-runtime-git-options'
 
@@ -22,7 +22,7 @@ function projectRuntimeDistro(
 }
 
 function addProjectRuntimeDistros(store: RuntimeStore, repos: Repo[], add: (d: unknown) => void) {
-  if (typeof store.getProjects !== 'function' || typeof store.getSettings !== 'function') {
+  if (typeof store.getSettings !== 'function') {
     return
   }
   // One catalog copy and one settings read per pass, not one per repo (STA-25106).
@@ -74,7 +74,7 @@ export function readWslDistrosUsedByProjects(store: RuntimeStore): ReadonlySet<s
   }
   addProjectRuntimeDistros(store, repos, add)
   // A folder workspace (no repo) under \\wsl.localhost\<distro> is just as much a reader.
-  for (const folder of store.getFolderWorkspaces?.() ?? []) {
+  for (const folder of store.getFolderWorkspaces()) {
     if (!folder.connectionId) {
       add(parseWslUncPath(folder.folderPath)?.distro)
     }

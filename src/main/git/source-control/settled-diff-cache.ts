@@ -1,7 +1,7 @@
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { unrefTimer } from '../../../shared/timers/unref-timer'
-import type { GitDiffResult } from '../../../shared/git/diff/git-diff-compare-types'
-import type { GitLineStats } from '../../../shared/git/status/git-uncommitted-line-stats'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { unrefTimer } from '#shared/timers/unref-timer'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
+import type { GitLineStats } from '#shared/git/status/git-uncommitted-line-stats'
 import {
   canProveUnchangedByStamp,
   isDiffStampClockSkewed,

@@ -6,6 +6,7 @@ import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { Server } from 'lucide-react-native'
+import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
@@ -28,6 +29,10 @@ import { useBackClaim } from '../navigation/use-back-claim'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import {
+  useHostScreenConnection,
+  useHostConnectionInputs
+} from '../transport/connection/client-context-connection-metrics'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
@@ -40,6 +45,7 @@ import { MobileMcpWorkspacesPage } from './MobileMcpWorkspacesPage'
 import type { PhoneMcpServer } from './mcp-server-operations'
 import { useMcpServerActions } from './use-mcp-server-actions'
 import { useMcpServersData } from './use-mcp-servers-data'
+import { useMcpHostBotsEnabled } from './use-mcp-host-bots-enabled'
 import { useMcpHostName } from './use-mcp-host-name'
 
 export function MobileMcpServersScreen() {
@@ -57,6 +63,8 @@ export function MobileMcpServersScreen() {
   const forceReconnect = useForceReconnect()
   const { statusPending, statusReadable } = useHostProtocolGates()
   const capable = useRouteCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
+  const botsCapable = useRouteCapability(BOTS_MOBILE_RUNTIME_CAPABILITY)
+  const showBotsHint = useMcpHostBotsEnabled(hostId, client, capable && botsCapable, executionHost)
   const data = useMcpServersData(hostId, client, capable, { executionHost, online })
   const { message, action, showToast, showActionToast } = useTransientToast()
   const actions = useMcpServerActions({
@@ -71,6 +79,7 @@ export function MobileMcpServersScreen() {
   const workspacesPager = useOptionPager<'workspaces'>()
   const [openedId, setOpenedId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [unsaved, setUnsaved] = useState(false)
   const [signingIn, setSigningIn] = useState<PhoneMcpServer | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const servers = data.list?.servers ?? []
@@ -110,13 +119,15 @@ export function MobileMcpServersScreen() {
           : null,
     [client, forceReconnect, hostId, workspaceServer]
   )
+  const lastConnectedAt = client?.getLastConnectedAt() ?? null
   const offlineBanner = useHostOfflineBanner({
     client,
     connState,
-    lastConnectedAt: client?.getLastConnectedAt() ?? null,
-    outage: connState === 'disconnected',
+    lastConnectedAt,
+    // Only a first connect that failed is sure: a resume or a brief drop reads as disconnected too.
+    outage: connState === 'disconnected' && lastConnectedAt === null,
     forceReconnect: reconnect,
-    hasData: true,
+    hasData: data.list !== null || adding,
     asOf: data.listUpdatedAt
   })
   const banner = offlineBanner ? (
@@ -153,9 +164,16 @@ export function MobileMcpServersScreen() {
 
   // Only claim MCP servers are unavailable once connected status is readable and settled.
   const provenUnavailable = !capable && online && !statusPending && statusReadable
-  const connecting = connState === 'connecting' || connState === 'reconnecting'
+  const connectionInputs = useHostConnectionInputs(hostId)
   const showList = data.list !== null && !provenUnavailable
 
+  const { waiting, onReconnect } = useHostScreenConnection(
+    connState,
+    connectionInputs,
+    t,
+    showList ? undefined : hostId,
+    reconnect
+  )
   const list = (
     <McpPageFrame
       title={t('mcpServers.title', 'MCP servers')}
@@ -185,13 +203,13 @@ export function MobileMcpServersScreen() {
           title={t('mcpServers.unavailable', 'MCP servers aren’t on {{host}}', { host: hostName })}
         />
       ) : !online ? (
-        connecting ? (
+        waiting ? (
           <MobileStateView
             loading
             title={t('mcpServers.connecting', 'Connecting to {{host}}…', { host: hostName })}
           />
         ) : (
-          <MobileOfflineState hostName={hostName} onReconnect={reconnect} />
+          <MobileOfflineState hostName={hostName} onReconnect={onReconnect} />
         )
       ) : data.listError ? (
         <MobileLoadErrorState error={data.listError} onRetry={() => void data.reread(true)} />
@@ -228,6 +246,7 @@ export function MobileMcpServersScreen() {
               server={opened}
               workspaces={data.workspaces}
               workspacesLoaded={data.workspacesLoaded}
+              showBotsHint={showBotsHint}
               online={online}
               banner={banner}
               onBack={workspacesPager.close}
@@ -246,6 +265,7 @@ export function MobileMcpServersScreen() {
       </View>
       <BottomDrawer
         visible={adding}
+        dismissible={!unsaved}
         onClose={() => setAdding(false)}
         onAfterClose={() => {
           setSigningIn(signInAfterAdd.current)
@@ -258,6 +278,7 @@ export function MobileMcpServersScreen() {
         <View style={styles.sheet}>
           <SheetPageScroll style={styles.sheet}>
             <MobileMcpAddSheet
+              onUnsavedChange={setUnsaved}
               client={client}
               hostName={hostName}
               servers={servers}

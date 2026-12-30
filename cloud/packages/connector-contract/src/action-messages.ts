@@ -62,7 +62,11 @@ export const workspaceRef = (source: ConnectorActionSource, workspaceId: string)
 // find acts on one.
 export const CONNECTOR_USER_CONTAINER = 'user'
 
-export const userRef = (source: ConnectorActionSource, workspaceId: string, userId: string): ConnectorRef => ({
+export const userRef = (
+  source: ConnectorActionSource,
+  workspaceId: string,
+  userId: string
+): ConnectorRef => ({
   source,
   workspaceId,
   containerId: CONNECTOR_USER_CONTAINER,
@@ -117,8 +121,14 @@ export function parseConnectorRef(raw: string): ConnectorRef | null {
   }
   const [workspaceId, containerId, threadId, messageId] = ids
   // Only a message's thread slot may be empty.
-  const threadOk = threadId === undefined || validId(threadId) || (threadId === '' && messageId !== undefined)
-  if (!validId(workspaceId) || !validId(containerId) || !threadOk || (messageId !== undefined && !validId(messageId))) {
+  const threadOk =
+    threadId === undefined || validId(threadId) || (threadId === '' && messageId !== undefined)
+  if (
+    !validId(workspaceId) ||
+    !validId(containerId) ||
+    !threadOk ||
+    (messageId !== undefined && !validId(messageId))
+  ) {
     return null
   }
   return {

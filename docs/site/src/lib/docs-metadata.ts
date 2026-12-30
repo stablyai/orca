@@ -5,6 +5,65 @@ import { docsVersioning } from '../../versioning.config'
 
 const docsRoot = join(/*turbopackIgnore: true*/ process.cwd(), 'content', 'docs')
 const lastModifiedCache = new Map<string, Date>()
+let gitLastModifiedIndex: Map<string, Date> | null = null
+
+function loadGitLastModifiedIndex(): Map<string, Date> {
+  if (gitLastModifiedIndex) {
+    return gitLastModifiedIndex
+  }
+  const index = new Map<string, Date>()
+  try {
+    // Single-pass git log populates every doc timestamp once instead of spawning git per page.
+    const output = execFileSync(
+      'git',
+      [
+        '-c',
+        'core.quotepath=off',
+        'log',
+        '--cc',
+        '--format=commit:%cI',
+        '--name-only',
+        '--',
+        'content/docs'
+      ],
+      {
+        cwd: process.cwd(),
+        encoding: 'utf8',
+        maxBuffer: 16 * 1024 * 1024,
+        stdio: ['ignore', 'pipe', 'ignore']
+      }
+    )
+    let currentDate: Date | undefined
+    for (const rawLine of output.split(/\r?\n/)) {
+      const line = rawLine.trim()
+      if (!line) {
+        continue
+      }
+      if (line.startsWith('commit:')) {
+        const parsed = new Date(line.slice('commit:'.length))
+        currentDate = Number.isNaN(parsed.getTime()) ? undefined : parsed
+        continue
+      }
+      if (!currentDate) {
+        continue
+      }
+      const normalized = line.replace(/\\/g, '/')
+      const marker = 'content/docs/'
+      const markerIndex = normalized.indexOf(marker)
+      if (markerIndex === -1) {
+        continue
+      }
+      const relative = normalized.slice(markerIndex + marker.length)
+      if (!index.has(relative)) {
+        index.set(relative, currentDate)
+      }
+    }
+  } catch {
+    // Fall back to filesystem mtime in gitless build environments.
+  }
+  gitLastModifiedIndex = index
+  return index
+}
 
 function resolveDocFilePath(relativePath: string): string {
   return join(/*turbopackIgnore: true*/ docsRoot, relativePath)
@@ -15,43 +74,27 @@ export function getDocGithubEditUrl(relativePath: string): string {
 }
 
 export function getDocRawMarkdownPath(slug?: string[]): string {
-  return slug && slug.length > 0 ? `/docs/raw/${slug.join('/')}` : '/docs/raw'
+  // The orca.dev proxy only forwards `/docs` and `/docs/*`, so `/docs.md` never reaches this app there.
+  return slug && slug.length > 0 ? `/docs/${slug.join('/')}.md` : '/docs/index.md'
 }
 
 export function getDocLastModified(relativePath: string): Date {
-  const cached = lastModifiedCache.get(relativePath)
+  const normalizedPath = relativePath.replace(/\\/g, '/')
+  const cached = lastModifiedCache.get(normalizedPath)
   if (cached) {
     return cached
   }
 
-  const filePath = resolveDocFilePath(relativePath)
-  let resolved: Date | undefined
-
-  try {
-    const iso = execFileSync('git', ['log', '-1', '--format=%cI', '--', filePath], {
-      cwd: process.cwd(),
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore']
-    }).trim()
-    if (iso) {
-      const parsed = new Date(iso)
-      if (!Number.isNaN(parsed.getTime())) {
-        resolved = parsed
-      }
-    }
-  } catch {
-    // Fall back to filesystem mtime in gitless build environments.
-  }
-
+  let resolved = loadGitLastModifiedIndex().get(normalizedPath)
   if (!resolved) {
     try {
-      resolved = statSync(filePath).mtime
+      resolved = statSync(resolveDocFilePath(relativePath)).mtime
     } catch {
       resolved = new Date()
     }
   }
 
-  lastModifiedCache.set(relativePath, resolved)
+  lastModifiedCache.set(normalizedPath, resolved)
   return resolved
 }
 

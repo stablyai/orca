@@ -13,7 +13,7 @@ import { readCodexAutoSandbox } from '../launch/codex-structured-auto-sandbox'
 import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import type { CodexSandboxPolicy } from '../launch/codex-structured-sandbox-policy'
 
-type PermissionHost = {
+type PermissionHost = Pick<CodexSession, 'readOnly'> & {
   connection: Pick<CodexSession['connection'], 'request'>
   permissions?: CodexSession['permissions']
 }
@@ -89,10 +89,12 @@ export async function admitCodexTurnPermission(
 ): Promise<unknown> {
   let prepared = false
   const enqueue: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (
-    mode,
+    chosen,
     _inheritRunning,
     body
   ) => {
+    // A read-only thread's approvals are answered by Orca's allow-list, which sees them only under Ask.
+    const mode = session.readOnly ? 'ask' : chosen
     if (mode === 'auto' && !prepared) {
       return { kind: 'prepare' }
     }

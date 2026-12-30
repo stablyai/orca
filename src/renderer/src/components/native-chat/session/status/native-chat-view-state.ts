@@ -1,4 +1,4 @@
-import type { NativeChatSession } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatSession } from '#shared/native-chat/native-chat-types'
 import type { StructuredAgentSessionLaunchLifecycle } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 
 /** Ready renders the transcript; isWorking adds live activity. Other variants replace the pane. */
@@ -65,4 +65,18 @@ export function structuredChatHistoryPhase(
   return launch.lifecycle === 'failed' || launch.lifecycle === 'visibility-unknown'
     ? 'unread'
     : 'known'
+}
+
+/** True on an already-created empty chat before any turn or history exists. */
+export function isPreWorkEmptyStructuredChat(
+  historyPhase: 'reading' | 'unread' | 'known',
+  viewState: NativeChatViewState,
+  controller: { hasOlder: boolean; turnId: string | null }
+): boolean {
+  return (
+    historyPhase === 'known' &&
+    viewState.kind === 'empty' &&
+    !controller.hasOlder &&
+    controller.turnId === null
+  )
 }

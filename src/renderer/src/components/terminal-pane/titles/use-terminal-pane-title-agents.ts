@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import type { KeyedEntityStore } from '@/store/keyed-subscriptions/keyed-entity-store'
 import { getAppLiveTabTitleStore } from '@/store/keyed-subscriptions/live-tab-title-store'
 import {
