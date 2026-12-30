@@ -37,6 +37,7 @@ import {
 } from '../../agent-session-attachments/agent-session-attachment-claims'
 import { CommandReceiptExistsError } from '../../agent-session-journal/writing/command-receipt-transaction'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
+import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
 
 export type AgentSessionTurnContext = {
   forkInstall?: JournalForkInstall
@@ -59,6 +60,7 @@ export type AgentSessionTurnContext = {
   failureTextContext?: AgentSessionFailureWordsContext
   /** Commit success alongside its accepting write or standalone receipt. */
   operationReceipt?: AgentSessionOperationReceipt
+  turnContext?: Pick<StructuredAgentSessionTurnContext, 'mentions'>
   now: () => number
 }
 

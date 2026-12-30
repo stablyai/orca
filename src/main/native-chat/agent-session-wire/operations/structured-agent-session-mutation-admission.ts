@@ -47,6 +47,7 @@ import {
 } from './structured-agent-session-mutation-turn-context'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
+import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
 import { admitCommandReceiptMutation } from './structured-agent-session-command-admission'
 
 import {
@@ -82,6 +83,7 @@ export type AgentSessionMutationRequest<TValue> = {
   ) => Promise<AgentSessionMutationSessionPreparation>
   publish: (journal: AgentSessionJournal) => void
   wakeDelivery?: (sessionId: string) => void
+  turnContext?: Pick<StructuredAgentSessionTurnContext, 'mentions'>
   now: () => number
 }
 

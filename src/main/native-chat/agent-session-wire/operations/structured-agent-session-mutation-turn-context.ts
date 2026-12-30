@@ -37,6 +37,7 @@ export function mutationTurnContext<TValue>(
         .then(() => undefined),
     resolvedBy: request.callerKey,
     publish: () => request.publish(journal),
+    ...(request.turnContext ? { turnContext: request.turnContext } : {}),
     now: () => request.now()
   }
 }

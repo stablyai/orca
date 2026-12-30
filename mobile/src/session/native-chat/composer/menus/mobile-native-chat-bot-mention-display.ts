@@ -7,9 +7,12 @@ import {
   removedGroupMentionSpaces
 } from '../../../../../../src/shared/bots/groups/bot-group-mention-spaces'
 import {
-  botMentionLabel,
-  botMentionsAt
-} from '../../../../../../src/shared/bots/turns/bot-mention-context'
+  botMentionDisplay as formatBotMentionDisplay,
+  draftOffset,
+  shownOffset,
+  type BotMentionDisplay,
+  type BotMentionSelection
+} from '../../../../../../src/shared/bots/turns/bot-mention-display'
 import {
   queuedEditOffsetForKeptImages,
   queuedEditTextForKeptImages
@@ -21,64 +24,14 @@ import {
 } from '../../../../dictation/mobile-dictation-text-insertion'
 import { FIELD_SHOWS_TOKENS } from './mobile-native-chat-field-shows-tokens'
 
-type Span = { start: number; end: number; shownStart: number; shownEnd: number }
-
-export type BotMentionDisplay = { text: string; spans: readonly Span[] }
+export type { BotMentionDisplay }
+export { draftOffset, shownOffset }
 
 export function botMentionDisplay(source: string): BotMentionDisplay {
-  if (FIELD_SHOWS_TOKENS) {
-    return { text: source, spans: [] }
-  }
-  const spans: Span[] = []
-  let text = ''
-  let at = 0
-  for (const mention of botMentionsAt(source)) {
-    text += source.slice(at, mention.start)
-    const shown = botMentionLabel(mention)
-    spans.push({
-      start: mention.start,
-      end: mention.end,
-      shownStart: text.length,
-      shownEnd: text.length + shown.length
-    })
-    text += shown
-    at = mention.end
-  }
-  return { text: text + source.slice(at), spans }
+  return FIELD_SHOWS_TOKENS ? { text: source, spans: [] } : formatBotMentionDisplay(source)
 }
 
-/** A field offset in the draft; one inside a token lands after it, or before it for the start of a
- *  selection, which so takes the whole token. */
-export function draftOffset(display: BotMentionDisplay, shown: number, before = false): number {
-  let delta = 0
-  for (const span of display.spans) {
-    if (shown <= span.shownStart) {
-      break
-    }
-    if (shown < span.shownEnd) {
-      return before ? span.start : span.end
-    }
-    delta = span.end - span.shownEnd
-  }
-  return shown + delta
-}
-
-/** A draft offset in the field; one inside a token lands after it. */
-export function shownOffset(display: BotMentionDisplay, offset: number): number {
-  let delta = 0
-  for (const span of display.spans) {
-    if (offset <= span.start) {
-      break
-    }
-    if (offset < span.end) {
-      return span.shownEnd
-    }
-    delta = span.shownEnd - span.end
-  }
-  return offset + delta
-}
-
-type Selection = { start: number; end: number }
+type Selection = BotMentionSelection
 
 type DraftImages = readonly { id: string }[]
 const NO_IMAGES: DraftImages = []
@@ -217,7 +170,6 @@ export function shownDictationPreview<Preview extends { before: string; after: s
     }
   )
 }
-
 /** The draft after the field's text became `shown`, from the selection it had (draft offsets);
  *  `caret` is set when the field's own caret would be wrong, as the draft shows other than typed. */
 export function draftAfterFieldEdit(

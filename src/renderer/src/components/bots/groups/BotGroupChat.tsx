@@ -403,6 +403,7 @@ export function BotGroupChat({
               messages={loaded}
               sessions={sessions}
               bots={localBots}
+              room={room}
               post={post}
               isPosting={pendingPost !== null}
               onError={setError}

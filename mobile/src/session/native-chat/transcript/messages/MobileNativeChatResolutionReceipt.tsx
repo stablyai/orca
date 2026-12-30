@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native'
 import { ShieldCheck, ShieldMinus, ShieldQuestion, ShieldX } from 'lucide-react-native'
+import { botMentionDisplay } from '../../../../../../src/shared/bots/turns/bot-mention-display'
 import {
   nativeChatReceiptAnswerHeading,
   nativeChatReceiptAnswers,
@@ -211,7 +212,9 @@ function QuestionRecord({
       ? answer.attachments
         ? fileNames(answer)
         : copy.emptyAnswer
-      : (answer.answer ?? copy.unavailable)
+      : answer.answer === null
+        ? copy.unavailable
+        : botMentionDisplay(answer.answer).text
   const parts = cancelled
     ? [{ text: copy.questionCancelled, name: null }]
     : answers.length === 1

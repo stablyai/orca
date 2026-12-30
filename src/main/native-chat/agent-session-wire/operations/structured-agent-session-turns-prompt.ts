@@ -34,6 +34,7 @@ import {
   readContextStructuredAgentSessionTurnScope
 } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionTurnContext, TurnOutcome } from './structured-agent-session-turns'
+import { withQuestionBotMentions } from './structured-agent-session-prompt-mentions'
 
 export type AgentSessionPromptRequest = {
   itemId: string
@@ -192,12 +193,13 @@ export async function performPrompt(
   }
   const committed: { item?: Awaited<ReturnType<typeof ctx.journal.appendItem>> } = {}
   const handedOff: string[] = []
+  const providerResponse = await withQuestionBotMentions(ctx, prompt, choice)
   try {
     await ctx.adapter.answerPrompt({
       sessionId: ctx.sessionId,
       itemId: input.itemId,
       kind: input.kind,
-      response,
+      response: providerResponse,
       fence: ctx.fence,
       handedOff: (itemIds) => handedOff.push(...itemIds),
       commit: async () => {

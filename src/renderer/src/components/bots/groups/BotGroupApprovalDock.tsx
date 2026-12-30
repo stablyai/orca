@@ -3,6 +3,9 @@ import { useState } from 'react'
 import { NativeChatApprovalCard } from '../../native-chat/prompts/NativeChatApprovalCard'
 import { NativeChatQuestionCard } from '../../native-chat/prompts/NativeChatQuestionCard'
 import { NativeChatStructuredQuestionCard } from '../../native-chat/prompts/NativeChatStructuredQuestionCard'
+import type { NativeChatComposerRoom } from '@/components/native-chat/composer/native-chat-composer-types'
+import { NativeChatBotChatRoomContext } from '@/components/native-chat/native-chat-room-context'
+import { BotWorkspaceChatRoom } from '../chats/use-bot-chat-composer-room'
 import { chatApprovalFromJournal } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { sayNativeChatApprovalTranslated } from '../../native-chat/prompts/native-chat-interactive-prompt'
 import { agentSessionPromptQuestions } from '../../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
@@ -37,6 +40,7 @@ export function BotGroupApprovalDock({
   messages,
   sessions,
   bots,
+  room,
   post,
   isPosting,
   onError
@@ -46,6 +50,7 @@ export function BotGroupApprovalDock({
   sessions: ReadonlyMap<string, BotGroupSession>
   /** The room's members on its own host. */
   bots: readonly Bot[]
+  room?: NativeChatComposerRoom
   post: (text: string) => Promise<BotGroupMessage | null>
   isPosting: boolean
   onError: (error: string | null) => void
@@ -81,6 +86,7 @@ export function BotGroupApprovalDock({
     waiting.find((member) => sessions.get(member.sessionId)?.prompts.length) ??
     waiting[0]
   const session = member && sessions.get(member.sessionId)
+  const memberBot = member ? bots.find((bot) => bot.id === member.botId) : undefined
   const prompt = useBotLinkPrompt(member?.sessionId ?? '', session?.prompts ?? NO_PROMPTS)
   if (!member || !session) {
     return null
@@ -124,27 +130,40 @@ export function BotGroupApprovalDock({
         </div>
       )}
       {prompt ? (
-        <Request
-          key={member.sessionId}
-          sessionId={member.sessionId}
-          session={session}
-          prompt={prompt}
-        />
+        memberBot ? (
+          <BotWorkspaceChatRoom
+            key={member.sessionId}
+            workspaceId={memberBot.folderWorkspaceId}
+            hostId={memberBot.hostId}
+            sessionId={member.sessionId}
+          >
+            <Request sessionId={member.sessionId} session={session} prompt={prompt} />
+          </BotWorkspaceChatRoom>
+        ) : (
+          <Request
+            key={member.sessionId}
+            sessionId={member.sessionId}
+            session={session}
+            prompt={prompt}
+          />
+        )
       ) : asyncQuestion && cardKeys ? (
-        <NativeChatQuestionCard
-          key={cardKeys.promptKey}
-          prompt={asyncQuestion.prompt}
-          memoryKey={cardKeys.memoryKey}
-          isSubmitting={
-            asyncQuestion.answerPending ||
-            isPosting ||
-            answers.holds(member.sessionId, cardKeys.promptKey)
-          }
-          onAnswer={(selections) =>
-            answer(cardKeys.promptKey, formatAskAnswer(asyncQuestion.prompt, selections))
-          }
-          onCancel={asyncQuestion.dismiss}
-        />
+        <NativeChatBotChatRoomContext.Provider value={room}>
+          <NativeChatQuestionCard
+            key={cardKeys.promptKey}
+            prompt={asyncQuestion.prompt}
+            memoryKey={cardKeys.memoryKey}
+            isSubmitting={
+              asyncQuestion.answerPending ||
+              isPosting ||
+              answers.holds(member.sessionId, cardKeys.promptKey)
+            }
+            onAnswer={(selections) =>
+              answer(cardKeys.promptKey, formatAskAnswer(asyncQuestion.prompt, selections))
+            }
+            onCancel={asyncQuestion.dismiss}
+          />
+        </NativeChatBotChatRoomContext.Provider>
       ) : null}
     </div>
   )

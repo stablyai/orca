@@ -6,6 +6,7 @@ import {
   BOT_CHAT_MENTION_PREFIX,
   botChatIdLabel,
   botMentionLabel,
+  botMentionsAt,
   botMentionTokens
 } from '../../../../shared/bots/turns/bot-mention-context'
 import { BOT_ADDRESS_PREFIX } from '../../../../shared/bot-roster'
@@ -181,6 +182,41 @@ function BotChatMentionChip({
       )}
     </span>
   )
+}
+
+/** Plain text with bound bot tokens (`[Bot: Name](bot:id)` / `(bot-chat:id/chatId)`) shown as chips. */
+export function NativeChatBotMentionText({ text }: { text: string }): React.JSX.Element {
+  const tokens = botMentionsAt(text)
+  if (tokens.length === 0) {
+    return <>{text}</>
+  }
+  const nodes: ReactNode[] = []
+  let at = 0
+  for (const token of tokens) {
+    if (token.start > at) {
+      nodes.push(text.slice(at, token.start))
+    }
+    nodes.push(
+      token.chatId ? (
+        <BotChatMentionChip
+          key={token.start}
+          data-orca-mention="bot"
+          chat={`${token.id}/${token.chatId}`}
+        >
+          {botMentionLabel(token)}
+        </BotChatMentionChip>
+      ) : (
+        <span key={token.start} data-orca-mention="bot" className={MENTION_CHIP}>
+          {botMentionLabel(token)}
+        </span>
+      )
+    )
+    at = token.end
+  }
+  if (at < text.length) {
+    nodes.push(text.slice(at))
+  }
+  return <>{nodes}</>
 }
 
 /** Chips room members' `@Name`s; with `slackMentions`, a Slack message's mentions, code and bold too;

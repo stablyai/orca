@@ -1,4 +1,5 @@
 import { NativeChatQuestionText } from './NativeChatQuestionText'
+import { NativeChatBotMentionText } from '../native-chat-markdown-mentions'
 import { NativeChatQuestionAttachmentChips } from './NativeChatQuestionAttachments'
 import { NativeChatImageAttachments } from '../media/images/NativeChatImageAttachments'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
@@ -96,16 +97,19 @@ export function NativeChatResolutionReceipt({
               hidden={answer.answer === '' && answer.attachments !== undefined}
               className="line-clamp-3 whitespace-pre-wrap break-words"
             >
-              {answer.answer === ''
-                ? t(
-                    'components.native-chat.receipt.emptyAnswer',
-                    NATIVE_CHAT_RECEIPT_COPY.emptyAnswer
-                  )
-                : (answer.answer ??
-                  t(
-                    'components.native-chat.receipt.unavailable',
-                    NATIVE_CHAT_RECEIPT_COPY.unavailable
-                  ))}
+              {answer.answer === '' ? (
+                t(
+                  'components.native-chat.receipt.emptyAnswer',
+                  NATIVE_CHAT_RECEIPT_COPY.emptyAnswer
+                )
+              ) : answer.answer === null ? (
+                t(
+                  'components.native-chat.receipt.unavailable',
+                  NATIVE_CHAT_RECEIPT_COPY.unavailable
+                )
+              ) : (
+                <NativeChatBotMentionText text={answer.answer} />
+              )}
             </p>
             {answer.attachments ? (
               <>

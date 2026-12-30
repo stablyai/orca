@@ -87,3 +87,105 @@ it('keeps a saved, handed-off answer when its delivered mark cannot be written',
   expect(statuses).toEqual([])
   expect(warnings).toEqual(['marking answers delivered failed'])
 })
+
+it('appends bot mention context for the provider without storing it in the journal, and skips typed-value fields', async () => {
+  const delivered: unknown[] = []
+  const saved: unknown[] = []
+  const resolvedMentions: string[] = []
+  const promptCard: AgentJournalRenderItem = {
+    ...card,
+    body: {
+      kind: 'question',
+      question: 'Who should handle this?',
+      options: [],
+      questions: [
+        {
+          id: 'q1',
+          question: 'Who should handle this?',
+          options: [],
+          multiSelect: false,
+          freeTextQuestionId: 'q1'
+        },
+        {
+          id: 'q2',
+          question: 'Callback URL',
+          options: [],
+          multiSelect: false,
+          freeTextQuestionId: 'q2',
+          freeTextInput: { typedValue: true }
+        }
+      ],
+      resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
+    }
+  }
+  const live = { activeTurn: { turnId: 't', item: { itemId: 'turn-item' } }, working: true }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answering reads only these fields; the rest of the context is never touched here.
+  const ctx = {
+    sessionId: 's',
+    fence: 1,
+    resolvedBy: 'client',
+    now: () => 2,
+    logger: { warn: () => {}, error: () => {} },
+    readWork: async (read: { kind: string }) => (read.kind === 'item' ? { current: true } : live),
+    turnContext: {
+      mentions: async (
+        _sessionId: string,
+        message: { blocks: readonly { type: string; text?: string }[] }
+      ) => {
+        const text = message.blocks.map((block) => block.text ?? '').join('')
+        resolvedMentions.push(text)
+        return "<orca_context>Scout is the user's Orca bot.</orca_context>"
+      }
+    },
+    adapter: {
+      answerPrompt: async (input: { response: unknown; commit: () => Promise<void> }) => {
+        delivered.push(input.response)
+        await input.commit()
+      }
+    },
+    journal: {
+      reads: { item: async () => promptCard },
+      mutatePrompt: async (mutation: { resolution: unknown }) => {
+        saved.push(mutation.resolution)
+        return { itemId, revision: 2, cursor: null }
+      },
+      appendItem: async () => {},
+      markPromptsDelivered: async () => {}
+    }
+  } as unknown as AgentSessionTurnContext
+
+  const outcome = await performPrompt(ctx, {
+    itemId,
+    expectedRevision: 1,
+    kind: 'question',
+    answers: [
+      { questionId: 'q1', optionIds: [], other: 'Ask [Bot: Scout](bot:b1) to review' },
+      { questionId: 'q2', optionIds: [], other: '[Bot: Scout](bot:b1)' }
+    ]
+  })
+
+  expect(outcome.ok).toBe(true)
+  expect(resolvedMentions).toEqual(['Ask [Bot: Scout](bot:b1) to review'])
+  expect(delivered).toEqual([
+    {
+      kind: 'answers',
+      answers: [
+        {
+          questionId: 'q1',
+          optionIds: [],
+          other:
+            "Ask [Bot: Scout](bot:b1) to review\n\n<orca_context>Scout is the user's Orca bot.</orca_context>"
+        },
+        { questionId: 'q2', optionIds: [], other: '[Bot: Scout](bot:b1)' }
+      ]
+    }
+  ])
+  expect(saved).toEqual([
+    expect.objectContaining({
+      answers: [
+        { questionId: 'q1', optionIds: [], other: 'Ask [Bot: Scout](bot:b1) to review' },
+        { questionId: 'q2', optionIds: [], other: '[Bot: Scout](bot:b1)' }
+      ]
+    })
+  ])
+})
