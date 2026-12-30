@@ -36,3 +36,12 @@ export function hookOutcomeRowBody(
           : [header, ...lines].join('\n')
   }
 }
+
+/** What the hook said, from a saved sent-back row; null for a row without a reason. */
+export function hookSentBackReason(text: string): string | null {
+  const { header } = HOOK_OUTCOME_ROWS['sent-back']
+  const reason = text.startsWith(header)
+    ? text.slice(header.length).replace(/^[:.]/, '').trim()
+    : ''
+  return reason || null
+}

@@ -23530,6 +23530,7 @@
       },
       "notices": {
         "contextCleared": "Contexto borrado",
+        "hook": "Hook: {{reason}}",
         "compaction": "Contexto compactado",
         "configurationWarning": "{{agent}}: advertencia de configuración. Ver detalles.",
         "deprecationNotice": "{{agent}}: aviso de obsolescencia. Ver detalles.",
@@ -26857,6 +26858,10 @@
         "close": "Cerrar",
         "closeAgent": "Cerrar agente"
       }
+    },
+    "paneHeader": {
+      "split": "Dividir",
+      "buttons": "Botones del encabezado"
     }
   },
   "dashboardPopout": {
