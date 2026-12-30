@@ -1,5 +1,12 @@
 import { ChevronDown, MessageCircle, X } from 'lucide-react'
-import { useLayoutEffect, useMemo, useRef, type ComponentProps } from 'react'
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject
+} from 'react'
 import { getEffectiveKeybindingsForAction } from '#shared/keybindings/effective'
 import { isStartPageChatBinding } from '#shared/keybindings/window-shortcut-policy'
 import { Button } from '@/components/ui/button'
@@ -85,6 +92,60 @@ function navigateProjectRow(event: React.KeyboardEvent<HTMLFieldSetElement>, sta
     event.preventDefault()
     next.focus()
   }
+}
+
+function RowDivider() {
+  return <span className="mx-1 h-4 w-px shrink-0 bg-border" />
+}
+
+/** The row at its natural width, unseen, so the shown chips never affect how many fit. */
+function ProjectRowSizer({
+  sizerRef,
+  chat,
+  options,
+  numberHint,
+  chipClass,
+  smallestClass,
+  more
+}: {
+  sizerRef: RefObject<HTMLDivElement | null>
+  chat: ReactNode
+  options: PickerProps['options']
+  numberHint: (id: string) => ReactNode
+  chipClass: string
+  smallestClass: string
+  more: ReactNode
+}) {
+  return (
+    <div aria-hidden="true" className="invisible absolute inset-x-0 top-0 h-0 overflow-hidden">
+      <div ref={sizerRef} className="flex w-max items-center gap-1.5">
+        {chat ? (
+          <span data-sizer="fixed" className="flex items-center gap-1.5">
+            <Button asChild variant="choice-toggle-quiet" size="choice">
+              <span>{chat}</span>
+            </Button>
+            <RowDivider />
+          </span>
+        ) : null}
+        {options.map((option) => (
+          <Button key={option.id} asChild variant="choice-toggle" size="choice">
+            <span data-sizer="project" className={chipClass}>
+              <ProjectOptionMark option={option} />
+              <span className="min-w-12 flex-auto truncate">{option.displayName}</span>
+              {numberHint(option.id)}
+            </span>
+          </Button>
+        ))}
+        <span data-sizer="smallest" className={smallestClass} />
+        <Button asChild variant="choice-chip" size="xs">
+          <span data-sizer="fixed">
+            {more}
+            <ChevronDown className="size-3.5" />
+          </span>
+        </Button>
+      </div>
+    </div>
+  )
 }
 
 export function StartPageProjectPicker({
@@ -175,7 +236,6 @@ export function StartPageProjectPicker({
       <Shortcut {...shortcuts.chat} />
     </>
   )
-  const divider = <span className="mx-1 h-4 w-px shrink-0 bg-border" />
 
   return (
     <fieldset
@@ -188,35 +248,20 @@ export function StartPageProjectPicker({
         stacked && 'flex-col'
       )}
     >
-      <div aria-hidden="true" className="invisible absolute inset-x-0 top-0 h-0 overflow-hidden">
-        <div ref={sizerRef} className="flex w-max items-center gap-1.5">
-          {onChat ? (
-            <span data-sizer="fixed" className="flex items-center gap-1.5">
-              <Button asChild variant="choice-toggle-quiet" size="choice">
-                <span>{chatContent}</span>
-              </Button>
-              {divider}
-            </span>
-          ) : null}
-          {numbered.map((option) => (
-            <Button key={option.id} asChild variant="choice-toggle" size="choice">
-              <span data-sizer="project" className={chipClass}>
-                <ProjectOptionMark option={option} />
-                <span className="min-w-12 flex-auto truncate">{option.displayName}</span>
-                {numberHint(option.id)}
-              </span>
-            </Button>
-          ))}
-          <span data-sizer="smallest" className={mac ? 'w-28' : 'w-32'} />
-          <Button asChild variant="choice-chip" size="xs">
-            <span data-sizer="fixed">
-              {t('startPage.moreProjects', '+{{count}} more', { count: picker.options.length })}
-              <Shortcut {...shortcuts.search} />
-              <ChevronDown className="size-3.5" />
-            </span>
-          </Button>
-        </div>
-      </div>
+      <ProjectRowSizer
+        sizerRef={sizerRef}
+        chat={onChat ? chatContent : null}
+        options={numbered}
+        numberHint={numberHint}
+        chipClass={chipClass}
+        smallestClass={mac ? 'w-28' : 'w-32'}
+        more={
+          <>
+            {t('startPage.moreProjects', '+{{count}} more', { count: picker.options.length })}
+            <Shortcut {...shortcuts.search} />
+          </>
+        }
+      />
       {onChat ? (
         <>
           <Button
@@ -228,7 +273,7 @@ export function StartPageProjectPicker({
           >
             {chatContent}
           </Button>
-          {!stacked && ranked.length > 0 && divider}
+          {!stacked && ranked.length > 0 && <RowDivider />}
         </>
       ) : null}
       <div className="flex min-w-0 max-w-full items-center justify-center gap-1.5">
