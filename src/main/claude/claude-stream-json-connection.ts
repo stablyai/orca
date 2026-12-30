@@ -26,6 +26,7 @@ import { claudeStreamJsonExitError } from './sdk-transport/claude-stream-json-ex
 import { withObservedProviderExit } from '../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import type { ProviderProcessCloseOptions } from '../provider-process/provider-process-close'
 import { withLostProviderOutcome } from '../provider-process/provider-process-exit-status'
+import { notifyRuntimeListeners } from '../runtime/events/runtime-listener-delivery'
 import { isRecord } from '#shared/validation/record'
 
 /** Bound output draining after proven exit so inherited pipes cannot hold close open. */
@@ -136,11 +137,12 @@ export async function openClaudeStreamJsonConnection(
   let closing = false
   let terminalError: Error | null = null
   let faultReported = false
-  let exitReported = false
+  let exitState: 'open' | 'draining' | 'reported' | 'timed-out' = 'open'
+  let readerDrain: Promise<void | false> | undefined
   let closePromise: Promise<boolean> | null = null
   let readingBarrier: PromiseWithResolvers<void> | null = null
   const pauseReading = (): void => {
-    if (closing || managed.rootVerdict === 'exited' || terminalError || readingBarrier) {
+    if (closing || readingBarrier || (terminalError && exitState !== 'draining')) {
       return
     }
     readingBarrier = Promise.withResolvers<void>()
@@ -150,6 +152,8 @@ export async function openClaudeStreamJsonConnection(
     readingBarrier = null
   }
   const waitUntilReadable = (): Promise<void> => readingBarrier?.promise ?? Promise.resolve()
+  const readerTimedOut = (): boolean => exitState === 'timed-out'
+  const isHandedOff = (): boolean => 'handedOff' in child && child.handedOff === true
   // Share descendant evidence across close retries and fault cleanup.
   const tree = spawner.treeReaper(() => managed.rootVerdict === 'exited')
 
@@ -169,7 +173,9 @@ export async function openClaudeStreamJsonConnection(
   }
 
   const handleUnexpectedEnd = (cause?: Error, settled = false): void => {
-    resumeReading()
+    if (exitState !== 'open') {
+      return
+    }
     if (!terminalError) {
       const error = claudeStreamJsonExitError(managed.stderrTail(), managed.exitStatus, cause)
       terminalError = withProviderSpawnAbsence(error, managed.spawnAbsence)
@@ -177,21 +183,39 @@ export async function openClaudeStreamJsonConnection(
     withLostProviderOutcome(terminalError, child)
     // Drained EOF can reach the SDK before the same child's exit/close publishes its proof.
     if (child.outcomeLost && !managed.exitStatus && !settled) {
+      resumeReading()
       return
     }
+    const expected = closing
+    const rootExited = managed.rootVerdict === 'exited' && !managed.processless
+    if (rootExited) {
+      exitState = 'draining'
+    } else {
+      resumeReading()
+    }
     // One physical exit reaches both callbacks; mark it first so onFault cannot treat it as live-root.
-    if (managed.rootExitObserved && !closing) {
+    if (managed.rootExitObserved && !expected) {
       withObservedProviderExit(terminalError)
     }
-    inbox.fail(terminalError)
-    if (!closing && !faultReported) {
+    const error = terminalError
+    inbox.fail(error)
+    if (!expected && !faultReported) {
       faultReported = true
-      handlers.onFault?.(terminalError)
+      notifyRuntimeListeners([handlers], (h) => h.onFault?.(error), 'Claude fault')
     }
-    if (managed.rootVerdict === 'exited' && !managed.processless && !exitReported) {
-      exitReported = true
-      handlers.onExit?.(terminalError, { expected: closing })
-      exited.resolve(terminalError)
+    if (rootExited) {
+      const report = (drained?: void | false): void => {
+        exitState = drained === false ? 'timed-out' : 'reported'
+        resumeReading()
+        notifyRuntimeListeners([handlers], (h) => h.onExit?.(error, { expected }), 'Claude exit')
+        exited.resolve(error)
+      }
+      // Exit retires the chat. The SDK can still hold its final messages behind journal backpressure.
+      if (expected || isHandedOff()) {
+        report()
+      } else {
+        void drainReader().then(report)
+      }
     }
   }
 
@@ -211,12 +235,18 @@ export async function openClaudeStreamJsonConnection(
       try {
         for (;;) {
           await waitUntilReadable()
+          if (readerTimedOut()) {
+            break
+          }
           const next = await iterator.next()
           if (next.done) {
             completed = true
             break
           }
           await waitUntilReadable()
+          if (readerTimedOut()) {
+            break
+          }
           if (!isRecord(next.value)) {
             throw new Error('claude stream-json yielded a non-object message')
           }
@@ -232,6 +262,14 @@ export async function openClaudeStreamJsonConnection(
       await handleTransportFailure(error instanceof Error ? error : new Error(String(error)))
     }
   })()
+
+  // Exit and close share one deadline, even if the SDK never finishes reading.
+  const drainReader = (): Promise<void | false> =>
+    (readerDrain ??= withTimeout<void | false>(
+      readerDone,
+      CLAUDE_READER_DRAIN_AFTER_EXIT_MS,
+      false
+    ))
 
   managed.onExit(() => handleUnexpectedEnd())
   child.on('error', (error) => {
@@ -266,8 +304,6 @@ export async function openClaudeStreamJsonConnection(
     return inbox.push(message as unknown as SDKUserMessage, beforeDispatch)
   }
 
-  const isHandedOff = (): boolean => 'handedOff' in child && child.handedOff === true
-
   const close = (options?: ProviderProcessCloseOptions): Promise<boolean> => {
     closePromise ??= (async () => {
       closing = true
@@ -297,11 +333,7 @@ export async function openClaudeStreamJsonConnection(
         closePromise = null
         return false
       }
-      if (
-        !isHandedOff() &&
-        (await withTimeout<void | false>(readerDone, CLAUDE_READER_DRAIN_AFTER_EXIT_MS, false)) ===
-          false
-      ) {
+      if (!isHandedOff() && (await drainReader()) === false) {
         console.warn('[claude-stream-json] output still open after the proven exit:', {
           pid: spawner.pid
         })
