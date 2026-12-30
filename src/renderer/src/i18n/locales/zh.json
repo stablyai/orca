@@ -595,6 +595,8 @@
         "unavailable": "浏览器身份不可用"
       },
       "sitePermissions": {
+        "unsaved": "此更改现已生效，但无法保存。退出 Orca 后可能会丢失。",
+        "changeFailed": "无法更改此权限。请重试。",
         "allow": "允许",
         "block": "阻止",
         "search": {

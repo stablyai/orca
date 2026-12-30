@@ -1,3 +1,4 @@
+import type { RelayNetwork } from '../orcad/orcad-relay'
 import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
@@ -35,6 +36,7 @@ export type BackendCoreHost = {
   /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
   desktopProfile?: boolean
   windowRestoresTerminals?: boolean
+  relayNetwork?: () => RelayNetwork | undefined
   openBrowser?: OpenAccountBrowser
   hasSavedTabWindows?: boolean
   options: OrcadOptions

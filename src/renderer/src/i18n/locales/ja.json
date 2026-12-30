@@ -595,6 +595,8 @@
         "unavailable": "ブラウザ ID が利用できません。"
       },
       "sitePermissions": {
+        "unsaved": "この変更は現在有効ですが、保存できませんでした。Orca を終了すると失われる可能性があります。",
+        "changeFailed": "この権限を変更できませんでした。もう一度お試しください。",
         "allow": "許可する",
         "block": "ブロック",
         "search": {

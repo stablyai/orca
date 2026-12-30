@@ -1,7 +1,7 @@
 // Which Add to chat target list is open at a screen point; kept apart from the menu so editors
 // can open it without loading the menu's components.
-import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import type { LaunchSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type AddToChatSource = {
   worktreeId: string
