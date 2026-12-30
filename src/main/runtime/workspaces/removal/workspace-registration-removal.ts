@@ -32,7 +32,7 @@ import {
 import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { getFolderWorkspaceRootId } from '../../../workspaces/catalog/folder-workspace-model'
+import { getRuntimeFolderWorkspaceRootId } from '../catalog/runtime-folder-workspace'
 import { cancelLocalNaming } from '../../../text-generation/execution/source-control-generation-lanes'
 import { killAllProcessesForWorktree } from './lazy-worktree-teardown'
 import { teardownFolderWorkspacePtys } from './folder-workspace-pty-teardown'
@@ -158,7 +158,7 @@ export async function removeOrphanOrFolderWorktree({
     return undefined
   }
   await assertRuntimeWorktreeRemovalTargetUnchanged(store, removalTarget)
-  if (removalTarget.id === getFolderWorkspaceRootId(repo)) {
+  if (removalTarget.id === getRuntimeFolderWorkspaceRootId(repo)) {
     throw new Error('Cannot delete the project root workspace. Remove the folder project instead.')
   }
   const existingMeta =

@@ -1,5 +1,10 @@
+import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
-import { getProjectHostSetupWorktreeMeta } from '#shared/project/host-setup/project-host-setup-lookup'
+import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../../shared/worktree/id'
+import {
+  getProjectHostSetupWorktreeMeta,
+  getWorkspaceOwnershipUpdates
+} from '../../../../shared/project/host-setup/project-host-setup-lookup'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type {
   DetectedWorktree,
@@ -10,15 +15,22 @@ import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-cont
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getRepoOwnedWorktreeMeta } from '../../../workspaces/catalog/worktree-metadata-ownership'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { getFolderWorkspaceInstanceIdentity } from '../../../workspaces/catalog/folder-workspace-model'
+import {
+  getRuntimeFolderWorkspaceRootId,
+  mergeRuntimeFolderWorkspace
+} from './runtime-folder-workspace'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { isWslMoveRepoBlocked } from '../../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import {
   hostWorktreeTargetForRepo,
   readWorktreeMetaForRepo
 } from '../../../persistence/host-qualified-worktree-meta'
-import { readFolderWorkspaceListing } from '../../../workspaces/catalog/folder-workspace-listing'
+import {
+  compareFolderWorkspaces,
+  readFolderWorkspaceListing
+} from '../../../workspaces/catalog/folder-workspace-listing'
 import { getLocalWorktreeCatalogVersion } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
 import {
@@ -38,6 +50,11 @@ export async function isLocalRuntimeWorktreePathMissing(
   return isWorktreePathMissing(worktreePath, access.statPath)
 }
 
+function getRuntimeFolderWorkspaceInstanceIdentity(repo: Repo, worktreeId: string): string {
+  const prefix = `${getRuntimeFolderWorkspaceRootId(repo)}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
+  return worktreeId.startsWith(prefix) ? worktreeId.slice(prefix.length) : randomUUID()
+}
+
 type FolderWorkspaceStore = Pick<
   RuntimeStore,
   | 'getAllWorktreeMeta'
@@ -54,31 +71,30 @@ function runtimeFolderWorkspaceRows(
   stamp: boolean
 ): Worktree[] {
   const expectedHostId = getRepoExecutionHostId(repo)
+  const { ids, metadata: allMeta } = readFolderWorkspaceListing(store, repo, repoOwnerCount)
   const canWrite = stamp && !isWslMoveRepoBlocked(repo)
-  // Repo-backed setups derive their identity from the registration. Avoid scanning the
-  // entire setup catalog once per repo when projecting a fleet snapshot.
-  const ownership = getProjectHostSetupWorktreeMeta([], repo)
-  return readFolderWorkspaceListing(
-    store,
-    repo,
-    repoOwnerCount,
-    ownership,
-    (worktreeId, existing, updates) => {
-      const repair = Object.keys(updates).length > 0
-      // Project missing ownership on ordinary folders without turning a read into a new write.
-      const needsStamp = !existing?.instanceId || (repo.linkedFolderProjectId && repair)
-      let meta: Partial<WorktreeMeta> = repair ? { ...existing, ...updates } : (existing ?? {})
-      if (canWrite && (existing || repoOwnerCount === 1) && needsStamp) {
-        meta = store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
-          ...updates,
-          instanceId: existing?.instanceId ?? getFolderWorkspaceInstanceIdentity(repo, worktreeId),
-          ...(existing ? {} : { displayName: repo.displayName, lastActivityAt: Date.now() })
-        })
-      }
-      const hostId = repoOwnerCount === 1 ? (meta.hostId ?? expectedHostId) : expectedHostId
-      return meta.hostId === hostId ? meta : { ...meta, hostId }
+  const ownership = repo.linkedFolderProjectId
+    ? getProjectHostSetupWorktreeMeta([], repo)
+    : undefined
+  const rows = ids.map((worktreeId) => {
+    const existing = getRepoOwnedWorktreeMeta(repo, worktreeId, allMeta, repoOwnerCount)
+    const updates = ownership ? getWorkspaceOwnershipUpdates(ownership, existing) : undefined
+    const repair = updates && Object.keys(updates).length > 0
+    let meta: Partial<WorktreeMeta> = repair ? { ...existing, ...updates } : (existing ?? {})
+    if (canWrite && (existing || repoOwnerCount === 1) && (!existing?.instanceId || repair)) {
+      meta = store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), {
+        ...updates,
+        instanceId:
+          existing?.instanceId ?? getRuntimeFolderWorkspaceInstanceIdentity(repo, worktreeId),
+        ...(existing ? {} : { displayName: repo.displayName, lastActivityAt: Date.now() })
+      })
     }
-  )
+    return {
+      ...mergeRuntimeFolderWorkspace(repo, worktreeId, meta),
+      hostId: repoOwnerCount === 1 ? (meta.hostId ?? expectedHostId) : expectedHostId
+    }
+  })
+  return rows.sort(compareFolderWorkspaces)
 }
 
 export function listRuntimeFolderWorkspaces(

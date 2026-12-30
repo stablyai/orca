@@ -22,11 +22,17 @@ export function getFolderWorkspaceInstanceIdentity(repo: Repo, worktreeId: strin
   return worktreeId.startsWith(prefix) ? worktreeId.slice(prefix.length) : randomUUID()
 }
 
-export function mergeFolderWorkspace(
-  repo: Repo,
-  worktreeId: string,
-  meta: Partial<WorktreeMeta>
-): Worktree {
+export function isFolderWorkspaceIdForRepo(repo: Repo, worktreeId: string): boolean {
+  const rootId = getFolderWorkspaceRootId(repo)
+  return (
+    worktreeId === rootId ||
+    (worktreeId.length > rootId.length &&
+      worktreeId.startsWith(rootId) &&
+      worktreeId.startsWith(FOLDER_WORKSPACE_INSTANCE_SEPARATOR, rootId.length))
+  )
+}
+
+export function mergeFolderWorkspace(repo: Repo, worktreeId: string, meta: WorktreeMeta): Worktree {
   const creatorProvenance = normalizeWorkspaceCreatorProvenance(meta.creatorProvenance)
   const taskFolderBranch =
     meta.taskFolderMembers?.find((member) => member.kind === 'git' && member.branch)?.branch ?? ''
