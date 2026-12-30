@@ -39,8 +39,7 @@ export type BotTurnGiven = BotTurnSkills & {
   lastHad: { soul: string | null; memory: string | null }
   /** The files in this launch's start text, for an agent that gets it back when compacted. */
   startFiles: BotHomeFiles | null
-  /** Compacted since its last turn: what turns had told it by then, and the start texts of the
-   *  launches that compacted it. Null: not compacted, or not known. */
+  /** Since a compaction: what turns had told it, and the start text it ran on. Null: none, or unsure. */
   compacted: { soul: string; memoryText: string; starts: readonly BotHomeFiles[] } | null
   /** A home update went out unconfirmed: compacted now, what the chat was told is unknown. */
   updating: boolean
