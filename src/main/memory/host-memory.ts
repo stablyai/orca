@@ -21,21 +21,41 @@ let darwinRetryDelayMs = 0
 let linuxAvailabilitySupported = true
 
 export async function collectHostMemory(): Promise<HostMemory> {
-  const total = nonNegativeNumber(os.totalmem())
-  const free = Math.min(total, nonNegativeNumber(os.freemem()))
-  const preferred = await readAvailableMemory(os.platform(), total)
-  const available = Math.min(total, Math.max(free, preferred?.bytes ?? free))
+  const { total, free, available, source } = await readHostMemory()
   const used = Math.max(0, total - available)
 
   return {
     totalMemory: total,
     freeMemory: free,
     availableMemory: available,
-    availableMemorySource: preferred?.source ?? 'free-memory',
+    availableMemorySource: source,
     usedMemory: used,
     memoryUsagePercent: total > 0 ? (used / total) * 100 : 0,
     cpuCoreCount: Math.max(1, os.cpus().length),
     loadAverage1m: nonNegativeNumber(os.loadavg()[0])
+  }
+}
+
+/** collectHostMemory's used and total alone, without its per-core CPU read. */
+export async function readHostMemoryUse(): Promise<Pick<HostMemory, 'usedMemory' | 'totalMemory'>> {
+  const { total, available } = await readHostMemory()
+  return { usedMemory: Math.max(0, total - available), totalMemory: total }
+}
+
+async function readHostMemory(): Promise<{
+  total: number
+  free: number
+  available: number
+  source: HostAvailableMemorySource
+}> {
+  const total = nonNegativeNumber(os.totalmem())
+  const free = Math.min(total, nonNegativeNumber(os.freemem()))
+  const preferred = await readAvailableMemory(os.platform(), total)
+  return {
+    total,
+    free,
+    available: Math.min(total, Math.max(free, preferred?.bytes ?? free)),
+    source: preferred?.source ?? 'free-memory'
   }
 }
 
