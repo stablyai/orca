@@ -13,15 +13,18 @@ type SwapLayer = { key: string; node: ReactNode }
 /**
  * Eases a composer control in when what it does changes (Send, Stop, the mic's states).
  * `icon` swaps sit inside a live Pressable: both layers ignore touches and the old icon fades
- * out on top, so the press never moves off the control mid-hold.
+ * out on top, so the press never moves off the control mid-hold. `line` swaps a line of words the
+ * same way, in place.
  */
 export function MobileNativeChatControlSwap({
   swapKey,
   icon = false,
+  line = false,
   children
 }: {
   swapKey: string
   icon?: boolean
+  line?: boolean
   children: ReactNode
 }): React.JSX.Element {
   const reducedMotion = useReduceMotion()
@@ -36,7 +39,7 @@ export function MobileNativeChatControlSwap({
     if (previous.key === swapKey) {
       return
     }
-    setLeaving(icon ? previous : null)
+    setLeaving(icon || line ? previous : null)
     progress.setValue(0)
     Animated.timing(progress, {
       toValue: 1,
@@ -52,10 +55,12 @@ export function MobileNativeChatControlSwap({
   useEffect(() => () => progress.stopAnimation(), [progress])
 
   const scale = (from: number, to: number) =>
-    reducedMotion ? 1 : progress.interpolate({ inputRange: [0, 1], outputRange: [from, to] })
-  const touches = icon ? 'none' : 'box-none'
+    reducedMotion || line
+      ? 1
+      : progress.interpolate({ inputRange: [0, 1], outputRange: [from, to] })
+  const touches = icon || line ? 'none' : 'box-none'
   return (
-    <View pointerEvents={touches} style={styles.slot}>
+    <View pointerEvents={touches} style={line ? styles.line : styles.slot}>
       <Animated.View
         pointerEvents={touches}
         style={{ opacity: progress, transform: [{ scale: scale(SWAP_FROM_SCALE, 1) }] }}
@@ -66,10 +71,11 @@ export function MobileNativeChatControlSwap({
         <Animated.View
           key={leaving.key}
           pointerEvents="none"
+          aria-hidden
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
           style={[
-            styles.leaving,
+            line ? styles.leavingLine : styles.leaving,
             {
               opacity: progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
               transform: [{ scale: scale(1, SWAP_FROM_SCALE) }]
@@ -85,5 +91,7 @@ export function MobileNativeChatControlSwap({
 
 const styles = StyleSheet.create({
   slot: { alignItems: 'center', justifyContent: 'center' },
+  line: { flexShrink: 1, justifyContent: 'center' },
+  leavingLine: { ...StyleSheet.absoluteFill, justifyContent: 'center' },
   leaving: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' }
 })
