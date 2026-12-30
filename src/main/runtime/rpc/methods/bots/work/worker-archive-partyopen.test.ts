@@ -19,6 +19,7 @@ import { dispatchPtySpawn } from '../../../../../ipc/pty/spawn/spawn-dispatch'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { verifyCheckoutIdentity } from '../../../../orchestration/workers/checkout-identity'
+import * as ptyRegistry from '../../../../../providers/pty/registry'
 
 const tempDirs: string[] = []
 const dbs: OrchestrationDb[] = []
@@ -478,9 +479,12 @@ describe('checkout identity & partyOpen concurrency (#88729)', () => {
       const selection = new RuntimeWorkspaceSelection({
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store covers folder scope.
         getStore: () => store as never,
-        resolveCandidate: async () => ({ kind: 'folder', folder }),
+        resolveCandidate: async () => ({ kind: 'folder', folder, hostId: 'local' }),
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: folder row conversion.
-        folderToWorktree: (f) => folderWorkspaceToWorktree(f) as never
+        folderToWorktree: (f) => folderWorkspaceToWorktree(f) as never,
+        floatingToWorktree: () => {
+          throw new Error('unexpected floating')
+        }
       })
       const targets = new TerminalWorkspaceTargets({
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store covers launch target.
@@ -508,12 +512,17 @@ describe('checkout identity & partyOpen concurrency (#88729)', () => {
         new WorktreeTerminalLeases(() => {})
       )
       const providerSpawn = vi.fn(async () => ({ id: 'pty-fld-1', incarnationId: 'inc-fld-1' }))
+      const provider = { spawn: providerSpawn }
+      if (!cfg.spawnConnectionId) {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal provider covers spawn preflight.
+        vi.spyOn(ptyRegistry, 'getLocalPtyProvider').mockReturnValue(provider as never)
+      }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal adapter exercises real lease + spawn guard.
       const adapter = {
         state: {
           spawnOptions: { cwd: dir },
           cwd: dir,
-          provider: { spawn: providerSpawn },
+          provider,
           result: { id: '' },
           releaseWorktreeSpawn: undefined,
           preAdoptedStablePane: null,
@@ -590,14 +599,27 @@ describe('checkout identity & partyOpen concurrency (#88729)', () => {
     await expect(dispatchPtySpawn(wrongHost.adapter)).rejects.toThrow('checkout_identity_changed')
     expect(wrongHost.providerSpawn).not.toHaveBeenCalled()
 
-    const deleted = await runFolderCheck({
-      createdAt: Date.parse('2026-12-28T11:59:00.000Z'),
-      deleted: true
-    })
+    const deletedStore = {
+      getSettings: () => ({}),
+      getRepos: () => [],
+      getRepo: () => undefined,
+      getProjectGroups: () => [{ id: 'grp-1', name: 'Group 1', connectionId: null }],
+      getFolderWorkspaces: () => [],
+      getFolderWorkspace: () => undefined,
+      peekWorktreeMetaForHost: () => undefined
+    }
+    const deletedAdmission = new ProjectTerminalSpawnAdmission(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store covers deleted folder.
+      () => deletedStore as never,
+      new WorktreeTerminalLeases(() => {})
+    )
     await expect(
-      deleted.admission.acquire(spawnWorktreeTarget('folder:fld-worker-1', null), {
+      runFolderCheck({ createdAt: Date.parse('2026-12-28T11:59:00.000Z'), deleted: true })
+    ).rejects.toThrow('selector_not_found')
+    await expect(
+      deletedAdmission.acquire(spawnWorktreeTarget('folder:fld-worker-1', null), {
         expectedCheckout,
-        resolveExpectedCheckoutWorkspace: async () => deleted.scope
+        resolveExpectedCheckoutWorkspace: async () => original.scope
       })
     ).rejects.toThrow('checkout_identity_changed')
   })

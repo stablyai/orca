@@ -107,7 +107,10 @@ export class RuntimeWorkspaceSelection {
       path: workspace.folderPath,
       connectionId,
       repo: null,
-      folderWorkspace: workspace
+      folderWorkspace: workspace,
+      // Folder UUID ids are minted per creation and never reused.
+      instanceId: workspace.id,
+      createdAt: workspace.createdAt
     }
   }
 
