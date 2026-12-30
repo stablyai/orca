@@ -4,9 +4,9 @@ import type { SharedBotHostFailures } from './shared-bot-host-failures'
 import {
   SHARED_HOSTS_HOLD_WHILE_AWAY,
   type SharedBotHostsState
-} from '../../../shared/bots/shared-with-me/shared-bot-hosts'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RpcResponse } from '../../../shared/remote-runtime/rpc/rpc-response-shape'
+} from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RpcResponse } from '#shared/remote-runtime/rpc/rpc-response-shape'
 import {
   endSharedBotHostConnections,
   sharedBotHostLink,
@@ -23,7 +23,7 @@ import { SharedBotHeldSends } from './shared-bot-held-sends'
 import { sharedBotUnshared } from './shared-bot-host-answers'
 import { callHoldingHost } from './shared-bot-held-call'
 import type { MineShare } from './shared-bot-pairing'
-import { SerialRerun } from '../../../shared/concurrency/serial-rerun'
+import { SerialRerun } from '#shared/concurrency/serial-rerun'
 import { CloudSharesSupport, type SharedBotsCloud } from './shared-bots-cloud'
 import { SharedBotOfferWaits } from './shared-bot-offer-waits'
 import { SharedBotPhoneGrants } from './shared-bot-phone-grants'

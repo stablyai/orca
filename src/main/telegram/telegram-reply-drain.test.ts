@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   JournalConnectorReplyOutcome,
   JournalConnectorReplyRow
-} from '../../shared/agent-session/journal/journal-connector-reply'
-import { BotSchema, type Bot } from '../../shared/bot-types'
+} from '#shared/agent-session/journal/journal-connector-reply'
+import { BotSchema, type Bot } from '#shared/bot-types'
 import { installLocalItemCards, type LocalItemCards } from '../bots/items/bot-item-local-cards'
 import { postToLocalResultPlace } from '../bots/runs/bot-result-place'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
