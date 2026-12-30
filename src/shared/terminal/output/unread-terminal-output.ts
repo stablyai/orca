@@ -2,7 +2,7 @@ import { advanceWholeEscapeTail } from '../protocol/escape/terminal-partial-esca
 import { CoveredOutputSignals } from './terminal-covered-output-signals'
 
 // More than a viewer queues, and short enough to read at once.
-const DEFAULT_MAX_CHARS = 320 * 1024
+const MAX_CHARS = 320 * 1024
 const BLOCK_CHARS = 32
 const MAX_CHARS_READ_AHEAD = 32 * 1024
 
@@ -16,12 +16,8 @@ type Block = {
   startsInEscape: boolean
   /** What came before it is unknown, or not in the block before. */
   followsGap: boolean
-  /** Some output before it never came, and no image told what escape that left. */
-  isAfterLoss: boolean
   /** Rewritten output has no position for each character. */
   isRewritten: boolean
-  /** The viewer dropped it while it still waits for output before it. */
-  isSkipped?: boolean
   /** What an early read found; null when that is not worth keeping. */
   read?: { signals: string; scan: CoveredOutputSignals; textTail: string } | null
 }
@@ -33,7 +29,6 @@ export class UnreadTerminalOutput {
   private chars = 0
   private openEscape = ''
   private endSeq = 0
-  private isAfterLoss = false
   private numbering: number
   readonly readers = new Set<UnreadOutputReader>()
 
@@ -41,8 +36,7 @@ export class UnreadTerminalOutput {
   constructor(
     openEscape: string,
     seq: number,
-    private readonly currentNumbering: () => number,
-    private readonly maxChars = DEFAULT_MAX_CHARS
+    private readonly currentNumbering: () => number
   ) {
     this.numbering = currentNumbering()
     this.startIn(openEscape, seq)
@@ -60,84 +54,19 @@ export class UnreadTerminalOutput {
     const startSeq = meta.seq - rawLength
     this.noteNumbering(startSeq)
     this.trim()
-    this.isAfterLoss ||= startSeq !== this.endSeq
     this.blocks.push({
       startSeq,
       seq: meta.seq,
       data,
       startsInEscape: this.openEscape !== '',
       followsGap: startSeq !== this.endSeq,
-      isAfterLoss: this.isAfterLoss,
       isRewritten: meta.transformed === true || rawLength !== data.length
     })
     this.endSeq = meta.seq
     this.openEscape = escapeTail ? escapeTail.after : advanceWholeEscapeTail(this.openEscape, data)
     this.chars += data.length + BLOCK_CHARS
-    if (this.chars > this.maxChars) {
+    if (this.chars > MAX_CHARS) {
       this.trim()
-    }
-  }
-
-  /** What the output up to `seq` ends in, for a viewer that never got that output. */
-  noteEscapeAt(seq: number, openEscape: string): void {
-    this.noteNumbering(seq)
-    const isSplit = this.splitAfterGap(seq, openEscape)
-    const { blocks } = this
-    const next = blocks.findIndex(({ startSeq }) => startSeq >= seq)
-    const index = next === -1 ? blocks.length : next
-    const isKnown =
-      blocks.some((block) => block.seq === seq || (block.startSeq < seq && seq < block.seq)) ||
-      (index === blocks.length && (seq < this.endSeq || (seq === this.endSeq && !this.isAfterLoss)))
-    if (!isSplit && (isKnown || (blocks[index]?.startSeq ?? seq) > seq)) {
-      return
-    }
-    this.openEscape = openEscape
-    this.isAfterLoss = false
-    for (const block of blocks.slice(index)) {
-      block.isAfterLoss = false
-      block.read = undefined
-      block.startsInEscape = this.openEscape !== ''
-      this.openEscape = advanceWholeEscapeTail(this.openEscape, block.data)
-    }
-    if (openEscape) {
-      this.endSeq = Math.max(this.endSeq, seq)
-      blocks.splice(index, 0, escapeBlock(openEscape, seq))
-      this.chars += openEscape.length + BLOCK_CHARS
-    }
-  }
-
-  /** Output behind a gap can start in the middle of an escape, so an image that ends in it knows better. */
-  private splitAfterGap(seq: number, openEscape: string): boolean {
-    const index = this.blocks.findIndex((block) => block.startSeq < seq && seq <= block.seq)
-    const block = this.blocks[index]
-    if (!block?.isAfterLoss || block.isRewritten) {
-      return false
-    }
-    const scan = new UnreadOutputScan(this.blocks)
-    scan.readTo(seq)
-    // Older hosts leave out the string that an escape ends.
-    if (scan.openEscape.endsWith(openEscape)) {
-      return false
-    }
-    const at = seq - block.startSeq
-    const front = { ...block, read: undefined, seq, data: block.data.slice(0, at) }
-    const rest = {
-      ...block,
-      read: undefined,
-      followsGap: false,
-      startSeq: seq,
-      data: block.data.slice(at)
-    }
-    this.blocks.splice(index, 1, front, ...(rest.data ? [rest] : []))
-    this.chars += BLOCK_CHARS
-    return true
-  }
-
-  /** For one viewer that dropped the block up to `seq`, but has yet to get output before it. */
-  skipBlock(seq: number): void {
-    const dropped = this.blocks.findLast((block) => block.seq === seq)
-    if (dropped) {
-      dropped.isSkipped = true
     }
   }
 
@@ -199,7 +128,7 @@ export class UnreadTerminalOutput {
     let chars = this.chars
     for (let index = 0; index < blocks.length; index += 1) {
       const { startSeq, startsInEscape, data } = blocks[index]!
-      if (startSeq > settledSeq && this.chars <= this.maxChars) {
+      if (startSeq > settledSeq && this.chars <= MAX_CHARS) {
         break
       }
       if (!startsInEscape) {
@@ -209,7 +138,7 @@ export class UnreadTerminalOutput {
       chars -= data.length + BLOCK_CHARS
     }
     blocks.splice(0, count)
-    if (this.chars > this.maxChars) {
+    if (this.chars > MAX_CHARS) {
       // One endless escape or block: what follows only needs to know whether an escape is open.
       this.startIn(this.openEscape, last.seq)
     }
@@ -223,16 +152,8 @@ function escapeBlock(data: string, seq: number): Block {
     data,
     startsInEscape: false,
     followsGap: true,
-    isAfterLoss: false,
     isRewritten: true
   }
-}
-
-/** The unfinished escape that `text` ends in, long clipboard writes included. */
-export function openEscapeOf(text: string): string {
-  const signals = new CoveredOutputSignals()
-  signals.read(text)
-  return signals.openSequence || advanceWholeEscapeTail('', text) || signals.resumeSequence
 }
 
 export class UnreadOutputScan {
@@ -255,7 +176,7 @@ export class UnreadOutputScan {
     let newChars = 0
     for (; this.index < this.blocks.length; this.index += 1, this.readChars = 0) {
       const block = this.blocks[this.index]!
-      const { startSeq, data, followsGap, isRewritten, isSkipped, seq: endSeq, read } = block
+      const { startSeq, data, followsGap, isRewritten, seq: endSeq, read } = block
       if (startSeq > seq || newChars >= maxNewChars) {
         break
       }
@@ -267,15 +188,15 @@ export class UnreadOutputScan {
         this.text += '\x18'
       }
       if (read && isWhole && this.readChars === 0) {
-        signals += isSkipped ? '' : read.signals
-        this.text += isSkipped ? '\x18' : data
+        signals += read.signals
+        this.text += data
         this.scan = read.scan.fork()
         this.textTail = read.textTail
       } else if (end > this.readChars) {
         const text = data.slice(this.readChars, end)
         const found = this.scan.read(text)
-        signals += isSkipped ? '' : found
-        this.text += isSkipped ? '\x18' : text
+        signals += found
+        this.text += text
         this.textTail = advanceWholeEscapeTail(this.textTail, text)
         this.readChars = end
         if (maxNewChars < Infinity && read === undefined) {

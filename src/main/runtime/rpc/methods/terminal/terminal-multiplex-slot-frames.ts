@@ -23,6 +23,7 @@ import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-win
 import {
   continueBehindAnswer,
   continueBehindImage,
+  holdOutputLostAfterSnapshot,
   isBehindSentOutput,
   MAX_IMAGE_RETRIES,
   takeImageAndReadAhead
@@ -321,7 +322,11 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
               pendingEscapeTailAnsi: sentSnapshotEscapeTail,
               numbering
             })
-            stream.droppedThroughSeq = 0
+            stream.ackPendingOutputOverflowed ||= holdOutputLostAfterSnapshot(
+              state,
+              stream,
+              sentSnapshotOutputSeq
+            )
             state.flushAckPendingOutput(stream)
           }
           for (const chunk of pendingOutput) {
