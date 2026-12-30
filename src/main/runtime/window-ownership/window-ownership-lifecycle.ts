@@ -99,6 +99,10 @@ export function applyRestoreReserveToState(
     }
   }
   state.publishStateChanged(ports)
+  // A backend may already have subscribers when saved windows arrive from the desktop.
+  if (state.appliedGroups.size) {
+    ports.layout.publishOwnerChange([...state.appliedGroups.keys()])
+  }
 }
 
 function commitImmediateNewProjectWorkspaces(
