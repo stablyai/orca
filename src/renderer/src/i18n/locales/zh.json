@@ -17451,7 +17451,6 @@
             "deleteReasonSyntheticPath": "此会话无法在 Orca 中删除",
             "deleteReasonUnsupportedAgent": "{{value0}} 会话无法在 Orca 中删除",
             "resumeInNewNativeChat": "在新聊天中恢复",
-            "resumeInNewCli": "在新终端中恢复",
             "resumeInNewCliTooltipFork": "使用此对话的副本启动新的终端智能体会话",
             "resumeInNewCliTooltipChat": "此聊天会保留自己的会话和正在运行的工作"
           },

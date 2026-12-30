@@ -22,6 +22,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { readPiSessionHeader } from '../../pi/rpc/launch/rpc-launch-resolution'
 import { copyStructuredChatRecordConversation } from './structured-chat-conversation-copy'
+import { assertTerminalCopyAllowed } from './structured-session-ownership'
 import { isAiVaultAgent } from '../listing/session-list-result-validation'
 import type { JournalSavedContent } from '../../native-chat/agent-session-journal/forks/journal-domain-fork-reads'
 
@@ -73,6 +74,7 @@ export async function prepareStructuredChatCliFork(
   ) {
     throw new HostCopyError('chatCopyNotOnHost')
   }
+  assertTerminalCopyAllowed(record.sessionId)
   // A terminal resume can't cut where the rewind did, so it would bring back the undone turns.
   if (
     pendingAgentSessionRewindFork(record.rewind, head.handle.nativeId)?.replacesSessionId ===
@@ -91,6 +93,8 @@ export async function prepareStructuredChatCliFork(
     ) {
       throw new HostCopyError('chatCopyNotOnHost')
     }
+    // A chat can become a bot's or worker's while its copy is prepared.
+    assertTerminalCopyAllowed(record.sessionId)
   }
   const agent = record.provider
   // The terminal resumes where the chat runs, as its launch does: the pinned folder first.
@@ -112,6 +116,7 @@ export async function prepareStructuredChatCliFork(
     if (!copy || (agent === 'omp' && !copy.filePath)) {
       throw new Error('The agent did not return a saved conversation copy.')
     }
+    requireCurrent()
     return {
       ...result,
       cliForkSource: {
@@ -180,6 +185,7 @@ export async function prepareStructuredChatCliFork(
       throw new Error('The prepared conversation is unavailable in the selected account.')
     }
   }
+  requireCurrent()
   return {
     ...result,
     cliForkSource: {

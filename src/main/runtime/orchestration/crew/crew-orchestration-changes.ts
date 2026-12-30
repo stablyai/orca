@@ -1,6 +1,7 @@
 import { OrchestrationChangeAnnouncements } from '../db/orchestration-change-announcements'
 import type { DispatchRowNotice } from '../db/worker-status-notice'
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
+import { noteWorkerDispatchWritten } from '../terminal-authority/structured-sessions/structured-worker-custody'
 import { retireStrandedWorkerMailMonitor } from '../workers/reports/unread-worker-mail-bounce'
 import { createWorkerTaskQueueWake } from './worker-task-queue-wake'
 import type { CrewActivityDeps } from './crew-activity-contract'
@@ -17,6 +18,7 @@ export function createCrewOrchestrationChanges(
     readLineageByPaneKey: () => bots.agentOrchestrationByPaneKey(),
     workerProgressed: (dispatchId) => bots.announceBotWorkerProgress(dispatchId),
     workerStatusChanged: (dispatchId, change, workerSessionId) => {
+      noteWorkerDispatchWritten(orchestration.openedDb, dispatchId)
       getWorkerTerminalAutoReleaseScheduler(host.service).dispatchChanged(dispatchId)
       workers.workerTurnStopReportDeps.usageLimitStall?.retire(dispatchId)
       retireStrandedWorkerMailMonitor(host.key, () => orchestration.openedDb, dispatchId)

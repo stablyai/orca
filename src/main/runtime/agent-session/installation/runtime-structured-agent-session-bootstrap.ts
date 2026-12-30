@@ -25,7 +25,7 @@ import { structuredChatNamingDeps } from '../naming/structured-chat-naming-runti
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { chatWorkerTurnStopReporter } from '../../orchestration/workers/turn-stops/chat-worker-turn-stops'
 import {
-  isStructuredWorkerChat,
+  structuredWorkerChatLookup,
   structuredChatHasActiveDispatch,
   structuredWorkerOpenTaskTitle,
   structuredWorkerOwesWork
@@ -131,6 +131,9 @@ export async function ensureRuntimeStructuredAgentSessionHost(
   await installStructuredAgentSessionHost(() => {
     installs = true
     const logger = createStructuredAgentSessionLogger()
+    const workerChats: Required<Pick<StructuredHostDeps, 'isWorkerChat'>> = {
+      isWorkerChat: structuredWorkerChatLookup(context.openedDb, context.getExistingOrchestrationDb)
+    }
     const nameChat = createStructuredChatNamingHandler(
       structuredChatNamingDeps(
         () => context.requireStore(),
@@ -150,7 +153,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
               context.requireStore().getSettings()
             ),
           workerTaskTitle: (record) => structuredWorkerOpenTaskTitle(context.openedDb(), record),
-          isWorkerChat: (record) => isStructuredWorkerChat(context.openedDb(), record),
+          ...workerChats,
           retitleOpenTab: (workspaceId, sessionId) =>
             context.refreshStructuredConversationTabTitle(workspaceId, sessionId)
         },
@@ -248,6 +251,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         return (location) =>
           botOwnerOf(store, location, { botIndex, localAncestorsOnly: true }) !== null
       },
+      ...workerChats,
       onSessionTabHidden: (sessionId) => context.onStructuredSessionTabHidden(sessionId),
       queuedAgentMessageOwed: (sessionId, from) =>
         context.structuredChatMessageOwed(sessionId, from),

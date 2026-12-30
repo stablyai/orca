@@ -70,13 +70,13 @@ To open a saved conversation in another form:
 
 1. Open **Agent Session History** in the right sidebar.
 1. Open the conversation's menu.
-1. Choose **Resume in New Chat** for a supported CLI conversation, or **Resume in New Terminal** for a supported chat conversation.
+1. Choose **Resume in New Chat** for a supported CLI conversation, or **Open a copy in terminal** for a supported chat conversation.
 
-Both actions open a new tab with a copy of the conversation; the original stays unchanged. For example, **Resume in New Terminal** copies a Claude or Codex chat into a new CLI session. These actions depend on the agent, saved conversation, and execution host; they are not available for every session. Once a conversation is reserved for structured chat, use the chat rather than terminal **Resume** for that session. Older Orca versions label these actions **Resume in New Native Chat** and **Resume in New CLI**.
+Both actions open a new tab with a copy of the conversation; the original stays unchanged. For example, **Open a copy in terminal** copies a Claude or Codex chat into a new CLI session. These actions depend on the agent, saved conversation, and execution host; they are not available for every session. Once a conversation is reserved for structured chat, use the chat rather than terminal **Resume** for that session. Older Orca versions label these actions **Resume in New Native Chat** and **Resume in New CLI**.
 
 You can also right-click an open agent tab:
 
-- On a structured chat tab, **Open a copy in terminal** starts a new terminal agent with a copy of the conversation. The chat keeps its own session and any running work.
+- On a structured chat tab, **Open a copy in terminal** starts a new terminal agent with a copy of the conversation. The chat keeps its own session and any running work. A bot's or worker's chat has no such copy.
 - On a supported terminal agent tab, **Resume in New Chat** moves the conversation to a new structured chat. If the agent is still running, its terminal closes. The terminal pane header shows the same action as a chat button.
 
 These continuation actions also work for conversations on an [SSH host](/docs/ssh) running Orca's managed server or a paired **Remote Orca Server** that supports conversation-history resume. The chat and its history stay on that server. Direct SSH workspaces without a managed Orca server do not support this action. If the action is unavailable on an older server, update that server as well as the client.

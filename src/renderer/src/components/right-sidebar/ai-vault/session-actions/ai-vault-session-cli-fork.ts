@@ -1,5 +1,6 @@
 import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { confirmNativeChatCliForkQueuedPrompts } from '@/components/tab-bar/session-actions/native-chat-cli-fork-queued'
+import { isKnownBotOrWorkerChat } from '@/components/tab-bar/session-actions/tab-session-history-switch'
 import { claimNativeChatCliFork } from '@/components/tab-bar/session-actions/native-chat-cli-fork-pending'
 import { translate } from '@/i18n/i18n'
 import {
@@ -35,10 +36,21 @@ import { getAiVaultAgentProviderSession } from '#shared/ai-vault/resume/ai-vault
 
 /** Offer a CLI copy only for native-owned sessions with a chat copy route or buildable CLI command (Pi needs a file). */
 export function aiVaultSessionCliForkWorktreeId(
-  session: Pick<AiVaultSession, 'agent' | 'sessionId' | 'filePath' | 'structuredSession'>,
+  session: Pick<AiVaultSession, 'agent' | 'sessionId' | 'filePath' | 'structuredSession'> &
+    Partial<Pick<AiVaultSession, 'executionHostId'>>,
   resume: { worktreeId: string | null | undefined; disabled: boolean }
 ): string | null {
-  if (!session.structuredSession || resume.disabled || !resume.worktreeId) {
+  if (
+    !session.structuredSession ||
+    (session.structuredSession.noTerminalCopy ??
+      isKnownBotOrWorkerChat(
+        session.structuredSession.workspaceId,
+        session.structuredSession.sessionId,
+        session.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+      )) ||
+    resume.disabled ||
+    !resume.worktreeId
+  ) {
     return null
   }
   // A copy made through the chat is of what it runs now, never of a conversation it has left.
@@ -104,10 +116,6 @@ export async function launchAiVaultCliFork(args: {
         executionHostScope: hostScope,
         pairingRevision: owner?.pairingRevision,
         signal: controller.signal,
-        confirmLabel: translate(
-          'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewCli',
-          'Resume in New Terminal'
-        ),
         confirm
       })
       if (!confirmed && !controller.signal.aborted) {

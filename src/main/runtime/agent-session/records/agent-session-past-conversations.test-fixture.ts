@@ -7,6 +7,7 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
@@ -61,14 +62,21 @@ export function releasedChat(
   }
 }
 
-export function attachStoreHost(store: object) {
+export function attachStoreHost(
+  store: object,
+  chats: Pick<StructuredAgentSessionHost['deps'], 'isWorkerChat' | 'resolveWorkspacePath'> & {
+    adapter?: Partial<StructuredAgentSessionHost['deps']['adapter']>
+  } = {},
+  members: Partial<Pick<StructuredAgentSessionHost, 'savedContent'>> = {}
+) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise only these host members.
   setStructuredAgentSessionHost({
-    deps: { store },
+    deps: { store, ...chats },
     hasSession: () => false,
     tabs: { isSessionTabVisible: () => false },
     serialize: (_id: string, work: () => unknown) => work(),
-    mutations: { removeStatus: () => {} }
+    mutations: { removeStatus: () => {} },
+    ...members
   } as never)
 }
 

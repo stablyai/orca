@@ -3,7 +3,9 @@ import { SquareTerminal } from 'lucide-react'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import type { Bot } from '#shared/bot-types'
 import { useAppStore } from '@/store'
+import { useWorkspaceAgents } from '@/lib/bots/workspaces/bot-workspace'
 import type { AppState } from '@/store/types'
 import {
   selectFolderWorkspaces,
@@ -18,6 +20,7 @@ import {
 import {
   resolveTabSessionHistorySubject,
   resolveNativeChatCliForkIdentity,
+  useChatRefusesTerminalCopy,
   type NativeChatCliForkIdentity,
   type NativeChatTabSession
 } from '../../../tab-bar/session-actions/tab-session-history-switch'
@@ -26,7 +29,8 @@ function createExecutionHostSelector(
   tabId: string,
   worktreeId: string,
   sessionId: string,
-  agent: NativeChatTabSession['agent']
+  agent: NativeChatTabSession['agent'],
+  bots: readonly Bot[]
 ) {
   let worktrees: AppState['worktreesByRepo'] | undefined
   let folders: AppState['folderWorkspaces'] | undefined
@@ -45,7 +49,8 @@ function createExecutionHostSelector(
       scope =
         resolveNativeChatCliForkIdentity(state, {
           tab: { id: tabId, worktreeId },
-          nativeChat: { sessionId, agent }
+          nativeChat: { sessionId, agent },
+          bots
         })?.executionHostScope ?? null
       worktrees = nextWorktrees
       folders = nextFolders
@@ -69,11 +74,14 @@ export function NativeChatResumeInCliButton({
   const confirm = useContext(ConfirmationDialogContext)
   const tab = { id: tabId, worktreeId }
   const { sessionId, agent: nativeAgent } = nativeChat
+  // A workspace can stop or start being a bot's home while its chat stays open.
+  const workspaceAgents = useWorkspaceAgents(worktreeId)
   const selectExecutionHost = useMemo(
-    () => createExecutionHostSelector(tabId, worktreeId, sessionId, nativeAgent),
-    [tabId, worktreeId, sessionId, nativeAgent]
+    () => createExecutionHostSelector(tabId, worktreeId, sessionId, nativeAgent, workspaceAgents),
+    [tabId, worktreeId, sessionId, nativeAgent, workspaceAgents]
   )
   const executionHostScope = useAppStore(selectExecutionHost)
+  const refused = useChatRefusesTerminalCopy(executionHostScope, worktreeId, nativeChat.sessionId)
   const pending = useNativeChatCliForkPending(
     executionHostScope ? { executionHostScope, sessionId: nativeChat.sessionId } : null
   )
@@ -82,7 +90,7 @@ export function NativeChatResumeInCliButton({
     'components.tab.bar.SortableTabContextMenu.openTerminalCopy',
     'Open a copy in terminal'
   )
-  if (!executionHostScope || !agent) {
+  if (!executionHostScope || refused || !agent) {
     return null
   }
   return (

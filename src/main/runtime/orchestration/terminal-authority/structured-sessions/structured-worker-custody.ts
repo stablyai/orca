@@ -237,24 +237,76 @@ export function structuredWorkerOpenTaskTitle(
     : null
 }
 
-/** Whether this chat belongs to a recorded orchestration worker (active, completed, or released). */
-export function isStructuredWorkerChat(
+type WorkerChats = { incarnations: Set<string>; written: Set<string> }
+
+// Every chat's status asks, so the recorded workers are read once and then only as dispatches change.
+const workerChatsByDb = new WeakMap<OrchestrationDb, WorkerChats>()
+
+/** A write to this Dispatch may have named a worker; null means any of them. */
+export function noteWorkerDispatchWritten(
   db: OrchestrationDb | null,
-  record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>
-): boolean {
-  const worker = workerIncarnationForRecord(record)
-  if (!db || !worker) {
-    return false
+  dispatchId: string | null
+): void {
+  if (!db) {
+    return
   }
-  return (
-    db.db
-      .prepare(
-        `SELECT 1 FROM worker_terminal_resources
-          WHERE process_incarnation = ? AND host_scope IS ? LIMIT 1`
-      )
-      .get(worker.incarnation, worker.hostScope) !== undefined ||
-    db.dispatchLookup.hasRecordedStructuredWorkerSession(worker.sessionId, worker.incarnation)
-  )
+  if (dispatchId === null) {
+    workerChatsByDb.delete(db)
+  } else {
+    workerChatsByDb.get(db)?.written.add(dispatchId)
+  }
+}
+
+/** Whether a chat belongs to a recorded orchestration worker (active, completed, or released). Every
+ *  chat of a publication asks, so a host without the database looks for it once per publication,
+ *  and one that has it open never looks. */
+export function structuredWorkerChatLookup(
+  openedDb: () => OrchestrationDb | null,
+  openExistingDb: () => OrchestrationDb | null
+): (record: Pick<AgentSessionConversationView, 'sessionId' | 'location'>) => boolean {
+  let absent = false
+  return (record) => {
+    const worker = workerIncarnationForRecord(record)
+    if (!worker) {
+      return false
+    }
+    const db = openedDb() ?? (absent ? null : openExistingDb())
+    if (!db) {
+      if (!absent) {
+        absent = true
+        setImmediate(() => {
+          absent = false
+        })
+      }
+      return false
+    }
+    const known = workerChatsByDb.get(db)
+    const chats = known ?? { incarnations: new Set<string>(), written: new Set<string>() }
+    if (!known || chats.written.size > 0) {
+      const written = known ? JSON.stringify([...chats.written]) : null
+      const among = (column: string): string =>
+        written ? `AND ${column} IN (SELECT value FROM json_each(?))` : ''
+      const rows = db.db
+        .prepare(
+          `SELECT process_incarnation AS incarnation, assignee_orca_session_id AS sessionId FROM dispatch_contexts
+            WHERE assignee_orca_session_id IS NOT NULL ${among('id')}
+          UNION SELECT process_incarnation, NULL FROM worker_terminal_resources
+            WHERE process_incarnation IS NOT NULL ${among('owner_dispatch_id')}`
+        )
+        .all(...(written ? [written, written] : []))
+      for (const { incarnation, sessionId } of rows) {
+        if (typeof incarnation === 'string' && incarnation.length > 0) {
+          chats.incarnations.add(incarnation)
+        }
+        if (typeof sessionId === 'string' && sessionId.length > 0) {
+          chats.incarnations.add(structuredWorkerProcessIncarnation(sessionId))
+        }
+      }
+      chats.written.clear()
+      workerChatsByDb.set(db, chats)
+    }
+    return chats.incarnations.has(worker.incarnation)
+  }
 }
 
 function ownedWorkerIncarnation(

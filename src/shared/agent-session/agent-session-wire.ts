@@ -325,6 +325,8 @@ export type AgentSessionStatusSummary = {
   launchDirectory?: string
   /** Closing this chat's tab only hides it and leaves the agent running (a bot's home chat). Absent from older hosts. */
   keepRunningOnClose?: true
+  /** Whether this is a bot's or worker's chat, which no terminal gets a copy of. Absent from older hosts. */
+  noTerminalCopy?: boolean
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number

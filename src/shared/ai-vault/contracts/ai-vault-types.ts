@@ -179,6 +179,8 @@ export type AiVaultSession = {
     workspaceId: string
     /** The chat's agent now; present only when this row's file is from a conversation the chat has left. */
     agent?: string
+    /** Whether this is a bot's or worker's chat, which no terminal gets a copy of. Older hosts omit it. */
+    noTerminalCopy?: boolean
   }
   /** The client's pairing with the listing server when it listed this row; host mutations are fenced to it. */
   hostPairingRevision?: number

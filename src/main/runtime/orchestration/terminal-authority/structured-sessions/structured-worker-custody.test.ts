@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { OrchestrationDb } from '../../db/orchestration-db'
-import { structuredWorkerOwesWork } from './structured-worker-custody'
+import {
+  noteWorkerDispatchWritten,
+  structuredWorkerChatLookup,
+  structuredWorkerOwesWork
+} from './structured-worker-custody'
 import { structuredWorkerProcessIncarnation } from './structured-worker-incarnation'
 
 // Not a UUID, so custody reads it as given rather than through a chat host's lineage.
@@ -102,5 +106,99 @@ describe('structuredWorkerOwesWork', () => {
   it('counts every open task for chat deletion, cleanup, sleep and account switches', () => {
     const db = worker([{ presence: 'resting', decided: true }])
     expect(structuredWorkerOwesWork(db, RECORD)).toBe(true)
+  })
+
+  // A chat first read as ordinary would keep offering a copy that shows its worker instructions.
+  it('knows a chat as a worker once a later Dispatch names it', () => {
+    const opened = worker([null])
+    const isWorkerChat = structuredWorkerChatLookup(
+      () => opened,
+      () => null
+    )
+    const later = { ...RECORD, sessionId: 'later-worker-chat' }
+    expect(isWorkerChat(RECORD)).toBe(true)
+    expect(isWorkerChat(later)).toBe(false)
+
+    opened.db
+      .prepare(
+        "UPDATE worker_terminal_resources SET process_incarnation = ? WHERE id = 'resource_1'"
+      )
+      .run(structuredWorkerProcessIncarnation(later.sessionId))
+    noteWorkerDispatchWritten(opened, 'dispatch_0')
+    expect(isWorkerChat(later)).toBe(true)
+    // A released worker's chat still holds its instructions.
+    expect(isWorkerChat(RECORD)).toBe(true)
+  })
+
+  it('recognizes adopted worker chats keyed by assignee_orca_session_id with null process_incarnation', () => {
+    const opened = worker([])
+    const run = opened.runs.createRun({
+      objective: 'adopted-objective',
+      coordinatorHandle: 'term_coordinator_2',
+      coordinatorPaneKey: 'tab_coordinator_2:22222222-2222-4222-8222-222222222222'
+    })
+    const task = opened.tasks.createTask({ spec: 'adopted-work', runId: run.id })
+    const initialAdopted = { ...RECORD, sessionId: 'adopted-worker-initial' }
+    opened.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (id, run_id, task_id, assignee_orca_session_id, process_incarnation, status)
+         VALUES ('dispatch_adopted_1', ?, ?, ?, NULL, 'dispatched')`
+      )
+      .run(run.id, task.id, initialAdopted.sessionId)
+
+    const isWorkerChat = structuredWorkerChatLookup(
+      () => opened,
+      () => null
+    )
+    const laterAdopted = { ...RECORD, sessionId: 'adopted-worker-later' }
+    expect(isWorkerChat(initialAdopted)).toBe(true)
+    expect(isWorkerChat(laterAdopted)).toBe(false)
+
+    opened.db
+      .prepare(
+        `INSERT INTO dispatch_contexts (id, run_id, task_id, assignee_orca_session_id, process_incarnation, status)
+         VALUES ('dispatch_adopted_2', ?, ?, ?, NULL, 'dispatched')`
+      )
+      .run(run.id, task.id, laterAdopted.sessionId)
+    noteWorkerDispatchWritten(opened, 'dispatch_adopted_2')
+    expect(isWorkerChat(laterAdopted)).toBe(true)
+  })
+
+  // Publishing the chats of a host without the database looked for its file once per chat.
+  it.each([100, 1000])('looks for the database once for a publication of %i chats', (count) => {
+    let looked = 0
+    const lookUp = structuredWorkerChatLookup(
+      () => null,
+      () => {
+        looked += 1
+        return null
+      }
+    )
+    const chats = Array.from({ length: count }, (_, index) => ({
+      ...RECORD,
+      sessionId: `ordinary-${index}`
+    }))
+    expect(chats.some(lookUp)).toBe(false)
+    expect(looked).toBe(1)
+  })
+
+  it('reads the workers of an opened database once for 1000 chats, without looking for it', () => {
+    const opened = worker([null])
+    const lookUp = structuredWorkerChatLookup(
+      () => opened,
+      () => {
+        throw new Error('looked for an open database')
+      }
+    )
+    let statements = 0
+    const prepare = opened.db.prepare.bind(opened.db)
+    opened.db.prepare = (sql) => {
+      statements += 1
+      return prepare(sql)
+    }
+    for (let index = 0; index < 1000; index += 1) {
+      lookUp({ ...RECORD, sessionId: `ordinary-${index}` })
+    }
+    expect(statements).toBe(1)
   })
 })

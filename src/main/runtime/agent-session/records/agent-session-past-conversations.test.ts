@@ -1,8 +1,14 @@
 import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, writeSync } from 'node:fs'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { prepareStructuredChatCliFork } from '../../../ai-vault/structured-sessions/structured-chat-cli-fork'
+import { prepareAiVaultSessionResume } from '../../../ipc/ai-vault/ai-vault-resume'
+import { RpcDispatcher } from '../../rpc/dispatcher'
+import { AI_VAULT_METHODS } from '../../rpc/methods/history/ai-vault'
+import { noClientBrowserPages } from '../../rpc/testing/no-client-browser-pages.test-fixtures'
 import { historyRowOwnershipLookup } from '../../../ai-vault/structured-sessions/history-row-ownership-lookup'
 import {
   assertLegacyAiVaultResumeAllowed,
@@ -361,6 +367,282 @@ describe('past conversations of a chat', () => {
         })
       ).toThrow('agent_session_ownership_unknown')
     }
+  })
+
+  it('never lets a direct call copy a bot or worker chat, whose terminal would show its hidden instructions', async () => {
+    const store = await storeOf(
+      releasedChat('chat-bot', 'claude', ['b-1']),
+      releasedChat('chat-mine', 'claude', ['m-1'])
+    )
+    attachStoreHost(store, { isWorkerChat: ({ sessionId }) => sessionId === 'chat-bot' })
+    const copy = (sessionId: string) => () =>
+      assertLegacyAiVaultResumeAllowed({
+        executionHostId: 'local',
+        codexHome: null,
+        agent: 'claude',
+        sessionId,
+        filePath: `/c/${sessionId}.jsonl`,
+        fork: true
+      })
+    expect(copy('b-1')).toThrow('This chat cannot be copied to a new CLI.')
+    expect(copy('m-1')).not.toThrow()
+  })
+
+  it('refuses a copy when its chat becomes a worker while the copy is prepared', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'orca-copy-'))
+    try {
+      await mkdir(join(home, 'projects', '-w'), { recursive: true })
+      await writeFile(join(home, 'projects', '-w', 'm-1.jsonl'), '{"sessionId":"m-1","cwd":"/w"}\n')
+      const store = await storeOf(
+        releasedChat('chat-mine', 'claude', ['m-1'], {
+          accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: home }
+        })
+      )
+      let worker = false
+      let workerFrom: 'reading' | 'preparing' | null = null
+      attachStoreHost(
+        store,
+        { isWorkerChat: () => worker, resolveWorkspacePath: async () => '/w' },
+        {
+          savedContent: async () => {
+            worker = workerFrom === 'reading'
+            return 'content'
+          }
+        }
+      )
+      const { workspaceId } = store.getRecord('chat-mine')!.location
+      const prepared: (string | undefined)[] = []
+      const copy = () =>
+        prepareStructuredChatCliFork(
+          { sourceChat: { sessionId: 'chat-mine', workspaceId }, fork: true },
+          async (args) => {
+            prepared.push(args.sessionId)
+            worker = workerFrom === 'preparing'
+            return { useRealCodexHome: false }
+          }
+        )
+      await expect(copy()).resolves.toMatchObject({ cliForkSource: { sessionId: 'm-1' } })
+
+      workerFrom = 'reading'
+      await expect(copy()).rejects.toThrow('This chat cannot be copied to a new CLI.')
+      expect(prepared).toEqual(['m-1'])
+
+      worker = false
+      workerFrom = 'preparing'
+      await expect(copy()).rejects.toThrow('This chat cannot be copied to a new CLI.')
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses legacy IPC and RPC forks when the chat becomes a worker during async preparation', async () => {
+    const store = await storeOf(
+      releasedChat('chat-mine', 'claude', ['m-1']),
+      releasedChat('chat-opencode', 'claude', ['oc-1'], {
+        provider: 'opencode',
+        accountHome: { kind: 'opencode', locator: { kind: 'unmanaged' } },
+        providerHandleChain: [
+          {
+            linkId: 'link-oc-0',
+            origin: 'created',
+            mintedAtFence: 2,
+            observedAt: 1_700_000_000_000,
+            handle: { transport: 'acp', agent: 'opencode', nativeId: 'oc-1' }
+          }
+        ]
+      })
+    )
+    let worker = false
+    attachStoreHost(store, {
+      isWorkerChat: () => worker,
+      adapter: {
+        copyConversation: async () => {
+          worker = true
+          return { sessionId: 'oc-copy-1', filePath: '/c/oc-copy-1.json' }
+        }
+      }
+    })
+
+    const claudeArgs = {
+      executionHostId: 'local' as const,
+      codexHome: null,
+      agent: 'claude' as const,
+      sessionId: 'm-1',
+      filePath: '/c/m-1.jsonl',
+      fork: true
+    }
+    const opencodeArgs = {
+      executionHostId: 'local' as const,
+      codexHome: null,
+      agent: 'opencode' as const,
+      sessionId: 'oc-1',
+      filePath: '/c/oc-1.json',
+      fork: true
+    }
+
+    // IPC standard preparation path
+    worker = false
+    await expect(
+      prepareAiVaultSessionResume(claudeArgs, {
+        prepareSessionResume: async () => {
+          worker = true
+          return { useRealCodexHome: false }
+        }
+      })
+    ).rejects.toThrow('This chat cannot be copied to a new CLI.')
+
+    // IPC adapter-copy path (opencode)
+    worker = false
+    await expect(prepareAiVaultSessionResume(opencodeArgs, {})).rejects.toThrow(
+      'This chat cannot be copied to a new CLI.'
+    )
+
+    // RPC dispatcher for both paths
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prepareSessionResume handler reads only these runtime members.
+    const runtime = {
+      parts: {
+        host: { getRuntimeId: () => 'test-runtime' },
+        browser: noClientBrowserPages,
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+      },
+      prepareAiVaultSessionResume: async () => {
+        worker = true
+        return { useRealCodexHome: false }
+      }
+    } as unknown as ConstructorParameters<typeof RpcDispatcher>[0]['runtime']
+    const dispatcher = new RpcDispatcher({ runtime, methods: AI_VAULT_METHODS })
+
+    worker = false
+    const rpcClaude = await dispatcher.dispatch({
+      id: 'rpc-legacy-claude',
+      authToken: 'tok',
+      method: 'aiVault.prepareSessionResume',
+      params: claudeArgs
+    })
+    expect(rpcClaude).toMatchObject({
+      ok: false,
+      error: { message: 'This chat cannot be copied to a new CLI.' }
+    })
+
+    worker = false
+    const rpcOpenCode = await dispatcher.dispatch({
+      id: 'rpc-legacy-opencode',
+      authToken: 'tok',
+      method: 'aiVault.prepareSessionResume',
+      params: opencodeArgs
+    })
+    expect(rpcOpenCode).toMatchObject({
+      ok: false,
+      error: { message: 'This chat cannot be copied to a new CLI.' }
+    })
+  })
+
+  it('refuses UNC-path legacy forks naming a native worker chat while allowing unowned WSL rows', async () => {
+    const store = await storeOf(
+      releasedChat('chat-opencode', 'claude', ['oc-1'], {
+        provider: 'opencode',
+        accountHome: { kind: 'opencode', locator: { kind: 'unmanaged' } },
+        providerHandleChain: [
+          {
+            linkId: 'link-oc-0',
+            origin: 'created',
+            mintedAtFence: 2,
+            observedAt: 1_700_000_000_000,
+            handle: { transport: 'acp', agent: 'opencode', nativeId: 'oc-1' }
+          }
+        ]
+      })
+    )
+    let worker = true
+    let copyCalls = 0
+    attachStoreHost(store, {
+      isWorkerChat: () => worker,
+      adapter: {
+        copyConversation: async () => {
+          copyCalls += 1
+          worker = true
+          return { sessionId: 'oc-copy-unc', filePath: '/c/oc-copy-unc.json' }
+        }
+      }
+    })
+
+    const spoofedUncArgs = {
+      executionHostId: 'local' as const,
+      codexHome: null,
+      agent: 'opencode' as const,
+      sessionId: 'oc-1',
+      filePath: '\\\\wsl$\\Ubuntu\\tmp\\oc-1.json',
+      fork: true
+    }
+    const genuineWslArgs = {
+      executionHostId: 'local' as const,
+      codexHome: null,
+      agent: 'claude' as const,
+      sessionId: 'wsl-only-session',
+      filePath: '\\\\wsl$\\Ubuntu\\home\\dev\\.claude\\projects\\-w\\wsl-only-session.jsonl',
+      fork: true
+    }
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: prepareSessionResume handler reads only these runtime members.
+    const runtime = {
+      parts: {
+        host: { getRuntimeId: () => 'test-runtime' },
+        browser: noClientBrowserPages,
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+      },
+      prepareAiVaultSessionResume: async () => ({ useRealCodexHome: false })
+    } as unknown as ConstructorParameters<typeof RpcDispatcher>[0]['runtime']
+    const dispatcher = new RpcDispatcher({ runtime, methods: AI_VAULT_METHODS })
+
+    // Already a worker: refused before adapter copy over both IPC and RPC.
+    worker = true
+    copyCalls = 0
+    await expect(prepareAiVaultSessionResume(spoofedUncArgs, {})).rejects.toThrow(
+      'This chat cannot be copied to a new CLI.'
+    )
+    const rpcBefore = await dispatcher.dispatch({
+      id: 'rpc-unc-before',
+      authToken: 'tok',
+      method: 'aiVault.prepareSessionResume',
+      params: spoofedUncArgs
+    })
+    expect(rpcBefore).toMatchObject({
+      ok: false,
+      error: { message: 'This chat cannot be copied to a new CLI.' }
+    })
+    expect(copyCalls).toBe(0)
+
+    // Becomes a worker mid-copy: refused after adapter copy over both IPC and RPC.
+    worker = false
+    await expect(prepareAiVaultSessionResume(spoofedUncArgs, {})).rejects.toThrow(
+      'This chat cannot be copied to a new CLI.'
+    )
+    worker = false
+    const rpcDuring = await dispatcher.dispatch({
+      id: 'rpc-unc-during',
+      authToken: 'tok',
+      method: 'aiVault.prepareSessionResume',
+      params: spoofedUncArgs
+    })
+    expect(rpcDuring).toMatchObject({
+      ok: false,
+      error: { message: 'This chat cannot be copied to a new CLI.' }
+    })
+
+    // Genuine WSL row with no native owner remains allowed over both IPC and RPC.
+    worker = true
+    await expect(
+      prepareAiVaultSessionResume(genuineWslArgs, {
+        prepareSessionResume: async () => ({ useRealCodexHome: false })
+      })
+    ).resolves.toEqual({ useRealCodexHome: false })
+    const rpcWsl = await dispatcher.dispatch({
+      id: 'rpc-genuine-wsl',
+      authToken: 'tok',
+      method: 'aiVault.prepareSessionResume',
+      params: genuineWslArgs
+    })
+    expect(rpcWsl).toMatchObject({ ok: true, result: { useRealCodexHome: false } })
   })
 
   it('gives a shared conversation to its active chat, and hides it only with its last chat', async () => {
