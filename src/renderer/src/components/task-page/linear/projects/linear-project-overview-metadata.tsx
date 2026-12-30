@@ -37,7 +37,7 @@ export function LinearProjectMetadataList({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <div className="rounded-md border border-border/50 bg-muted/20 px-3 py-2">
+    <div className="min-w-0 rounded-md border border-border/50 bg-muted/20 px-3 py-2">
       <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.08em] text-muted-foreground">
         {icon}
         {label}
@@ -46,8 +46,8 @@ export function LinearProjectMetadataList({
         children
       ) : items?.length ? (
         <div className="mt-2 flex flex-wrap gap-1.5">
-          {items.map((item) => (
-            <Badge key={item} variant="outline" className="max-w-full truncate">
+          {items.map((item, index) => (
+            <Badge key={index} variant="outline" className="max-w-full truncate">
               {item}
             </Badge>
           ))}
