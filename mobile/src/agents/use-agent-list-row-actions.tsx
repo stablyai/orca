@@ -8,6 +8,7 @@ import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import type { MobileHomeData } from '../home/use-mobile-home-data'
 import { threadMenuActions } from './threads/thread-row-actions'
+import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 import { rowThreadSubject } from './threads/thread-subject'
 import { useReopenThread } from './threads/use-reopen-thread'
 import { useThreadActions } from './threads/use-thread-actions'
@@ -114,6 +115,8 @@ export function useAgentListRowActions(
 
   const target = held?.row
   const title = target?.title
+  // Without its Markdown marks, as the row has it.
+  const heldTitle = held?.asThread ? markdownPreviewLine(held.row.title) || title : title
   const offlineHint = target?.offline
     ? t('agents.actions.offlineHint', 'Its desktop is offline.')
     : undefined
@@ -203,15 +206,13 @@ export function useAgentListRowActions(
         : [])
     ]
   }
-  const named =
-    held?.asThread && target?.thread
-      ? { title: target.entry.workspaceName, message: title }
-      : { title, message: target?.entry.workspaceName }
   const sheet = (
     <>
       <ActionSheetModal
         visible={held !== null}
-        {...named}
+        title={heldTitle}
+        titleLines={held?.asThread ? 3 : undefined}
+        message={target?.entry.workspaceName}
         actions={target ? actions(target) : []}
         onClose={() => setHeld(null)}
       />

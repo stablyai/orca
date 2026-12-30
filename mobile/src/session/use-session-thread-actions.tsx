@@ -13,13 +13,14 @@ import { useRouteCapability } from '../worktree/execution-hosts/use-route-capabi
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { useLeaveWithThread, type LeaveWithThreadScope } from './use-leave-with-thread'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
+import {
+  getMobileSessionTabTitle,
+  resolveMobileTerminalTabAgentId
+} from './tabs/mobile-terminal-tab-agent'
 import { useListedTabAgent } from './tabs/use-cached-host-worktrees'
 import { useMarkViewedAgentRead } from './tabs/use-mark-viewed-agent-read'
 
-export type SessionThreadScope = Pick<
-  MobileSessionGroups,
-  'route' | 'connection' | 'workspace' | 'feedback'
-> &
+export type SessionThreadScope = Pick<MobileSessionGroups, 'route' | 'connection' | 'feedback'> &
   LeaveWithThreadScope
 
 /** Snooze and Mark as done for the thread in the open tab: none for a worker, a bot's chat, a tab without
@@ -30,7 +31,7 @@ export function useSessionThreadActions(
   menuOpen: boolean
 ): { rows: ActionSheetAction[]; sheets: ReactElement } {
   const t = useMobileTranslation()
-  const { route, connection, workspace, feedback } = scope
+  const { route, connection, feedback } = scope
   const { hostId, worktreeId } = route
   const executionHost = useWorkspaceExecutionHost()
   const { client, connState } = connection
@@ -69,8 +70,11 @@ export function useSessionThreadActions(
     // Its snooze is only undone here, never counted down.
     thread: rowThread(thread, undefined, 0, changing === 'deleted' ? undefined : changing),
     waiting: agent.state === 'waiting' || agent.state === 'blocked',
-    title: tab.title ?? '',
-    workspaceName: workspace.worktreeName
+    title: getMobileSessionTabTitle(
+      tab,
+      t,
+      tab.type === 'terminal' ? resolveMobileTerminalTabAgentId(tab) : null
+    )
   }
   return { rows: threadMenuActions(subject, handlers, t), sheets }
 }

@@ -4,7 +4,6 @@ import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-nam
 import { Fragment, memo, useCallback, useState, type ReactNode } from 'react'
 import { Alert, Platform, Pressable, Text, View } from 'react-native'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
-import type { ActivityProject } from '../activity/use-activity-projects'
 import { AgentAgedPressable, AgentRelativeTime } from './presentation/AgentRelativeTime'
 import { AgentSpinner } from './presentation/AgentSpinner'
 import { agentRowSwipeActions, type AgentListRowHandlers } from './agent-row-swipe-actions'
@@ -134,8 +133,8 @@ type AgentListRowProps = {
   simple?: boolean
   /** On Feed a Simple row says which project it works in, led by this name. */
   feedLead?: FeedRowLead
-  /** A Threads row names it under its text. */
-  project?: ActivityProject
+  /** On Threads, the section it is in: a heading that names its project or computer says that for it. */
+  under?: AgentListSection['kind']
 }
 
 // Each refresh rebuilds every row; compare by value so only changed rows redraw. No clock: only the ages tick.
@@ -172,14 +171,23 @@ function AgentListRowContent(props: AgentListRowProps) {
       : needsYou
         ? needsYouWord
         : (slotWord?.text ?? stateWord)
+  // Where a Threads row runs: its project, then its host, and that host's computer when several are listed.
+  const { executionHost, repo } = row.entry
+  const origin =
+    slot && row.depth === 0 && !row.entry.bot
+      ? [
+          props.under === 'project' || repo === row.entry.workspaceName ? null : repo,
+          executionHost?.label,
+          props.under !== 'desktop' && (props.nameDesktop || !executionHost) ? desktop : null
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : ''
   const place = [
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
-    props.project?.name,
-    row.entry.executionHost?.label,
-    props.nameDesktop ? desktop : null
+    ...(origin ? [origin] : [executionHost?.label, props.nameDesktop ? desktop : null])
   ]
-    // A folder's own workspace goes by its project's name.
-    .filter((name, at, names) => name && names.indexOf(name) === at)
+    .filter(Boolean)
     .join(' · ')
   const workerCount = row.workers.length
   const workersLabel =
@@ -217,7 +225,8 @@ function AgentListRowContent(props: AgentListRowProps) {
   const lines = props.simple
     ? simpleSessionLines(row, props.footer, computer, props.feedLead)
     : null
-  const lone = !!lines && props.workersOpen === undefined && !lines.detail && !lines.place
+  const lone =
+    !!lines && props.workersOpen === undefined && !lines.detail && !lines.place && !origin
   return (
     <RowSwipe row={row} handlers={props.handlers} threads={slot !== undefined}>
       {(guardPress, dragged) => {
@@ -257,7 +266,7 @@ function AgentListRowContent(props: AgentListRowProps) {
                 computer={computer}
                 feedLead={props.feedLead}
                 slot={slot}
-                project={props.project}
+                origin={origin}
               />
             ) : (
               <View
