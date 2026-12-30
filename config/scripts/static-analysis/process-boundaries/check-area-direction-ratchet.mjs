@@ -2,7 +2,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { parseSync, Visitor } from 'rolldown/utils'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
-import { workingTreeSourceEntries } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { trackedSourceEntries } from '../ratchet-baseline/ratchet-baseline.mjs'
 
 // Each area runs in another process or on another device, or is type-checked without the others.
 // Type-only imports count too: one such line put 56 files of src/main into the phone's type check.
@@ -189,7 +189,7 @@ export function main(root = process.cwd()) {
   const used = new Set()
   const failures = []
   let count = 0
-  for (const [file, text] of workingTreeSourceEntries(root, ['src', 'mobile'], isCheckedSource)) {
+  for (const [file, text] of trackedSourceEntries(root, ['src', 'mobile'], isCheckedSource)) {
     count++
     for (const found of forbiddenImports(file, text)) {
       const exception = exceptionFor(found)

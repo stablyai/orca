@@ -48,6 +48,7 @@ import {
 } from './installed-agent-detection'
 import {
   assertWslDistroRunningForExec,
+  assertWslDistroRunningNow,
   runAsWslExecUserAct
 } from '../wsl/discovery/wsl-background-exec-gate'
 import { notifyAgentsRefreshedOnHost } from './agents-refreshed-on-host'
@@ -206,10 +207,16 @@ export async function detectAgentsOnHost(
 }
 
 /** Background detection in a WSL runtime refuses a stopped distro; a user act for it passes. */
-export async function assertAgentDetectionHostRunning(host: AgentDetectionHost): Promise<void> {
+export async function assertAgentDetectionHostRunning(
+  host: AgentDetectionHost,
+  /** Someone wants the list now: a remembered "stopped" is asked again. */
+  options: { askAgain?: boolean } = {}
+): Promise<void> {
   const wslTarget = host.kind === 'local' ? getPreflightWslTarget(host.context) : null
   if (wslTarget) {
-    await assertWslDistroRunningForExec(wslTarget.distro)
+    await (options.askAgain ? assertWslDistroRunningNow : assertWslDistroRunningForExec)(
+      wslTarget.distro
+    )
   }
 }
 

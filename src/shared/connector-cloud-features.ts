@@ -138,6 +138,8 @@ export const CONNECTOR_RESUME_FEATURE = 'resume'
 /** Both peers list this once host-only item-ask sync and typed item_answer delivery are active.
  *  Kept unadvertised until activation. */
 export const CONNECTOR_ITEM_ASK_CARD_FEATURE = 'item.ask.card'
+/** Listed beside it while the cloud posts no new cards; open ones still close and take answers. */
+export const CONNECTOR_ITEM_ASK_CARDS_OFF_FEATURE = 'item.ask.card.off'
 /** Listed by a host that periodically refreshes open Slack question cards and handles poll refills. */
 export const CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE = 'item.ask.card.refresh'
 
@@ -152,6 +154,9 @@ export const CONNECTOR_CLOUD_TEAMS_FEATURE = 'teams'
 export const listsTeams = (cloudFeatures: ReadonlySet<string> | null | undefined): boolean =>
   cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_FEATURE) === true
 
+/** Beside `teams`: a rule may be about a channel there. */
+export const CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE = 'triggers.teams'
+
 /** Beside `teams`: the cloud takes a setup that a teammate of a shared bot began. */
 export const CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE = 'teams.teammateSetup'
 
@@ -160,6 +165,10 @@ export const takesTeamsTeammateSetup = (cloudFeatures: ReadonlySet<string>): boo
 
 /** Listed by a host that supports `orca discord read` and `--download` placeholder lines. */
 export const CONNECTOR_DISCORD_READ_FEATURE = 'discord.read'
+
+/** Listed by a host that has `orca teams read --download`, while the cloud lists Teams: a message then
+ *  comes with the command that saves its picture. */
+export const CONNECTOR_TEAMS_READ_FEATURE = 'teams.read'
 
 /** What a cloud must list before a thread of the source can be left. One that offers Teams at all
  *  can. */

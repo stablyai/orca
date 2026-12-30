@@ -118,15 +118,6 @@ export function ExperimentalPane({
         ) : null}
 
         <HostExperimentalSetting
-          id="experimental-slack-question-cards"
-          settingKey="experimentalSlackQuestionCards"
-          entry={getExperimentalSearchEntry(t).slackQuestionCards}
-          hostScope={hostScope}
-          settings={settings}
-          updateSettings={updateSettings}
-        />
-
-        <HostExperimentalSetting
           id="experimental-shallow-clone-repack"
           settingKey="experimentalShallowCloneRepack"
           entry={getExperimentalSearchEntry(t).shallowCloneRepack}

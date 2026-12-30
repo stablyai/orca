@@ -4,6 +4,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
 import { themedStyleSheet, useThemedStyles } from '../../src/theme/themed-styles'
 import { useResponsiveLayout } from '../../src/layout/responsive-layout'
+import { StackSideArea, useStackSideInsets } from '../../src/layout/screen-side-area'
 import { useFoldSplit } from '../../src/layout/use-fold-split'
 import {
   HOST_SIDEBAR_DEFAULT_WIDTH,
@@ -111,12 +112,13 @@ export default function HostGroupLayout() {
   // Book posture: the sidebar takes the half before the fold and the detail the half after it, so
   // the terminal never runs across the crease.
   const foldSplit = useFoldSplit()
+  const side = useStackSideInsets(showSidebar)
   const foldSidebarWidth =
     showSidebar &&
     foldSplit?.axis === 'vertical' &&
-    foldSplit.start >= HOST_SIDEBAR_MIN_WIDTH &&
-    foldSplit.size - foldSplit.end >= MIN_DETAIL_WIDTH
-      ? foldSplit.start
+    foldSplit.start - side.left >= HOST_SIDEBAR_MIN_WIDTH &&
+    foldSplit.size - side.right - foldSplit.end >= MIN_DETAIL_WIDTH
+      ? foldSplit.start - side.left
       : null
   const foldGap = foldSidebarWidth === null || !foldSplit ? 0 : foldSplit.end - foldSplit.start
   const canCollapseSidebar = showSidebar && detailHasContent && foldSidebarWidth === null
@@ -174,55 +176,57 @@ export default function HostGroupLayout() {
     <HostProtocolGate hostId={hostId} transparentWhilePending={overlayRoute}>
       <HostConnectionRecorder hostId={hostId} />
       {/* One dictation per host document, outliving the session screen that started it. */}
-      <MobileDictationHostProvider>
-        <View style={[styles.row, overlayRoute && styles.transparent]}>
-          {sidebarMounted ? (
-            <View
-              ref={sidebarRef}
-              pointerEvents={sidebarVisible ? 'auto' : 'none'}
-              aria-hidden={!sidebarVisible || undefined}
-              accessibilityElementsHidden={!sidebarVisible}
-              importantForAccessibility={sidebarVisible ? 'auto' : 'no-hide-descendants'}
-              style={[
-                styles.sidebar,
-                { width: foldSidebarWidth ?? sidebarWidth },
-                !sidebarVisible && styles.sidebarHidden
-              ]}
-            >
-              <RouteShownContext value={routeShown && sidebarVisible}>
-                <AgentSpinnerActiveContext value={sidebarVisible}>
-                  {/* Android ignores a GestureDetector that has no root above it. */}
-                  <GestureHandlerRootView>
-                    <HostScreen
-                      embedded
-                      hostId={hostId}
-                      hidden={!sidebarVisible}
-                      onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
-                    />
-                  </GestureHandlerRootView>
-                </AgentSpinnerActiveContext>
-              </RouteShownContext>
-              {/* Edge drag handle captures Android gestures above the list. */}
-              {sidebarVisible && foldSidebarWidth === null ? (
-                <View style={styles.resizeHandle} {...resizer.panHandlers} />
-              ) : null}
-            </View>
-          ) : null}
-          {foldGap > 0 ? <View style={{ width: foldGap }} /> : null}
-          <View style={styles.detail}>
-            <HostAreaServingContext.Provider value={setHostAreaServing}>
-              <HostSidebarRevealContext.Provider
-                value={
-                  showSidebar && !sidebarOpen && foldSidebarWidth === null ? revealSidebar : null
-                }
+      <StackSideArea panel={showSidebar}>
+        <MobileDictationHostProvider>
+          <View style={[styles.row, overlayRoute && styles.transparent]}>
+            {sidebarMounted ? (
+              <View
+                ref={sidebarRef}
+                pointerEvents={sidebarVisible ? 'auto' : 'none'}
+                aria-hidden={!sidebarVisible || undefined}
+                accessibilityElementsHidden={!sidebarVisible}
+                importantForAccessibility={sidebarVisible ? 'auto' : 'no-hide-descendants'}
+                style={[
+                  styles.sidebar,
+                  { width: foldSidebarWidth ?? sidebarWidth },
+                  !sidebarVisible && styles.sidebarHidden
+                ]}
               >
-                <HostStack animation={showSidebar ? 'none' : 'default'} />
-              </HostSidebarRevealContext.Provider>
-            </HostAreaServingContext.Provider>
+                <RouteShownContext value={routeShown && sidebarVisible}>
+                  <AgentSpinnerActiveContext value={sidebarVisible}>
+                    {/* Android ignores a GestureDetector that has no root above it. */}
+                    <GestureHandlerRootView>
+                      <HostScreen
+                        embedded
+                        hostId={hostId}
+                        hidden={!sidebarVisible}
+                        onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
+                      />
+                    </GestureHandlerRootView>
+                  </AgentSpinnerActiveContext>
+                </RouteShownContext>
+                {/* Edge drag handle captures Android gestures above the list. */}
+                {sidebarVisible && foldSidebarWidth === null ? (
+                  <View style={styles.resizeHandle} {...resizer.panHandlers} />
+                ) : null}
+              </View>
+            ) : null}
+            {foldGap > 0 ? <View style={{ width: foldGap }} /> : null}
+            <View style={styles.detail}>
+              <HostAreaServingContext.Provider value={setHostAreaServing}>
+                <HostSidebarRevealContext.Provider
+                  value={
+                    showSidebar && !sidebarOpen && foldSidebarWidth === null ? revealSidebar : null
+                  }
+                >
+                  <HostStack animation={showSidebar ? 'none' : 'default'} />
+                </HostSidebarRevealContext.Provider>
+              </HostAreaServingContext.Provider>
+            </View>
           </View>
-        </View>
-        <MobileDictationPillLayer />
-      </MobileDictationHostProvider>
+          <MobileDictationPillLayer />
+        </MobileDictationHostProvider>
+      </StackSideArea>
     </HostProtocolGate>
   )
 }
