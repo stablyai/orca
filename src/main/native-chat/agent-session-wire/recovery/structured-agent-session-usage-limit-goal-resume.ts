@@ -41,7 +41,6 @@ export function usageLimitContinueHostCalls(
     send: (params) => host.send(CALLER, params),
     resumeStoppedGoal: (id, continueId, report) =>
       resumeUsageLimitedThreadGoal(host, id, continueId, now(), report).catch((error: unknown) => {
-        report?.('start_unconfirmed')
         host.deps.logger.warn('resuming the usage-limited goal failed', {
           scope: 'usage-limit-continue',
           sessionId: id,
@@ -157,16 +156,13 @@ function continueTurnRuns(
   })
 }
 
-/** After an accepted automatic continue, restarts the goal the usage limit stopped, as Codex's own
- *  `/goal resume` does; a goal the user paused, or that blocked or finished, is left alone. */
-async function resumeUsageLimitedThreadGoal(
+async function waitForGoalResume(
   host: GoalHost,
   sessionId: string,
   continueId: string,
-  now: number,
   report?: ContinueStartReport
-): Promise<void> {
-  const { store, adapter, agents, logger } = host.deps
+) {
+  const { store, adapter, agents } = host.deps
   const record = store.getRecord(sessionId)
   if (!record) {
     return report?.('start_unconfirmed')
@@ -181,6 +177,27 @@ async function resumeUsageLimitedThreadGoal(
     return
   }
   if (!(await continueTurnRuns(host, sessionId, continueId, reads, resume, report))) {
+    return
+  }
+  return record
+}
+
+/** After an accepted automatic continue, restarts the goal the usage limit stopped, as Codex's own
+ *  `/goal resume` does; a goal the user paused, or that blocked or finished, is left alone. */
+async function resumeUsageLimitedThreadGoal(
+  host: GoalHost,
+  sessionId: string,
+  continueId: string,
+  now: number,
+  report?: ContinueStartReport
+): Promise<void> {
+  const record = await waitForGoalResume(host, sessionId, continueId, report).catch(
+    (error: unknown) => {
+      report?.('start_unconfirmed')
+      throw error
+    }
+  )
+  if (!record) {
     return
   }
   // Entropy names the continue, so each accepted continue owns one goal operation.
@@ -199,7 +216,7 @@ async function resumeUsageLimitedThreadGoal(
     change: ACTIVE
   })
   if (!result.ok) {
-    logger.warn('resuming the usage-limited goal failed', {
+    host.deps.logger.warn('resuming the usage-limited goal failed', {
       scope: 'usage-limit-continue',
       sessionId,
       refusal: result.refusal

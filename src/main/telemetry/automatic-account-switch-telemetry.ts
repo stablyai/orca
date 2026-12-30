@@ -286,12 +286,17 @@ export class AutomaticSwitchContinuationTracker {
 
   has = (key: string) => this.pending.has(key)
 
-  takeStartReport(key: string, commandsRunning: boolean) {
+  private take(key: string) {
     const meta = this.pending.get(key)
+    this.pending.delete(key)
+    return meta && this.now() < meta.resetAt ? meta : undefined
+  }
+
+  takeStartReport(key: string, commandsRunning: boolean) {
+    const meta = this.take(key)
     if (!meta) {
       return
     }
-    this.pending.delete(key)
     let reported = false
     return (result: AutomaticAccountSwitchContinuedResult) => {
       if (reported) {
@@ -310,12 +315,10 @@ export class AutomaticSwitchContinuationTracker {
     if (result === 'waiting') {
       return
     }
-    const meta = this.pending.get(key)
-    if (!meta) {
-      return
+    const meta = this.take(key)
+    if (meta) {
+      this.report(meta, result, commandsRunning)
     }
-    this.pending.delete(key)
-    this.report(meta, result, commandsRunning)
   }
 
   private report(
@@ -323,9 +326,6 @@ export class AutomaticSwitchContinuationTracker {
     result: AutomaticAccountSwitchContinuedResult,
     commandsRunning?: boolean
   ) {
-    if (this.now() >= meta.resetAt) {
-      return
-    }
     const includeRecover = result === 'turn_started' || result === 'turn_completed'
     trackAutomaticAccountSwitchContinued({
       provider: meta.provider,
