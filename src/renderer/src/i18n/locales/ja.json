@@ -24787,12 +24787,9 @@
       "terminalInstall": {
         "installing": "{{agent}} をインストール中",
         "terminal": "ターミナルでインストールします。",
-        "terminalShort": "ターミナルでインストールします",
         "pairedTerminal": "このチャットを実行しているコンピューターのターミナルでインストールします。",
-        "pairedTerminalShort": "このチャットを実行しているコンピューターのターミナルでインストールします",
         "terminalOrCommand": "ターミナルでインストールするか、設定 › Agent の「コマンド」を確認してください",
         "website": "{{agent}} のウェブサイトを開きます。",
-        "websiteShort": "{{agent}} のウェブサイトを開きます",
         "orCheckCommand": "または、設定 › Agent の「コマンド」を確認してください",
         "checkCommand": "設定 › Agent の「コマンド」を確認してください"
       }

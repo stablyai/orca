@@ -26083,12 +26083,9 @@
       "terminalInstall": {
         "installing": "{{agent}} yükleniyor",
         "terminal": "Bir terminalde yüklenir.",
-        "terminalShort": "Bir terminalde yüklenir",
         "pairedTerminal": "Bu sohbeti çalıştıran bilgisayardaki bir terminalde yüklenir.",
-        "pairedTerminalShort": "Bu sohbeti çalıştıran bilgisayardaki bir terminalde yüklenir",
         "terminalOrCommand": "Bir terminalde yüklenir ya da Ayarlar › Ajanlar bölümündeki Komut ayarını kontrol edin",
         "website": "{{agent}} web sitesini açar.",
-        "websiteShort": "{{agent}} web sitesini açar",
         "orCheckCommand": "Ya da Ayarlar › Ajanlar bölümündeki Komut ayarını kontrol edin",
         "checkCommand": "Ayarlar › Ajanlar bölümündeki Komut ayarını kontrol edin"
       }

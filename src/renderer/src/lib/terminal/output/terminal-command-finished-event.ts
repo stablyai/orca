@@ -24,3 +24,15 @@ export function dispatchTerminalCommandFinishedEvent(
     })
   )
 }
+
+export function onTerminalCommandFinished(
+  listener: (detail: TerminalCommandFinishedEventDetail) => void
+): () => void {
+  const read = (event: Event): void => {
+    if (event instanceof CustomEvent) {
+      listener(event.detail)
+    }
+  }
+  window.addEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, read)
+  return () => window.removeEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, read)
+}

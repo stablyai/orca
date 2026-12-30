@@ -5,10 +5,7 @@ import type { ManagedRuntimeInstallLayout } from '@/components/managed-runtime/m
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import {
-  ORCA_TERMINAL_COMMAND_FINISHED_EVENT,
-  type TerminalCommandFinishedEventDetail
-} from '@/lib/terminal/output/terminal-command-finished-event'
+import { onTerminalCommandFinished } from '@/lib/terminal/output/terminal-command-finished-event'
 import { useHostStructuredAgentAvailability } from '@/runtime/native-chat/agent-catalogs/use-host-structured-agent-availability'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -31,19 +28,18 @@ import {
   type AgentInstallSubject
 } from './agent-terminal-install'
 import {
-  readHostCommandTabId,
+  readHostCommandTab,
   useNativeChatHostCommandTerminal
 } from './native-chat-host-command-terminal'
 import {
   nativeChatTerminalInstallCard,
-  type NativeChatTerminalInstallAction,
-  type NativeChatTerminalInstallCard
+  type NativeChatInstallCard
 } from './native-chat-terminal-install-card'
 
 export type NativeChatTerminalInstall = {
-  card: NativeChatTerminalInstallCard
-  busy: boolean
-  act: (action: NativeChatTerminalInstallAction) => void
+  card: NativeChatInstallCard
+  pending: boolean
+  onAct: () => void
 }
 
 /** Setup for an agent the chat's computer says is missing and Orca can't download; null otherwise, an unknown answer included. */
@@ -82,7 +78,12 @@ export function useNativeChatTerminalInstall(input: {
   const missing = applies && published?.chatProgram === 'missing' && published.state !== 'refused'
   const key = agentInstallKey(target, agent)
   const read = useCallback(() => readAgentTerminalInstall(key), [key])
-  const phase = useAppViewExternalStore(subscribeAgentTerminalInstalls, read, read)?.phase ?? null
+  const running = useAppViewExternalStore(subscribeAgentTerminalInstalls, read, read)
+  const phase = running?.phase ?? null
+  const tabId = running?.phase === 'running' ? running.tab?.tabId : undefined
+  const tabOpen = useAppStoreKey('tabsByWorktree', (tabs) =>
+    Boolean(tabId && worktreeId && tabs[worktreeId]?.some((tab) => tab.id === tabId))
+  )
   const terminal = useNativeChatHostCommandTerminal(input)
   const [rechecking, setRechecking] = useState(false)
   const ownCommand = useAppStoreKey('settings', (settings) =>
@@ -106,30 +107,26 @@ export function useNativeChatTerminalInstall(input: {
       void lookAgainForAgent(subject)
     }
   })
-  // The answer held from before the chat was left may be out of date; the first one never is.
+  // The answer held from before the chat was left may be out of date, and closing the terminal ends an install.
   useEffect(() => {
     if (isVisible) {
       lookAgain()
     }
-  }, [isVisible, key])
+  }, [isVisible, key, tabOpen])
   useEffect(() => {
     if (!missing || !isVisible) {
       return
     }
-    const commandFinished = (event: Event): void => {
-      if (event instanceof CustomEvent) {
-        const detail: TerminalCommandFinishedEventDetail = event.detail
-        if (detail.worktreeId === worktreeId) {
-          lookAgain()
-        }
+    const stopCommands = onTerminalCommandFinished((detail) => {
+      if (detail.worktreeId === worktreeId) {
+        lookAgain()
       }
-    }
+    })
     const focused = (): void => lookAgain()
     window.addEventListener('focus', focused)
-    window.addEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, commandFinished)
     return () => {
       window.removeEventListener('focus', focused)
-      window.removeEventListener(ORCA_TERMINAL_COMMAND_FINISHED_EVENT, commandFinished)
+      stopCommands()
     }
   }, [missing, isVisible, worktreeId])
 
@@ -145,7 +142,7 @@ export function useNativeChatTerminalInstall(input: {
   const install = (line: string): void => {
     void terminal.open(line).then((opened) => {
       if (opened) {
-        startAgentTerminalInstall(subject, readHostCommandTabId(target, subject.worktreeId, line))
+        startAgentTerminalInstall(subject, readHostCommandTab(target, subject.worktreeId, line))
       }
     })
   }
@@ -166,28 +163,29 @@ export function useNativeChatTerminalInstall(input: {
       })
       .finally(() => setRechecking(false))
   }
+  const card = nativeChatTerminalInstallCard(
+    {
+      agent: input.agentLabel,
+      layout: input.layout,
+      phase,
+      installable: command !== null,
+      paired: environmentId !== null,
+      ownCommand
+    },
+    t
+  )
   return {
-    card: nativeChatTerminalInstallCard(
-      {
-        agent: input.agentLabel,
-        layout: input.layout,
-        phase,
-        installable: command !== null,
-        paired: environmentId !== null,
-        ownCommand
-      },
-      t
-    ),
-    busy: terminal.opening || rechecking,
-    act: (action) => {
+    card,
+    pending: terminal.opening || rechecking,
+    onAct: () => {
       const homepage = getAgentCatalog().find((entry) => entry.id === agent)?.homepageUrl
-      if (action.kind === 'install' && command) {
+      if (command) {
         install(command)
-      } else if (action.kind === 'website' && homepage) {
+      } else if (card.action?.kind === 'recheck') {
+        recheck()
+      } else if (homepage) {
         openAppHttpLink(homepage, { worktreeId })
         setAgentTerminalInstall(key, { phase: 'siteOpened' })
-      } else if (action.kind === 'recheck') {
-        recheck()
       }
     }
   }

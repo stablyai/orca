@@ -23,7 +23,8 @@ const UNBOUND_TAB_GRACE_MS = 3_000
 // Tracks open setup/login terminals per host, workspace, command, and account env so repeat presses
 // while that command is still running focus it instead of spawning a duplicate listener
 // (e.g., two `codex login` processes colliding on 127.0.0.1:1455).
-const openCommandTabs = new BoundedMap<string, { tabId: string; createdAt: number }>({
+export type HostCommandTab = { tabId: string; createdAt: number }
+const openCommandTabs = new BoundedMap<string, HostCommandTab>({
   maxEntries: 32
 })
 const inFlightCommandKeys = new Set<string>()
@@ -75,25 +76,22 @@ async function isCommandTabStillRunning(
   return inspectionShowsSameRunningCommand(inspection, expected)
 }
 
-/** The terminal `open` last used for `command`; null when a paired computer didn't name it. */
-export function readHostCommandTabId(
+/** The terminal `open` last used for `command`; undefined when a paired computer didn't name it. */
+export function readHostCommandTab(
   target: RuntimeClientTarget,
   worktreeId: string,
   command: string
-): string | null {
+): HostCommandTab | undefined {
   const environmentId = target.kind === 'environment' ? target.environmentId : null
-  return (
-    openCommandTabs.get(hostCommandKey(environmentId, worktreeId, command, undefined))?.tabId ??
-    null
-  )
+  return openCommandTabs.get(hostCommandKey(environmentId, worktreeId, command, undefined))
 }
 
 /** Proven idle only: a closed terminal, or one whose shell has nothing running. */
 export async function hostCommandTabIsIdle(
   worktreeId: string,
-  tabId: string | null
+  { tabId, createdAt }: HostCommandTab
 ): Promise<boolean> {
-  if (tabId === null) {
+  if (Date.now() - createdAt < UNBOUND_TAB_GRACE_MS) {
     return false
   }
   const store = useAppStore.getState()

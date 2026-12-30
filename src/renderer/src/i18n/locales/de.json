@@ -26083,12 +26083,9 @@
       "terminalInstall": {
         "installing": "{{agent}} wird installiert",
         "terminal": "Wird in einem Terminal installiert.",
-        "terminalShort": "Wird in einem Terminal installiert",
         "pairedTerminal": "Wird in einem Terminal auf dem Computer installiert, auf dem dieser Chat läuft.",
-        "pairedTerminalShort": "Wird in einem Terminal auf dem Computer installiert, auf dem dieser Chat läuft",
         "terminalOrCommand": "Wird in einem Terminal installiert. Oder den Befehl unter Einstellungen › Agenten prüfen",
         "website": "Öffnet die Website von {{agent}}.",
-        "websiteShort": "Öffnet die Website von {{agent}}",
         "orCheckCommand": "Oder den Befehl unter Einstellungen › Agenten prüfen",
         "checkCommand": "Den Befehl unter Einstellungen › Agenten prüfen"
       }

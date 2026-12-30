@@ -13,7 +13,7 @@ import {
   type ManagedRuntimeInstallObservation
 } from '@/runtime/hosts/installation/use-managed-runtime-install'
 import type { ManagedRuntimeInstallState } from '../../../../../shared/agent-launch/installation/managed-runtime-install'
-import { NativeChatInstallStrip, NativeChatTerminalInstallStrip } from './NativeChatInstallStrip'
+import { NativeChatInstallStrip } from './NativeChatInstallStrip'
 import {
   useNativeChatTerminalInstall,
   type NativeChatTerminalInstall
@@ -240,15 +240,10 @@ function InstallSlotCollapse({
       <CollapsePresence value={ready ? active : null}>
         {(shown) => (
           <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 pb-1 sm:px-4">
-            {shown.kind === 'signIn' ? (
-              <NativeChatSignInStrip state={shown.state} agentLabel={shown.agentLabel} />
-            ) : shown.slot.kind === 'install' ? (
+            {shown.kind === 'install' ? (
               <NativeChatInstallStrip slot={shown.slot} agentLabel={shown.agentLabel} />
             ) : (
-              <NativeChatTerminalInstallStrip
-                agent={shown.slot.agent}
-                install={shown.slot.install}
-              />
+              <NativeChatSignInStrip state={shown.state} agentLabel={shown.agentLabel} />
             )}
           </div>
         )}
