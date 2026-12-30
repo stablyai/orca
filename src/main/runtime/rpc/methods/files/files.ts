@@ -33,7 +33,8 @@ import {
   FileTreePath,
   FileUnwatch,
   ResolveTerminalPath,
-  ServerDirectoryBrowse
+  ServerDirectoryBrowse,
+  ServerDirectoryCreate
 } from '../../../../../shared/rpc-contract/filesystem/files-params'
 import { FILE_SEARCH_METHODS } from './files-search-methods'
 import { MEMBER_OWN, MEMBER_SCOPED } from '../../callers/rpc-method-callers'
@@ -290,6 +291,17 @@ export const FILE_METHODS = [
     params: ServerDirectoryBrowse,
     handler: async (params, { runtime }) =>
       runtime.browseServerDir(params.path, { markGitRepos: params.markGitRepos })
+  }),
+  defineMethod({
+    name: 'files.createServerDir',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: ServerDirectoryCreate,
+    handler: async (params, { runtime }) =>
+      runtime.parts.projects.repositories.serverEnvironment.createDirectory(
+        params.parentPath,
+        params.name
+      )
   }),
   ...FILE_MUTATION_METHODS,
   ...FILE_STAGED_SAVE_METHODS,

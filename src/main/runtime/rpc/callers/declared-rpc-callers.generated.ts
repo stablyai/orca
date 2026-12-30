@@ -770,6 +770,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'files.createDir': CALLERS_22,
   'files.createDirNoClobber': CALLERS_11,
   'files.createFile': CALLERS_22,
+  'files.createServerDir': CALLERS_1,
   'files.delete': CALLERS_22,
   'files.formatText': CALLERS_11,
   'files.hostPathsExist': CALLERS_0,

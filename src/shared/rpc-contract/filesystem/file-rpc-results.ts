@@ -23,6 +23,7 @@ export type RuntimeServerDirectoryListing = {
 
 export type FileRpcResults = {
   'files.browseServerDir': RuntimeServerDirectoryListing
+  'files.createServerDir': { createdPath: string }
   'files.formatText': EditorFormatResult
   'files.listAll': string[]
   'files.listMarkdownDocuments': MarkdownDocument[]

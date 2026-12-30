@@ -1,4 +1,4 @@
-import { readdir, stat } from 'node:fs/promises'
+import { mkdir, readdir, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import type { Dirent } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
@@ -79,6 +79,45 @@ export class RuntimeServerEnvironmentCommands {
       hasGitMarker(dirPath, { followSymlink: true })
     ])
     return { resolvedPath: dirPath, entries: marked, pathFlavor, isGitRepo }
+  }
+
+  /** Makes one new folder directly inside an existing one; never a missing parent, never over an entry. */
+  async createDirectory(parentPath: string, name: string): Promise<{ createdPath: string }> {
+    const [
+      { isServerDriveListRequest },
+      { assertWindowsUsableEntryName },
+      { createPathError },
+      { isENOENT }
+    ] = await Promise.all([
+      import('./windows-drive-listing'),
+      import('../../../filesystem/windows-entry-name'),
+      import('../../../filesystem/local-file-io/filesystem-create-path'),
+      import('../../../filesystem/local-file-io/filesystem-path-containment')
+    ])
+    // oxlint-disable-next-line no-control-regex -- control characters are what this refuses.
+    if (name.trim() === '' || name === '.' || name === '..' || /[\\/\x00-\x1F]/.test(name)) {
+      throw new Error("Enter a folder name that isn't . or .. and has no / or \\")
+    }
+    if (isServerDriveListRequest(parentPath)) {
+      throw new Error('Open a drive before creating a folder')
+    }
+    // The browser sends back a resolved path, where a trailing space is part of the folder's name.
+    const resolvedParentPath = isAbsolute(parentPath)
+      ? resolve(parentPath)
+      : resolveServerBrowsePath(parentPath)
+    const createdPath = join(resolvedParentPath, name)
+    assertWindowsUsableEntryName(createdPath)
+    try {
+      if (!(await stat(resolvedParentPath)).isDirectory()) {
+        throw new Error(`Path is not a folder: ${resolvedParentPath}. Choose a folder instead.`)
+      }
+      await mkdir(createdPath)
+    } catch (error) {
+      throw isENOENT(error)
+        ? new Error(`Folder does not exist: ${resolvedParentPath}. Choose an existing folder.`)
+        : createPathError(error, name)
+    }
+    return { createdPath }
   }
 
   async isGitAvailable(): Promise<boolean> {

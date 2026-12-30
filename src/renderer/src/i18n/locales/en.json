@@ -9706,7 +9706,12 @@
           "invalidPathRepeatedSeparators": "Invalid path: repeated separators",
           "invalidPathControlCharacters": "Invalid path: control characters are not allowed",
           "parentFolder": "Parent folder",
-          "homeFolder": "Home folder"
+          "homeFolder": "Home folder",
+          "newFolder": "New folder",
+          "newFolderName": "Folder name",
+          "createFolder": "Create folder",
+          "cancelNewFolder": "Cancel new folder",
+          "newFolderHostTooOld": "Update Orca on this server to create folders from here"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Sleep Workspace",

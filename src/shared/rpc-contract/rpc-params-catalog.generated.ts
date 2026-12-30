@@ -574,7 +574,8 @@ import {
   FileUnwatch,
   HostPathsExist,
   ResolveTerminalPath,
-  ServerDirectoryBrowse
+  ServerDirectoryBrowse,
+  ServerDirectoryCreate
 } from './filesystem/files-params'
 import {
   FileSaveAbort,
@@ -2005,6 +2006,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.createDir': FileMutationOpen,
   'files.createDirNoClobber': FileMutationOpen,
   'files.createFile': FileMutationOpen,
+  'files.createServerDir': ServerDirectoryCreate,
   'files.delete': FileDelete,
   'files.formatText': FileFormatText,
   'files.hostPathsExist': HostPathsExist,

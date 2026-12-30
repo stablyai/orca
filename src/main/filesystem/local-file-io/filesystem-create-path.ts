@@ -83,7 +83,7 @@ async function publishNoClobber(tempPath: string, filePath: string): Promise<voi
   }
 }
 
-function createPathError(error: unknown, name: string): unknown {
+export function createPathError(error: unknown, name: string): unknown {
   if (error instanceof Error && 'code' in error) {
     if (error.code === 'EEXIST') {
       return new Error(`A file or folder named '${name}' already exists in this location`)
