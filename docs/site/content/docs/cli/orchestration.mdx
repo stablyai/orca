@@ -10,9 +10,8 @@ Orchestration is Orca's structured multi-agent layer: a **Run** (namespace + coo
 Use it when you need ownership, completion tracking, or a DAG. To send another agent a one-way message, use `orca orchestration send --to <terminal handle or orca_session_id:<id>> --subject "<topic>" --body "<message>"`; it needs no Run or Task. For full ownership handoffs without supervision, use `worktree create --agent` or `agent launch` from the `orca-cli` skill.
 
 <Callout title="Experimental">
-  Enable orchestration under Settings → Experimental before using these commands. The experimental
-  Orchestration panel and its switch are temporarily unavailable. The CLI talks to the running Orca
-  runtime, so `orca status --json` should succeed first.
+  The experimental Orchestration panel and its switch are temporarily unavailable. The CLI talks to
+  the running Orca runtime, so `orca status --json` should succeed first.
 </Callout>
 
 <Callout title="Legacy commands retired">

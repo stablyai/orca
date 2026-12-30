@@ -150,7 +150,7 @@ export class TerminalLaunchesPart implements TerminalLaunches {
     ) {
       const worktreeId = this.deps.records.handles.get(split.handle)?.worktreeId
       if (worktreeId) {
-        this.deps.window.notifier?.terminalSplitEqualized?.(worktreeId, split.tabId)
+        this.deps.window.notifier?.terminalSplitEqualized(worktreeId, split.tabId)
       }
     }
     this.deps.agents.terminalActivity.noteSplit(split)

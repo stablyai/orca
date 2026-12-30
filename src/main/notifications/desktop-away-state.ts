@@ -5,6 +5,18 @@ type IdleMonitor = {
   getSystemIdleTime(): number
 }
 
+export function warmDesktopIdleMonitor(monitor: IdleMonitor): void {
+  if (process.platform === 'linux') {
+    // Chromium 156 lazily sends ext_idle_notifier_v1.get_idle_notification(5000) without calling
+    // connection_->Flush(); warming up before window creation lets first-window Wayland traffic flush it.
+    try {
+      monitor.getSystemIdleTime()
+    } catch {
+      // Best-effort warmup must never fail startup.
+    }
+  }
+}
+
 export function readDesktopAwayState(
   monitor: IdleMonitor,
   recentInputSeconds?: number

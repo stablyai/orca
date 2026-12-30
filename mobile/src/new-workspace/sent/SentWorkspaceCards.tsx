@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, Text, View } from 'react-native'
-import { useGlobalSearchParams } from 'expo-router'
 import { Check, TriangleAlert, X } from 'lucide-react-native'
 import { MotionView } from '../../components/motion/css-transition'
 import { MOTION_ROLES } from '../../components/motion/motion-roles'
@@ -11,42 +10,46 @@ import {
   hostNewWorktreeSessionRoute
 } from '../../host-new-worktree-session-route'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { firstParam } from '../../navigation/route-param-reader'
 import { workspaceRouteHref } from '../../navigation/workspace-execution-host'
 import { MobileNativeChatControlSwap } from '../../session/native-chat/input/mobile-native-chat-control-swap'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useUiTheme } from '../../ui/theme/ui-theme'
+import { DismissOnceOpened } from './DismissOnceOpened'
 import {
-  dismissOpenedWorkspace,
   dismissSentWorkspace,
+  MAX_SENT_CARDS,
   useSentWorkspaces,
   type SentWorkspace
 } from './sent-workspaces'
 
-const MAX_CARDS = 3
 const { toastIn, toastOut } = MOTION_ROLES
 
 type CardActions = {
   onOpen: (href: string) => void
   /** Opens the launcher on the computer, where a failed create's text is back. */
   onEdit: (hostId: string) => void
+  onDismiss?: (id: number) => void
 }
 
 /** What became of the workspaces sent from this phone, floating over Home and every computer's list. */
 export function SentWorkspaceCards({
   bottomInset,
   children,
+  sent,
   ...actions
 }: CardActions & {
   bottomInset: number
+  /** What the app is tracking, on a page of its own; elsewhere what was sent from here. */
+  sent?: readonly SentWorkspace[]
   /** Toasts that share the spot, drawn above the cards. */
   children?: (bottomInset: number) => ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
   const [height, setHeight] = useState(0)
-  const shown = useSentWorkspaces().slice(-MAX_CARDS)
+  const sentHere = useSentWorkspaces()
+  const shown = (sent ?? sentHere).slice(-MAX_SENT_CARDS)
   return (
     <>
       {shown.length > 0 ? (
@@ -64,25 +67,6 @@ export function SentWorkspaceCards({
       {children?.(shown.length > 0 ? bottomInset + spacing.sm + height : bottomInset)}
     </>
   )
-}
-
-/** A workspace reached another way needs no card. */
-function DismissOnceOpened() {
-  const params = useGlobalSearchParams<{
-    hostId?: string
-    worktreeId?: string
-    executionHost?: string
-  }>()
-  const hostId = firstParam(params.hostId)
-  const worktreeId = firstParam(params.worktreeId)
-  const executionHost = firstParam(params.executionHost)
-  const sent = useSentWorkspaces()
-  useEffect(() => {
-    if (hostId && worktreeId) {
-      dismissOpenedWorkspace(hostId, worktreeId, executionHost)
-    }
-  }, [hostId, worktreeId, executionHost, sent])
-  return null
 }
 
 /** What was sent leads, so the card is known by it until the workspace has its name. */
@@ -110,7 +94,12 @@ function useCardWords(sent: SentWorkspace): { title: string; detail: string } {
   return { title, detail: state.message || place }
 }
 
-function SentWorkspaceCard({ sent, onOpen, onEdit }: CardActions & { sent: SentWorkspace }) {
+function SentWorkspaceCard({
+  sent,
+  onOpen,
+  onEdit,
+  onDismiss = dismissSentWorkspace
+}: CardActions & { sent: SentWorkspace }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -134,7 +123,7 @@ function SentWorkspaceCard({ sent, onOpen, onEdit }: CardActions & { sent: SentW
     }
   }, [title, detail])
   const act = () => {
-    dismissSentWorkspace(sent.id)
+    onDismiss(sent.id)
     if (state.kind === 'ready') {
       onOpen(
         workspaceRouteHref(
@@ -198,7 +187,7 @@ function SentWorkspaceCard({ sent, onOpen, onEdit }: CardActions & { sent: SentW
       </Pressable>
       {creating ? null : (
         <Pressable
-          onPress={() => dismissSentWorkspace(sent.id)}
+          onPress={() => onDismiss(sent.id)}
           accessibilityRole="button"
           accessibilityLabel={t('chat.sendError.dismiss', 'Dismiss')}
           style={({ pressed }) => [styles.dismiss, pressed && styles.pressed]}

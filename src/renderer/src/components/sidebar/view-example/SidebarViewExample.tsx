@@ -14,7 +14,7 @@ import {
   WorktreeCardSlot
 } from '@/components/sidebar/workspace-card/slots/WorktreeCardSlot'
 import { MinimalWorktreeCardSample } from '@/components/sidebar/workspace-card/template/WorktreeCardStyleSample'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { EXAMPLE_PROJECT } from '@/components/contextual-tours/sidebar-view-example-project'
 
@@ -28,26 +28,53 @@ type ExampleAgent = {
   state: 'working' | 'needs' | number
 }
 
-// Branch and task names stay untranslated, like the ones they stand in for.
-const WORKTREES: {
+type ExampleWorktree = {
   branch: string
   review: 'open' | 'merged'
   agents: ExampleAgent[]
-}[] = [
+}
+
+// Branch names stay untranslated, like the ones they stand in for.
+const exampleWorktrees = (t: Translate): ExampleWorktree[] => [
   {
     branch: 'fix-login',
     review: 'open',
     agents: [
-      { agent: 'claude', task: 'Fix the redirect loop', state: 'working' },
-      { agent: 'codex', task: 'Add login tests', state: 'needs' }
+      {
+        agent: 'claude',
+        task: t(
+          'components.contextualTours.unifiedSidebar.view.exampleRedirectTask',
+          'Fix the redirect loop'
+        ),
+        state: 'working'
+      },
+      {
+        agent: 'codex',
+        task: t(
+          'components.contextualTours.unifiedSidebar.view.exampleTestsTask',
+          'Add login tests'
+        ),
+        state: 'needs'
+      }
     ]
   },
   {
     branch: 'dark-mode',
     review: 'merged',
-    agents: [{ agent: 'claude', task: 'Update the theme colors', state: 12 }]
+    agents: [
+      {
+        agent: 'claude',
+        task: t(
+          'components.contextualTours.unifiedSidebar.view.exampleThemeTask',
+          'Update the theme colors'
+        ),
+        state: 12
+      }
+    ]
   }
 ]
+
+type ExampleProps = { worktrees: ExampleWorktree[]; now: number }
 
 /** The most urgent agent speaks for its card. */
 function cardStatus(agents: readonly ExampleAgent[], now: number): JSX.Element {
@@ -66,8 +93,8 @@ function cardStatus(agents: readonly ExampleAgent[], now: number): JSX.Element {
   return <WorktreeCardSlot signal={{ kind: 'time', at: minutesBefore(now, latest) }} now={now} />
 }
 
-function ThreadsExample({ now }: { now: number }): JSX.Element[] {
-  return WORKTREES.flatMap(({ branch, agents }, index) =>
+function ThreadsExample({ worktrees, now }: ExampleProps): JSX.Element[] {
+  return worktrees.flatMap(({ branch, agents }, index) =>
     agents.map(({ agent, task, state }, agentIndex) => (
       <div key={task} className="pb-1">
         <ThreadRowFrame
@@ -100,8 +127,8 @@ function ThreadsExample({ now }: { now: number }): JSX.Element[] {
   )
 }
 
-function WorktreesExample({ now }: { now: number }): JSX.Element[] {
-  return WORKTREES.map(({ branch, review, agents }, index) => (
+function WorktreesExample({ worktrees, now }: ExampleProps): JSX.Element[] {
+  return worktrees.map(({ branch, review, agents }, index) => (
     <MinimalWorktreeCardSample
       key={branch}
       branch={branch}
@@ -135,6 +162,7 @@ export default function SidebarViewExample({
   onShownChange: (shown: boolean) => void
 }): JSX.Element {
   const t = useTranslate()
+  const worktrees = exampleWorktrees(t)
   const [now] = useState(Date.now)
   useLayoutEffect(() => {
     onShownChange(true)
@@ -152,7 +180,11 @@ export default function SidebarViewExample({
         </span>
         {/* Each inset puts the rows' text under the heading's. */}
         <div className={cn('flex flex-col gap-0.5', workspaces ? 'pl-0.25' : 'pl-1.5')}>
-          {workspaces ? <WorktreesExample now={now} /> : <ThreadsExample now={now} />}
+          {workspaces ? (
+            <WorktreesExample worktrees={worktrees} now={now} />
+          ) : (
+            <ThreadsExample worktrees={worktrees} now={now} />
+          )}
         </div>
       </div>
     </div>

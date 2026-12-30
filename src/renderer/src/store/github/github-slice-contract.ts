@@ -178,7 +178,10 @@ export type GitHubSlice = {
   initGitHubCache: () => Promise<void>
   refreshAllGitHub: () => void
   refreshGitHubForWorktree: (worktreeId: string, executionHostId?: string) => void
-  refreshGitHubForWorktreeIfStale: (worktreeId: string) => void
+  refreshGitHubForWorktreeIfStale: (
+    worktreeId: string,
+    trigger?: 'activation' | 'agent-completion'
+  ) => void
   enqueueGitHubPRRefresh: (
     worktreeId: string,
     reason: GitHubPRRefreshReason,

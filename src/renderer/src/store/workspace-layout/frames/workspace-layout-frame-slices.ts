@@ -207,6 +207,20 @@ function buildLayoutFrameSlicesTitledBy(
     // A frame redraws the window's own selection: one it never made stays none.
     { unchosenStaysUnset: true }
   )
+  let browserAnnotationsByPageId = browser.browserAnnotationsByPageId
+  for (const layout of Object.values(layouts)) {
+    if (!layout.browserAnnotationsByPageId) {
+      continue
+    }
+    for (const [pageId, notes] of Object.entries(layout.browserAnnotationsByPageId)) {
+      if (notes.length > 0 && !browserAnnotationsByPageId[pageId]?.length) {
+        if (browserAnnotationsByPageId === browser.browserAnnotationsByPageId) {
+          browserAnnotationsByPageId = { ...browser.browserAnnotationsByPageId }
+        }
+        browserAnnotationsByPageId[pageId] = [...notes]
+      }
+    }
+  }
   const editorTabs = {
     ...tabs,
     ...migrateHydratedEditorTabsAndGroups(tabs, editor.editorFileIdMigrationsByWorktree)
@@ -224,7 +238,7 @@ function buildLayoutFrameSlicesTitledBy(
     activeFileIdByWorktree: editor.state.activeFileIdByWorktree,
     browserTabsByWorktree: browser.browserTabsByWorktree,
     browserPagesByWorkspace: browser.browserPagesByWorkspace,
-    browserAnnotationsByPageId: browser.browserAnnotationsByPageId,
+    browserAnnotationsByPageId,
     remoteBrowserPageHandlesByPageId: browser.remoteBrowserPageHandlesByPageId,
     activeBrowserTabIdByWorktree: browser.activeBrowserTabIdByWorktree,
     activeTabTypeByWorktree: browser.activeTabTypeByWorktree

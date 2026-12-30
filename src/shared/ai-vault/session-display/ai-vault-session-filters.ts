@@ -1,5 +1,6 @@
 // Keep filters in shared for mobile: Metro watches mobile and src/shared, never renderer. This shared leaf must not import renderer modules.
 import {
+  isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison,
   normalizeRuntimePathSeparators
 } from '../../file-access/cross-platform-path'
@@ -189,6 +190,15 @@ export function parseVaultQuery(query: string): ParsedQuery {
   }
 }
 
+/** Windows paths are recorded with `\`, but folder headings show `/`, so both spellings must match. */
+function forwardSlashSpellings(...paths: (string | null)[]): string {
+  return paths
+    .flatMap((path) =>
+      path && isWindowsAbsolutePathLike(path) ? [normalizeRuntimePathSeparators(path)] : []
+    )
+    .join(' ')
+}
+
 /** What `repo:` and `path:` are compared against for one session. */
 export type AiVaultQueryOperatorTarget = {
   cwd: string | null
@@ -212,7 +222,12 @@ export function matchesAiVaultQueryOperators(
     }
   }
   if (operators.pathTerms.length > 0) {
-    const pathSearch = `${target.cwd ?? ''} ${target.filePath}`.toLowerCase()
+    const { cwd, filePath } = target
+    // Only a term containing `/` can need the second spelling.
+    const spellings = operators.pathTerms.some((term) => term.lower.includes('/'))
+      ? forwardSlashSpellings(cwd, filePath)
+      : ''
+    const pathSearch = `${cwd ?? ''} ${filePath} ${spellings}`.toLowerCase()
     if (operators.pathTerms.some((term) => !includesComposedSearchText(pathSearch, term))) {
       return false
     }
@@ -262,7 +277,8 @@ function sessionSearchableText(session: AiVaultSession): SearchableSessionText {
       session.model,
       session.cwd,
       session.filePath,
-      sessionPreviewSearchText(session)
+      sessionPreviewSearchText(session),
+      forwardSlashSpellings(session.cwd, session.filePath)
     ]
       .filter(Boolean)
       .join(' ')

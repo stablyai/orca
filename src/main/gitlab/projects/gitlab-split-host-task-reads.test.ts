@@ -259,6 +259,62 @@ it('sends merge request review reads and writes to the verified API host', async
   ])
 })
 
+it.each(['standard', 'clamped', 'small', 'legacy'])(
+  'reads merge request files past the first page up to 300 on %s hosts',
+  async (host) => {
+    const changes = Array.from({ length: 301 }, (_, index) => ({ new_path: `file-${index + 1}` }))
+    vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+      const url = new URL(args.at(-1) ?? '', 'https://gitlab.example')
+      if (url.pathname.endsWith('/changes')) {
+        return { stdout: JSON.stringify({ changes, overflow: true }), stderr: '' }
+      }
+      if (host === 'legacy') {
+        throw new Error('HTTP 404')
+      }
+      const requestedSize = Number(url.searchParams.get('per_page'))
+      if (host === 'small' && requestedSize > 20) {
+        throw new Error('HTTP 400 invalid per_page')
+      }
+      const size = host === 'clamped' ? 20 : requestedSize
+      const page = Number(url.searchParams.get('page'))
+      const body = JSON.stringify(changes.slice((page - 1) * size, page * size))
+      const headers = host === 'clamped' ? `HTTP/2 200 OK\r\nX-Next-Page: ${page + 1}\r\n\r\n` : ''
+      return { stdout: headers + body, stderr: '' }
+    })
+
+    const files = await fetchMRFiles(repoPath, { host, path: 'team/app' }, 43)
+    expect(files).toHaveLength(300)
+    expect(files.at(-1)?.path).toBe('file-300')
+  }
+)
+
+it('keeps the merge request files already read when a later page fails', async () => {
+  const firstPage = Array.from({ length: 100 }, (_, index) => ({ new_path: `file-${index + 1}` }))
+  vi.mocked(glabExecFileAsync)
+    .mockResolvedValueOnce({ stdout: JSON.stringify(firstPage), stderr: '' })
+    .mockRejectedValue(new Error('HTTP 500'))
+
+  const files = await fetchMRFiles(repoPath, { host: 'paged.example', path: 'team/app' }, 43)
+  expect(files).toHaveLength(100)
+})
+
+it('keeps a large merge request inside the 8 MiB reply phones accept', async () => {
+  const diff = `@@ -1 +1 @@\n+${'x'.repeat(30_000)}`
+  const changes = Array.from({ length: 300 }, (_, index) => ({ new_path: `file-${index}`, diff }))
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    const page = Number(
+      new URL(args.at(-1) ?? '', 'https://gitlab.example').searchParams.get('page')
+    )
+    return { stdout: JSON.stringify(changes.slice((page - 1) * 100, page * 100)), stderr: '' }
+  })
+
+  const files = await fetchMRFiles(repoPath, { host: 'large.example', path: 'team/app' }, 43)
+  expect(files).toHaveLength(300)
+  expect(files.slice(0, 100).every((file) => file.diff === diff)).toBe(true)
+  expect(files.at(-1)?.additions).toBe(1)
+  expect(Buffer.byteLength(JSON.stringify(files))).toBeLessThan(8 * 1024 * 1024)
+})
+
 it('leaves a host without an ssh_host to cwd inference, which knows its port', async () => {
   addRemote('origin', `http://${apiHost}:8080/demo/sample.git`)
   mockGlab({ sshHosts: { [apiHost]: '' }, projects: {} })

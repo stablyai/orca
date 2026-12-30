@@ -57,7 +57,7 @@ export async function prepareAiVaultSessionForCopy(
   const result = await withTimeout(
     window.api.aiVault
       .prepareSessionResume({
-        agent: session.agent,
+        agent: 'opencode2',
         filePath: session.filePath,
         executionHostId: session.executionHostId,
         hostPairingRevision: session.hostPairingRevision,

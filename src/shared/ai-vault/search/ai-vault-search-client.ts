@@ -54,7 +54,8 @@ export function createSessionSearchClient(
           ...hostRequest,
           supportedAgents: [...AI_VAULT_AGENTS],
           supportsQoderHistory: true,
-          supportsJcodeHistory: true
+          supportsJcodeHistory: true,
+          supportsCustomAcpHistory: true
         })
       } catch (error) {
         if (isUnknownSessionSearchMethod(error)) {

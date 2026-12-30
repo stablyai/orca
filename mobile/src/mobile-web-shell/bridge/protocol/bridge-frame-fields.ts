@@ -1,4 +1,6 @@
 import * as z from 'zod'
+import { BRIDGE_APP_PAGE_GRANT, BRIDGE_APP_VERB } from '../app-page/bridge-app-page-names'
+import { BRIDGE_ALERT_VERB } from '../native-capabilities/bridge-alert-verb'
 import { BRIDGE_WORKSPACE_PEER_ROUTES_GRANT } from '../page-lifecycle/workspace-peer-route-support'
 import {
   BRIDGE_LEGACY_EXTERNAL_LINK_CHARS,
@@ -73,13 +75,16 @@ export const BRIDGE_SHELL_GRANTS: readonly string[] = [
   BRIDGE_RELAYED_GROUP_ROUTE_GRANT,
   BRIDGE_CONNECTOR_RETURN_GRANT,
   BRIDGE_WORKSPACE_PEER_ROUTES_GRANT,
+  BRIDGE_ALERT_VERB,
   BRIDGE_NATIVE_LAUNCHER_GRANT
 ]
 
-// The dismiss zone is granted only by a shell that consumes it (iOS).
+// The dismiss zone is granted only by a shell that consumes it (iOS); the app's own verb only to an app page.
 export const bridgeShellGrants = (host: {
   readonly onChatDismissZone?: unknown
-}): readonly string[] =>
-  host.onChatDismissZone
-    ? [...BRIDGE_SHELL_GRANTS, BRIDGE_CHAT_DISMISS_ZONE_GRANT]
-    : BRIDGE_SHELL_GRANTS
+  readonly readAppFacts?: unknown
+}): readonly string[] => [
+  ...BRIDGE_SHELL_GRANTS,
+  ...(host.onChatDismissZone ? [BRIDGE_CHAT_DISMISS_ZONE_GRANT] : []),
+  ...(host.readAppFacts ? [BRIDGE_APP_PAGE_GRANT, BRIDGE_APP_VERB] : [])
+]

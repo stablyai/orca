@@ -1,3 +1,4 @@
+import { resolveRuntimeSelection } from '../runtime-selection'
 import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget,
@@ -84,7 +85,7 @@ export function buildCodexResetCreditExpectedScope({
       !targetDistro ||
       targetDistro.length > 255 ||
       accountRuntime !== 'wsl' ||
-      accountDistro !== targetDistro
+      accountDistro?.toLowerCase() !== targetDistro.toLowerCase()
     ) {
       return null
     }
@@ -129,7 +130,11 @@ export function getActiveCodexAccountIdForRateLimitTarget(
     return target.wslDistro === null ? selection.host : null
   }
   const distro = target.wslDistro?.trim()
-  return distro ? (selection.wsl[distro] ?? null) : null
+  if (!distro) {
+    return null
+  }
+  const result = resolveRuntimeSelection(selection, target)
+  return result.kind === 'selected' ? result.accountId : null
 }
 
 /** Scope a reset to the account a host's accounts snapshot shows usage for. */

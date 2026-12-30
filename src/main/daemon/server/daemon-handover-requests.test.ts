@@ -1,3 +1,4 @@
+import { checkOpenCodeTerminals } from '../../pty/opencode-terminal-profile'
 import { execFileSync } from 'node:child_process'
 import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -253,12 +254,20 @@ it
     const attach = (relayId: string) => req(old, 'relayAttach', { relayId, fromSeq: 0 })
     const closeRelay = (c: DaemonClient, relayId: string) => req(c, 'relayClose', { relayId })
     const session = { sessionId: 'count', cols: 80, rows: 24 }
+    const profile = 'aa557332-6149-4198-a411-592ef0cfbff5'
+    const home = join(dir, profile, 'data')
     await Promise.all([source.start(), target.start(), plain?.start()])
     try {
       await Promise.all([old.ensureConnectedWithin(3000), plain && plainClient.ensureConnected()])
       const shell = await old.request<{ pid: number; incarnationId: string }>('createOrAttach', {
         ...session,
-        env: { PATH: '/usr/bin:/bin', TERM: 'xterm-256color' }
+        env: {
+          PATH: '/usr/bin:/bin',
+          TERM: 'xterm-256color',
+          ORCA_DATA_ACCOUNT_PROVIDER: 'opencode',
+          ORCA_DATA_ACCOUNT_DATA_HOME: home,
+          XDG_DATA_HOME: home
+        }
       })
       let output = ''
       old.onEvent((event) => void (output += JSON.stringify(event)))
@@ -442,6 +451,9 @@ it
           }
           await eventually(() => expect(retired && retained.size === 0).toBe(true))
           expect((await router.listProcesses()).map((p) => p.id)).toEqual(['count'])
+          await expect(checkOpenCodeTerminals(router, profile, () => 'Build')).rejects.toThrow(
+            'Build'
+          )
           const plainAdapter = router.getLegacyAdapters()[0]
           plainClient.disconnect()
           await plain!.shutdown()

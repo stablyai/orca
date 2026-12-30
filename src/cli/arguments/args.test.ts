@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { getScheduleFlag } from '../automations/automation-handler-flags'
+import { formatCommandHelp } from '../discovery/help'
 import { COMMAND_SPECS } from '../specs'
 import { buildSaveIssueRequest } from '../linear/linear-save-issue-request'
 import {
+  findCommandSpec,
   normalizeCommandPositionals,
   parseArgs,
   resolveHelpPath,
@@ -11,19 +13,13 @@ import {
 import { getRepeatedStringFlag } from './flags'
 
 describe('parseArgs', () => {
-  it('refuses a second setup selector before an update or delete can target a different setup', () => {
+  it('warns about terminal conversation loss before removing an OpenCode account', () => {
     const paths = COMMAND_SPECS.map((spec) => spec.path)
-    const read = (command: string, ...args: string[]) => {
-      const parsed = parseArgs(['project', command, ...args], paths, COMMAND_SPECS)
-      validateCommandAndFlags(COMMAND_SPECS, parsed)
-      return parsed.flags.get('setup')
-    }
-
-    expect(() => read('setup-update', '--setup', 'gpu', '--setup=skip')).toThrow(/--setup/)
-    expect(() => read('setup-delete', '--setup=gpu', '--setup', 'skip', '--force')).toThrow(
-      /--setup/
+    const parsed = parseArgs(['account', 'rm', '--help'], paths, COMMAND_SPECS)
+    const spec = findCommandSpec(COMMAND_SPECS, resolveHelpPath(parsed) ?? [])
+    expect(spec && formatCommandHelp(spec)).toMatch(
+      /conversations from OpenCode terminals .*deleted/i
     )
-    expect(read('setup-update', '--setup', 'skip')).toBe('skip')
   })
 
   it('keeps a missing automation schedule visible when the option is repeated', () => {
@@ -50,6 +46,40 @@ describe('parseArgs', () => {
     expect(read('edit', '2f9e1c', '--trigger', 'hourly', '--trigger', 'daily')?.rrule).toBe(
       'FREQ=DAILY;BYHOUR=9;BYMINUTE=0'
     )
+  })
+
+  it('refuses a second setup selector before an update or delete can target a different setup', () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const read = (command: string, ...args: string[]) => {
+      const parsed = parseArgs(['project', command, ...args], paths, COMMAND_SPECS)
+      validateCommandAndFlags(COMMAND_SPECS, parsed)
+      return parsed.flags.get('setup')
+    }
+
+    expect(() => read('setup-update', '--setup', 'gpu', '--setup=skip')).toThrow(/--setup/)
+    expect(() => read('setup-delete', '--setup=gpu', '--setup', 'skip', '--force')).toThrow(
+      /--setup/
+    )
+    expect(read('setup-update', '--setup', 'skip')).toBe('skip')
+  })
+
+  it('requires a value for repeatable valueFlags overrides such as gmail label --remove', () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const validate = (...args: string[]) => {
+      const argv = ['gmail', 'label', 'gmail:thread:18c2f0a1b2c3d4e5', ...args]
+      const parsed = normalizeCommandPositionals(
+        COMMAND_SPECS,
+        parseArgs(argv, paths, COMMAND_SPECS)
+      )
+      validateCommandAndFlags(COMMAND_SPECS, parsed)
+      return getRepeatedStringFlag(parsed.flags, 'remove')
+    }
+
+    expect(() => validate('--remove', '--remove', 'To do')).toThrow(
+      'Flag --remove requires a value.'
+    )
+    expect(() => validate('--remove')).toThrow('Flag --remove requires a value.')
+    expect(validate('--remove', 'To do', '--remove', 'Receipts')).toEqual(['To do', 'Receipts'])
   })
 
   it('resolves help before a help switch can become the title of a new Google Sheet', () => {

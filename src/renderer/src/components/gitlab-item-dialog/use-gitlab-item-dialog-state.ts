@@ -1,4 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import {
   hasUnsentReviewText,
   useUnsentReviewText
@@ -9,11 +16,18 @@ import type {
   GitLabAssignableUser,
   GitLabWorkItemDetails
 } from '../../../../shared/gitlab/gitlab-types'
+import {
+  type GitLabCommentAnchor,
+  gitLabCommentAnchor,
+  movedGitLabCommentLine
+} from '#shared/gitlab/mr-inline-comment-position'
+import { inlineCommentLineNumber } from './inline-comment-line'
 import type { JobTraceState } from './gitlab-item-dialog-parts'
 
 type InlineCommentDraft = {
   filePath: string
   line: string
+  anchor?: GitLabCommentAnchor
 }
 
 const inlineCommentDrafts = new KeyedEntityStore<InlineCommentDraft>()
@@ -65,46 +79,41 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
     () => (detailsOwner ? inlineCommentDrafts.get(detailsOwner) : undefined)
   )
   // A kept file may have left the merge request since.
-  const inlineCommentFilePath =
-    details?.files?.find((file) => file.path === inlineCommentDraft?.filePath)?.path ?? ''
-  const inlineCommentLine = inlineCommentDraft?.line ?? ''
-  const setInlineCommentFilePath = useCallback(
-    (filePath: string) => {
-      if (!detailsOwner) {
-        return
+  const inlineFile = details?.files?.find((file) => file.path === inlineCommentDraft?.filePath)
+  const inlineCommentFilePath = inlineFile?.path ?? ''
+  const inlineCommentLine = useMemo(() => {
+    const anchor = inlineCommentDraft?.anchor
+    if (anchor) {
+      const moved = movedGitLabCommentLine(inlineFile?.diff, anchor)
+      if (moved !== anchor.newLine) {
+        return String(moved)
       }
-      inlineCommentDrafts.set(detailsOwner, {
-        filePath,
-        line: inlineCommentDrafts.get(detailsOwner)?.line ?? ''
-      })
-    },
-    [detailsOwner]
-  )
-  const setInlineCommentLine = useCallback(
-    (line: string) => {
-      if (!detailsOwner) {
-        return
-      }
-      inlineCommentDrafts.set(detailsOwner, {
-        filePath: inlineCommentDrafts.get(detailsOwner)?.filePath ?? '',
-        line
-      })
-    },
-    [detailsOwner]
-  )
-  const clearInlineCommentTarget = useCallback(
-    (posted: InlineCommentDraft) => {
-      // While the sheet is open the target stays for the next comment on the same file.
-      if (!detailsOwner || inlineCommentDrafts.keyListenerCount(detailsOwner) > 0) {
-        return
-      }
-      const current = inlineCommentDrafts.get(detailsOwner)
-      if (current?.filePath === posted.filePath && current.line === posted.line) {
-        inlineCommentDrafts.delete(detailsOwner)
-      }
-    },
-    [detailsOwner]
-  )
+    }
+    return inlineCommentDraft?.line ?? ''
+  }, [inlineCommentDraft, inlineFile?.diff])
+  const setInlineTarget = (filePath: string, line: string) => {
+    if (!detailsOwner) {
+      return
+    }
+    const diff = details?.files?.find((file) => file.path === filePath)?.diff
+    const number = inlineCommentLineNumber(line)
+    const anchor = number === null ? undefined : gitLabCommentAnchor(diff, number)
+    inlineCommentDrafts.set(detailsOwner, { filePath, line, anchor })
+  }
+  const clearInlineCommentTarget = useCallback(() => {
+    // While the sheet is open the target stays for the next comment on the same file.
+    if (!detailsOwner || inlineCommentDrafts.keyListenerCount(detailsOwner) > 0) {
+      return
+    }
+    const current = inlineCommentDrafts.get(detailsOwner)
+    // The sent line can differ from the stored one after a push; the same target may have been picked again.
+    if (
+      current === inlineCommentDraft ||
+      (current?.filePath === inlineCommentFilePath && current.line === inlineCommentLine)
+    ) {
+      inlineCommentDrafts.delete(detailsOwner)
+    }
+  }, [detailsOwner, inlineCommentDraft, inlineCommentFilePath, inlineCommentLine])
   const [expandedJobId, setExpandedJobId] = useState<number | null>(null)
   const [jobTraceById, setJobTraceById] = useState<Record<number, JobTraceState>>({})
   const [retryingJobId, setRetryingJobId] = useState<number | null>(null)
@@ -155,8 +164,9 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
     setError,
     setExpandedJobId,
     setInlineCommentBody: inlineComment.setBody,
-    setInlineCommentFilePath,
-    setInlineCommentLine,
+    setInlineCommentFilePath: (path: string) => setInlineTarget(path, inlineCommentLine),
+    setInlineCommentLine: (line: string) =>
+      setInlineTarget(inlineCommentDraft?.filePath ?? '', line),
     setJobTraceById,
     setLabelDraft,
     setLabelOptions,

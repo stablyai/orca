@@ -20,6 +20,7 @@ import {
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
+  atQuota,
   switchFreeIdentity,
   usageLimitContinueIdentity as identity,
   type HostUsageLimitCut,
@@ -118,11 +119,12 @@ export class UsageLimitAccountHolds {
         ? (auto?.normalizeHitAccountId?.(record.provider, hit.accountId) ?? hit.accountId)
         : hit.accountId
     const group = this.savedAccounts.groupFor(id, record)
-    const quota = limited.signedOut ? limited.signedOut.cause === 'quota' : !limited.switchOnly
+    const quota = atQuota(limited)
     const attributable = limited.signedOut || hit.route === 'managed' || hit.route === 'system'
     if (record && quota && attributable && !isUnnamedAgyLogin(record.provider, hitAccountId)) {
       const resetsAt = limited.signedOut ? limited.signedOut.resetsAt : limited.resetsAt
-      this.savedAccounts.note(record.provider, hitAccountId, resetsAt, group, now)
+      const at = limited.signedOut?.at ?? limited.turnEndedAt
+      this.savedAccounts.note(record.provider, hitAccountId, resetsAt, group, now, at)
     }
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
@@ -142,9 +144,10 @@ export class UsageLimitAccountHolds {
             ? undefined
             : auto?.legacyHitAccountId?.(record, hit.home ?? record.accountHome))
         selected = auto?.launchAccountId?.(record)
+        const hold = record.provider === 'antigravity' ? adapter?.targetHold : undefined
         savedMove = movedTo
           ? null
-          : this.savedAccounts.move(record.provider, hitAccount, selected, now, group)
+          : this.savedAccounts.move(record.provider, hitAccount, selected, now, group, hold)
         const payer = hit.route === 'system' ? null : hitAccountId
         const renewed = !movedTo && !limited.signedOut && adapter?.isRenewed?.(payer, limited, now)
         savedMove ??= renewed ? { account: payer ?? '', renewed } : null
@@ -152,9 +155,7 @@ export class UsageLimitAccountHolds {
           savedMove || (!movedTo && isSignedOutReSignInMove(host, id, binding.launchFence, limited))
             ? home
             : movedTo
-        // The agent that hit the limit keeps its account while its work is open: no send replaces it.
-        const failedFence = limited.signedOut?.fence ?? limited.fence
-        if (movedTo && !savedMove?.renewed && (await this.cutAgentHasOpenWork(id, failedFence))) {
+        if (movedTo && !savedMove?.renewed && (await this.cutAgentHasOpenWork(id, limited))) {
           home = hit.home ?? home
           movedTo = null
           savedMove = null
@@ -202,10 +203,17 @@ export class UsageLimitAccountHolds {
   movesAccount = (id: string, cut: HostUsageLimitCut) =>
     this.isSwitchedMove(id, cut) && !this.movedSince.get(id)?.renewed
   moveBlocked = async (id: string, cut: HostUsageLimitCut) =>
-    this.movesAccount(id, cut) &&
-    (await this.cutAgentHasOpenWork(id, cut.signedOut?.fence ?? cut.fence))
-  private cutAgentHasOpenWork = async (id: string, fence: number | undefined) =>
-    fence !== undefined && (await this.agentHasOpenWork?.(id, fence).catch(() => true)) === true
+    this.movesAccount(id, cut) && (await this.cutAgentHasOpenWork(id, cut))
+  private cutAgentHasOpenWork = async (
+    id: string,
+    cut: Pick<HostUsageLimitCut, 'signedOut' | 'switchOnly' | 'fence'>
+  ) => {
+    const fence = cut.signedOut?.fence ?? cut.fence
+    return (
+      fence !== undefined &&
+      (await this.agentHasOpenWork?.(id, fence, atQuota(cut)).catch(() => true)) === true
+    )
+  }
   bindingHolds(id: string, host: AttributionHost, binding?: UsageLimitAttributionBinding) {
     const holds = usageLimitAttributionBindingHolds(id, host, binding)
     if (!holds) {

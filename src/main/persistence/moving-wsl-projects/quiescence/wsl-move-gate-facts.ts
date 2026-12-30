@@ -1,39 +1,37 @@
 /**
- * The terminal gate's production facts (mover design, section 3.2), each read from the store that
- * owns it: agent state from the hook server's status store (the single owner, AGENTS.md: Agent
- * Status), foreground work from the same process probe the close-tab warning uses, and running
- * automation runs and live orchestration dispatches from their own stores. This only reads.
+ * The terminal gate's production facts, each only read, from the store that owns it: agent state
+ * from the hook server's status store, foreground work from the close-tab warning's process probe,
+ * and running automation runs and live orchestration dispatches from their own stores.
  */
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
-import { getAgentResumeArgv } from '#shared/agent-launch/startup/agent-resume-argv'
-import { isResumableTuiAgent } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   isFinalAutomationRunStatus,
   type AutomationRun
 } from '#shared/automations/history/automation-run'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
-import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
-import {
-  probePtyRunningWorkWithInspection,
-  type PtyRunningWorkProbe
-} from '#shared/terminal/pty/lifecycle/pty-running-work-probe'
+import { probePtyRunningWorkWithInspection } from '#shared/terminal/pty/lifecycle/pty-running-work-probe'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { WslMoveUnverifiableReason } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import type { WslMoveTerminalScope } from '../execution/wsl-move-driver-ports'
+import { agentFacts } from './wsl-move-agent-facts'
 import type { WslGuestPaneForeground } from './wsl-move-guest-foreground'
 import {
   logWslMoveTerminalChecks,
+  uncheckableWslMovePane,
   unlistedWslMovePanes,
   wslMoveTerminalCheck
 } from './wsl-move-unlisted-terminals'
+import {
+  explainUnreadableWslMovePane,
+  isWslGuestAnswer,
+  mayHideGuestWork,
+  runsWindowsProgram,
+  type WslMovePaneTraces
+} from './wsl-move-unreadable-pane'
 import { WSL_MOVE_LIVE_WORKER_STATES } from '../desktop-state/wsl-move-orchestration-history-rewrite'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
-import type {
-  WslMoveChatFacts,
-  WslMoveGateInputs,
-  WslMovePaneFacts
-} from './wsl-move-terminal-gate'
+import type { WslMoveChatFacts, WslMoveGateInputs } from './wsl-move-terminal-gate'
 
 export type WslMoveLiveTerminal = {
   ptyId: string
@@ -53,7 +51,7 @@ export type WslMoveDispatchRow = {
   chatAgent: 'running' | 'stopped' | null
 }
 
-export type WslMoveGateFactSources = {
+export type WslMoveGateFactSources = WslMovePaneTraces & {
   listTerminals: (workspaceIds: readonly string[]) => readonly WslMoveLiveTerminal[]
   /**
    * The pane a terminal is bound to, for one the runtime rediscovered after a relaunch and has not
@@ -114,47 +112,61 @@ export async function collectWslMoveGateInputs(
         : probe.verdict
     ])
   )
+  const windowsPrograms = new Set(probes.filter(runsWindowsProgram).map(({ ptyId }) => ptyId))
   const guest = await readGuestForegrounds(
     sources,
     terminals.filter((terminal) => verdicts.get(terminal.ptyId) !== 'exited')
   )
+  const { answers, failures } = guest
   const panes = unlistedWslMovePanes(terminals, live, sources.paneKeyForPty)
   const checks: string[] = []
   for (const terminal of terminals) {
     const verdict = verdicts.get(terminal.ptyId) ?? 'unverifiable'
-    const guestAnswer = guest.get(terminal.ptyId)
+    const guestAnswer = answers.get(terminal.ptyId)
     const answer =
       verdict === 'live'
         ? (guestAnswer ?? 'process-running')
         : verdict === 'unverifiable' && guestAnswer && guestAnswer !== 'unverifiable'
           ? guestAnswer
           : null
-    const foreground =
+    const read =
       verdict === 'exited'
         ? 'shell-idle'
         : answer === null
           ? 'unverifiable'
-          : typeof answer === 'object'
+          : typeof answer === 'object' || answer === 'opencode-service'
             ? 'process-running'
             : answer
-    checks.push(wslMoveTerminalCheck(terminal.ptyId, verdict, guestAnswer, foreground))
-    const pane = terminal.paneKey ? parsePaneKey(terminal.paneKey) : null
-    if (!terminal.paneKey || !pane) {
+    const { ptyId, paneKey } = terminal
+    const pane = paneKey ? parsePaneKey(paneKey) : null
+    const cause =
+      paneKey && read === 'unverifiable'
+        ? explainUnreadableWslMovePane(sources, {
+            ptyId,
+            paneKey,
+            failure: failures.get(ptyId),
+            windowsProgram: windowsPrograms.has(ptyId)
+          })
+        : answer === 'opencode-service'
+          ? 'opencode_service'
+          : null
+    const foreground = cause === 'windows-program' ? 'process-running' : read
+    checks.push(wslMoveTerminalCheck(ptyId, verdict, guestAnswer, foreground))
+    if (!paneKey || !pane) {
       // A terminal with no pane cannot be restored on the host, so it can never pass as idle.
-      panes.push({
-        paneKey: `pty:${terminal.ptyId}`,
-        foreground: 'unverifiable',
-        scrollbackBytes: 0
-      })
+      panes.push(uncheckableWslMovePane(`pty:${ptyId}`, 'no_pane'))
       continue
     }
+    const isOnWindows = windowsPrograms.has(ptyId) && !isWslGuestAnswer(guestAnswer)
     const agent = agentFacts(
-      sources.agentRows(terminal.paneKey),
-      typeof answer === 'object' && answer !== null ? answer.agent : terminal.foregroundAgent
+      sources.agentRows(paneKey),
+      typeof answer === 'object' && answer !== null ? answer.agent : terminal.foregroundAgent,
+      isOnWindows
     )
     panes.push({
-      paneKey: terminal.paneKey,
+      paneKey,
       foreground,
+      ...(cause && cause !== 'windows-program' ? { cause } : {}),
       ...(agent ? { agent } : {}),
       scrollbackBytes: await sources.scrollbackBytes(pane.tabId, pane.leafId).catch(() => -1)
     })
@@ -177,17 +189,6 @@ export async function collectWslMoveGateInputs(
   }
 }
 
-/** `exited` only means no Windows children: a lone wsl.exe can still run a program in its distro. */
-function mayHideGuestWork(
-  { foregroundProcess }: PtyRunningWorkProbe,
-  wslDistro: string | null
-): boolean {
-  // A Windows shell opened in a distro's folder carries the distro too, but has no guest.
-  return wslDistro
-    ? !isShellProcess(foregroundProcess ?? '')
-    : !foregroundProcess || isWslShellName(foregroundProcess)
-}
-
 /** Nothing settles such a row after a restart, and an agent left over is the pause's to find. */
 function isLostChatWorker({ state, chatAgent }: WslMoveDispatchRow): boolean {
   return (
@@ -199,11 +200,16 @@ function isLostChatWorker({ state, chatAgent }: WslMoveDispatchRow): boolean {
 async function readGuestForegrounds(
   sources: WslMoveGateFactSources,
   terminals: readonly WslMoveLiveTerminal[]
-): Promise<Map<string, WslGuestPaneForeground>> {
+): Promise<{
+  answers: Map<string, WslGuestPaneForeground>
+  /** Why an answer is `unverifiable`. */
+  failures: Map<string, WslMoveUnverifiableReason>
+}> {
   const byPty = new Map<string, WslGuestPaneForeground>()
+  const failures = new Map<string, WslMoveUnverifiableReason>()
   const read = sources.guestForegrounds
   if (!read) {
-    return byPty
+    return { answers: byPty, failures }
   }
   const byDistro = new Map<string, WslMoveLiveTerminal[]>()
   for (const terminal of terminals) {
@@ -219,11 +225,15 @@ async function readGuestForegrounds(
         const key = keys[index]
         // One answer for two terminals says nothing about which of them it is.
         const isShared = keys.indexOf(key) !== keys.lastIndexOf(key)
-        byPty.set(ptyId, (!isShared && answers?.get(key)) || 'unverifiable')
+        const answer = answers?.get(key)
+        byPty.set(ptyId, (!isShared && answer) || 'unverifiable')
+        if (isShared || !answer || answer === 'unverifiable') {
+          failures.set(ptyId, isShared ? 'shared_key' : answer ? 'no_shell' : 'distro_unread')
+        }
       })
     })
   )
-  return byPty
+  return { answers: byPty, failures }
 }
 
 /** The panes the pause carries, read while their sessions still run. */
@@ -254,31 +264,6 @@ function withPaneKeys(
       ? terminal
       : { ...terminal, paneKey: sources.paneKeyForPty?.(terminal.ptyId) ?? null }
   )
-}
-
-function agentFacts(
-  rows: readonly AgentStatusIpcPayload[],
-  foregroundAgent: string | null
-): WslMovePaneFacts['agent'] | undefined {
-  const current = rows
-    .filter((row) => !row.providerSessionOnly)
-    .reduce<AgentStatusIpcPayload | undefined>(
-      (latest, row) => (!latest || row.receivedAt > latest.receivedAt ? row : latest),
-      undefined
-    )
-  if (!current) {
-    return undefined
-  }
-  const { agentType, providerSession } = current
-  const resumable =
-    isResumableTuiAgent(agentType) &&
-    providerSession !== undefined &&
-    getAgentResumeArgv(agentType, providerSession) !== null
-  return {
-    state: current.state,
-    resumable,
-    ownsForeground: agentType !== undefined && foregroundAgent === agentType
-  }
 }
 
 function workspaceMatcher(scope: WslMoveTerminalScope): (id: string | null) => boolean {

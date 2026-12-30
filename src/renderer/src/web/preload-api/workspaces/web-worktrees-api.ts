@@ -1,6 +1,7 @@
 import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { WORKTREE_CREATE_TIMEOUT_MS } from '#shared/worktree/creation/worktree-create-timeout'
 import type { WorkspaceAttachment } from '../../../../../shared/worktree/types'
 import type { WorkspaceAttachmentMutation } from '../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { getLegacyWorkspaceReviewSelectionUpdates } from '../../../../../shared/workspace-attachments/workspace-attachment-legacy'
@@ -111,7 +112,8 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
           clientMutationId: args.clientMutationId,
           // Switch point: the host lists this creation under the window's id only on the dark path.
           ...(ORCA_SIDEBAR_INPUTS_IS_MAIN ? { creationId: args.creationId } : {})
-        }
+        },
+        WORKTREE_CREATE_TIMEOUT_MS
       )
       return {
         ...owned.result,

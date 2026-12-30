@@ -64,6 +64,7 @@ export function useLauncherPickerRows(args: {
     kind: 'row',
     key: `model:${agent.id}:${id}:${effort ?? ''}`,
     title: label,
+    wrapTitle: true,
     icon: <MobileAgentIcon agentId={agent.id} size={20} />,
     selected:
       !pickedBotKey &&

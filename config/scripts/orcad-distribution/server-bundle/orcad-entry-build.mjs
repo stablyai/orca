@@ -76,7 +76,7 @@ export const ORCAD_CHILD_ENTRY_POINTS = {
     'src/main/workspaces/space-analysis/workspace-space-scan-worker-entry.ts',
   sttWorker: 'src/main/speech/stt-worker.ts',
   computerSidecar: 'src/main/computer/computer-sidecar.ts',
-  googlePdfText: 'src/main/google/google-pdf-text-worker-entry.ts',
+  googlePdfText: 'src/main/google/pdf/google-pdf-text-worker-entry.ts',
   cookieSourceSites:
     'src/main/browser/cookies/sources/source-sites/browser-cookie-source-sites-worker-entry.ts'
 }
