@@ -1,4 +1,5 @@
 import type { NativeChatPickerItem } from './native-chat-picker-items'
+import { foldSearchText } from '../../../locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
@@ -55,8 +56,8 @@ export function applyPickerSuggestion(
   }
   // Composed too, so an item listed for its decomposed (NFD) name still absorbs the typed rest.
   const completesName = (rest: string): boolean => {
-    const typedName = toComposedSearchQuery(`${query}${rest}`)
-    return names.some((name) => includesComposedSearchText(name.toLowerCase(), typedName))
+    const typedName = toComposedSearchQuery(foldSearchText(`${query}${rest}`))
+    return names.some((name) => includesComposedSearchText(foldSearchText(name), typedName))
   }
   // The ASCII run is the fallback: Chinese prose can follow a name with no space between.
   const rest =
