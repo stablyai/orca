@@ -39,10 +39,6 @@ function readableStamp(path: string, settledBefore: bigint, requireEmpty = false
 
 function settledStamp(path: string): string | null {
   try {
-    // Windows can defer write timestamps until the last writer closes its handle.
-    if (process.platform === 'win32' || /^[\\/]{2}/.test(path)) {
-      return null
-    }
     // Coarse file timestamps can hide writes in the current tick.
     const settledBefore = BigInt(Date.now() - 3000)
     const database = readableStamp(path, settledBefore)
@@ -100,11 +96,14 @@ export function readHistoryForImport(
       folderPreviews.delete(key)
     }
   }
-  if (fileIdentity && scope?.folderId) {
-    return readFolderHistory(request, startedAt)
-  }
-  if (!scope || fileIdentity) {
+  // Windows can defer write timestamps until the last writer closes its handle.
+  if (!scope || process.platform === 'win32' || /^[\\/]{2}/.test(dbPath)) {
     return readBrowserHistorySqlite(dbPath, format, fileIdentity)
+  }
+  if (fileIdentity) {
+    return scope.folderId
+      ? readFolderHistory(request, startedAt)
+      : readBrowserHistorySqlite(dbPath, format, fileIdentity)
   }
 
   const key = JSON.stringify([scope.rendererId, dbPath, format])
