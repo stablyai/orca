@@ -37,6 +37,54 @@ export function combineCompanionEvidence(
   }
 }
 
+/** Lists member folders still unmerged when at least one repo in the workspace has merged changes. */
+export function collectUnmergedRepos(
+  entries: readonly { folder: string; evidence: WorkspaceCleanupGitEvidence }[]
+): string[] | undefined {
+  const hasMerged = entries.some(({ evidence }) =>
+    getWorkspaceCleanupMergeReasons(evidence.merge).includes('merged')
+  )
+  if (!hasMerged) {
+    return undefined
+  }
+  const unmerged = entries
+    .filter(({ evidence }) => getWorkspaceCleanupMergeReasons(evidence.merge).length === 0)
+    .map(({ folder }) => folder)
+  return unmerged.length > 0 ? unmerged : undefined
+}
+
+/** Combines every Git checkout in a folder-project task workspace as one unit (no anchor checkout). */
+export function combineFolderMembersEvidence(
+  entries: readonly { folder: string; evidence: WorkspaceCleanupGitEvidence }[]
+): WorkspaceCleanupGitEvidence {
+  const [first, ...rest] = entries
+  const seeded: WorkspaceCleanupGitEvidence = {
+    ...first.evidence,
+    atRiskLocalFiles: prefixLocalFiles(first.evidence.atRiskLocalFiles, first.folder),
+    upstreamAhead: unpushedCount(first.evidence),
+    headOnRemote: isPublished(first.evidence)
+  }
+  const combined = rest.reduce(
+    (acc, { folder, evidence }) => combineCompanionEvidence(acc, evidence, folder),
+    seeded
+  )
+  const hasDetachedUnpushed = entries.some(
+    ({ evidence }) => evidence.branch === '' && evidence.blockers.includes('unpushed-commits')
+  )
+  const firstNamedBranch =
+    entries.find(({ evidence }) => Boolean(evidence.branch))?.evidence.branch ?? ''
+  const unmergedRepos = collectUnmergedRepos(entries)
+  return {
+    ...combined,
+    branch: hasDetachedUnpushed ? '' : firstNamedBranch,
+    missingCheckout: undefined,
+    blockersByRepo: Object.fromEntries(
+      entries.map(({ folder, evidence }) => [folder, [...new Set(evidence.blockers)]])
+    ),
+    ...(unmergedRepos ? { unmergedRepos } : {})
+  }
+}
+
 function sumKnown(a: number | null | undefined, b: number | null | undefined): number | null {
   return typeof a === 'number' && typeof b === 'number' ? a + b : null
 }
@@ -78,6 +126,19 @@ function landingRank(merge: WorkspaceCleanupMergeEvidence): number {
     return isWorkspaceCleanupHeadLanded(merge) ? 1 : 0
   }
   return reasons.includes('merged') ? 2 : 3
+}
+
+function prefixLocalFiles(
+  files: WorktreeAtRiskLocalFiles | null,
+  folder: string
+): WorktreeAtRiskLocalFiles {
+  const own = files ?? UNCHECKED_LOCAL_FILES
+  return {
+    count: own.count,
+    samplePaths: own.samplePaths.map((file) => `${folder}/${file}`),
+    complete: own.complete,
+    ...(own.trackedEdits ? { trackedEdits: true } : {})
+  }
 }
 
 function combineLocalFiles(

@@ -139,9 +139,12 @@ async function getNewestLocalWorktreeActivityAt(
       failures.push(error)
     }
   }
+  let rootStatFailed = false
   let reflogAbsent = false
   const gitPath = path.join(worktreePath, '.git')
-  const gitDirPath = await readLocalWorktreeGitDir(worktreePath, gitPath, readTextFile, noteFailure)
+  const gitDirPath = isFolder
+    ? null
+    : await readLocalWorktreeGitDir(worktreePath, gitPath, readTextFile, noteFailure)
   // Exclude gitdir/log mtimes touched by maintenance and index rewritten by this scan's own git status.
   const gitDirProbes = gitDirPath
     ? [
@@ -156,13 +159,19 @@ async function getNewestLocalWorktreeActivityAt(
       ]
     : []
   const timestamps = await Promise.all([
-    readMtime(worktreePath, statPath, noteFailure),
-    readMtime(gitPath, statPath, noteFailure),
+    readMtime(worktreePath, statPath, (error) => {
+      rootStatFailed = true
+      noteFailure(error)
+    }),
+    ...(isFolder ? [] : [readMtime(gitPath, statPath, noteFailure)]),
     ...gitDirProbes
   ])
   const at = Math.max(0, ...timestamps)
+  if (isFolder) {
+    return { at, unreadable: rootStatFailed }
+  }
   const sawFiles = failures.length === 0 && gitDirPath !== null
-  if (isFolder || (sawFiles && !reflogAbsent)) {
+  if (sawFiles && !reflogAbsent) {
     return { at, unreadable: false }
   }
   if (!sawFiles && (failures.length === 0 || !failures.every(isPathAbsentError))) {

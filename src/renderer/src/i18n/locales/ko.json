@@ -24884,7 +24884,8 @@
           "botWorkspaceSharedBlocker": "봇에서 필요함",
           "botStorageUnverifiedBlocker": "봇 상태 확인 안 됨",
           "openPrBlocker": "열린 PR",
-          "wslStoppedBlocker": "WSL 배포판을 사용할 수 없음"
+          "wslStoppedBlocker": "WSL 배포판을 사용할 수 없음",
+          "extraRootFilesBlocker": "워크스페이스 루트에 추가 파일이 있음"
         },
         "confirm": {
           "title_one": "워크스페이스 {{count}}개를 삭제할까요?",
@@ -25660,7 +25661,9 @@
           "botWorkActive": "봇 작업이 아직 진행 중",
           "botWorkspaceShared": "봇에서 아직 필요함",
           "botStorageUnverified": "봇 상태를 확인할 수 없음",
-          "openPr": "PR이 아직 열려 있음"
+          "openPr": "PR이 아직 열려 있음",
+          "extraRootFiles": "워크스페이스 루트에 추가 파일이 있음",
+          "unmergedChanges": "병합되지 않은 변경 사항"
         },
         "trigger": {
           "startup": "시작 시",

@@ -253,12 +253,14 @@ async function scanLocalRepoWorkspaces(
       const {
         worktree: worktreeWithActivity,
         activityUnreadable,
-        companionActivityUnreadable
+        companionActivityUnreadable,
+        unreadableActivityRepos
       } = wslStopped || (targetWorktreeIds ? !refreshTargetActivity : persistedActivityIsRecent)
         ? {
             worktree: persistedActivityWorktree,
             activityUnreadable: false,
-            companionActivityUnreadable: false
+            companionActivityUnreadable: false,
+            unreadableActivityRepos: []
           }
         : await readActivityWithCompanions(args.repoReads, route, { repo, worktree, companions })
       const isInactive = isWorkspaceInactiveForCleanup(worktreeWithActivity, scannedAt)
@@ -278,6 +280,7 @@ async function scanLocalRepoWorkspaces(
         wslStopped,
         activityUnreadable,
         companionActivityUnreadable,
+        unreadableActivityRepos,
         scannedAt,
         route,
         prCache,

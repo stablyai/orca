@@ -119,6 +119,8 @@ export class ManagedWorktreeRemoval {
           repo,
           ...removalPolicy,
           archive: { runHooks, allowFailedArchiveHook },
+          beforePtyStop: options.beforePtyStop,
+          afterPtyStop: options.afterPtyStop,
           beforeCallerStop: options.beforeCallerStop
         })
         if (orphanOrFolderResult) {

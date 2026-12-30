@@ -19,8 +19,13 @@ import {
   type WorkspaceCleanupFsActivityCache
 } from './workspace-cleanup-activity'
 import { resolveProjectMemberBase } from './workspace-cleanup-companion-base'
-import { combineCompanionEvidence } from './workspace-cleanup-companion-evidence-merge'
+import {
+  collectUnmergedRepos,
+  combineCompanionEvidence,
+  combineFolderMembersEvidence
+} from './workspace-cleanup-companion-evidence-merge'
 import { listCompanionCheckouts } from './workspace-cleanup-companion-checkouts'
+import { inspectFolderTaskRootExtraFiles } from './workspace-cleanup-folder-task'
 import { companionEvidenceId } from './workspace-cleanup-evidence-entry'
 import {
   createEmptyWorkspaceCleanupGitEvidence,
@@ -175,26 +180,37 @@ export async function readActivityWithCompanions(
     worktree,
     companions
   }: { repo: Repo; worktree: Worktree; companions: readonly CleanupCompanion[] }
-): Promise<WorkspaceCleanupActivity & { companionActivityUnreadable: boolean }> {
+): Promise<
+  WorkspaceCleanupActivity & {
+    companionActivityUnreadable: boolean
+    unreadableActivityRepos: string[]
+  }
+> {
   const own = await repoReads.forRepo(repo).readActivity(route, worktree)
   let used = own.worktree
   let companionActivityUnreadable = false
+  const unreadableActivityRepos: string[] = []
   for (const { member, repo: memberRepo } of companions) {
     // Reading would boot a stopped distro.
     if (await distroKeptStopped(member.checkoutPath)) {
       companionActivityUnreadable = true
+      unreadableActivityRepos.push(member.relativePath)
       continue
     }
     const companion = await repoReads
       .forRepo(memberRepo)
       .readActivity(route, { ...used, path: member.checkoutPath }, true)
     used = { ...used, lastActivityAt: companion.worktree.lastActivityAt }
-    companionActivityUnreadable ||= companion.activityUnreadable
+    if (companion.activityUnreadable) {
+      companionActivityUnreadable = true
+      unreadableActivityRepos.push(member.relativePath)
+    }
   }
   return {
     worktree: used,
     activityUnreadable: own.activityUnreadable || companionActivityUnreadable,
-    companionActivityUnreadable
+    companionActivityUnreadable,
+    unreadableActivityRepos
   }
 }
 
@@ -223,6 +239,10 @@ export async function withCompanionGitEvidence(
     return row
   }
   const folders = companions.map(({ member }) => member.relativePath)
+  const unmergedRepos = collectUnmergedRepos([
+    { folder: '.', evidence: row },
+    ...others.map((evidence, index) => ({ folder: folders[index], evidence }))
+  ])
   return {
     ...others.reduce(
       (combined, evidence, index) => combineCompanionEvidence(combined, evidence, folders[index]),
@@ -231,8 +251,59 @@ export async function withCompanionGitEvidence(
     blockersByRepo: Object.fromEntries([
       ['.', row.blockers],
       ...others.map(({ blockers }, index) => [folders[index], blockers])
-    ])
+    ]),
+    ...(unmergedRepos ? { unmergedRepos } : {})
   }
+}
+
+/** Evaluates all Git checkouts plus stray root files of a folder-project task workspace as one unit. */
+export async function withFolderTaskMembersGitEvidence(
+  args: CompanionEvidenceArgs & {
+    companions: readonly CleanupCompanion[]
+    taskFolderRoot: string
+    allMembers: readonly TaskFolderMemberCheckout[]
+  }
+): Promise<WorkspaceCleanupGitEvidence> {
+  const { companions, repoReads, taskFolderRoot, allMembers, signal } = args
+  if (companions.length === 0) {
+    return { ...createEmptyWorkspaceCleanupGitEvidence(), blockers: ['git-status-error'] }
+  }
+  const [memberEvidences, rootCheck] = await Promise.all([
+    Promise.all(
+      companions.map((companion) =>
+        repoReads.inCheckoutSlot(() => readCompanionEvidence(companion, args))
+      )
+    ),
+    inspectFolderTaskRootExtraFiles({ taskFolderRoot, members: allMembers, signal })
+  ])
+  const combined = combineFolderMembersEvidence(
+    companions.map(({ member }, index) => ({
+      folder: member.relativePath,
+      evidence: memberEvidences[index]
+    }))
+  )
+  if (rootCheck.kind === 'extra-files') {
+    return {
+      ...combined,
+      extraRootFiles: rootCheck.extraRootFiles,
+      blockers: [...combined.blockers, 'extra-root-files']
+    }
+  }
+  if (rootCheck.kind === 'wsl-stopped') {
+    return {
+      ...combined,
+      stoppedWslDistro: combined.stoppedWslDistro ?? rootCheck.distro,
+      blockers: [...combined.blockers, 'wsl-stopped']
+    }
+  }
+  if (rootCheck.kind === 'unreadable') {
+    return {
+      ...combined,
+      clean: null,
+      blockers: [...combined.blockers, 'git-status-error']
+    }
+  }
+  return combined
 }
 
 async function readCompanionEvidence(
@@ -281,7 +352,12 @@ async function readCompanionEvidence(
   if (hasOpenCachedGitHubPR(live, repo, prCache)) {
     evidence.blockers.push('open-pr')
   }
-  if (lockedByGit === null) {
+  if (evidence.atRiskLocalFiles?.trackedEdits && !evidence.blockers.includes('dirty-files')) {
+    evidence.blockers.push('dirty-files')
+  }
+  if (lockedByGit === true) {
+    evidence.blockers.push('locked-by-git')
+  } else if (lockedByGit === null) {
     evidence.blockers.push('git-status-error')
   }
   return evidence

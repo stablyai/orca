@@ -71,6 +71,7 @@ const BOT_WORKSPACE_SETTLED_MS = 7 * DAY_MS
 
 const LOSSY_GIT_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   'dirty-files',
+  'extra-root-files',
   'unknown-base',
   'git-status-error',
   'ssh-disconnected',

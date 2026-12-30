@@ -33,14 +33,20 @@ type OpenWork = { workspaceId: string; folders: (string | null | undefined)[] }
 /** The workspace each open chat, terminal tab and live terminal is listed under, by the folders it works in. */
 type CleanupOpenWork = ReadonlyMap<string, ReadonlySet<string>>
 
-function folderOfWorkspace(workspaceId: string | null): string | undefined {
-  return workspaceId === null ? undefined : splitWorktreeIdForFilesystem(workspaceId)?.worktreePath
+function folderOfWorkspace(store: RuntimeStore, workspaceId: string | null): string | undefined {
+  if (workspaceId === null) {
+    return undefined
+  }
+  return (
+    readWorktreeMetaForHost(store, workspaceId, LOCAL_EXECUTION_HOST_ID)?.taskFolderRoot ??
+    splitWorktreeIdForFilesystem(workspaceId)?.worktreePath
+  )
 }
 
-const folderPtyStartedIn = (ptyId: string): string | undefined =>
-  folderOfWorkspace(parsePtySessionId(decodeSavedLocalPtyId(ptyId)).worktreeId)
+const folderPtyStartedIn = (store: RuntimeStore, ptyId: string): string | undefined =>
+  folderOfWorkspace(store, parsePtySessionId(decodeSavedLocalPtyId(ptyId)).worktreeId)
 
-async function listOpenChats(signal?: AbortSignal): Promise<OpenWork[]> {
+async function listOpenChats(store: RuntimeStore, signal?: AbortSignal): Promise<OpenWork[]> {
   const chats = getStructuredAgentSessionHost()?.deps.store
   if (!chats) {
     if (
@@ -71,7 +77,7 @@ async function listOpenChats(signal?: AbortSignal): Promise<OpenWork[]> {
     const { launchDirectory } = record
     const folders = launchDirectory
       ? [launchDirectory, agentSessionPinnedLaunchDirectory(record)]
-      : [folderOfWorkspace(workspaceId)]
+      : [folderOfWorkspace(store, workspaceId)]
     return [{ workspaceId, folders }]
   })
 }
@@ -83,12 +89,18 @@ function listOpenTerminalTabs(store: RuntimeStore): OpenWork[] {
     tabs.map((tab) => {
       const panes = session.terminalLayoutsByTabId?.[tab.id]?.ptyIdsByLeafId ?? {}
       const ptyIds = [...Object.values(panes), ...(tab.ptyId ? [tab.ptyId] : [])]
-      return { workspaceId, folders: [tab.startupCwd, ...ptyIds.map(folderPtyStartedIn)] }
+      return {
+        workspaceId,
+        folders: [tab.startupCwd, ...ptyIds.map((id) => folderPtyStartedIn(store, id))]
+      }
     })
   )
 }
 
-async function listLiveTerminals(runtime: WorkspaceCleanupTerminalRuntime): Promise<OpenWork[]> {
+async function listLiveTerminals(
+  runtime: WorkspaceCleanupTerminalRuntime,
+  store: RuntimeStore
+): Promise<OpenWork[]> {
   const provider = runtime.parts.host.getLocalProvider()
   if (!provider) {
     throw new Error('terminal_provider_unavailable')
@@ -107,7 +119,7 @@ async function listLiveTerminals(runtime: WorkspaceCleanupTerminalRuntime): Prom
             workspaceId,
             folders: [
               wslDistro && cwd.startsWith('/') ? toWindowsWslPath(cwd, wslDistro) : cwd,
-              folderPtyStartedIn(id)
+              folderPtyStartedIn(store, id)
             ]
           }
         ]
@@ -137,8 +149,8 @@ export async function readCleanupOpenWork(
 ): Promise<CleanupOpenWork | null> {
   try {
     const open = [
-      ...(await listOpenChats(signal)),
-      ...(await listLiveTerminals(runtime)),
+      ...(await listOpenChats(store, signal)),
+      ...(await listLiveTerminals(runtime, store)),
       ...listOpenTerminalTabs(store)
     ]
     const workspacesByFolder = new Map<string, Set<string>>()

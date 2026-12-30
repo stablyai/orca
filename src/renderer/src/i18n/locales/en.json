@@ -26215,7 +26215,8 @@
           "botWorkspaceSharedBlocker": "Needed by a bot",
           "botStorageUnverifiedBlocker": "Bot state unverified",
           "openPrBlocker": "Open pull request",
-          "wslStoppedBlocker": "WSL distro unavailable"
+          "wslStoppedBlocker": "WSL distro unavailable",
+          "extraRootFilesBlocker": "Extra files in workspace root"
         },
         "confirm": {
           "title_one": "Delete {{count}} workspace?",
@@ -27007,7 +27008,9 @@
           "botWorkActive": "Bot work still active",
           "botWorkspaceShared": "Still needed by a bot",
           "botStorageUnverified": "Couldn't verify bot state",
-          "openPr": "Pull request still open"
+          "openPr": "Pull request still open",
+          "extraRootFiles": "Extra files in workspace root",
+          "unmergedChanges": "Unmerged changes"
         },
         "trigger": {
           "startup": "On startup",

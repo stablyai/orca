@@ -24765,7 +24765,8 @@
           "botWorkspaceSharedBlocker": "bot 需要使用",
           "botStorageUnverifiedBlocker": "bot 状态未验证",
           "openPrBlocker": "未关闭的拉取请求",
-          "wslStoppedBlocker": "WSL 发行版不可用"
+          "wslStoppedBlocker": "WSL 发行版不可用",
+          "extraRootFilesBlocker": "工作区根目录有额外文件"
         },
         "confirm": {
           "title_other": "删除 {{count}} 个工作区？",
@@ -25665,7 +25666,9 @@
           "botWorkActive": "bot 工作仍在进行",
           "botWorkspaceShared": "bot 仍需使用",
           "botStorageUnverified": "无法验证 bot 状态",
-          "openPr": "拉取请求仍未关闭"
+          "openPr": "拉取请求仍未关闭",
+          "extraRootFiles": "工作区根目录有额外文件",
+          "unmergedChanges": "未合并的更改"
         },
         "trigger": {
           "startup": "启动时",

@@ -1,3 +1,4 @@
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -8,11 +9,18 @@ import {
   workspaceLifecycleKey
 } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import { keptCheckoutCertainty } from '../../../shared/worktree/create-types'
 import { PreflightWorktreeLockError } from '../../../shared/worktree/removal/removal'
 import type { WorkspaceCleanupEvaluation } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import type { WorkspaceCleanupRunRow } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import {
+  WORKSPACE_CLEANUP_ROW_IGNORED_FILE_LIMIT,
+  type WorkspaceCleanupRunRow
+} from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { tagCleanupFailure } from '../../telemetry/bot-cleanup-outcomes'
 import {
   collectWorktreeBotItemsCleanupQuery,
@@ -27,16 +35,28 @@ import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence
 import type { BotAutomationIndex } from './scan/workspace-cleanup-bot-holds'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import { mayWorktreeWorkStartDistro } from '../../git/worktrees/catalog/worktree-list-from-records'
+import {
+  confirmedStoppedDistro,
+  distroKeptStopped
+} from '../../git/worktrees/catalog/worktree-stopped-distro'
 import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
 import { worktreeBaseRefFamily } from '../../../shared/worktree/base-refs/base-ref'
 import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import { openWorkElsewhereBlocker, readCleanupOpenWork } from './workspace-cleanup-open-work'
-import { readWorkspaceCleanupRemovalEvidence } from './workspace-cleanup-terminal-activity'
+import {
+  readWorkspaceCleanupPostTeardownEvidence,
+  readWorkspaceCleanupRemovalEvidence
+} from './workspace-cleanup-terminal-activity'
 import {
   evaluateWithCleanupBlocker,
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
 import { listCompanionCheckouts } from './scan/workspace-cleanup-companion-checkouts'
+import {
+  inspectFolderTaskRootExtraFiles,
+  listFolderTaskCleanupPaths,
+  listFolderTaskMemberWorktreeIds
+} from './scan/workspace-cleanup-folder-task'
 import { checkCleanupHiddenEdits } from './scan/workspace-cleanup-git-evidence'
 import { readCleanupSession } from './workspace-cleanup-session-evidence'
 
@@ -46,20 +66,37 @@ export function describeRemovalError(error: unknown): string {
 
 export type RemovalOutcome = Pick<
   WorkspaceCleanupRunRow,
-  'outcome' | 'reason' | 'keepCause' | 'waiting' | 'keptOnRecheck' | 'branchKept' | 'error'
+  | 'outcome'
+  | 'reason'
+  | 'keepCause'
+  | 'waiting'
+  | 'keptOnRecheck'
+  | 'branchKept'
+  | 'error'
+  | 'blockingRepos'
+  | 'extraRootFiles'
 >
 
 class WorkspaceCleanupHold extends Error {
-  constructor(readonly keepCause: NonNullable<RemovalOutcome['keepCause']>) {
+  constructor(
+    readonly keepCause: NonNullable<RemovalOutcome['keepCause']>,
+    readonly details?: Pick<RemovalOutcome, 'blockingRepos' | 'extraRootFiles'>
+  ) {
     super(keepCause)
   }
 }
 
-function assertNoOrchestrationHold(snapshot: BotOrchestrationSnapshot, worktreeId: string): void {
+function assertNoOrchestrationHold(
+  snapshot: BotOrchestrationSnapshot,
+  worktreeIds: readonly string[]
+): void {
   if (snapshot.status === 'unverified') {
     throw new WorkspaceCleanupHold('bot-storage-unverified')
   }
-  if (snapshot.status === 'ok' && hasBotOrchestrationHold(snapshot.byWorktreeId.get(worktreeId))) {
+  if (
+    snapshot.status === 'ok' &&
+    worktreeIds.some((id) => hasBotOrchestrationHold(snapshot.byWorktreeId.get(id)))
+  ) {
     throw new WorkspaceCleanupHold('bot-work-active')
   }
 }
@@ -107,6 +144,151 @@ function assertCleanupRunning(signal: AbortSignal | undefined): void {
   }
 }
 
+async function assertUnattendedDistrosAwake(
+  workspace: WorkspaceCleanupWorkspace,
+  initialMembers: readonly TaskFolderMemberCheckout[] | undefined,
+  isFolderProject: boolean
+): Promise<void> {
+  if (isFolderProject) {
+    // Non-Git folder roots use the filesystem distro guard; Git-record probing fails on non-Git paths.
+    for (const folderPath of [workspace.repo.path, workspace.ref.path]) {
+      if (await distroKeptStopped(folderPath)) {
+        const stopped = await confirmedStoppedDistro(folderPath)
+        throw new WorkspaceCleanupHold(stopped ? 'wsl-stopped' : 'git-unknown')
+      }
+    }
+    const gitMemberSourcePaths = (initialMembers ?? [])
+      .filter((member) => member.kind === 'git')
+      .map((member) => member.sourcePath)
+    for (const repoPath of gitMemberSourcePaths) {
+      const held = await mayWorktreeWorkStartDistro(repoPath)
+      if (held) {
+        throw new WorkspaceCleanupHold(held === 'stopped' ? 'wsl-stopped' : 'git-unknown')
+      }
+    }
+    return
+  }
+  const held = await mayWorktreeWorkStartDistro(workspace.repo.path)
+  if (held) {
+    throw new WorkspaceCleanupHold(held === 'stopped' ? 'wsl-stopped' : 'git-unknown')
+  }
+}
+
+async function assertFolderTerminalsStoppedAfterTeardown(args: {
+  isFolderProject: boolean
+  runtime: OrcaRuntimeService
+  store: RuntimeStore
+  workspace: WorkspaceCleanupWorkspace
+  hostId: ExecutionHostId
+  now: () => number
+  signal: AbortSignal | undefined
+}): Promise<void> {
+  if (!args.isFolderProject) {
+    return
+  }
+  const { worktreeId, path } = args.workspace.ref
+  const members = readWorktreeMetaForHost(args.store, worktreeId, args.hostId)?.taskFolderMembers
+  const evidence = await readWorkspaceCleanupPostTeardownEvidence(
+    args.runtime,
+    args.runtime.parts.overview,
+    worktreeId,
+    listFolderTaskCleanupPaths(path, members)
+  )
+  assertCleanupRunning(args.signal)
+  if (!evidence) {
+    throw new WorkspaceCleanupHold('terminal-unknown')
+  }
+  const evaluation = evaluateWithCleanupBlocker(
+    withCleanupHostBlockers(
+      args.workspace.input,
+      evidence.summary,
+      readCleanupSession(args.store, args.runtime, worktreeId)
+    ),
+    evidence.terminalBlocker,
+    args.workspace.policy,
+    args.now()
+  )
+  if (evaluation.action === 'keep') {
+    throw new WorkspaceCleanupHold(evaluation.cause)
+  }
+}
+
+async function recheckFolderTaskRootClean(args: {
+  isFolderProject: boolean
+  store: RuntimeStore
+  worktreeId: string
+  hostId: ExecutionHostId
+  path: string
+  signal: AbortSignal | undefined
+}): Promise<void> {
+  if (!args.isFolderProject) {
+    return
+  }
+  const members =
+    readWorktreeMetaForHost(args.store, args.worktreeId, args.hostId)?.taskFolderMembers ?? []
+  const rootCheck = await inspectFolderTaskRootExtraFiles({
+    taskFolderRoot: args.path,
+    members,
+    signal: args.signal
+  })
+  assertCleanupRunning(args.signal)
+  if (rootCheck.kind === 'extra-files') {
+    throw new WorkspaceCleanupHold('extra-root-files', {
+      extraRootFiles: {
+        count: rootCheck.extraRootFiles.count,
+        samplePaths: rootCheck.extraRootFiles.samplePaths.slice(
+          0,
+          WORKSPACE_CLEANUP_ROW_IGNORED_FILE_LIMIT
+        ),
+        complete: rootCheck.extraRootFiles.complete
+      }
+    })
+  }
+  if (rootCheck.kind === 'wsl-stopped') {
+    throw new WorkspaceCleanupHold('wsl-stopped')
+  }
+  if (rootCheck.kind === 'unreadable') {
+    throw new WorkspaceCleanupHold('git-unknown')
+  }
+}
+
+async function checkHiddenCheckoutEdits(args: {
+  isFolderProject: boolean
+  workspace: WorkspaceCleanupWorkspace
+  members: TaskFolderMemberCheckout[] | undefined
+  signal: AbortSignal | undefined
+  unattended: boolean | undefined
+}): Promise<void> {
+  const { isFolderProject, workspace, members, signal, unattended } = args
+  const companions = listCompanionCheckouts({
+    path: workspace.ref.path,
+    taskFolderMembers: members
+  })
+  const checkouts: { path: string; folder: string | undefined; primary: boolean }[] =
+    companions.map(({ member }) => ({
+      path: member.checkoutPath,
+      folder: member.relativePath,
+      primary: false
+    }))
+  if (!isFolderProject && !workspace.input.git.missingCheckout) {
+    checkouts.push({ path: workspace.ref.path, folder: undefined, primary: true })
+  }
+  for (const checkout of checkouts) {
+    const hidden = await checkCleanupHiddenEdits(checkout.path, {
+      signal,
+      primary: checkout.primary,
+      unattended
+    })
+    assertCleanupRunning(signal)
+    if (hidden) {
+      throw new WorkspaceCleanupHold(
+        hidden,
+        checkout.folder ? { blockingRepos: [checkout.folder] } : undefined
+      )
+    }
+  }
+}
+
 export async function deleteCheckedWorkspace(args: {
   runtime: OrcaRuntimeService
   store: RuntimeStore
@@ -121,18 +303,20 @@ export async function deleteCheckedWorkspace(args: {
   const { runtime, store, workspace, recheck, readAutomationIndex, now, signal } = args
   const { worktreeId, repoId, path, executionHostId } = workspace.ref
   const selector = `id:${worktreeId}`
+  const isFolderProject = isFolderRepo(workspace.repo)
   // Cleanup only collects checkouts owned by this execution host.
   const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
   const run = async (): Promise<RemovalOutcome> => {
     assertCleanupRunning(signal)
-    const held = args.unattended && (await mayWorktreeWorkStartDistro(workspace.repo.path))
-    if (held) {
-      throw new WorkspaceCleanupHold(held === 'stopped' ? 'wsl-stopped' : 'git-unknown')
+    const initialMembers = readWorktreeMetaForHost(store, worktreeId, hostId)?.taskFolderMembers
+    if (args.unattended) {
+      await assertUnattendedDistrosAwake(workspace, initialMembers, isFolderProject)
     }
+    const orchIds = [worktreeId, ...listFolderTaskMemberWorktreeIds(initialMembers)]
     const readOrchestration = () =>
       readBotOrchestrationSnapshot({
         getOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
-        worktreeIds: [worktreeId],
+        worktreeIds: orchIds,
         bots: [],
         records: null
       })
@@ -145,7 +329,7 @@ export async function deleteCheckedWorkspace(args: {
         orchestrationSnapshot
       })
     const beforeItems = readOrchestration()
-    assertNoOrchestrationHold(beforeItems, worktreeId)
+    assertNoOrchestrationHold(beforeItems, orchIds)
     const itemHost = runtime.parts.bots.botItems
     const itemProfile = itemHost ? getProfileUserDataPath() : undefined
     const itemWrites = itemHost?.itemWrites.value
@@ -162,13 +346,16 @@ export async function deleteCheckedWorkspace(args: {
       if (items.dispatches.size || items.prsLower.size || items.automations.size) {
         throw new WorkspaceCleanupHold('bot-work-active')
       }
-      if (items.heldWorktreePaths.has(path)) {
+      if (
+        items.heldWorktreePaths.has(path) ||
+        initialMembers?.some((member) => items.heldWorktreePaths.has(member.checkoutPath))
+      ) {
         throw new WorkspaceCleanupHold('bot-workspace-shared')
       }
     }
     // Verify that neither the worker's item snapshot nor its lookup keys changed across the await.
     const current = readOrchestration()
-    assertNoOrchestrationHold(current, worktreeId)
+    assertNoOrchestrationHold(current, orchIds)
     if (
       JSON.stringify(checkedQuery) !== JSON.stringify(queryFor(current)) ||
       runtime.parts.bots.botItems !== itemHost ||
@@ -190,30 +377,25 @@ export async function deleteCheckedWorkspace(args: {
         workspace.ref,
         await readCleanupOpenWork(runtime, store, signal)
       )
+    const recheckFolderTaskRoot = () =>
+      recheckFolderTaskRootClean({ isFolderProject, store, worktreeId, hostId, path, signal })
     // A terminal can resume while removal waits for its turn and does its Git checks; read it again last.
     const beforePtyStop = async (): Promise<void> => {
       const members = readWorktreeMetaForHost(store, worktreeId, hostId)?.taskFolderMembers
-      const companions = listCompanionCheckouts({ path, taskFolderMembers: members })
-      const checkouts = companions.map(({ member }) => member.checkoutPath)
-      if (!workspace.input.git.missingCheckout) {
-        checkouts.push(path)
-      }
-      for (const checkout of checkouts) {
-        const hidden = await checkCleanupHiddenEdits(checkout, {
-          signal,
-          primary: checkout === path,
-          unattended: args.unattended
-        })
-        assertCleanupRunning(signal)
-        if (hidden) {
-          throw new WorkspaceCleanupHold(hidden)
-        }
-      }
+      await checkHiddenCheckoutEdits({
+        isFolderProject,
+        workspace,
+        members,
+        signal,
+        unattended: args.unattended
+      })
+      await recheckFolderTaskRoot()
       const openWorkBlocker = await readOpenWorkBlocker()
       const evidence = await readWorkspaceCleanupRemovalEvidence(
         runtime,
         runtime.parts.overview,
-        worktreeId
+        worktreeId,
+        isFolderProject ? listFolderTaskCleanupPaths(path, members) : undefined
       )
       assertCleanupRunning(signal)
       if (!evidence) {
@@ -233,7 +415,7 @@ export async function deleteCheckedWorkspace(args: {
         throw new WorkspaceCleanupHold(evaluation.cause)
       }
       // An open dispatch can keep an idle terminal alive without changing its process evidence.
-      assertNoOrchestrationHold(readOrchestration(), worktreeId)
+      assertNoOrchestrationHold(readOrchestration(), orchIds)
     }
     // A tab moved away during the stops was not stopped with the rest.
     const afterPtyStop = async (): Promise<void> => {
@@ -243,6 +425,16 @@ export async function deleteCheckedWorkspace(args: {
           blocker === 'active-workspace' ? blocker : 'terminal-unknown'
         )
       }
+      await assertFolderTerminalsStoppedAfterTeardown({
+        isFolderProject,
+        runtime,
+        store,
+        workspace,
+        hostId,
+        now,
+        signal
+      })
+      await recheckFolderTaskRoot()
     }
     if (recheck.action === 'archive') {
       const archived = await runtime.parts.workspaces.archiveManagedWorktree(selector, {
@@ -254,13 +446,15 @@ export async function deleteCheckedWorkspace(args: {
     }
     // Never forced: Git's dirty-checkout refusal, or removal's own clean recheck for submodule checkouts, stays the last guard.
     // Missing checkouts take stale-registration removal, which intentionally preserves local branches.
-    const verifiedMergedBranch = workspace.input.git.missingCheckout
-      ? undefined
-      : readVerifiedMergedBranchHead(workspace)
+    const verifiedMergedBranch =
+      isFolderProject || workspace.input.git.missingCheckout
+        ? undefined
+        : readVerifiedMergedBranchHead(workspace)
     const result = await runtime.parts.workspaces.removeManagedWorktree(selector, {
       hostId,
       waitForBackgroundRemoval: true,
       beforePtyStop,
+      ...(isFolderProject ? { keepCompanionChanges: true } : {}),
       ...(workspace.input.git.missingCheckout
         ? { requireMissingCheckout: true }
         : { afterPtyStop }),
@@ -306,7 +500,12 @@ export async function deleteCheckedWorkspace(args: {
       return { outcome: 'kept', keepCause: 'locked-by-git', keptOnRecheck: true }
     }
     if (error instanceof WorkspaceCleanupHold) {
-      return { outcome: 'kept', keepCause: error.keepCause, keptOnRecheck: true }
+      return {
+        outcome: 'kept',
+        keepCause: error.keepCause,
+        keptOnRecheck: true,
+        ...error.details
+      }
     }
     return tagCleanupFailure(
       { outcome: 'failed', error: describeRemovalError(error) },

@@ -169,6 +169,7 @@ export function ProjectSettingsSubpageView(
           {props.hooksSection}
           <RepositoryWorkspaceCleanupSection
             repo={repo}
+            project={project}
             updateRepo={updateSelectedRepo}
             forceVisible
           />

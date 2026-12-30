@@ -249,6 +249,7 @@ export function RepositoryPane({
     <RepositoryWorkspaceCleanupSection
       key={`workspace-cleanup:${selectedHostId}:${repo.id}`}
       repo={repo}
+      project={project}
       updateRepo={updateSelectedRepo}
       forceVisible={forceFullPaneForRepoMatch}
     />,

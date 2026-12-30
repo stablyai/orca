@@ -34,6 +34,8 @@ export const WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS: Record<WorkspaceCleanupKeepCau
   'terminal-unknown': 'terminal state unknown',
   'unsaved-editor-changes': 'unsaved editor changes',
   'uncommitted-changes': 'uncommitted changes',
+  'extra-root-files': 'extra files in workspace root',
+  'unmerged-changes': 'unmerged changes',
   'unpushed-commits': 'unpushed commits',
   'ignored-files': 'ignored local files',
   'git-unknown': 'Git status unknown',
@@ -56,4 +58,30 @@ export function formatWorkspaceCleanupKeepCause(
   return cause === 'waiting' && waiting
     ? `waiting ${waiting.elapsedDays} of ${waiting.afterDays} ${waiting.afterDays === 1 ? 'day' : 'days'}`
     : (WORKSPACE_CLEANUP_KEEP_CAUSE_LABELS[cause] ?? cause)
+}
+
+const BLOCKING_REPO_DISPLAY_LIMIT = 3
+
+export function formatWorkspaceCleanupBlockingRepos(repos: readonly string[]): string {
+  if (repos.length <= BLOCKING_REPO_DISPLAY_LIMIT) {
+    return repos.join(', ')
+  }
+  const head = repos.slice(0, BLOCKING_REPO_DISPLAY_LIMIT).join(', ')
+  return `${head} +${repos.length - BLOCKING_REPO_DISPLAY_LIMIT}`
+}
+
+export function formatWorkspaceCleanupFileSamples(files: {
+  count: number
+  samplePaths: readonly string[]
+  complete: boolean
+}): string | null {
+  if (files.samplePaths.length === 0) {
+    return null
+  }
+  const names = files.samplePaths.join(', ')
+  if (!files.complete) {
+    return `${names} and more`
+  }
+  const remaining = files.count - files.samplePaths.length
+  return remaining > 0 ? `${names} +${remaining}` : names
 }

@@ -13,12 +13,16 @@ import type {
 import {
   WORKSPACE_CLEANUP_UNWATCHED_CAUSES,
   type WorkspaceCleanupPreview,
+  type WorkspaceCleanupPreviewRow,
   type WorkspaceCleanupReport,
+  type WorkspaceCleanupRowDetails,
   type WorkspaceCleanupRun,
   type WorkspaceCleanupRunRow,
   type WorkspaceCleanupWorkspaceRef
 } from '../../shared/workspace-cleanup/workspace-cleanup-run'
 import {
+  formatWorkspaceCleanupBlockingRepos,
+  formatWorkspaceCleanupFileSamples,
   formatWorkspaceCleanupKeepCause,
   formatWorkspaceCleanupRuleReason
 } from '../../shared/workspace-cleanup/workspace-cleanup-verdict-labels'
@@ -51,18 +55,51 @@ function workspaceCells(ref: WorkspaceCleanupWorkspaceRef): string[] {
   return [ref.displayName || ref.branch || ref.path, ref.repoName]
 }
 
+function formatKeepDetail(
+  cause: WorkspaceCleanupKeepCause,
+  details?: WorkspaceCleanupRowDetails
+): string | null {
+  if (!details) {
+    return null
+  }
+  if (cause === 'extra-root-files' && details.extraRootFiles) {
+    return formatWorkspaceCleanupFileSamples(details.extraRootFiles)
+  }
+  if (cause === 'ignored-files') {
+    const repos = details.blockingRepos?.length
+      ? formatWorkspaceCleanupBlockingRepos(details.blockingRepos)
+      : null
+    const files = details.ignoredFiles
+      ? formatWorkspaceCleanupFileSamples(details.ignoredFiles)
+      : null
+    if (repos && files) {
+      return `${repos} (${files})`
+    }
+    return files ?? repos
+  }
+  return details.blockingRepos?.length
+    ? formatWorkspaceCleanupBlockingRepos(details.blockingRepos)
+    : null
+}
+
 function formatKeepWhy(
   cause: WorkspaceCleanupKeepCause,
   reason?: WorkspaceCleanupRuleReason,
-  waiting?: WorkspaceCleanupWaiting
+  waiting?: WorkspaceCleanupWaiting,
+  details?: WorkspaceCleanupRowDetails
 ): string {
-  const label = formatWorkspaceCleanupKeepCause(cause, waiting)
+  const base = formatWorkspaceCleanupKeepCause(cause, waiting)
+  const detail = formatKeepDetail(cause, details)
+  const label = detail ? `${base}: ${detail}` : base
   return reason ? `${label} (${formatWorkspaceCleanupRuleReason(reason)})` : label
 }
 
-function formatWhy(evaluation: WorkspaceCleanupEvaluation): string {
+function formatWhy(
+  evaluation: WorkspaceCleanupEvaluation,
+  details?: WorkspaceCleanupRowDetails
+): string {
   return evaluation.action === 'keep'
-    ? formatKeepWhy(evaluation.cause, evaluation.reason, evaluation.waiting)
+    ? formatKeepWhy(evaluation.cause, evaluation.reason, evaluation.waiting, details)
     : formatWorkspaceCleanupRuleReason(evaluation.reason)
 }
 
@@ -71,7 +108,7 @@ function formatRunRowWhy(row: WorkspaceCleanupRunRow): string {
   if (row.outcome === 'failed') {
     parts.push(row.error ?? 'failed')
   } else if (row.keepCause) {
-    parts.push(formatKeepWhy(row.keepCause, row.reason, row.waiting))
+    parts.push(formatKeepWhy(row.keepCause, row.reason, row.waiting, row))
   } else if (row.reason) {
     parts.push(formatWorkspaceCleanupRuleReason(row.reason))
   }
@@ -100,7 +137,11 @@ export function formatWorkspaceCleanupPreview(preview: WorkspaceCleanupPreview):
   const removing = watched.filter((row) => row.evaluation.action !== 'keep').length
   const table = formatTable(
     ['WORKSPACE', 'PROJECT', 'ACTION', 'WHY'],
-    watched.map((row) => [...workspaceCells(row), row.evaluation.action, formatWhy(row.evaluation)])
+    watched.map((row: WorkspaceCleanupPreviewRow) => [
+      ...workspaceCells(row),
+      row.evaluation.action,
+      formatWhy(row.evaluation, row)
+    ])
   )
   return `Would remove ${removing}, keep ${watched.length - removing}.\n\n${table}`
 }

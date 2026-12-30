@@ -25,9 +25,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceCleanupRunRow } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import type { WorkspaceCleanupKeepCause } from '../../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { Button } from '../../ui/button'
-import { formatAtRiskLocalFileNames } from '@/lib/workspace/display/at-risk-local-files-label'
 import { WorkspaceCleanupMetadataText } from '@/components/workspace-cleanup/candidate-list/workspace-cleanup-metadata-chip'
-import { formatCleanupKeepCause } from './workspace-cleanup-run-labels'
+import { formatCleanupKeepCause, formatCleanupKeepDetail } from './workspace-cleanup-run-labels'
 import {
   WorkspaceCleanupWorkspaceLine,
   workspaceCleanupRowKey
@@ -49,6 +48,8 @@ const KEEP_CAUSE_ICONS: Partial<Record<WorkspaceCleanupKeepCause, LucideIcon>> =
   'terminal-unknown': SquareTerminal,
   'unsaved-editor-changes': FilePen,
   'uncommitted-changes': FileDiff,
+  'extra-root-files': FileDiff,
+  'unmerged-changes': GitPullRequest,
   'unpushed-commits': ArrowUpFromLine,
   'ignored-files': FileLock,
   'git-unknown': CircleHelp,
@@ -179,15 +180,12 @@ function KeptReason({ row }: { row: WorkspaceCleanupRunRow }): React.JSX.Element
   if (!row.keepCause) {
     return null
   }
-  const names =
-    row.keepCause === 'ignored-files' && row.ignoredFiles
-      ? formatAtRiskLocalFileNames(row.ignoredFiles, t)
-      : null
+  const detail = formatCleanupKeepDetail(row, t)
   const cause = formatCleanupKeepCause(row.keepCause, t)
-  const label = names
+  const label = detail
     ? t('components.settings.workspaceCleanup.keep.withDetail', '{{cause}} · {{detail}}', {
         cause,
-        detail: names
+        detail
       })
     : cause
   return (

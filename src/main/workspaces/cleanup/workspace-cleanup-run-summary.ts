@@ -1,3 +1,4 @@
+import type { WorkspaceCleanupBlocker } from '#shared/workspace-cleanup/workspace-cleanup'
 import type {
   WorkspaceCleanupEvaluation,
   WorkspaceCleanupEvaluationInput,
@@ -19,12 +20,63 @@ export type WorkspaceCleanupKeptOutcome = Pick<
   'outcome' | 'reason' | 'keepCause' | 'waiting'
 >
 
+const KEEP_CAUSE_REPO_BLOCKERS: Partial<
+  Record<WorkspaceCleanupKeepCause, readonly WorkspaceCleanupBlocker[]>
+> = {
+  'locked-by-git': ['locked-by-git'],
+  'open-pr': ['open-pr'],
+  'uncommitted-changes': ['dirty-files'],
+  'unpushed-commits': ['unpushed-commits'],
+  'ignored-files': ['ignored-files'],
+  'wsl-stopped': ['wsl-stopped'],
+  'git-unknown': ['unknown-base', 'git-status-error', 'wsl-stopped', 'ssh-disconnected']
+}
+
+function blockingReposForCause(
+  input: Pick<WorkspaceCleanupEvaluationInput, 'git'>,
+  cause: WorkspaceCleanupKeepCause,
+  anchorRepoName?: string
+): string[] | undefined {
+  const formatName = (folder: string): string =>
+    folder === '.' && anchorRepoName ? anchorRepoName : folder
+  if (cause === 'unmerged-changes') {
+    const unmerged = input.git.unmergedRepos
+    return unmerged?.length ? unmerged.map(formatName) : undefined
+  }
+  const matchedBlockers = KEEP_CAUSE_REPO_BLOCKERS[cause]
+  if (!matchedBlockers) {
+    return undefined
+  }
+  const repos = new Set<string>()
+  const blockersByRepo = input.git.blockersByRepo
+  if (blockersByRepo) {
+    for (const [folder, blockers] of Object.entries(blockersByRepo)) {
+      if (blockers.some((blocker) => matchedBlockers.includes(blocker))) {
+        repos.add(formatName(folder))
+      }
+    }
+  }
+  if (cause === 'git-unknown' && input.git.unreadableActivityRepos?.length) {
+    for (const folder of input.git.unreadableActivityRepos) {
+      repos.add(formatName(folder))
+    }
+  }
+  return repos.size > 0 ? [...repos] : undefined
+}
+
 /** What the evidence already says about a row, for its label; no new Git reads. */
 export function workspaceCleanupRowDetails(
-  input: Pick<WorkspaceCleanupEvaluationInput, 'git'>
+  input: Pick<WorkspaceCleanupEvaluationInput, 'git'>,
+  evaluation?: WorkspaceCleanupEvaluation,
+  anchorRepoName?: string
 ): WorkspaceCleanupRowDetails {
   const review = input.git.merge?.mergedReview
   const files = input.git.atRiskLocalFiles
+  const extraRoot = input.git.extraRootFiles
+  const blockingRepos =
+    evaluation?.action === 'keep'
+      ? blockingReposForCause(input, evaluation.cause, anchorRepoName)
+      : undefined
   return {
     ...(review?.containsHead ? { prNumber: review.number } : {}),
     ...(files && hasWorktreeAtRiskLocalFiles(files)
@@ -33,6 +85,16 @@ export function workspaceCleanupRowDetails(
             count: files.count,
             samplePaths: files.samplePaths.slice(0, WORKSPACE_CLEANUP_ROW_IGNORED_FILE_LIMIT),
             complete: files.complete
+          }
+        }
+      : {}),
+    ...(blockingRepos ? { blockingRepos } : {}),
+    ...(extraRoot && extraRoot.count > 0
+      ? {
+          extraRootFiles: {
+            count: extraRoot.count,
+            samplePaths: extraRoot.samplePaths.slice(0, WORKSPACE_CLEANUP_ROW_IGNORED_FILE_LIMIT),
+            complete: extraRoot.complete
           }
         }
       : {})

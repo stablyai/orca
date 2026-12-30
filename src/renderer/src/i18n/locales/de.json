@@ -26201,7 +26201,8 @@
           "botWorkspaceSharedBlocker": "Von einem Bot benötigt",
           "botStorageUnverifiedBlocker": "Bot-Status nicht überprüft",
           "openPrBlocker": "Offener Pull Request",
-          "wslStoppedBlocker": "WSL-Distribution nicht verfügbar"
+          "wslStoppedBlocker": "WSL-Distribution nicht verfügbar",
+          "extraRootFilesBlocker": "Zusätzliche Dateien im Arbeitsbereichs-Stammverzeichnis"
         },
         "confirm": {
           "title_one": "{{count}} Arbeitsbereich löschen?",
@@ -26975,7 +26976,9 @@
           "botWorkActive": "Bot-Arbeit noch aktiv",
           "botWorkspaceShared": "Wird noch von einem Bot benötigt",
           "botStorageUnverified": "Bot-Status konnte nicht überprüft werden",
-          "openPr": "Pull Request noch offen"
+          "openPr": "Pull Request noch offen",
+          "extraRootFiles": "Zusätzliche Dateien im Arbeitsbereichs-Stammverzeichnis",
+          "unmergedChanges": "Nicht gemergte Änderungen"
         },
         "trigger": {
           "startup": "Beim Start",

@@ -4,11 +4,16 @@ import type {
   WorkspaceCleanupKeepCause,
   WorkspaceCleanupRuleReason
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
-import type { WorkspaceCleanupRunTrigger } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+import type {
+  WorkspaceCleanupRunRow,
+  WorkspaceCleanupRunTrigger
+} from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
 import {
+  formatWorkspaceCleanupBlockingRepos,
   formatWorkspaceCleanupKeepCause,
   formatWorkspaceCleanupRuleReason
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-verdict-labels'
+import { formatAtRiskLocalFileNames } from '@/lib/workspace/display/at-risk-local-files-label'
 
 // Localized counterparts of the CLI's verdict labels; a value from a newer host falls back to the CLI's words.
 
@@ -88,6 +93,13 @@ export function formatCleanupKeepCause(
         'components.settings.workspaceCleanup.keep.uncommittedChanges',
         'Uncommitted changes'
       )
+    case 'extra-root-files':
+      return t(
+        'components.settings.workspaceCleanup.keep.extraRootFiles',
+        'Extra files in workspace root'
+      )
+    case 'unmerged-changes':
+      return t('components.settings.workspaceCleanup.keep.unmergedChanges', 'Unmerged changes')
     case 'unpushed-commits':
       return t('components.settings.workspaceCleanup.keep.unpushedCommits', 'Unpushed commits')
     case 'ignored-files':
@@ -127,6 +139,32 @@ export function formatCleanupKeepCause(
   }
   // A newer host can send a cause this build has no label for; the CLI's words beat nothing.
   return formatWorkspaceCleanupKeepCause(cause)
+}
+
+export function formatCleanupKeepDetail(
+  row: Pick<
+    WorkspaceCleanupRunRow,
+    'keepCause' | 'ignoredFiles' | 'extraRootFiles' | 'blockingRepos'
+  >,
+  t: Translate = translate
+): string | null {
+  if (!row.keepCause) {
+    return null
+  }
+  if (row.keepCause === 'ignored-files') {
+    const repos = row.blockingRepos?.length
+      ? formatWorkspaceCleanupBlockingRepos(row.blockingRepos)
+      : null
+    const files = row.ignoredFiles ? formatAtRiskLocalFileNames(row.ignoredFiles, t) : null
+    if (repos && files) {
+      return `${repos} (${files})`
+    }
+    return files ?? repos
+  }
+  if (row.keepCause === 'extra-root-files' && row.extraRootFiles) {
+    return formatAtRiskLocalFileNames(row.extraRootFiles, t)
+  }
+  return row.blockingRepos?.length ? formatWorkspaceCleanupBlockingRepos(row.blockingRepos) : null
 }
 
 export function formatCleanupRunTrigger(

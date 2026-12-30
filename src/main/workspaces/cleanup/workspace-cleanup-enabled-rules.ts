@@ -121,14 +121,15 @@ export async function evaluateWorkspaceCleanupPass(args: {
     const sizeBytes = sizes.get(
       composeWorktreeHostIdentity(executionHostId, workspace.ref.worktreeId)
     )
+    const evaluation = evaluations[index]
     return {
       workspace,
       ref: {
         ...workspace.ref,
-        ...workspaceCleanupRowDetails(workspace.input),
+        ...workspaceCleanupRowDetails(workspace.input, evaluation, workspace.repo.displayName),
         ...(sizeBytes !== undefined ? { sizeBytes } : {})
       },
-      evaluation: evaluations[index]
+      evaluation
     }
   })
 }
@@ -160,7 +161,7 @@ function notableKeptReceiptKey(rows: readonly WorkspaceCleanupRunRow[]): string 
     .filter(isNotableWorkspaceCleanupKeptRow)
     .map(
       (row) =>
-        `${row.executionHostId ?? ''}\0${row.worktreeId}\0${row.reason ?? ''}\0${row.keepCause ?? ''}\0${row.keptOnRecheck ? '1' : '0'}`
+        `${row.executionHostId ?? ''}\0${row.worktreeId}\0${row.reason ?? ''}\0${row.keepCause ?? ''}\0${row.blockingRepos?.join(',') ?? ''}\0${row.keptOnRecheck ? '1' : '0'}`
     )
     .sort()
     .join('\n')

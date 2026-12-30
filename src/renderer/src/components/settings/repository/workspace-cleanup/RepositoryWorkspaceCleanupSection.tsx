@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import type { Project } from '#shared/project/project-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
   hasEnabledWorkspaceCleanupRule,
@@ -8,7 +9,7 @@ import {
 } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { isSameRepoRow } from '@/store/repos/repo-host-identity'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
@@ -31,6 +32,7 @@ import {
   getRepositoryWorkspaceCleanupSearchEntry,
   resolveRepoWorkspaceCleanupOwner
 } from './repository-workspace-cleanup-search'
+import { isRepoEligibleForWorkspaceCleanupSettings } from './repository-workspace-cleanup-eligibility'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { matchesSettingsSearch } from '../../search/settings-search'
@@ -53,10 +55,12 @@ const EVALUATE_TIMEOUT_MS = 10 * 60 * 1000
 /** A project's own cleanup rules; absent follows the rules of the host that owns the project. */
 export function RepositoryWorkspaceCleanupSection({
   repo,
+  project,
   updateRepo,
   forceVisible
 }: {
   repo: Repo
+  project?: Project | null
   updateRepo: (
     repoId: string,
     updates: { workspaceCleanupPolicy: RepoWorkspaceCleanupPolicy | null }
@@ -66,6 +70,7 @@ export function RepositoryWorkspaceCleanupSection({
   const t = useTranslate()
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const settings = useAppStoreKey('settings')
+  const repoWorktrees = useAppStoreEntry('worktreesByRepo', isFolderRepo(repo) ? repo.id : null)
   const updateSettings = appStoreActions.updateSettings
   const owner = resolveRepoWorkspaceCleanupOwner(repo)
   const target = owner ?? { kind: 'local' as const }
@@ -127,12 +132,17 @@ export function RepositoryWorkspaceCleanupSection({
     onUnsupported: () => setUnsupportedOwner(ownerKey)
   })
 
-  // Cleanup never removes folder projects or unmigrated SSH hosts, and a paired browser reads its
-  // own settings rather than the global rules of the host it pairs with.
+  // Cleanup never removes plain non-Git folder projects or unmigrated SSH hosts, and a paired
+  // browser reads its own settings rather than the global rules of the host it pairs with.
+  const folderProjectIneligible = !isRepoEligibleForWorkspaceCleanupSettings({
+    repo,
+    project,
+    repoWorktrees
+  })
   if (
     !owner ||
     hostRules.state !== 'ready' ||
-    isFolderRepo(repo) ||
+    folderProjectIneligible ||
     isWebClientLocation() ||
     !(forceVisible || matchesSettingsSearch(searchQuery, entry))
   ) {

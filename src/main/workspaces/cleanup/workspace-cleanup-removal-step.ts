@@ -24,7 +24,11 @@ import * as termAct from './workspace-cleanup-terminal-activity'
 import { tagCleanupFailure } from '../../telemetry/bot-cleanup-outcomes'
 import { evaluateWithCleanupBlocker } from './workspace-cleanup-host-evidence'
 import { openWorkElsewhereBlocker, readCleanupOpenWork } from './workspace-cleanup-open-work'
-import { keptRunOutcome } from './workspace-cleanup-run-summary'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { readWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
+import { listFolderTaskCleanupPaths } from './scan/workspace-cleanup-folder-task'
+import { keptRunOutcome, workspaceCleanupRowDetails } from './workspace-cleanup-run-summary'
 import {
   createBotUsageLimitHoldChecker,
   type BotUsageLimitHoldChecker
@@ -42,7 +46,8 @@ async function decideWorkspaceCleanup(
   usageLimitChecker: BotUsageLimitHoldChecker | null,
   readOpenWorkBlocker?: (
     ref: WorkspaceCleanupWorkspace['ref']
-  ) => Promise<WorkspaceCleanupBlocker | null>
+  ) => Promise<WorkspaceCleanupBlocker | null>,
+  store?: RuntimeStore | null
 ): Promise<WorkspaceCleanupEvaluation> {
   if (workspace.removing) {
     return { action: 'keep', cause: 'removing' }
@@ -60,10 +65,19 @@ async function decideWorkspaceCleanup(
   ) {
     return { action: 'keep', cause: 'archive-script', reason }
   }
+  const folderTaskPaths =
+    store && isFolderRepo(workspace.repo)
+      ? listFolderTaskCleanupPaths(
+          workspace.ref.path,
+          readWorktreeMetaForHost(store, workspace.ref.worktreeId, LOCAL_EXECUTION_HOST_ID)
+            ?.taskFolderMembers
+        )
+      : undefined
   const terminals = await termAct.readWorkspaceCleanupTerminalActivity(
     runtime,
     workspace.ref.worktreeId,
-    workspace.paneAgentStates
+    workspace.paneAgentStates,
+    folderTaskPaths
   )
   const terminalBlocker =
     termAct.TERMINAL_ACTIVITY_BLOCKER[terminals] ?? (await readOpenWorkBlocker?.(workspace.ref))
@@ -133,7 +147,8 @@ export async function decideWorkspaceCleanups(
           workspace,
           now,
           usageLimitChecker,
-          readOpenWorkBlocker
+          readOpenWorkBlocker,
+          store
         )
       })
     }
@@ -308,7 +323,15 @@ export async function removeWorkspacesForCleanup<TRef>(args: {
           !entry || reappeared
             ? { outcome: 'kept', keepCause: 'git-unknown', keptOnRecheck: true }
             : entry.evaluation.action === 'keep'
-              ? { ...keptRunOutcome(entry.evaluation), keptOnRecheck: true }
+              ? {
+                  ...keptRunOutcome(entry.evaluation),
+                  ...workspaceCleanupRowDetails(
+                    entry.workspace.input,
+                    entry.evaluation,
+                    entry.workspace.repo.displayName
+                  ),
+                  keptOnRecheck: true
+                }
               : { outcome: 'kept', keepCause: 'folder-workspace-sibling', keptOnRecheck: true }
         results.push({ ref, reason, outcome })
         continue
