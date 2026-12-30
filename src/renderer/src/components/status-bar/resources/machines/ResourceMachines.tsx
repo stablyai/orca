@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { ChevronLeft, ChevronRight, Laptop, Server } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -13,6 +13,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import { runtimeStatusForOverall } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { noHostsMatchLabel } from '../../../host-picker/host-picker-copy'
 import { HostListOverflowNote } from '../../../host-picker/HostListOverflowNote'
 import { HostListSearchField } from '../../../host-picker/HostListSearchField'
 import { useBoundedHostRows } from '../../../host-picker/use-bounded-host-rows'
@@ -48,6 +49,9 @@ export function ResourceMachines({
   focusShown: boolean
   onOpenMachine: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
+  // A row that a search brings back must not take focus from the search box.
+  const [searched, setSearched] = useState(false)
   const paired = useMachineLabels()
   const followed = parseExecutionHostId(followedHostId)
   // A paired machine's own WSL host is reached through it and is in no server list.
@@ -69,14 +73,31 @@ export function ResourceMachines({
   )
   return (
     <>
-      {rows.searchable && <HostListSearchField value={rows.query} onChange={rows.setQuery} />}
-      <div className={cn(RESOURCE_LIST_CLS, 'max-h-[33rem] min-h-0')}>
+      {rows.searchable && (
+        <HostListSearchField
+          value={rows.query}
+          onChange={(query) => {
+            setSearched(true)
+            rows.setQuery(query)
+          }}
+        />
+      )}
+      <div
+        className={cn(
+          RESOURCE_LIST_CLS,
+          'min-h-0',
+          rows.searchable ? 'h-[33rem]' : 'max-h-[33rem]'
+        )}
+      >
+        {rows.shown.length === 0 && (
+          <p className="px-2 py-3 text-xs text-muted-foreground">{noHostsMatchLabel(t)}</p>
+        )}
         {rows.shown.map((machine) => (
           <MachineRow
             key={machine.hostId}
             machine={machine}
             active={active}
-            autoFocus={focusShown && machine.hostId === shownHostId}
+            autoFocus={focusShown && !searched && machine.hostId === shownHostId}
             onOpen={() => {
               // Opening the active workspace's machine keeps following it instead of pinning it.
               appStoreActions.setUsageMachine(

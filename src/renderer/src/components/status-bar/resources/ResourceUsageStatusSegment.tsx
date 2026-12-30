@@ -122,7 +122,7 @@ export const ResourceUsageStatusSegment = React.memo(
                     <div className="h-5 w-12 rounded bg-muted/40" />
                     <div className="h-5 w-14 rounded bg-muted/40" />
                   </div>
-                  <div className="flex flex-1 items-center justify-center text-muted-foreground">
+                  <div className="flex flex-1 items-center justify-center py-6 text-muted-foreground">
                     <Loader2 className="size-4 animate-spin" />
                   </div>
                 </div>
