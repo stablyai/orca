@@ -2,12 +2,13 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { buildCodexResetOfferRevision } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 
 const mocks = vi.hoisted(() => {
   let resolveWrite: (() => void) | null = null
   let activeLocalAccountId: string | null = 'acct-a'
   return {
-    consume: vi.fn(async () => 'reset' as const),
+    consume: vi.fn(async (_shown: unknown) => 'reset' as const),
     consumeHost: vi.fn(async () => {}),
     hasUnansweredHost: false,
     get activeLocalAccountId() {
@@ -27,9 +28,11 @@ const mocks = vi.hoisted(() => {
 })
 
 vi.mock('../../../store/index', () => {
+  const codexManagedAccounts = ['acct-a', 'acct-b'].map((id) => ({ id, updatedAt: 1 }))
   const getState = () => ({
     settings: {
       skipCodexRateLimitResetConfirm: false,
+      codexManagedAccounts,
       activeCodexManagedAccountId: mocks.activeLocalAccountId,
       activeCodexManagedAccountIdsByRuntime: { host: mocks.activeLocalAccountId, wsl: {} }
     },
@@ -94,6 +97,31 @@ describe('useCodexResetAction', () => {
     })
     expect(mocks.updateSettings).toHaveBeenCalledOnce()
     expect(mocks.consume).not.toHaveBeenCalled()
+  })
+
+  it('spends for the shown account with its latest reading', async () => {
+    const { result, rerender } = renderHook(
+      ({ limits }) => useCodexResetAction(limits, null, null, true),
+      { initialProps: { limits: codex(1) } }
+    )
+    act(() => result.current.handleResetMenuSelect())
+    act(() => result.current.setSkipFutureResetConfirm(true))
+    let confirm: Promise<void> = Promise.resolve()
+    act(() => {
+      confirm = result.current.handleConfirmReset()
+    })
+    const refreshed = { ...codex(1), updatedAt: 2 }
+    rerender({ limits: refreshed })
+    await act(async () => {
+      mocks.finishWrite()
+      await confirm
+    })
+    expect(mocks.consume).toHaveBeenCalledExactlyOnceWith({
+      target: { runtime: 'host', wslDistro: null },
+      accountId: 'acct-a',
+      accountRevision: 1,
+      offerRevision: buildCodexResetOfferRevision(refreshed)
+    })
   })
 
   it('ignores a late reset failure after switching accounts and keeps confirmation on System default', async () => {
