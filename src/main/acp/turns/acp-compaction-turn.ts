@@ -33,6 +33,7 @@ import {
 } from './acp-compaction-failures'
 import { isProviderBillingRefusal } from '../acp-dialects/provider-billing-refusal'
 import { acpUsedEstimate } from '../timeline/acp-context-usage'
+import { isModelOutputUpdate } from '../timeline/acp-provisional-failure-notices'
 import type { ContentBlock, SessionUpdate } from '../generated/acp-protocol.generated'
 
 export function acpCompactPrompt(instructions?: string, command?: string): ContentBlock[] {
@@ -44,8 +45,15 @@ export function isSettledCompactionTurn(turn: string | undefined, running?: stri
   return turn?.startsWith('compact:') === true && turn !== running
 }
 
+/** A command can own live calls internally, but only provider turn IDs belong on journal events. */
+export function acpProviderTurnJoin(turn: string | undefined): Pick<ProviderTimelineJoin, 'turn'> {
+  return turn === undefined || turn.startsWith('compact:') ? {} : { turn }
+}
+
 export type AcpCompaction = AcpCompactionFailures & {
   reply: string
+  /** Until the model produces output, a count may still belong to summarization. */
+  followUp?: 'waiting' | 'responding'
   replayedText?: true
   /** The agent restated context usage during the compaction. */
   usageReported?: true
@@ -135,6 +143,14 @@ export function readAcpCompactionUpdate(
     }
     return true
   }
+  if (compaction.followUp) {
+    // agy has no explicit checkpoint boundary. A fresh model step is evidence of a reply,
+    // unlike a second usage sample or a late status update from an earlier tool.
+    if (isModelOutputUpdate(update)) {
+      compaction.followUp = 'responding'
+    }
+    return false
+  }
   if (update.sessionUpdate === 'agent_message_chunk') {
     if (update.content.type === 'text') {
       compaction.reply += compaction.reply ? update.content.text : update.content.text.trimStart()
@@ -172,7 +188,7 @@ export function absorbAcpCompactionFrame(
   if (!compaction) {
     return false
   }
-  if (dialect.compactionUsageIsStale) {
+  if (dialect.compactionUsageIsStale && compaction.followUp !== 'responding') {
     if (update?.sessionUpdate === 'usage_update') {
       return true
     }
@@ -272,7 +288,7 @@ export function acpCompactionEnd(
     !completed &&
     ((input.dialect.compactCommandIsOptional &&
       (compaction.reply !== '' || compaction.replayedText)) ||
-      (compaction.noticeThrough !== undefined && !tokens))
+      (!compaction.followUp && compaction.noticeThrough !== undefined && !tokens))
   const verdict = structuredCompactionOutcome({
     compacted: endedNormally && !unconfirmed,
     interruptRequested: stopReason === 'cancelled' || cancelled,

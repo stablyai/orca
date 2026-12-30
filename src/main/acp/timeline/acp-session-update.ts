@@ -3,6 +3,7 @@ import type {
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { acpWindowUsage, type AcpContextTimeline } from './acp-context-usage'
+import { acpProviderTurnJoin } from '../turns/acp-compaction-turn'
 import type { AcpDialect, AcpDialectNotification } from '../acp-dialects/acp-dialect'
 import type { AcpBackgroundTaskTimeline } from './acp-background-task-timeline'
 import type { AcpIdleWork } from './acp-idle-work'
@@ -154,7 +155,7 @@ export function acpSessionUpdate(
   const join = {
     join: {
       thread: notification.sessionId,
-      ...(turn === undefined ? {} : { turn }),
+      ...acpProviderTurnJoin(turn),
       ...(context.scope ? { scope: context.scope } : {})
     }
   }
@@ -234,7 +235,7 @@ export function acpSessionUpdate(
           ...backgroundTasks.translateBackgrounded(backgrounded, update, dialect, join.join, at)
         ]
       }
-      const events = tools.translate(update, dialect, join.join, at)
+      const events = tools.translate(update, dialect, join.join, at, turn)
       const tool = events[0]
       const body = tool && 'body' in tool && tool.body?.kind === 'tool-call' ? tool.body : null
       const call = body ? tools.wholeCall(update.toolCallId, body) : null

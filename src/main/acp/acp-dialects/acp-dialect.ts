@@ -431,6 +431,8 @@ export type AcpDialect = AcpDialectBase & {
   /** An agent may lack /compact and pass it to the model: a reported command list must name it, and
    *  a text reply without a completion report leaves the compaction unconfirmed. */
   compactCommandIsOptional?: true
+  /** A message after /compact is also a prompt. Its answer belongs in the chat. */
+  compactContinues?: true
   /** The agent's own command for /compact. */
   compactCommand?: string
   /** Orca's catalog ids (the agent CLI's) its chat server names differently, as the server's ids. */

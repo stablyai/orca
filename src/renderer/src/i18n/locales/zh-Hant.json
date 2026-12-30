@@ -24920,6 +24920,7 @@
         "compactSummarize": "產生摘要並壓縮對話",
         "compactConversation": "壓縮對話",
         "compactContext": "壓縮對話上下文",
+        "compactContinue": "壓縮上下文。附上訊息時，助理會在壓縮後繼續回答",
         "initClaude": "初始化 CLAUDE.md",
         "initAgents": "建立 AGENTS.md 檔案",
         "review": "審查目前的變更",

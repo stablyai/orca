@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { acpProviderTurnJoin } from '../turns/acp-compaction-turn'
 import type {
   ProviderTimelineEvent,
   ProviderTimelineJoin
@@ -90,7 +91,7 @@ export class AcpAgentTurns {
    *  unverifiable and preserve remaining open calls as unverifiable so idle eviction does not kill
    *  work still running in the agent; concurrent steers transfer live-dock ownership. */
   background(turn: string, ending: AcpTurnEnding, thread: string): ProviderTimelineEvent[] {
-    const join = { thread, turn }
+    const join = { thread, ...acpProviderTurnJoin(turn) }
     const wakeTurn = this.settlingWakeTurn === turn
     if (wakeTurn) {
       this.settlingWakeTurn = undefined

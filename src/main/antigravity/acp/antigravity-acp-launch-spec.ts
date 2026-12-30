@@ -207,8 +207,8 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   resolveSessionMeta: async ({ initialized }) => antigravityOrcaHostSessionMeta(initialized),
   ownMcpServers: readAntigravityOwnHttpMcpServers,
   directBridgedMcp: true,
-  // `agy` runs text after `/compact` as another turn, so leave compactionInstructions off.
   compaction: true,
+  compactionInstructions: true,
   reconcileAtRestHistory: async (input) =>
     (
       await import('../transcripts/antigravity-transcript-reconcile')

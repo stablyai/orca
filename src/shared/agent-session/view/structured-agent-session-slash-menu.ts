@@ -14,6 +14,18 @@ import type { AgentSessionSlashCommand } from '../agent-session-wire'
 
 const COMPACT_INSTRUCTIONS_HINT = '[instructions]'
 
+/** Antigravity can run a follow-up, so the selected agent must explicitly offer /compact. */
+export function acceptsCompactInstructions(
+  agent: AgentType | undefined,
+  supported: boolean | undefined,
+  reported: readonly AgentSessionSlashCommand[] | undefined
+): boolean {
+  return (
+    supported === true &&
+    (agent !== 'antigravity' || reported?.some(({ name }) => name === 'compact') === true)
+  )
+}
+
 /** Structured chats where `/new` aliases host `clear` rather than being parsed by the agent runtime. */
 export const NEW_COMMAND_AGENTS: ReadonlySet<AgentType> = new Set(['codex', 'antigravity'])
 
@@ -47,14 +59,19 @@ export function structuredSlashCommands(
   agent?: AgentType | null,
   compactInstructions = false
 ): readonly SlashCommandSuggestion[] {
+  const compactHint =
+    agent === 'antigravity'
+      ? {
+          argumentHint: '[message]',
+          description: 'Compact context, then reply if you include a message'
+        }
+      : { argumentHint: COMPACT_INSTRUCTIONS_HINT }
   const hostOwned = [
     ...STRUCTURED_AGENT_SESSION_SLASH_COMMANDS,
     ...CONVERSATION_COMMANDS.filter((entry) =>
       commands.includes(entry.name as AgentSessionConversationCommand)
     ).map((entry) =>
-      entry.name === 'compact' && compactInstructions
-        ? { ...entry, argumentHint: COMPACT_INSTRUCTIONS_HINT }
-        : entry
+      entry.name === 'compact' && compactInstructions ? { ...entry, ...compactHint } : entry
     )
   ]
   // No reported catalog must not hide agent-handled commands such as Codex /goal.
@@ -104,9 +121,11 @@ export function structuredSessionSlashCommands(
   ]
   const hostOwned = [
     ...orcaOwned,
-    ...structuredSlashCommands(conversationCommands, menuAgent, compactInstructions).filter(
-      ({ name }) => !orcaOwned.some((entry) => entry.name === name)
-    )
+    ...structuredSlashCommands(
+      conversationCommands,
+      menuAgent,
+      acceptsCompactInstructions(menuAgent, compactInstructions, reported)
+    ).filter(({ name }) => !orcaOwned.some((entry) => entry.name === name))
   ]
   if (reported === undefined && menuAgent !== 'antigravity') {
     return hostOwned

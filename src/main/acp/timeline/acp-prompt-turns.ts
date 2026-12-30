@@ -1,4 +1,5 @@
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   absorbAcpCompactionFrame,
   acpCompactionEnd,
@@ -36,11 +37,15 @@ export type AcpPromptTurn = {
 }
 
 /**
- * `compactionTurn`: the host's `/compact` turn, already begun. `adopted`: an earlier app's prompt a
+ * `command`: the host's `/compact` turn, already begun. `adopted`: an earlier app's prompt a
  * kept agent still runs, its turn saved already. `renumber`: the replay lacks that turn's first
  * lines, so its unnumbered messages take rows of their own, keyed by this.
  */
-export type AcpPromptOpening = [compactionTurn?: string, adopted?: boolean, renumber?: string]
+export type AcpPromptOpening = [
+  command?: Pick<StructuredAgentSessionCommandRun, 'turnId' | 'instructions'>,
+  adopted?: boolean,
+  renumber?: string
+]
 
 export const ACP_PROMPT_TURN_PREFIX = 'prompt:'
 export const acpPromptTurnId = (clientMessageId: string): string =>
@@ -86,27 +91,31 @@ export class AcpPromptTurns {
     return ending
   }
 
-  /** `compactionTurn`: reuse the host's already-open command turn for compaction. `adopted`: an
+  /** `command`: reuse the host's already-open command turn for compaction. `adopted`: an
    *  earlier app's prompt a kept agent still runs; the chat shows its turn already. */
   open(
     clientMessageId: string,
     at: number,
-    compactionTurn?: string,
+    command?: AcpPromptOpening[0],
     adopted = false
   ): { promptId: string; events: ProviderTimelineEvent[] } {
     if (this.current) {
       throw new Error('ACP prompt overlaps a prompt or load')
     }
-    if (compactionTurn !== undefined) {
+    if (command) {
       this.current = {
         clientMessageId,
-        turn: compactionTurn,
+        turn: command.turnId,
         requestedAt: at,
         opened: true,
-        compaction: { reply: '', notices: new AcpProvisionalFailureNotices(this.dialect) }
+        compaction: {
+          reply: '',
+          notices: new AcpProvisionalFailureNotices(this.dialect),
+          followUp: this.dialect.compactContinues && command.instructions ? 'waiting' : undefined
+        }
       }
       return {
-        promptId: compactionTurn,
+        promptId: command.turnId,
         events: [{ type: 'activity', text: NATIVE_CHAT_COMPACTING_ACTIVITY }]
       }
     }
@@ -144,7 +153,8 @@ export class AcpPromptTurns {
   /** What a compaction's frame renders instead of itself; undefined for any other frame. */
   absorb(
     prompt: AcpPromptTurn | undefined,
-    input: Parameters<AcpProvisionalFailureNotices['resolve']>[0]
+    input: Parameters<AcpProvisionalFailureNotices['resolve']>[0],
+    emitQuote: (entry: PendingAcpFailureNotice) => void
   ): ProviderTimelineEvent[] | undefined {
     if (!prompt?.compaction) {
       return acpOwnCompaction(input.update, this.dialect, input.join)
@@ -180,6 +190,12 @@ export class AcpPromptTurns {
           return []
         }
         compaction.noticeOrder = undefined
+        if (compaction.followUp) {
+          compaction.followUp = 'responding'
+          emitQuote(entry)
+          notices.observeEmitted(prompt.turn, entry.standard.update, true)
+          return []
+        }
         const appended = this.appendCompactionNoticeText(prompt, entry)
         notices.observeEmitted(prompt.turn, entry.standard.update, appended)
         return []
@@ -211,6 +227,7 @@ export class AcpPromptTurns {
     const leadingWhitespace =
       update?.sessionUpdate === 'agent_message_chunk' &&
       update.content.type === 'text' &&
+      !compaction.followUp &&
       !compaction.reply
     if (update && !leadingWhitespace && !mapped?.failure && !mapped?.failureDetail) {
       notices.observeEmitted(prompt.turn, update, true)
@@ -228,6 +245,17 @@ export class AcpPromptTurns {
       return false
     }
     return absorbAcpCompactionFrame(prompt, undefined, entry.standard.update, this.dialect)
+  }
+
+  /** Stop can't confirm a held diagnostic. Keep its text in the follow-up answer. */
+  cancelledFollowUpQuotes(turn: string): PendingAcpFailureNotice[] {
+    const command = this.compacting(turn)?.compaction
+    if (!command?.followUp) {
+      return []
+    }
+    return command.notices
+      .take(turn)
+      .filter((entry) => resolveCompactionNotice(command, entry.extension.failure, 'quote'))
   }
 
   endCompaction(

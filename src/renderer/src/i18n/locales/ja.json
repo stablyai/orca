@@ -23605,6 +23605,7 @@
         "compactSummarize": "会話を要約して圧縮",
         "compactConversation": "会話を圧縮",
         "compactContext": "会話のコンテキストを圧縮",
+        "compactContinue": "コンテキストを圧縮し、メッセージがあれば続けて回答",
         "initClaude": "CLAUDE.md を初期化",
         "initAgents": "AGENTS.md ファイルを作成",
         "review": "現在の変更をレビュー",

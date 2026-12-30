@@ -45,6 +45,11 @@ const SHARED_SLASH_COMMAND_DESCRIPTIONS: SlashCommandDescriptionCopy = {
       t('components.native-chat.slashCommandDescriptions.help', 'Show available commands')
   },
   compact: {
+    'Compact context, then reply if you include a message': (t) =>
+      t(
+        'components.native-chat.slashCommandDescriptions.compactContinue',
+        'Compact context, then reply if you include a message'
+      ),
     'Summarize and compact the conversation': (t) =>
       t(
         'components.native-chat.slashCommandDescriptions.compactSummarize',

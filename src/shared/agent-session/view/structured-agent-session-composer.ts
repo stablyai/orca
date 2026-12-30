@@ -8,6 +8,7 @@ import type {
 } from '../../native-chat/input/native-chat-session-options'
 import type { SlashCommandSuggestion } from '../../native-chat/input/commands/native-chat-slash-commands'
 import {
+  acceptsCompactInstructions,
   CONVERSATION_COMMANDS,
   NEW_COMMAND_AGENTS,
   STRUCTURED_AGENT_SESSION_SLASH_COMMANDS
@@ -278,7 +279,15 @@ export async function dispatchStructuredAgentSessionComposerCommand(
     if (isAgentOwnedCompact(command.typed, controller)) {
       return { handled: false, accepted: false, error: null }
     }
-    if (command.argument && !(command.name === 'compact' && controller.compactInstructions)) {
+    if (
+      command.argument &&
+      (command.name !== 'compact' ||
+        !acceptsCompactInstructions(
+          controller.agent,
+          controller.compactInstructions,
+          controller.sessionCommands
+        ))
+    ) {
       return {
         handled: true,
         accepted: false,

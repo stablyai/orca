@@ -136,11 +136,7 @@ export async function runAcpCompactTurn(
   }
   lane.beginCommand(command)
   try {
-    const opened = lane.translator.openPrompt(
-      send.clientMessageId,
-      send.requestedAt,
-      command.turnId
-    )
+    const opened = lane.translator.openPrompt(send.clientMessageId, send.requestedAt, command)
     lane.apply(opened.events)
     begin(send, opened.promptId)
   } catch (error) {

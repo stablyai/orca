@@ -13,7 +13,7 @@ describe('KIMI_ACP_DIALECT wake turns', () => {
       notify(update, at).some((event) => event.type === 'turn.open')
     const text = (value: string) => ({ type: 'text', text: value })
 
-    translator.openPrompt('compact-1', 100, 'compact:1')
+    translator.openPrompt('compact-1', 100, { turnId: 'compact:1' })
     notify({ sessionUpdate: 'agent_message_chunk', content: text('Compaction started.') }, 110)
     translator.promptResult('compact-1', { stopReason: 'end_turn' }, 120)
 

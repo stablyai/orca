@@ -252,9 +252,22 @@ export class AcpTimelineTranslator {
     const events = turn && opens ? this.start(turn, extension?.at ?? at, operation) : []
     this.agentTurns.commitWake(turn, events.length > 0)
     this.ownership.messages.observe(owner.turn, update)
-    events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext, !!compacting))
+    const followUp = compacting?.compaction?.followUp
+    events.push(
+      ...acpExtensionSideEvents(
+        extension,
+        join,
+        at,
+        this.updateContext,
+        !!compacting && followUp !== 'responding'
+      )
+    )
     const frame = { turn, at, standard, update, extension, join }
-    const absorbed = settledCommand ? [] : this.prompts.absorb(compacting, frame)
+    const absorbed = settledCommand
+      ? []
+      : this.prompts.absorb(compacting, frame, (entry) => {
+          events.push(...this.emitStandardUpdate(entry))
+        })
     if (absorbed) {
       return [...events, ...absorbed]
     }
@@ -273,7 +286,9 @@ export class AcpTimelineTranslator {
       return events
     }
     if (standard) {
-      return [...events, ...this.emitStandardUpdate({ standard, turn, at, join })]
+      // Keep the original command as the tool owner without opening a second turn.
+      const ownerTurn = followUp ? owner.turn : turn
+      return [...events, ...this.emitStandardUpdate({ standard, turn: ownerTurn, at, join })]
     }
     if (method === 'session/update') {
       events.push({ type: 'provider.frame', frameKind: method, payload: params, join })
@@ -302,12 +317,20 @@ export class AcpTimelineTranslator {
 
   // Write failure reasons before ending the turn so their rows join it.
   private endTurn(turn: string, ending: AcpTurnEnding): ProviderTimelineEvent[] {
-    const events = this.prompts.endCompaction(turn, ending, this.failures) ?? [
+    const quotes =
+      ending.stopReason === 'cancelled'
+        ? this.prompts.cancelledFollowUpQuotes(turn).flatMap(this.emitStandardUpdate)
+        : []
+    const compact = this.prompts.endCompaction(turn, ending, this.failures)
+    const events = compact ?? [
       ...this.failures.settlePending(turn, ending.stopReason, this.emitStandardUpdate),
       ...this.agentTurns.background(turn, ending, this.options.sessionId),
       ...this.failures.ended(turn, ending),
       ...acpTurnEndEvents(this.options.sessionId, turn, this.failures.ending(turn, ending))
     ]
+    if (compact && this.prompts.compacting(turn)?.compaction?.followUp) {
+      events.unshift(...quotes, ...this.agentTurns.background(turn, ending, this.options.sessionId))
+    }
     this.end(turn)
     if (this.prompts.current?.turn === turn) {
       this.prompts.finish()
