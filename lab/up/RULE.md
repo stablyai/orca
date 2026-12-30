@@ -312,3 +312,7 @@ The fix passes when, on every system and with both sizes:
    (resident size on Linux and Mac, private bytes on Windows). The size right after opening is reported, not judged.
 
 If main's own rounds differ among themselves by more than twice a limit in 4 or 5, that number is called undecided and isn't a pass.
+
+Run 52656461807 (fix 30b86a3e924): cancelled because the PR's head changed, not judged. It was cancelled during the trial, before any counted session had started, and
+no value of it was read. The head is now 14f24ce171aad9c37739b2a407556f2e15b6bf5a, two commits on the same main c5c172e05bc: kept output is handed over in its two parts, and leftover
+handover files are deleted. Everything is built and run again from the start, trial included. The rule above is unchanged.
