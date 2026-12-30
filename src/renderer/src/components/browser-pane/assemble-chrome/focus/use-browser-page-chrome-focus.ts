@@ -1,3 +1,4 @@
+import { runAddressBarFocusGrab } from './address-bar-focus-grab'
 import {
   useCallback,
   useEffect,
@@ -98,39 +99,21 @@ export function useBrowserPageChromeFocus({
   const startAddressBarFocusGrab = useCallback(
     (selection?: BrowserAddressBarSelection): (() => void) => {
       cancelAddressBarFocusGrab()
-      let cancelled = false
-      let frameId = 0
-      let attempts = 0
-      const cancel = (): void => {
-        // A stale canceller must not clear the live grab’s ref and leave it unreachable by cleanup.
-        if (addressBarFocusGrabRef.current !== cancel) {
-          return
-        }
-        addressBarFocusGrabRef.current = null
-        cancelled = true
-        window.cancelAnimationFrame(frameId)
-        keepAddressBarFocusRef.current = false
-      }
-      const focusAddressBar = (): void => {
-        if (cancelled) {
-          return
-        }
-        // Retry only after focus theft; retaking an already-focused bar would reset the caret over new typing.
-        if (attempts === 0 || document.activeElement !== addressBarInputRef.current) {
-          focusAddressBarNow(selection)
-        }
-        attempts += 1
-        if (attempts < ADDRESS_BAR_FOCUS_FRAMES) {
-          frameId = window.requestAnimationFrame(focusAddressBar)
-        } else {
+      // Why before the first attempt: immediate URL-follow guards read the latch during the synchronous focus.
+      keepAddressBarFocusRef.current = true
+      const cancel = runAddressBarFocusGrab({
+        focusBar: () => focusAddressBarNow(selection),
+        getInput: () => addressBarInputRef.current,
+        onEnd: () => {
+          // A stale grab must not clear the live grab’s ref and leave it unreachable by cleanup.
+          if (addressBarFocusGrabRef.current !== cancel) {
+            return
+          }
           addressBarFocusGrabRef.current = null
           keepAddressBarFocusRef.current = false
         }
-      }
+      })
       addressBarFocusGrabRef.current = cancel
-      keepAddressBarFocusRef.current = true
-      // Take focus synchronously so immediate URL-follow guards see the edit as active before writing guest state.
-      focusAddressBar()
       return cancel
     },
     [addressBarInputRef, cancelAddressBarFocusGrab, focusAddressBarNow]
