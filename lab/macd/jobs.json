@@ -4,13 +4,25 @@
   "check": [
     {
       "os": "macos-15",
-      "part": "leftover",
-      "attempt": 4
+      "part": "killed"
     },
     {
       "os": "macos-15-intel",
-      "part": "leftover",
-      "attempt": 3
+      "part": "killed"
+    },
+    {
+      "os": "macos-15",
+      "part": "killed",
+      "new": "1.4.328-adhoc.20261230002506",
+      "fix": 1,
+      "smoke": true
+    },
+    {
+      "os": "macos-15-intel",
+      "part": "killed",
+      "new": "1.4.328-adhoc.20261230002506",
+      "fix": 1,
+      "smoke": true
     }
   ]
 }
