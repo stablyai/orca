@@ -114,7 +114,7 @@ export function SkillDetailDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="scrollbar-sleek relative min-h-0 space-y-4 overflow-y-auto px-5 py-4">
+        <div className="scrollbar-sleek relative max-h-[60vh] min-h-0 space-y-4 overflow-y-auto px-5 py-4">
           <p className="whitespace-pre-wrap break-words text-sm leading-6">
             {skill.description ??
               t('auto.components.skills.SkillsPage.9963dff6d3', 'No description found.')}
