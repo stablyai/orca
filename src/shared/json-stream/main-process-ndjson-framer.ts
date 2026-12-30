@@ -50,6 +50,66 @@ function detachFrom(part: string, source: string): string {
   return part.length === source.length ? part : ownRetainedString(part)
 }
 
+/** Matches `/^\s*$/` across all Unicode whitespace without regex overhead on JSON lines. */
+function isBlankLine(line: string): boolean {
+  const len = line.length
+  if (len === 0) {
+    return true
+  }
+  const first = line.charCodeAt(0)
+  if (first > 0x20 && first < 0x7f) {
+    return false
+  }
+  for (let i = 0; i < len; i++) {
+    const ch = line.charCodeAt(i)
+    if (ch > 0x20 && ch < 0x7f) {
+      return false
+    }
+    if (
+      ch !== 0x20 &&
+      (ch < 0x09 || ch > 0x0d) &&
+      ch !== 0xa0 &&
+      ch !== 0xfeff &&
+      ch !== 0x1680 &&
+      (ch < 0x2000 || ch > 0x200a) &&
+      ch !== 0x2028 &&
+      ch !== 0x2029 &&
+      ch !== 0x202f &&
+      ch !== 0x205f &&
+      ch !== 0x3000
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+/** Parses and dispatches one complete NDJSON line; returns false on invalid JSON so callers skip pause checks identically to `continue`. */
+function dispatchNdjsonLine(
+  line: string,
+  options: IncrementalNdjsonFramerOptions,
+  onRecord: (record: unknown, line: string) => void,
+  onRejected: (rejected: NdjsonRejectedRecord) => void
+): boolean {
+  if (isBlankLine(line) || !(options.acceptLine?.(line) ?? true)) {
+    return true
+  }
+  const text = withoutTerminalEscapePrefix(line)
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch (error) {
+    onRejected({
+      kind: 'invalid-json',
+      line,
+      error: error instanceof Error ? error : new Error(String(error))
+    })
+    return false
+  }
+  onRecord(parsed, text)
+  return true
+}
+
 /** Incremental main-process NDJSON framing with bounded unterminated-line retention. */
 export function createIncrementalNdjsonFramer(
   onRecord: (record: unknown, line: string) => void,
@@ -76,9 +136,13 @@ export function createIncrementalNdjsonFramer(
   )
 
   const clearLine = (): void => {
-    lineSegments = []
+    if (lineSegments.length > 0) {
+      lineSegments = []
+    }
     lineBytes = 0
-    prefixSegments = []
+    if (prefixSegments.length > 0) {
+      prefixSegments = []
+    }
     prefixBytes = 0
   }
 
@@ -143,9 +207,22 @@ export function createIncrementalNdjsonFramer(
     retainPendingSuffix(newlineIndex === -1 ? input : input.slice(newlineIndex + 1), source)
   }
 
+  const finishLine = (segment: string): boolean => {
+    let line: string
+    if (lineSegments.length === 0) {
+      line = segment
+    } else {
+      lineSegments.push(segment)
+      line = lineSegments.join('')
+      clearLine()
+    }
+    return dispatchNdjsonLine(line, options, onRecord, onRejected)
+  }
+
   const process = (input: string): void => {
+    const inputLen = input.length
     let cursor = 0
-    while (cursor < input.length) {
+    while (cursor < inputLen) {
       if (
         lineSegments.length === 0 &&
         !discardingOversizedLine &&
@@ -156,7 +233,7 @@ export function createIncrementalNdjsonFramer(
       }
       const newlineIndex = input.indexOf('\n', cursor)
       const hasNewline = newlineIndex !== -1
-      const end = hasNewline ? newlineIndex : input.length
+      const end = hasNewline ? newlineIndex : inputLen
       const segment = input.slice(cursor, end)
       cursor = hasNewline ? end + 1 : end
 
@@ -166,6 +243,11 @@ export function createIncrementalNdjsonFramer(
           clearLine()
         } else {
           return
+        }
+      } else if (hasNewline && (unbounded || lineBytes + segment.length * 3 <= maxLineBytes)) {
+        // Every UTF-16 code unit encodes to <= 3 UTF-8 bytes, so this line is guaranteed within maxLineBytes.
+        if (!finishLine(segment)) {
+          continue
         }
       } else {
         const segmentBytes = unbounded ? 0 : Buffer.byteLength(segment, 'utf8')
@@ -189,29 +271,12 @@ export function createIncrementalNdjsonFramer(
           lineSegments.push(pending)
           lineBytes = nextLineBytes
           return
-        } else {
-          lineSegments.push(segment)
-          const line = lineSegments.length === 1 ? lineSegments[0] : lineSegments.join('')
-          clearLine()
-          if (!/^\s*$/.test(line) && (options.acceptLine?.(line) ?? true)) {
-            const text = withoutTerminalEscapePrefix(line)
-            let parsed: unknown
-            try {
-              parsed = JSON.parse(text)
-            } catch (error) {
-              onRejected({
-                kind: 'invalid-json',
-                line,
-                error: error instanceof Error ? error : new Error(String(error))
-              })
-              continue
-            }
-            onRecord(parsed, text)
-          }
+        } else if (!finishLine(segment)) {
+          continue
         }
       }
 
-      if (options.shouldPause?.() && cursor < input.length) {
+      if (options.shouldPause?.() && cursor < inputLen) {
         retainPausedInput(input.slice(cursor), input)
         return
       }
@@ -297,9 +362,12 @@ export function createIncrementalNdjsonFramer(
 
 export function encodeNdjson(msg: unknown, maxLineBytes = NDJSON_MAX_LINE_BYTES): string {
   const line = JSON.stringify(msg)
-  const lineBytes = Buffer.byteLength(line, 'utf8')
-  if (lineBytes > maxLineBytes) {
-    throw new NdjsonLineTooLongError(lineBytes, maxLineBytes)
+  // Fast upper bound: each UTF-16 code unit encodes to at most 3 UTF-8 bytes.
+  if (typeof line !== 'string' || line.length * 3 > maxLineBytes) {
+    const lineBytes = Buffer.byteLength(line, 'utf8')
+    if (lineBytes > maxLineBytes) {
+      throw new NdjsonLineTooLongError(lineBytes, maxLineBytes)
+    }
   }
   return `${line}\n`
 }

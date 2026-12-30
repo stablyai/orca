@@ -1,5 +1,5 @@
 import { ownRetainedString } from '../../../text/own-retained-string'
-import { terminalModeScanTail } from '../escape/terminal-mode-scan-tail'
+import { parseCsiDecimalSlice, terminalModeScanTail } from '../escape/terminal-mode-scan-tail'
 import { parseTerminalKittyKeyboardFlags } from './terminal-kitty-keyboard-flags'
 
 // Carry split PTY/SSH escapes while bounding malformed streams.
@@ -7,6 +7,11 @@ const KITTY_SCAN_TAIL_LIMIT = 4096
 
 // Match xterm’s InputHandler stack cap so the mirror cannot outgrow the renderer.
 const KITTY_STACK_LIMIT = 16
+
+// Hoisted: scanInternal is synchronous and never re-enters; skip high-frequency sync/cursor/paste modes in native regex.
+const KITTY_MODE_RE =
+  // oxlint-disable-next-line no-control-regex -- terminal escape sequences require control chars
+  /\x1bc|(?:\x1b\[|\x9b)(?:!p|\?(?!2026[hl]|25[hl]|2004[hl])([0-9;]+)([hl])|([<>=])([0-9;]*)u|>4(?:;([0-9]*))?m)/g
 
 /** A pushed flags slot plus whether the value it will restore was ever proven. */
 type KittyStackFrame = { flags: number; known: boolean }
@@ -152,14 +157,13 @@ export class TerminalKittyKeyboardModeTracker {
     }
     const inputOffset = this.scannedCharacters - this.scanTail.length
     this.scannedCharacters += chunk.length
-    const input = this.scanTail + chunk
+    const input = this.scanTail.length === 0 ? chunk : this.scanTail + chunk
     this.scanTail = this.extractScanTail(input)
-    const kittyModeRe =
-      // oxlint-disable-next-line no-control-regex -- terminal escape sequences require control chars
-      /\x1bc|(?:\x1b\[|\x9b)(?:!p|\?([0-9;]+)([hl])|([<>=])([0-9;]*)u|>4(?:;([0-9]*))?m)/g
+    KITTY_MODE_RE.lastIndex = 0
     let match: RegExpExecArray | null
-    while ((match = kittyModeRe.exec(input)) !== null) {
-      if (match[0] === '\x1bc') {
+    while ((match = KITTY_MODE_RE.exec(input)) !== null) {
+      const token = match[0]
+      if (token === '\x1bc') {
         // RIS resets kitty state and returns to the main screen.
         const tail = this.scanTail
         this.reset()
@@ -167,21 +171,24 @@ export class TerminalKittyKeyboardModeTracker {
         this.lastAlternateScreenSwitchOffset = inputOffset + match.index
         continue
       }
-      if (match[0].endsWith('!p')) {
+      if (token.endsWith('!p')) {
         this.applySoftReset()
         continue
       }
-      if (match[1] !== undefined) {
-        this.applyScreenSwitch(match[1], match[2] === 'h', inputOffset + match.index)
+      const screenParams = match[1]
+      if (screenParams !== undefined) {
+        this.applyScreenSwitch(screenParams, match[2] === 'h', inputOffset + match.index)
         continue
       }
-      if (match[3] === undefined) {
+      const kittyPrefix = match[3]
+      if (kittyPrefix === undefined) {
         // `CSI > 4 m` and `CSI > 4 ; m` both reset the resource to 0.
-        this.modifyOtherKeysState = Number(match[5] ?? '') || 0
+        const level = match[5]
+        this.modifyOtherKeysState = level ? parseCsiDecimalSlice(level, 0, level.length) : 0
         continue
       }
       if (this.kittyKeyboard) {
-        this.applyKittySequence(match[3], match[4] ?? '', replay)
+        this.applyKittySequence(kittyPrefix.charCodeAt(0), match[4] ?? '', replay)
       }
     }
   }
@@ -202,33 +209,52 @@ export class TerminalKittyKeyboardModeTracker {
   }
 
   private applyScreenSwitch(params: string, enabled: boolean, offset: number): void {
-    for (const rawParam of params.split(';')) {
-      const param = Number(rawParam)
-      if (param !== 47 && param !== 1047 && param !== 1049) {
-        continue
+    const end = params.length
+    let segStart = 0
+    while (segStart < end) {
+      let segEnd = segStart
+      let param = 0
+      let overflow = false
+      while (segEnd < end) {
+        const ch = params.charCodeAt(segEnd)
+        if (ch === 0x3b) {
+          break
+        }
+        if (param <= 1049) {
+          param = param * 10 + (ch - 0x30)
+        } else {
+          overflow = true
+        }
+        segEnd++
       }
-      this.lastAlternateScreenSwitchOffset = offset
-      // Mirror xterm’s unconditional 47/1047/1049 slot swaps, including repeated enables/disables; carry proof with each numeric slot.
-      if (enabled) {
-        this.mainFlags = this.currentFlags
-        this.mainKnown = this.currentKnown
-        this.currentFlags = this.altFlags
-        this.currentKnown = this.altKnown
-        this.alternateScreenActive = true
-      } else {
-        this.altFlags = this.currentFlags
-        this.altKnown = this.currentKnown
-        this.currentFlags = this.mainFlags
-        this.currentKnown = this.mainKnown
-        this.alternateScreenActive = false
+      if (!overflow && segEnd > segStart && (param === 47 || param === 1047 || param === 1049)) {
+        this.lastAlternateScreenSwitchOffset = offset
+        // Mirror xterm’s unconditional 47/1047/1049 slot swaps, including repeated enables/disables; carry proof with each numeric slot.
+        if (enabled) {
+          this.mainFlags = this.currentFlags
+          this.mainKnown = this.currentKnown
+          this.currentFlags = this.altFlags
+          this.currentKnown = this.altKnown
+          this.alternateScreenActive = true
+        } else {
+          this.altFlags = this.currentFlags
+          this.altKnown = this.currentKnown
+          this.currentFlags = this.mainFlags
+          this.currentKnown = this.mainKnown
+          this.alternateScreenActive = false
+        }
       }
+      segStart = segEnd + 1
     }
   }
 
-  private applyKittySequence(prefix: string, params: string, replay: boolean): void {
-    const parsed = params.split(';').map((entry) => Number(entry))
+  private applyKittySequence(prefixCode: number, params: string, replay: boolean): void {
+    const end = params.length
+    const firstSep = params.indexOf(';')
+    const hasSecond = firstSep !== -1
+    const first = parseCsiDecimalSlice(params, 0, hasSecond ? firstSep : end)
     const stack = this.alternateScreenActive ? this.altStack : this.mainStack
-    if (prefix === '>') {
+    if (prefixCode === 0x3e) {
       if (!replay) {
         if (stack.length >= KITTY_STACK_LIMIT) {
           stack.shift()
@@ -236,13 +262,13 @@ export class TerminalKittyKeyboardModeTracker {
         stack.push({ flags: this.currentFlags, known: this.currentKnown })
       }
       // A push proves its new absolute flags even when the displaced flags were unknown.
-      this.currentFlags = parsed[0] || 0
+      this.currentFlags = first
       this.currentKnown = true
       this.baselineProven = true
       return
     }
-    if (prefix === '<') {
-      const count = Math.max(1, parsed[0] || 1)
+    if (prefixCode === 0x3c) {
+      const count = Math.max(1, first || 1)
       let lastPopped: KittyStackFrame | null = null
       for (let i = 0; i < count; i++) {
         const frame = stack.pop()
@@ -266,18 +292,23 @@ export class TerminalKittyKeyboardModeTracker {
       }
       return
     }
-    const flags = parsed[0] || 0
-    const mode = parsed.length > 1 && parsed[1] ? parsed[1] : 1
+    let second = 0
+    if (hasSecond) {
+      const secondStart = firstSep + 1
+      const secondSep = params.indexOf(';', secondStart)
+      second = parseCsiDecimalSlice(params, secondStart, secondSep !== -1 ? secondSep : end)
+    }
+    const mode = hasSecond && second ? second : 1
     if (mode === 1) {
       // An absolute set re-proves the active screen regardless of its baseline.
-      this.currentFlags = flags
+      this.currentFlags = first
       this.currentKnown = true
       this.baselineProven = true
     } else if (mode === 2) {
       // Relative updates only preserve knowledge; they cannot create it.
-      this.currentFlags |= flags
+      this.currentFlags |= first
     } else if (mode === 3) {
-      this.currentFlags &= ~flags
+      this.currentFlags &= ~first
     }
   }
 
@@ -298,6 +329,21 @@ export class TerminalKittyKeyboardModeTracker {
   }
 
   private isIncompleteSequenceBody(body: string): boolean {
-    return body === '!' || /^[<>=?]?[0-9;]*$/.test(body)
+    const len = body.length
+    if (len === 0) {
+      return true
+    }
+    const first = body.charCodeAt(0)
+    if (len === 1 && first === 0x21) {
+      return true
+    }
+    let i = first === 0x3c || first === 0x3e || first === 0x3d || first === 0x3f ? 1 : 0
+    for (; i < len; i++) {
+      const ch = body.charCodeAt(i)
+      if ((ch < 0x30 || ch > 0x39) && ch !== 0x3b) {
+        return false
+      }
+    }
+    return true
   }
 }

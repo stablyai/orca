@@ -45,8 +45,7 @@ const MAX_MARKED_ROW_SPAN = 16 * 1024
  * or A B <row> C D;0 since 19.3. A shell's B follows prompt text, and its C follows the typed line's line break.
  * adjacentMarkers holds the preceding markers as withOsc133Output keeps them. */
 export function closesAppOsc133Zone(adjacentMarkers: string, payload: string): boolean {
-  const [sequence, exitCode] = payload.split(';')
-  return sequence === 'D' && exitCode === '0' && adjacentMarkers.endsWith('BC')
+  return adjacentMarkers.endsWith('BC') && (payload === 'D;0' || payload.startsWith('D;0;'))
 }
 
 /** Other output breaks marker adjacency, except one row without a line break inside an app's open A B zone. */
@@ -59,8 +58,22 @@ export function withOsc133Output(
   if (adjacentMarkers !== 'AB' || end - start > MAX_MARKED_ROW_SPAN) {
     return ''
   }
-  const span = data.slice(start, end)
-  return span.includes('\n') || span.includes('\r') ? '' : 'AB'
+  if (start < 0 || end < 0) {
+    const span = data.slice(start, end)
+    return span.includes('\n') || span.includes('\r') ? '' : 'AB'
+  }
+  const len = data.length
+  if (end >= len) {
+    return data.includes('\n', start) || data.includes('\r', start) ? '' : 'AB'
+  }
+  // Bounded scan prevents O(N^2) work when scanning short spans inside a large newline-free chunk.
+  for (let i = start; i < end; i++) {
+    const ch = data.charCodeAt(i)
+    if (ch === 0x0a || ch === 0x0d) {
+      return ''
+    }
+  }
+  return 'AB'
 }
 
 export type Osc133CommandFinishedScanner = {
