@@ -64,7 +64,7 @@ describe('terminal path helpers', () => {
       './build/'
     ])
     expect(paths('out\\shots\\ ')).toEqual(['out\\shots\\'])
-    expect(paths('a / b ~/ C:\\ ./ ../ ./:0 dir/:10 dir/#L10 make \\')).toEqual([])
+    expect(paths('a / b ~/ C:\\ ./ ../ a/../ ./:0 dir/:10 dir/#L10 make \\')).toEqual([])
   })
 
   it('fills a missing column only in Simplified Chinese PowerShell diagnostics', () => {

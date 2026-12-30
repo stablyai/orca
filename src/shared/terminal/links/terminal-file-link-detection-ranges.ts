@@ -154,8 +154,8 @@ export function terminalFileLinkRangesOverlap(
   return previous !== undefined && previous[1] > range.startIndex
 }
 
-// Why: bare roots and dots (`/`, `~/`, `C:\`, `../`) always exist, so they would link everywhere they are printed.
-const NAMED_RELATIVE_FOLDER_PATTERN = /^(?!~?[\\/]|[A-Za-z]:)[.\\/]*[^.\\/].*[\\/]$/s
+// Why: roots and trailing dots (`/`, `~/`, `C:\`, `../`, `a/../`) resolve even when the text names no folder.
+const NAMED_RELATIVE_FOLDER_PATTERN = /^(?!~?[\\/]|[A-Za-z]:)(?:.*[\\/])?\.*[^.\\/][^\\/]*[\\/]$/s
 
 export function toParsedTerminalFileLink(
   range: DetectedTerminalFileLinkRange
