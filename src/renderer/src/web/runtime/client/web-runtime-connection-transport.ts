@@ -274,6 +274,15 @@ export class WebRuntimeConnectionTransport {
     const gen = ++this.openGeneration
     this.handshakeDeadlineMs = replacementDeadlineMs ?? null
     const isCurrent = () => this.openGeneration === gen && !this.intentionallyClosed && !this.ws
+    const isBeforeDeadline = () => {
+      if (!isCurrent()) {
+        return false
+      }
+      if (replacementDeadlineMs !== undefined && this.now() >= replacementDeadlineMs) {
+        return (this.interruptAndReconnect(), false)
+      }
+      return true
+    }
     const remaining = replacementDeadlineMs === undefined ? 1 : replacementDeadlineMs - this.now()
     if (remaining <= 0) {
       return this.interruptAndReconnect()
@@ -283,11 +292,8 @@ export class WebRuntimeConnectionTransport {
     }
     this.auth.open((plan) => {
       this.timers.clear('handshake')
-      if (replacementDeadlineMs !== undefined && replacementDeadlineMs - this.now() <= 0) {
-        return this.interruptAndReconnect()
-      }
       this.openSocket(plan)
-    }, isCurrent)
+    }, isBeforeDeadline)
   }
 
   private openSocket(plan: WebRuntimeAuthPlan): void {

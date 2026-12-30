@@ -1,9 +1,7 @@
-import { randomBytes } from 'node:crypto'
-import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import fs from 'node:fs'
+import { mkdir, open, unlink } from 'node:fs/promises'
+import { join } from 'node:path'
 import { readNodeFileSyncWithinLimit } from '../../../file-content/node-bounded-file-reader'
-import { writeSecureJsonFile } from '../../../secure-storage/secure-file'
-import * as pathMeta from '../../../secure-storage/secure-path-metadata-snapshot'
 import type { PairedE2EEV2LatchStore } from '../paired-e2ee-framing-policy'
 
 export type NodeE2EEV2HostLatchStore = PairedE2EEV2LatchStore & {
@@ -15,17 +13,17 @@ export const REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME = 'remote-runtime-e2ee-v2-hos
 const MAX_LATCHED_HOSTS = 512
 const MAX_FILE_BYTES = 64 * 1024
 const MAX_HOST_KEY_LENGTH = 128
-const STALE_LOCK_MS = 10_000
+const BASE32 = 'abcdefghijklmnopqrstuvwxyz234567'
+type Err = { error: unknown }
+type Op = 'latch' | 'unlatch' | 'evict'
 
 let configured: { userDataPath: string | null; store: NodeE2EEV2HostLatchStore } | null = null
-const stopStore = new WeakMap<NodeE2EEV2HostLatchStore, () => void>()
 
 /** Persist v2-capable hosts in this profile; the desktop app and the CLI share it. */
 export function configureRemoteRuntimeE2EEV2HostLatch(userDataPath: string | null): void {
   if (configured?.userDataPath === userDataPath) {
     return
   }
-  void (configured && stopStore.get(configured.store)?.())
   configured = {
     userDataPath,
     store: createNodeE2EEV2HostLatchStore(
@@ -45,79 +43,65 @@ export function remoteRuntimeE2EEV2HostLatchStore(): NodeE2EEV2HostLatchStore {
  * app and the CLI through the profile directory; a null path keeps the latch in memory only.
  */
 export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2EEV2HostLatchStore {
+  const dir = filePath?.endsWith('.json') ? filePath.slice(0, -5) : filePath && `${filePath}-d`
   let latched: Set<string> | null = null
-  let cachedMeta: pathMeta.HardenedPathCacheEntry | 'missing' | null = null
-  const pending = new Map<string, 'add' | 'delete'>()
-  let [timer, retries]: [ReturnType<typeof setTimeout> | null, number] = [null, 0]
-
-  const load = (force = false): Set<string> => {
+  let [legFp, dirFp]: [string | null, string | null] = [null, null]
+  let [legacy, disk] = [new Set<string>(), new Set<string>()]
+  const ops = new Map<string, { p: Promise<void>; op: 'latch' | 'unlatch' }>()
+  const failed = new Set<string>()
+  const load = (): Set<string> => {
     const current = latched ?? new Set<string>()
-    const meta = filePath ? pathMeta.getHardenedPathCacheEntry(filePath, false) : null
-    const c = cachedMeta
-    const same = meta
-      ? c !== null && c !== 'missing' && pathMeta.hardenedPathCacheEntriesMatch(meta, c)
-      : c === 'missing'
-    if (filePath && (force || !latched || !same)) {
-      const read = meta ? readLatchedHosts(filePath) : 'missing'
-      if (read !== 'error') {
-        if (read !== 'missing') {
-          read.forEach((k) => pending.get(k) !== 'delete' && current.add(k))
+    if (filePath && dir) {
+      const [nLeg, nDir] = [statFp(filePath, false), statFp(dir, true)]
+      if (isErr(nLeg)) {
+        warn('inspect', nLeg.error)
+      } else if (isErr(nDir)) {
+        warn('inspect', nDir.error)
+      } else if (!latched || nLeg !== legFp || nDir !== dirFp) {
+        const leg = nLeg === 'missing' ? new Set<string>() : readLatchedHosts(filePath)
+        const mrk = isErr(leg) || nDir === 'missing' ? null : readMarkers(dir)
+        if (isErr(leg)) {
+          warn('read', leg.error)
+        } else if (mrk && isErr(mrk)) {
+          warn('read', mrk.error)
+        } else {
+          ;[legFp, dirFp, legacy] = [nLeg, nDir, leg]
+          const [v2, off] = mrk ?? [new Set<string>(), new Set<string>()]
+          const keep = [...leg].filter((k) => !off.has(k))
+          const next = new Set([...v2, ...keep].slice(0, MAX_LATCHED_HOSTS))
+          for (const k of disk) {
+            void (!next.has(k) && ops.get(k)?.op !== 'latch' && !failed.has(k) && current.delete(k))
+          }
+          for (const k of next) {
+            if (ops.get(k)?.op !== 'unlatch') {
+              const drop = !current.has(k) && current.size >= MAX_LATCHED_HOSTS
+              void (drop && current.delete(current.values().next().value!))
+              current.add(k)
+            }
+          }
+          disk = next
         }
-        cachedMeta = read === 'missing' ? 'missing' : meta
       }
     }
     latched = current
     return current
   }
-  const flush = (): void => {
-    clearTimeout(timer ?? undefined)
-    timer = null
-    if (!filePath || !pending.size) {
-      retries = 0
+  const enqueue = (k: string, op: Op): void => {
+    if (!dir) {
       return
     }
-    const batch = new Map(pending)
-    withLatchLock(filePath, () => {
-      const read = readLatchedHosts(filePath)
-      if (read === 'error') {
-        return
-      }
-      const disk = new Set(read === 'missing' ? [] : read)
-      disk.forEach(
-        (k) => batch.get(k) !== 'delete' && pending.get(k) !== 'delete' && latched?.add(k)
-      )
-      let changed = false
-      batch.forEach((op, k) => {
-        changed = (op === 'add' ? !disk.has(k) && Boolean(disk.add(k)) : disk.delete(k)) || changed
-      })
-      if (changed) {
-        const hosts = [...disk].slice(-MAX_LATCHED_HOSTS)
-        const sz = () => Buffer.byteLength(JSON.stringify({ version: 1, hosts }, null, 2))
-        while (hosts.length && sz() > MAX_FILE_BYTES) {
-          hosts.shift()
-        }
-        writeSecureJsonFile(filePath, { version: 1, hosts })
-      }
-      cachedMeta = pathMeta.getHardenedPathCacheEntry(filePath, false) ?? 'missing'
-      batch.forEach((op, k) => pending.get(k) === op && pending.delete(k))
-    })
-    if (!pending.size) {
-      retries = 0
-    } else if (!timer && retries < 20) {
-      timer = setTimeout(() => ((timer = null), flush()), Math.min(1_000, 25 * 2 ** retries++))
-      timer.unref?.()
-    } else if (!timer) {
-      console.warn('[remote-runtime] Timed out saving the E2EE v2 host list.')
+    const ok = () => (failed.delete(k), void (op === 'latch' ? disk.add(k) : disk.delete(k)))
+    const err = (e: unknown) => {
+      warn('save', e)
+      void (op === 'latch' ? failed.add(k) : failed.delete(k))
     }
+    const p = (ops.get(k)?.p ?? Promise.resolve())
+      .then(() => persistKey(dir, k, op, legacy.has(k)))
+      .then(ok, err)
+      .finally(() => void (ops.get(k)?.p === p && ops.delete(k)))
+    ops.set(k, { p, op: op === 'latch' ? 'latch' : 'unlatch' })
   }
-  const queue = (key: string, op: 'add' | 'delete'): void => {
-    if (filePath) {
-      pending.set(key, op)
-      retries = 0
-      flush()
-    }
-  }
-  const store: NodeE2EEV2HostLatchStore = {
+  return {
     // Why re-read: the other process (desktop or CLI) may have latched the host since.
     hydrate: async () => {
       load()
@@ -125,117 +109,117 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     // Why never null: the file read is synchronous, so the answer is always known.
     isLatched: (hostPublicKeyB64) => (latched ?? load()).has(hostPublicKeyB64),
     latch: (hostPublicKeyB64) => {
+      const key = norm(hostPublicKeyB64)
       const current = latched ?? load()
-      if (!hostPublicKeyB64 || current.has(hostPublicKeyB64)) {
-        void (hostPublicKeyB64 && filePath && pending.size && !timer && ((retries = 0), flush()))
-        return
+      if (!key || current.has(key)) {
+        return void (key && failed.has(key) && !ops.has(key) && enqueue(key, 'latch'))
       }
-      current.add(hostPublicKeyB64)
-      queue(hostPublicKeyB64, 'add')
+      const old = current.size >= MAX_LATCHED_HOSTS ? current.values().next().value : undefined
+      void (old !== undefined && (current.delete(old), failed.delete(old), enqueue(old, 'evict')))
+      current.add(key)
+      enqueue(key, 'latch')
     },
     unlatch: (hostPublicKeyB64) => {
-      const current = load(true)
+      const current = load()
       if (current.delete(hostPublicKeyB64)) {
-        queue(hostPublicKeyB64, 'delete')
+        failed.delete(hostPublicKeyB64)
+        enqueue(hostPublicKeyB64, 'unlatch')
       }
     }
   }
-  stopStore.set(store, () => (clearTimeout(timer ?? undefined), (timer = null), pending.clear()))
-  return store
 }
 
-function withLatchLock(filePath: string, run: () => void): void {
-  const lockPath = `${filePath}.lock`
-  const tok = () => `${process.pid}:${randomBytes(8).toString('hex')}`
-  const token = tok()
-  const stale = (p: string, m = pathMeta.getHardenedPathCacheEntry(p, false)) =>
-    m !== null && Date.now() - m.mtimeMs > STALE_LOCK_MS
-  const ownerOf = (p: string): string | null => {
-    try {
-      return readNodeFileSyncWithinLimit(p, 128).buffer.toString('utf8')
-    } catch {
-      return null
-    }
+async function persistKey(dir: string, key: string, op: Op, leg: boolean): Promise<void> {
+  const [v2, off] = [join(dir, `${b32Enc(key)}.v2`), join(dir, `${b32Enc(key)}.off`)]
+  const ign = (c: string) => (e: unknown) => (code(e) === c ? undefined : Promise.reject(e))
+  const mk = async (p: string) => {
+    await mkdir(dir, { recursive: true, mode: 0o700 })
+    await open(p, 'wx', 0o600)
+      .then((h) => h.close())
+      .catch(ign('EEXIST'))
   }
-  const unlink = (p: string, exp?: string, partial = false): boolean => {
-    const own = exp === undefined ? undefined : ownerOf(p)
-    if (
-      exp !== undefined &&
-      own !== exp &&
-      !(partial && typeof own === 'string' && exp.startsWith(own))
-    ) {
-      return false
-    }
-    try {
-      unlinkSync(p)
-      return true
-    } catch (error) {
-      void (
-        errCode(error) !== 'ENOENT' && console.warn('[remote-runtime] Lock unlink failed:', error)
-      )
-      return false
-    }
+  await unlink(op === 'latch' ? off : v2).catch(ign('ENOENT'))
+  if (op === 'latch' || (op === 'unlatch' && leg)) {
+    await mk(op === 'latch' ? v2 : off)
   }
-  const create = (p: string, value: string, retried = false): boolean => {
-    try {
-      writeFileSync(p, value, { flag: 'wx', mode: 0o600 })
-      return true
-    } catch (error) {
-      const code = errCode(error)
-      if (code === 'ENOENT' && !retried) {
-        mkdirSync(dirname(p), { recursive: true, mode: 0o700 })
-        return create(p, value, true)
-      }
-      if (code === 'EEXIST') {
-        return false
-      }
-      unlink(p, value, true)
-      throw error
-    }
-  }
-  let acquired = false
+}
+
+function statFp(p: string, isDir: boolean): string | Err {
   try {
-    acquired = create(lockPath, token)
-    if (!acquired && stale(lockPath)) {
-      const [seen, rp, rt] = [ownerOf(lockPath), `${lockPath}.reclaim`, tok()]
-      if (create(rp, rt) || (stale(rp) && unlink(rp) && create(rp, rt))) {
-        try {
-          const same = stale(lockPath) && (seen === null || ownerOf(lockPath) === seen)
-          acquired = same && unlink(lockPath) && create(lockPath, token)
-        } finally {
-          unlink(rp, rt)
-        }
-      }
+    const s = fs.statSync(p, { bigint: true })
+    if (s.isDirectory() !== isDir) {
+      return { error: new Error(`Unexpected file type at ${p}`) }
     }
-    void (acquired && run())
+    return `${s.dev}:${s.ino}:${s.size}:${s.mode & 0o7777n}:${s.ctimeNs}:${s.mtimeNs}:${s.birthtimeNs}`
   } catch (error) {
-    console.warn('[remote-runtime] Could not save the E2EE v2 host list:', error)
-  } finally {
-    void (acquired && unlink(lockPath, token))
+    return code(error) === 'ENOENT' ? 'missing' : { error }
   }
 }
 
-function readLatchedHosts(filePath: string): string[] | 'missing' | 'error' {
+function readMarkers(dir: string): readonly [Set<string>, Set<string>] | Err {
+  try {
+    const [v2, off] = [new Set<string>(), new Set<string>()]
+    for (const n of fs.readdirSync(dir)) {
+      const [ext, s] = n.endsWith('.v2') ? [3, v2] : n.endsWith('.off') ? [4, off] : [0, null]
+      const k = ext && s && s.size < MAX_LATCHED_HOSTS ? b32Dec(n.slice(0, -ext)) : null
+      void (k && s?.add(k))
+    }
+    return [v2, off]
+  } catch (error) {
+    return code(error) === 'ENOENT' ? [new Set(), new Set()] : { error }
+  }
+}
+
+function readLatchedHosts(filePath: string): Set<string> | Err {
   try {
     const parsed: unknown = JSON.parse(
       readNodeFileSyncWithinLimit(filePath, MAX_FILE_BYTES).buffer.toString('utf8')
     )
     const hosts =
       typeof parsed === 'object' && parsed !== null && 'hosts' in parsed ? parsed.hosts : null
-    return Array.isArray(hosts)
-      ? hosts.filter(
-          (key): key is string =>
-            typeof key === 'string' && key.length > 0 && key.length <= MAX_HOST_KEY_LENGTH
-        )
-      : (console.warn('[remote-runtime] Invalid E2EE v2 host latch file format.'), 'error')
-  } catch (error) {
-    if (errCode(error) === 'ENOENT') {
-      return 'missing'
+    if (!Array.isArray(hosts)) {
+      return { error: new Error('Invalid E2EE v2 host latch file format.') }
     }
-    console.warn('[remote-runtime] Could not read the E2EE v2 host list:', error)
-    return 'error'
+    const valid = hosts.map(norm).filter((k): k is string => k !== null)
+    return new Set(valid.slice(-MAX_LATCHED_HOSTS))
+  } catch (error) {
+    return code(error) === 'ENOENT' ? new Set() : { error }
   }
 }
 
-const errCode = (e: unknown): unknown =>
+function b32Enc(key: string): string {
+  let [out, bits, val] = ['', 0, 0]
+  for (const b of Buffer.from(key, 'utf8')) {
+    for (val = (val << 8) | b, bits += 8; bits >= 5; bits -= 5) {
+      out += BASE32[(val >>> (bits - 5)) & 31]
+    }
+  }
+  return bits > 0 ? out + BASE32[(val << (5 - bits)) & 31] : out
+}
+
+function b32Dec(enc: string): string | null {
+  const out: number[] = []
+  let [bits, val] = [0, 0]
+  for (const ch of enc) {
+    const i = BASE32.indexOf(ch)
+    if (i === -1) {
+      return null
+    }
+    for (val = (val << 5) | i, bits += 5; bits >= 8; bits -= 8) {
+      out.push((val >>> (bits - 8)) & 0xff)
+    }
+  }
+  const ok = out.length > 0 && out.length <= MAX_HOST_KEY_LENGTH
+  const dec = ok ? Buffer.from(out).toString('utf8') : ''
+  return dec && b32Enc(dec) === enc ? dec : null
+}
+
+const warn = (op: string, e: unknown) =>
+  console.warn(`[remote-runtime] Could not ${op} E2EE v2 hosts:`, e)
+const norm = (k: unknown): string | null =>
+  typeof k === 'string' && k.length > 0 && Buffer.byteLength(k, 'utf8') <= MAX_HOST_KEY_LENGTH
+    ? k
+    : null
+const isErr = (v: unknown): v is Err => typeof v === 'object' && v !== null && 'error' in v
+const code = (e: unknown): unknown =>
   typeof e === 'object' && e !== null && 'code' in e ? e.code : null

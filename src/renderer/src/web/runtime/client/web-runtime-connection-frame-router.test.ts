@@ -9,6 +9,7 @@ import {
 } from '#shared/terminal/stream/terminal-stream-protocol'
 import { routeWebRuntimeConnectionFrame } from './web-runtime-connection-frame-router'
 import { WebRuntimeConnectionTransport } from './web-runtime-connection-transport'
+import { createWebRuntimeUnauthorizedError } from './web-runtime-client-error'
 import { webE2EEFramingPolicy } from '../security/web-e2ee-v2-host-latch'
 import type { WebRuntimeTransportSubscription } from './web-runtime-subscription-contract'
 import type * as WebCred from '../security/web-runtime-credential-source'
@@ -84,16 +85,15 @@ it('delivers surviving terminal output after another terminal ends on the same s
 afterEach(() => (vi.unstubAllGlobals(), vi.useRealTimers()))
 
 it('replaces superseded legacy web sockets once with v2 and bounds deadline/async plans', async () => {
+  type Cred = WebCred.WebRuntimeCredentialSource
+  type Plan = WebCred.WebRuntimeAuthPlan
   const [ready, noop, store] = ['{"type":"e2ee_ready"}', () => {}, new Map<string, string>()]
-  const tok: WebCred.WebRuntimeAuthPlan = { kind: 'legacy-token', deviceToken: 'device-token' }
+  const tok: Plan = { kind: 'legacy-token', deviceToken: 'device-token' }
   const eq = (a: unknown, b: unknown) => expect(a).toEqual(b)
   const planOf = (x: WebRuntimeConnectionTransport) => Reflect.get(Reflect.get(x, 'auth'), 'plan')
   const ev = { addEventListener: noop, removeEventListener: noop }
-  const [getItem, setItem] = [
-    (k: string) => store.get(k) ?? null,
-    (k: string, v: string) => void store.set(k, v)
-  ]
-  const ls = { getItem, setItem }
+  const getItem = (k: string) => store.get(k) ?? null
+  const setItem = (k: string, v: string) => void store.set(k, v)
   let sockets: MockWS[] = []
   class MockWS {
     static OPEN = 1
@@ -114,28 +114,23 @@ it('replaces superseded legacy web sockets once with v2 and bounds deadline/asyn
   vi.stubGlobal('WebSocket', MockWS)
   vi.stubGlobal('navigator', { onLine: true })
   vi.stubGlobal('document', { visibilityState: 'visible', ...ev })
-  vi.stubGlobal('window', { localStorage: ls, setTimeout, clearTimeout, btoa, atob, ...ev })
+  const win = { localStorage: { getItem, setItem }, setTimeout, clearTimeout, btoa, atob, ...ev }
+  vi.stubGlobal('window', win)
   let now = 1e3
   let states: string[] = []
   const cred0 = { kind: 'token' as const, deviceToken: 'device-token' }
+  const clk = { now: () => now, isDocumentVisible: () => true }
   const step = async (ms: number) => ((now += ms), await vi.advanceTimersByTimeAsync(ms))
-  const run = async (
-    rc: boolean,
-    ms: number,
-    n: number,
-    cred?: WebCred.WebRuntimeCredentialSource
-  ) => {
-    sockets = []
-    states = []
+  const run = async (rc: boolean, ms: number, n: number, cred?: Cred) => {
+    ;[sockets, states] = [[], []]
     const p = NODE_PAIRED_E2EE_PRIMITIVES
-    const hostKey = p.publicKeyToBase64(p.generateKeyPair().publicKey)
-    const conn = { endpoint: 'ws://127.0.0.1:9999', hostPublicKeyB64: hostKey, credential: cred0 }
-    const clk = { now: () => now, isDocumentVisible: () => true }
+    const hk = p.publicKeyToBase64(p.generateKeyPair().publicKey)
+    const conn = { endpoint: 'ws://127.0.0.1:9999', hostPublicKeyB64: hk, credential: cred0 }
     const opt = { reconnect: rc, credential: cred, onStateChanged: (s: string) => states.push(s) }
     const t = new WebRuntimeConnectionTransport(conn, clk, opt)
     sockets[0]!.open()
     await (ms ? step(ms) : Promise.resolve())
-    webE2EEFramingPolicy(hostKey).noteV2Authenticated()
+    webE2EEFramingPolicy(hk).noteV2Authenticated()
     sockets[0]!.onmessage?.({ data: ready })
     await Promise.resolve()
     eq(sockets.length, n)
@@ -157,19 +152,29 @@ it('replaces superseded legacy web sockets once with v2 and bounds deadline/asyn
     await (rc ? step(1e3).then(() => eq(s[2]!.closed, false)) : null)
     t.close()
     const exp = await run(rc, 10_000, 1)
-    eq(exp.t.state, 'disconnected')
-    exp.t.close()
-    let [calls, resStale] = [0, (_p: WebCred.WebRuntimeAuthPlan) => {}]
-    const nextPlan = () =>
-      ++calls === 2 ? new Promise<WebCred.WebRuntimeAuthPlan>((r) => (resStale = r)) : tok
-    const pend = await run(rc, 9_900, 1, { ...noMig, nextPlan })
-    await step(100)
-    eq([pend.t.state, pend.s.length], ['disconnected', 1])
-    await (rc ? step(1_500) : null)
-    const prevPlan = planOf(pend.t)
-    resStale({ kind: 'legacy-token', deviceToken: 'stale-token' })
-    await vi.advanceTimersByTimeAsync(0)
-    eq([pend.s.length, planOf(pend.t)], [rc ? 2 : 1, prevPlan])
-    pend.t.close()
+    eq([exp.t.state, exp.t.close()], ['disconnected', undefined])
+    let [calls, res, rej] = [0, (_p: Plan) => {}, (_e: unknown) => {}]
+    const mkP = () => new Promise<Plan>((r, j) => ((res = r), (rej = j)))
+    const cred = { ...noMig, nextPlan: () => (++calls === 2 ? mkP() : tok) }
+    for (const m of ['timer', 'late-ok', 'late-err'] as const) {
+      calls = 0
+      const { s: ps, t: pt } = await run(rc, 9_900, 1, cred)
+      const p0 = planOf(pt)
+      if (m === 'timer') {
+        await step(100)
+        eq([pt.state, ps.length], ['disconnected', 1])
+        await (rc ? step(1_500) : null)
+        res({ ...tok, deviceToken: 'stale' })
+        await vi.advanceTimersByTimeAsync(0)
+        eq([ps.length, planOf(pt)], [rc ? 2 : 1, p0])
+      } else {
+        now += 100
+        const e = createWebRuntimeUnauthorizedError('device-revoked')
+        void (m === 'late-err' ? rej(e) : res({ ...tok, deviceToken: 'late' }))
+        await Promise.resolve().then(noop)
+        eq([pt.state, ps.length, planOf(pt)], ['disconnected', 1, p0])
+      }
+      pt.close()
+    }
   }
 })

@@ -76,17 +76,15 @@ export class RemoteRuntimeSubscriptionFrameRouter<TResult> {
   }
 
   private async sendAuth(): Promise<void> {
-    let frame: string
     try {
-      frame = await this.options.sealAuth()
+      const frame = await this.options.sealAuth()
+      if (!this.options.isSettled() && this.state === 'awaiting_authenticated') {
+        this.options.send(frame)
+      }
     } catch (error) {
       if (!this.options.isSettled()) {
         this.options.fail(toRemoteRuntimeHandshakeError(error))
       }
-      return
-    }
-    if (!this.options.isSettled() && this.state === 'awaiting_authenticated') {
-      this.options.send(frame)
     }
   }
 

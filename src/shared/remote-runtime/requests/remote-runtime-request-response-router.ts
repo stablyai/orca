@@ -85,19 +85,17 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
   }
 
   private async sendAuth(): Promise<void> {
-    let frame: string
     try {
-      frame = await this.options.sealAuth()
+      const frame = await this.options.sealAuth()
+      if (!this.options.isSettled() && this.state === 'awaiting_authenticated') {
+        this.options.send(frame)
+      }
     } catch (error) {
       if (!this.options.isSettled()) {
         this.options.finishError(
           toRemoteRuntimeHandshakeError(error, { pairingStage: 'host-identity' })
         )
       }
-      return
-    }
-    if (!this.options.isSettled() && this.state === 'awaiting_authenticated') {
-      this.options.send(frame)
     }
   }
 
