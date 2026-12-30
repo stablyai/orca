@@ -30712,7 +30712,8 @@
     "compat": {
       "clientTooOld": "此 Orca 用戶端版本過舊，無法與所選伺服器搭配使用。請更新此電腦上的 Orca。用戶端通訊協定版本為 {{clientProtocol}}，伺服器要求的用戶端通訊協定版本為 {{requiredProtocol}}。",
       "compatible": "執行環境用戶端與伺服器相容。",
-      "serverTooOld": "此應用程式需要 {{host}} 上有更新版的 Orca。請在該電腦上開啟 orca.dev/download，直接安裝 Orca 覆蓋舊版本。在此之前，該電腦上正在執行的項目會繼續執行。"
+      "serverTooOld": "此應用程式需要 {{host}} 上有 Orca {{version}} 或更新版本。請在該電腦上開啟 orca.dev/download，直接安裝 Orca 覆蓋舊版本，然後重新啟動 Orca。在此之前，該電腦上正在執行的項目會繼續執行。",
+      "serverTooOldOpenUpdates": "此應用程式需要 {{host}} 上有 Orca {{version}} 或更新版本。開啟狀態列的「更新」即可更新或查看更新方法。在此之前，該電腦上正在執行的項目會繼續執行。"
     },
     "health": {
       "available": "已連線",

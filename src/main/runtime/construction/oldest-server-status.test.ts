@@ -71,36 +71,62 @@ it("accepts this version's status and every copy the app makes of it", async () 
   expect(isRuntimeServerTooOld({ status, checkedAt: 1 })).toBe(false)
 })
 
-it('accepts a copy that lost any one version field', () => {
-  const status = { ...runtime().parts.host.getStatus(), appVersion: '1.4.300' }
-  for (const field of [
-    'runtimeProtocolVersion',
-    'protocolVersion',
-    'minCompatibleRuntimeClientVersion',
-    'minCompatibleMobileVersion',
-    'capabilities',
-    'appVersion'
-  ]) {
-    expect(verdict({ ...status, [field]: undefined }), field).toMatchObject({ kind: 'ok' })
-  }
-  expect(verdict({ runtimeId: 'r', capabilities: [] })).toMatchObject({ kind: 'ok' })
-  expect(verdict({ ...V1_4_2, runtimeProtocolVersion: null })).toMatchObject({ kind: 'ok' })
+// Without this capability in every status, apps in use refuse this server for good.
+const SIGN = 'agent-session.background-task-stop.v1'
+
+it('always sends the capability that tells apps it is v1.4.200 or newer', () => {
+  expect(runtime().parts.host.getStatus().capabilities).toContain(SIGN)
 })
 
-it('refuses servers older than v1.4.3, which answers with the same protocol 2', () => {
-  const v143 = {
-    ...V1_4_2,
-    runtimeProtocolVersion: 2,
-    minCompatibleRuntimeClientVersion: 2,
-    capabilities: ['runtime.status.compat.v1']
+/** What each release answers to status.get, cut to the fields the check reads. */
+const release = (protocol: number, capabilities: string[], appVersion?: string) => ({
+  ...V1_4_2,
+  protocolVersion: protocol,
+  runtimeProtocolVersion: protocol,
+  minCompatibleRuntimeClientVersion: 2,
+  capabilities,
+  ...(appVersion ? { appVersion } : {})
+})
+const V1_4_3 = release(2, ['runtime.status.compat.v1', 'runtime.environments.v1'])
+const V1_4_5 = release(3, ['runtime.status.compat.v1', 'runtime.environments.v1'])
+const V1_4_199 = release(3, ['runtime.status.compat.v1', 'agent-session.rewind.v1'], '1.4.199')
+const V1_4_200 = release(3, [...V1_4_199.capabilities, SIGN], '1.4.200')
+
+it('refuses servers older than v1.4.200 and accepts it', () => {
+  for (const status of [V1_4_2, V1_4_3, V1_4_5, V1_4_199]) {
+    expect(verdict(status)).toMatchObject(tooOld)
+    expect(isRuntimeServerTooOld({ status, checkedAt: 1 })).toBe(true)
+    expect(verifyRemotePairingRuntimeStatus(status)).toMatchObject({
+      ok: false,
+      kind: 'protocol-incompatible'
+    })
   }
-  expect(verdict(v143)).toMatchObject({ kind: 'ok' })
-  expect(verdict(V1_4_2)).toMatchObject(tooOld)
-  expect(verdict({ ...v143, runtimeProtocolVersion: 1 })).toMatchObject(tooOld)
-  expect(verifyRemotePairingRuntimeStatus(V1_4_2)).toMatchObject({
-    ok: false,
-    kind: 'protocol-incompatible'
-  })
-  expect(isRuntimeServerTooOld({ status: V1_4_2, checkedAt: 1 })).toBe(true)
+  expect(verdict(V1_4_200)).toMatchObject({ kind: 'ok' })
   expect(isRuntimeServerTooOld({ status: null, checkedAt: 1 })).toBe(false)
+})
+
+it('never refuses a server over an incomplete status or its app version', () => {
+  for (const capabilities of [undefined, null, 'x', [], ['agent-session.rewind.v1'], [SIGN]]) {
+    expect(verdict({ ...V1_4_199, capabilities }), String(capabilities)).toMatchObject({
+      kind: 'ok'
+    })
+  }
+  for (const field of Object.keys(V1_4_200)) {
+    expect(verdict({ ...V1_4_200, [field]: undefined }), field).toMatchObject({ kind: 'ok' })
+  }
+  expect(verdict({ ...V1_4_200, appVersion: '1.4.3' })).toMatchObject({ kind: 'ok' })
+  expect(verdict({ runtimeId: 'r', graphStatus: 'ready', appVersion: '1' })).toMatchObject({
+    kind: 'ok'
+  })
+})
+
+it('says when the app can update the old server itself', () => {
+  const capabilities = [...V1_4_199.capabilities, 'updater.remote-control.v1']
+  const support = (automatic: boolean) => ({
+    ...V1_4_199,
+    capabilities,
+    remoteUpdateSupport: { automatic }
+  })
+  expect(verdict(support(true))).toMatchObject({ ...tooOld, updatableFromHere: true })
+  expect(verdict(support(false))).not.toHaveProperty('updatableFromHere')
 })
