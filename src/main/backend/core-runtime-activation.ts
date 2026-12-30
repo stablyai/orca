@@ -346,10 +346,11 @@ export async function activateBackendRuntime(
     runtime,
     profileStore,
     pairedEnvironments.sharedHosts,
-    registerCleanup
+    registerCleanup,
+    host.desktopProfile ? 'desktop' : 'serve'
   )
 
-  const bindHost = resolveOrcadBindHost(host.options.bind)
+  const bindHost = host.desktopProfile ? null : resolveOrcadBindHost(host.options.bind)
   const rpc = createOrcadRuntimeRpcServer(runtime, runtimeUserDataPath, host.options, bindHost)
   pairedEnvironments.bindRpc(rpc)
   runtime.parts.tabs.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
@@ -395,7 +396,9 @@ export async function activateBackendRuntime(
   connector.connect()
   relay.start(rpc)
   startOrcadDesktopPushService(runtime, rpc)
-  console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
+  if (bindHost !== null) {
+    console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
+  }
 
   const readiness = await buildOrcadServeReadiness({
     options: host.options,

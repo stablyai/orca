@@ -1,4 +1,4 @@
-import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 
 // Why: a cleanup reconcile swaps the shown array without being a user edit. Rollback follows these
 // swaps so a queued write still undoes its own change; a later user edit breaks the chain and wins.

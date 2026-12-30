@@ -1,4 +1,4 @@
-import type { PtyOwnerDeviceThemesUpdate } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
+import type { PtyOwnerDeviceThemesUpdate } from '#shared/terminal/pty/ingress/pty-owner-color-query-colors'
 
 export type CloseStartupQueryAuthorityRequest = {
   id: string

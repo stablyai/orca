@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Info } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import type { JiraJqlRejection } from '../../../../../../shared/jira/jira-issue-input-search'
+import type { JiraJqlRejection } from '#shared/jira/jira-issue-input-search'
 
 /** `rejection` is null when no fallback happened. */
 export function TaskPageJiraTextFallbackNotice({
