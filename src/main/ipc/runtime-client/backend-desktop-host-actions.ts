@@ -347,6 +347,7 @@ export function routeBackendHostSend(
     return
   }
   if (
+    parsed.channel === 'app:structuredAgentSessionsHeldChanged' ||
     isCatalogBroadcast(parsed.channel) ||
     BACKEND_SSH_HOST_SEND_CHANNELS.some((channel) => channel === parsed.channel)
   ) {
