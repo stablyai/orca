@@ -6,7 +6,7 @@ import { ACTIVE_OWNER_FIELDS, OWNER_FIELDS, sameCatalogOwnership } from './catal
 import type {
   ReportedWorkspaceView,
   WindowWorkspaceView
-} from '../../../../shared/workspace-layout/workspace-layout-reported-view'
+} from '#shared/workspace-layout/workspace-layout-reported-view'
 import { buildBrowserPageInventory } from './browser-page-inventory'
 import { buildMobileSessionWorktreeInputs } from './mobile-session-inputs'
 import { isMobilePublishableBrowserWorkspace } from './mobile-session-surfaces'

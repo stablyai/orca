@@ -1,8 +1,8 @@
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   isAgentStatusFresh as isExplicitAgentStatusFresh
-} from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-status/contracts/agent-status-freshness'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   AGENT_INTERRUPT_SETTLE_MS,
   isNavigationEscapeIntent,
@@ -10,8 +10,8 @@ import {
   shouldIgnoreInterruptIntent,
   type AgentInterruptInferenceRequest,
   type AgentInterruptInputIntent
-} from '../../../../../../shared/agent-status/lifecycle/agent-interrupt-intent'
-import { isAskUserQuestionTool } from '../../../../../../shared/agent-status/lifecycle/agent-question-answered-intent'
+} from '#shared/agent-status/lifecycle/agent-interrupt-intent'
+import { isAskUserQuestionTool } from '#shared/agent-status/lifecycle/agent-question-answered-intent'
 
 export type AgentInterruptInference = {
   observeInputIntent(

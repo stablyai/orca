@@ -1,5 +1,5 @@
 /** Which POSIX slots still have a process running from them: a server, or a terminal daemon or host that outlived it. */
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { posixProcessArgsShellFunction } from './orcad-remote-host-support'
 import {
   execCommand,
