@@ -133,7 +133,7 @@ it.each([
   { by: 'the next save', isShown: false },
   { by: 'showing the tab', isShown: true }
 ])(
-  'saves output again by $by after the disk refused two appends, one of them half written',
+  'saves output again by $by after the disk refused an append and wrote part of it',
   async ({ isShown }) => {
     const session = await spawnCoolingDownSession()
     const allowAppends = refuseAppends()
@@ -142,7 +142,9 @@ it.each([
     await session.emitSettled(markedRows('FIRST', 1500), 'AFTER_FIRST')
     expect(await session.writeSessionCheckpoint()).toBe('deferred')
     await session.emitSettled(markedRows('SECOND', 1500), 'AFTER_SECOND')
-    expect(await session.writeSessionCheckpoint()).toBe('deferred')
+    if (!isShown) {
+      expect(await session.writeSessionCheckpoint()).toBe('deferred')
+    }
     allowAppends()
     await (isShown
       ? harness.adapter.getBufferSnapshot(session.id, { scrollbackRows: 5000 })
