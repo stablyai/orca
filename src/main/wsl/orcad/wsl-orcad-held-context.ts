@@ -120,12 +120,12 @@ export async function holdWslDistroWithContext(
   }: Pick<WslOrcadDeployOptions, 'signal' | 'pairedOffer' | 'recordedDistroId'>,
   registeredId: Promise<string | null>
 ) {
+  const read = (command: string): Promise<string> =>
+    execCommand(conn, command, { signal, readOnly: true }).catch(refuseMissingWslDistro(name))
   // One exec for the kernel, the login home and the platform the context would probe one by one.
-  const facts: WslHostFacts = readWslHostFacts(
-    await execCommand(conn, WSL_HOST_FACTS_COMMAND, { signal }).catch(refuseMissingWslDistro(name))
-  ) ??
+  const facts: WslHostFacts = readWslHostFacts(await read(WSL_HOST_FACTS_COMMAND)) ??
     // Unrecognized output proves nothing: read the kernel alone, as before, and let the context probe.
-    { kernel: await execCommand(conn, 'uname -r', { signal }).catch(refuseMissingWslDistro(name)) }
+    { kernel: await read('uname -r') }
   if (isWsl1KernelRelease(facts.kernel)) {
     throw new WslDistroVersion1Error(name)
   }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { BrowserGuestToolsTransport } from '../browser-guest-tools-transport'
 import { flattenCapturedPage, type MarkupBaseImage } from '../capture/markup-base-image'
 import {

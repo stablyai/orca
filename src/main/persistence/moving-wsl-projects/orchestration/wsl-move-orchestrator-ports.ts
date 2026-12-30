@@ -42,7 +42,13 @@ export type WslMoveHostReadiness =
   // Left alone, as the user disconnected it or turned Connect on launch off.
   | 'kept-disconnected'
   // `setupError`: adding or connecting it was tried and may work later; the error's own text.
-  | { failed: WslHostFailureReason; setupError?: string; step?: WslHostFailedStep }
+  // `maybeStopped`: the distro isn't proven to run past the failure, so a stop may have caused it.
+  | {
+      failed: WslHostFailureReason
+      setupError?: string
+      step?: WslHostFailedStep
+      maybeStopped?: true
+    }
 
 /**
  * `away`: Orca's own move may start. Otherwise why not: recent input with the window shown,
