@@ -1,7 +1,8 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { loadMarkdownParser } from '#shared/markdown/blank-markdown'
 import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
@@ -39,6 +40,8 @@ const APPROVAL = {
 
 let folder: string
 let quit: () => void
+// Else its first load can take longer than `settled` waits.
+beforeAll(loadMarkdownParser)
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   folder = mkdtempSync(join(tmpdir(), 'orca-chat-grown-'))
