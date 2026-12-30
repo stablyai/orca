@@ -88,6 +88,13 @@ export async function prepareWslMoveHost(
     }
     // A stop looks like any failed command: `wsl --terminate` ends one with a plain exit code 1.
     const state = await runsPastFailure(distro, performance.now()).catch(() => 'unverifiable')
+    // The read can take seconds: the user may have declined or disconnected the host meanwhile.
+    if (!stillWanted() || (await deps.removalPending(distro))) {
+      return 'failed'
+    }
+    if (await deps.keptDisconnected(distro)) {
+      return 'kept-disconnected'
+    }
     return state === 'running' ? readiness : { ...readiness, maybeStopped: true }
   }
   try {

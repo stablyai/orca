@@ -82,6 +82,18 @@ it.each(['stopped', 'unverifiable', 'running'] as const)(
   }
 )
 
+it('counts no failure when the user disconnects the host during the check for a stop', async () => {
+  stage2.running = ['Ubuntu']
+  vi.spyOn(stage2, 'runsPastFailure', 'get').mockImplementation(() => {
+    stage2.keptDisconnected = true
+    return 'running'
+  })
+  stage2.connect.mockRejectedValueOnce(cutOff())
+  await stage2.orchestrator().trigger('Ubuntu', 'project-restored')
+  expect(stage2.keptDisconnected).toBe(true)
+  expect(stage2.orchestrator().list()[0]?.failing).toBeUndefined()
+})
+
 it('goes on by itself with an earlier move whose host set-up a stop cut off', async () => {
   const { ports } = stage2
   let unsettled = true
