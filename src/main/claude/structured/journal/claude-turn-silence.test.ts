@@ -41,6 +41,15 @@ const command = {
     content: [{ type: 'tool_use', id: 'tool-1', name: 'Bash', input: { command: 'make' } }]
   }
 }
+const announcedRetry = {
+  type: 'system',
+  subtype: 'api_retry',
+  attempt: 1,
+  max_retries: 10,
+  error_status: 429,
+  error: 'rate_limit',
+  retry_delay_ms: 20 * MINUTE
+}
 const commandDone = {
   type: 'user',
   uuid: 'result',
@@ -83,21 +92,20 @@ it('leaves a long command alone and counts anew from its result', () => {
 
 it('waits out a retry the provider scheduled and a compaction', () => {
   const retry = runningTurn()
-  retry.send({
-    type: 'system',
-    subtype: 'api_retry',
-    attempt: 1,
-    max_retries: 10,
-    error_status: 429,
-    error: 'rate_limit',
-    retry_delay_ms: 20 * MINUTE
-  })
+  retry.send(announcedRetry)
   vi.advanceTimersByTime(MINUTE)
   retry.send({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed' } })
   vi.advanceTimersByTime(28 * MINUTE)
   expect(retry.silent()).toBe(false)
   vi.advanceTimersByTime(MINUTE)
   expect(retry.silent()).toBe(true)
+
+  const early = runningTurn()
+  early.send(announcedRetry)
+  vi.advanceTimersByTime(11 * MINUTE)
+  early.send({ type: 'stream_event', event: { type: 'message_start', message: {} } })
+  vi.advanceTimersByTime(10 * MINUTE)
+  expect(early.silent()).toBe(true)
 
   const compaction = runningTurn()
   compaction.send({ type: 'system', subtype: 'status', status: 'compacting' })

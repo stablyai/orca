@@ -25,7 +25,8 @@ export function createClaudeTurnSilence(deps: {
       timer = null
       const left = Math.max(quietSince, heldUntil) + AGENT_SESSION_TURN_SILENCE_MS - Date.now()
       if (left > 0) {
-        return arm(left)
+        // Capped, as a wait the provider announced can end early.
+        return arm(Math.min(left, AGENT_SESSION_TURN_SILENCE_MS))
       }
       const turnId = deps.waitingTurn()
       if (turnId !== null) {
