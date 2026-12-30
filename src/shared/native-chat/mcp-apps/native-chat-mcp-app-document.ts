@@ -7,6 +7,7 @@ export const MCP_APP_DOCUMENT_HANDSHAKE = 'orca-mcp-app-document'
 /** Only declared origins; never Orca's own, and no nested frames, which the host frame guard blocks. */
 export function mcpAppContentSecurityPolicy(csp: McpAppCsp | undefined): string {
   const resources = csp?.resourceDomains?.join(' ') ?? ''
+  const connectDomains = [...new Set([...(csp?.connectDomains ?? []), ...(csp?.resourceDomains ?? [])])]
   const listOr = (domains: string[] | undefined, fallback: string): string =>
     domains?.length ? domains.join(' ') : fallback
   return [
@@ -16,7 +17,7 @@ export function mcpAppContentSecurityPolicy(csp: McpAppCsp | undefined): string 
     `img-src data: blob: ${resources}`.trim(),
     `font-src data: ${resources}`.trim(),
     `media-src data: blob: ${resources}`.trim(),
-    `connect-src ${listOr(csp?.connectDomains, "'none'")}`,
+    `connect-src ${listOr(connectDomains, "'none'")}`,
     "frame-src 'none'",
     "object-src 'none'",
     `base-uri ${listOr(csp?.baseUriDomains, "'none'")}`,
