@@ -84,7 +84,7 @@ export async function readBotMentionChatsForDrop(ref: BotRef, caller: string, si
     signal
   ).catch(() => null)
   if (reads.drops.get(key) !== signal) {
-    return null
+    return 'superseded' as const
   }
   reads.drops.delete(key)
   if (!result || signal.aborted || callers.get(callerKey(caller)) !== reads) {

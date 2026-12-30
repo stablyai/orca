@@ -94,6 +94,7 @@ export function useBotMentionDrop({
       const current = resolve(sessionId, bot, chatId)
       if (
         cancelled ||
+        result === 'superseded' ||
         inputRef.current !== input ||
         input.value !== text ||
         input.selectionStart !== start ||
