@@ -1,3 +1,4 @@
+import { documentReceipts } from '../backend/document-receipts'
 import {
   demuxBackendPort,
   isDirectMethod,
@@ -94,6 +95,9 @@ function runAttempt(
           { once: true }
         )
       }
+      const receipts = documentIpcEnabled
+        ? documentReceipts((frame) => next.sendStream(frame))
+        : undefined
       const next = demuxBackendPort(
         adaptRendererPort(port),
         'toRenderer',
@@ -102,7 +106,13 @@ function runAttempt(
             return false
           }
           client.notePeerActivity()
-          dispatchStream(frame.c, frame.p)
+          try {
+            dispatchStream(frame.c, frame.p)
+          } finally {
+            if (frame.bytes && connection === client) {
+              receipts?.received(frame.bytes)
+            }
+          }
           return true
         },
         () => client.close()
@@ -114,6 +124,7 @@ function runAttempt(
           throw new Error('Renderer capabilities are not available on this port.')
         },
         () => {
+          receipts?.dispose()
           if (connection === client) {
             publishConnection(false)
             // A stopping backend closes new ports unread. Wait for main to announce its return.
@@ -222,10 +233,14 @@ export function invokeDirect(method: string, params?: unknown): Promise<unknown>
   return callDocument(method, params)
 }
 
-export function callDocument(method: string, params: unknown): Promise<unknown> {
-  return connection
-    ? connection.call(method, params)
-    : connect().then((client) => client.call(method, params))
+export function callDocument(
+  method: string,
+  params: unknown,
+  signal?: AbortSignal
+): Promise<unknown> {
+  const call = (client: BackendPortRpc) =>
+    client.call(method, params, signal, signal ? { idleExempt: true } : undefined)
+  return connection ? call(connection) : connect().then(call)
 }
 
 // Queue behind a pending connect on the same port, never behind its snapshot reply.
