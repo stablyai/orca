@@ -130,7 +130,9 @@ export function deleteAntigravitySessionSlotDir(
       await fs.rm(slotDir, { force: true, maxRetries: 3 })
       return true
     }
-    if (!(await removeAgyLoginFromAppDataDir(slotDir, userHome))) {
+    // A failed unlink gets another chance in the recursive removal. Only recovery must wait.
+    const removed = await removeAgyLoginFromAppDataDir(slotDir, userHome).catch(() => undefined)
+    if (removed === false) {
       // Delete the chat now. The unowned-slot sweep retries the login and its marker.
       for (const name of await fs.readdir(slotDir)) {
         if (name !== ANTIGRAVITY_LEGACY_TOKEN_FILE && name !== AGY_NO_LOGIN_MARKER) {

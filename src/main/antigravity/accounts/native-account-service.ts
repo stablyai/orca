@@ -225,9 +225,13 @@ export class AntigravityAccountService {
         stateHelpers.removeAntigravityVaultAccount(this.store, id, this.backend.parse)
       )
       if (process.platform === 'darwin') {
-        await forgetStrandedAgyLogin(
-          (this.backend.parse ?? parseAntigravityNativeCredential)(account.credentials)
-        )
+        try {
+          await forgetStrandedAgyLogin(
+            (this.backend.parse ?? parseAntigravityNativeCredential)(account.credentials)
+          )
+        } catch {
+          console.warn('[antigravity] could not clear login recovery markers for a removed account')
+        }
       }
       return this.state({ vault, current })
     })

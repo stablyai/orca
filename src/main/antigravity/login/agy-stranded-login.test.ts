@@ -40,7 +40,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       files.afterStat?.(String(args[0]))
     }
   }
-  return { ...actual, default: { ...actual, readdir, stat }, readdir, stat }
+  return { ...actual, default: { ...actual, readdir, stat }, readdir, stat, rm: vi.fn(actual.rm) }
 })
 
 const LOGIN =
@@ -123,6 +123,27 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
       stderr: ''
     })
   }
+
+  it('deletes the conversation even if removing a disposable login fails once', async () => {
+    const folder = slotDir('chat-c')
+    await mkdir(join(folder, 'conversations'), { recursive: true })
+    await writeFile(slotLogin('chat-c'), LOGIN, { mode: 0o600 })
+    vi.mocked(rm).mockRejectedValueOnce(new Error('busy login file'))
+    await deleteAntigravitySessionSlotDir(folder, home)
+    expect(await present(folder)).toBe(false)
+  })
+
+  it('reports the removed account even if clearing its recovery marker fails', async () => {
+    const h = harness()
+    const id = (await h.service.addCurrentAccount()).activeAccountId!
+    await startChat('chat-c')
+    await writeFile(slotLogin('chat-c'), credential('a'), { mode: 0o600 })
+    h.setNative(credential('b', 2))
+    vi.mocked(rm).mockRejectedValueOnce(new Error('busy marker'))
+    const state = await h.service.removeAccount(id)
+    expect(state.accounts.some((account) => account.id === id)).toBe(false)
+    expect(h.getVault().accounts.some((account) => account.id === id)).toBe(false)
+  })
 
   it.each(['strip', 'delete'])(
     'keeps the only login on %s until recovery succeeds',
