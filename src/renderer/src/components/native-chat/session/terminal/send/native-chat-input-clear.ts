@@ -15,6 +15,7 @@ export type NativeChatSendOptions = {
   onWriteRejected?: () => void
   /** A write's acknowledgment was lost; it may or may not have landed. */
   onWriteUnconfirmed?: () => void
+  stopOnUnconfirmed?: boolean
   /** Request provider acknowledgments for body/submit writes; false includes uncertain acceptance. */
   onDeliverySettled?: (acknowledged: boolean) => void
   /** Bytes that empty the agent's input line. Null refuses an oversized draft; defaults to the bounded maximum clear. */
@@ -59,11 +60,13 @@ export function clearThenWrite(
   const clearAlone = (bytes: string, then: () => void): void => {
     void sendRuntimePtyInputVerified(ptyId, bytes, 'driving', {
       owner: options?.owner,
+      requireWriteSettlement: options?.stopOnUnconfirmed ? true : undefined,
       isCancelled
     }).then(
       // Through delay so a send cancelled meanwhile stays silent.
       (accepted) => delay(accepted ? NATIVE_CHAT_CLEAR_CONFIRM_MS : 0, accepted ? then : refuse),
-      () => delay(NATIVE_CHAT_CLEAR_CONFIRM_MS, then)
+      () =>
+        options?.stopOnUnconfirmed ? delay(0, refuse) : delay(NATIVE_CHAT_CLEAR_CONFIRM_MS, then)
     )
   }
   clearAlone(options?.clearInput ?? AGENT_TUI_CLEAR_INPUT_MAX, () => {

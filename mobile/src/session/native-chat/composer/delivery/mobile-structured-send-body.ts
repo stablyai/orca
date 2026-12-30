@@ -14,7 +14,7 @@ export type StructuredMobileSendAttachment =
   | (StructuredAgentSessionAttachment & { kind?: 'image'; id?: string })
   | { kind: 'file'; id?: string; path: string }
 
-export type PreparedMobileStructuredSendBody =
+type PreparedMobileStructuredSendBody =
   | {
       ok: true
       wireText: string

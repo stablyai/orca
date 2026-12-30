@@ -70,7 +70,7 @@ export function isNativeChatVisualImageSrc(src: string): boolean {
 }
 
 /** `start`/`end` bound the path itself, inside any quotes or `url()`. */
-export type NativeChatVisualImageRef = { start: number; end: number; src: string }
+type NativeChatVisualImageRef = { start: number; end: number; src: string }
 
 function collect(
   refs: NativeChatVisualImageRef[],
@@ -254,7 +254,7 @@ function displayName(src: string): string {
 }
 
 /** A visible stand-in that names the file and why it isn't shown; safe inside any quote or `url()`. */
-export function nativeChatVisualImagePlaceholder(src: string, message: string): string {
+function nativeChatVisualImagePlaceholder(src: string, message: string): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120" viewBox="0 0 320 120" font-family="system-ui,-apple-system,sans-serif" font-size="13"><rect x="0.5" y="0.5" width="319" height="119" rx="8" fill="#8881" stroke="#8888" stroke-dasharray="4 3"/><g fill="none" stroke="#888" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(148 24)"><rect x="2" y="2" width="20" height="20" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m22 15-5-5L6 21M2 2l20 20"/></g><text x="160" y="74" text-anchor="middle" fill="#888" font-weight="600">${escapeXml(message)}</text><text x="160" y="94" text-anchor="middle" fill="#888">${escapeXml(displayName(src))}</text></svg>`
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg).replace(/['()]/g, (char) => `%${char.charCodeAt(0).toString(16)}`)}`
 }
